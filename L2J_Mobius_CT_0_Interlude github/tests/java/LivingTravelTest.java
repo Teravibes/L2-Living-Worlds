@@ -162,6 +162,7 @@ public class LivingTravelTest
 		testTravelLeg();
 		testTownTripWithScroll();
 		testWalkWithoutScroll();
+		testWalkToNearTownEdge();
 		testAreaWalks();
 		testAfkAndStuck();
 		testPlannedMove();
@@ -1161,6 +1162,21 @@ public class LivingTravelTest
 		ColdLife.advance(near, 0L, 0L, context, events);
 		check("close to town: walks and keeps the scroll", ColdLife.WALKING_TO_TOWN.equals(near.getActivity()) && (near.getEscapes() == 1L));
 		check("the short walk is logged", events.stream().anyMatch(e -> e.text().startsWith("Alpha is close, so walks there")));
+	}
+
+	/** FPC-476: the walk or scroll choice measures to the nearest point of the town, not to a grocer at its far side. */
+	private static void testWalkToNearTownEdge()
+	{
+		// Talking Island Village: the grocer stands about 2,900 units south of the arrival point, the Elder Keltirs hunt north east of it.
+		final ZoneCatalog.Town island = new ZoneCatalog.Town("Talking Island Village", new Point(-83990, 243336, -3700), new Point(-84108, 244604, -3728), new Point(-84204, 240403, -3720), Map.of(), Map.of(), Map.of(), List.of(), new Point(-84081, 243227, -3728));
+		final Point keltirs = new Point(-81400, 246500, -3600);
+		check("the Elder Keltir field is over 5,000 from the grocer", keltirs.distance(island.grocer()) > 5000.0);
+		check("but within 5,000 of the town, so a bot there walks", ColdLife.distanceToTown(keltirs, island) < 5000.0);
+		check("the nearest point is the gatekeeper on that side", Math.abs(ColdLife.distanceToTown(keltirs, island) - keltirs.distance(island.gatekeeper())) < 0.001);
+		final ZoneCatalog.Town bare = new ZoneCatalog.Town("Bare", new Point(0, 0, 0), null, null, Map.of(), Map.of());
+		check("a town with only an arrival point measures to it", ColdLife.distanceToTown(new Point(3000, 4000, 0), bare) == 5000.0);
+		final ZoneCatalog.Town shops = new ZoneCatalog.Town("Shops", new Point(0, 0, 0), null, null, Map.of(), Map.of(), Map.of(), List.of(new Point(9000, 0, 0)));
+		check("another shop of the town counts too", ColdLife.distanceToTown(new Point(10000, 0, 0), shops) == 1000.0);
 	}
 
 	private static void testAfkAndStuck() throws Exception

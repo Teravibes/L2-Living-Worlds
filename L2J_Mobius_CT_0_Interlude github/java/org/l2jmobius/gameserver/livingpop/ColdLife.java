@@ -10790,13 +10790,44 @@ public final class ColdLife
 	}
 
 	/**
+	 * How far a bot stands from the edge of a town, for the walk or scroll choice: the nearest of the town's arrival point and its NPCs (gatekeeper,
+	 * grocer, Newbie Guide, other shops), not its grocer alone, which in some towns stands at the far side (Talking Island Village, Rune) and
+	 * made a bot hunting just outside the near side read a Scroll of Escape (FPC-476).
+	 * @return the planar distance from here to the nearest point of the town
+	 */
+	public static double distanceToTown(Point here, Town town)
+	{
+		double nearest = here.distance(town.arrival());
+		for (Point point : new Point[]
+		{
+			town.gatekeeper(),
+			town.grocer(),
+			town.newbieGuide()
+		})
+		{
+			if (point != null)
+			{
+				nearest = Math.min(nearest, here.distance(point));
+			}
+		}
+		if (town.shops() != null)
+		{
+			for (Point point : town.shops())
+			{
+				nearest = Math.min(nearest, here.distance(point));
+			}
+		}
+		return nearest;
+	}
+
+	/**
 	 * @return whether a trip to this town uses a Scroll of Escape: the bot has one and the town is not close enough to
-	 *         walk, or is across the water (the same rule the trip itself follows)
+	 *         walk (its nearest point, {@link #distanceToTown}), or is across the water (the same rule the trip itself follows)
 	 */
 	private static boolean usesEscape(ColdBot bot, Town town, Context context)
 	{
 		final Point here = point(bot);
-		return (bot.getEscapes() > 0) && ((here.distance(shopsOf(town)) > context.travel().escapeMinDistance()) || !context.catalog().sameLand(here, shopsOf(town)));
+		return (bot.getEscapes() > 0) && ((distanceToTown(here, town) > context.travel().escapeMinDistance()) || !context.catalog().sameLand(here, shopsOf(town)));
 	}
 
 	/**

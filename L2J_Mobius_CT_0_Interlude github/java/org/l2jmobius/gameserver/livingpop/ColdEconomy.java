@@ -126,6 +126,15 @@ public final class ColdEconomy
 	 */
 	public static State resolve(State state, int level, long elapsedMs, Params params, List<DecisionLog.Event> events)
 	{
+		return resolve(state, level, elapsedMs, params, events, false);
+	}
+
+	/**
+	 * {@link #resolve(State, int, long, Params, List)}, naming the newbie reward by the shots the bot fires.
+	 * @param mystic whether the bot is a mystic: its reward is spiritshots, not soulshots
+	 */
+	public static State resolve(State state, int level, long elapsedMs, Params params, List<DecisionLog.Event> events, boolean mystic)
+	{
 		final double minutes = Math.max(0L, elapsedMs) / 60_000.0;
 
 		long adena = state.adena();
@@ -142,7 +151,7 @@ public final class ColdEconomy
 		{
 			soulshots += Math.max(0L, params.soulshotMilestoneGrant());
 			rewardClaimed = true;
-			report(events, null, "Received the newbie reward at level " + level + ": " + DecisionLog.num(params.soulshotMilestoneGrant()) + " shots"); // soulshots or spiritshots, by its class (FPC-470)
+			report(events, null, "Received the newbie reward at level " + level + ": " + DecisionLog.num(params.soulshotMilestoneGrant()) + (mystic ? " spiritshots" : " soulshots"));
 		}
 
 		// Consume soulshots as if firing them at mobs. Potions are not consumed in cold (abstract hunting takes no real
@@ -242,6 +251,15 @@ public final class ColdEconomy
 	 */
 	public static State accrue(State state, int level, long elapsedMs, Params params, double adenaPerKill, List<DecisionLog.Event> events)
 	{
+		return accrue(state, level, elapsedMs, params, adenaPerKill, events, false);
+	}
+
+	/**
+	 * {@link #accrue(State, int, long, Params, double, List)}, naming the newbie reward by the shots the bot fires.
+	 * @param mystic whether the bot is a mystic: its reward is spiritshots, not soulshots
+	 */
+	public static State accrue(State state, int level, long elapsedMs, Params params, double adenaPerKill, List<DecisionLog.Event> events, boolean mystic)
+	{
 		final double minutes = Math.max(0L, elapsedMs) / 60_000.0;
 		final double perKill = (adenaPerKill >= 0) ? adenaPerKill : (level * params.adenaPerMobLevel());
 		long adena = state.adena() + Math.round(Math.max(0.0, perKill * params.killsPerMinute() * minutes));
@@ -251,7 +269,7 @@ public final class ColdEconomy
 		{
 			soulshots += Math.max(0L, params.soulshotMilestoneGrant());
 			rewardClaimed = true;
-			report(events, null, "Received the newbie reward at level " + level + ": " + DecisionLog.num(params.soulshotMilestoneGrant()) + " shots"); // soulshots or spiritshots, by its class (FPC-470)
+			report(events, null, "Received the newbie reward at level " + level + ": " + DecisionLog.num(params.soulshotMilestoneGrant()) + (mystic ? " spiritshots" : " soulshots"));
 		}
 		soulshots = Math.max(0L, soulshots - Math.round(Math.max(0.0, params.killsPerMinute() * params.soulshotsPerKill() * minutes)));
 		return new State(Math.min(MAX_ADENA, Math.max(0L, adena)), soulshots, state.potions(), state.gearTier(), rewardClaimed, state.goal());

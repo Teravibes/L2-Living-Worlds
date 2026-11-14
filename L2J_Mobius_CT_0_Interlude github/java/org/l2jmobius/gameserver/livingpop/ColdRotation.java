@@ -1241,6 +1241,9 @@ public final class ColdRotation
 			// attack, which puts it on the think task. The template is kept for the whole uptime, so without this every body that ever fought it stays
 			// in memory with its whole inventory, and the unspawned monster thinks every second (FPC-458).
 			mob.clearAggroList();
+			// Every hit also puts the body (and its pet) on the monster's attacker list (NpcStatus.reduceHp), which only death, a teleport or the AI's
+			// think ever clears. The template never dies or thinks, so each body that hit it stayed reachable for the whole uptime (FPC-483).
+			mob.getAttackByList().clear();
 			if (mob.hasAI())
 			{
 				mob.getAI().stopAITask();

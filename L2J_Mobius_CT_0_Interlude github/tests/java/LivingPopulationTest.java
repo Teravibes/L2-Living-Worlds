@@ -684,7 +684,7 @@ public class LivingPopulationTest
 
 		events.clear();
 		ColdEconomy.resolve(new ColdEconomy.State(0L, 0L, 500L, 0, false, "hunting"), 6, 0L, econ(), events);
-		check("the newbie reward is reported", events.stream().anyMatch(e -> e.text().startsWith("Received the newbie reward at level 6: 1,000 shots")));
+		check("the newbie reward is reported", events.stream().anyMatch(e -> e.text().startsWith("Received the newbie reward at level 6: 1,000 soulshots")));
 
 		final ColdEconomy.State plain = ColdEconomy.resolve(new ColdEconomy.State(40_000L, 1000L, 0L, 1, true, "hunting"), 10, 0L, econ());
 		final ColdEconomy.State logged = ColdEconomy.resolve(new ColdEconomy.State(40_000L, 1000L, 0L, 1, true, "hunting"), 10, 0L, econ(), new ArrayList<>());

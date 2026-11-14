@@ -62,7 +62,3 @@ game/modules/test-gear/module.json
 game/modules/test-gear/MODULE.md
 game/modules/test-gear/config/module.ini
 game/modules/test-gear/scripts/TestGearModule.java
-#
-# ---- v0.4.3 (two releases back; kept until the owner decides) ----
-# Armor ranking by role for bot gear.
-game/modules/living-population/data/armor_ranks.tsv

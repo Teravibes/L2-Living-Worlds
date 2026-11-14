@@ -55,6 +55,16 @@ public final class ZoneChooser
 	public static final int MIN_ZONE_CAPACITY = 3;
 	/** How far from its home village's newbie grounds a zone may be to count as local (L2Solo's starter region). */
 	public static final double LOCAL_RADIUS = 42000;
+	/**
+	 * From this level a newbie whose race's newbie grounds are crowded hunts the fields around them instead (FPC-479): a whole
+	 * race is born there within hours, far more than the grounds' monsters keep busy.
+	 */
+	public static final int STARTER_SPILL_LEVEL = 5;
+	/**
+	 * A zone that spawns fewer monsters than this (a quest monster's own small ground, a stray spawn or two) is left to the
+	 * quests that need it: ordinary hunting never picks it (FPC-480). A zone with no monster counts in the data keeps its place.
+	 */
+	public static final int MIN_HUNT_MONSTERS = 3;
 
 	private ZoneChooser()
 	{
@@ -211,7 +221,7 @@ public final class ZoneChooser
 		{
 			// By its own level: while it avoids a zone it picks as if a little lower, which must not send a level 11 or 12
 			// bot back to newbie grounds that end at 10 (FPC-320).
-			if (zone.isStarter() && zone.starterRace().equals(situation.race()) && (ownLevel(situation) <= zone.maxLevel()) && !situation.avoids(zone))
+			if (zone.isStarter() && zone.starterRace().equals(situation.race()) && (ownLevel(situation) <= zone.maxLevel()) && !situation.avoids(zone) && !starterCrowded(zone, situation))
 			{
 				// On foot from a town on their land, by gatekeeper from one across the water (FPC-277).
 				final Choice starter = route(zone, town, catalog, situation.freeTeleport());
@@ -226,7 +236,7 @@ public final class ZoneChooser
 		// while it is not clearly overcrowded. A zone just at its limit is kept: the bots already there do not all bounce
 		// out to another one.
 		final Zone current = situation.currentZone();
-		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.shut(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= current.lastLevel()) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town) && !(situation.worth(current) < 0.0))
+		if ((current != null) && !current.isStarter() && huntable(current) && !situation.avoids(current) && !situation.shut(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= current.lastLevel()) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town) && !(situation.worth(current) < 0.0))
 		{
 			final Choice stay = route(current, town, catalog, situation.freeTeleport());
 			if ((stay != null) && (stay.fee() <= situation.budget()))
@@ -239,7 +249,7 @@ public final class ZoneChooser
 		final List<Choice> crowded = new ArrayList<>();
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog))
+			if (zone.isStarter() || !huntable(zone) || !zone.suits(situation.level()) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog))
 			{
 				continue;
 			}
@@ -365,7 +375,7 @@ public final class ZoneChooser
 			double topWorth = Math.max(0.0, best);
 			for (Zone zone : catalog.zones())
 			{
-				if (zone.isStarter() || zone.fits(situation.level()) || (zone.maxLevel() >= situation.level()) || (zone.maxLevel() < (situation.level() - depth)) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog) || full(zone, situation))
+				if (zone.isStarter() || !huntable(zone) || zone.fits(situation.level()) || (zone.maxLevel() >= situation.level()) || (zone.maxLevel() < (situation.level() - depth)) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog) || full(zone, situation))
 				{
 					continue;
 				}
@@ -542,7 +552,7 @@ public final class ZoneChooser
 		for (Zone zone : catalog.zones())
 		{
 			// Never on foot across the sea (FPC-277).
-			if (zone.isStarter() || zone.isSevenSigns() || !zone.suits(situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
+			if (zone.isStarter() || !huntable(zone) || zone.isSevenSigns() || !zone.suits(situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
 			{
 				continue;
 			}
@@ -561,7 +571,7 @@ public final class ZoneChooser
 			// hunt the highest zone it has outgrown rather than wait in town forever (FPC-297).
 			for (Zone zone : catalog.zones())
 			{
-				if (zone.isStarter() || zone.isSevenSigns() || (top(zone) >= situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
+				if (zone.isStarter() || !huntable(zone) || zone.isSevenSigns() || (top(zone) >= situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
 				{
 					continue;
 				}
@@ -660,6 +670,11 @@ public final class ZoneChooser
 	{
 		final Zone current = situation.currentZone();
 		final Town town = situation.town();
+		if ((current != null) && (town != null) && current.isStarter() && current.starterRace().equals(situation.race()) && starterCrowded(current, situation))
+		{
+			// Its race's newbie grounds are well over their limit: from STARTER_SPILL_LEVEL it tries the fields around (FPC-479).
+			return "it is crowded (" + occupancy(current, situation) + " bots for " + capacityOf(current, situation.capacity()) + ")";
+		}
 		if ((current == null) || (town == null) || current.isStarter() || (ownLevel(situation) < current.minLevel()) || (situation.level() > current.lastLevel()))
 		{
 			return null;
@@ -687,6 +702,32 @@ public final class ZoneChooser
 		return null;
 	}
 
+	/**
+	 * Whether a bot of {@link #STARTER_SPILL_LEVEL} or more passes over its race's newbie grounds for the fields around (FPC-479):
+	 * one hunting there leaves only once they are clearly over their limit ({@link #overFull}), one elsewhere comes back only
+	 * once they have room ({@link #full}), so the bots do not bounce in and out at the limit.
+	 */
+	static boolean starterCrowded(Zone zone, Situation situation)
+	{
+		if (situation.level() < STARTER_SPILL_LEVEL)
+		{
+			return false;
+		}
+		final Zone current = situation.currentZone();
+		return ((current != null) && current.name().equals(zone.name())) ? overFull(zone, situation) : full(zone, situation);
+	}
+
+	/** @return whether ordinary hunting may pick the zone: at least {@link #MIN_HUNT_MONSTERS} monsters, or no counts in the data (FPC-480) */
+	public static boolean huntable(Zone zone)
+	{
+		int monsters = 0;
+		for (ZoneCatalog.Monster monster : zone.monsters())
+		{
+			monsters += Math.max(0, monster.count());
+		}
+		return (monsters <= 0) || (monsters >= MIN_HUNT_MONSTERS);
+	}
+
 	/** @return whether a zone is clearly over its limit: a quarter more bots than it takes, and at least one more */
 	static boolean overFull(Zone zone, Situation situation)
 	{
@@ -711,7 +752,7 @@ public final class ZoneChooser
 		final boolean sticky = situation.stay() != null;
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
+			if (zone.isStarter() || !huntable(zone) || !zone.suits(situation.level()) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
 			{
 				continue;
 			}

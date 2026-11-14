@@ -159,9 +159,11 @@ public class LivingTravelTest
 		testGoalPlanner();
 		testRolesAndPrices();
 		testZoneChooser();
+		testStarterSpillAndTinyZones();
 		testTravelLeg();
 		testTownTripWithScroll();
 		testWalkWithoutScroll();
+		testWalkToNearTownEdge();
 		testAreaWalks();
 		testAfkAndStuck();
 		testPlannedMove();
@@ -847,6 +849,40 @@ public class LivingTravelTest
 		check("without item prices the configured cost is the fallback", SupplyPlanner.nextTierPrice(1, prices(), supply()) == 100_000L);
 	}
 
+	/** FPC-479 and FPC-480: crowded newbie grounds send bots from level 5 to the fields around; a zone of a stray spawn or two is never picked for hunting. */
+	private static void testStarterSpillAndTinyZones() throws Exception
+	{
+		final ZoneCatalog spill = ZoneCatalog.parse("<zones>" //
+			+ "<town name=\"Alpha\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/></town>" //
+			+ "<zone name=\"Home Field\" minLevel=\"1\" maxLevel=\"10\" starterRace=\"Human\"><spot x=\"2000\" y=\"0\" z=\"0\"/><monster npcId=\"20120\" count=\"40\"/></zone>" //
+			+ "<zone name=\"Imp Hills\" minLevel=\"5\" maxLevel=\"8\"><spot x=\"4000\" y=\"0\" z=\"0\"/><monster npcId=\"20121\" count=\"10\"/></zone>" //
+			+ "<zone name=\"Lone Spawn\" minLevel=\"5\" maxLevel=\"8\"><spot x=\"3000\" y=\"0\" z=\"0\"/><monster npcId=\"27068\" count=\"1\"/></zone>" //
+			+ "</zones>");
+		final ZoneCatalog.Town alpha = spill.town("Alpha");
+		final ZoneCatalog.Zone home = spill.zone("Home Field");
+		// Capacity 4: the newbie grounds are full at 4 and clearly over their limit at 5.
+		final ZoneChooser.Choice young = ZoneChooser.choose(new ZoneChooser.Situation(4, "Human", null, alpha, 100_000L, Map.of("Home Field", 10), 4), spill, null);
+		check("a level 4 newbie stays in its crowded newbie grounds", (young != null) && "Home Field".equals(young.zone().name()));
+		final ZoneChooser.Choice spilled = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", null, alpha, 100_000L, Map.of("Home Field", 10), 4), spill, null);
+		check("a level 6 newbie hunts the fields around its full newbie grounds", (spilled != null) && "Imp Hills".equals(spilled.zone().name()));
+		final ZoneChooser.Choice room = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", null, alpha, 100_000L, Map.of("Home Field", 3), 4), spill, null);
+		check("with room in its newbie grounds it hunts there", (room != null) && "Home Field".equals(room.zone().name()));
+		final ZoneChooser.Choice atLimit = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", home, alpha, 100_000L, Map.of("Home Field", 4), 4), spill, null);
+		check("one already in its newbie grounds stays while they are only at their limit", (atLimit != null) && "Home Field".equals(atLimit.zone().name()));
+		check("and has no reason to leave", ZoneChooser.leaveReason(new ZoneChooser.Situation(6, "Human", home, alpha, 100_000L, Map.of("Home Field", 4), 4), spill) == null);
+		final ZoneChooser.Situation packed = new ZoneChooser.Situation(6, "Human", home, alpha, 100_000L, Map.of("Home Field", 5), 4);
+		final ZoneChooser.Choice leaves = ZoneChooser.choose(packed, spill, null);
+		check("once they are clearly over their limit it moves to the fields around", (leaves != null) && "Imp Hills".equals(leaves.zone().name()));
+		check("and says they are crowded", (ZoneChooser.leaveReason(packed, spill) != null) && ZoneChooser.leaveReason(packed, spill).startsWith("it is crowded"));
+		// FPC-480: one quest monster is no hunting ground.
+		check("a zone of one monster is not huntable", !ZoneChooser.huntable(spill.zone("Lone Spawn")) && ZoneChooser.huntable(spill.zone("Imp Hills")));
+		check("a zone with no monster counts keeps its place", ZoneChooser.huntable(catalog().zone("Far Hills")));
+		final ZoneChooser.Choice allFull = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", null, alpha, 100_000L, Map.of("Home Field", 10, "Imp Hills", 20), 4), spill, null);
+		check("with the fields full too it picks the least crowded real field, never the lone spawn", (allFull != null) && "Imp Hills".equals(allFull.zone().name()));
+		final ZoneChooser.Choice stayLone = ZoneChooser.choose(new ZoneChooser.Situation(7, "Elf", spill.zone("Lone Spawn"), alpha, 100_000L, null, 4), spill, null);
+		check("a bot in the lone spawn's zone moves on", (stayLone != null) && !"Lone Spawn".equals(stayLone.zone().name()));
+	}
+
 	private static void testZoneChooser() throws Exception
 	{
 		final ZoneCatalog catalog = catalog();
@@ -1162,6 +1198,21 @@ public class LivingTravelTest
 		ColdLife.advance(near, 0L, 0L, context, events);
 		check("close to town: walks and keeps the scroll", ColdLife.WALKING_TO_TOWN.equals(near.getActivity()) && (near.getEscapes() == 1L));
 		check("the short walk is logged", events.stream().anyMatch(e -> e.text().startsWith("Alpha is close, so walks there")));
+	}
+
+	/** FPC-476: the walk or scroll choice measures to the nearest point of the town, not to a grocer at its far side. */
+	private static void testWalkToNearTownEdge()
+	{
+		// Talking Island Village: the grocer stands about 2,900 units south of the arrival point, the Elder Keltirs hunt north east of it.
+		final ZoneCatalog.Town island = new ZoneCatalog.Town("Talking Island Village", new Point(-83990, 243336, -3700), new Point(-84108, 244604, -3728), new Point(-84204, 240403, -3720), Map.of(), Map.of(), Map.of(), List.of(), new Point(-84081, 243227, -3728));
+		final Point keltirs = new Point(-81400, 246500, -3600);
+		check("the Elder Keltir field is over 5,000 from the grocer", keltirs.distance(island.grocer()) > 5000.0);
+		check("but within 5,000 of the town, so a bot there walks", ColdLife.distanceToTown(keltirs, island) < 5000.0);
+		check("the nearest point is the gatekeeper on that side", Math.abs(ColdLife.distanceToTown(keltirs, island) - keltirs.distance(island.gatekeeper())) < 0.001);
+		final ZoneCatalog.Town bare = new ZoneCatalog.Town("Bare", new Point(0, 0, 0), null, null, Map.of(), Map.of());
+		check("a town with only an arrival point measures to it", ColdLife.distanceToTown(new Point(3000, 4000, 0), bare) == 5000.0);
+		final ZoneCatalog.Town shops = new ZoneCatalog.Town("Shops", new Point(0, 0, 0), null, null, Map.of(), Map.of(), Map.of(), List.of(new Point(9000, 0, 0)));
+		check("another shop of the town counts too", ColdLife.distanceToTown(new Point(10000, 0, 0), shops) == 1000.0);
 	}
 
 	private static void testAfkAndStuck() throws Exception

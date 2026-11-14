@@ -51,6 +51,14 @@ public class PhantomAlliedRulesTest
 		check(PhantomAlliedRules.compareTanks(1, 100, 1, 200) < 0, "within one party the lower object id first");
 		check(PhantomAlliedRules.compareTanks(1, 100, 1, 100) == 0, "a tank ties with itself");
 
+		// Command channel rule: the server forms it unless FakePlayerAlliedRetailChannel is on.
+		check(PhantomAlliedRules.mayFormChannel(false, false, false, false, false), "default: anyone may form the channel");
+		check(!PhantomAlliedRules.mayFormChannel(true, false, false, false, false), "retail: a player with no right may not");
+		check(PhantomAlliedRules.mayFormChannel(true, false, true, false, false), "retail: a level 5 clan leader may");
+		check(PhantomAlliedRules.mayFormChannel(true, false, false, true, false), "retail: a Strategy Guide carrier may");
+		check(PhantomAlliedRules.mayFormChannel(true, false, false, false, true), "retail: a Baron with Clan Imperium may");
+		check(PhantomAlliedRules.mayFormChannel(true, true, false, false, false), "retail: a channel already led needs nothing more");
+
 		System.out.println("PhantomAlliedRulesTest: " + checks + " checks passed");
 	}
 }

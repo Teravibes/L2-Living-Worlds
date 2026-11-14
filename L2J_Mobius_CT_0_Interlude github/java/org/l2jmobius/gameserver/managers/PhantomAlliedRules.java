@@ -110,6 +110,23 @@ public final class PhantomAlliedRules
 	}
 
 	/**
+	 * Whether the player may start the command channel its allied parties join. Without the retail rule the server forms
+	 * it for anyone. With it, the stock invite rule applies (as RequestExAskJoinMPCC): the leader of a level 5 or higher
+	 * clan, a carrier of a Strategy Guide, or a Baron or higher who knows Clan Imperium. A channel the player already
+	 * leads needs nothing more.
+	 * @param retailRule FakePlayerAlliedRetailChannel
+	 * @param leadsChannel the player already leads a command channel
+	 * @param leadsLevel5Clan the player leads a clan of level 5 or more
+	 * @param hasStrategyGuide the player carries a Strategy Guide (item 8871)
+	 * @param baronWithImperium the player is Baron rank or higher and knows Clan Imperium (skill 391)
+	 * @return whether the channel may be formed
+	 */
+	public static boolean mayFormChannel(boolean retailRule, boolean leadsChannel, boolean leadsLevel5Clan, boolean hasStrategyGuide, boolean baronWithImperium)
+	{
+		return !retailRule || leadsChannel || leadsLevel5Clan || hasStrategyGuide || baronWithImperium;
+	}
+
+	/**
 	 * Orders the channel's tanks for the main tank line: the tank of the player's own party first (rank 0), then the
 	 * allied parties' in their numbers, the lower object id first within one party.
 	 * @return negative when tank a comes before tank b

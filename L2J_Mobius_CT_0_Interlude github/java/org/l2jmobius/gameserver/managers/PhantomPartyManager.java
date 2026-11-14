@@ -202,6 +202,8 @@ public class PhantomPartyManager
 	private static final int RING_STALL_TICKS = 5; // ticks spent chasing a slot before it fights from where it is
 	// Allied parties (FPC-475): whole bot parties in the player's command channel, under the player's orders.
 	private static final int MAX_ALLIED_PARTIES = PhantomAlliedRules.MAX_ALLIED_PARTIES;
+	private static final int STRATEGY_GUIDE_ID = 8871; // with FakePlayerAlliedRetailChannel, lets a player form a command channel
+	private static final int CLAN_IMPERIUM_ID = 391;
 	private static final int ALLIED_LEVEL_SPREAD = 2; // allied phantoms roll their level this far around the player's
 	private static final int RING_SUPPORT_HEAL_RANGE = 600; // a healer's slot stays this close to the tank (most heals reach 600)
 	private static final int[] RING_ANGLE_TRIES = { 0, 15, -15, 30, -30 }; // angles tried beside a blind or blocked slot
@@ -1068,11 +1070,25 @@ public class PhantomPartyManager
 		{
 			return "Not during a duel or an Olympiad match.";
 		}
+		if (!mayStartChannel(owner))
+		{
+			return "Command channels can only be formed by the leader of a level 5 clan, a Baron with Clan Imperium, or a player carrying a Strategy Guide (FakePlayerAlliedRetailChannel is on).";
+		}
 		if (alliedOf(owner).size() >= MAX_ALLIED_PARTIES)
 		{
 			return "You already lead " + MAX_ALLIED_PARTIES + " allied parties (" + (MAX_ALLIED_PARTIES + 1) + " parties in all, the most a command channel takes here).";
 		}
 		return null;
+	}
+
+	/** @return whether the player may start (or already leads) the command channel its allied parties join */
+	private static boolean mayStartChannel(Player owner)
+	{
+		final boolean leadsChannel = owner.isInParty() && owner.getParty().isInCommandChannel() && (owner.getParty().getCommandChannel().getLeader() == owner);
+		final boolean leadsLevel5Clan = owner.isClanLeader() && (owner.getClan() != null) && (owner.getClan().getLevel() >= 5);
+		final boolean strategyGuide = owner.getInventory().getItemByItemId(STRATEGY_GUIDE_ID) != null;
+		final boolean imperium = (owner.getPledgeClass() >= 5) && (owner.getKnownSkill(CLAN_IMPERIUM_ID) != null);
+		return PhantomAlliedRules.mayFormChannel(FakePlayersConfig.FAKE_PLAYER_ALLIED_RETAIL_CHANNEL, leadsChannel, leadsLevel5Clan, strategyGuide, imperium);
 	}
 
 	/**
@@ -1281,6 +1297,10 @@ public class PhantomPartyManager
 				final Party ownerParty = owner.getParty();
 				if (!ownerParty.isInCommandChannel())
 				{
+					if (!mayStartChannel(owner))
+					{
+						return false; // the retail rule is on and the player lost what let it form the channel
+					}
 					new CommandChannel(owner);
 				}
 				final CommandChannel channel = ownerParty.getCommandChannel();

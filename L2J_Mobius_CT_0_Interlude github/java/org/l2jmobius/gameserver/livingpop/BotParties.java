@@ -58,6 +58,29 @@ public final class BotParties
 		return !support || SWINGING_SUPPORTS.contains(classId);
 	}
 
+	/** The levels from which a living bot party may hold more members (FPC-486). MANUAL values (Nick, 2026-11-14), adjust freely. */
+	private static final int[] SIZE_FROM_LEVEL = { 1, 20, 40, 52 };
+	/** The most members a party holds from each of {@link #SIZE_FROM_LEVEL}: small groups while young, a full party later. */
+	private static final int[] SIZE_CAP = { 3, 5, 7, 9 };
+
+	/**
+	 * @param lowestLevel the level of the party's lowest member
+	 * @param params the tuning
+	 * @return the most members a party at that level holds: the cap for the level (FPC-486), never above {@link Params#maxSize}
+	 */
+	public static int maxSizeFor(int lowestLevel, Params params)
+	{
+		int cap = SIZE_CAP[0];
+		for (int i = 0; i < SIZE_FROM_LEVEL.length; i++)
+		{
+			if (lowestLevel >= SIZE_FROM_LEVEL[i])
+			{
+				cap = SIZE_CAP[i];
+			}
+		}
+		return Math.min(params.maxSize(), cap);
+	}
+
 	/** How much likelier a bot is to want a group while a clanmate hunts its zone. MANUAL value (clan spec), adjust freely. */
 	public static final double CLANMATE_WEIGHT = 3.0;
 
@@ -287,7 +310,7 @@ public final class BotParties
 					{
 						continue; // it would have to go hot and cannot now: it keeps its seat for a bot that can
 					}
-					if ((levels.size() < params.maxSize()) && fits(levels, bot.level(), params.levelRange()) && (bot.swings() || fighting.contains(party.getKey())))
+					if ((levels.size() < maxSizeFor(Math.min(lowest(levels), bot.level()), params)) && fits(levels, bot.level(), params.levelRange()) && (bot.swings() || fighting.contains(party.getKey())))
 					{
 						final boolean clanmate = (bot.clan() != 0L) && clans.get(party.getKey()).contains(bot.clan());
 						final double gap = (Math.abs(average(levels) - bot.level()) + 1) / (clanmate ? clanWeight : 1.0); // a party with a clanmate counts as closer
@@ -392,7 +415,7 @@ public final class BotParties
 			final List<Integer> levels = new ArrayList<>(List.of(first.level()));
 			boolean swings = first.swings();
 			int j = i + 1;
-			while ((j < left.size()) && (levels.size() < params.maxSize()) && fits(levels, left.get(j).level(), params.levelRange()))
+			while ((j < left.size()) && (levels.size() < maxSizeFor(first.level(), params)) && fits(levels, left.get(j).level(), params.levelRange())) // left is by level: the first is the lowest
 			{
 				levels.add(left.get(j).level());
 				swings |= left.get(j).swings();
@@ -465,6 +488,16 @@ public final class BotParties
 			max = Math.max(max, l);
 		}
 		return (max - min) <= range;
+	}
+
+	private static int lowest(List<Integer> levels)
+	{
+		int min = Integer.MAX_VALUE;
+		for (int l : levels)
+		{
+			min = Math.min(min, l);
+		}
+		return min;
 	}
 
 	private static int average(List<Integer> levels)

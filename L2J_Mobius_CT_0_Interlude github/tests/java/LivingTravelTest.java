@@ -160,6 +160,7 @@ public class LivingTravelTest
 		testRolesAndPrices();
 		testZoneChooser();
 		testStarterSpillAndTinyZones();
+		testNewbieGroundsEndAndPartySize();
 		testTravelLeg();
 		testTownTripWithScroll();
 		testWalkWithoutScroll();
@@ -847,6 +848,56 @@ public class LivingTravelTest
 		check("grade by level", (LivingSupplies.gradeFor(19) == 0) && (LivingSupplies.gradeFor(20) == 1) && (LivingSupplies.gradeFor(40) == 2) && (LivingSupplies.gradeFor(76) == 5));
 		check("a tier costs its real kit price", SupplyPlanner.nextTierPrice(1, new SupplyPlanner.Prices(90L, 7L, 400L, 1_392_060L), supply()) == 1_392_060L);
 		check("without item prices the configured cost is the fallback", SupplyPlanner.nextTierPrice(1, prices(), supply()) == 100_000L);
+	}
+
+	/** FPC-485 to 487: newbie grounds end where their monsters stop paying, party size follows level, crowded newbie grounds spill instead of grouping. */
+	private static void testNewbieGroundsEndAndPartySize() throws Exception
+	{
+		final ZoneCatalog grounds = ZoneCatalog.parse("<zones>" //
+			+ "<town name=\"Alpha\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/></town>" //
+			+ "<zone name=\"Home Field\" minLevel=\"1\" maxLevel=\"10\" mobLevel=\"4.3\" starterRace=\"Dwarf\"><spot x=\"2000\" y=\"0\" z=\"0\"/><monster npcId=\"20120\" count=\"40\"/></zone>" //
+			+ "<zone name=\"Old Field\" minLevel=\"1\" maxLevel=\"10\" starterRace=\"Human\"><spot x=\"2500\" y=\"0\" z=\"0\"/><monster npcId=\"20120\" count=\"40\"/></zone>" //
+			+ "<zone name=\"Brigand Den\" minLevel=\"9\" maxLevel=\"11\" mobLevel=\"10.4\"><spot x=\"4000\" y=\"0\" z=\"0\"/><monster npcId=\"20121\" count=\"10\"/></zone>" //
+			+ "</zones>");
+		final ZoneCatalog.Town alpha = grounds.town("Alpha");
+		final ZoneCatalog.Zone home = grounds.zone("Home Field");
+		check("FPC-485: newbie grounds end 5 levels above their monsters", home.lastLevel() == 9);
+		check("and never past the top of their range", grounds.zone("Old Field").lastLevel() == 10);
+		final ZoneChooser.Choice nine = ZoneChooser.choose(new ZoneChooser.Situation(9, "Dwarf", null, alpha, 100_000L, Map.of(), 40), grounds, null);
+		check("a level 9 Dwarf still hunts its newbie grounds", (nine != null) && "Home Field".equals(nine.zone().name()));
+		final ZoneChooser.Choice ten = ZoneChooser.choose(new ZoneChooser.Situation(10, "Dwarf", home, alpha, 100_000L, Map.of(), 40), grounds, null);
+		check("a level 10 Dwarf leaves them for a field that fits", (ten != null) && "Brigand Den".equals(ten.zone().name()));
+		final GoalPlanner.Plan outgrown = GoalPlanner.plan(new GoalPlanner.View(10, 100_000L, 10L, 5000L, 2L, 1, true, "Home Field", 1, 10, "Brigand Den", null, null, null, null, null, null, null, home.lastLevel(), null, null, null, null, null, null, false, null), prices(), supply());
+		check("and the planner calls them outleveled", (outgrown.chosen().goal() == GoalPlanner.Goal.RELOCATE) && outgrown.chosen().key().startsWith("outleveled-"));
+
+		// FPC-486: party size by the lowest member's level, never above RealPartyMaxSize.
+		final BotParties.Params nine9 = new BotParties.Params(true, 5, 9, 1L, 2L, 2, 0.75);
+		check("FPC-486: 3 below level 20, 5 from 20, 7 from 40, 9 from 52", (BotParties.maxSizeFor(1, nine9) == 3) && (BotParties.maxSizeFor(19, nine9) == 3) && (BotParties.maxSizeFor(20, nine9) == 5) && (BotParties.maxSizeFor(40, nine9) == 7) && (BotParties.maxSizeFor(51, nine9) == 7) && (BotParties.maxSizeFor(52, nine9) == 9));
+		check("never above RealPartyMaxSize", BotParties.maxSizeFor(60, new BotParties.Params(true, 5, 4, 1L, 2L, 2, 0.75)) == 4);
+		final long[] next = { 700L };
+		final List<BotParties.Member> young = new ArrayList<>();
+		for (int i = 0; i < 9; i++)
+		{
+			young.add(new BotParties.Member(60 + i, 9, "Field", 0, false, true, true));
+		}
+		final List<BotParties.Join> small = BotParties.form(young, () -> next[0]++, nine9);
+		final Map<Long, Long> sizes = new HashMap<>();
+		small.forEach(j -> sizes.merge(j.party(), 1L, Long::sum));
+		check("nine level 9 seekers make three parties of three, not one of nine", (small.size() == 9) && (sizes.size() == 3) && sizes.values().stream().allMatch(n -> n == 3L));
+		final List<BotParties.Join> noSeat = BotParties.form(List.of(
+			new BotParties.Member(70, 9, "Field", 800, false, false, true),
+			new BotParties.Member(71, 9, "Field", 800, false, false, true),
+			new BotParties.Member(72, 10, "Field", 800, false, false, true),
+			new BotParties.Member(73, 9, "Field", 0, false, true, true)), () -> next[0]++, nine9);
+		check("a seeker does not join a young party that is already full", noSeat.stream().noneMatch(j -> j.party() == 800L));
+
+		// FPC-487: the spill out of crowded newbie grounds is not held back by a party.
+		final ZoneChooser.Situation packed = new ZoneChooser.Situation(6, "Dwarf", home, alpha, 100_000L, Map.of("Home Field", 60), 40);
+		final String spillWhy = ZoneChooser.leaveReason(packed, grounds);
+		check("FPC-487: crowded newbie grounds give a spill reason", ZoneChooser.isStarterSpill(spillWhy) && spillWhy.startsWith("it is crowded"));
+		check("an ordinary crowded zone does not", !ZoneChooser.isStarterSpill("it is crowded (9 bots for 5)"));
+		final GoalPlanner.Plan spillMove = GoalPlanner.inParty(GoalPlanner.plan(new GoalPlanner.View(6, 100_000L, 10L, 5000L, 2L, 1, true, "Home Field", 1, 10, "Brigand Den", null, null, null, null, null, null, null, 9, null, null, null, null, null, null, false, spillWhy), prices(), supply()));
+		check("a party member leaves crowded newbie grounds without waiting for a break", (spillMove.chosen().goal() == GoalPlanner.Goal.RELOCATE) && spillMove.chosen().key().startsWith("spill-"));
 	}
 
 	/** FPC-479 and FPC-480: crowded newbie grounds send bots from level 5 to the fields around; a zone of a stray spawn or two is never picked for hunting. */

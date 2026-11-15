@@ -61,7 +61,8 @@ the hand-picked `ZONES` list in that tool and re-run it rather than editing the 
 A **ground** is a place players name ("Cruma Tower", "Devil's Isle"); an **area** is one part of it, a normal zone of its own named
 `Ground: Area N` with its own level band, monsters, spots, capacity and gatekeeper route. A ground that clusters into one part keeps
 its own name and band; every zone has a `ground` attribute naming its ground and an optional `description`. The newbie grounds
-are not split. Everything keyed by zone name (who is where, capacity, the death avoidance, a dry zone, drops, SP ratio, the zone
+are not split, and like every zone a bot leaves them 5 levels above their average monster (`mobLevel`), at the latest past
+their top level: Talking Island and the Dark Elf grounds at 9, Orc and Dwarf at 10, Elven at 11. Everything keyed by zone name (who is where, capacity, the death avoidance, a dry zone, drops, SP ratio, the zone
 combat model) therefore works per area, and a bot that hunts in one area may move to another of the same ground. Chat says the
 ground ("im at Cruma Tower"), never "Cruma Tower: Area 2"; the decision log keeps the area. A bot saved with a pre-split zone name
 (for example "Cruma Tower") is moved at load to the area of that ground that suits its level, or Area 1 (the entrance), and the
@@ -465,8 +466,11 @@ A bot that took a hatchling in its pet quest (`PetQuestChance`) keeps it grown: 
 
 - **Who.** A bot that wants a group (healers always, others by the level chance of `ColdParty`, or once hunting alone
   is a loss, for example after too many deaths) looks for free bots hunting the same zone within
-  `RealPartyLevelRange` (5) levels. It joins a party with room, or forms one of 2 to `RealPartyMaxSize` (4). No roles
-  are needed. Bots in a player's party, raiding, travelling or on an errand are not free. Most bots stay solo.
+  `RealPartyLevelRange` (5) levels. It joins a party with room, or forms one of 2 to `RealPartyMaxSize` (9). The size
+  also follows the lowest member's level: at most 3 below level 20, 5 from 20, 7 from 40, 9 from 52 (a bigger party
+  from before sheds its highest members). Crowded newbie grounds send nobody looking for a party: from level 5 the bots
+  spill to the fields around, and a party there does not hold that move back. No roles are needed. Bots in a player's
+  party, raiding, travelling or on an errand are not free. Most bots stay solo.
 - **Sharing.** Cold, the party kills at its members' own kill rates added up (capped by the zone's respawns). Each
   kill's experience is shared by the server's party rules: the bonus for the member count, split by level squared.
   Each drop is shared by the member count. A member's deaths are its own rate spread over the members, lower by

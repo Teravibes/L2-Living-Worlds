@@ -218,6 +218,50 @@ public final class ZoneCatalog
 	}
 
 	/**
+	 * A dungeon that lies under the ground or the sea in the same x and y as the surface above it (FPC-488): the Elven Ruins
+	 * under the sea south of Talking Island, the Elven Fortress dungeon under the land by the Elven Village. Every rock or
+	 * wall point of such a dungeon has only the surface above it in the geodata, so a character or a monster that clips into
+	 * a wall snaps up to that surface. A box in x and y and the band in z that holds its floors.
+	 * @param name the dungeon's name
+	 * @param minX west edge
+	 * @param maxX east edge
+	 * @param minY north edge
+	 * @param maxY south edge
+	 * @param minZ lowest floor
+	 * @param maxZ highest floor (the surface above is well over it)
+	 */
+	public record Underground(String name, int minX, int maxX, int minY, int maxY, int minZ, int maxZ)
+	{
+		/**
+		 * @param x a point's x
+		 * @param y a point's y
+		 * @return whether the point lies over or in this dungeon's box
+		 */
+		public boolean covers(int x, int y)
+		{
+			return (x >= minX) && (x <= maxX) && (y >= minY) && (y <= maxY);
+		}
+
+		/**
+		 * @param z a height
+		 * @return whether it is a height of the dungeon's floors
+		 */
+		public boolean inBand(int z)
+		{
+			return (z >= minZ) && (z <= maxZ);
+		}
+
+		/**
+		 * @param point a point
+		 * @return whether it is inside the dungeon (its box and its floors' band)
+		 */
+		public boolean holds(Point point)
+		{
+			return covers(point.x(), point.y()) && inBand(point.z());
+		}
+	}
+
+	/**
 	 * A named hunting zone.
 	 * @param name the zone name
 	 * @param minLevel the lowest level it suits
@@ -366,6 +410,7 @@ public final class ZoneCatalog
 	private final List<Town> _towns;
 	private final List<Zone> _zones;
 	private final List<Island> _islands;
+	private final List<Underground> _undergrounds;
 	private final int _freeTeleportLevel;
 	private final Map<String, Zone> _byName = new java.util.HashMap<>(); // built once: zone(name) and groundOf(ground) are called per bot per tick
 	private final Map<String, List<Zone>> _byGround = new java.util.HashMap<>();
@@ -379,14 +424,20 @@ public final class ZoneCatalog
 
 	public ZoneCatalog(List<Town> towns, List<Zone> zones, List<Island> islands)
 	{
-		this(towns, zones, islands, 0);
+		this(towns, zones, islands, List.of(), 0);
 	}
 
-	private ZoneCatalog(List<Town> towns, List<Zone> zones, List<Island> islands, int freeTeleportLevel)
+	public ZoneCatalog(List<Town> towns, List<Zone> zones, List<Island> islands, List<Underground> undergrounds)
+	{
+		this(towns, zones, islands, undergrounds, 0);
+	}
+
+	private ZoneCatalog(List<Town> towns, List<Zone> zones, List<Island> islands, List<Underground> undergrounds, int freeTeleportLevel)
 	{
 		_towns = Collections.unmodifiableList(new ArrayList<>(towns));
 		_zones = Collections.unmodifiableList(new ArrayList<>(zones));
 		_islands = Collections.unmodifiableList(new ArrayList<>(islands));
+		_undergrounds = Collections.unmodifiableList(new ArrayList<>(undergrounds));
 		_freeTeleportLevel = Math.max(0, freeTeleportLevel);
 		final Map<String, List<Zone>> grounds = new java.util.HashMap<>();
 		for (Zone zone : _zones)
@@ -405,7 +456,7 @@ public final class ZoneCatalog
 	 */
 	public ZoneCatalog withFreeTeleportLevel(int level)
 	{
-		return new ZoneCatalog(_towns, _zones, _islands, level);
+		return new ZoneCatalog(_towns, _zones, _islands, _undergrounds, level);
 	}
 
 	/** @return the highest level the gatekeepers teleport for free (0 when everyone pays) */
@@ -600,6 +651,91 @@ public final class ZoneCatalog
 	 * @param b another point
 	 * @return whether both are on the same land (the same island, or both on the mainland), so one can walk between them
 	 */
+	/** @return the dungeons that lie under the surface in the same x and y (FPC-488) */
+	public List<Underground> undergrounds()
+	{
+		return _undergrounds;
+	}
+
+	/**
+	 * @param x a point's x
+	 * @param y a point's y
+	 * @return the dungeon whose box covers the point (over it or in it), or null when none does
+	 */
+	public Underground undergroundAt(int x, int y)
+	{
+		for (Underground underground : _undergrounds)
+		{
+			if (underground.covers(x, y))
+			{
+				return underground;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * @param zone a zone
+	 * @return the dungeon the zone hunts in (one of its spots lies in it), or null for a zone on the surface
+	 */
+	public Underground undergroundOf(Zone zone)
+	{
+		if (zone != null)
+		{
+			for (Point spot : zone.spots())
+			{
+				final Underground underground = undergroundAt(spot.x(), spot.y());
+				if ((underground != null) && underground.inBand(spot.z()))
+				{
+					return underground;
+				}
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The zone a gatekeeper teleport is the only way into (FPC-488): a point on an island with no town of its own (the Elven
+	 * Ruins: only Siff's teleport gets in), taken from the zone of that island whose spot is nearest the point and which
+	 * has a teleport.
+	 * @param point a point
+	 * @return the zone, or null when the point is not in such a place
+	 */
+	public Zone teleportOnlyZoneAt(Point point)
+	{
+		final Island island = islandAt(point);
+		if (island == null)
+		{
+			return null;
+		}
+		for (Town town : _towns)
+		{
+			if (island.contains(town.arrival()))
+			{
+				return null; // a town on the island: one walks in from it
+			}
+		}
+		Zone best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Zone zone : _zones)
+		{
+			if (zone.teleports().isEmpty())
+			{
+				continue;
+			}
+			for (Point spot : zone.spots())
+			{
+				final double distance = spot.distance(point);
+				if (island.contains(spot) && (distance < bestDistance))
+				{
+					bestDistance = distance;
+					best = zone;
+				}
+			}
+		}
+		return best;
+	}
+
 	public boolean sameLand(Point a, Point b)
 	{
 		return islandAt(a) == islandAt(b);
@@ -935,6 +1071,7 @@ public final class ZoneCatalog
 		final List<Town> towns = new ArrayList<>();
 		final List<Zone> zones = new ArrayList<>();
 		final List<Island> islands = new ArrayList<>();
+		final List<Underground> undergrounds = new ArrayList<>();
 		final NodeList children = document.getDocumentElement().getChildNodes();
 		for (int i = 0; i < children.getLength(); i++)
 		{
@@ -1026,6 +1163,10 @@ public final class ZoneCatalog
 			{
 				islands.add(new Island(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minX")), Integer.parseInt(element.getAttribute("maxX")), Integer.parseInt(element.getAttribute("minY")), Integer.parseInt(element.getAttribute("maxY")), element.hasAttribute("minZ") ? Integer.parseInt(element.getAttribute("minZ")) : Integer.MIN_VALUE, element.hasAttribute("maxZ") ? Integer.parseInt(element.getAttribute("maxZ")) : Integer.MAX_VALUE));
 			}
+			else if ("underground".equals(element.getTagName()))
+			{
+				undergrounds.add(new Underground(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minX")), Integer.parseInt(element.getAttribute("maxX")), Integer.parseInt(element.getAttribute("minY")), Integer.parseInt(element.getAttribute("maxY")), Integer.parseInt(element.getAttribute("minZ")), Integer.parseInt(element.getAttribute("maxZ"))));
+			}
 			else if ("zone".equals(element.getTagName()))
 			{
 				final List<Teleport> teleports = new ArrayList<>();
@@ -1061,7 +1202,7 @@ public final class ZoneCatalog
 				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel), element.getAttribute("ground"), element.getAttribute("description"), element.getAttribute("questMin").isEmpty() ? 0 : Integer.parseInt(element.getAttribute("questMin")), element.getAttribute("questLast").isEmpty() ? 0 : Integer.parseInt(element.getAttribute("questLast")), signs.isEmpty() ? null : signs, entrance));
 			}
 		}
-		return new ZoneCatalog(towns, zones, islands);
+		return new ZoneCatalog(towns, zones, islands, undergrounds);
 	}
 
 	private static List<Element> elements(Element parent)

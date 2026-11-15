@@ -359,6 +359,17 @@ ISLANDS = [
     ("Elven Ruins", 40000, 54000, 238000, 254000),  # the Talking Island dungeon: only Tiramisa or a scroll gets out
 ]
 
+# Dungeons under the surface in the same x and y (FPC-488): a box in x/y and the band in z that holds the floors, read
+# off the geodata by flooding the dungeon floor from a monster spawn. Every rock or wall point of these dungeons has only
+# the surface above in the geodata (the sea floor at -4672 over the Elven Ruins, the land at -3248 or higher over the
+# Elven Fortress dungeon), so a character or monster that clips into a wall lands up there. Bots are walked and placed
+# back into the band, and the dungeon's monsters are sent back to their spawn when they end up above it.
+UNDERGROUNDS = [
+    # name, min x, max x, min y, max y, min z, max z
+    ("Elven Ruins", 41100, 49900, 242500, 249900, -6900, -5800),  # floors -6656 to -5960, sea floor -4672 above
+    ("Elven Fortress", 11100, 27350, 74400, 82450, -4600, -3600),  # floors -4416 to -3856, land -3248 and up above
+]
+
 
 def load_npcs():
     """npc id -> (level, type, name)"""
@@ -1227,6 +1238,8 @@ def main():
 
     for name, min_x, max_x, min_y, max_y in ISLANDS:
         lines.append('\t<island name="%s" minX="%d" maxX="%d" minY="%d" maxY="%d" />' % (name.replace("'", "&apos;"), min_x, max_x, min_y, max_y))
+    for name, min_x, max_x, min_y, max_y, min_z, max_z in UNDERGROUNDS:
+        lines.append('\t<underground name="%s" minX="%d" maxX="%d" minY="%d" maxY="%d" minZ="%d" maxZ="%d" />' % (name.replace("'", "&apos;"), min_x, max_x, min_y, max_y, min_z, max_z))
 
     for name, race, center_dest, lo, hi in STARTER_ZONES:
         found = routes_to(center_dest)

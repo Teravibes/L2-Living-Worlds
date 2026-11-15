@@ -164,6 +164,7 @@ public class LivingPopulationManager
 	private volatile Map<String, Map<Long, Integer>> _clansByZone = Map.of(); // zone -> clan id -> clan members hunting it, rebuilt each party tick
 	private long _nextParty; // the next real party id (resolver thread)
 	private static final long PARTY_WINDOW_MS = 4L * 3_600_000L; // a bot keeps its roll (party or alone, who is in it) for this long in a zone
+	private static final long FLOOR_GUARD_MS = 5000L; // how often monsters of a dungeon under the surface are checked for being above it (FPC-488)
 	private static final long MOVE_TICK_MS = 500L; // how often live bots that walk are moved on between the handoff scans (FPC-348)
 	private volatile boolean _zoneRest = true; // zone combat: sitting to refill HP and MP lowers kills (potions cover some HP)
 	private volatile boolean _zoneEvasion = true; // zone combat: monsters miss a bot with evasion
@@ -4683,6 +4684,12 @@ public class LivingPopulationManager
 			_executor.scheduleWithFixedDelay(this::safeHandoffTick, config.handoffIntervalMs(), config.handoffIntervalMs(), TimeUnit.MILLISECONDS);
 			// Live bots walking keep going from one waypoint to the next between the scans (FPC-348).
 			_executor.scheduleWithFixedDelay(this::safeMoveTick, MOVE_TICK_MS, MOVE_TICK_MS, TimeUnit.MILLISECONDS);
+			if (!_catalog.undergrounds().isEmpty())
+			{
+				// Monsters of a dungeon under the surface that ended up above it go back to their spawn (FPC-488).
+				final DungeonFloorGuard floors = new DungeonFloorGuard(_catalog.undergrounds());
+				_executor.scheduleWithFixedDelay(() -> safeFloorGuardTick(floors), FLOOR_GUARD_MS, FLOOR_GUARD_MS, TimeUnit.MILLISECONDS);
+			}
 			LOGGER.info("LivingPopulation: hot/cold handoff enabled (activation " + (int) config.handoffActivationRadius() + "u, cool grace " + (config.handoffCooldownGraceMs() / 1000L) + "s, max hot " + config.effectiveMaxHotBots() + ").");
 		}
 	}
@@ -7419,6 +7426,29 @@ public class LivingPopulationManager
 			out[index] = levels.get(index);
 		}
 		return out;
+	}
+
+	private void safeFloorGuardTick(DungeonFloorGuard floors)
+	{
+		if (_closing)
+		{
+			return;
+		}
+		ThreadPool.execute(() ->
+		{
+			try
+			{
+				final int sent = floors.tick();
+				if (sent > 0)
+				{
+					LOGGER.fine("LivingPopulation: " + sent + " dungeon monster(s) above their dungeon sent back to their spawn.");
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: dungeon floor check failed: " + e.getMessage(), e);
+			}
+		});
 	}
 
 	private void safeMoveTick()

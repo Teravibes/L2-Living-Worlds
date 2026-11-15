@@ -1251,10 +1251,13 @@ def main():
         if not spots:
             problems.append("starter zone %s: no monster spawns found" % name)
             continue
-        lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" starterRace="%s" ground="%s">' % (name, lo, hi, race, name))  # shortcut: newbie grounds are not split into parts, a new bot starts on its race's one ground; split them when the owner reviews them
+        counts = zone_monsters((cx, cy), spawns, npcs, lo, hi, STARTER_RADIUS)
+        # FPC-485: the spawn-weighted monster level, so bots leave the newbie grounds once outgrown (Zone.lastLevel), like any zone.
+        mob_level = sum(npcs[npc_id][0] * count for npc_id, count in counts.items()) / max(1, sum(counts.values()))
+        lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" starterRace="%s" ground="%s">' % (name, lo, hi, mob_level, race, name))  # shortcut: newbie grounds are not split into parts, a new bot starts on its race's one ground; split them when the owner reviews them
         for x, y, z in spots:
             lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
-        lines.extend(monster_lines(zone_monsters((cx, cy), spawns, npcs, lo, hi, STARTER_RADIUS)))
+        lines.extend(monster_lines(counts))
         lines.append("\t</zone>")
 
     review = []  # one record per ground, for tools/zone_review/parts.json

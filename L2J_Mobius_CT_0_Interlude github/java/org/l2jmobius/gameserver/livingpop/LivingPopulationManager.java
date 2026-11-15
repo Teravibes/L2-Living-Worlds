@@ -6499,9 +6499,9 @@ public class LivingPopulationManager
 			final boolean inParty = bot.getParty() != 0L;
 			final boolean pvpMinded = false; // shortcut: no bot is PvP-minded in this stack; feat/pvp-spot-disputes supplies it, and its dispute goes where the DISPUTE step is handled below
 			final CrowdRules.Step step = CrowdRules.stepFor(params, headCount, ZoneChooser.capacityOf(area, _travelConfig.zoneCapacity()), inParty, _crowd.stayed(bot.getId(), zone, now), pvpMinded);
-			if (step == CrowdRules.Step.SEEK_PARTY)
+			if ((step == CrowdRules.Step.SEEK_PARTY) && !area.isStarter())
 			{
-				seekers.add(bot.getId());
+				seekers.add(bot.getId()); // not in newbie grounds: a crowd there spills to the fields around instead of grouping up (FPC-487)
 			}
 			else if ((step == CrowdRules.Step.TAKE_SHARED) && !zone.equals(_shareNoted.put(bot.getId(), zone)))
 			{
@@ -6596,6 +6596,16 @@ public class LivingPopulationManager
 					members.remove(member);
 					changed.add(member);
 				}
+			}
+			final int cap = members.isEmpty() ? 0 : BotParties.maxSizeFor(members.stream().mapToInt(ColdBot::getLevel).min().getAsInt(), params);
+			while (members.size() > Math.max(2, cap))
+			{
+				// A party bigger than a party at its level holds (one formed before FPC-486): its highest members go first.
+				final ColdBot extra = members.stream().max(Comparator.comparingInt(ColdBot::getLevel).thenComparingLong(ColdBot::getId)).get();
+				extra.setParty(0L, 0L);
+				extra.getDecisions().add(now, null, "Left its party: it is bigger than a party at its level keeps (" + cap + ")");
+				members.remove(extra);
+				changed.add(extra);
 			}
 			if ((members.size() >= 2) && members.stream().noneMatch(LivingPopulationManager::swingsInParty))
 			{

@@ -347,14 +347,15 @@ public final class ZoneCatalog
 
 		/**
 		 * @return the highest level a bot keeps hunting here: no more than {@link #OUTGROWN_GAP} above the average
-		 *         monster, the top of the range for newbie grounds, and the top plus {@link ZoneChooser#OUTLEVEL_SLACK} when
-		 *         the monster level is unknown
+		 *         monster, and the top plus {@link ZoneChooser#OUTLEVEL_SLACK} when the monster level is unknown. Newbie
+		 *         grounds follow the same monster rule but never past the top of their range (FPC-485: a level 10 Dwarf no
+		 *         longer farms level 1 to 5 monsters around the village)
 		 */
 		public int lastLevel()
 		{
 			if (isStarter())
 			{
-				return maxLevel;
+				return (mobLevel > 0) ? Math.min(maxLevel, (int) Math.floor(mobLevel + OUTGROWN_GAP)) : maxLevel;
 			}
 			return (mobLevel > 0) ? (int) Math.floor(mobLevel + OUTGROWN_GAP) : (maxLevel + ZoneChooser.OUTLEVEL_SLACK);
 		}

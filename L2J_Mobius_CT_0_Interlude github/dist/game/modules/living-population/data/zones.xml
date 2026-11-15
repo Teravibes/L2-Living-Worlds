@@ -589,6 +589,8 @@
 	<island name="Talking Island" minX="-131072" maxX="-60000" minY="196608" maxY="270000" />
 	<island name="Devil&apos;s Isle" minX="36000" maxX="56000" minY="196000" maxY="220000" />
 	<island name="Elven Ruins" minX="40000" maxX="54000" minY="238000" maxY="254000" />
+	<underground name="Elven Ruins" minX="41100" maxX="49900" minY="242500" maxY="249900" minZ="-6900" maxZ="-5800" />
+	<underground name="Elven Fortress" minX="11100" maxX="27350" minY="74400" maxY="82450" minZ="-4600" maxZ="-3600" />
 	<zone name="Talking Island newbie grounds" minLevel="1" maxLevel="10" starterRace="Human" ground="Talking Island newbie grounds">
 		<spot x="-81412" y="246563" z="-3596" />
 		<spot x="-95164" y="237296" z="-3348" />

@@ -12181,6 +12181,10 @@ public class PhantomManager implements IXmlReader
 			{
 				continue; // only a live OTHER mob that is actually on this phantom
 			}
+			if (Math.abs(phantom.getZ() - monster.getZ()) >= 800)
+			{
+				continue; // on another level (the surface over a dungeon, FPC-488): attacking it would lift the hunter through the rock
+			}
 			if (claimed.containsKey(monster.getObjectId()) || isContestedByPlayer(monster, phantom) || !monster.isAutoAttackable(phantom))
 			{
 				continue; // taken by another phantom this tick, a real player's kill, or not attackable

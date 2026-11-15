@@ -150,6 +150,7 @@ public class LivingTravelTest
 		testFishRewards();
 		testBotAugmentation();
 		testCatalogParse();
+		testDungeonsUnderTheSurface();
 		testColdCursed();
 		testGearSources();
 		testSupplies();
@@ -514,6 +515,34 @@ public class LivingTravelTest
 		check("nearest shopping town skips towns without a grocer", "Alpha".equals(catalog.nearestShoppingTown(new Point(99000, 0, 0)).name()));
 		check("catalog with a grocer town is usable", catalog.isUsable() && !ZoneCatalog.empty().isUsable());
 		check("zoneAt finds the nearest spot", "Near Woods".equals(catalog.zoneAt(new Point(5100, 0, 0), 1000).name()) && (catalog.zoneAt(new Point(30000, 0, 0), 1000) == null));
+	}
+
+	// FPC-488: Sunken Hall lies under the sea in the same x/y as the sea floor above it; only Alpha's gatekeeper teleports in.
+	// Deep Cellar lies under the land and is walked into from the surface.
+	private static final String UNDER_XML = "<zones>" //
+		+ "<town name=\"Alpha\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/><route town=\"Beta\" fee=\"1000\"/></town>" //
+		+ "<town name=\"Beta\" x=\"20000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"3\" x=\"20100\" y=\"0\" z=\"0\"/><grocer npcId=\"4\" x=\"20000\" y=\"100\" z=\"0\"/><route town=\"Alpha\" fee=\"1000\"/></town>" //
+		+ "<island name=\"Sunken Hall\" minX=\"40000\" maxX=\"54000\" minY=\"-5000\" maxY=\"5000\"/>" //
+		+ "<underground name=\"Sunken Hall\" minX=\"41000\" maxX=\"50000\" minY=\"-4000\" maxY=\"4000\" minZ=\"-6900\" maxZ=\"-5800\"/>" //
+		+ "<underground name=\"Deep Cellar\" minX=\"9000\" maxX=\"12000\" minY=\"-1000\" maxY=\"1000\" minZ=\"-4600\" maxZ=\"-3600\"/>" //
+		+ "<zone name=\"Sunken Hall\" minLevel=\"15\" maxLevel=\"20\"><teleport town=\"Alpha\" x=\"48500\" y=\"0\" z=\"-6160\" fee=\"830\"/><spot x=\"47000\" y=\"0\" z=\"-6650\"/></zone>" //
+		+ "<zone name=\"Deep Cellar\" minLevel=\"10\" maxLevel=\"14\"><teleport town=\"Beta\" x=\"13000\" y=\"0\" z=\"-3700\" fee=\"820\"/><spot x=\"10000\" y=\"0\" z=\"-4100\"/></zone>" //
+		+ "<zone name=\"Near Woods\" minLevel=\"10\" maxLevel=\"20\"><spot x=\"5000\" y=\"0\" z=\"0\"/></zone>" //
+		+ "</zones>";
+
+	private static void testDungeonsUnderTheSurface() throws Exception
+	{
+		final ZoneCatalog catalog = ZoneCatalog.parse(UNDER_XML).withFreeTeleportLevel(20);
+		check("parses the dungeons under the surface", catalog.undergrounds().size() == 2);
+		final ZoneCatalog.Underground hall = catalog.undergroundAt(47000, 0);
+		check("finds the dungeon by x and y alone, on the sea floor over it too", (hall != null) && "Sunken Hall".equals(hall.name()) && (catalog.undergroundAt(47000, 0) == catalog.undergroundAt(47000, 100)));
+		check("the band holds the floors and not the sea floor above", hall.holds(new Point(47000, 0, -6650)) && !hall.holds(new Point(47000, 0, -4672)));
+		check("nothing covers the land elsewhere", catalog.undergroundAt(5000, 0) == null);
+		check("a zone with a spot in the dungeon hunts in it", (catalog.undergroundOf(catalog.zone("Sunken Hall")) == hall) && "Deep Cellar".equals(catalog.undergroundOf(catalog.zone("Deep Cellar")).name()));
+		check("a surface zone hunts in none", catalog.undergroundOf(catalog.zone("Near Woods")) == null);
+		check("a point on the townless island is only reached by its teleport", "Sunken Hall".equals(catalog.teleportOnlyZoneAt(new Point(47000, 0, -6650)).name()));
+		check("the mainland and a walked-in dungeon need no such teleport", (catalog.teleportOnlyZoneAt(new Point(5000, 0, 0)) == null) && (catalog.teleportOnlyZoneAt(new Point(10000, 0, -4100)) == null));
+		check("an island with a town of its own is walked on", ZoneCatalog.parse(UNDER_XML.replace("<island name=\"Sunken Hall\" minX=\"40000\"", "<island name=\"Sunken Hall\" minX=\"-1000\"")).teleportOnlyZoneAt(new Point(47000, 0, -6650)) == null);
 	}
 
 	private static void testBotParties()

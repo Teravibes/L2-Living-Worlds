@@ -1584,6 +1584,10 @@ public class HotColdHandoff
 				phantoms.setLivingIdle(player, false);
 				entry._applied = ColdLife.HUNTING;
 			}
+			if (backIntoDungeon(player, bot, life, now))
+			{
+				return;
+			}
 			// Never plan a trip in the middle of a fight, nor right after going hot: every bot that went hot in one scan
 			// planned in the same tick, so a whole crowd read its Scroll of Escape together in front of the player. An archer
 			// out of arrows is the exception: it can only cast, so it plans its trip for more even in a fight (FPC-385).
@@ -2881,6 +2885,13 @@ public class HotColdHandoff
 		final double distance = HandoffPolicy.planarDistance(player.getX(), player.getY(), target.x(), target.y());
 		if (distance <= arriveRange)
 		{
+			final ZoneCatalog.Underground below = overDungeonTarget(player, target);
+			if (below != null)
+			{
+				// Right over a point in a dungeon under the surface (FPC-488): on the land or the sea floor above it, not in
+				// it. Walking on would not get it down, and it hunted up there before: it is put on the target's floor.
+				PhantomManager.getInstance().livingTeleport(player, target.x(), target.y(), target.z());
+			}
 			clearRoute(entry);
 			return true;
 		}
@@ -3017,6 +3028,52 @@ public class HotColdHandoff
 			}
 		}
 		return false; // nothing reachable this tick; the stuck fallback takes over if it stays that way
+	}
+
+	/**
+	 * @return the dungeon under the surface (FPC-488) the target lies in while the character stands above its floors, or
+	 *         null when they are on the same level (or the target is not in such a dungeon)
+	 */
+	private ZoneCatalog.Underground overDungeonTarget(Player player, Point target)
+	{
+		final ColdLife.Context life = _life;
+		final ZoneCatalog.Underground underground = (life == null) ? null : life.catalog().undergroundAt(target.x(), target.y());
+		return ((underground != null) && underground.inBand(target.z()) && (player.getZ() > underground.maxZ())) ? underground : null;
+	}
+
+	/**
+	 * Puts a hunting bot that ended up above its dungeon (FPC-488) back down at the zone's spot nearest to it: on the sea
+	 * floor over the Elven Ruins, or the land over the Elven Fortress dungeon, where it was dragged by a chase or clipped
+	 * into a wall. Its hunt starts again from there.
+	 * @return whether it was put back
+	 */
+	private boolean backIntoDungeon(Player player, ColdBot bot, ColdLife.Context life, long now)
+	{
+		final ZoneCatalog.Zone zone = life.catalog().zone(bot.getZone());
+		final ZoneCatalog.Underground underground = life.catalog().undergroundOf(zone);
+		if ((underground == null) || !underground.covers(player.getX(), player.getY()) || (player.getZ() <= underground.maxZ()) || player.isCastingNow())
+		{
+			return false;
+		}
+		final Point here = new Point(player.getX(), player.getY(), player.getZ());
+		Point best = null;
+		for (Point spot : zone.spots())
+		{
+			if (underground.holds(spot) && ((best == null) || (spot.distance(here) < best.distance(here))))
+			{
+				best = spot;
+			}
+		}
+		if (best == null)
+		{
+			return false;
+		}
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		phantoms.setLivingIdle(player, true); // drops its target and stops the hunt, so nothing drags it back up
+		phantoms.livingTeleport(player, best.x(), best.y(), best.z());
+		phantoms.setLivingIdle(player, false); // hunts again, around the spot
+		bot.getDecisions().add(now, null, "Back down into " + underground.name() + ": it stood above the dungeon at " + here.z());
+		return true;
 	}
 
 	/** @return whether the engine's pathfinding has a way from the character to the target (or it can walk there straight) */

@@ -20,12 +20,14 @@
  */
 package org.l2jmobius.gameserver.network.serverpackets;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.ServerPackets;
-import java.util.List;
 
 public class PartySmallWindowAll extends ServerPacket
 {
@@ -46,25 +48,30 @@ public class PartySmallWindowAll extends ServerPacket
 		buffer.writeInt(_party.getDistributionType().getId());
 		
 		// Fermata: the count and the rows come from one snapshot, because retained parties change the connected view.
-		final List<Player> members = _party.getMembers();
-		buffer.writeInt(members.size() - (members.contains(_exclude) ? 1 : 0));
-		for (Player member : members)
+		final List<Player> members = new ArrayList<>();
+		for (Player member : _party.getMembers())
 		{
 			if ((member != null) && (member != _exclude))
 			{
-				buffer.writeInt(member.getObjectId());
-				buffer.writeString(member.getName());
-				buffer.writeInt((int) member.getCurrentCp()); // c4
-				buffer.writeInt(member.getMaxCp()); // c4
-				buffer.writeInt((int) member.getCurrentHp());
-				buffer.writeInt(member.getMaxHp());
-				buffer.writeInt((int) member.getCurrentMp());
-				buffer.writeInt(member.getMaxMp());
-				buffer.writeInt(member.getLevel());
-				buffer.writeInt(member.getPlayerClass().getId());
-				buffer.writeInt(0); // buffer.writeInt(1); ??
-				buffer.writeInt(member.getRace().ordinal());
+				members.add(member);
 			}
+		}
+		
+		buffer.writeInt(members.size());
+		for (Player member : members)
+		{
+			buffer.writeInt(member.getObjectId());
+			buffer.writeString(member.getName());
+			buffer.writeInt((int) member.getCurrentCp()); // c4
+			buffer.writeInt(member.getMaxCp()); // c4
+			buffer.writeInt((int) member.getCurrentHp());
+			buffer.writeInt(member.getMaxHp());
+			buffer.writeInt((int) member.getCurrentMp());
+			buffer.writeInt(member.getMaxMp());
+			buffer.writeInt(member.getLevel());
+			buffer.writeInt(member.getPlayerClass().getId());
+			buffer.writeInt(0); // buffer.writeInt(1); ??
+			buffer.writeInt(member.getRace().ordinal());
 		}
 	}
 }

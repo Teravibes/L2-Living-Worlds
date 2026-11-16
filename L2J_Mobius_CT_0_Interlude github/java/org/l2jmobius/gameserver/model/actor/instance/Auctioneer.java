@@ -87,6 +87,11 @@ public class Auctioneer extends Npc
 			
 			if (actualCommand.equalsIgnoreCase("auction"))
 			{
+				if (!hasHallAuctionAccess(player))
+				{
+					return;
+				}
+				
 				if (val.isEmpty())
 				{
 					return;
@@ -137,11 +142,19 @@ public class Auctioneer extends Npc
 			}
 			else if (actualCommand.equalsIgnoreCase("confirmAuction"))
 			{
+				if (!hasHallAuctionAccess(player))
+				{
+					return;
+				}
+				
 				try
 				{
 					final ClanHallAuction a = _pendingAuctions.get(player.getClan().getHideoutId());
-					a.confirmAuction();
 					_pendingAuctions.remove(player.getClan().getHideoutId());
+					if (!a.confirmAuction())
+					{
+						player.sendPacket(SystemMessageId.THERE_IS_NOT_ENOUGH_ADENA_IN_THE_CLAN_HALL_WAREHOUSE);
+					}
 				}
 				catch (Exception e)
 				{
@@ -198,6 +211,11 @@ public class Auctioneer extends Npc
 			}
 			else if (actualCommand.equalsIgnoreCase("bid"))
 			{
+				if (!hasHallAuctionAccess(player))
+				{
+					return;
+				}
+				
 				if (val.isEmpty())
 				{
 					return;
@@ -229,6 +247,11 @@ public class Auctioneer extends Npc
 			}
 			else if (actualCommand.equalsIgnoreCase("bid1"))
 			{
+				if (!hasHallAuctionAccess(player))
+				{
+					return;
+				}
+				
 				if ((player.getClan() == null) || (player.getClan().getLevel() < 2))
 				{
 					player.sendPacket(SystemMessageId.ONLY_A_CLAN_LEADER_WHOSE_CLAN_IS_OF_LEVEL_2_OR_HIGHER_IS_ALLOWED_TO_PARTICIPATE_IN_A_CLAN_HALL_AUCTION);
@@ -507,6 +530,11 @@ public class Auctioneer extends Npc
 			}
 			else if (actualCommand.equalsIgnoreCase("doCancelBid"))
 			{
+				if (!hasHallAuctionAccess(player))
+				{
+					return;
+				}
+				
 				if (ClanHallAuctionManager.getInstance().getAuction(player.getClan().getAuctionBiddedAt()) != null)
 				{
 					ClanHallAuctionManager.getInstance().getAuction(player.getClan().getAuctionBiddedAt()).cancelBid(player.getClanId());
@@ -537,6 +565,11 @@ public class Auctioneer extends Npc
 			}
 			else if (actualCommand.equalsIgnoreCase("doCancelAuction"))
 			{
+				if (!hasHallAuctionAccess(player))
+				{
+					return;
+				}
+				
 				if (ClanHallAuctionManager.getInstance().getAuction(player.getClan().getHideoutId()) != null)
 				{
 					ClanHallAuctionManager.getInstance().getAuction(player.getClan().getHideoutId()).cancelAuction();
@@ -546,6 +579,11 @@ public class Auctioneer extends Npc
 			}
 			else if (actualCommand.equalsIgnoreCase("sale2"))
 			{
+				if (!hasHallAuctionAccess(player))
+				{
+					return;
+				}
+				
 				final String filename = "data/html/auction/AgitSale2.htm";
 				final NpcHtmlMessage html = new NpcHtmlMessage(getObjectId());
 				html.setFile(player, filename);
@@ -635,6 +673,25 @@ public class Auctioneer extends Npc
 		}
 		
 		super.onBypassFeedback(player, command);
+	}
+	
+	/**
+	 * Only a member with the clan hall auction privilege may list, bid or cancel (not_authorized.htm otherwise, as sale, cancelAuction and rebid do).
+	 * @param player the player
+	 * @return whether the player may
+	 */
+	private boolean hasHallAuctionAccess(Player player)
+	{
+		if (player.hasAccess(ClanAccess.HALL_AUCTION))
+		{
+			return true;
+		}
+		
+		final NpcHtmlMessage html = new NpcHtmlMessage(getObjectId());
+		html.setFile(player, "data/html/auction/not_authorized.htm");
+		html.replace("%objectId%", String.valueOf(getObjectId()));
+		player.sendPacket(html);
+		return false;
 	}
 	
 	@Override

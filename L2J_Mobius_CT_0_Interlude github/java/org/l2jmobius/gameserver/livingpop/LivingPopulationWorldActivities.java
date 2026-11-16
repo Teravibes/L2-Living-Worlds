@@ -643,7 +643,7 @@ final class LivingPopulationWorldActivities
 				{
 					for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getSpawnedNpcs())
 					{
-						if ((npc != null) && !npc.isDead() && (npc.getInstanceId() == 0) && ((nearest == null) || (Math.hypot(npc.getX() - centre.x(), npc.getY() - centre.y()) < Math.hypot(nearest.getX() - centre.x(), nearest.getY() - centre.y()))))
+						if ((npc != null) && ColdWorld.alive(npc) && (npc.getInstanceId() == 0) && ((nearest == null) || (Math.hypot(npc.getX() - centre.x(), npc.getY() - centre.y()) < Math.hypot(nearest.getX() - centre.x(), nearest.getY() - centre.y()))))
 						{
 							nearest = npc;
 						}

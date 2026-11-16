@@ -385,6 +385,7 @@ final class LivingPopulationColdResolver
 	void resetCursor() { _resolveCursor = 0; }
 	void resolveBatch(long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, int maxLevelGap, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life)
 	{
+	ColdWorld.tick(_host.coldModel() == 4, _host.catalog(), _host.random()); // a change of speed (logged once), and the ledger's monsters whose time has come
 	// Resolve up to resolveBatch due bots, starting from a rotating cursor so a population larger than the batch is
 	// advanced fairly round-robin. (Starting from index 0 every tick would let the first resolveBatch bots, which
 	// become due again by the next tick, monopolize the budget and starve every bot beyond them forever.)
@@ -433,7 +434,6 @@ final class LivingPopulationColdResolver
 	_resolveCursor = index; // resume here next tick so the budget rotates across the whole population
 	}
 
-	private volatile boolean _fourPaused;
 	private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(LivingPopulationManager.class.getName());
 	private static final int DEATH_PENALTY_SKILL = LivingPopulationRaidRuntime.DEATH_PENALTY_SKILL;
 	private static final int DEATH_PENALTY_MAX = LivingPopulationRaidRuntime.DEATH_PENALTY_MAX;
@@ -444,24 +444,7 @@ final class LivingPopulationColdResolver
 
 	boolean fourHunts()
 	{
-		if (_host.coldModel() != 4)
-		{
-			return false;
-		}
-		final boolean paused = LivingClock.speed() > 1;
-		if (paused != _fourPaused)
-		{
-			_fourPaused = paused;
-			if (paused)
-			{
-				LOGGER.warning("LivingPopulation: SimSpeed " + LivingClock.speed() + " runs ahead of the real monsters' respawns: cold hunting uses the 2.0 model until the speed is back to 1 (ColdModel 4 stays set).");
-			}
-			else
-			{
-				LOGGER.info("LivingPopulation: SimSpeed is 1 again: cold hunting is back on the 4.0 model.");
-			}
-		}
-		return !paused;
+		return _host.coldModel() == 4; // at any speed: above 1 the kills go in ColdWorld's sim-time monster ledger (the real monsters respawn on the real clock, which the sim outruns)
 	}
 
 	static long[] petState(ColdBot bot)

@@ -180,6 +180,11 @@ public abstract class ClanHall
 					if ((ClanTable.getInstance().getClan(getOwnerId()).getWarehouse().getAdena() >= _fee) || !_cwh)
 					{
 						final int fee = _endDate == -1 ? _tempFee : _fee;
+						if (_cancelled) // replaced or removed while this run was waiting: never save it back
+						{
+							return;
+						}
+						
 						setEndTime(System.currentTimeMillis() + _rate);
 						dbSave();
 						if (_cwh)
@@ -192,7 +197,7 @@ public abstract class ClanHall
 							_task = ThreadPool.schedule(new FunctionTask(true), _rate);
 						}
 					}
-					else
+					else if (_functions.get(_type) == ClanHallFunction.this) // never the function that replaced this one
 					{
 						removeFunction(_type);
 					}

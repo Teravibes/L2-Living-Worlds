@@ -213,11 +213,14 @@ public class Siege implements Siegable
 				}
 				else if ((timeRemaining <= 86400000) && (timeRemaining > 3600000))
 				{
-					final SystemMessage sm = new SystemMessage(SystemMessageId.THE_REGISTRATION_TERM_FOR_S1_HAS_ENDED);
-					sm.addCastleId(getCastle().getResidenceId());
-					Broadcast.toAllOnlinePlayers(sm);
-					_isRegistrationOver = true;
-					clearSiegeWaitingClan();
+					if (!_isRegistrationOver) // a task that fires a moment early lands here again: announce once
+					{
+						final SystemMessage sm = new SystemMessage(SystemMessageId.THE_REGISTRATION_TERM_FOR_S1_HAS_ENDED);
+						sm.addCastleId(getCastle().getResidenceId());
+						Broadcast.toAllOnlinePlayers(sm);
+						_isRegistrationOver = true;
+						clearSiegeWaitingClan();
+					}
 					_scheduledStartSiegeTask = ThreadPool.schedule(new ScheduleStartSiegeTask(_castleInst), timeRemaining - 3600000); // Prepare task for 1 hr left before siege start.
 				}
 				else if ((timeRemaining <= 3600000) && (timeRemaining > 600000))

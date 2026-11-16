@@ -208,6 +208,11 @@ public class Castle extends AbstractResidence
 							fee = _tempFee;
 						}
 						
+						if (_cancelled) // replaced or removed while this run was waiting: never save it back
+						{
+							return;
+						}
+						
 						setEndTime(System.currentTimeMillis() + _rate);
 						dbSave();
 						if (_cwh)
@@ -220,7 +225,7 @@ public class Castle extends AbstractResidence
 							_task = ThreadPool.schedule(new FunctionTask(true), _rate);
 						}
 					}
-					else
+					else if (_function.get(_type) == CastleFunction.this) // never the function that replaced this one
 					{
 						removeFunction(_type);
 					}

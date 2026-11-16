@@ -1169,8 +1169,16 @@ final class LivingPopulationWorldActivities
 		}
 	}
 
+	/** Above SimSpeed 1: each rotating auto-spawn's place on the sim clock (spawn instance object id), see {@link MammonRotation}. */
+	private static final Map<Integer, MammonRotation.State> MAMMON_SIM = new java.util.concurrent.ConcurrentHashMap<>();
+
 	static ZoneCatalog.Point mammonAt(int npcId)
 	{
+		if (LivingClock.speed() > 1)
+		{
+			return mammonSimAt(npcId);
+		}
+		MAMMON_SIM.clear(); // back at 1x the stock rotation is the truth again
 		for (org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.AutoSpawnInstance spawn : org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.getInstance().getAutoSpawnInstances(npcId))
 		{
 			for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getNpcList())
@@ -1182,6 +1190,73 @@ final class LivingPopulationWorldActivities
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Above SimSpeed 1 the stock AutoSpawnHandler still moves the Mammon merchants every real respawn delay, which is N
+	 * times longer in sim time. The bots read where the rotation would have them on the sim clock instead
+	 * ({@link MammonRotation}: same delays, same random or in-order pick). A spawn that does not rotate (no despawn
+	 * delay) stands where the stock one stands.
+	 * shortcut: the sim rotation starts at the switch from where the real one stands then, with a full respawn delay to
+	 * go (the stock task's phase is not read); every later move follows the stock rule
+	 */
+	private static ZoneCatalog.Point mammonSimAt(int npcId)
+	{
+		final long now = LivingClock.now();
+		for (org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.AutoSpawnInstance spawn : org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.getInstance().getAutoSpawnInstances(npcId))
+		{
+			final List<org.l2jmobius.gameserver.model.Location> places = spawn.getLocationList();
+			if (!spawn.isSpawnActive() || places.isEmpty())
+			{
+				continue;
+			}
+			if (spawn.getDespawnDelay() <= 0)
+			{
+				for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getNpcList())
+				{
+					if (npc.isSpawned() && !npc.isDecayed())
+					{
+						return new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ());
+					}
+				}
+				continue;
+			}
+			final MammonRotation.State state = MAMMON_SIM.compute(spawn.getObjectId(), (id, was) ->
+			{
+				final MammonRotation.State from = (was != null) ? was : new MammonRotation.State(nearest(places, spawn), now, now + spawn.getRespawnDelay());
+				return MammonRotation.step(from, now, spawn.getRespawnDelay(), places.size(), spawn.isRandomSpawn(), LivingPopulationManager.seededRandom());
+			});
+			if (MammonRotation.shown(state, now, spawn.getDespawnDelay()))
+			{
+				final org.l2jmobius.gameserver.model.Location at = places.get(state.index());
+				return new ZoneCatalog.Point(at.getX(), at.getY(), at.getZ());
+			}
+		}
+		return null;
+	}
+
+	/** @return the index of the location the spawn's NPC stands nearest to now (its last index when it stands nowhere) */
+	private static int nearest(List<org.l2jmobius.gameserver.model.Location> places, org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.AutoSpawnInstance spawn)
+	{
+		for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getNpcList())
+		{
+			if (npc.isSpawned() && !npc.isDecayed())
+			{
+				int best = 0;
+				double bestDistance = Double.MAX_VALUE;
+				for (int i = 0; i < places.size(); i++)
+				{
+					final double distance = npc.calculateDistance2D(places.get(i));
+					if (distance < bestDistance)
+					{
+						best = i;
+						bestDistance = distance;
+					}
+				}
+				return best;
+			}
+		}
+		return 0;
 	}
 
 	int strifeHolder()

@@ -236,6 +236,12 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
+
+	/** @return the Living Population's random (seeded by SimSeed), for static helpers that roll for the cold sim */
+	static Random seededRandom()
+	{
+		return getInstance()._random;
+	}
 	private volatile long _simSeed; // SimSeed: 0 = unseeded; else the Random above is reseeded with it at every start
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */

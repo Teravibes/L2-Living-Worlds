@@ -96,6 +96,8 @@ public class LoginServer
 		org.l2jmobius.commons.ui.ServerCenterBridge.prepare();
 		_loginServerLaunchArgs = LoginServerLaunchArgumentsParser.parse();
 		
+		// Living World: install the config files a patch left in config-updates, keeping the player's own settings.
+		org.l2jmobius.commons.util.ConfigUpdates.applyForServerIn(java.nio.file.Path.of(""));
 		initializeInterfaceLayer();
 		initializeLoggingLayer();
 		org.l2jmobius.commons.ui.ServerCenterBridge.start();

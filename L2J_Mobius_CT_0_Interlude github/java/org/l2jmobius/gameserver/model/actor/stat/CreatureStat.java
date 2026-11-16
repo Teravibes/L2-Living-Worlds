@@ -330,7 +330,9 @@ public class CreatureStat
 	 */
 	public int getMCriticalHit(Creature target, Skill skill)
 	{
-		int val = (int) (calcStat(Stat.MCRITICAL_RATE, 1, target, skill) * 10);
+		// Interlude: out of 1000, from the template's base (5, i.e. 0.5%) times the WIT bonus and buffs. It was 1 x 10 truncated: double the
+		// base and the decimals cut (Gracia Part 1 later raised the rate 10 times and capped it at 20%: lineage2wiki.org/gracia1/patch-notes).
+		double val = calcStat(Stat.MCRITICAL_RATE, _creature.getTemplate().getBaseMCritRate(), target, skill);
 		
 		if ((skill != null) && (target != null) && _creature.isPlayable())
 		{
@@ -349,7 +351,7 @@ public class CreatureStat
 		val = Math.min(val, PlayerConfig.MAX_MCRIT_RATE);
 		// }
 		
-		return val;
+		return (int) (val + .5);
 	}
 	
 	/**

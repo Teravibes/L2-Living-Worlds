@@ -166,7 +166,7 @@ final class ClanGoalDirector
 			}
 			if (settings.shareGear())
 			{
-				store(clan, members, life, needs);
+				store(clan, members, life, needs, now);
 				handOut(clan, members, life, settings, now);
 			}
 		}
@@ -824,6 +824,10 @@ final class ClanGoalDirector
 			{
 				return;
 			}
+			if (ColdLife.loggedOff(member, now))
+			{
+				continue; // logged off for its off-hours: out of the world, nothing is handed to it until it is back (FPC-470)
+			}
 			int best = 0;
 			int bestGain = 0;
 			final Map<Integer, Integer> gains = new HashMap<>();
@@ -845,12 +849,12 @@ final class ClanGoalDirector
 	}
 
 	/** Cold members put in the clan warehouse what they kept for the clan: pieces a clanmate would wear and the craft's materials. */
-	private void store(Clan clan, List<ColdBot> members, ColdLife.Context life, Map<Integer, Long> needs)
+	private void store(Clan clan, List<ColdBot> members, ColdLife.Context life, Map<Integer, Long> needs, long now)
 	{
 		final Map<Integer, Long> stillNeeded = new HashMap<>(needs);
 		for (ColdBot member : members)
 		{
-			if (member.isHotLock() || (life.storage() == null))
+			if (member.isHotLock() || (life.storage() == null) || ColdLife.loggedOff(member, now)) // logged off: out of the world, it reaches no warehouse (FPC-470)
 			{
 				continue;
 			}

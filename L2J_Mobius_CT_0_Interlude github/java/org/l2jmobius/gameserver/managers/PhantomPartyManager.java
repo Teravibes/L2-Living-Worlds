@@ -78,6 +78,8 @@ import org.l2jmobius.gameserver.model.events.holders.actor.player.trade.OnPlayer
 import org.l2jmobius.gameserver.model.events.holders.actor.player.trade.OnPlayerTradeFinish;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.trade.OnPlayerTradeStart;
 import org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.model.groups.CommandChannel;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.instancezone.Instance;
 import org.l2jmobius.gameserver.model.olympiad.Olympiad;
@@ -87,6 +89,7 @@ import org.l2jmobius.gameserver.model.groups.PartyMessageType;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.model.item.Weapon;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
@@ -101,6 +104,7 @@ import org.l2jmobius.gameserver.modules.ModuleSupport;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 import org.l2jmobius.gameserver.network.serverpackets.SocialAction;
+import org.l2jmobius.gameserver.util.LocationUtil;
 
 /**
  * Recruited combat-party brain.
@@ -118,7 +122,85 @@ import org.l2jmobius.gameserver.network.serverpackets.SocialAction;
  */
 public class PhantomPartyManager
 {
-	private static final Logger LOGGER = Logger.getLogger(PhantomPartyManager.class.getName());
+	private PhantomPartyMembership _phantomPartyMembership; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+
+	PhantomPartyMembership phantomPartyMembership()
+	{
+		PhantomPartyMembership helper = _phantomPartyMembership;
+		if (helper == null)
+		{
+			helper = new PhantomPartyMembership(this);
+			_phantomPartyMembership = helper;
+		}
+		return helper;
+	}
+
+	private PhantomPartyCommands _phantomPartyCommands; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+
+	PhantomPartyCommands phantomPartyCommands()
+	{
+		PhantomPartyCommands helper = _phantomPartyCommands;
+		if (helper == null)
+		{
+			helper = new PhantomPartyCommands(this);
+			_phantomPartyCommands = helper;
+		}
+		return helper;
+	}
+
+	private PhantomPartyMovement _phantomPartyMovement; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+
+	PhantomPartyMovement phantomPartyMovement()
+	{
+		PhantomPartyMovement helper = _phantomPartyMovement;
+		if (helper == null)
+		{
+			helper = new PhantomPartyMovement(this);
+			_phantomPartyMovement = helper;
+		}
+		return helper;
+	}
+
+	private PhantomPartySupport _phantomPartySupport; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+
+	PhantomPartySupport phantomPartySupport()
+	{
+		PhantomPartySupport helper = _phantomPartySupport;
+		if (helper == null)
+		{
+			helper = new PhantomPartySupport(this);
+			_phantomPartySupport = helper;
+		}
+		return helper;
+	}
+
+	private PhantomPartyLoot _phantomPartyLoot; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+
+	PhantomPartyLoot phantomPartyLoot()
+	{
+		PhantomPartyLoot helper = _phantomPartyLoot;
+		if (helper == null)
+		{
+			helper = new PhantomPartyLoot(this);
+			_phantomPartyLoot = helper;
+		}
+		return helper;
+	}
+
+	private PhantomPartyRaidCoordinator _phantomPartyRaidCoordinator; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+
+	PhantomPartyRaidCoordinator phantomPartyRaidCoordinator()
+	{
+		PhantomPartyRaidCoordinator helper = _phantomPartyRaidCoordinator;
+		if (helper == null)
+		{
+			helper = new PhantomPartyRaidCoordinator(this);
+			_phantomPartyRaidCoordinator = helper;
+		}
+		return helper;
+	}
+
+	static final Logger LOGGER = Logger.getLogger(PhantomPartyManager.class.getName());
 
 	/**
 	 * Raid combat trace. When on, the manager logs (to the gameserver log) a periodic snapshot of every party with a
@@ -136,105 +218,118 @@ public class PhantomPartyManager
 	// any melee playstyle skill's cast/hit time) the flag is treated as stale so the member's auto-attack resumes
 	// instead of standing idle "mid-cast" - the freeze a low-MP dagger showed when its only skill was gated out.
 	private static final long CAST_FLAG_STALE_MS = 1500;
-	private static final int MAX_PER_REQUEST = 8; // a full party (minus the leader) from one shout, slots permitting
-	private static final int APPROACH_MIN = 700; // how far out a recruit spawns before walking in (close, so a raid party assembles fast)
-	private static final int APPROACH_MAX = 1300;
+	static final int MAX_PER_REQUEST = 8; // a full party (minus the leader) from one shout, slots permitting
+	static final int APPROACH_MIN = 700; // how far out a recruit spawns before walking in (close, so a raid party assembles fast)
+	static final int APPROACH_MAX = 1300;
 	// Outside a peace zone (open field, dungeon) the long walk-in is fragile: a random far anchor can land in a wall,
 	// off a ledge, or in another room, and a recruit jogging hundreds of units through mob packs aggros them or gets
 	// stuck. There a recruit instead spawns right beside the leader (this offset band), on a geo-validated reachable
 	// tile, and reports in on the spot. The charming walk-in is kept only in peace zones (towns), where it is safe and
 	// other players can see it.
-	private static final int ADJACENT_MIN = 60;
-	private static final int ADJACENT_MAX = 130;
+	static final int ADJACENT_MIN = 60;
+	static final int ADJACENT_MAX = 130;
 	private static final long ARRIVE_RANGE = 220; // close enough to the leader to say "here, inv me"
 	private static final long RECRUIT_TIMEOUT = 150000; // give up + despawn if never invited within this window
-	private static final long SPAWN_STAGGER = 500; // small gap so arrivals don't pop on one tile, but a full comp still assembles in a few seconds
-	private static final int FOLLOW_RANGE = 250;
+	static final long SPAWN_STAGGER = 500; // small gap so arrivals don't pop on one tile, but a full comp still assembles in a few seconds
+	static final int FOLLOW_RANGE = 250;
 	// Formation follow: each member keeps a STABLE personal slot (own compass direction + distance) around the
 	// leader and moves to that slot, instead of the engine FOLLOW intention aimed at the leader itself - which
 	// walked every member to within 50-100 of the same point on the same 1s heartbeat, so they stacked on one tile
 	// and lurched in perfect sync. The slot band tops out so a settled member still counts as "arrived" for the
 	// invite check (max slot 110 + tolerance 60 <= ARRIVE_RANGE 220).
 	private static final int FORMATION_MIN_DIST = 50;
-	private static final int FORMATION_MAX_DIST = 110;
-	private static final int FORMATION_TOLERANCE = 60; // settled when this close to the slot - don't micro-adjust
-	private static final int FORMATION_REISSUE_DELTA = 50; // re-path only when the slot moved this far (leader ran on)
+	static final int FORMATION_MAX_DIST = 110;
+	static final int FORMATION_TOLERANCE = 60; // settled when this close to the slot - don't micro-adjust
+	static final int FORMATION_REISSUE_DELTA = 50; // re-path only when the slot moved this far (leader ran on)
 	private static final int MOVE_JITTER_MAX = 700; // per-member idle->move delay so the party doesn't lurch as one
-	private static final int CATCHUP_TP_RANGE = 2000; // fallen this far behind the follow target: teleport to catch up
-	private static final int LEASH_RANGE = 1400; // free-hunting member is pulled back if it strays this far
-	private static final long TRAVEL_GRACE = 180000; // after a "go to X" order, wait at the spot this long for the leader
+	static final int CATCHUP_TP_RANGE = 2000; // fallen this far behind the follow target: teleport to catch up
+	static final int LEASH_RANGE = 1400; // free-hunting member is pulled back if it strays this far
+	static final long TRAVEL_GRACE = 180000; // after a "go to X" order, wait at the spot this long for the leader
 	private static final int REGROUP_RANGE = 1500; // ...resuming normal follow once the leader arrives within this
-	private static final int SUPPORT_RANGE = 900; // heal/buff/res only when the target is this close
-	private static final int REBUFF_MAX_REFUSALS = 3; // a forced rebuff skips a buff the server refused this many times in a row
-	private static final int ASSIST_MAX_RANGE = 2200; // don't assist a mob the leader targeted across the map
-	private static final int DANGER_RANGE = 700;
+	static final int SUPPORT_RANGE = 900; // heal/buff/res only when the target is this close
+	static final int REBUFF_MAX_REFUSALS = 3; // a forced rebuff skips a buff the server refused this many times in a row
+	static final int ASSIST_MAX_RANGE = 2200; // don't assist a mob the leader targeted across the map
+	static final int DANGER_RANGE = 700;
 	private static final int PARTY_DEFENSE_RANGE = 900; // how far around the leader a mob on the party is noticed and answered
 	// FakePlayerPartyPickup: after a fight a member collects ground drops this close to it...
-	private static final int PARTY_LOOT_SCAN_RANGE = SUPPORT_RANGE;
-	private static final int PARTY_LOOT_PICKUP_RANGE = 40; // ...picking each one up once this close...
-	private static final long PARTY_LOOT_CLAIM_MAX = 6000; // ...and giving up on a drop it could not reach in this long
-	private static final int RAID_TANK_DANGER_PERCENT = 75; // under a raid a tank this low is healed before a res or recharge starts
-	private static final int BUFF_REFRESH_SECONDS = 20;
-	private static final int CASTER_CAST_RANGE = 650; // a nuker walks IN to within this of the assist target so it nukes from range, never melees
-	private static final int[] SUPPORT_MELEE_SKILLS = // Warcryer-line melee openers: Hammer Crush (stun), Steal Essence (drain)
+	static final int PARTY_LOOT_SCAN_RANGE = SUPPORT_RANGE;
+	static final int PARTY_LOOT_PICKUP_RANGE = 40; // ...picking each one up once this close...
+	static final long PARTY_LOOT_CLAIM_MAX = 6000; // ...and giving up on a drop it could not reach in this long
+	static final int RAID_TANK_DANGER_PERCENT = 75; // under a raid a tank this low is healed before a res or recharge starts
+	static final int BUFF_REFRESH_SECONDS = 20;
+	static final int CASTER_CAST_RANGE = 650; // a nuker walks IN to within this of the assist target so it nukes from range, never melees
+	static final int[] SUPPORT_MELEE_SKILLS = // Warcryer-line melee openers: Hammer Crush (stun), Steal Essence (drain)
 	{
 		260,
 		1245
 	};
-	private static final int SUPPORT_MELEE_SKILL_MP = 60; // a Warcryer only spends MP on these above this percent, so its buffs never run dry
-	private static final int CASTER_NUKE_MIN_RANGE = 400; // a spell reaching at least this counts as a ranged nuke when working out where a caster stands
-	private static final int CASTER_REACH_SLACK = 40; // a caster holds within its spell reach plus this (the playstyle's own reach check allows 60 plus collision)
-	private static final int CASTER_RANGE_TOLERANCE = 150; // ...and stands and casts anywhere inside CAST_RANGE + this, never backing off as the mob closes
-	private static final int CASTER_MIN_MP = 20; // below this percent a nuker stops casting and rests instead of meleeing
-	private static final int CASTER_SPREAD_STEP = 110; // lateral spacing between casters so several don't stack and eat one AoE
-	private static final int RAID_BACKLINE_RANGE = 720; // raid ranged/support lane: far enough to avoid melee AoE, close enough for heals
-	private static final int RAID_BACKLINE_TOLERANCE = 140;
-	private static final int RAID_SPREAD_STEP = 140;
-	private static final int LOS_STEP = 150; // when a backline stand point can't see the boss, pull it this much closer and retry
-	private static final int LOS_STEP_MIN = 200; // closest a ranged member is pulled in to regain line of sight (still outside melee)
+	static final int SUPPORT_MELEE_SKILL_MP = 60; // a Warcryer only spends MP on these above this percent, so its buffs never run dry
+	static final int CASTER_NUKE_MIN_RANGE = 400; // a spell reaching at least this counts as a ranged nuke when working out where a caster stands
+	static final int CASTER_REACH_SLACK = 40; // a caster holds within its spell reach plus this (the playstyle's own reach check allows 60 plus collision)
+	static final int CASTER_RANGE_TOLERANCE = 150; // ...and stands and casts anywhere inside CAST_RANGE + this, never backing off as the mob closes
+	static final int CASTER_MIN_MP = 20; // below this percent a nuker stops casting and rests instead of meleeing
+	static final int CASTER_SPREAD_STEP = 110; // lateral spacing between casters so several don't stack and eat one AoE
+	static final int RAID_BACKLINE_RANGE = 720; // raid ranged/support lane: far enough to avoid melee AoE, close enough for heals
+	static final int RAID_BACKLINE_TOLERANCE = 140;
+	static final int RAID_SPREAD_STEP = 140;
+	// Raid ring (FPC-474): ranged members hold fixed slots on a circle around a raid boss (PhantomRaidRing).
+	static final int RING_SLOT_SLACK = 40; // degrees off its slot a member may stand before it moves
+	static final int RING_DANGER_MARGIN = 120; // stand this far past the boss's round area attack when reach allows
+	static final int RING_REACH_INSET = 60; // a new stand point sits this far inside the member's reach
+	static final int RING_ARRIVED = 60; // this close to its stand point it has arrived
+	static final int RING_STALL_TICKS = 5; // ticks spent chasing a slot before it fights from where it is
+	// Allied parties (FPC-475): whole bot parties in the player's command channel, under the player's orders.
+	static final int MAX_ALLIED_PARTIES = PhantomAlliedRules.MAX_ALLIED_PARTIES;
+	static final int STRATEGY_GUIDE_ID = 8871; // with FakePlayerAlliedRetailChannel, lets a player form a command channel
+	static final int CLAN_IMPERIUM_ID = 391;
+	static final int ALLIED_LEVEL_SPREAD = 2; // allied phantoms roll their level this far around the player's
+	static final int RING_SUPPORT_HEAL_RANGE = 600; // a healer's slot stays this close to the tank (most heals reach 600)
+	static final int[] RING_ANGLE_TRIES = { 0, 15, -15, 30, -30 }; // angles tried beside a blind or blocked slot
+	static final int LOS_STEP = 150; // when a backline stand point can't see the boss, pull it this much closer and retry
+	static final int LOS_STEP_MIN = 200; // closest a ranged member is pulled in to regain line of sight (still outside melee)
 	// Archers must hold INSIDE bow reach (the generic 720 backline is past a bow's ~500 range, so they could never fire
 	// from it - the big ranged DPS bug). Hold range is derived from the bow's actual reach; the spread is tighter than
 	// the caster lane so the outer lanes (radial + lateral) still land within reach.
-	private static final int ARCHER_RANGE_MARGIN = 80; // hold this far inside the bow's reach so it actually shoots
+	static final int ARCHER_RANGE_MARGIN = 80; // hold this far inside the bow's reach so it actually shoots
 	private static final int ARCHER_BACKLINE_TOLERANCE = 110;
 	private static final int ARCHER_SPREAD_STEP = 70;
-	private static final int MP_REST_SIT = PhantomPartyDowntime.MP_SIT; // a caster may still finish a fight below this when a skill is available
-	private static final Pattern SIT_ORDER = Pattern.compile("\\bsit(?:\\s+down)?\\b"); // "sit" / "sit down" as a whole word, not "sitting" or "situation"
-	private static final long MOVE_ASIDE_STAND_DELAY = 2600; // a sitting member told to "move" steps aside once it is up
-	private static final String[] MOVE_ASIDE_REPLIES =
+	static final int MP_REST_SIT = PhantomPartyDowntime.MP_SIT; // a caster may still finish a fight below this when a skill is available
+	static final Pattern SIT_ORDER = Pattern.compile("\\bsit(?:\\s+down)?\\b"); // "sit" / "sit down" as a whole word, not "sitting" or "situation"
+	static final long MOVE_ASIDE_STAND_DELAY = 2600; // a sitting member told to "move" steps aside once it is up
+	static final String[] MOVE_ASIDE_REPLIES =
 	{
 		"oops, moving",
 		"sry",
 		"my bad",
 		"moving"
 	};
-	private static final long STAND_SUPPRESS = 30000; // a "stand" order keeps it on its feet this long before auto-rest resumes
+	static final long STAND_SUPPRESS = 30000; // a "stand" order keeps it on its feet this long before auto-rest resumes
 	private static final long OFFLINE_GRACE = 120000;
 	// A member found outside its owner's party is put back into it for this long before it is let go (a stale or lost party flag
 	// must not make a recruit vanish a second after it joined).
 	private static final long PARTY_LOST_GRACE = 5000;
-	private static final long BRB_GRACE = 360000;
+	static final long BRB_GRACE = 360000;
 	private static final long CORPSE_GRACE = 60000; // keep a fallen member as a raisable corpse this long before despawning it
 	private static final long SIEGE_RESPAWN_MS = 15000; // in a running siege, how long a fallen member waits for a res before going back to its HQ flag
-	private static final int RES_CLAIM_MS = 4500; // one rezzer claims a corpse long enough for the cast/request to land
+	static final int RES_CLAIM_MS = 4500; // one rezzer claims a corpse long enough for the cast/request to land
 	private static final long POST_RES_HOLD_MS = 6500; // after a tank battle-res, hold DPS while it is healed and regains hate
-	private static final int POST_RES_TANK_READY_PERCENT = 85;
-	private static final int RES_SKILL_ID = 1016; // Resurrection (granted to healers on spawn)
-	private static final int RES_SCROLL_ID = 737; // Scroll of Resurrection: the item a recruit carries as a fallback rez
-	private static final int RES_SCROLL_CAST_RANGE = 400; // skill 2014's cast range - a scroll-rezzer closes to this first
-	private static final int RES_SCROLL_CLAIM_MS = 16000; // hold the corpse claim across the scroll's long (~15s) cast so no second scroll is burned on it
+	static final int POST_RES_TANK_READY_PERCENT = 85;
+	static final int RES_SKILL_ID = 1016; // Resurrection (granted to healers on spawn)
+	static final int RES_SCROLL_ID = 737; // Scroll of Resurrection: the item a recruit carries as a fallback rez
+	static final int RES_SCROLL_CAST_RANGE = 400; // skill 2014's cast range - a scroll-rezzer closes to this first
+	static final int RES_SCROLL_CLAIM_MS = 16000; // hold the corpse claim across the scroll's long (~15s) cast so no second scroll is burned on it
 	// Knight cubics (Temple Knight / Shillien Knight trees). A knight keeps its core cubic (Life / Vampiric) up on its own
 	// and summons the others only when the leader asks. The summoner classes' mass cubics are out of scope.
-	private static final int SUMMON_STORM_CUBIC = 10;
-	private static final int SUMMON_VAMPIRIC_CUBIC = 22;
-	private static final int SUMMON_PHANTOM_CUBIC = 33;
-	private static final int SUMMON_LIFE_CUBIC = 67;
-	private static final int SUMMON_VIPER_CUBIC = 278;
+	static final int SUMMON_STORM_CUBIC = 10;
+	static final int SUMMON_VAMPIRIC_CUBIC = 22;
+	static final int SUMMON_PHANTOM_CUBIC = 33;
+	static final int SUMMON_LIFE_CUBIC = 67;
+	static final int SUMMON_VIPER_CUBIC = 278;
 	private static final int SUMMON_ATTRACTIVE_CUBIC = 449;
-	private static final int SUMMON_BINDING_CUBIC = 1279;
-	private static final int SUMMON_AQUA_CUBIC = 1280;
-	private static final int SUMMON_SPARK_CUBIC = 1281;
-	private static final Map<Integer, Integer> CUBIC_BY_SKILL = Map.of( //
+	static final int SUMMON_BINDING_CUBIC = 1279;
+	static final int SUMMON_AQUA_CUBIC = 1280;
+	static final int SUMMON_SPARK_CUBIC = 1281;
+	static final Map<Integer, Integer> CUBIC_BY_SKILL = Map.of( //
 		SUMMON_STORM_CUBIC, Cubic.STORM_CUBIC, //
 		SUMMON_VAMPIRIC_CUBIC, Cubic.VAMPIRIC_CUBIC, //
 		SUMMON_PHANTOM_CUBIC, Cubic.POLTERGEIST_CUBIC, // Phantom Cubic's stock id is POLTERGEIST_CUBIC
@@ -244,42 +339,42 @@ public class PhantomPartyManager
 		SUMMON_BINDING_CUBIC, Cubic.BINDING_CUBIC, //
 		SUMMON_AQUA_CUBIC, Cubic.AQUA_CUBIC, //
 		SUMMON_SPARK_CUBIC, Cubic.SPARK_CUBIC);
-	private static final int CUBIC_CRYSTAL_ID = PhantomServitorRules.CUBIC_CRYSTAL_ID; // Crystal: D-Grade, consumed by every cubic summon (3-20 each)
-	private static final int CUBIC_CRYSTAL_STOCK = 1000; // top-up when a knight runs short, like the buffers' reagent stock
+	static final int CUBIC_CRYSTAL_ID = PhantomServitorRules.CUBIC_CRYSTAL_ID; // Crystal: D-Grade, consumed by every cubic summon (3-20 each)
+	static final int CUBIC_CRYSTAL_STOCK = 1000; // top-up when a knight runs short, like the buffers' reagent stock
 	// "drop / no / stop / dismiss the viper cubic": remove a cubic instead of summoning it.
-	private static final Pattern DROP_CUBIC = Pattern.compile("\\b(no|drop|remove|unsummon|dismiss|lose|stop|cancel|without)\\b|don'?t");
-	private static final long SUMMON_ORDER_MS = 60000; // a Summon Friend order that cannot be carried out is dropped after this
-	private static final int SERVITOR_CRYSTAL_STOCK = 300; // top-up per crystal grade for a summoner, like the knights' cubic crystals
-	private static final int SERVITOR_CRYSTAL_LOW = 60;
-	private static final int AGGRESSION_ID = 28; // single-target taunt (knight tree) - "provokes a target to attack"
-	private static final int AURA_OF_HATE_ID = 18; // AoE taunt (knight tree) - "provokes nearby enemies to attack"
+	static final Pattern DROP_CUBIC = Pattern.compile("\\b(no|drop|remove|unsummon|dismiss|lose|stop|cancel|without)\\b|don'?t");
+	static final long SUMMON_ORDER_MS = 60000; // a Summon Friend order that cannot be carried out is dropped after this
+	static final int SERVITOR_CRYSTAL_STOCK = 300; // top-up per crystal grade for a summoner, like the knights' cubic crystals
+	static final int SERVITOR_CRYSTAL_LOW = 60;
+	static final int AGGRESSION_ID = 28; // single-target taunt (knight tree) - "provokes a target to attack"
+	static final int AURA_OF_HATE_ID = 18; // AoE taunt (knight tree) - "provokes nearby enemies to attack"
 	private static final int THREAT_SCAN_RANGE = 1000; // how far a tank looks for a mob loose on a squishy party member
-	private static final long TAUNT_REFRESH_MS = 6000; // while already top of aggro, only re-taunt this often (its auto-attacks hold hate; spamming taunt just drains MP)
-	private static final long TAUNT_MIN_INTERVAL = 1500; // floor between ANY two taunts, so the tank auto-attacks in between instead of taunt-spamming and standing idle (the post-res behaviour)
-	private static final int RECHARGE_ID = 1013; // Recharge - an Elder/Shillien Elder refills a party caster's MP
+	static final long TAUNT_REFRESH_MS = 6000; // while already top of aggro, only re-taunt this often (its auto-attacks hold hate; spamming taunt just drains MP)
+	static final long TAUNT_MIN_INTERVAL = 1500; // floor between ANY two taunts, so the tank auto-attacks in between instead of taunt-spamming and standing idle (the post-res behaviour)
+	static final int RECHARGE_ID = 1013; // Recharge - an Elder/Shillien Elder refills a party caster's MP
 	static final int RECHARGE_MP_PERCENT = 45; // recharge a mana-user below this MP%
-	private static final int RECHARGE_RAID_MP_PERCENT = 65; // raid support starts battery work before healers are already dry
+	static final int RECHARGE_RAID_MP_PERCENT = 65; // raid support starts battery work before healers are already dry
 	private static final long CAST_WATCHDOG_FLOOR_MS = 6000; // never abort a cast sooner than this (covers every fast cast)
 	private static final long CAST_WATCHDOG_MARGIN_MS = 2000; // slack over a slow cast's own duration before it counts as wedged
 	// Raid tactics: kill-order, AoE step-out and debuff cleanse (all raid-gated, so normal farming is unaffected).
-	private static final int AOE_MIN_RADIUS = 150; // treat a raid cast as "AoE" if its affect radius is at least this (also catches splash on single-target skills)
-	private static final int AOE_STEP_MARGIN = 250; // ...and step this far PAST the blast radius when getting clear
-	private static final int PURIFY_ID = 1018; // dispels poison / bleed / paralyze / petrify
-	private static final int CURE_POISON_ID = 1012;
-	private static final int CURE_BLEEDING_ID = 61;
-	private static final int[] CLEANSE_PRIORITY = { PURIFY_ID, CURE_POISON_ID, CURE_BLEEDING_ID };
-	private static final Set<AbnormalType> CLEANSE_PURIFY = Collections.unmodifiableSet(EnumSet.of(AbnormalType.POISON, AbnormalType.BLEEDING, AbnormalType.PARALYZE, AbnormalType.TURN_STONE));
-	private static final Set<AbnormalType> CLEANSE_POISON = Collections.unmodifiableSet(EnumSet.of(AbnormalType.POISON));
-	private static final Set<AbnormalType> CLEANSE_BLEEDING = Collections.unmodifiableSet(EnumSet.of(AbnormalType.BLEEDING));
+	static final int AOE_MIN_RADIUS = 150; // treat a raid cast as "AoE" if its affect radius is at least this (also catches splash on single-target skills)
+	static final int AOE_STEP_MARGIN = 250; // ...and step this far PAST the blast radius when getting clear
+	static final int PURIFY_ID = 1018; // dispels poison / bleed / paralyze / petrify
+	static final int CURE_POISON_ID = 1012;
+	static final int CURE_BLEEDING_ID = 61;
+	static final int[] CLEANSE_PRIORITY = { PURIFY_ID, CURE_POISON_ID, CURE_BLEEDING_ID };
+	static final Set<AbnormalType> CLEANSE_PURIFY = Collections.unmodifiableSet(EnumSet.of(AbnormalType.POISON, AbnormalType.BLEEDING, AbnormalType.PARALYZE, AbnormalType.TURN_STONE));
+	static final Set<AbnormalType> CLEANSE_POISON = Collections.unmodifiableSet(EnumSet.of(AbnormalType.POISON));
+	static final Set<AbnormalType> CLEANSE_BLEEDING = Collections.unmodifiableSet(EnumSet.of(AbnormalType.BLEEDING));
 	// If a raid's tank corpse expires unraised (or the party simply has none), mayAttackRaid held every non-tank
 	// member forever with no visible way out but the player guessing "all attack". Fail open after this long instead.
-	private static final long NO_TANK_FAILOPEN_MS = 20000;
+	static final long NO_TANK_FAILOPEN_MS = 20000;
 	// FakePlayerRaidTankHate: the phantom tank only tops up its hate on a raid it is actually fighting, close by.
-	private static final int RAID_TANK_HATE_RANGE = 1200;
+	static final int RAID_TANK_HATE_RANGE = 1200;
 	// Execute rule: a raid minion in its last sliver may be finished by ANYONE - killing it removes a raid mob
 	// from the fight, which outweighs any hate-discipline argument at that HP. (Second Ruell attempt: a Wind add
 	// sat at 0-1% HP for two minutes, still swinging, while the gated DPS line watched it.)
-	private static final int MINION_EXECUTE_PERCENT = 10;
+	static final int MINION_EXECUTE_PERCENT = 10;
 
 	// Class competence (party plan Bucket 2): songs/dances, archer discipline, tank panic button, dagger
 	// positioning, DPS aggro-easing, nuker crowd control.
@@ -290,10 +385,10 @@ public class PhantomPartyManager
 	// is no longer pinned to a fixed 3: songs and dances share the target's 12-slot music pool (MaxDanceAmount), so
 	// resolveSongs caps a member to its SHARE of that pool (see songRotationCap) - a SwS and a BD in the same party
 	// split it instead of evicting each other's music in an endless re-cast loop.
-	private static final int MUSIC_POOL_SLOTS = 12; // MaxDanceAmount: songs + dances share one 12-slot pool per target
+	static final int MUSIC_POOL_SLOTS = 12; // MaxDanceAmount: songs + dances share one 12-slot pool per target
 	// All Interlude songs are party buffs, so the singer auto-maintains every one it has learned (best-value first;
 	// resolveSongs filters to what it actually knows). A specific song can also be asked for by name (requestedSong).
-	private static final int[] SINGER_SONGS =
+	static final int[] SINGER_SONGS =
 	{
 		269, // Song of Hunter (crit rate)
 		264, // Song of Earth (p.def)
@@ -313,7 +408,7 @@ public class PhantomPartyManager
 	// Bladedancer dances, melee-comp order. Party-beneficial dances only: the self-only Siren's Dance (365) and
 	// Dance of Shadows (366, silent-move), and the offensive Dance of Medusa (367, enemy petrify), are left OUT of
 	// the auto rotation - they are still castable on an explicit by-name request (requestedSong).
-	private static final int[] DANCER_DANCES =
+	static final int[] DANCER_DANCES =
 	{
 		275, // Dance of Fury (atk. speed)
 		271, // Dance of the Warrior (p.atk)
@@ -327,7 +422,7 @@ public class PhantomPartyManager
 		307, // Dance of Aqua Guard (water resist)
 		309 // Dance of Earth Guard (earth resist)
 	};
-	private static final int[] DANCER_DANCES_MAGE = // mage-heavy comp: feed the casters first
+	static final int[] DANCER_DANCES_MAGE = // mage-heavy comp: feed the casters first
 	{
 		273, // Dance of the Mystic (m.atk)
 		276, // Dance of Concentration (cast speed)
@@ -353,7 +448,7 @@ public class PhantomPartyManager
 	// auto-shots (which still cost a small per-shot bow MP - see manageArcherMp), resuming skills once MP recovers
 	// - instead of dumping every skill off cooldown
 	// straight into an empty bar. Plus a short human beat before swinging onto the leader's NEW target.
-	private static final int ARCHER_SKILL_PARK_MP = 30;
+	static final int ARCHER_SKILL_PARK_MP = 30;
 	private static final int ARCHER_SKILL_RESUME_MP = 55;
 	private static final int BOW_REST_RESUME_SHOTS = 4; // resume firing once this many bow shots' worth of MP is back
 	private static final long ASSIST_SWITCH_MIN = 400;
@@ -364,9 +459,9 @@ public class PhantomPartyManager
 	private static final long AGGRO_EASE_REARM_MS = 8000;
 	// DAGGER rear positioning: slide behind a target that is busy with someone else (backstab arc), face-fight
 	// only when the mob turns on the dagger itself.
-	private static final int REAR_ATTACK_DISTANCE = 45;
-	private static final int REAR_TOLERANCE = 60;
-	private static final long REAR_MOVE_GRACE = 1200; // let a rear reposition walk before re-evaluating
+	static final int REAR_ATTACK_DISTANCE = 45;
+	static final int REAR_TOLERANCE = 60;
+	static final long REAR_MOVE_GRACE = 1200; // let a rear reposition walk before re-evaluating
 	// NUKER crowd control: a loose add beating on a squishy gets slept/rooted before the nuker resumes its DPS.
 	private static final int SLEEP_ID = 1069; // Sleep (human/elf/DE nuker 2nd classes)
 	private static final int DRYAD_ROOT_ID = 1201; // Dryad Root (fallback where known)
@@ -379,15 +474,15 @@ public class PhantomPartyManager
 	// assist target. Only when that is clearly failing does survival outrank damage and it turns on the attacker.
 	private static final int PEEL_SELF_HP_PERCENT = 55; // below this, stop kiting and kill what's chewing on us
 	private static final int PEEL_EXECUTE_PERCENT = 15; // ...or just finish the attacker if it's nearly dead anyway
-	private static final int PEEL_CONTROL_COOLDOWN_MS = 9000; // floor between peel control casts, so it isn't a stun-lock
-	private static final int PEEL_STEP_BACK = 250; // how far to disengage past the attacker's reach when kiting
-	private static final int PEEL_MOVE_GRACE = 1500; // let a kite step finish before issuing another
-	private static final int KITE_STEP_MAX = 250; // a peel step opens the gap by at most this from the CURRENT spot (re-evaluated next tick), so it never snaps onto a distant 650/900 ring
-	private static final int KITE_MAX_FROM_PARTY = 1100; // ...and never kites past this from the leader - staying inside the group's cleared bubble instead of backing into fresh spawns
-	private static final int PROTECTOR_REACHED_RANGE = 150; // a support that is this close to its protector has arrived
+	static final int PEEL_CONTROL_COOLDOWN_MS = 9000; // floor between peel control casts, so it isn't a stun-lock
+	static final int PEEL_STEP_BACK = 250; // how far to disengage past the attacker's reach when kiting
+	static final int PEEL_MOVE_GRACE = 1500; // let a kite step finish before issuing another
+	static final int KITE_STEP_MAX = 250; // a peel step opens the gap by at most this from the CURRENT spot (re-evaluated next tick), so it never snaps onto a distant 650/900 ring
+	static final int KITE_MAX_FROM_PARTY = 1100; // ...and never kites past this from the leader - staying inside the group's cleared bubble instead of backing into fresh spawns
+	static final int PROTECTOR_REACHED_RANGE = 150; // a support that is this close to its protector has arrived
 	// The disable a SUPPORT peels with, best first. Sleep is the cleanest (the mob stops entirely), Dryad Root and
 	// Trance are the elf/human alternatives, Dreaming Spirit is the Orc-shaman-line sleep.
-	private static final int[] SUPPORT_CONTROL_PRIORITY =
+	static final int[] SUPPORT_CONTROL_PRIORITY =
 	{
 		SLEEP_ID,
 		1394, // Trance (Eva's Saint / Cardinal line)
@@ -400,14 +495,14 @@ public class PhantomPartyManager
 	// there, rests between pulls, and fights only what is brought in. "<name> pull [N]" names the puller, which
 	// fetches up to N free mobs back to the camp. Lets the player park a self-running kill camp (and still swing in
 	// if they want). Any follow/assist/move order breaks camp.
-	private static final int CAMP_ENGAGE_RANGE = 700; // a mob this close to the anchor is "at the camp" - fought here
-	private static final int PULL_SEARCH_RANGE = 1400; // how far the puller ranges from the anchor to find a mob
+	static final int CAMP_ENGAGE_RANGE = 700; // a mob this close to the anchor is "at the camp" - fought here
+	static final int PULL_SEARCH_RANGE = 1400; // how far the puller ranges from the anchor to find a mob
 	public static final int PULL_GRAB_RANGE = 250; // a multi-pull only chains an extra mob this close to the puller
-	private static final long PULL_TIMEOUT = 12000; // abort a pull run that can't deliver in this long (mob stuck/unreachable)
-	private static final long PULL_INTERVAL = 4000; // rest beat between one pull dying/arriving and the next fetch
-	private static final long PULL_TAG_CONFIRM = 2500; // a tag that put no hate on the puller this long after it fired missed (FPC-315)
-	private static final long PULL_SKIP_MS = 30000; // a mob a run failed to bring home is not pulled again for this long
-	private static final int PULL_RETREAT_HP = 40; // a puller this hurt recovers at camp before heading out again
+	static final long PULL_TIMEOUT = 12000; // abort a pull run that can't deliver in this long (mob stuck/unreachable)
+	static final long PULL_INTERVAL = 4000; // rest beat between one pull dying/arriving and the next fetch
+	static final long PULL_TAG_CONFIRM = 2500; // a tag that put no hate on the puller this long after it fired missed (FPC-315)
+	static final long PULL_SKIP_MS = 30000; // a mob a run failed to bring home is not pulled again for this long
+	static final int PULL_RETREAT_HP = 40; // a puller this hurt recovers at camp before heading out again
 	public static final int MAX_PULL_SIZE = 3; // "pull 3" cap - a puller drags at most this many at once
 
 	// "Human touches": level spread, order latency, event barks (proactive party chat), emotes and small talk.
@@ -418,51 +513,51 @@ public class PhantomPartyManager
 	// Raid-curse guard: the boss curses (paralyses + heavy DoT) any attacker whose level exceeds the boss's by MORE
 	// than this. The core check is per attacker (Creature: getLevel() > raid.getLevel() + 8), so a level-spread party
 	// can carry one member high enough to be cursed while the leader is fine - that member must never touch the boss.
-	private static final int RAID_CURSE_LEVEL_GAP = 8;
+	static final int RAID_CURSE_LEVEL_GAP = 8;
 	// A visible order (follow / stay / stand / tp) lands after a human-ish beat instead of the same instant it was
 	// typed. State-flag orders (assist/free, pull, brb...) already take effect on the next 1s tick, so they aren't delayed.
-	private static final long ORDER_DELAY_MIN = 400;
-	private static final long ORDER_DELAY_MAX = 1100;
+	static final long ORDER_DELAY_MIN = 400;
+	static final long ORDER_DELAY_MAX = 1100;
 	// Bark throttles: a member speaks up on its own at most this often, and the whole party keeps a floor between
 	// ANY two barks - eight bots must never turn party chat into a firehose. Life-cycle replies (answering the
 	// player) are not barks and bypass these.
-	private static final long BARK_MEMBER_COOLDOWN = 45000;
-	private static final long BARK_PARTY_COOLDOWN = 10000;
+	static final long BARK_MEMBER_COOLDOWN = 45000;
+	static final long BARK_PARTY_COOLDOWN = 10000;
 	private static final int LOW_HP_BARK_PERCENT = 30; // "getting low here" - once per drop below this...
 	private static final int LOW_HP_BARK_CLEAR = 60; // ...re-armed only after recovering above this
-	private static final long OVERWHELMED_BARK_COOLDOWN = 30000; // tank "can't hold them all" at most this often
-	private static final long SMALLTALK_MIN_MS = 7 * 60000; // downtime-only spontaneous party chat, one random member,
-	private static final long SMALLTALK_MAX_MS = 18 * 60000; // same cadence the personal buddies use
+	static final long OVERWHELMED_BARK_COOLDOWN = 30000; // tank "can't hold them all" at most this often
+	static final long SMALLTALK_MIN_MS = 7 * 60000; // downtime-only spontaneous party chat, one random member,
+	static final long SMALLTALK_MAX_MS = 18 * 60000; // same cadence the personal buddies use
 	// Player social-action ids (see RequestActionUse): the visible emotes a clientless member can broadcast.
-	private static final int SOCIAL_GREETING = 2;
-	private static final int SOCIAL_VICTORY = 3;
-	private static final int SOCIAL_BOW = 7;
-	private static final int SOCIAL_APPLAUD = 11;
-	private static final int SOCIAL_DANCE = 12;
+	static final int SOCIAL_GREETING = 2;
+	static final int SOCIAL_VICTORY = 3;
+	static final int SOCIAL_BOW = 7;
+	static final int SOCIAL_APPLAUD = 11;
+	static final int SOCIAL_DANCE = 12;
 
 	// LLM brain bridge (optional): a free-form whisper/party-chat line that isn't a recognised command is sent
 	// here for a natural reply that may carry an action tag, executed and stripped before the member speaks.
-	private static final HttpClient BRAIN_HTTP = HttpClient.newHttpClient();
-	private static final String BRAIN_URL = "http://127.0.0.1:5000/chat";
+	static final HttpClient BRAIN_HTTP = HttpClient.newHttpClient();
+	static final String BRAIN_URL = "http://127.0.0.1:5000/chat";
 	// Outlast a slow local Ollama model (~30s); the old 20s cap silently dropped every reply. See the same
 	// constant in FakePlayerChatManager.
-	private static final int BRAIN_TIMEOUT_SECONDS = 45;
+	static final int BRAIN_TIMEOUT_SECONDS = 45;
 	// Closing bracket is tolerant ([\]\)]{1,2}) because local Ollama models sometimes emit a malformed close
 	// (e.g. "[[TP:roa)"); a strict "\]\]" would neither act on the tag nor strip it, leaking it into player chat.
-	private static final Pattern TAG_ASSIST = Pattern.compile("\\[\\[\\s*ASSIST\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
-	private static final Pattern TAG_FREE = Pattern.compile("\\[\\[\\s*FREE\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
-	private static final Pattern TAG_FOLLOW = Pattern.compile("\\[\\[\\s*(FOLLOW|GATHER)\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
-	private static final Pattern TAG_STAY = Pattern.compile("\\[\\[\\s*(STAY|HOLD)\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
-	private static final Pattern TAG_DISBAND = Pattern.compile("\\[\\[\\s*DISBAND\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
-	private static final Pattern TAG_TP = Pattern.compile("\\[\\[\\s*TP\\s*:\\s*([^\\]]+?)\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
-	private static final Pattern TAG_GRACE = Pattern.compile("\\[\\[\\s*GRACE\\s*:\\s*(\\d{1,3})\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
-	private static final Pattern ANY_TAG = Pattern.compile("\\[\\[[^\\]]*[\\]\\)]{1,2}");
+	static final Pattern TAG_ASSIST = Pattern.compile("\\[\\[\\s*ASSIST\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
+	static final Pattern TAG_FREE = Pattern.compile("\\[\\[\\s*FREE\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
+	static final Pattern TAG_FOLLOW = Pattern.compile("\\[\\[\\s*(FOLLOW|GATHER)\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
+	static final Pattern TAG_STAY = Pattern.compile("\\[\\[\\s*(STAY|HOLD)\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
+	static final Pattern TAG_DISBAND = Pattern.compile("\\[\\[\\s*DISBAND\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
+	static final Pattern TAG_TP = Pattern.compile("\\[\\[\\s*TP\\s*:\\s*([^\\]]+?)\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
+	static final Pattern TAG_GRACE = Pattern.compile("\\[\\[\\s*GRACE\\s*:\\s*(\\d{1,3})\\s*[\\]\\)]{1,2}", Pattern.CASE_INSENSITIVE);
+	static final Pattern ANY_TAG = Pattern.compile("\\[\\[[^\\]]*[\\]\\)]{1,2}");
 
 	// FAST heals (2s cast) - the reactive workhorse for emergencies and combat spikes, where cast SPEED beats raw
 	// power (a slow heal can land after the target is already dead). Greater Battle Heal is exactly what defines a
 	// Bishop as a healer - fast spam healing - so it's the primary here, with base Battle Heal behind it. The slow
 	// (5s) big heals are deliberately kept OFF this path.
-	private static final int[] FAST_HEAL_PRIORITY =
+	static final int[] FAST_HEAL_PRIORITY =
 	{
 		1218, // Greater Battle Heal (2s cast) - the primary reactive heal
 		1015 // Battle Heal (2s cast)
@@ -473,7 +568,7 @@ public class PhantomPartyManager
 	// as much as Greater Battle Heal for less than half the MP (~48 vs ~108) at the cost of cast time + 1 Spirit Ore,
 	// so it doubles as the graceful fallback when the healer is low on MP; Vitalize (no reagent) covers an empty Spirit Ore stock;
 	// Greater Heal (5s, +HP-regen HoT) is last.
-	private static final int[] STRONG_HEAL_PRIORITY =
+	static final int[] STRONG_HEAL_PRIORITY =
 	{
 		1218, // Greater Battle Heal
 		1401, // Major Heal (Bishop/Cardinal 56+, +1 Spirit Ore) - big heal, very MP-cheap; also the low-MP fallback
@@ -494,20 +589,20 @@ public class PhantomPartyManager
 	static final int GROUP_HEAL_MIN_TARGETS = 3; // only worth a slow group heal when at least this many are hurt at once
 
 	// Cheap heals for small top-offs, weakest first - so a 15% tank top-off doesn't burn a Greater Battle Heal.
-	private static final int[] LIGHT_HEAL_PRIORITY =
+	static final int[] LIGHT_HEAL_PRIORITY =
 	{
 		1011, // Heal
 		1015 // Battle Heal
 	};
-	private static final int BIG_HEAL_DEFICIT = 35; // missing HP% at/above which the strong heal is worth its MP
+	static final int BIG_HEAL_DEFICIT = 35; // missing HP% at/above which the strong heal is worth its MP
     /** AOE radius for phantoms to check for mobs with their respective spoiledByObjectId */
-    private static final int DEFAULT_AOE_SWEEP_RADIUS = 600;
-	private static final int SPOILED_CORPSE_RANGE = 1500; // how far a remembered spoiled corpse is still worth walking back to
-    private static final int SPOIL_SKILL_ID = 254;
-    private static final int SWEEPER_SKILL_ID = 42;
+    static final int DEFAULT_AOE_SWEEP_RADIUS = 600;
+	static final int SPOILED_CORPSE_RANGE = 1500; // how far a remembered spoiled corpse is still worth walking back to
+    static final int SPOIL_SKILL_ID = 254;
+    static final int SWEEPER_SKILL_ID = 42;
 
 	/** Per-member state. */
-	private static class Member
+	static class Member
 	{
 		final Player npc;
 		final PartyRole role;
@@ -527,6 +622,7 @@ public class PhantomPartyManager
 		// while it is still on the way, and the party behavior (follow, assist, catch-up teleport) stands aside.
 		BiPredicate<Player, Player> travel;
 		boolean livingParty; // a Living Population bot in a party of living bots: the owner is the living leader, not a player
+		AlliedGroup allied; // a member of an allied party in its owner's command channel (FPC-475); null in the owner's own party
 		long pendingSince; // spawn time; despawn if never invited within RECRUIT_TIMEOUT
 		boolean olympiadHeld; // waiting while the owner is in an Olympiad match; rejoins the owner's party after it
 		long graceUntil;
@@ -674,7 +770,7 @@ public class PhantomPartyManager
 	 * leader level/death transitions ("gz!" / "omg"), the engaged-raid handle for the victory celebration, and the
 	 * downtime small-talk timer. Created lazily on the first tick a party exists; dropped when its members are gone.
 	 */
-	private static class PartyMood
+	static class PartyMood
 	{
 		long lastBarkAt; // party-wide floor between any two barks
 		int leaderLevel; // last seen leader level, to catch a level-up
@@ -689,7 +785,7 @@ public class PhantomPartyManager
 	 * Per-party (per owner) camp-and-pull state. Present in {@link #_camps} only while the party is camping; the
 	 * anchor is the leader's position when "camp" was ordered. One member (the {@code pullerId}) fetches mobs back.
 	 */
-	private static class Camp
+	static class Camp
 	{
 		final Location anchor; // fixed camp spot (the leader's position when camp was called)
 		int pullSize = 1; // "pull N" - how many mobs the puller drags at once
@@ -710,27 +806,55 @@ public class PhantomPartyManager
 		}
 	}
 
-	private final ConcurrentHashMap<Integer, Member> _members = new ConcurrentHashMap<>();
+	final ConcurrentHashMap<Integer, Member> _members = new ConcurrentHashMap<>();
+	// ownerId -> that player's allied parties, numbered 1 to MAX_ALLIED_PARTIES (FPC-475)
+	final ConcurrentHashMap<Integer, List<AlliedGroup>> _allied = new ConcurrentHashMap<>();
+
+	/**
+	 * An allied party (FPC-475): a game party of bots in the owner's command channel. Its members keep the owner as their
+	 * owner, so the owner's orders, raid gate and ring cover them; the game party only scopes party heals, party buffs,
+	 * resurrection and party experience.
+	 */
+	public static final class AlliedGroup
+	{
+		final int number; // as the player names it: "dismiss party 2"
+		final boolean living; // living bots (true) or phantoms (false)
+		volatile Party party; // its game party once the first member is in
+
+		AlliedGroup(int number, boolean living)
+		{
+			this.number = number;
+			this.living = living;
+		}
+
+		/** @return the number the player names this party by */
+		public int number()
+		{
+			return number;
+		}
+	}
 	/** Loot handover queues, one per owner: one owner's "return loot" never touches another's. */
-	private final LootHandoverRules.Queues<Member> _lootQueues = new LootHandoverRules.Queues<>();
-	private final ConcurrentHashMap<Integer, PartyMood> _moods = new ConcurrentHashMap<>();
-	private final ConcurrentHashMap<Integer, Camp> _camps = new ConcurrentHashMap<>();
+	final LootHandoverRules.Queues<Member> _lootQueues = new LootHandoverRules.Queues<>();
+	final ConcurrentHashMap<Integer, PartyMood> _moods = new ConcurrentHashMap<>();
+	final ConcurrentHashMap<Integer, Camp> _camps = new ConcurrentHashMap<>();
 	// Raid pull control: "all attack" force-releases an owner's party, but normal tank release is per raid mob/add.
 	// The old whole-fight release let archers swap from a tank-owned boss to an untanked Bat/Inferior and pull hate.
-	private final Set<Integer> _released = ConcurrentHashMap.newKeySet();
-	private final Set<Long> _releasedRaidTargets = ConcurrentHashMap.newKeySet();
+	final Set<Integer> _released = ConcurrentHashMap.newKeySet();
+	final Set<Long> _releasedRaidTargets = ConcurrentHashMap.newKeySet();
+	/** Raid ring: each boss template's danger profile, read once from its skills (FPC-474). */
+	final Map<Integer, PhantomRaidRing.Danger> _raidDanger = new ConcurrentHashMap<>();
 	// ownerId -> first tick a raid check found no living tank. Cleared once a tank exists again or the raid
 	// gate resets (clearRaidRelease); see NO_TANK_FAILOPEN_MS.
-	private final ConcurrentHashMap<Integer, Long> _noTankSince = new ConcurrentHashMap<>();
+	final ConcurrentHashMap<Integer, Long> _noTankSince = new ConcurrentHashMap<>();
 	// Human tank: when the leader lost a raid mob it had already pulled (raidKey -> when), so DPS hold only briefly.
-	private final ConcurrentHashMap<Long, Long> _humanTankLostAt = new ConcurrentHashMap<>();
+	final ConcurrentHashMap<Long, Long> _humanTankLostAt = new ConcurrentHashMap<>();
 	// DEBUG only: ownerIds whose current raid engagement has already printed its one-time "ENGAGE START" banner, so a
 	// fresh pull banners once instead of every snapshot. Pruned when the party is no longer engaged with a raid.
-	private final Set<Integer> _raidTraceBannered = ConcurrentHashMap.newKeySet();
+	final Set<Integer> _raidTraceBannered = ConcurrentHashMap.newKeySet();
 	// Targets a support has already committed a heal to THIS tick. Cleared each tick. Stops two healers (processed in
 	// the same tick pass) both landing a big heal on the same target before either is flagged "casting" - the in-game
 	// double/triple overheal that burned the healers' MP twice as fast and ended raids in a mass-OOM wipe.
-	private final Set<Integer> _healedThisTick = ConcurrentHashMap.newKeySet();
+	final Set<Integer> _healedThisTick = ConcurrentHashMap.newKeySet();
 	private boolean _ticking = false;
 
 	private final ConsumerEventListener addItemEventListener =
@@ -784,264 +908,152 @@ public class PhantomPartyManager
 
 	// ===== Recruitment =====
 
-	/**
-	 * Spawns and walks in one level-matched member per wanted role, up to the party's free slots. Staggered so a
-	 * multi-role request trickles in like separate people answering the shout.
-	 */
+	/** See {@link PhantomPartyMembership#recruitFromShout}. */
 	public void recruitFromShout(Player leader, List<PhantomManager.Recruit> recruits, int level)
 	{
-		if ((leader == null) || (recruits == null) || recruits.isEmpty())
-		{
-			return;
-		}
-		int slots = freeSlots(leader);
-		if (slots <= 0)
-		{
-			leader.sendPacket(new CreatureSay(leader, ChatType.WHISPER, "Party", "your party is full"));
-			return;
-		}
-		// Optional requested level (e.g. "lfm buffer lvl 57"), clamped and honoured exactly; otherwise each member
-		// rolls its own level near the recruiter's (a real pickup group is never eight identical levels).
-		final boolean explicitLevel = level > 0;
-		final int requestedLevel = explicitLevel ? Math.max(1, Math.min(80, level)) : leader.getLevel();
-		// A solo player who shouts for support while lying dead can't complete the normal "invite me" handshake (a
-		// corpse has nobody to target and /invite). Capture that here so the arriving recruit self-invites and rezzes
-		// on the spot. Only the summon-time state counts; a normal live call keeps today's flow.
-		final boolean summonedWhileDead = leader.isDead();
-		int spawned = 0;
-		for (PhantomManager.Recruit recruit : recruits)
-		{
-			if ((spawned >= slots) || (spawned >= MAX_PER_REQUEST))
-			{
-				break;
-			}
-			final PhantomManager.Recruit wanted = recruit;
-			final int order = spawned;
-			final int memberLevel = explicitLevel ? requestedLevel : spreadLevel(requestedLevel);
-			ThreadPool.schedule(() -> spawnAndApproach(leader, wanted, memberLevel, summonedWhileDead), 400L + (order * SPAWN_STAGGER) + Rnd.get(300));
-			spawned++;
-		}
+		phantomPartyMembership().recruitFromShout(leader, recruits, level);
 	}
 
-	/** Open party slots a recruiter can still fill, minus members already on the way to them. */
-	private int freeSlots(Player leader)
+	/** See {@link PhantomPartyLoot#onPlayerItemAdd}. */
+	void onPlayerItemAdd(OnPlayerItemAdd event)
 	{
-		final int cap = leader.isInParty() ? (9 - leader.getParty().getMemberCount()) : 8;
-		int incoming = 0;
-		for (Member m : _members.values())
-		{
-			if ((m.owner == leader) && !m.partied && !m.npc.isDead() && (World.getInstance().findObject(m.npc.getObjectId()) != null))
-			{
-				incoming++;
-			}
-		}
-		if ((cap - incoming) <= 0)
-		{
-			LOGGER.info("Recruit shout from " + leader.getName() + " answered 'party is full': " + (leader.isInParty() ? ("party of " + leader.getParty().getMemberCount()) : "no party") + ", " + incoming + " recruits already on their way");
-		}
-		return cap - incoming;
+		phantomPartyLoot().onPlayerItemAdd(event);
 	}
 
-	private void onPlayerItemAdd(OnPlayerItemAdd event)
+	/** See {@link PhantomPartyLoot#onPlayerItemTransfer}. */
+	void onPlayerItemTransfer(OnPlayerItemTransfer event)
 	{
-		Member npc = _members.get(event.getPlayer().getObjectId());
-		if (npc != null) {
-			npc.addItemsToLootingSession(event.getItem());
-		}
+		phantomPartyLoot().onPlayerItemTransfer(event);
 	}
 
-	private void onPlayerItemTransfer(OnPlayerItemTransfer event)
+	/** See {@link PhantomPartyLoot#onPlayerTradeStart}. */
+	void onPlayerTradeStart(OnPlayerTradeStart event)
 	{
-		Member npc = _members.get(event.getPlayer().getObjectId());
-		if (npc != null) {
-			npc.removeItemsFromLootingSession(event.getItem());
-		}
+		phantomPartyLoot().onPlayerTradeStart(event);
 	}
 
-	private void onPlayerTradeStart(OnPlayerTradeStart event)
+	/** See {@link PhantomPartyLoot#onPlayerTradeFinish}. */
+	void onPlayerTradeFinish(OnPlayerTradeFinish event)
 	{
-		final Member npc = memberOf(event.getSender(), event.getReceiver());
-		if (npc != null) {
-			npc.tradingState = LootHandoverRules.State.IS_TRADING;
-			npc.tradingSince = System.currentTimeMillis();
-		}
+		phantomPartyLoot().onPlayerTradeFinish(event);
 	}
 
-	private void onPlayerTradeFinish(OnPlayerTradeFinish event)
+	/** See {@link PhantomPartyLoot#onPlayerTradeCancel}. */
+	void onPlayerTradeCancel(OnPlayerTradeCancel event)
 	{
-		final Member npc = memberOf(event.getSender(), event.getReceiver());
-		if (npc != null) {
-			npc.tradingState = LootHandoverRules.State.FINISHED;
-		}
+		phantomPartyLoot().onPlayerTradeCancel(event);
 	}
 
-	private void onPlayerTradeCancel(OnPlayerTradeCancel event)
+	/** See {@link PhantomPartyMembership#memberOf}. */
+	Member memberOf(Player a, Player b)
 	{
-		// Either side can cancel (a party duel starting cancels the recruit's own trade), so look at both players.
-		final Member npc = memberOf(event.getSender(), event.getReceiver());
-		if (npc != null) {
-			npc.tradingState = LootHandoverRules.State.CANCELLED;
-		}
+		return phantomPartyMembership().memberOf(a, b);
 	}
 
-	/** The recruit among the two players of a trade, or null when neither is one. */
-	private Member memberOf(Player a, Player b)
+	/** See {@link PhantomPartyLoot#startNextTrade}. */
+	void startNextTrade(Player owner)
 	{
-		final Member first = (a == null) ? null : _members.get(a.getObjectId());
-		return (first != null) ? first : ((b == null) ? null : _members.get(b.getObjectId()));
+		phantomPartyLoot().startNextTrade(owner);
 	}
 
-	/** Starts the trade of the member whose turn it is in this owner's queue, if it is not already trading. */
-	private void startNextTrade(Player owner)
+	// ===== Allied parties (FPC-475) =====
+
+	/** See {@link PhantomPartyMembership#alliedOf}. */
+	List<AlliedGroup> alliedOf(Player owner)
 	{
-		final Member head = _lootQueues.head(owner.getObjectId());
-		if ((head != null) && (head.tradingState == LootHandoverRules.State.NOT_TRADING) && (head.lootingSessionItems != null))
-		{
-			PhantomExchangeManager.newInstance().runTrade(head.npc, owner, head.lootingSessionItems);
-		}
+		return phantomPartyMembership().alliedOf(owner);
 	}
 
-	/**
-	 * The spot a recruit spawns at. In a peace zone (town) it is a far anchor so the recruit walks in for effect;
-	 * anywhere else it is a short, geo-validated offset right beside the leader, so it never spawns in a wall or a
-	 * neighbouring room and never has to jog through mob packs to reach the party. {@code getValidLocation} clamps the
-	 * offset back onto the leader's own reachable mesh, so the landing tile is always on the same side of any wall.
-	 */
-	private Location recruitSpawnAnchor(Player leader)
+	/** See {@link PhantomPartyMembership#alliedRefusal}. */
+	public String alliedRefusal(Player owner)
 	{
-		final double angle = Rnd.nextDouble() * 2 * Math.PI;
-		if (leader.isInsideZone(ZoneId.PEACE))
-		{
-			final int distance = Rnd.get(APPROACH_MIN, APPROACH_MAX);
-			return new Location(leader.getX() + (int) (Math.cos(angle) * distance), leader.getY() + (int) (Math.sin(angle) * distance), leader.getZ());
-		}
-		final int distance = Rnd.get(ADJACENT_MIN, ADJACENT_MAX);
-		final Location beside = new Location(leader.getX() + (int) (Math.cos(angle) * distance), leader.getY() + (int) (Math.sin(angle) * distance), leader.getZ());
-		return GeoEngine.getInstance().getValidLocation(leader, beside);
+		return phantomPartyMembership().alliedRefusal(owner);
 	}
 
-	/** Spawns a member near the leader (walk-in distance in town, right beside them in the field) and starts it moving to its slot. */
-	private void spawnAndApproach(Player leader, PhantomManager.Recruit recruit, int level, boolean rezOnArrival)
+	/** See {@link PhantomPartyMembership#openAlliedGroup}. */
+	public AlliedGroup openAlliedGroup(Player owner, boolean living)
 	{
-		if ((leader == null) || !leader.isOnline())
-		{
-			return;
-		}
-		final Location anchor = recruitSpawnAnchor(leader);
-		final Player npc = PhantomManager.getInstance().spawnPartyMember(anchor, level, recruit.role, recruit.classId, recruit.race);
-		if (npc == null)
-		{
-			return;
-		}
-		final Member member = new Member(npc, recruit.role);
-		member.owner = leader;
-		member.rezOnArrival = rezOnArrival;
-		member.pendingSince = System.currentTimeMillis();
-		parkPanicButtons(member);
-		PhantomPlaystyleEngine.parkAutoSkills(npc, member.play, recruit.role.name()); // the playstyle engine owns offensive casting + listed panic/limit self-buffs
-		_members.put(npc.getObjectId(), member);
-		startTicking();
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.MOVE_TO, formationSpot(member, leader)); // head for its own slot, not the leader's tile
-		// Answer the shout so it feels like a person reacting to the LFM, then it jogs over. The brain phrases it
-		// naturally when up; otherwise the canned omw line keeps it from going silent.
-		speakEvent(member, true, //
-			"You just saw " + leader.getName() + " shout that they want a " + recruit.role.name().toLowerCase() + " around level " + level //
-				+ " for a hunting party. Answer the shout out loud in one line: you're up for it, tell them to invite you.", //
-			omwLine(recruit.role));
+		return phantomPartyMembership().openAlliedGroup(owner, living);
 	}
 
-	private static String omwLine(PartyRole role)
+	/** See {@link PhantomPartyMembership#closeAlliedGroup}. */
+	public void closeAlliedGroup(Player owner, AlliedGroup group)
 	{
-		switch (role)
-		{
-			case HEALER:
-			{
-				return Rnd.nextBoolean() ? "i can heal, omw" : "healer here, coming";
-			}
-			case BUFFER:
-			{
-				return Rnd.nextBoolean() ? "can buff, otw" : "i'll buff, omw";
-			}
-			case TANK:
-			{
-				return Rnd.nextBoolean() ? "tank here, omw" : "i can tank, coming";
-			}
-			case NUKER:
-			{
-				return Rnd.nextBoolean() ? "nuker, omw" : "mage here, coming";
-			}
-			case SINGER:
-			{
-				return Rnd.nextBoolean() ? "sws here, omw" : "got songs, coming";
-			}
-			case DANCER:
-			{
-				return Rnd.nextBoolean() ? "bd here, omw" : "got dances, coming";
-			}
-			default:
-			{
-				return Rnd.nextBoolean() ? "omw" : "coming, inv me";
-			}
-		}
+		phantomPartyMembership().closeAlliedGroup(owner, group);
+	}
+
+	/** See {@link PhantomPartyMembership#closeAlliedIfEmpty}. */
+	public void closeAlliedIfEmpty(Player owner, AlliedGroup group)
+	{
+		phantomPartyMembership().closeAlliedIfEmpty(owner, group);
+	}
+
+	/** See {@link PhantomPartyMembership#alliedOpen}. */
+	public boolean alliedOpen(Player owner, AlliedGroup group)
+	{
+		return phantomPartyMembership().alliedOpen(owner, group);
+	}
+
+	/** See {@link PhantomPartyMembership#formAlliedPhantoms}. */
+	public String formAlliedPhantoms(Player owner)
+	{
+		return phantomPartyMembership().formAlliedPhantoms(owner);
+	}
+
+	/** See {@link PhantomPartyMembership#joinAlliedLiving}. */
+	public boolean joinAlliedLiving(Player owner, Player member, AlliedGroup group, Consumer<Location> afterRelease, BiPredicate<Player, Player> travel)
+	{
+		return phantomPartyMembership().joinAlliedLiving(owner, member, group, afterRelease, travel);
+	}
+
+	/** See {@link PhantomPartyMembership#dismissAllied}. */
+	public String dismissAllied(Player owner, int number)
+	{
+		return phantomPartyMembership().dismissAllied(owner, number);
+	}
+
+	/** See {@link PhantomPartyMembership#alliedStatus}. */
+	public List<String> alliedStatus(Player owner)
+	{
+		return phantomPartyMembership().alliedStatus(owner);
+	}
+
+	/** See {@link PhantomPartyMembership#homeParty}. */
+	static Party homeParty(Member state)
+	{
+		return PhantomPartyMembership.homeParty(state);
+	}
+
+	/** See {@link PhantomPartyMembership#partyAnchor}. */
+	static Player partyAnchor(Member state)
+	{
+		return PhantomPartyMembership.partyAnchor(state);
+	}
+
+	/** See {@link PhantomPartyMembership#channelPlayers}. */
+	static List<Player> channelPlayers(Player owner)
+	{
+		return PhantomPartyMembership.channelPlayers(owner);
 	}
 
 	// ===== Invite (called by RequestJoinParty) =====
 
-	/** @return {@code true} if the player is a recruited member waiting on / serving an invite from this manager. */
+	/** See {@link PhantomPartyMembership#isRecruit}. */
 	public boolean isRecruit(Player player)
 	{
-		return (player != null) && _members.containsKey(player.getObjectId());
+		return phantomPartyMembership().isRecruit(player);
 	}
 
-	/**
-	 * Called by RequestOustPartyMember just before a leader kicks someone from the party window. A recruit kicked this way is
-	 * let go on its next tick instead of being put back into the party.
-	 * @param leader the party leader who kicked (the recruit's owner, or the leader of the party it is in)
-	 * @param name the name of the kicked member
-	 */
+	/** See {@link PhantomPartyMembership#onExpelled}. */
 	public void onExpelled(Player leader, String name)
 	{
-		if ((leader == null) || (name == null))
-		{
-			return;
-		}
-		for (Member m : _members.values())
-		{
-			if (name.equalsIgnoreCase(m.npc.getName()) && ((m.owner == leader) || (leader.isInParty() && (m.npc.getParty() == leader.getParty()))))
-			{
-				m.expelled = true;
-				LOGGER.info("Recruit " + m.npc.getName() + " was kicked from " + leader.getName() + "'s party");
-			}
-		}
+		phantomPartyMembership().onExpelled(leader, name);
 	}
 
-	/**
-	 * Recruit-only AutoPlay handoff: let the party tick handle downtime before another mob is selected, and keep the
-	 * scanner off a member the PvP tick is driving. A free-hunting member keeps AutoPlay running (monster target mode),
-	 * so without this the scanner dropped the player target for the nearest monster every pass while the PvP tick put
-	 * the player back, and the member ran back and forth between the two (FPC-279).
-	 */
+	/** See {@link PhantomPartyMovement#deferFreeHuntScan}. */
 	public boolean deferFreeHuntScan(Player player)
 	{
-		final Member state = _members.get(player.getObjectId());
-		if (state == null)
-		{
-			return false;
-		}
-		if (PhantomManager.getInstance().isPvpEngaged(player))
-		{
-			return true; // the PvP engagement owns its target until it ends
-		}
-		if (state.assist || state.holding || !state.partied || (state.owner == null) || _camps.containsKey(state.owner.getObjectId()))
-		{
-			return false;
-		}
-		final WorldObject target = player.getTarget();
-		final int deadTargetId = ((target instanceof Monster monster) && monster.isDead()) ? monster.getObjectId() : 0;
-		final boolean betweenKills = !(target instanceof Monster monster) || monster.isDead();
-		final boolean recovery = betweenKills && (mpRecovery(state, false, false) == PhantomPartyDowntime.Recovery.REST);
-		return state.downtime.deferScan(deadTargetId, recovery, System.currentTimeMillis());
+		return phantomPartyMovement().deferFreeHuntScan(player);
 	}
 
 	/**
@@ -1067,1425 +1079,114 @@ public class PhantomPartyManager
 		return (state != null) && ((state.role == PartyRole.SINGER) || (state.role == PartyRole.DANCER));
 	}
 
-	/**
-	 * @param member a recruited phantom
-	 * @return the human that recruited {@code member} and is currently partied with it, or {@code null} if the
-	 *         phantom isn't a recruit or hasn't been bound into an owner's party yet. Used to re-attribute a
-	 *         phantom's quest kill credit to its owner, so partied AI don't have to be denied the last hit.
-	 */
+	/** See {@link PhantomPartyMembership#getRecruitOwner}. */
 	public Player getRecruitOwner(Player member)
 	{
-		final Member state = (member != null) ? _members.get(member.getObjectId()) : null;
-		return ((state != null) && state.partied && !state.livingParty) ? state.owner : null; // a living leader is no player to credit
+		return phantomPartyMembership().getRecruitOwner(member);
 	}
 
-	/**
-	 * Binds a recruited member into the inviting player's party (a clientless phantom can't answer the invite
-	 * dialog, so accept it server-side). Called by {@code RequestJoinParty}.
-	 * @return {@code true} if the member joined
-	 */
+	/** See {@link PhantomPartyMembership#onInvited}. */
 	public boolean onInvited(Player owner, Player member)
 	{
-		final Member state = _members.get(member.getObjectId());
-		if ((state == null) || (owner == null) || member.isDead())
-		{
-			LOGGER.info("Recruit invite refused: " + (member == null ? "?" : member.getName()) + (state == null ? " is not a recruit any more" : (owner == null ? " has no inviter" : " is dead")));
-			return false;
-		}
-		if (member.isInParty())
-		{
-			if (state.partied && isPartiedWith(state))
-			{
-				LOGGER.info("Recruit invite ignored: " + member.getName() + " is already in " + owner.getName() + "'s party");
-				return false;
-			}
-			// A recruit that is still waiting for its invite is in no party. A party flag on it is left over from something else, so clear it.
-			LOGGER.info("Recruit " + member.getName() + " had a stale party flag (not partied yet); clearing it before the invite from " + owner.getName());
-			leaveParty(member);
-		}
-		try
-		{
-			// A party the inviter is in that has only the inviter left is a leftover (a party ends at one member): drop it and start fresh.
-			if (owner.isInParty() && (owner.getParty().getMemberCount() <= 1))
-			{
-				LOGGER.info("Inviter " + owner.getName() + " had a stale one-member party; clearing it before the recruit joins");
-				leaveParty(owner);
-			}
-			// Only a solo player or the party leader can add someone, never past the size cap (FPC-110). The invite
-			// packet checks this for real players; a clientless member is joined here, so it is checked again.
-			if (owner.isInParty() && !TownFakeInviteRules.mayAddMember(true, owner.getParty().isLeader(owner), owner.getParty().getMemberCount()))
-			{
-				LOGGER.info("Recruit invite refused: " + owner.getName() + " is in a party " + (owner.getParty().isLeader(owner) ? "that is full" : "he does not lead") + " (" + owner.getParty().getMemberCount() + " members)");
-				return false;
-			}
-			if (!owner.isInParty())
-			{
-				final PartyDistributionType type = (owner.getPartyDistributionType() != null) ? owner.getPartyDistributionType() : PartyDistributionType.FINDERS_KEEPERS;
-				owner.setParty(new Party(owner, type));
-			}
-			member.joinParty(owner.getParty());
-		}
-		catch (Exception e)
-		{
-			LOGGER.warning(getClass().getSimpleName() + ": Failed to party recruit " + member.getName() + ": " + e.getMessage());
-			return false;
-		}
-		state.owner = owner;
-		state.partied = true;
-		state.following = true;
-		state.assist = true;
-		state.graceUntil = 0;
-		ensureFollow(state);
-		speakEvent(state, false, //
-			owner.getName() + " just invited you and you're now in their party as the " + state.role.name().toLowerCase() //
-				+ ". React in one line: you're ready to hunt" //
-				+ (state.isSupport() ? ", you'll keep everyone healed and buffed." : "; mention they can tell you to 'attack freely' to let you hunt on your own."), //
-			"in, " + (state.isSupport() ? "i'll keep us up" : "i'll assist you - say 'attack freely' to let me hunt"));
-		emote(state, SOCIAL_GREETING, 600 + Rnd.get(900)); // a little hello wave on joining
-		startTicking();
-		return true;
+		return phantomPartyMembership().onInvited(owner, member);
 	}
 
-	/**
-	 * Adopts a live befriended regular into the inviter's party with the full recruited-member AI (follow,
-	 * assist, heals/buffs/res for supports, raid logic, chat commands). Called by {@code RequestJoinParty}
-	 * when a player party-invites one of their phantom friends. When the party ends the normal release path
-	 * stores the friend's row and PhantomManager's ensure pass respawns it idle next to its owner.
-	 * @return {@code true} if the friend joined
-	 */
+	/** See {@link PhantomPartyMembership#onInvitedFriend}. */
 	public boolean onInvitedFriend(Player owner, Player friend)
 	{
-		if ((owner == null) || (friend == null) || friend.isDead() || friend.isInParty())
-		{
-			return false;
-		}
-		if (!_members.containsKey(friend.getObjectId()))
-		{
-			final PartyRole role = PhantomManager.getInstance().adoptFriendForParty(friend);
-			if (role == null)
-			{
-				return false;
-			}
-			final Member member = new Member(friend, role);
-			member.owner = owner;
-			member.pendingSince = System.currentTimeMillis();
-			parkPanicButtons(member);
-			PhantomPlaystyleEngine.parkAutoSkills(friend, member.play, role.name()); // restored by restoreAutoSkills when the friend is released
-			_members.put(friend.getObjectId(), member);
-		}
-		return onInvited(owner, friend);
+		return phantomPartyMembership().onInvitedFriend(owner, friend);
 	}
 
-	/**
-	 * Binds a town fake that agreed to party (and was just spawned as a phantom with its identity) into the inviting
-	 * player's party, with the full recruited-member AI. Called when the player's invite reaches a town fake. When the
-	 * member is released for any reason, {@code afterRelease} runs with where it was last seen, so the town fake comes
-	 * back; if joining fails it is released at once, which brings the fake back too.
-	 * @return {@code true} if the member joined
-	 */
+	/** See {@link PhantomPartyMembership#joinFromTownFake}. */
 	public boolean joinFromTownFake(Player owner, Player member, Consumer<Location> afterRelease)
 	{
-		return joinFromTownFake(owner, member, afterRelease, null);
+		return phantomPartyMembership().joinFromTownFake(owner, member, afterRelease);
 	}
 
-	/**
-	 * Like {@link #joinFromTownFake(Player, Player, Consumer)}, for a member that travels to its owner its own way while
-	 * far (see {@code Member.travel}): a Living Population bot that joined from across the map.
-	 * @param travel true while the member is still on its way; the party behavior stands aside meanwhile
-	 * @return {@code true} if the member joined
-	 */
+	/** See {@link PhantomPartyMembership#joinFromTownFake}. */
 	public boolean joinFromTownFake(Player owner, Player member, Consumer<Location> afterRelease, BiPredicate<Player, Player> travel)
 	{
-		if ((owner == null) || (member == null))
-		{
-			return false;
-		}
-		final PartyRole role = PhantomManager.roleForClass(member.getPlayerClass());
-		final Member state = new Member(member, role);
-		state.owner = owner;
-		state.pendingSince = System.currentTimeMillis();
-		state.afterRelease = afterRelease;
-		state.travel = travel;
-		parkPanicButtons(state);
-		PhantomPlaystyleEngine.parkAutoSkills(member, state.play, role.name()); // the playstyle engine owns offensive casting, like any recruit
-		_members.put(member.getObjectId(), state);
-		startTicking();
-		if (onInvited(owner, member))
-		{
-			return true;
-		}
-		release(state, false);
-		return false;
+		return phantomPartyMembership().joinFromTownFake(owner, member, afterRelease, travel);
 	}
 
-	/**
-	 * Runs this party AI for a hot Living Population bot in a party of living bots, the living leader as its owner (it is
-	 * already in the leader's game party; see {@link PhantomManager#livingPartyAi}). The leader keeps its own hunter logic
-	 * and waits for its members like an autopilot leader. Nothing is said in chat (no player hears it). On release the bot
-	 * goes back to its own life and {@code afterRelease} runs. Calling it again with a new leader moves the bot over.
-	 * @return whether the party AI drives the bot now
-	 */
+	/** See {@link PhantomPartyMembership#joinLivingBotParty}. */
 	public boolean joinLivingBotParty(Player leader, Player member, Runnable afterRelease)
 	{
-		synchronized (member)
-		{
-			return joinLivingBotPartyLocked(leader, member, afterRelease);
-		}
+		return phantomPartyMembership().joinLivingBotParty(leader, member, afterRelease);
 	}
 
-	private boolean joinLivingBotPartyLocked(Player leader, Player member, Runnable afterRelease)
-	{
-		final Member existing = _members.get(member.getObjectId());
-		if (existing != null)
-		{
-			if (existing.livingParty)
-			{
-				existing.owner = leader; // the party's leader changed
-			}
-			return existing.livingParty;
-		}
-		if (!member.isInParty() || (member.getParty() != leader.getParty()) || PhantomManager.getInstance().isRecruited(member))
-		{
-			return false; // a player's recruit (taken between the sync's look and now) stays the player's
-		}
-		if (member.calculateDistance2D(leader) > CATCHUP_TP_RANGE)
-		{
-			return false; // not on the leader yet: the follow would teleport it there for free; it walks in on its own first
-		}
-		Member state = null;
-		try
-		{
-			final PartyRole role = PhantomManager.getInstance().adoptFriendForParty(member);
-			if (role == null)
-			{
-				return false;
-			}
-			state = new Member(member, role);
-			state.owner = leader;
-			state.partied = true;
-			state.livingParty = true;
-			state.afterRelease = lastSeen -> afterRelease.run();
-			parkPanicButtons(state);
-			PhantomPlaystyleEngine.parkAutoSkills(member, state.play, role.name()); // the playstyle engine owns offensive casting, like any recruit
-			_members.put(member.getObjectId(), state);
-		}
-		catch (Exception e)
-		{
-			// Half adopted: undo it the way a release does, so the bot goes back to its own hunt instead of standing idle.
-			LOGGER.log(Level.WARNING, "PhantomPartyManager: could not hand " + member.getName() + " to its living party's AI", e);
-			if (state != null)
-			{
-				restoreAutoSkills(state);
-			}
-			PhantomManager.getInstance().despawnRecruit(member);
-			afterRelease.run();
-			return false;
-		}
-		ensureFollow(state);
-		startTicking();
-		return true;
-	}
-
-	/** Lets a living bot out of its living party's AI at once (it is cooling, or a player's invite takes it). */
+	/** See {@link PhantomPartyMembership#leaveLivingBotParty}. */
 	public void leaveLivingBotParty(Player member)
 	{
-		final Member state = _members.get(member.getObjectId());
-		if ((state != null) && state.livingParty)
-		{
-			release(state, false);
-		}
+		phantomPartyMembership().leaveLivingBotParty(member);
 	}
 
-	/**
-	 * Binds a party companion (a real player's own character that {@link PhantomManager#addCompanion} just brought into
-	 * the world) into the owner's party with the full recruited-member AI. Same path as a town fake, with nothing to
-	 * restore afterwards: the release despawns it, and PhantomManager saves it instead of deleting it.
-	 * @return {@code true} if the companion joined; if not, it has already been released
-	 */
+	/** See {@link PhantomPartyMembership#joinCompanion}. */
 	public boolean joinCompanion(Player owner, Player companion)
 	{
-		return joinFromTownFake(owner, companion, null);
+		return phantomPartyMembership().joinCompanion(owner, companion);
 	}
 
 	// ===== Commands (whisper + party chat, called from chat handlers) =====
 
-	/** Handles a whisper to a recruited member; a deterministic command, else a natural brain reply. */
+	/** See {@link PhantomPartyCommands#handleWhisper}. */
 	public String handleWhisper(Player owner, Player member, String message)
 	{
-		final Member state = _members.get(member.getObjectId());
-		if ((state == null) || (owner == null) || (message == null) || state.livingParty)
-		{
-			return null; // a living party's member takes no orders: it is no player's recruit
-		}
-		if (!tryCommand(state, owner, message, true)) // a whisper is always addressed to this one member
-		{
-			askBrainAsync(state, owner, message); // free-form -> natural reply (brain), canned nudge if offline
-		}
-		return null;
+		return phantomPartyCommands().handleWhisper(owner, member, message);
 	}
 
-	/**
-	 * A party-chat line drives the whole party: deterministic commands ("assist", "follow", "go to X") apply to
-	 * every recruited member at once. Free-form chatter gets a reply from just ONE member, so a full party doesn't
-	 * all answer the same line at once.
-	 */
+	/** See {@link PhantomPartyCommands#handlePartyChat}. */
 	public void handlePartyChat(Player speaker, String message)
 	{
-		if ((speaker == null) || (message == null) || !speaker.isInParty())
-		{
-			return;
-		}
-		final String lower = message.toLowerCase();
-		final List<Member> mine = new ArrayList<>();
-		final List<Member> named = new ArrayList<>();
-		for (Player member : speaker.getParty().getMembers())
-		{
-			final Member state = _members.get(member.getObjectId());
-			if ((state == null) || (state.owner != speaker))
-			{
-				continue;
-			}
-			mine.add(state);
-			if (lower.contains(state.npc.getName().toLowerCase()))
-			{
-				named.add(state);
-			}
-		}
-		if (mine.isEmpty())
-		{
-			return;
-		}
-		// Address one member by name and only that member reacts; otherwise the line drives the whole party.
-		final boolean addressed = !named.isEmpty();
-		final List<Member> targets = addressed ? named : mine;
-		boolean matched = false;
-		if (tryPartyCommand(speaker, message))
-		{
-			matched = true;
-		}
-		if (!matched)
-		{
-			for (Member state : targets)
-			{
-				if (tryCommand(state, speaker, message, addressed))
-				{
-					matched = true;
-				}
-			}
-		}
-		if (matched)
-		{
-			return;
-		}
-		// A request for a class-EXCLUSIVE ability (songs -> SINGER, dances -> DANCER) must only draw a reaction from
-		// the class that can actually do it: a buffer should never pipe up "i don't sing". So restrict the free-form
-		// reply pool to that class, and if the party has nobody of it, stay silent (nobody reacts) rather than have a
-		// wrong-class member answer. (When a capable member is present the deterministic song/dance path above usually
-		// handled it already; this catches phrasings that miss that trigger.)
-		final PartyRole onlyRole = classExclusiveRequestRole(lower);
-		if (onlyRole != null)
-		{
-			final List<Member> capable = new ArrayList<>();
-			for (Member state : (named.isEmpty() ? mine : named))
-			{
-				if (state.role == onlyRole)
-				{
-					capable.add(state);
-				}
-			}
-			if (capable.isEmpty())
-			{
-				return; // nobody in the party can do it - no wrong-class member reacts
-			}
-			if (named.isEmpty())
-			{
-				askBrainAsync(capable.get(Rnd.get(capable.size())), speaker, message);
-			}
-			else
-			{
-				for (Member state : capable)
-				{
-					askBrainAsync(state, speaker, message);
-				}
-			}
-			return;
-		}
-		// Free-form chatter: named members each answer; if nobody was named, one member replies so a full party
-		// doesn't all talk over each other.
-		if (!named.isEmpty())
-		{
-			for (Member state : named)
-			{
-				askBrainAsync(state, speaker, message);
-			}
-		}
-		else
-		{
-			askBrainAsync(mine.get(Rnd.get(mine.size())), speaker, message);
-		}
+		phantomPartyCommands().handlePartyChat(speaker, message);
 	}
 
-	/**
-	 * @return the role that ALONE should react to a class-exclusive ability request in {@code lower} (SINGER for a
-	 *         song request, DANCER for a dance request), or {@code null} if the line asks for nothing class-exclusive.
-	 *         Uses the same conservative tokens as the deterministic song/dance triggers so ordinary chat ("using",
-	 *         "losing") isn't mistaken for a request.
-	 */
-	private static PartyRole classExclusiveRequestRole(String lower)
+	/** See {@link PhantomPartyCommands#setFree}. */
+	void setFree(Member state, boolean free)
 	{
-		if (containsAny(lower, "song", "sing pls", "sing please"))
-		{
-			return PartyRole.SINGER;
-		}
-		if (containsAny(lower, "dance"))
-		{
-			return PartyRole.DANCER;
-		}
-		return null;
+		phantomPartyCommands().setFree(state, free);
 	}
 
-	/**
-	 * Deterministic parser of commands to the entire party
-	 *
-	 * @return {@code true} if the line matched a known command (and was acted on); {@code false} for free-form
-	 *         text the caller should route the call to each party member
-	 */
-	private boolean tryPartyCommand(Player owner, String message)
+	/** See {@link PhantomPartyMovement#teleportMember}. */
+	void teleportMember(Member state, Location destination)
 	{
-		if (!owner.isInParty())
-		{
-			return false;
-		}
-
-		final String text = message.toLowerCase().trim();
-
-		if (containsAny(text, "party return loot", "party hand over loot"))
-		{
-			final List<Member> withLoot = _members.values().stream()
-					.filter(member -> member.owner == owner && member.lootingSessionItems != null && !member.lootingSessionItems.isEmpty())
-					.collect(Collectors.toList());
-			if (withLoot.isEmpty()) {
-				return false;
-			}
-			// first trade can and should be started eagerly
-			_lootQueues.start(owner.getObjectId(), withLoot);
-			startNextTrade(owner);
-			return true;
-		}
-
-		return false;
+		phantomPartyMovement().teleportMember(state, destination);
 	}
 
-	/**
-	 * Deterministic group-command parser shared by whisper and party chat (works with the brain offline).
-	 * @param addressed {@code true} if this member was specifically addressed (whispered to, or named in the party
-	 *            line) - required for the "make you the puller" order so a bare party-wide "pull" doesn't hit everyone
-	 * @return {@code true} if the line matched a known command (and was acted on); {@code false} for free-form
-	 *         text the caller should route to the brain
-	 */
-	private boolean tryCommand(Member state, Player owner, String message, boolean addressed)
+	/** See {@link PhantomPartyMovement#formationSpot}. */
+	Location formationSpot(Member state, Creature target)
 	{
-		final String text = message.toLowerCase().trim();
-		final PhantomPartyCommandRules.Order combatOrder = PhantomPartyCommandRules.classify(text);
-		// Negative combat instructions must win before follow, camp, weapon changes or another mode can resume assist.
-		if (combatOrder == PhantomPartyCommandRules.Order.STOP)
-		{
-			stopCombat(state, owner, containsAny(text, "stay", "wait here", "hold", "halt"));
-			return true;
-		}
-
-		// "move" / "make way" / "let me pass": a member standing in the leader's way steps off the leader's walking line
-		// so the leader can get past, then follows from that side. Members far away (travelling, pulling) stay put.
-		if (PhantomMoveAside.isRequest(text))
-		{
-			if (state.npc.calculateDistance2D(owner) <= PhantomMoveAside.RANGE)
-			{
-				afterHumanDelay(state, () -> stepAside(state, owner));
-				deliver(state, MOVE_ASIDE_REPLIES[Rnd.get(MOVE_ASIDE_REPLIES.length)]);
-			}
-			return true;
-		}
-
-		// On-demand Recharge ("recharge" / "recharge <name>"): only a member that actually knows Recharge (an Elder /
-		// Shillien Elder) answers. It then keeps refilling the target's MP every tick until the target is full or the
-		// leader says stop - an explicit order, so it ignores the role/threshold filter the automatic battery uses and
-		// will even top a class the auto-scan skips (a warsmith, a not-yet-drained mage). Handled before the buff-by-name
-		// path so "recharge" is never mistaken for a buff request.
-		if (state.npc.getKnownSkill(RECHARGE_ID) != null)
-		{
-			if (containsAny(text, "stop recharge", "stop charging", "stop the recharge", "enough recharge", "stop mp"))
-			{
-				if (state.rechargeTarget != null)
-				{
-					state.rechargeTarget = null;
-					deliver(state, "ok, stopping");
-				}
-				return true;
-			}
-			if (containsWord(text, "recharge"))
-			{
-				final Player named = findPartyMemberByName(state, text);
-				final Player target = (named != null) ? named : owner;
-				if (target.getKnownSkill(RECHARGE_ID) != null)
-				{
-					deliver(state, (target == owner) ? "you already have recharge yourself" : target.getName() + " has recharge already");
-				}
-				else
-				{
-					state.rechargeTarget = target;
-					deliver(state, "recharging " + ((target == owner) ? "you" : target.getName()) + " till full - say stop recharge to end");
-				}
-				return true;
-			}
-		}
-
-		// Knight cubics ("viper cubic", "swap life for storm cubic", "drop the viper cubic", "cubics?"): only a member
-		// that knows a cubic summon answers. Checked early so "stop"/"dismiss" in a cubic order is never read as the
-		// hold or disband command.
-		if (text.contains("cubic") && (coreOrFirstCubic(state.npc) != 0))
-		{
-			handleCubicOrder(state, text, addressed);
-			return true;
-		}
-
-		// Summon Friend ("summon me", "summon <name>"): only a member that knows it (Elemental Summoner / Master) answers.
-		if ((state.npc.getKnownSkill(PhantomServitorRules.SUMMON_FRIEND) != null) && PhantomServitorRules.isSummonCancellation(text))
-		{
-			state.summonFor = null;
-			if (state.npc.isCastingNow() && (state.npc.getLastSkillCast() != null) && (state.npc.getLastSkillCast().getId() == PhantomServitorRules.SUMMON_FRIEND))
-			{
-				state.npc.abortCast();
-			}
-			deliver(state, "ok, cancelling the summon");
-			return true;
-		}
-		if ((state.npc.getKnownSkill(PhantomServitorRules.SUMMON_FRIEND) != null) && PhantomServitorRules.isSummonRequest(text))
-		{
-			handleSummonRequest(state, owner, text);
-			return true;
-		}
-
-		// Weapon switching ("switch to polearm", "use your blunt", "switch back", "weapons?"): a member of a
-		// multi-weapon line carries a spare (PhantomWeaponSets), e.g. a dwarf takes out its polearm to hit several adds.
-		// Members with one weapon stay quiet unless named, so a party-wide order draws no refusals.
-		final String weaponReply = PhantomWeaponSets.order(state.npc, text, addressed);
-		if (weaponReply != null)
-		{
-			deliver(state, weaponReply);
-			return true;
-		}
-
-		// A specific buff by name ("give me might", "ww pls") - checked first so "give me"/"gimme" aren't eaten by
-		// the grace ("brb") matcher. Grant it if the buffer knows it, else say it doesn't have it.
-		if (state.isSupport())
-		{
-			final String requested = PhantomBuffs.requestedBuff(text);
-			if (requested != null)
-			{
-				final Skill known = PhantomBuffs.findKnown(knownBuffs(state), requested);
-				if (known != null)
-				{
-					// Long-reuse buffs (e.g. Chant of Victory, 20 min) would otherwise be dropped silently by the
-					// cast tick while on cooldown. Acknowledge the remaining time instead of accepting the order.
-					if (state.npc.isSkillDisabled(known))
-					{
-						final long remainingMs = state.npc.getSkillRemainingReuseTime(known.getReuseHashCode());
-						if (remainingMs > 0)
-						{
-							final long remainingMin = (remainingMs + 59999) / 60000; // round up to whole minutes
-							deliver(state, known.getName().toLowerCase() + " is on cooldown, ~" + remainingMin + " min left");
-						}
-						else
-						{
-							deliver(state, known.getName().toLowerCase() + " is on cooldown");
-						}
-						return true;
-					}
-					// Some chants (Chant of Victory eats 40 Spirit Ore) need a reagent; say so rather than failing silently.
-					if (!PhantomBuffs.canAffordReagent(state.npc, known))
-					{
-						deliver(state, "i'm out of reagents for " + known.getName().toLowerCase());
-						return true;
-					}
-					// "<buff> on me" / "<buff> on <member>": a named party member is the target, else the leader.
-					final Player named = findPartyMemberByName(state, text);
-					final Player target = (named != null) ? named : state.owner;
-					state.pendingBuff = known;
-					state.pendingBuffTarget = target;
-					deliver(state, "sure, " + known.getName().toLowerCase() + ((target == state.owner) ? "" : " on " + target.getName()));
-				}
-				else
-				{
-					deliver(state, "i don't have " + requested);
-				}
-				return true;
-			}
-		}
-
-		// On-demand SPECIFIC song/dance by name ("sing song of wind", "dance of fire pls", "give me fury"): cast that
-		// exact one next tick, even if it's outside the auto rotation (e.g. Dance of Medusa). Checked BEFORE the
-		// generic "sing"/"dance" trigger below so a named request casts that one song, not the whole rotation. It
-		// resolves against the member's own learned skills, so a singer only answers song names and a dancer dances.
-		if ((state.role == PartyRole.SINGER) || (state.role == PartyRole.DANCER))
-		{
-			final Skill namedSong = requestedSong(state.npc, text);
-			if (namedSong != null)
-			{
-				state.pendingSong = namedSong;
-				deliver(state, ((state.role == PartyRole.SINGER) ? "singing " : "dancing ") + namedSong.getName().toLowerCase());
-				return true;
-			}
-		}
-
-		// On-demand songs/dances: out of combat a SINGER/DANCER only performs when asked (in a fight it runs the
-		// rotation on its own). "songs pls" reaches the singer, "dance" the dancer, "songs and dances" both.
-		// ("song" not "sing" for the singer - a bare "sing" substring also matches "using"/"losing" in casual chat.)
-		if (((state.role == PartyRole.SINGER) && containsAny(text, "song", "sing pls", "sing please")) //
-			|| ((state.role == PartyRole.DANCER) && containsAny(text, "dance")))
-		{
-			state.songsRequested = true;
-			deliver(state, (state.role == PartyRole.SINGER) ? "singing" : "dancing");
-			return true;
-		}
-
-		if (((state.role == PartyRole.BOUNTY_HUNTER) && containsAny(text, "spoil on assist")))
-        {
-			stopCamp(owner);
-			setFree(state, false);
-			state.following = true;
-			deliver(state, "got you boss, spoiling your targets!");
-			return true;
-		}
-
-		// Raid pull control. Against a raid the party HOLDS until the tank initiates (see combatTick); these orders
-		// drive that. Only the tank acknowledges out loud so a full party doesn't chatter over each other.
-		// "tank attack" - order the tank to pull the boss; the rest follow once it has aggro.
-		if (combatOrder == PhantomPartyCommandRules.Order.TANK_ATTACK)
-		{
-			if (state.role == PartyRole.TANK)
-			{
-				state.pullOrdered = true;
-				state.pullSince = System.currentTimeMillis();
-				deliver(state, "pulling - hold dps till i have aggro");
-				dbg("ORDER 'tank attack' -> TANK '" + state.npc.getName() + "' pullOrdered (party of '" + owner.getName() + "')");
-			}
-			resumeAttackOrder(state);
-			return true;
-		}
-		// "all attack" - everyone engages the current raid right now (skip the tank-initiate).
-		if (combatOrder == PhantomPartyCommandRules.Order.ALL_ATTACK)
-		{
-			_released.add(owner.getObjectId());
-			_releasedRaidTargets.removeIf(key -> raidOwnerId(key) == owner.getObjectId());
-			dbg("ORDER 'all attack' -> party of '" + owner.getName() + "' released (all members may engage the raid)");
-			resumeAttackOrder(state);
-			if (state.role == PartyRole.TANK)
-			{
-				state.pullOrdered = true;
-				state.pullSince = System.currentTimeMillis();
-				deliver(state, "all in!");
-			}
-			return true;
-		}
-		// "hold fire" - re-engage the hold (stop feeding the raid, wait for the tank).
-		if (combatOrder == PhantomPartyCommandRules.Order.HOLD_FIRE)
-		{
-			clearRaidRelease(owner);
-			state.pullOrdered = false;
-			state.rescueHold.block(engagedRaids(state).stream().map(Monster::getObjectId).toList());
-			if (state.role == PartyRole.TANK)
-			{
-				deliver(state, "holding");
-			}
-			return true;
-		}
-
-		// "engage" - one order for "go on my target". On a raid boss or minion it is "tank attack": the tank pulls and
-		// the rest join once it holds the target (the existing per-target release). With no tank the party is told so
-		// instead of walking in; "all attack" stays the deliberate way to go in without one. On a normal mob it is assist.
-		if (combatOrder == PhantomPartyCommandRules.Order.ENGAGE)
-		{
-			final boolean voice = addressed || (state == partyVoice(owner)); // one answer per order, not one per member
-			final WorldObject t = owner.getTarget();
-			if (!(t instanceof Monster mob) || mob.isDead() || PhantomManager.isPhantomForbiddenTarget(mob))
-			{
-				if (voice)
-				{
-					deliver(state, "engage what? target it first"); // nothing changes: stop, hold and camp stay as they were
-				}
-				return true;
-			}
-			stopCamp(owner);
-			state.following = true;
-			setFree(state, false);
-			if (!mob.isRaid() && !mob.isRaidMinion())
-			{
-				if (voice)
-				{
-					deliver(state, "on it");
-				}
-				return true;
-			}
-			// Tank-first again even after an earlier "all attack", and an earlier "hold fire" no longer blocks the tank.
-			clearRaidRelease(owner);
-			state.rescueHold.clear();
-			if (state.role == PartyRole.TANK)
-			{
-				state.pullOrdered = true;
-				state.pullSince = System.currentTimeMillis();
-				deliver(state, "pulling - dps once i have aggro");
-				dbg("ORDER 'engage' -> TANK '" + state.npc.getName() + "' pullOrdered (party of '" + owner.getName() + "')");
-			}
-			else if (voice)
-			{
-				deliver(state, (humanRaidTank(state) != null) ? "your pull, we go in once you have it" : "no tank with us. say all attack to go in, or we go in on our own if it is already fighting");
-			}
-			return true;
-		}
-
-		// ===== Camp-and-pull =====
-		// Break camp / stop pulling first - these phrases contain "camp"/"pull", so they must match before the
-		// generic "camp"/"pull" starters below.
-		if (containsAny(text, "break camp", "leave camp", "stop camp", "decamp", "no more camp", "stop camping", "move out"))
-		{
-			if (stopCamp(owner))
-			{
-				deliver(state, "breaking camp");
-			}
-			return true;
-		}
-		if (containsAny(text, "stop pull", "stop pulling", "no more pull", "hold pull", "quit pull", "stop fetching"))
-		{
-			final Camp camp = _camps.get(owner.getObjectId());
-			if (camp != null)
-			{
-				camp.pullerId = 0; // stay camped, just stop fetching (fight only what wanders in)
-			}
-			deliver(state, "ok, no more pulls");
-			return true;
-		}
-		// "<name> pull [N]" - make this member the puller. Only when this member was specifically addressed (whisper or
-		// named in the party line), so a bare party-wide "pull" doesn't turn all eight into pullers at once.
-		if (addressed && containsWord(text, "pull") && !containsAny(text, "dont pull", "don't pull", "pull it", "pull the boss", "pull boss"))
-		{
-			startCampPuller(state, parsePullSize(text));
-			return true;
-		}
-		// "camp here" / "make camp" - plant a fixed camp at the leader's spot; the party holds and fights only what's
-		// brought in. Matched on explicit phrases (not the bare word "camp"), so "go to abandoned camp" still travels.
-		if (text.equals("camp") || containsAny(text, "camp here", "camp up", "set up camp", "make camp", "lets camp", "let's camp", "set up here", "hold this spot", "set camp"))
-		{
-			if (startCamp(owner))
-			{
-				deliver(state, "camping here");
-			}
-			return true;
-		}
-
-		// Free-hunt vs assist toggle.
-		if (combatOrder == PhantomPartyCommandRules.Order.FREE_HUNT)
-		{
-			stopCamp(owner); // a movement/targeting order breaks camp
-			setFree(state, true);
-			deliver(state, "k, hunting on my own");
-			return true;
-		}
-		if (combatOrder == PhantomPartyCommandRules.Order.ASSIST)
-		{
-			stopCamp(owner);
-			setFree(state, false);
-			state.following = true;
-			deliver(state, "k, assisting you");
-			return true;
-		}
-
-		// Sit on demand: "sit", "sit down", "take a seat". The member sits now and stays down (even at full HP/MP)
-		// until "up"/"stand", "follow" or an attack order, or until something attacks it or the leader walks off.
-		if ((SIT_ORDER.matcher(text).find() || containsAny(text, "take a seat", "rest up")) && !containsAny(text, "don't sit", "dont sit", "do not sit", "no sit", "stop sit"))
-		{
-			state.sitOrdered = true;
-			state.restToFull = true;
-			state.noSitUntil = 0;
-			afterHumanDelay(state, () ->
-			{
-				final Player npc = state.npc;
-				if (!npc.isSitting() && !underAttack(npc) && !raidEngaged(state) && !npc.isCastingNow())
-				{
-					npc.abortAttack();
-					npc.getAI().clientStopMoving(null);
-					npc.getAI().setIntention(Intention.IDLE);
-					npc.sitDown(false);
-				}
-			});
-			deliver(state, "sitting");
-			return true;
-		}
-
-		// Stand up on demand (interrupts an MP rest): "stand", "stand up", "get up", "up", "on your feet".
-		if (containsAny(text, "stand up", "stand", "get up", "on your feet", "feet") || text.equals("up") || text.equals("up!"))
-		{
-			state.sitOrdered = false;
-			state.restToFull = false;
-			state.noSitUntil = System.currentTimeMillis() + STAND_SUPPRESS; // don't pop straight back down
-			afterHumanDelay(state, () ->
-			{
-				if (state.npc.isSitting())
-				{
-					state.npc.standUp();
-				}
-			});
-			deliver(state, "up");
-			return true;
-		}
-
-		// Follow / hold.
-		if (containsAny(text, "follow", "come with", "on me", "regroup", "gather", "stack", "stick with"))
-		{
-			stopCamp(owner); // "follow" breaks camp - the party moves with the leader again
-			state.following = true;
-			setFree(state, false); // "follow" also leaves free-hunt - without this the member said "coming" but kept attacking
-			// "follow" gets a resting member up at once, even if it is not full yet or the leader is still sitting.
-			state.noSitUntil = System.currentTimeMillis() + STAND_SUPPRESS;
-			afterHumanDelay(state, () ->
-			{
-				final Player npc = state.npc;
-				standIfSitting(npc);
-				if (npc.isAttackingNow() || npc.isInCombat())
-				{
-					npc.abortAttack();
-					npc.setTarget(null); // drop the mob too, or AutoUse keeps casting at it mid-follow
-				}
-				ensureFollow(state);
-			});
-			deliver(state, "coming");
-			return true;
-		}
-		// "stop" - drop the fight and any raid go-in order but keep following the leader. A line that also says
-		// hold/stay/wait here/halt goes to the hold below instead, so "stop and hold" still stands still. A stopped
-		// member does not assist the leader's target again until a new order (assist, follow, engage, attack freely, camp).
-		if (containsAny(text, "stop") && !containsAny(text, "stay", "wait here", "hold", "halt"))
-		{
-			stopCombat(state, owner, false);
-			return true;
-		}
-		if (containsAny(text, "stay", "wait here", "hold", "halt"))
-		{
-			stopCombat(state, owner, true);
-			return true;
-		}
-
-		// Grace.
-		if (containsAny(text, "brb", "be right back", "give me", "gimme", "afk", "one sec", "1 sec", "moment"))
-		{
-			state.graceUntil = System.currentTimeMillis() + BRB_GRACE;
-			deliver(state, "np");
-			return true;
-		}
-
-		// Disband / dismiss.
-		if (containsAny(text, "disband", "leave party", "leave the party", "dismiss", "you can go", "thanks bye", "thx bye", "bye", "gl hf"))
-		{
-			deliver(state, "gl hf o/");
-			emote(state, SOCIAL_BOW, 400); // a parting bow before leaving
-			ThreadPool.schedule(() -> release(state, true), 1800);
-			return true;
-		}
-
-		// Status.
-		if (containsAny(text, "status", "hp?", "mp?", "you ok", "u ok"))
-		{
-			deliver(state, "hp " + state.npc.getCurrentHpPercent() + "% / mp " + state.npc.getCurrentMpPercent() + "%");
-			return true;
-		}
-
-		if (containsAny(text, "return loot", "hand over loot", "hand over loot"))
-		{
-			Map<Integer, Integer> spoils = state.lootingSessionItems;
-			if (spoils == null || spoils.isEmpty()) {
-				deliver(state, "nothing to hand over yet, how about a few more mobs then?");
-				return true;
-			}
-			if (addressed && state.tradingState == LootHandoverRules.State.NOT_TRADING)
-			{
-				_lootQueues.start(owner.getObjectId(), List.of(state));
-				deliver(state, "here's your loot mate, have fun with it!");
-				startNextTrade(owner);
-			}
-			return true;
-		}
-
-		// Support on-demand orders actually do the thing now (not just acknowledge).
-		if (state.isSupport())
-		{
-			// "buff all / everyone / the party": fully (re)buff every living party member, one buff per tick.
-			if (containsAny(text, "buff all", "buff everyone", "buff every", "buff the party", "buff party", "buff us all", "buff whole party", "full buff all", "fully buff"))
-			{
-				startRebuff(state, partyTargets(state));
-				deliver(state, "buffing everyone");
-				return true;
-			}
-			// "buff <name>": fully buff one named party member (e.g. the tank by name).
-			final Player named = findPartyMemberByName(state, text);
-			if ((named != null) && text.contains("buff"))
-			{
-				startRebuff(state, new ArrayList<>(List.of(named)));
-				deliver(state, "buffing " + named.getName());
-				return true;
-			}
-			// Group phrasings ("rebuff", "buff us") recast the WHOLE party's kits, not just the leader's - a real
-			// buffer asked to "rebuff" tops up everyone. "buff me" stays leader-only (see below).
-			if (!text.contains("buff me") && containsAny(text, "rebuff", "buff us", "rebuf"))
-			{
-				startRebuff(state, partyTargets(state));
-				deliver(state, "rebuffing everyone");
-				return true;
-			}
-			if (containsAny(text, "buff me", "buff", "rebuf"))
-			{
-				startRebuff(state, new ArrayList<>(List.of(state.owner))); // recast the leader's whole kit over the next ticks
-				deliver(state, "rebuffing");
-				return true;
-			}
-			if (containsAny(text, "heal me", "heal us", "heal", "hp"))
-			{
-				state.healNow = true; // heal the leader once even if not hurt
-				deliver(state, "healing you");
-				return true;
-			}
-			if (containsAny(text, "res", "resurrect", "ress", "revive", "rez"))
-			{
-				// The res loop raises a fallen member automatically - but only a member that actually knows
-				// Resurrection can, so don't promise a rez a pure buffer/DPS can't deliver.
-				deliver(state, (res(state) != null) ? "rezzing" : "i can't res, sorry");
-				return true;
-			}
-		}
-
-		// "go to / tp <place>": teleport this member to a named gatekeeper spot (reuses the buddy destination data,
-		// so the whole party can regroup at the same place the leader's gatekeeper drops them).
-		final Map.Entry<String, Location> dest = PhantomBuddyManager.getInstance().findDestination(text);
-		if ((dest != null) && isTravelOrder(text))
-		{
-			stopCamp(owner); // travelling somewhere ends the camp
-			afterHumanDelay(state, () -> teleportMember(state, dest.getValue()));
-			deliver(state, "omw to " + dest.getKey());
-			return true;
-		}
-
-		return false; // not a known command -> caller routes free-form text to the brain
+		return phantomPartyMovement().formationSpot(state, target);
 	}
 
-	/** {@code true} when the line is an explicit order to travel now, not just mentioning a place. */
-	private static boolean isTravelOrder(String text)
+	/** See {@link PhantomPartyMovement#stepAside}. */
+	void stepAside(Member state, Player owner)
 	{
-		return containsAny(text, "tp", "teleport", "port to", "port us", "go to", "lets go", "let's go", "take us", "head to", "lets head", "move to", "warp", "lets tp", "go there");
+		phantomPartyMovement().stepAside(state, owner);
 	}
 
-	private void setFree(Member state, boolean free)
+	/** See {@link PhantomPartyMovement#driveFollow}. */
+	void driveFollow(Member state, Player target)
 	{
-		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER || (state.role != PartyRole.BOUNTY_HUNTER))
-		{
-			state.npc.getAutoUseSettings().getAutoSkills().removeIf(id -> (id == SPOIL_SKILL_ID) || (id == SWEEPER_SKILL_ID) || (id == 302));
-		}
-		state.downtime.resume();
-		state.regrouping = false;
-		state.lootClaimOid = 0;
-		state.holding = false; // any assist/free-hunt order (assist, follow, attack freely, camp) ends a hold
-		state.sitOrdered = false; // ...and a "sit" order (the member gets up when it is topped up or the fight needs it)
-		state.assist = !free;
-		final List<Skill> autoUseSkills = provideAutoUsedSkills(state);
-		PhantomManager.getInstance().setRecruitHunting(state.npc, free, autoUseSkills);
-		if (!free)
-		{
-			ensureFollow(state);
-		}
+		phantomPartyMovement().driveFollow(state, target);
 	}
 
-	/**
-	 * Skills a role should have seeded into its AutoUse list when it enters free-hunt. A BOUNTY_HUNTER hunts with
-	 * Spoil then Sweeper so autoplay actually spoils and sweeps its own kills. Either skill may still be unknown
-	 * (not yet looked up, or the member never learned it), so nulls are dropped - {@code List.of} would throw on a
-	 * null element and crash the order that triggered the toggle.
-	 */
-	private List<Skill> provideAutoUsedSkills(Member state)
+	/** See {@link PhantomPartyCommands#deliver}. */
+	void deliver(Member state, String text)
 	{
-		final List<Skill> skills = new ArrayList<>();
-		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
-		{
-			return skills; // authored Spoil and the corpse manager own the economic loop
-		}
-		if (state.role == PartyRole.BOUNTY_HUNTER)
-		{
-			if (state.spoil != null)
-			{
-				skills.add(state.spoil);
-			}
-			if (state.sweeper != null)
-			{
-				skills.add(state.sweeper);
-			}
-		}
-		return skills;
+		phantomPartyCommands().deliver(state, text);
 	}
 
-	/**
-	 * Sends a free-form order to the LLM brain (PARTY mode) off the network thread for a natural reply that may
-	 * carry an action tag (assist / free / follow / stay / tp / disband / grace), executed then stripped. Falls
-	 * back to a canned nudge if the brain is offline, so the member always answers.
-	 */
-	private void askBrainAsync(Member state, Player owner, String message)
+	/** See {@link PhantomPartyCommands#shout}. */
+	void shout(Player npc, String text)
 	{
-		final int memberId = state.npc.getObjectId();
-		final int ownerId = owner.getObjectId();
-		// FPC-064: serialize this member's PARTY conversation turns per (owner, member) through the shared executor, so
-		// two quick orders are not reordered against the shared conversation history. FPC-020: the brain call still
-		// blocks (HttpClient.send, up to ~45s), so it runs on the shared bounded brain executor, never on the game
-		// ThreadPool where it would starve combat AI, buff ticks and respawns. FPC-073: key by the member's NAME (the
-		// X-FPC the brain keys its per-(player, bot) lock/history on), not its object id, so PARTY shares one lane with
-		// any WHISPER/OFFER to the same bot from the same owner and cannot interleave against the shared Python history.
-		final String key = BrainConversationExecutor.key(owner.getName(), state.npc.getName());
-		BrainConversationExecutor.submit(key, onComplete -> BrainExecutor.runBrainWork(() ->
-		{
-			final Member s = _members.get(memberId);
-			final Player o = (Player) World.getInstance().findObject(ownerId);
-			if ((s == null) || (o == null) || s.npc.isDead())
-			{
-				return;
-			}
-			String reply = callBrain(s.npc, o.getName(), s.role, isPartiedWith(s), "PARTY", message, partyLocationNote(s.npc, o));
-			if ((reply == null) || reply.isEmpty())
-			{
-				reply = "say: assist, attack freely, follow, hold, a place to tp, brb or bye";
-			}
-			else
-			{
-				reply = applyTags(reply, s, o, message);
-			}
-			if (reply.isEmpty())
-			{
-				return;
-			}
-			final Player npc = s.npc;
-			if (npc.isInParty())
-			{
-				npc.getParty().broadcastCreatureSay(new CreatureSay(npc, ChatType.PARTY, npc.getName(), reply), npc);
-			}
-			else if (o.isOnline())
-			{
-				o.sendPacket(new CreatureSay(npc, ChatType.WHISPER, npc.getName(), reply));
-			}
-		}, onComplete));
+		phantomPartyCommands().shout(npc, text);
 	}
 
-	/**
-	 * A short, natural current-location note for a recruited member, sent to the brain as {@code X-Location}
-	 * (FPC-038). It always names the nearest town via the shared resolver in {@link FakePlayerChatManager}; when the
-	 * owner is online and standing with the member it prefers a player-relative phrasing, so "where are you?" gets
-	 * "right next to you" rather than a bare town label.
-	 * @param member the recruited member
-	 * @param owner the recruiting player, or {@code null}
-	 * @return a location note suitable for the brain, or {@code ""} when nothing is known
-	 */
-	private static String partyLocationNote(Player member, Player owner)
+	/** See {@link PhantomPartyCommands#speakEvent}. */
+	void speakEvent(Member state, boolean asShout, String situation, String fallback)
 	{
-		final String town = FakePlayerChatManager.nearestLocation(member);
-		if ((owner != null) && owner.isOnline() && (member.calculateDistance2D(owner) <= 350))
-		{
-			return "right next to " + owner.getName() + (town.isEmpty() ? "" : " (" + town + ")");
-		}
-		return town;
-	}
-
-	/**
-	 * Calls the brain bridge in {@code mode} (PARTY orders, or PARTYEVENT lifecycle chatter); null if offline. The
-	 * member's live current location travels along as {@code X-Location} so it answers "where are you?" truthfully
-	 * (FPC-038) instead of inventing a spot or leaning on a level-derived farm location (FPC-039).
-	 */
-	private String callBrain(Player npc, String ownerName, PartyRole role, boolean partied, String mode, String message, String location)
-	{
-		try
-		{
-			// Send the member's real level/class so it answers "what lvl are you?" truthfully (an Interlude
-			// character caps at 80) and stays consistent with the party it was recruited into, instead of guessing.
-			final var playerClass = npc.getPlayerClass();
-			final String botClass = playerClass == null ? "" : titleCaseEnum(playerClass.name());
-			final HttpRequest request = HttpRequest.newBuilder() //
-				.uri(URI.create(BRAIN_URL)) //
-				.timeout(Duration.ofSeconds(BRAIN_TIMEOUT_SECONDS)) //
-				.header("X-FPC", npc.getName()) //
-				.header("X-Mode", mode) //
-				.header("X-Player", ownerName) //
-				.header("X-Role", role.name().toLowerCase()) //
-				.header("X-Partied", Boolean.toString(partied)) //
-				.header("X-Bot-Level", Integer.toString(npc.getLevel())) //
-				.header("X-Bot-Class", botClass) //
-				.header("X-Location", location == null ? "" : location) //
-				.header("Content-Type", "text/plain; charset=utf-8") //
-				.POST(HttpRequest.BodyPublishers.ofString(message)) //
-				.build();
-			final HttpResponse<String> response = BRAIN_HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-			if (response.statusCode() == 200)
-			{
-				final String reply = response.body().trim();
-				if (!reply.isEmpty())
-				{
-					return reply;
-				}
-			}
-		}
-		catch (Exception e)
-		{
-			LOGGER.fine(getClass().getSimpleName() + ": Brain bridge unreachable: " + e.getMessage());
-		}
-		return null;
-	}
-
-	/** "ELVEN_KNIGHT" -&gt; "Elven Knight"; blank stays blank. */
-	private static String titleCaseEnum(String enumName)
-	{
-		if ((enumName == null) || enumName.isEmpty())
-		{
-			return "";
-		}
-		final StringBuilder sb = new StringBuilder();
-		for (String word : enumName.toLowerCase().split("_"))
-		{
-			if (word.isEmpty())
-			{
-				continue;
-			}
-			if (sb.length() > 0)
-			{
-				sb.append(' ');
-			}
-			sb.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
-		}
-		return sb.toString();
-	}
-
-	/** Executes any action tag in the brain's reply and returns the cleaned, speakable text. */
-	private String applyTags(String reply, Member state, Player owner, String playerMessage)
-	{
-		final boolean partied = isPartiedWith(state);
-		if (partied && TAG_ASSIST.matcher(reply).find())
-		{
-			setFree(state, false);
-			state.following = true;
-		}
-		if (partied && TAG_FREE.matcher(reply).find())
-		{
-			setFree(state, true);
-		}
-		// Reversible movement tags are allowed by default, but a model tag emitted against an explicit prohibition
-		// ("don't follow me", "wait here" -> [[FOLLOW]]) is vetoed so a hallucination cannot flip movement state (FPC-046).
-		if (partied && TAG_FOLLOW.matcher(reply).find() && !FakePlayerChatParsing.negatesFollow(playerMessage))
-		{
-			state.following = true;
-			state.holding = false;
-			ensureFollow(state);
-		}
-		if (partied && TAG_STAY.matcher(reply).find() && !FakePlayerChatParsing.negatesStay(playerMessage))
-		{
-			state.following = false;
-			setFree(state, false);
-			state.holding = true;
-			state.npc.getAI().setIntention(Intention.IDLE);
-		}
-		final Matcher grace = TAG_GRACE.matcher(reply);
-		if (grace.find())
-		{
-			state.graceUntil = System.currentTimeMillis() + (Math.min(30, Integer.parseInt(grace.group(1))) * 60000L);
-		}
-		// A model tag proposes an action; Java authorizes it against the player's actual message before executing
-		// (FPC-044). A hallucinated or negated tag ("don't teleport to cruma" -> [[TP:Cruma Tower]]) must not move or
-		// release the member, so teleport needs a real travel order and disband needs a real dismiss order.
-		final String order = (playerMessage == null) ? "" : playerMessage.toLowerCase();
-		final Matcher tp = TAG_TP.matcher(reply);
-		if (partied && tp.find() && isTravelOrder(order))
-		{
-			final Map.Entry<String, Location> dest = PhantomBuddyManager.getInstance().findDestination(tp.group(1));
-			if (dest != null)
-			{
-				teleportMember(state, dest.getValue());
-			}
-		}
-		if (partied && TAG_DISBAND.matcher(reply).find() && FakePlayerChatParsing.isDismissOrder(playerMessage))
-		{
-			ThreadPool.schedule(() -> release(state, true), 1000);
-		}
-		return ANY_TAG.matcher(reply).replaceAll("").trim();
-	}
-
-	/**
-	 * Teleports a recruited member and finalizes it for a clientless player ({@code onTeleported} re-spawns +
-	 * broadcasts; without it the member shows on radar but renders for nobody), then re-grabs follow on arrival.
-	 */
-	private void teleportMember(Member state, Location destination)
-	{
-		final Player npc = state.npc;
-		npc.abortCast();
-		npc.teleToLocation(destination);
-		npc.onTeleported();
-		npc.broadcastUserInfo();
-		// Commit to the destination: wait here for the leader rather than letting the follow watchdog immediately
-		// teleport us back to where the leader still is (that was the "everyone tped to the player's spot" bug).
-		state.travelUntil = System.currentTimeMillis() + TRAVEL_GRACE;
-	}
-
-	/**
-	 * This member's personal formation slot around {@code target}: a stable per-member compass direction and
-	 * distance, geo-validated. Following the SLOT instead of the target keeps a travelling party spread out like
-	 * people, instead of every member converging on the leader's exact tile via the shared engine follow.
-	 * <p>
-	 * The slot is validated from the TARGET's side (leader -> slot), never from the member's: validating from the
-	 * member clips a slot behind a wall to the member's side of it, so the member "arrived" at the wall and stood
-	 * there (the stuck-at-the-gate bug). Leader-side validation only keeps the slot out of solid geometry around
-	 * the leader; the member's own walk to it goes through real pathfinding (MOVE_TO), which routes around walls.
-	 */
-	private Location formationSpot(Member state, Creature target)
-	{
-		final int x = target.getX() + (int) (Math.cos(state.formAngle) * state.formDist);
-		final int y = target.getY() + (int) (Math.sin(state.formAngle) * state.formDist);
-		return GeoEngine.getInstance().getValidLocation(target, new Location(x, y, target.getZ()));
-	}
-
-	/**
-	 * "move" order: steps off the leader's walking line (to the side the member already leans to, or the other side
-	 * when a wall is there) and turns its formation slot to that side, so it keeps following beside the leader instead
-	 * of walking back into the way. A sitting member stands up first.
-	 */
-	private void stepAside(Member state, Player owner)
-	{
-		final Player npc = state.npc;
-		if ((state.owner != owner) || npc.isMovementDisabled() || (npc.calculateDistance2D(owner) > PhantomMoveAside.RANGE))
-		{
-			return;
-		}
-		if (npc.isSitting())
-		{
-			state.sitOrdered = false;
-			state.restToFull = false;
-			state.noSitUntil = System.currentTimeMillis() + STAND_SUPPRESS;
-			npc.standUp();
-			ThreadPool.schedule(() ->
-			{
-				if (_members.containsKey(npc.getObjectId()) && !npc.isDead() && !npc.isSitting())
-				{
-					stepAside(state, owner);
-				}
-			}, MOVE_ASIDE_STAND_DELAY);
-			return;
-		}
-		Location spot = null;
-		double bestMiss = Double.MAX_VALUE;
-		for (int[] side : PhantomMoveAside.sideSpots(owner.getX(), owner.getY(), owner.getHeading(), npc.getX(), npc.getY()))
-		{
-			final Location valid = GeoEngine.getInstance().getValidLocation(npc, new Location(side[0], side[1], npc.getZ()));
-			final double miss = Math.hypot(valid.getX() - side[0], valid.getY() - side[1]);
-			if (miss < bestMiss)
-			{
-				bestMiss = miss;
-				spot = valid;
-			}
-			if (miss <= FORMATION_TOLERANCE)
-			{
-				break; // the preferred side is open
-			}
-		}
-		state.formAngle = Math.atan2(spot.getY() - owner.getY(), spot.getX() - owner.getX()) + ((Rnd.nextDouble() - 0.5) * 0.4);
-		state.asideUntil = System.currentTimeMillis() + PhantomMoveAside.HOLD_MS;
-		state.moveDelayUntil = 0;
-		state.stuckTicks = 0;
-		if (npc.isAttackingNow())
-		{
-			npc.abortAttack();
-		}
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.MOVE_TO, spot);
-		state.lastDestX = spot.getX();
-		state.lastDestY = spot.getY();
-	}
-
-	/**
-	 * Keeps a member moving to its formation slot around {@code target}, re-kicking a stalled walk and teleporting
-	 * it to catch up if it gets stuck or falls a long way behind - so a recruit never says "coming" while standing
-	 * still. Members start moving after their personal jitter (not all on the same tick) and hold once settled in
-	 * their slot, so a travelling party reads as individuals, not a stack.
-	 */
-	private void driveFollow(Member state, Player target)
-	{
-		final Player npc = state.npc;
-		if (npc.isSitting())
-		{
-			return;
-		}
-		final Location spot = formationSpot(state, target);
-		// Fallen far behind (the leader teleported or outran it): catch up by teleport, checked FIRST and
-		// unconditionally - it used to sit below the "settled" check, which a wall-clipped slot could satisfy
-		// while the leader was a zone away, so the teleport never fired.
-		if (npc.calculateDistance2D(target) > CATCHUP_TP_RANGE)
-		{
-			npc.abortCast();
-			npc.teleToLocation(new Location(spot.getX() + Rnd.get(-40, 40), spot.getY() + Rnd.get(-40, 40), spot.getZ()));
-			npc.onTeleported();
-			npc.broadcastUserInfo();
-			state.stuckTicks = 0;
-			state.moveDelayUntil = 0;
-			state.lastX = npc.getX();
-			state.lastY = npc.getY();
-			return;
-		}
-		// Just stepped out of the leader's way ("move"): let the side-step finish before tracking the slot again.
-		if (System.currentTimeMillis() < state.asideUntil)
-		{
-			state.stuckTicks = 0;
-			state.lastX = npc.getX();
-			state.lastY = npc.getY();
-			return;
-		}
-		// Settled means near the slot AND actually near the follow target - distance to the slot alone is not
-		// enough, because geometry can put the reachable end of a path short of the true slot.
-		if ((npc.calculateDistance2D(spot) <= FORMATION_TOLERANCE) && (npc.calculateDistance2D(target) <= (FORMATION_MAX_DIST + FORMATION_TOLERANCE + 130)))
-		{
-			// Settled in the slot - hold, and re-arm the start-up stagger for the next time the leader moves off.
-			state.stuckTicks = 0;
-			state.moveDelayUntil = 0;
-			state.lastX = npc.getX();
-			state.lastY = npc.getY();
-			return;
-		}
-		// Starting from a standstill: wait out this member's personal beat first, so the party doesn't lurch into
-		// motion as one. Already-moving members just keep tracking the slot.
-		if (!npc.isMoving())
-		{
-			final long now = System.currentTimeMillis();
-			if (state.moveDelayUntil == 0)
-			{
-				state.moveDelayUntil = now + state.moveJitter;
-				if (state.moveJitter > 0)
-				{
-					return;
-				}
-			}
-			else if (now < state.moveDelayUntil)
-			{
-				return;
-			}
-		}
-		state.moveDelayUntil = 0;
-		if ((Math.abs(npc.getX() - state.lastX) + Math.abs(npc.getY() - state.lastY)) < 30)
-		{
-			state.stuckTicks++;
-		}
-		else
-		{
-			state.stuckTicks = 0;
-		}
-		if (state.stuckTicks >= 4) // blocked walk (bad path, clipped slot, crowd): pop through to the slot
-		{
-			npc.abortCast();
-			npc.teleToLocation(new Location(spot.getX() + Rnd.get(-40, 40), spot.getY() + Rnd.get(-40, 40), spot.getZ()));
-			npc.onTeleported();
-			npc.broadcastUserInfo();
-			state.stuckTicks = 0;
-		}
-		// Re-path only when idle or the slot has drifted (the leader ran on) - not every tick, which caused the
-		// whole party to re-path on one shared heartbeat.
-		else if (!npc.isMoving() || ((Math.abs(spot.getX() - state.lastDestX) + Math.abs(spot.getY() - state.lastDestY)) > FORMATION_REISSUE_DELTA))
-		{
-			npc.setRunning();
-			npc.getAI().setIntention(Intention.MOVE_TO, spot);
-			state.lastDestX = spot.getX();
-			state.lastDestY = spot.getY();
-		}
-		state.lastX = npc.getX();
-		state.lastY = npc.getY();
-	}
-
-	/** Speaks a member reply after a short human-like pause, on party chat if partied else a whisper. */
-	private void deliver(Member state, String text)
-	{
-		if ((text == null) || text.isEmpty() || state.livingParty)
-		{
-			return;
-		}
-		final long delay = 800 + Rnd.get(1200);
-		ThreadPool.schedule(() ->
-		{
-			final Player npc = state.npc;
-			if (npc.isDead())
-			{
-				return;
-			}
-			if (npc.isInParty())
-			{
-				npc.getParty().broadcastCreatureSay(new CreatureSay(npc, ChatType.PARTY, npc.getName(), text), npc);
-			}
-			else if ((state.owner != null) && state.owner.isOnline())
-			{
-				state.owner.sendPacket(new CreatureSay(npc, ChatType.WHISPER, npc.getName(), text));
-			}
-		}, delay);
-	}
-
-	private void shout(Player npc, String text)
-	{
-		final CreatureSay cs = new CreatureSay(npc, ChatType.SHOUT, npc.getName(), text);
-		for (Player player : World.getInstance().getPlayers())
-		{
-			player.sendPacket(cs);
-		}
-	}
-
-	/**
-	 * Speaks a recruit lifecycle line (answering the LFM, arriving, joining) in the member's own voice: asks the
-	 * brain (PARTYEVENT mode) for a natural line off the game thread, and falls back to the canned {@code fallback}
-	 * when the brain is offline - so the recruit sounds like a person when the brain is up but never goes silent
-	 * when it isn't. Delivered on global shout when {@code asShout}, otherwise via {@link #deliver} (party chat if
-	 * partied, else a whisper to the owner).
-	 * @param state the recruited member
-	 * @param asShout {@code true} to answer on the global shout channel; {@code false} to whisper/party-chat
-	 * @param situation a short description of what just happened, for the brain to react to
-	 * @param fallback the canned line to use when the brain is offline
-	 */
-	private void speakEvent(Member state, boolean asShout, String situation, String fallback)
-	{
-		if (state.livingParty)
-		{
-			return; // a party of living bots has no player to talk to: no brain call, no chat
-		}
-		final int memberId = state.npc.getObjectId();
-		final String ownerName = (state.owner != null) ? state.owner.getName() : "";
-		final PartyRole role = state.role;
-		final boolean partied = isPartiedWith(state);
-		// FPC-020: the PARTYEVENT brain call below blocks (HttpClient.send); run it on the shared bounded brain
-		// executor, never on the game ThreadPool.
-		BrainExecutor.runBrainWork(() ->
-		{
-			// Re-resolve under the manager's view so we never speak for a member that despawned/released mid-call.
-			final Member current = _members.get(memberId);
-			if ((current == null) || current.npc.isDead())
-			{
-				return;
-			}
-			String line = callBrain(current.npc, ownerName, role, partied, "PARTYEVENT", situation, FakePlayerChatManager.nearestLocation(current.npc));
-			if (line != null)
-			{
-				line = ANY_TAG.matcher(line).replaceAll("").trim(); // lifecycle chatter is speech only - drop any stray tag
-			}
-			if ((line == null) || line.isEmpty())
-			{
-				line = fallback;
-			}
-			if (asShout)
-			{
-				shout(current.npc, line);
-			}
-			else
-			{
-				deliver(current, line);
-			}
-		});
+		phantomPartyCommands().speakEvent(state, asShout, situation, fallback);
 	}
 
 	// ===== Slow housekeeping tick (called by PhantomManager supervisor ~5s) =====
@@ -2558,7 +1259,7 @@ public class PhantomPartyManager
 
 	// ===== Fast behaviour tick =====
 
-	private synchronized void startTicking()
+	synchronized void startTicking()
 	{
 		if (_ticking)
 		{
@@ -2568,7 +1269,7 @@ public class PhantomPartyManager
 		ThreadPool.scheduleAtFixedRate(this::tick, TICK_INTERVAL, TICK_INTERVAL);
 	}
 
-	private void tick()
+	void tick()
 	{
 		final long now = System.currentTimeMillis();
 		_healedThisTick.clear(); // fresh per-tick heal claims, so two healers don't stack on one target this tick
@@ -2642,7 +1343,7 @@ public class PhantomPartyManager
 
 	// ===== Raid combat trace (toggle with //phantom debug on|off; raid-only so it's silent during farming) =====
 
-	private void dbg(String line)
+	void dbg(String line)
 	{
 		if (DEBUG)
 		{
@@ -2655,7 +1356,7 @@ public class PhantomPartyManager
 	 * spot a re-cast loop, e.g. two different skills fighting over the same abnormal slot). Toggle with the existing
 	 * {@code //phantom debug on|off}. {@code via} says which path issued it (upkeep / rebuff / on-demand).
 	 */
-	private void dbgBuff(Player npc, Creature target, Skill buff, String via)
+	void dbgBuff(Player npc, Creature target, Skill buff, String via)
 	{
 		if (DEBUG && (buff != null))
 		{
@@ -2668,169 +1369,45 @@ public class PhantomPartyManager
 		}
 	}
 
-	/**
-	 * One snapshot per engaged party: the boss (HP + who it's hating) and every member's role/HP/MP/action, now with
-	 * the engage-gate reason so a member reported as {@code idle} also says WHY (e.g. {@code HOLD/TANK_NOT_ORDERED} or
-	 * {@code HOLD/NO_TANK_WAIT(6/20s)}). The first snapshot of a fresh engagement also prints a one-time ENGAGE START
-	 * banner dumping the initial roster + pull state, so "phantoms standing around" has a full trace from the pull.
-	 */
-	private void logRaidSnapshot()
+	/** See {@link PhantomPartyRaidCoordinator#logRaidSnapshot}. */
+	void logRaidSnapshot()
 	{
-		final Set<Integer> seenParties = new HashSet<>();
-		final Set<Integer> engagedNow = new HashSet<>();
-		for (Member state : _members.values())
-		{
-			final Player owner = state.owner;
-			if (!state.partied || (owner == null) || !owner.isOnline() || !owner.isInParty())
-			{
-				continue;
-			}
-			if (!seenParties.add(owner.getObjectId()))
-			{
-				continue; // already logged this party this pass
-			}
-			final List<Monster> raids = engagedRaids(state);
-			if (raids.isEmpty())
-			{
-				continue;
-			}
-			engagedNow.add(owner.getObjectId());
-			final StringBuilder bosses = new StringBuilder();
-			for (Monster boss : raids)
-			{
-				if (bosses.length() > 0)
-				{
-					bosses.append(" | ");
-				}
-				bosses.append("'").append(boss.getName()).append("' lvl=").append(boss.getLevel()).append(" hp=").append(boss.getCurrentHpPercent()).append("% hating=").append(describe(boss.getMostHated()));
-			}
-			// One-time ENGAGE START banner for a fresh pull: the roster, whether a tank is present/pulling, and the
-			// party-wide release flags - the state that decides whether anyone is allowed to swing.
-			if (_raidTraceBannered.add(owner.getObjectId()))
-			{
-				final Member tank = findTankState(state);
-				final Player humanTank = humanRaidTank(state);
-				dbg("##### ENGAGE START party of '" + owner.getName() + "' vs " + bosses + " #####");
-				dbg("  pull-state: released=" + _released.contains(owner.getObjectId()) //
-					+ " phantomTank=" + ((tank == null) ? "none" : ("'" + tank.npc.getName() + "' pullOrdered=" + tank.pullOrdered + " dead=" + tank.npc.isDead())) //
-					+ " humanTank=" + ((humanTank == null) ? "none" : ("'" + humanTank.getName() + "'")));
-				for (Player member : owner.getParty().getMembers())
-				{
-					dbg("  roster: " + roleLabel(member) + " '" + member.getName() + "' lvl=" + member.getLevel());
-				}
-			}
-			dbg("=== raid " + bosses + " ===");
-			for (Player member : owner.getParty().getMembers())
-			{
-				final Member ms = _members.get(member.getObjectId());
-				final String reason = (ms == null) ? "" : (" gate=" + (ms.raidGateReason == null ? "?" : ms.raidGateReason));
-				dbg("  " + roleLabel(member) + " '" + member.getName() + "' hp=" + member.getCurrentHpPercent() + "% mp=" + member.getCurrentMpPercent() + "% " + action(member) + reason);
-			}
-		}
-		// Prune banner flags for parties no longer engaged, so the next pull re-banners from scratch.
-		_raidTraceBannered.retainAll(engagedNow);
+		phantomPartyRaidCoordinator().logRaidSnapshot();
 	}
 
-	/** A live raid boss in combat near this member, or {@code null} - the boss to report on / the trigger for the trace. */
-	private Monster engagedRaid(Member state)
+	/** See {@link PhantomPartyRaidCoordinator#engagedRaid}. */
+	Monster engagedRaid(Member state)
 	{
-		final List<Monster> raids = engagedRaids(state);
-		return raids.isEmpty() ? null : raids.get(0);
+		return phantomPartyRaidCoordinator().engagedRaid(state);
 	}
 
-	/**
-	 * Radial hold distance for an archer fighting a raid: just inside its bow's actual reach (so it can fire), still
-	 * outside melee-AoE, and never past the normal backline. Derived from the equipped bow so it adapts to grade.
-	 */
-	private int archerHoldRange(Member state)
+	/** See {@link PhantomPartyRaidCoordinator#archerHoldRange}. */
+	int archerHoldRange(Member state)
 	{
-		final int reach = state.npc.getPhysicalAttackRange();
-		return Math.max(350, Math.min(RAID_BACKLINE_RANGE, reach - ARCHER_RANGE_MARGIN));
+		return phantomPartyRaidCoordinator().archerHoldRange(state);
 	}
 
-	/** The engaged main raid boss (a raid that is NOT a minion/add), or {@code null} - the target the tank should hold. */
-	private Monster engagedBoss(Member state)
+	/** See {@link PhantomPartyRaidCoordinator#engagedBoss}. */
+	Monster engagedBoss(Member state)
 	{
-		for (Monster raid : engagedRaids(state))
-		{
-			if (!raid.isRaidMinion())
-			{
-				return raid;
-			}
-		}
-		return null;
+		return phantomPartyRaidCoordinator().engagedBoss(state);
 	}
 
-	/** All live raid mobs/adds in combat near this member. */
-	private List<Monster> engagedRaids(Member state)
+	/** See {@link PhantomPartyRaidCoordinator#engagedRaids}. */
+	List<Monster> engagedRaids(Member state)
 	{
-		final List<Monster> raids = new ArrayList<>();
-		for (Monster mob : World.getInstance().getVisibleObjectsInRange(state.npc, Monster.class, ASSIST_MAX_RANGE))
-		{
-			if (!mob.isDead() && mob.isRaid() && mob.isInCombat())
-			{
-				raids.add(mob);
-			}
-		}
-		return raids;
-	}
-
-	/**
-	 * A healer add: a raid minion its script runs without the core AI (Queen Ant's Nurse Ants only heal the Queen and the larva and
-	 * never attack), near a raid boss that is fighting this party. It is never in combat and nobody holds its hate, so the kill order and
-	 * the raid gate would pass it by while it undoes the party's damage.
-	 */
-	private boolean isHealerAdd(Member state, Monster mob)
-	{
-		return (mob != null) && !mob.isDead() && mob.isRaidMinion() && mob.isCoreAIDisabled() && (bossFightingParty(state) != null);
-	}
-
-	/** @return a non-minion raid boss within reach that is fighting this party (its most hated is the leader or a member), or null */
-	private Monster bossFightingParty(Member state)
-	{
-		for (Monster raid : engagedRaids(state))
-		{
-			if (!raid.isRaidMinion())
-			{
-				final Creature hated = raid.getMostHated();
-				if ((hated != null) && ((hated == state.owner) || isPartyMember(state, hated)))
-				{
-					return raid;
-				}
-			}
-		}
-		return null;
-	}
-
-	/** @return the lowest-HP healer add within reach while a boss fights this party, or null */
-	private Monster healerAddTarget(Member state)
-	{
-		if (bossFightingParty(state) == null)
-		{
-			return null;
-		}
-		Monster best = null;
-		double bestHp = Double.MAX_VALUE;
-		for (Monster mob : World.getInstance().getVisibleObjectsInRange(state.npc, Monster.class, ASSIST_MAX_RANGE))
-		{
-			if (!mob.isDead() && mob.isRaidMinion() && mob.isCoreAIDisabled() && (mob.getCurrentHp() < bestHp))
-			{
-				best = mob;
-				bestHp = mob.getCurrentHp();
-			}
-		}
-		return best;
+		return phantomPartyRaidCoordinator().engagedRaids(state);
 	}
 
 	/** Role tag for a party member: its recruited role, or PLAYER for a real human (the leader). */
-	private String roleLabel(Player member)
+	String roleLabel(Player member)
 	{
 		final Member m = _members.get(member.getObjectId());
 		return (m != null) ? m.role.name() : "PLAYER";
 	}
 
 	/** Short label for who a creature is (name + role), used for the boss's most-hated target. */
-	private String describe(Creature who)
+	String describe(Creature who)
 	{
 		if (who == null)
 		{
@@ -2839,7 +1416,7 @@ public class PhantomPartyManager
 		return who.isPlayer() ? (roleLabel((Player) who) + " '" + who.getName() + "'") : who.getName();
 	}
 
-	private static String action(Player npc)
+	static String action(Player npc)
 	{
 		if (npc.isDead())
 		{
@@ -3120,91 +1697,21 @@ public class PhantomPartyManager
 		return Math.max(base, Formulas.calcAtkSpd(npc, skill, base));
 	}
 
-	/**
-	 * True if {@code party} still has a living member that can cast Resurrection (skill {@link #RES_SKILL_ID}) itself -
-	 * the natural rezzer, human or phantom. A scroll-carrier only steps in when this is {@code false}, so the scroll
-	 * stays a genuine last resort and the healer keeps doing the rezzing whenever one is up.
-	 */
-	private boolean partyHasLiveSkillRezzer(Party party)
+	/** See {@link PhantomPartySupport#partyHasLiveSkillRezzer}. */
+	boolean partyHasLiveSkillRezzer(Party party)
 	{
-		if (party == null)
-		{
-			return false;
-		}
-		for (Player member : party.getMembers())
-		{
-			if (!member.isDead() && (member.getKnownSkill(RES_SKILL_ID) != null))
-			{
-				return true;
-			}
-		}
-		return false;
+		return phantomPartySupport().partyHasLiveSkillRezzer(party);
 	}
 
-	/**
-	 * Fallback rez with a Scroll of Resurrection (item {@link #RES_SCROLL_ID} -> skill 2014), for a party that has no
-	 * living natural rezzer. Every recruit carries a small stack (see {@code PhantomManager} gear-up). Prefers a real
-	 * Resurrection whenever the party still has one alive; only an all-DPS group, or one whose healer is also down,
-	 * ever burns a scroll. Reuses {@link #findResTarget} and the shared {@link PhantomBuffs} claim so exactly one
-	 * phantom raises a given corpse. The claim is held across the scroll's long cast so a second scroll is never spent
-	 * on the same body.
-	 * @return {@code true} if the phantom committed this tick to closing on, or scroll-rezzing, a corpse
-	 */
-	private boolean tryScrollRez(Member state, long now)
+	/** See {@link PhantomPartySupport#tryScrollRez}. */
+	boolean tryScrollRez(Member state, long now)
 	{
-		final Player npc = state.npc;
-		final Player owner = state.owner;
-		if ((owner == null) || npc.isDead() || npc.isCastingNow())
-		{
-			return false;
-		}
-		final Party party = owner.getParty();
-		if ((party == null) || partyHasLiveSkillRezzer(party))
-		{
-			return false; // a natural rezzer is up (or will be, once raised) - leave the scrolls in the bag
-		}
-		final Item scroll = npc.getInventory().getItemByItemId(RES_SCROLL_ID);
-		if (scroll == null)
-		{
-			return false; // out of scrolls
-		}
-		final Player corpse = findResTarget(state, now); // a fallen human first, then a bot member; honours the claim
-		if (corpse == null)
-		{
-			return false;
-		}
-		if (npc.calculateDistance2D(corpse) > RES_SCROLL_CAST_RANGE)
-		{
-			// Close to scroll range first (skill 2014 reaches 400); the cast lands on a later tick once in range.
-			if (!npc.isMoving())
-			{
-				npc.setRunning();
-				npc.getAI().setIntention(Intention.MOVE_TO, new Location(corpse.getX(), corpse.getY(), corpse.getZ()));
-			}
-			return true;
-		}
-		if (!readyToCast(npc))
-		{
-			return true; // getting up first; the scroll cast lands on the next tick
-		}
-		if (!PhantomBuffs.claimRes(corpse.getObjectId(), npc.getObjectId(), RES_SCROLL_CLAIM_MS))
-		{
-			return false; // a different rezzer already has this corpse
-		}
-		final IItemHandler handler = ItemHandler.getInstance().getHandler(scroll.getEtcItem());
-		if (handler == null)
-		{
-			return false;
-		}
-		dbg("SCROLL-RES " + npc.getName() + " rezzing " + roleLabel(corpse) + " '" + corpse.getName() + "'");
-		npc.setTarget(corpse); // skill 2014 targets PC_BODY, and the item handler checks the skill condition against the current target
-		handler.onItemUse(npc, scroll, false);
-		return true;
+		return phantomPartySupport().tryScrollRez(state, now);
 	}
 
 	// ===== Combat roles: assist the leader's target, or free-hunt =====
 
-	private void combatTick(Member state)
+	void combatTick(Member state)
 	{
 		final Player npc = state.npc;
 		final Player owner = state.owner;
@@ -3400,7 +1907,7 @@ public class PhantomPartyManager
 			// The TANK holds and hits the raid BOSS itself, not whatever add the player happens to be shooting - so it
 			// melees the boss (sustaining the hate that keeps the boss off the squishies) while the DPS burn the adds.
 			// Only once it's allowed to engage the raid (after the "tank attack" order), so the pre-pull hold still works.
-			if (state.role == PartyRole.TANK)
+			if (actsAsTank(state))
 			{
 				final Monster boss = engagedBoss(state);
 				if ((boss != null) && mayAttackRaid(state, boss))
@@ -3564,176 +2071,20 @@ public class PhantomPartyManager
 		}
 	}
 
-	/** Runs before upkeep and the archer starvation gate, while AutoPlay yields through deferFreeHuntScan. */
-	private boolean freeHuntDowntime(Member state)
+	/** See {@link PhantomPartyMovement#freeHuntDowntime}. */
+	boolean freeHuntDowntime(Member state)
 	{
-		final Player npc = state.npc;
-		final long now = System.currentTimeMillis();
-		final double ownerDistance = npc.calculateDistance2D(state.owner);
-		if ((ownerDistance > LEASH_RANGE) || (state.regrouping && (ownerDistance > SUPPORT_RANGE)) || ((ownerDistance > SUPPORT_RANGE) && (npc.isSitting() || (restNeed(state) < PhantomPartyDowntime.REST_SIT))))
-		{
-			state.regrouping = true;
-			state.downtime.pause(now);
-			state.lootClaimOid = 0;
-			standIfSitting(npc);
-			if (!npc.isSitting() && !npc.isParalyzed())
-			{
-				driveFollow(state, state.owner);
-			}
-			return true;
-		}
-		state.regrouping = false;
-		if (npc.isSitting())
-		{
-			state.downtime.pause(now);
-			if (restForMp(state) || npc.isParalyzed())
-			{
-				return true;
-			}
-		}
-		final Monster target = (npc.getTarget() instanceof Monster monster) && !monster.isDead() ? monster : null;
-		final boolean fighting = (target != null) && (npc.isAttackingNow() || target.isInCombat());
-		final Weapon weapon = npc.getActiveWeaponItem();
-		final boolean starved = castsSpells(state) ? ((target == null) || (PhantomPlaystyleEngine.combatAvailability(npc, target, state.play, healerReady(state), underAttack(npc), mpReserve(state.role), state.role.name()) == PhantomCombatPolicy.Availability.UNAVAILABLE)) : ((state.role == PartyRole.ARCHER) && (weapon != null) && (npc.getCurrentMp() < weapon.getMpConsume()));
-		if ((target != null) && (mpRecovery(state, fighting, starved) != PhantomPartyDowntime.Recovery.REST))
-		{
-			state.downtime.resume();
-			return false; // finish an affordable fight; threat also prevents sitting
-		}
-		state.downtime.pause(now);
-		if (target != null)
-		{
-			// An exhausted member can yield an unthreatened fight rather than stare at its target forever.
-			npc.abortAttack();
-			npc.setTarget(null);
-			npc.getAI().setIntention(Intention.IDLE);
-			npc.getAI().clientStopMoving(null);
-		}
-		if (npc.isAttackingNow() || npc.isParalyzed())
-		{
-			return true;
-		}
-		if ((state.role == PartyRole.BOUNTY_HUNTER) && (state.fieldSweepingInProcess || checkForSweepableMobs(state)))
-		{
-			runSweepOnSelectedCorpses(state);
-			return true; // keep AutoPlay paused until sweep acceptance, before loot or a new pull
-		}
-		if (collectLoot(state) || restForMp(state))
-		{
-			return true;
-		}
-		state.downtime.resume();
-		return false;
+		return phantomPartyMovement().freeHuntDowntime(state);
 	}
 
-	/**
-	 * FakePlayerPartyPickup: once a fight is over and nothing is attacking the party, walks to the nearest ground drop
-	 * this member may take and picks it up. What happens to the item is the party's loot mode: Finders keepers leaves
-	 * it with the member (tracked for "return loot"), Random/By turn hands it to an eligible member, and adena is
-	 * always split by the stock party code. Herbs and cursed weapons are left for the player.
-	 * @return {@code true} while it is handling a drop (walking to one or having just picked one up), so the caller
-	 *         returns this tick; {@code false} when there is nothing to collect, looting is off, or the party is under
-	 *         attack.
-	 */
-	private boolean collectLoot(Member state)
+	/** See {@link PhantomPartyLoot#collectLoot}. */
+	boolean collectLoot(Member state)
 	{
-		final Player npc = state.npc;
-		if (!FakePlayersConfig.FAKE_PLAYER_PARTY_PICKUP || npc.isDead() || (state.tradingState != LootHandoverRules.State.NOT_TRADING) || partyUnderAttack(state))
-		{
-			state.lootClaimOid = 0;
-			return false;
-		}
-		final Party party = npc.getParty();
-		final boolean findersKeepers = (party == null) || (party.getDistributionType() == PartyDistributionType.FINDERS_KEEPERS);
-		Item best = null;
-		double bestDistance = Double.MAX_VALUE;
-		for (Item item : World.getInstance().getVisibleObjectsInRange(npc, Item.class, PARTY_LOOT_SCAN_RANGE))
-		{
-			if (!mayCollect(state, item, findersKeepers))
-			{
-				continue;
-			}
-			final double distance = npc.calculateDistance2D(item);
-			if (distance < bestDistance)
-			{
-				bestDistance = distance;
-				best = item;
-			}
-		}
-		if (best == null)
-		{
-			state.lootClaimOid = 0;
-			return false;
-		}
-		final long now = System.currentTimeMillis();
-		final boolean newClaim = best.getObjectId() != state.lootClaimOid;
-		if (newClaim)
-		{
-			state.lootClaimOid = best.getObjectId();
-			state.lootClaimAt = now;
-		}
-		else if ((now - state.lootClaimAt) > PARTY_LOOT_CLAIM_MAX)
-		{
-			// Could not get to it in time (stuck on geometry): leave it and move on to the next one.
-			state.downtime.deferLoot(best.getObjectId(), now);
-			state.lootClaimOid = 0;
-			return true;
-		}
-		standIfSitting(npc);
-		if (bestDistance > PARTY_LOOT_PICKUP_RANGE)
-		{
-			if (newClaim || !npc.isMoving())
-			{
-				npc.setRunning();
-				npc.getAI().setIntention(Intention.MOVE_TO, best);
-			}
-			return true; // still walking to the drop
-		}
-		npc.doPickupItem(best);
-		state.lootClaimOid = 0;
-		return true; // picked one up; more may remain for the next tick
-	}
-
-	/**
-	 * Whether {@code state}'s member may go for this ground drop: the same rules the game applies to a real pickup
-	 * (drop protection, owner or owner's party), not an herb or cursed weapon, room in the bag when it keeps what it
-	 * picks up, not given up on, not already claimed by another member of the same party, and reachable.
-	 */
-	private boolean mayCollect(Member state, Item item, boolean findersKeepers)
-	{
-		final Player npc = state.npc;
-		if ((item == null) || !item.isSpawned() || AutoPlayConfig.IGNORED_AUTO_PICK_ITEMS.contains(item.getId()))
-		{
-			return false;
-		}
-		if (item.getTemplate().hasExImmediateEffect() || CursedWeaponsManager.getInstance().isCursed(item.getId()))
-		{
-			return false; // herbs are the player's to use; a cursed weapon is never a bot's pick
-		}
-		if (!item.getDropProtection().tryPickUp(npc) || ((item.getOwnerId() != 0) && (item.getOwnerId() != npc.getObjectId()) && !npc.isInLooterParty(item.getOwnerId())))
-		{
-			return false; // someone outside the party owns it
-		}
-		if (findersKeepers && !npc.getInventory().validateCapacity(item))
-		{
-			return false; // bag full: leave it on the ground
-		}
-		if (state.downtime.lootDeferred(item.getObjectId(), System.currentTimeMillis()) || (state.owner.calculateDistance2D(item) > LEASH_RANGE))
-		{
-			return false;
-		}
-		for (Member other : _members.values())
-		{
-			if ((other != state) && (other.owner == state.owner) && (other.lootClaimOid == item.getObjectId()))
-			{
-				return false; // a partymate is already going for it
-			}
-		}
-		return GeoEngine.getInstance().canMoveToTarget(npc.getX(), npc.getY(), npc.getZ(), item.getX(), item.getY(), item.getZ(), npc.getInstanceId());
+		return phantomPartyLoot().collectLoot(state);
 	}
 
 	/** @return {@code true} if a live mob near this member is on anyone in its party (or on a party member's summon). */
-	private boolean partyUnderAttack(Member state)
+	boolean partyUnderAttack(Member state)
 	{
 		for (Monster mob : World.getInstance().getVisibleObjectsInRange(state.npc, Monster.class, SUPPORT_RANGE))
 		{
@@ -3745,163 +2096,28 @@ public class PhantomPartyManager
 		return false;
 	}
 
-	/** @return {@code true} if a corpse this spoiler spoiled is sweepable from where it stands, with no walking */
-	private boolean spoiledCorpseInReach(Member state)
+	/** See {@link PhantomPartyLoot#spoiledCorpseInReach}. */
+	boolean spoiledCorpseInReach(Member state)
 	{
-		final Player npc = state.npc;
-		final Skill sweeper = npc.getKnownSkill(SWEEPER_SKILL_ID);
-		if ((sweeper == null) || npc.isCastingNow())
-		{
-			return false;
-		}
-		for (Monster monster : state.spoiledSeen)
-		{
-			if (monster.isDead() && monster.isSweepActive() && (npc.calculateDistance2D(monster) <= sweeper.getCastRange()))
-			{
-				return true;
-			}
-		}
-		return false;
+		return phantomPartyLoot().spoiledCorpseInReach(state);
 	}
 
-	/** Remembers the monsters this spoiler has spoiled, every tick of a fight, so their corpses can be swept after the fight moves on. */
-	private void rememberSpoiled(Member state)
+	/** See {@link PhantomPartyLoot#rememberSpoiled}. */
+	void rememberSpoiled(Member state)
 	{
-		final Player npc = state.npc;
-		// Forget the ones that can no longer be swept first, so the list never fills up with them and stops taking new spoils.
-		state.spoiledSeen.removeIf(monster -> !stillSpoiledFor(npc, monster));
-		for (Monster monster : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, SPOILED_CORPSE_RANGE))
-		{
-			if (!monster.isDead() && (monster.getSpoilerObjectId() == npc.getObjectId()) && (state.spoiledSeen.size() < 32))
-			{
-				state.spoiledSeen.add(monster);
-			}
-		}
+		phantomPartyLoot().rememberSpoiled(state);
 	}
 
-	/**
-	 * @return {@code false} once a remembered monster can no longer give this spoiler a sweep: gone from the world, respawned
-	 *         (a respawn clears the spoil), spoiled by someone else, in another instance, out of reach, or a corpse already swept
-	 */
-	private static boolean stillSpoiledFor(Player npc, Monster monster)
+	/** See {@link PhantomPartyLoot#checkForSweepableMobs}. */
+	boolean checkForSweepableMobs(Member state)
 	{
-		if ((World.getInstance().findObject(monster.getObjectId()) == null) || (monster.getSpoilerObjectId() != npc.getObjectId()) || (monster.getInstanceId() != npc.getInstanceId()) || (npc.calculateDistance2D(monster) > SPOILED_CORPSE_RANGE))
-		{
-			return false;
-		}
-		return !monster.isDead() || monster.isSweepActive();
+		return phantomPartyLoot().checkForSweepableMobs(state);
 	}
 
-	private boolean checkForSweepableMobs(Member state)
+	/** See {@link PhantomPartyLoot#runSweepOnSelectedCorpses}. */
+	void runSweepOnSelectedCorpses(Member state)
 	{
-		final Player npc = state.npc;
-		if (!state.scavengerKitLookedUp) {
-			state.spoil = npc.getKnownSkill(SPOIL_SKILL_ID);
-			state.sweeper = npc.getKnownSkill(SWEEPER_SKILL_ID);
-			state.scavengerKitLookedUp = true;
-		}
-
-		// Without the Sweeper skill there is nothing to cast on a spoiled corpse; never enter
-		// sweeping mode, or runSweepOnSelectedCorpses would dereference a null sweeper.
-		if (state.sweeper == null) {
-			return false;
-		}
-
-		if (!state.fieldSweepingInProcess) {
-			final List<Monster> sweepableEntities = new ArrayList<>();
-			for (Monster monster : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, DEFAULT_AOE_SWEEP_RADIUS))
-			{
-				if (monster.isDead() && monster.isSweepActive() && (monster.getSpoilerObjectId() == npc.getObjectId()) && !state.downtime.lootDeferred(monster.getObjectId(), System.currentTimeMillis()))
-				{
-					sweepableEntities.add(monster);
-				}
-			}
-			// Corpses remembered from the fight, even past the scan radius: the party moves on, the corpse stays for its decay time.
-			final long now = System.currentTimeMillis();
-			for (Iterator<Monster> it = state.spoiledSeen.iterator(); it.hasNext();)
-			{
-				final Monster monster = it.next();
-				if (!stillSpoiledFor(npc, monster))
-				{
-					it.remove(); // swept, decayed, respawned, out of reach, or not ours any more
-				}
-				else if (!monster.isDead())
-				{
-					continue; // still alive: keep watching
-				}
-				else if (!sweepableEntities.contains(monster) && !state.downtime.lootDeferred(monster.getObjectId(), now))
-				{
-					sweepableEntities.add(monster);
-				}
-			}
-
-			state.fieldSweepingInProcess = !sweepableEntities.isEmpty();
-			if (state.fieldSweepingInProcess) {
-				state.targetsToSweep = sweepableEntities;
-			}
-			return state.fieldSweepingInProcess;
-		}
-
-		return false;
-	}
-
-	private void runSweepOnSelectedCorpses(Member state)
-	{
-		Player npc = state.npc;
-		if (npc.isCastingNow() || npc.isCastingSimultaneouslyNow())
-		{
-			return;
-		}
-		Optional<Monster> closestMonsterCorpseOptional = state.targetsToSweep
-                .stream()
-				.min((monster1, monster2) -> {
-                    double distanceToPlayer1 = monster1.calculateDistance2D(npc);
-                    double distanceToPlayer2 = monster2.calculateDistance2D(npc);
-
-                    return Double.compare(distanceToPlayer1, distanceToPlayer2);
-                });
-
-		 if (closestMonsterCorpseOptional.isPresent())
-		 {
-			 Monster closestMonsterCorpse = closestMonsterCorpseOptional.get();
-			 if (!closestMonsterCorpse.isDead() || !closestMonsterCorpse.isSweepActive() || !closestMonsterCorpse.checkSpoilOwner(npc, false)
-				 || ((state.nextMonsterCorpseToSweep == closestMonsterCorpse) && ((System.currentTimeMillis() - state.sweepClaimAt) > PARTY_LOOT_CLAIM_MAX)))
-			 {
-				 state.downtime.deferLoot(closestMonsterCorpse.getObjectId(), System.currentTimeMillis());
-				 state.targetsToSweep.remove(closestMonsterCorpse);
-				 state.nextMonsterCorpseToSweep = null;
-				 return;
-			 }
-			 if ((state.nextMonsterCorpseToSweep == null) && (npc.calculateDistance2D(closestMonsterCorpse) <= state.sweeper.getCastRange()))
-			 {
-				 state.nextMonsterCorpseToSweep = closestMonsterCorpse; // already in reach: cast now instead of waiting a tick to claim it
-				 state.sweepClaimAt = System.currentTimeMillis();
-			 }
-			 if (state.nextMonsterCorpseToSweep == closestMonsterCorpse)
-			 {
-				 npc.setTarget(closestMonsterCorpse);
-				 npc.setRunning();
-				 npc.getAI().setIntention(Intention.MOVE_TO, closestMonsterCorpse.getLocation());
-
-				 if (npc.calculateDistance2D(closestMonsterCorpse) <= state.sweeper.getCastRange())
-				 {
-					 npc.getAI().setIntention(Intention.IDLE);
-					 if (castManaged(state, state.sweeper))
-					 {
-						 state.targetsToSweep.remove(closestMonsterCorpse);
-						 state.nextMonsterCorpseToSweep = null;
-					 }
-				 }
-			 } else
-			 {
-				 state.nextMonsterCorpseToSweep = closestMonsterCorpse;
-				 state.sweepClaimAt = System.currentTimeMillis();
-			 }
-		} else
-		{
-			state.fieldSweepingInProcess = false;
-			state.nextMonsterCorpseToSweep = null;
-		}
+		phantomPartyLoot().runSweepOnSelectedCorpses(state);
 	}
 
 	/**
@@ -3911,7 +2127,7 @@ public class PhantomPartyManager
 	 * @return {@code true} if the member is now acting on the focus (caller should return this tick); {@code false}
 	 *         only when a mage just ran dry of MP (its target was dropped) so the caller falls through to resting.
 	 */
-	private boolean engageFocus(Member state, Monster focus)
+	boolean engageFocus(Member state, Monster focus)
 	{
 		final Player npc = state.npc;
 		// Never fight inside a peace zone. Mobs don't live in one, so a focus here is a town target (e.g. a fake-player
@@ -3945,8 +2161,10 @@ public class PhantomPartyManager
 				}
 				standIfSitting(npc);
 				npc.setTarget(focus);
-				positionCaster(state, focus);
-				tryPlaystyle(state, focus); // with AutoUse parked, the engine fires the class's nukes/debuffs
+				if (!positionCaster(state, focus)) // walking to its raid ring slot: the cast waits a tick or two, or it would stop the walk
+				{
+					tryPlaystyle(state, focus); // with AutoUse parked, the engine fires the class's nukes/debuffs
+				}
 				return true;
 			}
 			npc.setTarget(null);
@@ -3961,18 +2179,20 @@ public class PhantomPartyManager
 		if ((state.role == PartyRole.ARCHER) && focus.isRaid())
 		{
 			npc.setTarget(focus);
+			// A boss: its slot on the ring around it, inside bow reach (FPC-474). A minion: the old spread lane.
 			// Hold inside bow reach (not the 720 backline a bow can't shoot from), tight spread so outer lanes reach too.
-			if (positionRaidBackline(state, focus, archerHoldRange(state), ARCHER_BACKLINE_TOLERANCE, ARCHER_SPREAD_STEP))
+			final RingMove ring = focus.isRaidMinion() ? RingMove.FAILED : raidRing(state, focus, archerHoldRange(state), null, 0);
+			if ((ring == RingMove.MOVED) || ((ring == RingMove.FAILED) && positionRaidBackline(state, focus, archerHoldRange(state), ARCHER_BACKLINE_TOLERANCE, ARCHER_SPREAD_STEP)))
 			{
 				return true;
 			}
 		}
 		// A tank actively holds threat; a dagger slides to the rear. If either acted this tick, skip the attack re-issue.
-		if (state.role == PartyRole.TANK)
+		if (actsAsTank(state))
 		{
 			holdRaidHate(state, focus);
 		}
-		if ((state.role == PartyRole.TANK) && maintainThreat(state, focus))
+		if ((state.role == PartyRole.TANK) && (!focus.isRaid() || actsAsTank(state)) && maintainThreat(state, focus))
 		{
 			return true;
 		}
@@ -3992,46 +2212,10 @@ public class PhantomPartyManager
 		return true;
 	}
 
-	/**
-	 * Siege test support: fights a castle guard or door the leader targeted. Casters stand at cast range and fire their
-	 * playstyle; everyone else closes in and keeps a swing going. No raid, pull or threat tactics - a siege target is
-	 * just something to bring down.
-	 */
-	private boolean engageSiegeTarget(Member state, Creature target)
+	/** See {@link PhantomPartyRaidCoordinator#engageSiegeTarget}. */
+	boolean engageSiegeTarget(Member state, Creature target)
 	{
-		final Player npc = state.npc;
-		if (npc.isDead() || npc.isCastingNow())
-		{
-			return true;
-		}
-		state.sitOrdered = false;
-		standIfSitting(npc);
-		npc.setTarget(target);
-		if (castsSpells(state) && (npc.getCurrentMpPercent() >= MP_REST_SIT))
-		{
-			PhantomCombatActions.approachCaster(npc, target, casterReach(state), ((npc.getObjectId() % 5) - 2) * CASTER_SPREAD_STEP);
-			if (tryPlaystyle(state, target))
-			{
-				return true;
-			}
-		}
-		if (target instanceof Door door)
-		{
-			// Walk up to the door's face first: a path to the door itself ends inside it, so the attack never closes in.
-			final int reach = npc.getPhysicalAttackRange() + npc.getTemplate().getCollisionRadius() + door.getTemplate().getCollisionRadius();
-			if (npc.calculateDistance2D(door) > reach)
-			{
-				final Location spot = PhantomSiege.doorApproachSpot(npc, door, reach);
-				if ((spot != null) && (npc.calculateDistance2D(spot) > 30))
-				{
-					npc.setRunning();
-					npc.getAI().setIntention(Intention.MOVE_TO, spot);
-					return true;
-				}
-			}
-		}
-		keepSwinging(state, target);
-		return true;
+		return phantomPartyRaidCoordinator().engageSiegeTarget(state, target);
 	}
 
 	/**
@@ -4040,7 +2224,7 @@ public class PhantomPartyManager
 	 * attacking, and a swing that comes due mid-cast is dropped (AbstractAI ignores READY_TO_ACT while casting). Used by
 	 * assist, camp and free hunt, and by a Warcryer-line support meleeing between buffs.
 	 */
-	private void keepSwinging(Member state, Creature focus)
+	void keepSwinging(Member state, Creature focus)
 	{
 		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
 		{
@@ -4104,127 +2288,22 @@ public class PhantomPartyManager
 
 	// ===== Summoner lineages: servitor upkeep, servitor combat, Summon Friend =====
 
-	/** Keeps a crystal stock for the summon skills. No actor, so the loot tracker never sees it (as with knight cubics). */
-	/**
-	 * Whether a servitor buff would land: the pet does not have it, and no buff in its slot holds an abnormal level it would not beat
-	 * (EffectList: a buff only replaces one of greater or equal abnormal level). Without the slot check a summoner whose pet holds a stronger
-	 * buff of the same kind recasts the weaker one forever.
-	 * @param pet the servitor
-	 * @param buff the owner's servitor buff
-	 * @return whether casting it changes anything
-	 */
+	/** See {@link PhantomPartySupport#servitorBuffLands}. */
 	static boolean servitorBuffLands(Summon pet, Skill buff)
 	{
-		if (pet.isAffectedBySkill(buff.getId()))
-		{
-			return false;
-		}
-		final org.l2jmobius.gameserver.model.skill.BuffInfo held = buff.getAbnormalType().isNone() ? null : pet.getEffectList().getBuffInfoByAbnormalType(buff.getAbnormalType());
-		return (held == null) || (buff.getAbnormalLevel() >= held.getSkill().getAbnormalLevel());
+		return PhantomPartySupport.servitorBuffLands(pet, buff);
 	}
 
+	/** See {@link PhantomPartySupport#stockServitorCrystals}. */
 	static void stockServitorCrystals(Player npc)
 	{
-		if (PhantomManager.livingBuysCrystals() && PhantomManager.getInstance().isLivingPopulation(npc))
-		{
-			return; // a Living Population summoner carries the crystals it bought (cold sim 4.0); nobody tops it up
-		}
-		if (PhantomManager.getInstance().isCompanion(npc))
-		{
-			return; // FPC-409: a companion is a real saved character; it summons only with the crystals it carries
-		}
-		for (int itemId : PhantomServitorRules.CRYSTAL_ITEMS)
-		{
-			if (npc.getInventory().getInventoryItemCount(itemId, -1) < SERVITOR_CRYSTAL_LOW)
-			{
-				npc.getInventory().addItem(ItemProcessType.REWARD, itemId, SERVITOR_CRYSTAL_STOCK, null, null);
-			}
-		}
+		PhantomPartySupport.stockServitorCrystals(npc);
 	}
 
-	/**
-	 * Summoner upkeep. With no servitor out and nothing hitting the member, calls the strongest servitor it can afford.
-	 * With one out, heals it when hurt, and (out of a fight) recharges it and keeps its shields and haste up.
-	 * @return {@code true} if the member is busy with a cast this tick
-	 */
-	private boolean maintainServitor(Member state)
+	/** See {@link PhantomPartySupport#maintainServitor}. */
+	boolean maintainServitor(Member state)
 	{
-		final Player npc = state.npc;
-		if (!npc.getPlayerClass().isSummoner() || npc.isDead())
-		{
-			return false;
-		}
-		final Summon pet = npc.getSummon();
-		if ((pet != null) && pet.isServitor() && !pet.isDead() && pet.isCastingNow() && (pet.getLastSkillCast() != null) && !pet.getLastSkillCast().hasNegativeEffect())
-		{
-			return true; // passive hold/pull ticks must let beneficial pet casts finish; explicit Stop still cancels them
-		}
-		if (npc.isCastingNow())
-		{
-			return false;
-		}
-		final boolean busy = npc.isAttackingNow() || underAttack(npc);
-		if (pet == null)
-		{
-			if (busy)
-			{
-				return false;
-			}
-			stockServitorCrystals(npc);
-			final int summonId = PhantomServitorRules.pickSummon(id -> canCastSupportSkill(npc, npc.getKnownSkill(id), npc));
-			if (summonId == 0)
-			{
-				return false; // none learned yet, on reuse, or short of MP: retried on a later tick
-			}
-			if (!readyToCast(npc))
-			{
-				return true;
-			}
-			npc.setTarget(npc);
-			return castManaged(state, npc.getKnownSkill(summonId));
-		}
-		if (!pet.isServitor() || pet.isDead())
-		{
-			return false;
-		}
-		if ((state.buffedPetOid != pet.getObjectId()) && !PhantomManager.getInstance().isLivingPopulation(npc) && !PhantomManager.getInstance().isCompanion(npc))
-		{
-			// A Living Population bot's or an .alt companion's servitor gets only the buffs that are cast on it (no free kit, FPC-411).
-			state.buffedPetOid = pet.getObjectId();
-			PhantomBuffs.applyFullBuffsToServitor(pet); // same kit a spawned phantom gets, for every new servitor
-		}
-		final long now = System.currentTimeMillis();
-		if (((now - state.lastServitorSkillAt) >= PhantomServitorRules.SERVITOR_SKILL_GAP_MS) && tryServitorUtility(pet, null, false))
-		{
-			state.lastServitorSkillAt = now;
-			return true;
-		}
-		final Skill heal = npc.getKnownSkill(PhantomServitorRules.SERVITOR_HEAL);
-		if (PhantomServitorRules.servitorNeedsHeal(pet.getCurrentHpPercent()) && canCastSupportSkill(npc, heal, pet) && readyToCast(npc))
-		{
-			npc.setTarget(pet);
-			return castManaged(state, heal);
-		}
-		if (busy)
-		{
-			return false;
-		}
-		final Skill recharge = npc.getKnownSkill(PhantomServitorRules.SERVITOR_RECHARGE);
-		if (PhantomServitorRules.servitorNeedsRecharge(pet.getCurrentMpPercent()) && canCastSupportSkill(npc, recharge, pet) && readyToCast(npc))
-		{
-			npc.setTarget(pet);
-			return castManaged(state, recharge);
-		}
-		for (int buffId : PhantomServitorRules.SERVITOR_BUFFS)
-		{
-			final Skill buff = npc.getKnownSkill(buffId);
-			if ((buff != null) && servitorBuffLands(pet, buff) && canCastSupportSkill(npc, buff, pet) && readyToCast(npc))
-			{
-				npc.setTarget(pet);
-				return castManaged(state, buff);
-			}
-		}
-		return false;
+		return phantomPartySupport().maintainServitor(state);
 	}
 
 	/** Summons that never attack on command (Summon.PASSIVE_SUMMONS, private there). */
@@ -4234,634 +2313,83 @@ public class PhantomPartyManager
 	 * The checks a player's own attack order goes through (Summon.canAttack), without the owner's target: a passive summon,
 	 * a hungry pet that no longer obeys, or a pet more than 20 levels above its owner is not sent in.
 	 */
-	private static boolean mayAttack(Summon pet, Player owner)
+	static boolean mayAttack(Summon pet, Player owner)
 	{
 		return !PASSIVE_SUMMONS.contains(pet.getId()) && !pet.isBetrayed() && !(pet.isPet() && ((pet.getLevel() - owner.getLevel()) > 20));
 	}
 
-	/**
-	 * Sends the member's servitor or pet at its focus. A servitor also uses one of its own damage skills now and then.
-	 * A pet (an .alt's wolf, hatchling or strider) used to be left out, so it only followed in assist and camp mode
-	 * while free hunt (AutoPlay) sent it in.
-	 */
-	private void commandServitor(Member state, Monster focus)
+	/** See {@link PhantomPartySupport#commandServitor}. */
+	void commandServitor(Member state, Monster focus)
 	{
-		final Summon pet = state.npc.getSummon();
-		if ((pet == null) || pet.isDead() || (focus == null) || focus.isDead() || pet.isCastingNow())
-		{
-			return;
-		}
-		if (!mayAttack(pet, state.npc))
-		{
-			return;
-		}
-		if ((pet.getAI().getIntention() != Intention.ATTACK) || (pet.getAI().getAttackTarget() != focus))
-		{
-			pet.doSummonAttack(focus);
-		}
-		if (!pet.isServitor())
-		{
-			return; // a pet fights with its normal attack only
-		}
-		final long now = System.currentTimeMillis();
-		if ((now - state.lastServitorSkillAt) < PhantomServitorRules.SERVITOR_SKILL_GAP_MS)
-		{
-			return;
-		}
-		if (tryServitorUtility(pet, focus, false))
-		{
-			state.lastServitorSkillAt = now;
-			return;
-		}
-		for (Skill skill : PetSkillData.getInstance().getKnownSkills(pet))
-		{
-			if (!skill.isPassive() && skill.isDamage() && !pet.isSkillDisabled(skill) && (pet.getCurrentMp() >= skill.getMpConsume()))
-			{
-				pet.setTarget(focus);
-				if (pet.useMagic(skill, false, false))
-				{
-					state.lastServitorSkillAt = now;
-					return;
-				}
-			}
-		}
+		phantomPartySupport().commandServitor(state, focus);
 	}
 
-	/**
-	 * Drinks the attack speed or casting speed potions the member carries, when one beats what holds that slot (Haste,
-	 * Chant of Fury, Acumen, a potion drunk earlier). See {@link PhantomCombatPotions}.
-	 */
-	private void drinkCombatPotions(Member state)
+	/** See {@link PhantomPartySupport#drinkCombatPotions}. */
+	void drinkCombatPotions(Member state)
 	{
-		final Player npc = state.npc;
-		// The same state checks UseItem makes for a player: potions are a simultaneous cast, which skips Player.useMagic's own.
-		if (npc.isDead() || npc.isAlikeDead() || npc.isInsideZone(ZoneId.PEACE) || npc.isStunned() || npc.isParalyzed() || npc.isSleeping() || npc.isAfraid())
-		{
-			return;
-		}
-		final boolean physical = PhantomManager.usesPhysicalAttacks(npc, state.role.mage);
-		final boolean caster = state.role.mage;
-		final List<Integer> ids = PhantomCombatPotions.pick(physical, caster, heldLevel(npc, AbnormalType.ATTACK_TIME_DOWN), heldLevel(npc, AbnormalType.CASTING_TIME_DOWN), id ->
-		{
-			final Item potion = npc.getInventory().getItemByItemId(id);
-			return (potion != null) && (potion.getCount() > 0) && (potion.getEtcItem() != null) && (npc.getItemRemainingReuseTime(potion.getObjectId()) <= 0);
-		});
-		for (int id : ids)
-		{
-			final Item potion = npc.getInventory().getItemByItemId(id);
-			final IItemHandler handler = ((potion == null) || !npc.getInventory().canManipulateWithItemId(id) || !potion.getTemplate().checkCondition(npc, npc, false)) ? null : ItemHandler.getInstance().getHandler(potion.getEtcItem());
-			if (handler != null)
-			{
-				dbg("POTION " + npc.getName() + " drinks " + potion.getName());
-				if (handler.onItemUse(npc, potion, false) && (potion.getReuseDelay() > 0))
-				{
-					npc.addTimeStampItem(potion, potion.getReuseDelay()); // the item's own reuse, as UseItem records it for a player
-				}
-			}
-		}
+		phantomPartySupport().drinkCombatPotions(state);
 	}
 
-	/** @return the abnormal level of the effect holding {@code type} on {@code npc}, 0 when none does */
-	private static int heldLevel(Player npc, AbnormalType type)
+	/** See {@link PhantomPartyMembership#isPhantomMember}. */
+	boolean isPhantomMember(Player player)
 	{
-		final BuffInfo info = npc.getEffectList().getBuffInfoByAbnormalType(type);
-		return (info == null) ? 0 : info.getSkill().getAbnormalLevel();
+		return phantomPartyMembership().isPhantomMember(player);
 	}
 
-	/** "summon me": remember who to bring; {@link #serveSummonFriend} carries it out when the cast can land. */
-	private void handleSummonRequest(Member state, Player owner, String text)
+	/** See {@link PhantomPartyCommands#serveSummonFriend}. */
+	boolean serveSummonFriend(Member state)
 	{
-		state.summonFor = null;
-		final Skill skill = state.npc.getKnownSkill(PhantomServitorRules.SUMMON_FRIEND);
-		final String requested = PhantomServitorRules.summonTarget(text);
-		Player target = requested.equalsIgnoreCase("me") ? owner : null;
-		if ((target == null) && (state.npc.getParty() != null))
-		{
-			for (Player member : state.npc.getParty().getMembers())
-			{
-				if (member.getName().equalsIgnoreCase(requested))
-				{
-					target = member;
-					break;
-				}
-			}
-		}
-		if ((target == null) || (target == state.npc) || (target.getParty() == null) || (target.getParty() != state.npc.getParty()) || isPhantomMember(target))
-		{
-			deliver(state, "i can only summon a real player in my party");
-			return;
-		}
-		if (state.npc.isSkillDisabled(skill))
-		{
-			deliver(state, "summon is on cooldown, " + PhantomServitorRules.secondsLeft(state.npc.getSkillRemainingReuseTime(skill.getReuseHashCode())) + "s left");
-			return;
-		}
-		state.summonFor = target;
-		state.summonAskedAt = System.currentTimeMillis();
-		state.summonWaitSaid = false;
-		deliver(state, (target == owner) ? "ok, summoning you" : "ok, summoning " + target.getName());
-	}
-
-	private boolean isPhantomMember(Player player)
-	{
-		return _members.containsKey(player.getObjectId()) || (PhantomManager.getInstance().isPhantom(player) && !PhantomManager.getInstance().isAutopilot(player));
-	}
-
-	/**
-	 * Carries out a Summon Friend order. The target (not the caster) must hold a Summoning Crystal and be out of
-	 * combat; either problem is said once. The order is dropped after a minute.
-	 * @return {@code true} while the member is busy with it this tick
-	 */
-	private boolean serveSummonFriend(Member state)
-	{
-		final Player target = state.summonFor;
-		if (target == null)
-		{
-			return false;
-		}
-		final Player npc = state.npc;
-		final Skill skill = npc.getKnownSkill(PhantomServitorRules.SUMMON_FRIEND);
-		if ((skill == null) || !target.isOnline() || target.isDead() || (target.getParty() == null) || (target.getParty() != npc.getParty()))
-		{
-			state.summonFor = null;
-			return false;
-		}
-		if ((System.currentTimeMillis() - state.summonAskedAt) > SUMMON_ORDER_MS)
-		{
-			state.summonFor = null;
-			deliver(state, "couldn't summon you, ask me again");
-			return false;
-		}
-		if (npc.isSkillDisabled(skill))
-		{
-			state.summonFor = null;
-			deliver(state, "summon is on cooldown, " + PhantomServitorRules.secondsLeft(npc.getSkillRemainingReuseTime(skill.getReuseHashCode())) + "s left");
-			return false;
-		}
-		if (target.getInventory().getInventoryItemCount(PhantomServitorRules.SUMMONING_CRYSTAL, 0) < 1)
-		{
-			state.summonFor = null;
-			deliver(state, "you need a summoning crystal for me to summon you");
-			return false;
-		}
-		if (target.isInCombat() || target.isRooted())
-		{
-			if (!state.summonWaitSaid)
-			{
-				state.summonWaitSaid = true;
-				deliver(state, "can't summon you mid-fight, tell me when you're clear");
-			}
-			return false;
-		}
-		if (!canSummonFriendTarget(npc, target))
-		{
-			if (!state.summonWaitSaid)
-			{
-				state.summonWaitSaid = true;
-				deliver(state, "can't summon you in your current state or from here, ask when you're clear");
-			}
-			return false; // retain the order until its normal expiry without spending native reuse
-		}
-		if (npc.isCastingNow())
-		{
-			return true;
-		}
-		if (!canCastSupportSkill(npc, skill, target))
-		{
-			return false; // short of MP: it rests as usual and the order waits
-		}
-		if (!readyToCast(npc))
-		{
-			return true;
-		}
-		npc.setTarget(target);
-		if (castManaged(state, skill))
-		{
-			state.summonFor = null;
-			deliver(state, "summoning, hit accept");
-			return true;
-		}
-		return false;
+		return phantomPartyCommands().serveSummonFriend(state);
 	}
 
 	// ===== Camp-and-pull (Bucket 3): hold a fixed camp; a named puller drags mobs back to be killed there =====
 
-	/**
-	 * One camp-mode tick for a combat member. The party holds at the anchor and fights only what is at the camp; the
-	 * designated puller runs out to fetch the next mob when the camp is clear and drags it home.
-	 */
-	private void campTick(Member state, Camp camp)
+	/** See {@link PhantomPartyMovement#campTick}. */
+	void campTick(Member state, Camp camp)
 	{
-		final Player npc = state.npc;
-		final long now = System.currentTimeMillis();
-		final boolean isPuller = (npc.getObjectId() == camp.pullerId);
-
-		// Retire a finished pull run - delivered to camp, the mob died, or the fetch timed out (mob stuck/unreachable) -
-		// and start the rest beat before the next one.
-		// A puller back at camp with a mob that never latched on (the pull missed) also ends the run, and that mob is
-		// skipped for a while: it used to wait out the timeout and then run back to the same mob, forever (FPC-315).
-		final boolean failedRun = isPuller && (camp.pulling != null) && !camp.pulling.isDead() && (camp.pulling.calculateDistance2D(camp.anchor) > CAMP_ENGAGE_RANGE) //
-			&& (((npc.calculateDistance2D(camp.anchor) <= CAMP_ENGAGE_RANGE) && camp.hauling && (camp.pulling.getMostHated() != npc)) || ((now - camp.pullStartedAt) > PULL_TIMEOUT));
-		if (isPuller && (camp.pulling != null) //
-			&& (camp.pulling.isDead() //
-				|| ((npc.calculateDistance2D(camp.anchor) <= CAMP_ENGAGE_RANGE) && (camp.pulling.calculateDistance2D(camp.anchor) <= CAMP_ENGAGE_RANGE)) //
-				|| failedRun))
-		{
-			if (failedRun)
-			{
-				camp.skipOid = camp.pulling.getObjectId();
-				camp.skipUntil = now + PULL_SKIP_MS;
-			}
-			camp.pulling = null;
-			camp.hauling = false;
-			camp.pullTagged = false;
-			camp.tagMissed = false;
-			camp.nextPullAt = now + PULL_INTERVAL;
-		}
-
-		final Monster focus = campFocus(state, camp);
-		if (focus != null)
-		{
-			// Something is at the camp - everyone (the puller too, between runs) burns it down here.
-			if (engageFocus(state, focus))
-			{
-				return;
-			}
-			// a mage that ran dry falls through to rest at camp
-		}
-		else if (isPuller && (camp.pulling != null))
-		{
-			haulBack(state, camp); // actively dragging one home
-			return;
-		}
-		else if (isPuller && (now >= camp.nextPullAt))
-		{
-			runPull(state, camp, now); // camp clear and off the rest beat: go fetch the next mob
-			return;
-		}
-		// Idle camp fighter or a resting puller: collect the drops around the camp first (FakePlayerPartyPickup).
-		if ((focus == null) && collectLoot(state))
-		{
-			return;
-		}
-		// Idle camp fighter, a resting puller, or a dry mage: recover MP when safe, then hold at the anchor.
-		if (restForMp(state))
-		{
-			return;
-		}
-		holdAtCamp(state, camp.anchor);
+		phantomPartyMovement().campTick(state, camp);
 	}
 
-	/** The nearest live, non-raid mob within {@link #CAMP_ENGAGE_RANGE} of the camp anchor - what the camp fights. */
-	private Monster campFocus(Member state, Camp camp)
+	/** See {@link PhantomPartyMovement#campFocus}. */
+	Monster campFocus(Member state, Camp camp)
 	{
-		final Player npc = state.npc;
-		Monster best = null;
-		double bestD = Double.MAX_VALUE;
-		// Scan around the member a little wider than the engage radius (it stands up to a formation slot off the anchor)
-		// then filter to mobs actually at the camp, so the party never wanders off to a mob the puller didn't bring in.
-		for (Monster mob : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, CAMP_ENGAGE_RANGE + (2 * FORMATION_MAX_DIST)))
-		{
-			if (mob.isDead() || mob.isRaid() || PhantomManager.isPhantomForbiddenTarget(mob))
-			{
-				continue;
-			}
-			final double d = mob.calculateDistance2D(camp.anchor);
-			if ((d <= CAMP_ENGAGE_RANGE) && (d < bestD))
-			{
-				bestD = d;
-				best = mob;
-			}
-		}
-		return best;
+		return phantomPartyMovement().campFocus(state, camp);
 	}
 
-	/** The puller heads out to tag the nearest free mob and start dragging it home (or recovers first if hurt). */
-	private void runPull(Member state, Camp camp, long now)
+	/** See {@link PhantomPartyMovement#holdAtCamp}. */
+	void holdAtCamp(Member state, Location anchor)
 	{
-		final Player npc = state.npc;
-		if (npc.getCurrentHpPercent() < PULL_RETREAT_HP) // too hurt to pull - recover at camp first
-		{
-			if (restForMp(state))
-			{
-				return;
-			}
-			holdAtCamp(state, camp.anchor);
-			return;
-		}
-		final Monster prey = findPullTarget(state, camp);
-		if (prey == null)
-		{
-			camp.nextPullAt = now + PULL_INTERVAL; // nothing free nearby - wait a beat and rescan
-			if (restForMp(state))
-			{
-				return;
-			}
-			holdAtCamp(state, camp.anchor);
-			return;
-		}
-		camp.pulling = prey;
-		camp.hauling = false;
-		camp.pullTagged = false;
-		camp.tagMissed = false;
-		camp.pullStartedAt = now;
-		standIfSitting(npc);
-		npc.setTarget(prey);
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.ATTACK, prey); // run out and tag it (a skill opener lands once in range, see haulBack)
-		bark(state, "You're the camp's puller and you're running out to grab " + prey.getName() + " to bring back to the party. Say it in one very short line.", "pulling, get ready");
+		phantomPartyMovement().holdAtCamp(state, anchor);
 	}
 
-	/** Drag the current pull home: grab another free mob if a multi-pull has room, else leg it back to the anchor. */
-	private void haulBack(Member state, Camp camp)
+	/** See {@link PhantomPartyMovement#isPartyCreature}. */
+	static boolean isPartyCreature(Player owner, Creature who)
 	{
-		final Player npc = state.npc;
-		final Monster prey = camp.pulling;
-		if (prey == null)
-		{
-			return;
-		}
-		// A pull-tag skill (tank taunt / nuker tag) is still going out - let it finish before any branch below
-		// re-issues a move or attack that would interrupt it. Physical body-pulling never trips this (auto-attack
-		// is not a cast), so it only holds for the ranged opener.
-		if (npc.isCastingNow())
-		{
-			return;
-		}
-		// Multi-pull: chain another free mob if we still have room and one is right beside us.
-		if (mobsHating(npc) < camp.pullSize)
-		{
-			final Monster extra = findPullTarget(state, camp);
-			if ((extra != null) && (npc.calculateDistance2D(extra) <= PULL_GRAB_RANGE))
-			{
-				camp.hauling = false;
-				standIfSitting(npc);
-				npc.setTarget(extra);
-				npc.setRunning();
-				npc.getAI().setIntention(Intention.ATTACK, extra);
-				return;
-			}
-		}
-		// Have a load on us (or nothing else close): run back to camp, dragging whatever aggroed. Issue the MOVE_TO
-		// once (not every tick - that re-paths and stutters the run) and only re-nudge it if the run stalls.
-		// camp.pullTagged: once a ranged opener has been thrown, head home IMMEDIATELY even if the tag's hate has not
-		// registered yet this tick - otherwise the body-pull branch below would run a caster INTO melee in that gap
-		// (the "stopped at range, then got dragged onto the mob mid/after cast and died" bug).
-		final boolean latched = (mobsHating(npc) > 0) || (prey.getMostHated() == npc);
-		if (!latched && camp.pullTagged && ((System.currentTimeMillis() - camp.pullTaggedAt) > PULL_TAG_CONFIRM))
-		{
-			// The opener went out but nothing hates the puller: it missed or was resisted. Stop running home with nothing
-			// behind it, and body-pull the mob for the rest of this run (FPC-315).
-			camp.pullTagged = false;
-			camp.tagMissed = true;
-			camp.hauling = false;
-		}
-		if (latched || camp.pullTagged)
-		{
-			if (!camp.hauling || !npc.isMoving())
-			{
-				npc.setRunning();
-				npc.getAI().setIntention(Intention.MOVE_TO, new Location(camp.anchor.getX(), camp.anchor.getY(), camp.anchor.getZ()));
-				camp.hauling = true;
-			}
-			return;
-		}
-		// Nothing has latched on yet. A ranged puller opens with a skill once it has closed to cast range - a TANK
-		// taunts, a nuker fires its use="PULL" tag - so it does not run into melee to body-pull. A puller still out of
-		// range, low on MP, or with no pull skill falls through and body-pulls exactly as before.
-		if (tryPullTag(state, camp, prey))
-		{
-			return;
-		}
-		camp.hauling = false;
-		standIfSitting(npc);
-		npc.setTarget(prey);
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.ATTACK, prey);
+		return PhantomPartyMovement.isPartyCreature(owner, who);
 	}
 
-	/**
-	 * The puller's ranged pull opener, fired at most once per pull run and only once the puller is in cast range: a
-	 * TANK grabs the mob with the manager-owned taunt (Aggression - single-target, long range, hate without needing
-	 * to land damage); any other class fires the cheap single-target nuke its playstyle marks {@code use="PULL"}. This
-	 * is what makes a nuker shoot the mob instead of running into melee, and a tank pull with hate instead of its face.
-	 * Returns {@code false} - so the caller body-pulls as before - when the puller has no pull skill, is still closing,
-	 * is low on MP, or the opener is on cooldown / refused by the core.
-	 * @return {@code true} if a skill cast launched this tick (caller skips the body-pull attack re-issue)
-	 */
-	private boolean tryPullTag(Member state, Camp camp, Monster prey)
+	/** See {@link PhantomPartyMovement#startCamp}. */
+	boolean startCamp(Player owner)
 	{
-		if (camp.pullTagged || camp.tagMissed) // already opened this run (or it missed) - the body-pull carries it from here
-		{
-			return false;
-		}
-		final Player npc = state.npc;
-		if (npc.isCastingNow()) // a tag launched on an earlier tick is still going out - let it finish
-		{
-			return true;
-		}
-		// TANK: pull with Aggression, which is manager-owned and so never listed in the playstyle. Resolve it lazily
-		// (the tank may not have taunted yet this session) exactly as maintainThreat does.
-		if (state.role == PartyRole.TANK)
-		{
-			resolveTaunts(state);
-			if (castable(npc, state.aggression) && (npc.calculateDistance2D(prey) <= state.aggression.getCastRange()))
-			{
-				standIfSitting(npc);
-				// Drop the run-out ATTACK pursuit BEFORE casting: it seeks melee range, and left active it drags the
-				// puller onto the mob during the cast. Stand where we are, tag, then haulBack runs the mob home.
-				npc.getAI().setIntention(Intention.IDLE);
-				npc.setTarget(prey);
-				castManaged(state, state.aggression);
-				if (npc.isCastingNow() || npc.isCastingSimultaneouslyNow())
-				{
-					camp.pullTagged = true;
-					camp.pullTaggedAt = System.currentTimeMillis() + Math.max(0, state.aggression.getHitTime());
-					return true;
-				}
-			}
-			return false; // out of range / on cooldown / core refused - keep closing and body-pull, retry next tick
-		}
-		// Everyone else: the class's use="PULL" tag (a cheap single-target nuke), if it has one and is in range with
-		// mana to spare. Melee and archers list none, so they body-pull as before (an archer's bow auto-shot already
-		// tags from range).
-		final PhantomPlaystyleEngine.CastAction action = PhantomPlaystyleEngine.pickPullTag(npc, prey, state.play, mpReserve(state.role), state.role.name());
-		if (action == null)
-		{
-			return false;
-		}
-		standIfSitting(npc);
-		// Drop the run-out ATTACK pursuit BEFORE casting (see the tank branch): for a caster it seeks melee range, so
-		// left active it drags her onto the mob mid-cast where she takes hits. Stand and tag from range; haulBack then
-		// runs the tagged mob back to camp.
-		npc.getAI().setIntention(Intention.IDLE);
-		npc.setTarget(action.target);
-		castManaged(state, action.skill);
-		if (npc.isCastingNow() || npc.isCastingSimultaneouslyNow())
-		{
-			camp.pullTagged = true;
-			camp.pullTaggedAt = System.currentTimeMillis() + Math.max(0, action.skill.getHitTime());
-			return true;
-		}
-		return false; // core refused the cast (range/interrupt/target gone) - body-pull this tick, retry the tag next
+		return phantomPartyMovement().startCamp(owner);
 	}
 
-	/** Nearest live, non-raid mob within pull range of the anchor that isn't already on the puller or the party. */
-	private Monster findPullTarget(Member state, Camp camp)
+	/** See {@link PhantomPartyMovement#startCamp}. */
+	boolean startCamp(Player owner, Location anchor)
 	{
-		final Player npc = state.npc;
-		final Player owner = state.owner;
-		Monster best = null;
-		double bestD = Double.MAX_VALUE;
-		for (Monster mob : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, PULL_SEARCH_RANGE))
-		{
-			if (mob.isDead() || mob.isRaid() || (mob.getMostHated() == npc) || PhantomManager.isPhantomForbiddenTarget(mob))
-			{
-				continue;
-			}
-			if ((mob.getObjectId() == camp.skipOid) && (System.currentTimeMillis() < camp.skipUntil))
-			{
-				continue; // a run just failed to bring this one home - try another (FPC-315)
-			}
-			if ((mob.calculateDistance2D(camp.anchor) > PULL_SEARCH_RANGE) || isPartyCreature(owner, mob.getMostHated()))
-			{
-				continue; // too far from camp, or already engaged with the party - leave it
-			}
-			final double d = npc.calculateDistance2D(mob);
-			if (d < bestD)
-			{
-				bestD = d;
-				best = mob;
-			}
-		}
-		return best;
+		return phantomPartyMovement().startCamp(owner, anchor);
 	}
 
-	/** How many live mobs are currently hating this member (the size of the load it's dragging). */
-	private int mobsHating(Player npc)
+	/** See {@link PhantomPartyMovement#startCampPuller}. */
+	void startCampPuller(Member state, int size)
 	{
-		int n = 0;
-		for (Monster mob : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, PULL_SEARCH_RANGE))
-		{
-			if (!mob.isDead() && (mob.getMostHated() == npc))
-			{
-				n++;
-			}
-		}
-		return n;
+		phantomPartyMovement().startCampPuller(state, size);
 	}
 
-	/** Holds a member in its formation slot around a fixed camp anchor: idle when settled, walk in when off, teleport if very far. */
-	private void holdAtCamp(Member state, Location anchor)
+	/** See {@link PhantomPartyMovement#stopCamp}. */
+	boolean stopCamp(Player owner)
 	{
-		final Player npc = state.npc;
-		if (npc.isSitting())
-		{
-			return;
-		}
-		final int sx = anchor.getX() + (int) (Math.cos(state.formAngle) * state.formDist);
-		final int sy = anchor.getY() + (int) (Math.sin(state.formAngle) * state.formDist);
-		final Location slot = GeoEngine.getInstance().getValidLocation(npc, new Location(sx, sy, anchor.getZ()));
-		if (npc.calculateDistance2D(slot) <= FORMATION_TOLERANCE)
-		{
-			state.stuckTicks = 0;
-			if (npc.isMoving())
-			{
-				npc.getAI().setIntention(Intention.IDLE); // settled - stop shuffling
-			}
-			return;
-		}
-		// Far from the camp (walked out on a pull, or the anchor was planted a way off): teleport in if really far.
-		if (npc.calculateDistance2D(anchor) > CATCHUP_TP_RANGE)
-		{
-			npc.abortCast();
-			npc.teleToLocation(new Location(slot.getX() + Rnd.get(-40, 40), slot.getY() + Rnd.get(-40, 40), slot.getZ()));
-			npc.onTeleported();
-			npc.broadcastUserInfo();
-			state.stuckTicks = 0;
-			return;
-		}
-		if (!npc.isMoving())
-		{
-			npc.setRunning();
-			npc.getAI().setIntention(Intention.MOVE_TO, slot);
-		}
-	}
-
-	/** {@code true} if {@code who} is the leader or one of its recruited party members (so a mob on it is already engaged). */
-	private static boolean isPartyCreature(Player owner, Creature who)
-	{
-		if ((who == null) || !who.isPlayer() || (owner == null) || !owner.isInParty())
-		{
-			return false;
-		}
-		for (Player member : owner.getParty().getMembers())
-		{
-			if (member == who)
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/** Plants a camp at the leader's current spot and drops every member out of free-hunt into it. @return {@code true} if a new camp was created (so only one member announces it). */
-	private boolean startCamp(Player owner)
-	{
-		return (owner != null) && startCamp(owner, new Location(owner.getX(), owner.getY(), owner.getZ()));
-	}
-
-	/** Plants a camp at {@code anchor} and drops every member out of free-hunt into it. @return {@code true} if a new camp was created. */
-	private boolean startCamp(Player owner, Location anchor)
-	{
-		if ((owner == null) || (anchor == null))
-		{
-			return false;
-		}
-		final int id = owner.getObjectId();
-		if (_camps.containsKey(id))
-		{
-			return false; // already camping - idempotent, so a party-wide "camp" doesn't get eight confirmations
-		}
-		_camps.put(id, new Camp(anchor));
-		for (Member m : _members.values())
-		{
-			if ((m.owner == owner) && m.partied)
-			{
-				setFree(m, false); // out of free-hunt; campTick drives movement/targeting from here
-				m.following = true;
-			}
-		}
-		return true;
-	}
-
-	/** Makes the addressed member the camp's puller (planting a camp first if there isn't one), sized by "pull N". */
-	private void startCampPuller(Member state, int size)
-	{
-		final Player owner = state.owner;
-		// A support runs through supportTick, which has no fetch logic - it would just stand at camp and never pull.
-		// Refuse instead of silently doing nothing, so the player picks a damage dealer.
-		if (state.isSupport())
-		{
-			deliver(state, "i'm support, better to have a dd pull");
-			return;
-		}
-		startCamp(owner); // "<name> pull" with no camp yet plants one at the leader's feet so the order just works
-		final Camp camp = _camps.get(owner.getObjectId());
-		if (camp == null)
-		{
-			return;
-		}
-		camp.pullerId = state.npc.getObjectId();
-		camp.pullSize = Math.max(1, Math.min(MAX_PULL_SIZE, size));
-		camp.nextPullAt = 0; // go now
-		deliver(state, (camp.pullSize > 1) ? ("on it, pulling " + camp.pullSize + " at a time") : "on it, i'll pull");
-	}
-
-	/** Ends the owner's camp. @return {@code true} if a camp was actually cleared. */
-	private boolean stopCamp(Player owner)
-	{
-		return (owner != null) && (_camps.remove(owner.getObjectId()) != null);
+		return phantomPartyMovement().stopCamp(owner);
 	}
 
 	/**
@@ -4890,57 +2418,20 @@ public class PhantomPartyManager
 		return switched;
 	}
 
-	/**
-	 * Living World module API (Interlude+ Banner of Command Boon): the leader's party camps at {@code anchor}, the same as the "camp
-	 * here" order but at any spot. Replaces a camp already set.
-	 * @param leader the party's owner
-	 * @param anchor where the party holds
-	 * @return {@code true} if the camp was set
-	 */
+	/** See {@link PhantomPartyMovement#setCampAnchor}. */
 	public boolean setCampAnchor(Player leader, Location anchor)
 	{
-		if ((leader == null) || (anchor == null))
-		{
-			return false;
-		}
-		_camps.remove(leader.getObjectId()); // replace whatever camp was set, in one step with the new one below
-		_camps.put(leader.getObjectId(), new Camp(anchor));
-		for (Member m : _members.values())
-		{
-			if ((m.owner == leader) && m.partied && !m.olympiadHeld)
-			{
-				setFree(m, false); // out of free-hunt; campTick drives movement and targeting from here
-				m.following = true;
-			}
-		}
-		return true;
+		return phantomPartyMovement().setCampAnchor(leader, anchor);
 	}
 
-	/**
-	 * Living World module API: ends a camp set by {@link #setCampAnchor} (or by the "camp" order).
-	 * @param leader the party's owner
-	 * @return {@code true} if a camp was cleared
-	 */
+	/** See {@link PhantomPartyMovement#clearCampAnchor}. */
 	public boolean clearCampAnchor(Player leader)
 	{
-		return stopCamp(leader);
-	}
-
-	/** Extracts a requested pull size ("pull 3") from an order, clamped to [1, {@value #MAX_PULL_SIZE}]; default 1. */
-	private static int parsePullSize(String text)
-	{
-		for (int n = MAX_PULL_SIZE; n >= 2; n--)
-		{
-			if (text.contains(Integer.toString(n)))
-			{
-				return n;
-			}
-		}
-		return 1;
+		return phantomPartyMovement().clearCampAnchor(leader);
 	}
 
 	/** Stop remains passive while following; Hold also stops movement. Both revoke earlier attack permission. */
-	private void stopCombat(Member state, Player owner, boolean holdPosition)
+	void stopCombat(Member state, Player owner, boolean holdPosition)
 	{
 		state.summonFor = null;
 		stopServitorCombat(state.npc);
@@ -4971,13 +2462,14 @@ public class PhantomPartyManager
 		deliver(state, holdPosition ? "holding here" : "stopping, right behind you");
 	}
 
-	private static boolean raidEncounterActive(int objectId)
+	/** See {@link PhantomPartyRaidCoordinator#raidEncounterActive}. */
+	static boolean raidEncounterActive(int objectId)
 	{
-		return (World.getInstance().findObject(objectId) instanceof Monster raid) && !raid.isDead() && raid.isRaid() && raid.isInCombat();
+		return PhantomPartyRaidCoordinator.raidEncounterActive(objectId);
 	}
 
 	/** An attack order ("tank attack", "all attack") ends an earlier "stop"/"hold" so the member actually fights again. */
-	private void resumeAttackOrder(Member state)
+	void resumeAttackOrder(Member state)
 	{
 		state.rescueHold.clear();
 		state.sitOrdered = false;
@@ -4988,632 +2480,123 @@ public class PhantomPartyManager
 		}
 	}
 
-	/** {@code true} if {@code word} appears in {@code text} as a whole word or word-prefix ("pull" matches "pulling"). */
-	private static boolean containsWord(String text, String word)
+	/** See {@link PhantomPartyRaidCoordinator#gate}. */
+	boolean gate(Member state, boolean allowed, String reason)
 	{
-		return Pattern.compile("\\b" + Pattern.quote(word)).matcher(text).find();
+		return phantomPartyRaidCoordinator().gate(state, allowed, reason);
 	}
 
-	/**
-	 * Raid pull gate. Against a RAID target: the TANK attacks only once ordered ("tank attack"). Every raid mob/add
-	 * is released separately only after that tank is most-hated for that exact target. This is deliberately stricter
-	 * than a whole-fight release: Zaken-style fights can have a boss, Inferior, and Bats active together, and ranged
-	 * DPS should not unload on an untanked add just because the tank briefly owned the first target.
-	 */
-	/**
-	 * Records the raid-gate verdict and its reason code on the member (DEBUG bookkeeping only) and returns the verdict
-	 * unchanged. Every {@link #mayAttackRaid} exit funnels through here, so the periodic snapshot can report exactly
-	 * WHY a member is holding fire instead of only that it is idle. Has no effect on behaviour: the side effects that
-	 * already ran before the return are untouched, and when {@link #DEBUG} is off this is a plain pass-through.
-	 */
-	private boolean gate(Member state, boolean allowed, String reason)
+	/** See {@link PhantomPartyRaidCoordinator#mayAttackRaid}. */
+	boolean mayAttackRaid(Member state, Monster raid)
 	{
-		if (DEBUG)
-		{
-			state.raidGateReason = (allowed ? "GO/" : "HOLD/") + reason;
-		}
-		return allowed;
+		return phantomPartyRaidCoordinator().mayAttackRaid(state, raid);
 	}
 
-	private boolean mayAttackRaid(Member state, Monster raid)
+	/** See {@link PhantomPartyRaidCoordinator#hasRaidRelease}. */
+	boolean hasRaidRelease(Player owner)
 	{
-		final Player owner = state.owner;
-		final int ownerId = owner.getObjectId();
-		// Raid-curse guard (checked first, ahead of even an "all attack" order - the curse is a hard game mechanic, not
-		// a risk the player can waive). A member more than RAID_CURSE_LEVEL_GAP levels above this raid mob would only
-		// paralyse itself the instant it hit, so it never engages. Mirrors the core curse condition exactly (per
-		// attacker, respects the DisableRaidCurse config and the mob's own giveRaidCurse flag; minions delegate to
-		// their master). Uses THIS member's level, since level spread can put one recruit over the line alone.
-		if (!NpcConfig.RAID_DISABLE_CURSE && raid.giveRaidCurse() && (state.npc.getLevel() > (raid.getLevel() + RAID_CURSE_LEVEL_GAP)))
-		{
-			return gate(state, false, "RAID_CURSE_GAP(lvl " + state.npc.getLevel() + " vs boss " + raid.getLevel() + ")");
-		}
-		if (_released.contains(ownerId))
-		{
-			return gate(state, true, "ALL_ATTACK_ORDER"); // explicit "all attack" order - the player accepted the risk
-		}
-		if (state.role == PartyRole.TANK)
-		{
-			if (!state.pullOrdered)
-			{
-				// The boss is already on the party (the leader or a member body-pulled it): waiting for an order only
-				// lets it chew on someone, so the tank goes in as if told "tank attack". A boss fighting strangers does
-				// not count, and "hold"/"stop" still win because a holding member never reaches this gate.
-				final Creature onParty = raid.getMostHated();
-				if (!state.rescueHold.blocked(PhantomPartyManager::raidEncounterActive) && (onParty != null) && (onParty != state.npc) && isPartyMember(state, onParty))
-				{
-					state.pullOrdered = true;
-					state.pullSince = System.currentTimeMillis();
-					deliver(state, "it's on us, grabbing it");
-					return gate(state, true, "TANK_RESCUE");
-				}
-				return gate(state, false, "TANK_NOT_ORDERED"); // tank waits for the "tank attack" order before pulling
-			}
-			if (raid.getMostHated() == state.npc)
-			{
-				_releasedRaidTargets.add(raidKey(ownerId, raid.getObjectId()));
-			}
-			return gate(state, true, "TANK_PULLING");
-		}
-
-		// Execute rule: a raid minion in its last sliver is finished by anyone.
-		if (raid.isRaidMinion() && (raid.getCurrentHpPercent() <= MINION_EXECUTE_PERCENT))
-		{
-			return gate(state, true, "MINION_EXECUTE");
-		}
-		// A healer add (Queen Ant's Nurse Ants) never fights, so no tank ever holds it: it is free for every DPS while its boss fights the party.
-		if (isHealerAdd(state, raid))
-		{
-			return gate(state, true, "HEALER_ADD");
-		}
-		// Defend the leader: a minion whose most-hated is the PLAYER is attackable by everyone - the party helps
-		// the human kill the thing that is chasing them (second Ruell attempt: the party watched, gated, while the
-		// leader soloed a Wind add from 19% down and eventually died to it).
-		if (raid.isRaidMinion() && (raid.getMostHated() == owner))
-		{
-			return gate(state, true, "DEFEND_LEADER");
-		}
-		final Member tank = findTankState(state);
-		// Raid self-defense: this raid mob is ON this member (most-hated) - standing still sheds no hate in L2,
-		// so holding fire while it beats on you is pure loss. Always allowed against a minion; against the BOSS
-		// only when there is no living tank to reclaim it (with a tank up, the short aggro-ease + taunt hand it
-		// back, which beats out-damaging the taunt).
-		if ((raid.getMostHated() == state.npc) && (raid.isRaidMinion() || (tank == null) || tank.npc.isDead()))
-		{
-			return gate(state, true, "SELF_DEFENSE");
-		}
-		if ((tank == null) || tank.npc.isDead())
-		{
-			// No recruited phantom tank, but the human leader may be personally tanking. When that human tank actually
-			// holds this raid mob's hate, release DPS now (and mark the target released for the pull, mirroring the
-			// phantom-tank owns-target path below) instead of making the party wait out the no-tank fail-open timeout.
-			// Gated on the human being most-hated so a tank-class leader who is NOT holding aggro still falls through to
-			// the timeout rather than freezing DPS behind a tank that is not doing its job.
-			final Player humanTank = humanRaidTank(state);
-			if (humanTank != null)
-			{
-				final long humanKey = raidKey(ownerId, raid.getObjectId());
-				if (raid.getMostHated() == humanTank)
-				{
-					_releasedRaidTargets.add(humanKey);
-					_humanTankLostAt.remove(humanKey);
-					_noTankSince.remove(ownerId);
-					return gate(state, true, "HUMAN_TANK_AGGRO");
-				}
-				// The human already pulled this mob and lost it: hold briefly so the leader can taunt it back, then
-				// resume instead of waiting out the long no-tank countdown (FakePlayerRaidHumanTankGraceSeconds).
-				if (_releasedRaidTargets.contains(humanKey))
-				{
-					final long lostNow = System.currentTimeMillis();
-					final long lostAt = _humanTankLostAt.computeIfAbsent(humanKey, k -> lostNow);
-					final long grace = FakePlayersConfig.FAKE_PLAYER_RAID_HUMAN_TANK_GRACE * 1000L;
-					if ((lostNow - lostAt) >= grace)
-					{
-						return gate(state, true, "HUMAN_TANK_GRACE_OVER");
-					}
-					return gate(state, false, "HUMAN_TANK_REGAIN(" + ((lostNow - lostAt) / 1000) + "/" + (grace / 1000) + "s)");
-				}
-			}
-			// The no-tank fail-open is only for a raid mob that is already fighting someone. Merely targeting an idle
-			// boss must never make the party pull it (Trello card 68).
-			if (raid.getAggroList().isEmpty())
-			{
-				_noTankSince.remove(ownerId);
-				return gate(state, false, "NO_TANK_IDLE_RAID");
-			}
-			final long noTankNow = System.currentTimeMillis();
-			final Long since = _noTankSince.putIfAbsent(ownerId, noTankNow);
-			if ((since != null) && ((noTankNow - since) >= NO_TANK_FAILOPEN_MS))
-			{
-				// No living tank for a while now - the corpse grace window expired unraised, or the party never
-				// had one. Fail open instead of holding every non-tank member forever with no visible way out.
-				if (_released.add(ownerId))
-				{
-					deliver(state, "no tank up, going in - say 'hold' to stop");
-				}
-				return gate(state, true, "NO_TANK_FAILOPEN");
-			}
-			final long waited = (since == null) ? 0 : (noTankNow - since);
-			return gate(state, false, "NO_TANK_WAIT(" + (waited / 1000) + "/" + (NO_TANK_FAILOPEN_MS / 1000) + "s)");
-		}
-		_noTankSince.remove(ownerId);
-		final long now = System.currentTimeMillis();
-		if ((tank.recoveryUntil > now) && (tank.npc.getCurrentHpPercent() < POST_RES_TANK_READY_PERCENT))
-		{
-			return gate(state, false, "TANK_RECOVERING"); // tank just stood up; let support heal it and let taunts land before DPS resumes
-		}
-		if (tank.npc.getCurrentHpPercent() >= POST_RES_TANK_READY_PERCENT)
-		{
-			tank.recoveryUntil = 0;
-		}
-
-		final long key = raidKey(ownerId, raid.getObjectId());
-		final Creature hated = raid.getMostHated();
-		if (hated == tank.npc)
-		{
-			_releasedRaidTargets.add(key);
-			return gate(state, true, "TANK_HAS_AGGRO");
-		}
-		// An ADD (raid minion), once opened, stays free for EVERY dps regardless of who currently holds it. The old
-		// rule re-locked the add the moment a party member was most-hated on it - but a melee DD out-aggros the tank
-		// on an add almost instantly, which (a) locked every OTHER DD out of that add (they all target the same
-		// lowest-HP add, so only one ever fought and the rest stood idle) and (b) bounced the holder in and out as the
-		// tank re-taunted (the "run to the add, run back, repeat" behaviour). The main BOSS keeps the strict rule so
-		// dps still hold off it while it is loose on a squishy and the tank reclaims it.
-		if (_releasedRaidTargets.contains(key) && (raid.isRaidMinion() || (hated == null) || !isPartyMember(state, hated)))
-		{
-			return gate(state, true, "TARGET_RELEASED");
-		}
-		// non-tank waits for the tank to own this exact raid mob/add - name who currently holds it, the usual culprit
-		return gate(state, false, "BOSS_LOCKED(hate=" + describe(hated) + ")");
+		return phantomPartyRaidCoordinator().hasRaidRelease(owner);
 	}
 
-	private boolean hasRaidRelease(Player owner)
+	/** See {@link PhantomPartyRaidCoordinator#clearRaidRelease}. */
+	void clearRaidRelease(Player owner)
 	{
-		if (owner == null)
-		{
-			return false;
-		}
-		final int ownerId = owner.getObjectId();
-		if (_released.contains(ownerId))
-		{
-			return true;
-		}
-		for (Long key : _releasedRaidTargets)
-		{
-			if (raidOwnerId(key) == ownerId)
-			{
-				return true;
-			}
-		}
-		return false;
+		phantomPartyRaidCoordinator().clearRaidRelease(owner);
 	}
 
-	private void clearRaidRelease(Player owner)
+	/** See {@link PhantomPartyRaidCoordinator#relockBoss}. */
+	void relockBoss(Player owner)
 	{
-		if (owner == null)
-		{
-			return;
-		}
-		final int ownerId = owner.getObjectId();
-		_released.remove(ownerId);
-		_releasedRaidTargets.removeIf(key -> raidOwnerId(key) == ownerId);
-		_noTankSince.remove(ownerId); // fresh countdown for the next pull, not whatever was left over from the last one
-		_humanTankLostAt.keySet().removeIf(key -> raidOwnerId(key) == ownerId);
+		phantomPartyRaidCoordinator().relockBoss(owner);
 	}
 
-	/**
-	 * Tank-death re-lock: pull the BOSS back behind the gate but keep already-released minions attackable. The old
-	 * full {@link #clearRaidRelease} here starved the party to death in the Ruell wipe - every tank death (it died
-	 * three times) re-locked every add, so DPS stood idle waiting for a tank that lived seconds at a time, and the
-	 * fight produced almost no damage while the adds farmed the party. The adds are already ON the party; locking
-	 * DPS out of them protects nothing.
-	 */
-	private void relockBoss(Player owner)
+	/** See {@link PhantomPartyRaidCoordinator#raidKey}. */
+	static long raidKey(int ownerId, int raidObjectId)
 	{
-		if (owner == null)
-		{
-			return;
-		}
-		final int ownerId = owner.getObjectId();
-		_released.remove(ownerId);
-		_releasedRaidTargets.removeIf(key ->
-		{
-			if (raidOwnerId(key) != ownerId)
-			{
-				return false;
-			}
-			final WorldObject obj = World.getInstance().findObject((int) (key & 0xffffffffL));
-			return !(obj instanceof Monster) || !((Monster) obj).isRaidMinion(); // re-lock the boss (and anything gone); keep live adds open
-		});
-		_noTankSince.remove(ownerId);
-		_humanTankLostAt.keySet().removeIf(key -> raidOwnerId(key) == ownerId);
+		return PhantomPartyRaidCoordinator.raidKey(ownerId, raidObjectId);
 	}
 
-	private static long raidKey(int ownerId, int raidObjectId)
+	/** See {@link PhantomPartyRaidCoordinator#raidOwnerId}. */
+	static int raidOwnerId(long key)
 	{
-		return (((long) ownerId) << 32) ^ (raidObjectId & 0xffffffffL);
+		return PhantomPartyRaidCoordinator.raidOwnerId(key);
 	}
 
-	private static int raidOwnerId(long key)
+	/** See {@link PhantomPartyMovement#holdForPull}. */
+	void holdForPull(Member state)
 	{
-		return (int) (key >> 32);
+		phantomPartyMovement().holdForPull(state);
 	}
 
-	/** A member waiting on the tank's pull: stop attacking and stay near the leader (no target, so AutoUse stays quiet). */
-	private void holdForPull(Member state)
+	/** See {@link PhantomPartyMovement#positionCaster}. */
+	boolean positionCaster(Member state, Monster target)
 	{
-		stopServitorCombat(state.npc);
-		final Player npc = state.npc;
-		standIfSitting(npc);
-		npc.setTarget(null);
-		final WorldObject target = state.owner.getTarget();
-		final Monster raid = ((target instanceof Monster) && ((Monster) target).isRaid()) ? (Monster) target : engagedRaid(state);
-		// Only RANGED roles wait in the spread backline; a melee DD holding for the pull stays near the leader instead
-		// of running 720 out to a ranged lane and back (it has nothing to do at range anyway).
-		if (isRanged(state.role) && (raid != null) && positionRaidBackline(state, raid, RAID_BACKLINE_RANGE, RAID_BACKLINE_TOLERANCE))
-		{
-			return;
-		}
-		if (npc.calculateDistance2D(state.owner) > FOLLOW_RANGE)
-		{
-			if (state.following)
-			{
-				driveFollow(state, state.owner);
-			}
-		}
-		else if (npc.isInCombat() || npc.isAttackingNow())
-		{
-			npc.abortAttack();
-			npc.getAI().setIntention(Intention.IDLE);
-		}
+		return phantomPartyMovement().positionCaster(state, target);
 	}
 
-	/**
-	 * Holds a nuker within casting range of the assist target so AutoUse can nuke it, instead of letting a physical
-	 * ATTACK intention drag it into melee. Walks IN (spread) when out of range; once inside range it stands and
-	 * casts and does <b>not</b> back off as the mob closes - a caster that retreats every time its own kill target
-	 * steps toward it kites indefinitely and wanders into fresh mobs. Peeling a <i>different</i> mob that latched
-	 * onto it is the bounded {@link #kiteAwayFrom}. Mirrors the free-roam mage positioning in {@link PhantomManager}.
-	 */
-	private void positionCaster(Member state, Monster target)
+	/** See {@link PhantomPartyMovement#casterReach}. */
+	static int casterReach(Member state)
 	{
-		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
-		{
-			PhantomCombatActions.approachCaster(state.npc, target, casterReach(state), ((state.npc.getObjectId() % 5) - 2) * CASTER_SPREAD_STEP);
-			return;
-		}
-		if (target.isRaid() && positionRaidBackline(state, target, CASTER_CAST_RANGE, CASTER_RANGE_TOLERANCE))
-		{
-			return;
-		}
-		final Player npc = state.npc;
-		if (npc.isCastingNow() || npc.isMovementDisabled())
-		{
-			return; // don't interrupt a cast or fight a stun
-		}
-		// Stand inside the reach of the member's own spells, not a fixed 650 + 150: most early nukes reach only 600,
-		// so a caster parked at 700 to 800 was out of range for every spell it had and never cast.
-		final int reach = casterReach(state);
-		double dx = npc.getX() - target.getX();
-		double dy = npc.getY() - target.getY();
-		double distance = Math.hypot(dx, dy);
-		final boolean canSee = GeoEngine.getInstance().canSeeTarget(npc, target);
-		if ((distance <= (reach + CASTER_REACH_SLACK)) && canSee)
-		{
-			return; // within casting range with line of sight - stand and cast; never back off just because it closed in
-		}
-		if (distance < 1)
-		{
-			distance = 1;
-		}
-		// Too far to cast, or no line of sight (the core silently refuses a spell it cannot see through): close the gap.
-		// AoE spread offsets each caster sideways by a fixed per-member amount so several don't stack on one tile and
-		// all eat the same boss AoE. The offset is perpendicular to the target line and stable per member (objId), so it
-		// fans them out around the boss without jittering. The stand point is pulled in until it can see the target.
-		final double nx = dx / distance;
-		final double ny = dy / distance;
-		final int standRange = Math.max(CASTER_REACH_SLACK, Math.min(reach, (int) distance) - CASTER_REACH_SLACK);
-		// -2..+2 lanes, kept to a third of the stand range so the sideways step never carries it back out of reach.
-		final int lateral = ((npc.getObjectId() % 5) - 2) * Math.min(CASTER_SPREAD_STEP, standRange / 6);
-		final Location destination = (standRange >= LOS_STEP_MIN) ? losStandPoint(npc, target, nx, ny, -ny, nx, standRange, lateral) : GeoEngine.getInstance().getValidLocation(npc, new Location(target.getX() + (int) (nx * standRange), target.getY() + (int) (ny * standRange), npc.getZ()));
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.MOVE_TO, destination);
+		return PhantomPartyMovement.casterReach(state);
 	}
 
-	/**
-	 * How far this caster can cast its attack spells from. With a playstyle it is the shortest ranged spell among the
-	 * entries the engine actually fires on a single target at this level ({@link PhantomPlaystyleEngine#rotationReach}),
-	 * so a retired or pack-only spell never drags it in. Without one (AutoUse casts) it is the shortest known ranged
-	 * nuke (cast range {@link #CASTER_NUKE_MIN_RANGE} or more). Either way it is capped at {@link #CASTER_CAST_RANGE}.
-	 * Close-range spells such as Aura Burn (150) only set the reach when the member has no ranged nuke at all, so one
-	 * short spell never drags a whole caster into melee. A member with no attack spell falls back to the cap.
-	 */
-	private static int casterReach(Member state)
+	/** See {@link PhantomPartyMovement#castsSpells}. */
+	static boolean castsSpells(Member state)
 	{
-		final Player npc = state.npc;
-		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
-		{
-			return PhantomCombatActions.casterReach(npc, state.play, state.role.name(), CASTER_CAST_RANGE);
-		}
-		final int authored = PhantomPlaystyleEngine.rotationReach(npc, state.play, state.role.name(), CASTER_NUKE_MIN_RANGE);
-		if (authored > 0)
-		{
-			return Math.min(authored, CASTER_CAST_RANGE);
-		}
-		int ranged = Integer.MAX_VALUE;
-		int shortOnly = 0;
-		for (Skill skill : npc.getAllSkills())
-		{
-			if (!PhantomManager.isAttackSpell(skill) || (skill.getCastRange() <= 0))
-			{
-				continue;
-			}
-			if (skill.getCastRange() >= CASTER_NUKE_MIN_RANGE)
-			{
-				ranged = Math.min(ranged, skill.getCastRange());
-			}
-			else
-			{
-				shortOnly = Math.max(shortOnly, skill.getCastRange());
-			}
-		}
-		if (ranged != Integer.MAX_VALUE)
-		{
-			return Math.min(ranged, CASTER_CAST_RANGE);
-		}
-		return (shortOnly > 0) ? shortOnly : CASTER_CAST_RANGE;
+		return PhantomPartyMovement.castsSpells(state);
 	}
 
-	/**
-	 * Whether this member fights as a caster: a mage role that knows at least one attack spell. A mystic that has none
-	 * yet (an Orc Mystic below level 7, or an alt that never learned one) melees with its weapon instead of standing
-	 * there with nothing to cast.
-	 */
-	private static boolean castsSpells(Member state)
+	/** See {@link PhantomPartyRaidCoordinator#positionRaidBackline}. */
+	boolean positionRaidBackline(Member state, Monster raid, int desiredRange, int tolerance)
 	{
-		return state.role.mage && PhantomManager.knowsAttackSpell(state.npc);
+		return phantomPartyRaidCoordinator().positionRaidBackline(state, raid, desiredRange, tolerance);
 	}
 
-	/**
-	 * Holds ranged DPS/support in a spread raid backline instead of FOLLOWing the leader/tank into melee. The lane is
-	 * based on the owner-side of the raid so the party stands in a familiar player-side arc, with stable per-member
-	 * lateral offsets to reduce shared AoE hits and cast interruption from body-stacking.
-	 * @return {@code true} if a move was issued and the caller should skip attacking/casting this tick
-	 */
-	private boolean positionRaidBackline(Member state, Monster raid, int desiredRange, int tolerance)
+	/** See {@link PhantomPartyRaidCoordinator#positionRaidBackline}. */
+	boolean positionRaidBackline(Member state, Monster raid, int desiredRange, int tolerance, int spreadStep)
 	{
-		return positionRaidBackline(state, raid, desiredRange, tolerance, RAID_SPREAD_STEP);
+		return phantomPartyRaidCoordinator().positionRaidBackline(state, raid, desiredRange, tolerance, spreadStep);
 	}
 
-	private boolean positionRaidBackline(Member state, Monster raid, int desiredRange, int tolerance, int spreadStep)
+	/** What {@link #raidRing} did this tick. */
+	enum RingMove
 	{
-		final Player npc = state.npc;
-		if (npc.isCastingNow() || npc.isMovementDisabled() || npc.isSitting())
-		{
-			return false;
-		}
-		// Already at a workable RADIAL distance with line of sight: fight from here. The old settled check
-		// measured distance to the exact lane point - whose reference is the LEADER, so while the leader kited
-		// around, the point never held still and an archer could spend the whole fight "repositioning" without
-		// firing one shot (third Ruell attempt: the archer was idle at full HP/MP for the entire fight). The lane
-		// is a nice-to-have; being in range and shooting is the job.
-		if ((npc.calculateDistance2D(raid) <= (desiredRange + tolerance)) && GeoEngine.getInstance().canSeeTarget(npc, raid))
-		{
-			state.positionTicks = 0;
-			return false;
-		}
-		// Stall cap: if we've been chasing a stand point for several ticks (geo-clipped lane, moving reference),
-		// give up and fight from wherever we are rather than repositioning forever.
-		if (state.positionTicks >= 4)
-		{
-			state.positionTicks = 0;
-			return false;
-		}
-		Creature reference = state.owner;
-		if ((reference == null) || (raid.calculateDistance2D(reference) < 120))
-		{
-			reference = npc;
-		}
-		double dx = reference.getX() - raid.getX();
-		double dy = reference.getY() - raid.getY();
-		double distance = Math.hypot(dx, dy);
-		if (distance < 1)
-		{
-			dx = npc.getX() - raid.getX();
-			dy = npc.getY() - raid.getY();
-			distance = Math.max(1, Math.hypot(dx, dy));
-		}
-		final double nx = dx / distance;
-		final double ny = dy / distance;
-		final double perpX = -ny;
-		final double perpY = nx;
-		final int lane = ((npc.getObjectId() % 7) - 3) * spreadStep; // -3..+3 stable lanes
-		// LOS-validated: a far backline lane in a cramped raid room clips behind a wall/pillar, and the core silently
-		// rejects an offensive cast with no line of sight - so a caster/archer parked there never fires and reads as
-		// idle. Pull the stand point inward until it can actually see the boss instead of committing to a blind lane.
-		final Location destination = losStandPoint(npc, raid, nx, ny, perpX, perpY, desiredRange, lane);
-		if (npc.calculateDistance2D(destination) <= tolerance)
-		{
-			state.positionTicks = 0;
-			return false;
-		}
-		state.positionTicks++;
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.MOVE_TO, destination);
-		return true;
+		/** It is in its slot (or close enough): fight from here. */
+		PLACED,
+		/** It was sent towards its slot: skip this tick's action. */
+		MOVED,
+		/** No usable slot (a cramped room, the ring does not reach the anchor): the caller keeps its old placement. */
+		FAILED
 	}
 
-	/**
-	 * A ranged stand point at {@code desiredRange} from {@code target} on the {@code (nx,ny)} bearing with a lateral
-	 * {@code lane} offset, but pulled inward toward the target until it has line of sight. A cramped raid room clips a
-	 * far, fanned-out backline point behind a wall or the boss's own bulk, and the core silently rejects an offensive
-	 * cast with no LOS, so a member parked there never lands a spell. Steps in along the bearing first (keeping the
-	 * anti-stack fan when it can), then straight in without the fan, and finally falls back to a close point on the
-	 * target line - being in melee AoE and casting beats standing far back doing nothing.
-	 */
-	private Location losStandPoint(Player npc, Creature target, double nx, double ny, double perpX, double perpY, int desiredRange, int lane)
+	/** See {@link PhantomPartyRaidCoordinator#raidRing}. */
+	RingMove raidRing(Member state, Monster boss, int reach, Creature keepNear, int keepRange)
 	{
-		final GeoEngine geo = GeoEngine.getInstance();
-		final int instanceId = npc.getInstanceId();
-		final int tx = target.getX();
-		final int ty = target.getY();
-		final int tz = target.getZ();
-		for (int range = desiredRange; range >= LOS_STEP_MIN; range -= LOS_STEP)
-		{
-			final Location candidate = geo.getValidLocation(npc, new Location(tx + (int) (nx * range) + (int) (perpX * lane), ty + (int) (ny * range) + (int) (perpY * lane), npc.getZ()));
-			if (geo.canSeeTarget(candidate.getX(), candidate.getY(), candidate.getZ(), tx, ty, tz, instanceId))
-			{
-				return candidate;
-			}
-		}
-		// The fanned lane never cleared (a tight room); drop the lateral offset and step straight in on the target line.
-		for (int range = desiredRange; range >= LOS_STEP_MIN; range -= LOS_STEP)
-		{
-			final Location candidate = geo.getValidLocation(npc, new Location(tx + (int) (nx * range), ty + (int) (ny * range), npc.getZ()));
-			if (geo.canSeeTarget(candidate.getX(), candidate.getY(), candidate.getZ(), tx, ty, tz, instanceId))
-			{
-				return candidate;
-			}
-		}
-		// Last resort: hug the target line at the minimum range - almost always has LOS, and a close cast beats none.
-		return geo.getValidLocation(npc, new Location(tx + (int) (nx * LOS_STEP_MIN), ty + (int) (ny * LOS_STEP_MIN), npc.getZ()));
+		return phantomPartyRaidCoordinator().raidRing(state, boss, reach, keepNear, keepRange);
 	}
 
-	/**
-	 * Active threat management for a TANK. It is NOT gated behind a raid - a tank holding aggro is useful in any
-	 * group fight - but it behaves differently by situation so it doesn't waste taunt cooldowns on trash:
-	 * <ul>
-	 * <li><b>Raid boss</b> ({@code isRaid()}): keep threat pinned. Re-taunt the boss whenever the taunt is off
-	 * cooldown, because a boss makes so much hate the tank must spam taunt to stay on top.</li>
-	 * <li><b>Loose mob</b>: any mob whose most-hated is a non-tank party member (it slipped onto the healer/nuker/
-	 * leader) is yanked back, in any fight - the nearest such mob is targeted.</li>
-	 * <li><b>Plain trash, nothing loose</b>: do nothing special - ordinary melee hate from assisting is enough.</li>
-	 * </ul>
-	 * The taunt chosen is Aggression (single-target, longer range) when the victim is in cast range, otherwise Aura
-	 * of Hate (a self-centred AoE) when the victim is inside its affect radius - so the tank uses whichever can
-	 * actually land rather than casting into the void.
-	 * @return {@code true} if a taunt was cast (or is in progress) this tick, so the caller skips re-issuing ATTACK
-	 */
-	/**
-	 * FakePlayerRaidTankHate: keeps the phantom tank's hate on a raid mob it is already fighting a margin above whoever
-	 * is second, so damage dealers (the human leader included) do not pull it off between taunts. Only tops up the
-	 * tank's own entry; nobody else's hate changes, and it stops the moment the tank dies or leaves the fight.
-	 */
-	private void holdRaidHate(Member state, Monster focus)
+	/** See {@link PhantomPartyRaidCoordinator#supportRaidPosition}. */
+	boolean supportRaidPosition(Member state, Player tank)
 	{
-		final Player npc = state.npc;
-		if (!FakePlayersConfig.FAKE_PLAYER_RAID_TANK_HATE || (focus == null) || !focus.isRaid() || focus.isDead() || npc.isDead() || (npc.calculateDistance2D(focus) > RAID_TANK_HATE_RANGE))
-		{
-			return;
-		}
-		final long own = focus.getHating(npc);
-		if (own <= 0)
-		{
-			return; // not on its hate list yet: the tank has to open the fight itself
-		}
-		long second = 0;
-		for (AggroInfo info : focus.getAggroList().values())
-		{
-			if (info.getAttacker() != npc)
-			{
-				second = Math.max(second, info.getHate());
-			}
-		}
-		final long wanted = (long) Math.ceil(second * FakePlayersConfig.FAKE_PLAYER_RAID_TANK_HATE_MARGIN);
-		if (wanted > own)
-		{
-			focus.addDamageHate(npc, 0, wanted - own);
-		}
+		return phantomPartyRaidCoordinator().supportRaidPosition(state, tank);
 	}
 
-	private boolean maintainThreat(Member state, Monster assistTarget)
+	/** See {@link PhantomPartyMovement#losStandPoint}. */
+	Location losStandPoint(Player npc, Creature target, double nx, double ny, double perpX, double perpY, int desiredRange, int lane)
 	{
-		final Player npc = state.npc;
-		if (npc.isCastingNow())
-		{
-			return true; // already taunting; let it land before swinging again
-		}
-		resolveTaunts(state);
-		if ((state.aggression == null) && (state.auraOfHate == null))
-		{
-			return false; // too low-level to have a taunt yet - just melee (graceful degrade)
-		}
-		// Floor between taunts. Without it, a tank that has lost aggro (e.g. just after a battle-res) finds every mob
-		// "loose" every tick and taunt-spams forever - never auto-attacking, so it does no melee damage, builds no
-		// melee hate and stands idle between casts (the "tank didn't resume hitting the boss after res" bug). Throttling
-		// taunts makes it spend the in-between ticks auto-attacking, which both does damage and sustains the hate that
-		// keeps the mobs on it. The longer most-hated refresh below still applies on top.
-		if ((System.currentTimeMillis() - state.lastTauntAt) < TAUNT_MIN_INTERVAL)
-		{
-			return false;
-		}
-		// Pick the mob to pin: a mob loose on a squishy first (nearest one), else the raid boss we're tanking.
-		final List<Monster> loose = findLooseMobs(state);
-		// Several mobs loose at once: the tank calls it (throttled) so the party hears the fight going sideways.
-		if (loose.size() >= 3)
-		{
-			final PartyMood mood = mood(state.owner);
-			final long barkNow = System.currentTimeMillis();
-			if ((mood != null) && ((barkNow - mood.overwhelmedBarkAt) >= OVERWHELMED_BARK_COOLDOWN))
-			{
-				mood.overwhelmedBarkAt = barkNow;
-				bark(state, "You're the tank and " + loose.size() + " mobs just slipped off you onto your party. Call it out in one very short line.", "can't hold them all, watch aggro");
-			}
-		}
-		final Monster victim;
-		if (!loose.isEmpty())
-		{
-			victim = nearest(npc, loose); // a mob slipped onto a squishy - always grab it back now
-		}
-		else if (assistTarget.isRaid())
-		{
-			// Already top of the boss's aggro? DON'T re-taunt every tick - the tank's own auto-attacks keep it on
-			// top, so spamming Aggression/Aura of Hate every second just drained the tank's whole MP bar (then it
-			// couldn't taunt when a DPS spike finally pulled aggro, and the party wiped). Re-taunt only if aggro is
-			// NOT on us, or a slow refresh interval has elapsed as insurance.
-			if ((assistTarget.getMostHated() == npc) && ((System.currentTimeMillis() - state.lastTauntAt) < TAUNT_REFRESH_MS))
-			{
-				return false; // threat is held - keep swinging and save the MP
-			}
-			victim = assistTarget;
-		}
-		else
-		{
-			return false; // plain trash and nothing slipped - ordinary melee hate is enough, save the taunt
-		}
-		// Prefer Aggression (single-target, precise, 400-800 range) when the victim is in range; otherwise fall back
-		// to Aura of Hate (a self-centred AoE) when the victim is inside its affect radius (tank stands in the pack).
-		if (castable(npc, state.aggression) && (npc.calculateDistance2D(victim) <= state.aggression.getCastRange()))
-		{
-			if (DEBUG && victim.isRaid())
-			{
-				dbg("TAUNT " + npc.getName() + " casts Aggression on '" + victim.getName() + "' (was hating " + describe(victim.getMostHated()) + ")");
-			}
-			npc.setTarget(victim);
-			npc.setRunning();
-			final boolean launched = castManaged(state, state.aggression);
-			if (launched)
-			{
-				state.lastTauntAt = System.currentTimeMillis();
-			}
-			return launched || (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER && (state.play.combat.lastOutcome() == PhantomCombatController.Outcome.APPROACHING));
-		}
-		if (castable(npc, state.auraOfHate) && (npc.calculateDistance2D(victim) <= state.auraOfHate.getAffectRange()))
-		{
-			if (DEBUG && victim.isRaid())
-			{
-				dbg("TAUNT " + npc.getName() + " casts Aura of Hate near '" + victim.getName() + "' (was hating " + describe(victim.getMostHated()) + ")");
-			}
-			npc.setTarget(victim); // AURA taunt centres its effect on the caster; a valid hostile target satisfies the cast
-			final boolean launched = castManaged(state, state.auraOfHate);
-			if (launched)
-			{
-				state.lastTauntAt = System.currentTimeMillis();
-			}
-			return launched || (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER && (state.play.combat.lastOutcome() == PhantomCombatController.Outcome.APPROACHING));
-		}
-		return false; // taunt on cooldown / out of MP / victim out of reach - keep swinging, retry next tick
+		return phantomPartyMovement().losStandPoint(npc, target, nx, ny, perpX, perpY, desiredRange, lane);
+	}
+
+	/** See {@link PhantomPartyRaidCoordinator#holdRaidHate}. */
+	void holdRaidHate(Member state, Monster focus)
+	{
+		phantomPartyRaidCoordinator().holdRaidHate(state, focus);
+	}
+
+	/** See {@link PhantomPartyRaidCoordinator#maintainThreat}. */
+	boolean maintainThreat(Member state, Monster assistTarget)
+	{
+		return phantomPartyRaidCoordinator().maintainThreat(state, assistTarget);
 	}
 
 	/** {@code true} if the member knows the skill and can cast it right now (not on cooldown, enough MP). */
@@ -5622,725 +2605,102 @@ public class PhantomPartyManager
 		return (skill != null) && !npc.isSkillDisabled(skill) && (npc.getCurrentMp() >= skill.getMpConsume());
 	}
 
-	/** Use support servitors' native abilities, with hostile focus already authorized by the caller. */
+	/** See {@link PhantomPartySupport#tryServitorUtility}. */
 	static boolean tryServitorUtility(Summon pet, Creature focus, boolean forceUse)
 	{
-		if ((pet == null) || !pet.isServitor() || pet.isDead() || pet.isCastingNow() || (pet.getOwner() == null) || pet.getOwner().isAlikeDead())
-		{
-			return false;
-		}
-		final List<Skill> skills = PetSkillData.getInstance().getKnownSkills(pet);
-		// Heal and matching cures take priority over buffs, then the targeted Nightshade curse.
-		for (int id : new int[] { 4707, 4701, 4704, 4699, 4700, 4702, 4703, 4705 })
-		{
-			for (Skill skill : skills)
-			{
-				if ((skill.getId() != id) || skill.isPassive() || pet.isSkillDisabled(skill))
-				{
-					continue;
-				}
-				final WorldObject target = servitorUtilityTarget(pet, skill, focus);
-				if ((target != null) && skill.checkCondition(pet, target, false) && pet.checkDoCastConditions(skill))
-				{
-					pet.setTarget(target);
-					if (pet.useMagic(skill, (id == 4705) && forceUse, false))
-					{
-						return true;
-					}
-				}
-			}
-		}
-		return false;
+		return PhantomPartySupport.tryServitorUtility(pet, focus, forceUse);
 	}
 
-	private static WorldObject servitorUtilityTarget(Summon pet, Skill skill, Creature focus)
-	{
-		final int id = skill.getId();
-		if (id == 4705)
-		{
-			return ((focus != null) && !focus.isAlikeDead() && (focus.getInstanceId() == pet.getInstanceId()) && !hasServitorSlot(focus, AbnormalType.DEBUFF_NIGHTSHADE)) ? focus : null;
-		}
-		final Player owner = pet.getOwner();
-		final List<Player> friends = new ArrayList<>();
-		friends.add(owner);
-		if (owner.getParty() != null)
-		{
-			for (Player member : owner.getParty().getMembers())
-			{
-				if (member != owner)
-				{
-					friends.add(member);
-				}
-			}
-		}
-		final int range = (id == 4707) ? skill.getCastRange() : skill.getAffectRange();
-		friends.removeIf(friend -> friend.isAlikeDead() || (friend.getInstanceId() != pet.getInstanceId()) || !Skill.addCharacter(pet, friend, range, false));
-		if (id == 4707)
-		{
-			return friends.stream().filter(friend -> friend.getCurrentHpPercent() < 60).min(java.util.Comparator.comparingDouble(Player::getCurrentHpPercent)).orElse(null);
-		}
-		if ((id == 4701) || (id == 4704))
-		{
-			final Set<AbnormalType> slots = (id == 4701)
-				? EnumSet.of(AbnormalType.ATTACK_TIME_UP, AbnormalType.HIT_DOWN, AbnormalType.PA_DOWN)
-				: EnumSet.of(AbnormalType.SLEEP, AbnormalType.ROOT_MAGICALLY, AbnormalType.STUN, AbnormalType.PARALYZE, AbnormalType.SILENCE);
-			return friends.stream().anyMatch(friend -> friend.getEffectList().getDebuffs().stream().anyMatch(info -> slots.contains(info.getSkill().getAbnormalType()))) ? pet : null;
-		}
-		final AbnormalType slot = ((id == 4699) || (id == 4700)) ? AbnormalType.BUFF_QUEEN_OF_CAT : AbnormalType.BUFF_UNICORN_SERAPHIM;
-		if (friends.isEmpty() || friends.stream().allMatch(friend -> hasServitorSlot(friend, slot)))
-		{
-			return null; // these alternatives share a native slot; never alternate them on a buffed party
-		}
-		int preferred = (slot == AbnormalType.BUFF_QUEEN_OF_CAT) ? 4699 : (friends.stream().anyMatch(friend -> friend.getCurrentMpPercent() < 70) ? 4702 : 4703);
-		for (Player friend : friends)
-		{
-			for (BuffInfo info : friend.getEffectList().getBuffs())
-			{
-				if (info.getSkill().getAbnormalType() == slot)
-				{
-					preferred = info.getSkill().getId(); // preserve the current party variant when filling missing buffs
-				}
-			}
-		}
-		final int chosen = preferred;
-		return ((id == chosen) || PetSkillData.getInstance().getKnownSkills(pet).stream().noneMatch(known -> known.getId() == chosen)) ? pet : null;
-	}
-
-	private static boolean hasServitorSlot(Creature creature, AbnormalType slot)
-	{
-		return creature.getEffectList().getEffects().stream().anyMatch(info -> info.getSkill().getAbnormalType() == slot);
-	}
-
-	/** New preparation/upkeep paths must obey native resources and XML conditions, including initial MP. */
+	/** See {@link PhantomPartySupport#canCastSupportSkill}. */
 	static boolean canCastSupportSkill(Player npc, Skill skill, WorldObject target)
 	{
-		return (skill != null) && !npc.isDead() && !npc.isSkillDisabled(skill)
-			&& ((skill.getId() != PhantomServitorRules.SUMMON_FRIEND) || ((target instanceof Player) && canSummonFriendTarget(npc, (Player) target)))
-			&& skill.checkCondition(npc, target, false) && npc.checkDoCastConditions(skill);
+		return PhantomPartySupport.canCastSupportSkill(npc, skill, target);
 	}
 
-	/** Preflight the native CallPc effect's completion gates before spending its 450-second reuse. */
+	/** See {@link PhantomPartySupport#canSummonFriendTarget}. */
 	static boolean canSummonFriendTarget(Player caster, Player target)
 	{
-		if ((target == caster) || target.isAlikeDead() || target.isInStoreMode() || target.isRooted() || target.isInCombat()
-			|| target.isInOlympiadMode() || Olympiad.getInstance().isRegisteredInComp(target) || target.isFestivalParticipant()
-			|| target.isOnEvent() || target.inObserverMode() || target.isInsideZone(ZoneId.NO_SUMMON_FRIEND) || target.isInsideZone(ZoneId.JAIL))
-		{
-			return false;
-		}
-		if (caster.getInstanceId() > 0)
-		{
-			final Instance instance = InstanceManager.getInstance().getInstance(caster.getInstanceId());
-			if (!GeneralConfig.ALLOW_SUMMON_IN_INSTANCE || (instance == null) || !instance.isSummonAllowed())
-			{
-				return false;
-			}
-		}
-		if (caster.isIn7sDungeon())
-		{
-			final SevenSigns signs = SevenSigns.getInstance();
-			final int cabal = signs.getPlayerCabal(target.getObjectId());
-			return signs.isSealValidationPeriod() ? (cabal == signs.getCabalHighestScore()) : (cabal != SevenSigns.CABAL_NULL);
-		}
-		return true;
+		return PhantomPartySupport.canSummonFriendTarget(caster, target);
 	}
 
-	/** Owner standdown must also stop the independently driven servitor. */
+	/** See {@link PhantomPartySupport#stopServitorCombat}. */
 	static void stopServitorCombat(Player npc)
 	{
-		final Summon pet = npc.getSummon();
-		if (pet != null)
-		{
-			pet.abortAttack();
-			pet.abortCast();
-			pet.setTarget(null);
-			pet.getAI().setIntention(Intention.IDLE);
-		}
+		PhantomPartySupport.stopServitorCombat(npc);
 	}
 
-	/** Lazily resolves the tank's two taunt skills from its known list (it may know one, both, or neither). */
-	private void resolveTaunts(Member state)
+	/** See {@link PhantomPartyRaidCoordinator#resolveTaunts}. */
+	void resolveTaunts(Member state)
 	{
-		if (state.tauntLookedUp)
-		{
-			return;
-		}
-		state.tauntLookedUp = true;
-		state.aggression = state.npc.getKnownSkill(AGGRESSION_ID);
-		state.auraOfHate = state.npc.getKnownSkill(AURA_OF_HATE_ID);
+		phantomPartyRaidCoordinator().resolveTaunts(state);
 	}
 
 	// ===== Class competence (Bucket 2): songs/dances, panic buttons, discipline, positioning, CC =====
 
-	/**
-	 * Knight cubic upkeep. Walks the member's wanted list (at most its Cubic Mastery limit) and summons the first cubic
-	 * that is not out. Plain upkeep waits until nothing is hitting the knight, since the 6s cast mid-pull would leave
-	 * the party untanked; a cubic the leader just asked for is summoned at once. Cubics act on their own once out
-	 * (stock {@link Cubic} tasks), so nothing else is needed here.
-	 * @return {@code true} if the member is busy with a summon this tick
-	 */
-	private boolean maintainCubics(Member state)
+	/** See {@link PhantomPartySupport#maintainCubics}. */
+	boolean maintainCubics(Member state)
 	{
-		final Player npc = state.npc;
-		final List<Integer> wanted = wantedCubics(state);
-		if (wanted.isEmpty())
-		{
-			return false;
-		}
-		// A recruited phantom's D crystals are topped up; a Living Population knight carries what it bought (cold sim 4.0).
-		// FPC-409: a companion is a real saved character, so it never gets free crystals either.
-		final boolean freeCrystals = !(PhantomManager.livingBuysCrystals() && PhantomManager.getInstance().isLivingPopulation(npc)) && !PhantomManager.getInstance().isCompanion(npc);
-		return summonMissingCubic(npc, wanted, state.urgentCubic, npc.isAttackingNow() || underAttack(npc), freeCrystals, skillId ->
-		{
-			if (state.urgentCubic == skillId)
-			{
-				state.urgentCubic = 0;
-			}
-		}, skill -> castManaged(state, skill));
+		return phantomPartySupport().maintainCubics(state);
 	}
 
-	/**
-	 * Summons the first wanted cubic that is not out (the body of {@link #maintainCubics}, shared with the Living Population hunters, PhantomManager.tendHunterCubics).
-	 * @param npc the caster
-	 * @param wanted its wanted cubic summon skills, in order (at most {@link #cubicLimit} of them count)
-	 * @param urgent the summon the leader just asked for, 0 for none: it is cast even while something is hitting the caster
-	 * @param busy something is hitting the caster or it is attacking: plain upkeep waits
-	 * @param freeCrystals a recruited member's D crystals are topped up for free when it runs short; a Living Population hunter or an .alt companion carries what it has, and waits without them
-	 * @param present called with each wanted cubic found already out
-	 * @param cast casts the summon (the target is set to the caster first); its result is not read, as before
-	 * @return {@code true} if the caster is busy with a summon this tick
-	 */
+	/** See {@link PhantomPartySupport#summonMissingCubic}. */
 	static boolean summonMissingCubic(Player npc, List<Integer> wanted, int urgent, boolean busy, boolean freeCrystals, IntConsumer present, Predicate<Skill> cast)
 	{
-		final int limit = cubicLimit(npc);
-		int slot = 0;
-		for (int skillId : wanted)
-		{
-			if (slot++ >= limit)
-			{
-				break;
-			}
-			if (npc.getCubicById(CUBIC_BY_SKILL.get(skillId)) != null)
-			{
-				present.accept(skillId);
-				continue;
-			}
-			if (busy && (urgent != skillId))
-			{
-				continue;
-			}
-			final Skill skill = npc.getKnownSkill(skillId);
-			if (!castable(npc, skill))
-			{
-				continue; // on reuse or short of MP - retried on a later tick
-			}
-			final boolean lacksCrystals = npc.getInventory().getInventoryItemCount(CUBIC_CRYSTAL_ID, -1) < skill.getItemConsumeCount();
-			if (lacksCrystals && !freeCrystals)
-			{
-				continue; // out of crystals: it buys more in town (ColdLife.buyCrystals)
-			}
-			if (!readyToCast(npc))
-			{
-				return true; // stand up first; the summon lands next tick
-			}
-			// Free a slot held by a cubic the leader swapped out, so the stock summon doesn't evict a random wanted one.
-			if (npc.getCubics().size() >= limit)
-			{
-				for (Integer held : new ArrayList<>(npc.getCubics().keySet()))
-				{
-					if (!isWantedCubic(wanted, held))
-					{
-						dismissCubic(npc, held);
-						break;
-					}
-				}
-			}
-			if (lacksCrystals)
-			{
-				// No actor: an actor fires ON_PLAYER_ITEM_ADD, which the loot tracker would record, so "return loot"
-				// would hand the leader the knight's summoning crystals.
-				npc.getInventory().addItem(ItemProcessType.REWARD, CUBIC_CRYSTAL_ID, CUBIC_CRYSTAL_STOCK, null, null);
-			}
-			npc.setTarget(npc);
-			cast.test(skill);
-			return true;
-		}
-		return false;
+		return PhantomPartySupport.summonMissingCubic(npc, wanted, urgent, busy, freeCrystals, present, cast);
 	}
 
-	/**
-	 * Handles a cubic order from the leader. One cubic named: summon it (or, with a drop word, remove it). Two named
-	 * ("swap life for storm"): the first goes, the second comes in. When the wanted list is full, a new cubic replaces
-	 * the oldest non-core one, or the core itself when that is the only one out. No cubic named: report status.
-	 */
-	private void handleCubicOrder(Member state, String text, boolean addressed)
+	/** See {@link PhantomPartySupport#wantedCubics}. */
+	List<Integer> wantedCubics(Member state)
 	{
-		final Player npc = state.npc;
-		final List<Integer> wanted = wantedCubics(state);
-		final List<Integer> named = namedCubics(text);
-		if (named.isEmpty())
-		{
-			deliver(state, cubicStatus(state));
-			return;
-		}
-		for (int skillId : named)
-		{
-			if (npc.getKnownSkill(skillId) == null)
-			{
-				// A party-wide ask for a cubic another knight here has: let that knight answer instead of this one saying no.
-				if (addressed || !partyKnightKnows(state, skillId))
-				{
-					deliver(state, "i don't have " + cubicName(skillId) + " cubic");
-				}
-				return;
-			}
-		}
-		final int incoming = named.get(named.size() - 1);
-		if ((named.size() == 1) && DROP_CUBIC.matcher(text).find())
-		{
-			if (wanted.remove(Integer.valueOf(incoming)))
-			{
-				dismissCubic(npc, CUBIC_BY_SKILL.get(incoming));
-				if (state.urgentCubic == incoming)
-				{
-					state.urgentCubic = 0;
-				}
-				deliver(state, "ok, " + cubicName(incoming) + " cubic is gone");
-			}
-			else
-			{
-				deliver(state, "i don't have " + cubicName(incoming) + " cubic out");
-			}
-			return;
-		}
-		String swapped = null;
-		if (named.size() > 1)
-		{
-			final int outgoing = named.get(0);
-			if (wanted.remove(Integer.valueOf(outgoing)))
-			{
-				dismissCubic(npc, CUBIC_BY_SKILL.get(outgoing));
-				swapped = cubicName(outgoing);
-			}
-		}
-		if (wanted.contains(incoming))
-		{
-			if (npc.getCubicById(CUBIC_BY_SKILL.get(incoming)) == null)
-			{
-				state.urgentCubic = incoming; // wanted but expired or lost: summon it now rather than at the next lull
-				deliver(state, "summoning " + cubicName(incoming) + " cubic");
-			}
-			else
-			{
-				deliver(state, ((swapped != null) ? "ok, " + swapped + " cubic is gone - " : "") + cubicName(incoming) + " cubic is already on");
-			}
-			return;
-		}
-		final int limit = cubicLimit(npc);
-		final int core = coreOrFirstCubic(npc);
-		while (!wanted.isEmpty() && (wanted.size() >= limit))
-		{
-			int outgoing = wanted.get(0);
-			for (int id : wanted)
-			{
-				if (id != core)
-				{
-					outgoing = id; // the oldest non-core cubic goes first
-					break;
-				}
-			}
-			wanted.remove(Integer.valueOf(outgoing));
-			dismissCubic(npc, CUBIC_BY_SKILL.get(outgoing));
-			swapped = cubicName(outgoing);
-		}
-		wanted.add(incoming);
-		state.urgentCubic = incoming;
-		deliver(state, (swapped != null) ? "swapping " + swapped + " for " + cubicName(incoming) + " cubic" : "summoning " + cubicName(incoming) + " cubic");
+		return phantomPartySupport().wantedCubics(state);
 	}
 
-	/** The member's wanted cubic list, created on first use with just its core cubic (or its level 40 one before 43). */
-	private List<Integer> wantedCubics(Member state)
+	/** See {@link PhantomPartySupport#coreOrFirstCubic}. */
+	static int coreOrFirstCubic(Player npc)
 	{
-		synchronized (state)
-		{
-			if (state.cubics == null)
-			{
-				state.cubics = new CopyOnWriteArrayList<>();
-				final int first = coreOrFirstCubic(state.npc);
-				if (first != 0)
-				{
-					state.cubics.add(first);
-				}
-			}
-			return state.cubics;
-		}
+		return PhantomPartySupport.coreOrFirstCubic(npc);
 	}
 
-	/** The knight's core cubic (Life / Vampiric), else its level 40 cubic (Storm / Phantom), else 0 for a non-knight. */
-	private static int coreOrFirstCubic(Player npc)
-	{
-		return PhantomServitorRules.coreCubic(skillId -> npc.getKnownSkill(skillId) != null);
-	}
-
-	/** How many cubics the member may have out at once (Cubic Mastery: 1, then 2 at 43, then 3 at 55). */
+	/** See {@link PhantomPartySupport#cubicLimit}. */
 	static int cubicLimit(Player npc)
 	{
-		return Math.max(1, npc.getStat().getMaxCubicCount());
+		return PhantomPartySupport.cubicLimit(npc);
 	}
 
-	private static boolean isWantedCubic(List<Integer> wanted, int cubicId)
+	/** See {@link PhantomPartySupport#dismissCubic}. */
+	static void dismissCubic(Player npc, int cubicId)
 	{
-		for (int skillId : wanted)
-		{
-			if (CUBIC_BY_SKILL.get(skillId) == cubicId)
-			{
-				return true;
-			}
-		}
-		return false;
+		PhantomPartySupport.dismissCubic(npc, cubicId);
 	}
 
-	/** Removes a cubic the same way the stock summon does when it replaces one. */
-	private static void dismissCubic(Player npc, int cubicId)
+	/** See {@link PhantomPartySupport#partyKnightKnows}. */
+	boolean partyKnightKnows(Member state, int skillId)
 	{
-		final Cubic cubic = npc.getCubicById(cubicId);
-		if (cubic != null)
-		{
-			cubic.stopAction();
-			cubic.cancelDisappear();
-			npc.getCubics().remove(cubicId);
-			npc.broadcastUserInfo();
-		}
+		return phantomPartySupport().partyKnightKnows(state, skillId);
 	}
 
-	/** {@code true} if another partied member of the same leader knows this cubic summon. */
-	private boolean partyKnightKnows(Member state, int skillId)
+	/** See {@link PhantomPartySupport#maintainSongs}. */
+	boolean maintainSongs(Member state)
 	{
-		for (Member other : _members.values())
-		{
-			if ((other != state) && (other.owner == state.owner) && other.partied && (other.npc.getKnownSkill(skillId) != null))
-			{
-				return true;
-			}
-		}
-		return false;
+		return phantomPartySupport().maintainSongs(state);
 	}
 
-	/** "cubics up: life. can also do storm, attractive" - what is kept up and what else the knight could summon. */
-	private String cubicStatus(Member state)
+	/** See {@link PhantomPartySupport#resolveSongs}. */
+	List<Skill> resolveSongs(Member state)
 	{
-		final List<Integer> wanted = wantedCubics(state);
-		final List<String> up = new ArrayList<>();
-		final List<String> spare = new ArrayList<>();
-		for (int skillId : CUBIC_BY_SKILL.keySet())
-		{
-			if (wanted.contains(skillId))
-			{
-				up.add(cubicName(skillId));
-			}
-			else if (state.npc.getKnownSkill(skillId) != null)
-			{
-				spare.add(cubicName(skillId));
-			}
-		}
-		final String kept = up.isEmpty() ? "no cubics up" : "cubics up: " + String.join(", ", up);
-		return spare.isEmpty() ? kept : kept + ". can also do " + String.join(", ", spare) + " - just ask";
+		return phantomPartySupport().resolveSongs(state);
 	}
 
-	/** Cubic summon skill ids named in {@code text}, in the order they appear ("swap life for storm" -> life, storm). */
-	private static List<Integer> namedCubics(String text)
+	/** See {@link PhantomPartySupport#songRotationCap}. */
+	int songRotationCap(Member state)
 	{
-		final Map<Integer, Integer> at = new HashMap<>();
-		for (int skillId : CUBIC_BY_SKILL.keySet())
-		{
-			int index = -1;
-			for (String token : cubicTokens(skillId))
-			{
-				final int found = text.indexOf(token);
-				if ((found >= 0) && ((index < 0) || (found < index)))
-				{
-					index = found;
-				}
-			}
-			if (index >= 0)
-			{
-				at.put(skillId, index);
-			}
-		}
-		final List<Integer> named = new ArrayList<>(at.keySet());
-		named.sort((a, b) -> Integer.compare(at.get(a), at.get(b)));
-		return named;
+		return phantomPartySupport().songRotationCap(state);
 	}
 
-	private static String[] cubicTokens(int skillId)
+	/** See {@link PhantomPartyCommands#requestedSong}. */
+	static Skill requestedSong(Player npc, String text)
 	{
-		switch (skillId)
-		{
-			case SUMMON_STORM_CUBIC:
-			{
-				return new String[]
-				{
-					"storm"
-				};
-			}
-			case SUMMON_VAMPIRIC_CUBIC:
-			{
-				return new String[]
-				{
-					"vampiric",
-					"vamp"
-				};
-			}
-			case SUMMON_PHANTOM_CUBIC:
-			{
-				return new String[]
-				{
-					"phantom"
-				};
-			}
-			case SUMMON_LIFE_CUBIC:
-			{
-				return new String[]
-				{
-					"life"
-				};
-			}
-			case SUMMON_VIPER_CUBIC:
-			{
-				return new String[]
-				{
-					"viper"
-				};
-			}
-			case SUMMON_BINDING_CUBIC:
-			{
-				return new String[]
-				{
-					"binding"
-				};
-			}
-			case SUMMON_AQUA_CUBIC:
-			{
-				return new String[]
-				{
-					"aqua"
-				};
-			}
-			case SUMMON_SPARK_CUBIC:
-			{
-				return new String[]
-				{
-					"spark"
-				};
-			}
-			default:
-			{
-				return new String[]
-				{
-					"attractive",
-					"attract"
-				};
-			}
-		}
-	}
-
-	private static String cubicName(int skillId)
-	{
-		return cubicTokens(skillId)[0];
-	}
-
-	/**
-	 * SWS/BD song/dance upkeep. First honours any explicit by-name request ({@link Member#pendingSong}); otherwise
-	 * resolves the member's rotation once (the role's priority list filtered to what it actually knows, capped at its
-	 * music-pool share by {@link #songRotationCap}); then each tick the first song that has fully lapsed on the member
-	 * itself is recast on the party (it waits for the cycle to die rather than refreshing early, to save mana). Below
-	 * 2nd class (no songs known yet) this costs nothing after the first lookup.
-	 * @return {@code true} if a song is mid-cast or was just fired - the caller skips fighting this tick
-	 */
-	private boolean maintainSongs(Member state)
-	{
-		if ((state.role != PartyRole.SINGER) && (state.role != PartyRole.DANCER))
-		{
-			return false;
-		}
-		final Player npc = state.npc;
-		if (npc.isCastingNow())
-		{
-			return true; // a song is mid-cast - don't clobber it with an attack intention
-		}
-		// On-demand SPECIFIC song/dance ("dance of fire pls"): cast it now, in or out of combat, even if it's outside
-		// the auto rotation. Handled before the fight-time gate so a named request lands while resting too.
-		if (state.pendingSong != null)
-		{
-			final Skill song = state.pendingSong;
-			if (castable(npc, song))
-			{
-				if (!readyToCast(npc))
-				{
-					return true; // stand up first; cast next tick (pendingSong kept so the order isn't lost)
-				}
-				npc.setTarget(npc);
-				if (castManaged(state, song))
-				{
-					state.pendingSong = null;
-				}
-				return true;
-			}
-			state.pendingSong = null; // can't cast it right now (out of MP / disabled / dancer without duals) - drop it
-		}
-		if (!state.songsLookedUp)
-		{
-			state.songsLookedUp = true;
-			state.songs = resolveSongs(state);
-		}
-		if ((state.songs == null) || state.songs.isEmpty())
-		{
-			return false;
-		}
-		// Songs/dances are FIGHT-time only: 2-minute effects kept up outside combat just drain the singer's MP
-		// for nothing (the Ruell run's SWS walked to the boss singing and arrived at 0% MP, then never sang in
-		// the fight). Out of combat the rotation runs only on an explicit "sing"/"dance" order from the player.
-		if (!state.songsRequested && !npc.isInCombat() && !((state.owner != null) && state.owner.isInCombat()) && !raidEngaged(state))
-		{
-			return false;
-		}
-		for (Skill song : state.songs)
-		{
-			final BuffInfo info = npc.getEffectList().getBuffInfoBySkillId(song.getId());
-			// Wait for the song/dance to fully lapse before rebuilding it (info == null), rather than topping it up
-			// a few seconds early like the long buffs do - letting the cycle die first is what keeps a music class's
-			// mana drain low over a long fight.
-			if ((info == null) && castable(npc, song))
-			{
-				if (!readyToCast(npc))
-				{
-					return true; // getting up first; cast on the next tick
-				}
-				npc.setTarget(npc);
-				castManaged(state, song);
-				return true;
-			}
-		}
-		state.songsRequested = false; // rotation is fresh - an on-demand request is fulfilled
-		return false;
-	}
-
-	/**
-	 * The songs/dances this member will keep running: its role's priority list (dancers feed the casters first in
-	 * a mage-heavy comp), filtered to what it actually knows, capped at its share of the music pool (see
-	 * {@link #songRotationCap}). A dancer holding anything but dual swords gets no rotation at all - every dance
-	 * hard-requires equipped duals ({@code <using kind="DUAL"/>}), so trying would just wedge it in a rejected-cast
-	 * loop instead of fighting.
-	 */
-	private List<Skill> resolveSongs(Member state)
-	{
-		final Player npc = state.npc;
-		final int[] priority;
-		if (state.role == PartyRole.DANCER)
-		{
-			final Weapon weapon = npc.getActiveWeaponItem();
-			if ((weapon == null) || (weapon.getItemType() != WeaponType.DUAL))
-			{
-				return null;
-			}
-			priority = (partyCasterCount(state) >= 2) ? DANCER_DANCES_MAGE : DANCER_DANCES;
-		}
-		else
-		{
-			priority = SINGER_SONGS;
-		}
-		final int cap = songRotationCap(state);
-		final List<Skill> songs = new ArrayList<>();
-		for (int id : priority)
-		{
-			final Skill known = npc.getKnownSkill(id);
-			if (known != null)
-			{
-				songs.add(known);
-				if (songs.size() >= cap)
-				{
-					break;
-				}
-			}
-		}
-		return songs;
-	}
-
-	/**
-	 * How many songs/dances this member keeps up automatically: its share of the target's
-	 * {@value #MUSIC_POOL_SLOTS}-slot music pool (MaxDanceAmount). Songs and dances share that one pool and evict
-	 * oldest-first when it overflows, so when the party fields more than one music class (a SwS AND a BD) the pool
-	 * is split between them - otherwise their full rotations would keep evicting each other on shared targets in an
-	 * endless re-cast loop. Solo music class: the whole pool (still bounded by what the member has actually learned,
-	 * which resolveSongs applies). Members are all recruited before the first fight, so this count is stable by the
-	 * time the rotation is resolved.
-	 */
-	private int songRotationCap(Member state)
-	{
-		int musicClasses = 0;
-		for (Member m : _members.values())
-		{
-			if ((m.owner == state.owner) && ((m.role == PartyRole.SINGER) || (m.role == PartyRole.DANCER)))
-			{
-				musicClasses++;
-			}
-		}
-		return Math.max(1, MUSIC_POOL_SLOTS / Math.max(1, musicClasses));
-	}
-
-	/**
-	 * A specific song/dance the message asks for by name, resolved against what this member actually knows (so a
-	 * singer only matches songs and a dancer only dances). Matches the full skill name ("dance of fire") or its
-	 * distinctive word ("fire", "fury", "vampire", "hunter"), so "sing song of wind", "dance of the vampire" and
-	 * "give me fury" all resolve. Longest match wins. Returns {@code null} if the line names no song/dance it knows.
-	 */
-	private static Skill requestedSong(Player npc, String text)
-	{
-		final String message = normalizeWords(text);
-		Skill best = null;
-		int bestLength = 0;
-		for (Skill skill : npc.getAllSkills())
-		{
-			if ((skill == null) || !skill.isDance()) // songs and dances both report isDance() == true
-			{
-				continue;
-			}
-			final String name = normalizeWords(skill.getName()); // e.g. " dance of fire "
-			if (message.contains(name) && (name.length() > bestLength))
-			{
-				best = skill;
-				bestLength = name.length();
-				continue;
-			}
-			// Distinctive tail: drop a leading "song of (the) " / "dance of (the) " so "fire"/"vampire"/"hunter" match.
-			final String tail = normalizeWords(skill.getName().toLowerCase().replaceFirst("^(song|dance) of (the )?", ""));
-			if ((tail.trim().length() >= 4) && message.contains(tail) && (tail.length() > bestLength))
-			{
-				best = skill;
-				bestLength = tail.length();
-			}
-		}
-		return best;
-	}
-
-	/** Lowercases, strips punctuation and collapses whitespace, wrapped in single spaces for whole-word contains-checks. */
-	private static String normalizeWords(String text)
-	{
-		return " " + text.toLowerCase().replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim() + " ";
-	}
-
-	/** How caster-heavy this party is: a mage leader plus its nuker members (drives the dancer's rotation choice). */
-	private int partyCasterCount(Member state)
-	{
-		int count = ((state.owner != null) && state.owner.isMageClass()) ? 1 : 0;
-		for (Member m : _members.values())
-		{
-			if ((m.owner == state.owner) && m.role.mage && !m.isSupport())
-			{
-				count++;
-			}
-		}
-		return count;
+		return PhantomPartyCommands.requestedSong(npc, text);
 	}
 
 	/**
@@ -6349,7 +2709,7 @@ public class PhantomPartyManager
 	 * it the moment it was off cooldown, burning the tank's panic button on trash at full HP. The party manager
 	 * pops it itself at low HP instead (see {@link #maybeSurvival}).
 	 */
-	private static void parkPanicButtons(Member member)
+	static void parkPanicButtons(Member member)
 	{
 		if (member.role == PartyRole.TANK)
 		{
@@ -6358,7 +2718,7 @@ public class PhantomPartyManager
 	}
 
 	/** Returns hand-managed skills to the AutoUse lists when a member leaves party service (a released friend resumes its ambient life). */
-	private static void restoreAutoSkills(Member state)
+	static void restoreAutoSkills(Member state)
 	{
 		final Player npc = state.npc;
 		// Ultimate Defense is intentionally NOT restored to the auto-buff list. It is a panic button that roots the
@@ -6481,7 +2841,7 @@ public class PhantomPartyManager
 	 * (hysteresis). A support's Recharge, when present, refills faster and ends the rest sooner.
 	 * @return {@code true} while holding fire - the caller skips acting this tick
 	 */
-	private static boolean manageArcherMp(Member state)
+	static boolean manageArcherMp(Member state)
 	{
 		final Player npc = state.npc;
 		final Weapon bow = npc.getActiveWeaponItem();
@@ -6584,46 +2944,10 @@ public class PhantomPartyManager
 		return true;
 	}
 
-	/**
-	 * DAGGER rear positioning: slide to the target's back arc while it's busy with someone else (backstab-style
-	 * crits land from behind; face-tanking is how daggers die), face-fight only when the mob turns on the dagger
-	 * itself. Gives up after a few blocked attempts (mob backed into a wall) rather than circling forever.
-	 * @return {@code true} while repositioning - the caller skips re-issuing the attack this tick
-	 */
-	private boolean positionRear(Member state, Monster target)
+	/** See {@link PhantomPartyMovement#positionRear}. */
+	boolean positionRear(Member state, Monster target)
 	{
-		final Player npc = state.npc;
-		if ((target.getMostHated() == npc) || npc.isCastingNow() || npc.isMovementDisabled())
-		{
-			return false; // it's facing us anyway (or we can't move) - just fight
-		}
-		if (target.getObjectId() != state.rearTargetId)
-		{
-			state.rearTargetId = target.getObjectId();
-			state.rearTries = 0;
-		}
-		if (state.rearTries >= 3)
-		{
-			return false; // rear spot unreachable (wall?) - fight from the front rather than orbit forever
-		}
-		final long now = System.currentTimeMillis();
-		if ((now - state.rearMoveAt) < REAR_MOVE_GRACE)
-		{
-			return true; // still sliding around it - let the move finish
-		}
-		// The mob faces its current victim; its back is directly opposite its heading.
-		final double facing = (target.getHeading() * 2 * Math.PI) / 65536.0;
-		final Location rear = new Location(target.getX() - (int) (Math.cos(facing) * REAR_ATTACK_DISTANCE), target.getY() - (int) (Math.sin(facing) * REAR_ATTACK_DISTANCE), target.getZ());
-		if (npc.calculateDistance2D(rear) <= REAR_TOLERANCE)
-		{
-			state.rearTries = 0;
-			return false; // already behind it - stab away
-		}
-		state.rearMoveAt = now;
-		state.rearTries++;
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(npc, rear));
-		return true;
+		return phantomPartyMovement().positionRear(state, target);
 	}
 
 	/**
@@ -6688,13 +3012,13 @@ public class PhantomPartyManager
 	 * The live monster currently chewing on this member, or {@code null}. Only counts a mob that has actually
 	 * settled its hate on us - a mob merely standing nearby, or one the tank is holding, is not our problem.
 	 */
-	private Monster attackerOnMe(Member state, Monster focus)
+	Monster attackerOnMe(Member state, Monster focus)
 	{
 		return attackerOnMe(state, focus, true);
 	}
 
 	/** The party's current kill target - the leader's live monster target - so a support won't CC the mob being killed. */
-	private Monster leaderFocus(Member state)
+	Monster leaderFocus(Member state)
 	{
 		final Player owner = state.owner;
 		if (owner == null)
@@ -6710,7 +3034,7 @@ public class PhantomPartyManager
 	 * while the party is killing something (the tank taunts the add, everyone else keeps focus-firing), and wrong
 	 * when there is no kill target at all - then everybody piling onto the loose mob is exactly what should happen.
 	 */
-	private Monster attackerOnMe(Member state, Monster focus, boolean deferToTank)
+	Monster attackerOnMe(Member state, Monster focus, boolean deferToTank)
 	{
 		final Player npc = state.npc;
 		final Member tank = deferToTank ? findTankState(state) : null;
@@ -6813,7 +3137,7 @@ public class PhantomPartyManager
 	}
 
 	/** The best control skill this member can peel with, resolved once (archers stun/slow, casters sleep/root). */
-	private Skill peelControl(Member state)
+	Skill peelControl(Member state)
 	{
 		if (!state.peelControlLookedUp)
 		{
@@ -6847,7 +3171,7 @@ public class PhantomPartyManager
 	 * {@code true} if this member is one of the squishy ranged roles that should look after itself. Melee are built
 	 * to eat hits, and peeling them off a kill target is bad play, so they are deliberately excluded.
 	 */
-	private static boolean peels(Member state)
+	static boolean peels(Member state)
 	{
 		return (state.role == PartyRole.ARCHER) || (state.role == PartyRole.NUKER);
 	}
@@ -6857,7 +3181,7 @@ public class PhantomPartyManager
 	 * losing the exchange (own HP under {@link #PEEL_SELF_HP_PERCENT}), or the attacker is nearly dead anyway
 	 * ({@link #PEEL_EXECUTE_PERCENT}) so finishing it is quicker than fleeing it. Survival outranks focus fire.
 	 */
-	private boolean shouldEscalatePeel(Member state, Monster attacker)
+	boolean shouldEscalatePeel(Member state, Monster attacker)
 	{
 		final boolean escalate = (state.npc.getCurrentHpPercent() < PEEL_SELF_HP_PERCENT) || (attacker.getCurrentHpPercent() <= PEEL_EXECUTE_PERCENT);
 		if (escalate && DEBUG)
@@ -6899,276 +3223,30 @@ public class PhantomPartyManager
 		return kiteAwayFrom(state, attacker);
 	}
 
-	/**
-	 * Steps a ranged member directly away from {@code threat}, throttled so it doesn't re-path every tick.
-	 * @return {@code true} if a disengage move was issued (or one is still running) - the caller must skip
-	 *         engaging, since an ATTACK intention would cancel it
-	 */
-	private boolean kiteAwayFrom(Member state, Monster threat)
+	/** See {@link PhantomPartyMovement#kiteAwayFrom}. */
+	boolean kiteAwayFrom(Member state, Monster threat)
 	{
-		final Player npc = state.npc;
-		final long now = System.currentTimeMillis();
-		if (npc.isCastingNow() || npc.isMovementDisabled())
-		{
-			return false; // let the cast finish / can't move anyway - keep fighting normally
-		}
-		if ((now - state.peelMoveAt) < PEEL_MOVE_GRACE)
-		{
-			return true; // a step is already running - don't stomp it with an attack order
-		}
-		double dx = npc.getX() - threat.getX();
-		double dy = npc.getY() - threat.getY();
-		double distance = Math.hypot(dx, dy);
-		final int desired = (state.role == PartyRole.ARCHER) ? archerHoldRange(state) : CASTER_CAST_RANGE;
-		if (distance >= desired)
-		{
-			return false; // already out of its face - nothing to do but keep firing at the party's target
-		}
-		if (distance < 1)
-		{
-			// Standing on top of us: pick any direction rather than divide by zero.
-			dx = 1;
-			dy = 0;
-			distance = 1;
-		}
-		// One SHORT step directly away, capped so it never snaps onto a distant ring: open the gap by at most
-		// KITE_STEP_MAX per tick and re-evaluate next tick. A player backs off a step at a time, it does not
-		// teleport to a fixed radius. Never overshoot past the range it actually wants (desired + a small margin).
-		final int step = (int) Math.min(KITE_STEP_MAX, (desired - distance) + PEEL_STEP_BACK);
-		final int standX = npc.getX() + (int) ((dx / distance) * step);
-		final int standY = npc.getY() + (int) ((dy / distance) * step);
-		// Never kite out of the party's cleared bubble - backing into unexplored ground is exactly how a kite pulls
-		// fresh mobs. If this step would take it too far from the leader, don't move: hold here and keep working the
-		// assist target (and once its own HP drops, shouldEscalatePeel turns it on the attacker instead of fleeing).
-		final Player owner = state.owner;
-		if ((owner != null) && (Math.hypot((double) standX - owner.getX(), (double) standY - owner.getY()) > KITE_MAX_FROM_PARTY))
-		{
-			return false;
-		}
-		state.peelMoveAt = now;
-		if (DEBUG)
-		{
-			dbg("PEEL " + roleLabel(npc) + " '" + npc.getName() + "' steps back from '" + threat.getName() + "' (was " + (int) distance + " away, capped step " + step + ")");
-		}
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(npc, new Location(standX, standY, npc.getZ())));
-		return true;
+		return phantomPartyMovement().kiteAwayFrom(state, threat);
 	}
 
-	/**
-	 * Self-preservation for a SUPPORT (healer/buffer). The support's answer to being attacked is the opposite of
-	 * the ranged DD's: it never fights back (its damage is irrelevant and hitting things makes more hate), and it
-	 * retreats <b>towards</b> its protector rather than away - running off alone would drag it out of heal range,
-	 * whereas dragging the mob to the tank/melee is exactly how a human support survives without a tank holding it.
-	 * <ol>
-	 * <li><b>Disable</b> it - sleep/root/trance, whatever this class actually knows.</li>
-	 * <li><b>Fall back</b> to the tank (or the nearest melee, or the leader), so someone who can take the hit does.</li>
-	 * </ol>
-	 * @return {@code true} if it acted this tick - the caller returns, since re-issuing routine upkeep would cancel
-	 *         the retreat move
-	 */
-	private boolean supportDefend(Member state)
+	/** See {@link PhantomPartyMovement#fallBackToProtector}. */
+	boolean fallBackToProtector(Member state, Monster threat)
 	{
-		final Player npc = state.npc;
-		// Resolve the party's current kill target (the leader's monster target) and pass it in, so the "don't control
-		// the mob we're killing" exclusion in attackerOnMe actually applies - otherwise a healer that pulled hate off
-		// the focus could Sleep/Root it and throw away the party's focus damage (or wake a sleeper it just controlled).
-		final Monster attacker = attackerOnMe(state, leaderFocus(state));
-		if (attacker == null)
-		{
-			return false;
-		}
-		// (1) Shut it down if this class knows how. Never the party's kill target (that would throw away the
-		// party's damage) - attackerOnMe already excludes a focus, and a slept mob is skipped below.
-		final long now = System.currentTimeMillis();
-		final Skill control = supportControl(state);
-		if ((control != null) && ((now - state.lastPeelControlAt) >= PEEL_CONTROL_COOLDOWN_MS) && castable(npc, control) //
-			&& !attacker.isSleeping() && !attacker.isRooted() && (npc.calculateDistance2D(attacker) <= control.getCastRange()) && PhantomBuffs.canAffordReagent(npc, control))
-		{
-			if (!readyToCast(npc))
-			{
-				return true; // getting up first
-			}
-			state.lastPeelControlAt = now;
-			if (DEBUG)
-			{
-				dbg("PEEL " + roleLabel(npc) + " '" + npc.getName() + "' casts " + control.getName() + " on '" + attacker.getName() + "' that is attacking it");
-			}
-			npc.setTarget(attacker);
-			castManaged(state, control);
-			return true;
-		}
-		// (2) Retreat to whoever can take it off us. Not away into open ground - a support that runs off is a
-		// support out of range, and the mob follows it anyway.
-		return fallBackToProtector(state, attacker);
-	}
-
-	/** The disable a support peels with, resolved once: Sleep, Dryad Root, Trance or the Orc Dreaming Spirit. */
-	private Skill supportControl(Member state)
-	{
-		if (!state.peelControlLookedUp)
-		{
-			state.peelControlLookedUp = true;
-			for (int id : SUPPORT_CONTROL_PRIORITY)
-			{
-				final Skill known = state.npc.getKnownSkill(id);
-				if (known != null)
-				{
-					state.peelControl = known;
-					break;
-				}
-			}
-		}
-		return state.peelControl;
-	}
-
-	/**
-	 * Walks a support back to the party member best able to take the mob off it - the tank first, then any melee,
-	 * then the leader. Throttled like the ranged kite so it doesn't re-path every tick.
-	 * @return {@code true} if a retreat move was issued or is still running
-	 */
-	private boolean fallBackToProtector(Member state, Monster threat)
-	{
-		final Player npc = state.npc;
-		final long now = System.currentTimeMillis();
-		if (npc.isCastingNow() || npc.isMovementDisabled())
-		{
-			return false;
-		}
-		if ((now - state.peelMoveAt) < PEEL_MOVE_GRACE)
-		{
-			return true; // already moving - don't stomp it
-		}
-		Player protector = null;
-		int bestDistance = Integer.MAX_VALUE;
-		for (Member m : _members.values())
-		{
-			if ((m.owner != state.owner) || (m.npc == npc) || m.npc.isDead() || m.isSupport())
-			{
-				continue;
-			}
-			final int distance = (int) npc.calculateDistance2D(m.npc);
-			// A tank is always the right answer; otherwise take the closest body that fights in melee.
-			if (m.role == PartyRole.TANK)
-			{
-				protector = m.npc;
-				break;
-			}
-			if (((m.role == PartyRole.WARRIOR) || (m.role == PartyRole.DAGGER) || (m.role == PartyRole.MONK) || (m.role == PartyRole.BOUNTY_HUNTER)) && (distance < bestDistance))
-			{
-				bestDistance = distance;
-				protector = m.npc;
-			}
-		}
-		if ((protector == null) && (state.owner != null) && !state.owner.isDead())
-		{
-			protector = state.owner; // no melee in the party - the human player is the only body available
-		}
-		if ((protector == null) || (npc.calculateDistance2D(protector) <= PROTECTOR_REACHED_RANGE))
-		{
-			return false; // nobody to hide behind, or already there - carry on supporting and hope the heal outpaces it
-		}
-		state.peelMoveAt = now;
-		if (DEBUG)
-		{
-			dbg("PEEL " + roleLabel(npc) + " '" + npc.getName() + "' falls back to " + describe(protector) + " with '" + threat.getName() + "' on it");
-		}
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(npc, new Location(protector.getX(), protector.getY(), protector.getZ())));
-		return true;
+		return phantomPartyMovement().fallBackToProtector(state, threat);
 	}
 
 	// ===== Class playstyle (data-driven per-class combat, PhantomPlaystyles.xml) =====
 
-	/**
-	 * MP floor below which a member stops spending on playstyle skills (PANIC/LIMIT are exempt - a panic
-	 * button is exactly what a nearly-dry member should still be able to press).
-	 * <p>
-	 * What a member does BELOW its floor differs by role, and the floors are picked to match: a melee or
-	 * archer keeps auto-attacking (much cheaper than skills, so it still contributes and its MP regenerates back
-	 * over the floor on its own - a bow's small per-shot MP is handled at the true-starvation end by
-	 * {@link #manageArcherMp}), while a caster stops entirely and sits to recharge. So a caster's floor is
-	 * pinned to {@link #CASTER_MIN_MP} - the same mark at which {@code engageFocus} drops its target and
-	 * hands it to {@code restForMp} - otherwise it would spend the gap between the two standing at cast
-	 * range doing nothing at all.
-	 */
-	private static int mpReserve(PartyRole role)
+	/** See {@link PhantomPartySupport#mpReserve}. */
+	static int mpReserve(PartyRole role)
 	{
-		if (role == PartyRole.ARCHER)
-		{
-			return ARCHER_SKILL_PARK_MP; // 30%: back to plain soulshotted bow fire (cheap per-shot MP; manageArcherMp guards true starvation)
-		}
-		return role.mage ? CASTER_MIN_MP : 10; // a caster casts right down to the mark where it sits to rest
+		return PhantomPartySupport.mpReserve(role);
 	}
 
-	/**
-	 * Whether SOMEONE in this member's party could actually rescue it from a self-endangering LIMIT - the gate for
-	 * those skills. Scans the whole roster, not just recruited HEALER members: the human leader counts (on an offline
-	 * server they are often a healer class standing in range), and so does any secondary healer (a support with a
-	 * usable heal). "Ready" still means the candidate is alive, within {@link #SUPPORT_RANGE}, has meaningful MP, can
-	 * act, and holds a usable targeted heal - the same range / MP / disabled-state bar as before, now roster-wide.
-	 */
-	private boolean healerReady(Member state)
+	/** See {@link PhantomPartySupport#healerReady}. */
+	boolean healerReady(Member state)
 	{
-		// The human leader first - the cheapest check and the one the old role-only scan missed entirely.
-		if (isReadyHealer(state.npc, state.owner))
-		{
-			return true;
-		}
-		for (Member m : _members.values())
-		{
-			if ((m.owner != state.owner) || !m.partied || (m.npc == state.npc))
-			{
-				continue; // other party's member, not yet partied, or this member itself (it can't heal its own limit)
-			}
-			if (isReadyHealer(state.npc, m.npc))
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/** A candidate that could answer a LIMIT endangering {@code endangered}: alive, close, MP left, able to act, and holding a usable party heal. */
-	private boolean isReadyHealer(Player endangered, Player candidate)
-	{
-		if ((candidate == null) || candidate.isDead() || (candidate.getCurrentMpPercent() <= 25))
-		{
-			return false;
-		}
-		if (endangered.calculateDistance2D(candidate) > SUPPORT_RANGE)
-		{
-			return false;
-		}
-		// Can't act (stunned/rooted-out/paralyzed/all skills disabled) - can't answer a limit in time.
-		if (candidate.isAllSkillsDisabled() || candidate.isStunned() || candidate.isSleeping() || candidate.isParalyzed())
-		{
-			return false;
-		}
-		return hasUsablePartyHeal(candidate);
-	}
-
-	/** True if {@code p} knows a learned heal it could throw on a partner right now - targeted (not self-only), affordable, and off cooldown. */
-	private boolean hasUsablePartyHeal(Player p)
-	{
-		for (Skill skill : p.getAllSkills())
-		{
-			if ((skill == null) || !skill.hasEffectType(EffectType.HEAL, EffectType.CPHEAL))
-			{
-				continue;
-			}
-			final TargetType tt = skill.getTargetType();
-			if ((tt == TargetType.SELF) || (tt == TargetType.NONE))
-			{
-				continue; // a self-only heal can't rescue the endangered member
-			}
-			if (p.isSkillDisabled(skill) || (p.getCurrentMp() < skill.getMpConsume()))
-			{
-				continue;
-			}
-			return true;
-		}
-		return false;
+		return phantomPartySupport().healerReady(state);
 	}
 
 	/**
@@ -7178,7 +3256,7 @@ public class PhantomPartyManager
 	 * @return {@code true} if a cast launched - the caller skips the attack re-issue this tick; {@code false} when nothing
 	 *         fitted or the server refused the cast
 	 */
-	private boolean tryPlaystyle(Member state, Creature focus)
+	boolean tryPlaystyle(Member state, Creature focus)
 	{
 		final Player npc = state.npc;
 		if (FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
@@ -7234,33 +3312,14 @@ public class PhantomPartyManager
 		return false;
 	}
 
-	/** Support and manager-owned tactics use the same execution lifecycle as offensive playstyle actions. */
-	private static boolean castManaged(Member state, Skill skill)
+	/** See {@link PhantomPartySupport#castManaged}. */
+	static boolean castManaged(Member state, Skill skill)
 	{
-		final Player npc = state.npc;
-		if (!FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER)
-		{
-			npc.doCast(skill);
-			return true;
-		}
-		final Creature selected = (npc.getTarget() instanceof Creature creature) ? creature : npc;
-		final Creature target = ((skill.getTargetType() == TargetType.SELF) || (skill.getTargetType() == TargetType.PARTY)) ? npc : selected;
-		final PhantomPlaystyleEngine.CastAction action = new PhantomPlaystyleEngine.CastAction(skill, target, false, 0, skill.getId(), 0, 1000, 0);
-		return PhantomCombatActions.execute(npc, null, state.play, action, false) == PhantomCombatController.Outcome.STARTED;
-	}
-
-	private static boolean castClaimedBuff(Member state, Creature target, Skill buff)
-	{
-		if (castManaged(state, buff))
-		{
-			return true;
-		}
-		PhantomBuffs.releaseBuff(target.getObjectId(), buff, state.npc.getObjectId());
-		return false;
+		return PhantomPartySupport.castManaged(state, skill);
 	}
 
 	/** Living mobs near the tank whose most-hated is a squishy party member (aggro slipped onto a healer/caster/leader). */
-	private List<Monster> findLooseMobs(Member state)
+	List<Monster> findLooseMobs(Member state)
 	{
 		final Player npc = state.npc;
 		final List<Monster> loose = new ArrayList<>();
@@ -7298,21 +3357,10 @@ public class PhantomPartyManager
 		return (m.role != PartyRole.WARRIOR) && (m.role != PartyRole.DAGGER) && (m.role != PartyRole.MONK) && (m.role != PartyRole.TANK);
 	}
 
-	/** {@code true} if {@code who} is a member of this tank's party (so a mob on it is a threat to protect against). */
-	private boolean isPartyMember(Member state, Creature who)
+	/** See {@link PhantomPartyMembership#isPartyMember}. */
+	boolean isPartyMember(Member state, Creature who)
 	{
-		if (!who.isPlayer() || (state.owner == null) || !state.owner.isInParty())
-		{
-			return false;
-		}
-		for (Player member : state.owner.getParty().getMembers())
-		{
-			if (member == who)
-			{
-				return true;
-			}
-		}
-		return false;
+		return phantomPartyMembership().isPartyMember(state, who);
 	}
 
 	/**
@@ -7367,9 +3415,9 @@ public class PhantomPartyManager
 		if (!selfOnly)
 		{
 			protectedList.add(state.owner);
-			if (state.owner.isInParty())
+			if (homeParty(state) != null)
 			{
-				for (Player member : state.owner.getParty().getMembers())
+				for (Player member : homeParty(state).getMembers())
 				{
 					if ((member != npc) && (member != state.owner))
 					{
@@ -7445,7 +3493,7 @@ public class PhantomPartyManager
 	}
 
 	/** The nearest of a list of mobs to a point of origin. */
-	private static Monster nearest(Player origin, List<Monster> mobs)
+	static Monster nearest(Player origin, List<Monster> mobs)
 	{
 		Monster best = null;
 		double bestDist = Double.MAX_VALUE;
@@ -7463,653 +3511,16 @@ public class PhantomPartyManager
 
 	// ===== Support roles: heal the hurt, raise the dead, keep the party buffed =====
 
-	private void supportTick(Member state, long now)
+	/** See {@link PhantomPartySupport#supportTick}. */
+	void supportTick(Member state, long now)
 	{
-		final Player npc = state.npc;
-		final Player owner = state.owner;
-		refreshSupportKits(state);
-
-		// During a raid a healer must keep the TANK in range - the tank fights the boss in melee while the leader
-		// (often a caster) hangs back, so anchoring on the leader left the tank OUT of heal range and it died
-		// un-healed (the wipe in the trace). Follow/range-gate on the tank in a raid, otherwise on the leader.
-		final Monster raidBoss = engagedRaid(state);
-		final boolean raid = raidBoss != null;
-		// "stop" (passive but following): the support follows the leader even in a raid, so it leaves with them
-		// instead of drifting back to the tank or the boss backline. It still heals whoever is in range.
-		final boolean stopped = state.holding && state.following;
-		final Player anchor = stopped ? owner : healAnchor(state, raid);
-		// In camp mode (never during a raid - you don't camp-pull a boss) a support holds at the camp and heals the
-		// fighters there, instead of chasing the leader if they wander off. Its heal/buff/res targeting is unchanged
-		// (it scans party members in range), so the tank/DPS killing at the camp stay covered.
-		final Camp camp = raid ? null : _camps.get(owner.getObjectId());
-
-		// 0) If the anchor is out of support range, catching up beats trying to cast at nothing. This also keeps a
-		// buffer from getting starved on an out-of-range cast and "stopping" - it always moves into range first.
-		if (camp != null)
-		{
-			if (npc.calculateDistance2D(camp.anchor) > SUPPORT_RANGE)
-			{
-				holdAtCamp(state, camp.anchor); // drifted from camp - get back before casting
-				return;
-			}
-			// in range of the camp: fall through to normal heal/buff/res on whoever's fighting here
-		}
-		else if (npc.calculateDistance2D(anchor) > SUPPORT_RANGE)
-		{
-			if (state.following)
-			{
-				if (!raid || stopped || (raidBoss == null) || !positionRaidBackline(state, raidBoss, RAID_BACKLINE_RANGE, RAID_BACKLINE_TOLERANCE))
-				{
-					driveFollow(state, anchor);
-				}
-			}
-			return;
-		}
-
-		// 1) Emergency heal first. A human healer does not start a res while the live tank is at 35%. A FAST heal is
-		// preferred - a critically low member can die during a slow (5s) cast, so speed wins over a bigger heal - but
-		// if no fast heal is affordable the healer uses whatever heal it can still pay for: a slow or cheap heal beats
-		// letting the member die (the low-MP "healing stops completely" gap).
-		final Player urgent = mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
-		if (urgent != null)
-		{
-			Skill emg = emergencyHeal(state);
-			if ((emg == null) || npc.isSkillDisabled(emg) || (npc.getCurrentMp() < emg.getMpConsume()))
-			{
-				emg = anyAffordableHeal(state);
-			}
-			emg = supportChoice(state, urgent, ModuleSupport.Category.HEAL, emg);
-			if ((emg != null) && !npc.isSkillDisabled(emg) && (npc.getCurrentMp() >= emg.getMpConsume()))
-			{
-				if (!readyToCast(npc))
-				{
-					return;
-				}
-				if (DEBUG && raid)
-				{
-					dbg("HEAL " + npc.getName() + " -> " + roleLabel(urgent) + " '" + urgent.getName() + "' (hp " + urgent.getCurrentHpPercent() + "%) with " + emg.getName());
-				}
-				npc.setTarget(urgent);
-				if (castManaged(state, emg))
-				{
-					_healedThisTick.add(urgent.getObjectId());
-				}
-				return;
-			}
-		}
-
-		// On-demand specific buff ("give me X" / "greater might on <name>"): cast it on the requested target (the
-		// leader, or a named party member), honoured even if that target's archetype would normally skip it.
-		if (state.pendingBuff != null)
-		{
-			final Skill buff = state.pendingBuff;
-			final Player target = (state.pendingBuffTarget != null) ? state.pendingBuffTarget : owner;
-			final boolean targetOk = (target != null) && !target.isDead() && (npc.calculateDistance2D(target) <= SUPPORT_RANGE);
-			if (targetOk && !npc.isSkillDisabled(buff) && (npc.getCurrentMp() >= buff.getMpConsume()))
-			{
-				if (!readyToCast(npc))
-				{
-					return; // getting up first; cast on the next tick (pendingBuff kept so the order isn't lost)
-				}
-				if (!PhantomBuffs.reserveBuff(target.getObjectId(), buff, npc.getObjectId(), PhantomBuffs.buffHoldMillis(buff)))
-				{
-					return; // another support (or the buddy) is already landing a buff in this slot on the target
-				}
-				dbgBuff(npc, target, buff, "on-demand");
-				npc.setTarget(target);
-				if (castClaimedBuff(state, target, buff))
-				{
-					state.pendingBuff = null;
-					state.pendingBuffTarget = null;
-				}
-				return;
-			}
-			state.pendingBuff = null; // can't satisfy it right now (dead / oom / disabled / out of range) - drop it
-			state.pendingBuffTarget = null;
-		}
-
-		// On-demand "heal me": one heal on the leader even at full HP.
-		if (state.healNow)
-		{
-			Skill onDemandHeal = emergencyHeal(state);
-			if ((onDemandHeal == null) || npc.isSkillDisabled(onDemandHeal) || (npc.getCurrentMp() < onDemandHeal.getMpConsume()))
-			{
-				onDemandHeal = anyAffordableHeal(state); // low on MP - use whatever heal we can still cast
-			}
-			onDemandHeal = supportChoice(state, owner, ModuleSupport.Category.HEAL, onDemandHeal);
-			if ((onDemandHeal != null) && !owner.isDead() && !npc.isSkillDisabled(onDemandHeal) && (npc.getCurrentMp() >= onDemandHeal.getMpConsume()))
-			{
-				if (!readyToCast(npc))
-				{
-					return; // getting up first; heal on the next tick (healNow kept so the order isn't lost)
-				}
-				npc.setTarget(owner);
-				if (castManaged(state, onDemandHeal))
-				{
-					state.healNow = false;
-					_healedThisTick.add(owner.getObjectId());
-				}
-				return;
-			}
-			state.healNow = false; // can't satisfy it right now
-		}
-
-		// 1b) Cleanse: strip a removable debuff (poison / bleed / paralyze / petrify) off a party member, the tank
-		// first - a paralyzed or held tank loses the boss and the party wipes. Only fires when the support knows a
-		// cleanse that can actually remove the debuff carried, so it isn't wasted. Sits above res so a held tank is
-		// freed before it dies and needs raising.
-		final List<Skill> cleanses = castableCleanses(npc);
-		if (!cleanses.isEmpty())
-		{
-			final Set<AbnormalType> removable = EnumSet.noneOf(AbnormalType.class);
-			for (Skill known : cleanses)
-			{
-				removable.addAll(cleansableBy(known.getId()));
-			}
-			final Player cursed = pickCleanseTarget(state, removable);
-			if (cursed != null)
-			{
-				// Only a cleanse that removes what this member actually carries: Cure Poison never stands in for Purify on a paralysis.
-				final List<Skill> fitting = new ArrayList<>(cleanses.size());
-				for (Skill known : cleanses)
-				{
-					if (carriesRemovable(cursed, cleansableBy(known.getId())))
-					{
-						fitting.add(known);
-					}
-				}
-				final Skill cleanse = ModuleSupport.choose(npc, cursed, ModuleSupport.Category.CLEANSE, fitting.get(0), fitting);
-				if (!readyToCast(npc))
-				{
-					return; // getting up first; cleanse on the next tick
-				}
-				if (DEBUG && raid)
-				{
-					dbg("CLEANSE " + npc.getName() + " -> " + roleLabel(cursed) + " '" + cursed.getName() + "' with " + cleanse.getName());
-				}
-				npc.setTarget(cursed);
-				castManaged(state, cleanse);
-				return;
-			}
-		}
-
-		// 1c) Stabilize the raid tank. A res or a recharge is a long cast, and a tank in the 50-75% band can take
-		// several boss hits during it, so a hurt raid tank is healed first. Below 50% the emergency heal above
-		// already covers it; another healer already on the tank leaves this support free for the res.
-		if (raid)
-		{
-			Player tank = findTank(state);
-			if (tank == null)
-			{
-				tank = humanRaidTank(state);
-			}
-			if ((tank != null) && !tank.isDead() && (tank.getCurrentHpPercent() < RAID_TANK_DANGER_PERCENT) && (npc.calculateDistance2D(tank) <= SUPPORT_RANGE) && !beingHealedByAnother(state, tank))
-			{
-				Skill h = chooseHeal(state, tank);
-				if ((h == null) || npc.isSkillDisabled(h) || (npc.getCurrentMp() < h.getMpConsume()))
-				{
-					h = anyAffordableHeal(state);
-				}
-				h = supportChoice(state, tank, ModuleSupport.Category.HEAL, h);
-				if ((h != null) && !npc.isSkillDisabled(h) && (npc.getCurrentMp() >= h.getMpConsume()))
-				{
-					if (!readyToCast(npc))
-					{
-						return; // getting up first; heal the tank on the next tick
-					}
-					if (DEBUG)
-					{
-						dbg("HEAL " + npc.getName() + " -> TANK '" + tank.getName() + "' (hp " + tank.getCurrentHpPercent() + "%) before res/recharge with " + h.getName());
-					}
-					npc.setTarget(tank);
-					if (castManaged(state, h))
-					{
-						_healedThisTick.add(tank.getObjectId());
-					}
-					return;
-				}
-			}
-		}
-
-		// 2) Raise the fallen: a dead real player first, then a recruited bot member kept as a corpse (battle-res).
-		final Skill res = res(state);
-		if ((res != null) && !npc.isSkillDisabled(res) && (npc.getCurrentMp() >= res.getMpConsume()))
-		{
-			final Player corpse = findResTarget(state, now);
-			if (corpse != null)
-			{
-				if (!readyToCast(npc))
-				{
-					return; // getting up first; res on the next tick
-				}
-				if (!PhantomBuffs.claimRes(corpse.getObjectId(), npc.getObjectId(), RES_CLAIM_MS))
-				{
-					return; // a different rezzer (party healer/buffer or the personal buddy) is already raising it
-				}
-				dbg("RES " + npc.getName() + " rezzing " + roleLabel(corpse) + " '" + corpse.getName() + "'");
-				npc.setTarget(corpse);
-				castManaged(state, res);
-				return;
-			}
-			// Then a dead pet, once no player is waiting (FPC-401).
-			final Summon pet = petCorpse(npc, owner, SUPPORT_RANGE, now);
-			if (pet != null)
-			{
-				if (!readyToCast(npc))
-				{
-					return;
-				}
-				if (!PhantomBuffs.claimRes(pet.getObjectId(), npc.getObjectId(), RES_CLAIM_MS))
-				{
-					return;
-				}
-				dbg("RES " + npc.getName() + " rezzing pet '" + pet.getName() + "'");
-				npc.setTarget(pet);
-				castManaged(state, res);
-				return;
-			}
-		}
-
-		// 2b) Step out of a telegraphed raid AoE - but only now that nobody is dying (emergency heal), debuffed (cleanse)
-		// or awaiting a res. A dead support heals nothing, yet abandoning a critical heal to dodge is worse, so the
-		// life-saving actions above always win and the support only repositions when the party is otherwise stable.
-		if (raid && avoidAoe(state))
-		{
-			return;
-		}
-
-		// 2c) Save yourself. A support that dies takes the party with it, and healing generates hate, so a healer
-		// pulls mobs onto itself just by doing its job. Placed here deliberately: a dying ally (emergency heal), a
-		// disabling debuff and a res all still outrank it, but the routine upkeep below does not.
-		if (supportDefend(state))
-		{
-			return;
-		}
-
-		// 3) Recharge: an Elder/Shillien Elder refills a party caster's MP (healers first, then the tank, then other
-		// casters). During raids this runs before non-critical top-offs so the Bishop/Prophet don't hit empty before
-		// the next spike. Emergency heals above still win.
-		final Skill rech = recharge(state);
-		if ((rech != null) && castable(npc, rech))
-		{
-			final Player drained = pickRechargeTarget(state, raid);
-			if (drained != null)
-			{
-				if (!readyToCast(npc))
-				{
-					return; // getting up first; recharge on the next tick
-				}
-				if (DEBUG && raid)
-				{
-					dbg("RECHARGE " + npc.getName() + " -> " + roleLabel(drained) + " '" + drained.getName() + "' (mp " + drained.getCurrentMpPercent() + "%)");
-				}
-				npc.setTarget(drained);
-				castManaged(state, rech);
-				return;
-			}
-		}
-
-		// 3b) Group heal: when several party members in range are hurt at once, a single party heal (Group Heal /
-		// Greater Group Heal / Major Group Heal) tops them all far more cheaply than pecking them one at a time - the
-		// Bishop/Cardinal's signature party healing, which the support never did before. Near-death members are already
-		// covered by the emergency single heal above; this fires only at GROUP_HEAL_MIN_TARGETS+ hurt so it isn't wasted
-		// on one dip. A PARTY-target heal resolves the whole party from the caster, so it targets itself.
-		final Skill groupHeal = supportChoice(state, npc, ModuleSupport.Category.GROUP_HEAL, groupHeal(state));
-		if ((groupHeal != null) && (countHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_GROUP_HEAL_HP) >= GROUP_HEAL_MIN_TARGETS))
-		{
-			if (!readyToCast(npc))
-			{
-				return; // getting up first; group heal on the next tick
-			}
-			if (DEBUG && raid)
-			{
-				dbg("GROUPHEAL " + npc.getName() + " '" + groupHeal.getName() + "' (" + countHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_GROUP_HEAL_HP) + " hurt)");
-			}
-			npc.setTarget(npc);
-			castManaged(state, groupHeal);
-			return;
-		}
-
-		// 4) Heal. Under a raid this is pre-emptive and tank-first (a boss spike outruns reactive 60%-only healing):
-		// a critically low member is an emergency, otherwise the tank is kept topped, then the most-hurt member.
-		// Outside a raid it's the old behaviour - the most-hurt member below the normal threshold, then self.
-		Player worst = pickHealTarget(state, raid);
-		if ((worst == null) && (npc.getCurrentHpPercent() < FakePlayersConfig.PHANTOM_HEALER_SELF_HP))
-		{
-			worst = npc;
-		}
-		if (worst != null)
-		{
-			// Use a cheap heal for a small top-off and save the big (Greater) heal for a real gap. Keeping the tank
-			// topped to 90% with Greater Battle Heal every tick was the other half of the MP drain - a 15% top-off
-			// does not need the most expensive heal in the book. If that ideal heal isn't affordable right now, drop
-			// to any heal we can still pay for - normal healing must not stop just because the big/fast heal is out.
-			Skill h = chooseHeal(state, worst);
-			if ((h == null) || npc.isSkillDisabled(h) || (npc.getCurrentMp() < h.getMpConsume()))
-			{
-				h = anyAffordableHeal(state);
-			}
-			h = supportChoice(state, worst, ModuleSupport.Category.HEAL, h);
-			if ((h != null) && !npc.isSkillDisabled(h) && (npc.getCurrentMp() >= h.getMpConsume()))
-			{
-				if (!readyToCast(npc))
-				{
-					return; // getting up first; heal on the next tick
-				}
-				if (DEBUG && raid)
-				{
-					dbg("HEAL " + npc.getName() + " -> " + roleLabel(worst) + " '" + worst.getName() + "' (hp " + worst.getCurrentHpPercent() + "%) with " + h.getName());
-				}
-				npc.setTarget(worst);
-				if (castManaged(state, h))
-				{
-					_healedThisTick.add(worst.getObjectId());
-				}
-				return;
-			}
-		}
-
-		// 4a) Pets and servitors: heal the most hurt one below the party threshold once no player needs a heal (FPC-401).
-		final Summon hurtPet = mostHurtSummon(npc, owner, raid ? FakePlayersConfig.PHANTOM_HEALER_RAID_HP : FakePlayersConfig.PHANTOM_HEALER_PARTY_HP, SUPPORT_RANGE);
-		if (hurtPet != null)
-		{
-			final Skill h = supportChoice(state, hurtPet, ModuleSupport.Category.HEAL, anyAffordableHeal(state));
-			if ((h != null) && !npc.isSkillDisabled(h) && (npc.getCurrentMp() >= h.getMpConsume()))
-			{
-				if (!readyToCast(npc))
-				{
-					return;
-				}
-				npc.setTarget(hurtPet);
-				if (castManaged(state, h))
-				{
-					_healedThisTick.add(hurtPet.getObjectId());
-				}
-				return;
-			}
-		}
-
-		// 4b) On-demand Recharge order ("recharge" / "recharge <name>"): keep refilling the requested member's MP every
-		// tick until it is full or the leader says stop. Placed below res/heal so a dying member or a corpse still wins
-		// this tick (recharge resumes once nobody needs saving), but above routine buff upkeep and MP-sitting. Unlike the
-		// automatic battery it ignores the role/threshold filter, so it tops even a class the auto-scan skips.
-		if (state.rechargeTarget != null)
-		{
-			final Skill rechOrder = recharge(state);
-			final Player target = state.rechargeTarget;
-			if ((rechOrder == null) || (target == null) || target.isDead() || !inParty(owner, target) || (target.getKnownSkill(RECHARGE_ID) != null))
-			{
-				state.rechargeTarget = null; // order can no longer be served (target gone / dead / left party) - drop it silently
-			}
-			else if (target.getCurrentMpPercent() >= 100)
-			{
-				deliver(state, ((target == owner) ? "you're" : target.getName() + " is") + " topped up");
-				state.rechargeTarget = null;
-			}
-			else if ((npc.calculateDistance2D(target) <= SUPPORT_RANGE) && castable(npc, rechOrder))
-			{
-				if (!readyToCast(npc))
-				{
-					return; // getting up first; recharge on the next tick (order kept so it isn't lost)
-				}
-				npc.setTarget(target);
-				castManaged(state, rechOrder);
-				return;
-			}
-			// else: out of range or momentarily out of MP / on cooldown - keep the order and retry next tick
-		}
-
-		// 5) On-demand "(re)buff <who>": recast a full kit on each queued target, one buff per tick, regardless of
-		// time left. Sits below res/heal so a long "buff all" can't get someone killed while it grinds through buffs.
-		if (state.rebuffing && forceRebuff(state))
-		{
-			return;
-		}
-
-		// 6) Keep the whole party (and self) buffed; one buff per tick so it works through its list. Also during a raid
-		// (user 2026-10-19): buffs that lapse mid-boss are recast; heals and recharge above still come first each tick.
-		if (maintainPartyBuffs(state))
-		{
-			return;
-		}
-
-		// 7) MP sustain: sit to recover when safe, stand on threat / recovery.
-		if (restForMp(state))
-		{
-			return;
-		}
-
-		// 7b) A Warcryer-line buffer melees the party's target once no heal, buff or rest is due, the way the class is
-		// played in Interlude. Never during a raid: there it stays on healing and battery duty.
-		if (!raid && supportMelee(state, camp))
-		{
-			return;
-		}
-
-		// 8) Default: hold at the camp if camping, else stay near the anchor (the tank in a raid, else the leader).
-		if (camp != null)
-		{
-			holdAtCamp(state, camp.anchor);
-		}
-		else if (state.following)
-		{
-			if (!raid || stopped || (raidBoss == null) || !positionRaidBackline(state, raidBoss, RAID_BACKLINE_RANGE, RAID_BACKLINE_TOLERANCE))
-			{
-				driveFollow(state, anchor);
-			}
-		}
+		phantomPartySupport().supportTick(state, now);
 	}
 
-	/**
-	 * Melee for a Warcryer-line buffer (Orc Shaman, Warcryer, Doomcryer) between its buffs and heals, with its weapon,
-	 * opening with Hammer Crush or Steal Essence while it has MP to spare (the buffs come first). What it hits follows
-	 * the party's mode: the mob at the camp while camping, the mob AutoPlay picked for it while hunting freely, the
-	 * leader's target while assisting, and in every mode a mob that is hitting it. Other supports keep out of melee.
-	 * @param camp the owner's camp, or {@code null} when not camping
-	 * @return {@code true} if it is fighting this tick (the caller skips following or holding at the camp)
-	 */
-	private boolean supportMelee(Member state, Camp camp)
-	{
-		final Player npc = state.npc;
-		if (!PhantomManager.isWarcryerLine(npc.getPlayerClass()) || state.holding || npc.isCastingNow())
-		{
-			return false;
-		}
-		Monster focus;
-		if (camp != null)
-		{
-			focus = campFocus(state, camp);
-		}
-		else if (!state.assist)
-		{
-			focus = (npc.getTarget() instanceof Monster) ? (Monster) npc.getTarget() : null;
-		}
-		else
-		{
-			focus = leaderFocus(state);
-		}
-		if ((focus != null) && (focus.isDead() || focus.isRaid() || PhantomManager.isPhantomForbiddenTarget(focus) || ((camp == null) && (state.owner.calculateDistance2D(focus) > ASSIST_MAX_RANGE))))
-		{
-			focus = null; // a camp mob is judged by the camp, anything else must stay near the leader
-		}
-		if (focus == null)
-		{
-			focus = attackerOnMe(state, null, false);
-		}
-		if ((focus == null) || npc.isInsideZone(ZoneId.PEACE) || focus.isInsideZone(ZoneId.PEACE))
-		{
-			return false;
-		}
-		standIfSitting(npc);
-		if (npc.getCurrentMpPercent() >= SUPPORT_MELEE_SKILL_MP)
-		{
-			for (int skillId : SUPPORT_MELEE_SKILLS)
-			{
-				final Skill skill = npc.getKnownSkill(skillId);
-				if (castable(npc, skill) && (npc.calculateDistance2D(focus) <= (skill.getCastRange() + npc.getTemplate().getCollisionRadius() + focus.getTemplate().getCollisionRadius())) && skill.checkCondition(npc, focus, false))
-				{
-					npc.setTarget(focus);
-					castManaged(state, skill);
-					if (npc.isCastingNow())
-					{
-						return true;
-					}
-				}
-			}
-		}
-		keepSwinging(state, focus);
-		return true;
-	}
-
-	/** Who a support should keep itself in range of: support sticks to the live tank during a raid (so it can heal it), else the leader. */
-	private Player healAnchor(Member state, boolean raid)
-	{
-		if (raid && state.isSupport())
-		{
-			final Player tank = findTank(state);
-			if ((tank != null) && !tank.isDead())
-			{
-				return tank;
-			}
-		}
-		return state.owner;
-	}
-
-	/**
-	 * A fallen party member within range this healer should raise: a dead real player takes priority (a human is
-	 * waiting to get back up), then a dead recruited bot member kept as a corpse. Skips itself and any corpse whose
-	 * revive is already pending (it's about to stand), so multiple healers don't double-cast on the same target.
-	 */
-	private Player findResTarget(Member state, long now)
-	{
-		final Player npc = state.npc;
-		final Party party = state.owner.getParty();
-		if (party == null)
-		{
-			return null;
-		}
-		Player botCorpse = null;
-		for (Player member : party.getMembers())
-		{
-			if ((member == npc) || !member.isDead() || member.isReviveRequested() || PhantomBuffs.isResClaimed(member.getObjectId(), npc.getObjectId(), now) || (npc.calculateDistance2D(member) > SUPPORT_RANGE))
-			{
-				continue;
-			}
-			if (member.getClient() != null)
-			{
-				return member; // a fallen human - top priority
-			}
-			if ((botCorpse == null) && (_members.containsKey(member.getObjectId()) || (state.livingParty && (member == state.owner))))
-			{
-				botCorpse = member; // a fallen recruited member - raise once no human needs it
-			}
-		}
-		return botCorpse;
-	}
-
-	/**
-	 * Chooses who this healer should heal this tick. Under a raid it is pre-emptive and tank-first: an emergency
-	 * (any member below {@link FakePlayersConfig#PHANTOM_HEALER_CRITICAL_HP}) is treated as the most-hurt member, otherwise the tank is
-	 * kept topped to {@link FakePlayersConfig#PHANTOM_HEALER_RAID_TANK_HP} (it eats the boss), then the most-hurt member below
-	 * {@link FakePlayersConfig#PHANTOM_HEALER_RAID_HP}. Outside a raid it's just the most-hurt member below {@link FakePlayersConfig#PHANTOM_HEALER_PARTY_HP}.
-	 */
-	private Player pickHealTarget(Member state, boolean raid)
-	{
-		if (!raid)
-		{
-			return mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP);
-		}
-		// Emergency first: whoever is critically low, even if it's not the tank, gets the heal now.
-		final Player critical = mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
-		if (critical != null)
-		{
-			return critical;
-		}
-		// Then keep the tank topped so the next boss spike doesn't drop it from comfortable to dead - unless another
-		// healer is already healing it (coordination: don't all stack on the tank and waste heals on overheal).
-		final Player tank = findTank(state);
-		if ((tank != null) && !tank.isDead() && (state.npc.calculateDistance2D(tank) <= SUPPORT_RANGE) && (tank.getCurrentHpPercent() < FakePlayersConfig.PHANTOM_HEALER_RAID_TANK_HP) //
-			&& !((tank.getCurrentHpPercent() >= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) && beingHealedByAnother(state, tank)))
-		{
-			return tank;
-		}
-		// Then the most-hurt of everyone else, pre-emptively (higher threshold than normal farming).
-		return mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_RAID_HP);
-	}
-
-	/**
-	 * The most-hurt living party member in support range whose HP% is under {@code threshold}, or {@code null}.
-	 * A member already being healed by another healer is skipped (so multiple healers spread out instead of all
-	 * piling onto one target) UNLESS it is critically low, where stacking heals to save it is the right call.
-	 */
-	private Player mostHurtBelow(Member state, int threshold)
-	{
-		final Player npc = state.npc;
-		final Party party = state.owner.getParty();
-		if (party == null)
-		{
-			return (!state.owner.isDead() && (state.owner.getCurrentHpPercent() < threshold)) ? state.owner : null;
-		}
-		Player worst = null;
-		int worstPct = threshold;
-		for (Player member : party.getMembers())
-		{
-			if (member.isDead() || (npc.calculateDistance2D(member) > SUPPORT_RANGE) || (member.getCurrentHpPercent() >= worstPct))
-			{
-				continue;
-			}
-			if ((member.getCurrentHpPercent() >= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) && beingHealedByAnother(state, member))
-			{
-				continue; // another healer has this one covered - look for someone else
-			}
-			worst = member;
-			worstPct = member.getCurrentHpPercent();
-		}
-		return worst;
-	}
-
-	/**
-	 * {@code true} if {@code target} is already covered by another support this tick - either one committed a heal to
-	 * it earlier in this same tick pass ({@link #_healedThisTick}, which catches same-tick simultaneity the casting
-	 * check misses), or another healer is mid-cast on it. Lets the others spread to the next-most-hurt instead of
-	 * stacking heals and wasting MP on overheal.
-	 */
-	private boolean beingHealedByAnother(Member state, Player target)
-	{
-		if (_healedThisTick.contains(target.getObjectId()) || PhantomBuddyManager.getInstance().isHealing(target))
-		{
-			return true;
-		}
-		for (Member m : _members.values())
-		{
-			if ((m != state) && m.isSupport() && (m.owner == state.owner) && !m.npc.isDead() && m.npc.isCastingNow() && (m.npc.getTarget() == target) && isHpHeal(m.npc.getLastSkillCast()))
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * {@code true} if a recruited party support already covers a heal on {@code target}: it claimed a heal on it this
-	 * tick, or it is casting a heal on it right now. The support buddy asks this so it does not stack heals with them.
-	 * @param target the member the buddy wants to heal
-	 * @return whether a party support is already healing it
-	 */
+	/** See {@link PhantomPartySupport#healCovered}. */
 	public boolean healCovered(Creature target)
 	{
-		if (_healedThisTick.contains(target.getObjectId()))
-		{
-			return true;
-		}
-		for (Member m : _members.values())
-		{
-			if (m.isSupport() && !m.npc.isDead() && m.npc.isCastingNow() && (m.npc.getTarget() == target) && isHpHeal(m.npc.getLastSkillCast()))
-			{
-				return true;
-			}
-		}
-		return false;
+		return phantomPartySupport().healCovered(target);
 	}
 
 	/**
@@ -8123,202 +3534,65 @@ public class PhantomPartyManager
 		return (m != null) ? m.role : PhantomManager.roleForClass(player.getPlayerClass());
 	}
 
-	/**
-	 * {@code true} if another support in the party is right now casting the same buff on the same target. With a
-	 * buffer (Prophet) and one or more healers (Elder) all maintaining their own kits, the kits overlap on the common
-	 * buffs (Wind Walk etc.); without this guard two supports both see it "missing" on the same tick and both cast it,
-	 * wasting MP and reading as several supports piling buffs on one person. The complementary buffs (a Prophet's
-	 * fighter kit, an Elder's caster kit) are unaffected - only a genuine same-buff/same-target collision is skipped.
-	 */
-	private boolean beingBuffedByAnother(Member state, Creature target, Skill buff)
+	/** See {@link PhantomPartySupport#recharge}. */
+	Skill recharge(Member state)
 	{
-		for (Member m : _members.values())
-		{
-			if ((m != state) && m.isSupport() && (m.owner == state.owner) && !m.npc.isDead() && m.npc.isCastingNow() //
-				&& (m.npc.getTarget() == target) && (m.npc.getLastSkillCast() != null) && sameBuffSlot(m.npc.getLastSkillCast(), buff))
-			{
-				return true;
-			}
-		}
-		return false;
+		return phantomPartySupport().recharge(state);
 	}
 
-	/** Same skill, or two skills filling one abnormal slot (Haste and Chant of Fury), so casting both would overlap (FPC-273). */
-	private static boolean sameBuffSlot(Skill a, Skill b)
-	{
-		if (a.getId() == b.getId())
-		{
-			return true;
-		}
-		final AbnormalType slot = b.getAbnormalType();
-		return (slot != null) && !slot.isNone() && (a.getAbnormalType() == slot);
-	}
-
-	/** The Recharge skill this support knows (Elder/Shillien Elder have it; Bishops don't), or {@code null}. */
-	private Skill recharge(Member state)
-	{
-		if (!state.rechargeLookedUp)
-		{
-			state.rechargeLookedUp = true;
-			state.recharge = state.npc.getKnownSkill(RECHARGE_ID);
-		}
-		return state.recharge;
-	}
-
-	/**
-	 * The party mana-user this support should Recharge: a HEALER first (so it can keep healing), then the TANK (so it
-	 * can keep taunting), then another caster (BUFFER/NUKER) - whichever is most starved below {@link #RECHARGE_MP_PERCENT}
-	 * and in range. Melee are skipped (MP isn't their bottleneck), but a bow ARCHER that has bottomed out IS topped
-	 * up: bow shots consume MP and simply fail at empty, so a starved archer would otherwise stall on a live target.
-	 */
-	private Player pickRechargeTarget(Member state, boolean raid)
-	{
-		final Player npc = state.npc;
-		final int threshold = raid ? RECHARGE_RAID_MP_PERCENT : RECHARGE_MP_PERCENT;
-		Player best = null;
-		int bestScore = Integer.MAX_VALUE;
-		for (Member m : _members.values())
-		{
-			if ((m.owner != state.owner) || (m.npc == npc) || m.npc.isDead() || (npc.calculateDistance2D(m.npc) > SUPPORT_RANGE))
-			{
-				continue;
-			}
-			final int mp = m.npc.getCurrentMpPercent();
-			if (mp >= threshold)
-			{
-				continue;
-			}
-			if (m.npc.getKnownSkill(RECHARGE_ID) != null)
-			{
-				continue; // Interlude Recharge cannot be used on a class that has Recharge
-			}
-			final int prio = rechargePriority(m.role, mp);
-			if (prio < 0)
-			{
-				continue; // plain melee (and a not-yet-starved archer) don't need recharge
-			}
-			final int score = (prio * 1000) + mp; // higher priority first, then the most drained
-			if (score < bestScore)
-			{
-				bestScore = score;
-				best = m.npc;
-			}
-		}
-		// The human leader was never a Recharge candidate (this loop only walks recruited members). On an offline
-		// server the human is the party's most important member, so a mana-using leader must get battery too - and by
-		// the SAME role rules as a recruited member, so it also covers a human Sword Singer / Dancer (song/dance MP)
-		// and a genuinely bow-starved human archer, not just mage classes. Recharge can't target a class that itself
-		// knows Recharge (Elder / SE), so those are excluded.
-		final Player owner = state.owner;
-		if ((owner != npc) && !owner.isDead() && (npc.calculateDistance2D(owner) <= SUPPORT_RANGE) //
-			&& (owner.getCurrentMpPercent() < threshold) && (owner.getKnownSkill(RECHARGE_ID) == null))
-		{
-			final int mp = owner.getCurrentMpPercent();
-			final int prio = rechargePriority(PhantomManager.roleForClass(owner.getPlayerClass()), mp);
-			if (prio >= 0)
-			{
-				final int score = (prio * 1000) + mp;
-				if (score < bestScore)
-				{
-					bestScore = score;
-					best = owner;
-				}
-			}
-		}
-		return best;
-	}
-
-	/**
-	 * Recharge priority for a party role given its current MP% (lower number = topped up first), or {@code -1} if
-	 * this role/state does not need battery at all. Healers first (they keep everyone alive), then the tank, then the
-	 * other mana users - caster DPS, singers and dancers (their songs/dances ARE the party's damage and they know no
-	 * Recharge), and support buffers - and finally a genuinely bow-starved archer (its MP funds plain shots, not the
-	 * party's spells, so it is last). Plain melee and a not-yet-starved archer return -1. Shared by the recruited-member
-	 * scan and the human-leader check so both are judged by the same rules.
-	 */
+	/** See {@link PhantomPartySupport#rechargePriority}. */
 	static int rechargePriority(PartyRole role, int mp)
 	{
-		if (role == PartyRole.HEALER)
-		{
-			return 0;
-		}
-		if (role == PartyRole.TANK)
-		{
-			return 1;
-		}
-		if (role.isSupport() || (role == PartyRole.NUKER) || (role == PartyRole.SINGER) || (role == PartyRole.DANCER))
-		{
-			return 2;
-		}
-		if ((role == PartyRole.ARCHER) && (mp < ARCHER_SKILL_PARK_MP))
-		{
-			return 3;
-		}
-		return -1;
+		return PhantomPartySupport.rechargePriority(role, mp);
 	}
 
 	/** The recruited TANK in this healer's party (the one that should be kept topped under a raid), or {@code null}. */
-	private Player findTank(Member state)
+	Player findTank(Member state)
 	{
 		final Member tank = findTankState(state);
 		return (tank == null) ? null : tank.npc;
 	}
 
-	/** The one member that answers a party-wide order: the living tank if there is one, else the first member. */
-	private Member partyVoice(Player owner)
+	Member findTankState(Member state)
 	{
-		Member first = null;
+		// One main tank for the owner's whole command channel (FPC-475): its own party's tank first, then the allied
+		// parties' in their order; the next one in line takes over when it dies.
+		Member best = null;
 		for (Member m : _members.values())
 		{
-			if ((m.owner != owner) || m.npc.isDead())
+			if ((m.role == PartyRole.TANK) && (m.owner == state.owner) && !m.npc.isDead() && ((best == null) || (PhantomAlliedRules.compareTanks(tankRank(m), m.npc.getObjectId(), tankRank(best), best.npc.getObjectId()) < 0)))
 			{
-				continue;
-			}
-			if (m.role == PartyRole.TANK)
-			{
-				return m;
-			}
-			if ((first == null) || (m.npc.getObjectId() < first.npc.getObjectId()))
-			{
-				first = m;
+				best = m;
 			}
 		}
-		return first;
+		return best;
 	}
 
-	private Member findTankState(Member state)
+	/** @return a tank's place in the main tank line: 0 in the owner's own party, else its allied party's number */
+	private static int tankRank(Member m)
 	{
-		for (Member m : _members.values())
-		{
-			if ((m.role == PartyRole.TANK) && (m.owner == state.owner) && !m.npc.isDead())
-			{
-				return m;
-			}
-		}
-		return null;
+		return (m.allied == null) ? 0 : m.allied.number;
 	}
 
 	/**
-	 * The human party leader when they are personally acting as the raid tank: a living tank-class player. Returned only
-	 * for the human, never a phantom - the recruited tank keeps its own {@link Member} path (recovery, reclaim, taunt
-	 * upkeep) which a human does not have. Used to release DPS immediately once the human genuinely holds the boss,
-	 * instead of leaning on the no-tank fail-open timeout. It deliberately does NOT stand in for the phantom tank in the
-	 * squishy self-defense / reclaim logic: a human is not guaranteed to re-taunt, so those paths stay fail-open.
+	 * @return whether this member tanks: a tank that is its owner's main tank. With allied parties the channel has
+	 *         several tanks; only the main one pulls and holds the boss, the others fight as melee until it falls.
 	 */
-	private Player humanRaidTank(Member state)
+	boolean actsAsTank(Member state)
 	{
-		final Player owner = state.owner;
-		if ((owner == null) || owner.isDead())
-		{
-			return null;
-		}
-		return (PhantomManager.roleForClass(owner.getPlayerClass()) == PartyRole.TANK) ? owner : null;
+		return (state.role == PartyRole.TANK) && (findTankState(state) == state);
 	}
 
-	/** {@code true} if a live raid boss is in combat near the party - drives pre-emptive healing and no MP-sitting. */
-	private boolean raidEngaged(Member state)
+	/** See {@link PhantomPartyRaidCoordinator#humanRaidTank}. */
+	Player humanRaidTank(Member state)
 	{
-		return engagedRaid(state) != null;
+		return phantomPartyRaidCoordinator().humanRaidTank(state);
+	}
+
+	/** See {@link PhantomPartyRaidCoordinator#raidEngaged}. */
+	boolean raidEngaged(Member state)
+	{
+		return phantomPartyRaidCoordinator().raidEngaged(state);
 	}
 
 	// ===== Raid tactics: kill order, AoE step-out, debuff cleanse =====
@@ -8330,714 +3604,124 @@ public class PhantomPartyManager
 	}
 
 	/** A ranged damage role (archer or nuker) - the roles that can step out of a boss AoE without giving up their dps. */
-	private static boolean isRanged(PartyRole role)
+	static boolean isRanged(PartyRole role)
 	{
 		return (role == PartyRole.ARCHER) || role.mage;
 	}
 
-	/**
-	 * Raid kill order for a DPS member: when the boss has live minions/adds up, clear the adds before the boss. Returns
-	 * the add this member should switch to (the lowest-HP one, to finish kills fastest), or {@code null} to stay on the
-	 * boss. Only adds the member may legally attack (tank-held or released, per {@link #mayAttackRaid}) are considered,
-	 * so this never makes DPS pull an untanked add - it just re-prioritises among targets already in play.
-	 */
-	private Monster raidKillOrderTarget(Member state, Monster bossTarget)
+	/** See {@link PhantomPartyRaidCoordinator#raidKillOrderTarget}. */
+	Monster raidKillOrderTarget(Member state, Monster bossTarget)
 	{
-		final Monster healer = healerAddTarget(state);
-		if ((healer != null) && (healer != bossTarget) && mayAttackRaid(state, healer))
-		{
-			return healer; // the boss's healers die first: every heal they land undoes the party's damage
-		}
-		Monster best = null;
-		int bestHp = Integer.MAX_VALUE;
-		for (Monster raid : engagedRaids(state))
-		{
-			if (raid.isDead() || !raid.isRaidMinion() || (raid == bossTarget) || !mayAttackRaid(state, raid))
-			{
-				continue;
-			}
-			final int hp = (int) raid.getCurrentHp();
-			if (hp < bestHp)
-			{
-				bestHp = hp;
-				best = raid;
-			}
-		}
-		return best;
+		return phantomPartyRaidCoordinator().raidKillOrderTarget(state, bossTarget);
 	}
 
-	/**
-	 * The raid mob this member may legally fight when its normal assist focus is missing or gated: the lowest-HP
-	 * engaged raid mob that passes {@link #mayAttackRaid} (execute-rule slivers, minions on the leader or on this
-	 * member, and released targets all qualify through it), or {@code null} to keep holding. This is what keeps
-	 * the party fighting when the raid is beating on THEM while the leader is dead, targetless, or aiming at the
-	 * one target that is still gated - the second Ruell attempt had the whole DPS line idle for minutes in
-	 * exactly those states.
-	 */
-	private Monster raidFallbackTarget(Member state)
+	/** See {@link PhantomPartyRaidCoordinator#raidFallbackTarget}. */
+	Monster raidFallbackTarget(Member state)
 	{
-		final Monster healer = healerAddTarget(state);
-		if ((healer != null) && mayAttackRaid(state, healer))
-		{
-			return healer;
-		}
-		Monster best = null;
-		int bestHp = Integer.MAX_VALUE;
-		for (Monster raid : engagedRaids(state))
-		{
-			if (raid.isDead() || !mayAttackRaid(state, raid))
-			{
-				continue;
-			}
-			final int hp = (int) raid.getCurrentHp();
-			if (hp < bestHp)
-			{
-				bestHp = hp;
-				best = raid;
-			}
-		}
-		return best;
+		return phantomPartyRaidCoordinator().raidFallbackTarget(state);
 	}
 
-	/** A raid mob near the party currently mid-cast of a telegraphed AoE/teleport, or {@code null}. */
-	private Monster dangerousCaster(Member state)
+	/** See {@link PhantomPartyRaidCoordinator#avoidAoe}. */
+	boolean avoidAoe(Member state)
 	{
-		for (Monster raid : engagedRaids(state))
-		{
-			if (raid.isCastingNow())
-			{
-				final Skill skill = raid.getLastSkillCast();
-				if ((skill != null) && isDangerousAoe(skill))
-				{
-					return raid;
-				}
-			}
-		}
-		return null;
+		return phantomPartyRaidCoordinator().avoidAoe(state);
 	}
 
-	/**
-	 * {@code true} if a skill is a telegraphed area effect worth dodging. It must (a) hit an area - an AoE target type
-	 * or a splash radius - AND (b) actually deal damage. The damage gate matters: a boss's area <b>Root/Hold/snare</b>
-	 * (e.g. Zaken's Chief Mate "Hold", abnormal ROOT_MAGICALLY) is an AoE with no damage; stepping out of it is both
-	 * pointless (standing in a root doesn't hurt) and impossible (a rooted member can't move), and a boss that spams it
-	 * was making the whole backline abandon healing/fire every tick to "dodge" an un-dodgeable snare. Only real AoE
-	 * <i>damage</i> is worth breaking position for.
-	 */
-	private static boolean isDangerousAoe(Skill skill)
-	{
-		return (skill.isAOE() || (skill.getAffectRange() >= AOE_MIN_RADIUS)) //
-			&& skill.hasEffectType(EffectType.MAGICAL_ATTACK, EffectType.PHYSICAL_ATTACK, EffectType.HP_DRAIN, EffectType.DEATH_LINK);
-	}
-
-	/**
-	 * If a raid mob is mid-cast of a telegraphed AoE and this member is standing inside the blast, move it out past the
-	 * radius (to a spread backline) and skip this tick's action. A member already clear of the radius keeps fighting.
-	 * @return {@code true} if the member is stepping out (the caller should return)
-	 */
-	private boolean avoidAoe(Member state)
-	{
-		final Monster src = dangerousCaster(state);
-		if (src == null)
-		{
-			return false;
-		}
-		final Skill danger = src.getLastSkillCast();
-		if (danger == null)
-		{
-			return false;
-		}
-		final int radius = Math.max(danger.getAffectRange(), AOE_MIN_RADIUS) + AOE_STEP_MARGIN;
-		if (state.npc.calculateDistance2D(src) >= radius)
-		{
-			return false; // already clear of the blast - no need to give up the dps/heal
-		}
-		standIfSitting(state.npc);
-		if (DEBUG)
-		{
-			dbg("AOE " + state.npc.getName() + " (" + state.role + ") steps out of '" + danger.getName() + "' cast by '" + src.getName() + "'");
-		}
-		positionRaidBackline(state, src, radius, RAID_BACKLINE_TOLERANCE);
-		return true;
-	}
-
-	/** The debuffs one cleanse skill can remove, or {@code null} when {@code id} is not a cleanse. */
+	/** See {@link PhantomPartySupport#cleansableBy}. */
 	static Set<AbnormalType> cleansableBy(int id)
 	{
-		switch (id)
-		{
-			case PURIFY_ID:
-				return CLEANSE_PURIFY;
-			case CURE_POISON_ID:
-				return CLEANSE_POISON;
-			case CURE_BLEEDING_ID:
-				return CLEANSE_BLEEDING;
-			default:
-				return null;
-		}
+		return PhantomPartySupport.cleansableBy(id);
 	}
 
-	/**
-	 * Every cleanse this support can cast right now, broadest first (Purify, Cure Poison, Cure Bleeding). Checked each tick,
-	 * so a cleanse on reuse or short of MP gives way to another one that still fits, and a newly learned one is used at once.
-	 */
+	/** See {@link PhantomPartySupport#castableCleanses}. */
 	static List<Skill> castableCleanses(Player npc)
 	{
-		List<Skill> list = null;
-		for (int id : CLEANSE_PRIORITY)
-		{
-			final Skill known = npc.getKnownSkill(id);
-			if ((known != null) && castable(npc, known))
-			{
-				if (list == null)
-				{
-					list = new ArrayList<>(CLEANSE_PRIORITY.length);
-				}
-				list.add(known);
-			}
-		}
-		return (list == null) ? List.of() : list;
+		return PhantomPartySupport.castableCleanses(npc);
 	}
 
-	/**
-	 * A party member in range carrying a debuff this support's cleanse can actually remove (the tank first, since a
-	 * paralyzed/held tank drops the boss), or {@code null}. Matching the carried debuff against the cleanse's removable
-	 * set keeps it from casting on an uncurable debuff.
-	 */
-	private Player pickCleanseTarget(Member state, Set<AbnormalType> removable)
-	{
-		if (removable.isEmpty())
-		{
-			return null;
-		}
-		if ((state.owner == null) || !state.owner.isInParty())
-		{
-			return (inSupportRange(state, state.owner) && carriesRemovable(state.owner, removable)) ? state.owner : null;
-		}
-		Player found = null;
-		for (Player member : state.owner.getParty().getMembers())
-		{
-			if (member.isDead() || !inSupportRange(state, member) || !carriesRemovable(member, removable))
-			{
-				continue;
-			}
-			if (isTankPlayer(state, member))
-			{
-				return member; // a debuffed tank is the priority
-			}
-			if (found == null)
-			{
-				found = member;
-			}
-		}
-		return found;
-	}
-
-	private boolean inSupportRange(Member state, Player who)
-	{
-		return (who != null) && (state.npc.calculateDistance2D(who) <= SUPPORT_RANGE);
-	}
-
-	/** {@code true} if {@code who} carries any debuff whose abnormal type is in this cleanse's removable set. */
+	/** See {@link PhantomPartySupport#carriesRemovable}. */
 	static boolean carriesRemovable(Player who, Set<AbnormalType> removable)
 	{
-		if (who == null)
-		{
-			return false;
-		}
-		for (BuffInfo info : who.getEffectList().getDebuffs())
-		{
-			if (removable.contains(info.getSkill().getAbnormalType()))
-			{
-				return true;
-			}
-		}
-		return false;
+		return PhantomPartySupport.carriesRemovable(who, removable);
 	}
 
 	/** {@code true} if {@code who} is this party's recruited tank. */
-	private boolean isTankPlayer(Member state, Player who)
+	boolean isTankPlayer(Member state, Player who)
 	{
 		final Member tank = findTankState(state);
 		return (tank != null) && (tank.npc == who);
 	}
 
-	private boolean maintainPartyBuffs(Member state)
+	/** See {@link PhantomPartySupport#maintainPartyBuffs}. */
+	boolean maintainPartyBuffs(Member state)
 	{
-		if (buffs(state).isEmpty())
-		{
-			return false;
-		}
-		final Player owner = state.owner;
-		// Upkeep order, one buff per tick: SELF first (so e.g. Acumen lands and the buffer casts the rest faster),
-		// then any OTHER support classes (get them ready so they help buff too), then the human leader, then everyone
-		// else (recruited DPS/tank and any human members). Recruited members ARE maintained now - they spawn with the
-		// full kit (PhantomBuffs.applyFullBuffs mirrors the maintained kit), so upkeep finds their slots filled and
-		// casts nothing until a 20-minute buff actually lapses. That keeps "buff everyone" cheap: no full re-cast
-		// before a pull (the old MP-drain), just gap-filling as buffs expire. needsBuff/reserve still gate each cast.
-		if (castFirstMissing(state, state.npc, PhantomBuffs.Tier.SELF))
-		{
-			return true;
-		}
-		// Other support members before the rest, so the party's buffers come up first and can share the work.
-		for (Player member : partyPlayers(owner))
-		{
-			if (member == state.npc)
-			{
-				continue;
-			}
-			final Member m = _members.get(member.getObjectId());
-			if ((m != null) && m.isSupport() && castFirstMissing(state, member, PhantomBuffs.Tier.MEMBER))
-			{
-				return true;
-			}
-		}
-		if (castFirstMissing(state, owner, PhantomBuffs.Tier.LEADER))
-		{
-			return true;
-		}
-		for (Player member : partyPlayers(owner))
-		{
-			if ((member == state.npc) || (member == owner))
-			{
-				continue;
-			}
-			final Member m = _members.get(member.getObjectId());
-			if ((m != null) && m.isSupport())
-			{
-				continue; // other supports handled in the pass above
-			}
-			if (castFirstMissing(state, member, PhantomBuffs.Tier.MEMBER))
-			{
-				return true;
-			}
-		}
-		// Pets and servitors last, with the fighter kit, once every player is covered (FPC-401).
-		for (Summon summon : partySummons(owner))
-		{
-			if (castFirstMissing(state, summon, PhantomBuffs.Tier.MEMBER))
-			{
-				return true;
-			}
-		}
-		return false;
+		return phantomPartySupport().maintainPartyBuffs(state);
 	}
 
-	/**
-	 * The pets and servitors of the party's players (or of the solo leader), dead ones included so a pet corpse can be
-	 * raised. {@code Party.getMembers()} holds players only, so the support scans add these on their own (FPC-401).
-	 * @param owner the party leader
-	 * @return every summon out in the party
-	 */
+	/** See {@link PhantomPartySupport#partySummons}. */
 	static List<Summon> partySummons(Player owner)
 	{
-		List<Summon> out = null;
-		for (Player member : owner.isInParty() ? owner.getParty().getMembers() : List.of(owner))
-		{
-			final Summon summon = member.getSummon();
-			if (summon != null)
-			{
-				if (out == null)
-				{
-					out = new ArrayList<>(4);
-				}
-				out.add(summon);
-			}
-		}
-		return (out == null) ? List.of() : out;
+		return PhantomPartySupport.partySummons(owner);
 	}
 
-	/**
-	 * The most hurt living pet or servitor in range under {@code threshold}, for {@code healer}, that nobody is already
-	 * healing (critically low ones even then), or {@code null}.
-	 */
+	/** See {@link PhantomPartySupport#mostHurtSummon}. */
 	static Summon mostHurtSummon(Player healer, Player owner, int threshold, int range)
 	{
-		Summon worst = null;
-		int worstPct = threshold;
-		for (Summon summon : partySummons(owner))
-		{
-			final int pct = (int) ((summon.getCurrentHp() * 100) / Math.max(1, summon.getMaxHp()));
-			if (summon.isDead() || (healer.calculateDistance2D(summon) > range) || (pct >= worstPct))
-			{
-				continue;
-			}
-			if ((pct >= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) && (getInstance().healCovered(summon) || PhantomBuddyManager.getInstance().isHealing(summon)))
-			{
-				continue;
-			}
-			worst = summon;
-			worstPct = pct;
-		}
-		return worst;
+		return PhantomPartySupport.mostHurtSummon(healer, owner, threshold, range);
 	}
 
-	/**
-	 * A dead pet in range that Resurrection can raise (servitors vanish on death) and that nobody is raising yet, or
-	 * {@code null}. A pet whose owner already has a revive offer pending is skipped.
-	 */
+	/** See {@link PhantomPartySupport#petCorpse}. */
 	static Summon petCorpse(Player rezzer, Player owner, int range, long now)
 	{
-		for (Summon summon : partySummons(owner))
-		{
-			if (!summon.isPet() || !summon.isDead() || (rezzer.calculateDistance2D(summon) > range))
-			{
-				continue;
-			}
-			final Player master = summon.getOwner();
-			if ((master != null) && master.isReviveRequested() && master.isRevivingPet())
-			{
-				continue;
-			}
-			if (PhantomBuffs.isResClaimed(summon.getObjectId(), rezzer.getObjectId(), now))
-			{
-				continue;
-			}
-			return summon;
-		}
-		return null;
+		return PhantomPartySupport.petCorpse(rezzer, owner, range, now);
 	}
 
-	/** The players the support keeps buffed: the leader's party if grouped, otherwise just the leader (solo). */
-	private static List<Player> partyPlayers(Player owner)
+	/** See {@link PhantomPartyMembership#partyPlayers}. */
+	static List<Player> partyPlayers(Player owner)
 	{
-		return owner.isInParty() ? owner.getParty().getMembers() : List.of(owner);
+		return PhantomPartyMembership.partyPlayers(owner);
 	}
 
 	/** True if this buff target is a TANK (recruited role or, for the human leader, its class role) - used to withhold Berserker Spirit. */
-	private static boolean isTankTarget(Creature target)
+	static boolean isTankTarget(Creature target)
 	{
 		return target.isPlayer() && (PhantomManager.roleForClass(target.asPlayer().getPlayerClass()) == PartyRole.TANK);
 	}
 
-	/** Begins a forced (re)buff: every {@code targets} entry is owed a full archetype kit, served one cast per tick. */
-	private void startRebuff(Member state, List<Creature> targets)
+	/** See {@link PhantomPartySupport#startRebuff}. */
+	void startRebuff(Member state, List<Creature> targets)
 	{
-		state.rebuffQueue = targets;
-		state.rebuffIdx = 0;
-		state.rebuffRefusals = 0;
-		state.rebuffPartyCast = new HashSet<>();
-		state.rebuffing = !targets.isEmpty();
+		phantomPartySupport().startRebuff(state, targets);
 	}
 
-	/**
-	 * The "buff all" / "rebuff" target queue, ordered to match the automatic upkeep priority: the acting support
-	 * itself first, then any OTHER support members, then the human leader, then everyone else. A plain copy of
-	 * {@code getMembers()} would follow the party-list order and could buff a DD before the party's own healers/
-	 * buffers - this guarantees the intended self -> support -> user -> members order for the explicit order too.
-	 */
-	private List<Creature> partyTargets(Member state)
+	/** See {@link PhantomPartySupport#partyTargets}. */
+	List<Creature> partyTargets(Member state)
 	{
-		final Player owner = state.owner;
-		final Player self = state.npc;
-		final List<Player> source = owner.isInParty() ? owner.getParty().getMembers() : List.of(owner);
-		final Set<Player> ordered = new LinkedHashSet<>(); // preserves insertion order and de-duplicates
-		ordered.add(self); // self first, so its own kit is up and it buffs the rest at full speed
-		for (Player p : source) // then the other support classes, so the party's buffers come online early
-		{
-			final Member m = _members.get(p.getObjectId());
-			if ((m != null) && m.isSupport())
-			{
-				ordered.add(p);
-			}
-		}
-		if (owner != self)
-		{
-			ordered.add(owner); // the human leader
-		}
-		ordered.addAll(source); // everyone else, in party order (already-queued targets are skipped by the set)
-		final List<Creature> out = new ArrayList<>(ordered);
-		for (Summon summon : partySummons(owner))
-		{
-			if (!summon.isDead())
-			{
-				out.add(summon); // pets and servitors last, after every player (FPC-401)
-			}
-		}
-		return out;
+		return phantomPartySupport().partyTargets(state);
 	}
 
-	/**
-	 * The party member whose name appears in the order text ("buff Trevor"), or {@code null} if none is named. The
-	 * acting member's OWN name is skipped, so "Ulondras buff Rhael" (which names both the healer being addressed and
-	 * the target) resolves to the target Rhael, not the healer itself.
-	 */
-	private static Player findPartyMemberByName(Member state, String text)
+	/** See {@link PhantomPartyMembership#findPartyMemberByName}. */
+	static Player findPartyMemberByName(Member state, String text)
 	{
-		final Player owner = state.owner;
-		if (!owner.isInParty())
-		{
-			return null;
-		}
-		for (Player member : owner.getParty().getMembers())
-		{
-			if (member == state.npc)
-			{
-				continue; // don't match the addressed member's own name - we want the target it should buff
-			}
-			final String name = member.getName().toLowerCase();
-			if (!name.isEmpty() && text.contains(name))
-			{
-				return member;
-			}
-		}
-		return null;
+		return PhantomPartyMembership.findPartyMemberByName(state, text);
 	}
 
-	/** {@code true} if {@code member} is still the leader themselves or in the leader's party (used to drop a recharge order once its target leaves). */
-	private static boolean inParty(Player owner, Player member)
+	/** See {@link PhantomPartyMembership#inParty}. */
+	static boolean inParty(Player owner, Player member)
 	{
-		if ((owner == null) || (member == null))
-		{
-			return false;
-		}
-		return (member == owner) || (owner.isInParty() && owner.getParty().getMembers().contains(member));
+		return PhantomPartyMembership.inParty(owner, member);
 	}
 
-	/**
-	 * "(re)buff" order: recast a full archetype kit on each queued target one buff per tick, ignoring how long the
-	 * current one has left. Walks an index across the buff list per target; when a target's kit is done (or it is
-	 * dead / out of range) it advances to the next, clearing the flag once the queue empties.
-	 * @return {@code true} while still rebuffing (a cast was issued or the member is standing up to cast)
-	 */
-	private boolean forceRebuff(Member state)
+	/** See {@link PhantomPartyMovement#restForMp}. */
+	boolean restForMp(Member state)
 	{
-		final Player npc = state.npc;
-		final List<Skill> all = buffs(state);
-		while ((state.rebuffQueue != null) && !state.rebuffQueue.isEmpty())
-		{
-			final Creature target = state.rebuffQueue.get(0);
-			if ((target == null) || target.isDead() || (npc.calculateDistance2D(target) > SUPPORT_RANGE))
-			{
-				state.rebuffQueue.remove(0); // can't reach/buff this one now - skip to the next target
-				state.rebuffIdx = 0;
-				state.rebuffRefusals = 0;
-				continue;
-			}
-			final boolean caster = PhantomBuffs.isCaster(target);
-			final boolean tank = isTankTarget(target);
-			while (state.rebuffIdx < all.size())
-			{
-				final Skill buff = all.get(state.rebuffIdx);
-				// PERMANENT skip: not part of this target's kit (wrong archetype / Berserker on a tank), or out of a
-				// reagent that won't refill on its own. Move past it so the rest of the kit still gets cast.
-				if (!PhantomBuffs.wanted(buff.getId(), caster, PhantomBuffs.Tier.LEADER) || (tank && PhantomBuffs.tankAvoids(buff.getId())) || !PhantomBuffs.canAffordReagent(npc, buff))
-				{
-					state.rebuffIdx++;
-					continue;
-				}
-				// TEMPORARY: on cooldown or not enough MP right now. A real buffer waits and completes the requested
-				// kit rather than dropping the buff - hold on this same buff (index NOT advanced) and retry next tick.
-				if (PhantomBuffs.coveredByOtherBuffer(target, buff))
-				{
-					state.rebuffIdx++; // another buffer's skill already fills this slot (FPC-273) - don't overwrite it
-					continue;
-				}
-				if (PhantomBuffs.landedThisOrder(target, buff, state.rebuffPartyCast))
-				{
-					state.rebuffIdx++; // a party-wide chant this order already cast reached this member too (FPC-364)
-					continue;
-				}
-				if (npc.isSkillDisabled(buff))
-				{
-					return true;
-				}
-				if (npc.getCurrentMp() < buff.getMpConsume())
-				{
-					return false; // out of MP: keep the order, but let the MP rest below run instead of standing dry (FPC-364)
-				}
-				if (!readyToCast(npc))
-				{
-					return true; // getting up first; cast this same buff next tick (index NOT advanced, so it isn't skipped)
-				}
-				if (!PhantomBuffs.reserveBuff(target.getObjectId(), buff, npc.getObjectId(), PhantomBuffs.buffHoldMillis(buff)))
-				{
-					state.rebuffIdx++; // another support (or the buddy) is already (re)casting a buff in this slot - skip so it isn't doubled
-					continue;
-				}
-				dbgBuff(npc, target, buff, "rebuff");
-				npc.setTarget(target);
-				if (castClaimedBuff(state, target, buff))
-				{
-					if (buff.getTargetType() == TargetType.PARTY)
-					{
-						state.rebuffPartyCast.add(buff.getId());
-					}
-					state.rebuffIdx++;
-					state.rebuffRefusals = 0;
-				}
-				else if ((state.play.combat.lastOutcome() == PhantomCombatController.Outcome.REJECTED) && (++state.rebuffRefusals >= REBUFF_MAX_REFUSALS))
-				{
-					// The server keeps refusing this buff (a native condition it can't meet right now). Skip it so the
-					// rest of the kit and the remaining targets still get cast. Cooldown, MP and approach waits above
-					// are not refusals and keep holding on the same buff.
-					state.rebuffIdx++;
-					state.rebuffRefusals = 0;
-				}
-				return true;
-			}
-			state.rebuffQueue.remove(0); // finished this target's full kit - on to the next
-			state.rebuffIdx = 0;
-			state.rebuffRefusals = 0;
-		}
-		state.rebuffing = false;
-		state.rebuffQueue = null;
-		state.rebuffPartyCast = null;
-		return false;
-	}
-
-	/** Casts the first buff this target is missing/about-to-lose that its archetype + tier actually wants. */
-	private boolean castFirstMissing(Member state, Creature target, PhantomBuffs.Tier tier)
-	{
-		final Player npc = state.npc;
-		if (target.isDead() || (npc.calculateDistance2D(target) > SUPPORT_RANGE))
-		{
-			return false;
-		}
-		final boolean caster = PhantomBuffs.isCaster(target);
-		final boolean tank = isTankTarget(target);
-		for (Skill buff : buffs(state))
-		{
-			if (!PhantomBuffs.wanted(buff.getId(), caster, tier) || (tank && PhantomBuffs.tankAvoids(buff.getId())) || (npc.getCurrentMp() < buff.getMpConsume()) || !PhantomBuffs.canAffordReagent(npc, buff))
-			{
-				continue; // wrong archetype, role-inappropriate (Berserker on a tank), out of MP, or out of reagent
-			}
-			// Presence keys on the abnormal SLOT + LEVEL, not the skill id - see PhantomBuffs.needsBuff. Different
-			// buffer classes fill one slot with different skills (PD_UP is Shield 1040 / Chant of Shielding 1009 /
-			// Blessings of Pa'agrio 1005), so keying on id looped a mixed-buffer party forever; and a STRONGER effect
-			// already in the slot (a P.Atk herb over a low-level Might) would make an id/any-occupant check re-cast a
-			// buff the engine keeps rejecting. needsBuff skips an equal-or-stronger slot, upgrades a weaker one, and
-			// refreshes near expiry - so no loop, whatever is holding the slot.
-			if (PhantomBuffs.needsBuff(target, buff, BUFF_REFRESH_SECONDS))
-			{
-				if (beingBuffedByAnother(state, target, buff))
-				{
-					continue; // another support is already landing a buff in this slot on this target - don't double-cast it
-				}
-				if (!readyToCast(npc))
-				{
-					return true; // getting up first; cast on the next tick
-				}
-				if (!PhantomBuffs.reserveBuff(target.getObjectId(), buff, npc.getObjectId(), PhantomBuffs.buffHoldMillis(buff)))
-				{
-					continue; // another bot buffer (party support or the personal buddy) is already landing a buff in this slot
-				}
-				dbgBuff(npc, target, buff, "upkeep");
-				npc.setTarget(target);
-				castClaimedBuff(state, target, buff);
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/** MP-dependent roles rest for MP or HP; everyone else rests only for HP. */
-	private static boolean usesMp(Member state)
-	{
-		return state.isSupport() || (state.role == PartyRole.NUKER) || (state.role == PartyRole.SINGER) || (state.role == PartyRole.DANCER) || (state.role == PartyRole.ARCHER);
-	}
-
-	private static int restNeed(Member state)
-	{
-		return PhantomPartyDowntime.need(usesMp(state), state.npc.getCurrentMpPercent(), state.npc.getCurrentHpPercent());
-	}
-
-	private PhantomPartyDowntime.Recovery mpRecovery(Member state, boolean fighting, boolean starved)
-	{
-		final Player npc = state.npc;
-		final Player owner = state.owner;
-		return PhantomPartyDowntime.recovery(npc.isSitting(), restNeed(state), underAttack(npc) || raidEngaged(state), npc.calculateDistance2D(owner) > SUPPORT_RANGE, fighting, starved, System.currentTimeMillis() < state.noSitUntil, owner.isSitting(), state.restToFull, state.sitOrdered);
-	}
-
-	/**
-	 * MP sustain for casters (support roles + nuker): sit to recharge WHILE the party fights, standing instantly
-	 * if a monster comes at the member itself or the leader runs off. Using the leader's combat state here would
-	 * mean a caster farming with you is "in danger" almost always and never actually sits.
-	 * @return {@code true} if the member is resting (caller should not also follow)
-	 */
-	private boolean restForMp(Member state)
-	{
-		final Player npc = state.npc;
-		final Player owner = state.owner;
-		// ARCHER belongs in this list even though it is not a caster: in Interlude a BOW ATTACK ITSELF COSTS MP
-		// (Creature.doAttack charges the weapon's mp_consume per shot, 1 at no-grade/D up to 10 at S), and at
-		// zero MP the attack is REFUSED outright - "not enough MP", retried once a second - so a dry archer just
-		// stands there shooting nothing. MP is an archer's ammunition, not a spell budget, so it must be allowed
-		// to sit and recover like a caster. Free hunt can also yield a starved, unthreatened target.
-		// Every role rests now: MP users when MP or HP is low, the others for HP only (their auto-attack is free).
-		final int mp = npc.getCurrentMpPercent();
-		final int need = restNeed(state);
-		// "threat" must mean "something is actually attacking ME" - not just "a monster exists nearby". While the
-		// party farms there is always a live mob within DANGER_RANGE, so the old isMonsterNear() check left a
-		// caster permanently "in danger" and it never sat - it just drained to empty (see the gameserver log:
-		// threat=true every tick from 45% down to 1%). A real support sits to recharge between casts and only
-		// pops up when a mob comes at it directly, which is exactly what underAttack() detects.
-		// A raid counts as "threat" even though the tank is holding aggro (so the healer itself isn't being hit):
-		// a support must NEVER sit to meditate mid-boss - a sitting healer heals nothing and the party wipes. This
-		// is the normal-farm "sit between pulls" behaviour staying intact, but switched off while a raid is engaged.
-		final boolean threat = underAttack(npc) || raidEngaged(state);
-		final boolean ownerFar = npc.calculateDistance2D(owner) > SUPPORT_RANGE;
-		final boolean leaderSitting = owner.isSitting();
-		final PhantomPartyDowntime.Recovery recovery = PhantomPartyDowntime.recovery(npc.isSitting(), need, threat, ownerFar, false, false, System.currentTimeMillis() < state.noSitUntil, leaderSitting, state.restToFull, state.sitOrdered);
-		if (npc.isSitting())
-		{
-			if (leaderSitting)
-			{
-				state.restToFull = true; // the leader is resting too: once it stands, finish topping up before getting up
-			}
-			if (recovery == PhantomPartyDowntime.Recovery.STAND)
-			{
-				LOGGER.info("===== PARTY-MP [stand] " + npc.getName() + " ===== standing (need=" + need + "% underAttack=" + threat + " ownerFar=" + ownerFar + " mp=" + mp + "%)");
-				npc.standUp();
-				state.oomBarked = false; // re-arm the "oom, sec" call for the next rest
-				state.restToFull = false;
-				state.sitOrdered = false; // a threat or the leader leaving ends a "sit" order too
-				return false;
-			}
-			return true;
-		}
-		// Sit to recover MP when it drops to the low mark, it's safe, the leader is close, and a recent "stand"
-		// order isn't still holding it on its feet.
-		if (recovery == PhantomPartyDowntime.Recovery.REST)
-		{
-			// sitDown(false) bypasses the "Cannot sit while casting" guard (a clientless caster's cast flag can
-			// linger and otherwise blocks the sit forever - it warns but never actually sits).
-			npc.abortCast();
-			npc.abortAttack();
-			npc.getAI().clientStopMoving(null);
-			npc.getAI().setIntention(Intention.IDLE);
-			npc.sitDown(false);
-			if (npc.isSitting())
-			{
-				state.restToFull = leaderSitting || state.sitOrdered;
-				LOGGER.info("===== PARTY-MP [sit] " + npc.getName() + " ===== sitting to recover (need=" + need + "% mp=" + mp + "% leaderSitting=" + leaderSitting + " ordered=" + state.sitOrdered + ")");
-				// A support announces its mana break - the party's healing/buffs pausing silently reads as a bug.
-				if (state.isSupport() && !state.oomBarked && (mp < PhantomPartyDowntime.REST_SIT) && !leaderSitting && !state.sitOrdered)
-				{
-					state.oomBarked = true;
-					bark(state, "You just ran out of mana and sat down to recover before you can heal or buff again. Tell your party in one very short line.", "oom, sec");
-				}
-			}
-			else
-			{
-				LOGGER.info("===== PARTY-MP [sit-FAILED] " + npc.getName() + " ===== sitDown(false) rejected at mp=" + mp + "%:"
-					+ " sitInProgress=" + npc.isSittingProgress()
-					+ " castingNow=" + npc.isCastingNow()
-					+ " attackingNow=" + npc.isAttackingNow()
-					+ " attackDisabled=" + npc.isAttackDisabled()
-					+ " immobilized=" + npc.isImmobilized()
-					+ " outOfControl=" + npc.isOutOfControl()
-					+ " paralyzed=" + npc.isParalyzed());
-			}
-			return true;
-		}
-		return false;
+		return phantomPartyMovement().restForMp(state);
 	}
 
 	// ===== Human touches: barks (proactive party chat), emotes, party mood =====
 
 	// Canned downtime small talk, used only when the brain is offline.
-	private static final String[] SMALL_TALK =
+	static final String[] SMALL_TALK =
 	{
 		"decent spot this",
 		"xp is not bad here",
@@ -9048,844 +3732,152 @@ public class PhantomPartyManager
 	};
 
 	/** A recruit matching the leader spawns near, not at, the leader's level - clamped to Interlude's 1..80. */
-	private static int spreadLevel(int level)
+	static int spreadLevel(int level)
 	{
 		return Math.max(1, Math.min(80, level + Rnd.get(-RECRUIT_LEVEL_SPREAD, RECRUIT_LEVEL_SPREAD)));
 	}
 
-	/**
-	 * Runs a visible order (follow / stay / stand / tp) after a short human-ish beat, so members don't all snap into
-	 * motion the same instant a line is typed. Skipped if the member despawned or died while the beat elapsed.
-	 */
-	private void afterHumanDelay(Member state, Runnable action)
+	/** See {@link PhantomPartyCommands#afterHumanDelay}. */
+	void afterHumanDelay(Member state, Runnable action)
 	{
-		ThreadPool.schedule(() ->
-		{
-			if (_members.containsKey(state.npc.getObjectId()) && !state.npc.isDead())
-			{
-				action.run();
-			}
-		}, ORDER_DELAY_MIN + Rnd.get((int) (ORDER_DELAY_MAX - ORDER_DELAY_MIN)));
+		phantomPartyCommands().afterHumanDelay(state, action);
 	}
 
-	/**
-	 * A member speaks up on its own (state call, reaction, small talk) - throttled per member AND per party so
-	 * eight bots can never turn party chat into a firehose. Phrased by the brain when it is up (PARTYEVENT mode),
-	 * the canned {@code fallback} otherwise.
-	 * @return {@code true} if the line was actually spoken (not eaten by a throttle)
-	 */
-	private boolean bark(Member state, String situation, String fallback)
+	/** See {@link PhantomPartyCommands#bark}. */
+	boolean bark(Member state, String situation, String fallback)
 	{
-		final long now = System.currentTimeMillis();
-		final PartyMood mood = mood(state.owner);
-		if (((now - state.lastBarkAt) < BARK_MEMBER_COOLDOWN) || ((mood != null) && ((now - mood.lastBarkAt) < BARK_PARTY_COOLDOWN)))
-		{
-			return false;
-		}
-		state.lastBarkAt = now;
-		if (mood != null)
-		{
-			mood.lastBarkAt = now;
-		}
-		speakEvent(state, false, situation, fallback);
-		return true;
+		return phantomPartyCommands().bark(state, situation, fallback);
 	}
 
-	/**
-	 * An unthrottled bark for the rare celebration moments (leader level-up, raid kill) where two or three members
-	 * reacting in quick succession is exactly the point. Still records the throttle stamps so ordinary barks back off.
-	 */
-	private void cheer(Member state, String situation, String fallback)
+	/** See {@link PhantomPartyCommands#emote}. */
+	void emote(Member state, int actionId, long delay)
 	{
-		final long now = System.currentTimeMillis();
-		state.lastBarkAt = now;
-		final PartyMood mood = mood(state.owner);
-		if (mood != null)
-		{
-			mood.lastBarkAt = now;
-		}
-		speakEvent(state, false, situation, fallback);
+		phantomPartyCommands().emote(state, actionId, delay);
 	}
 
-	/** Broadcasts a social action (wave / victory / bow / applaud / dance) from a member after {@code delay} ms. */
-	private void emote(Member state, int actionId, long delay)
+	/** See {@link PhantomPartyCommands#mood}. */
+	PartyMood mood(Player owner)
 	{
-		final int memberId = state.npc.getObjectId();
-		ThreadPool.schedule(() ->
-		{
-			final Member current = _members.get(memberId);
-			if ((current == null) || current.npc.isDead() || current.npc.isSitting())
-			{
-				return;
-			}
-			current.npc.broadcastPacket(new SocialAction(current.npc.getObjectId(), actionId));
-		}, delay);
+		return phantomPartyCommands().mood(owner);
 	}
 
-	/** This owner's party mood, or {@code null} if the mood tick hasn't seen the party yet. */
-	private PartyMood mood(Player owner)
+	/** See {@link PhantomPartyCommands#pickPartiedMember}. */
+	Member pickPartiedMember(Player owner, Predicate<Member> filter)
 	{
-		return (owner == null) ? null : _moods.get(owner.getObjectId());
+		return phantomPartyCommands().pickPartiedMember(owner, filter);
 	}
 
-	/** A random living partied member of {@code owner}'s party matching {@code filter}, or {@code null}. */
-	private Member pickPartiedMember(Player owner, Predicate<Member> filter)
+	/** See {@link PhantomPartyCommands#partyMoodTick}. */
+	void partyMoodTick(long now)
 	{
-		final List<Member> matches = new ArrayList<>();
-		for (Member m : _members.values())
-		{
-			if (m.partied && (m.owner == owner) && filter.test(m))
-			{
-				matches.add(m);
-			}
-		}
-		return matches.isEmpty() ? null : matches.get(Rnd.get(matches.size()));
-	}
-
-	/**
-	 * Per-party social pass, run once per tick: congratulate a leader level-up, react to the leader going down,
-	 * celebrate a raid kill (barks + victory emotes), and drop a line of downtime small talk on a slow cadence.
-	 * All event detection is by state transition (level/death/raid-liveness deltas), so nothing here needs hooks
-	 * in stock core code.
-	 */
-	private void partyMoodTick(long now)
-	{
-		// Gather each owner's partied members once.
-		final Map<Integer, List<Member>> parties = new HashMap<>();
-		final Map<Integer, Player> owners = new HashMap<>();
-		for (Member m : _members.values())
-		{
-			if (m.partied && (m.owner != null) && m.owner.isOnline() && isPartiedWith(m))
-			{
-				parties.computeIfAbsent(m.owner.getObjectId(), k -> new ArrayList<>()).add(m);
-				owners.putIfAbsent(m.owner.getObjectId(), m.owner);
-			}
-		}
-		_moods.keySet().retainAll(parties.keySet()); // forget parties that no longer exist
-		_camps.keySet().retainAll(parties.keySet()); // ...and their camps
-		for (Map.Entry<Integer, List<Member>> entry : parties.entrySet())
-		{
-			final Player owner = owners.get(entry.getKey());
-			final List<Member> members = entry.getValue();
-			final PartyMood mood = _moods.computeIfAbsent(entry.getKey(), k ->
-			{
-				final PartyMood created = new PartyMood();
-				created.leaderLevel = owner.getLevel();
-				created.leaderDead = owner.isDead();
-				created.nextSmallTalkAt = now + SMALLTALK_MIN_MS + Rnd.get((int) (SMALLTALK_MAX_MS - SMALLTALK_MIN_MS));
-				return created;
-			});
-
-			// Leader levelled up: one or two members say gz, one applauds.
-			final int level = owner.getLevel();
-			if (level > mood.leaderLevel)
-			{
-				mood.leaderLevel = level;
-				congratulate(owner, members, level);
-			}
-			else if (level < mood.leaderLevel)
-			{
-				mood.leaderLevel = level; // deleveled (death) - update silently, nobody congratulates that
-			}
-
-			// Leader went down: one member reacts once - a res-capable member if there is one ("rezzing you").
-			if (owner.isDead() && !mood.leaderDead)
-			{
-				mood.leaderDead = true;
-				final Member rezzer = pickFrom(members, m -> !m.npc.isDead() && (res(m) != null));
-				final Member reactor = (rezzer != null) ? rezzer : pickFrom(members, m -> !m.npc.isDead());
-				if (reactor != null)
-				{
-					if (reactor == rezzer)
-					{
-						cheer(reactor, "The party leader " + owner.getName() + " just died in combat. You can resurrect - tell them in one very short line you'll res them.", "omg - got you, rezzing");
-					}
-					else
-					{
-						cheer(reactor, "The party leader " + owner.getName() + " just died in combat. React in one very short line.", "omg");
-					}
-				}
-			}
-			else if (!owner.isDead())
-			{
-				mood.leaderDead = false;
-			}
-
-			// Raid watch: remember the raid the party is fighting; when it dies, celebrate. If the fight just ends
-			// (reset / party fled / boss despawned), forget it quietly.
-			if (mood.engagedRaid == null)
-			{
-				mood.engagedRaid = engagedRaid(members.get(0));
-			}
-			else if (mood.engagedRaid.isDead())
-			{
-				final Monster fallen = mood.engagedRaid;
-				mood.engagedRaid = null;
-				celebrate(members, fallen);
-			}
-			else if (!mood.engagedRaid.isInCombat() || (World.getInstance().findObject(mood.engagedRaid.getObjectId()) == null))
-			{
-				mood.engagedRaid = null;
-			}
-
-			// Wipe call: raid still up, tank down, bodies piling - a real party calls the wipe instead of feeding
-			// corpses in silence. One call per fight; the actual retreat stays the player's decision (a "tp <town>"
-			// order pulls the bots out). Auto-retreat is Bucket 4 material.
-			if (mood.engagedRaid == null)
-			{
-				mood.wipeCalled = false;
-			}
-			else if (!mood.wipeCalled)
-			{
-				int down = owner.isDead() ? 1 : 0;
-				for (Member m : members)
-				{
-					if (m.npc.isDead())
-					{
-						down++;
-					}
-				}
-				final boolean tankDown = pickFrom(members, m -> (m.role == PartyRole.TANK) && !m.npc.isDead()) == null;
-				if (tankDown && (down >= 3))
-				{
-					mood.wipeCalled = true;
-					final Member caller = pickFrom(members, m -> !m.npc.isDead());
-					if (caller != null)
-					{
-						cheer(caller, "Your raid attempt is collapsing - the tank is dead and " + down + " of the party are down. Call the wipe in one very short line: tell everyone to pull out.", "this is lost, pull out!");
-					}
-				}
-			}
-
-			// Downtime small talk: one random member, slow cadence, only when nothing is happening. The timer
-			// always re-arms, so a busy party just skips the beat rather than queueing chatter for later.
-			if (now >= mood.nextSmallTalkAt)
-			{
-				mood.nextSmallTalkAt = now + SMALLTALK_MIN_MS + Rnd.get((int) (SMALLTALK_MAX_MS - SMALLTALK_MIN_MS));
-				if ((mood.engagedRaid == null) && !owner.isInCombat() && !owner.isDead())
-				{
-					final Member talker = pickFrom(members, m -> !m.npc.isDead() && !m.npc.isInCombat());
-					if (talker != null)
-					{
-						bark(talker, "You're hunting with " + owner.getName() + "'s party and there's a quiet moment between pulls. Say one short casual line of party small talk (the spot, the xp, your class, nothing much). Don't ask a question, don't say goodbye.", //
-							SMALL_TALK[Rnd.get(SMALL_TALK.length)]);
-					}
-				}
-			}
-		}
-	}
-
-	/** One or two members congratulate the leader's level-up; the first also applauds. */
-	private void congratulate(Player owner, List<Member> members, int level)
-	{
-		final List<Member> pool = new ArrayList<>(members);
-		final int want = 1 + Rnd.get(2);
-		int said = 0;
-		while (!pool.isEmpty() && (said < want))
-		{
-			final Member m = pool.remove(Rnd.get(pool.size()));
-			if (m.npc.isDead())
-			{
-				continue;
-			}
-			cheer(m, "The party leader " + owner.getName() + " just hit level " + level + ". Congratulate them in one very short line.", Rnd.nextBoolean() ? "gz!" : "grats");
-			if (said == 0)
-			{
-				emote(m, SOCIAL_APPLAUD, 600 + Rnd.get(900));
-			}
-			said++;
-		}
-	}
-
-	/** The whole party celebrates a raid kill: everyone emotes (staggered), one or two members say gg. */
-	private void celebrate(List<Member> members, Monster boss)
-	{
-		dbg("VICTORY raid '" + boss.getName() + "' is dead - party celebrates");
-		final int[] socials =
-		{
-			SOCIAL_VICTORY,
-			SOCIAL_APPLAUD,
-			SOCIAL_DANCE
-		};
-		int talkers = 0;
-		for (Member m : members)
-		{
-			if (m.npc.isDead())
-			{
-				continue;
-			}
-			emote(m, socials[Rnd.get(socials.length)], 800 + Rnd.get(3000));
-			if ((talkers < 2) && (Rnd.get(100) < 60))
-			{
-				talkers++;
-				cheer(m, "Your party just killed the raid boss " + boss.getName() + ". Celebrate in one very short line.", Rnd.nextBoolean() ? "gg!" : "nice, gj all");
-			}
-		}
-	}
-
-	/** A random member of {@code members} matching {@code filter}, or {@code null}. */
-	private static Member pickFrom(List<Member> members, Predicate<Member> filter)
-	{
-		final List<Member> matches = new ArrayList<>();
-		for (Member m : members)
-		{
-			if (filter.test(m))
-			{
-				matches.add(m);
-			}
-		}
-		return matches.isEmpty() ? null : matches.get(Rnd.get(matches.size()));
+		phantomPartyCommands().partyMoodTick(now);
 	}
 
 	// ===== Helpers =====
 
-	private List<Skill> buffs(Member state)
+	/** See {@link PhantomPartySupport#buffs}. */
+	List<Skill> buffs(Member state)
 	{
-		if (state.buffs == null)
-		{
-			final List<Skill> list = new ArrayList<>();
-			for (Skill skill : state.npc.getAllSkills())
-			{
-				if (isBuffSkill(skill))
-				{
-					list.add(skill);
-				}
-			}
-			state.knownBuffs = list;
-			state.buffs = ModuleSupport.buffs(state.npc, list);
-		}
-		return state.buffs;
+		return phantomPartySupport().buffs(state);
 	}
 
-	/**
-	 * Whether a party support counts {@code skill} as a buff: kept up in upkeep and cast on a "buff" or "give me X" request.
-	 * Anything that heals is left out, so a continuous group heal or HoT (the Elder's) is not recast on cooldown like a buff.
-	 */
-	private static boolean isBuffSkill(Skill skill)
-	{
-		if (skill.isPassive() || skill.isToggle() || !skill.isActive() || skill.isDebuff())
-		{
-			return false;
-		}
-		return skill.isContinuous() && (skill.getEffectPoint() >= 0) && !isHealId(skill.getId()) && !skill.hasEffectType(EffectType.HEAL, EffectType.CPHEAL, EffectType.MANAHEAL_PERCENT);
-	}
-
-	/**
-	 * Whether a recruited party member would use {@code skill} when asked in party chat, with the same rules the request
-	 * handling uses: a support class answers "buff" / "give me X" with any buff it knows (before module buff filters),
-	 * "heal me" with its single target heals, raises the fallen with Resurrection and refills MP with Recharge; any class
-	 * answers "summon" with Summon Friend and "cubic" with its cubic skills. For modules that list the skills an AI can use.
-	 * Automatic support (cleanse, group heal) is not a chat request and is not included.
-	 * @param member the party member (a recruit, or a character that would join as one)
-	 * @param skill the skill to check
-	 * @return {@code true} if the member knows the skill and a chat request can make it cast it
-	 */
+	/** See {@link PhantomPartySupport#isRequestSkill}. */
 	public static boolean isRequestSkill(Player member, Skill skill)
 	{
-		if ((member == null) || (skill == null) || (member.getKnownSkill(skill.getId()) == null))
-		{
-			return false;
-		}
-		final int id = skill.getId();
-		if ((id == PhantomServitorRules.SUMMON_FRIEND) || CUBIC_BY_SKILL.containsKey(id))
-		{
-			return true;
-		}
-		final Member recruit = getInstance()._members.get(member.getObjectId());
-		final PartyRole role = (recruit != null) ? recruit.role : PhantomManager.roleForClass(member.getPlayerClass());
-		if (!role.isSupport())
-		{
-			return false;
-		}
-		if ((id == RES_SKILL_ID) || (id == RECHARGE_ID) || isBuffSkill(skill))
-		{
-			return true;
-		}
-		for (int[] kit : new int[][]
-		{
-			FAST_HEAL_PRIORITY,
-			STRONG_HEAL_PRIORITY,
-			LIGHT_HEAL_PRIORITY
-		})
-		{
-			for (int healId : kit)
-			{
-				if (healId == id)
-				{
-					return true; // "heal me" uses the fast heal, else any affordable light, fast or strong heal
-				}
-			}
-		}
-		return false;
+		return PhantomPartySupport.isRequestSkill(member, skill);
 	}
 
-	/** Every buff the support knows, ignoring module buff filters (an explicit request from the player). */
-	private List<Skill> knownBuffs(Member state)
+	/** See {@link PhantomPartySupport#knownBuffs}. */
+	List<Skill> knownBuffs(Member state)
 	{
-		buffs(state);
-		return state.knownBuffs;
+		return phantomPartySupport().knownBuffs(state);
 	}
 
-	private List<Skill> resolveKit(Member state, int[] ids)
+	/** See {@link PhantomPartySupport#fastHealKit}. */
+	List<Skill> fastHealKit(Member state)
 	{
-		final List<Skill> list = new ArrayList<>();
-		for (int id : ids)
-		{
-			final Skill known = state.npc.getKnownSkill(id);
-			if (known != null)
-			{
-				list.add(known);
-			}
-		}
-		return list;
+		return phantomPartySupport().fastHealKit(state);
 	}
 
-	/** Known fast (2s-cast) heals, best first (resolved once). */
-	private List<Skill> fastHealKit(Member state)
+	/** See {@link PhantomPartySupport#strongHealKit}. */
+	List<Skill> strongHealKit(Member state)
 	{
-		if (!state.fastHealLookedUp)
-		{
-			state.fastHealLookedUp = true;
-			state.fastHealKit = resolveKit(state, FAST_HEAL_PRIORITY);
-		}
-		return state.fastHealKit;
+		return phantomPartySupport().strongHealKit(state);
 	}
 
-	/** Known big heals for non-critical gaps, best first (resolved once). */
-	private List<Skill> strongHealKit(Member state)
-	{
-		if (!state.strongHealLookedUp)
-		{
-			state.strongHealLookedUp = true;
-			state.strongHealKit = resolveKit(state, STRONG_HEAL_PRIORITY);
-		}
-		return state.strongHealKit;
-	}
-
-	/**
-	 * The support skill a module picks for this moment, from every skill of the category the support could cast now; the
-	 * server's own pick when no module answers (see {@link ModuleSupport}).
-	 */
-	private Skill supportChoice(Member state, Creature target, ModuleSupport.Category category, Skill chosen)
-	{
-		if ((chosen == null) || !ModuleSupport.active())
-		{
-			return chosen;
-		}
-		final List<Skill> options = new ArrayList<>();
-		if (category == ModuleSupport.Category.GROUP_HEAL)
-		{
-			addCastable(state, groupHealKit(state), options);
-		}
-		else
-		{
-			addCastable(state, fastHealKit(state), options);
-			addCastable(state, strongHealKit(state), options);
-			final Skill light = lightHeal(state);
-			if (light != null)
-			{
-				addCastable(state, List.of(light), options);
-			}
-		}
-		if (!options.contains(chosen))
-		{
-			options.add(0, chosen);
-		}
-		return ModuleSupport.choose(state.npc, target, category, chosen, options);
-	}
-
-	private void addCastable(Member state, List<Skill> kit, List<Skill> out)
-	{
-		final Player npc = state.npc;
-		for (Skill s : kit)
-		{
-			if (!out.contains(s) && !npc.isSkillDisabled(s) && (npc.getCurrentMp() >= s.getMpConsume()) && PhantomBuffs.canAffordReagent(npc, s))
-			{
-				out.add(s);
-			}
-		}
-	}
-
-	/**
-	 * Re-resolves the support kits (heals, res, recharge, buffs) when the support's known skills changed: a member that
-	 * learns a skill, or a higher level of one it knows, while recruited uses it at once instead of keeping the kit (and the
-	 * old skill levels) it was recruited with.
-	 */
-	private static void refreshSupportKits(Member state)
-	{
-		final long known = skillSignature(state.npc);
-		if (state.supportKitSkills == known)
-		{
-			return;
-		}
-		state.supportKitSkills = known;
-		state.fastHealLookedUp = false;
-		state.strongHealLookedUp = false;
-		state.groupHealLookedUp = false;
-		state.lightHealLookedUp = false;
-		state.lightHeal = null;
-		state.resLookedUp = false;
-		state.rechargeLookedUp = false;
-		state.buffs = null;
-	}
-
-	/**
-	 * A fingerprint of the known skills and their levels: it changes when a skill is learned, forgotten or raised a level
-	 * (a level up replaces the skill object but keeps the skill count). Order independent.
-	 */
+	/** See {@link PhantomPartySupport#skillSignature}. */
 	static long skillSignature(Player player)
 	{
-		long sum = 0;
-		int count = 0;
-		for (Skill skill : player.getAllSkills())
-		{
-			final long key = ((long) skill.getId() << 16) | (skill.getLevel() & 0xFFFF);
-			sum += key * 0x9E3779B97F4A7C15L;
-			count++;
-		}
-		return (sum * 31) + count;
+		return PhantomPartySupport.skillSignature(player);
 	}
 
-	/** The first heal in {@code kit} the support can actually cast right now - not disabled, MP covered, reagent in stock. */
-	private Skill firstCastable(Member state, List<Skill> kit)
+	/** See {@link PhantomPartySupport#emergencyHeal}. */
+	Skill emergencyHeal(Member state)
 	{
-		final Player npc = state.npc;
-		for (Skill s : kit)
-		{
-			if (!npc.isSkillDisabled(s) && (npc.getCurrentMp() >= s.getMpConsume()) && PhantomBuffs.canAffordReagent(npc, s))
-			{
-				return s;
-			}
-		}
-		return null;
+		return phantomPartySupport().emergencyHeal(state);
 	}
 
-	/**
-	 * The best FAST heal the support can cast right now (Greater Battle Heal, then Battle Heal) - the reactive
-	 * workhorse for emergencies and combat spikes. Speed over power: never a slow (5s) heal here.
-	 */
-	private Skill emergencyHeal(Member state)
+	/** See {@link PhantomPartySupport#lightHeal}. */
+	Skill lightHeal(Member state)
 	{
-		return firstCastable(state, fastHealKit(state));
+		return phantomPartySupport().lightHeal(state);
 	}
 
-	/**
-	 * Any heal the support can actually cast this moment, cheapest first - the low-MP fallback so healing never stops
-	 * while some heal remains affordable. A nearly-OOM healer that can no longer pay for Greater/Battle Heal still
-	 * casts plain Heal (or a strong heal if that is somehow all it has). Tries: cheap Heal, then a fast heal, then a
-	 * strong heal.
-	 */
-	private Skill anyAffordableHeal(Member state)
+	/** See {@link PhantomPartySupport#groupHealKit}. */
+	List<Skill> groupHealKit(Member state)
 	{
-		final Player npc = state.npc;
-		final Skill light = lightHeal(state); // Heal (1011) then Battle Heal - the cheapest per cast
-		if ((light != null) && !npc.isSkillDisabled(light) && (npc.getCurrentMp() >= light.getMpConsume()) && PhantomBuffs.canAffordReagent(npc, light))
-		{
-			return light;
-		}
-		final Skill fast = firstCastable(state, fastHealKit(state));
-		if (fast != null)
-		{
-			return fast;
-		}
-		return firstCastable(state, strongHealKit(state));
+		return phantomPartySupport().groupHealKit(state);
 	}
 
-	/**
-	 * The best STRONG heal for a big, non-critical gap where there's time to cast: Greater Battle Heal, then Major
-	 * Heal (MP-cheap; also the low-MP fallback), then Greater Heal. Falls back to a fast heal if it knows no big one.
-	 */
-	private Skill strongHeal(Member state)
+	/** See {@link PhantomPartySupport#res}. */
+	Skill res(Member state)
 	{
-		final Skill s = firstCastable(state, strongHealKit(state));
-		return (s != null) ? s : emergencyHeal(state);
+		return phantomPartySupport().res(state);
 	}
 
-	/** The cheapest heal this support knows (for small top-offs); falls back to a fast heal if it knows no cheap one. */
-	private Skill lightHeal(Member state)
+	/** See {@link PhantomPartyMovement#ensureFollow}. */
+	void ensureFollow(Member state)
 	{
-		if (!state.lightHealLookedUp)
-		{
-			state.lightHealLookedUp = true;
-			for (int id : LIGHT_HEAL_PRIORITY)
-			{
-				final Skill known = state.npc.getKnownSkill(id);
-				if (known != null)
-				{
-					state.lightHeal = known;
-					break;
-				}
-			}
-			if (state.lightHeal == null)
-			{
-				final List<Skill> kit = fastHealKit(state); // no cheap heal known - fall back to a fast heal it has
-				state.lightHeal = kit.isEmpty() ? null : kit.get(kit.size() - 1);
-			}
-		}
-		return state.lightHeal;
+		phantomPartyMovement().ensureFollow(state);
 	}
 
-	/** All party/group heals this support knows, strongest first (resolved once). */
-	private List<Skill> groupHealKit(Member state)
+	/** See {@link PhantomPartyMovement#standIfSitting}. */
+	static void standIfSitting(Player npc)
 	{
-		if (!state.groupHealLookedUp)
-		{
-			state.groupHealLookedUp = true;
-			final List<Skill> list = new ArrayList<>();
-			for (int id : GROUP_HEAL_PRIORITY)
-			{
-				final Skill known = state.npc.getKnownSkill(id);
-				if (known != null)
-				{
-					list.add(known);
-				}
-			}
-			state.groupHealKit = list;
-		}
-		return state.groupHealKit;
+		PhantomPartyMovement.standIfSitting(npc);
 	}
 
-	/** The strongest party/group heal the support can afford (MP + reagent) and cast right now, or {@code null}. */
-	private Skill groupHeal(Member state)
-	{
-		final Player npc = state.npc;
-		for (Skill s : groupHealKit(state))
-		{
-			if (!npc.isSkillDisabled(s) && (npc.getCurrentMp() >= s.getMpConsume()) && PhantomBuffs.canAffordReagent(npc, s))
-			{
-				return s;
-			}
-		}
-		return null;
-	}
-
-	/** How many living party members in support range are hurt below {@code threshold} (drives the group-heal decision). */
-	private int countHurtBelow(Member state, int threshold)
-	{
-		final Player npc = state.npc;
-		final Party party = state.owner.getParty();
-		if (party == null)
-		{
-			return (!state.owner.isDead() && (state.owner.getCurrentHpPercent() < threshold)) ? 1 : 0;
-		}
-		int hurt = 0;
-		for (Player member : party.getMembers())
-		{
-			if (!member.isDead() && (npc.calculateDistance2D(member) <= SUPPORT_RANGE) && (member.getCurrentHpPercent() < threshold))
-			{
-				hurt++;
-			}
-		}
-		return hurt;
-	}
-
-	/**
-	 * The heal to use on {@code target}: a FAST heal for a critically low target (speed saves it), the strong
-	 * MP-efficient heal for a big but non-critical gap (there's time), else the cheap heal for a small top-off.
-	 * Saves the expensive heal's MP for when it actually matters.
-	 */
-	private Skill chooseHeal(Member state, Player target)
-	{
-		if (target.getCurrentHpPercent() <= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP)
-		{
-			return emergencyHeal(state); // dying - fast heal, not a slow big one
-		}
-		if ((100 - target.getCurrentHpPercent()) >= BIG_HEAL_DEFICIT)
-		{
-			return strongHeal(state); // big non-critical gap - the MP-smart strong heal
-		}
-		final Skill light = lightHeal(state);
-		return (light != null) ? light : emergencyHeal(state);
-	}
-
-	private Skill res(Member state)
-	{
-		// Rez capability is data-driven: any member whose class naturally learned Resurrection (1016) can raise the
-		// fallen - not only the HEALER role. In this datapack that is the Cleric/Oracle line (HEALER) AND the Prophet
-		// line (BUFFER, which inherits Cleric's Resurrection); both run the support tick, so both now rez. A class
-		// that never learned it (a pure mage nuker, an Orc buffer) simply resolves to null and never enters the loop.
-		if (!state.resLookedUp)
-		{
-			state.res = state.npc.getKnownSkill(RES_SKILL_ID);
-			state.resLookedUp = true;
-		}
-		return state.res;
-	}
-
-	/** An HP heal (not a Recharge, buff or cleanse), so "another healer is on it" really means the target is being healed. */
-	private static boolean isHpHeal(Skill skill)
-	{
-		return (skill != null) && (skill.hasEffectType(EffectType.HEAL) || isHealId(skill.getId()));
-	}
-
-	private static boolean isHealId(int id)
-	{
-		for (int[] kit : new int[][]
-		{
-			FAST_HEAL_PRIORITY,
-			STRONG_HEAL_PRIORITY,
-			GROUP_HEAL_PRIORITY,
-			LIGHT_HEAL_PRIORITY
-		})
-		{
-			for (int healId : kit)
-			{
-				if (healId == id)
-				{
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * One-shot nudge back onto the leader: start moving to this member's formation slot now (no start-up jitter -
-	 * this is called on events like joining, a res, or an explicit "follow" order, where reacting promptly is
-	 * right); the per-tick {@link #driveFollow} keeps it tracking from there.
-	 */
-	private void ensureFollow(Member state)
-	{
-		final Player npc = state.npc;
-		if (!state.following || (state.owner == null) || npc.isDead())
-		{
-			return;
-		}
-		final Location spot = formationSpot(state, state.owner);
-		if (npc.calculateDistance2D(spot) <= FORMATION_TOLERANCE)
-		{
-			return; // already in position
-		}
-		npc.setRunning();
-		npc.getAI().setIntention(Intention.MOVE_TO, spot);
-		state.lastDestX = spot.getX();
-		state.lastDestY = spot.getY();
-	}
-
-	private static void standIfSitting(Player npc)
-	{
-		if (npc.isSitting())
-		{
-			npc.standUp();
-		}
-	}
-
-	/**
-	 * Gate a cast behind standing up. standUp() is a ~2.5s animation and a resting member is paralyzed while
-	 * seated, so a spell fired in the same tick would silently fail (checkUseMagicConditions rejects paralysis).
-	 * @return {@code true} if the member is already standing and may cast now; {@code false} if it just began
-	 *         getting up - the caller must return and retry next tick (without consuming any one-shot order) so the
-	 *         action lands once it is on its feet.
-	 */
+	/** See {@link PhantomPartySupport#readyToCast}. */
 	static boolean readyToCast(Player npc)
 	{
-		if (npc.isSitting())
-		{
-			npc.standUp();
-			return false;
-		}
-		return true;
+		return PhantomPartySupport.readyToCast(npc);
 	}
 
-	/**
-	 * Stock Interlude removes a player from their party when an Olympiad match starts. While the owner is in the match
-	 * (see {@link PhantomOlympiadManager#holdsPartyFor}) the member waits where it is instead of being released for
-	 * losing the party; once the owner is back it rejoins the owner's party.
-	 * @return {@code true} while the member is held (skip the rest of its tick)
-	 */
-	private boolean holdForOwnerMatch(Member state)
+	/** See {@link PhantomPartyMembership#holdForOwnerMatch}. */
+	boolean holdForOwnerMatch(Member state)
 	{
-		final Player owner = state.owner;
-		if (PhantomOlympiadManager.getInstance().holdsPartyFor(owner))
-		{
-			if (!state.olympiadHeld)
-			{
-				state.olympiadHeld = true;
-				state.npc.setTarget(null);
-				if (!state.npc.isDead())
-				{
-					state.npc.getAI().setIntention(Intention.IDLE);
-				}
-			}
-			return true;
-		}
-		if (state.olympiadHeld)
-		{
-			state.olympiadHeld = false;
-			if (!isPartiedWith(state) && PhantomOlympiadManager.rejoinParty(owner, state.npc))
-			{
-				ensureFollow(state);
-			}
-		}
-		return false;
+		return phantomPartyMembership().holdForOwnerMatch(state);
 	}
 
-	/** Takes a player out of whatever party it is in (best effort). */
-	private static void leaveParty(Player player)
+	/** See {@link PhantomPartyMembership#describeParty}. */
+	static String describeParty(Player player)
 	{
-		try
-		{
-			if ((player != null) && player.isInParty())
-			{
-				player.getParty().removePartyMember(player, PartyMessageType.LEFT);
-			}
-		}
-		catch (Exception e)
-		{
-			LOGGER.warning("PhantomPartyManager: could not clear a stale party on " + player.getName() + ": " + e.getMessage());
-		}
+		return PhantomPartyMembership.describeParty(player);
 	}
 
-	/** @return "no party" or the party's size and leader, for the log */
-	private static String describeParty(Player player)
+	/** See {@link PhantomPartyMembership#repairParty}. */
+	boolean repairParty(Member state)
 	{
-		if ((player == null) || !player.isInParty())
-		{
-			return "no party";
-		}
-		final Party party = player.getParty();
-		return party.getMemberCount() + " members, leader " + ((party.getLeader() == null) ? "?" : party.getLeader().getName());
+		return phantomPartyMembership().repairParty(state);
 	}
 
-	/**
-	 * Puts a member that fell out of its owner's party back into it, when the owner still has one with room.
-	 * @return whether the member is in its owner's party now
-	 */
-	private boolean repairParty(Member state)
+	/** See {@link PhantomPartyMembership#isPartiedWith}. */
+	boolean isPartiedWith(Member state)
 	{
-		final Player owner = state.owner;
-		final Player npc = state.npc;
-		if ((owner == null) || !owner.isOnline() || !owner.isInParty() || npc.isDead())
-		{
-			return false;
-		}
-		try
-		{
-			if (npc.isInParty() && (npc.getParty() != owner.getParty()))
-			{
-				leaveParty(npc);
-			}
-			if (!npc.isInParty() && (owner.getParty().getMemberCount() < 9))
-			{
-				npc.joinParty(owner.getParty());
-				LOGGER.info("Recruit " + npc.getName() + " put back into " + owner.getName() + "'s party");
-			}
-		}
-		catch (Exception e)
-		{
-			LOGGER.warning("PhantomPartyManager: could not put " + npc.getName() + " back into the party: " + e.getMessage());
-			return false;
-		}
-		return isPartiedWith(state);
+		return phantomPartyMembership().isPartiedWith(state);
 	}
 
-	private boolean isPartiedWith(Member state)
-	{
-		final Player owner = state.owner;
-		return (owner != null) && state.npc.isInParty() && owner.isInParty() && (state.npc.getParty() == owner.getParty());
-	}
-
-	private static boolean isMonsterNear(Player npc)
+	static boolean isMonsterNear(Player npc)
 	{
 		for (Monster monster : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, DANGER_RANGE))
 		{
@@ -9903,7 +3895,7 @@ public class PhantomPartyManager
 	 *         {@code false} while the party simply farms nearby, so a caster can sit to recover MP between casts and
 	 *         only stands when a mob turns on it.
 	 */
-	private static boolean underAttack(Player npc)
+	static boolean underAttack(Player npc)
 	{
 		for (Monster monster : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, DANGER_RANGE))
 		{
@@ -9915,64 +3907,10 @@ public class PhantomPartyManager
 		return false;
 	}
 
-	/** Releases a member from its party and despawns it. */
-	private void release(Member state, boolean graceful)
+	/** See {@link PhantomPartyMembership#release}. */
+	void release(Member state, boolean graceful)
 	{
-		final Player npc = state.npc;
-		restoreAutoSkills(state); // a released friend resumes ambient life with its full AutoUse kit back
-		// If this member was its camp's puller, clear the role so no one keeps a dangling pull run pointed at it.
-		final Camp camp = (state.owner == null) ? null : _camps.get(state.owner.getObjectId());
-		if ((camp != null) && (camp.pullerId == npc.getObjectId()))
-		{
-			camp.pullerId = 0;
-			camp.pulling = null;
-		}
-		_members.remove(npc.getObjectId());
-		if (state.owner != null)
-		{
-			// A released recruit leaves its owner's loot queue, and the next recruit in it takes its turn.
-			final Member next = _lootQueues.remove(state.owner.getObjectId(), state);
-			if ((next != null) && state.owner.isOnline())
-			{
-				startNextTrade(state.owner);
-			}
-		}
-		try
-		{
-			if (npc.isInParty() && !state.livingParty) // a living party's game party is the module's to change (HotColdHandoff)
-			{
-				npc.getParty().removePartyMember(npc, PartyMessageType.LEFT);
-			}
-		}
-		catch (Exception e)
-		{
-			// best effort
-		}
-		final Location lastSeen = new Location(npc.getX(), npc.getY(), npc.getZ());
-		PhantomManager.getInstance().despawnRecruit(npc);
-		if (state.afterRelease != null)
-		{
-			try
-			{
-				state.afterRelease.accept(lastSeen); // a town fake goes back to being a town fake
-			}
-			catch (Exception e)
-			{
-				LOGGER.warning(getClass().getSimpleName() + ": Failed to return " + npc.getName() + " to town: " + e.getMessage());
-			}
-		}
-	}
-
-	private static boolean containsAny(String text, String... needles)
-	{
-		for (String needle : needles)
-		{
-			if (text.contains(needle))
-			{
-				return true;
-			}
-		}
-		return false;
+		phantomPartyMembership().release(state, graceful);
 	}
 
 	/**

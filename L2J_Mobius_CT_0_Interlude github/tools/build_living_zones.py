@@ -359,6 +359,17 @@ ISLANDS = [
     ("Elven Ruins", 40000, 54000, 238000, 254000),  # the Talking Island dungeon: only Tiramisa or a scroll gets out
 ]
 
+# Dungeons under the surface in the same x and y (FPC-488): a box in x/y and the band in z that holds the floors, read
+# off the geodata by flooding the dungeon floor from a monster spawn. Every rock or wall point of these dungeons has only
+# the surface above in the geodata (the sea floor at -4672 over the Elven Ruins, the land at -3248 or higher over the
+# Elven Fortress dungeon), so a character or monster that clips into a wall lands up there. Bots are walked and placed
+# back into the band, and the dungeon's monsters are sent back to their spawn when they end up above it.
+UNDERGROUNDS = [
+    # name, min x, max x, min y, max y, min z, max z
+    ("Elven Ruins", 41100, 49900, 242500, 249900, -6900, -5800),  # floors -6656 to -5960, sea floor -4672 above
+    ("Elven Fortress", 11100, 27350, 74400, 82450, -4600, -3600),  # floors -4416 to -3856, land -3248 and up above
+]
+
 
 def load_npcs():
     """npc id -> (level, type, name)"""
@@ -602,9 +613,17 @@ def pick_from(points, center):
     return chosen
 
 
+# Spawn points never used as a hunting spot (x, y): a lone small spawn the pick took for its place, where a bot that walks in
+# finds next to nothing. Only that spot goes; the pick is otherwise unchanged.
+SKIP_SPOTS = {
+    (1740, 22546),  # FPC-470: Dark Elf Village newbie grounds, 3 Imps far from the rest; nearest spot to the village, so walk-ins hunted it dry
+}
+
+
 def pick_spots(center, spawns, npcs, lo, hi, radius):
     """Up to MAX_SPOTS monster spawn points near center whose level fits, spread out (farthest-point sampling)."""
-    return pick_from(candidates(center, spawns, npcs, lo, hi, radius), center)
+    spots = pick_from(candidates(center, spawns, npcs, lo, hi, radius), center)
+    return [s for s in spots if (s[0], s[1]) not in SKIP_SPOTS] or spots
 
 
 def spawn_count(points):
@@ -1219,6 +1238,8 @@ def main():
 
     for name, min_x, max_x, min_y, max_y in ISLANDS:
         lines.append('\t<island name="%s" minX="%d" maxX="%d" minY="%d" maxY="%d" />' % (name.replace("'", "&apos;"), min_x, max_x, min_y, max_y))
+    for name, min_x, max_x, min_y, max_y, min_z, max_z in UNDERGROUNDS:
+        lines.append('\t<underground name="%s" minX="%d" maxX="%d" minY="%d" maxY="%d" minZ="%d" maxZ="%d" />' % (name.replace("'", "&apos;"), min_x, max_x, min_y, max_y, min_z, max_z))
 
     for name, race, center_dest, lo, hi in STARTER_ZONES:
         found = routes_to(center_dest)
@@ -1230,10 +1251,13 @@ def main():
         if not spots:
             problems.append("starter zone %s: no monster spawns found" % name)
             continue
-        lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" starterRace="%s" ground="%s">' % (name, lo, hi, race, name))  # shortcut: newbie grounds are not split into parts, a new bot starts on its race's one ground; split them when the owner reviews them
+        counts = zone_monsters((cx, cy), spawns, npcs, lo, hi, STARTER_RADIUS)
+        # FPC-485: the spawn-weighted monster level, so bots leave the newbie grounds once outgrown (Zone.lastLevel), like any zone.
+        mob_level = sum(npcs[npc_id][0] * count for npc_id, count in counts.items()) / max(1, sum(counts.values()))
+        lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" starterRace="%s" ground="%s">' % (name, lo, hi, mob_level, race, name))  # shortcut: newbie grounds are not split into parts, a new bot starts on its race's one ground; split them when the owner reviews them
         for x, y, z in spots:
             lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
-        lines.extend(monster_lines(zone_monsters((cx, cy), spawns, npcs, lo, hi, STARTER_RADIUS)))
+        lines.extend(monster_lines(counts))
         lines.append("\t</zone>")
 
     review = []  # one record per ground, for tools/zone_review/parts.json

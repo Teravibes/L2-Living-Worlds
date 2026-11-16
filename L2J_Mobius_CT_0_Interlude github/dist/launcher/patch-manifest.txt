@@ -9,10 +9,11 @@
 #   - libs\GameServer.jar and libs\LoginServer.jar are ALWAYS included automatically - do NOT list them.
 #   - Blank lines and lines starting with # are ignored.
 #   - Forward or back slashes are both fine.
-#   - List every config file that changed in this release (game\config\*.ini
-#     included), even though it overwrites the tester's copy (owner decision
-#     2026-11-11). Say in the release notes which files are replaced, so
-#     testers note their own settings before patching.
+#   - List every config file that changed (game\config, login\config, module
+#     config folders). The patch does not put them at their real place: they go
+#     to config-updates\ and the servers install them at their next start,
+#     backing up the tester's file to config-backup\before-<version>\ and
+#     keeping the settings the tester changed. Name them in the release notes.
 #   - After every commit, re-check this list and report to the owner which
 #     entries are no longer needed. The owner decides on the spot whether each
 #     one stays or goes; never remove an entry without that decision. A tester
@@ -21,6 +22,20 @@
 #     Java fixes need NO entry - they ride in the jar, which is always included.
 #   - The build FAILS if a listed file is missing from the pack, so a typo or a
 #     stale path can't ship a broken patch.
+#
+# ---- next release (not released yet) ---------------------------------------
+# From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
+# say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
+# next patch on their changed settings are kept. Java rides in the jar.
+# NPC.ini: shift-click on a monster shows its stats with the drop and spoil lists (AltGameViewNpc) and monsters show
+# their level (ShowNpcLevel), both now True. The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
+game/config/NPC.ini
+# The brain is now fpc_brain.py plus the brain_service folder (FPC-502). Both must ship together: the new
+# fpc_brain.py does not start without the folder.
+brain/fpc_brain.py
+brain/brain_service
+# The fallback updater's message about config files changed with FPC-503.
+launcher/update.ps1
 #
 # ---- current release: v0.4.5 ----------------------------------------------
 # Castles, clan halls, Olympiad and noblesse for living bots, progression items (dyes, augments, fishing rewards),
@@ -62,7 +77,3 @@ game/modules/test-gear/module.json
 game/modules/test-gear/MODULE.md
 game/modules/test-gear/config/module.ini
 game/modules/test-gear/scripts/TestGearModule.java
-#
-# ---- v0.4.3 (two releases back; kept until the owner decides) ----
-# Armor ranking by role for bot gear.
-game/modules/living-population/data/armor_ranks.tsv

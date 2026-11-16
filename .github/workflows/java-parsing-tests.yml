@@ -32,15 +32,20 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/modules/**"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/commons/util/ConfigUpdates.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/js/**"
       - "L2J_Mobius_CT_0_Interlude github/tools/gen_ini_defaults.py"
       - "L2J_Mobius_CT_0_Interlude github/dist/game/config/**"
       - "L2J_Mobius_CT_0_Interlude github/dist/game/modules/living-population/config/**"
       - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/index.html"
+      - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/src/**"
+      - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/build_editor.py"
       - ".github/workflows/java-parsing-tests.yml"
   push:
     branches:
@@ -72,15 +77,20 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/modules/**"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/commons/util/ConfigUpdates.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/js/**"
       - "L2J_Mobius_CT_0_Interlude github/tools/gen_ini_defaults.py"
       - "L2J_Mobius_CT_0_Interlude github/dist/game/config/**"
       - "L2J_Mobius_CT_0_Interlude github/dist/game/modules/living-population/config/**"
       - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/index.html"
+      - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/src/**"
+      - "L2J_Mobius_CT_0_Interlude github/tools/l2admin/build_editor.py"
       - ".github/workflows/java-parsing-tests.yml"
 
 jobs:
@@ -131,7 +141,12 @@ jobs:
             "java/org/l2jmobius/gameserver/managers/PlayerGearRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java" \
+            "java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java" \
+            "java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java" \
+            "java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java" \
+            "java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java" \
+            "java/org/l2jmobius/commons/util/ConfigUpdates.java" \
             "java/org/l2jmobius/gameserver/modules/Json.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleException.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifest.java" \
@@ -174,6 +189,11 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/LivingRoute.java" \
             "java/org/l2jmobius/gameserver/livingpop/TravelConfig.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLife.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdLifeTravel.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdLifeShopping.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdLifeCrafting.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdLifeQuests.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdLifeWorldActivities.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingSupplies.java" \
             "java/org/l2jmobius/gameserver/livingpop/CrowdRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownCrowd.java" \
@@ -244,6 +264,15 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java" \
             tests/java/*.java
           java -cp build/test-classes FakePlayerChatParsingTest
+          java -cp build/test-classes ConfigUpdatesTest
+          java -cp build/test-classes PhantomRaidRingTest
+          java -cp build/test-classes PhantomAlliedRulesTest
+          java -cp build/test-classes LivingShoppingTest
+          java -cp build/test-classes LivingCraftingTest
+          java -cp build/test-classes LivingQuestProgressionTest
+          java -cp build/test-classes LivingPartyRulesTest
+          java -cp build/test-classes LivingClanActivityTest
+          java -cp build/test-classes LivingWorldActivityTest
           java -cp build/test-classes PhantomCombatPotionsTest
           java -cp build/test-classes FakePlayerStorePricingTest
           java -cp build/test-classes FakePlayerStoreEligibilityTest
@@ -265,6 +294,8 @@ jobs:
           java -cp build/test-classes PhantomPartyDowntimeTest
           java -cp build/test-classes PhantomPartyCommandRulesTest
           java -cp build/test-classes PhantomMoveAsideTest
+          java -cp build/test-classes PhantomRaidRingTest
+          java -cp build/test-classes PhantomAlliedRulesTest
           java -cp build/test-classes PhantomCasterPositioningTest
           java -cp build/test-classes PhantomEncounterBuffsTest
           java -cp build/test-classes PhantomServitorRulesTest

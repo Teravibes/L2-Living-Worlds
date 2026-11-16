@@ -289,7 +289,7 @@ public final class GoalPlanner
 			// Mid-hunt, a zone that still fits but went bad: it moves on, as a player leaves a spot that stopped paying.
 			else if ((view.moveReason() != null) && (view.betterZone() != null) && !view.betterZone().equals(view.zoneName()))
 			{
-				candidates.add(new Candidate(Goal.RELOCATE, MOVE_PRIORITY, "Leaves " + view.zoneName() + " for " + view.betterZone() + ": " + view.moveReason(), null, (ZoneChooser.isAvoidMove(view.moveReason()) ? "avoid-" : "move-") + view.zoneName() + "-" + view.betterZone()));
+				candidates.add(new Candidate(Goal.RELOCATE, MOVE_PRIORITY, "Leaves " + view.zoneName() + " for " + view.betterZone() + ": " + view.moveReason(), null, (ZoneChooser.isAvoidMove(view.moveReason()) ? "avoid-" : ZoneChooser.isStarterSpill(view.moveReason()) ? "spill-" : "move-") + view.zoneName() + "-" + view.betterZone()));
 			}
 		}
 		else if (view.betterZone() != null)
@@ -328,7 +328,8 @@ public final class GoalPlanner
 		final List<Candidate> candidates = new ArrayList<>();
 		for (Candidate candidate : plan.considered())
 		{
-			// A mid-hunt move waits too: the party picked its zone together. An "avoid-" move is not held back: the member leaves the party and goes.
+			// A mid-hunt move waits too: the party picked its zone together. A "spill-" move out of crowded newbie grounds is not held back either (FPC-487).
+			// An "avoid-" move is not held back: the member leaves the party and goes.
 			final boolean routine = (((candidate.goal() == Goal.TOWN) && !URGENT_IN_PARTY.contains(candidate.key())) || candidate.key().startsWith("move-")) && candidate.available();
 			candidates.add(routine ? new Candidate(candidate.goal(), candidate.priority(), candidate.reason(), "it hunts with its party until a break", candidate.key()) : candidate);
 		}

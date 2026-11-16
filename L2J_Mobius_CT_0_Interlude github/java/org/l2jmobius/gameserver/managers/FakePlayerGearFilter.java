@@ -184,10 +184,21 @@ public class FakePlayerGearFilter
 					items.add(facts(item));
 				}
 			}
-			_obtainable = PlayerGearRules.obtainable(buyLists, multisells, npcId -> !SpawnTable.getInstance().getSpawns(npcId).isEmpty(), dropped, recipes, PlayerGearRules.QUEST_GEAR, starter);
+			_obtainable = PlayerGearRules.obtainable(buyLists, multisells, npcId -> isBaseGameNpc(npcId) && !SpawnTable.getInstance().getSpawns(npcId).isEmpty(), dropped, recipes, PlayerGearRules.QUEST_GEAR, starter);
 			_allowed = set = PlayerGearRules.allowed(items, _obtainable);
 			return set;
 		}
+	}
+
+	/**
+	 * A module's npc (the GM Shop Full merchant in Giran and the like) is no merchant a player meets in Interlude: what it sells is a
+	 * server owner's extra, so it never makes gear obtainable for bots and is no town shop for them (FPC-477).
+	 * @param npcId an npc
+	 * @return whether the base game (with the server's custom npcs) defines it, not a module
+	 */
+	public static boolean isBaseGameNpc(int npcId)
+	{
+		return NpcData.getInstance().getBaseGameNpcIds().contains(npcId);
 	}
 
 	private static Facts facts(ItemTemplate item)

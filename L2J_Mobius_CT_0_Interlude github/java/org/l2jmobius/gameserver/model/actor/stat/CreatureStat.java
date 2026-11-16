@@ -369,15 +369,16 @@ public class CreatureStat
 			defence *= NpcConfig.RAID_MDEFENCE_MULTIPLIER;
 		}
 		
-		if ((skill != null) && (target != null) && target.isPlayable())
+		// Class balance: this player (or its summon) defending against a monster's skill. The target is the attacker.
+		if ((skill != null) && (target != null) && _creature.isPlayable() && !target.isPlayable())
 		{
 			if (skill.isMagic())
 			{
-				defence *= ClassBalanceConfig.PVE_MAGICAL_SKILL_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()];
+				defence *= ClassBalanceConfig.PVE_MAGICAL_SKILL_DEFENCE_MULTIPLIERS[_creature.asPlayer().getPlayerClass().getId()];
 			}
 			else
 			{
-				defence *= ClassBalanceConfig.PVE_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()];
+				defence *= ClassBalanceConfig.PVE_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[_creature.asPlayer().getPlayerClass().getId()];
 			}
 		}
 		
@@ -580,16 +581,7 @@ public class CreatureStat
 	 */
 	public double getPDef(Creature target)
 	{
-		if (_creature.isPlayable() && (target != null))
-		{
-			if (target.isPlayable())
-			{
-				return ClassBalanceConfig.PVP_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[_creature.asPlayer().getPlayerClass().getId()] * calcStat(Stat.POWER_DEFENCE, _creature.isRaid() ? _creature.getTemplate().getBasePDef() * NpcConfig.RAID_PDEFENCE_MULTIPLIER : _creature.getTemplate().getBasePDef(), target, null);
-			}
-			
-			return ClassBalanceConfig.PVE_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[_creature.asPlayer().getPlayerClass().getId()] * calcStat(Stat.POWER_DEFENCE, _creature.isRaid() ? _creature.getTemplate().getBasePDef() * NpcConfig.RAID_PDEFENCE_MULTIPLIER : _creature.getTemplate().getBasePDef(), target, null);
-		}
-		
+		// Class balance defence multipliers are applied by each damage formula (auto attack, skill, blow, energy), not here.
 		return calcStat(Stat.POWER_DEFENCE, _creature.isRaid() ? _creature.getTemplate().getBasePDef() * NpcConfig.RAID_PDEFENCE_MULTIPLIER : _creature.getTemplate().getBasePDef(), target, null);
 	}
 	

@@ -10,6 +10,7 @@ import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropGroupHolder;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropHolder;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
+import org.l2jmobius.gameserver.model.drops.DropRules;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 
@@ -175,13 +176,14 @@ public final class FermataDropTable
 	
 	private static ItemTemplate template(DropHolder drop)
 	{
-		return drop.getItemId() > 0 ? ItemData.getInstance().getTemplate(drop.getItemId()) : null;
+		return ((drop.getItemId() > 0) && !DropRules.excluded(drop.getItemId())) ? ItemData.getInstance().getTemplate(drop.getItemId()) : null; // an item that never drops is not listed
 	}
 	
 	private static Item item(DropHolder drop, double amountRate, double chance)
 	{
-		final int min = scaled(drop.getMin(), amountRate);
-		return new Item(drop.getItemId(), min, Math.max(min, scaled(drop.getMax(), amountRate)), chance);
+		final double rate = DropRules.single(drop.getItemId()) ? 1.0 : amountRate; // a single item drops one copy (DropAmountStackableOnly)
+		final int min = scaled(drop.getMin(), rate);
+		return new Item(drop.getItemId(), min, Math.max(min, scaled(drop.getMax(), rate)), chance);
 	}
 	
 	private static int scaled(int count, double rate)

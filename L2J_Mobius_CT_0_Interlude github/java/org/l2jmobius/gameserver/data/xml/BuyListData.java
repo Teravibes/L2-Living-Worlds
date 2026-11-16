@@ -101,8 +101,8 @@ public class BuyListData implements IXmlReader
 			LOGGER.log(Level.WARNING, "Failed to load buyList data from database.", e);
 		}
 		
-		// Project hook: all custom FakePlayer and Phantom gear pools derive from these buy lists.
-		FakePlayerGearFilter.onBuyListsReloaded();
+		// Project hook: the bot and phantom gear allow-list reads these buy lists.
+		FakePlayerGearFilter.invalidate();
 	}
 	
 	@Override

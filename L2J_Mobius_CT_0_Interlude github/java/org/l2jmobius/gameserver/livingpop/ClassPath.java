@@ -211,7 +211,7 @@ public final class ClassPath
 			return 56;
 		}
 		// The owner's bot is a human Fighter who becomes a Warrior, a Gladiator and a Duelist.
-		if (ColdSeedPlan.OWNER.equalsIgnoreCase(name))
+		if (ColdSeedPlan.is(ColdSeedPlan.OWNER, name))
 		{
 			switch (classId)
 			{
@@ -230,12 +230,12 @@ public final class ClassPath
 			}
 		}
 		// aiTeras: a dwarf who wants to be a spoiler: a Scavenger, then a Bounty Hunter and a Fortune Seeker.
-		if (ColdSeedPlan.FRIEND.equalsIgnoreCase(name) && (classId == 53))
+		if (ColdSeedPlan.is(ColdSeedPlan.FRIEND, name) && (classId == 53))
 		{
 			return 54;
 		}
 		// aiSonOfZion: a Mystic who becomes a Cleric and a Bishop, or an Orc Fighter who becomes a Raider (then Destroyer and Titan).
-		if (ColdSeedPlan.ZION.equalsIgnoreCase(name))
+		if (ColdSeedPlan.is(ColdSeedPlan.ZION, name))
 		{
 			switch (classId)
 			{
@@ -256,8 +256,40 @@ public final class ClassPath
 		return next(classId, botId);
 	}
 
+	/**
+	 * FPC-469: the line each Dwarven Fighter takes, set by the population so its dwarves split half and half between the Scavenger
+	 * (54) and the Artisan (56) by birth order, instead of the per-bot pick that can leave a world with almost no crafters or spoilers.
+	 * Gives -1 for a bot it does not decide (no population running).
+	 */
+	private static volatile java.util.function.LongToIntFunction _dwarfLine = botId -> -1;
+
+	/** @param line the line (54 or 56) a Dwarven Fighter of this id takes, or -1 to leave it to the per-bot pick; null resets */
+	public static void setDwarfLine(java.util.function.LongToIntFunction line)
+	{
+		_dwarfLine = (line == null) ? (botId -> -1) : line;
+	}
+
+	/**
+	 * FPC-469: the half and half split by birth order: the dwarves sorted by id take the Artisan and the Scavenger line in turn,
+	 * the first an Artisan.
+	 * @param rank the dwarf's place among the population's dwarves by id, from 0
+	 * @return 56 (Artisan) or 54 (Scavenger)
+	 */
+	public static int dwarfLineByRank(int rank)
+	{
+		return ((rank % 2) == 0) ? 56 : 54;
+	}
+
 	public static int next(int classId, long botId)
 	{
+		if (classId == 53)
+		{
+			final int line = _dwarfLine.applyAsInt(botId);
+			if ((line == 54) || (line == 56))
+			{
+				return line;
+			}
+		}
 		final List<Integer> options = NEXT.getOrDefault(classId, List.of());
 		if (options.isEmpty())
 		{

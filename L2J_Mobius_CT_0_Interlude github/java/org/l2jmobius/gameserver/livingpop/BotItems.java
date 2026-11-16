@@ -357,7 +357,8 @@ public final class BotItems
 		return !_carried.isEmpty() && (cheapestLoose(keep, catalog, 0) == null);
 	}
 
-	private long held(int itemId)
+	/** @return how many of an item it holds, in the bag and the warehouse */
+	public synchronized long held(int itemId)
 	{
 		return _carried.getOrDefault(itemId, 0L) + _warehouse.getOrDefault(itemId, 0L);
 	}
@@ -425,6 +426,25 @@ public final class BotItems
 		if ((itemId > 0) && (count > 0))
 		{
 			_carried.merge(itemId, count, Long::sum);
+		}
+	}
+
+	/**
+	 * Sets the total held of an item (bag and warehouse together) to what a live character reports it holds, once, so an item that sat in both is not
+	 * counted twice: more is taken into the bag, fewer is taken from the bag first and then the warehouse.
+	 * @param itemId the item
+	 * @param count how many the character holds now
+	 */
+	public synchronized void setHeld(int itemId, long count)
+	{
+		final long have = held(itemId);
+		if (count > have)
+		{
+			takeIn(itemId, count - have);
+		}
+		else if (count < have)
+		{
+			remove(itemId, have - count);
 		}
 	}
 

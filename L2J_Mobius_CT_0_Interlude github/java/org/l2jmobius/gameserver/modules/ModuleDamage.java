@@ -67,6 +67,27 @@ public class ModuleDamage
 		void onDamage(Creature attacker, Creature target, double damage, Skill skill, boolean damageOverTime);
 	}
 
+	private record InterceptorRegistration(ModuleHandles owner, Interceptor interceptor) { }
+	private static final List<InterceptorRegistration> INTERCEPTORS = new CopyOnWriteArrayList<>();
+
+	/**
+	 * Sees a hit BEFORE it lands: before CP and HP are lowered and before death is decided, so a module can shrink,
+	 * absorb or grow it. Runs on the native thread outside the target's status monitor; keep it quick, and do not
+	 * start another hit on the same target from it.
+	 */
+	public interface Interceptor
+	{
+		/**
+		 * @param attacker who deals it (may be {@code null})
+		 * @param target who would take it
+		 * @param damage the damage about to land, after earlier interceptors
+		 * @param survivable the most damage the target can take and still have 1 HP left (CP counted when this hit goes through CP); a result up to this value cannot kill
+		 * @param damageOverTime {@code true} for a damage-over-time tick (the skill is not known this deep in the core)
+		 * @return the damage to apply: {@code 0} absorbs the hit; a negative or non-finite result is read as no change
+		 */
+		double beforeDamage(Creature attacker, Creature target, double damage, double survivable, boolean damageOverTime);
+	}
+
 	private static final List<HealRegistration> HEAL_LISTENERS = new CopyOnWriteArrayList<>();
 
 	/** Told about every instant heal that restored HP. */
@@ -121,6 +142,50 @@ public class ModuleDamage
 		return !LISTENERS.isEmpty();
 	}
 
+	/** Be asked about every hit before it lands (see {@link Interceptor}); a core without this method has no pre-damage hook. */
+	public void addInterceptor(Interceptor interceptor)
+	{
+		INTERCEPTORS.add(new InterceptorRegistration(_handles, Objects.requireNonNull(interceptor)));
+		_handles.record("pre-damage interceptor");
+	}
+
+	/** @return {@code true} if anything intercepts hits, so the core can skip the work when no module does */
+	public static boolean intercepting()
+	{
+		return !INTERCEPTORS.isEmpty();
+	}
+
+	/**
+	 * Called by the core for each hit before it lands, with no change when nothing intercepts.
+	 * @return the damage to apply
+	 */
+	// Notes: the caller applies the returned damage to CP/HP; reflect, life steal and damage-received listeners on the auto-attack
+	// path still use the original hit (an absorbed hit still reflects). Lethal Strike / Half-Kill set HP directly and bypass this.
+	public static double intercept(Creature attacker, Creature target, double damage, double survivable, boolean damageOverTime)
+	{
+		double result = damage;
+		for (InterceptorRegistration registration : INTERCEPTORS)
+		{
+			try
+			{
+				final double changed = registration.interceptor().beforeDamage(attacker, target, result, survivable, damageOverTime);
+				if (Double.isFinite(changed) && (changed >= 0))
+				{
+					result = changed;
+				}
+			}
+			catch (VirtualMachineError e)
+			{
+				throw e;
+			}
+			catch (Throwable e) // a module's LinkageError or AssertionError must not abort the hit
+			{
+				LOGGER.log(Level.WARNING, "Pre-damage interceptor from module '" + registration.owner().getModuleId() + "' failed.", e);
+			}
+		}
+		return result;
+	}
+
 	/** Called by the core for each hit that lowers HP. */
 	public static void dealt(Creature attacker, Creature target, double damage, Skill skill, boolean damageOverTime)
 	{
@@ -148,6 +213,18 @@ public class ModuleDamage
 		return REPORTING_REFLECTED.get();
 	}
 
+	/**
+	 * Inside an {@link Interceptor}: the skill of the hit being asked about. {@code null} for an auto attack, reflected damage, or a share
+	 * of a hit passed on to a servitor or by a transfer (the whole hit was already asked about). The core tracks every hit while a module
+	 * has a damage listener or an interceptor.
+	 * @return the hit's skill, or {@code null}
+	 */
+	public static Skill interceptedSkill()
+	{
+		final Scope scope = CURRENT.get();
+		return ((scope == null) || scope._heal || scope._reflection || scope._reflected || scope._transfer) ? null : scope._skill;
+	}
+
 	/** Be told about every hit that lowers HP. */
 	public void addListener(Listener listener)
 	{
@@ -158,7 +235,7 @@ public class ModuleDamage
 	/** Core-only: measure a damage operation without replacing any native status rule. */
 	public static Scope captureDamage(Creature attacker, Creature target, Skill skill, boolean damageOverTime)
 	{
-		if (!active())
+		if (!active() && !intercepting()) // an interceptor alone also needs the scope: interceptedSkill() reads the hit's skill from it
 		{
 			return null;
 		}
@@ -168,14 +245,16 @@ public class ModuleDamage
 		// Native status transfers call reduceCurrentHp with a null skill; retain their originating hit's metadata.
 		final boolean transfer = (skill == null) && (parent != null) && parent._recording && !parent._heal && !parent._reflection
 			&& (parent._source == attacker) && (parent._target != target);
-		return new Scope(attacker, target, reflection ? null : transfer ? parent._skill : skill,
+		final Scope scope = new Scope(attacker, target, reflection ? null : transfer ? parent._skill : skill,
 			damageOverTime || (transfer && parent._damageOverTime), false, false, reflection || (transfer && parent._reflected));
+		scope._transfer = transfer;
+		return scope;
 	}
 
 	/** Core-only: identify reflected damage for observers while retaining the original skill's native damage flags. */
 	public static Scope captureReflection(Creature reflector, Creature target)
 	{
-		return active() ? new Scope(reflector, target, null, false, false, true, true) : null;
+		return (active() || intercepting()) ? new Scope(reflector, target, null, false, false, true, true) : null; // with interceptors only, it keeps a reflected hit from reading the outer hit's skill
 	}
 
 	/** Core-only: isolate each instant effect; only regular HEAL effects receive healing credit. */
@@ -243,6 +322,8 @@ public class ModuleDamage
 		private final boolean _reflection;
 		/** The damage this scope reports is reflected (see {@link ModuleDamage#isReflected()}); reporting only. */
 		private final boolean _reflected;
+		/** A share of another hit passed on (a servitor's or a Transfer Pain share): interceptors were already asked about the whole hit. */
+		private boolean _transfer;
 		private boolean _recording = true;
 		private final Map<Creature, Double> _amounts = new LinkedHashMap<>();
 

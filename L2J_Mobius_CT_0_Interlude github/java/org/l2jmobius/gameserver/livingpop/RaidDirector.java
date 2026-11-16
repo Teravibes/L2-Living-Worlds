@@ -40,8 +40,8 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
  */
 public final class RaidDirector
 {
-	/** Tuning, from the module settings. {@code sync}: the world's own boss is the one that is killed (see {@link Host#open}), else the director keeps a respawn clock of its own. {@code excluded}: boss ids parties leave alone. {@code retries}: how many times a party that wiped goes again with the same members before it is disbanded; {@code cooldownMs}: how long each member of a disbanded party stays out of every raid party. */
-	public record Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded, boolean questBosses)
+	/** Tuning, from the module settings. {@code sync}: the world's own boss is the one that is killed (see {@link Host#open}), else the director keeps a respawn clock of its own. {@code excluded}: boss ids parties leave alone. {@code retries}: how many times a party that wiped goes again with the same members before it is disbanded; {@code cooldownMs}: how long each member of a disbanded party stays out of every raid party. {@code botGrandBosses}: bots may take the grand bosses at all (RaidWorldSync also needed; off: no bot ever goes for one). */
+	public record Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded, boolean questBosses, boolean botGrandBosses)
 	{
 	}
 
@@ -89,12 +89,17 @@ public final class RaidDirector
 	}
 
 	/**
-	 * Grand bosses cold raids take (world sync only): the three bots can take on paper, whose script keeps the boss standing in the world and whose kill needs no
-	 * attacker (ai/bosses QueenAnt, Core, Orfen: onKill sets the boss DEAD and starts its respawn). Left out: Zaken, Antharas, Valakas, Baium and Frintezza (no
-	 * team in reach, or a lair the paper fight does not model).
-	 * shortcut: the minions their scripts spawn (Queen Ant's nurses, Core's and Orfen's escorts) are not on paper; only the template's Privates are.
+	 * Grand bosses cold raids take (world sync only, and only with {@link Config#botGrandBosses}, True by default; with it off no bot gathers for, pays for, enters or kills one), all eight; each one's lair rules (entry item, night, bot limits, whether it stands in the world) are in {@link GrandBossEntry}.
+	 * <ul>
+	 * <li>In the world while idle (Queen Ant, Core, Orfen, Zaken, Antharas in its nest, Valakas hidden and dormant): the command kill is handed to the boss's ai/bosses script, whose
+	 * onKill sets it DEAD and starts its respawn (none of them uses the killer).</li>
+	 * <li>Not in the world while idle (Baium is a statue, Frintezza is spawned by the entry scene): a win does what the script does on the kill (status DEAD, respawn time saved,
+	 * its unlock timer started, Baium's statue removed).</li>
+	 * </ul>
+	 * shortcut: the minions their scripts spawn are on paper once (a few waves of Zaken's, Antharas's first behemoths, Baium's archangels, Frintezza's demons and portraits and the
+	 * weak Scarlet), without respawns; Frintezza's songs, Antharas's bombers and the rest of each script's play are not modeled.
 	 */
-	public static final Set<Integer> GRAND_BOSSES = Set.of(29001, 29006, 29014);
+	public static final Set<Integer> GRAND_BOSSES = Set.of(29001, 29006, 29014, 29022, 29019, 29028, 29020, 29045);
 
 	/**
 	 * Raid bosses that player quests need killed (Noblesse, Fate's Whisper, the clan reputation and fame quests, Ketra and
@@ -166,6 +171,12 @@ public final class RaidDirector
 		/** @return what an item is worth, for splitting the loot */
 		long value(int itemId);
 
+		/** @return whether an item is on the wanted list (a boss that drops one is raided first) */
+		default boolean wanted(int itemId)
+		{
+			return false;
+		}
+
 		/**
 		 * Hands a raider its share of an item: into the town's stock under the bot, or, while bots keep real items, sold
 		 * to the town trader at the raid loot price (special loot) or into its bag to sell like other loot.
@@ -180,6 +191,16 @@ public final class RaidDirector
 
 		/** Writes the bot's row now, so a raid's result (and the bot being away) is not lost if the server stops before its next resolve. */
 		void save(ColdBot bot);
+
+		/**
+		 * Gives a bot back something it paid (a clan hall registration), whether it is cold or hot at this moment: a cold bot on its row under its lock, a hot one through
+		 * its live character's bag on a game thread.
+		 * @param bot the bot
+		 * @param itemId the item (57 for adena)
+		 * @param count how many
+		 * @return whether it was paid; false only while the bot is between cold and hot (no row to write and no character to pay), so the caller tries again
+		 */
+		boolean refund(ColdBot bot, int itemId, long count);
 
 		/**
 		 * The raid points a member of the party that killed the boss earns (RaidBoss.doDie, RaidBoss.java:83: each member of the killer's party), which rank it
@@ -262,6 +283,7 @@ public final class RaidDirector
 	private final List<Raid> _raids = new ArrayList<>();
 	private final Set<Raid> _entered = new HashSet<>(); // raids whose summon (or sepulcher entry) was tried
 	private final Set<Integer> _summoned = new HashSet<>(); // ALTAR and SEPULCHER bosses of running raids the director has put in the world
+	private final Map<Integer, String> _grandNote = new HashMap<>(); // grand boss -> the last thing logged about it (logged again only when it changes)
 	private final RaidStats _stats = new RaidStats(20); // how each boss has gone, against what the model said
 	private List<BossInfo> _bosses = List.of();
 	private long _nextCheck;
@@ -408,11 +430,22 @@ public final class RaidDirector
 			}
 		}
 		final List<BossInfo> bosses = new ArrayList<>(_bosses);
-		bosses.sort((x, y) -> Integer.compare(y.level(), x.level())); // the best loot first
+		// A boss that drops something on the wanted list first (a recipe the server is after), then the best loot.
+		final Map<Integer, Boolean> wants = new HashMap<>();
+		for (BossInfo boss : bosses)
+		{
+			wants.put(boss.id(), dropsWanted(boss, host));
+		}
+		bosses.sort((x, y) ->
+		{
+			final int byWant = Boolean.compare(wants.get(y.id()), wants.get(x.id()));
+			return (byWant != 0) ? byWant : Integer.compare(y.level(), x.level());
+		});
 		for (ClanRaid clan : new ArrayList<>(_clanRaids.values()))
 		{
 			final BossInfo boss = boss(clan.bossId());
-			if ((boss == null) || (boss.kind() != Kind.WORLD) || !free(boss, now, host) || _raids.stream().anyMatch(raid -> clan.equals(raid.clan())))
+			// shortcut: a clan's goal never takes a grand boss (the lair rules - entry item, team size, night - are applied on the world path only); upgrade by running them in clanTeam
+			if ((boss == null) || (boss.kind() != Kind.WORLD) || GRAND_BOSSES.contains(boss.id()) || !free(boss, now, host) || _raids.stream().anyMatch(raid -> clan.equals(raid.clan())))
 			{
 				continue;
 			}
@@ -432,8 +465,8 @@ public final class RaidDirector
 				}
 				_clanRaids.remove(clan.clanId());
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
-				start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
-				settle(switched, team, now, life); // after the start: if it threw, the finally puts them back
+				final boolean started = start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
+				settle(switched, started ? team : null, now, life); // after the start: if it threw, the finally puts them back; a raid that did not start books no switch
 			}
 			finally
 			{
@@ -464,6 +497,13 @@ public final class RaidDirector
 			try
 			{
 				final List<RaidPlanner.Member> candidates = candidates(boss, bots, life, host, taken, now, byId, switched);
+				final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
+				final int inLevel = candidates.size();
+				if (entry != null)
+				{
+					// A lair's entry: the level it lets in, and the entry item owned or paid for. A leader-only item (Frintezza's scroll) is checked on the elected tank below.
+					candidates.removeIf(m -> !GrandBossEntry.qualifies(entry, byId.get(m.id()).getLevel(), !entry.leaderOnly() && (m.seat() == RaidPlanner.Seat.TANK), byId.get(m.id()).getItems().held(entry.itemId()), byId.get(m.id()).getAdena()));
+				}
 				final Set<Long> questers = new HashSet<>();
 				for (RaidPlanner.Member member : candidates)
 				{
@@ -484,14 +524,30 @@ public final class RaidDirector
 				}
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
 				final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, System.currentTimeMillis(), arrive) : null; // the script's entry minute is on the wall clock
-				final long entry = (window != null) ? window.entryAt() : arrive;
+				final long entryAt = (window != null) ? window.entryAt() : arrive;
 				final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
-				final RaidPlanner.Params p = _config.planner();
+				final RaidPlanner.Params p = (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
 				final RaidPlanner.Params params = (limitMs <= 0L) ? p : new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), limitMs / 1000.0), p.skillSeconds(), p.clanWeight());
 				final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
 				// shortcut: a sepulcher run is fought with the buffers' Member.buff on the whole team (RaidPlanner.fightWaves takes no host buff measure), so it waits on no measuring; upgrade with a fightWaves that takes Buffs.
 				final RaidPlanner.Buffs buffs = (candidates.isEmpty() || (boss.kind() == Kind.SEPULCHER)) ? null : host.buffs(boss, byId);
 				RaidPlanner.Team team = (boss.kind() == Kind.SEPULCHER) ? sepulcherTeam(boss, candidates, questers, byId, params) : (boss.kind() == Kind.WORLD) ? RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs) : questTeam(boss, candidates, questers, params, clanOf, buffs);
+				// The seat that pays for a leader-only item is the elected tank: one who cannot pay is passed over and the team is made again.
+				while ((team != null) && (entry != null) && entry.leaderOnly())
+				{
+					final long tank = leaderOf(team);
+					final ColdBot leader = byId.get(tank);
+					if ((leader == null) || GrandBossEntry.affords(entry, true, leader.getItems().held(entry.itemId()), leader.getAdena()))
+					{
+						break;
+					}
+					candidates.removeIf(m -> m.id() == tank);
+					team = RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs);
+				}
+				if (entry != null)
+				{
+					note(boss, team != null, (team == null) ? (candidates.size() + " of " + inLevel + " bots in its level window qualify (entry item owned or " + GrandBossEntry.ITEM_PRICE + " adena); no team of " + params.minSize() + " to " + params.maxSize() + " wins") : ("a team of " + team.members().size() + " goes, win chance " + Math.round(team.winChance() * 100.0) + "%"));
+				}
 				if ((team != null) && (window != null))
 				{
 					// The rooms start when the party is ready (start: max(rooms, arrive + prep)) but the hall puts it out at the window's end all the same: a
@@ -510,8 +566,8 @@ public final class RaidDirector
 				{
 					continue; // the boss waits (or its team's buffs are still being measured)
 				}
-				start(boss, team, byId, at, now, arrive, entry, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null);
-				settle(switched, team, now, life); // after the start: if it threw, the finally puts them back
+				final boolean started = start(boss, team, byId, at, now, arrive, entryAt, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null);
+				settle(switched, started ? team : null, now, life); // after the start: if it threw, the finally puts them back; a raid that did not start (an entry item unpaid) books no switch
 			}
 			finally
 			{
@@ -523,6 +579,10 @@ public final class RaidDirector
 	/** @return whether a party may go for the boss now: it is up, nobody is at it and no party of ours is on it */
 	private boolean free(BossInfo boss, long now, Host host)
 	{
+		if (!_config.botGrandBosses() && GRAND_BOSSES.contains(boss.id()))
+		{
+			return false; // BotGrandBosses off: no bot ever goes for a grand boss
+		}
 		final boolean summoned = boss.kind().summoned();
 		return !((!summoned && !_config.sync() && (_respawnAt.getOrDefault(boss.id(), 0L) > now)) || (_retryAt.getOrDefault(boss.id(), 0L) > now) || _raids.stream().anyMatch(raid -> raid.boss().id() == boss.id()) || (!summoned && _config.sync() && !host.open(boss)) || (summoned && !host.summonable(boss)));
 	}
@@ -642,6 +702,27 @@ public final class RaidDirector
 	{
 		return NpcConfig.RAID_DISABLE_CURSE ? _config.levelsAbove() : Math.min(_config.levelsAbove(), RAID_CURSE_GAP);
 	}
+
+	/** @return whether the boss's loot holds an item on the wanted list */
+	static boolean dropsWanted(BossInfo boss, Host host)
+	{
+		if (boss.loot() == null)
+		{
+			return false;
+		}
+		for (RaidLoot.Group group : boss.loot())
+		{
+			for (RaidLoot.Entry entry : group.entries())
+			{
+				if (host.wanted(entry.itemId()))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 
 	/** @return whether a bot of this level may go against the boss */
 	public boolean inRange(BossInfo boss, int level)
@@ -798,8 +879,12 @@ public final class RaidDirector
 	 * @param arrive when the party is at the boss
 	 * @param entry SEPULCHER: the entry minute it waits for (else the arrival)
 	 */
-	private void start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, Point at, long now, long arrive, long entry, long rooms, Town town, ColdLife.Context life, Set<Long> taken, Host host, ClanRaid clan)
+	private boolean start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, Point at, long now, long arrive, long entry, long rooms, Town town, ColdLife.Context life, Set<Long> taken, Host host, ClanRaid clan)
 	{
+		if (!canEnter(boss, team, team.members().stream().map(member -> byId.get(member.id())).filter(java.util.Objects::nonNull).toList(), 0))
+		{
+			return false; // a member cannot pay for the entry item any more: the boss is looked at again next time
+		}
 		final long prepMs = host.prepMs(team.members().stream().map(member -> byId.get(member.id())).filter(java.util.Objects::nonNull).toList(), team);
 		// An ALTAR boss is summoned once the party is ready (its despawn timer runs from the summon); a SEPULCHER party enters at its entry minute and gets ready
 		// in the wait for the rooms (the next full hour).
@@ -818,6 +903,7 @@ public final class RaidDirector
 			synchronized (bot)
 			{
 				final List<DecisionLog.Event> joined = new ArrayList<>();
+				buyEntry(boss, team, bot, town.name(), joined); // the entry item is paid in full first, before the supplies spend the adena
 				ColdLife.prepareForRaid(bot, life, joined); // consumables first, quickly: the fight uses them
 				ColdLife.moveTo(bot, at);
 				bot.setZone(null);
@@ -836,6 +922,7 @@ public final class RaidDirector
 			bot.setUpdatedAt(now);
 			host.save(bot); // saved as raiding: after a restart the bot is put back to hunting
 		}
+		return true;
 	}
 
 	/** @return the minutes of the longest pass hunt (need at its own known kill rate) among the bots waiting at a sepulcher stop (Q620), 0 when none is known */
@@ -987,6 +1074,71 @@ public final class RaidDirector
 		return false;
 	}
 
+	/** Logs what the director thinks of a grand boss when it changes between a team found and none (it looks every few minutes). */
+	private void note(BossInfo boss, boolean teamFound, String text)
+	{
+		if (!String.valueOf(teamFound).equals(_grandNote.put(boss.id(), String.valueOf(teamFound))))
+		{
+			LOGGER.info("LivingPopulation: grand boss " + boss.name() + (teamFound ? ": " : " waits: ") + text);
+		}
+	}
+
+	/** @return the id of the tank that leads the team (the first tank seat, who pays a leader-only entry item), or -1 */
+	private static long leaderOf(RaidPlanner.Team team)
+	{
+		return team.members().stream().filter(member -> member.seat() == RaidPlanner.Seat.TANK).findFirst().map(RaidPlanner.Member::id).orElse(-1L);
+	}
+
+	/** @return whether every member that must have the lair's entry item owns it or can pay for it, counting the item a wipe has already used up ({@code used}) */
+	private static boolean canEnter(BossInfo boss, RaidPlanner.Team team, List<ColdBot> members, int used)
+	{
+		final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
+		if (entry == null)
+		{
+			return true;
+		}
+		final long leader = leaderOf(team);
+		for (ColdBot bot : members)
+		{
+			if (!GrandBossEntry.affords(entry, bot.getId() == leader, Math.max(0L, bot.getItems().held(entry.itemId()) - used), bot.getAdena()))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Gets the entry item into the bag of a bot that must have it: it keeps the one it owns, else it pays the whole {@link GrandBossEntry#ITEM_PRICE} now (before the raid's
+	 * supplies spend its adena) and holds the item. The item is used up by {@link #useEntry} when the party goes in.
+	 */
+	private static void buyEntry(BossInfo boss, RaidPlanner.Team team, ColdBot bot, String town, List<DecisionLog.Event> events)
+	{
+		final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
+		if ((entry == null) || !GrandBossEntry.needsItem(entry, bot.getId() == leaderOf(team)) || (bot.getItems().held(entry.itemId()) > 0L))
+		{
+			return;
+		}
+		if (bot.getAdena() < GrandBossEntry.ITEM_PRICE)
+		{
+			return; // canEnter checked the purse, but it may have been spent since: never below zero (the bot then goes in without the item, as useEntry finds none)
+		}
+		bot.setAdena(bot.getAdena() - GrandBossEntry.ITEM_PRICE);
+		bot.getItems().takeIn(entry.itemId(), 1L);
+		EconomyLedger.get().money(EconomyLedger.Flow.ENTRY_ITEMS, bot, town, GrandBossEntry.ITEM_PRICE);
+		events.add(new DecisionLog.Event(null, "Bought the entry item (" + entry.itemId() + ") for " + DecisionLog.num(GrandBossEntry.ITEM_PRICE) + " adena to enter " + boss.name() + "'s lair"));
+	}
+
+	/** The party goes in: each bot that must have the lair's entry item uses it up. */
+	private static void useEntry(BossInfo boss, Raid raid, ColdBot bot, List<DecisionLog.Event> events)
+	{
+		final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
+		if ((entry != null) && GrandBossEntry.needsItem(entry, bot.getId() == leaderOf(raid.team())) && bot.getItems().remove(entry.itemId(), 1L))
+		{
+			events.add(new DecisionLog.Event(null, "Used the entry item (" + entry.itemId() + ") to enter " + boss.name() + "'s lair"));
+		}
+	}
+
 	private static long travelMs(Point at, Town town)
 	{
 		return Math.round(Math.hypot(at.x() - town.arrival().x(), at.y() - town.arrival().y()) * 1.4 / 130.0 * 1000.0);
@@ -1011,6 +1163,8 @@ public final class RaidDirector
 			{
 				final List<DecisionLog.Event> events = new ArrayList<>();
 				host.supplies(bot, fightSeconds, bot.getId() == raid.team().tankId(), events);
+				useEntry(boss, raid, bot, events); // the first way in is used up; the second needs another item
+				buyEntry(boss, raid.team(), bot, raid.town(), events);
 				ColdLife.wipedInRaid(bot, boss.name(), life, events);
 				ColdLife.moveTo(bot, at);
 				bot.setLeg(TravelLeg.stay(at, now, backMs));
@@ -1041,7 +1195,7 @@ public final class RaidDirector
 		}
 		// A party that found the boss gone never fought; one that won fought the whole modeled fight; one that wiped fought until its tank fell.
 		final double fightSeconds = gone ? 0.0 : won ? Math.min(raid.team().killSeconds(), 3600.0) : (Math.min(raid.team().killSeconds(), 3600.0) * Math.max(0.1, Math.min(1.0, raid.team().ratio())));
-		if (!won && !gone && !summoned && (raid.attempt() <= _config.retries())) // a summoned boss is gone after a wipe (the altar's ritual fails, the hall puts the party out)
+		if (!won && !gone && !summoned && (raid.attempt() <= _config.retries()) && canEnter(boss, raid.team(), raid.members(), 1)) // a summoned boss is gone after a wipe (the altar's ritual fails, the hall puts the party out)
 		{
 			retry(raid, fightSeconds, now, life, host);
 			return;
@@ -1066,7 +1220,7 @@ public final class RaidDirector
 			}
 			final double itemGap = RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE);
 			final double adenaGap = RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE);
-			final List<RaidLoot.Drop> drops = monster ? RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, itemGap, adenaGap, _random) : RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, _random);
+			final List<RaidLoot.Drop> drops = monster ? RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random) : RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random);
 			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
 			ColdLife.fitRaidGear(loot, raid.members(), life);
 			gotWanted = giveWanted(raid, loot);
@@ -1123,6 +1277,10 @@ public final class RaidDirector
 				if (fightSeconds > 0.0)
 				{
 					host.supplies(bot, fightSeconds, bot.getId() == raid.team().tankId(), events);
+				}
+				if (!gone)
+				{
+					useEntry(boss, raid, bot, events);
 				}
 				final Point back = (town == null) ? ColdLife.point(bot) : town.arrival();
 				bot.setEscapes(Math.max(0L, bot.getEscapes() - 1L));

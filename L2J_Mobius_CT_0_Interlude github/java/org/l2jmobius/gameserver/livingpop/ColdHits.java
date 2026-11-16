@@ -151,6 +151,16 @@ public final class ColdHits
 		return new Hit(mean, Math.max(0, (sumSq / SAMPLES) - (mean * mean)));
 	}
 
+	/**
+	 * @return a skill's GENERAL effects, empty when it has none: Skill.getEffects gives null for a scope the skill does not use (passives and some
+	 *         monster skills), which stopped every resolver tick for the rest of a run when such a skill reached a fight (FPC-459)
+	 */
+	public static java.util.List<AbstractEffect> general(Skill skill)
+	{
+		final java.util.List<AbstractEffect> effects = skill.getEffects(EffectScope.GENERAL);
+		return (effects == null) ? java.util.List.of() : effects;
+	}
+
 	/** @return the damage effect a skill carries (the first of the kinds this class plays), or null */
 	public static String damageKind(Skill skill)
 	{
@@ -164,7 +174,7 @@ public final class ColdHits
 			"EnergyDamage"
 		})
 		{
-			for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+			for (AbstractEffect effect : general(skill))
 			{
 				if (effect.getClass().getSimpleName().equals(kind))
 				{
@@ -185,7 +195,7 @@ public final class ColdHits
 		double power = 0;
 		int criticalChance = 0;
 		boolean ignoreShield = false;
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : general(skill))
 		{
 			if (effect.getClass().getSimpleName().equals("EnergyDamage"))
 			{
@@ -242,7 +252,7 @@ public final class ColdHits
 			return 0;
 		}
 		double removed = 0;
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : general(skill))
 		{
 			if (!effect.getClass().getSimpleName().equals("Lethal"))
 			{

@@ -745,6 +745,27 @@ public class Olympiad extends ListenersContainer
 		return NOBLES.get(playerId);
 	}
 	
+	/**
+	 * Living Population: adds a noble's record as {@link #registerNoble} makes it, for a cold bot that never signs up in person (LivingOlympiadBridge).
+	 * @return the noble's record (the one it had, if any)
+	 */
+	protected static StatSet addNobleStats(int playerId, int classId, String name)
+	{
+		return NOBLES.computeIfAbsent(playerId, id ->
+		{
+			final StatSet statDat = new StatSet();
+			statDat.set(CLASS_ID, classId);
+			statDat.set(CHAR_NAME, name);
+			statDat.set(POINTS, DEFAULT_POINTS);
+			statDat.set(COMP_DONE, 0);
+			statDat.set(COMP_WON, 0);
+			statDat.set(COMP_LOST, 0);
+			statDat.set(COMP_DRAWN, 0);
+			statDat.set("to_save", true);
+			return statDat;
+		});
+	}
+	
 	protected static List<Player> getRegisteredNonClassBased()
 	{
 		return _nonClassBasedRegisters;

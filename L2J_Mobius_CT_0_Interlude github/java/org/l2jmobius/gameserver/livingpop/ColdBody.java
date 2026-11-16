@@ -20,22 +20,27 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.managers.IdManager;
+import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.actor.instance.Servitor;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
+import org.l2jmobius.gameserver.model.item.Henna;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
@@ -67,11 +72,37 @@ public final class ColdBody
 	 */
 	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear)
 	{
-		return bot(classId, level, skills, gear, Map.of());
+		return bot(classId, level, skills, gear, List.of(), 0, 0, Map.of());
 	}
 
 	/** As above, its gear at these enchants (item id to level: the stock FuncEnchant bonuses then count in its stats). */
 	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, Map<Integer, Integer> enchants)
+	{
+		return bot(classId, level, skills, gear, List.of(), 0, 0, enchants);
+	}
+
+	/**
+	 * @param hennas the symbols it wears (the henna list's dye ids), whose stats the server's formulas then count
+	 * @see #bot(int, int, Map, Iterable)
+	 */
+	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, List<Integer> hennas)
+	{
+		return bot(classId, level, skills, gear, hennas, 0, 0, Map.of());
+	}
+
+	/**
+	 * As above, with the augmentation its weapon carries: the server's own Augmentation, put on the body's weapon before it is equipped, so the
+	 * equip applies every stat and skill of it exactly as for the live character (Inventory.equipItem).
+	 * @param augWeapon the weapon (item id) that is augmented, or 0
+	 * @param augId the augmentation id
+	 */
+	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, List<Integer> hennas, int augWeapon, int augId)
+	{
+		return bot(classId, level, skills, gear, hennas, augWeapon, augId, Map.of());
+	}
+
+	/** As above, its gear at these enchants (item id to level: the stock FuncEnchant bonuses then count in its stats). */
+	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, List<Integer> hennas, int augWeapon, int augId, Map<Integer, Integer> enchants)
 	{
 		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
 		final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
@@ -82,7 +113,17 @@ public final class ColdBody
 		final Player body = Player.createDetached(template);
 		try
 		{
-			return dress(body, playerClass, level, skills, gear, enchants);
+			final List<Henna> worn = new ArrayList<>();
+			for (int id : hennas)
+			{
+				final Henna henna = HennaData.getInstance().getHenna(id);
+				if (henna != null)
+				{
+					worn.add(henna);
+				}
+			}
+			body.setDetachedHennas(worn);
+			return dress(body, playerClass, level, skills, gear, augWeapon, augId, enchants);
 		}
 		catch (RuntimeException e)
 		{
@@ -101,7 +142,7 @@ public final class ColdBody
 		return !body.isDead() && (body.getLevel() == Math.min(Math.max(1, level), ExperienceData.getInstance().getMaxLevel() - 1));
 	}
 
-	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, Map<Integer, Integer> enchants)
+	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, int augWeapon, int augId, Map<Integer, Integer> enchants)
 	{
 		body.setBaseClass(playerClass);
 		body.getStat().setLevel((byte) Math.max(1, level));
@@ -125,6 +166,10 @@ public final class ColdBody
 			{
 				final Item worn = new Item(IdManager.getInstance().getNextId(), item);
 				worn.setEnchantLevel(enchanted.add(itemId) ? enchants.getOrDefault(itemId, 0) : 0);
+				if ((augId != 0) && (itemId == augWeapon) && (item instanceof org.l2jmobius.gameserver.model.item.Weapon) && !worn.isAugmented())
+				{
+					worn.setAugmentationUnsaved(new org.l2jmobius.gameserver.model.options.Augmentation(augId));
+				}
 				body.getInventory().equipItem(worn);
 			}
 		}
@@ -189,6 +234,42 @@ public final class ColdBody
 			servitor.setCurrentHpMp(servitor.getMaxHp(), servitor.getMaxMp());
 			return servitor;
 		});
+	}
+
+	/** The stock Trained Kookaburra whose buffs suit a fighter (Haste, Vampiric Rage, Guidance, Regeneration, Blessed Body) and the one whose suit a mystic. */
+	public static final int FIGHTER_BEAST = 16017;
+	public static final int MYSTIC_BEAST = 16018;
+
+	/**
+	 * The buffs a tamed beast keeps on its owner, read from the beast's own template (the ids and levels of the stock data), chosen as the server's
+	 * TamedBeast.CheckOwnerBuffs keeps them: it casts one random buff of its continuous, non-debuff skills until the owner has two thirds of them (the heal never stays on the owner, so a fighter's beast keeps 4 of its 5 lasting buffs, a mystic's 3 of 5).
+	 * @param mystic whether the owner is a mystic (the beast with Empower, Acumen, Blessed Soul, Wind Walk, Concentration) or not (Haste, Vampiric Rage, Guidance, Regeneration, Blessed Body)
+	 * @param random the owner's random: each call is a fresh roll of which buffs the beast has up
+	 * @return the skills, empty when the beast's template is missing
+	 */
+	public static java.util.List<Skill> beastBuffs(boolean mystic, java.util.Random random)
+	{
+		final NpcTemplate template = NpcData.getInstance().getTemplate(mystic ? MYSTIC_BEAST : FIGHTER_BEAST);
+		if (template == null)
+		{
+			return java.util.List.of();
+		}
+		final java.util.List<Skill> buffs = new java.util.ArrayList<>();
+		int counted = 0; // the server's count of the beast's buffs, its Greater Heal included (it is continuous, but leaves nothing on the owner to count)
+		for (Skill skill : template.getSkills().values())
+		{
+			if (skill.isContinuous() && !skill.isDebuff())
+			{
+				counted++;
+				if (!skill.hasEffectType(org.l2jmobius.gameserver.model.effects.EffectType.HEAL))
+				{
+					buffs.add(skill);
+				}
+			}
+		}
+		buffs.sort(java.util.Comparator.comparingInt(Skill::getId));
+		java.util.Collections.shuffle(buffs, random);
+		return java.util.List.copyOf(buffs.subList(0, Math.min(buffs.size(), (counted * 2) / 3)));
 	}
 
 	/** The pets bodies take into their fights (a bot's wolf or hatchling), by body; weak so a released body lets its pet go. */
@@ -265,6 +346,41 @@ public final class ColdBody
 		return template(npcId, "Defender");
 	}
 
+	/**
+	 * A monster body for the fight math only. A real skill hit (ColdRotation puts debuffs on it for real) can take its HP to 0, and the stock death
+	 * then pays out as for a world kill: its drops land on the ground at the body's place (0, 0, 0, ColdHits.face), a cursed weapon can drop there,
+	 * and death listeners and scripts run. The bot's loot is rolled apart (DropYield), so this body only marks itself dead (FPC-457).
+	 */
+	private static final class SimMonster extends Monster
+	{
+		SimMonster(NpcTemplate template)
+		{
+			super(template);
+		}
+
+		@Override
+		public boolean doDie(Creature killer)
+		{
+			synchronized (this)
+			{
+				if (isDead())
+				{
+					return false;
+				}
+				setCurrentHp(0);
+				setDead(true);
+			}
+			getEffectList().stopAllEffectsWithoutExclusions(true, true); // as the stock death does for a monster with no spawn
+			return true;
+		}
+
+		@Override
+		protected void calculateRewards(Creature lastAttacker)
+		{
+			// never: no drops, no cursed weapon, no experience (doDie above already skips it; kept in case another path calls it)
+		}
+	}
+
 	private static Monster template(int npcId, String type)
 	{
 		return MONSTERS.computeIfAbsent(npcId, id ->
@@ -274,7 +390,7 @@ public final class ColdBody
 			{
 				return null;
 			}
-			final Monster monster = new Monster(template);
+			final Monster monster = new SimMonster(template);
 			monster.getStatus().disableRegeneration(); // shared by every fight: the timeline sets its HP
 			monster.setCurrentHpMp(monster.getMaxHp(), monster.getMaxMp());
 			return monster;

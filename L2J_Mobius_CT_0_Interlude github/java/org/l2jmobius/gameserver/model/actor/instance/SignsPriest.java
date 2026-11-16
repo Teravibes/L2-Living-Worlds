@@ -22,6 +22,7 @@ import java.util.logging.Level;
 import org.l2jmobius.gameserver.cache.HtmCache;
 import org.l2jmobius.gameserver.config.FeatureConfig;
 import org.l2jmobius.gameserver.model.actor.Npc;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.creature.InstanceType;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
@@ -895,6 +896,7 @@ public class SignsPriest extends Npc
 							if (player.destroyItemByItemId(ItemProcessType.FEE, convertStoneId, convertCount, this, true))
 							{
 								player.addAncientAdena(ItemProcessType.REWARD, ancientAdenaReward, this, true);
+								LivingPopulationManager.getInstance().onStonesExchanged(player, ancientAdenaReward); // counts for the player's side in the bots' Seal of Strife contest (no-schedule mode)
 								if (this instanceof DawnPriest)
 								{
 									showChatWindow(player, 18, "dawn", false);

@@ -16,6 +16,7 @@ quest_id	quest_name	why
 370	An Elder Sows Seeds	not walked: the script drops only Spellbook Pages (5916); nothing in the script or the data ever gives the four chapters (5917-5920) that the reward hand-in needs, so the quest cannot be finished
 373	Supplier of Reagents	not walked: no hand-in or reward: the script only supplies a Mixing Stone and an Urn crafting menu with random success rolls and variable choices, nothing the runner can express
 382	Kail's Magic Coin	not walked: the script has no reward at all: Vergara only starts it (needs Royal Membership 5898 from Q381) and the coins dropped by Fallen Orcs are never handed in to the quest
+421	Little Wing's Big Adventure	not a side quest: a bot with a grown hatchling takes it as its pet run (pet_quests.tsv)
 422	Repent Your Sins	walked, but not taken: start gate pk>=1;other:Sin Eater pet gains a level before the final hand-in (no bot meets it yet)
 426	Quest for Fishing Shot	not walked: the script has no reward and no hand-in: Sweet Fluid is only exchanged through a multisell (fishing shots), and the quest never ends
 501	Proof of Clan Alliance	not walked: needs a clan leader (clan level 3) and clan members / clan alliance state, plus other players

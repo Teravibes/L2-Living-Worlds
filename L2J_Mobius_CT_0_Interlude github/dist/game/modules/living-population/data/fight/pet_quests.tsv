@@ -45,3 +45,27 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 420	Little Wing	yes	9	hunt							20202	3831	20	1.0	1		has 3830	T:47544,152757,0:1711218:20202=2							
 420	Little Wing	yes	10	talk	30752	Shamhai	Giran/GiranNPCs@64001,126486,-2016			3831:19;3830:1															
 420	Little Wing	yes	11	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619		3831:1									done	3500:1	0	0			
+421	Little Wing's Big Adventure	yes	1	talk	30610	Cronos	Hunters/HuntersNPCs@117866,76483,-2692																		
+421	Little Wing's Big Adventure	yes	2	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619																	
+421	Little Wing's Big Adventure	yes	3	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619	4325:4																
+421	Little Wing's Big Adventure	yes	4	hunt							27185;27186;27187;27188		4	1	1			P:113356,93848,-2072:76028359:27185=1;27186=1;27187=1;27188=1							
+421	Little Wing's Big Adventure	yes	5	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619																	
+421	Little Wing's Big Adventure	yes	6	talk	30747	Mimyu	Others/23_19@110395,41625,-4619	30747@110395,41625,-4619		3500:1									done	4422:1	0	0			
+4201	Help the Uncle!	yes	1	talk	30828	Waters	Dion/DionNPCs@19276,142864,-3032																		
+4201	Help the Uncle!	yes	2	talk	30828	Waters	Dion/DionNPCs@19276,142864,-3032																	409000	
+4201	Help the Uncle!	yes	3	hunt							20068;20266	7548	30	1	1			T:31784,141741,0:5200448:20266=5							
+4201	Help the Uncle!	yes	4	talk	30828	Waters	Dion/DionNPCs@19276,142864,-3032		7549:1	7548:30															
+4201	Help the Uncle!	yes	5	talk	30735	Sophya	Dion/DionNPCs@19264,144672,-3098			7549:1															
+4201	Help the Uncle!	yes	6	talk	30828	Waters	Dion/DionNPCs@19276,142864,-3032												done	6648:1	0	0			
+4301	Help the Sister!	yes	1	talk	30829	Cooper	Giran/GiranNPCs@81100,145840,-3531																		
+4301	Help the Sister!	yes	2	talk	30829	Cooper	Giran/GiranNPCs@81100,145840,-3531																	409000	
+4301	Help the Sister!	yes	3	hunt							20171;20197	7550	30	1	1			T:51571,143655,0:3749844:20171=3;20197=2							
+4301	Help the Sister!	yes	4	talk	30829	Cooper	Giran/GiranNPCs@81100,145840,-3531		7551:1	7550:30															
+4301	Help the Sister!	yes	5	talk	30097	Galladucci	Giran/GiranNPCs@79599,145522,-3494			7551:1															
+4301	Help the Sister!	yes	6	talk	30829	Cooper	Giran/GiranNPCs@81100,145840,-3531												done	6649:1	0	0			
+4401	Help the Son!	yes	1	talk	30827	Lundy	Gludio/GludioNPCs@-13908,123322,-3116																		
+4401	Help the Son!	yes	2	talk	30827	Lundy	Gludio/GludioNPCs@-13908,123322,-3116																	409000	
+4401	Help the Son!	yes	3	hunt							20919;20920;20921	7552	30	1	1			P:-32150,116279,-2721:257233858:20919=33;20920=39;20921=54							
+4401	Help the Son!	yes	4	talk	30827	Lundy	Gludio/GludioNPCs@-13908,123322,-3116		7553:1	7552:30															
+4401	Help the Son!	yes	5	talk	30505	Drikus	Gludio/GludioNPCs@-12823,124887,-3126			7553:1															
+4401	Help the Son!	yes	6	talk	30827	Lundy	Gludio/GludioNPCs@-13908,123322,-3116												done	6650:1	0	0			

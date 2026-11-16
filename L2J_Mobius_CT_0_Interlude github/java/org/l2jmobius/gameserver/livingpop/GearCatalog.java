@@ -31,7 +31,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
+import org.l2jmobius.gameserver.data.AugmentationData;
 import org.l2jmobius.gameserver.data.SpawnTable;
 import org.l2jmobius.gameserver.data.holders.ArmorSet;
 import org.l2jmobius.gameserver.data.xml.ArmorSetData;
@@ -39,10 +41,12 @@ import org.l2jmobius.gameserver.data.xml.BuyListData;
 import org.l2jmobius.gameserver.data.xml.InitialEquipmentData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.MultisellData;
+import org.l2jmobius.gameserver.data.xml.OptionData;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.managers.PlayerGearRules;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.buylist.BuyListHolder;
 import org.l2jmobius.gameserver.model.buylist.Product;
@@ -55,10 +59,13 @@ import org.l2jmobius.gameserver.model.item.type.ArmorType;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.multisell.Entry;
 import org.l2jmobius.gameserver.model.multisell.ListContainer;
+import org.l2jmobius.gameserver.model.options.Options;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.spawns.Spawn;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.model.stats.functions.AbstractFunction;
+import org.l2jmobius.gameserver.model.stats.functions.FuncTemplate;
+import org.l2jmobius.gameserver.network.clientpackets.AbstractRefinePacket;
 
 /**
  * The gear side of the item data for {@link LivingGear}: each item as a piece with its real stats, what each town's
@@ -77,12 +84,16 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 
 	private final Map<Integer, Optional<LivingGear.Piece>> _pieces = new ConcurrentHashMap<>();
 	private final Map<String, List<LivingGear.Offer>> _offers = new ConcurrentHashMap<>();
+	private volatile TradeBlock _tradeBlocked = (id, buyer) -> false;
+	private volatile TradeBlock _orderable = (id, buyer) -> false;
+	private final Map<String, List<LivingGear.Offer>> _wishOffers = new ConcurrentHashMap<>(); // per town, with GearTrade off
 	private final Map<Integer, LivingGear.Fit> _fits = new ConcurrentHashMap<>();
 	private volatile List<LivingGear.Piece> _tradePool;
 	private volatile List<ShopList> _shopLists;
+	private volatile int _filterVersion = Integer.MIN_VALUE; // the FakePlayerGearFilter version the caches below were built from
 	private final boolean _trade;
 	private final int _tierStep;
-	private volatile Set<Integer> _couponWeapons = Set.of(); // Miss Queen's weapons: worn although the GM shop lists none of them
+	private volatile Set<Integer> _couponWeapons = Set.of(); // Miss Queen's weapons: worn although some (the Traveler's Wand) are of the ETC type the gear filter leaves out
 
 	/** A buylist with gear on it and where its merchants stand. */
 	private record ShopList(List<Point> merchants, Map<Integer, Long> prices)
@@ -100,8 +111,8 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	/**
-	 * Lets bots wear Miss Queen's coupon weapons, as players can: the GM shop that decides player gear does not list them
-	 * all, and the Traveler's Wand is a weapon of the "ETC" type, which other gear never is.
+	 * Lets bots wear Miss Queen's coupon weapons, as players can: the Traveler's Wand is a weapon of the "ETC" type, which
+	 * other gear never is.
 	 * @param itemIds her weapons
 	 */
 	public void allowCouponWeapons(Set<Integer> itemIds)
@@ -115,6 +126,133 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	{
 		return this;
 	}
+
+	@Override
+	public Augments.Rules augments()
+	{
+		return AUGMENT_RULES;
+	}
+
+	/** The server's own augmentation rules and roll (RequestRefine, AbstractRefinePacket, AugmentationData), for a bot's weapon by item id. */
+	private static final Augments.Rules AUGMENT_RULES = new Augments.Rules()
+	{
+		@Override
+		public boolean augmentable(int weaponId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
+			return (item instanceof Weapon) && (item.getDuration() < 0) && AbstractRefinePacket.augmentable(item); // a shadow weapon has a duration (isValid checks the item's mana for real players)
+		}
+
+		@Override
+		public int stoneLevel(int itemId)
+		{
+			return AbstractRefinePacket.lifeStonePlayerLevel(itemId);
+		}
+
+		@Override
+		public int gemstoneId(int weaponId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
+			return (item == null) ? 0 : AbstractRefinePacket.getGemStoneId(item.getCrystalType());
+		}
+
+		@Override
+		public int gemstones(int weaponId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
+			return (item == null) ? 0 : AbstractRefinePacket.getGemStoneCount(item.getCrystalType(), 0); // the fee does not depend on the stone's grade
+		}
+
+		@Override
+		public int roll(int stoneId, int weaponId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
+			return (item == null) ? 0 : AugmentationData.getInstance().generateRandomAugmentation(AbstractRefinePacket.lifeStoneLevel(stoneId), AbstractRefinePacket.lifeStoneGrade(stoneId), item.isMagicWeapon(), stoneId).getAugmentationId();
+		}
+
+		@Override
+		public double[] bonus(int augmentId)
+		{
+			// shortcut: every augmentation option adds (the option data has no other function), and only these four stats are read by the cold fight model
+			final double[] bonus = new double[4];
+			for (Options option : options(augmentId))
+			{
+				for (FuncTemplate func : option.getFuncTemplates())
+				{
+					switch (func.getStat())
+					{
+						case POWER_ATTACK:
+						{
+							bonus[0] += func.getValue();
+							break;
+						}
+						case MAGIC_ATTACK:
+						{
+							bonus[1] += func.getValue();
+							break;
+						}
+						case POWER_DEFENCE:
+						{
+							bonus[2] += func.getValue();
+							break;
+						}
+						case MAGIC_DEFENCE:
+						{
+							bonus[3] += func.getValue();
+							break;
+						}
+						default:
+						{
+							break;
+						}
+					}
+				}
+			}
+			return bonus;
+		}
+
+		@Override
+		public String effect(int augmentId)
+		{
+			final List<String> parts = new ArrayList<>();
+			for (Options option : options(augmentId))
+			{
+				for (FuncTemplate func : option.getFuncTemplates())
+				{
+					parts.add(func.getStat().getValue() + " +" + String.format(java.util.Locale.US, "%.1f", func.getValue()));
+				}
+				if (option.hasActiveSkill())
+				{
+					parts.add("active skill " + option.getActiveSkill().getName());
+				}
+				if (option.hasPassiveSkill())
+				{
+					parts.add("passive skill " + option.getPassiveSkill().getName());
+				}
+				option.getActivationSkills().forEach(holder -> parts.add("chance skill " + holder.getSkill().getName()));
+			}
+			return parts.isEmpty() ? "no effect found" : String.join(", ", parts);
+		}
+
+		/** The two options an augmentation id is made of (stat12 in the low 16 bits, stat34 above). */
+		private List<Options> options(int augmentId)
+		{
+			final List<Options> options = new ArrayList<>(2);
+			for (int id : new int[]
+			{
+				augmentId & 0xFFFF,
+				augmentId >> 16
+			})
+			{
+				final Options option = OptionData.getInstance().getOptions(id);
+				if (option != null)
+				{
+					options.add(option);
+				}
+			}
+			return options;
+		}
+	};
 
 	@Override
 	public int tierStep()
@@ -141,6 +279,12 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return (set != null) && (set.getHead().contains(pieceId) || set.getGloves().contains(pieceId) || set.getFeet().contains(pieceId));
 	}
 
+	@Override
+	public boolean setChest(int chestId)
+	{
+		return ArmorSetData.getInstance().isArmorSet(chestId);
+	}
+
 	/**
 	 * @param itemId an item
 	 * @return whether a living bot may wear it when it drops or is for sale: gear the phantoms render safely on every race
@@ -154,13 +298,14 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 
 	/**
 	 * The one-handed magic weapons of the "ETC" type a player buys at a magic shop (Tome of Blood, Divine Tome, Crucifix of
-	 * Blessing and the like), which the GM shop gear lists leave out: an item a player can trade, not an NPC's or an event's.
+	 * Blessing and the like), which the gear filter leaves out as ETC weapons: an item a player can trade and get from a
+	 * shop, a drop or an exchange, not an NPC's or an event's.
 	 * @param item an item
 	 * @return whether it is one
 	 */
 	private static boolean magicBook(ItemTemplate item)
 	{
-		return (item instanceof Weapon weapon) && (weapon.getItemType() == WeaponType.ETC) && item.isMagicWeapon() && (item.getBodyPart() == BodyPart.R_HAND) && item.isTradeable() && !item.isForNpc() && !item.getName().contains("(Event)") && !FakePlayerGearFilter.isNotPlayerWeapon(item);
+		return (item instanceof Weapon weapon) && (weapon.getItemType() == WeaponType.ETC) && item.isMagicWeapon() && (item.getBodyPart() == BodyPart.R_HAND) && item.isTradeable() && !item.isForNpc() && !item.getName().contains("(Event)") && !FakePlayerGearFilter.isNotPlayerWeapon(item) && FakePlayerGearFilter.isObtainable(item.getId());
 	}
 
 	private static volatile GearRules.Armor ARMOR = GearRules.NO_TABLE;
@@ -216,6 +361,18 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	@Override
+	public boolean ready()
+	{
+		return FakePlayerGearFilter.isReady();
+	}
+
+	@Override
+	public int gearVersion()
+	{
+		return FakePlayerGearFilter.getVersion();
+	}
+
+	@Override
 	public boolean notPlayerWeapon(int itemId)
 	{
 		return FakePlayerGearFilter.isNotPlayerWeapon(ItemData.getInstance().getTemplate(itemId));
@@ -228,12 +385,182 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return ((piece != null) && piece.shadow()) ? ItemData.getInstance().getTemplate(itemId).getDuration() : 0;
 	}
 
+	/**
+	 * @param itemId a normal weapon
+	 * @return the shadow copy of it a weapon merchant sells, or 0 when none does
+	 */
+	public int shadowCopy(int itemId)
+	{
+		for (ShopList list : shopLists())
+		{
+			for (int id : list.prices().keySet())
+			{
+				final LivingGear.Piece piece = piece(id);
+				final ItemTemplate original = ((piece == null) || !piece.shadow()) ? null : shadowOriginal(piece);
+				if ((original != null) && (original.getId() == itemId))
+				{
+					return id;
+				}
+			}
+		}
+		return 0;
+	}
+
+	private volatile List<MammonRules.Unseal> _unseals;
+	private volatile List<MammonRules.Good> _goods;
+
+	/** @return the Blacksmith of Mammon's unsealings, read from his multisell lists once (a sealed piece and Ancient Adena for the same piece unsealed) */
+	@Override
+	public List<MammonRules.Unseal> unseals()
+	{
+		List<MammonRules.Unseal> out = _unseals;
+		if (out == null)
+		{
+			final List<MammonRules.Unseal> read = new ArrayList<>();
+			for (ListContainer list : MultisellData.getInstance().getLists())
+			{
+				if ((list.getNpcsAllowed() == null) || !list.getNpcsAllowed().contains(MammonRules.BLACKSMITH))
+				{
+					continue;
+				}
+				for (Entry entry : list.getEntries())
+				{
+					// A sealed piece and Ancient Adena for the piece unsealed; the list that puts a seal back (its product is a sealed piece) is left out.
+					if ((entry.getIngredients().size() != 2) || (entry.getProducts().size() != 1) || (entry.getIngredients().get(1).getItemId() != SevenSignsRules.ANCIENT_ADENA) || !sealed(entry.getIngredients().get(0).getItemId()) || sealed(entry.getProducts().get(0).getItemId()))
+					{
+						continue;
+					}
+					read.add(new MammonRules.Unseal(entry.getIngredients().get(0).getItemId(), entry.getProducts().get(0).getItemId(), entry.getIngredients().get(1).getItemCount()));
+				}
+			}
+			out = List.copyOf(read);
+			_unseals = out;
+		}
+		return out;
+	}
+
+	private static boolean sealed(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return (item != null) && item.getName().startsWith("Sealed ");
+	}
+
+	/** @return what the Merchant of Mammon sells, read from his multisell once (Ancient Adena, and Blank Scrolls for the scrolls) */
+	@Override
+	public List<MammonRules.Good> merchantGoods()
+	{
+		List<MammonRules.Good> out = _goods;
+		if (out == null)
+		{
+			final List<MammonRules.Good> read = new ArrayList<>();
+			for (ListContainer list : MultisellData.getInstance().getLists())
+			{
+				if ((list.getNpcsAllowed() == null) || !list.getNpcsAllowed().contains(MammonRules.MERCHANT))
+				{
+					continue;
+				}
+				for (Entry entry : list.getEntries())
+				{
+					if (entry.getProducts().size() != 1)
+					{
+						continue;
+					}
+					long aa = 0L;
+					long extra = 0L;
+					for (org.l2jmobius.gameserver.model.multisell.Ingredient part : entry.getIngredients())
+					{
+						final ItemTemplate item = ItemData.getInstance().getTemplate(part.getItemId());
+						if (part.getItemId() == SevenSignsRules.ANCIENT_ADENA)
+						{
+							aa += part.getItemCount();
+						}
+						else
+						{
+							extra += (long) part.getItemCount() * ((item == null) ? 0L : item.getReferencePrice());
+						}
+					}
+					final ItemTemplate product = ItemData.getInstance().getTemplate(entry.getProducts().get(0).getItemId());
+					if (product != null)
+					{
+						read.add(new MammonRules.Good(product.getId(), product.getName(), aa, extra, product.getReferencePrice()));
+					}
+				}
+			}
+			out = List.copyOf(read);
+			_goods = out;
+		}
+		return out;
+	}
+
+	@Override
+	public long ancientAdenaPrice()
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(SevenSignsRules.ANCIENT_ADENA);
+		return (item == null) ? 0L : Math.max(0L, item.getReferencePrice());
+	}
+
+	/**
+	 * The rule behind the live body's {@code canEquip} (PhantomManager): the item is equipable and its own equip conditions pass. Every condition on the Blacksmith's
+	 * products but a clan rank is all five races, which any living body meets, so a piece with no clan rank gate is worn by the body, and one with a gate (PlayerGearRules.CLAN_RANK_GEAR, the Clan Oath and Apella pieces) is not.
+	 */
+	@Override
+	public boolean bodyCanEquip(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return (item != null) && item.isEquipable() && !org.l2jmobius.gameserver.managers.PlayerGearRules.CLAN_RANK_GEAR.contains(itemId);
+	}
+
+	/** @return whether the bot economy already buys this item: a shot, a potion or a recipe (gear is judged by what wearing it gains) */
+	@Override
+	public boolean mammonWanted(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		if (item == null)
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.item.type.ActionType action = item.getDefaultAction();
+		return (item.getItemType() == org.l2jmobius.gameserver.model.item.type.EtcItemType.POTION) || (item.getItemType() == org.l2jmobius.gameserver.model.item.type.EtcItemType.RECIPE) || (action == org.l2jmobius.gameserver.model.item.type.ActionType.SOULSHOT) || (action == org.l2jmobius.gameserver.model.item.type.ActionType.SPIRITSHOT);
+	}
+
 	/** The shadow weapons each town's exchange gives, by town and coupon. */
 	private final Map<String, List<LivingGear.Piece>> _exchanges = new ConcurrentHashMap<>();
+
+	/**
+	 * Drops every cache built from the gear allow-list, the shop lists or the spawns when FakePlayerGearFilter has been invalidated
+	 * since (a reload of npcs, buylists, multisells, recipes or spawns), so offers are rebuilt from the current data.
+	 */
+	private void syncFilter()
+	{
+		final int version = FakePlayerGearFilter.getVersion();
+		if (version == _filterVersion)
+		{
+			return;
+		}
+		synchronized (this)
+		{
+			if (version != _filterVersion)
+			{
+				_pieces.clear(); // built from item templates, which an item reload replaces
+				_fits.clear();
+				_offers.clear();
+				_wishOffers.clear();
+				_exchanges.clear();
+				_tradePool = null;
+				_smithings = null;
+				_unseals = null;
+				_goods = null;
+				_shopLists = null;
+				_vendorPrices = null;
+				_filterVersion = version;
+			}
+		}
+	}
 
 	@Override
 	public List<LivingGear.Piece> exchange(Town town, int couponId)
 	{
+		syncFilter();
 		if (town == null)
 		{
 			return List.of();
@@ -284,6 +611,30 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	/**
+	 * @param blocked the pieces not sold "from another player" (those a bot crafter can make, with GearTradeCraftable off):
+	 *            a hunter orders them from the crafters instead
+	 */
+	public void setTradeBlocked(TradeBlock blocked)
+	{
+		_tradeBlocked = (blocked == null) ? ((id, buyer) -> false) : blocked;
+	}
+
+	/** Whether a piece is held back from GearTrade for a buyer. */
+	@FunctionalInterface
+	public interface TradeBlock
+	{
+		/**
+		 * @param itemId the piece
+		 * @param buyer the bot buying, or {@link GearCatalog#NO_BUYER}
+		 * @return whether it may not buy it "from another player"
+		 */
+		boolean blocked(int itemId, long buyer);
+	}
+
+	/** No particular buyer: whatever is held back for anyone is held back. */
+	public static final long NO_BUYER = Long.MIN_VALUE;
+
+	/**
 	 * What a bot pays for a piece of gear no shop in its town sells, as if it bought it from another player: the item's
 	 * reference price. This is a stand-in for a real market until bots trade with each other; change it here (or turn it
 	 * off with GearTrade) when the player and bot economy is reworked.
@@ -314,37 +665,215 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	@Override
 	public List<LivingGear.Offer> offers(Town town)
 	{
-		if (town == null)
+		return offers(town, NO_BUYER);
+	}
+
+	@Override
+	public List<LivingGear.Offer> offers(Town town, long buyer)
+	{
+		syncFilter();
+		final List<LivingGear.Offer> all = (town == null) ? tradeOffers(Map.of()) : townOffers(town);
+		final TradeBlock blocked = _tradeBlocked;
+		final List<LivingGear.Offer> open = new ArrayList<>(all.size());
+		for (LivingGear.Offer offer : all)
 		{
-			return tradeOffers(Map.of());
-		}
-		return _offers.computeIfAbsent(town.name(), name ->
-		{
-			final Map<Integer, Long> sold = new HashMap<>();
-			for (ShopList list : shopLists())
+			if (offer.shop() || !blocked.blocked(offer.piece().itemId(), buyer))
 			{
-				if (near(list.merchants(), town))
+				open.add(offer);
+			}
+		}
+		return open;
+	}
+
+	/**
+	 * Everything {@link #offers} would sell with nothing held back: a hunter may still wish for a piece the crafters make,
+	 * and orders it from them.
+	 */
+	@Override
+	public List<LivingGear.Offer> wishable(Town town)
+	{
+		return wishable(town, NO_BUYER);
+	}
+
+	/**
+	 * With GearTrade off nothing is bought "from another player", but a piece a bot crafter other than this buyer could take
+	 * an order for now is still wished for (and ordered), valued at its reference price. A piece nobody can make for it is
+	 * not, so no bot holds money back or farms for it.
+	 */
+	@Override
+	public List<LivingGear.Offer> wishable(Town town, long buyer)
+	{
+		final List<LivingGear.Offer> base = (town == null) ? tradeOffers(Map.of()) : townOffers(town);
+		if (_trade)
+		{
+			return base;
+		}
+		final TradeBlock orderable = _orderable;
+		final List<LivingGear.Offer> offers = new ArrayList<>(base);
+		for (LivingGear.Offer offer : unsold(town, base))
+		{
+			if (orderable.blocked(offer.piece().itemId(), buyer)) // here: true = some other crafter can make it
+			{
+				offers.add(offer);
+			}
+		}
+		return offers;
+	}
+
+	/** @return the pieces of player gear the town's shops do not sell, at their reference price (cached per town) */
+	private List<LivingGear.Offer> unsold(Town town, List<LivingGear.Offer> base)
+	{
+		if (!ready())
+		{
+			return unsoldIn(base); // the allow-list is still loading: offers built now are not kept
+		}
+		return _wishOffers.computeIfAbsent((town == null) ? "" : town.name(), name -> unsoldIn(base));
+	}
+
+	private List<LivingGear.Offer> unsoldIn(List<LivingGear.Offer> base)
+	{
+		final Set<Integer> listed = new HashSet<>();
+		base.forEach(offer -> listed.add(offer.piece().itemId()));
+		final List<LivingGear.Offer> offers = new ArrayList<>();
+		for (LivingGear.Piece piece : tradePool())
+		{
+			if (!listed.contains(piece.itemId()))
+			{
+				offers.add(new LivingGear.Offer(piece, tradePrice(ItemData.getInstance().getTemplate(piece.itemId())), false));
+			}
+		}
+		return List.copyOf(offers);
+	}
+
+	private static final int DUAL_STAMP = 5126;
+	private volatile List<LivingGear.Smithing> _smithings; // built on first use
+
+	/**
+	 * @return every blacksmith exchange of two swords for a dual sword the bots may wear, from the multisells (the town
+	 *         blacksmiths' D to B lists and the Blacksmith of Mammon's A and S ones); an exchange of a dual for a dual is left out
+	 */
+	@Override
+	public List<LivingGear.Smithing> smithings()
+	{
+		List<LivingGear.Smithing> all = _smithings;
+		if (all != null)
+		{
+			return all;
+		}
+		final Set<LivingGear.Smithing> found = new java.util.LinkedHashSet<>();
+		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists())
+		{
+			for (org.l2jmobius.gameserver.model.multisell.Entry exchange : list.getEntries())
+			{
+				if (exchange.getProducts().size() != 1)
 				{
-					for (Map.Entry<Integer, Long> entry : list.prices().entrySet())
+					continue;
+				}
+				final int productId = exchange.getProducts().get(0).getItemId();
+				final LivingGear.Piece piece = piece(productId);
+				if ((piece == null) || piece.shadow() || !wearable(productId) || !(ItemData.getInstance().getTemplate(productId) instanceof Weapon dual) || (dual.getItemType() != WeaponType.DUAL))
+				{
+					continue;
+				}
+				final List<Integer> parts = new ArrayList<>();
+				final Map<Integer, Long> items = new HashMap<>();
+				long adena = 0L;
+				long ancient = 0L;
+				int stamps = 0;
+				boolean ok = true;
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient part : exchange.getIngredients())
+				{
+					final int id = part.getItemId();
+					final ItemTemplate item = ItemData.getInstance().getTemplate(id);
+					if (id == 57)
 					{
-						sold.merge(entry.getKey(), entry.getValue(), Math::min);
+						adena += part.getItemCount();
+					}
+					else if (id == SevenSignsRules.ANCIENT_ADENA)
+					{
+						ancient += part.getItemCount();
+					}
+					else if (id == DUAL_STAMP)
+					{
+						stamps += (int) part.getItemCount();
+					}
+					else if ((item instanceof Weapon sword) && (sword.getItemType() != WeaponType.DUAL))
+					{
+						for (long n = 0; n < part.getItemCount(); n++)
+						{
+							parts.add(id);
+						}
+					}
+					else if ((item != null) && !(item instanceof Weapon) && (item.getReferencePrice() > 0))
+					{
+						items.merge(id, (long) part.getItemCount(), Long::sum);
+					}
+					else
+					{
+						ok = false; // a dual given for a dual, or an item with no price
+						break;
 					}
 				}
-			}
-			final List<LivingGear.Offer> offers = new ArrayList<>();
-			for (Map.Entry<Integer, Long> entry : sold.entrySet())
-			{
-				final LivingGear.Piece piece = piece(entry.getKey());
-				if (piece != null)
+				if (ok && (parts.size() == 2))
 				{
-					offers.add(new LivingGear.Offer(piece, entry.getValue(), true));
+					found.add(new LivingGear.Smithing(productId, List.copyOf(parts), Map.copyOf(items), adena, ancient, stamps));
 				}
 			}
-			final List<LivingGear.Offer> traded = tradeOffers(sold);
-			offers.addAll(traded);
+		}
+		all = List.copyOf(found);
+		if (!all.isEmpty())
+		{
+			_smithings = all; // not cached while the multisells are not loaded yet
+		}
+		return all;
+	}
+
+	/** @param orderable (piece, buyer) -> whether a bot crafter other than the buyer could take an order for it now */
+	public void setOrderable(TradeBlock orderable)
+	{
+		_orderable = (orderable == null) ? ((id, buyer) -> false) : orderable;
+	}
+
+	private List<LivingGear.Offer> townOffers(Town town)
+	{
+		syncFilter();
+		if (!ready())
+		{
+			return offersIn(town); // the allow-list is still loading: offers built now are not kept
+		}
+		return _offers.computeIfAbsent(town.name(), name -> offersIn(town));
+	}
+
+	private List<LivingGear.Offer> offersIn(Town town)
+	{
+		final String name = town.name();
+		final Map<Integer, Long> sold = new HashMap<>();
+		for (ShopList list : shopLists())
+		{
+			if (near(list.merchants(), town))
+			{
+				for (Map.Entry<Integer, Long> entry : list.prices().entrySet())
+				{
+					sold.merge(entry.getKey(), entry.getValue(), Math::min);
+				}
+			}
+		}
+		final List<LivingGear.Offer> offers = new ArrayList<>();
+		for (Map.Entry<Integer, Long> entry : sold.entrySet())
+		{
+			final LivingGear.Piece piece = piece(entry.getKey());
+			if (piece != null)
+			{
+				offers.add(new LivingGear.Offer(piece, entry.getValue(), true));
+			}
+		}
+		final List<LivingGear.Offer> traded = tradeOffers(sold);
+		offers.addAll(traded);
+		if (ready())
+		{
 			LOGGER.info("LivingPopulation: " + name + " sells " + (offers.size() - traded.size()) + " gear pieces" + (_trade ? (", and " + traded.size() + " more can be bought from players") : ""));
-			return List.copyOf(offers);
-		});
+		}
+		return List.copyOf(offers);
 	}
 
 	/**
@@ -384,16 +913,52 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	 */
 	public Map<LivingGear.Slot, Integer> kit(int classId, int grade)
 	{
+		final LivingGear.Fit fit = fit(classId);
+		return kit(fit, grade, GearRules.wearer(classId, fit, ClassPath.tank(classId)));
+	}
+
+	/**
+	 * A full set of one grade for what a class wears: the best weapon of that grade, the armor the gear rules would pick
+	 * with an open purse (the chest the armor table ranks first for its role, the rest of that chest's set, the best
+	 * shield), and the best jewelry. Without the table, or at no grade, the armor is the best P.Def in every slot.
+	 * @param fit what it wears
+	 * @param grade the grade (0 to 5)
+	 * @param wearer its role for the armor table, or null for the best P.Def in every slot
+	 * @return the gear, empty while the item data is not ready
+	 */
+	public Map<LivingGear.Slot, Integer> kit(LivingGear.Fit fit, int grade, GearRules.Wearer wearer)
+	{
 		final List<LivingGear.Offer> pool = new ArrayList<>();
+		LivingGear.Piece weapon = null;
 		for (LivingGear.Piece piece : tradePool())
 		{
-			if (piece.grade() == grade)
+			if (piece.grade() != grade)
 			{
-				pool.add(new LivingGear.Offer(piece, 0L, true));
+				continue;
+			}
+			pool.add(new LivingGear.Offer(piece, 1L, true)); // a price above 0: the shopping rule skips free offers
+			if ((piece.kind() == LivingGear.Kind.WEAPON) && LivingGear.fits(piece, fit) && ((weapon == null) || (LivingGear.score(piece, fit) > LivingGear.score(weapon, fit))))
+			{
+				weapon = piece;
 			}
 		}
 		final Map<LivingGear.Slot, Integer> gear = new EnumMap<>(LivingGear.Slot.class);
-		LivingGear.shop(gear, fit(classId), 80, Long.MAX_VALUE, pool, this);
+		// The weapon is picked here: the shopping rule leaves normal C and B weapons to shadow ones from level 40, and
+		// shadow weapons are not in the trade pool, so a C or B set would come without one.
+		if (weapon != null)
+		{
+			gear.put(LivingGear.Slot.WEAPON, weapon.itemId());
+		}
+		if (wearer != null)
+		{
+			// The armor by the gear rules at the grade's first level, with the weapon and jewelry left alone; then the jewelry.
+			final java.util.EnumSet<LivingGear.Slot> notArmor = java.util.EnumSet.of(LivingGear.Slot.WEAPON, LivingGear.Slot.NECK, LivingGear.Slot.EAR1, LivingGear.Slot.EAR2, LivingGear.Slot.RING1, LivingGear.Slot.RING2);
+			GearRules.basket(gear, fit, wearer, LivingGear.gradeLevel(grade), Long.MAX_VALUE / 4L, pool, this, notArmor, new GearRules.Params(1.0, 0, 1.0, 3), ARMOR, id -> 0L);
+			final java.util.EnumSet<LivingGear.Slot> armorDone = java.util.EnumSet.complementOf(java.util.EnumSet.of(LivingGear.Slot.NECK, LivingGear.Slot.EAR1, LivingGear.Slot.EAR2, LivingGear.Slot.RING1, LivingGear.Slot.RING2));
+			LivingGear.shop(gear, GearRules.wornFit(gear, fit, wearer, LivingGear.gradeLevel(grade), this, ARMOR), 80, Long.MAX_VALUE, pool, this, armorDone);
+			return gear;
+		}
+		LivingGear.shop(gear, fit, 80, Long.MAX_VALUE, pool, this, java.util.EnumSet.of(LivingGear.Slot.WEAPON));
 		return gear;
 	}
 
@@ -417,6 +982,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	/** Every piece of player gear that has a price. */
 	private List<LivingGear.Piece> tradePool()
 	{
+		syncFilter();
 		List<LivingGear.Piece> pool = _tradePool;
 		if (pool != null)
 		{
@@ -451,6 +1017,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	 */
 	public long vendorPrice(int itemId)
 	{
+		syncFilter();
 		Map<Integer, Long> prices = _vendorPrices;
 		if (prices == null)
 		{
@@ -478,6 +1045,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	/** The buylists that sell gear, with the spots their merchants stand at. Read once from the buylist files. */
 	private List<ShopList> shopLists()
 	{
+		syncFilter();
 		List<ShopList> lists = _shopLists;
 		if (lists != null)
 		{
@@ -535,8 +1103,12 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 				lists.add(new ShopList(merchants, prices));
 			}
 		}
-		_shopLists = List.copyOf(lists);
-		return _shopLists;
+		lists = List.copyOf(lists);
+		if (ready())
+		{
+			_shopLists = lists; // kept only once the spawns and the allow-list are loaded
+		}
+		return lists;
 	}
 
 	/** Where these shop NPCs stand (castle, fortress and clan hall NPCs are left out: not a town shop anyone can use). */
@@ -545,9 +1117,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		final List<Point> merchants = new ArrayList<>();
 		for (int npcId : npcIds)
 		{
-			if ((npcId >= 35000) && (npcId < 37000))
+			if (!PlayerGearRules.merchantInWorld(npcId, true) || !FakePlayerGearFilter.isBaseGameNpc(npcId))
 			{
-				continue;
+				continue; // a castle, fortress or clan hall npc, or a module's merchant such as GM Shop Full (FPC-477)
 			}
 			for (Spawn spawn : SpawnTable.getInstance().getSpawns(npcId))
 			{
@@ -567,7 +1139,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			"data/buylists/custom"
 		})
 		{
-			final File[] files = new File(ServerConfig.DATAPACK_ROOT, folder).listFiles();
+			final File[] files = (folder.endsWith("custom") && !GeneralConfig.CUSTOM_BUYLIST_LOAD) ? null : new File(ServerConfig.DATAPACK_ROOT, folder).listFiles(); // the custom lists count only when the server loads them
 			if (files == null)
 			{
 				continue;

@@ -1008,7 +1008,7 @@ public class SevenSignsFestival
 	 * Stores current festival data, basic settings to the properties file and past high score data to the database. If updateSettings = true, then all Seven Signs data is updated in the database.
 	 * @param updateSettings
 	 */
-	public void saveFestivalData(boolean updateSettings)
+	public synchronized void saveFestivalData(boolean updateSettings)
 	{
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement psInsert = con.prepareStatement("REPLACE INTO seven_signs_festival (festivalId, cabal, cycle, date, score, members) VALUES (?,?,?,?,?,?)"))
@@ -1150,7 +1150,7 @@ public class SevenSignsFestival
 	 * Used to reset all festival data at the beginning of a new quest event period.
 	 * @param updateSettings
 	 */
-	protected void resetFestivalData(boolean updateSettings)
+	protected synchronized void resetFestivalData(boolean updateSettings)
 	{
 		_festivalCycle = 0;
 		_signsCycle = SevenSigns.getInstance().getCurrentCycle();
@@ -1522,7 +1522,28 @@ public class SevenSignsFestival
 	 * @param offeringScore
 	 * @return boolean isHighestScore
 	 */
-	public boolean setFinalScore(Player player, int oracle, int festivalId, long offeringScore)
+	public synchronized boolean setFinalScore(Player player, int oracle, int festivalId, long offeringScore)
+	{
+		final List<Integer> prevParticipants = getPreviousParticipants(oracle, festivalId);
+		final List<String> names = new ArrayList<>();
+		for (Integer partyMember : (prevParticipants == null) ? List.<Integer> of() : prevParticipants) // a score is only worth recording with its party, as before
+		{
+			names.add(CharInfoTable.getInstance().getNameById(partyMember));
+		}
+		
+		SevenSignsAutoClose.playerFestivalScored(); // a player took part in this cycle's competition
+		return setFinalScore(oracle, festivalId, offeringScore, names);
+	}
+	
+	/**
+	 * The same ranking as the witch's score registration, for a party the caller names (the Living Population's paper festival parties, which hold no slot here).
+	 * @param oracle
+	 * @param festivalId
+	 * @param offeringScore
+	 * @param memberNames the party's members, recorded with the score
+	 * @return boolean isHighestScore
+	 */
+	public synchronized boolean setFinalScore(int oracle, int festivalId, long offeringScore, List<String> memberNames)
 	{
 		final int currDawnHighScore = getHighestScore(SevenSigns.CABAL_DAWN, festivalId);
 		final int currDuskHighScore = getHighestScore(SevenSigns.CABAL_DUSK, festivalId);
@@ -1553,13 +1574,11 @@ public class SevenSignsFestival
 				return false;
 			}
 			
-			final List<Integer> prevParticipants = getPreviousParticipants(oracle, festivalId);
-			
 			// Record a string list of the party members involved.
 			final StringJoiner sj = new StringJoiner(",");
-			for (Integer partyMember : prevParticipants)
+			for (String partyMember : memberNames)
 			{
-				sj.add(CharInfoTable.getInstance().getNameById(partyMember));
+				sj.add(partyMember);
 			}
 			
 			// Update the highest scores and party list.
@@ -1584,6 +1603,20 @@ public class SevenSignsFestival
 		return false;
 	}
 	
+	/**
+	 * @param oracle {@link SevenSigns#CABAL_DAWN} or {@link SevenSigns#CABAL_DUSK}
+	 * @param festivalId the level bracket
+	 * @return the monsters the arena spawns at the start and at the second spawn (an archer or not, each respawns after {@link #FESTIVAL_DEFAULT_RESPAWN} seconds), for a caller that plays a festival on paper
+	 */
+	public static int[] monsterSpawns(int oracle, int festivalId)
+	{
+		return new int[]
+		{
+			((oracle == SevenSigns.CABAL_DAWN) ? FESTIVAL_DAWN_PRIMARY_SPAWNS : FESTIVAL_DUSK_PRIMARY_SPAWNS)[festivalId].length,
+			((oracle == SevenSigns.CABAL_DAWN) ? FESTIVAL_DAWN_SECONDARY_SPAWNS : FESTIVAL_DUSK_SECONDARY_SPAWNS)[festivalId].length
+		};
+	}
+	
 	public int getAccumulatedBonus(int festivalId)
 	{
 		return _accumulatedBonuses.get(festivalId);
@@ -1600,7 +1633,7 @@ public class SevenSignsFestival
 		return totalAccumBonus;
 	}
 	
-	public void addAccumulatedBonus(int festivalId, int stoneType, int stoneAmount)
+	public synchronized void addAccumulatedBonus(int festivalId, int stoneType, int stoneAmount)
 	{
 		int eachStoneBonus = 0;
 		
@@ -1632,11 +1665,65 @@ public class SevenSignsFestival
 	 * @param player
 	 * @return playerBonus (the share of the bonus for the party)
 	 */
-	public int distribAccumulatedBonus(Player player)
+	public synchronized int distribAccumulatedBonus(Player player)
+	{
+		return distribAccumulatedBonus(player.getName(), SevenSigns.getInstance().getPlayerCabal(player.getObjectId()));
+	}
+	
+	/**
+	 * @param name a character's name (a simulated Living Population bot has no Player)
+	 * @param cabal the side it belongs to
+	 * @return what {@link #distribAccumulatedBonus(String, int)} would give it now, without taking it out of the pool
+	 */
+	public int pendingBonus(String name, int cabal)
+	{
+		return bonusShare(name, cabal, false);
+	}
+	
+	/**
+	 * {@link #distribAccumulatedBonus(Player)} for a name and side.
+	 * @param playerName
+	 * @param playerCabal
+	 * @return playerBonus
+	 */
+	public synchronized int distribAccumulatedBonus(String playerName, int playerCabal)
+	{
+		return bonusShare(playerName, playerCabal, true);
+	}
+	
+	/**
+	 * FestivalPayOnCompletion: the share each member of a party that has just registered a score is paid now, out of the bracket's accumulated bonus. All under the festival
+	 * lock: the pool is read, the paid shares are taken out and the lot saved. Nothing without the setting, and nothing for a run with no score.
+	 * @param oracle the party's side
+	 * @param festivalId the bracket
+	 * @param score the party's score
+	 * @param members the party's size
+	 * @param recipients the members paid now (the ones that can be: online players, the bots)
+	 * @return each paid member's Ancient Adena
+	 */
+	public synchronized long payOnCompletion(int oracle, int festivalId, long score, int members, int recipients)
+	{
+		if (!FeatureConfig.FESTIVAL_PAY_ON_COMPLETION)
+		{
+			return 0;
+		}
+		final long best = Math.max(getHighestScore(SevenSigns.CABAL_DAWN, festivalId), getHighestScore(SevenSigns.CABAL_DUSK, festivalId));
+		final long[] paid = org.l2jmobius.gameserver.livingpop.FestivalRules.completion(_accumulatedBonuses.get(festivalId), score, best, members, recipients);
+		if (paid[1] > 0)
+		{
+			_accumulatedBonuses.set(festivalId, (int) (_accumulatedBonuses.get(festivalId) - paid[1]));
+			saveFestivalData(true);
+		}
+		return paid[0];
+	}
+	
+	private synchronized int bonusShare(String playerName, int playerCabal, boolean take)
 	{
 		int playerBonus = 0;
-		final String playerName = player.getName();
-		final int playerCabal = SevenSigns.getInstance().getPlayerCabal(player.getObjectId());
+		if (FeatureConfig.FESTIVAL_PAY_ON_COMPLETION)
+		{
+			return 0; // the pool is paid out as runs end
+		}
 		if (playerCabal != SevenSigns.getInstance().getCabalHighestScore())
 		{
 			return 0;
@@ -1645,15 +1732,20 @@ public class SevenSignsFestival
 		final Map<Integer, StatSet> festivalDataMap = _festivalData.get(_signsCycle);
 		if (festivalDataMap != null)
 		{
+			final String side = SevenSigns.getCabalShortName(playerCabal);
 			for (StatSet festivalData : festivalDataMap.values())
 			{
-				if (festivalData.getString("members").contains(playerName))
+				// A whole name in the winning side's entries (a plain substring paid "Kai" for a party with "Kaito").
+				if (side.equals(festivalData.getString("cabal")) && org.l2jmobius.gameserver.livingpop.FestivalRules.lists(festivalData.getString("members"), playerName))
 				{
 					final int festivalId = festivalData.getInt("festivalId");
 					final int numPartyMembers = festivalData.getString("members").split(",").length;
 					final int totalAccumBonus = _accumulatedBonuses.get(festivalId);
 					playerBonus = totalAccumBonus / numPartyMembers;
-					_accumulatedBonuses.set(festivalId, totalAccumBonus - playerBonus);
+					if (take)
+					{
+						_accumulatedBonuses.set(festivalId, totalAccumBonus - playerBonus);
+					}
 					break;
 				}
 			}
@@ -1758,7 +1850,8 @@ public class SevenSignsFestival
 				
 				// If the next period is due to start before the end of this
 				// festival cycle, then don't run it.
-				if (SevenSigns.getInstance().getMilliToPeriodChange() < FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH)
+				// Without a schedule (SevenSignsNoSchedule) the next change is the day timer's (SevenSignsAutoClose); with the timers off none is due and the cycle always fits.
+				if (!org.l2jmobius.gameserver.livingpop.FestivalRules.cycleFits(false, SevenSigns.getInstance().msToNextPeriodChange(), FeatureConfig.ALT_FESTIVAL_CYCLE_LENGTH))
 				{
 					return;
 				}

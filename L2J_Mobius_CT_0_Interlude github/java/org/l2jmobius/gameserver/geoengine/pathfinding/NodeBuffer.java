@@ -129,6 +129,15 @@ public class NodeBuffer
 	
 	public void free()
 	{
+		reset();
+		_lock.unlock();
+	}
+	
+	/**
+	 * Living Worlds: clears the search state but keeps the buffer locked, so the same buffer can run another search.
+	 */
+	public void reset()
+	{
 		_current = null;
 		_openList.clear();
 		_closedList.clear();
@@ -145,8 +154,6 @@ public class NodeBuffer
 				}
 			}
 		}
-		
-		_lock.unlock();
 	}
 	
 	/**

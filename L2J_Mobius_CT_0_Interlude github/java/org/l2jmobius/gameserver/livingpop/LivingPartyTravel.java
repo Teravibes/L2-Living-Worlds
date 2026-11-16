@@ -50,6 +50,9 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 	private static final int SEEN_RANGE = 2500;
 	// A walk issued for real is aimed this far ahead, so the engine's pathfinding only ever plans a short way.
 	private static final double REAL_WALK_STEP = 600.0;
+	// How far the floor under a point may be from the height the point was meant at (FPC-488): a slope or a stair, never
+	// the surface over a dungeon (more than 800 above the Elven Fortress dungeon, 1300 above the Elven Ruins).
+	private static final int FLOOR_SLACK = 300;
 
 	/**
 	 * How a bot gets to a point: on foot all the way, or on foot to its town's gatekeeper, a teleport to the town nearest
@@ -99,7 +102,16 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 		final double direct = from.distance(to);
 		final double pace = Math.max(1.0, speed);
 		final Plan walk = new Plan(null, null, 0L, null, (long) Math.ceil(direct / pace));
-		if ((direct <= WALK_RANGE) || (catalog == null))
+		if (catalog == null)
+		{
+			return walk;
+		}
+		final Plan inside = teleportInto(from, to, catalog, pace, adena, free);
+		if (inside != null)
+		{
+			return inside;
+		}
+		if (direct <= WALK_RANGE)
 		{
 			return walk;
 		}
@@ -121,6 +133,50 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 			return walk;
 		}
 		return new Plan(start.gatekeeper(), end.arrival(), fee, end.name(), (long) Math.ceil(onFoot / pace));
+	}
+
+	/**
+	 * The trip to a leader inside a dungeon that only a gatekeeper's teleport gets into (FPC-488): the Elven Ruins, which
+	 * Siff in Talking Island Village sends players into. Walking there led the bot over the sea onto the sea floor above
+	 * the ruins, where it could never get in. From the town nearest the bot it teleports to the gatekeeper's town (by the
+	 * cheapest chain of gatekeepers when that is another town), then takes the dungeon teleport, paying every fee.
+	 * @return the plan, or null when the leader is not in such a dungeon, the bot is already in it, or it cannot pay
+	 */
+	static Plan teleportInto(Point from, Point to, ZoneCatalog catalog, double pace, long adena, boolean free)
+	{
+		final ZoneCatalog.Zone zone = catalog.teleportOnlyZoneAt(to);
+		if ((zone == null) || zone.teleports().isEmpty())
+		{
+			return null;
+		}
+		final ZoneCatalog.Underground under = catalog.undergroundAt(from.x(), from.y());
+		final boolean overIt = (under != null) && (from.z() > under.maxZ()); // on the sea floor above the ruins: same island box, not inside
+		if (catalog.sameLand(from, to) && !overIt)
+		{
+			return null; // already inside: it walks to the leader
+		}
+		final Town start = catalog.nearestShoppingTown(from);
+		if ((start == null) || (start.gatekeeper() == null))
+		{
+			return null;
+		}
+		Plan best = null;
+		for (ZoneCatalog.Teleport teleport : zone.teleports())
+		{
+			final Long hop = catalog.feesFrom(start).get(teleport.town()); // through other towns' gatekeepers too (most reach Talking Island by Gludin)
+			if (hop == null)
+			{
+				continue; // no gatekeeper route from its town to the dungeon gatekeeper's town
+			}
+			final long fee = free ? 0L : (hop + teleport.fee());
+			if ((fee > adena) || ((best != null) && (fee >= best.fee())))
+			{
+				continue;
+			}
+			final double onFoot = from.distance(start.gatekeeper()) + teleport.arrival().distance(to);
+			best = new Plan(start.gatekeeper(), teleport.arrival(), fee, zone.ground(), (long) Math.ceil(onFoot / pace));
+		}
+		return best;
 	}
 
 	/**
@@ -277,7 +333,7 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 		}
 		for (Monster monster : World.getInstance().getVisibleObjectsInRange(bot, Monster.class, DEFEND_RANGE))
 		{
-			if (!monster.isDead() && (monster.getTarget() == bot))
+			if (!monster.isDead() && (monster.getTarget() == bot) && (Math.abs(monster.getZ() - bot.getZ()) < 800)) // not one on the surface over a dungeon (FPC-488)
 			{
 				if (bot.isSitting())
 				{
@@ -298,7 +354,7 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 		{
 			return; // spent its money meanwhile: walks on from here
 		}
-		place(bot, _plan.arrival());
+		land(bot, _plan.arrival());
 	}
 
 	private void walkForReal(Player bot, Location target, long now)
@@ -309,15 +365,53 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 		}
 		_lastWalkAt = now;
 		final Point next = toward(point(bot), new Point(target.getX(), target.getY(), target.getZ()), REAL_WALK_STEP);
+		final int floor = GeoEngine.getInstance().getHeight(next.x(), next.y(), next.z());
 		bot.setRunning();
-		bot.getAI().setIntention(Intention.MOVE_TO, new Location(next.x(), next.y(), GeoEngine.getInstance().getHeight(next.x(), next.y(), next.z())));
+		// A step point inside rock (a dungeon's wall) has only the surface above as its floor: it walks to the target itself
+		// then, which the engine's pathfinding takes around the walls on its own floor (FPC-488).
+		bot.getAI().setIntention(Intention.MOVE_TO, onFloor(next, floor) ? new Location(next.x(), next.y(), floor) : target);
 	}
 
-	private static void place(Player bot, Point at)
+	/**
+	 * @return whether the floor found under a point is the floor the point was meant on. Over a dungeon under the surface
+	 *         (FPC-488) it must be near the point's height, not the surface above the dungeon; anywhere else any floor is.
+	 */
+	private boolean onFloor(Point at, int floor)
+	{
+		final ZoneCatalog.Underground under = (_catalog == null) ? null : _catalog.undergroundAt(at.x(), at.y());
+		return (under == null) || !under.inBand(at.z()) || (Math.abs(floor - at.z()) <= FLOOR_SLACK);
+	}
+
+	/** Lands the bot on a gatekeeper's arrival point. */
+	private static void land(Player bot, Point at)
 	{
 		bot.abortCast();
 		bot.teleToLocation(new Location(at.x(), at.y(), GeoEngine.getInstance().getHeight(at.x(), at.y(), at.z())));
 		bot.onTeleported();
+	}
+
+	/**
+	 * Moves the bot along unseen. A point inside a dungeon's rock has only the surface above as its floor (the sea floor
+	 * over the Elven Ruins): rather than land up there (FPC-488) it takes the nearest point short of it on its own floor,
+	 * or walks for real when there is none. Outside such dungeons the first point is always taken, as before.
+	 */
+	private void place(Player bot, Point at)
+	{
+		final Point here = point(bot);
+		final double length = here.distance(at);
+		for (double share = 1.0; share > 0.0; share -= 0.25)
+		{
+			final Point stop = toward(here, at, length * share);
+			final int floor = GeoEngine.getInstance().getHeight(stop.x(), stop.y(), stop.z());
+			if (onFloor(stop, floor))
+			{
+				bot.abortCast();
+				bot.teleToLocation(new Location(stop.x(), stop.y(), floor));
+				bot.onTeleported();
+				return;
+			}
+		}
+		walkForReal(bot, new Location(at.x(), at.y(), GeoEngine.getInstance().getHeight(at.x(), at.y(), at.z())), LivingClock.now());
 	}
 
 	/** @return whether a real player (not a bot) is close enough to see it */

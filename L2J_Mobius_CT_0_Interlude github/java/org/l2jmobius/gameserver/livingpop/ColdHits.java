@@ -81,7 +81,7 @@ public final class ColdHits
 	public static double hitChance(Creature attacker, Creature target)
 	{
 		double chance = (80 + (2 * (attacker.getAccuracy() - target.getEvasionRate(attacker)))) * 10;
-		chance *= HitConditionBonusData.getInstance().getConditionBonus(attacker, target);
+		chance *= HitConditionBonusData.getInstance().getConditionBonus(attacker, target, ColdWorld.isNight()); // the sim's game clock above speed 1
 		chance = Math.max(200, Math.min(980, (int) chance));
 		return (chance + 1) / 1000.0;
 	}

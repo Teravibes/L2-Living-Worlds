@@ -79,4 +79,17 @@ public final class SimGameClock
 		}
 		return dayStart + (isNight(time, referenceTime) ? NIGHT_MS : (DAY_MS + NIGHT_MS));
 	}
+
+	/**
+	 * Which night a cold calculation reads: the real game clock's at speed 1, the sim's above it.
+	 * @param fast whether the sim runs above speed 1
+	 * @param realNight GameTimeTaskManager.isNight now
+	 * @param simNow the sim time
+	 * @param referenceTime GameTimeTaskManager.getReferenceTime
+	 * @return whether it is night for the cold sim
+	 */
+	public static boolean night(boolean fast, boolean realNight, long simNow, long referenceTime)
+	{
+		return fast ? isNight(simNow, referenceTime) : realNight;
+	}
 }

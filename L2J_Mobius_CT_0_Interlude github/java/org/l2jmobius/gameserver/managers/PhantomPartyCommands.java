@@ -1299,7 +1299,9 @@ final class PhantomPartyCommands
 		final int incoming = named.get(named.size() - 1);
 		if ((named.size() == 1) && DROP_CUBIC.matcher(text).find())
 		{
-			if (wanted.remove(Integer.valueOf(incoming)))
+			// "drop the storm cubic" while it has the mass one out (or the reverse): the same cubic, from the other summon.
+			final int twin = (PhantomServitorRules.singleOfMass(incoming) != 0) ? PhantomServitorRules.singleOfMass(incoming) : PhantomServitorRules.massOfSingle(incoming);
+			if (wanted.remove(Integer.valueOf(incoming)) || ((twin != 0) && wanted.remove(Integer.valueOf(twin))))
 			{
 				dismissCubic(npc, CUBIC_BY_SKILL.get(incoming));
 				if (state.urgentCubic == incoming)
@@ -1409,7 +1411,7 @@ final class PhantomPartyCommands
 			{
 				// "mass phantom", "mass cubic storm": the mass summon; plain "phantom" from a member that only has the mass one means it too.
 				final int mass = PhantomServitorRules.massOfSingle(skillId);
-				final boolean massAsked = (mass != 0) && text.substring(Math.max(0, index - 14), index).contains("mass");
+				final boolean massAsked = (mass != 0) && text.substring(0, index).matches("(?s).*\\bmass\\s+(cubic\\s+)?"); // "mass" right before the name, not one in an earlier phrase
 				final boolean onlyMass = (mass != 0) && (npc.getKnownSkill(skillId) == null) && (npc.getKnownSkill(mass) != null);
 				at.put((massAsked || onlyMass) ? mass : skillId, index);
 			}

@@ -188,6 +188,9 @@ public class GameServer
 
 		GameServerLaunchArgs gameServerLaunchArgs = GameServerLaunchArgumentsParser.parse();
 
+		// Living World: install the config files a patch left in config-updates, keeping the player's own settings.
+		org.l2jmobius.commons.util.ConfigUpdates.applyForServerIn(java.nio.file.Path.of(""));
+		
 		// GUI
 		InterfaceConfig.load(gameServerLaunchArgs.baseConfigPath());
 		if (InterfaceConfig.ENABLE_GUI)

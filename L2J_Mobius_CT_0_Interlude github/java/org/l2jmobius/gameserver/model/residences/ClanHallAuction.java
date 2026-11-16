@@ -512,8 +512,7 @@ public class ClanHallAuction
 				/**
 				 * If seller haven't sell ClanHall, auction removed, THIS MUST BE CONFIRMED
 				 */
-				final int aucId = ClanHallAuctionManager.getInstance().getAuctionIndex(_id);
-				ClanHallAuctionManager.getInstance().getAuctions().remove(aucId);
+				deleteAuctionFromDB(); // the row goes too, or it reloads at every restart and blocks a new listing
 				return;
 			}
 			

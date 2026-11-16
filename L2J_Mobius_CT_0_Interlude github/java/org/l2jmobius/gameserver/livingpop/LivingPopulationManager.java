@@ -4117,8 +4117,7 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * @return whether hunting spans run on 4.0 now: ColdModel 4 at sim speed 1. Above speed 1 the clock runs ahead of the real monsters' respawns, so a
-	 *         4.0 hunter would soon find its spot empty and roam; hunting then runs on 2.0 (raids, sieges and clan quests keep 4.0) until speed 1 again.
+	 * @return whether hunting spans run on 4.0 now: ColdModel 4, at any sim speed (above 1 the kills go in ColdWorld's sim-time monster ledger, not into the real monsters)
 	 */
 	private boolean fourHunts()
 	{

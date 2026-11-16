@@ -1371,10 +1371,10 @@ final class LivingPopulationColdResolver
 		{
 			_host.crowd().share(group);
 		}
-		// The busy hours are the wall clock's. Above speed 1 the sim's days no longer follow it, so nothing is recorded then.
-		if (CrowdRules.useBusyHours(params.busyHours(), LivingClock.speed()))
+		// The busy hours are the sim's hours of the day, recorded and read at any speed (the resolver's clock steps a whole interval per tick above 1x, as the samples do at 1x).
+		if (CrowdRules.useBusyHours(params.busyHours()))
 		{
-			final long wall = System.currentTimeMillis();
+			final long wall = now;
 			for (ZoneCatalog.Zone zone : _host.catalog().zones())
 			{
 				_host.crowd().sample(zone.name(), occupancy.getOrDefault(zone.name(), 0), wall);

@@ -132,8 +132,13 @@ public final class BotHennas
 		{
 			for (int i = 0; i < total.length; i++)
 			{
-				total[i] += ((total[i] + dye.stats()[i]) > STAT_CAP) ? (STAT_CAP - total[i]) : dye.stats()[i];
+				total[i] += dye.stats()[i];
 			}
+		}
+		
+		for (int i = 0; i < total.length; i++)
+		{
+			total[i] = Math.min(total[i], STAT_CAP); // the cap is on the sum of all dyes, as in Player.recalcHennaStats
 		}
 		return total;
 	}

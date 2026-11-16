@@ -1159,13 +1159,6 @@ const PANELS = [
       {key:"EnableFallingDamage", label:"Falling damage", type:"bool", default:"True", short:"Characters take damage from long drops.", help:"OFF: no falling damage at all. Restart required."},
       {key:"FallingDamageMultiplier", parent:"EnableFallingDamage", label:"Falling damage", type:"int", default:"100", unit:"%", short:"100 is retail, 50 is half, 0 is none.", help:"Percent of the normal falling damage, which is a share of max HP for every unit of drop past the race's safe height. Restart required."},
     ]},
-  { id:"combatlimits", title:"Combat limits", group:"World", icon:"pvp", file:"Player.ini", restart:true,
-    blurb:"Caps on critical hit rates. Read at server start.",
-    fields:[
-      {heading:"Critical rates"},
-      {key:"MaxPCritRate", label:"Max critical rate", type:"int", default:"500", short:"10 = 1%. 500 is Interlude's 50% cap.", help:"The highest physical critical rate a character can reach, out of 1000 (10 = 1%). 500 = 50%, the Interlude cap. Restart required."},
-      {key:"MaxMCritRate", label:"Max magic critical rate", type:"int", default:"1000", short:"10 = 1%. 1000 = no cap (Interlude).", help:"The highest magic critical rate a character can reach, out of 1000 (10 = 1%). Interlude had no cap, so 1000; Gracia Part 1 added a 20% cap (200). Restart required."},
-    ]},
   { id:"livingpop", title:"Living Population", nav:"Living Population settings", group:"World", icon:"live", hidden:true, file:"living-population/module.ini", restart:true,
     blurb:"Player like bots that level, shop and travel on their own. Read at server start (the bot count can also be lowered live from the monitor).",
     fields:[
@@ -4726,7 +4719,7 @@ function navItems(){
     { group:"Phantoms", items:[cfg("phantoms"), cfg("pvp"), cfg("olympiad"),
       { id:"__ps", nav:"Playstyles", icon:"style", open:() => psRender() },
       { id:"__bc", nav:"Bot Clans", icon:"clan", open:() => bcRender() }] },
-    { group:"World", items:[cfg("raids"), cfg("gameplay"), cfg("combatlimits"),
+    { group:"World", items:[cfg("raids"), cfg("gameplay"),
       { id:"__fpc", nav:"Population map", icon:"map", open:() => fpcOpenTab() },
       { id:"__lp", nav:"Living Population", icon:"live", open:() => lpRender() }] },
     { group:"Advanced", items:[{ id:"__raw", nav:"Raw editor", icon:"raw", open:() => rawRefresh() }] },

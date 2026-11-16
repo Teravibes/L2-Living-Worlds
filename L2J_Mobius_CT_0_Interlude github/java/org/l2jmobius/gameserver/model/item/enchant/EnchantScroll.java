@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.ToDoubleBiFunction;
 
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.data.xml.EnchantItemData;
@@ -50,6 +51,12 @@ public class EnchantScroll extends AbstractEnchantItem
 	 * compile on a server without this hook); null = nobody listens.
 	 */
 	public static volatile BiConsumer<Player, int[]> ENCHANT_HOOK;
+	/**
+	 * Living World: a module's extra success chance in percent for this player on this item (risky attempts only), added to the
+	 * ENCHANT_BONUS_VAR bonus; null = none. Lets a bonus depend on the item (jewelry, the level it is at), which the variable,
+	 * set before the item is picked, cannot.
+	 */
+	public static volatile ToDoubleBiFunction<Player, Item> ENCHANT_BONUS_HOOK;
 
 	private final boolean _isWeapon;
 	private final boolean _isBlessed;
@@ -185,7 +192,19 @@ public class EnchantScroll extends AbstractEnchantItem
 		}
 		
 		final boolean risky = ((chance + getBonusRate()) > 0) && (Math.min(chance + getBonusRate(), 100) < 100); // a real gamble: not a sure success (safe level, crystal scroll) nor a sure failure
-		final double bonusRate = getBonusRate() + (risky ? Math.max(0, player.getVariables().getDouble(ENCHANT_BONUS_VAR, 0)) : 0); // Living World: module bonus
+		double bonusRate = getBonusRate() + (risky ? Math.max(0, player.getVariables().getDouble(ENCHANT_BONUS_VAR, 0)) : 0); // Living World: module bonus
+		final ToDoubleBiFunction<Player, Item> byItem = ENCHANT_BONUS_HOOK;
+		if (risky && (byItem != null)) // Living World: a module bonus that depends on the item
+		{
+			try
+			{
+				bonusRate += Math.max(0, byItem.applyAsDouble(player, enchantItem));
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.warning(getClass().getSimpleName() + ": Enchant bonus hook failed: " + e);
+			}
+		}
 		final double finalChance = Math.min(chance + bonusRate, 100);
 		final double random = 100 * Rnd.nextDouble();
 		final boolean success = (random < finalChance);

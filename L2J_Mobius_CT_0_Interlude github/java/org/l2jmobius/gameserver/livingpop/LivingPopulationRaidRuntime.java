@@ -786,6 +786,105 @@ final class LivingPopulationRaidRuntime
 
 	private final Map<Integer, Npc> _summons = new java.util.concurrent.ConcurrentHashMap<>();
 
+	private final Map<String, Long> _altarWaitSim = new HashMap<>(); // above speed 1: altar respawn variable -> the sim time its wait ends (the stock variable and timer are held)
+	private boolean _altarsOnSim; // whether the altars' waits run on the sim calendar (speed above 1)
+
+	/** The altar's stock wait variable: a real time the script wrote. */
+	private static long altarStockUntil(Altar altar)
+	{
+		return org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().getLong(altar.respawnVar(), 0);
+	}
+
+	/**
+	 * Switches the quest altars' respawn waits (12-36 hours after a kill, Q604/Q610/Q616/Q625) between the stock real clock and the sim calendar when the
+	 * speed crosses 1x. Above 1x the cold layer owns them: the waits are kept here in sim time and the stock variable and the totem's timer are left alone
+	 * (nothing is written twice); back at 1x what is left of each wait is written to the stock variable and timer once, in real time.
+	 */
+	private synchronized void altarCalendar()
+	{
+		final boolean fast = LivingClock.speed() > 1;
+		if (fast == _altarsOnSim)
+		{
+			return;
+		}
+		_altarsOnSim = fast;
+		final long wall = System.currentTimeMillis();
+		final long sim = LivingClock.now();
+		for (Altar altar : ALTARS.values())
+		{
+			final org.l2jmobius.gameserver.model.script.Quest script = org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getQuest(altar.quest());
+			if (fast)
+			{
+				final long until = altarStockUntil(altar);
+				if (until > wall)
+				{
+					_altarWaitSim.put(altar.respawnVar(), sim + (until - wall)); // what is left of a real wait is left in sim time
+					if ((altar.totem() != 0) && (script != null))
+					{
+						script.cancelQuestTimer("spawn_npc", null, null); // the stock timer would bring the totem back in real time
+					}
+				}
+			}
+			else
+			{
+				final Long until = _altarWaitSim.remove(altar.respawnVar());
+				if (until == null)
+				{
+					continue;
+				}
+				if (until > sim)
+				{
+					final long left = until - sim;
+					if (altar.totem() == 0)
+					{
+						org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().set(altar.respawnVar(), wall + left);
+					}
+					else
+					{
+						org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().set(altar.respawnVar(), String.valueOf(wall + left)); // as the script writes it
+					}
+					if ((altar.totem() != 0) && (script != null))
+					{
+						script.startQuestTimer("spawn_npc", left, null, null);
+					}
+				}
+				else
+				{
+					respawnTotem(altar);
+				}
+			}
+		}
+		_altarWaitSim.clear();
+		LOGGER.info(fast ? ("LivingPopulation: the quest altars' respawn waits run on the sim calendar at " + LivingClock.speed() + "x (the stock real timers are held).") : "LivingPopulation: the quest altars' respawn waits are back on real time.");
+	}
+
+	/** The totem comes back after the wait, as the script's spawn_npc does (Q610/Q616); nothing for an altar with no totem or one that stands. */
+	private static void respawnTotem(Altar altar)
+	{
+		if ((altar.totem() != 0) && !standing(altar.totem()))
+		{
+			org.l2jmobius.gameserver.model.script.Quest.addSpawn(altar.totem(), altar.totemAt().getX(), altar.totemAt().getY(), altar.totemAt().getZ(), altar.totemAt().getHeading(), false, 0, true);
+		}
+	}
+
+	/** @return whether the altar's wait after its last kill is over: the stock variable on the real clock at 1x, the cold layer's wait on the sim calendar above it */
+	private synchronized boolean altarWaitOver(Altar altar)
+	{
+		altarCalendar();
+		if (!_altarsOnSim)
+		{
+			return System.currentTimeMillis() > altarStockUntil(altar);
+		}
+		final Long until = _altarWaitSim.get(altar.respawnVar());
+		final boolean over = (until == null) || (LivingClock.now() > until);
+		if (over && (until != null))
+		{
+			_altarWaitSim.remove(altar.respawnVar());
+			respawnTotem(altar); // the script's timer would have brought it back
+		}
+		return over;
+	}
+
 
 	List<RaidDirector.BossInfo> sepulcherBosses(RaidDirector.Config config)
 	{
@@ -891,7 +990,7 @@ final class LivingPopulationRaidRuntime
 		if (altar != null)
 		{
 			// the script's own test (Q604 L297-305, Q625 L329-337; Q610/Q616: the totem stands only while no boss is summoned or waiting to respawn)
-			return (System.currentTimeMillis() > org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().getLong(altar.respawnVar(), 0)) && ((altar.totem() == 0) || standing(altar.totem()));
+			return altarWaitOver(altar) && ((altar.totem() == 0) || standing(altar.totem()));
 		}
 		final int sepulcher = Sepulchers.sepulcherOf(boss.id());
 		if (sepulcher > 0)
@@ -980,8 +1079,18 @@ final class LivingPopulationRaidRuntime
 		if (killed)
 		{
 			// what the script's onKill does (Q604 L274-277, Q610/Q616 L162-167, Q625 L312-315): the altar waits 12-36 hours (times the respawn multipliers)
-			final long delay = org.l2jmobius.commons.util.Rnd.get((long) (43_200_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MIN_RESPAWN_MULTIPLIER), (long) (129_600_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MAX_RESPAWN_MULTIPLIER));
-			if (altar.totem() == 0)
+			final long minDelay = (long) (43_200_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MIN_RESPAWN_MULTIPLIER);
+			final long maxDelay = (long) (129_600_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MAX_RESPAWN_MULTIPLIER);
+			final long delay = minDelay + (long) (_host.random().nextDouble() * (Math.max(minDelay, maxDelay) - minDelay + 1)); // the host's seeded dice
+			altarCalendar();
+			if (_altarsOnSim)
+			{
+				synchronized (this)
+				{
+					_altarWaitSim.put(altar.respawnVar(), LivingClock.now() + delay); // the cold layer owns the wait above 1x: no stock variable, no stock timer
+				}
+			}
+			else if (altar.totem() == 0)
 			{
 				org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().set(altar.respawnVar(), System.currentTimeMillis() + delay);
 			}
@@ -994,7 +1103,7 @@ final class LivingPopulationRaidRuntime
 				}
 			}
 		}
-		else if ((altar.totem() != 0) && !standing(altar.totem()) && (System.currentTimeMillis() > org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().getLong(altar.respawnVar(), 0)))
+		else if ((altar.totem() != 0) && !standing(altar.totem()) && altarWaitOver(altar))
 		{
 			// the ritual failed (the boss taken out alive, no wait running): the totem stands again at once (Q610/Q616 despawn_*, L144-148)
 			org.l2jmobius.gameserver.model.script.Quest.addSpawn(altar.totem(), altar.totemAt().getX(), altar.totemAt().getY(), altar.totemAt().getZ(), altar.totemAt().getHeading(), false, 0, true);
@@ -1370,9 +1479,16 @@ final class LivingPopulationRaidRuntime
 			{
 				_raidGainsQueued++;
 			}
+			if (LivingClock.speed() > 1)
+			{
+				// Above 1x the wait for a measure is not real time: the job runs here and then, so the bots that wait on it find it at their next check, as at 1x
+				// where it is done within a tick's real seconds; a server too slow for the speed runs behind it (the clock steps per tick), never with longer waits.
+				measureJob(holder, into, body, played, key, failKey, measure, false);
+				return;
+			}
 			try
 			{
-				raidMeasurer().execute(() -> measureJob(holder, into, body, played, key, failKey, measure));
+				raidMeasurer().execute(() -> measureJob(holder, into, body, played, key, failKey, measure, true));
 			}
 			catch (java.util.concurrent.RejectedExecutionException e)
 			{
@@ -1386,7 +1502,7 @@ final class LivingPopulationRaidRuntime
 			}
 		}
 
-		private void measureJob(RaidMeasures holder, Map<String, Object> into, Player body, Player played, String key, String failKey, java.util.function.Supplier<Object> measure)
+		private void measureJob(RaidMeasures holder, Map<String, Object> into, Player body, Player played, String key, String failKey, java.util.function.Supplier<Object> measure, boolean pace)
 		{
 			final long took;
 			synchronized (ColdBody.class)
@@ -1424,6 +1540,10 @@ final class LivingPopulationRaidRuntime
 					LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: raid measure failed for body/boss " + failKey + " (" + fail[0] + " of " + RAID_FAIL_LIMIT + ((fail[0] >= RAID_FAIL_LIMIT) ? "; left out of raids for " + (raidFailBoundMs() / 60000L) + " min" : "; the body is rebuilt") + ").", e);
 				}
 				took = System.nanoTime() - began;
+			}
+			if (!pace)
+			{
+				return; // run inline on the resolver: nothing else waits for the lock
 			}
 			try
 			{

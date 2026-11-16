@@ -984,8 +984,8 @@ final class LivingPopulationLifecycle
 		final long interval = _host.config().resolveIntervalMs();
 		final int speed = LivingClock.speed();
 		LivingClock.step(interval);
+		_host.calendarsTick(); // the calendars follow the speed, whatever else is switched on, and before the tick reads them (a week or period the speed change moved)
 		safeResolveTick();
-		_host.calendarsTick(); // the manor and championship calendars follow the speed, whatever else is switched on
 		if (speed > 1)
 		{
 			_host.simTickWork(); // what the snapshot and test-gear ticks do by sim time runs here, once per sim interval

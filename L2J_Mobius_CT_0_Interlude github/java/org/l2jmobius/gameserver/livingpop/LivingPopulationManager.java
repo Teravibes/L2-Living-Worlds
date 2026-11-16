@@ -951,7 +951,6 @@ public class LivingPopulationManager
 	private boolean _manorOnSim; // resolver thread: the stock manor's periods are held and run on the sim calendar
 	private boolean _fishOnSim; // resolver thread: the same for the Fishing Championship week
 	private boolean _pointsOnSim; // resolver thread: and the raid points' daily reset and Monday pay-out
-	private boolean _calendarFailLogged;
 
 	/**
 	 * Every resolver tick, at any speed (the module runs, whatever else is switched on): moves the manor's periods and the Fishing Championship week to the sim calendar above
@@ -961,46 +960,69 @@ public class LivingPopulationManager
 	{
 		final boolean fast = LivingClock.speed() > 1;
 		final long now = LivingClock.now();
-		try
+		try // one try for each calendar, and its flag is set only after its switch worked, so a throw is tried again and never skips the others
 		{
+			final org.l2jmobius.gameserver.managers.CastleManorManager manor = org.l2jmobius.gameserver.managers.CastleManorManager.getInstance();
 			if (org.l2jmobius.gameserver.config.GeneralConfig.ALLOW_MANOR && (fast != _manorOnSim))
 			{
+				manor.setSimCalendar(fast, now);
 				_manorOnSim = fast;
-				org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().setSimCalendar(fast, now);
 				LOGGER.info(fast ? ("LivingPopulation: the manor periods run on the sim calendar at " + LivingClock.speed() + "x (the stock real schedule is held).") : "LivingPopulation: the manor periods are back on the real schedule.");
 			}
 			if (_manorOnSim)
 			{
-				org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().simTick(now);
+				manor.simTick(now);
 			}
+		}
+		catch (RuntimeException e)
+		{
+			calendarFailed("manor", e);
+		}
+		try
+		{
+			final org.l2jmobius.gameserver.managers.FishingChampionshipManager fishing = org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance();
 			if (org.l2jmobius.gameserver.config.GeneralConfig.ALT_FISH_CHAMPIONSHIP_ENABLED && (fast != _fishOnSim))
 			{
+				fishing.setSimCalendar(fast, now);
 				_fishOnSim = fast;
-				org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance().setSimCalendar(fast, now);
 			}
 			if (_fishOnSim)
 			{
-				org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance().simTick(now);
+				fishing.simTick(now);
 			}
+		}
+		catch (RuntimeException e)
+		{
+			calendarFailed("championship", e);
+		}
+		try
+		{
+			final org.l2jmobius.gameserver.managers.RaidBossPointsManager points = org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance();
 			if (fast != _pointsOnSim)
 			{
+				points.setSimCalendar(fast, now);
 				_pointsOnSim = fast;
-				org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance().setSimCalendar(fast, now);
 				LOGGER.info(fast ? ("LivingPopulation: the raid points' daily reset and Monday clan pay-out run on the sim calendar at " + LivingClock.speed() + "x (the stock real timer does nothing meanwhile).") : "LivingPopulation: the raid points' reset is back on the real timer.");
 			}
 			if (_pointsOnSim)
 			{
-				org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance().simTick(now);
+				points.simTick(now);
 			}
-			_calendarFailLogged = false;
 		}
 		catch (RuntimeException e)
 		{
-			if (!_calendarFailLogged)
-			{
-				_calendarFailLogged = true;
-				LOGGER.log(Level.WARNING, "LivingPopulation: a sim calendar (manor, championship) failed: " + e.getMessage() + "; tried again next tick.", e);
-			}
+			calendarFailed("raid points", e);
+		}
+	}
+
+	private final java.util.Set<String> _calendarFailed = new java.util.HashSet<>();
+
+	/** Logs a sim calendar's failure once (it is tried again every tick). */
+	private void calendarFailed(String calendar, RuntimeException e)
+	{
+		if (_calendarFailed.add(calendar))
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the " + calendar + " sim calendar failed: " + e.getMessage() + "; tried again next tick.", e);
 		}
 	}
 

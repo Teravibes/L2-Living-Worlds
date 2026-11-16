@@ -92,10 +92,14 @@ Ok "JDK to bundle: $JdkHome"
 # ---- 2. build the server jars (ant) ---------------------------------------
 # build.xml sets build="../build", so the zip lands one level ABOVE the project
 # folder (at the git-repo root). Check that first, with a fallback for other layouts.
-$zipName = 'L2J_Mobius_CT_0_Interlude.zip'
+$zipName = 'LivingWorld-server.zip'
+# The name before 2026-11-16, so -SkipBuild can still reuse a build made before the rename.
+$oldZipName = 'L2J_Mobius_CT_0_Interlude.zip'
 $zipCandidates = @(
     (Join-Path (Split-Path -Parent $ProjectRoot) (Join-Path 'build' $zipName)),  # ../build (per build.xml)
-    (Join-Path $ProjectRoot (Join-Path 'build' $zipName))                          # ./build (fallback)
+    (Join-Path $ProjectRoot (Join-Path 'build' $zipName)),                         # ./build (fallback)
+    (Join-Path (Split-Path -Parent $ProjectRoot) (Join-Path 'build' $oldZipName)),
+    (Join-Path $ProjectRoot (Join-Path 'build' $oldZipName))
 )
 function Find-ServerZip { foreach ($c in $zipCandidates) { if (Test-Path $c) { return $c } } return $null }
 
@@ -202,7 +206,7 @@ Ok "pack configured"
 # in-character bot chat. It is OFF by default and needs Python (+ either a local
 # Ollama model or a DeepSeek API key), so it is not part of the "installs
 # nothing" core - it is bundled here so a tester can turn it on if they want.
-# setup_brain.bat loads fpc_brain.py + knowledge\ from its own folder, so they
+# setup_brain.bat loads fpc_brain.py + brain_service\ + knowledge\ from its own folder, so they
 # must travel together; the launcher looks for dist\brain\setup_brain.bat.
 Info "bundling the optional FPC brain into pack\brain ..."
 $brainDst = Join-Path $Pack 'brain'
@@ -211,6 +215,11 @@ foreach ($f in @('fpc_brain.py', 'requirements.txt', 'setup_brain.bat', 'setup_b
     $srcF = Join-Path $ProjectRoot $f
     if (Test-Path $srcF) { Copy-Item $srcF -Destination $brainDst -Force }
 }
+# fpc_brain.py is only the entry point: the brain's code is the brain_service package next to it.
+$serviceSrc = Join-Path $ProjectRoot 'brain_service'
+if (-not (Test-Path $serviceSrc)) { Die "brain_service folder not found next to fpc_brain.py: the brain would not start." }
+Copy-Tree $serviceSrc (Join-Path $brainDst 'brain_service')
+Remove-Item (Join-Path $brainDst 'brain_service\__pycache__') -Recurse -Force -ErrorAction SilentlyContinue
 $knowSrc = Join-Path $ProjectRoot 'knowledge'
 if (Test-Path $knowSrc) { Copy-Tree $knowSrc (Join-Path $brainDst 'knowledge') }
 
@@ -259,6 +268,9 @@ $adminSrc = Join-Path $ProjectRoot 'tools\l2admin'
 if (Test-Path $adminSrc) {
     Info "bundling the config editor into pack\tools\l2admin ..."
     Copy-Tree $adminSrc (Join-Path $Pack 'tools\l2admin')
+    # index.html is the whole editor. Its sources (src\) and build_editor.py are developer files and stay out of the pack.
+    Remove-Item (Join-Path $Pack 'tools\l2admin\src') -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $Pack 'tools\l2admin\build_editor.py') -Force -ErrorAction SilentlyContinue
     Ok "config editor bundled (opened by the launcher's Config Editor button)"
 }
 
@@ -313,6 +325,37 @@ if ($SkipLauncherBuild) {
 Remove-Item -Path (Join-Path $Pack 'launcher-app') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path (Join-Path $Pack 'build-launcher.bat') -Force -ErrorAction SilentlyContinue
 
+# ---- 6f. record the config files as shipped --------------------------------
+# The servers keep a tester's own settings when a patch brings a new config file (ConfigUpdates.java). To tell a
+# setting the tester changed from an old default they compare with the file as we shipped it, kept under
+# config-backup\shipped with the same folders. A full pack carries that record for every config file.
+function Test-ConfigFile([string]$rel) {
+    return ($rel -replace '/', '\') -match '^(game|login)\\(config\\|modules\\[^\\]+\\config\\)'
+}
+function Get-ConfigFiles() {
+    $found = @()
+    $packFull = (Resolve-Path $Pack).Path.TrimEnd('\')
+    $dirs = @((Join-Path $Pack 'game\config'), (Join-Path $Pack 'login\config'))
+    $modules = Join-Path $Pack 'game\modules'
+    if (Test-Path $modules) { foreach ($m in (Get-ChildItem -Path $modules -Directory)) { $dirs += (Join-Path $m.FullName 'config') } }
+    foreach ($dir in $dirs) {
+        if (-not (Test-Path $dir)) { continue }
+        foreach ($f in (Get-ChildItem -Path $dir -Recurse -File)) {
+            $rel = $f.FullName.Substring($packFull.Length + 1)
+            if (Test-ConfigFile $rel) { $found += $rel }
+        }
+    }
+    return $found
+}
+$shippedRecord = Join-Path $Pack 'config-backup\shipped'
+Remove-Item -Path (Join-Path $Pack 'config-backup') -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($rel in (Get-ConfigFiles)) {
+    $dst = Join-Path $shippedRecord $rel
+    New-Item -ItemType Directory -Path (Split-Path -Parent $dst) -Force | Out-Null
+    Copy-Item -Path (Join-Path $Pack $rel) -Destination $dst -Force
+}
+Ok "shipped config record written to config-backup\shipped"
+
 # ---- 7. zip it -------------------------------------------------------------
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 if ($wantFull) {
@@ -350,11 +393,19 @@ if (-not $wantPatch) {
         $entries += ($rel -replace '/', '\')   # accept either slash style in the manifest
     }
 
+    # Config files do not go to their real paths: the launcher that applies the patch would overwrite the tester's
+    # edited copies. They go to config-updates\<same path>, and each server installs them at its next start, backing
+    # up the old file and keeping the tester's own settings (ConfigUpdates.java).
     $missing = @()
+    $staged = @{}
     foreach ($rel in ($entries | Select-Object -Unique)) {
         $src = Join-Path $Pack $rel
         if (-not (Test-Path $src)) { $missing += $rel; continue }
         $dst = Join-Path $patchRoot $rel
+        if (Test-ConfigFile $rel) {
+            $dst = Join-Path (Join-Path $patchRoot 'config-updates') $rel
+            $staged[$rel.ToLowerInvariant()] = $true
+        }
         if (Test-Path $src -PathType Container) {
             # A directory entry (game\data\crests, game\data\skill icons, images): copy the WHOLE tree, every
             # subfolder and file. Copy-Item without -Recurse would create an empty folder here and silently drop
@@ -367,6 +418,16 @@ if (-not $wantPatch) {
     }
     # Fail loudly rather than silently shipping an incomplete patch.
     if ($missing.Count -gt 0) { Die ("patch-manifest.txt lists files not present in the built pack:`n  " + ($missing -join "`n  ")) }
+
+    # The record of every config file this patch does NOT change, so the next patch that changes one can keep the
+    # tester's settings. Files this patch changes get their record when the server installs them.
+    foreach ($rel in (Get-ConfigFiles)) {
+        if ($staged.ContainsKey($rel.ToLowerInvariant())) { continue }
+        $dst = Join-Path (Join-Path $patchRoot 'config-backup\shipped') $rel
+        New-Item -ItemType Directory -Path (Split-Path -Parent $dst) -Force | Out-Null
+        Copy-Item -Path (Join-Path $Pack $rel) -Destination $dst -Force
+    }
+    if ($staged.Count -gt 0) { Info ("config files staged in config-updates (installed by the servers at their next start): " + $staged.Count) }
 
     $readme = @"
 L2 Living Worlds - update patch
@@ -383,8 +444,12 @@ How to apply:
   3. Start the server again (Start-Server.bat).
 
 Your 'mariadb' folder is NOT in this zip, so your database is never overwritten.
-This patch also leaves config files you may have customized (e.g. your rates)
-alone - any new settings this release adds are called out in the release notes.
+
+Config files that changed are in the 'config-updates' folder, not at their real
+place. The servers install them at their next start: your old file is first
+saved to config-backup\before-<version>, then every setting you changed keeps
+your value and every other setting takes the new one. CHANGES.txt in that
+backup folder lists what was kept.
 "@
     Set-Content -Path (Join-Path $patchRoot 'PATCH-README.txt') -Value $readme -Encoding ASCII
 

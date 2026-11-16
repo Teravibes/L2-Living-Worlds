@@ -5092,7 +5092,7 @@ public class LivingTravelTest
 
 	private static void testHotOlympiad()
 	{
-		check("a sign-up takes the pick when it has the points, a class match only below 5 points, none below 3", (ColdOlympiad.matchKind(9, true) == ColdOlympiad.MatchKind.CLASSED) && (ColdOlympiad.matchKind(9, false) == ColdOlympiad.MatchKind.NON_CLASSED) && (ColdOlympiad.matchKind(4, false) == ColdOlympiad.MatchKind.CLASSED) && (ColdOlympiad.matchKind(2, true) == ColdOlympiad.MatchKind.NONE));
+		check("a sign-up takes the pick when it has the points, none below 1 point", (ColdOlympiad.matchKind(9, true) == ColdOlympiad.MatchKind.CLASSED) && (ColdOlympiad.matchKind(9, false) == ColdOlympiad.MatchKind.NON_CLASSED) && (ColdOlympiad.matchKind(1, false) == ColdOlympiad.MatchKind.NON_CLASSED) && (ColdOlympiad.matchKind(0, true) == ColdOlympiad.MatchKind.NONE));
 		check("a hot bot signs up only as a free noble hunting on its main class, alive, not already signed up", HotOlympiad.maySignUp(true, false, true, true, false, false, false, false) && !HotOlympiad.maySignUp(false, false, true, true, false, false, false, false) && !HotOlympiad.maySignUp(true, true, true, true, false, false, false, false) && !HotOlympiad.maySignUp(true, false, false, true, false, false, false, false) && !HotOlympiad.maySignUp(true, false, true, false, false, false, false, false) && !HotOlympiad.maySignUp(true, false, true, true, true, false, false, false));
 		check("a hot bot in a party, on a player's autopilot, or kept cold by the model (raid, siege, clan quest) does not sign up", !HotOlympiad.maySignUp(true, false, true, true, false, true, false, false) && !HotOlympiad.maySignUp(true, false, true, true, false, false, true, false) && !HotOlympiad.maySignUp(true, false, true, true, false, false, false, true));
 		check("a queued bot leaves the queue when dead, at 80% of its bag, or when its wait is over, and otherwise holds", (HotOlympiad.queueAction(true, 10, 100, 0L) == HotOlympiad.QueueAction.LEAVE) && (HotOlympiad.queueAction(false, 80, 100, 0L) == HotOlympiad.QueueAction.LEAVE) && (HotOlympiad.queueAction(false, 79, 100, 0L) == HotOlympiad.QueueAction.HOLD) && (HotOlympiad.queueAction(false, 10, 100, HotOlympiad.MAX_QUEUE_MS) == HotOlympiad.QueueAction.LEAVE) && (HotOlympiad.queueAction(false, 10, 100, 1L) == HotOlympiad.QueueAction.HOLD));
@@ -5166,7 +5166,7 @@ public class LivingTravelTest
 		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
 		for (long id = 1L; id <= 40L; id++)
 		{
-			entrants.add(new ColdOlympiad.Entrant(id, (int) (88 + (id % 4)), (id == 1L) ? 2 : (id == 2L) ? 4 : 18));
+			entrants.add(new ColdOlympiad.Entrant(id, (int) (88 + (id % 4)), (id == 1L) ? 0 : (id == 2L) ? 4 : 18));
 		}
 		final List<ColdOlympiad.Pairing> pairs = ColdOlympiad.pair(entrants, new java.util.Random(7));
 		final Set<Long> seen = new HashSet<>();
@@ -5175,7 +5175,7 @@ public class LivingTravelTest
 		{
 			rules &= seen.add(pair.a().botId()) && seen.add(pair.b().botId());
 			rules &= !pair.classed() || (pair.a().classId() == pair.b().classId());
-			rules &= pair.classed() ? ((pair.a().points() >= 3) && (pair.b().points() >= 3)) : ((pair.a().points() >= 5) && (pair.b().points() >= 5));
+			rules &= pair.classed() ? ((pair.a().points() >= 1) && (pair.b().points() >= 1)) : ((pair.a().points() >= 1) && (pair.b().points() >= 1));
 		}
 		check("pairs: each bot once, class matches within a class, the stock minimum points", rules && !seen.contains(1L) && (seen.size() >= 32));
 	}

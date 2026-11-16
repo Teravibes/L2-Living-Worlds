@@ -24,6 +24,9 @@ public final class OlympiadRewardRules
 		boolean transfer(int charId, int points);
 	}
 
+	/** A noble settles only with more than this many points of their own (the Grand Olympiad rules: "more than 50 points at period end"). */
+	public static final int MIN_REWARD_POINTS = 50;
+
 	private OlympiadRewardRules()
 	{
 	}
@@ -33,12 +36,12 @@ public final class OlympiadRewardRules
 	 * @param ownPoints the noble's period points that are not turned into a reward yet
 	 * @param newHero the noble became a hero for this period, claimed or not
 	 * @param heroBonus OlympiadHeroPoints
-	 * @return the reward in points, or 0 when there is nothing to transfer. A noble whose points were already
+	 * @return the reward in points, or 0 when there is nothing to transfer (the noble must have more than {@link #MIN_REWARD_POINTS} points of their own). A noble whose points were already
 	 *         transferred has 0 points left, so the hero bonus is never paid twice.
 	 */
 	public static int rewardPoints(boolean ranked, int ownPoints, boolean newHero, int heroBonus)
 	{
-		if (!ranked || (ownPoints <= 0))
+		if (!ranked || (ownPoints <= MIN_REWARD_POINTS))
 		{
 			return 0;
 		}

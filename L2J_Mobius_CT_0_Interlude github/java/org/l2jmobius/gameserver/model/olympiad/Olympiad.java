@@ -694,15 +694,10 @@ public class Olympiad extends ListenersContainer
 			NOBLES.put(noble.getObjectId(), statDat);
 		}
 		
-		if (classBased && (getNoblePoints(noble.getObjectId()) < 3))
+		// At least 1 point to take part, classed or not (noble_desc1c.htm, the Grand Olympiad rules).
+		if (getNoblePoints(noble.getObjectId()) < 1)
 		{
-			noble.sendMessage("Cannot register when you have less than 3 points");
-			return false;
-		}
-		
-		if (!classBased && (getNoblePoints(noble.getObjectId()) < 5))
-		{
-			noble.sendMessage("Cannot register when you have less than 5 points");
+			noble.sendMessage("Cannot register when you have less than 1 point");
 			return false;
 		}
 		

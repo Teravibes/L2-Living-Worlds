@@ -41,8 +41,8 @@ public final class ColdOlympiad
 	/** MANUAL: how often the sign-ups are paired during a competition period (real time: the Olympiad runs in real time). */
 	public static final long ROUND_MS = 30L * 60_000L;
 	/** The stock minimum points to sign up (Olympiad.registerNoble). */
-	public static final int CLASSED_MIN_POINTS = 3;
-	public static final int NON_CLASSED_MIN_POINTS = 5;
+	public static final int CLASSED_MIN_POINTS = 1;
+	public static final int NON_CLASSED_MIN_POINTS = 1;
 	/** MANUAL: the range of a bot's chance to sign up each round (12 rounds in a 6 hour period: about 1 to 5 matches a day). */
 	private static final double MIN_INTEREST = 0.1;
 	private static final double MAX_INTEREST = 0.4;

@@ -54,9 +54,9 @@ public class PhantomOlympiadRules
 	/** Third class starts at 76 and the Interlude cap is 80, so a roster noble is always in this band. */
 	public static final int NOBLE_LEVEL_MIN = 76;
 	public static final int NOBLE_LEVEL_MAX = 80;
-	/** Stock Olympiad.registerNoble refuses a classed sign-up below 3 points and a non-classed one below 5. */
-	public static final int CLASSED_MIN_POINTS = 3;
-	public static final int NON_CLASSED_MIN_POINTS = 5;
+	/** Olympiad.registerNoble refuses a sign-up, classed or not, below 1 point. */
+	public static final int CLASSED_MIN_POINTS = 1;
+	public static final int NON_CLASSED_MIN_POINTS = 1;
 
 	private PhantomOlympiadRules()
 	{

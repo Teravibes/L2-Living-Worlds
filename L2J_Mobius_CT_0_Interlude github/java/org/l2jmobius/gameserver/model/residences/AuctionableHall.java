@@ -22,6 +22,7 @@ package org.l2jmobius.gameserver.model.residences;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.util.concurrent.ScheduledFuture;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -45,6 +46,7 @@ public class AuctionableHall extends ClanHall
 	private final int _grade;
 	protected boolean _paid;
 	final int _lease;
+	private ScheduledFuture<?> _feeTask;
 	
 	public AuctionableHall(StatSet set)
 	{
@@ -106,6 +108,17 @@ public class AuctionableHall extends ClanHall
 		initialyzeTask(true);
 	}
 	
+	/** One rent chain per hall: the next FeeTask replaces the one waiting (a change of owner would otherwise leave two chains charging). */
+	private synchronized void scheduleFee(long delay)
+	{
+		if (_feeTask != null)
+		{
+			_feeTask.cancel(false);
+		}
+		
+		_feeTask = ThreadPool.schedule(new FeeTask(), delay);
+	}
+	
 	/**
 	 * Initialize Fee Task
 	 * @param forced
@@ -115,22 +128,22 @@ public class AuctionableHall extends ClanHall
 		final long currentTime = System.currentTimeMillis();
 		if (_paidUntil > currentTime)
 		{
-			ThreadPool.schedule(new FeeTask(), _paidUntil - currentTime);
+			scheduleFee(_paidUntil - currentTime);
 		}
 		else if (!_paid && !forced)
 		{
 			if ((System.currentTimeMillis() + (3600000 * 24)) <= (_paidUntil + CH_RATE))
 			{
-				ThreadPool.schedule(new FeeTask(), 3600000 * 24);
+				scheduleFee(3600000 * 24);
 			}
 			else
 			{
-				ThreadPool.schedule(new FeeTask(), (_paidUntil + CH_RATE) - System.currentTimeMillis());
+				scheduleFee((_paidUntil + CH_RATE) - System.currentTimeMillis());
 			}
 		}
 		else
 		{
-			ThreadPool.schedule(new FeeTask(), 0);
+			scheduleFee(0);
 		}
 	}
 	
@@ -152,7 +165,7 @@ public class AuctionableHall extends ClanHall
 				
 				if (_paidUntil > _time)
 				{
-					ThreadPool.schedule(new FeeTask(), _paidUntil - _time);
+					scheduleFee(_paidUntil - _time);
 					return;
 				}
 				
@@ -172,7 +185,7 @@ public class AuctionableHall extends ClanHall
 					}
 					
 					ClanTable.getInstance().getClan(getOwnerId()).getWarehouse().destroyItemByItemId(ItemProcessType.FEE, Inventory.ADENA_ID, getLease(), null, null);
-					ThreadPool.schedule(new FeeTask(), _paidUntil - _time);
+					scheduleFee(_paidUntil - _time);
 					_paid = true;
 					updateDb();
 				}
@@ -189,7 +202,7 @@ public class AuctionableHall extends ClanHall
 						}
 						else
 						{
-							ThreadPool.schedule(new FeeTask(), 3000);
+							scheduleFee(3000);
 						}
 					}
 					else
@@ -200,11 +213,11 @@ public class AuctionableHall extends ClanHall
 						clan.broadcastToOnlineMembers(sm);
 						if ((_time + (3600000 * 24)) <= (_paidUntil + CH_RATE))
 						{
-							ThreadPool.schedule(new FeeTask(), 3600000 * 24);
+							scheduleFee(3600000 * 24);
 						}
 						else
 						{
-							ThreadPool.schedule(new FeeTask(), (_paidUntil + CH_RATE) - _time);
+							scheduleFee((_paidUntil + CH_RATE) - _time);
 						}
 					}
 				}

@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
@@ -39,6 +40,7 @@ import org.l2jmobius.gameserver.data.SpawnTable;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.managers.GlobalVariablesManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
@@ -765,6 +767,8 @@ public class SevenSignsFestival
 	protected boolean _festivalInitialized;
 	protected boolean _festivalInProgress;
 	protected List<Integer> _accumulatedBonuses = new ArrayList<>(); // The total bonus available (in Ancient Adena)
+	private static final String BONUS_PAID_PREFIX = "FESTIVAL_PAID_"; // global_variables: one row per member paid, "FESTIVAL_PAID_<name>" = the signs cycle
+	private final Set<String> _bonusPaid = ConcurrentHashMap.newKeySet(); // Members that already took their share of the accumulated bonus this cycle (one saved row each)
 	
 	boolean _noPartyRegister;
 	private Npc _dawnChatGuide;
@@ -971,6 +975,15 @@ public class SevenSignsFestival
 			LOGGER.log(Level.SEVERE, "SevenSignsFestival: Failed to load configuration: " + e.getMessage(), e);
 		}
 		
+		// The members already paid their share this cycle (only the current cycle's list counts).
+		for (Map.Entry<String, Object> entry : GlobalVariablesManager.getInstance().getSet().entrySet())
+		{
+			if (entry.getKey().startsWith(BONUS_PAID_PREFIX) && String.valueOf(_signsCycle).equals(String.valueOf(entry.getValue())))
+			{
+				_bonusPaid.add(entry.getKey().substring(BONUS_PAID_PREFIX.length()));
+			}
+		}
+		
 		final StringBuilder query = new StringBuilder();
 		query.append("SELECT festival_cycle, ");
 		for (int i = 0; i < (FESTIVAL_COUNT - 1); i++)
@@ -1159,6 +1172,18 @@ public class SevenSignsFestival
 		for (int i = 0; i < FESTIVAL_COUNT; i++)
 		{
 			_accumulatedBonuses.set(i, 0);
+		}
+		_bonusPaid.clear();
+		GlobalVariablesManager.getInstance().getSet().keySet().removeIf(key -> key.startsWith(BONUS_PAID_PREFIX));
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("DELETE FROM global_variables WHERE var LIKE ?"))
+		{
+			ps.setString(1, BONUS_PAID_PREFIX.replace("_", "\\_") + "%");
+			ps.execute();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "SevenSignsFestival: Could not clear the paid festival bonus rows: " + e.getMessage(), e);
 		}
 		
 		_dawnFestivalParticipants.clear();
@@ -1563,13 +1588,6 @@ public class SevenSignsFestival
 		// Check if this is the highest score for this level range so far for the player's cabal.
 		if (offeringScore > thisCabalHighScore)
 		{
-			// If the current score is greater than that for the other cabal,
-			// then they already have the points from this festival.
-			if (thisCabalHighScore > otherCabalHighScore)
-			{
-				return false;
-			}
-			
 			// Record a string list of the party members involved.
 			final StringJoiner sj = new StringJoiner(",");
 			for (String partyMember : memberNames)
@@ -1583,7 +1601,8 @@ public class SevenSignsFestival
 			currFestData.set("members", sj.toString());
 			
 			// Only add the score to the cabal's overall if it's higher than the other cabal's score.
-			if (offeringScore > otherCabalHighScore)
+			// If this cabal's previous score already beat the other cabal's, it already has the points from this festival.
+			if ((thisCabalHighScore <= otherCabalHighScore) && (offeringScore > otherCabalHighScore))
 			{
 				final int contribPoints = FESTIVAL_LEVEL_SCORES[festivalId];
 				
@@ -1735,12 +1754,33 @@ public class SevenSignsFestival
 				if (side.equals(festivalData.getString("cabal")) && org.l2jmobius.gameserver.livingpop.FestivalRules.lists(festivalData.getString("members"), playerName))
 				{
 					final int festivalId = festivalData.getInt("festivalId");
-					final int numPartyMembers = festivalData.getString("members").split(",").length;
+					if (_bonusPaid.contains(playerName))
+					{
+						break; // already took its share
+					}
+					
 					final int totalAccumBonus = _accumulatedBonuses.get(festivalId);
-					playerBonus = totalAccumBonus / numPartyMembers;
+					playerBonus = org.l2jmobius.gameserver.livingpop.FestivalRules.bonusShare(totalAccumBonus, festivalData.getString("members"), playerName, _bonusPaid);
 					if (take)
 					{
 						_accumulatedBonuses.set(festivalId, totalAccumBonus - playerBonus);
+						_bonusPaid.add(playerName);
+						
+						// One row per paid member, written alone (never storeMe(): it deletes the whole table first), and kept in the manager's set too so a later
+						// storeMe() by someone else writes it back. The pool is saved at the same moment.
+						GlobalVariablesManager.getInstance().set(BONUS_PAID_PREFIX + playerName, _signsCycle);
+						try (Connection con = DatabaseFactory.getConnection();
+							PreparedStatement ps = con.prepareStatement("REPLACE INTO global_variables (var, value) VALUES (?, ?)"))
+						{
+							ps.setString(1, BONUS_PAID_PREFIX + playerName);
+							ps.setString(2, String.valueOf(_signsCycle));
+							ps.execute();
+						}
+						catch (Exception e)
+						{
+							LOGGER.log(Level.WARNING, "SevenSignsFestival: Could not save that " + playerName + " was paid the festival bonus: " + e.getMessage(), e);
+						}
+						saveFestivalData(true);
 					}
 					break;
 				}

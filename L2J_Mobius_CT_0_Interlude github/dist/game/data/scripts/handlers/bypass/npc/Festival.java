@@ -360,8 +360,10 @@ public class Festival implements IBypassHandler
 						return true;
 					}
 					
-					if (SevenSignsFestival.getInstance().distribAccumulatedBonus(player) > 0)
+					final int bonus = SevenSignsFestival.getInstance().distribAccumulatedBonus(player);
+					if (bonus > 0)
 					{
+						player.addAncientAdena(ItemProcessType.REWARD, bonus, npc, true); // the share was taken out of the pool, so pay it
 						npc.showChatWindow(player, 0, "a", false);
 					}
 					else

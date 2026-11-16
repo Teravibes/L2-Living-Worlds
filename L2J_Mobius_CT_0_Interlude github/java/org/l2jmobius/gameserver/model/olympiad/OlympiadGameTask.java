@@ -54,12 +54,14 @@ class OlympiadGameTask implements Runnable
 		new SkillHolder(1085, 1), // Acumen
 	};
 	
-	private boolean _terminated = false;
-	private boolean _started = false;
+	private volatile boolean _terminated = false;
+	private volatile boolean _started = false;
 	
 	public boolean isTerminated()
 	{
-		return _terminated || _game._aborted;
+		// run() sets _game to null just before _terminated, so read it once.
+		final OlympiadGame game = _game;
+		return _terminated || (game == null) || game._aborted;
 	}
 	
 	public boolean isStarted()
@@ -169,50 +171,57 @@ class OlympiadGameTask implements Runnable
 	@Override
 	public void run()
 	{
-		_started = true;
-		if (_game != null)
+		try
 		{
-			if ((_game._playerOne == null) || (_game._playerTwo == null))
+			_started = true;
+			if (_game != null)
 			{
-				return;
-			}
-			
-			if (teleportCountdown())
-			{
-				runGame();
-			}
-			
-			_game.validateWinner();
-			_game.PlayersStatusBack();
-			_game.cleanEffects();
-			
-			if (_game._gamestarted)
-			{
-				_game._gamestarted = false;
-				try
+				if ((_game._playerOne == null) || (_game._playerTwo == null))
 				{
-					_game.portPlayersBack();
+					return;
 				}
-				catch (Exception e)
+				
+				if (teleportCountdown())
 				{
-					_log.log(Level.WARNING, "Exception on portPlayersBack(): " + e.getMessage(), e);
+					runGame();
 				}
-			}
-			
-			if (OlympiadManager.STADIUMS[_game._stadiumID].getSpectators() != null)
-			{
-				for (Player spec : OlympiadManager.STADIUMS[_game._stadiumID].getSpectators())
+				
+				_game.validateWinner();
+				_game.PlayersStatusBack();
+				_game.cleanEffects();
+				
+				if (_game._gamestarted)
 				{
-					if (spec != null)
+					_game._gamestarted = false;
+					try
 					{
-						spec.sendPacket(ExOlympiadMatchEnd.STATIC_PACKET);
+						_game.portPlayersBack();
+					}
+					catch (Exception e)
+					{
+						_log.log(Level.WARNING, "Exception on portPlayersBack(): " + e.getMessage(), e);
 					}
 				}
+				
+				if (OlympiadManager.STADIUMS[_game._stadiumID].getSpectators() != null)
+				{
+					for (Player spec : OlympiadManager.STADIUMS[_game._stadiumID].getSpectators())
+					{
+						if (spec != null)
+						{
+							spec.sendPacket(ExOlympiadMatchEnd.STATIC_PACKET);
+						}
+					}
+				}
+				
+				_game.clearPlayers();
+				OlympiadManager.getInstance().removeGame(_game);
+				_game = null;
 			}
-			
-			_game.clearPlayers();
-			OlympiadManager.getInstance().removeGame(_game);
-			_game = null;
+		}
+		finally
+		{
+			// Every exit ends the task (an early return or an exception included), or the manager waits for it forever.
 			_terminated = true;
 		}
 	}
@@ -295,13 +304,6 @@ class OlympiadGameTask implements Runnable
 			sm.addInt(i);
 			_game.broadcastMessage(sm, true);
 			
-			// Apply buffs at 0 seconds remaining.
-			if (i == 0)
-			{
-				applyBuffs();
-				healplayer();
-			}
-			
 			switch (i)
 			{
 				case 10:
@@ -328,6 +330,10 @@ class OlympiadGameTask implements Runnable
 		{
 			return false;
 		}
+		
+		// Apply buffs at 0 seconds remaining (the countdown loop ends at 1, so it never reaches 0).
+		applyBuffs();
+		healplayer();
 		
 		if (!_game.makeCompetitionStart())
 		{

@@ -220,6 +220,9 @@ public class Olympiad extends ListenersContainer
 			_nextWeeklyChange = 0;
 		}
 		
+		// The end of the period the saved points were earned in: the switch below may start a new period and move _olympiadEnd.
+		final long loadedEnd = _olympiadEnd;
+		
 		final long currentTime = System.currentTimeMillis();
 		switch (_period)
 		{
@@ -270,7 +273,7 @@ public class Olympiad extends ListenersContainer
 				statData.set(CLASS_ID, rset.getInt(CLASS_ID));
 				statData.set(CHAR_NAME, rset.getString(CHAR_NAME));
 				final int compDone = rset.getInt(COMP_DONE);
-				statData.set(POINTS, MathUtil.clamp(rset.getInt(POINTS), 0, (OlympiadConfig.OLYMPIAD_MAX_POINTS * compDone) + (OlympiadConfig.OLYMPIAD_WEEKLY_POINTS * 4)));
+				statData.set(POINTS, MathUtil.clamp(rset.getInt(POINTS), 0, getMaxLegitPoints(compDone, loadedEnd)));
 				statData.set(COMP_DONE, compDone);
 				statData.set(COMP_WON, rset.getInt(COMP_WON));
 				statData.set(COMP_LOST, rset.getInt(COMP_LOST));
@@ -328,10 +331,10 @@ public class Olympiad extends ListenersContainer
 			milliToEnd = getMillisToWeekChange();
 			final double numSecs2 = (milliToEnd / 1000) % 60;
 			double countDown2 = ((milliToEnd / 1000.) - numSecs2) / 60;
-			final int numMins2 = (int) Math.floor(countDown % 60);
-			countDown2 = (countDown2 - numMins) / 60;
+			final int numMins2 = (int) Math.floor(countDown2 % 60);
+			countDown2 = (countDown2 - numMins2) / 60;
 			final int numHours2 = (int) Math.floor(countDown2 % 24);
-			final int numDays2 = (int) Math.floor((countDown2 - numHours) / 24);
+			final int numDays2 = (int) Math.floor((countDown2 - numHours2) / 24);
 			
 			LOGGER.info("Olympiad System: Next weekly change is in " + numDays2 + " days, " + numHours2 + " hours and " + numMins2 + " mins.");
 		}
@@ -582,11 +585,11 @@ public class Olympiad extends ListenersContainer
 			Hero.getInstance().resetData();
 			Hero.getInstance().computeNewHeroes(HEROS_TO_BE);
 			
-			saveOlympiadStatus();
-			updateMonthlyData();
-			
 			final Calendar validationEnd = Calendar.getInstance();
 			_validationEnd = validationEnd.getTimeInMillis() + VALIDATION_PERIOD;
+			
+			saveOlympiadStatus();
+			updateMonthlyData();
 			
 			loadNoblesRank();
 			storeNoblessePasses();
@@ -1211,6 +1214,22 @@ public class Olympiad extends ListenersContainer
 		}, getMillisToWeekChange(), WEEKLY_PERIOD);
 	}
 	
+	/**
+	 * @param compDone matches done this period
+	 * @param periodEnd the end of the period the points were earned in
+	 * @return the most points a noble can legitimately hold then (see {@link OlympiadRewardRules#maxLegitPoints})
+	 */
+	private static int getMaxLegitPoints(int compDone, long periodEnd)
+	{
+		if (periodEnd <= 0)
+		{
+			return Integer.MAX_VALUE; // no period end known: do not cut anything
+		}
+		
+		final long gains = OlympiadRewardRules.maxWeeklyGains(periodEnd, System.currentTimeMillis(), OlympiadConfig.OLYMPIAD_USE_CUSTOM_PERIOD_SETTINGS, OlympiadConfig.OLYMPIAD_PERIOD, OlympiadConfig.OLYMPIAD_PERIOD_MULTIPLIER, WEEKLY_PERIOD);
+		return OlympiadRewardRules.maxLegitPoints(DEFAULT_POINTS, OlympiadConfig.OLYMPIAD_MAX_POINTS, compDone, OlympiadConfig.OLYMPIAD_WEEKLY_POINTS, gains);
+	}
+	
 	protected void addWeeklyPoints()
 	{
 		if (_period == 1)
@@ -1220,7 +1239,7 @@ public class Olympiad extends ListenersContainer
 		
 		for (StatSet nobleInfo : NOBLES.values())
 		{
-			nobleInfo.set(POINTS, MathUtil.clamp(nobleInfo.getInt(POINTS, 0) + WEEKLY_POINTS, 0, (nobleInfo.getInt(COMP_DONE, 0) * OlympiadConfig.OLYMPIAD_MAX_POINTS) + (OlympiadConfig.OLYMPIAD_WEEKLY_POINTS * 4)));
+			nobleInfo.set(POINTS, MathUtil.clamp(nobleInfo.getInt(POINTS, 0) + WEEKLY_POINTS, 0, getMaxLegitPoints(nobleInfo.getInt(COMP_DONE, 0), _olympiadEnd)));
 		}
 	}
 	

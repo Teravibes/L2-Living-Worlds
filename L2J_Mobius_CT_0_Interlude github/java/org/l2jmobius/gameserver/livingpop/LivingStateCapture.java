@@ -672,7 +672,7 @@ final class LivingStateCapture
 		}
 		final boolean intake = life.storage() != null;
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, intake);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (gear, pieces) -> ColdLife.wearDrops(bot, shop, gear, pieces), intake);
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
@@ -723,7 +723,7 @@ final class LivingStateCapture
 			return;
 		}
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, true);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (gear, pieces) -> ColdLife.wearDrops(bot, shop, gear, pieces), true);
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");

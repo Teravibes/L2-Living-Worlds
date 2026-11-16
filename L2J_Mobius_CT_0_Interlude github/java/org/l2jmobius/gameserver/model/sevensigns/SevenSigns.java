@@ -781,6 +781,15 @@ public class SevenSigns
 		return _signsSealOwners.get(seal);
 	}
 	
+	/**
+	 * Who the Seal of Strife favours right now: its owner during the Seal Validation period only, nobody otherwise (the seal's effects apply only then; Owner decision R9).
+	 * @return {@link #CABAL_DAWN}, {@link #CABAL_DUSK} or {@link #CABAL_NULL}
+	 */
+	public int getStrifeEffectOwner()
+	{
+		return isSealValidationPeriod() ? getSealOwner(SEAL_STRIFE) : CABAL_NULL;
+	}
+	
 	public int getSealProportion(int seal, int cabal)
 	{
 		if (cabal == CABAL_NULL)
@@ -1579,8 +1588,6 @@ public class SevenSigns
 					{
 						sendMessageToAll(SystemMessageId.SEVEN_SIGNS_THE_REVOLUTIONARIES_OF_DUSK_HAVE_OBTAINED_THE_SEAL_OF_STRIFE);
 					}
-					
-					CastleManager.getInstance().validateTaxes(newSealOwner);
 					break;
 				}
 			}
@@ -1695,6 +1702,9 @@ public class SevenSigns
 					// Buff/Debuff members of the event when Seal of Strife captured.
 					giveCPMult(getSealOwner(SEAL_STRIFE));
 					
+					// The Seal of Strife's tax limit starts with the validation period.
+					CastleManager.getInstance().validateTaxes(getSealOwner(SEAL_STRIFE));
+					
 					// Send message that Seal Validation has begun.
 					sendMessageToAll(SystemMessageId.SEVEN_SIGNS_THE_SEAL_VALIDATION_PERIOD_HAS_BEGUN);
 					LOGGER.info("SevenSigns: The " + getCabalName(_previousWinner) + " have won the competition with " + getCurrentScore(_previousWinner) + " points!");
@@ -1710,6 +1720,9 @@ public class SevenSigns
 					
 					// Clear Seal of Strife influence.
 					removeCPMult();
+					
+					// The Seal of Strife's tax limit ends with the validation period.
+					CastleManager.getInstance().validateTaxes(CABAL_NULL);
 					
 					// Reset all data
 					resetPlayerData();

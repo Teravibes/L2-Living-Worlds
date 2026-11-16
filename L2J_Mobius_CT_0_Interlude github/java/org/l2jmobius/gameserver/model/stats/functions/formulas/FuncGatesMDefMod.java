@@ -43,11 +43,12 @@ public class FuncGatesMDefMod extends AbstractFunction
 	@Override
 	public double calc(Creature effector, Creature effected, Skill skill, double initVal)
 	{
-		if (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE) == SevenSigns.CABAL_DAWN)
+		final int strife = SevenSigns.getInstance().getStrifeEffectOwner();
+		if (strife == SevenSigns.CABAL_DAWN)
 		{
 			return initVal * FeatureConfig.ALT_SIEGE_DAWN_GATES_MDEF_MULT;
 		}
-		else if (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE) == SevenSigns.CABAL_DUSK)
+		else if (strife == SevenSigns.CABAL_DUSK)
 		{
 			return initVal * FeatureConfig.ALT_SIEGE_DUSK_GATES_MDEF_MULT;
 		}

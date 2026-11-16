@@ -161,6 +161,14 @@ public final class ColdWorld
 			+ (zones.isEmpty() ? "No hunting zone lists one of them." : "Zones with such monsters: " + String.join(", ", zones) + "."));
 	}
 
+	/** @return whether it is game night for the cold sim: the real game clock's at speed 1, the sim game clock's above it (the cold hit chance reads it) */
+	public static boolean isNight()
+	{
+		final GameTimeTaskManager clock = GameTimeTaskManager.getInstance();
+		final boolean fast = fast();
+		return SimGameClock.night(fast, clock.isNight(), fast ? LivingClock.now() : 0L, clock.getReferenceTime());
+	}
+
 	/** @return whether the monster is dead in the cold sim: a real corpse, or one the ledger holds dead */
 	public static boolean dead(Npc npc)
 	{

@@ -198,6 +198,8 @@ public class MonsterLedgerTest
 		eq(ref + 14_400_000L, SimGameClock.nextStart(true, ref + 10_000L, ref), "the next night starts with the next game day");
 		eq(ref + 14_400_000L + 3_600_000L, SimGameClock.nextStart(false, ref + 4_000_000L, ref), "the next day starts an hour into the next game day");
 		eq(ref + 3_600_000L, SimGameClock.nextStart(false, ref + 10_000L, ref), "from night the day starts when the night ends");
+		truth(SimGameClock.night(true, false, ref + 10_000L, ref) && !SimGameClock.night(true, true, ref + 4_000_000L, ref), "above speed 1 the night is the sim clock's, whatever the real one says");
+		truth(SimGameClock.night(false, true, ref + 4_000_000L, ref) && !SimGameClock.night(false, false, ref + 10_000L, ref), "at speed 1 it is the real clock's");
 		eq(0, SimGameClock.hour(ref, ref), "game hour 0 at the reference midnight");
 		eq(23, SimGameClock.hour(ref + 14_399_999L, ref), "game hour 23 at the end of the game day");
 	}

@@ -184,6 +184,7 @@ import org.l2jmobius.gameserver.model.events.EventDispatcher;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.holders.actor.playable.OnPlayableExpChanged;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerFameChanged;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerHennaAdd;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerHennaRemove;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerItemEquip;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerKarmaChanged;
@@ -8474,9 +8475,9 @@ public class Player extends Playable
 				updateUserInfo();
 				
 				// Notify to scripts
-				if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_HENNA_REMOVE, this))
+				if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_HENNA_ADD, this))
 				{
-					EventDispatcher.getInstance().notifyEventAsync(new OnPlayerHennaRemove(this, henna), this);
+					EventDispatcher.getInstance().notifyEventAsync(new OnPlayerHennaAdd(this, henna), this);
 				}
 				
 				return true;

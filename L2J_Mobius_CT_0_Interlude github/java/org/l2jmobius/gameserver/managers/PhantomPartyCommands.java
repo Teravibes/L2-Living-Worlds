@@ -379,7 +379,7 @@ final class PhantomPartyCommands
 		// Knight cubics ("viper cubic", "swap life for storm cubic", "drop the viper cubic", "cubics?"): only a member
 		// that knows a cubic summon answers. Checked early so "stop"/"dismiss" in a cubic order is never read as the
 		// hold or disband command.
-		if (text.contains("cubic") && (coreOrFirstCubic(state.npc) != 0))
+		if (text.contains("cubic") && PhantomServitorRules.knowsAnyCubic(id -> state.npc.getKnownSkill(id) != null))
 		{
 			handleCubicOrder(state, text, addressed);
 			return true;
@@ -1278,7 +1278,7 @@ final class PhantomPartyCommands
 	{
 		final Player npc = state.npc;
 		final List<Integer> wanted = _mgr.wantedCubics(state);
-		final List<Integer> named = namedCubics(text);
+		final List<Integer> named = namedCubics(npc, text);
 		if (named.isEmpty())
 		{
 			deliver(state, cubicStatus(state));
@@ -1323,6 +1323,12 @@ final class PhantomPartyCommands
 				dismissCubic(npc, CUBIC_BY_SKILL.get(outgoing));
 				swapped = cubicName(outgoing);
 			}
+		}
+		// "mass phantom" after "phantom" (or the reverse) is the same cubic from the other summon: drop the old entry so the asked one is cast.
+		final int sibling = (PhantomServitorRules.singleOfMass(incoming) != 0) ? PhantomServitorRules.singleOfMass(incoming) : PhantomServitorRules.massOfSingle(incoming);
+		if ((sibling != 0) && wanted.remove(Integer.valueOf(sibling)))
+		{
+			dismissCubic(npc, CUBIC_BY_SKILL.get(sibling));
 		}
 		if (wanted.contains(incoming))
 		{
@@ -1381,11 +1387,15 @@ final class PhantomPartyCommands
 	}
 
 	/** Cubic summon skill ids named in {@code text}, in the order they appear ("swap life for storm" -> life, storm). */
-	private static List<Integer> namedCubics(String text)
+	private static List<Integer> namedCubics(Player npc, String text)
 	{
 		final Map<Integer, Integer> at = new HashMap<>();
 		for (int skillId : CUBIC_BY_SKILL.keySet())
 		{
+			if (PhantomServitorRules.singleOfMass(skillId) != 0)
+			{
+				continue; // a mass summon is found through its single's name below
+			}
 			int index = -1;
 			for (String token : cubicTokens(skillId))
 			{
@@ -1397,7 +1407,11 @@ final class PhantomPartyCommands
 			}
 			if (index >= 0)
 			{
-				at.put(skillId, index);
+				// "mass phantom", "mass cubic storm": the mass summon; plain "phantom" from a member that only has the mass one means it too.
+				final int mass = PhantomServitorRules.massOfSingle(skillId);
+				final boolean massAsked = (mass != 0) && text.substring(Math.max(0, index - 14), index).contains("mass");
+				final boolean onlyMass = (mass != 0) && (npc.getKnownSkill(skillId) == null) && (npc.getKnownSkill(mass) != null);
+				at.put((massAsked || onlyMass) ? mass : skillId, index);
 			}
 		}
 		final List<Integer> named = new ArrayList<>(at.keySet());
@@ -1464,6 +1478,27 @@ final class PhantomPartyCommands
 				return new String[]
 				{
 					"spark"
+				};
+			}
+			case SUMMON_MASS_STORM_CUBIC:
+			{
+				return new String[]
+				{
+					"mass storm"
+				};
+			}
+			case SUMMON_MASS_AQUA_CUBIC:
+			{
+				return new String[]
+				{
+					"mass aqua"
+				};
+			}
+			case SUMMON_MASS_PHANTOM_CUBIC:
+			{
+				return new String[]
+				{
+					"mass phantom"
 				};
 			}
 			default:

@@ -65,6 +65,13 @@ public final class PhantomServitorRules
 	{
 		67, 22, 10, 33, 449, 278, 1279, 1280, 1281
 	};
+	/** The mass cubic summons (Warlock Storm, Elemental Summoner Aqua, Phantom Summoner Phantom): they give the same cubic to every party member in range, so they come after the single ones. */
+	public static final int[] MASS_CUBIC_SUMMONS =
+	{
+		1328, 1329, 1330
+	};
+	/** The single cubic summon each mass summon gives the same cubic as (Storm 10, Aqua 1280, Phantom 33). */
+	private static final java.util.Map<Integer, Integer> SINGLE_OF_MASS = java.util.Map.of(1328, 10, 1329, 1280, 1330, 33);
 	/** The cubics a member keeps first (PhantomPartyManager.coreOrFirstCubic): the knight's core cubic (Life, Vampiric), else its level 40 one (Storm, Phantom). */
 	public static final int CORE_CUBICS = 4;
 	/** The crystal every cubic summon consumes (itemConsumeId): D grade. */
@@ -158,7 +165,40 @@ public final class PhantomServitorRules
 				wanted.add(id);
 			}
 		}
+		for (int id : MASS_CUBIC_SUMMONS)
+		{
+			// the same cubic as its single summon is one cubic, not two
+			if ((wanted.size() < limit) && usable.test(id) && !wanted.contains(SINGLE_OF_MASS.get(id)))
+			{
+				wanted.add(id);
+			}
+		}
 		return wanted;
+	}
+
+	/** @return the single cubic summon that gives the same cubic as the mass summon {@code skillId}, or 0 when it is not a mass summon */
+	public static int singleOfMass(int skillId)
+	{
+		return SINGLE_OF_MASS.getOrDefault(skillId, 0);
+	}
+
+	/** @return the mass summon whose single summon is {@code skillId}, or 0 when it has none */
+	public static int massOfSingle(int skillId)
+	{
+		for (java.util.Map.Entry<Integer, Integer> entry : SINGLE_OF_MASS.entrySet())
+		{
+			if (entry.getValue() == skillId)
+			{
+				return entry.getKey();
+			}
+		}
+		return 0;
+	}
+
+	/** @return whether {@code knows} accepts any cubic summon, single or mass */
+	public static boolean knowsAnyCubic(IntPredicate knows)
+	{
+		return !livingCubics(knows, 1).isEmpty();
 	}
 
 	public static boolean servitorNeedsHeal(int hpPercent)

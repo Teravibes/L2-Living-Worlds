@@ -294,6 +294,7 @@ public class LivingPopulationManager
 		@Override public LivingPopulationTestGear testGear() { return _testGear; }
 		@Override public void safeTestGearTick() { LivingPopulationManager.this.safeTestGearTick(); }
 		@Override public void simTickWork() { LivingPopulationManager.this.simTickWork(); }
+		@Override public void releaseCalendars() { LivingPopulationManager.this.releaseCalendars(); }
 		@Override public void closeForShutdown() { LivingPopulationManager.this.closeForShutdown(); }
 		@Override public void stop() { LivingPopulationManager.this.stop(); }
 		@Override public void scheduleResolve(ScheduledExecutorService executor, long delayMs) { LivingPopulationManager.this.scheduleResolve(executor, delayMs); }
@@ -939,6 +940,17 @@ public class LivingPopulationManager
 	}
 
 	/** Once a minute with TestGearBots on: dresses each bot not in its test set yet (new bots, a new grade with AUTO). */
+	/**
+	 * Hands every calendar the cold layer runs on the sim clock above speed 1 back to the stock server (the held real-time timers run again).
+	 * The one place for it: the population's stop and shutdown call it after the resolver has stopped and before the held rows are flushed, and
+	 * a package that adds a sim calendar adds its release here. Each release does nothing when its calendar was not held.
+	 */
+	void releaseCalendars()
+	{
+		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.release(); // the stock Olympiad and Seven Signs timers run again if the sim calendars held them
+		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.release();
+	}
+
 	private long _simTestGearAt; // resolver thread: sim time of the last test-gear pass above speed 1
 
 	/**

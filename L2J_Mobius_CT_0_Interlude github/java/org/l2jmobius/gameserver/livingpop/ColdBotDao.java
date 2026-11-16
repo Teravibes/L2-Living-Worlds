@@ -27,6 +27,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -43,13 +46,20 @@ public class ColdBotDao
 {
 	private static final Logger LOGGER = Logger.getLogger(ColdBotDao.class.getName());
 
-	/** The most often a faster run (SimSpeed above 1) writes its rows, in real milliseconds. */
-	private static final long FLUSH_REAL_MS = 1000L;
+	/** A faster run (SimSpeed above 1) hands its marked rows to the flusher this often, in real milliseconds (a crash loses at most this much plus the write). */
+	private static final long FLUSH_REAL_MS = 5000L;
+	/** ... or when this much sim time has passed since the last flush, whichever comes first (10 sim minutes). */
+	private static final long FLUSH_SIM_MS = 600_000L;
+	/** After this many writes in a row fail the flush stops: the database is most likely down, and every further row would only wait for its connection. */
+	private static final int FLUSH_MAX_FAILURES = 3;
 	/** Bots whose row is older than their state: written by the next {@link #flush()} (SimSpeed above 1 only). */
 	private final WriteBehind<ColdBot> _dirty = new WriteBehind<>();
+	private final ReentrantLock _flushLock = new ReentrantLock(); // one flush at a time, forced or by the flusher
 	private volatile boolean _writeBehind; // set while the resolver runs; off at stop and shutdown, so a late update writes at once
 	private volatile long _lastFlushAt; // real time
-	private volatile int _ticksSinceFlush;
+	private volatile long _lastFlushSim; // sim time
+	private volatile boolean _flushQueued;
+	private volatile ExecutorService _flusher; // the thread the periodic flush runs on, so the resolver tick never waits for the database
 
 	private volatile TownStock _stock; // the town stock, whose trader listings a bot's sale changed are saved with its row; null when the stock is not saved
 
@@ -485,52 +495,127 @@ public class ColdBotDao
 
 	private boolean writeRow(ColdBot bot)
 	{
+		return writeRow(bot, null);
+	}
+
+	/**
+	 * Writes one bot's row, read in one piece. The bot's lock comes first, then the stock's: the order a resolver holding the bot (resolveBot) and
+	 * then touching the stock also takes them in. @param firstError when not null, a failure goes in [0] (the first one only) instead of the log
+	 */
+	private boolean writeRow(ColdBot bot, String[] firstError)
+	{
 		final TownStock stock = _stock;
-		synchronized ((stock == null) ? this : stock)
+		synchronized (bot)
 		{
-			return updateLocked(bot, stock);
+			synchronized ((stock == null) ? this : stock)
+			{
+				return updateLocked(bot, stock, firstError);
+			}
 		}
 	}
 
 	/**
-	 * Writes every marked row now. Safe from any thread; call it before reading rows another way, on a speed change, at a
-	 * snapshot and at stop.
+	 * Writes every marked row now, on the calling thread, and returns when all that can be written are. Safe from any thread; waits for a flush
+	 * already running. Call it before reading rows another way, on a speed change, at a snapshot and at stop. A database that is down is logged once.
 	 */
 	public void flush()
 	{
-		_lastFlushAt = System.currentTimeMillis();
-		_ticksSinceFlush = 0;
-		if (_dirty.isEmpty())
+		_flushLock.lock();
+		try
 		{
-			return;
+			_lastFlushAt = System.currentTimeMillis();
+			_lastFlushSim = LivingClock.now();
+			if (_dirty.isEmpty())
+			{
+				return;
+			}
+			final String[] first = new String[1];
+			final int[] streak = new int[1];
+			final int failed = _dirty.flush(bot ->
+			{
+				if (streak[0] >= FLUSH_MAX_FAILURES)
+				{
+					return false; // not tried: WriteBehind puts it back, so it stays marked
+				}
+				final boolean ok = writeRow(bot, first);
+				streak[0] = ok ? 0 : (streak[0] + 1);
+				return ok;
+			});
+			if (failed > 0)
+			{
+				LOGGER.warning("LivingPopulation: " + failed + " bot row(s) are not written yet and stay queued for the next flush" + ((streak[0] >= FLUSH_MAX_FAILURES) ? " (the database looks down: the rest were not tried)" : "") + ": " + first[0]);
+			}
 		}
-		_dirty.flush(this::writeRow);
+		finally
+		{
+			_flushLock.unlock();
+		}
 	}
 
 	/**
-	 * The resolver's tick ended (no bot's lock held): flushes once a sim minute's worth of ticks has passed or a real second has, whichever is first.
-	 * @param ticksPerSimMinute how many resolver ticks make one sim minute
+	 * The resolver's tick ended: hands the marked rows to the flusher thread when 5 real seconds or 10 sim minutes have passed since the last flush,
+	 * whichever comes first. Returns at once; the resolver never waits for the database.
 	 */
-	public void tickEnded(int ticksPerSimMinute)
+	public void tickEnded()
 	{
-		if (_dirty.isEmpty())
+		final ExecutorService flusher = _flusher;
+		if ((flusher == null) || _flushQueued || _dirty.isEmpty())
 		{
 			return;
 		}
-		_ticksSinceFlush++;
-		if ((_ticksSinceFlush >= ticksPerSimMinute) || ((System.currentTimeMillis() - _lastFlushAt) >= FLUSH_REAL_MS))
+		if (((System.currentTimeMillis() - _lastFlushAt) < FLUSH_REAL_MS) && ((LivingClock.now() - _lastFlushSim) < FLUSH_SIM_MS))
 		{
-			flush();
+			return;
+		}
+		_flushQueued = true;
+		try
+		{
+			flusher.execute(() ->
+			{
+				try
+				{
+					flush();
+				}
+				catch (RuntimeException e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: the row flush failed: " + e.getMessage(), e);
+				}
+				finally
+				{
+					_flushQueued = false;
+				}
+			});
+		}
+		catch (RuntimeException e)
+		{
+			_flushQueued = false; // the flusher was shut down: the next forced flush writes them
 		}
 	}
 
-	/** @param on whether updates above speed 1 are held until {@link #flush()}; turned off, every update writes at once */
+	/** @param on whether updates above speed 1 are held until a flush; turned off, every update writes at once (and the flusher thread ends) */
 	public void setWriteBehind(boolean on)
 	{
 		_writeBehind = on;
+		synchronized (_flushLock)
+		{
+			if (on && (_flusher == null))
+			{
+				_flusher = Executors.newSingleThreadExecutor(runnable ->
+				{
+					final Thread thread = new Thread(runnable, "LivingPopulation-RowFlusher");
+					thread.setDaemon(true);
+					return thread;
+				});
+			}
+			else if (!on && (_flusher != null))
+			{
+				_flusher.shutdown();
+				_flusher = null;
+			}
+		}
 	}
 
-	private boolean updateLocked(ColdBot bot, TownStock stock)
+	private boolean updateLocked(ColdBot bot, TownStock stock, String[] firstError)
 	{
 		final List<String> sold = (stock == null) ? List.of() : bot.takeSoldToTrader();
 		try (Connection con = DatabaseFactory.getConnection();
@@ -563,7 +648,14 @@ public class ColdBotDao
 		catch (Exception e)
 		{
 			sold.forEach(entry -> bot.soldToTrader(entry.substring(entry.indexOf(':') + 1), Integer.parseInt(entry.substring(0, entry.indexOf(':'))))); // written with the next save
-			LOGGER.log(Level.WARNING, "LivingPopulation: failed to update cold bot id " + bot.getId() + ": " + e.getMessage(), e);
+			if (firstError == null)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: failed to update cold bot id " + bot.getId() + ": " + e.getMessage(), e);
+			}
+			else if (firstError[0] == null)
+			{
+				firstError[0] = "bot id " + bot.getId() + ": " + e;
+			}
 			return false;
 		}
 	}

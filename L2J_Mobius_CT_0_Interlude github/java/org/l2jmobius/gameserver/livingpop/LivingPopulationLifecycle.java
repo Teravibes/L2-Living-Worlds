@@ -146,6 +146,7 @@ final class LivingPopulationLifecycle
 		LivingPopulationTestGear testGear();
 		void safeTestGearTick();
 		void simTickWork();
+		void releaseCalendars();
 		void closeForShutdown();
 		void stop();
 		void scheduleResolve(ScheduledExecutorService executor, long delayMs);
@@ -854,7 +855,12 @@ final class LivingPopulationLifecycle
 		final ScheduledExecutorService executor = _host.executor();
 		if (executor != null)
 		{
-			final ResolverShutdown.Outcome outcome = ResolverShutdown.close(executor, _host::writeSnapshot, _host.SHUTDOWN_WAIT_MS(), _host.SHUTDOWN_TERMINATE_MS());
+			final ResolverShutdown.Outcome outcome = ResolverShutdown.close(executor, () ->
+			{
+				_host.releaseCalendars(); // on the resolver, after its tick: the calendars go back, the held rows are written, then the last snapshot
+				_host.dao().flush();
+				_host.writeSnapshot();
+			}, _host.SHUTDOWN_WAIT_MS(), _host.SHUTDOWN_TERMINATE_MS());
 			switch (outcome)
 			{
 				case CLEAN -> LOGGER.info("LivingPopulation: resolver stopped for shutdown, last snapshot saved.");
@@ -892,9 +898,9 @@ final class LivingPopulationLifecycle
 			}
 			_host.setExecutor(null);
 		}
+		// Order: the resolver is stopped (above), then every sim calendar is handed back, then the held rows are written.
+		_host.releaseCalendars();
 		_host.dao().flush(); // rows held back above speed 1, before anything below reads or deletes them
-		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.release(); // the stock Olympiad and Seven Signs timers run again if the sim calendars held them
-		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.release();
 		_host.stopRaidMeasurer();
 		_host.raidRuntime().clearResources();
 		DecisionLog.setSink(null); // nothing writes the export once the resolver is stopped
@@ -989,7 +995,7 @@ final class LivingPopulationLifecycle
 		}
 		if (speed > 1)
 		{
-			_host.dao().tickEnded((int) Math.max(1L, 60_000L / Math.max(1L, interval))); // rows held back are written once a sim minute or a real second
+			_host.dao().tickEnded(); // rows held back are handed to the flusher every few real seconds
 		}
 		final long real = System.currentTimeMillis();
 		if ((speed > 1) && ((real - _clockSavedAt) >= CLOCK_SAVE_MS))

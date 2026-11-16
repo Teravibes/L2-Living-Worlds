@@ -416,7 +416,10 @@ final class LivingPopulationColdResolver
 
 		try
 		{
-			resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+			synchronized (bot) // the row flusher (ColdBotDao, above speed 1) reads a bot under this lock: never a half-resolved bot
+			{
+				resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+			}
 			resolved++;
 		}
 		catch (RuntimeException e)

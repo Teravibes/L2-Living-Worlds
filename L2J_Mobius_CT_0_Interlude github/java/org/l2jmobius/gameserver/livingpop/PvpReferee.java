@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.LongPredicate;
 
 /**
  * The one referee of every cold bot-against-bot fight: clan war skirmishes, spot disputes, cold revenge, player-killer strikes, friendly duels and cold
@@ -27,7 +28,7 @@ import java.util.Random;
  * want it, and every paper fight is rolled by the same odds, {@link #winChance}. Each feature keeps its own eligibility rules, its per-pair cooldown
  * and its own code for what a loss costs; it asks here only whether the bots are free, and applies the verdict it gets back.
  * <p>
- * Everything is in the sim time the features already use ({@code LivingClock.now()}). The class holds nothing but who was claimed and when, so it tests
+ * Everything is in the sim time the features already use ({@code LivingClock.now()}). The class holds nothing but who was claimed and when (plus a check for bots held elsewhere, the real Olympiad queue), so it tests
  * on its own.
  */
 public final class PvpReferee
@@ -44,6 +45,18 @@ public final class PvpReferee
 	}
 
 	private final Map<Long, Long> _claimed = new HashMap<>(); // bot id -> until when it is left alone (sim time)
+	private final LongPredicate _held; // bots held elsewhere for as long as that lasts (signed up in the real Olympiad): never free
+
+	public PvpReferee()
+	{
+		this(id -> false);
+	}
+
+	/** @param held whether a bot is held elsewhere (the real Olympiad queue): such a bot is never free, whatever its claims */
+	public PvpReferee(LongPredicate held)
+	{
+		_held = held;
+	}
 
 	/**
 	 * The one odds function of every paper fight: the clan war skirmish odds ({@link ClanGrudges#skirmishWinChance}; there is no 4.0 body-versus-body table
@@ -73,7 +86,7 @@ public final class PvpReferee
 	public synchronized boolean free(long botId, long now)
 	{
 		final Long until = _claimed.get(botId);
-		return (until == null) || (now >= until);
+		return ((until == null) || (now >= until)) && !_held.test(botId);
 	}
 
 	/** Claims a bot for the window with no check (a live fight that has already begun on the game thread). */

@@ -236,7 +236,7 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
-	private final PvpReferee _referee = new PvpReferee(); // every cold PvP feature goes through it
+	private final PvpReferee _referee = new PvpReferee(id -> _handoff.olympiadHeld(id)); // every cold PvP feature goes through it; a bot in the real Olympiad queue is never free
 	private final LivingPk _pk = new LivingPk(_dao, _random, _referee); // player killing, karma and repenting among the bots
 	private final BotDuels _duels = new BotDuels(_random, _dao::update, _referee);
 	private final ColdRevenge _coldRevenge = new ColdRevenge(_random, _dao::update, (victimClan, killerClan) -> LivingClans.clanHit(victimClan, killerClan, ClanGrudges.Hit.MEMBER_KILLED), (clanA, clanB) ->
@@ -5241,6 +5241,8 @@ public class LivingPopulationManager
 		@Override public AtomicBoolean started() { return _started; }
 
 		@Override public SiegeBodies siegeBodies(RaidHost host) { return _raidRuntime.siegeBodies(host); }
+		@Override public boolean pvpFree(long botId) { return LivingPopulationManager.this.pvpFree(botId); }
+		@Override public boolean pvpTryMark(long... botIds) { return LivingPopulationManager.this.pvpTryMark(botIds); }
 
 		@Override public int characterOf(ColdBot bot) { return LivingPopulationManager.this.characterOf(bot); }
 		@Override public ColdOlympiad.Duelist duelist(ColdBot bot, ColdBot foe, ColdLife.Context life, RaidHost host, SiegeBodies bodies) { return LivingPopulationManager.this.duelist(bot, foe, life, host, bodies); }

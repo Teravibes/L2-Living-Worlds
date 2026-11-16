@@ -150,6 +150,8 @@ public class LivingTravelTest extends LivingTestFixtures
 	static void testSpotDisputes() throws Exception
 	{
 		final long now = 1_000_000L;
+		final PvpReferee held = new PvpReferee(id -> id == 7L);
+		check("a bot held in the real Olympiad queue is never free for a fight", !held.free(7L, now) && !held.tryMark(now, 7L, 8L) && held.free(8L, now));
 		final PvpReferee ref = new PvpReferee();
 		// Hot answer: the row zone is null (stale), the zone comes from the live body.
 		final ColdBot owner = disputer(11, 40, 0L);

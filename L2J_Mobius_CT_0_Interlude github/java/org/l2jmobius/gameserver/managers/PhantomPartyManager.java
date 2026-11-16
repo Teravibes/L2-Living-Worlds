@@ -3438,7 +3438,7 @@ public class PhantomPartyManager
 						continue;
 					}
 					final Player mate = (Player) victim;
-					if ((mate != npc) && !mate.isDead() && pm.withinDefendRange(npc, mate, now) && PhantomManager.sameClanOrAlly(npc, mate) && !protectedList.contains(mate))
+					if ((mate != npc) && !mate.isDead() && PhantomManager.sameClanOrAlly(npc, mate) && pm.withinDefendRange(npc, mate, now) && !protectedList.contains(mate))
 					{
 						protectedList.add(mate);
 					}

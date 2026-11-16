@@ -70,7 +70,7 @@ import org.l2jmobius.gameserver.network.serverpackets.ExDuelAskStart;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.taskmanagers.AutoPlayTaskManager;
 
-/** Phantom PvP and duels: defense, engagement, kiting, cursed weapon hunts and duel challenges. Bodies moved unchanged from {@link PhantomManager}; state stays in the manager. */
+/** Phantom PvP and duels: defense, engagement, kiting, cursed weapon hunts and duel challenges. Bodies moved from {@link PhantomManager}; it holds the PvP asks and help calls, so the manager makes exactly one. */
 final class PhantomPvpDriver
 {
 	private final PhantomManager _mgr;
@@ -254,9 +254,6 @@ final class PhantomPvpDriver
 					beginPvp(phantom, data, avenge, now);
 					continue;
 				}
-				// Phase 2: an idle aggressor may react to a nearby flagged (purple) or red (PK) target. Personality,
-				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
-				// membership all gate it, so reacting is occasional and never touches a friendly target.
 				servePendingStrike(phantom, data);
 				if (data.pvpTargetOid != 0)
 				{
@@ -271,6 +268,9 @@ final class PhantomPvpDriver
 				{
 					continue; // a clan war fight just began
 				}
+				// Phase 2: an idle aggressor may react to a nearby flagged (purple) or red (PK) target. Personality,
+				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
+				// membership all gate it, so reacting is occasional and never touches a friendly target.
 				reactToFlagged(phantom, data, now);
 				if (data.pvpTargetOid == 0)
 				{
@@ -831,7 +831,7 @@ final class PhantomPvpDriver
 			}
 			final Player victim = (Player) victimObject;
 			// A clanmate/allymate being hit, near enough to reach, and not the defender itself.
-			if ((victim == defender) || victim.isDead() || !withinDefendRange(defender, victim, now) || !sameClanOrAlly(defender, victim))
+			if ((victim == defender) || victim.isDead() || !sameClanOrAlly(defender, victim) || !withinDefendRange(defender, victim, now))
 			{
 				continue;
 			}
@@ -1075,6 +1075,7 @@ final class PhantomPvpDriver
 		}
 		if (LivingPopulationManager.getInstance().callForHelp(data.livingBotId, phantom, attacker.getName()))
 		{
+			_helpCalls.values().removeIf(call -> now >= call.until()); // old calls go here, so the map never outgrows the calls still heard
 			_helpCalls.put(phantom.getObjectId(), new HelpCall(now + Revenge.HELP_HEARD_MS, new HashSet<>()));
 		}
 	}

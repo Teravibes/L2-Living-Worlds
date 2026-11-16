@@ -1347,15 +1347,15 @@ public final class ColdLife
 
 	static void hunt(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
+		// A train another bot towed onto this one (either cold model): rolled with its own death odds for the span the setting names. Taken first, so a
+		// bot thrown out of the zone below leaves the train behind instead of carrying it to its next zone.
+		final long trained = bot.takeTrained();
 		final Zone inside = context.catalog().zone(bot.getZone());
 		if ((inside != null) && inside.isSevenSigns() && !mayEnter(bot, inside))
 		{
 			thrownOut(bot, inside, now, context, events);
 			return;
 		}
-		feedColdBeast(bot, elapsedMs, context);
-		// A train another bot towed onto this one (either cold model): rolled with its own death odds for the span the setting names.
-		final long trained = bot.takeTrained();
 		final Zone trainZone = (trained > 0L) ? context.catalog().zone(bot.getZone()) : null;
 		if ((trainZone != null) && (context.risk() != null) && !bot.isHotLock())
 		{
@@ -1365,6 +1365,7 @@ public final class ColdLife
 				return;
 			}
 		}
+		feedColdBeast(bot, elapsedMs, context);
 		// Cold sim 4.0: the fight loop drank its potions, rested and rolled its deaths fight by fight; only the planning below runs.
 		if (bot.getColdModel() == 4)
 		{

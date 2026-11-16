@@ -261,17 +261,11 @@ public class PhantomManager implements IXmlReader
 		return helper;
 	}
 
-	private PhantomPvpDriver _phantomPvpDriver; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+	private final PhantomPvpDriver _phantomPvpDriver = new PhantomPvpDriver(this); // made once: it holds the help calls, war-fight asks and strike asks
 
 	PhantomPvpDriver phantomPvpDriver()
 	{
-		PhantomPvpDriver helper = _phantomPvpDriver;
-		if (helper == null)
-		{
-			helper = new PhantomPvpDriver(this);
-			_phantomPvpDriver = helper;
-		}
-		return helper;
+		return _phantomPvpDriver;
 	}
 
 	private PhantomEventDriver _phantomEventDriver; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless

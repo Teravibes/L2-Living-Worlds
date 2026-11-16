@@ -179,7 +179,9 @@ final class ColdLifeTravel
 			bot.setMoveTarget(null);
 		}
 
-		if (waits && plan.considered().stream().noneMatch(c -> (c.goal() == GoalPlanner.Goal.TOWN) && c.available()))
+		final boolean emergency = bot.isEmergencyTrip(); // a hot bot that ran from a train wants town now, whatever the plan says: no area walk, no wait
+		bot.setEmergencyTrip(false);
+		if (!emergency && waits && plan.considered().stream().noneMatch(c -> (c.goal() == GoalPlanner.Goal.TOWN) && c.available()))
 		{
 			// The cooldown between two areas of one ground holds whichever way the move would go: an area it cannot walk to (too far, another
 			// floor, water) must not send it through town instead, with a scroll and a fee, to the move it was meant to wait out. A town
@@ -187,7 +189,7 @@ final class ColdLifeTravel
 			bot.setMoveTarget(null);
 			return;
 		}
-		if (areaWalk(bot, zone, betterZone, plan, now, context, events, moveReason))
+		if (!emergency && areaWalk(bot, zone, betterZone, plan, now, context, events, moveReason))
 		{
 			bot.setMoveTarget(null); // walked on, or waiting out the cooldown: a wait must not turn into a town trip to the same area that skips it
 			return;
@@ -196,8 +198,6 @@ final class ColdLifeTravel
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
 		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot, now) : 0L; // a cursed weapon's bearer takes no off-hours
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
-		final boolean emergency = bot.isEmergencyTrip(); // a hot bot that ran from a train wants town now, whatever the plan says
-		bot.setEmergencyTrip(false);
 		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip && !emergency) || (town == null) || (bot.isHoldTrip() && !emergency)) // a flagged hot bot plans all but the trip
 		{
 			return;

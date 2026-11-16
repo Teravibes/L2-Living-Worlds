@@ -5370,8 +5370,8 @@ public class Player extends Playable
 		
 		AntiFeedManager.getInstance().setLastDeathTime(getObjectId());
 		
-		// FIXME: Karma reduction tempfix.
-		if (getKarma() > 0) // && (killer instanceof GuardInstance))
+		// Karma reduction tempfix: like the exp penalty, not in a non siege PvP zone or in an event.
+		if ((getKarma() > 0) && (isInsideZone(ZoneId.SIEGE) || !isInsideZone(ZoneId.PVP)) && !isOnEvent())
 		{
 			setKarma(getKarma() < 200 ? 0 : (int) (getKarma() - (getKarma() / 4)));
 		}

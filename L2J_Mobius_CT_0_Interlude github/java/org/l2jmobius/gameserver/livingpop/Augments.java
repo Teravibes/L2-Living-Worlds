@@ -42,6 +42,9 @@ public final class Augments
 		/** @return the player level a Life Stone needs, or 0 when the item is not a Life Stone */
 		int stoneLevel(int itemId);
 
+		/** @return the player level the Life Stone must need at least to refine this weapon (0 for a C grade weapon: any stone) */
+		int minStoneLevel(int weaponId);
+
 		/** @return the gemstone the weapon's fee is paid in */
 		int gemstoneId(int weaponId);
 
@@ -71,16 +74,17 @@ public final class Augments
 	/**
 	 * @param held what the bot holds
 	 * @param level the bot's level
+	 * @param weaponId the weapon to refine (its grade limits the stones: B level 52 or more, A 61, S 76)
 	 * @param rules the server's rules
 	 * @return the best Life Stone it can use (higher grade first, then higher level: the item ids run in that order), or 0
 	 */
-	public static int usableStone(Map<Integer, Long> held, int level, Rules rules)
+	public static int usableStone(Map<Integer, Long> held, int level, int weaponId, Rules rules)
 	{
 		int best = 0;
 		for (Map.Entry<Integer, Long> entry : held.entrySet())
 		{
 			final int need = rules.stoneLevel(entry.getKey());
-			if ((need > 0) && (need <= level) && (entry.getValue() > 0L) && (entry.getKey() > best))
+			if ((need > 0) && (need <= level) && (need >= rules.minStoneLevel(weaponId)) && (entry.getValue() > 0L) && (entry.getKey() > best))
 			{
 				best = entry.getKey();
 			}
@@ -155,7 +159,7 @@ public final class Augments
 		{
 			return null;
 		}
-		final int stone = usableStone(held, level, rules);
+		final int stone = usableStone(held, level, weaponId, rules);
 		final int gem = rules.gemstoneId(weaponId);
 		final int count = rules.gemstones(weaponId);
 		return ((stone == 0) || (gem <= 0) || (count <= 0)) ? null : new Plan(stone, gem, count);

@@ -173,6 +173,34 @@ public abstract class AbstractRefinePacket extends ClientPacket
 	}
 	
 	/**
+	 * Owner decision R12 (old L2J RequestRefine): a weapon takes a Life Stone of its grade or better: C any, B level 52 or more, A level 61 or more, S the level 76 stone.
+	 * @param grade the weapon's grade
+	 * @return the player level its Life Stone must need at least (the stone's level in the table above), 0 for no limit
+	 */
+	public static int minLifeStonePlayerLevel(CrystalType grade)
+	{
+		switch (grade)
+		{
+			case B:
+			{
+				return 52;
+			}
+			case A:
+			{
+				return 61;
+			}
+			case S:
+			{
+				return 76;
+			}
+			default:
+			{
+				return 0;
+			}
+		}
+	}
+	
+	/**
 	 * Checks player, source item, lifestone and gemstone validity for augmentation process
 	 * @param player
 	 * @param item
@@ -251,6 +279,12 @@ public abstract class AbstractRefinePacket extends ClientPacket
 		
 		// check for level of the lifestone
 		if (player.getLevel() < ls.getPlayerLevel())
+		{
+			return false;
+		}
+		
+		// the stone must fit the weapon's grade (every refine step goes through here, the confirm step of the client too)
+		if (ls.getPlayerLevel() < minLifeStonePlayerLevel(item.getTemplate().getCrystalType()))
 		{
 			return false;
 		}

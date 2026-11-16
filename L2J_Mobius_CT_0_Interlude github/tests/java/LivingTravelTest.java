@@ -10976,6 +10976,12 @@ public class LivingTravelTest
 			}
 
 			@Override
+			public int minStoneLevel(int weaponId)
+			{
+				return (weaponId == 101) ? 76 : 0; // the S weapon takes the level 76 stone only
+			}
+
+			@Override
 			public int gemstoneId(int weaponId)
 			{
 				return (weaponId == 101) ? 2131 : 2130;
@@ -11011,8 +11017,10 @@ public class LivingTravelTest
 				return "pAtk +10.0";
 			}
 		};
-		check("the best usable Life Stone is the highest id its level can use", Augments.usableStone(Map.of(8723, 1L, 8733, 1L, 8762, 1L), 60, rules) == 8733);
-		check("no stone it can use gives none", (Augments.usableStone(Map.of(8762, 1L), 60, rules) == 0) && (Augments.usableStone(Map.of(8733, 0L), 60, rules) == 0));
+		check("the best usable Life Stone is the highest id its level can use", Augments.usableStone(Map.of(8723, 1L, 8733, 1L, 8762, 1L), 60, 100, rules) == 8733);
+		check("no stone it can use gives none", (Augments.usableStone(Map.of(8762, 1L), 60, 100, rules) == 0) && (Augments.usableStone(Map.of(8733, 0L), 60, 100, rules) == 0));
+		// Owner decision R12: the stone must fit the weapon's grade.
+		check("an S weapon takes only the level 76 stone, never a lower one", (Augments.usableStone(Map.of(8723, 1L, 8733, 1L), 80, 101, rules) == 0) && (Augments.usableStone(Map.of(8723, 1L, 8762, 1L), 80, 101, rules) == 8762) && (Augments.plan(101, false, Map.of(8723, 1L), 80, rules) == null));
 		check("a weapon of its grade with a far grade is kept, one a grade behind or about to be replaced is not", Augments.keeps(2, 2, 46, 52, 5, false) && !Augments.keeps(1, 2, 46, 52, 5, false) && !Augments.keeps(2, 2, 50, 52, 5, false) && !Augments.keeps(2, 2, 46, 52, 5, true) && Augments.keeps(5, 5, 80, 0, 5, false));
 		check("it plans the stone and the fee, none for a weapon that cannot be augmented or already is", (Augments.plan(100, false, Map.of(8723, 1L), 46, rules).equals(new Augments.Plan(8723, 2130, 20))) && (Augments.plan(102, false, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, true, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, false, Map.of(), 46, rules) == null));
 		check("it keeps one stone and the fee's gemstones (no more), nothing for a weapon that cannot take them or has one", Augments.keep(100, false, Map.of(8723, 3L, 8762, 1L, 2130, 27L), 46, rules, 50L, 0L).equals(Map.of(8723, 1L, 2130, 20L)) && Augments.keep(102, false, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty() && Augments.keep(100, true, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty());

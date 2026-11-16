@@ -764,7 +764,6 @@ public class Formulas
 			damage *= attacker.getRandomDamageMultiplier();
 		}
 		
-		damage *= attacker.getRandomDamageMultiplier();
 		if ((shld > 0) && PlayerConfig.ALT_GAME_SHIELD_BLOCKS)
 		{
 			damage -= target.getShldDef();

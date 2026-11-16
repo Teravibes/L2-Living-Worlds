@@ -317,7 +317,7 @@ public final class ClanRules
 	}
 
 	/**
-	 * The clan's reputation for a graduate (Player.java:2390-2403): the most for one that joined at level 16 or below, the least from level 39, and 20 less
+	 * The clan's reputation for a graduate (Player.setPlayerClass, as old L2J): the most for one that joined at level 16 or below, the least from level 39, and 10 less
 	 * for each level between.
 	 * @param lvlJoinedAcademy the level it joined the academy at
 	 * @param min CompleteAcademyMinPoints
@@ -334,7 +334,7 @@ public final class ClanRules
 		{
 			return min;
 		}
-		return max - ((lvlJoinedAcademy - 16) * 20);
+		return max - ((lvlJoinedAcademy - 16) * 10);
 	}
 
 	/** A pledge skill a clan could learn now: the next level of one it has, or level 1 (SkillTreeData.getAvailablePledgeSkills), with the server's cost. */

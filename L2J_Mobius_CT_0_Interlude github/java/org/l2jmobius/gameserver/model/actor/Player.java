@@ -2455,7 +2455,7 @@ public class Player extends Playable
 				}
 				else
 				{
-					_clan.addReputationScore(FeatureConfig.JOIN_ACADEMY_MAX_REP_SCORE - ((_lvlJoinedAcademy - 16) * 20));
+					_clan.addReputationScore(FeatureConfig.JOIN_ACADEMY_MAX_REP_SCORE - ((_lvlJoinedAcademy - 16) * 10));
 				}
 				
 				setLvlJoinedAcademy(0);

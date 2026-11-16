@@ -366,8 +366,8 @@ public class FeatureConfig
 		BLOODOATH_POINTS = config.getInt("BloodOathPoints", 200);
 		KNIGHTSEPAULETTE_POINTS = config.getInt("KnightsEpaulettePoints", 20);
 		REPUTATION_SCORE_PER_KILL = config.getInt("ReputationScorePerKill", 2);
-		JOIN_ACADEMY_MIN_REP_SCORE = config.getInt("CompleteAcademyMinPoints", 190);
-		JOIN_ACADEMY_MAX_REP_SCORE = config.getInt("CompleteAcademyMaxPoints", 650);
+		JOIN_ACADEMY_MIN_REP_SCORE = config.getInt("CompleteAcademyMinPoints", 170);
+		JOIN_ACADEMY_MAX_REP_SCORE = config.getInt("CompleteAcademyMaxPoints", 400);
 		RAID_RANKING_1ST = config.getInt("1stRaidRankingPoints", 1250);
 		RAID_RANKING_2ND = config.getInt("2ndRaidRankingPoints", 900);
 		RAID_RANKING_3RD = config.getInt("3rdRaidRankingPoints", 700);

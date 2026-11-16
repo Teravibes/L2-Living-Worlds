@@ -12851,12 +12851,9 @@ public class Player extends Playable
 		{
 			percent *= calcStat(Stat.REDUCE_DEATH_PENALTY_BY_MOB, 1);
 		}
-		else if (killer.isPlayable())
-		{
-			percent *= calcStat(Stat.REDUCE_DEATH_PENALTY_BY_PVP, 1);
-		}
 		
-		if ((Rnd.get(1, 100) <= ((PlayerConfig.DEATH_PENALTY_CHANCE) * percent)) && (!killer.isPlayable() || (getKarma() > 0)))
+		// Owner decision R5: only a non-player killer (not a player, nor a player's summon or pet) can give the penalty, whatever the karma.
+		if (!killer.isPlayable() && (Rnd.get(1, 100) <= (PlayerConfig.DEATH_PENALTY_CHANCE * percent)))
 		{
 			increaseDeathPenaltyBuffLevel();
 		}

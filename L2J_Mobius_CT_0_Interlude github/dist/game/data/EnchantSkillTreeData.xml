@@ -4380,7 +4380,7 @@
 	<skill id="284" level="128" name="Hurricane Assault" desc="+28 Power" baseLevel="40" minSkillLevel="127" sp="2447000" exp="24470000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
 	<skill id="284" level="129" name="Hurricane Assault" desc="+29 Power" baseLevel="40" minSkillLevel="128" sp="2525000" exp="25250000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
 	<skill id="284" level="130" name="Hurricane Assault" desc="+30 Power" baseLevel="40" minSkillLevel="129" sp="2597000" exp="25970000" rate76="0" rate77="0" rate78="0" rate79="1" rate80="1" />
-	<skill id="284" level="141" name="Hurricane Assault" desc="+1 Cost" baseLevel="40" minSkillLevel="7" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
+	<skill id="284" level="141" name="Hurricane Assault" desc="+1 Cost" baseLevel="40" minSkillLevel="40" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
 	<skill id="284" level="142" name="Hurricane Assault" desc="+2 Cost" baseLevel="40" minSkillLevel="141" sp="315000" exp="3150000" rate76="80" rate77="90" rate78="95" rate79="95" rate80="95" />
 	<skill id="284" level="143" name="Hurricane Assault" desc="+3 Cost" baseLevel="40" minSkillLevel="142" sp="325000" exp="3250000" rate76="78" rate77="88" rate78="93" rate79="93" rate80="93" />
 	<skill id="284" level="144" name="Hurricane Assault" desc="+4 Cost" baseLevel="40" minSkillLevel="143" sp="346000" exp="3460000" rate76="40" rate77="82" rate78="92" rate79="91" rate80="91" />
@@ -5790,66 +5790,66 @@
 	<skill id="403" level="168" name="Shackle" desc="+28 Chance" baseLevel="10" minSkillLevel="167" sp="2447000" exp="24470000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
 	<skill id="403" level="169" name="Shackle" desc="+29 Chance" baseLevel="10" minSkillLevel="168" sp="2525000" exp="25250000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
 	<skill id="403" level="170" name="Shackle" desc="+30 Chance" baseLevel="10" minSkillLevel="169" sp="2597000" exp="25970000" rate76="0" rate77="0" rate78="0" rate79="1" rate80="1" />
-	<skill id="404" level="101" name="Mass Shackling" desc="+1 Power" baseLevel="10" minSkillLevel="10" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
-	<skill id="404" level="102" name="Mass Shackling" desc="+2 Power" baseLevel="10" minSkillLevel="101" sp="315000" exp="3150000" rate76="80" rate77="90" rate78="95" rate79="95" rate80="95" />
-	<skill id="404" level="103" name="Mass Shackling" desc="+3 Power" baseLevel="10" minSkillLevel="102" sp="325000" exp="3250000" rate76="78" rate77="88" rate78="93" rate79="93" rate80="93" />
-	<skill id="404" level="104" name="Mass Shackling" desc="+4 Power" baseLevel="10" minSkillLevel="103" sp="346000" exp="3460000" rate76="40" rate77="82" rate78="92" rate79="91" rate80="91" />
-	<skill id="404" level="105" name="Mass Shackling" desc="+5 Power" baseLevel="10" minSkillLevel="104" sp="357000" exp="3570000" rate76="30" rate77="80" rate78="90" rate79="89" rate80="89" />
-	<skill id="404" level="106" name="Mass Shackling" desc="+6 Power" baseLevel="10" minSkillLevel="105" sp="368000" exp="3680000" rate76="20" rate77="78" rate78="88" rate79="87" rate80="87" />
-	<skill id="404" level="107" name="Mass Shackling" desc="+7 Power" baseLevel="10" minSkillLevel="106" sp="390000" exp="3900000" rate76="14" rate77="40" rate78="82" rate79="84" rate80="85" />
-	<skill id="404" level="108" name="Mass Shackling" desc="+8 Power" baseLevel="10" minSkillLevel="107" sp="402000" exp="4020000" rate76="10" rate77="30" rate78="80" rate79="81" rate80="83" />
-	<skill id="404" level="109" name="Mass Shackling" desc="+9 Power" baseLevel="10" minSkillLevel="108" sp="414000" exp="4140000" rate76="6" rate77="20" rate78="78" rate79="79" rate80="81" />
-	<skill id="404" level="110" name="Mass Shackling" desc="+10 Power" baseLevel="10" minSkillLevel="109" sp="507000" exp="5070000" rate76="6" rate77="14" rate78="40" rate79="70" rate80="74" />
-	<skill id="404" level="111" name="Mass Shackling" desc="+11 Power" baseLevel="10" minSkillLevel="110" sp="523000" exp="5230000" rate76="2" rate77="10" rate78="30" rate79="58" rate80="72" />
-	<skill id="404" level="112" name="Mass Shackling" desc="+12 Power" baseLevel="10" minSkillLevel="111" sp="538000" exp="5380000" rate76="2" rate77="6" rate78="20" rate79="56" rate80="70" />
-	<skill id="404" level="113" name="Mass Shackling" desc="+13 Power" baseLevel="10" minSkillLevel="112" sp="659000" exp="6590000" rate76="2" rate77="2" rate78="14" rate79="54" rate80="58" />
-	<skill id="404" level="114" name="Mass Shackling" desc="+14 Power" baseLevel="10" minSkillLevel="113" sp="680000" exp="6800000" rate76="1" rate77="2" rate78="10" rate79="28" rate80="56" />
-	<skill id="404" level="115" name="Mass Shackling" desc="+15 Power" baseLevel="10" minSkillLevel="114" sp="699000" exp="6990000" rate76="1" rate77="2" rate78="6" rate79="22" rate80="54" />
-	<skill id="404" level="116" name="Mass Shackling" desc="+16 Power" baseLevel="10" minSkillLevel="115" sp="857000" exp="8570000" rate76="1" rate77="1" rate78="2" rate79="16" rate80="28" />
-	<skill id="404" level="117" name="Mass Shackling" desc="+17 Power" baseLevel="10" minSkillLevel="116" sp="884000" exp="8840000" rate76="1" rate77="1" rate78="2" rate79="10" rate80="22" />
-	<skill id="404" level="118" name="Mass Shackling" desc="+18 Power" baseLevel="10" minSkillLevel="117" sp="909000" exp="9090000" rate76="1" rate77="1" rate78="2" rate79="6" rate80="16" />
-	<skill id="404" level="119" name="Mass Shackling" desc="+19 Power" baseLevel="10" minSkillLevel="118" sp="1114000" exp="11140000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="10" />
-	<skill id="404" level="120" name="Mass Shackling" desc="+20 Power" baseLevel="10" minSkillLevel="119" sp="1149000" exp="11490000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="6" />
-	<skill id="404" level="121" name="Mass Shackling" desc="+21 Power" baseLevel="10" minSkillLevel="120" sp="1182000" exp="11820000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="4" />
-	<skill id="404" level="122" name="Mass Shackling" desc="+22 Power" baseLevel="10" minSkillLevel="121" sp="1448000" exp="14480000" rate76="1" rate77="1" rate78="1" rate79="1" rate80="2" />
-	<skill id="404" level="123" name="Mass Shackling" desc="+23 Power" baseLevel="10" minSkillLevel="122" sp="1494000" exp="14940000" rate76="1" rate77="1" rate78="1" rate79="1" rate80="2" />
-	<skill id="404" level="124" name="Mass Shackling" desc="+24 Power" baseLevel="10" minSkillLevel="123" sp="1537000" exp="15370000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="2" />
-	<skill id="404" level="125" name="Mass Shackling" desc="+25 Power" baseLevel="10" minSkillLevel="124" sp="1882000" exp="18820000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="126" name="Mass Shackling" desc="+26 Power" baseLevel="10" minSkillLevel="125" sp="1942000" exp="19420000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="127" name="Mass Shackling" desc="+27 Power" baseLevel="10" minSkillLevel="126" sp="1998000" exp="19980000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="128" name="Mass Shackling" desc="+28 Power" baseLevel="10" minSkillLevel="127" sp="2447000" exp="24470000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="129" name="Mass Shackling" desc="+29 Power" baseLevel="10" minSkillLevel="128" sp="2525000" exp="25250000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="130" name="Mass Shackling" desc="+30 Power" baseLevel="10" minSkillLevel="129" sp="2597000" exp="25970000" rate76="0" rate77="0" rate78="0" rate79="1" rate80="1" />
-	<skill id="404" level="141" name="Mass Shackling" desc="+1 Chance" baseLevel="10" minSkillLevel="10" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
-	<skill id="404" level="142" name="Mass Shackling" desc="+2 Chance" baseLevel="10" minSkillLevel="141" sp="315000" exp="3150000" rate76="80" rate77="90" rate78="95" rate79="95" rate80="95" />
-	<skill id="404" level="143" name="Mass Shackling" desc="+3 Chance" baseLevel="10" minSkillLevel="142" sp="325000" exp="3250000" rate76="78" rate77="88" rate78="93" rate79="93" rate80="93" />
-	<skill id="404" level="144" name="Mass Shackling" desc="+4 Chance" baseLevel="10" minSkillLevel="143" sp="346000" exp="3460000" rate76="40" rate77="82" rate78="92" rate79="91" rate80="91" />
-	<skill id="404" level="145" name="Mass Shackling" desc="+5 Chance" baseLevel="10" minSkillLevel="144" sp="357000" exp="3570000" rate76="30" rate77="80" rate78="90" rate79="89" rate80="89" />
-	<skill id="404" level="146" name="Mass Shackling" desc="+6 Chance" baseLevel="10" minSkillLevel="145" sp="368000" exp="3680000" rate76="20" rate77="78" rate78="88" rate79="87" rate80="87" />
-	<skill id="404" level="147" name="Mass Shackling" desc="+7 Chance" baseLevel="10" minSkillLevel="146" sp="390000" exp="3900000" rate76="14" rate77="40" rate78="82" rate79="84" rate80="85" />
-	<skill id="404" level="148" name="Mass Shackling" desc="+8 Chance" baseLevel="10" minSkillLevel="147" sp="402000" exp="4020000" rate76="10" rate77="30" rate78="80" rate79="81" rate80="83" />
-	<skill id="404" level="149" name="Mass Shackling" desc="+9 Chance" baseLevel="10" minSkillLevel="148" sp="414000" exp="4140000" rate76="6" rate77="20" rate78="78" rate79="79" rate80="81" />
-	<skill id="404" level="150" name="Mass Shackling" desc="+10 Chance" baseLevel="10" minSkillLevel="149" sp="507000" exp="5070000" rate76="6" rate77="14" rate78="40" rate79="70" rate80="74" />
-	<skill id="404" level="151" name="Mass Shackling" desc="+11 Chance" baseLevel="10" minSkillLevel="150" sp="523000" exp="5230000" rate76="2" rate77="10" rate78="30" rate79="58" rate80="72" />
-	<skill id="404" level="152" name="Mass Shackling" desc="+12 Chance" baseLevel="10" minSkillLevel="151" sp="538000" exp="5380000" rate76="2" rate77="6" rate78="20" rate79="56" rate80="70" />
-	<skill id="404" level="153" name="Mass Shackling" desc="+13 Chance" baseLevel="10" minSkillLevel="152" sp="659000" exp="6590000" rate76="2" rate77="2" rate78="14" rate79="54" rate80="58" />
-	<skill id="404" level="154" name="Mass Shackling" desc="+14 Chance" baseLevel="10" minSkillLevel="153" sp="680000" exp="6800000" rate76="1" rate77="2" rate78="10" rate79="28" rate80="56" />
-	<skill id="404" level="155" name="Mass Shackling" desc="+15 Chance" baseLevel="10" minSkillLevel="154" sp="699000" exp="6990000" rate76="1" rate77="2" rate78="6" rate79="22" rate80="54" />
-	<skill id="404" level="156" name="Mass Shackling" desc="+16 Chance" baseLevel="10" minSkillLevel="155" sp="857000" exp="8570000" rate76="1" rate77="1" rate78="2" rate79="16" rate80="28" />
-	<skill id="404" level="157" name="Mass Shackling" desc="+17 Chance" baseLevel="10" minSkillLevel="156" sp="884000" exp="8840000" rate76="1" rate77="1" rate78="2" rate79="10" rate80="22" />
-	<skill id="404" level="158" name="Mass Shackling" desc="+18 Chance" baseLevel="10" minSkillLevel="157" sp="909000" exp="9090000" rate76="1" rate77="1" rate78="2" rate79="6" rate80="16" />
-	<skill id="404" level="159" name="Mass Shackling" desc="+19 Chance" baseLevel="10" minSkillLevel="158" sp="1114000" exp="11140000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="10" />
-	<skill id="404" level="160" name="Mass Shackling" desc="+20 Chance" baseLevel="10" minSkillLevel="159" sp="1149000" exp="11490000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="6" />
-	<skill id="404" level="161" name="Mass Shackling" desc="+21 Chance" baseLevel="10" minSkillLevel="160" sp="1182000" exp="11820000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="4" />
-	<skill id="404" level="162" name="Mass Shackling" desc="+22 Chance" baseLevel="10" minSkillLevel="161" sp="1448000" exp="14480000" rate76="1" rate77="1" rate78="1" rate79="1" rate80="2" />
-	<skill id="404" level="163" name="Mass Shackling" desc="+23 Chance" baseLevel="10" minSkillLevel="162" sp="1494000" exp="14940000" rate76="1" rate77="1" rate78="1" rate79="1" rate80="2" />
-	<skill id="404" level="164" name="Mass Shackling" desc="+24 Chance" baseLevel="10" minSkillLevel="163" sp="1537000" exp="15370000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="2" />
-	<skill id="404" level="165" name="Mass Shackling" desc="+25 Chance" baseLevel="10" minSkillLevel="164" sp="1882000" exp="18820000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="166" name="Mass Shackling" desc="+26 Chance" baseLevel="10" minSkillLevel="165" sp="1942000" exp="19420000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="167" name="Mass Shackling" desc="+27 Chance" baseLevel="10" minSkillLevel="166" sp="1998000" exp="19980000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="168" name="Mass Shackling" desc="+28 Chance" baseLevel="10" minSkillLevel="167" sp="2447000" exp="24470000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="169" name="Mass Shackling" desc="+29 Chance" baseLevel="10" minSkillLevel="168" sp="2525000" exp="25250000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
-	<skill id="404" level="170" name="Mass Shackling" desc="+30 Chance" baseLevel="10" minSkillLevel="169" sp="2597000" exp="25970000" rate76="0" rate77="0" rate78="0" rate79="1" rate80="1" />
+	<skill id="404" level="101" name="Mass Shackling" desc="+1 Power" baseLevel="5" minSkillLevel="5" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
+	<skill id="404" level="102" name="Mass Shackling" desc="+2 Power" baseLevel="5" minSkillLevel="101" sp="315000" exp="3150000" rate76="80" rate77="90" rate78="95" rate79="95" rate80="95" />
+	<skill id="404" level="103" name="Mass Shackling" desc="+3 Power" baseLevel="5" minSkillLevel="102" sp="325000" exp="3250000" rate76="78" rate77="88" rate78="93" rate79="93" rate80="93" />
+	<skill id="404" level="104" name="Mass Shackling" desc="+4 Power" baseLevel="5" minSkillLevel="103" sp="346000" exp="3460000" rate76="40" rate77="82" rate78="92" rate79="91" rate80="91" />
+	<skill id="404" level="105" name="Mass Shackling" desc="+5 Power" baseLevel="5" minSkillLevel="104" sp="357000" exp="3570000" rate76="30" rate77="80" rate78="90" rate79="89" rate80="89" />
+	<skill id="404" level="106" name="Mass Shackling" desc="+6 Power" baseLevel="5" minSkillLevel="105" sp="368000" exp="3680000" rate76="20" rate77="78" rate78="88" rate79="87" rate80="87" />
+	<skill id="404" level="107" name="Mass Shackling" desc="+7 Power" baseLevel="5" minSkillLevel="106" sp="390000" exp="3900000" rate76="14" rate77="40" rate78="82" rate79="84" rate80="85" />
+	<skill id="404" level="108" name="Mass Shackling" desc="+8 Power" baseLevel="5" minSkillLevel="107" sp="402000" exp="4020000" rate76="10" rate77="30" rate78="80" rate79="81" rate80="83" />
+	<skill id="404" level="109" name="Mass Shackling" desc="+9 Power" baseLevel="5" minSkillLevel="108" sp="414000" exp="4140000" rate76="6" rate77="20" rate78="78" rate79="79" rate80="81" />
+	<skill id="404" level="110" name="Mass Shackling" desc="+10 Power" baseLevel="5" minSkillLevel="109" sp="507000" exp="5070000" rate76="6" rate77="14" rate78="40" rate79="70" rate80="74" />
+	<skill id="404" level="111" name="Mass Shackling" desc="+11 Power" baseLevel="5" minSkillLevel="110" sp="523000" exp="5230000" rate76="2" rate77="10" rate78="30" rate79="58" rate80="72" />
+	<skill id="404" level="112" name="Mass Shackling" desc="+12 Power" baseLevel="5" minSkillLevel="111" sp="538000" exp="5380000" rate76="2" rate77="6" rate78="20" rate79="56" rate80="70" />
+	<skill id="404" level="113" name="Mass Shackling" desc="+13 Power" baseLevel="5" minSkillLevel="112" sp="659000" exp="6590000" rate76="2" rate77="2" rate78="14" rate79="54" rate80="58" />
+	<skill id="404" level="114" name="Mass Shackling" desc="+14 Power" baseLevel="5" minSkillLevel="113" sp="680000" exp="6800000" rate76="1" rate77="2" rate78="10" rate79="28" rate80="56" />
+	<skill id="404" level="115" name="Mass Shackling" desc="+15 Power" baseLevel="5" minSkillLevel="114" sp="699000" exp="6990000" rate76="1" rate77="2" rate78="6" rate79="22" rate80="54" />
+	<skill id="404" level="116" name="Mass Shackling" desc="+16 Power" baseLevel="5" minSkillLevel="115" sp="857000" exp="8570000" rate76="1" rate77="1" rate78="2" rate79="16" rate80="28" />
+	<skill id="404" level="117" name="Mass Shackling" desc="+17 Power" baseLevel="5" minSkillLevel="116" sp="884000" exp="8840000" rate76="1" rate77="1" rate78="2" rate79="10" rate80="22" />
+	<skill id="404" level="118" name="Mass Shackling" desc="+18 Power" baseLevel="5" minSkillLevel="117" sp="909000" exp="9090000" rate76="1" rate77="1" rate78="2" rate79="6" rate80="16" />
+	<skill id="404" level="119" name="Mass Shackling" desc="+19 Power" baseLevel="5" minSkillLevel="118" sp="1114000" exp="11140000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="10" />
+	<skill id="404" level="120" name="Mass Shackling" desc="+20 Power" baseLevel="5" minSkillLevel="119" sp="1149000" exp="11490000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="6" />
+	<skill id="404" level="121" name="Mass Shackling" desc="+21 Power" baseLevel="5" minSkillLevel="120" sp="1182000" exp="11820000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="4" />
+	<skill id="404" level="122" name="Mass Shackling" desc="+22 Power" baseLevel="5" minSkillLevel="121" sp="1448000" exp="14480000" rate76="1" rate77="1" rate78="1" rate79="1" rate80="2" />
+	<skill id="404" level="123" name="Mass Shackling" desc="+23 Power" baseLevel="5" minSkillLevel="122" sp="1494000" exp="14940000" rate76="1" rate77="1" rate78="1" rate79="1" rate80="2" />
+	<skill id="404" level="124" name="Mass Shackling" desc="+24 Power" baseLevel="5" minSkillLevel="123" sp="1537000" exp="15370000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="2" />
+	<skill id="404" level="125" name="Mass Shackling" desc="+25 Power" baseLevel="5" minSkillLevel="124" sp="1882000" exp="18820000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="126" name="Mass Shackling" desc="+26 Power" baseLevel="5" minSkillLevel="125" sp="1942000" exp="19420000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="127" name="Mass Shackling" desc="+27 Power" baseLevel="5" minSkillLevel="126" sp="1998000" exp="19980000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="128" name="Mass Shackling" desc="+28 Power" baseLevel="5" minSkillLevel="127" sp="2447000" exp="24470000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="129" name="Mass Shackling" desc="+29 Power" baseLevel="5" minSkillLevel="128" sp="2525000" exp="25250000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="130" name="Mass Shackling" desc="+30 Power" baseLevel="5" minSkillLevel="129" sp="2597000" exp="25970000" rate76="0" rate77="0" rate78="0" rate79="1" rate80="1" />
+	<skill id="404" level="141" name="Mass Shackling" desc="+1 Chance" baseLevel="5" minSkillLevel="5" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
+	<skill id="404" level="142" name="Mass Shackling" desc="+2 Chance" baseLevel="5" minSkillLevel="141" sp="315000" exp="3150000" rate76="80" rate77="90" rate78="95" rate79="95" rate80="95" />
+	<skill id="404" level="143" name="Mass Shackling" desc="+3 Chance" baseLevel="5" minSkillLevel="142" sp="325000" exp="3250000" rate76="78" rate77="88" rate78="93" rate79="93" rate80="93" />
+	<skill id="404" level="144" name="Mass Shackling" desc="+4 Chance" baseLevel="5" minSkillLevel="143" sp="346000" exp="3460000" rate76="40" rate77="82" rate78="92" rate79="91" rate80="91" />
+	<skill id="404" level="145" name="Mass Shackling" desc="+5 Chance" baseLevel="5" minSkillLevel="144" sp="357000" exp="3570000" rate76="30" rate77="80" rate78="90" rate79="89" rate80="89" />
+	<skill id="404" level="146" name="Mass Shackling" desc="+6 Chance" baseLevel="5" minSkillLevel="145" sp="368000" exp="3680000" rate76="20" rate77="78" rate78="88" rate79="87" rate80="87" />
+	<skill id="404" level="147" name="Mass Shackling" desc="+7 Chance" baseLevel="5" minSkillLevel="146" sp="390000" exp="3900000" rate76="14" rate77="40" rate78="82" rate79="84" rate80="85" />
+	<skill id="404" level="148" name="Mass Shackling" desc="+8 Chance" baseLevel="5" minSkillLevel="147" sp="402000" exp="4020000" rate76="10" rate77="30" rate78="80" rate79="81" rate80="83" />
+	<skill id="404" level="149" name="Mass Shackling" desc="+9 Chance" baseLevel="5" minSkillLevel="148" sp="414000" exp="4140000" rate76="6" rate77="20" rate78="78" rate79="79" rate80="81" />
+	<skill id="404" level="150" name="Mass Shackling" desc="+10 Chance" baseLevel="5" minSkillLevel="149" sp="507000" exp="5070000" rate76="6" rate77="14" rate78="40" rate79="70" rate80="74" />
+	<skill id="404" level="151" name="Mass Shackling" desc="+11 Chance" baseLevel="5" minSkillLevel="150" sp="523000" exp="5230000" rate76="2" rate77="10" rate78="30" rate79="58" rate80="72" />
+	<skill id="404" level="152" name="Mass Shackling" desc="+12 Chance" baseLevel="5" minSkillLevel="151" sp="538000" exp="5380000" rate76="2" rate77="6" rate78="20" rate79="56" rate80="70" />
+	<skill id="404" level="153" name="Mass Shackling" desc="+13 Chance" baseLevel="5" minSkillLevel="152" sp="659000" exp="6590000" rate76="2" rate77="2" rate78="14" rate79="54" rate80="58" />
+	<skill id="404" level="154" name="Mass Shackling" desc="+14 Chance" baseLevel="5" minSkillLevel="153" sp="680000" exp="6800000" rate76="1" rate77="2" rate78="10" rate79="28" rate80="56" />
+	<skill id="404" level="155" name="Mass Shackling" desc="+15 Chance" baseLevel="5" minSkillLevel="154" sp="699000" exp="6990000" rate76="1" rate77="2" rate78="6" rate79="22" rate80="54" />
+	<skill id="404" level="156" name="Mass Shackling" desc="+16 Chance" baseLevel="5" minSkillLevel="155" sp="857000" exp="8570000" rate76="1" rate77="1" rate78="2" rate79="16" rate80="28" />
+	<skill id="404" level="157" name="Mass Shackling" desc="+17 Chance" baseLevel="5" minSkillLevel="156" sp="884000" exp="8840000" rate76="1" rate77="1" rate78="2" rate79="10" rate80="22" />
+	<skill id="404" level="158" name="Mass Shackling" desc="+18 Chance" baseLevel="5" minSkillLevel="157" sp="909000" exp="9090000" rate76="1" rate77="1" rate78="2" rate79="6" rate80="16" />
+	<skill id="404" level="159" name="Mass Shackling" desc="+19 Chance" baseLevel="5" minSkillLevel="158" sp="1114000" exp="11140000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="10" />
+	<skill id="404" level="160" name="Mass Shackling" desc="+20 Chance" baseLevel="5" minSkillLevel="159" sp="1149000" exp="11490000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="6" />
+	<skill id="404" level="161" name="Mass Shackling" desc="+21 Chance" baseLevel="5" minSkillLevel="160" sp="1182000" exp="11820000" rate76="1" rate77="1" rate78="1" rate79="2" rate80="4" />
+	<skill id="404" level="162" name="Mass Shackling" desc="+22 Chance" baseLevel="5" minSkillLevel="161" sp="1448000" exp="14480000" rate76="1" rate77="1" rate78="1" rate79="1" rate80="2" />
+	<skill id="404" level="163" name="Mass Shackling" desc="+23 Chance" baseLevel="5" minSkillLevel="162" sp="1494000" exp="14940000" rate76="1" rate77="1" rate78="1" rate79="1" rate80="2" />
+	<skill id="404" level="164" name="Mass Shackling" desc="+24 Chance" baseLevel="5" minSkillLevel="163" sp="1537000" exp="15370000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="2" />
+	<skill id="404" level="165" name="Mass Shackling" desc="+25 Chance" baseLevel="5" minSkillLevel="164" sp="1882000" exp="18820000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="166" name="Mass Shackling" desc="+26 Chance" baseLevel="5" minSkillLevel="165" sp="1942000" exp="19420000" rate76="0" rate77="1" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="167" name="Mass Shackling" desc="+27 Chance" baseLevel="5" minSkillLevel="166" sp="1998000" exp="19980000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="168" name="Mass Shackling" desc="+28 Chance" baseLevel="5" minSkillLevel="167" sp="2447000" exp="24470000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="169" name="Mass Shackling" desc="+29 Chance" baseLevel="5" minSkillLevel="168" sp="2525000" exp="25250000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
+	<skill id="404" level="170" name="Mass Shackling" desc="+30 Chance" baseLevel="5" minSkillLevel="169" sp="2597000" exp="25970000" rate76="0" rate77="0" rate78="0" rate79="1" rate80="1" />
 	<skill id="405" level="101" name="Banish Undead" desc="+1 Cost" baseLevel="10" minSkillLevel="10" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
 	<skill id="405" level="102" name="Banish Undead" desc="+2 Cost" baseLevel="10" minSkillLevel="101" sp="315000" exp="3150000" rate76="80" rate77="90" rate78="95" rate79="95" rate80="95" />
 	<skill id="405" level="103" name="Banish Undead" desc="+3 Cost" baseLevel="10" minSkillLevel="102" sp="325000" exp="3250000" rate76="78" rate77="88" rate78="93" rate79="93" rate80="93" />
@@ -14400,7 +14400,7 @@
 	<skill id="1401" level="128" name="Major Heal" desc="+28 Power" baseLevel="11" minSkillLevel="127" sp="2447000" exp="24470000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
 	<skill id="1401" level="129" name="Major Heal" desc="+29 Power" baseLevel="11" minSkillLevel="128" sp="2525000" exp="25250000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
 	<skill id="1401" level="130" name="Major Heal" desc="+30 Power" baseLevel="11" minSkillLevel="129" sp="2597000" exp="25970000" rate76="0" rate77="0" rate78="0" rate79="1" rate80="1" />
-	<skill id="1401" level="141" name="Major Heal" desc="+1 Cost" baseLevel="11" minSkillLevel="10" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
+	<skill id="1401" level="141" name="Major Heal" desc="+1 Cost" baseLevel="11" minSkillLevel="11" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
 	<skill id="1401" level="142" name="Major Heal" desc="+2 Cost" baseLevel="11" minSkillLevel="141" sp="315000" exp="3150000" rate76="80" rate77="90" rate78="95" rate79="95" rate80="95" />
 	<skill id="1401" level="143" name="Major Heal" desc="+3 Cost" baseLevel="11" minSkillLevel="142" sp="325000" exp="3250000" rate76="78" rate77="88" rate78="93" rate79="93" rate80="93" />
 	<skill id="1401" level="144" name="Major Heal" desc="+4 Cost" baseLevel="11" minSkillLevel="143" sp="346000" exp="3460000" rate76="40" rate77="82" rate78="92" rate79="91" rate80="91" />
@@ -14490,7 +14490,6 @@
 	<skill id="1402" level="168" name="Major Group Heal" desc="+28 Cost" baseLevel="5" minSkillLevel="167" sp="2447000" exp="24470000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
 	<skill id="1402" level="169" name="Major Group Heal" desc="+29 Cost" baseLevel="5" minSkillLevel="168" sp="2525000" exp="25250000" rate76="0" rate77="0" rate78="1" rate79="1" rate80="1" />
 	<skill id="1402" level="170" name="Major Group Heal" desc="+30 Cost" baseLevel="5" minSkillLevel="169" sp="2597000" exp="25970000" rate76="0" rate77="0" rate78="0" rate79="1" rate80="1" />
-	<skill id="1402" level="230" name="Major Group Heal" desc="+30 Cost" baseLevel="5" minSkillLevel="229" sp="2597000" exp="25970000" rate76="0" rate77="0" rate78="0" rate79="1" rate80="1" />
 	<skill id="1417" level="101" name="Aura Flash" desc="+1 Power" baseLevel="5" minSkillLevel="5" sp="306000" exp="3060000" rate76="82" rate77="92" rate78="97" rate79="97" rate80="97" />
 	<skill id="1417" level="102" name="Aura Flash" desc="+2 Power" baseLevel="5" minSkillLevel="101" sp="315000" exp="3150000" rate76="80" rate77="90" rate78="95" rate79="95" rate80="95" />
 	<skill id="1417" level="103" name="Aura Flash" desc="+3 Power" baseLevel="5" minSkillLevel="102" sp="325000" exp="3250000" rate76="78" rate77="88" rate78="93" rate79="93" rate80="93" />

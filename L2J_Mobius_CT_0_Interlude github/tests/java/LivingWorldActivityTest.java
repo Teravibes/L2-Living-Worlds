@@ -994,11 +994,16 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		final BotHennas.Dye conStr = dye(4, 1000L, -3, 2, 0, 0, 0, 0);
 		final BotHennas.Dye intBig = dye(5, 5000L, 0, 0, 0, 3, -1, 0);
 		final List<BotHennas.Dye> all = List.of(strCon, strDex, intMen, conStr, intBig);
-		check("a fighter takes the dye that adds the most power", BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 10_000L).get(0).id() == 1);
-		check("a mage takes the INT dye, the dearer one that adds more when it can pay", (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 10_000L).get(0).id() == 5) && (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 2000L).get(0).id() == 3));
-		check("no dye that adds less than the minimum is drawn", BotHennas.pick(GearRules.Role.HEAVY, List.of(), List.of(strDex, conStr), 2, 10_000L).isEmpty());
-		check("it fills only the free slots and never past its budget", (BotHennas.pick(GearRules.Role.HEAVY, List.of(strCon), List.of(strCon), 2, 10_000L).size() == 1) && BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 999L).isEmpty());
-		check("a stat's gain stops at +5", BotHennas.total(List.of(intBig, intBig))[3] == 5);
+		check("a fighter takes the dye that adds the most power", BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 10_000L, BASE).get(0).id() == 1);
+		check("a mage takes the INT dye, the dearer one that adds more when it can pay", (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 10_000L, BASE).get(0).id() == 5) && (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 2000L, BASE).get(0).id() == 3));
+		check("no dye that adds less than the minimum is drawn", BotHennas.pick(GearRules.Role.HEAVY, List.of(), List.of(strDex, conStr), 2, 10_000L, BASE).isEmpty());
+		check("it fills only the free slots and never past its budget", (BotHennas.pick(GearRules.Role.HEAVY, List.of(strCon), List.of(strCon), 2, 10_000L, BASE).size() == 1) && BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 999L, BASE).isEmpty());
+		check("a stat's gain stops at +5", BotHennas.total(List.of(intBig, intBig), BASE)[3] == 5);
+		check("the +5 cap is on the sum, whatever the slot order", (BotHennas.total(List.of(dye(6, 1L, 0, 0, 0, 4, 0, 0), dye(7, 1L, 0, 0, 0, 4, 0, 0), dye(8, 1L, 0, 0, 0, -3, 0, 0)), BASE)[3] == 5) && (BotHennas.total(List.of(dye(8, 1L, 0, 0, 0, -3, 0, 0), dye(6, 1L, 0, 0, 0, 4, 0, 0), dye(7, 1L, 0, 0, 0, 4, 0, 0)), BASE)[3] == 5));
+		// Owner decision R11: no stat is reduced to 0 (base + dyes >= 1): the total is floored and a dye that would do it is not drawn.
+		final int[] low = {40, 40, 40, 40, 5, 40};
+		final BotHennas.Dye menBig = dye(9, 1000L, 0, 0, 0, 3, -5, 0);
+		check("a dye may not reduce a stat to zero, a bot does not draw it and the total is floored at base 1", !BotHennas.fits(List.of(), menBig, low) && BotHennas.fits(List.of(), dye(10, 1000L, 0, 0, 0, 3, -3, 0), low) && !BotHennas.fits(List.of(dye(10, 1000L, 0, 0, 0, 3, -3, 0)), dye(11, 1000L, 0, 0, 0, 0, -2, 0), low) && (BotHennas.total(List.of(menBig), low)[4] == -4) && (BotHennas.total(List.of(menBig, menBig), low)[4] == -4) && BotHennas.pick(GearRules.Role.MAGE, List.of(), List.of(menBig), 2, 10_000L, low).isEmpty());
 		check("a dye is described by its stats", "STR+1 CON-1".equals(BotHennas.describe(strCon)) && "1,3".equals(BotHennas.encode(List.of(strCon, intMen))));
 
 		// The errand: a knight (class 19, first class) in a Symbol Maker town draws one dye; its second class cannot keep it.
@@ -1028,6 +1033,12 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 			public boolean symbolMaker(String town)
 			{
 				return "Alpha".equals(town);
+			}
+
+			@Override
+			public int[] base(int classId)
+			{
+				return BASE;
 			}
 		};
 		final ColdLife.Context base = context(0);
@@ -1139,6 +1150,12 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 			}
 
 			@Override
+			public int minStoneLevel(int weaponId)
+			{
+				return (weaponId == 101) ? 76 : 0; // the S weapon takes the level 76 stone only
+			}
+
+			@Override
 			public int gemstoneId(int weaponId)
 			{
 				return (weaponId == 101) ? 2131 : 2130;
@@ -1174,8 +1191,11 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 				return "pAtk +10.0";
 			}
 		};
-		check("the best usable Life Stone is the highest id its level can use", Augments.usableStone(Map.of(8723, 1L, 8733, 1L, 8762, 1L), 60, rules) == 8733);
-		check("no stone it can use gives none", (Augments.usableStone(Map.of(8762, 1L), 60, rules) == 0) && (Augments.usableStone(Map.of(8733, 0L), 60, rules) == 0));
+		check("the best usable Life Stone is the highest id its level can use", Augments.usableStone(Map.of(8723, 1L, 8733, 1L, 8762, 1L), 60, 100, rules) == 8733);
+		check("no stone it can use gives none", (Augments.usableStone(Map.of(8762, 1L), 60, 100, rules) == 0) && (Augments.usableStone(Map.of(8733, 0L), 60, 100, rules) == 0));
+		// Owner decision R12: the stone must fit the weapon's grade.
+		check("life stone level by weapon grade: C and below any, B 52, A 61, S 76", (Augments.minStonePlayerLevel("NONE") == 0) && (Augments.minStonePlayerLevel("D") == 0) && (Augments.minStonePlayerLevel("C") == 0) && (Augments.minStonePlayerLevel("B") == 52) && (Augments.minStonePlayerLevel("A") == 61) && (Augments.minStonePlayerLevel("S") == 76));
+		check("an S weapon takes only the level 76 stone, never a lower one", (Augments.usableStone(Map.of(8723, 1L, 8733, 1L), 80, 101, rules) == 0) && (Augments.usableStone(Map.of(8723, 1L, 8762, 1L), 80, 101, rules) == 8762) && (Augments.plan(101, false, Map.of(8723, 1L), 80, rules) == null));
 		check("a weapon of its grade with a far grade is kept, one a grade behind or about to be replaced is not", Augments.keeps(2, 2, 46, 52, 5, false) && !Augments.keeps(1, 2, 46, 52, 5, false) && !Augments.keeps(2, 2, 50, 52, 5, false) && !Augments.keeps(2, 2, 46, 52, 5, true) && Augments.keeps(5, 5, 80, 0, 5, false));
 		check("it plans the stone and the fee, none for a weapon that cannot be augmented or already is", (Augments.plan(100, false, Map.of(8723, 1L), 46, rules).equals(new Augments.Plan(8723, 2130, 20))) && (Augments.plan(102, false, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, true, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, false, Map.of(), 46, rules) == null));
 		check("it keeps one stone and the fee's gemstones (no more), nothing for a weapon that cannot take them or has one", Augments.keep(100, false, Map.of(8723, 3L, 8762, 1L, 2130, 27L), 46, rules, 50L, 0L).equals(Map.of(8723, 1L, 2130, 20L)) && Augments.keep(102, false, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty() && Augments.keep(100, true, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty());

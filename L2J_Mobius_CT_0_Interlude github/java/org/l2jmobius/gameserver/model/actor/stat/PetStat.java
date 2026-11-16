@@ -39,10 +39,12 @@ public class PetStat extends SummonStat
 		super(activeChar);
 	}
 	
-	public boolean addExp(int value)
+	@Override
+	public boolean addExp(long value)
 	{
+		// The uncontrollable check stays in addExpAndSp (the gain path): death penalty, restore and loading exp still apply to a starving pet.
 		final Pet pet = getActiveChar();
-		if (pet.isUncontrollable() || !super.addExp(value))
+		if (!super.addExp(value))
 		{
 			return false;
 		}
@@ -66,8 +68,7 @@ public class PetStat extends SummonStat
 		
 		final SystemMessage sm = new SystemMessage(SystemMessageId.YOUR_PET_GAINED_S1_EXPERIENCE_POINTS);
 		sm.addLong(finalExp);
-		pet.updateAndBroadcastStatus(1);
-		pet.sendPacket(sm);
+		pet.sendPacket(sm); // addExp already broadcast the status
 		return true;
 	}
 	

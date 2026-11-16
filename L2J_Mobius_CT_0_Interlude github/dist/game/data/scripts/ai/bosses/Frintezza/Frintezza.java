@@ -67,7 +67,7 @@ public class Frintezza extends Script
 	private static final int SCARLET2 = 29047;
 	private static final int FRINTEZZA = 29045;
 	private static final int DISRUPTING_ARROW = 2234; // Skill of the Breaking Arrow item (8192).
-	private static final int SONG_BREAK_DELAY = 30000; // shortcut: fixed pause (retail value unknown), tune when known.
+	private static final int SONG_BREAK_DELAY = 30000; // The pause after an interrupted song: the arrow's reuse (retail value not found; owner's choice).
 	private static final int GUIDE = 32011;
 	private static final int TELEPORT_CUBE = 29061;
 	

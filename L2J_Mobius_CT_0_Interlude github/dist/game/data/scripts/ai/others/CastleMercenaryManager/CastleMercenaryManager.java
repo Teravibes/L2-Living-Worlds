@@ -122,7 +122,7 @@ public class CastleMercenaryManager extends Script
 			}
 			else
 			{
-				switch (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE))
+				switch (SevenSigns.getInstance().getStrifeEffectOwner())
 				{
 					case SevenSigns.CABAL_DUSK:
 					{

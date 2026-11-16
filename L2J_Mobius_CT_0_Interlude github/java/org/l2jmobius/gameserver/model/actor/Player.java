@@ -5319,7 +5319,7 @@ public class Player extends Playable
 					// Charm of Courage prevents the exp loss when killed during a siege.
 					if (PlayerConfig.PLAYER_DELEVEL && !isLucky() && !charmedInSiege && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
 					{
-						calculateDeathExpPenalty(killer, isAtWarWith(pk));
+						calculateDeathExpPenalty(killer, (pk != null) && (pk.getClan() != null) && (getClan() != null) && pk.getClan().isAtWarWith(_clanId));
 					}
 				}
 			}

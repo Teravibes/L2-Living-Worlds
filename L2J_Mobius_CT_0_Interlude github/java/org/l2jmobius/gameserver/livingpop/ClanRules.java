@@ -159,7 +159,7 @@ public final class ClanRules
 		return new Roll(size, ambition, tithe, Stance.values()[weighted(random, stanceWeights)]);
 	}
 
-	/** @return the smallest size of {@link #SIZES} that is at least {@code size} and holds the members the ambition's clan level needs */
+	/** @return the smallest size of {@link #SIZES} that is at least {@code size} and holds the members the ambition's clan level needs; the members themselves when no size is that large (level 8 needs 120) */
 	public static int fitSize(int size, int ambition, int req6, int req7, int req8)
 	{
 		final int need = Math.max(size, (ambition >= 8) ? req8 : (ambition >= 7) ? req7 : (ambition >= 6) ? req6 : 0);
@@ -170,7 +170,7 @@ public final class ClanRules
 				return candidate;
 			}
 		}
-		return SIZES[SIZES.length - 1];
+		return need;
 	}
 
 	private static int weighted(Random random, int[] weights)
@@ -511,23 +511,23 @@ public final class ClanRules
 		{
 			case 0:
 			{
-				return new Cost(20_000L, 650_000L, 0);
+				return new Cost(30_000L, 650_000L, 0);
 			}
 			case 1:
 			{
-				return new Cost(100_000L, 2_500_000L, 0);
+				return new Cost(150_000L, 2_500_000L, 0);
 			}
 			case 2:
 			{
-				return new Cost(350_000L, 0L, 1419); // Blood Mark
+				return new Cost(500_000L, 0L, 1419); // Blood Mark
 			}
 			case 3:
 			{
-				return new Cost(1_000_000L, 0L, 3874); // Alliance Manifesto
+				return new Cost(1_400_000L, 0L, 3874); // Alliance Manifesto
 			}
 			case 4:
 			{
-				return new Cost(2_500_000L, 0L, 3870); // Seal of Aspiration
+				return new Cost(3_500_000L, 0L, 3870); // Seal of Aspiration
 			}
 			default:
 			{

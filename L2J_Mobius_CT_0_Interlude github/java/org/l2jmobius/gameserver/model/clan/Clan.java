@@ -2565,11 +2565,11 @@ public class Clan
 			case 0:
 			{
 				// Upgrade to 1
-				if ((player.getSp() >= 20000) && (player.getAdena() >= 650000) && player.reduceAdena(ItemProcessType.FEE, 650000, player.getTarget(), true))
+				if ((player.getSp() >= 30000) && (player.getAdena() >= 650000) && player.reduceAdena(ItemProcessType.FEE, 650000, player.getTarget(), true))
 				{
-					player.setSp(player.getSp() - 20000);
+					player.setSp(player.getSp() - 30000);
 					final SystemMessage sp = new SystemMessage(SystemMessageId.YOUR_SP_HAS_DECREASED_BY_S1);
-					sp.addInt(20000);
+					sp.addInt(30000);
 					player.sendPacket(sp);
 					increaseClanLevel = true;
 				}
@@ -2578,11 +2578,11 @@ public class Clan
 			case 1:
 			{
 				// Upgrade to 2
-				if ((player.getSp() >= 100000) && (player.getAdena() >= 2500000) && player.reduceAdena(ItemProcessType.FEE, 2500000, player.getTarget(), true))
+				if ((player.getSp() >= 150000) && (player.getAdena() >= 2500000) && player.reduceAdena(ItemProcessType.FEE, 2500000, player.getTarget(), true))
 				{
-					player.setSp(player.getSp() - 100000);
+					player.setSp(player.getSp() - 150000);
 					final SystemMessage sp = new SystemMessage(SystemMessageId.YOUR_SP_HAS_DECREASED_BY_S1);
-					sp.addInt(100000);
+					sp.addInt(150000);
 					player.sendPacket(sp);
 					increaseClanLevel = true;
 				}
@@ -2591,11 +2591,11 @@ public class Clan
 			case 2:
 			{
 				// Upgrade to 3
-				if ((player.getSp() >= 350000) && (player.getInventory().getItemByItemId(1419) != null) && player.destroyItemByItemId(ItemProcessType.FEE, 1419, 1, player.getTarget(), false))
+				if ((player.getSp() >= 500000) && (player.getInventory().getItemByItemId(1419) != null) && player.destroyItemByItemId(ItemProcessType.FEE, 1419, 1, player.getTarget(), false))
 				{
-					player.setSp(player.getSp() - 350000);
+					player.setSp(player.getSp() - 500000);
 					final SystemMessage sp = new SystemMessage(SystemMessageId.YOUR_SP_HAS_DECREASED_BY_S1);
-					sp.addInt(350000);
+					sp.addInt(500000);
 					player.sendPacket(sp);
 					final SystemMessage sm = new SystemMessage(SystemMessageId.S1_HAS_DISAPPEARED);
 					sm.addItemName(1419);
@@ -2607,11 +2607,11 @@ public class Clan
 			case 3:
 			{
 				// Upgrade to 4 (itemId 3874 = Alliance Manifesto)
-				if ((player.getSp() >= 1000000) && (player.getInventory().getItemByItemId(3874) != null) && player.destroyItemByItemId(ItemProcessType.FEE, 3874, 1, player.getTarget(), false))
+				if ((player.getSp() >= 1400000) && (player.getInventory().getItemByItemId(3874) != null) && player.destroyItemByItemId(ItemProcessType.FEE, 3874, 1, player.getTarget(), false))
 				{
-					player.setSp(player.getSp() - 1000000);
+					player.setSp(player.getSp() - 1400000);
 					final SystemMessage sp = new SystemMessage(SystemMessageId.YOUR_SP_HAS_DECREASED_BY_S1);
-					sp.addInt(1000000);
+					sp.addInt(1400000);
 					player.sendPacket(sp);
 					final SystemMessage sm = new SystemMessage(SystemMessageId.S1_HAS_DISAPPEARED);
 					sm.addItemName(3874);
@@ -2623,11 +2623,11 @@ public class Clan
 			case 4:
 			{
 				// Upgrade to 5 (itemId 3870 = Seal of Aspiration)
-				if ((player.getSp() >= 2500000) && (player.getInventory().getItemByItemId(3870) != null) && player.destroyItemByItemId(ItemProcessType.FEE, 3870, 1, player.getTarget(), false))
+				if ((player.getSp() >= 3500000) && (player.getInventory().getItemByItemId(3870) != null) && player.destroyItemByItemId(ItemProcessType.FEE, 3870, 1, player.getTarget(), false))
 				{
-					player.setSp(player.getSp() - 2500000);
+					player.setSp(player.getSp() - 3500000);
 					final SystemMessage sp = new SystemMessage(SystemMessageId.YOUR_SP_HAS_DECREASED_BY_S1);
-					sp.addInt(2500000);
+					sp.addInt(3500000);
 					player.sendPacket(sp);
 					final SystemMessage sm = new SystemMessage(SystemMessageId.S1_HAS_DISAPPEARED);
 					sm.addItemName(3870);

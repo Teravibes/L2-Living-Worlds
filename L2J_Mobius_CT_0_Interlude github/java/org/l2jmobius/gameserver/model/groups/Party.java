@@ -286,6 +286,27 @@ public class Party extends AbstractPlayerGroup
 				member.broadcastUserInfo();
 			}
 		}
+		
+		refreshPartyEffectIcons();
+	}
+	
+	/**
+	 * Resends the party buff icons of all members and their summons, cleared on the client by PartySmallWindowDeleteAll.
+	 */
+	public void refreshPartyEffectIcons()
+	{
+		for (Player member : _members)
+		{
+			if (member != null)
+			{
+				member.updateEffectIcons(true);
+				final Summon summon = member.getSummon();
+				if (summon != null)
+				{
+					summon.updateEffectIcons();
+				}
+			}
+		}
 	}
 	
 	/**

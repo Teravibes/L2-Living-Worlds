@@ -121,6 +121,9 @@ public class RatesConfig
 	public static int DROP_ITEM_MIN_LEVEL_DIFFERENCE;
 	public static int DROP_ITEM_MAX_LEVEL_DIFFERENCE;
 	public static double DROP_ITEM_MIN_LEVEL_GAP_CHANCE;
+	public static int DROP_RAID_MIN_LEVEL_DIFFERENCE;
+	public static int DROP_RAID_MAX_LEVEL_DIFFERENCE;
+	public static double DROP_RAID_MIN_LEVEL_GAP_CHANCE;
 	public static int EVENT_ITEM_MAX_LEVEL_DIFFERENCE;
 	public static boolean BOSS_DROP_ENABLED;
 	public static int BOSS_DROP_MIN_LEVEL;
@@ -272,6 +275,9 @@ public class RatesConfig
 		DROP_ITEM_MIN_LEVEL_DIFFERENCE = config.getInt("DropItemMinLevelDifference", 5);
 		DROP_ITEM_MAX_LEVEL_DIFFERENCE = config.getInt("DropItemMaxLevelDifference", 10);
 		DROP_ITEM_MIN_LEVEL_GAP_CHANCE = config.getDouble("DropItemMinLevelGapChance", 10);
+		DROP_RAID_MIN_LEVEL_DIFFERENCE = config.getInt("DropRaidMinLevelDifference", 2);
+		DROP_RAID_MAX_LEVEL_DIFFERENCE = config.getInt("DropRaidMaxLevelDifference", 8);
+		DROP_RAID_MIN_LEVEL_GAP_CHANCE = config.getDouble("DropRaidMinLevelGapChance", 10);
 		EVENT_ITEM_MAX_LEVEL_DIFFERENCE = config.getInt("EventItemMaxLevelDifference", 9);
 		BOSS_DROP_ENABLED = config.getBoolean("BossDropEnable", false);
 		BOSS_DROP_MIN_LEVEL = config.getInt("BossDropMinLevel", 40);

@@ -219,6 +219,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ShotDemand.java" \
             "java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingClock.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SiegeCalendar.java" \
             "java/org/l2jmobius/gameserver/livingpop/SimExport.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotHennas.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotItems.java" \
@@ -306,6 +307,7 @@ jobs:
           java -cp build/test-classes LivingTravelTest
           java -cp build/test-classes EconomyLedgerTest
           java -cp build/test-classes LivingClockTest
+          java -cp build/test-classes SiegeCalendarTest
           java -cp build/test-classes SimExportTest
           java -cp build/test-classes BotItemsTest
           java -cp build/test-classes EnchantRatesTest

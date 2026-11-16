@@ -161,6 +161,9 @@ public final class LivingSieges
 	private final Map<Long, Long> _cursedUntil = new HashMap<>(); // castle x clan -> its leader bears a cursed weapon: not played before this (logged once)
 	private final Map<Long, Double> _strength = new HashMap<>(); // castle x clan -> its paper chance when it registered (decides a contested siege; saved)
 	private long _nextCheck;
+	private boolean _fast; // the castle and hall calendars are on the sim clock (speed above 1)
+	private long _offset1x; // the sim clock minus real time, as it was at speed 1
+	private boolean _seen1x;
 	private int _budget; // paper sieges left in this pass
 	private boolean _dirty;
 	private final LivingHallSieges _halls = new LivingHallSieges(); // living clans in the boss-kill clan halls
@@ -331,6 +334,7 @@ public final class LivingSieges
 				}
 			}
 		}
+		calendars(now); // after the assaults that are over (a paper result comes before the siege's own end), before the pass that reads the castles
 		_halls.tick(now, bots, book, life, host, config, bodies, _random);
 		if (now < _nextCheck)
 		{
@@ -362,6 +366,104 @@ public final class LivingSieges
 			catch (Exception e)
 			{
 				LOGGER.log(Level.WARNING, "LivingPopulation: the siege pass for " + castle.getName() + " failed: " + e.getMessage(), e);
+			}
+		}
+	}
+
+	/** @return how long the castle's siege has left: its date and length on the siege clock ({@link Siege#stockNow}), a duration the cold clock can add to its own now */
+	private static long siegeLeft(Siege siege)
+	{
+		return SiegeCalendar.siegeLeft(siege.getSiegeDate().getTimeInMillis(), SiegeManager.getInstance().getSiegeLength(), Siege.stockNow());
+	}
+
+	/**
+	 * Above speed 1 the cold layer owns the castle sieges' calendar: each castle's siege steps on the sim clock through the stock code ({@link Siege#simTick}:
+	 * the registration end, the start, the end, the next date by the stock rule), and the stock real-time tasks stand still. On a switch of speed the stock dates
+	 * move to the other clock and the stock timers are set again, once, logged.
+	 */
+	private void calendars(long now)
+	{
+		final boolean fast = LivingClock.speed() > 1;
+		if (!fast)
+		{
+			_offset1x = LivingClock.offset(); // fixed while the speed is 1: the sim clock minus real time the dates are shifted by when it goes above
+			_seen1x = true;
+		}
+		if (fast != _fast)
+		{
+			// shortcut: a server started at a speed above 1 takes the saved dates as sim dates (no shift); after a restart in the middle of a faster run, go back to speed 1 before restarting to have them put back on real time, a later restart at speed 1 would find them ahead
+			final long shift = fast ? (_seen1x ? _offset1x : 0L) : LivingClock.offset();
+			_fast = fast;
+			for (Castle castle : CastleManager.getInstance().getCastles())
+			{
+				if (sieges(castle))
+				{
+					if (fast)
+					{
+						castle.getSiege().toSimClock(shift);
+					}
+					else
+					{
+						castle.getSiege().toRealClock(shift);
+					}
+				}
+			}
+			_halls.switchClock(fast, shift, now);
+			LOGGER.info("LivingPopulation: castle and clan hall sieges run on the " + (fast ? ("sim calendar at " + LivingClock.speed() + "x") : "real calendar again") + " (the stock real-time start and end are held above speed 1).");
+		}
+		if (!fast)
+		{
+			return;
+		}
+		for (Castle castle : CastleManager.getInstance().getCastles())
+		{
+			if (sieges(castle))
+			{
+				try
+				{
+					castle.getSiege().simTick();
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: the sim calendar for " + castle.getName() + " failed: " + e.getMessage(), e);
+				}
+			}
+		}
+		_halls.simTick(now);
+	}
+
+	private static boolean _cursedFast; // the cursed weapons' end times are on the sim clock
+	private static long _cursedOffset1x;
+	private static boolean _cursedSeen1x;
+
+	/**
+	 * The cursed weapons' end times on the sim clock above speed 1 (a cold bearer's weapon lasts its duration in sim time): on a switch of speed each active weapon's
+	 * end time moves to the other clock, and above speed 1 a weapon whose time is out ends (the stock check is minutes of real time apart). At speed 1 nothing
+	 * changes for a real player's weapon. Called once a resolver tick, with or without living clans.
+	 */
+	public static synchronized void cursedClock()
+	{
+		final boolean fast = LivingClock.speed() > 1;
+		if (!fast)
+		{
+			_cursedOffset1x = LivingClock.offset();
+			_cursedSeen1x = true;
+		}
+		if (fast != _cursedFast)
+		{
+			final long shift = fast ? (_cursedSeen1x ? _cursedOffset1x : 0L) : LivingClock.offset(); // shortcut: as the castle dates, a server started above speed 1 takes the saved end times as sim times
+			_cursedFast = fast;
+			for (CursedWeapon weapon : CursedWeaponsManager.getInstance().getCursedWeapons())
+			{
+				weapon.switchClock(shift, fast);
+			}
+			LOGGER.info("LivingPopulation: the cursed weapons' end times run on the " + (fast ? ("sim clock at " + LivingClock.speed() + "x") : "real clock again") + ".");
+		}
+		if (fast)
+		{
+			for (CursedWeapon weapon : CursedWeaponsManager.getInstance().getCursedWeapons())
+			{
+				weapon.endIfDue();
 			}
 		}
 	}
@@ -775,9 +877,10 @@ public final class LivingSieges
 		}
 		final CursedWeapon weapon = CursedWeaponsManager.getInstance().getCursedWeapon(itemId);
 		final Siege siege = castle.getSiege();
-		// The weapon's end is on the wall clock (CursedWeapon._endTime); the siege's left time is worked out as send() does.
-		final long siegeLeft = Math.max(1L, (siege.getSiegeDate().getTimeInMillis() + (SiegeManager.getInstance().getSiegeLength() * 60_000L)) - now);
-		final long curseLeft = (weapon == null) ? siegeLeft : Math.max(1L, weapon.getEndTime() - System.currentTimeMillis());
+		// The weapon's end and the siege date are on the siege clock (CursedWeapon.clock, Siege.stockNow: real time, the sim clock above speed 1), not on the cold clock
+		// the pass gets as now, which is ahead of real time after a faster run: both left times are durations on their own clock.
+		final long siegeLeft = siegeLeft(siege);
+		final long curseLeft = (weapon == null) ? siegeLeft : Math.max(1L, weapon.getTimeLeft());
 		final long wait = Math.min(siegeLeft, curseLeft);
 		_cursedUntil.put(key, now + wait);
 		LOGGER.info("LivingPopulation: clan " + clan.getName() + " leaves the siege of " + castle.getName() + " alone for " + Math.max(1L, wait / 60_000L) + " min: its leader bears " + ((weapon == null) ? "a cursed weapon" : weapon.getName()) + " and cannot engrave.");
@@ -958,7 +1061,7 @@ public final class LivingSieges
 			LOGGER.info("LivingPopulation: clan " + clan.getName() + " goes to " + castle.getName() + " with " + going.size() + " of the " + outcome.team().members().size() + " it was played with: win chance on paper " + Math.round(played.winChance() * 100.0) + "% now.");
 		}
 		payClashes(castle, outcome.clashes(), now, bots, life, host);
-		final long siegeLeft = Math.max(1L, (siege.getSiegeDate().getTimeInMillis() + (SiegeManager.getInstance().getSiegeLength() * 60_000L)) - now);
+		final long siegeLeft = siegeLeft(siege);
 		final long endAt = ClanRules.siegeEndAt(now, siegeLeft, played.seconds(), ENGRAVE_MS);
 		final Map<Long, long[]> exp = exp(free, played, target);
 		final double defenderFall = defenderFall(clan.getId(), going, defense, played, waves.size(), target, config, paper.buffs());

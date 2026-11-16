@@ -270,9 +270,9 @@ public final class ColdWorld
 		for (Monster monster : back)
 		{
 			final Spawn spawn = monster.getSpawn();
-			if ((spawn == null) || !monster.isSpawned())
+			if ((spawn == null) || !monster.isSpawned() || monster.isDead())
 			{
-				continue; // gone from the world since (a day/night group the stock server removed): nothing to place
+				continue; // gone from the world since (a day/night group the stock server removed), or really killed meanwhile (a player, a script): its real respawn owns it, the ledger forgets it
 			}
 			final Location where = spawn.respawnLocation(monster); // Spawn.initializeNpc's own pick: territory point, random spawn shift, geodata height
 			if ((where != null) && ((where.getX() != monster.getX()) || (where.getY() != monster.getY()) || (where.getZ() != monster.getZ())))

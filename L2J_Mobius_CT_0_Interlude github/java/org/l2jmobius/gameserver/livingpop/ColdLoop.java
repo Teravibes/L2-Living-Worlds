@@ -1161,7 +1161,7 @@ public final class ColdLoop
 			{
 				for (Monster m : ColdWorld.monstersIn(near, now))
 				{
-					if ((m.getInstanceId() == 0) && (Math.hypot(m.getX() - x, m.getY() - y) <= range) && ColdWorld.listed(m, now))
+					if ((m.getInstanceId() == 0) && ((((long) (m.getX() - x) * (m.getX() - x)) + ((long) (m.getY() - y) * (m.getY() - y))) <= ((long) range * range)) && ColdWorld.listed(m, now)) // squared distance: the same test as hypot <= range for whole numbers
 					{
 						out.add(m);
 					}

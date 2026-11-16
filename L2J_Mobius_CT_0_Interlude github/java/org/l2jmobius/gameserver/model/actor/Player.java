@@ -5177,6 +5177,8 @@ public class Player extends Playable
 	{
 		// Playable.doDie clears the charm, so read it before.
 		final boolean charmedInSiege = hasCharmOfCourage() && isInSiege() && isInsideZone(ZoneId.SIEGE);
+		// Playable.doDie also removes the Resurrection Special effect (Salvation, Soul of the Phoenix), so read it before.
+		final boolean resurrectSpecial = isResurrectSpecialAffected();
 		
 		// Kill the Player
 		if (!super.doDie(killer))
@@ -5351,7 +5353,7 @@ public class Player extends Playable
 		}
 		
 		// calculate death penalty buff
-		calculateDeathPenaltyBuffLevel(killer);
+		calculateDeathPenaltyBuffLevel(killer, resurrectSpecial);
 		
 		if (hasSummon())
 		{
@@ -12821,7 +12823,7 @@ public class Player extends Playable
 		_deathPenaltyBuffLevel = level;
 	}
 	
-	public void calculateDeathPenaltyBuffLevel(Creature killer)
+	public void calculateDeathPenaltyBuffLevel(Creature killer, boolean resurrectSpecial)
 	{
 		if (killer == null)
 		{
@@ -12829,7 +12831,7 @@ public class Player extends Playable
 			return;
 		}
 		
-		if (isResurrectSpecialAffected() || isLucky() || isOnEvent() || isInsideZone(ZoneId.PVP) || isInsideZone(ZoneId.SIEGE) || isGM())
+		if (resurrectSpecial || isLucky() || isOnEvent() || isInsideZone(ZoneId.PVP) || isInsideZone(ZoneId.SIEGE) || isGM())
 		{
 			return;
 		}

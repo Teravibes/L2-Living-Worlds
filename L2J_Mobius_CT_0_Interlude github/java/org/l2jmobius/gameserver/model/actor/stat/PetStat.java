@@ -68,8 +68,7 @@ public class PetStat extends SummonStat
 		
 		final SystemMessage sm = new SystemMessage(SystemMessageId.YOUR_PET_GAINED_S1_EXPERIENCE_POINTS);
 		sm.addLong(finalExp);
-		pet.updateAndBroadcastStatus(1);
-		pet.sendPacket(sm);
+		pet.sendPacket(sm); // addExp already broadcast the status
 		return true;
 	}
 	

@@ -2523,6 +2523,9 @@ public class Clan
 		
 		broadcastToOnlineAllyMembers(new SystemMessage(SystemMessageId.THE_ALLIANCE_HAS_BEEN_DISSOLVED));
 		
+		// Clear the crest while the ally id is still set: it updates every allied clan (and removes the crest).
+		changeAllyCrest(0, false);
+		
 		final long currentTime = System.currentTimeMillis();
 		for (Clan clan : ClanTable.getInstance().getClanAllies(getAllyId()))
 		{
@@ -2537,8 +2540,7 @@ public class Clan
 		
 		setAllyId(0);
 		setAllyName(null);
-		changeAllyCrest(0, false);
-		setAllyPenaltyExpiryTime(currentTime + (PlayerConfig.ALT_CREATE_ALLY_DAYS_WHEN_DISSOLVED * 86400000), PENALTY_TYPE_DISSOLVE_ALLY); // 24*60*60*1000 = 86400000
+		setAllyPenaltyExpiryTime(currentTime + (PlayerConfig.ALT_CREATE_ALLY_DAYS_WHEN_DISSOLVED * 86400000L), PENALTY_TYPE_DISSOLVE_ALLY); // 24*60*60*1000 = 86400000
 		updateClanInDB();
 	}
 	

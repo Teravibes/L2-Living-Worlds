@@ -795,7 +795,7 @@
 				<add stat="maxHp">445</add>
 				<mul stat="pAtk">1.04</mul>
 				<mul stat="mAtk">1.08</mul>
-				<add stat="mCritRate">2</add>
+				<add stat="mCritRate">20</add> <!-- x10: per mille on the Interlude scale -->
 				<mul stat="pReuse">0.9</mul>
 				<mul stat="mReuse">0.9</mul>
 				<add stat="reflectDam">5</add>
@@ -1500,7 +1500,7 @@
 				<mul stat="maxMp">1.3</mul>
 				<mul stat="maxCp">1.5</mul>
 				<add stat="mAtk">29.67</add>
-				<add stat="mCritRate">1</add>
+				<add stat="mCritRate">10</add> <!-- x10: per mille on the Interlude scale -->
 				<mul stat="pvpPhysDmg">1.05</mul>
 				<mul stat="pvpMagicalDmg">1.05</mul>
 				<mul stat="pvpPhysSkillsDmg">1.05</mul>

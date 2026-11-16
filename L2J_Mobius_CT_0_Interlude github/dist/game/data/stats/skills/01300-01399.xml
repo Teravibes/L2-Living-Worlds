@@ -2053,7 +2053,7 @@
 			<effect name="Buff">
 				<mul stat="regMp">1.2</mul>
 				<mul stat="mDef">1.2</mul>
-				<add stat="mCritRate">2</add>
+				<add stat="mCritRate">20</add> <!-- x10: per mille on the Interlude scale -->
 				<mul stat="mAtk">1.2</mul>
 				<mul stat="mAtkSpd">1.2</mul>
 				<mul stat="runSpd">0.8</mul>

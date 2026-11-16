@@ -269,7 +269,7 @@ public class ClanHallAuction
 	 */
 	public synchronized void setBid(Player bidder, int bid)
 	{
-		final int requiredAdena = _highestBidderName.equals(bidder.getClan().getLeaderName()) ? bid - _highestBidderMaxBid : bid;
+		final int requiredAdena = bid - ownBid(bidder.getClan());
 		if ((((_highestBidderId > 0) && (bid > _highestBidderMaxBid)) || ((_highestBidderId == 0) && (bid >= _startingBid))) && takeItem(bidder, requiredAdena))
 		{
 			if (updateInDB(bidder.getClan(), bidder.getName(), bid))
@@ -291,6 +291,16 @@ public class ClanHallAuction
 	}
 	
 	/**
+	 * @param clan a clan
+	 * @return what this clan has already paid into this auction (its row's bid, 0 for none): a new bid only costs the difference
+	 */
+	private int ownBid(Clan clan)
+	{
+		final Bidder own = _bidders.get(clan.getId());
+		return (own == null) ? 0 : own.getBid();
+	}
+	
+	/**
 	 * Set a bid for a clan that has no player at hand (a cold bot clan): the same bid rules, the same adena taken from the clan warehouse and
 	 * the same rows as {@link #setBid(Player, int)}, without the packets. The clan's own level and leader checks are the caller's (the Auctioneer's).
 	 * @param clan the bidding clan
@@ -299,7 +309,7 @@ public class ClanHallAuction
 	 */
 	public synchronized boolean setBid(Clan clan, int bid)
 	{
-		final int requiredAdena = _highestBidderName.equals(clan.getLeaderName()) ? bid - _highestBidderMaxBid : bid;
+		final int requiredAdena = bid - ownBid(clan);
 		if ((!((_highestBidderId > 0) && (bid > _highestBidderMaxBid)) && !((_highestBidderId == 0) && (bid >= _startingBid))) || (clan.getWarehouse().getAdena() < requiredAdena))
 		{
 			return false;
@@ -558,10 +568,26 @@ public class ClanHallAuction
 		removeBids();
 	}
 	
-	/** Confirm an auction */
-	public void confirmAuction()
+	/**
+	 * Confirm an auction: the hall's lease is taken from the seller clan's warehouse as the deposit (AgitSale1.htm), and returned in endAuction when the
+	 * auction is completed with a bid; a cancelled auction or one without bids keeps it.
+	 * @return whether the auction was listed (false when the clan cannot pay the deposit or the row was not written)
+	 */
+	public synchronized boolean confirmAuction()
 	{
-		ClanHallAuctionManager.getInstance().getAuctions().add(this);
+		final Clan seller = ClanTable.getInstance().getClanByName(_sellerClanName);
+		final AuctionableHall hall = ClanHallTable.getInstance().getAuctionableHallById(_itemId);
+		if ((seller == null) || (hall == null))
+		{
+			return false;
+		}
+		
+		final int deposit = hall.getLease();
+		if ((seller.getWarehouse().getAdena() < deposit) || (seller.getWarehouse().destroyItemByItemId(ItemProcessType.FEE, ADENA_ID, deposit, null, null) == null))
+		{
+			return false;
+		}
+		
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("INSERT INTO auction (id, sellerId, sellerName, sellerClanName, itemType, itemId, itemObjectId, itemName, itemQuantity, startingBid, currentBid, endDate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"))
 		{
@@ -578,12 +604,17 @@ public class ClanHallAuction
 			ps.setInt(11, _currentBid);
 			ps.setLong(12, _endDate);
 			ps.execute();
-			ps.close();
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.SEVERE, "Exception: Auction.load(): " + e.getMessage(), e);
+			LOGGER.log(Level.SEVERE, "Exception: Auction.confirmAuction(): " + e.getMessage(), e);
+			returnItem(_sellerClanName, deposit, false); // the auction was not written: the deposit goes back
+			return false;
 		}
+		
+		ClanHallAuctionManager.getInstance().getAuctions().add(this);
+		startAutoTask(); // the end is scheduled like a loaded auction's
+		return true;
 	}
 	
 	/**

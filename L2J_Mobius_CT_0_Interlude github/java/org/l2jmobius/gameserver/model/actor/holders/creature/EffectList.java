@@ -583,20 +583,22 @@ public class EffectList
 		// Stop the buff effects.
 		info.stopAllEffects(type, broadcast);
 		
-		// If it's a hidden buff that ends, then decrease hidden buff count.
-		if (!info.isInUse())
+		// Leaving the stack and a herb's restore of a hidden buff are one step under the lock that EffectList.add stacks with,
+		// so no buff can take the slot in between and run alongside the restored one.
+		synchronized (this)
 		{
-			_hiddenBuffs.decrementAndGet();
-		}
-		else // Removes the buff from the stack.
-		{
-			_stackedEffects.remove(info.getSkill().getAbnormalType(), info);
-		}
-		
-		// If it's an herb that ends, check if there are hidden buffs (under the lock that EffectList.add hides a buff with).
-		if (info.getSkill().isAbnormalInstant() && hasBuffs())
-		{
-			synchronized (this)
+			// If it's a hidden buff that ends, then decrease hidden buff count.
+			if (!info.isInUse())
+			{
+				_hiddenBuffs.decrementAndGet();
+			}
+			else // Removes the buff from the stack.
+			{
+				_stackedEffects.remove(info.getSkill().getAbnormalType(), info);
+			}
+			
+			// If it's an herb that ends, check if there are hidden buffs.
+			if (info.getSkill().isAbnormalInstant() && hasBuffs())
 			{
 				for (BuffInfo buff : _buffs)
 				{
@@ -1482,12 +1484,25 @@ public class EffectList
 						info.removeStats();
 						_hiddenBuffs.incrementAndGet();
 					}
-					else if (_stackedEffects.putIfAbsent(skill.getAbnormalType(), info) != null)
+					else
 					{
-						// The herb ended while the effects started and another buff took the slot: as the lesser buff, this one goes.
-						stopAndRemove(true, SkillFinishType.SILENT, info, effects);
+						// The herb ended while the effects started: the usual stacking rule decides against whatever holds the slot now
+						// (the buff that waited under the herb, or one cast since): equal or higher level replaces it, lower goes.
+						final BuffInfo holder = _stackedEffects.get(skill.getAbnormalType());
+						if ((holder == null) || (skill.getAbnormalLevel() >= holder.getSkill().getAbnormalLevel()))
+						{
+							if (holder != null)
+							{
+								stopSkillEffects(SkillFinishType.NORMAL, skill.getAbnormalType());
+							}
+							
+							_stackedEffects.put(skill.getAbnormalType(), info);
+						}
+						else
+						{
+							stopAndRemove(true, SkillFinishType.SILENT, info, effects);
+						}
 					}
-					// else the herb ended meanwhile and the slot was free: the buff simply stays on, in use.
 				}
 			}
 		}

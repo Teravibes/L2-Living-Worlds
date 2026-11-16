@@ -10907,6 +10907,8 @@ public class Player extends Playable
 				setCurrentCp(getMaxCp());
 			}
 			
+			// The skill wipe above removed the weight penalty skill (4270); forget the level so refreshOverloaded adds it back.
+			_curWeightPenalty = 0;
 			refreshOverloaded();
 			refreshExpertisePenalty();
 			broadcastUserInfo();

@@ -19,6 +19,7 @@
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -30,6 +31,7 @@ import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.GoalPlanner;
 import org.l2jmobius.gameserver.livingpop.GoalRoute;
 import org.l2jmobius.gameserver.livingpop.BotParties;

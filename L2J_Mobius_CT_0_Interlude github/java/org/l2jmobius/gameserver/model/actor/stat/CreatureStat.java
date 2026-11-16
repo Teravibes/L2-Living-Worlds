@@ -661,18 +661,27 @@ public class CreatureStat
 			mpConsume += _creature.getDanceCount() * nextDanceMpCost;
 		}
 		
-		mpConsume = calcStat(Stat.MP_CONSUME, mpConsume, null, skill);
+		return (int) mpConsumeRate(skill, calcStat(Stat.MP_CONSUME, mpConsume, null, skill));
+	}
+	
+	/**
+	 * @param skill the skill
+	 * @param mp an MP cost of it
+	 * @return the cost after the skill kind's MP consumption rate (dance, magic or physical)
+	 */
+	private double mpConsumeRate(Skill skill, double mp)
+	{
 		if (skill.isDance())
 		{
-			return (int) calcStat(Stat.DANCE_MP_CONSUME_RATE, mpConsume);
+			return calcStat(Stat.DANCE_MP_CONSUME_RATE, mp);
 		}
 		
 		if (skill.isMagic())
 		{
-			return (int) calcStat(Stat.MAGICAL_MP_CONSUME_RATE, mpConsume);
+			return calcStat(Stat.MAGICAL_MP_CONSUME_RATE, mp);
 		}
 		
-		return (int) calcStat(Stat.PHYSICAL_MP_CONSUME_RATE, mpConsume);
+		return calcStat(Stat.PHYSICAL_MP_CONSUME_RATE, mp);
 	}
 	
 	/**
@@ -681,7 +690,8 @@ public class CreatureStat
 	 */
 	public int getMpInitialConsume(Skill skill)
 	{
-		return skill == null ? 1 : (int) calcStat(Stat.MP_CONSUME, skill.getMpInitialConsume(), null, skill);
+		// The up-front part takes the same MP consumption rates as the main part (they used to reach the main part only).
+		return skill == null ? 1 : (int) mpConsumeRate(skill, calcStat(Stat.MP_CONSUME, skill.getMpInitialConsume(), null, skill));
 	}
 	
 	/**

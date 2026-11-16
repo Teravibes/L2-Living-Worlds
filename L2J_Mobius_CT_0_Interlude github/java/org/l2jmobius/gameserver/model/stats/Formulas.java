@@ -924,7 +924,7 @@ public class Formulas
 		}
 		else if (mcrit)
 		{
-			damage *= attacker.isPlayer() && target.isPlayer() ? 2.5 : 3;
+			damage *= 4; // Interlude: x4 for everyone. Gracia Part 1 cut it to x3 (lineage2wiki.org/gracia1/patch-notes); x2.5 PvP is later still.
 			damage *= attacker.calcStat(Stat.MAGIC_CRIT_DMG, 1, null, null);
 			
 			if (attacker.isPlayable())

@@ -288,7 +288,7 @@ public class Q00350_EnhanceYourWeapon extends Quest
 			return;
 		}
 		
-		if (getRandom(100) <= LevelUpCrystalData.getInstance().getNpcsSoulInfo().get(mob.getId()).get(sc.getLevel()).getChance())
+		if (getRandom(100) < LevelUpCrystalData.getInstance().getNpcsSoulInfo().get(mob.getId()).get(sc.getLevel()).getChance())
 		{
 			exchangeCrystal(player, mob, sc.getItemId(), sc.getLeveledItemId(), false);
 		}
@@ -362,7 +362,12 @@ public class Q00350_EnhanceYourWeapon extends Quest
 		final LevelingSoulCrystalInfo levelInfo = LevelUpCrystalData.getInstance().getNpcsSoulInfo().get(mob.getId()).get(maxSCLevel);
 		if (levelInfo == null)
 		{
-			return; // No leveling info available for this mob.
+			// No crystal in the party is at a level this mob can level; the owners are told, as in levelCrystal.
+			for (Player owner : players.keySet())
+			{
+				owner.sendPacket(SystemMessageId.THE_SOUL_CRYSTAL_IS_REFUSING_TO_ABSORB_A_SOUL);
+			}
+			return;
 		}
 		
 		// Handle special absorb skill checks.

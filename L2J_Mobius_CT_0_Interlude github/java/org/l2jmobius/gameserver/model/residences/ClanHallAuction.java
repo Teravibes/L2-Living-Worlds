@@ -151,8 +151,7 @@ public class ClanHallAuction
 	public ClanHallAuction(int auctionId)
 	{
 		_id = auctionId;
-		load();
-		startAutoTask();
+		load(); // the end task is started by startEndTask() once the manager has listed the auction
 	}
 	
 	public ClanHallAuction(int itemId, Clan clan, long delay, int bid, String name)
@@ -234,7 +233,7 @@ public class ClanHallAuction
 	}
 	
 	/** Task Manage */
-	private synchronized void startAutoTask()
+	public synchronized void startEndTask()
 	{
 		if (_endTask != null)
 		{
@@ -245,7 +244,7 @@ public class ClanHallAuction
 		long taskDelay = 0;
 		if (_endDate <= currentTime)
 		{
-			if (_sellerId == 0) // an overdue NPC auction gets a new week; a player's auction that ran out keeps its date and ends at once
+			if ((_sellerId == 0) && (_highestBidderId == 0)) // an overdue NPC auction without bids gets a new week; any other that ran out keeps its date and ends at once
 			{
 				_endDate = currentTime + (7 * 24 * 3600000);
 				saveAuctionDate();
@@ -299,6 +298,7 @@ public class ClanHallAuction
 	{
 		if (_closed)
 		{
+			bidder.sendMessage("Invalid auction");
 			return;
 		}
 		
@@ -313,6 +313,7 @@ public class ClanHallAuction
 			else
 			{
 				returnItem(bidder.getClan().getName(), requiredAdena, false); // the bid was not written: the adena taken goes back
+				bidder.sendMessage("Invalid bid!");
 			}
 			return;
 		}
@@ -546,7 +547,7 @@ public class ClanHallAuction
 		{
 			if ((_highestBidderId == 0) && (_sellerId == 0))
 			{
-				startAutoTask();
+				startEndTask();
 				return;
 			}
 			
@@ -640,6 +641,17 @@ public class ClanHallAuction
 			}
 		}
 		
+		removeAuction();
+	}
+	
+	/** Removes the auction and refunds its bidders (90%), with no wait for the seller: a cancel by the seller adds the wait first. */
+	public synchronized void removeAuction()
+	{
+		if (_closed)
+		{
+			return;
+		}
+		
 		deleteAuctionFromDB();
 		removeBids();
 	}
@@ -704,7 +716,7 @@ public class ClanHallAuction
 		}
 		
 		ClanHallAuctionManager.getInstance().getAuctions().add(this);
-		startAutoTask(); // the end is scheduled like a loaded auction's
+		startEndTask(); // the end is scheduled like a loaded auction's
 		return true;
 	}
 	

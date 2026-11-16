@@ -35,7 +35,7 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.ConquerableHallSiegeConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.MapRegionData;
-import org.l2jmobius.gameserver.livingpop.LivingClock;
+import org.l2jmobius.gameserver.livingpop.LivingStockClock;
 import org.l2jmobius.gameserver.managers.CHSiegeManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
@@ -667,7 +667,7 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		@Override
 		public void run()
 		{
-			if (LivingClock.speed() > 1)
+			if (LivingStockClock.owns())
 			{
 				return; // above speed 1 the sim calendar (LivingHallSieges) prepares the siege
 			}
@@ -680,7 +680,7 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		@Override
 		public void run()
 		{
-			if (LivingClock.speed() > 1)
+			if (LivingStockClock.owns())
 			{
 				return; // above speed 1 the sim calendar starts the siege
 			}
@@ -693,7 +693,7 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		@Override
 		public void run()
 		{
-			if (LivingClock.speed() > 1)
+			if (LivingStockClock.owns())
 			{
 				return; // above speed 1 the sim calendar ends the siege
 			}

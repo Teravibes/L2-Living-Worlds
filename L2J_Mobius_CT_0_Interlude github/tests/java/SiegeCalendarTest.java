@@ -3,6 +3,7 @@
 import java.util.Calendar;
 import java.util.TimeZone;
 
+import org.l2jmobius.gameserver.livingpop.HallClock;
 import org.l2jmobius.gameserver.livingpop.SiegeCalendar;
 
 /**
@@ -65,10 +66,28 @@ public class SiegeCalendarTest
 		eq(1L, SiegeCalendar.siegeLeft(date, 120, coldAheadOfReal), "against a clock days ahead the date reads as over (why the siege clock is passed in)");
 		eq(120L * 60_000L, SiegeCalendar.siegeLeft(date, 120, date), "against the siege's own clock at its start the full length is left");
 
-		// Registration ends 24 hours before the siege.
-		truth(!SiegeCalendar.registrationOver(date, date - 86_400_000L - 1L), "registration is open more than 24 hours before");
-		truth(SiegeCalendar.registrationOver(date, date - 86_400_000L), "registration is over 24 hours before");
-		truth(SiegeCalendar.registrationOver(date, date + 1L), "and while the siege is on");
+		// A siege that ends in the very millisecond of its slot gets the next slot, never the same one again (the sim clock steps in whole seconds).
+		next = at(2026, 11, 21, 18, 0);
+		SiegeCalendar.advance(next, at(2026, 11, 21, 18, 0).getTimeInMillis(), sat, 18, 2);
+		eq(at(2026, 12, 5, 18, 0).getTimeInMillis(), next.getTimeInMillis(), "at exactly the slot the next siege is a cycle on");
+
+		// Registration ends within 24 hours of the siege, and the stock marks it only while more than 13600000 ms are left.
+		truth(!SiegeCalendar.registrationEnds(date, date - 86_400_000L - 1L), "registration is not ended more than 24 hours before");
+		truth(SiegeCalendar.registrationEnds(date, date - 86_400_000L), "registration ends 24 hours before");
+		truth(SiegeCalendar.registrationEnds(date, date - 13_600_001L), "and still just over the stock's lower bound");
+		truth(!SiegeCalendar.registrationEnds(date, date - 13_600_000L), "but not in the last 13600000 ms (the stock never marks it there)");
+		truth(!SiegeCalendar.registrationEnds(date, date + 1L), "nor while the siege is on");
+
+		// Hall dates: the marks 0 (never) and -1 (temporary fee) stay, a stamp moves with the clock and back.
+		eq(0L, HallClock.shift(0L, 5_000L), "a never-set date stays 0 on a clock switch");
+		eq(-1L, HallClock.shift(-1L, 5_000L), "the temporary-fee mark stays -1");
+		eq(1_005_000L, HallClock.shift(1_000_000L, 5_000L), "a stamp moves to the sim clock");
+		eq(1_000_000L, HallClock.shift(HallClock.shift(1_000_000L, 5_000L), -5_000L), "and back keeps its time left");
+		// The weekly rent: weeks added until it is in the future; a hall never paid is paid a week from now.
+		final long week = 604_800_000L;
+		eq(10L * week, HallClock.paidUntilAfterFee(9L * week, 9L * week, week), "rent due now is paid until a week on");
+		eq(12L * week, HallClock.paidUntilAfterFee(9L * week, (11L * week) + 5L, week), "a rent two weeks behind (a fast run) catches up to the first future week");
+		eq((7L * week) + week, HallClock.paidUntilAfterFee(0L, 7L * week, week), "a hall never paid is paid a week from now");
 
 		if (failures > 0)
 		{

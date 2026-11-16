@@ -147,6 +147,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingClock.java"
 	"java/org/l2jmobius/gameserver/livingpop/MammonRotation.java"
 	"java/org/l2jmobius/gameserver/livingpop/SiegeCalendar.java"
+	"java/org/l2jmobius/gameserver/livingpop/HallClock.java"
 	"java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java"
 	"java/org/l2jmobius/gameserver/livingpop/SimExport.java"
 	"java/org/l2jmobius/gameserver/livingpop/WriteBehind.java"

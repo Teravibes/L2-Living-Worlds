@@ -40,7 +40,7 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.SiegeScheduleData;
-import org.l2jmobius.gameserver.livingpop.LivingClock;
+import org.l2jmobius.gameserver.livingpop.LivingStockClock;
 import org.l2jmobius.gameserver.livingpop.SiegeCalendar;
 import org.l2jmobius.gameserver.managers.CastleManager;
 import org.l2jmobius.gameserver.managers.MercTicketManager;
@@ -93,6 +93,7 @@ public class Siege implements Siegable
 	private boolean _isNormalSide = true; // true = Atk is Atk, false = Atk is Def
 	protected boolean _isRegistrationOver = false;
 	protected Calendar _siegeEndDate;
+	private int _endGeneration; // bumped when the end timer chain is set again after a speed switch
 	private SiegeGuardManager _siegeGuardManager;
 	protected ScheduledFuture<?> _scheduledStartSiegeTask = null;
 	protected int _firstOwnerClanId = -1;
@@ -111,6 +112,7 @@ public class Siege implements Siegable
 	public class ScheduleEndSiegeTask implements Runnable
 	{
 		private final Castle _castleInst;
+		private final int _generation = _endGeneration; // a timer chain that was replaced (a speed switch re-armed it) stops
 		
 		public ScheduleEndSiegeTask(Castle pCastle)
 		{
@@ -120,7 +122,7 @@ public class Siege implements Siegable
 		@Override
 		public void run()
 		{
-			if (!_isInProgress || heldForSim())
+			if (!_isInProgress || heldForSim() || (_generation != _endGeneration))
 			{
 				return;
 			}
@@ -1029,13 +1031,13 @@ public class Siege implements Siegable
 	 */
 	public static long stockNow()
 	{
-		return (LivingClock.speed() > 1) ? LivingClock.now() : System.currentTimeMillis();
+		return LivingStockClock.now();
 	}
 	
 	/** @return whether the stock real-time start and end tasks stand still: above speed 1 the sim calendar ({@link #simTick}) starts and ends the siege */
 	private static boolean heldForSim()
 	{
-		return LivingClock.speed() > 1;
+		return LivingStockClock.owns();
 	}
 	
 	/**
@@ -1065,7 +1067,7 @@ public class Siege implements Siegable
 			endTimeRegistration(true);
 		}
 		
-		if (!_isRegistrationOver && SiegeCalendar.registrationOver(getSiegeDate().getTimeInMillis(), now))
+		if (!_isRegistrationOver && SiegeCalendar.registrationEnds(getSiegeDate().getTimeInMillis(), now))
 		{
 			_isRegistrationOver = true;
 			clearSiegeWaitingClan();
@@ -1089,6 +1091,7 @@ public class Siege implements Siegable
 			_scheduledStartSiegeTask.cancel(false);
 		}
 		getSiegeDate().setTimeInMillis(getSiegeDate().getTimeInMillis() + shiftMs);
+		CastleManager.getInstance().registerSiegeDate(_castle.getResidenceId(), getSiegeDate().getTimeInMillis()); // the concurrent-siege count follows the date
 		getTimeRegistrationOverDate().setTimeInMillis(getTimeRegistrationOverDate().getTimeInMillis() + shiftMs);
 		if (_siegeEndDate != null)
 		{
@@ -1107,16 +1110,20 @@ public class Siege implements Siegable
 		if (_isInProgress)
 		{
 			getSiegeDate().setTimeInMillis(getSiegeDate().getTimeInMillis() - shiftMs);
+			CastleManager.getInstance().registerSiegeDate(_castle.getResidenceId(), getSiegeDate().getTimeInMillis());
 			if (_siegeEndDate != null)
 			{
 				_siegeEndDate.setTimeInMillis(_siegeEndDate.getTimeInMillis() - shiftMs);
+				_endGeneration++; // a still pending old end timer stops, the new one goes on
 				ThreadPool.schedule(new ScheduleEndSiegeTask(_castle), 1000);
 			}
 			return;
 		}
 		
-		getSiegeDate().setTimeInMillis(Math.min(getSiegeDate().getTimeInMillis(), System.currentTimeMillis())); // past, so the rule sets the next date from now
-		getTimeRegistrationOverDate().setTimeInMillis(Math.min(getTimeRegistrationOverDate().getTimeInMillis(), System.currentTimeMillis()));
+		// Clearly in the past (a second), so the rule sets the next date from now and the stock start task does not start this siege at once.
+		final long past = System.currentTimeMillis() - 1000L;
+		getSiegeDate().setTimeInMillis(Math.min(getSiegeDate().getTimeInMillis(), past));
+		getTimeRegistrationOverDate().setTimeInMillis(Math.min(getTimeRegistrationOverDate().getTimeInMillis(), past));
 		final SiegeScheduleDate schedule = SiegeScheduleData.getInstance().getScheduleDateForCastleId(_castle.getResidenceId());
 		if ((schedule != null) && schedule.siegeEnabled())
 		{

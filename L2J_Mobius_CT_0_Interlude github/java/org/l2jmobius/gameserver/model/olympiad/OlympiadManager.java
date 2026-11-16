@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -63,7 +64,7 @@ class OlympiadManager implements Runnable
 	
 	OlympiadManager()
 	{
-		_olympiadInstances = new HashMap<>();
+		_olympiadInstances = new ConcurrentHashMap<>(); // the match threads remove their game while the manager and the clients read
 	}
 	
 	public static OlympiadManager getInstance()
@@ -342,7 +343,7 @@ class OlympiadManager implements Runnable
 				allGamesTerminated = true;
 				for (OlympiadGameTask game : gamesQueue.values())
 				{
-					allGamesTerminated = allGamesTerminated && game.isTerminated();
+					allGamesTerminated = allGamesTerminated && (game.isTerminated() || !game.isStarted()); // a task that never started has nothing to wait for
 				}
 			}
 		}

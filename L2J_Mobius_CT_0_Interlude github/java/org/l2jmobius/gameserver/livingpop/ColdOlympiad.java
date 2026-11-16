@@ -86,11 +86,11 @@ public final class ColdOlympiad
 	/**
 	 * @param points the bot's points
 	 * @param wantsClassed the bot's pick, a class match or not
-	 * @return the match it signs up for: its pick when it has the points; a bot with the points for a class match only takes that one
+	 * @return the match it signs up for: its pick when it has the points
 	 */
 	public static MatchKind matchKind(int points, boolean wantsClassed)
 	{
-		if ((wantsClassed && (points >= CLASSED_MIN_POINTS)) || ((points >= CLASSED_MIN_POINTS) && (points < NON_CLASSED_MIN_POINTS)))
+		if (wantsClassed && (points >= CLASSED_MIN_POINTS))
 		{
 			return MatchKind.CLASSED;
 		}

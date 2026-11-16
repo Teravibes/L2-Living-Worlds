@@ -767,8 +767,8 @@ public class SevenSignsFestival
 	protected boolean _festivalInitialized;
 	protected boolean _festivalInProgress;
 	protected List<Integer> _accumulatedBonuses = new ArrayList<>(); // The total bonus available (in Ancient Adena)
-	private static final String BONUS_PAID_VAR = "FESTIVAL_BONUS_PAID"; // GlobalVariablesManager: "<signs cycle>|<name>,<name>..."
-	private final Set<String> _bonusPaid = ConcurrentHashMap.newKeySet(); // Members that already took their share of the accumulated bonus this cycle (saved with the pool)
+	private static final String BONUS_PAID_PREFIX = "FESTIVAL_PAID_"; // global_variables: one row per member paid, "FESTIVAL_PAID_<name>" = the signs cycle
+	private final Set<String> _bonusPaid = ConcurrentHashMap.newKeySet(); // Members that already took their share of the accumulated bonus this cycle (one saved row each)
 	
 	boolean _noPartyRegister;
 	private Npc _dawnChatGuide;
@@ -976,16 +976,11 @@ public class SevenSignsFestival
 		}
 		
 		// The members already paid their share this cycle (only the current cycle's list counts).
-		final String paid = GlobalVariablesManager.getInstance().getString(BONUS_PAID_VAR, "");
-		final int split = paid.indexOf('|');
-		if ((split > 0) && paid.substring(0, split).equals(String.valueOf(_signsCycle)))
+		for (Map.Entry<String, Object> entry : GlobalVariablesManager.getInstance().getSet().entrySet())
 		{
-			for (String name : paid.substring(split + 1).split(","))
+			if (entry.getKey().startsWith(BONUS_PAID_PREFIX) && String.valueOf(_signsCycle).equals(String.valueOf(entry.getValue())))
 			{
-				if (!name.isEmpty())
-				{
-					_bonusPaid.add(name);
-				}
+				_bonusPaid.add(entry.getKey().substring(BONUS_PAID_PREFIX.length()));
 			}
 		}
 		
@@ -1179,7 +1174,17 @@ public class SevenSignsFestival
 			_accumulatedBonuses.set(i, 0);
 		}
 		_bonusPaid.clear();
-		GlobalVariablesManager.getInstance().remove(BONUS_PAID_VAR);
+		GlobalVariablesManager.getInstance().getSet().keySet().removeIf(key -> key.startsWith(BONUS_PAID_PREFIX));
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("DELETE FROM global_variables WHERE var LIKE ?"))
+		{
+			ps.setString(1, BONUS_PAID_PREFIX.replace("_", "\\_") + "%");
+			ps.execute();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "SevenSignsFestival: Could not clear the paid festival bonus rows: " + e.getMessage(), e);
+		}
 		
 		_dawnFestivalParticipants.clear();
 		_dawnPreviousParticipants.clear();
@@ -1758,27 +1763,27 @@ public class SevenSignsFestival
 						break; // already took its share
 					}
 					
-					// Divide what is left among the members not yet paid, so every member gets an equal share and a repeat claim gets nothing.
-					int numPartyMembers = 0;
-					for (String member : festivalData.getString("members").split(","))
-					{
-						if (!_bonusPaid.contains(member))
-						{
-							numPartyMembers++;
-						}
-					}
-					
 					final int totalAccumBonus = _accumulatedBonuses.get(festivalId);
-					playerBonus = totalAccumBonus / Math.max(1, numPartyMembers);
+					playerBonus = org.l2jmobius.gameserver.livingpop.FestivalRules.bonusShare(totalAccumBonus, festivalData.getString("members"), playerName, _bonusPaid);
 					if (take)
 					{
 						_accumulatedBonuses.set(festivalId, totalAccumBonus - playerBonus);
 						_bonusPaid.add(playerName);
 						
-						// Saved with the pool, so a restart cannot pay the member again. storeMe() rewrites the whole global_variables table, which is fine here:
-						// a claim is rare (once per member per cycle, at the priest) and the pool it takes from is saved at the same moment.
-						GlobalVariablesManager.getInstance().set(BONUS_PAID_VAR, _signsCycle + "|" + String.join(",", _bonusPaid));
-						GlobalVariablesManager.getInstance().storeMe();
+						// One row per paid member, written alone (never storeMe(): it deletes the whole table first), and kept in the manager's set too so a later
+						// storeMe() by someone else writes it back. The pool is saved at the same moment.
+						GlobalVariablesManager.getInstance().set(BONUS_PAID_PREFIX + playerName, _signsCycle);
+						try (Connection con = DatabaseFactory.getConnection();
+							PreparedStatement ps = con.prepareStatement("REPLACE INTO global_variables (var, value) VALUES (?, ?)"))
+						{
+							ps.setString(1, BONUS_PAID_PREFIX + playerName);
+							ps.setString(2, String.valueOf(_signsCycle));
+							ps.execute();
+						}
+						catch (Exception e)
+						{
+							LOGGER.log(Level.WARNING, "SevenSignsFestival: Could not save that " + playerName + " was paid the festival bonus: " + e.getMessage(), e);
+						}
 						saveFestivalData(true);
 					}
 					break;

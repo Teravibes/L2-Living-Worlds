@@ -220,6 +220,9 @@ public class Olympiad extends ListenersContainer
 			_nextWeeklyChange = 0;
 		}
 		
+		// The end of the period the saved points were earned in: the switch below may start a new period and move _olympiadEnd.
+		final long loadedEnd = _olympiadEnd;
+		
 		final long currentTime = System.currentTimeMillis();
 		switch (_period)
 		{
@@ -270,7 +273,7 @@ public class Olympiad extends ListenersContainer
 				statData.set(CLASS_ID, rset.getInt(CLASS_ID));
 				statData.set(CHAR_NAME, rset.getString(CHAR_NAME));
 				final int compDone = rset.getInt(COMP_DONE);
-				statData.set(POINTS, MathUtil.clamp(rset.getInt(POINTS), 0, getMaxLegitPoints(compDone)));
+				statData.set(POINTS, MathUtil.clamp(rset.getInt(POINTS), 0, getMaxLegitPoints(compDone, loadedEnd)));
 				statData.set(COMP_DONE, compDone);
 				statData.set(COMP_WON, rset.getInt(COMP_WON));
 				statData.set(COMP_LOST, rset.getInt(COMP_LOST));
@@ -1207,63 +1210,19 @@ public class Olympiad extends ListenersContainer
 	}
 	
 	/**
-	 * The most points a noble can legitimately hold: the start points, the most one match can give (OlympiadMaxPoints) per match done, and the weekly points
-	 * given so far this period. It only guards against corrupt values, so it must never cut points a noble really has.
 	 * @param compDone matches done this period
-	 * @return the highest believable points total
+	 * @param periodEnd the end of the period the points were earned in
+	 * @return the most points a noble can legitimately hold then (see {@link OlympiadRewardRules#maxLegitPoints})
 	 */
-	private int getMaxLegitPoints(int compDone)
+	private static int getMaxLegitPoints(int compDone, long periodEnd)
 	{
-		return DEFAULT_POINTS + (OlympiadConfig.OLYMPIAD_MAX_POINTS * compDone) + (OlympiadConfig.OLYMPIAD_WEEKLY_POINTS * getMaxWeeklyGains());
-	}
-	
-	/**
-	 * The most weekly gains a noble can have had this period: the weeks since the period began, plus one. The period began no later than its end less its length
-	 * (the inverse of setNewOlympiadEnd), so the start used is never too late and the count is never too low. The weekly task runs every WEEKLY_PERIOD, or every
-	 * half of it for the short custom periods setNewOlympiadEnd gives a half-week first change.
-	 * @return the weekly gains so far, at most
-	 */
-	private int getMaxWeeklyGains()
-	{
-		if (_olympiadEnd <= 0)
+		if (periodEnd <= 0)
 		{
-			return Integer.MAX_VALUE / Math.max(1, WEEKLY_POINTS * 2); // no period end known: do not cut anything
+			return Integer.MAX_VALUE; // no period end known: do not cut anything
 		}
 		
-		final Calendar start = Calendar.getInstance();
-		start.setTimeInMillis(_olympiadEnd);
-		long interval = WEEKLY_PERIOD;
-		if (!OlympiadConfig.OLYMPIAD_USE_CUSTOM_PERIOD_SETTINGS)
-		{
-			start.add(Calendar.MONTH, -1);
-		}
-		else
-		{
-			final int multiplier = OlympiadConfig.OLYMPIAD_PERIOD_MULTIPLIER;
-			switch (OlympiadConfig.OLYMPIAD_PERIOD)
-			{
-				case "DAY":
-				{
-					start.add(Calendar.DAY_OF_MONTH, -multiplier);
-					interval = (multiplier >= 14) ? WEEKLY_PERIOD : (WEEKLY_PERIOD / 2);
-					break;
-				}
-				case "WEEK":
-				{
-					start.add(Calendar.WEEK_OF_MONTH, -multiplier);
-					interval = (multiplier > 1) ? WEEKLY_PERIOD : (WEEKLY_PERIOD / 2);
-					break;
-				}
-				case "MONTH":
-				{
-					start.add(Calendar.MONTH, -multiplier);
-					break;
-				}
-			}
-		}
-		
-		final long elapsed = Math.max(0, Math.min(System.currentTimeMillis(), _olympiadEnd) - start.getTimeInMillis());
-		return (int) (elapsed / Math.max(1, interval)) + 1;
+		final long gains = OlympiadRewardRules.maxWeeklyGains(periodEnd, System.currentTimeMillis(), OlympiadConfig.OLYMPIAD_USE_CUSTOM_PERIOD_SETTINGS, OlympiadConfig.OLYMPIAD_PERIOD, OlympiadConfig.OLYMPIAD_PERIOD_MULTIPLIER, WEEKLY_PERIOD);
+		return OlympiadRewardRules.maxLegitPoints(DEFAULT_POINTS, OlympiadConfig.OLYMPIAD_MAX_POINTS, compDone, OlympiadConfig.OLYMPIAD_WEEKLY_POINTS, gains);
 	}
 	
 	protected void addWeeklyPoints()
@@ -1275,7 +1234,7 @@ public class Olympiad extends ListenersContainer
 		
 		for (StatSet nobleInfo : NOBLES.values())
 		{
-			nobleInfo.set(POINTS, MathUtil.clamp(nobleInfo.getInt(POINTS, 0) + WEEKLY_POINTS, 0, getMaxLegitPoints(nobleInfo.getInt(COMP_DONE, 0))));
+			nobleInfo.set(POINTS, MathUtil.clamp(nobleInfo.getInt(POINTS, 0) + WEEKLY_POINTS, 0, getMaxLegitPoints(nobleInfo.getInt(COMP_DONE, 0), _olympiadEnd)));
 		}
 	}
 	

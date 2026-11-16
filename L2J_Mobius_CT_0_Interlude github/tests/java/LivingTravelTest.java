@@ -11583,6 +11583,9 @@ public class LivingTravelTest
 		check("festival: the arena's monsters cap the kills (2 first-spawn spots, 17 monsters each; none from the second)", FestivalRules.offerings(1000.0, 31, 0, 2, 0, 18 * min, 2 * min, 9 * min) == 34);
 		check("festival: a party that kills nothing collects nothing", FestivalRules.offerings(0.0, 31, 0, 30, 20, 18 * min, 2 * min, 9 * min) == 0);
 		check("festival: an offering is worth 5 points", FestivalRules.score(160) == 800);
+		final java.util.Set<String> bonusPaid = new java.util.HashSet<>();
+		check("festival bonus: a party of 4 over 1000 pays 250, then 333 to the next, then 500, then 1000 (the pool left is shared by those not yet paid)", (FestivalRules.bonusShare(1000, "A,B,C,D", "A", bonusPaid) == 250) && bonusPaid.add("A") && (FestivalRules.bonusShare(750, "A,B,C,D", "B", bonusPaid) == 250) && bonusPaid.add("B") && (FestivalRules.bonusShare(500, "A,B,C,D", "C", bonusPaid) == 250) && bonusPaid.add("C") && (FestivalRules.bonusShare(250, "A,B,C,D", "D", bonusPaid) == 250));
+		check("festival bonus: a member already paid gets nothing on a repeat claim", FestivalRules.bonusShare(750, "A,B,C,D", "A", bonusPaid) == 0);
 		check("festival: the saved party matches whole names only", FestivalRules.lists("Kaito,Mira", "Kaito") && !FestivalRules.lists("Kaito,Mira", "Kai") && !FestivalRules.lists("Kaito,Mira", "ira") && !FestivalRules.lists("", "Kai"));
 		check("festival: a cycle needs the next period change to be a cycle away on a schedule", FestivalRules.cycleFits(false, 2_280_000L, 2_280_000L) && !FestivalRules.cycleFits(false, 2_279_999L, 2_280_000L) && !FestivalRules.cycleFits(false, -5L, 2_280_000L));
 		check("festival: without a schedule the cycle always fits", FestivalRules.cycleFits(true, -5L, 2_280_000L) && FestivalRules.cycleFits(true, 0L, 2_280_000L));

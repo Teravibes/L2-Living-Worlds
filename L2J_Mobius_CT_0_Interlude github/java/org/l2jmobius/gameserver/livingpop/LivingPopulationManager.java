@@ -3777,7 +3777,7 @@ public class LivingPopulationManager
 		return _coldResolver.spRatio(zoneName);
 	}
 
-	/** The server's drop rates and rules from Rates.ini, as the cold income reads them. */
+	/** The server's drop rates and rules from Rates.ini, as the cold income reads them (independent group rolls: no death drop cap, as on the server). */
 	private static DropYield.Rates dropRates()
 	{
 		return LivingPopulationColdResolver.dropRates();
@@ -3787,7 +3787,7 @@ public class LivingPopulationManager
 	private static DropYield.Rates raidDropRates()
 	{
 		final DropYield.Rates rates = dropRates();
-		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, rates.adenaGap(), rates.itemGap());
+		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? 0 : RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, rates.adenaGap(), rates.itemGap());
 	}
 
 	/**

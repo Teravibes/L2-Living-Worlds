@@ -412,6 +412,21 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		final List<RaidLoot.Group> sure = List.of(new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7000, 100.0, 1L, 1L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7001, 100.0, 2L, 2L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7002, 100.0, 1L, 1L))));
 		final List<RaidLoot.Drop> ruled = RaidLoot.roll(sure, 1.0, 10.0, 7, 100.0, 100.0, id -> id == 7002, id -> id == 7000, new java.util.Random(3));
 		check("raid loot follows the never drop list and drops one copy of a single item (" + ruled + ")", (ruled.size() == 2) && ruled.contains(new RaidLoot.Drop(7000, 1L)) && ruled.contains(new RaidLoot.Drop(7001, 20L)));
+		// Independent rolls (DropGroupIndependentRolls): a 50% group of two 50% items drops each about 25% of kills, both at once sometimes, no cap.
+		final List<RaidLoot.Group> halves = List.of(new RaidLoot.Group(50.0, List.of(new RaidLoot.Entry(7100, 50.0, 1L, 1L), new RaidLoot.Entry(7101, 50.0, 1L, 1L))));
+		final java.util.Random indDice = new java.util.Random(11);
+		int first = 0;
+		int both = 0;
+		for (int i = 0; i < 20000; i++)
+		{
+			final List<RaidLoot.Drop> got = RaidLoot.rollIndependent(halves, 1.0, 1.0, 7, 100.0, 100.0, null, null, indDice);
+			first += got.contains(new RaidLoot.Drop(7100, 1L)) ? 1 : 0;
+			both += (got.size() == 2) ? 1 : 0;
+		}
+		check("independent raid loot drops each item at group x item chance (" + first + "/20000)", Math.abs(first - 5000) < 300);
+		check("independent raid loot can drop two items of one group (" + both + "/20000)", Math.abs(both - 1250) < 200);
+		check("independent raid loot follows the never drop list", RaidLoot.rollIndependent(sure, 1.0, 1.0, 7, 100.0, 100.0, id -> id == 7002, null, new java.util.Random(3)).size() == 2);
+		check("independent raid loot drops nothing with a cap of 0, as the server", RaidLoot.rollIndependent(sure, 1.0, 1.0, 0, 100.0, 100.0, null, null, new java.util.Random(3)).isEmpty());
 		final DropYield.Items ruledItems = new DropYield.Items()
 		{
 			@Override

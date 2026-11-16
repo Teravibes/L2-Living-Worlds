@@ -182,6 +182,12 @@ public class ClanHallTable
 		}
 		else
 		{
+			final Clan oldOwner = ClanTable.getInstance().getClan(_clanHall.get(chId).getOwnerId());
+			if (oldOwner != null)
+			{
+				oldOwner.setHideoutId(0);
+			}
+			
 			_clanHall.get(chId).free();
 		}
 		

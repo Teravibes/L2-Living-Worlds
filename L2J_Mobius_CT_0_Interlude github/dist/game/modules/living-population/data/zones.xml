@@ -3017,26 +3017,25 @@
 		<monster npcId="21526" count="2" />
 	</zone>
 
-	<zone name="Forest of the Dead: Area 1" minLevel="63" maxLevel="68" mobLevel="66.4" ground="Forest of the Dead">
+	<zone name="Forest of the Dead: Area 1" minLevel="66" maxLevel="68" mobLevel="67.4" ground="Forest of the Dead">
 		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
 		<spot x="52463" y="-54323" z="-3099" />
 		<spot x="54695" y="-59700" z="-3262" />
 		<spot x="57894" y="-55341" z="-3344" />
 		<spot x="54851" y="-56283" z="-3374" />
 		<spot x="56972" y="-57588" z="-3607" />
-		<spot x="55813" y="-54079" z="-3315" />
 		<spot x="53308" y="-57909" z="-3321" />
-		<spot x="54048" y="-54670" z="-3029" />
-		<monster npcId="18119" count="17" />
+		<spot x="55156" y="-54136" z="-3219" />
+		<spot x="53302" y="-55952" z="-3041" />
 		<monster npcId="21550" count="2" />
-		<monster npcId="21551" count="6" />
+		<monster npcId="21551" count="5" />
 		<monster npcId="21552" count="3" />
 		<monster npcId="21555" count="1" />
 		<monster npcId="21557" count="2" />
 		<monster npcId="21561" count="3" />
 		<monster npcId="21562" count="1" />
 		<monster npcId="21563" count="3" />
-		<monster npcId="21564" count="9" />
+		<monster npcId="21564" count="8" />
 		<monster npcId="21565" count="5" />
 		<monster npcId="21566" count="6" />
 		<monster npcId="21567" count="1" />
@@ -3047,23 +3046,22 @@
 		<monster npcId="21596" count="3" />
 	</zone>
 
-	<zone name="Forest of the Dead: Area 2" minLevel="63" maxLevel="66" mobLevel="64.3" ground="Forest of the Dead">
+	<zone name="Forest of the Dead: Area 2" minLevel="63" maxLevel="66" mobLevel="64.4" ground="Forest of the Dead">
 		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
-		<spot x="51338" y="-54161" z="-3195" />
-		<spot x="53392" y="-59902" z="-3085" />
+		<spot x="51255" y="-55137" z="-2920" />
+		<spot x="52825" y="-60143" z="-2982" />
 		<spot x="48127" y="-58500" z="-2669" />
-		<spot x="51170" y="-57323" z="-3099" />
 		<spot x="48536" y="-55831" z="-2607" />
-		<spot x="50883" y="-59952" z="-3364" />
+		<spot x="50414" y="-59533" z="-2707" />
+		<spot x="51170" y="-57323" z="-3099" />
 		<spot x="52608" y="-58211" z="-3106" />
-		<spot x="50461" y="-55869" z="-2680" />
-		<monster npcId="18119" count="1" />
+		<spot x="49498" y="-57079" z="-2586" />
 		<monster npcId="21547" count="11" />
 		<monster npcId="21548" count="9" />
 		<monster npcId="21549" count="9" />
 		<monster npcId="21550" count="3" />
-		<monster npcId="21552" count="4" />
-		<monster npcId="21553" count="13" />
+		<monster npcId="21552" count="5" />
+		<monster npcId="21553" count="14" />
 		<monster npcId="21555" count="5" />
 		<monster npcId="21556" count="5" />
 		<monster npcId="21557" count="3" />
@@ -3071,75 +3069,49 @@
 		<monster npcId="21564" count="1" />
 	</zone>
 
-	<zone name="Forest of the Dead: Area 3" minLevel="63" maxLevel="68" mobLevel="66.5" ground="Forest of the Dead">
+	<zone name="Forest of the Dead: Area 3" minLevel="66" maxLevel="68" mobLevel="67.9" ground="Forest of the Dead">
 		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
-		<spot x="51540" y="-53805" z="-3195" />
-		<spot x="57275" y="-51383" z="-3163" />
+		<spot x="51843" y="-53271" z="-3195" />
+		<spot x="57634" y="-52728" z="-3251" />
 		<spot x="50604" y="-48776" z="-3032" />
-		<spot x="53959" y="-49528" z="-3762" />
-		<spot x="55194" y="-53461" z="-3193" />
-		<spot x="52074" y="-51290" z="-3094" />
-		<spot x="57378" y="-53755" z="-3491" />
-		<spot x="55157" y="-51363" z="-3562" />
-		<monster npcId="18119" count="37" />
-		<monster npcId="21551" count="3" />
+		<spot x="55168" y="-49364" z="-3085" />
+		<spot x="52674" y="-50388" z="-3238" />
+		<spot x="55263" y="-53109" z="-3578" />
+		<spot x="50661" y="-50988" z="-2818" />
+		<spot x="56775" y="-50596" z="-3762" />
+		<monster npcId="21551" count="4" />
 		<monster npcId="21557" count="5" />
 		<monster npcId="21560" count="5" />
 		<monster npcId="21561" count="1" />
 		<monster npcId="21563" count="5" />
-		<monster npcId="21564" count="8" />
+		<monster npcId="21564" count="9" />
 		<monster npcId="21565" count="5" />
 		<monster npcId="21566" count="3" />
 		<monster npcId="21567" count="1" />
 		<monster npcId="21568" count="9" />
 		<monster npcId="21569" count="3" />
 		<monster npcId="21570" count="4" />
-		<monster npcId="21571" count="6" />
+		<monster npcId="21571" count="5" />
 		<monster npcId="21572" count="1" />
-		<monster npcId="21573" count="4" />
+		<monster npcId="21573" count="3" />
 		<monster npcId="21574" count="1" />
 		<monster npcId="21576" count="5" />
 		<monster npcId="21577" count="6" />
 		<monster npcId="21596" count="8" />
 	</zone>
 
-	<zone name="Forest of the Dead: Area 4" minLevel="62" maxLevel="64" mobLevel="63.0" ground="Forest of the Dead">
-		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
-		<spot x="51689" y="-51874" z="-3582" />
-		<monster npcId="18119" count="1" />
-	</zone>
-
-	<zone name="Forest of the Dead: Area 5" minLevel="62" maxLevel="64" mobLevel="63.0" ground="Forest of the Dead">
-		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
-		<spot x="53483" y="-56405" z="-3622" />
-		<monster npcId="18119" count="1" />
-	</zone>
-
-	<zone name="Forest of the Dead: Area 6" minLevel="62" maxLevel="64" mobLevel="63.0" ground="Forest of the Dead">
-		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
-		<spot x="49838" y="-49346" z="-3390" />
-		<monster npcId="18119" count="2" />
-	</zone>
-
-	<zone name="Forest of the Dead: Area 7" minLevel="63" maxLevel="68" mobLevel="66.0" ground="Forest of the Dead">
+	<zone name="Forest of the Dead: Area 4" minLevel="66" maxLevel="68" mobLevel="69.0" ground="Forest of the Dead">
 		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
 		<spot x="50513" y="-49481" z="-3785" />
-		<spot x="50613" y="-48591" z="-3785" />
-		<monster npcId="18119" count="1" />
 		<monster npcId="21571" count="1" />
 	</zone>
 
-	<zone name="Forest of the Dead: Area 8" minLevel="65" maxLevel="67" mobLevel="65.5" ground="Forest of the Dead">
+	<zone name="Forest of the Dead: Area 5" minLevel="66" maxLevel="68" mobLevel="69.3" ground="Forest of the Dead">
 		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
-		<spot x="52825" y="-60143" z="-2982" />
-		<spot x="51849" y="-60206" z="-2883" />
-		<monster npcId="21552" count="1" />
-		<monster npcId="21553" count="1" />
-	</zone>
-
-	<zone name="Forest of the Dead: Area 9" minLevel="66" maxLevel="68" mobLevel="70.0" ground="Forest of the Dead">
-		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
+		<spot x="55066" y="-49706" z="-3762" />
 		<spot x="53752" y="-49038" z="-3265" />
+		<monster npcId="21571" count="1" />
+		<monster npcId="21573" count="1" />
 		<monster npcId="21574" count="1" />
 	</zone>
 

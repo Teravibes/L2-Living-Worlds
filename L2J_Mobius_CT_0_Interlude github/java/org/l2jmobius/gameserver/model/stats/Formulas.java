@@ -2011,10 +2011,7 @@ public class Formulas
 		if (isSummon)
 		{
 			result = (int) ((((pkCount * 0.375) + 1) * 60) * 4) - 150;
-			if (result > 10800)
-			{
-				return 10800;
-			}
+			return Math.min(result, 10800);
 		}
 		
 		if (pkCount < 99)

@@ -80,6 +80,7 @@ import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.ChestRules;
+import org.l2jmobius.gameserver.livingpop.DimensionalRifts;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
@@ -2053,6 +2054,10 @@ public class PhantomManager implements IXmlReader
 		if (id == 7609)
 		{
 			return true; // Proof of Catching a Fish: never sold, the row holds it for the Fishing Guild's skills (mirrored back by the handoff)
+		}
+		if (id == DimensionalRifts.FRAGMENT)
+		{
+			return true; // never sold: Dimensional Fragments pay the rift entry, as the cold keep rule (the row holds them, mirrored back by the handoff)
 		}
 		if (ChestRules.CARRIED.contains(id) && ChestRules.keeps(id, phantom.getLevel(), phantom.getSkillLevel(ChestRules.UNLOCK_SKILL)))
 		{

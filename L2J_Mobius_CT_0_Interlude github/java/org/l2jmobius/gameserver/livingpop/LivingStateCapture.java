@@ -226,11 +226,11 @@ final class LivingStateCapture
 		}
 	}
 
-	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS), its Beast Farm spices and its chest keys (ChestRules.CARRIED) */
+	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS), its Beast Farm spices, its chest keys (ChestRules.CARRIED) and its Dimensional Fragments (Q634, the rift entry) */
 	static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES, ChestRules.CARRIED))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES, ChestRules.CARRIED, List.of(DimensionalRifts.FRAGMENT)))
 		{
 			for (int id : ids)
 			{
@@ -400,7 +400,7 @@ final class LivingStateCapture
 				}
 			}
 		}
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES, ChestRules.CARRIED))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES, ChestRules.CARRIED, List.of(DimensionalRifts.FRAGMENT)))
 		{
 			for (int id : ids)
 			{

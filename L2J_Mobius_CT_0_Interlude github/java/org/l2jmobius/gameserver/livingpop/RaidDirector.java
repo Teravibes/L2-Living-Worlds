@@ -454,13 +454,13 @@ public final class RaidDirector
 		final List<BossInfo> bosses = new ArrayList<>(_bosses);
 		if (DimensionalRifts.runs())
 		{
-			bosses.addAll(_rifts); // a stated choice: rift areas sort in with the world bosses by level, so a rift can take bots before lower-level bosses are considered
+			bosses.addAll(_rifts); // a stated choice: rift areas sort in with the world bosses by level (never ahead as a wanted drop), so a rift can take bots before lower-level bosses are considered
 		}
 		// A boss that drops something on the wanted list first (a recipe the server is after), then the best loot.
 		final Map<Integer, Boolean> wants = new HashMap<>();
 		for (BossInfo boss : bosses)
 		{
-			wants.put(boss.id(), dropsWanted(boss, host));
+			wants.put(boss.id(), (boss.kind() != Kind.RIFT) && dropsWanted(boss, host)); // a rift area's Anakazel loot never puts it ahead of the world bosses
 		}
 		bosses.sort((x, y) ->
 		{

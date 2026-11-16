@@ -1017,6 +1017,18 @@ public class Siege implements Siegable
 	 */
 	public void removeSiegeClan(Player player)
 	{
+		// Same gate as registering: no cancelling after the deadline or while the siege runs.
+		if (_isRegistrationOver)
+		{
+			player.sendPacket(new SystemMessage(SystemMessageId.THE_DEADLINE_TO_REGISTER_FOR_THE_SIEGE_OF_S1_HAS_PASSED).addCastleId(getCastle().getResidenceId()));
+			return;
+		}
+		if (_isInProgress)
+		{
+			player.sendPacket(SystemMessageId.THIS_IS_NOT_THE_TIME_FOR_SIEGE_REGISTRATION_AND_SO_REGISTRATION_AND_CANCELLATION_CANNOT_BE_DONE);
+			return;
+		}
+		
 		removeSiegeClan(player.getClan());
 	}
 	

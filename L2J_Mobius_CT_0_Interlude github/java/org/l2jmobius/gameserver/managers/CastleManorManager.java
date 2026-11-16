@@ -99,7 +99,7 @@ public class CastleManorManager implements IXmlReader
 			final int hour = currentTime.get(Calendar.HOUR_OF_DAY);
 			final int min = currentTime.get(Calendar.MINUTE);
 			final int maintenanceMin = GeneralConfig.ALT_MANOR_REFRESH_MIN + GeneralConfig.ALT_MANOR_MAINTENANCE_MIN;
-			if (((hour >= GeneralConfig.ALT_MANOR_REFRESH_TIME) && (min >= maintenanceMin)) || (hour < GeneralConfig.ALT_MANOR_APPROVE_TIME) || ((hour == GeneralConfig.ALT_MANOR_APPROVE_TIME) && (min <= GeneralConfig.ALT_MANOR_APPROVE_MIN)))
+			if (((hour > GeneralConfig.ALT_MANOR_REFRESH_TIME) || ((hour == GeneralConfig.ALT_MANOR_REFRESH_TIME) && (min >= maintenanceMin))) || (hour < GeneralConfig.ALT_MANOR_APPROVE_TIME) || ((hour == GeneralConfig.ALT_MANOR_APPROVE_TIME) && (min < GeneralConfig.ALT_MANOR_APPROVE_MIN)))
 			{
 				_mode = ManorMode.MODIFIABLE;
 			}

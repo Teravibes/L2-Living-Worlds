@@ -481,7 +481,7 @@ public class CastleChamberlain extends Script
 					{
 						htmltext = "chamberlain-08.html";
 					}
-					else if (!SevenSigns.getInstance().isCompResultsPeriod())
+					else if (!SevenSigns.getInstance().isSealValidationPeriod())
 					{
 						htmltext = "chamberlain-26.html";
 					}
@@ -769,7 +769,7 @@ public class CastleChamberlain extends Script
 						final NpcHtmlMessage html;
 						final int tax = (st.hasMoreTokens()) ? Integer.parseInt(st.nextToken()) : 0;
 						final int taxLimit = getTaxLimit();
-						if (tax > taxLimit)
+						if ((tax < 0) || (tax > taxLimit))
 						{
 							html = getHtmlPacket(player, npc, "castletoohightaxrate.html");
 							html.replace("%tax_limit%", Integer.toString(taxLimit));
@@ -850,7 +850,11 @@ public class CastleChamberlain extends Script
 				if (isOwner(player, npc) && player.hasAccess(ClanAccess.CASTLE_VAULT))
 				{
 					final int amount = (st.hasMoreTokens()) ? Integer.parseInt(st.nextToken()) : 0;
-					if (amount <= castle.getTreasury())
+					if (amount <= 0)
+					{
+						htmltext = "chamberlain-01.html";
+					}
+					else if (amount <= castle.getTreasury())
 					{
 						castle.addToTreasuryNoTax((-1) * amount);
 						giveAdena(player, amount, false);

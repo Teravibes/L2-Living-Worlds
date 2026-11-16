@@ -211,16 +211,19 @@ public class Siege implements Siegable
 				{
 					_scheduledStartSiegeTask = ThreadPool.schedule(new ScheduleStartSiegeTask(_castleInst), timeRemaining - 86400000); // Prepare task for 24 before siege start to end registration
 				}
-				else if ((timeRemaining <= 86400000) && (timeRemaining > 13600000))
+				else if ((timeRemaining <= 86400000) && (timeRemaining > 3600000))
 				{
-					final SystemMessage sm = new SystemMessage(SystemMessageId.THE_REGISTRATION_TERM_FOR_S1_HAS_ENDED);
-					sm.addCastleId(getCastle().getResidenceId());
-					Broadcast.toAllOnlinePlayers(sm);
-					_isRegistrationOver = true;
-					clearSiegeWaitingClan();
-					_scheduledStartSiegeTask = ThreadPool.schedule(new ScheduleStartSiegeTask(_castleInst), timeRemaining - 13600000); // Prepare task for 1 hr left before siege start.
+					if (!_isRegistrationOver) // a task that fires a moment early lands here again: announce once
+					{
+						final SystemMessage sm = new SystemMessage(SystemMessageId.THE_REGISTRATION_TERM_FOR_S1_HAS_ENDED);
+						sm.addCastleId(getCastle().getResidenceId());
+						Broadcast.toAllOnlinePlayers(sm);
+						_isRegistrationOver = true;
+						clearSiegeWaitingClan();
+					}
+					_scheduledStartSiegeTask = ThreadPool.schedule(new ScheduleStartSiegeTask(_castleInst), timeRemaining - 3600000); // Prepare task for 1 hr left before siege start.
 				}
-				else if ((timeRemaining <= 13600000) && (timeRemaining > 600000))
+				else if ((timeRemaining <= 3600000) && (timeRemaining > 600000))
 				{
 					_scheduledStartSiegeTask = ThreadPool.schedule(new ScheduleStartSiegeTask(_castleInst), timeRemaining - 600000); // Prepare task for 10 minute left.
 				}
@@ -484,6 +487,7 @@ public class Siege implements Siegable
 		if (!_isInProgress)
 		{
 			_firstOwnerClanId = _castle.getOwnerId();
+			_castle.clearFormerOwner();
 			if (getAttackerClans().isEmpty())
 			{
 				SystemMessage sm;
@@ -1017,6 +1021,18 @@ public class Siege implements Siegable
 	 */
 	public void removeSiegeClan(Player player)
 	{
+		// Same gate as registering: no cancelling after the deadline or while the siege runs.
+		if (_isRegistrationOver)
+		{
+			player.sendPacket(new SystemMessage(SystemMessageId.THE_DEADLINE_TO_REGISTER_FOR_THE_SIEGE_OF_S1_HAS_PASSED).addCastleId(getCastle().getResidenceId()));
+			return;
+		}
+		if (_isInProgress)
+		{
+			player.sendPacket(SystemMessageId.THIS_IS_NOT_THE_TIME_FOR_SIEGE_REGISTRATION_AND_SO_REGISTRATION_AND_CANCELLATION_CANNOT_BE_DONE);
+			return;
+		}
+		
 		removeSiegeClan(player.getClan());
 	}
 	

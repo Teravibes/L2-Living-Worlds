@@ -2455,7 +2455,7 @@ public class Player extends Playable
 				}
 				else
 				{
-					_clan.addReputationScore(FeatureConfig.JOIN_ACADEMY_MAX_REP_SCORE - ((_lvlJoinedAcademy - 16) * 20));
+					_clan.addReputationScore(FeatureConfig.JOIN_ACADEMY_MAX_REP_SCORE - ((_lvlJoinedAcademy - 16) * 10));
 				}
 				
 				setLvlJoinedAcademy(0);
@@ -5291,11 +5291,14 @@ public class Player extends Playable
 				if ((pk == null) || !pk.isCursedWeaponEquipped())
 				{
 					onDieDropItem(killer); // Check if any item should be dropped
-					if (!insidePvpZone && !insideSiegeZone)
+					// Owner decision R8 (old L2J): war kills count outside a PvP zone that is no siege zone, and siege kills between opposing sides of the same siege.
+					if (!insidePvpZone || insideSiegeZone)
 					{
 						if ((pk != null) && (pk.getClan() != null) && (getClan() != null) && !isAcademyMember() && !(pk.isAcademyMember()))
 						{
-							if ((_clan.isAtWarWith(pk.getClanId()) && pk.getClan().isAtWarWith(_clan.getId())) || (isInSiege() && pk.isInSiege()))
+							final Siege siege = insideSiegeZone ? SiegeManager.getInstance().getSiege(this) : null;
+							final boolean siegeKill = (siege != null) && (siege == SiegeManager.getInstance().getSiege(pk)) && ((siege.checkIsAttacker(_clan) && siege.checkIsDefender(pk.getClan())) || (siege.checkIsDefender(_clan) && siege.checkIsAttacker(pk.getClan())));
+							if ((_clan.isAtWarWith(pk.getClanId()) && pk.getClan().isAtWarWith(_clan.getId())) || siegeKill)
 							{
 								if (AntiFeedManager.getInstance().check(killer, this))
 								{

@@ -7,12 +7,12 @@
 - Note: multisell 600024 is under data/multisell/custom: check whether it is a stock or custom shop before letting bots buy from it.
 
 ## Reputation
-- Gains: raid ranking reset (RaidBossPointsManager.java:106-173; ranks 1-10: 1250/900/700/600/450/350/300/200/150/100, 11-50: 25, 51-100: 12; Feature.ini:354-365; reset schedule not checked); Q00508 30-140 per boss, Q00509 130-465, Q00510 50 per Claw; clan-war PvP kill +1 (Feature.ini:368, Player.java:5135-5144); castle take 1500 (capped by former owner's rep) / defend 750 (Castle.java:991-1009); academy graduation 650..190 (Player.java:2361-2373); hero 1000 (Hero.java:920); Festival of Darkness 200 (SevenSignsFestival.java:1109,1132). Member level-up: none.
-- Losses: war death -1; losing a castle -3000; Royal Guard 5000, Knight Unit 10000 (Clan.java:1929,1933); clan skills (RequestAcquireSkill.java:127-148); clan levels 6-8 cost 5000/10000/20000 (Feature.ini:386-388).
+- Gains: raid ranking reset (RaidBossPointsManager.java:106-173; ranks 1-10: 1250/900/700/600/450/350/300/200/150/100, 11-50: 25, 51-100: 12; Feature.ini:354-365; reset schedule not checked); Q00508 30-140 per boss, Q00509 130-465, Q00510 50 per Claw; clan-war (mutual) or same-siege PvP kill +2 (`ReputationScorePerKill`, Player.doDie; old L2J amount since Nov 16 2026); castle take 1500 (capped by former owner's rep) / defend 750 (Castle.java:991-1009); academy graduation 400..170 (Player.setPlayerClass; old L2J since Nov 16 2026); hero 1000 (Hero.java:920); Festival of Darkness 200 (SevenSignsFestival.java:1109,1132). Member level-up: none.
+- Losses: war or siege death -2; losing a castle -3000; Royal Guard 5000, Knight Unit 10000 (Clan.java:1929,1933); clan skills (RequestAcquireSkill.java:127-148); clan levels 6-8 cost 10000/20000/40000 with 30/80/120 members (Feature.ini; C5 patch notes since Nov 16 2026).
 
 ## Members and joining
 - Max main members (Clan.java:617-654): level 0 = 10, 1 = 15, 2 = 20, 3 = 30, 4+ = 40. Academy 20; Royal Guard / Knights 20 (30 at level 11).
-- Levels 6/7/8 need 30/50/80 members (Feature.ini:393-395): 50 and 80 exceed the main pledge (40), so they need academy / royal guard / knight sub-units.
+- Levels 6/7/8 need 30/80/120 members (Feature.ini; C5 table since Nov 16 2026): 80 and 120 exceed the main pledge (40), so they need academy / royal guard / knight sub-units.
 - Join: inviter needs INVITE_MEMBER; target not in a clan, no join penalty; academy only below 40 and before 2nd class; clan not full (Clan.java:2227-2294). Player.ini: DaysBeforeJoinAClan 1, DaysBeforeCreateAClan 10, DaysToPassToDissolveAClan 7, AltClanMembersForWar 15.
 
 ## Warehouse

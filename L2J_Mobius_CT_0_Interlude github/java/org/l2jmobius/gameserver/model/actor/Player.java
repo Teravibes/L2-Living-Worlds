@@ -3549,6 +3549,7 @@ public class Player extends Playable
 	 */
 	public boolean destroyItem(ItemProcessType process, Item item, int count, WorldObject reference, boolean sendMessage)
 	{
+		final boolean wasEquipped = item.isEquipped();
 		final Item destoyedItem = _inventory.destroyItem(process, item, count, this, reference);
 		if (destoyedItem == null)
 		{
@@ -3565,7 +3566,13 @@ public class Player extends Playable
 		playerIU.addItem(destoyedItem);
 		sendInventoryUpdate(playerIU);
 		
-		// Update current load as well
+		if (wasEquipped && (destoyedItem.getCount() == 0))
+		{
+			// The client leaves the item in the paperdoll when the last one is used up, so the full list is sent as well.
+			sendItemList(false);
+		}
+		
+		// Update current load as well.
 		final StatusUpdate su = new StatusUpdate(this);
 		su.addAttribute(StatusUpdate.CUR_LOAD, getCurrentLoad());
 		sendPacket(su);
@@ -5740,6 +5747,8 @@ public class Player extends Playable
 			// Restore the specified % of lost experience.
 			getStat().addExp(Math.round(((_expBeforeDeath - getExp()) * restorePercent) / 100));
 			setExpBeforeDeath(0);
+			
+			updateUserInfo();
 		}
 	}
 	
@@ -14413,6 +14422,20 @@ public class Player extends Playable
 		{
 			sendPacket(_inventoryUpdate);
 		}, 100);
+	}
+	
+	/**
+	 * Sends the pending inventory update now instead of waiting for the scheduled task.
+	 */
+	public void flushInventoryUpdate()
+	{
+		if (_inventoryUpdateTask != null)
+		{
+			_inventoryUpdateTask.cancel(false);
+			_inventoryUpdateTask = null;
+		}
+		
+		sendPacket(_inventoryUpdate);
 	}
 	
 	public void sendItemList(boolean open)

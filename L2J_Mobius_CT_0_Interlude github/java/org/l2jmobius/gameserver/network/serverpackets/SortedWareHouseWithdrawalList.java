@@ -25,10 +25,12 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.data.xml.RecipeData;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.drops.DropRules;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.WarehouseItem;
 import org.l2jmobius.gameserver.model.item.instance.Item;
@@ -579,10 +581,13 @@ public class SortedWareHouseWithdrawalList extends ServerPacket
 	 */
 	private List<WarehouseItem> createSpellbookList(Collection<Item> items)
 	{
+		// Books are the items required to learn class skills (cached by DropRules, the same set upstream builds here).
+		final Set<Integer> bookIds = DropRules.skillBooks();
+		
 		final List<WarehouseItem> list = new ArrayList<>();
 		for (Item item : items)
 		{
-			if (((item.isEtcItem() && (!item.getItemName().toUpperCase().startsWith("AMULET"))) || (item.getTemplate().getType2() == ItemTemplate.TYPE2_MONEY)) && (list.size() < MAX_SORT_LIST_ITEMS))
+			if (((item.isEtcItem() && bookIds.contains(item.getId()) && (!item.getItemName().toUpperCase().startsWith("AMULET"))) || (item.getTemplate().getType2() == ItemTemplate.TYPE2_MONEY)) && (list.size() < MAX_SORT_LIST_ITEMS))
 			{
 				list.add(new WarehouseItem(item));
 			}

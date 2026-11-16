@@ -37,7 +37,6 @@ import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.EnchantSkillLearn;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ShortcutRegister;
-import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 
 /**
@@ -170,10 +169,6 @@ public class RequestExEnchantSkill extends ClientPacket
 			player.addSkill(skill, true);
 			player.getStat().removeExpAndSp(requiredExp, requiredSp);
 			
-			final StatusUpdate su = new StatusUpdate(player.getObjectId());
-			su.addAttribute(StatusUpdate.SP, (int) player.getSp());
-			player.sendPacket(su);
-			
 			final SystemMessage sm = new SystemMessage(SystemMessageId.SKILL_ENCHANT_WAS_SUCCESSFUL_S1_HAS_BEEN_ENCHANTED);
 			sm.addSkillName(_skillId);
 			player.sendPacket(sm);
@@ -185,9 +180,6 @@ public class RequestExEnchantSkill extends ClientPacket
 				// The skill stays at the level it had before this attempt, so the attempt costs its SP and experience as a
 				// success does: otherwise a failure would cost nothing and retrying would make every enchant a sure one.
 				player.getStat().removeExpAndSp(requiredExp, requiredSp);
-				final StatusUpdate su = new StatusUpdate(player.getObjectId());
-				su.addAttribute(StatusUpdate.SP, (int) player.getSp());
-				player.sendPacket(su);
 				player.sendMessage("Skill enchant failed. The skill keeps its current enchant level.");
 			}
 			else

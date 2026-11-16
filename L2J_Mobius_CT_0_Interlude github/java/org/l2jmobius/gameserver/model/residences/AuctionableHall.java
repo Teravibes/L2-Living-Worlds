@@ -121,7 +121,7 @@ public class AuctionableHall extends ClanHall
 		{
 			if ((System.currentTimeMillis() + (3600000 * 24)) <= (_paidUntil + CH_RATE))
 			{
-				ThreadPool.schedule(new FeeTask(), System.currentTimeMillis() + (3600000 * 24));
+				ThreadPool.schedule(new FeeTask(), 3600000 * 24);
 			}
 			else
 			{
@@ -200,7 +200,7 @@ public class AuctionableHall extends ClanHall
 						clan.broadcastToOnlineMembers(sm);
 						if ((_time + (3600000 * 24)) <= (_paidUntil + CH_RATE))
 						{
-							ThreadPool.schedule(new FeeTask(), _time + (3600000 * 24));
+							ThreadPool.schedule(new FeeTask(), 3600000 * 24);
 						}
 						else
 						{

@@ -25,6 +25,9 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
+import org.l2jmobius.gameserver.livingpop.BotTraits;
+import org.l2jmobius.gameserver.livingpop.ColdKarma;
+import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.BotHennas;
 import org.l2jmobius.gameserver.livingpop.Augments;
 import org.l2jmobius.gameserver.livingpop.FishRewards;

@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
+import org.l2jmobius.gameserver.livingpop.PvpReferee;
+import org.l2jmobius.gameserver.livingpop.BotDuels;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
 import org.l2jmobius.gameserver.livingpop.ColdBot;

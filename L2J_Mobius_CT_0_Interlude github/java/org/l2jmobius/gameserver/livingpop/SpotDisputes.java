@@ -257,8 +257,7 @@ public final class SpotDisputes
 		{
 			return false; // went hot or cold, or already moved on: the dispute is dropped
 		}
-		final ColdRisk.State risk = bot.getRisk();
-		bot.setRisk(new ColdRisk.State(risk.huntedSinceRestMs(), risk.deathZone(), risk.zoneDeaths(), risk.lastDeathAt(), zone, now + avoidMs));
+		ColdLife.avoidZone(bot, zone, now, avoidMs); // adds to the zones it stays away from (main's list of avoids), as a dry zone does
 		bot.getDecisions().add(now, null, "Gave up the hunting spot in " + zone + " and looks for another: it " + how + " " + against.getName());
 		bot.setUpdatedAt(now);
 		return true;

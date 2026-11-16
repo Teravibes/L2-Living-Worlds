@@ -26,6 +26,11 @@ import java.util.Random;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
+import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.PvpReferee;
+import org.l2jmobius.gameserver.livingpop.ColdRevenge;
+import org.l2jmobius.gameserver.livingpop.Revenge;
 import org.l2jmobius.gameserver.livingpop.ClanCastleRules;
 import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanHalls;

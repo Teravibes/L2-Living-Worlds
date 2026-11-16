@@ -88,7 +88,7 @@ public class Party extends AbstractPlayerGroup
 	// @formatter:off
 	private static final double[] BONUS_EXP_SP =
 	{
-		1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20
+		1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72
 	};
 	// @formatter:on
 	

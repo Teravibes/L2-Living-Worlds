@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
@@ -765,6 +766,8 @@ public class SevenSignsFestival
 	protected boolean _festivalInitialized;
 	protected boolean _festivalInProgress;
 	protected List<Integer> _accumulatedBonuses = new ArrayList<>(); // The total bonus available (in Ancient Adena)
+	// shortcut: the names already paid this cycle are kept in memory only, so a server restart lets a paid member claim a second (smaller) share; add a column when that matters.
+	private final Set<String> _bonusPaid = ConcurrentHashMap.newKeySet(); // Members that already took their share of the accumulated bonus this cycle
 	
 	boolean _noPartyRegister;
 	private Npc _dawnChatGuide;
@@ -1160,6 +1163,7 @@ public class SevenSignsFestival
 		{
 			_accumulatedBonuses.set(i, 0);
 		}
+		_bonusPaid.clear();
 		
 		_dawnFestivalParticipants.clear();
 		_dawnPreviousParticipants.clear();
@@ -1733,12 +1737,27 @@ public class SevenSignsFestival
 				if (side.equals(festivalData.getString("cabal")) && org.l2jmobius.gameserver.livingpop.FestivalRules.lists(festivalData.getString("members"), playerName))
 				{
 					final int festivalId = festivalData.getInt("festivalId");
-					final int numPartyMembers = festivalData.getString("members").split(",").length;
+					if (_bonusPaid.contains(playerName))
+					{
+						break; // already took its share
+					}
+					
+					// Divide what is left among the members not yet paid, so every member gets an equal share and a repeat claim gets nothing.
+					int numPartyMembers = 0;
+					for (String member : festivalData.getString("members").split(","))
+					{
+						if (!_bonusPaid.contains(member))
+						{
+							numPartyMembers++;
+						}
+					}
+					
 					final int totalAccumBonus = _accumulatedBonuses.get(festivalId);
-					playerBonus = totalAccumBonus / numPartyMembers;
+					playerBonus = totalAccumBonus / Math.max(1, numPartyMembers);
 					if (take)
 					{
 						_accumulatedBonuses.set(festivalId, totalAccumBonus - playerBonus);
+						_bonusPaid.add(playerName);
 					}
 					break;
 				}

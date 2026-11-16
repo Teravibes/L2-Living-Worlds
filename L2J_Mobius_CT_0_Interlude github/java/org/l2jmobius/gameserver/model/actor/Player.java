@@ -5744,7 +5744,7 @@ public class Player extends Playable
 		if (_expBeforeDeath > 0)
 		{
 			// Restore the specified % of lost experience.
-			getStat().addExp(Math.round(((_expBeforeDeath - getExp()) * restorePercent) / 100));
+			getStat().addExp(Math.round(((_expBeforeDeath - getExp()) * restorePercent) / 100), false);
 			setExpBeforeDeath(0);
 		}
 	}

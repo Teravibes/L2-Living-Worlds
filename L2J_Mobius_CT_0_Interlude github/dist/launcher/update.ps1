@@ -186,7 +186,8 @@ if (-not $Yes) {
     Write-Host ""
     Write-Host "  This stops the server, then overlays the patch on:" -ForegroundColor Yellow
     Write-Host "    $InstallRoot" -ForegroundColor Yellow
-    Write-Host "  Your database and customized configs are NOT touched." -ForegroundColor Yellow
+    Write-Host "  Your database is NOT touched. Changed config files are installed at the next server start:" -ForegroundColor Yellow
+    Write-Host "  your old files are saved in config-backup and the settings you changed are kept." -ForegroundColor Yellow
     $answer = Read-Host "  Apply the update now? (y/N)"
     if ($answer -notmatch '^(y|yes)$') { Info "Update cancelled - nothing was changed."; exit 0 }
 }

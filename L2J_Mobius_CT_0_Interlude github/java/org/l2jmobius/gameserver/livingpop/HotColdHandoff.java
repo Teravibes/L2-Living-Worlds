@@ -1560,7 +1560,7 @@ public class HotColdHandoff
 			return;
 		}
 		final org.l2jmobius.gameserver.model.groups.Party group = killer.getParty(); // read once: it may be disbanded meanwhile
-		final List<Player> party = (group != null) ? group.getMembers() : List.of(killer);
+		final List<Player> party = (group != null) ? List.copyOf(group.getMembers()) : List.of(killer); // a copy: a member leaving between the size and the pick must not throw
 		final Player chosen = party.get(Rnd.get(party.size()));
 		for (HotEntry entry : _hot.values())
 		{
@@ -1584,7 +1584,7 @@ public class HotColdHandoff
 					ColdLife.levelCrystal(bot, 1.0, stage -> LivingPopulationManager.soulChance(npcId, stage, isKiller ? 1.0 : 0.0, isChosen ? 1.0 : 0.0), life.random(), events);
 					if (!events.isEmpty())
 					{
-						bot.getDecisions().addTick(System.currentTimeMillis(), events); // (an empty tick would close the bot's open situations in its log)
+						bot.getDecisions().addTick(LivingClock.now(), events); // (an empty tick would close the bot's open situations in its log)
 					}
 				}
 			}

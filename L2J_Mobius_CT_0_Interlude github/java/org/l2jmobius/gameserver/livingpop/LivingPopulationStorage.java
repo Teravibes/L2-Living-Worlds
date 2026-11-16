@@ -338,10 +338,10 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		return (_catalog.vendorPrice(itemId) * _host.traders().pricePercent()) / 100L;
 	}
 
-	@Override
-	public long traderStock(String town, int itemId)
+	/** @return how many of an item the town trader holds that no player's request has set aside (what players' requests set aside is never sold to a bot) */
+	private long unreserved(String town, int itemId)
 	{
-		return Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
+		return Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L));
 	}
 
 	@Override
@@ -355,7 +355,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	public long buyFromTrader(ColdBot bot, String town, int itemId, long count, long maxPrice)
 	{
 		final long price = traderSellPrice(itemId);
-		final long n = ((price <= 0L) || (price > maxPrice)) ? 0L : Math.min(Math.min(count, traderStock(town, itemId)), bot.getAdena() / price);
+		final long n = ((price <= 0L) || (price > maxPrice)) ? 0L : Math.min(Math.min(count, stocked(town, itemId)), bot.getAdena() / price);
 		if ((n <= 0L) || (_host.townStock().take(town, TownStock.TRADER, itemId, n) == null))
 		{
 			return 0L;
@@ -374,7 +374,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	{
 		for (int itemId : itemIds)
 		{
-			if (traderStock(town, itemId) <= 0L)
+			if (unreserved(town, itemId) <= 0L)
 			{
 				continue;
 			}
@@ -487,7 +487,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	@Override
 	public long stocked(String town, int itemId)
 	{
-		return ((town == null) || !_host.townStockShops()) ? 0L : Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L));
+		return ((town == null) || !_host.townStockShops()) ? 0L : unreserved(town, itemId);
 	}
 
 	@Override

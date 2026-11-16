@@ -1120,7 +1120,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 				}
 
 				@Override
-				public long traderStock(String town, int itemId)
+				public long stocked(String town, int itemId)
 				{
 					return (itemId == 2131) ? gems[0] : 0L;
 				}
@@ -1610,7 +1610,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 				}
 
 				@Override
-				public long traderStock(String town, int itemId)
+				public long stocked(String town, int itemId)
 				{
 					return (itemId == 955) ? stock[0] : 0L;
 				}

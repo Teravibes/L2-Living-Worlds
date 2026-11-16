@@ -1847,9 +1847,8 @@ final class ColdLifeShopping
 		{
 			return keep;
 		}
-		// A real player's character on autopilot (negative row id) holds back none of the items the rules below keep (its soul crystals and their
-		// gemstones, enchant scrolls, the noblesse path's items, the Antique Brooch, Q234's weapons): it never uses crystals or scrolls or walks
-		// those quests here, so it sells them as on main.
+		// A real player's character on autopilot (negative row id) holds back no soul crystals, gemstones or enchant scrolls: it never uses them
+		// here, so it sells them as on main. The quest items below it keeps, as on main.
 		final boolean pilot = bot.getId() < 0;
 		// Its soul crystal is never sold (specialAbility), nor the gemstones its weapon's recipe of that crystal takes.
 		for (Map.Entry<Integer, Long> entry : held.entrySet())
@@ -1879,7 +1878,7 @@ final class ColdLifeShopping
 			}
 		}
 		// The noblesse path's items wait in the bag for the quest that hands them over.
-		for (Map.Entry<Integer, Long> pathItem : (pilot ? Map.<Integer, Long> of() : pathItems(bot)).entrySet())
+		for (Map.Entry<Integer, Long> pathItem : pathItems(bot).entrySet())
 		{
 			final long have = held.getOrDefault(pathItem.getKey(), 0L);
 			if (have > 0L)
@@ -1889,13 +1888,13 @@ final class ColdLifeShopping
 		}
 		// Q620's Antique Brooch waits for Q119, which it opens (side gate item:7262).
 		final long brooch = held.getOrDefault(Sepulchers.ANTIQUE_BROOCH, 0L);
-		if (!pilot && (brooch > 0L) && !bot.questDone(119) && (context.quests() != null) && (context.quests().plan(119) != null)) // (sold when Q119 is not walked)
+		if ((brooch > 0L) && !bot.questDone(119) && (context.quests() != null) && (context.quests().plan(119) != null)) // (sold when Q119 is not walked)
 		{
 			keep.put(Sepulchers.ANTIQUE_BROOCH, brooch);
 		}
 		// A B-grade weapon of Q234's list waits for Fate's Whisper's last stop while the bot walks it.
 		final ColdQuest.State fate = (context.quests() == null) ? null : questState(bot, context);
-		if (!pilot && (fate != null) && !fate.finished() && fate.quests().contains(234))
+		if ((fate != null) && !fate.finished() && fate.quests().contains(234))
 		{
 			for (int weapon : FATE_WEAPONS)
 			{

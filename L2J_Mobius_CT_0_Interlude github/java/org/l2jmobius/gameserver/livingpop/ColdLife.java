@@ -580,12 +580,6 @@ public final class ColdLife
 			return buyFromTrader(bot, town, itemIds, Long.MAX_VALUE);
 		}
 
-		/** @return how many of an item the town trader holds that a bot may buy (what players' requests set aside left out) */
-		default long traderStock(String town, int itemId)
-		{
-			return 0L;
-		}
-
 		/** @return what the town trader asks a bot for one (buyFromTrader's price), 0 when it has no price */
 		default long traderSellPrice(int itemId)
 		{
@@ -1723,7 +1717,7 @@ public final class ColdLife
 		final long buyGems = Math.max(0L, recipe.gems() - haveGems);
 		final Storage storage = context.storage();
 		final long gemPrice = ((buyGems <= 0L) || (storage == null)) ? 0L : storage.traderSellPrice(recipe.gemId());
-		if ((buyGems > 0L) && ((gemPrice <= 0L) || (storage.traderStock(town.name(), recipe.gemId()) < buyGems)))
+		if ((buyGems > 0L) && ((gemPrice <= 0L) || (storage.stocked(town.name(), recipe.gemId()) < buyGems)))
 		{
 			// No NPC sells gemstones: only what players and bots sold the town trader. It waits until it finds them or the trader has enough.
 			events.add(new DecisionLog.Event("wait-gems", "Its soul crystal is ready for " + recipe.effect() + " but it lacks " + buyGems + " gemstones and the trader in " + town.name() + " has too few"));
@@ -1902,7 +1896,7 @@ public final class ColdLife
 			final int scroll = want.getKey();
 			final long buy = want.getValue() - bot.getItems().held().getOrDefault(scroll, 0L);
 			final long price = storage.traderSellPrice(scroll);
-			if ((buy <= 0L) || (price <= 0L) || (storage.traderStock(town.name(), scroll) < buy) || ((buy * price) > upgradeBudget(bot, bot.getAdena(), context)))
+			if ((buy <= 0L) || (price <= 0L) || (storage.stocked(town.name(), scroll) < buy) || ((buy * price) > upgradeBudget(bot, bot.getAdena(), context)))
 			{
 				continue; // all of them at once, or none: a level or two alone is not worth its price
 			}
@@ -2051,7 +2045,7 @@ public final class ColdLife
 		}
 		// Then it reads the enchant scrolls it found or buys on the gear it wears now (not on a piece it was about to replace); a piece that breaks is bought again.
 		final String worn = bot.getGear();
-		if (buysGear)
+		if (buysGear && !saving) // never with the adena held for a paid quest stop
 		{
 			buyScrolls(bot, town, context, events);
 		}
@@ -2059,9 +2053,10 @@ public final class ColdLife
 		if (!java.util.Objects.equals(worn, bot.getGear()))
 		{
 			wearSaved(bot, context, events); // a broken weapon: a better piece in its bag goes on first
-			if (questCost(bot, context) <= 0L) // (even while it saves for the blacksmith: it does not hunt without the piece)
+			final boolean stillSaving = questCost(bot, context) > 0L;
+			if (_bridgeWeapon || !stillSaving) // (even while it saves for the blacksmith: it does not hunt without the piece; while it saves for a quest stop, a stop-gap one)
 			{
-				shopGear(bot, town, context, events, now, false);
+				shopGear(bot, town, context, events, now, stillSaving);
 			}
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless

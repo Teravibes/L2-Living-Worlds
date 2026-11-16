@@ -1440,7 +1440,8 @@ public class Formulas
 		final double baseMod = ((((((magicLevel - target.getLevel()) + 3) * skill.getLvlBonusRate()) + activateRate) + 30.0) - targetBaseStat);
 		final double elementMod = calcAttributeBonus(attacker, target, skill);
 		final double traitMod = calcGeneralTraitBonus(attacker, target, skill.getTraitType(), false);
-		final double buffDebuffMod = 1 + (target.calcStat(skill.isDebuff() ? Stat.DEBUFF_VULN : Stat.BUFF_VULN, 1, null, null) / 100);
+		// Vulnerability is a percent of the normal land rate (100): "sub 30" gives 70%, "mul 0.9" (Prophecies, Chant of Victory) gives 90%.
+		final double buffDebuffMod = Math.max(0, target.calcStat(skill.isDebuff() ? Stat.DEBUFF_VULN : Stat.BUFF_VULN, 100, null, null) / 100);
 		double mAtkMod = 1;
 		
 		if (skill.isMagic())

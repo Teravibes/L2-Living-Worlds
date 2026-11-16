@@ -119,15 +119,15 @@
 	</target>
 
 	<target name="adding-core" depends="jar" description="Adding the compiled jars to the Zip file.">
-		<zip destfile="${build}/L2J_Mobius_CT_0_Interlude.zip" basedir="${build.dist}" level="9" />
+		<zip destfile="${build}/LivingWorld-server.zip" basedir="${build.dist}" level="9" />
 	</target>
 
 	<target name="adding-datapack" depends="adding-core" description="Updating the Zip file with datapack content.">
-		<zip destfile="${build}/L2J_Mobius_CT_0_Interlude.zip" basedir="${datapack}" excludes="**/*-sources.jar" update="true" level="9" />
+		<zip destfile="${build}/LivingWorld-server.zip" basedir="${datapack}" excludes="**/*-sources.jar" update="true" level="9" />
 	</target>
 
 	<target name="adding-readme" depends="adding-datapack" description="Adding readme.txt to the Zip file.">
-		<zip destfile="${build}/L2J_Mobius_CT_0_Interlude.zip" basedir="." includes="readme.txt" update="true" level="9" />
+		<zip destfile="${build}/LivingWorld-server.zip" basedir="." includes="readme.txt" update="true" level="9" />
 	</target>
 
 	<target name="cleanup" depends="adding-readme" description="Cleaning the build folder.">

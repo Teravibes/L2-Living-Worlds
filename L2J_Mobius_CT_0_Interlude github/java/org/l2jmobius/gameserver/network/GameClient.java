@@ -477,6 +477,12 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 				ps.execute();
 			}
 			
+			try (PreparedStatement ps = con.prepareStatement("DELETE FROM character_summons WHERE ownerId=?"))
+			{
+				ps.setInt(1, objectId);
+				ps.execute();
+			}
+			
 			try (PreparedStatement ps = con.prepareStatement("DELETE FROM heroes WHERE charId=?"))
 			{
 				ps.setInt(1, objectId);

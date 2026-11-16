@@ -1,0 +1,13 @@
+# Saved zone names a zones.xml rebuild renamed or removed: old name<TAB>new name. Append only, never edit or reorder a line:
+# ColdBotDao.renameZones moves saved bots (living_population_bots.zone) once per line, and the global variable LivingZoneRenames
+# keeps how many lines are done. Found by the spawn spots old and new areas share (tests/test_living_zones.py checks every old name).
+# Nov 2026: the restored Wall of Argos spawns (upstream d38c42edd) split its center into five areas.
+Wall of Argos, Center: Area 4	Wall of Argos, Center: Area 5
+# Nov 2026: Forest of the Dead corpses die on spawn (upstream faff738fa) and left the catalog. Areas 4 to 6 held only corpses and
+# share no spot with any area now: they go to Area 2, the ground's lowest.
+Forest of the Dead: Area 4	Forest of the Dead: Area 2
+Forest of the Dead: Area 5	Forest of the Dead: Area 2
+Forest of the Dead: Area 6	Forest of the Dead: Area 2
+Forest of the Dead: Area 7	Forest of the Dead: Area 4
+Forest of the Dead: Area 8	Forest of the Dead: Area 2
+Forest of the Dead: Area 9	Forest of the Dead: Area 5

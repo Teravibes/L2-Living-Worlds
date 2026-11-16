@@ -481,7 +481,7 @@ public class CastleChamberlain extends Script
 					{
 						htmltext = "chamberlain-08.html";
 					}
-					else if (!SevenSigns.getInstance().isCompResultsPeriod())
+					else if (!SevenSigns.getInstance().isSealValidationPeriod())
 					{
 						htmltext = "chamberlain-26.html";
 					}

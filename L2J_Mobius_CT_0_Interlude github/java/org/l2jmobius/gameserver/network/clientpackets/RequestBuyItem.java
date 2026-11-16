@@ -279,7 +279,13 @@ public class RequestBuyItem extends ClientPacket
 				}
 				else // Sold out after the check (another buyer): the Adena was taken for an item not given.
 				{
-					final long refund = (int) (product.getPrice() * (1 + castleTaxRate + baseTaxRate)) * i.getCount();
+					// Priced like the charge above: the siege guard rate, then the taxes.
+					int unitPrice = product.getPrice();
+					if ((product.getItemId() >= 3960) && (product.getItemId() <= 4026))
+					{
+						unitPrice *= RatesConfig.RATE_SIEGE_GUARDS_PRICE;
+					}
+					final long refund = (long) (int) (unitPrice * (1 + castleTaxRate + baseTaxRate)) * i.getCount();
 					player.addAdena(ItemProcessType.REFUND, (int) refund, merchant, true);
 					subTotal -= refund;
 				}

@@ -1985,7 +1985,7 @@ public class HotColdHandoff
 		{
 			final long base = Math.max(5, org.l2jmobius.gameserver.config.custom.FakePlayersConfig.FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS) * 1000L;
 			final java.util.Random dice = ThreadLocalRandom.current();
-			if (ColdHeroes.shoutDue(System.currentTimeMillis(), base, dice)) // real time, as the ambient shouts are paced; one beat for every hero
+			if (ColdHeroes.shoutDue(LivingClock.now(), base, dice)) // the sim clock (real time at speed 1, where hot bots live), the cold heroes' beat is on it too; one beat for every hero
 			{
 				PhantomManager.getInstance().livingHeroShout(player, ColdHeroes.shoutLine(dice));
 			}

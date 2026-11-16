@@ -1586,7 +1586,7 @@ public final class ColdLife
 		return true;
 	}
 
-	private static volatile boolean _enchanting = true;
+	static volatile boolean _enchanting = true;
 	private static volatile boolean _specialAbilities = true;
 
 	/** @param on whether bots level soul crystals and have special abilities put into their weapons (BotSpecialAbilities) */
@@ -1781,7 +1781,7 @@ public final class ColdLife
 	}
 
 	/** @return whether the scroll is one the bot reads on what it wears, or on the gear of its next grade soon (it keeps it rather than sell it) */
-	private static boolean usableScroll(ColdBot bot, Enchanting.Scroll scroll, Context context)
+	static boolean usableScroll(ColdBot bot, Enchanting.Scroll scroll, Context context)
 	{
 		final int allowed = LivingGear.allowedGrade(bot.getLevel());
 		final int next = LivingGear.nextGradeLevel(bot.getLevel());
@@ -1932,7 +1932,7 @@ public final class ColdLife
 			return false;
 		}
 		final long budget = upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve(); // what its gear shopping may spend (shopGear)
-		for (LivingGear.Offer offer : withUsed(offersIn(shop, town), town, context, shop))
+		for (LivingGear.Offer offer : ColdLifeShopping.withUsed(offersIn(shop, town, bot.getId()), town, context, shop))
 		{
 			if ((offer.piece().itemId() == weapon.itemId()) && (offer.price() > 0L) && (offer.price() <= budget))
 			{

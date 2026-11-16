@@ -1642,9 +1642,9 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** See {@link PhantomLivingAdapter#spawnLivingPopulationPhantom}. */
-	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
 	{
-		return phantomLivingAdapter().spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
+		return phantomLivingAdapter().spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
 	}
 
 	/** See {@link PhantomLivingAdapter#coolLivingPopulationPhantom}. */
@@ -1835,6 +1835,18 @@ public class PhantomManager implements IXmlReader
 		phantomLivingAdapter().livingWearGear(phantom, gear);
 	}
 
+	/** See {@link PhantomLivingAdapter#livingWearGear(Player, List, Map)}. */
+	public void livingWearGear(Player phantom, List<Integer> gear, Map<Integer, Integer> enchants)
+	{
+		phantomLivingAdapter().livingWearGear(phantom, gear, enchants);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingEnchantsOf}. */
+	public Map<Integer, Integer> livingEnchantsOf(Player phantom)
+	{
+		return phantomLivingAdapter().livingEnchantsOf(phantom);
+	}
+
 	/** See {@link PhantomLivingAdapter#livingAugment}. */
 	public boolean livingAugment(Player phantom, int weaponId, int augmentId)
 	{
@@ -1994,9 +2006,9 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** See {@link PhantomLivingAdapter#livingReviewBag}. */
-	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items items, IntPredicate wearable, boolean sell)
+	public LivingBag livingReviewBag(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingPicker picker, boolean sell, boolean liveEnchants)
 	{
-		return phantomLivingAdapter().livingReviewBag(phantom, fit, items, wearable, sell);
+		return phantomLivingAdapter().livingReviewBag(phantom, raw, wearable, picker, sell, liveEnchants);
 	}
 
 	/** See {@link PhantomLivingAdapter#setLivingNoPet}. */
@@ -2091,7 +2103,7 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** The other earring or ring paperdoll slot, or -1 for any other slot. */
-	private static int livingTwinSlot(int slot)
+	static int livingTwinSlot(int slot)
 	{
 		return switch (slot)
 		{

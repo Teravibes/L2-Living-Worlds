@@ -1308,7 +1308,7 @@ final class ColdLifeWorldActivities
 		{
 			return 0;
 		}
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(product));
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(product), withEnchants(bot, shop.items()));
 		return worn.isEmpty() ? 0 : Math.max(0, worn.get(0).gain());
 	}
 

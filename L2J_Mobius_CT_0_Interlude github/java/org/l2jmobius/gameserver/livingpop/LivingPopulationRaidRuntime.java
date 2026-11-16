@@ -2106,7 +2106,7 @@ final class LivingPopulationRaidRuntime
 		{
 			if (inKillerParty)
 			{
-				ColdLife.levelCrystal(bot, 1.0, stage -> soulChance(boss.id(), stage, chosen ? 1.0 : 0.0, chosen ? 1.0 : 0.0), _random, events); // (a raid's last hit is drawn as its random member)
+				ColdLife.levelCrystal(bot, 1.0, stage -> LivingPopulationManager.soulChance(boss.id(), stage, chosen ? 1.0 : 0.0, chosen ? 1.0 : 0.0), _host.random(), events); // (a raid's last hit is drawn as its random member)
 			}
 		}
 

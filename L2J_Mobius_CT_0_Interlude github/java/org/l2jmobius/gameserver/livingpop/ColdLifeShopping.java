@@ -625,7 +625,7 @@ final class ColdLifeShopping
 	 * The town's offers with the second-hand gear in its stock (what other bots sold its trader), at the stores' price, so
 	 * an outgrown piece is a cheaper step for the next bot (gear rules only).
 	 */
-	private static List<LivingGear.Offer> withUsed(List<LivingGear.Offer> base, Town town, Context context, GearShop shop)
+	static List<LivingGear.Offer> withUsed(List<LivingGear.Offer> base, Town town, Context context, GearShop shop)
 	{
 		final Storage storage = context.storage();
 		if ((_gearRules == null) || (storage == null) || (town == null))

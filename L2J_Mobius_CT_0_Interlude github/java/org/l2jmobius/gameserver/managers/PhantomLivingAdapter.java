@@ -64,6 +64,7 @@ import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
+import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -2365,7 +2366,7 @@ final class PhantomLivingAdapter
 				break;
 			}
 			int slot = livingPaperdollSlot(change.slot());
-			final int twin = livingTwinSlot(slot);
+			final int twin = PhantomManager.livingTwinSlot(slot);
 			if (twin >= 0)
 			{
 				// Two of one ring: stock equip may have put the +N copy in either slot, and the +0 copy is the one that goes.

@@ -41,33 +41,8 @@ public class FuncAtkEvasion extends AbstractFunction
 	@Override
 	public double calc(Creature effector, Creature effected, Skill skill, double initVal)
 	{
-		final int level = effector.getLevel();
-		double value = initVal;
-		if (effector.isPlayer())
-		{
-			// [Square(DEX)] * 6 + level;
-			value += (Math.sqrt(effector.getDEX()) * 6) + level;
-			double diff = level - 69;
-			if (level >= 78)
-			{
-				diff *= 1.2;
-			}
-			
-			if (level >= 70)
-			{
-				value += diff;
-			}
-		}
-		else
-		{
-			// [Square(DEX)] * 6 + level;
-			value += (Math.sqrt(effector.getDEX()) * 6) + level;
-			if (level > 69)
-			{
-				value += (level - 69) + 2;
-			}
-		}
-		
-		return value;
+		// Interlude: [Square(DEX)] * 6 + level, for players and monsters alike, with no extra points past level 69 (those are a later
+		// chronicle's), as Interlude-era L2J and L2Reborn's Interlude calculator (github.com/tab1-web/faq, calculator.js) have it.
+		return initVal + (Math.sqrt(effector.getDEX()) * 6) + effector.getLevel();
 	}
 }

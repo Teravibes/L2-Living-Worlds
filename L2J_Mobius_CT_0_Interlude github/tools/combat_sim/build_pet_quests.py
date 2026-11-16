@@ -62,6 +62,24 @@ def hunt_row(qid, name, task, monsters, item, need, chance, requires=""):
             "need_count": need, "chance": chance, "count_rule": 1, "requires": requires, "ground": ground}
 
 
+def baby_rows():
+    """Baby pets: Q42 Help the Uncle (Buffalo), Q43 Help the Sister (Cougar), Q44 Help the Son (Kookaburra), copied from side_quests.tsv under the ids
+    4201, 4301 and 4401. The script ends by giving a Pet Exchange Ticket (7583 to 7585); the runner's last stop gives the pet's item instead (6648 to 6650):
+    the quest giver is a pet manager (multisell 101), so the ticket is swapped on the spot and never held."""
+    items = {42: 6648, 43: 6649, 44: 6650}
+    out = []
+    with open(os.path.join(os.path.dirname(OUT), "side_quests.tsv"), encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            if r["quest_id"] in ("42", "43", "44"):
+                qid = int(r["quest_id"])
+                r = {c: r[c] for c in COLS}
+                r["quest_id"] = qid * 100 + 1
+                if r["next_step"] == "done":
+                    r["reward_items"] = f"{items[qid]}:1"
+                out.append(r)
+    return out
+
+
 def main():
     rows = []
     # Q419, one plan per race: quest id 41900 + the race's ordinal (Race enum order: Human, Elf, Dark Elf, Orc, Dwarf).
@@ -88,6 +106,18 @@ def main():
     rows.append(hunt_row(qid, name, 9, [20202], 3831, 20, 1.0, requires="has 3830"))
     rows.append(npc_row(qid, name, 10, 30752, takes="3831:19;3830:1"))
     rows.append(npc_row(qid, name, 11, 30747, takes="3831:1", reward="3500:1", at="30747@110395,41625,-4619"))
+    qid, name = 421, "Little Wing's Big Adventure"
+    # shortcut: the hatchling must be summoned at steps 3 and 5 (Mimyu checks the summon), ignored cold; upgrade with a summon check on the hot character.
+    # shortcut: step 4 hunts only the first tree's spot (27185) and counts one kill per tree; the script wants the pet to hit all four trees ~100 times
+    # each (1% per hit gives a leaf) with 20 ghosts spawning per kill; upgrade by walking each tree and rolling the pet's hits.
+    # shortcut: step 6's 3500 and 4422 are placeholders; ColdLife.striderSwap takes the flute the bot really holds and gives flute id + 922.
+    rows.append(npc_row(qid, name, 1, 30610))
+    rows.append(npc_row(qid, name, 2, 30747, at="30747@110395,41625,-4619"))
+    rows.append(npc_row(qid, name, 3, 30747, gives="4325:4", at="30747@110395,41625,-4619"))
+    rows.append(hunt_row(qid, name, 4, [27185, 27186, 27187, 27188], "", 4, 1))
+    rows.append(npc_row(qid, name, 5, 30747, at="30747@110395,41625,-4619"))
+    rows.append(npc_row(qid, name, 6, 30747, takes="3500:1", reward="4422:1", at="30747@110395,41625,-4619"))
+    rows += baby_rows()
     with open(OUT, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, COLS, delimiter="\t", lineterminator="\n", restval="")
         w.writeheader()

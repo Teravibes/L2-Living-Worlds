@@ -7,33 +7,22 @@ quest_id	quest_name	why
 111	Elrokian Hunter's Proof	not walked: not usable: onKill (L266-283) only counts a drop when the monster group's item count (4 or 11) equals the quest memo state, and nothing in the script (or its dialogs) ever sets the memo state, so the 50 Diary Fragments / 10 claws, bones, skins can never be collected; also most of the listed Primeval Isle monsters have no datapack spawn
 114	Resurrection of an Old Manager	not walked: the script pays no reward at all (no item, exp, sp or adena; it ends with exitQuest only), so it is not planned as a side quest of its own; its 11 steps are folded into the Pavel's Research (120) plan, which needs it completed
 118	To Lead and Be Led	walked, but not taken: start gate academy_pair (no bot meets it yet)
-119	Last Imperial Prince	walked, but not taken: start gate other:holds Antique Brooch 7262 at start (given by Q620 Four Goblets, repeatable, so side_after 620 is only a hint) (no bot meets it yet)
 123	The Leader and the Follower	walked, but not taken: start gate academy_pair (no bot meets it yet)
 125	The Name of Evil - 1	not walked: folded into Q126 as its first steps (it pays no reward itself, L168-173 only takes the Epitaph and exits; it needs Q124 done and level 76)
-234	Fate's Whisper	walked, but not taken: start gate other:holds a Grade B weapon for the last step (first choice Sword of Damascus 79, the script takes one weapon of its list) (no bot meets it yet)
 234	Fate's Whisper	walked, but not taken: task 12 needs grand boss 29020 (Baium), which raid parties never fight
-235	Mimir's Elixir	walked, but not taken: start gate other:holds Star of Destiny 5011 (Q234 reward) and Pure Silver 6320 (only Q373 mixing makes it) (no bot meets it yet)
-241	Possessor of a Precious Soul - 1	walked, but not taken: start gate subclass>=50;other:holds 5 Lunargent 6029 and 1 Hellfire Oil 6033 for Noel (made only by Q373 mixing) (no bot meets it yet)
-242	Possessor of a Precious Soul - 2	walked, but not taken: start gate subclass>=60 (no bot meets it yet)
-246	Possessor of a Precious Soul - 3	walked, but not taken: start gate subclass>=65 (no bot meets it yet)
-247	Possessor of a Precious Soul - 4	walked, but not taken: start gate subclass>=75 (no bot meets it yet)
 255	Q00255_Tutorial	not walked: not a side quest: quest id -1 with no start NPC, no hunt, no hand-in and no reward, only client tutorial events and timers
 336	Coins of Magic	not walked: the script has no reward at all and no end: the quest only grades a Membership item up (3813-3815, used at exchange NPCs) and ends only when the player quits (30232-04 / 30232-18a), so there is no completion to walk
 350	Enhance Your Weapon	not walked: no completion reward and no hand-in: the quest only gives a stage 0 soul crystal and then levels it when monsters die near a player holding it (some need the absorb skill 2096 cast on them, party or last-hit rules); nothing the runner can express as talk or hunt rows
 370	An Elder Sows Seeds	not walked: the script drops only Spellbook Pages (5916); nothing in the script or the data ever gives the four chapters (5917-5920) that the reward hand-in needs, so the quest cannot be finished
 373	Supplier of Reagents	not walked: no hand-in or reward: the script only supplies a Mixing Stone and an Urn crafting menu with random success rolls and variable choices, nothing the runner can express
-377	Exploration of the Giants Cave, Part 2	walked, but not taken: start gate other:holds Ancient Language Dictionary Intermediate 5892 (Q376 Cliff step) (no bot meets it yet)
 382	Kail's Magic Coin	not walked: the script has no reward at all: Vergara only starts it (needs Royal Membership 5898 from Q381) and the coins dropped by Fallen Orcs are never handed in to the quest
-421	Little Wing's Big Adventure	walked, but not taken: start gate pet_level>=55 (no bot meets it yet)
+421	Little Wing's Big Adventure	not a side quest: a bot with a grown hatchling takes it as its pet run (pet_quests.tsv)
 422	Repent Your Sins	walked, but not taken: start gate pk>=1;other:Sin Eater pet gains a level before the final hand-in (no bot meets it yet)
 426	Quest for Fishing Shot	not walked: the script has no reward and no hand-in: Sweet Fluid is only exchanged through a multisell (fishing shots), and the quest never ends
 501	Proof of Clan Alliance	not walked: needs a clan leader (clan level 3) and clan members / clan alliance state, plus other players
 503	Pursuit of Clan Ambition!	not walked: clan quest: needs a clan leader of a level 4 clan and clan members; the quest is shared with clan members
 504	Competition for the Bandit Stronghold	walked, but not taken: start gate other:Bandit Stronghold siege has fewer than 5 registered attacker clans (no bot meets it yet)
 505	Blood Offering	not walked: no reward and no steps: it is a Seven Signs / Dimensional Rift teleport helper (Dawn/Dusk cabal check)
-508	A Clan's Reputation	walked, but not taken: start gate clan_leader;clan_level>=5 (no bot meets it yet)
-509	The Clan's Prestige	walked, but not taken: start gate clan_leader;clan_level>=6 (no bot meets it yet)
-510	A Clan's Reputation	walked, but not taken: start gate clan_leader;clan_level>=5 (no bot meets it yet)
 620	Four Goblets	walked, as a shortcut: Q620 sepulcher runs are a temporary shortcut; the Four Sepulchers dungeon runner needs to be built later to replace it (RaidDirector SEPULCHER: rooms fought on paper as plain waves)
 634	In Search of Fragments of Dimension	not walked: no reward and no hand-in: the script only hands out Dimension Fragments (7079) as a 8% drop from monsters 21208-21255 and never takes them or finishes the quest (it ends only when the player aborts, 05.htm); the fragments only pay the Q635 rift entry, which is itself not doable
 635	In the Dimensional Rift	not walked: no reward: the quest only teleports the player into the Dimensional Rift (room instance run by another script) and back; nothing is given or taken, and the rift rooms need a party

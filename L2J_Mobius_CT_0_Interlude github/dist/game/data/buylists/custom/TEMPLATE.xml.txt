@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copy this file, rename the copy to the list id plus .xml (for example 9000100.xml) and edit it. See README.txt. -->
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../xsd/buylist.xsd">
+	<npcs>
+		<npc>30001</npc> <!-- the NPC that sells this list (Lector, a trader in Talking Island, as an example) -->
+	</npcs>
+	<item id="1835" /> <!-- Soulshot: No Grade, at its normal price, endless supply -->
+	<item id="1060" price="50" /> <!-- Lesser Healing Potion, for 50 adena -->
+	<item id="736" count="10" restock_delay="60" /> <!-- Scroll of Escape, 10 in stock, back to 10 an hour after it sells out -->
+</list>

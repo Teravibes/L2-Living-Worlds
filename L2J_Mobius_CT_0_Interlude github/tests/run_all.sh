@@ -28,9 +28,10 @@ else
 fi
 
 # The pure production classes under test, and the test classes that exercise them. To add a new Java
-# harness later: drop its production class in PROD_SOURCES, its test in TEST_SOURCES, and the test's
+# harness later: drop its production class in PROD_SOURCES, its test in tests/java/, and the test's
 # main class name in JAVA_MAIN_CLASSES.
 PROD_SOURCES=(
+	"java/org/l2jmobius/commons/util/ConfigUpdates.java"
 	"java/org/l2jmobius/commons/util/Rnd.java"
 	"java/org/l2jmobius/commons/time/TimeUtil.java"
 	"java/org/l2jmobius/commons/util/ConfigReader.java"
@@ -57,11 +58,14 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/managers/PhantomPartyDowntime.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomPartyCommandRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
+	"java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java"
+	"java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomCasterPositioning.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
+	"java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
 	"java/org/l2jmobius/gameserver/modules/Json.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleException.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleResourceType.java"
@@ -84,15 +88,24 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/Relationships.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingVoice.java"
 	"java/org/l2jmobius/gameserver/livingpop/RelationRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/RecommendRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/FlagTrainRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChatter.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingLines.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanLife.java"
+	"java/org/l2jmobius/gameserver/livingpop/ClanCastleRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crafters.java"
 	"java/org/l2jmobius/gameserver/livingpop/Crystallizer.java"
 	"java/org/l2jmobius/gameserver/livingpop/GoalRoute.java"
 	"java/org/l2jmobius/gameserver/livingpop/WantedList.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdQuest.java"
+	"java/org/l2jmobius/gameserver/livingpop/RecipeGoals.java"
+	"java/org/l2jmobius/gameserver/livingpop/Subclasses.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdOlympiad.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdHeroes.java"
+	"java/org/l2jmobius/gameserver/livingpop/HotOlympiad.java"
+	"java/org/l2jmobius/gameserver/livingpop/Augments.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdProgression.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdSeedPlan.java"
@@ -104,12 +117,21 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdEconomy.java"
 	"java/org/l2jmobius/gameserver/livingpop/DecisionLog.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCatalog.java"
+	"java/org/l2jmobius/gameserver/livingpop/BeastFeeding.java"
+	"java/org/l2jmobius/gameserver/livingpop/ManorPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotStores.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearSources.java"
 	"java/org/l2jmobius/gameserver/livingpop/SupplyPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/GoalPlanner.java"
+	"java/org/l2jmobius/gameserver/livingpop/SevenSignsRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/FestivalRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/FestivalDirector.java"
+	"java/org/l2jmobius/gameserver/livingpop/MammonRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/StrifeContest.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneChooser.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotMounts.java"
 	"java/org/l2jmobius/gameserver/livingpop/TravelLeg.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingRoute.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownWalks.java"
@@ -117,20 +139,28 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/TownErrands.java"
 	"java/org/l2jmobius/gameserver/livingpop/TravelConfig.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdLife.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeTravel.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeShopping.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeCrafting.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeQuests.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeWorldActivities.java"
 	"java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingClock.java"
 	"java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java"
 	"java/org/l2jmobius/gameserver/livingpop/SimExport.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingSupplies.java"
+	"java/org/l2jmobius/gameserver/livingpop/CrowdRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownCrowd.java"
 	"java/org/l2jmobius/gameserver/livingpop/DropYield.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownStock.java"
+	"java/org/l2jmobius/gameserver/livingpop/BotHennas.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotItems.java"
 	"java/org/l2jmobius/gameserver/livingpop/ShotDemand.java"
 	"java/org/l2jmobius/gameserver/livingpop/ShotCrafting.java"
 	"java/org/l2jmobius/gameserver/livingpop/MerchantPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/RaidLoot.java"
 	"java/org/l2jmobius/gameserver/livingpop/RaidPlanner.java"
+	"java/org/l2jmobius/gameserver/livingpop/GrandBossEntry.java"
 	"java/org/l2jmobius/gameserver/livingpop/Sepulchers.java"
 	"java/org/l2jmobius/gameserver/livingpop/RaidStats.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanRules.java"
@@ -142,8 +172,11 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdRevenge.java"
 	"java/org/l2jmobius/gameserver/livingpop/PvpReferee.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanGoals.java"
+	"java/org/l2jmobius/gameserver/livingpop/ClanHalls.java"
+	"java/org/l2jmobius/gameserver/livingpop/HallSieges.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanHooks.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdFishing.java"
+	"java/org/l2jmobius/gameserver/livingpop/FishRewards.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanQuests.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearCrafting.java"
 	"java/org/l2jmobius/gameserver/livingpop/GearOrders.java"
@@ -156,6 +189,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
 JAVA_MAIN_CLASSES=(
+	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
 	"TradeAdParserTest"
@@ -177,6 +211,8 @@ JAVA_MAIN_CLASSES=(
 	"PhantomPartyDowntimeTest"
 	"PhantomPartyCommandRulesTest"
 	"PhantomMoveAsideTest"
+	"PhantomRaidRingTest"
+	"PhantomAlliedRulesTest"
 	"PhantomCombatPotionsTest"
 	"PhantomCasterPositioningTest"
 	"PhantomServitorRulesTest"
@@ -185,6 +221,12 @@ JAVA_MAIN_CLASSES=(
 	"ModuleFrameworkTest"
 	"LivingPopulationTest"
 	"LivingTravelTest"
+	"LivingShoppingTest"
+	"LivingCraftingTest"
+	"LivingQuestProgressionTest"
+	"LivingPartyRulesTest"
+	"LivingClanActivityTest"
+	"LivingWorldActivityTest"
 	"BotAuditRulesTest"
 	"EconomyLedgerTest"
 	"LivingClockTest"
@@ -196,11 +238,14 @@ JAVA_MAIN_CLASSES=(
 	"RelationshipsTest"
 	"LivingVoiceTest"
 	"RelationRulesTest"
+	"RecommendRulesTest"
+	"PartyRoomRulesTest"
 	"FlagTrainRulesTest"
 	"LivingChatterTest"
 	"LivingLinesTest"
 	"ClanGrudgesTest"
 	"EnchantRatesTest"
+	"PlayerGearRulesTest"
 )
 
 failures=0
@@ -277,6 +322,13 @@ else
 		record "js adena rate rows" 0
 	else
 		record "js adena rate rows" 1
+	fi
+	echo
+	echo ">>> JavaScript: living bot gear line (tools/l2admin)"
+	if node tests/js/living_gear_label_test.js; then
+		record "js living gear line" 0
+	else
+		record "js living gear line" 1
 	fi
 	echo
 	echo ">>> JavaScript: native file bridge (tools/l2admin desktop app)"

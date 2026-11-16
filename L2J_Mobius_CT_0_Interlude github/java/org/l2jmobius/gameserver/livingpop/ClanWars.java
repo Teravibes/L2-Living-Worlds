@@ -376,7 +376,7 @@ final class ClanWars
 			final int clanId = (int) bot.getClanId();
 			if ((clanId > 0) && (bot.getZone() != null) && !bot.isHotLock() && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity()) && !_clans.onQuest(bot.getId()) && _referee.free(bot.getId(), now) && _clans.isLivingClan(clanId))
 			{
-				hunters.computeIfAbsent(clanId, k -> new HashMap<>()).computeIfAbsent(bot.getZone(), k -> new ArrayList<>()).add(bot);
+				hunters.computeIfAbsent(clanId, k -> new HashMap<>()).computeIfAbsent(_clans.groundOf(bot.getZone()), k -> new ArrayList<>()).add(bot);
 			}
 		}
 		for (int clanId : hunters.keySet())

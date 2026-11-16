@@ -25,10 +25,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.commons.threads.ThreadPool;
@@ -38,6 +39,7 @@ import org.l2jmobius.gameserver.cache.HtmCache;
 import org.l2jmobius.gameserver.data.sql.ClanHallTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.NpcData;
+import org.l2jmobius.gameserver.livingpop.HallSieges;
 import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
@@ -131,7 +133,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	
 	private static final Location CENTER = new Location(57762, -92696, -1359, 0);
 	
-	protected static final Map<Integer, ClanData> _data = new HashMap<>();
+	protected static final Map<Integer, ClanData> _data = new ConcurrentHashMap<>();
 	private Clan _winner;
 	private boolean _firstPhase;
 	
@@ -168,8 +170,9 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	{
 		String htmltext = event;
 		final Clan clan = player.getClan();
+		final String action = event.split(" ")[0]; // each event is matched whole: stock matched by prefix, so "RegisterMember" always ran as "Register"
 		
-		if (event.startsWith("Register"))
+		if (action.equals("Register"))
 		{
 			if (!_hall.isRegistering())
 			{
@@ -208,8 +211,15 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 					{
 						if (player.destroyItemByItemId(ItemProcessType.QUEST, QUEST_REWARD, 1, player, true))
 						{
-							registerClan(clan);
-							htmltext = getFlagHtml(_data.get(clan.getId()).flag);
+							if (registerClan(clan))
+							{
+								htmltext = getFlagHtml(_data.get(clan.getId()).flag);
+							}
+							else
+							{
+								player.addItem(ItemProcessType.REFUND, QUEST_REWARD, 1, player, true); // the last place went to another clan meanwhile
+								htmltext = "35627-04.htm";
+							}
 						}
 						else
 						{
@@ -220,8 +230,15 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 					{
 						if (player.reduceAdena(ItemProcessType.FEE, 200000, player, true))
 						{
-							registerClan(clan);
-							htmltext = getFlagHtml(_data.get(clan.getId()).flag);
+							if (registerClan(clan))
+							{
+								htmltext = getFlagHtml(_data.get(clan.getId()).flag);
+							}
+							else
+							{
+								player.addAdena(ItemProcessType.REFUND, 200000, player, true); // the last place went to another clan meanwhile
+								htmltext = "35627-04.htm";
+							}
 						}
 						else
 						{
@@ -231,7 +248,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 				}
 			}
 		}
-		else if (event.startsWith("Select_NPC"))
+		else if (action.equals("Select_NPC"))
 		{
 			if (!player.isClanLeader())
 			{
@@ -256,10 +273,20 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 						LOGGER.warning(getClass().getSimpleName() + "->select_clan_npc->Wrong mahum warrior id: " + var[1]);
 					}
 					
-					if ((id > 0) && ((htmltext = getAllyHtml(id)) != null))
+					final int answer = (id > 0) ? selectAlly(clan.getId(), id) : HallSieges.ALLY_UNKNOWN;
+					if (answer == HallSieges.ALLY_OK)
 					{
-						_data.get(clan.getId()).npc = id;
-						saveNpc(id, clan.getId());
+						htmltext = getAllyHtml(id);
+					}
+					else if (answer == HallSieges.ALLY_TAKEN)
+					{
+						// No retail text for this is shipped: the choice page again, with a plain line.
+						player.sendMessage("Another clan has already allied with that one. Choose another.");
+						htmltext = "35627-21.htm";
+					}
+					else
+					{
+						htmltext = null; // not one of the five: stock gave no page either
 					}
 				}
 				else
@@ -268,7 +295,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 				}
 			}
 		}
-		else if (event.startsWith("View"))
+		else if (action.equals("View"))
 		{
 			ClanData cd = null;
 			if (clan == null)
@@ -288,7 +315,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 				htmltext = getAllyHtml(cd.npc);
 			}
 		}
-		else if (event.startsWith("RegisterMember"))
+		else if (action.equals("RegisterMember"))
 		{
 			if (clan == null)
 			{
@@ -298,30 +325,33 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 			{
 				htmltext = "35627-02.htm";
 			}
-			else if (!_data.containsKey(clan.getId()))
+			else if (_data.get(clan.getId()) == null)
 			{
 				htmltext = "35627-03.htm";
-			}
-			else if (_data.get(clan.getId()).players.size() >= 18)
-			{
-				htmltext = "35627-12.htm";
 			}
 			else
 			{
 				final ClanData data = _data.get(clan.getId());
-				data.players.add(player.getObjectId());
-				saveMember(clan.getId(), player.getObjectId());
-				if (data.npc == 0)
+				synchronized (data.players) // the cap, the duplicate check and the add are one step: stock let a player register again and again
 				{
-					htmltext = "35627-11.htm";
-				}
-				else
-				{
-					htmltext = "35627-13.htm";
+					if (data.players.size() >= 18)
+					{
+						htmltext = "35627-12.htm";
+					}
+					else if (data.players.contains(player.getObjectId()))
+					{
+						htmltext = "35627-05.htm"; // already on the list
+					}
+					else
+					{
+						data.players.add(player.getObjectId());
+						saveMember(clan.getId(), player.getObjectId());
+						htmltext = (data.npc == 0) ? "35627-11.htm" : "35627-05.htm";
+					}
 				}
 			}
 		}
-		else if (event.startsWith("Attackers"))
+		else if (action.equals("Attackers"))
 		{
 			if (_hall.isRegistering())
 			{
@@ -339,7 +369,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 					continue;
 				}
 				
-				htmltext = htmltext.replaceAll("%clan" + i + "%", clan.getName());
+				htmltext = htmltext.replaceAll("%clan" + i + "%", attacker.getName()); // stock printed the asking player's own clan in every row
 				htmltext = htmltext.replaceAll("%clanMem" + i + "%", String.valueOf(clanData.getValue().players.size()));
 				i++;
 			}
@@ -353,7 +383,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 				}
 			}
 		}
-		else if (event.startsWith("CheckQuest"))
+		else if (action.equals("CheckQuest"))
 		{
 			if ((clan == null) || (clan.getLevel() < 4))
 			{
@@ -431,9 +461,10 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 		if (_hall.isInSiege())
 		{
 			final int npcId = npc.getId();
-			for (int keys : _data.keySet())
+			for (int keys : new ArrayList<>(_data.keySet())) // removeParticipant edits the map: two clans may hold the same ally
 			{
-				if (_data.get(keys).npc == npcId)
+				final ClanData data = _data.get(keys);
+				if ((data != null) && (data.npc == npcId))
 				{
 					removeParticipant(keys, true);
 				}
@@ -442,51 +473,52 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 			synchronized (this)
 			{
 				final List<Integer> clanIds = new ArrayList<>(_data.keySet());
-				if (_firstPhase)
+				if (clanIds.isEmpty())
 				{
-					if (((clanIds.size() == 1) && (_hall.getOwnerId() <= 0)) || (_data.get(clanIds.get(0)).npc == 0))
-					{
-						_missionAccomplished = true;
-						cancelSiegeTask();
-						endSiege();
-					}
-					else if ((_data.size() == 2) && (_hall.getOwnerId() > 0))
-					{
-						cancelSiegeTask();
-						_firstPhase = false;
-						_hall.getSiegeZone().setActive(false);
-						for (int doorId : INNER_DOORS_TO_OPEN)
-						{
-							_hall.openCloseDoor(doorId, true);
-						}
-						
-						for (ClanData data : _data.values())
-						{
-							doUnSpawns(data);
-						}
-						
-						ThreadPool.schedule(() ->
-						{
-							for (int doorId : INNER_DOORS_TO_OPEN)
-							{
-								_hall.openCloseDoor(doorId, false);
-							}
-							
-							for (Entry<Integer, ClanData> e : _data.entrySet())
-							{
-								doSpawns(e.getKey(), e.getValue());
-							}
-							
-							_hall.getSiegeZone().setActive(true);
-						}, 300000);
-					}
+					return;
 				}
-				else
+				
+				final HallSieges.FlagStep step = HallSieges.flagStep(clanIds.size(), _firstPhase, _data.containsKey(_hall.getOwnerId()));
+				if (step == HallSieges.FlagStep.WIN)
 				{
+					// The last clan with its warrior takes the hall, in either round.
 					_missionAccomplished = true;
 					_winner = ClanTable.getInstance().getClan(clanIds.get(0));
 					removeParticipant(clanIds.get(0), false);
+					cancelSiegeTask();
 					endSiege();
+				}
+				else if (step == HallSieges.FlagStep.FINAL)
+				{
+					// Only the owner and one challenger are left: the final, after a five minute break.
+					cancelSiegeTask();
+					_firstPhase = false;
+					_hall.getSiegeZone().setActive(false);
+					for (int doorId : INNER_DOORS_TO_OPEN)
+					{
+						_hall.openCloseDoor(doorId, true);
+					}
+					
+					for (ClanData data : _data.values())
+					{
+						doUnSpawns(data);
+					}
+					
+					ThreadPool.schedule(() ->
+					{
+						for (int doorId : INNER_DOORS_TO_OPEN)
+						{
+							_hall.openCloseDoor(doorId, false);
+						}
+						
+						for (Entry<Integer, ClanData> e : _data.entrySet())
+						{
+							doSpawns(e.getKey(), e.getValue());
+						}
+						
+						_hall.getSiegeZone().setActive(true);
+					}, 300000);
+					_siegeTask = ThreadPool.schedule(new SiegeEnds(), 300000 + _hall.getSiegeLength()); // the final has its own time: stock left it with none, and a final nobody wins kept the hall RUNNING for good
 				}
 			}
 		}
@@ -507,9 +539,10 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	@Override
 	public void prepareOwner()
 	{
-		if (_hall.getOwnerId() > 0)
+		final Clan owner = ClanTable.getInstance().getClan(_hall.getOwnerId());
+		if (owner != null)
 		{
-			registerClan(ClanTable.getInstance().getClan(_hall.getOwnerId()));
+			registerClan(owner);
 		}
 		
 		_hall.banishForeigners();
@@ -526,12 +559,7 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	{
 		if (getAttackers().size() < 2)
 		{
-			onSiegeEnds();
-			getAttackers().clear();
-			_hall.updateNextSiege();
-			final SystemMessage sm = new SystemMessage(SystemMessageId.THE_SIEGE_OF_S1_HAS_BEEN_CANCELED_DUE_TO_LACK_OF_INTEREST);
-			sm.addString(ClanHallTable.getInstance().getClanHallById(_hall.getId()).getName());
-			Broadcast.toAllOnlinePlayers(sm);
+			cancelForLackOfInterest();
 			return;
 		}
 		
@@ -566,8 +594,38 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 			
 			_hall.getZone().banishNonSiegeParticipants();
 			
-			startSiege();
+			// A clan that chose no ally has no warrior to fight for, so it forfeits (stock left it registered, and with no warrior to kill the siege could not end).
+			for (int clanId : new ArrayList<>(_data.keySet()))
+			{
+				if (_data.get(clanId).npc == 0)
+				{
+					removeParticipant(clanId, true);
+					getAttackers().remove(clanId);
+				}
+			}
+			
+			if (getAttackers().size() < 2)
+			{
+				cancelForLackOfInterest();
+				return;
+			}
+			
+			// Retail flag war: with an owner and one challenger it is the final at once; with more clans all fight a first round until the owner and one challenger are left (or one clan, with no owner or the owner gone).
+			_firstPhase = HallSieges.flagFirstRound(_hall.getOwnerId() > 0, _data.size(), _data.containsKey(_hall.getOwnerId()));
+			super.startSiege(); // was startSiege(): it called this method again, so the siege never began and the doors opened every five minutes for good
 		}, 300000);
+	}
+	
+	/** The siege is called off: the clans go home, the next registration opens (stock left the hall waiting for a battle for good). */
+	private void cancelForLackOfInterest()
+	{
+		onSiegeEnds();
+		getAttackers().clear();
+		_hall.updateNextSiege();
+		reopenRegistration();
+		final SystemMessage sm = new SystemMessage(SystemMessageId.THE_SIEGE_OF_S1_HAS_BEEN_CANCELED_DUE_TO_LACK_OF_INTEREST);
+		sm.addString(ClanHallTable.getInstance().getClanHallById(_hall.getId()).getName());
+		Broadcast.toAllOnlinePlayers(sm);
 	}
 	
 	@Override
@@ -605,19 +663,9 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	@Override
 	public void onSiegeEnds()
 	{
-		if (_data.size() > 0)
+		for (int clanId : new ArrayList<>(_data.keySet())) // removeParticipant edits the map: stock looped over it and one ConcurrentModificationException left the hall RUNNING for good
 		{
-			for (int clanId : _data.keySet())
-			{
-				if (_hall.getOwnerId() == clanId)
-				{
-					removeParticipant(clanId, false);
-				}
-				else
-				{
-					removeParticipant(clanId, true);
-				}
-			}
+			removeParticipant(clanId, _hall.getOwnerId() != clanId);
 		}
 		
 		clearTables();
@@ -626,29 +674,24 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	@Override
 	public final Location getInnerSpawnLoc(Player player)
 	{
-		Location loc = null;
-		if (player.getId() == _hall.getOwnerId())
+		// The clan's id, not the player's (stock compared the player's own id): the owner restarts at the owner's spawn, a challenger at its flag's spawn.
+		final int clanId = player.getClanId();
+		if ((clanId > 0) && (clanId == _hall.getOwnerId()))
 		{
-			loc = _hall.getZone().getSpawns().get(0);
+			return _hall.getZone().getSpawns().get(0);
 		}
-		else
+		
+		final ClanData cd = _data.get(clanId);
+		if (cd != null)
 		{
-			final ClanData cd = _data.get(player.getId());
-			if (cd != null)
+			final int index = cd.flag - FLAG_RED;
+			if ((index >= 0) && (index <= 4))
 			{
-				final int index = cd.flag - FLAG_RED;
-				if ((index >= 0) && (index <= 4))
-				{
-					loc = _hall.getZone().getChallengerSpawns().get(index);
-				}
-				else
-				{
-					throw new ArrayIndexOutOfBoundsException();
-				}
+				return _hall.getZone().getChallengerSpawns().get(index);
 			}
 		}
 		
-		return loc;
+		return null;
 	}
 	
 	@Override
@@ -680,15 +723,8 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 				throw new NullPointerException();
 			}
 			
-			int index = 0;
-			if (_firstPhase)
-			{
-				index = data.flag - FLAG_RED;
-			}
-			else
-			{
-				index = clanId == _hall.getOwnerId() ? 5 : 6;
-			}
+			// Round one: a challenger stands at its red flag's place (0 to 4), the owner at the sixth (its royal flag). The final: the owner at the sixth, the challenger at the seventh.
+			final int index = HallSieges.flagPlace(ROYAL_FLAG, data.flag, _firstPhase, clanId == _hall.getOwnerId());
 			
 			final Location loc = FLAG_COORDS[index];
 			
@@ -720,19 +756,42 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 		}
 	}
 	
-	private void registerClan(Clan clan)
+	/**
+	 * Puts a clan on the list: the owner with the royal flag, a challenger with the first red flag nobody holds (stock gave ROYAL_FLAG plus the list's size, so the
+	 * first challenger got the royal flag and its index came out as -1), at most five challengers.
+	 * @return whether the clan is registered now (false: it was, or the places are taken)
+	 */
+	private synchronized boolean registerClan(Clan clan)
 	{
 		final int clanId = clan.getId();
+		if (_data.containsKey(clanId))
+		{
+			return false;
+		}
+		
+		final List<Integer> heldFlags = new ArrayList<>();
+		for (ClanData other : _data.values())
+		{
+			heldFlags.add(other.flag);
+		}
+		
+		final int flag = HallSieges.flagNumber(ROYAL_FLAG, clanId == _hall.getOwnerId(), heldFlags);
+		if (flag == 0)
+		{
+			return false;
+		}
+		
 		final SiegeClan sc = new SiegeClan(clanId, SiegeClanType.ATTACKER);
 		getAttackers().put(clanId, sc);
 		
 		final ClanData data = new ClanData();
-		data.flag = ROYAL_FLAG + _data.size();
+		data.flag = flag;
 		data.players.add(clan.getLeaderId());
 		_data.put(clanId, data);
 		
 		saveClan(clanId, data.flag);
 		saveMember(clanId, clan.getLeaderId());
+		return true;
 	}
 	
 	private void doUnSpawns(ClanData data)
@@ -793,6 +852,100 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 	public boolean canPayRegistration()
 	{
 		return true;
+	}
+	
+	@Override
+	public int[] allyChoices()
+	{
+		return new int[]
+		{
+			ALLY_1,
+			ALLY_2,
+			ALLY_3,
+			ALLY_4,
+			ALLY_5
+		};
+	}
+	
+	@Override
+	public int allyOf(int clanId)
+	{
+		final ClanData data = _data.get(clanId);
+		return (data == null) ? 0 : data.npc;
+	}
+	
+	/**
+	 * The ally choice, real clans and bots alike, under the lock registration holds, so two clans never hold one ally.
+	 * @return {@link HallSieges#ALLY_OK} (chosen and saved), {@link HallSieges#ALLY_UNKNOWN} or {@link HallSieges#ALLY_TAKEN}
+	 */
+	private synchronized int selectAlly(int clanId, int ally)
+	{
+		if (_data.get(clanId) == null)
+		{
+			return HallSieges.ALLY_UNKNOWN;
+		}
+		
+		final Map<Integer, Integer> held = new java.util.HashMap<>();
+		for (Entry<Integer, ClanData> other : _data.entrySet())
+		{
+			held.put(other.getKey(), other.getValue().npc);
+		}
+		
+		final int answer = HallSieges.allyChoice(allyChoices(), held, clanId, ally);
+		if (answer == HallSieges.ALLY_OK)
+		{
+			_data.get(clanId).npc = ally;
+			saveNpc(ally, clanId);
+		}
+		
+		return answer;
+	}
+	
+	/**
+	 * A living clan registers as the messenger does after its fee (the caller takes it): flag, leader and ally, if the hall is registering, has a place and the
+	 * clan is neither registered nor the owner, and no clan holds the ally.
+	 */
+	@Override
+	public synchronized boolean registerLiving(Clan clan, int ally)
+	{
+		if (!_hall.isRegistering() || (getAttackers().size() >= 5) || checkIsAttacker(clan) || (_hall.getOwnerId() == clan.getId()) || Arrays.stream(allyChoices()).noneMatch(choice -> choice == ally))
+		{
+			return false;
+		}
+		
+		final Map<Integer, Integer> held = new java.util.HashMap<>();
+		for (Entry<Integer, ClanData> other : _data.entrySet())
+		{
+			held.put(other.getKey(), other.getValue().npc);
+		}
+		
+		if ((HallSieges.allyChoice(allyChoices(), held, clan.getId(), ally) != HallSieges.ALLY_OK) || !registerClan(clan))
+		{
+			return false;
+		}
+		
+		return chooseAlly(clan.getId(), ally);
+	}
+	
+	@Override
+	public synchronized boolean unregisterLiving(int clanId)
+	{
+		if (_data.get(clanId) == null)
+		{
+			return false;
+		}
+		
+		removeParticipant(clanId, false);
+		getAttackers().remove(clanId);
+		forgetClan(clanId);
+		return true;
+	}
+	
+	@Override
+	public synchronized boolean chooseAlly(int clanId, int ally)
+	{
+		final ClanData data = _data.get(clanId);
+		return (data != null) && (data.npc == 0) && (selectAlly(clanId, ally) == HallSieges.ALLY_OK);
 	}
 	
 	private void sendRegistrationPageDate(Player player)
@@ -988,6 +1141,25 @@ public class WildBeastReserve extends ClanHallSiegeEngine
 		catch (Exception e)
 		{
 			LOGGER.warning(getClass().getSimpleName() + ".saveMember()->" + e.getMessage());
+		}
+	}
+	
+	private void forgetClan(int clanId)
+	{
+		try (Connection con = DatabaseFactory.getConnection())
+		{
+			try (PreparedStatement clan = con.prepareStatement("DELETE FROM siegable_hall_flagwar_attackers WHERE clan_id = ?");
+				PreparedStatement members = con.prepareStatement("DELETE FROM siegable_hall_flagwar_attackers_members WHERE clan_id = ?"))
+			{
+				clan.setInt(1, clanId);
+				clan.execute();
+				members.setInt(1, clanId);
+				members.execute();
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(getClass().getSimpleName() + ".forgetClan()->" + e.getMessage());
 		}
 	}
 	

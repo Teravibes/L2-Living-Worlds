@@ -168,6 +168,12 @@ public class CreatureStatus
 			}
 		}
 		
+		if (!isHPConsumption && ModuleDamage.intercepting())
+		{
+			// Living World: modules see the hit before HP changes and before death is decided.
+			value = ModuleDamage.intercept(attacker, _creature, value, _currentHp - 1, isDOT);
+		}
+		
 		CombatCapture.accepted(_creature, attacker, value);
 		
 		if (!isDOT && !isHPConsumption)

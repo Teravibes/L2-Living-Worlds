@@ -126,41 +126,82 @@ public class CHSiegeManager
 		if (clan.getLevel() < ConquerableHallSiegeConfig.CHS_CLAN_MINLEVEL)
 		{
 			player.sendMessage("Only clans of level " + ConquerableHallSiegeConfig.CHS_CLAN_MINLEVEL + " or higher may register for a castle siege");
+			return;
 		}
-		else if (hall.isWaitingBattle())
+		
+		final SystemMessageId block = registerBlock(clan, hall);
+		if (block == SystemMessageId.THE_DEADLINE_TO_REGISTER_FOR_THE_SIEGE_OF_S1_HAS_PASSED)
 		{
-			final SystemMessage sm = new SystemMessage(SystemMessageId.THE_DEADLINE_TO_REGISTER_FOR_THE_SIEGE_OF_S1_HAS_PASSED);
+			final SystemMessage sm = new SystemMessage(block);
 			sm.addString(hall.getName());
 			player.sendPacket(sm);
 		}
-		else if (hall.isInSiege())
+		else if (block != null)
 		{
-			player.sendPacket(SystemMessageId.THIS_IS_NOT_THE_TIME_FOR_SIEGE_REGISTRATION_AND_SO_REGISTRATION_AND_CANCELLATION_CANNOT_BE_DONE);
-		}
-		else if (hall.getOwnerId() == clan.getId())
-		{
-			player.sendPacket(SystemMessageId.THE_CLAN_THAT_OWNS_THE_CASTLE_IS_AUTOMATICALLY_REGISTERED_ON_THE_DEFENDING_SIDE);
-		}
-		else if ((clan.getCastleId() != 0) || (clan.getHideoutId() != 0))
-		{
-			player.sendPacket(SystemMessageId.A_CLAN_THAT_OWNS_A_CASTLE_CANNOT_PARTICIPATE_IN_ANOTHER_SIEGE);
-		}
-		else if (hall.getSiege().checkIsAttacker(clan))
-		{
-			player.sendPacket(SystemMessageId.YOU_HAVE_ALREADY_REQUESTED_A_SIEGE_BATTLE);
-		}
-		else if (isClanParticipating(clan))
-		{
-			player.sendPacket(SystemMessageId.YOUR_APPLICATION_HAS_BEEN_DENIED_BECAUSE_YOU_HAVE_ALREADY_SUBMITTED_A_REQUEST_FOR_ANOTHER_SIEGE_BATTLE);
-		}
-		else if (hall.getSiege().getAttackers().size() >= ConquerableHallSiegeConfig.CHS_MAX_ATTACKERS)
-		{
-			player.sendPacket(SystemMessageId.NO_MORE_REGISTRATIONS_MAY_BE_ACCEPTED_FOR_THE_ATTACKER_SIDE);
+			player.sendPacket(block);
 		}
 		else
 		{
 			hall.addAttacker(clan);
 		}
+	}
+	
+	/**
+	 * The registration checks for a clan, whoever asks (the messenger's window, or a living clan): the deadline, a running siege, the owner, a clan that owns a
+	 * castle or a hall, a clan already registered here or elsewhere, and the attacker cap. The clan level is checked by the caller.
+	 * @param clan the clan
+	 * @param hall the hall
+	 * @return the reason it may not register, or {@code null} if it may
+	 */
+	public SystemMessageId registerBlock(Clan clan, SiegableHall hall)
+	{
+		if (hall.getSiege() == null)
+		{
+			return SystemMessageId.THIS_IS_NOT_THE_TIME_FOR_SIEGE_REGISTRATION_AND_SO_REGISTRATION_AND_CANCELLATION_CANNOT_BE_DONE;
+		}
+		if (hall.isWaitingBattle())
+		{
+			return SystemMessageId.THE_DEADLINE_TO_REGISTER_FOR_THE_SIEGE_OF_S1_HAS_PASSED;
+		}
+		if (hall.isInSiege())
+		{
+			return SystemMessageId.THIS_IS_NOT_THE_TIME_FOR_SIEGE_REGISTRATION_AND_SO_REGISTRATION_AND_CANCELLATION_CANNOT_BE_DONE;
+		}
+		if (hall.getOwnerId() == clan.getId())
+		{
+			return SystemMessageId.THE_CLAN_THAT_OWNS_THE_CASTLE_IS_AUTOMATICALLY_REGISTERED_ON_THE_DEFENDING_SIDE;
+		}
+		if ((clan.getCastleId() != 0) || (clan.getHideoutId() != 0))
+		{
+			return SystemMessageId.A_CLAN_THAT_OWNS_A_CASTLE_CANNOT_PARTICIPATE_IN_ANOTHER_SIEGE;
+		}
+		if (hall.getSiege().checkIsAttacker(clan))
+		{
+			return SystemMessageId.YOU_HAVE_ALREADY_REQUESTED_A_SIEGE_BATTLE;
+		}
+		if (isClanParticipating(clan))
+		{
+			return SystemMessageId.YOUR_APPLICATION_HAS_BEEN_DENIED_BECAUSE_YOU_HAVE_ALREADY_SUBMITTED_A_REQUEST_FOR_ANOTHER_SIEGE_BATTLE;
+		}
+		if (hall.getSiege().getAttackers().size() >= ConquerableHallSiegeConfig.CHS_MAX_ATTACKERS)
+		{
+			return SystemMessageId.NO_MORE_REGISTRATIONS_MAY_BE_ACCEPTED_FOR_THE_ATTACKER_SIDE;
+		}
+		return null;
+	}
+	
+	/**
+	 * Registers a clan the way {@link #registerClan(Clan, SiegableHall, Player)} does, with no player to answer (a living clan).
+	 * @return whether the clan is registered now
+	 */
+	public boolean registerClan(Clan clan, SiegableHall hall)
+	{
+		if ((clan.getLevel() < ConquerableHallSiegeConfig.CHS_CLAN_MINLEVEL) || (registerBlock(clan, hall) != null))
+		{
+			return false;
+		}
+		hall.addAttacker(clan);
+		return hall.isRegistered(clan);
 	}
 	
 	public void unRegisterClan(Clan clan, SiegableHall hall)

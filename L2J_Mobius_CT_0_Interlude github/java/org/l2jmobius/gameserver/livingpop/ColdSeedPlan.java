@@ -100,23 +100,48 @@ public final class ColdSeedPlan
 	 */
 	public static String titleOf(String name)
 	{
-		if (OWNER.equalsIgnoreCase(name))
+		if (is(OWNER, name))
 		{
 			return "Dev God";
 		}
-		if (ZION.equalsIgnoreCase(name))
+		if (is(ZION, name))
 		{
 			return "Bot Torturer";
 		}
-		if (FRIEND.equalsIgnoreCase(name))
+		if (is(FRIEND, name))
 		{
 			return "Administrator";
 		}
 		return ShotCrafting.MERCHANT.equalsIgnoreCase(name) ? ShotCrafting.MERCHANT_TITLE : null;
 	}
 
+	/** module.ini NamedBots: whether the three named bots (aiSateriok, aiSonOfZion, aiTeras) are born and keep their extras. */
+	private static volatile boolean _namedBots = true;
+
 	private ColdSeedPlan()
 	{
+	}
+
+	/** @param on module.ini NamedBots: off, the three named bots are not born, and any already born live as ordinary bots (no title, no fixed class path, no experience bonus) */
+	public static void setNamedBots(boolean on)
+	{
+		_namedBots = on;
+	}
+
+	/** @return whether the three named bots are on (module.ini NamedBots) */
+	public static boolean namedBots()
+	{
+		return _namedBots;
+	}
+
+	/**
+	 * @param named OWNER, ZION or FRIEND
+	 * @param name a bot's name
+	 * @return whether the bot is that named bot, with the named bots on (the Merchant is not one of them: it is always on)
+	 */
+	public static boolean is(String named, String name)
+	{
+		return _namedBots && named.equalsIgnoreCase(name);
 	}
 
 	/**
@@ -129,15 +154,15 @@ public final class ColdSeedPlan
 		{
 			return ShotCrafting.MERCHANT_TITLE;
 		}
-		if (OWNER.equalsIgnoreCase(name))
+		if (is(OWNER, name))
 		{
 			return "Dev God";
 		}
-		if (ZION.equalsIgnoreCase(name))
+		if (is(ZION, name))
 		{
 			return "Bot Torturer";
 		}
-		return FRIEND.equalsIgnoreCase(name) ? "The Admin" : null;
+		return is(FRIEND, name) ? "The Admin" : null;
 	}
 
 	/** How much more experience the three named bots earn in the cold simulation (30%), until they are within a level of the top. */
@@ -153,7 +178,7 @@ public final class ColdSeedPlan
 	 */
 	public static double expBonus(String name, int level, int topLevel)
 	{
-		final boolean named = OWNER.equalsIgnoreCase(name) || ZION.equalsIgnoreCase(name) || FRIEND.equalsIgnoreCase(name);
+		final boolean named = is(OWNER, name) || is(ZION, name) || is(FRIEND, name);
 		return (named && ((topLevel - level) > 1)) ? NAMED_EXP_BONUS : 1.0;
 	}
 
@@ -197,6 +222,51 @@ public final class ColdSeedPlan
 	 */
 	public static List<SeedSpec> plan(int count, Map<Integer, Integer> classCounts, Random random, Predicate<String> taken)
 	{
+		return plan(count, classCounts, random, taken, null);
+	}
+
+	/** The race labels in the order the shares are written (Human, Elf, Dark Elf, Orc, Dwarf). */
+	public static final List<String> RACES = List.of("Human", "Elf", "DarkElf", "Orc", "Dwarf");
+
+	/**
+	 * @param raceShares each race's share of new bots by race label (any scale, they need not add up to 100), or null or all
+	 *            zero for an even split over the nine starting classes
+	 * @return each starting class's weight: its race's share split evenly over that race's starting classes (the Dwarf has
+	 *         only a fighter, so it takes all of its race's share); null for the even split
+	 */
+	static Map<Integer, Double> classWeights(Map<String, Integer> raceShares)
+	{
+		if ((raceShares == null) || raceShares.values().stream().noneMatch(share -> (share != null) && (share > 0)))
+		{
+			return null;
+		}
+		final Map<String, Integer> classesOfRace = new HashMap<>();
+		for (Object[] base : BASE_CLASSES)
+		{
+			classesOfRace.merge((String) base[0], 1, Integer::sum);
+		}
+		final Map<Integer, Double> weights = new HashMap<>();
+		for (Object[] base : BASE_CLASSES)
+		{
+			final Integer share = raceShares.get((String) base[0]);
+			weights.put((int) base[1], ((share == null) || (share <= 0)) ? 0.0 : (share / (double) classesOfRace.get((String) base[0])));
+		}
+		return weights;
+	}
+
+	/**
+	 * Plans new bots, each in the starting class furthest below its share (fighters first on a tie). A race with a share of 0
+	 * gets no new bots; the bots already there stay, so the mix moves toward the shares as new bots are born.
+	 * @param count how many to create
+	 * @param classCounts how many bots each starting class already has, by base class id (others are ignored; null is
+	 *            empty)
+	 * @param random the name source
+	 * @param taken whether a name is already used (case is the caller's business); names planned here are added on top
+	 * @param raceShares each race's share of new bots by race label, or null for an even split over the starting classes
+	 * @return the specs, in creation order; empty when count is zero or less
+	 */
+	public static List<SeedSpec> plan(int count, Map<Integer, Integer> classCounts, Random random, Predicate<String> taken, Map<String, Integer> raceShares)
+	{
 		final List<SeedSpec> specs = new ArrayList<>();
 		final Map<Integer, Integer> counts = new HashMap<>();
 		for (Object[] base : BASE_CLASSES)
@@ -204,13 +274,20 @@ public final class ColdSeedPlan
 			final int classId = (int) base[1];
 			counts.put(classId, ((classCounts == null) || (classCounts.get(classId) == null)) ? 0 : classCounts.get(classId));
 		}
+		final Map<Integer, Double> weights = classWeights(raceShares);
 		final Set<String> planned = new HashSet<>();
 		for (int index = 0; index < count; index++)
 		{
-			Object[] pick = BASE_CLASSES[0];
+			Object[] pick = null;
 			for (Object[] base : BASE_CLASSES)
 			{
-				if (counts.get((int) base[1]) < counts.get((int) pick[1]))
+				final double weight = (weights == null) ? 1.0 : weights.get((int) base[1]);
+				if (weight <= 0.0)
+				{
+					continue;
+				}
+				// furthest below its share: fewest bots for its weight (count / weight, compared without dividing)
+				if ((pick == null) || ((counts.get((int) base[1]) * ((weights == null) ? 1.0 : weights.get((int) pick[1]))) < (counts.get((int) pick[1]) * weight)))
 				{
 					pick = base;
 				}

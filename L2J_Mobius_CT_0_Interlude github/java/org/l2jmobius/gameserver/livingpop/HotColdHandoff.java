@@ -90,7 +90,46 @@ import org.l2jmobius.gameserver.model.zone.type.WaterZone;
  */
 public class HotColdHandoff
 {
-	private static final Logger LOGGER = Logger.getLogger(HotColdHandoff.class.getName());
+	private LivingMovement _livingMovement; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+
+	LivingMovement livingMovement()
+	{
+		LivingMovement helper = _livingMovement;
+		if (helper == null)
+		{
+			helper = new LivingMovement(this);
+			_livingMovement = helper;
+		}
+		return helper;
+	}
+
+	private LivingTownMovement _livingTownMovement; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+
+	LivingTownMovement livingTownMovement()
+	{
+		LivingTownMovement helper = _livingTownMovement;
+		if (helper == null)
+		{
+			helper = new LivingTownMovement(this);
+			_livingTownMovement = helper;
+		}
+		return helper;
+	}
+
+	private LivingStateCapture _livingStateCapture; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+
+	LivingStateCapture livingStateCapture()
+	{
+		LivingStateCapture helper = _livingStateCapture;
+		if (helper == null)
+		{
+			helper = new LivingStateCapture(this);
+			_livingStateCapture = helper;
+		}
+		return helper;
+	}
+
+	static final Logger LOGGER = Logger.getLogger(HotColdHandoff.class.getName());
 
 	/** After a failed materialization, do not retry the same bot for this long, so a persistent failure cannot spin. */
 	private static final long SPAWN_RETRY_BACKOFF_MS = 60_000L;
@@ -103,14 +142,14 @@ public class HotColdHandoff
 	// Each move order covers at most this much of a long walk, so pathfinding only ever solves a short hop. A target
 	// within DIRECT_WALK_RANGE is walked to in one order. When the straight heading is blocked, headings turned to either
 	// side and shorter hops are tried.
-	private static final double WAYPOINT_STEP = 1500.0;
-	private static final double DIRECT_WALK_RANGE = 2500.0; // the engine skips pathfinding for a player's move over 3000
-	private static final double[] WAYPOINT_STEPS =
+	static final double WAYPOINT_STEP = 1500.0;
+	static final double DIRECT_WALK_RANGE = 2500.0; // the engine skips pathfinding for a player's move over 3000
+	static final double[] WAYPOINT_STEPS =
 	{
 		WAYPOINT_STEP,
 		800.0
 	};
-	private static final double[] WAYPOINT_TURNS =
+	static final double[] WAYPOINT_TURNS =
 	{
 		0.0,
 		Math.toRadians(30),
@@ -121,24 +160,24 @@ public class HotColdHandoff
 		Math.toRadians(-90)
 	};
 	// A route waypoint counts as reached this close, and the walk turns to the next one.
-	private static final double ROUTE_POINT_RANGE = 100.0;
+	static final double ROUTE_POINT_RANGE = 100.0;
 	// Within this of a town errand stop (grocer, gatekeeper), the stop counts as reached.
-	private static final double ERRAND_RANGE = 150.0;
+	static final double ERRAND_RANGE = 150.0;
 	// Each bot heads for its own spot this far around an errand stop, so several in town at once do not stack on one
 	// point in front of the grocer, and counts it reached within ERRAND_SPOT_RANGE of it.
-	private static final double ERRAND_SPREAD_MIN = 50.0;
-	private static final double ERRAND_SPREAD_MAX = 110.0;
-	private static final double ERRAND_SPOT_RANGE = 40.0;
+	static final double ERRAND_SPREAD_MIN = 50.0;
+	static final double ERRAND_SPREAD_MAX = 110.0;
+	static final double ERRAND_SPOT_RANGE = 40.0;
 	// A spot this far above the street at an errand stop is a roof or a wall top: around Talking Island's grocery some
 	// points have no street layer in the geodata at all, only the roof 200 to 300 above it.
-	private static final int ROOF_RISE = 120;
+	static final int ROOF_RISE = 120;
 	// A live bot this close to an errand stop and on a roof above it is put back on the street.
-	private static final double ROOF_CHECK_RANGE = 600.0;
+	static final double ROOF_CHECK_RANGE = 600.0;
 	// A bot stands this far in front of an NPC, on the side it faces (its spawn heading): the customer side of a counter
 	// (FPC-333). Each bot starts at its own one of the first FRONT_DEPTHS distances and takes the first with street under
 	// it from there, so bots at one NPC stand at different depths (FPC-350); every town NPC has one (checked on the
 	// shipped geodata).
-	private static final int[] FRONT_DISTANCES =
+	static final int[] FRONT_DISTANCES =
 	{
 		80,
 		100,
@@ -148,12 +187,12 @@ public class HotColdHandoff
 		60
 	};
 	// How many of the FRONT_DISTANCES a bot may start from (the last one, close to the NPC, is only a fallback).
-	private static final int FRONT_DEPTHS = 5;
+	static final int FRONT_DEPTHS = 5;
 	// Each bot stands up to this far to the side of the NPC's front spot, so several at one NPC stand spread before the
 	// counter instead of on one point. A side blocked by a wall is mirrored to the other side before the bot falls back to
 	// the middle (FPC-350: at the Dark Elf Village grocer one side is wall, so half the bots stood on one point).
-	private static final double FRONT_SIDE_SPREAD = 120.0;
-	private static final double[] FRONT_SIDE_SHARES =
+	static final double FRONT_SIDE_SPREAD = 120.0;
+	static final double[] FRONT_SIDE_SHARES =
 	{
 		1.0,
 		-1.0,
@@ -163,52 +202,52 @@ public class HotColdHandoff
 		-0.25
 	};
 	// A front spot more than this above or below the NPC is not on its floor.
-	private static final int FRONT_LEVEL_RANGE = 64;
+	static final int FRONT_LEVEL_RANGE = 64;
 	// Each bot walks a town walk up to this far beside its points (its own direction at every point), so a group of bots
 	// heading for the same shop spreads over the street instead of walking in single file.
-	private static final double WALK_SPREAD = 80.0;
+	static final double WALK_SPREAD = 80.0;
 	// A town walk ends at a walk point with a clear straight way to the bot's spot within this range (FPC-333).
-	private static final double CLEAR_WAY_RANGE = 1500.0;
+	static final double CLEAR_WAY_RANGE = 1500.0;
 	// A bot without a town walk yet (still far from the town's walks) plans one again this often.
-	private static final long TOWN_WALK_REPLAN_MS = 5_000L;
+	static final long TOWN_WALK_REPLAN_MS = 5_000L;
 	// The way from a walk's last point to the spot may be at most this many times the straight line (plus 100).
-	private static final double CLEAR_WAY_DETOUR = 1.5;
+	static final double CLEAR_WAY_DETOUR = 1.5;
 	// At each NPC in town a live bot stands a random 5 to 40 seconds before it moves on, so a group that arrived together
 	// leaves one by one instead of all at once.
-	private static final int DWELL_MIN_MS = 5_000;
-	private static final int DWELL_MAX_MS = 40_000;
+	static final int DWELL_MIN_MS = 5_000;
+	static final int DWELL_MAX_MS = 40_000;
 	// A live bot that comes into town looks around for a random 0 to this many milliseconds before its first errand, so a
 	// group that arrives together sets off one by one (the order of its stops is its own, see TownErrands).
 	private static final int ERRAND_START_MAX_MS = 15_000;
 	// The errand step of a bot that has done its errands in town (it waits by the gatekeeper).
-	private static final int ERRANDS_DONE = Integer.MAX_VALUE;
+	static final int ERRANDS_DONE = Integer.MAX_VALUE;
 	// On some town walks a bot stops for a few seconds at one of the walk points, as a player looking around.
-	private static final int WALK_PAUSE_PERCENT = 30;
-	private static final int WALK_PAUSE_MIN_MS = 2_000;
-	private static final int WALK_PAUSE_MAX_MS = 6_000;
+	static final int WALK_PAUSE_PERCENT = 30;
+	static final int WALK_PAUSE_MIN_MS = 2_000;
+	static final int WALK_PAUSE_MAX_MS = 6_000;
 	// A bot with this long still to wait in town (AFK, or no way on it can afford yet) does not stand at the gatekeeper:
 	// it strolls between places within LOITER_RANGE of it, stays a random 20 to 60 seconds at each (sitting down at some),
 	// and walks back to the gatekeeper LOITER_RETURN_MS before its wait is over.
-	private static final long LOITER_START_MS = 60_000L;
-	private static final long LOITER_RETURN_MS = 40_000L;
-	private static final double LOITER_RANGE = 1200.0;
-	private static final int LOITER_STAY_MIN_MS = 20_000;
-	private static final int LOITER_STAY_MAX_MS = 60_000;
-	private static final int LOITER_SIT_PERCENT = 30;
+	static final long LOITER_START_MS = 60_000L;
+	static final long LOITER_RETURN_MS = 40_000L;
+	static final double LOITER_RANGE = 1200.0;
+	static final int LOITER_STAY_MIN_MS = 20_000;
+	static final int LOITER_STAY_MAX_MS = 60_000;
+	static final int LOITER_SIT_PERCENT = 30;
 	// An AFK bot (a break or its off-hours, FPC-389) hangs out only on the town's street points, never at an NPC's front
 	// spot (in some towns, Dwarven Village among them, those are in a doorway), within AFK_LOITER_RANGE of the gatekeeper and
 	// at least AFK_SPACING from where another live bot hangs out; it sits 5 to 15 minutes at each, then strolls on.
-	private static final double AFK_LOITER_RANGE = 2000.0;
-	private static final double AFK_SPACING = 150.0;
-	private static final int AFK_STAY_MIN_MS = 5 * 60_000;
-	private static final int AFK_STAY_MAX_MS = 15 * 60_000;
+	static final double AFK_LOITER_RANGE = 2000.0;
+	static final double AFK_SPACING = 150.0;
+	static final int AFK_STAY_MIN_MS = 5 * 60_000;
+	static final int AFK_STAY_MAX_MS = 15 * 60_000;
 	// Spawn headings of the town NPCs, by the stop point (the NPC's spawn position); -1 when none is known.
-	private static final Map<Point, Integer> STOP_HEADINGS = new ConcurrentHashMap<>();
+	static final Map<Point, Integer> STOP_HEADINGS = new ConcurrentHashMap<>();
 	// A bot going hot appears this far from the shared point it stood on cold, and one standing within
 	// SPAWN_STOP_RANGE of a shop or gatekeeper appears around the town's arrival point instead (FPC-292, FPC-293).
-	private static final double SPAWN_SPREAD_MIN = 80.0;
-	private static final double SPAWN_SPREAD_MAX = 320.0;
-	private static final double SPAWN_STOP_RANGE = 300.0;
+	static final double SPAWN_SPREAD_MIN = 80.0;
+	static final double SPAWN_SPREAD_MAX = 320.0;
+	static final double SPAWN_STOP_RANGE = 300.0;
 	// A hunting bot that just went hot hunts on for a random 30 to 120 seconds before it may decide on a trip (FPC-312).
 	private static final int PLAN_GRACE_MIN_MS = 30_000;
 	private static final int PLAN_GRACE_MAX_MS = 120_000;
@@ -223,7 +262,7 @@ public class HotColdHandoff
 	/** How near the Wyvern Manager it stands to rent. */
 	private static final double WYVERN_TALK_RANGE = 300.0;
 	// A walk that gains no ground for this long is stuck on terrain: the character is placed at its next waypoint.
-	private static final long STUCK_MS = 30_000L;
+	static final long STUCK_MS = 30_000L;
 	// A bot attacked on the road fights back, but returns to its route after this long even if something keeps aggroing it.
 	private static final long FIGHT_LIMIT_MS = 90_000L;
 	// A dead live bot lies this long before it stands up in a town, like a player pressing "to village".
@@ -231,61 +270,61 @@ public class HotColdHandoff
 	// A live bot looks through its bag for better pieces it picked up this often, out of a fight (not only when it cools).
 	private static final long WEAR_CHECK_MS = 60_000L;
 	// The server's "to village" point is used when a town with shops is this close to it; otherwise the bot wakes at that town.
-	private static final double REVIVE_TOWN_RANGE = 5000.0;
+	static final double REVIVE_TOWN_RANGE = 5000.0;
 	// A leg that starts this far from the character begins with a teleport (a gatekeeper), not a walk.
-	private static final double TELEPORT_START_RANGE = 3000.0;
+	static final double TELEPORT_START_RANGE = 3000.0;
 	// A player further above or below than this (one world region's height) is on another floor or level and cannot see
 	// the bot, however close it is on the map.
 	private static final int OBSERVER_Z_RANGE = World.Z_REGION_SIZE;
 
 	/** The bots whose row handed its B-grade crystals to the live character at heat-up: the capture reads the live count back for them, whatever happened to the lord's castle since. Reset at every heat-up. */
-	private final Set<Long> _crystalsGiven = ConcurrentHashMap.newKeySet();
+	final Set<Long> _crystalsGiven = ConcurrentHashMap.newKeySet();
 
-	private static class HotEntry
+	static class HotEntry
 	{
 		private final ColdBot _bot; // the cold row this hot character belongs to (for shutdown capture)
 		private volatile Player _player; // null while the spawn is still in flight
-		private volatile long _lastNearAt;
+		volatile long _lastNearAt;
 		// Hot travel state, touched only by the life step on the game thread (under the bot's monitor).
-		private String _applied; // the activity the live character was last put into (null until the first life step)
-		private int _errandStep; // in town: the stop of _errands it heads for (ERRANDS_DONE when it has done them)
-		private boolean _guideDone; // in town: the Newbie Guide came first and is done (or not due) this visit
-		private long _guideFrom; // when it set off to the guide (0 for not yet): that walk is added to the town timer
-		private double _bestDistance = Double.MAX_VALUE; // closest it has come to the current walk target
-		private long _progressAt; // when it last gained ground
-		private long _fightingSince; // when it started fighting back on the road (0 = not fighting)
+		String _applied; // the activity the live character was last put into (null until the first life step)
+		int _errandStep; // in town: the stop of _errands it heads for (ERRANDS_DONE when it has done them)
+		boolean _guideDone; // in town: the Newbie Guide came first and is done (or not due) this visit
+		long _guideFrom; // when it set off to the guide (0 for not yet): that walk is added to the town timer
+		double _bestDistance = Double.MAX_VALUE; // closest it has come to the current walk target
+		long _progressAt; // when it last gained ground
+		long _fightingSince; // when it started fighting back on the road (0 = not fighting)
 		private int _wyvern; // a castle lord's wyvern trip: 0 none, 1 riding its strider to the Wyvern Manager, 2 flying
 		private long _wyvernSince; // when that stage began
-		private long _deadSince; // when the live character died (0 = alive)
+		long _deadSince; // when the live character died (0 = alive)
 		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
 		// The planned route of the current walk (FPC-278): its waypoints, the next one, and what it leads to.
-		private List<Point> _route;
-		private int _routeIndex;
-		private Point _routeTarget;
-		private boolean _routeFailed; // no route could be planned from here: the straight walk is used until it moves on
-		private boolean _replanned; // stuck once on this route and planned again; stuck again places it at its next waypoint
+		List<Point> _route;
+		int _routeIndex;
+		Point _routeTarget;
+		boolean _routeFailed; // no route could be planned from here: the straight walk is used until it moves on
+		boolean _replanned; // stuck once on this route and planned again; stuck again places it at its next waypoint
 		// The town walk being followed (FPC-333): street points to its spot at an NPC, the next one, and the spot.
-		private List<Point> _townWalk;
-		private int _townWalkIndex;
-		private Point _townWalkTarget;
-		private long _townWalkPlannedAt;
-		private int _townWalkPause; // the walk point it stops at for a moment (-1 = none on this walk)
-		private long _townWalkPauseUntil;
+		List<Point> _townWalk;
+		int _townWalkIndex;
+		Point _townWalkTarget;
+		long _townWalkPlannedAt;
+		int _townWalkPause; // the walk point it stops at for a moment (-1 = none on this walk)
+		long _townWalkPauseUntil;
 		// This town visit (FPC-334): its own seed for the spots it stands at, the NPCs it visits in order (FPC-349) and when
 		// it sets off to the first, how long it stands at the NPC it is at, and where it strolls while it waits.
-		private long _visitSeed;
-		private List<Point> _errands = List.of();
-		private long _errandsAfter;
-		private long _dwellUntil;
+		long _visitSeed;
+		List<Point> _errands = List.of();
+		long _errandsAfter;
+		long _dwellUntil;
 		// A class master visit that ran out of time before the bot reached the master: where it stands for its class change (FPC-387).
 		private Point _masterSpot;
-		private Point _loiterSpot;
-		private long _loiterSince;
-		private long _loiterUntil;
-		private boolean _loiterSat;
+		Point _loiterSpot;
+		long _loiterSince;
+		long _loiterUntil;
+		boolean _loiterSat;
 		// Leaving town by gatekeeper: the town whose gatekeeper it walks to before it teleports, and since when.
-		private String _gatekeeperTown;
+		String _gatekeeperTown;
 		private long _gatekeeperSince;
 		// Stuck watchdog, touched only by the resolver thread's tick: the last time anything changed, and what it was.
 		private long _watchSince;
@@ -309,14 +348,14 @@ public class HotColdHandoff
 	private static final int FISH_SPOT_RANGE = 300;
 	/** How long a hot bot may take to walk to its fishing spot before the trip is given up. */
 	private static final long FISH_WALK_LIMIT_MS = 600_000L;
-	private final ConcurrentHashMap<Long, HotEntry> _hot = new ConcurrentHashMap<>();
+	final ConcurrentHashMap<Long, HotEntry> _hot = new ConcurrentHashMap<>();
 	// Bots serving in a player's party: they stay live however far from players, and the party drives them (no life step).
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
 	// Bots a GM kept live with ".livingpop hot": they stay hot however far from players until ".livingpop cold".
 	private final Set<Long> _pinned = ConcurrentHashMap.newKeySet();
 	private volatile long _stuckMs; // the stuck watchdog's threshold; 0 = off
 	private volatile boolean _freeBuffSuite; // the optional free buff suite (FreeBuffSuite); off: no free buffs
-	private volatile boolean _carryHpMp; // cold sim 4.0: HP and MP carry across hot and cold (the 4.0 fight loop tracks them; 2.0 does not)
+	volatile boolean _carryHpMp; // cold sim 4.0: HP and MP carry across hot and cold (the 4.0 fight loop tracks them; 2.0 does not)
 	private volatile List<String[]> _stuck = List.of(); // the bots the watchdog holds stuck now, for the GM panel
 	private volatile Map<Long, List<ColdBot>> _parties = Map.of(); // real parties of living bots, from the party pass
 	private final Set<Long> _pending = ConcurrentHashMap.newKeySet();
@@ -328,7 +367,7 @@ public class HotColdHandoff
 	private static final long PULL_WAIT_MS = 60_000L;
 	// Autopilot (testing tool): real players' own characters run by the hot life step. Their rows are in memory only
 	// (negative ids), never in the population list, so nothing cools, saves, adopts or deletes them.
-	private final Set<Long> _pilots = ConcurrentHashMap.newKeySet();
+	final Set<Long> _pilots = ConcurrentHashMap.newKeySet();
 	private volatile java.util.function.LongFunction<ColdBot> _botLookup; // set by the manager: a row by id
 	// Transitions back to cold finished by the game thread, handed to the resolver thread to apply. The resolver is the
 	// only thread that changes a bot from hot-locked to cold, so it never races its own writes to that bot.
@@ -348,10 +387,10 @@ public class HotColdHandoff
 	private volatile HandoffPolicy.Params _params;
 	private volatile int _gearTierLevelStep;
 	private volatile boolean _stopped;
-	private volatile ColdLife.Context _life; // Phase 5 travel for hot bots; null when travel is off
-	private volatile LivingClans _clans; // the living clans, or null
-	private volatile TownStock _townStock; // where the items of a hot bot's loot are kept, or null
-	private volatile TownWalks _townWalks = TownWalks.none(); // the street walks through each town (FPC-333)
+	volatile ColdLife.Context _life; // Phase 5 travel for hot bots; null when travel is off
+	volatile LivingClans _clans; // the living clans, or null
+	volatile TownStock _townStock; // where the items of a hot bot's loot are kept, or null
+	volatile TownWalks _townWalks = TownWalks.none(); // the street walks through each town (FPC-333)
 	private final AtomicBoolean _refreshing = new AtomicBoolean(); // one hot refresh at a time, never overlapping
 	/** The handoff's work dispatched to the game threads and not finished yet (spawns, captures, cooldowns, refreshes, moves), which the shutdown waits for. */
 	private final AtomicInteger _inFlight = new AtomicInteger();
@@ -466,72 +505,10 @@ public class HotColdHandoff
 		return result;
 	}
 
-	private static String slotName(BodyPart part)
+	/** See {@link LivingStateCapture#slotName}. */
+	static String slotName(BodyPart part)
 	{
-		switch (part)
-		{
-			case R_HAND:
-			case LR_HAND:
-			{
-				return "weapon";
-			}
-			case L_HAND:
-			{
-				return "shield";
-			}
-			case HEAD:
-			{
-				return "head";
-			}
-			case CHEST:
-			{
-				return "chest";
-			}
-			case FULL_ARMOR:
-			{
-				return "full armor";
-			}
-			case LEGS:
-			{
-				return "legs";
-			}
-			case GLOVES:
-			{
-				return "gloves";
-			}
-			case FEET:
-			{
-				return "feet";
-			}
-			case NECK:
-			{
-				return "necklace";
-			}
-			case R_EAR:
-			case L_EAR:
-			case LR_EAR:
-			{
-				return "earring";
-			}
-			case R_FINGER:
-			case L_FINGER:
-			case LR_FINGER:
-			{
-				return "ring";
-			}
-			case BACK:
-			{
-				return "cloak";
-			}
-			case UNDERWEAR:
-			{
-				return "underwear";
-			}
-			default:
-			{
-				return "other";
-			}
-		}
+		return LivingStateCapture.slotName(part);
 	}
 
 	/**
@@ -738,307 +715,40 @@ public class HotColdHandoff
 		_stuckMs = Math.max(0, seconds) * 1000L;
 	}
 
-	/**
-	 * Gives a bot going hot what it carried cold (section 7): its death penalty, its charges, its self buffs with their time
-	 * left, and its servitor (summoned through its own skill's Summon effect, its crystals paid while cold) at its HP, MP and
-	 * life left.
-	 */
-	private static void applyCarried(Player phantom, CarriedState state)
+	/** See {@link LivingStateCapture#applyCarried}. */
+	static void applyCarried(Player phantom, CarriedState state)
 	{
-		// Its death penalty as cold left it (deaths there, scrolls read in town).
-		while (phantom.getDeathPenaltyBuffLevel() < Math.min(15, state.penalty()))
-		{
-			phantom.increaseDeathPenaltyBuffLevel();
-		}
-		while (phantom.getDeathPenaltyBuffLevel() > state.penalty())
-		{
-			phantom.reduceDeathPenaltyBuffLevel();
-		}
-		if (state.charges() > 0)
-		{
-			phantom.increaseCharges(state.charges(), state.charges());
-		}
-		for (CarriedState.Buff buff : state.buffs())
-		{
-			final org.l2jmobius.gameserver.model.skill.Skill skill = org.l2jmobius.gameserver.data.xml.SkillData.getInstance().getSkill(buff.skillId(), buff.level());
-			if ((skill != null) && (buff.remainingMs() >= 1000) && !phantom.isAffectedBySkill(buff.skillId()))
-			{
-				skill.applyEffects(phantom, phantom, false, false, false, (int) (buff.remainingMs() / 1000));
-			}
-		}
-		final CarriedState.Servitor carried = state.servitor();
-		if ((carried != null) && !phantom.hasSummon())
-		{
-			final org.l2jmobius.gameserver.model.skill.Skill summon = phantom.getKnownSkill(carried.summonSkill());
-			if (summon != null)
-			{
-				summon.applyEffects(phantom, phantom); // the Summon effect calls it at full and spawns it beside its owner
-				final org.l2jmobius.gameserver.model.actor.Summon out = phantom.getSummon();
-				if (out instanceof org.l2jmobius.gameserver.model.actor.instance.Servitor servitor)
-				{
-					servitor.setCurrentHp(Math.max(1, Math.min(servitor.getMaxHp(), carried.hp())));
-					servitor.setCurrentMp(Math.max(0, Math.min(servitor.getMaxMp(), carried.mp())));
-					servitor.setLifeTimeRemaining((int) Math.max(1000, Math.min(servitor.getLifeTime(), carried.lifeMs())));
-				}
-			}
-		}
+		LivingStateCapture.applyCarried(phantom, state);
 	}
 
-	/** @return what a live bot carries back cold: its charges, its own self buffs with their time left, and its servitor if one is out */
-	private static CarriedState captureCarried(Player player)
+	/** See {@link LivingStateCapture#crystalsOf}. */
+	static Map<Integer, Long> crystalsOf(ColdBot bot)
 	{
-		final List<CarriedState.Buff> buffs = new ArrayList<>();
-		for (org.l2jmobius.gameserver.model.skill.BuffInfo info : player.getEffectList().getEffects())
-		{
-			final org.l2jmobius.gameserver.model.skill.Skill skill = info.getSkill();
-			if ((info.getEffector() == player) && !skill.isToggle() && !skill.isPassive() && !skill.isDebuff() && (skill.getTargetType() == org.l2jmobius.gameserver.model.skill.targets.TargetType.SELF) && (info.getTime() > 0))
-			{
-				buffs.add(new CarriedState.Buff(skill.getId(), skill.getLevel(), info.getTime() * 1000L));
-			}
-		}
-		CarriedState.Servitor servitor = null;
-		if ((player.getSummon() instanceof org.l2jmobius.gameserver.model.actor.instance.Servitor out) && !out.isDead() && (out.getReferenceSkill() > 0))
-		{
-			servitor = new CarriedState.Servitor(out.getReferenceSkill(), out.getCurrentHp(), out.getCurrentMp(), out.getLifeTimeRemaining());
-		}
-		return new CarriedState(player.getCharges(), List.copyOf(buffs), servitor, player.getDeathPenaltyBuffLevel());
+		return LivingStateCapture.crystalsOf(bot);
 	}
 
-	/** @return the summoning crystals and skill reagents a bot carries in its row, by item id */
-	private static Map<Integer, Long> crystalsOf(ColdBot bot)
+	/** See {@link LivingStateCapture#mirrorProofs}. */
+	static void mirrorProofs(ColdBot bot, Player player)
 	{
-		final Map<Integer, Long> out = new HashMap<>();
-		for (int crystal : org.l2jmobius.gameserver.managers.PhantomServitorRules.CRYSTAL_ITEMS)
-		{
-			final long count = bot.getItems().carried().getOrDefault(crystal, 0L);
-			if (count > 0)
-			{
-				out.put(crystal, count);
-			}
-		}
-		for (int reagent : org.l2jmobius.gameserver.managers.PhantomManager.reagentItems())
-		{
-			final long count = bot.getItems().carried().getOrDefault(reagent, 0L);
-			if (count > 0)
-			{
-				out.put(reagent, count); // its skill reagents (Spirit Ore, Cursed Bone ...) go with it as well
-			}
-		}
-		return out;
+		LivingStateCapture.mirrorProofs(bot, player);
 	}
 
-	/**
-	 * The live character holds the Proofs of Catching a Fish its row carries (fishing's reward, spent on the Fishing Guild's skills in town). The row stays the truth: the town visit
-	 * changes it, and the live count follows it here. Game thread.
-	 */
-	private static void mirrorProofs(ColdBot bot, Player player)
+	/** See {@link LivingStateCapture#petItemsOf}. */
+	static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
-		final long row = bot.getItems().held().getOrDefault(FishRewards.PROOF, 0L); // bag and warehouse: the live character carries both
-		final long live = player.getInventory().getInventoryItemCount(FishRewards.PROOF, -1);
-		if (row > live)
-		{
-			player.getInventory().addItem(ItemProcessType.REWARD, FishRewards.PROOF, (int) Math.min(Integer.MAX_VALUE, row - live), player, null);
-		}
-		else if (live > row)
-		{
-			player.getInventory().destroyItemByItemId(ItemProcessType.DESTROY, FishRewards.PROOF, (int) Math.min(Integer.MAX_VALUE, live - row), player, null);
-		}
+		return LivingStateCapture.petItemsOf(bot);
 	}
 
-	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS) and its Beast Farm spices */
-	private static Map<Integer, Long> petItemsOf(ColdBot bot)
+	/** See {@link LivingStateCapture#syncPet}. */
+	static void syncPet(ColdBot bot, Player player)
 	{
-		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
-		{
-			for (int id : ids)
-			{
-				final long count = bot.getItems().held().getOrDefault(id, 0L);
-				if (count > 0)
-				{
-					out.put(id, count);
-				}
-			}
-		}
-		final long crystals = bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
-		if ((crystals > 0) && (ClanHooks.castleTown(bot) != null))
-		{
-			out.put(BotMounts.WYVERN_CRYSTAL, crystals); // a castle lord's wyvern fee goes with it (the script takes it from the live bag, read back at capture)
-		}
-		return out;
+		LivingStateCapture.syncPet(bot, player);
 	}
 
-	/** @return the collar, flute or bugle the character holds, or null */
-	private static org.l2jmobius.gameserver.model.item.instance.Item collarOf(Player player)
+	/** See {@link LivingStateCapture#manorItemsOf}. */
+	static Map<Integer, Long> manorItemsOf(ColdBot bot)
 	{
-		// shortcut: the first match wins, so a bot holding a collar and a bugle syncs the collar (the model has one pet slot), upgrade with a slot per pet.
-		for (int id : ColdLife.PET_KEPT)
-		{
-			final org.l2jmobius.gameserver.model.item.instance.Item collar = player.getInventory().getItemByItemId(id);
-			if (collar != null)
-			{
-				return collar;
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Puts the row's pet level and experience in the server's pets row of the collar the character holds (made for a collar earned cold), and on the
-	 * collar's enchant, so the pet it calls is the one it hunted with cold (Pet.restore reads that row).
-	 */
-	private static void syncPet(ColdBot bot, Player player)
-	{
-		// shortcut: it returns early while any summon is out, so a bugle given while a non-pet servitor is out gets no level or pets row (harmless for a mount), upgrade by unsummoning first.
-		final org.l2jmobius.gameserver.model.item.instance.Item collar = collarOf(player);
-		final long[] state = LivingPopulationManager.petState(bot);
-		final org.l2jmobius.gameserver.data.holders.PetData data = (collar == null) ? null : org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetDataByItemId(collar.getId());
-		final org.l2jmobius.gameserver.data.holders.PetLevelData level = ((data == null) || (state == null)) ? null : data.getPetLevelData((int) state[0]);
-		if ((level == null) || (player.getSummon() != null))
-		{
-			return;
-		}
-		collar.setEnchantLevel((int) state[0]);
-		collar.updateDatabase();
-		try (java.sql.Connection con = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
-			java.sql.PreparedStatement ps = con.prepareStatement("INSERT INTO pets (item_obj_id,name,level,curHp,curMp,exp,sp,fed,ownerId,restore) VALUES (?,NULL,?,?,?,?,0,?,?,'false') ON DUPLICATE KEY UPDATE level=VALUES(level),exp=VALUES(exp)"))
-		{
-			ps.setInt(1, collar.getObjectId());
-			ps.setInt(2, (int) state[0]);
-			ps.setDouble(3, level.getPetMaxHP());
-			ps.setDouble(4, level.getPetMaxMP());
-			ps.setLong(5, state[1]);
-			ps.setInt(6, level.getPetMaxFeed());
-			ps.setInt(7, player.getObjectId());
-			ps.executeUpdate();
-		}
-		catch (java.sql.SQLException e)
-		{
-			LOGGER.warning("LivingPopulation: could not set the pet of " + bot.getName() + ": " + e.getMessage());
-		}
-	}
-
-	/** Reads the pet's level and experience back to the row: from the pet out, else from the server's pets row of the collar. */
-	private static void capturePet(ColdBot bot, Player player)
-	{
-		if ((player.getSummon() != null) && player.getSummon().isPet())
-		{
-			final org.l2jmobius.gameserver.model.actor.instance.Pet pet = player.getSummon().asPet();
-			bot.setPet(pet.getLevel() + ":" + pet.getStat().getExp());
-			return;
-		}
-		final org.l2jmobius.gameserver.model.item.instance.Item collar = collarOf(player);
-		if (collar == null)
-		{
-			return;
-		}
-		try (java.sql.Connection con = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
-			java.sql.PreparedStatement ps = con.prepareStatement("SELECT level, exp FROM pets WHERE item_obj_id=?"))
-		{
-			ps.setInt(1, collar.getObjectId());
-			try (java.sql.ResultSet rs = ps.executeQuery())
-			{
-				if (rs.next())
-				{
-					bot.setPet(rs.getInt("level") + ":" + rs.getLong("exp"));
-				}
-			}
-		}
-		catch (java.sql.SQLException e)
-		{
-			LOGGER.warning("LivingPopulation: could not read the pet of " + bot.getName() + ": " + e.getMessage());
-		}
-	}
-
-	/** @return whether the item is one the live character keeps for manor work: the Harvester and the manor's seeds */
-	private static boolean isManorItem(int itemId)
-	{
-		return org.l2jmobius.gameserver.config.GeneralConfig.ALLOW_MANOR && ((itemId == ManorPlanner.HARVESTER) || (org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().getSeed(itemId) != null));
-	}
-
-	/** @return the Harvester and seeds the row's bag holds, by item id */
-	private static Map<Integer, Long> manorItemsOf(ColdBot bot)
-	{
-		final Map<Integer, Long> out = new HashMap<>();
-		bot.getItems().carried().forEach((id, count) ->
-		{
-			if ((count > 0) && isManorItem(id))
-			{
-				out.put(id, count);
-			}
-		});
-		return out;
-	}
-
-	/** The seeds and Harvester the live character holds replace the row's (it sowed seeds and bought none): the character is the truth while it is live. */
-	private static void captureManorItems(ColdBot bot, Player player)
-	{
-		final Map<Integer, Long> live = new HashMap<>();
-		for (org.l2jmobius.gameserver.model.item.instance.Item item : player.getInventory().getItems())
-		{
-			if (isManorItem(item.getId()))
-			{
-				live.merge(item.getId(), (long) item.getCount(), Long::sum);
-			}
-		}
-		final Map<Integer, Long> row = manorItemsOf(bot);
-		for (Map.Entry<Integer, Long> entry : live.entrySet())
-		{
-			final long had = row.getOrDefault(entry.getKey(), 0L);
-			if (entry.getValue() > had)
-			{
-				bot.getItems().takeIn(entry.getKey(), entry.getValue() - had);
-			}
-			else if (entry.getValue() < had)
-			{
-				bot.getItems().remove(entry.getKey(), had - entry.getValue());
-			}
-		}
-		row.forEach((id, count) ->
-		{
-			if (!live.containsKey(id))
-			{
-				bot.getItems().remove(id, count); // none left on the character
-			}
-		});
-	}
-
-	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
-	private void capturePetItems(ColdBot bot, Player player)
-	{
-		if ((player.getSummon() != null) && player.getSummon().isPet())
-		{
-			// The food it gave its pet comes back to its bag first, so the row counts it (the pet's own inventory stays with the pet).
-			final org.l2jmobius.gameserver.model.actor.instance.Pet pet = player.getSummon().asPet();
-			for (int foodId : ColdLife.PET_FOODS)
-			{
-				final org.l2jmobius.gameserver.model.item.instance.Item food = pet.getInventory().getItemByItemId(foodId);
-				if (food != null)
-				{
-					pet.getInventory().transferItem(ItemProcessType.TRANSFER, food.getObjectId(), food.getCount(), player.getInventory(), player, pet);
-				}
-			}
-		}
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
-		{
-			for (int id : ids)
-			{
-				// The live count replaces what the row holds in bag and warehouse together (both were handed over), so an item stored cold is not counted twice.
-				bot.getItems().setHeld(id, player.getInventory().getInventoryItemCount(id, -1));
-			}
-		}
-		// The B-grade crystals of a wyvern ride: the script took the fee from the live bag, and the bag review sold the spare (all of them once the castle is lost), so the live count replaces the row's for whoever the row handed them to.
-		final long liveCrystals = player.getInventory().getInventoryItemCount(BotMounts.WYVERN_CRYSTAL, -1);
-		final long rowCrystals = bot.getItems().carried().getOrDefault(BotMounts.WYVERN_CRYSTAL, 0L);
-		final long crystals = BotMounts.wyvernCrystalsReadBack(_crystalsGiven.contains(bot.getId()), ClanHooks.castleTown(bot) != null, liveCrystals, rowCrystals);
-		if (crystals > rowCrystals)
-		{
-			bot.getItems().takeIn(BotMounts.WYVERN_CRYSTAL, crystals - rowCrystals);
-		}
-		else if (crystals < rowCrystals)
-		{
-			bot.getItems().remove(BotMounts.WYVERN_CRYSTAL, rowCrystals - crystals);
-		}
+		return LivingStateCapture.manorItemsOf(bot);
 	}
 
 	/** @param on whether HP and MP carry across hot and cold (on with cold sim 4.0, which tracks them) */
@@ -1059,26 +769,10 @@ public class HotColdHandoff
 		return _freeBuffSuite;
 	}
 
-	/**
-	 * The optional free buff suite: what an NPC buffer would cast, on the live bot and its servitor, put back whenever part of it is gone (it ran out, or a
-	 * death took it), as a player would visit the buffer again. Off by default: bots then have only the buffs they cast or are given.
-	 */
-	private static void keepBuffSuite(Player player)
+	/** See {@link LivingStateCapture#keepBuffSuite}. */
+	static void keepBuffSuite(Player player)
 	{
-		if (player.isDead())
-		{
-			return;
-		}
-		if (PhantomBuffs.lacksFullBuffs(player))
-		{
-			final PlayerClass playerClass = PlayerClass.getPlayerClass(player.getPlayerClass().getId());
-			PhantomBuffs.applyFullBuffs(player, (playerClass != null) && (PhantomManager.roleForClass(playerClass) == PhantomManager.PartyRole.TANK));
-		}
-		final Summon pet = player.getSummon();
-		if ((pet != null) && pet.isServitor() && !pet.isDead() && PhantomBuffs.lacksFullBuffs(pet))
-		{
-			PhantomBuffs.applyFullBuffsToServitor(pet);
-		}
+		LivingStateCapture.keepBuffSuite(player);
 	}
 
 	/** @return the stuck watchdog's threshold in seconds; 0 = off */
@@ -1523,7 +1217,7 @@ public class HotColdHandoff
 	 * the gatekeeper, sometimes sits AFK, and teleports or walks to its next zone. Walks end on arrival, not on a timer,
 	 * since a live character follows the terrain. Game thread, under the bot's monitor; the row was just captured.
 	 */
-	private void live(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
+	void live(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
 		if (olympiadTend(entry, player, bot))
@@ -1890,7 +1584,7 @@ public class HotColdHandoff
 	}
 
 	/** Runs one {@link ColdLife} decision on the row, then acts the change out on the live character. */
-	private void step(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
+	void step(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
 		final List<DecisionLog.Event> dropLog = new ArrayList<>();
@@ -2298,811 +1992,150 @@ public class HotColdHandoff
 		}
 	}
 
-	private void runErrands(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
+	/** See {@link LivingTownMovement#runErrands}. */
+	void runErrands(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
-		final Town town = life.catalog().town(bot.getTown());
-		if ((town == null) || errandsDone(entry) || (now < entry._errandsAfter))
-		{
-			return;
-		}
-		// A bot that is due the Newbie Helper's buffs goes to the guide first: the real supportmagic bypass on the real NPC.
-		final boolean guide = !entry._guideDone && (entry._errandStep == 0) && (town.newbieGuide() != null) && ColdLife.newbieDue(bot, now);
-		if (!guide)
-		{
-			entry._guideDone = true;
-		}
-		if (guide && (entry._guideFrom == 0L))
-		{
-			entry._guideFrom = now;
-		}
-		final Point stop = guide ? town.newbieGuide() : entry._errands.get(entry._errandStep);
-		// Its own spot in front of the NPC; once near that spot it is also there when it stands still.
-		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
-		final Point spot = frontSpot(seed(entry, bot), stop, terrain);
-		if (onRoof(player, stop, terrain))
-		{
-			// Up on a roof near the shops (an older walk ended up there): back down at its spot, like a stuck walk.
-			PhantomManager.getInstance().livingTeleport(player, spot.x(), spot.y(), spot.z());
-			clearRoute(entry);
-			entry._townWalkTarget = null;
-			resetProgress(entry, now);
-			return;
-		}
-		final boolean standingNear = standingAt(player, spot, terrain);
-		// Along the town's streets (an arrival point can be thousands of units from the shops, as in the Dwarven Village).
-		// It stands its while at each stop; at the gatekeeper the wait in town takes over.
-		final boolean there = standingNear || walkInTown(entry, player, bot, spot, now, ERRAND_SPOT_RANGE);
-		if (there && (stop.equals(town.gatekeeper()) || dwelled(entry, true, now)))
-		{
-			if (guide)
-			{
-				final List<DecisionLog.Event> events = new ArrayList<>();
-				if (PhantomManager.getInstance().livingNewbieBuffs(player, stop.x(), stop.y()))
-				{
-					ColdLife.finishNewbieGuide(bot, now, life, events); // the guide was there and cast its buffs
-				}
-				else
-				{
-					events.add(new DecisionLog.Event(null, "Found no Newbie Guide in " + bot.getTown())); // not spawned: it is not counted as buffed
-				}
-				bot.getDecisions().addTick(now, events);
-				entry._guideDone = true;
-				// The cold town timer has no guide stop in it: add the time this one took, so the shops after it still get walked to.
-				final TravelLeg leg = bot.getLeg();
-				if (leg != null)
-				{
-					bot.setLeg(new TravelLeg(leg.from(), leg.to(), leg.startAt(), leg.endAt() + (now - entry._guideFrom)));
-				}
-			}
-			else
-			{
-				entry._errandStep++;
-			}
-			entry._dwellUntil = 0L;
-			resetProgress(entry, now);
-		}
+		livingTownMovement().runErrands(entry, player, bot, life, now);
 	}
 
-	/** @return whether the live bot has been to every stop of its town visit */
-	private static boolean errandsDone(HotEntry entry)
+	/** See {@link LivingTownMovement#errandsDone}. */
+	static boolean errandsDone(HotEntry entry)
 	{
-		return entry._errandStep >= entry._errands.size();
+		return LivingTownMovement.errandsDone(entry);
 	}
 
-	/** @return whether the bot is in a town with a gatekeeper, where it strolls about while it waits instead of standing still */
-	private static boolean strollsInTown(ColdBot bot, ColdLife.Context life)
+	/** See {@link LivingTownMovement#strollsInTown}. */
+	static boolean strollsInTown(ColdBot bot, ColdLife.Context life)
 	{
-		final Town town = (bot.getTown() == null) ? null : life.catalog().town(bot.getTown());
-		return (town != null) && (town.gatekeeper() != null);
+		return LivingTownMovement.strollsInTown(bot, life);
 	}
 
-	/** @return the town's class masters and trainers (guild masters), each once */
-	private static List<Point> guildNpcs(Town town)
+	/** See {@link LivingTownMovement#recoverInHall}. */
+	static void recoverInHall(PhantomManager phantoms, Player player, ColdBot bot)
 	{
-		final Set<Point> npcs = new LinkedHashSet<>(town.masters().values());
-		npcs.addAll(town.trainers().values());
-		return new ArrayList<>(npcs);
+		LivingTownMovement.recoverInHall(phantoms, player, bot);
 	}
 
-	/**
-	 * A member of a living clan recovering from a death in the town its clan's hall is in recovers in the hall: it goes in and sits; the hall's support
-	 * buffs come from the chamberlain, one at a time, while it stays (the step's DEAD case, ClanHallPass.support). The cold stay was already shortened by the hall's regeneration (ClanHooks.recoverMs). It is
-	 * taken back to the town's arrival point when the stay ends (the hall's doors are shut).
-	 */
-	private static void recoverInHall(PhantomManager phantoms, Player player, ColdBot bot)
+	/** See {@link LivingTownMovement#teleportPending}. */
+	static boolean teleportPending(Player player, TravelLeg leg)
 	{
-		if (!ColdLife.DEAD.equals(bot.getActivity()))
-		{
-			return;
-		}
-		final Location spot = ClanHallPass.spot(bot);
-		if (spot == null)
-		{
-			return;
-		}
-		if (!player.isInsideZone(ZoneId.CLAN_HALL))
-		{
-			phantoms.livingTeleport(player, spot.getX(), spot.getY(), spot.getZ());
-			phantoms.livingSit(player, true);
-		}
+		return LivingTownMovement.teleportPending(player, leg);
 	}
 
-	/** @return whether the leg starts far from the character: a gatekeeper trip it has not teleported on yet */
-	private static boolean teleportPending(Player player, TravelLeg leg)
+	/** See {@link LivingTownMovement#teleportOut}. */
+	static void teleportOut(HotEntry entry, Player player, ColdBot bot, TravelLeg leg)
 	{
-		return HandoffPolicy.planarDistance(player.getX(), player.getY(), leg.from().x(), leg.from().y()) > TELEPORT_START_RANGE;
+		LivingTownMovement.teleportOut(entry, player, bot, leg);
 	}
 
-	/** At the gatekeeper on its way out of town: teleports to the destination's arrival point, then walks to its hunting spot. */
-	private static void teleportOut(HotEntry entry, Player player, ColdBot bot, TravelLeg leg)
+	/** See {@link LivingTownMovement#seed}. */
+	static long seed(HotEntry entry, ColdBot bot)
 	{
-		final Point arrival = arrivalSpot(bot, leg.from());
-		PhantomManager.getInstance().livingTeleport(player, arrival.x(), arrival.y(), arrival.z());
-		entry._gatekeeperTown = null;
-		clearRoute(entry);
-		entry._townWalkTarget = null;
-		// Teleported away from whoever was watching: let the next scan cool it at once if nobody is near the new spot.
-		entry._lastNearAt = 0L;
+		return LivingTownMovement.seed(entry, bot);
 	}
 
-	/** @return the seed of this bot's spots on this town visit: its own, and new on every visit */
-	private static long seed(HotEntry entry, ColdBot bot)
+	/** See {@link LivingTownMovement#newVisit}. */
+	static void newVisit(HotEntry entry, ColdBot bot, ColdLife.Context life)
 	{
-		return bot.getId() ^ entry._visitSeed;
+		LivingTownMovement.newVisit(entry, bot, life);
 	}
 
-	/**
-	 * Starts a new town visit (or errand) for the live character: new spots of its own at the NPCs and along the walks, so
-	 * it does not stand in the same place every visit, and in town the NPCs it visits this time, in its own order.
-	 */
-	private static void newVisit(HotEntry entry, ColdBot bot, ColdLife.Context life)
+	/** See {@link LivingTownMovement#dwelled}. */
+	static boolean dwelled(HotEntry entry, boolean there, long now)
 	{
-		entry._visitSeed = Rnd.nextLong();
-		entry._errandsAfter = 0L;
-		entry._dwellUntil = 0L;
-		entry._loiterSpot = null;
-		entry._loiterUntil = 0L;
-		entry._gatekeeperTown = null;
-		final Town town = (bot.getTown() == null) ? null : life.catalog().town(bot.getTown());
-		entry._errands = ColdLife.IN_TOWN.equals(bot.getActivity()) ? TownErrands.plan(town, ThreadLocalRandom.current()) : List.of();
+		return LivingTownMovement.dwelled(entry, there, now);
 	}
 
-	/** @return whether a bot at its place has stood there its while: a random 5 to 40 seconds from when it got there */
-	private static boolean dwelled(HotEntry entry, boolean there, long now)
+	/** See {@link LivingTownMovement#standUp}. */
+	static void standUp(Player player, HotEntry entry)
 	{
-		if (!there)
-		{
-			return false;
-		}
-		if (entry._dwellUntil == 0L)
-		{
-			entry._dwellUntil = now + Rnd.get(DWELL_MIN_MS, DWELL_MAX_MS);
-		}
-		return now >= entry._dwellUntil;
+		LivingTownMovement.standUp(player, entry);
 	}
 
-	/** Stands the character up if it sat down while it strolled about town. */
-	private static void standUp(Player player, HotEntry entry)
+	/** See {@link LivingTownMovement#waitInTown}. */
+	boolean waitInTown(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, TravelLeg leg, long now, boolean afk)
 	{
-		if (entry._loiterSat)
-		{
-			PhantomManager.getInstance().livingSit(player, false);
-			entry._loiterSat = false;
-		}
+		return livingTownMovement().waitInTown(entry, player, bot, life, leg, now, afk);
 	}
 
-	/**
-	 * A live bot that has done its errands and waits in town (AFK, or no way on it can afford yet). With a long wait ahead
-	 * it strolls between places near the gatekeeper, staying a while at each and sitting down at some (AFK: it sits at the
-	 * first one), and it is back at its own spot at the gatekeeper before the wait is over. A short wait it spends there.
-	 * @return whether it stands at its spot at the gatekeeper and has stood there its while, so it may go on
-	 */
-	private boolean waitInTown(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, TravelLeg leg, long now, boolean afk)
+	/** See {@link LivingTownMovement#walkInTown}. */
+	boolean walkInTown(HotEntry entry, Player player, ColdBot bot, Point target, long now, double arriveRange)
 	{
-		final Town town = (bot.getTown() == null) ? null : life.catalog().town(bot.getTown());
-		if ((town == null) || (town.gatekeeper() == null))
-		{
-			return true;
-		}
-		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
-		final long left = leg.endAt() - now;
-		final boolean stood = afk || ((entry._dwellUntil > 0L) && (now >= entry._dwellUntil));
-		if ((entry._loiterSpot == null) && stood && (left > LOITER_START_MS))
-		{
-			entry._loiterSpot = afk ? afkSpot(entry, player, bot, town, terrain) : loiterSpot(entry, player, bot, town, terrain);
-			entry._loiterSince = now;
-			entry._loiterUntil = 0L;
-		}
-		if (entry._loiterSpot != null)
-		{
-			if (left > LOITER_RETURN_MS)
-			{
-				final boolean arrived = standingAt(player, entry._loiterSpot, terrain) || walkInTown(entry, player, bot, entry._loiterSpot, now, ERRAND_SPOT_RANGE);
-				if (arrived && (entry._loiterUntil == 0L))
-				{
-					entry._loiterUntil = afk ? Math.min(leg.endAt() - LOITER_RETURN_MS, now + Rnd.get(AFK_STAY_MIN_MS, AFK_STAY_MAX_MS)) : (now + Rnd.get(LOITER_STAY_MIN_MS, LOITER_STAY_MAX_MS));
-					if (afk || (Rnd.get(100) < LOITER_SIT_PERCENT))
-					{
-						PhantomManager.getInstance().livingSit(player, true);
-						entry._loiterSat = true;
-					}
-				}
-				else if ((arrived && (now >= entry._loiterUntil)) || (!arrived && ((now - entry._loiterSince) > LOITER_STAY_MAX_MS)))
-				{
-					standUp(player, entry);
-					entry._loiterSpot = null; // on to the next place (or one it could not get to): picked on the next tick
-				}
-				return false;
-			}
-			standUp(player, entry);
-			entry._loiterSpot = null;
-			entry._dwellUntil = 0L; // back at the gatekeeper it stands its while again
-		}
-		final Point spot = frontSpot(seed(entry, bot), town.gatekeeper(), terrain);
-		final boolean there = standingAt(player, spot, terrain) || walkInTown(entry, player, bot, spot, now, ERRAND_SPOT_RANGE);
-		return dwelled(entry, there, now);
+		return livingTownMovement().walkInTown(entry, player, bot, target, now, arriveRange);
 	}
 
-	/**
-	 * @return a street point of the town's walks near its gatekeeper for an AFK bot to hang out at (FPC-389): away from where it
-	 *         stands and from the other live bots' spots; the usual waiting places when the town has no such point
-	 */
-	private Point afkSpot(HotEntry entry, Player player, ColdBot bot, Town town, GeoTerrain terrain)
+	/** See {@link LivingTownMovement#walkInTown}. */
+	boolean walkInTown(HotEntry entry, Player player, ColdBot bot, String townName, Point target, long now, double arriveRange)
 	{
-		final List<Point> taken = new ArrayList<>();
-		for (HotEntry other : _hot.values())
-		{
-			final Point spot = other._loiterSpot;
-			if ((other != entry) && (spot != null))
-			{
-				taken.add(spot);
-			}
-		}
-		final long seed = seed(entry, bot);
-		final List<Point> free = new ArrayList<>();
-		final List<Point> any = new ArrayList<>();
-		for (Point point : _townWalks.pointsNear(town.name(), town.gatekeeper(), AFK_LOITER_RANGE))
-		{
-			final Point place = loosen(seed + any.size(), List.of(point), terrain).get(0);
-			if (HandoffPolicy.planarDistance(player.getX(), player.getY(), place.x(), place.y()) <= ERRAND_RANGE)
-			{
-				continue; // where it stands now: it strolls on
-			}
-			any.add(place);
-			if (taken.stream().noneMatch(t -> HandoffPolicy.planarDistance(t.x(), t.y(), place.x(), place.y()) < AFK_SPACING))
-			{
-				free.add(place);
-			}
-		}
-		if (!free.isEmpty())
-		{
-			return free.get(Rnd.get(free.size()));
-		}
-		return any.isEmpty() ? loiterSpot(entry, player, bot, town, terrain) : any.get(Rnd.get(any.size()));
+		return livingTownMovement().walkInTown(entry, player, bot, townName, target, now, arriveRange);
 	}
 
-	/**
-	 * @return a place near the town's gatekeeper for a waiting bot to stroll to: a street point of the town's walks, or
-	 *         its own spot in front of the grocer or a class master, not where it stands now
-	 */
-	private Point loiterSpot(HotEntry entry, Player player, ColdBot bot, Town town, GeoTerrain terrain)
+	/** See {@link LivingTownMovement#standingAt}. */
+	static boolean standingAt(Player player, Point spot, LivingRoute.Terrain terrain)
 	{
-		final Point gatekeeper = town.gatekeeper();
-		final long seed = seed(entry, bot);
-		final List<Point> places = new ArrayList<>();
-		for (Point point : _townWalks.pointsNear(town.name(), gatekeeper, LOITER_RANGE))
-		{
-			places.add(loosen(seed + places.size(), List.of(point), terrain).get(0));
-		}
-		final List<Point> npcs = guildNpcs(town);
-		if (town.grocer() != null)
-		{
-			npcs.add(town.grocer());
-		}
-		for (Point npc : npcs)
-		{
-			if (HandoffPolicy.planarDistance(npc.x(), npc.y(), gatekeeper.x(), gatekeeper.y()) <= LOITER_RANGE)
-			{
-				places.add(frontSpot(seed + places.size(), npc, terrain));
-			}
-		}
-		final List<Point> away = new ArrayList<>();
-		for (Point place : places)
-		{
-			if (HandoffPolicy.planarDistance(player.getX(), player.getY(), place.x(), place.y()) > ERRAND_RANGE)
-			{
-				away.add(place);
-			}
-		}
-		if (away.isEmpty())
-		{
-			return frontSpot(Rnd.nextLong(), gatekeeper, terrain); // nothing else near: another place at the gatekeeper
-		}
-		return away.get(Rnd.get(away.size()));
+		return LivingTownMovement.standingAt(player, spot, terrain);
 	}
 
-	/**
-	 * Walks a live bot to a spot in town along the town's street walks ({@link TownWalks}): to the walk point nearest the
-	 * spot, then the last short stretch to the spot itself. A town without walks, or a bot too far from them, walks
-	 * straight there as before. While on a walk a stuck bot is never placed ahead: a placement inside a town can land it
-	 * behind a wall or outside the town wall, so it plans the stretch again instead (the errand overtime still moves it on).
-	 * @return whether it has arrived at the spot
-	 */
-	private boolean walkInTown(HotEntry entry, Player player, ColdBot bot, Point target, long now, double arriveRange)
-	{
-		return walkInTown(entry, player, bot, bot.getTown(), target, now, arriveRange);
-	}
-
-	/**
-	 * As {@link #walkInTown(HotEntry, Player, ColdBot, Point, long, double)}, on the walks of a given town (a bot leaving
-	 * town no longer has one on its row).
-	 */
-	private boolean walkInTown(HotEntry entry, Player player, ColdBot bot, String townName, Point target, long now, double arriveRange)
-	{
-		// Planned once per spot; while there is no walk yet (the bot is still far from the town's walks, as from the Dwarven
-		// Village arrival point) it is planned again every few seconds as the bot comes closer.
-		if (!target.equals(entry._townWalkTarget) || (((entry._townWalk == null) || entry._townWalk.isEmpty()) && ((now - entry._townWalkPlannedAt) >= TOWN_WALK_REPLAN_MS)))
-		{
-			entry._townWalkTarget = target;
-			entry._townWalkPlannedAt = now;
-			final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
-			entry._townWalk = loosen(seed(entry, bot), _townWalks.route(townName, new Point(player.getX(), player.getY(), player.getZ()), target, point -> clearWay(terrain, point, target), seed(entry, bot)), terrain);
-			entry._townWalkIndex = 0;
-			// Now and then it stops for a moment at a point along the way.
-			entry._townWalkPause = ((entry._townWalk.size() >= 3) && (Rnd.get(100) < WALK_PAUSE_PERCENT)) ? Rnd.get(1, entry._townWalk.size() - 2) : -1;
-			entry._townWalkPauseUntil = 0L;
-		}
-		final List<Point> walk = entry._townWalk;
-		final boolean onWalk = (walk != null) && !walk.isEmpty();
-		while (onWalk && (entry._townWalkIndex < walk.size()))
-		{
-			if (!walkToward(entry, player, walk.get(entry._townWalkIndex), now, ROUTE_POINT_RANGE, false))
-			{
-				return false;
-			}
-			if (entry._townWalkIndex == entry._townWalkPause)
-			{
-				if (entry._townWalkPauseUntil == 0L)
-				{
-					entry._townWalkPauseUntil = now + Rnd.get(WALK_PAUSE_MIN_MS, WALK_PAUSE_MAX_MS);
-				}
-				if (now < entry._townWalkPauseUntil)
-				{
-					return false;
-				}
-				entry._townWalkPause = -1;
-			}
-			entry._townWalkIndex++;
-		}
-		return walkToward(entry, player, target, now, arriveRange, !onWalk);
-	}
-
-	/**
-	 * @return whether a character has a short way from one point to the other: close enough, and walkable straight or
-	 *         along a path at most half as long again as the straight line (a way round a corner or a counter, not round
-	 *         the whole building to a door on its far side)
-	 */
-	private static boolean clearWay(GeoTerrain terrain, Point from, Point to)
-	{
-		final double straight = HandoffPolicy.planarDistance(from.x(), from.y(), to.x(), to.y());
-		if (straight > CLEAR_WAY_RANGE)
-		{
-			return false;
-		}
-		if (terrain.canWalk(from.x(), from.y(), from.z(), to.x(), to.y(), to.z()))
-		{
-			return true;
-		}
-		final List<GeoLocation> path = PathFinding.getInstance().findPath(from.x(), from.y(), from.z(), to.x(), to.y(), to.z(), terrain._instanceId, true);
-		if ((path == null) || (path.size() < 2))
-		{
-			return false;
-		}
-		double length = 0;
-		int x = from.x();
-		int y = from.y();
-		for (GeoLocation step : path)
-		{
-			length += HandoffPolicy.planarDistance(x, y, step.getX(), step.getY());
-			x = step.getX();
-			y = step.getY();
-		}
-		return length <= ((straight * CLEAR_WAY_DETOUR) + 100);
-	}
-
-	/** @return whether a standing character counts as at its spot: near it, on its level, and with no wall between */
-	private static boolean standingAt(Player player, Point spot, LivingRoute.Terrain terrain)
-	{
-		return !player.isMoving() && (HandoffPolicy.planarDistance(player.getX(), player.getY(), spot.x(), spot.y()) <= ERRAND_RANGE) && (Math.abs(player.getZ() - spot.z()) <= ROOF_RISE) && terrain.canWalk(player.getX(), player.getY(), player.getZ(), spot.x(), spot.y(), spot.z());
-	}
-
-	/**
-	 * @return the walk with each point moved up to {@link #WALK_SPREAD} in a direction of the bot's own, so bots on one
-	 *         walk go along the street loosely side by side instead of in single file over the same points; a moved point
-	 *         that leaves the street (another level, water, or not walkable from the walk point) stays where it was
-	 */
+	/** See {@link LivingTownMovement#loosen}. */
 	static List<Point> loosen(long seed, List<Point> walk, LivingRoute.Terrain terrain)
 	{
-		if (walk.isEmpty())
-		{
-			return walk;
-		}
-		final List<Point> out = new ArrayList<>(walk.size());
-		for (int i = 0; i < walk.size(); i++)
-		{
-			final Point point = walk.get(i);
-			final long mixed = ((seed * 0x9E3779B97F4A7C15L) + (i * 0xC2B2AE3D27D4EB4FL)) ^ (seed >>> 17);
-			final double angle = ((mixed >>> 11) & 0xFFFF) * ((2 * Math.PI) / 0x10000);
-			final double radius = (((mixed >>> 33) & 0xFF) / 255.0) * WALK_SPREAD;
-			final int x = (int) Math.round(point.x() + (Math.cos(angle) * radius));
-			final int y = (int) Math.round(point.y() + (Math.sin(angle) * radius));
-			if (terrain.known(x, y))
-			{
-				final int z = terrain.height(x, y, point.z());
-				if ((Math.abs(z - point.z()) <= FRONT_LEVEL_RANGE) && !terrain.water(x, y, z) && terrain.canWalk(point.x(), point.y(), point.z(), x, y, z))
-				{
-					out.add(new Point(x, y, z));
-					continue;
-				}
-			}
-			out.add(point);
-		}
-		return out;
+		return LivingTownMovement.loosen(seed, walk, terrain);
 	}
 
-	/**
-	 * @return where a bot stands at a town NPC: in front of it, on the side it faces (its spawn heading), at its own place
-	 *         to the side and at its own depth so several bots stand spread before the counter; the first distance in
-	 *         front with street under it, from the bot's own start, is used. An NPC without a known heading, or with no street in front, falls back to
-	 *         {@link #errandSpot}.
-	 */
-	private static Point frontSpot(long seed, Point stop, LivingRoute.Terrain terrain)
+	/** See {@link LivingTownMovement#frontSpot}. */
+	static Point frontSpot(long seed, Point stop, LivingRoute.Terrain terrain)
 	{
-		final int heading = stopHeading(stop);
-		if ((heading < 0) || !terrain.known(stop.x(), stop.y()))
-		{
-			return errandSpot(seed, stop, terrain);
-		}
-		final double angle = heading * ((2 * Math.PI) / 0x10000);
-		final long mixed = (seed * 0x9E3779B97F4A7C15L) ^ (seed >>> 17);
-		final double side = (((((mixed >>> 11) & 0xFF) / 255.0) * 2) - 1) * FRONT_SIDE_SPREAD;
-		final int start = (int) ((mixed >>> 23) % FRONT_DEPTHS);
-		for (int index = 0; index < FRONT_DISTANCES.length; index++)
-		{
-			final int distance = FRONT_DISTANCES[(index < FRONT_DEPTHS) ? ((start + index) % FRONT_DEPTHS) : index];
-			final int x = (int) Math.round(stop.x() + (Math.cos(angle) * distance));
-			final int y = (int) Math.round(stop.y() + (Math.sin(angle) * distance));
-			if (!terrain.known(x, y))
-			{
-				continue;
-			}
-			final int z = terrain.height(x, y, stop.z());
-			if ((Math.abs(z - stop.z()) > FRONT_LEVEL_RANGE) || terrain.water(x, y, z))
-			{
-				continue;
-			}
-			// Its own place along the counter: full step to its side, the same on the other side, then smaller steps, or
-			// the middle, whichever stays on the street.
-			for (double share : FRONT_SIDE_SHARES)
-			{
-				final int sx = (int) Math.round(x - (Math.sin(angle) * side * share));
-				final int sy = (int) Math.round(y + (Math.cos(angle) * side * share));
-				if (!terrain.known(sx, sy))
-				{
-					continue;
-				}
-				final int sz = terrain.height(sx, sy, z);
-				if ((Math.abs(sz - stop.z()) <= FRONT_LEVEL_RANGE) && !terrain.water(sx, sy, sz) && terrain.canWalk(x, y, z, sx, sy, sz) && terrain.canWalk(sx, sy, sz, x, y, z))
-				{
-					return new Point(sx, sy, sz);
-				}
-			}
-			return new Point(x, y, z);
-		}
-		return errandSpot(seed, stop, terrain);
+		return LivingTownMovement.frontSpot(seed, stop, terrain);
 	}
 
-	/** @return the spawn heading of the NPC standing at a town stop (looked up once per stop), or -1 when none is known */
-	private static int stopHeading(Point stop)
-	{
-		return STOP_HEADINGS.computeIfAbsent(stop, point ->
-		{
-			for (Set<Spawn> spawns : SpawnTable.getInstance().getSpawnTable().values())
-			{
-				for (Spawn spawn : spawns)
-				{
-					if ((Math.abs(spawn.getX() - point.x()) <= 16) && (Math.abs(spawn.getY() - point.y()) <= 16) && (Math.abs(spawn.getZ() - point.z()) <= 64))
-					{
-						final int heading = spawn.getHeading();
-						return ((heading >= 0) && (heading < 0x10000)) ? heading : -1;
-					}
-				}
-			}
-			return -1;
-		});
-	}
-
-	/**
-	 * @return where around a town errand stop this bot stands: the same spot every visit, at its own angle and distance
-	 *         from the stop, on the street. A spot on a roof or a wall top (no street layer under it) or in water is
-	 *         turned a further eighth around, up to eight times, and when none fits the bot stands at the stop itself.
-	 */
+	/** See {@link LivingTownMovement#errandSpot}. */
 	static Point errandSpot(long seed, Point stop, LivingRoute.Terrain terrain)
 	{
-		final long mixed = (seed * 0x9E3779B97F4A7C15L) ^ (seed >>> 17);
-		final double angle = ((mixed >>> 11) & 0xFFFF) * ((2 * Math.PI) / 0x10000);
-		final double radius = ERRAND_SPREAD_MIN + ((((mixed >>> 33) & 0xFF) / 255.0) * (ERRAND_SPREAD_MAX - ERRAND_SPREAD_MIN));
-		if (!terrain.known(stop.x(), stop.y()))
-		{
-			return new Point((int) Math.round(stop.x() + (Math.cos(angle) * radius)), (int) Math.round(stop.y() + (Math.sin(angle) * radius)), stop.z());
-		}
-		for (int attempt = 0; attempt < 8; attempt++)
-		{
-			final double turn = angle + (attempt * (Math.PI / 4));
-			final int x = (int) Math.round(stop.x() + (Math.cos(turn) * radius));
-			final int y = (int) Math.round(stop.y() + (Math.sin(turn) * radius));
-			if (!terrain.known(x, y))
-			{
-				continue;
-			}
-			final int z = terrain.height(x, y, stop.z());
-			if ((Math.abs(z - stop.z()) <= ROOF_RISE) && !terrain.water(x, y, z))
-			{
-				return new Point(x, y, z);
-			}
-		}
-		return new Point(stop.x(), stop.y(), terrain.height(stop.x(), stop.y(), stop.z()));
+		return LivingTownMovement.errandSpot(seed, stop, terrain);
 	}
 
-	/**
-	 * @return whether the character stands on a roof near an errand stop: well above the stop, with a street layer at the
-	 *         stop's height under it (an upper street, as in Rune, has none, so it never counts)
-	 */
+	/** See {@link LivingTownMovement#onRoof}. */
 	static boolean onRoof(Player player, Point stop, LivingRoute.Terrain terrain)
 	{
-		if ((player.getZ() - stop.z()) <= ROOF_RISE)
-		{
-			return false;
-		}
-		if ((HandoffPolicy.planarDistance(player.getX(), player.getY(), stop.x(), stop.y()) > ROOF_CHECK_RANGE) || !terrain.known(player.getX(), player.getY()))
-		{
-			return false;
-		}
-		return Math.abs(terrain.height(player.getX(), player.getY(), stop.z()) - stop.z()) <= ROOF_RISE;
+		return LivingTownMovement.onRoof(player, stop, terrain);
 	}
 
-	/**
-	 * @return whether a move or a placement at this point would lift the character up a wall: a point that is more than
-	 *         a roof's height above it and closer than it is high, which no slope or stair climbs
-	 */
-	private static boolean upWall(Player player, LivingRoute.Terrain terrain, int x, int y, int z)
+	/** See {@link LivingTownMovement#upWall}. */
+	static boolean upWall(Player player, LivingRoute.Terrain terrain, int x, int y, int z)
 	{
-		final int rise = terrain.height(x, y, z) - player.getZ();
-		return (rise > ROOF_RISE) && (rise > HandoffPolicy.planarDistance(player.getX(), player.getY(), x, y));
+		return LivingTownMovement.upWall(player, terrain, x, y, z);
 	}
 
-	/**
-	 * Keeps the live character walking toward a target the way a player would: along a route planned around water and
-	 * over bridges ({@link LivingRoute}), one stretch at a time, the engine's pathfinding handling each short stretch. A
-	 * long walk is planned in pieces. Where there is no terrain data to plan on, the old walk is used: a target close
-	 * enough is walked to directly, a far one one waypoint at a time on the straight heading or headings to either side. A
-	 * walk that stops gaining ground is planned again, and if it stays stuck the character is placed at its next waypoint
-	 * (never in water) and carries on.
-	 * @param arriveRange how close counts as there
-	 * @return whether it has arrived
-	 */
-	private boolean walkToward(HotEntry entry, Player player, Point target, long now, double arriveRange)
+	/** See {@link LivingMovement#walkToward}. */
+	boolean walkToward(HotEntry entry, Player player, Point target, long now, double arriveRange)
 	{
-		return walkToward(entry, player, target, now, arriveRange, true);
+		return livingMovement().walkToward(entry, player, target, now, arriveRange);
 	}
 
-	/**
-	 * As {@link #walkToward(HotEntry, Player, Point, long, double)}.
-	 * @param mayHop whether a walk that stays stuck may place the character ahead (never inside a town walk)
-	 */
-	private boolean walkToward(HotEntry entry, Player player, Point target, long now, double arriveRange, boolean mayHop)
+	/** See {@link LivingMovement#walkToward}. */
+	boolean walkToward(HotEntry entry, Player player, Point target, long now, double arriveRange, boolean mayHop)
 	{
-		final double distance = HandoffPolicy.planarDistance(player.getX(), player.getY(), target.x(), target.y());
-		if (distance <= arriveRange)
-		{
-			final ZoneCatalog.Underground below = overDungeonTarget(player, target);
-			if (below != null)
-			{
-				// Right over a point in a dungeon under the surface (FPC-488): on the land or the sea floor above it, not in
-				// it. Walking on would not get it down, and it hunted up there before: it is put on the target's floor.
-				PhantomManager.getInstance().livingTeleport(player, target.x(), target.y(), target.z());
-			}
-			clearRoute(entry);
-			return true;
-		}
-		if (!target.equals(entry._routeTarget))
-		{
-			clearRoute(entry);
-			entry._routeTarget = target;
-			resetProgress(entry, now);
-		}
-		if (PhantomManager.isLivingUnderAttack(player))
-		{
-			resetProgress(entry, now); // held up by a fight, not by the terrain: never hop it away mid-fight
-			entry._route = null; // a fight moves it off its route: plan again from where it ends
-			return false;
-		}
-		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
-		if ((entry._route == null) && !entry._routeFailed)
-		{
-			entry._route = LivingRoute.plan(terrain, new Point(player.getX(), player.getY(), player.getZ()), target);
-			// A partial plan (its coarse grid found no way through, as through a shop's narrow door) ends by the wall nearest
-			// the target, and the bot walked along the outside wall before it turned back to the door. When the engine's own
-			// pathfinding reaches the target from here, it walks with that instead (FPC-347).
-			if ((entry._route != null) && !entry._route.isEmpty() && !target.equals(entry._route.getLast()) && (distance <= DIRECT_WALK_RANGE) && enginePath(player, target))
-			{
-				entry._route = null;
-			}
-			entry._routeIndex = 0;
-			entry._routeFailed = entry._route == null;
-			resetProgress(entry, now);
-		}
-		if (entry._route != null)
-		{
-			return followRoute(entry, player, terrain, now, mayHop);
-		}
-		return walkStraight(entry, player, target, distance, terrain, now, mayHop);
+		return livingMovement().walkToward(entry, player, target, now, arriveRange, mayHop);
 	}
 
-	/** One tick along the planned route. */
-	private boolean followRoute(HotEntry entry, Player player, GeoTerrain terrain, long now, boolean mayHop)
+	/** See {@link LivingMovement#backIntoDungeon}. */
+	boolean backIntoDungeon(Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
-		final PhantomManager phantoms = PhantomManager.getInstance();
-		Point next = entry._route.get(entry._routeIndex);
-		double toNext = HandoffPolicy.planarDistance(player.getX(), player.getY(), next.x(), next.y());
-		boolean advanced = false;
-		while ((toNext <= ROUTE_POINT_RANGE) && (entry._routeIndex < (entry._route.size() - 1)))
-		{
-			entry._routeIndex++;
-			next = entry._route.get(entry._routeIndex);
-			toNext = HandoffPolicy.planarDistance(player.getX(), player.getY(), next.x(), next.y());
-			advanced = true;
-		}
-		if (toNext <= ROUTE_POINT_RANGE)
-		{
-			entry._route = null; // the end of a partial plan: plan the rest from here on the next tick
-			resetProgress(entry, now);
-			return false;
-		}
-		if (advanced)
-		{
-			resetProgress(entry, now);
-		}
-		else if (toNext < (entry._bestDistance - 50.0))
-		{
-			entry._bestDistance = toNext;
-			entry._progressAt = now;
-		}
-		if ((now - entry._progressAt) > STUCK_MS)
-		{
-			if (!entry._replanned)
-			{
-				entry._replanned = true; // first plan again from where it stands
-				entry._route = null;
-			}
-			else
-			{
-				entry._replanned = false;
-				if (mayHop && !terrain.water(next.x(), next.y(), next.z()) && !upWall(player, terrain, next.x(), next.y(), next.z()))
-				{
-					phantoms.livingTeleport(player, next.x(), next.y(), next.z());
-				}
-				entry._route = null;
-			}
-			resetProgress(entry, now);
-			return false;
-		}
-		if (player.isMoving() && !advanced)
-		{
-			return false;
-		}
-		if (upWall(player, terrain, next.x(), next.y(), next.z()) || !phantoms.livingMoveTo(player, next.x(), next.y(), next.z()))
-		{
-			entry._route = null; // the stretch cannot be walked after all (a door, a moved obstacle): plan again
-		}
-		return false;
+		return livingMovement().backIntoDungeon(player, bot, life, now);
 	}
 
-	/** The walk used where there is no terrain data to plan a route on. */
-	private boolean walkStraight(HotEntry entry, Player player, Point target, double distance, GeoTerrain terrain, long now, boolean mayHop)
+	/** See {@link LivingMovement#clearRoute}. */
+	static void clearRoute(HotEntry entry)
 	{
-		if (distance < (entry._bestDistance - 50.0))
-		{
-			entry._bestDistance = distance;
-			entry._progressAt = now;
-		}
-		if ((now - entry._progressAt) > STUCK_MS)
-		{
-			final Point hop = waypoint(player, target, distance, WAYPOINT_STEP, 0.0);
-			if (mayHop && !terrain.water(hop.x(), hop.y(), terrain.height(hop.x(), hop.y(), hop.z())) && !upWall(player, terrain, hop.x(), hop.y(), hop.z()))
-			{
-				PhantomManager.getInstance().livingTeleport(player, hop.x(), hop.y(), hop.z());
-			}
-			entry._routeFailed = false; // try planning again from the new spot
-			resetProgress(entry, now);
-			return false;
-		}
-		if (player.isMoving())
-		{
-			return false;
-		}
-		final PhantomManager phantoms = PhantomManager.getInstance();
-		if ((distance <= DIRECT_WALK_RANGE) && !upWall(player, terrain, target.x(), target.y(), target.z()) && phantoms.livingMoveTo(player, target.x(), target.y(), target.z()))
-		{
-			return false;
-		}
-		for (double step : WAYPOINT_STEPS)
-		{
-			for (double turn : WAYPOINT_TURNS)
-			{
-				final Point hop = waypoint(player, target, distance, step, turn);
-				if (!upWall(player, terrain, hop.x(), hop.y(), hop.z()) && phantoms.livingMoveTo(player, hop.x(), hop.y(), hop.z()))
-				{
-					return false;
-				}
-			}
-		}
-		return false; // nothing reachable this tick; the stuck fallback takes over if it stays that way
-	}
-
-	/**
-	 * @return the dungeon under the surface (FPC-488) the target lies in while the character stands above its floors, or
-	 *         null when they are on the same level (or the target is not in such a dungeon)
-	 */
-	private ZoneCatalog.Underground overDungeonTarget(Player player, Point target)
-	{
-		final ColdLife.Context life = _life;
-		final ZoneCatalog.Underground underground = (life == null) ? null : life.catalog().undergroundAt(target.x(), target.y());
-		return ((underground != null) && underground.inBand(target.z()) && (player.getZ() > underground.maxZ())) ? underground : null;
-	}
-
-	/**
-	 * Puts a hunting bot that ended up above its dungeon (FPC-488) back down at the zone's spot nearest to it: on the sea
-	 * floor over the Elven Ruins, or the land over the Elven Fortress dungeon, where it was dragged by a chase or clipped
-	 * into a wall. Its hunt starts again from there.
-	 * @return whether it was put back
-	 */
-	private boolean backIntoDungeon(Player player, ColdBot bot, ColdLife.Context life, long now)
-	{
-		final ZoneCatalog.Zone zone = life.catalog().zone(bot.getZone());
-		final ZoneCatalog.Underground underground = life.catalog().undergroundOf(zone);
-		if ((underground == null) || !underground.covers(player.getX(), player.getY()) || (player.getZ() <= underground.maxZ()) || player.isCastingNow())
-		{
-			return false;
-		}
-		final Point here = new Point(player.getX(), player.getY(), player.getZ());
-		Point best = null;
-		for (Point spot : zone.spots())
-		{
-			if (underground.holds(spot) && ((best == null) || (spot.distance(here) < best.distance(here))))
-			{
-				best = spot;
-			}
-		}
-		if (best == null)
-		{
-			return false;
-		}
-		final PhantomManager phantoms = PhantomManager.getInstance();
-		phantoms.setLivingIdle(player, true); // drops its target and stops the hunt, so nothing drags it back up
-		phantoms.livingTeleport(player, best.x(), best.y(), best.z());
-		phantoms.setLivingIdle(player, false); // hunts again, around the spot
-		bot.getDecisions().add(now, null, "Back down into " + underground.name() + ": it stood above the dungeon at " + here.z());
-		return true;
-	}
-
-	/** @return whether the engine's pathfinding has a way from the character to the target (or it can walk there straight) */
-	private static boolean enginePath(Player player, Point target)
-	{
-		final int z = GeoEngine.getInstance().getHeight(target.x(), target.y(), target.z());
-		if (GeoEngine.getInstance().canMoveToTarget(player.getX(), player.getY(), player.getZ(), target.x(), target.y(), z, player.getInstanceId()))
-		{
-			return true;
-		}
-		final List<GeoLocation> path = PathFinding.getInstance().findPath(player.getX(), player.getY(), player.getZ(), target.x(), target.y(), z, player.getInstanceId(), true);
-		return (path != null) && (path.size() >= 2);
-	}
-
-	private static void clearRoute(HotEntry entry)
-	{
-		entry._route = null;
-		entry._routeIndex = 0;
-		entry._routeTarget = null;
-		entry._routeFailed = false;
-		entry._replanned = false;
+		LivingMovement.clearRoute(entry);
 	}
 
 	/** The live terrain for route planning: the server's geodata, and its water zones (the sea and the rivers at sea level). */
-	private static final class GeoTerrain implements LivingRoute.Terrain
+	static final class GeoTerrain implements LivingRoute.Terrain
 	{
-		private final int _instanceId;
+		final int _instanceId;
 
-		private GeoTerrain(int instanceId)
+		GeoTerrain(int instanceId)
 		{
 			_instanceId = instanceId;
 		}
@@ -3132,53 +2165,28 @@ public class HotColdHandoff
 		}
 	}
 
-	/**
-	 * Stands a dead live bot up in a town, the way a player does: at the server's own "to village" point when a town with
-	 * shops is near it, otherwise at that town. The row then recovers there and runs its errands (see
-	 * {@link ColdLife#diedHot}). Game thread, under the bot's monitor.
-	 */
-	private void reviveInTown(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
+	/** See {@link LivingTownMovement#reviveInTown}. */
+	void reviveInTown(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
-		final Point where = townPointFor(player, life);
-		final List<DecisionLog.Event> events = new ArrayList<>();
-		if (ColdLife.diedHot(bot, where, now, life, events) == null)
-		{
-			return; // no town known: stays down until one is (the catalog always has towns in practice)
-		}
-		bot.getDecisions().addTick(now, events);
-		final Point stand = arrivalSpot(bot, where);
-		PhantomManager.getInstance().livingRevive(player, stand.x(), stand.y(), stand.z());
-		PhantomManager.getInstance().setLivingIdle(player, true); // its party lets go now, before its members follow it to town
-		entry._deadSince = 0;
-		entry._fightingSince = 0;
-		entry._applied = null; // the next step sits it down to recover
-		clearRoute(entry);
-		entry._townWalkTarget = null;
-		resetProgress(entry, now);
+		livingTownMovement().reviveInTown(entry, player, bot, life, now);
 	}
 
-	/** Where a dead character stands up: the server's "to village" point, or the nearest town with shops when that is far from it. */
-	private static Point townPointFor(Player player, ColdLife.Context life)
+	/** See {@link LivingTownMovement#townPointFor}. */
+	static Point townPointFor(Player player, ColdLife.Context life)
 	{
-		final Location village = MapRegionData.getInstance().getTeleToLocation(player, TeleportWhereType.TOWN);
-		final Point where = (village == null) ? new Point(player.getX(), player.getY(), player.getZ()) : new Point(village.getX(), village.getY(), village.getZ());
-		final Town nearest = life.catalog().nearestShoppingTown(where);
-		return ((nearest != null) && (nearest.arrival().distance(where) > REVIVE_TOWN_RANGE)) ? nearest.arrival() : where;
+		return LivingTownMovement.townPointFor(player, life);
 	}
 
-	/** A point {@code step} units from the character, on the heading to the target turned by {@code turn} radians. */
-	private static Point waypoint(Player player, Point target, double distance, double step, double turn)
+	/** See {@link LivingMovement#waypoint}. */
+	static Point waypoint(Player player, Point target, double distance, double step, double turn)
 	{
-		final double length = Math.min(step, distance);
-		final double heading = Math.atan2(target.y() - player.getY(), target.x() - player.getX()) + turn;
-		final double t = length / Math.max(1.0, distance);
-		return new Point((int) Math.round(player.getX() + (Math.cos(heading) * length)), (int) Math.round(player.getY() + (Math.sin(heading) * length)), (int) Math.round(player.getZ() + ((target.z() - player.getZ()) * t)));
+		return LivingMovement.waypoint(player, target, distance, step, turn);
 	}
 
-	private static void resetProgress(HotEntry entry, long now)
+	/** See {@link LivingMovement#resetProgress}. */
+	static void resetProgress(HotEntry entry, long now)
 	{
-		entry._bestDistance = Double.MAX_VALUE;
-		entry._progressAt = now;
+		LivingMovement.resetProgress(entry, now);
 	}
 
 	/**
@@ -3357,18 +2365,10 @@ public class HotColdHandoff
 		return bot;
 	}
 
-	/** Copies the shots (for its weapon), potions of each kind, Scrolls of Escape and arrows the character carries into its row. */
+	/** See {@link LivingStateCapture#captureSupplies}. */
 	static void captureSupplies(ColdBot bot, Player player)
 	{
-		final long[] consumables = PhantomManager.getInstance().captureLivingConsumables(player);
-		bot.setShotItem((int) consumables[5 + LivingSupplies.POTION_IDS.length]);
-		bot.setSoulshots(consumables[0]); // capture what the bot actually used while hot
-		for (int i = 0; i < LivingSupplies.POTION_IDS.length; i++)
-		{
-			bot.setPotionCount(LivingSupplies.POTION_IDS[i], consumables[3 + i]); // each kind it still carries
-		}
-		bot.setEscapes(consumables[2]);
-		bot.setArrows((int) consumables[3 + LivingSupplies.POTION_IDS.length], consumables[4 + LivingSupplies.POTION_IDS.length]);
+		LivingStateCapture.captureSupplies(bot, player);
 	}
 
 	/** An autopilot row is never saved, so its sales to the trader go into the town's stock here, as a bot's row save does. */
@@ -3464,48 +2464,22 @@ public class HotColdHandoff
 		return LivingRoute.spread(terrain, bot.getId(), here, here, SPAWN_SPREAD_MIN, SPAWN_SPREAD_MAX);
 	}
 
-	/** @return the town stop (a master, the grocer or the gatekeeper) the cold bot stands at, or null when at none */
-	private Point townStopAt(ColdBot bot)
+	/** See {@link LivingTownMovement#townStopAt}. */
+	Point townStopAt(ColdBot bot)
 	{
-		final ColdLife.Context life = _life;
-		final Town town = ((life == null) || (bot.getTown() == null)) ? null : life.catalog().town(bot.getTown());
-		if (town == null)
-		{
-			return null;
-		}
-		final Point here = new Point(bot.getX(), bot.getY(), bot.getZ());
-		final List<Point> stops = guildNpcs(town);
-		stops.add(town.grocer());
-		stops.add(town.gatekeeper());
-		for (Point stop : stops)
-		{
-			if ((stop != null) && (stop.distance(here) <= SPAWN_STOP_RANGE))
-			{
-				return stop;
-			}
-		}
-		return null;
+		return livingTownMovement().townStopAt(bot);
 	}
 
-	/**
-	 * @return the errand a bot going hot at a town stop carries on with: one appearing at the gatekeeper has done its
-	 *         shopping (the grocer is behind it), anywhere else it starts at the grocer (FPC-311)
-	 */
-	private int spawnErrandStep(ColdBot bot)
+	/** See {@link LivingTownMovement#spawnErrandStep}. */
+	int spawnErrandStep(ColdBot bot)
 	{
-		final ColdLife.Context life = _life;
-		final Town town = ((life == null) || (bot.getTown() == null)) ? null : life.catalog().town(bot.getTown());
-		final Point stop = townStopAt(bot);
-		return ((town != null) && (stop != null) && stop.equals(town.gatekeeper())) ? ERRANDS_DONE : 0;
+		return livingTownMovement().spawnErrandStep(bot);
 	}
 
-	/**
-	 * @return this bot's own spot around a point every bot arrives on (a Scroll of Escape or gatekeeper arrival, a revive
-	 *         point), so a wave of arrivals does not land stacked on one spot (FPC-311)
-	 */
-	private static Point arrivalSpot(ColdBot bot, Point point)
+	/** See {@link LivingTownMovement#arrivalSpot}. */
+	static Point arrivalSpot(ColdBot bot, Point point)
 	{
-		return LivingRoute.spread(new GeoTerrain(0), bot.getId(), point, point, SPAWN_SPREAD_MIN, SPAWN_SPREAD_MAX);
+		return LivingTownMovement.arrivalSpot(bot, point);
 	}
 
 	/** Locks the bot and dispatches its materialization to the game thread. Called on the resolver thread. */
@@ -3738,7 +2712,7 @@ public class HotColdHandoff
 	}
 
 	/** Captures the hot character's progress back into the row and despawns it, keeping the persistent character. */
-	private void cool(ColdBot bot, Player player, long now)
+	void cool(ColdBot bot, Player player, long now)
 	{
 		if (_pilots.contains(bot.getId()))
 		{
@@ -3931,7 +2905,7 @@ public class HotColdHandoff
 	}
 
 	/** A hot bot signed up in the REAL Olympiad queue: when it signed up, the stage the server last showed for it and since when, and since when its character has been out of the world (0 = in it). Real time (server state). */
-	private static final class Signed
+	static final class Signed
 	{
 		private final long _since = System.currentTimeMillis();
 		private volatile HotOlympiad.Stage _stage = HotOlympiad.Stage.QUEUED;
@@ -3940,7 +2914,7 @@ public class HotColdHandoff
 	}
 
 	/** Hot bots signed up in the REAL Olympiad queue (see {@link HotOlympiad}). */
-	private final ConcurrentHashMap<Long, Signed> _olympiad = new ConcurrentHashMap<>();
+	final ConcurrentHashMap<Long, Signed> _olympiad = new ConcurrentHashMap<>();
 
 	/** @return whether the bot is signed up in the real Olympiad (queued or in a game); the cold paper Olympiad leaves it alone */
 	public boolean olympiadHeld(long id)
@@ -3949,7 +2923,7 @@ public class HotColdHandoff
 	}
 
 	/** @return where the server has the bot's character: in no queue, waiting in one, or picked for a game (the stage clock restarts when it changes) */
-	private static HotOlympiad.Stage olympiadStage(Signed signed, Player player)
+	static HotOlympiad.Stage olympiadStage(Signed signed, Player player)
 	{
 		final HotOlympiad.Stage stage = HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)];
 		if (stage != signed._stage)
@@ -3977,15 +2951,10 @@ public class HotColdHandoff
 		return HotOlympiad.holdsHot(stage, System.currentTimeMillis() - signed._since, inGameMs(signed, stage));
 	}
 
-	/** The winner's tokens the live character holds go into the row (and leave the character, so no later read counts them twice), as the pet items are read back. Caller holds the bot's monitor. */
-	private static void captureOlympiadTokens(ColdBot bot, Player player)
+	/** See {@link LivingStateCapture#captureOlympiadTokens}. */
+	static void captureOlympiadTokens(ColdBot bot, Player player)
 	{
-		final int item = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.reward(false)[0];
-		final int count = (item <= 0) ? 0 : (int) Math.min(Integer.MAX_VALUE, player.getInventory().getInventoryItemCount(item, -1));
-		if ((count > 0) && player.destroyItemByItemId(ItemProcessType.TRANSFER, item, count, null, false))
-		{
-			HotOlympiad.takeTokens(bot, item, count);
-		}
+		LivingStateCapture.captureOlympiadTokens(bot, player);
 	}
 
 	/**
@@ -4502,302 +3471,34 @@ public class HotColdHandoff
 		return (zone != null) && zone.isSevenSigns();
 	}
 
-	/**
-	 * Makes the row's registration a real one in the server's Seven Signs, so the dungeon gatekeepers and the server's own ejection treat the body as a member of
-	 * its side: a new member is registered (Dusk is refused when its own clan holds a castle, checked here on the live clan), and a member that changed sides
-	 * while cold (the no-schedule mode, ColdLife.joinSide) is moved over with its seal vote.
-	 */
-	private void mirrorSigns(ColdBot bot, Player phantom)
+	/** See {@link LivingStateCapture#mirrorSigns}. */
+	void mirrorSigns(ColdBot bot, Player phantom)
 	{
-		final SevenSignsRules.State state = ColdLife.signsState();
-		if ((bot.getId() > 0) && ColdLife.isMember(bot, state)) // never a real player's character on autopilot (negative id): its registration is its own
-		{
-			final SevenSigns signs = SevenSigns.getInstance();
-			final int side = bot.getSignsCabal();
-			final int server = signs.getPlayerCabal(phantom.getObjectId());
-			final boolean voted = (server != SevenSignsRules.CABAL_NULL) && (signs.getPlayerSeal(phantom.getObjectId()) != SevenSigns.SEAL_NULL); // an older registration with a vote
-			if (server == SevenSignsRules.CABAL_NULL)
-			{
-				if ((side == SevenSignsRules.CABAL_DUSK) && state.castleDusk() && (phantom.getClan() != null) && (phantom.getClan().getCastleId() > 0))
-				{
-					bot.setSigns(0, 0); // the server would have refused it
-					ColdLife.duskRefused(bot, state.cycle());
-				}
-				else
-				{
-					signs.setLivingMember(phantom.getObjectId(), side); // its side only: no vote in the server's seal count
-				}
-			}
-			else if ((server != side) || voted)
-			{
-				signs.setLivingMember(phantom.getObjectId(), side);
-			}
-		}
+		livingStateCapture().mirrorSigns(bot, phantom);
 	}
 
-	/** Reads the registration back: the server's Seven Signs are the truth for a body (its side and seal, else none). */
-	private void captureSigns(ColdBot bot, Player player)
+	/** See {@link LivingStateCapture#captureForShutdown}. */
+	void captureForShutdown(ColdBot bot, Player player, long now)
 	{
-		final SevenSignsRules.State state = ColdLife.signsState();
-		final SevenSigns signs = SevenSigns.getInstance();
-		final int server = signs.getPlayerCabal(player.getObjectId());
-		if ((state != null) && (server != SevenSignsRules.CABAL_NULL))
-		{
-			final int seal = signs.getPlayerSeal(player.getObjectId());
-			bot.setSigns((seal == SevenSigns.SEAL_NULL) ? SevenSignsRules.SEAL_STRIFE : seal, state.cycle()); // a bot casts no real vote; its own (the bots' Strife contest) is Strife
-			bot.setSignsSide(server, bot.getSignsRound());
-		}
-		else if (state != null)
-		{
-			bot.setSigns(0, 0);
-		}
+		livingStateCapture().captureForShutdown(bot, player, now);
 	}
 
-	private void captureForShutdown(ColdBot bot, Player player, long now)
+	/** See {@link LivingStateCapture#capture}. */
+	void capture(ColdBot bot, Player player, long now)
 	{
-		final Signed signed = _olympiad.get(bot.getId());
-		if (signed != null)
-		{
-			final HotOlympiad.Stage stage = olympiadStage(signed, player);
-			if (stage == HotOlympiad.Stage.QUEUED)
-			{
-				PhantomOlympiadBridge.unregister(player); // out of the server's queue before the character goes
-			}
-			else if (stage == HotOlympiad.Stage.IN_GAME)
-			{
-				// Everything is captured (level, experience, SP, purse, items, tokens) except what the stadium makes false: the row keeps the place,
-				// health and trip it had before the game (the last refresh skipped the game, so these are the last known).
-				final HotOlympiad.Place before = HotOlympiad.Place.of(bot);
-				capture(bot, player, now);
-				before.restore(bot);
-				return;
-			}
-		}
-		capture(bot, player, now);
+		livingStateCapture().capture(bot, player, now);
 	}
 
-	private void capture(ColdBot bot, Player player, long now)
+	/** See {@link LivingStateCapture#captureLive}. */
+	void captureLive(ColdBot bot, Player player, long now)
 	{
-		closeLiveStore(bot, player); // cooling, shutdown or logout: the unsold goods go back to the row's bag before the character is read
-		captureLive(bot, player, now);
+		livingStateCapture().captureLive(bot, player, now);
 	}
 
-	/** The capture of a bot that stays hot: a store it sits in stays open (its goods are not loot, see {@code livingReviewBag}). */
-	private void captureLive(ColdBot bot, Player player, long now)
+	/** See {@link LivingStateCapture#wearPickedUp}. */
+	void wearPickedUp(ColdBot bot, Player player, long now)
 	{
-		final int level = player.getLevel();
-		bot.setLevel(level);
-		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));
-		final LivingClans clans = _clans;
-		if (clans != null)
-		{
-			clans.collect(bot, player); // a Blood Mark it picked up for real leaves the character for the clan warehouse
-		}
-		if ((clans != null) && (player.getAdena() > bot.getAdena()))
-		{
-			// A real deposit: the tithe leaves the character's inventory and waits to enter the clan warehouse.
-			final long paid = clans.tithe(bot, player.getAdena() - bot.getAdena(), player.getAdena());
-			if (paid > 0L)
-			{
-				player.reduceAdena(ItemProcessType.TRANSFER, (int) paid, null, false);
-			}
-		}
-		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now); // shortcut: adena from its private store sales is booked as live play income, not as a store sale, until the ledger gets a store flow
-		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
-		if (bot.getSkills() != null)
-		{
-			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)
-		}
-		if ((_life != null) && (_life.hennas() != null))
-		{
-			bot.setHennas(String.join(",", PhantomManager.getInstance().livingHennasOf(player).stream().map(String::valueOf).toList())); // the live symbols are the truth between ticks
-		}
-		captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
-		captureSupplies(bot, player);
-		if (PhantomManager.livingBuysCrystals())
-		{
-			// The summoning crystals it still holds replace the row's (the live summons and upkeep spent the rest).
-			PhantomManager.getInstance().captureLivingCrystals(player).forEach((crystal, count) ->
-			{
-				final long had = bot.getItems().carried().getOrDefault(crystal, 0L);
-				if (count > had)
-				{
-					bot.getItems().takeIn(crystal, count - had);
-				}
-				else if (count < had)
-				{
-					bot.getItems().remove(crystal, had - count);
-				}
-			});
-		}
-		capturePetItems(bot, player);
-		captureManorItems(bot, player);
-		PhantomManager.getInstance().setLivingSow(player, ColdLife.manorPlan(bot, false)); // its cold verdict on sowing, for the live hunt
-		capturePet(bot, player);
-		if (!_pilots.contains(bot.getId())) // never a player's own character on autopilot: its Noblesse Gate Passes are its player's, not a bot's winnings
-		{
-			captureOlympiadTokens(bot, player); // the winner's tokens of a real Olympiad game
-		}
-		if (_carryHpMp)
-		{
-			// The cold fight loop carries on from the HP and MP the character has (a dead one comes back whole after its recovery).
-			bot.setSimHp(player.isDead() ? -1 : player.getCurrentHp());
-			bot.setSimMp(player.isDead() ? -1 : player.getCurrentMp());
-			bot.setCarriedState(player.isDead() ? CarriedState.NONE.withPenalty(player.getDeathPenaltyBuffLevel()) : captureCarried(player)); // a dead bot keeps only its death penalty
-		}
-		captureSigns(bot, player);
-		if (!player.isInsideZone(ZoneId.CLAN_HALL)) // in its clan's hall the row keeps the town's arrival point (a spawn or the exit from the hall would land inside)
-		{
-			bot.setX(player.getX());
-			bot.setY(player.getY());
-			bot.setZ(player.getZ());
-		}
-		// The Newbie Helper's buffs it still has on the character set the row's (the level they were cast at is kept).
-		final long buffLeft = PhantomManager.getInstance().livingNewbieBuffLeft(player);
-		if (buffLeft > 0L)
-		{
-			bot.setNewbieBuff(now + buffLeft, (bot.getNewbieBuffLevel() > 0) ? bot.getNewbieBuffLevel() : level);
-		}
-		else
-		{
-			bot.setNewbieBuff(0L, 0); // gone on the character (ran out, a death): the row matches, since activation put the row's buffs on it
-		}
-
-		final TravelLeg leg = bot.getLeg();
-		if ((leg != null) && !ColdLife.isHunting(bot.getActivity()))
-		{
-			final Point here = new Point(player.getX(), player.getY(), player.getZ());
-			final ColdLife.Context life = _life;
-			if (leg.from().equals(leg.to()) || (life == null))
-			{
-				bot.setLeg(new TravelLeg(here, here, leg.startAt(), leg.endAt()));
-			}
-			else if ((ColdLife.TO_ZONE.equals(bot.getActivity()) || ColdLife.TO_ENTRANCE.equals(bot.getActivity())) && (HandoffPolicy.planarDistance(here.x(), here.y(), leg.from().x(), leg.from().y()) > TELEPORT_START_RANGE))
-			{
-				// Still walking up to the gatekeeper: the trip begins with the teleport, so it keeps its start and its time.
-			}
-			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()) || ColdLife.NEWBIE_GUIDE.equals(bot.getActivity()) || ColdLife.SIGNS_PRIEST.equals(bot.getActivity()))
-			{
-				// The visit keeps its end time: the bot stands before the NPC, never on it, so a walk re-timed from here to the
-				// NPC would always end a moment from now and the visit (and its overtime) would never be over.
-				bot.setLeg(new TravelLeg(here, leg.to(), leg.startAt(), leg.endAt()));
-			}
-			else
-			{
-				bot.setLeg(TravelLeg.walk(here, leg.to(), now, ColdLife.travelSpeed(bot, life.travel().moveSpeed()))); // a ride goes on at the strider's speed
-			}
-		}
-	}
-
-	/**
-	 * While live, every scan: puts on the better pieces it picked up (a ring, a helmet) without waiting until it cools, and
-	 * records what it wears on the row. With item storage the rest of its loot moves into the row's bag under the cold
-	 * bag rules (3.0's: slots, the weight cap, leaving its least valuable slot behind for better loot, or the new loot
-	 * where it lay), so a live bot's bag fills, goes to town and drops loot exactly as a cold one's does.
-	 */
-	private void wearPickedUp(ColdBot bot, Player player, long now)
-	{
-		final ColdLife.Context life = _life;
-		final ColdLife.GearShop shop = (life == null) ? null : life.gear();
-		if ((shop == null) || (bot.getGear() == null) || (World.getInstance().findObject(player.getObjectId()) == null))
-		{
-			return;
-		}
-		final boolean intake = life.storage() != null;
-		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, intake);
-		for (LivingGear.Change change : bag.worn())
-		{
-			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
-		}
-		if (intake && !bag.items().isEmpty())
-		{
-			takeLoot(bot, bag.items(), life, now);
-		}
-		if (!bag.worn().isEmpty())
-		{
-			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
-		}
-	}
-
-	/** Loot a live bot picked up goes into the row's bag under the cold bag rules (what does not fit is left behind), with the same decision lines. */
-	private static void takeLoot(ColdBot bot, Map<Integer, Long> loot, ColdLife.Context life, long now)
-	{
-		final List<DecisionLog.Event> events = new ArrayList<>();
-		ColdLife.pickUp(bot, loot, life, events);
-		for (DecisionLog.Event event : events)
-		{
-			bot.getDecisions().add(now, event.key(), event.text());
-		}
-	}
-
-	/**
-	 * With gear kept per slot: the live character puts on the better pieces it picked up, the rest of its loot leaves the
-	 * bag for the row's own bag of items (or, without item storage, the row's loot value), sold or kept on its next town
-	 * visit as a cold bot's is, and the row records what it wears. Game thread, under the bot's monitor.
-	 */
-	private void captureGear(ColdBot bot, Player player, long now)
-	{
-		if (PhantomManager.getInstance().isLivingFishing(player) || PhantomManager.getInstance().isLivingMounted(player))
-		{
-			return; // the rod is in its hands, or riding took its weapon off: the row keeps the gear it set off with
-		}
-		final ColdLife.Context life = _life;
-		final ColdLife.GearShop shop = (life == null) ? null : life.gear();
-		if ((shop == null) || (bot.getGear() == null))
-		{
-			return;
-		}
-		if (World.getInstance().findObject(player.getObjectId()) == null)
-		{
-			// Left the world outside the simulation: only read what it wears, do not touch its bag.
-			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
-			captureAugment(bot, player);
-			return;
-		}
-		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, true);
-		for (LivingGear.Change change : bag.worn())
-		{
-			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
-		}
-		final TownStock townStock = _townStock;
-		if (life.storage() != null)
-		{
-			// What it picked up leaves the live bag for the row's bag under the cold bag rules, saved with the row right after, so it is counted once.
-			if (!bag.items().isEmpty())
-			{
-				takeLoot(bot, bag.items(), life, now);
-			}
-		}
-		else if ((townStock != null) && (bot.getTown() != null))
-		{
-			// The items go to the town's stock; their owner is paid when they sell in a shop or the stock clears.
-			bag.items().forEach((itemId, count) ->
-			{
-				townStock.add(bot.getTown(), bot.getId(), itemId, count);
-				EconomyLedger.get().move(EconomyLedger.Move.HUNTED, bot.getTown(), itemId, count, 0L, now);
-			});
-		}
-		else if (bag.loot() > 0)
-		{
-			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
-		}
-		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
-		captureAugment(bot, player);
-	}
-
-	/**
-	 * The augmentation on the live weapon is the row's (an augmented weapon it wears is read back). A live weapon with none
-	 * leaves the row's alone: the row's was made this step and the next one puts it on the weapon.
-	 */
-	private static void captureAugment(ColdBot bot, Player player)
-	{
-		final int augment = PhantomManager.getInstance().livingAugmentOf(player);
-		if (augment != 0)
-		{
-			bot.setAugment(PhantomManager.getInstance().livingGearOf(player).getOrDefault(LivingGear.Slot.WEAPON, 0), augment);
-		}
+		livingStateCapture().wearPickedUp(bot, player, now);
 	}
 
 	/** A hot bot's private store: staged by the life step (its goods already out of the row's bag), live once the character sits in it. */
@@ -4888,7 +3589,7 @@ public class HotColdHandoff
 	}
 
 	/** Closes a live character's store into the row's bag (cooling, a changed activity, shutdown). Caller holds the bot's monitor. */
-	private void closeLiveStore(ColdBot bot, Player player)
+	void closeLiveStore(ColdBot bot, Player player)
 	{
 		if (_stores.containsKey(bot.getId()))
 		{
@@ -4928,7 +3629,7 @@ public class HotColdHandoff
 	}
 
 	/** The progress a cooled bot carries back to its row, in plain words for its decision log. */
-	private static String carried(ColdBot bot)
+	static String carried(ColdBot bot)
 	{
 		return "level " + bot.getLevel() + ", " + DecisionLog.num(bot.getAdena()) + " adena, " + DecisionLog.num(bot.getSoulshots()) + " soulshots, " + DecisionLog.num(bot.getPotions()) + " potions, " + DecisionLog.num(bot.getEscapes()) + " Scrolls of Escape";
 	}

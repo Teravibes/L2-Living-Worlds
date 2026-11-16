@@ -28,9 +28,10 @@ else
 fi
 
 # The pure production classes under test, and the test classes that exercise them. To add a new Java
-# harness later: drop its production class in PROD_SOURCES, its test in TEST_SOURCES, and the test's
+# harness later: drop its production class in PROD_SOURCES, its test in tests/java/, and the test's
 # main class name in JAVA_MAIN_CLASSES.
 PROD_SOURCES=(
+	"java/org/l2jmobius/commons/util/ConfigUpdates.java"
 	"java/org/l2jmobius/commons/util/Rnd.java"
 	"java/org/l2jmobius/commons/time/TimeUtil.java"
 	"java/org/l2jmobius/commons/util/ConfigReader.java"
@@ -135,6 +136,11 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/TownErrands.java"
 	"java/org/l2jmobius/gameserver/livingpop/TravelConfig.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdLife.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeTravel.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeShopping.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeCrafting.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeQuests.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdLifeWorldActivities.java"
 	"java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingClock.java"
 	"java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java"
@@ -174,6 +180,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
 JAVA_MAIN_CLASSES=(
+	"ConfigUpdatesTest"
 	"LootHandoverRulesTest"
 	"FakePlayerChatParsingTest"
 	"TradeAdParserTest"
@@ -205,6 +212,12 @@ JAVA_MAIN_CLASSES=(
 	"ModuleFrameworkTest"
 	"LivingPopulationTest"
 	"LivingTravelTest"
+	"LivingShoppingTest"
+	"LivingCraftingTest"
+	"LivingQuestProgressionTest"
+	"LivingPartyRulesTest"
+	"LivingClanActivityTest"
+	"LivingWorldActivityTest"
 	"BotAuditRulesTest"
 	"EconomyLedgerTest"
 	"LivingClockTest"

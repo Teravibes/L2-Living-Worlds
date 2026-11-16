@@ -2303,13 +2303,14 @@ public class LivingTravelTest
 		int both = 0;
 		for (int i = 0; i < 20000; i++)
 		{
-			final List<RaidLoot.Drop> got = RaidLoot.rollIndependent(halves, 1.0, 1.0, 100.0, 100.0, null, null, dice);
+			final List<RaidLoot.Drop> got = RaidLoot.rollIndependent(halves, 1.0, 1.0, 7, 100.0, 100.0, null, null, dice);
 			first += got.contains(new RaidLoot.Drop(7100, 1L)) ? 1 : 0;
 			both += (got.size() == 2) ? 1 : 0;
 		}
 		check("independent raid loot drops each item at group x item chance (" + first + "/20000)", Math.abs(first - 5000) < 300);
 		check("independent raid loot can drop two items of one group (" + both + "/20000)", Math.abs(both - 1250) < 200);
-		check("independent raid loot follows the never drop list", RaidLoot.rollIndependent(sure, 1.0, 1.0, 100.0, 100.0, id -> id == 7002, null, new java.util.Random(3)).size() == 2);
+		check("independent raid loot follows the never drop list", RaidLoot.rollIndependent(sure, 1.0, 1.0, 7, 100.0, 100.0, id -> id == 7002, null, new java.util.Random(3)).size() == 2);
+		check("independent raid loot drops nothing with a cap of 0, as the server", RaidLoot.rollIndependent(sure, 1.0, 1.0, 0, 100.0, 100.0, null, null, new java.util.Random(3)).isEmpty());
 		final DropYield.Items ruledItems = new DropYield.Items()
 		{
 			@Override

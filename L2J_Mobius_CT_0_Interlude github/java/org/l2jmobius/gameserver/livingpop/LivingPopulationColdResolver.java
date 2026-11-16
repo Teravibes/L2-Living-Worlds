@@ -2102,6 +2102,17 @@ final class LivingPopulationColdResolver
 			final ColdMatchup table = _host.coldTable(bot);
 			final ColdJudge.Verdict verdict = (table == null) ? null : ColdJudge.verdict(table, zone, bot.getLevel(), others, lossPerDeath, money);
 			final ColdJudge.Worth worth = (verdict == null) ? null : verdict.worth(); // the zone played its best way (packs or single)
+			// A zone with monsters of which it can fight none (a buffer that wins against nothing at its level) is worth 0, not NaN: NaN reads as "cannot
+			// judge", and with every zone NaN the chooser neither retreats to a zone below that it can fight (retreatIfLosing) nor drops the others.
+			if ((worth == null) && (table != null) && (ColdGround.of(zone).total() > 0))
+			{
+				return new double[]
+				{
+					0,
+					0,
+					0
+				};
+			}
 			return (worth == null) ? new double[]
 			{
 				Double.NaN,

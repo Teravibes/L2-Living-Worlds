@@ -484,6 +484,7 @@ public class Siege implements Siegable
 		if (!_isInProgress)
 		{
 			_firstOwnerClanId = _castle.getOwnerId();
+			_castle.clearFormerOwner();
 			if (getAttackerClans().isEmpty())
 			{
 				SystemMessage sm;

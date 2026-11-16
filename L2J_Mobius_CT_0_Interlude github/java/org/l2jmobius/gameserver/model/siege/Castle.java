@@ -1038,6 +1038,15 @@ public class Castle extends AbstractResidence
 			owner.addReputationScore(FeatureConfig.TAKE_CASTLE_POINTS);
 			owner.broadcastToOnlineMembers(new SystemMessage(SystemMessageId.SINCE_YOUR_CLAN_EMERGED_VICTORIOUS_FROM_THE_SIEGE_S1_POINTS_HAVE_BEEN_ADDED_TO_YOUR_CLAN_S_REPUTATION_SCORE).addInt(FeatureConfig.TAKE_CASTLE_POINTS));
 		}
+		
+		// The siege is settled: the next one starts without a former owner.
+		_formerOwner = null;
+	}
+	
+	/** Forgets the former owner recorded by an owner change outside a siege (admin set/remove), so the next siege starts clean. */
+	public void clearFormerOwner()
+	{
+		_formerOwner = null;
 	}
 	
 	public void updateShowNpcCrest()

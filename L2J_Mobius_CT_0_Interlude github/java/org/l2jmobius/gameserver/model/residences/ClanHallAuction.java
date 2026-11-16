@@ -29,6 +29,7 @@ import java.sql.ResultSet;
 import java.util.Calendar;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -53,6 +54,11 @@ public class ClanHallAuction
 	private static final long RELIST_WAIT = 7 * 24 * 3600000L;
 	private int _id = 0;
 	private long _endDate;
+	private long _duration;
+	/** The scheduled end; kept so a cancelled or deleted auction does not end later. */
+	private ScheduledFuture<?> _endTask;
+	/** Set when the auction is deleted or ended: nothing may end, bid or cancel it any more. */
+	private volatile boolean _closed = false;
 	private int _highestBidderId = 0;
 	private String _highestBidderName = "";
 	private int _highestBidderMaxBid = 0;
@@ -152,6 +158,7 @@ public class ClanHallAuction
 	public ClanHallAuction(int itemId, Clan clan, long delay, int bid, String name)
 	{
 		_id = itemId;
+		_duration = delay;
 		_endDate = System.currentTimeMillis() + delay;
 		_itemId = itemId;
 		_itemName = name;
@@ -227,21 +234,39 @@ public class ClanHallAuction
 	}
 	
 	/** Task Manage */
-	private void startAutoTask()
+	private synchronized void startAutoTask()
 	{
+		if (_endTask != null)
+		{
+			_endTask.cancel(false);
+		}
+		
 		final long currentTime = System.currentTimeMillis();
 		long taskDelay = 0;
 		if (_endDate <= currentTime)
 		{
-			_endDate = currentTime + (7 * 24 * 3600000);
-			saveAuctionDate();
+			if (_sellerId == 0) // an overdue NPC auction gets a new week; a player's auction that ran out keeps its date and ends at once
+			{
+				_endDate = currentTime + (7 * 24 * 3600000);
+				saveAuctionDate();
+			}
 		}
 		else
 		{
 			taskDelay = _endDate - currentTime;
 		}
 		
-		ThreadPool.schedule(new AutoEndTask(), taskDelay);
+		_endTask = ThreadPool.schedule(new AutoEndTask(), taskDelay);
+	}
+	
+	/** Stops the auction for good: its end task is cancelled and no end, bid or cancel runs on it afterwards. */
+	public synchronized void close()
+	{
+		_closed = true;
+		if (_endTask != null)
+		{
+			_endTask.cancel(false);
+		}
 	}
 	
 	public static String getItemTypeName(AuctionItemType value)
@@ -272,6 +297,11 @@ public class ClanHallAuction
 	 */
 	public synchronized void setBid(Player bidder, int bid)
 	{
+		if (_closed)
+		{
+			return;
+		}
+		
 		final int requiredAdena = bid - ownBid(bidder.getClan());
 		if ((((_highestBidderId > 0) && (bid > _highestBidderMaxBid)) || ((_highestBidderId == 0) && (bid >= _startingBid))) && takeItem(bidder, requiredAdena))
 		{
@@ -312,6 +342,11 @@ public class ClanHallAuction
 	 */
 	public synchronized boolean setBid(Clan clan, int bid)
 	{
+		if (_closed)
+		{
+			return false;
+		}
+		
 		final int requiredAdena = bid - ownBid(clan);
 		if ((!((_highestBidderId > 0) && (bid > _highestBidderMaxBid)) && !((_highestBidderId == 0) && (bid >= _startingBid))) || (clan.getWarehouse().getAdena() < requiredAdena))
 		{
@@ -375,9 +410,8 @@ public class ClanHallAuction
 	 */
 	private boolean takeItem(Player bidder, int quantity)
 	{
-		if ((bidder.getClan() != null) && (bidder.getClan().getWarehouse().getAdena() >= quantity))
+		if ((bidder.getClan() != null) && (bidder.getClan().getWarehouse().getAdena() >= quantity) && (bidder.getClan().getWarehouse().destroyItemByItemId(ItemProcessType.BUY, ADENA_ID, quantity, bidder, bidder) != null))
 		{
-			bidder.getClan().getWarehouse().destroyItemByItemId(ItemProcessType.BUY, ADENA_ID, quantity, bidder, bidder);
 			return true;
 		}
 		
@@ -486,6 +520,7 @@ public class ClanHallAuction
 	/** Remove auctions */
 	public void deleteAuctionFromDB()
 	{
+		close();
 		ClanHallAuctionManager.getInstance().getAuctions().remove(this);
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("DELETE FROM auction WHERE itemId=?"))
@@ -500,8 +535,13 @@ public class ClanHallAuction
 	}
 	
 	/** End of auction */
-	public void endAuction()
+	public synchronized void endAuction()
 	{
+		if (_closed)
+		{
+			return; // cancelled, deleted or already ended
+		}
+		
 		if (ClanHallTable.getInstance().loaded())
 		{
 			if ((_highestBidderId == 0) && (_sellerId == 0))
@@ -516,6 +556,11 @@ public class ClanHallAuction
 				 * If seller haven't sell ClanHall, auction removed, THIS MUST BE CONFIRMED
 				 */
 				deleteAuctionFromDB(); // the row goes too, or it reloads at every restart and blocks a new listing
+				if (ClanHallTable.getInstance().isFree(_itemId))
+				{
+					ClanHallAuctionManager.getInstance().initNPC(_itemId); // the hall was freed while listed (rent default): the NPC auction takes it over
+				}
+				
 				return;
 			}
 			
@@ -535,7 +580,7 @@ public class ClanHallAuction
 		else
 		{
 			/** Task waiting ClanHallManager is loaded every 3s */
-			ThreadPool.schedule(new AutoEndTask(), 3000);
+			_endTask = ThreadPool.schedule(new AutoEndTask(), 3000);
 		}
 	}
 	
@@ -545,6 +590,11 @@ public class ClanHallAuction
 	 */
 	public synchronized void cancelBid(int bidder)
 	{
+		if (_closed || (_bidders.get(bidder) == null))
+		{
+			return;
+		}
+		
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("DELETE FROM auction_bid WHERE auctionId=? AND bidderId=?"))
 		{
@@ -564,14 +614,30 @@ public class ClanHallAuction
 	}
 	
 	/** Cancel auction */
-	public void cancelAuction()
+	public synchronized void cancelAuction()
 	{
+		if (_closed)
+		{
+			return;
+		}
+		
 		final Clan seller = ClanTable.getInstance().getClanByName(_sellerClanName);
 		if (seller != null)
 		{
-			// AgitSale1.htm: no new listing for seven days. Kept in the global variables (stored at once, so a crash keeps it too).
-			GlobalVariablesManager.getInstance().set(RELIST_KEY + seller.getId(), System.currentTimeMillis() + RELIST_WAIT);
-			GlobalVariablesManager.getInstance().storeMe();
+			// AgitSale1.htm: no new listing for seven days. Kept in the global variables and written at once (this row only), so a crash keeps it too.
+			final long until = System.currentTimeMillis() + RELIST_WAIT;
+			GlobalVariablesManager.getInstance().set(RELIST_KEY + seller.getId(), until);
+			try (Connection con = DatabaseFactory.getConnection();
+				PreparedStatement ps = con.prepareStatement("REPLACE INTO global_variables (var, value) VALUES (?, ?)"))
+			{
+				ps.setString(1, RELIST_KEY + seller.getId());
+				ps.setString(2, String.valueOf(until));
+				ps.execute();
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "Exception: Auction.cancelAuction(): " + e.getMessage(), e);
+			}
 		}
 		
 		deleteAuctionFromDB();
@@ -590,22 +656,27 @@ public class ClanHallAuction
 	/**
 	 * Confirm an auction: the hall's lease is taken from the seller clan's warehouse as the deposit (AgitSale1.htm), and returned in endAuction when the
 	 * auction is completed with a bid; a cancelled auction or one without bids keeps it.
-	 * @return whether the auction was listed (false when the clan cannot pay the deposit or the row was not written)
+	 * @param player the player who confirms (told why when the auction is not listed)
+	 * @return whether the auction was listed
 	 */
-	public synchronized boolean confirmAuction()
+	public synchronized boolean confirmAuction(Player player)
 	{
 		final Clan seller = ClanTable.getInstance().getClanByName(_sellerClanName);
 		final AuctionableHall hall = ClanHallTable.getInstance().getAuctionableHallById(_itemId);
 		if ((seller == null) || (hall == null))
 		{
+			player.sendMessage("Invalid auction");
 			return false;
 		}
 		
 		final int deposit = hall.getLease();
 		if ((seller.getWarehouse().getAdena() < deposit) || (seller.getWarehouse().destroyItemByItemId(ItemProcessType.FEE, ADENA_ID, deposit, null, null) == null))
 		{
+			player.sendPacket(SystemMessageId.THERE_IS_NOT_ENOUGH_ADENA_IN_THE_CLAN_HALL_WAREHOUSE);
 			return false;
 		}
+		
+		_endDate = System.currentTimeMillis() + _duration; // the days count from the confirmation, not from the "auction" page
 		
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("INSERT INTO auction (id, sellerId, sellerName, sellerClanName, itemType, itemId, itemObjectId, itemName, itemQuantity, startingBid, currentBid, endDate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"))
@@ -628,6 +699,7 @@ public class ClanHallAuction
 		{
 			LOGGER.log(Level.SEVERE, "Exception: Auction.confirmAuction(): " + e.getMessage(), e);
 			returnItem(_sellerClanName, deposit, false); // the auction was not written: the deposit goes back
+			player.sendMessage("Invalid auction");
 			return false;
 		}
 		

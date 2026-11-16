@@ -173,10 +173,7 @@ public class Auctioneer extends Npc
 				{
 					final ClanHallAuction a = _pendingAuctions.get(player.getClan().getHideoutId());
 					_pendingAuctions.remove(player.getClan().getHideoutId());
-					if (!a.confirmAuction())
-					{
-						player.sendPacket(SystemMessageId.THERE_IS_NOT_ENOUGH_ADENA_IN_THE_CLAN_HALL_WAREHOUSE);
-					}
+					a.confirmAuction(player);
 				}
 				catch (Exception e)
 				{

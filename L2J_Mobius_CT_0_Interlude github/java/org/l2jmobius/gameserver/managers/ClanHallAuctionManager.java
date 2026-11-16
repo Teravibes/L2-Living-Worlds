@@ -93,6 +93,11 @@ public class ClanHallAuctionManager
 	
 	public void reload()
 	{
+		for (ClanHallAuction auction : _auctions)
+		{
+			auction.close(); // the old objects must not end their auctions beside the reloaded ones
+		}
+		
 		_auctions.clear();
 		load();
 	}

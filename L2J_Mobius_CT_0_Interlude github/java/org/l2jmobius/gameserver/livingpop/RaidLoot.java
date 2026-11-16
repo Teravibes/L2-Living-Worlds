@@ -190,6 +190,50 @@ public final class RaidLoot
 	}
 
 	/**
+	 * As the server rolls a raid boss's death drops with Rates.ini DropGroupIndependentRolls on: every item of every group
+	 * rolls once on its own (group chance times item chance times the rate), with the level gap check, and no cap.
+	 * @param groups the groups
+	 * @param chanceMultiplier the server's raid drop chance rate
+	 * @param amountMultiplier the server's raid drop amount rate
+	 * @param itemGapChance the level gap chance for items, in percent
+	 * @param adenaGapChance the level gap chance for adena, in percent
+	 * @param neverDrops items that never drop, or null for none
+	 * @param single items that drop one copy whatever the amount rate, or null for none
+	 * @param random the dice
+	 * @return the items dropped, adena included
+	 */
+	public static List<Drop> rollIndependent(List<Group> groups, double chanceMultiplier, double amountMultiplier, double itemGapChance, double adenaGapChance, IntPredicate neverDrops, IntPredicate single, Random random)
+	{
+		final List<Drop> drops = new ArrayList<>();
+		for (Group group : groups)
+		{
+			for (Entry entry : group.entries())
+			{
+				if ((neverDrops != null) && neverDrops.test(entry.itemId()))
+				{
+					continue;
+				}
+				final double gap = (entry.itemId() == DropYield.ADENA) ? adenaGapChance : itemGapChance;
+				if ((gap < 100.0) && ((random.nextDouble() * 100.0) > gap))
+				{
+					continue; // the server's level gap check comes before the chance roll
+				}
+				if ((random.nextDouble() * 100.0) >= ((group.chance() * entry.chance() / 100.0) * chanceMultiplier))
+				{
+					continue;
+				}
+				final long span = Math.max(0L, entry.max() - entry.min());
+				final long count = Math.round((entry.min() + (long) (random.nextDouble() * (span + 1))) * (((single != null) && single.test(entry.itemId())) ? 1.0 : amountMultiplier));
+				if (count > 0L)
+				{
+					drops.add(new Drop(entry.itemId(), count));
+				}
+			}
+		}
+		return drops;
+	}
+
+	/**
 	 * Splits the drops as evenly as whole items allow, as cooperative players would: adena equally, then the items from the
 	 * most valuable down, each to the member who holds the least value so far. Not perfect (a lone weapon goes to one
 	 * member), but close, and the same bot is not first in line every time (ties go to the member after {@code start}).

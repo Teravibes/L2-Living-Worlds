@@ -51,6 +51,8 @@ public final class LivingOlympiadBridge
 	/** The sim calendar above speed 1 (null at speed 1, where the stock calendar runs on real time). Changed on the resolver thread only. */
 	private static volatile OlympiadCalendar _sim;
 	private static long _lastNow;
+	private static long _retryAt; // real time
+	private static final long RETRY_MS = 30_000L;
 
 	private static final OlympiadCalendar.Listener STOCK = new OlympiadCalendar.Listener()
 	{
@@ -91,6 +93,10 @@ public final class LivingOlympiadBridge
 	 */
 	public static synchronized void calendarTick(long now, int speed)
 	{
+		if (System.currentTimeMillis() < _retryAt)
+		{
+			return; // a failed tick: no retry (and no new warning) for a while
+		}
 		if (!OlympiadConfig.OLYMPIAD_ENABLED)
 		{
 			return;
@@ -113,7 +119,8 @@ public final class LivingOlympiadBridge
 		}
 		catch (RuntimeException e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: the Olympiad sim calendar failed: " + e.getMessage(), e);
+			_retryAt = System.currentTimeMillis() + RETRY_MS;
+			LOGGER.log(Level.WARNING, "LivingPopulation: the Olympiad sim calendar failed (trying again in " + (RETRY_MS / 1000L) + " s): " + e.getMessage(), e);
 		}
 	}
 

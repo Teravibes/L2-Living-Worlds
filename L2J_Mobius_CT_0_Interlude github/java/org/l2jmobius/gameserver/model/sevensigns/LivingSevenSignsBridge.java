@@ -36,6 +36,8 @@ public final class LivingSevenSignsBridge
 
 	private static SevenSignsCalendar _sim;
 	private static long _lastNow;
+	private static long _retryAt; // real time
+	private static final long RETRY_MS = 30_000L;
 	private static volatile long _msToChange = Long.MAX_VALUE;
 
 	private static final SevenSignsCalendar.Host HOST = new SevenSignsCalendar.Host()
@@ -66,6 +68,10 @@ public final class LivingSevenSignsBridge
 	 */
 	public static synchronized void calendarTick(long now, int speed)
 	{
+		if (System.currentTimeMillis() < _retryAt)
+		{
+			return; // a failed tick: no retry (and no new warning) for a while
+		}
 		try
 		{
 			_lastNow = now;
@@ -85,7 +91,8 @@ public final class LivingSevenSignsBridge
 		}
 		catch (RuntimeException e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: the Seven Signs sim calendar failed: " + e.getMessage(), e);
+			_retryAt = System.currentTimeMillis() + RETRY_MS;
+			LOGGER.log(Level.WARNING, "LivingPopulation: the Seven Signs sim calendar failed (trying again in " + (RETRY_MS / 1000L) + " s): " + e.getMessage(), e);
 		}
 	}
 

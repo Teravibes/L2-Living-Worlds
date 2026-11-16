@@ -188,7 +188,7 @@ public class SimCalendarTest
 		check(c.olympiadEnd() == at(2026, 1, 10, 12, 0) + shift, "stamps entering a sim clock that is ahead are moved by the offset");
 	}
 
-	private static final class Signs implements SevenSignsCalendar.Host
+	private static class Signs implements SevenSignsCalendar.Host
 	{
 		int period;
 		final List<String> events = new ArrayList<>();
@@ -259,6 +259,41 @@ public class SimCalendarTest
 		check(c.msToChange(3, at(2026, 1, 19, 17, 0), 7, 7) == H, "the time to the next change");
 	}
 
+	private static void failedChangeIsNotForcedAgain()
+	{
+		final Signs host = new Signs()
+		{
+			@Override
+			public int changePeriod()
+			{
+				super.changePeriod();
+				throw new IllegalStateException("stock change failed part-way");
+			}
+		};
+		host.period = SevenSignsCalendar.PERIOD_COMP_RECRUITING;
+		final long due = at(2026, 1, 5, 18, 0);
+		final SevenSignsCalendar c = SevenSignsCalendar.scheduled(UTC, host.period, due);
+		try
+		{
+			c.advance(due, host);
+			check(false, "the failure reaches the caller");
+		}
+		catch (IllegalStateException expected)
+		{
+			// the stock change moved the period once
+		}
+		check(host.period == 1 && c.changeAt() == at(2026, 1, 12, 18, 0), "the next change is already set, so the next tick does not force a second change: " + c.changeAt());
+		try
+		{
+			c.advance(due + 30_000L, host);
+		}
+		catch (IllegalStateException unexpected)
+		{
+			check(false, "no second change on the next tick");
+		}
+		check(host.period == 1, "the period moved once");
+	}
+
 	private static void noScheduleRules()
 	{
 		final long start = at(2026, 1, 5, 12, 0);
@@ -305,6 +340,7 @@ public class SimCalendarTest
 		steppedEqualsJump();
 		shiftedStamps();
 		weeklySchedule();
+		failedChangeIsNotForcedAgain();
 		noScheduleRules();
 		noScheduleCycle();
 		System.out.println("SimCalendarTest: " + checks + " checks passed");

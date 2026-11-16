@@ -37,6 +37,7 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.data.sql.ClanHallTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.managers.ClanHallAuctionManager;
+import org.l2jmobius.gameserver.managers.GlobalVariablesManager;
 import org.l2jmobius.gameserver.managers.IdManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -48,6 +49,8 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 public class ClanHallAuction
 {
 	protected static final Logger LOGGER = Logger.getLogger(ClanHallAuction.class.getName());
+	private static final String RELIST_KEY = "CLAN_HALL_AUCTION_CANCELLED_";
+	private static final long RELIST_WAIT = 7 * 24 * 3600000L;
 	private int _id = 0;
 	private long _endDate;
 	private int _highestBidderId = 0;
@@ -563,8 +566,25 @@ public class ClanHallAuction
 	/** Cancel auction */
 	public void cancelAuction()
 	{
+		final Clan seller = ClanTable.getInstance().getClanByName(_sellerClanName);
+		if (seller != null)
+		{
+			// AgitSale1.htm: no new listing for seven days. Kept in the global variables (stored at once, so a crash keeps it too).
+			GlobalVariablesManager.getInstance().set(RELIST_KEY + seller.getId(), System.currentTimeMillis() + RELIST_WAIT);
+			GlobalVariablesManager.getInstance().storeMe();
+		}
+		
 		deleteAuctionFromDB();
 		removeBids();
+	}
+	
+	/**
+	 * @param clan the clan
+	 * @return the milliseconds left before the clan may list a hall again (0 when it may)
+	 */
+	public static long relistWait(Clan clan)
+	{
+		return Math.max(0, GlobalVariablesManager.getInstance().getLong(RELIST_KEY + clan.getId(), 0) - System.currentTimeMillis());
 	}
 	
 	/**

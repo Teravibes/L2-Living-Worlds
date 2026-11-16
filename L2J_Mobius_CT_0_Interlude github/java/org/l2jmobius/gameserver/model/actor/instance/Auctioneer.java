@@ -100,6 +100,17 @@ public class Auctioneer extends Npc
 				try
 				{
 					final int days = Integer.parseInt(val);
+					if ((days != 7) && (days != 3) && (days != 1)) // AgitSale2.htm offers 7, 3 and 1 days
+					{
+						player.sendMessage("Invalid auction duration!");
+						return;
+					}
+					
+					if (!canList(player))
+					{
+						return;
+					}
+					
 					try
 					{
 						final SimpleDateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm");
@@ -107,6 +118,12 @@ public class Auctioneer extends Npc
 						if (st.countTokens() >= 1)
 						{
 							bid = Math.min(Integer.parseInt(st.nextToken()), MAX_ADENA);
+						}
+						
+						if (bid <= 0)
+						{
+							player.sendMessage("Invalid bid!");
+							return;
 						}
 						
 						final ClanHallAuction a = new ClanHallAuction(player.getClan().getHideoutId(), player.getClan(), days * 86400000, bid, ClanHallTable.getInstance().getClanHallByOwner(player.getClan()).getName());
@@ -143,6 +160,11 @@ public class Auctioneer extends Npc
 			else if (actualCommand.equalsIgnoreCase("confirmAuction"))
 			{
 				if (!hasHallAuctionAccess(player))
+				{
+					return;
+				}
+				
+				if (!canList(player))
 				{
 					return;
 				}
@@ -224,6 +246,11 @@ public class Auctioneer extends Npc
 				try
 				{
 					final int auctionId = Integer.parseInt(val);
+					if (!canBid(player, auctionId))
+					{
+						return;
+					}
+					
 					try
 					{
 						int bid = 0;
@@ -252,20 +279,21 @@ public class Auctioneer extends Npc
 					return;
 				}
 				
-				if ((player.getClan() == null) || (player.getClan().getLevel() < 2))
-				{
-					player.sendPacket(SystemMessageId.ONLY_A_CLAN_LEADER_WHOSE_CLAN_IS_OF_LEVEL_2_OR_HIGHER_IS_ALLOWED_TO_PARTICIPATE_IN_A_CLAN_HALL_AUCTION);
-					return;
-				}
-				
 				if (val.isEmpty())
 				{
 					return;
 				}
 				
-				if (((player.getClan().getAuctionBiddedAt() > 0) && (player.getClan().getAuctionBiddedAt() != Integer.parseInt(val))) || (player.getClan().getHideoutId() > 0))
+				try
 				{
-					player.sendPacket(SystemMessageId.SINCE_YOU_HAVE_ALREADY_SUBMITTED_A_BID_YOU_ARE_NOT_ALLOWED_TO_PARTICIPATE_IN_ANOTHER_AUCTION_AT_THIS_TIME);
+					if (!canBid(player, Integer.parseInt(val)))
+					{
+						return;
+					}
+				}
+				catch (Exception e)
+				{
+					player.sendMessage("Invalid auction!");
 					return;
 				}
 				
@@ -605,6 +633,11 @@ public class Auctioneer extends Npc
 					return;
 				}
 				
+				if (!canList(player))
+				{
+					return;
+				}
+				
 				final String filename = "data/html/auction/AgitSale1.htm";
 				final NpcHtmlMessage html = new NpcHtmlMessage(getObjectId());
 				html.setFile(player, filename);
@@ -673,6 +706,45 @@ public class Auctioneer extends Npc
 		}
 		
 		super.onBypassFeedback(player, command);
+	}
+	
+	/**
+	 * The checks bid1 makes before a bid (the bid bypass makes them too): a clan of level 2 or higher, no hall owned, one auction at a time.
+	 * @param player the bidding player
+	 * @param auctionId the auction
+	 * @return whether the clan may bid in it
+	 */
+	private boolean canBid(Player player, int auctionId)
+	{
+		if ((player.getClan() == null) || (player.getClan().getLevel() < 2))
+		{
+			player.sendPacket(SystemMessageId.ONLY_A_CLAN_LEADER_WHOSE_CLAN_IS_OF_LEVEL_2_OR_HIGHER_IS_ALLOWED_TO_PARTICIPATE_IN_A_CLAN_HALL_AUCTION);
+			return false;
+		}
+		
+		if (((player.getClan().getAuctionBiddedAt() > 0) && (player.getClan().getAuctionBiddedAt() != auctionId)) || (player.getClan().getHideoutId() > 0))
+		{
+			player.sendPacket(SystemMessageId.SINCE_YOU_HAVE_ALREADY_SUBMITTED_A_BID_YOU_ARE_NOT_ALLOWED_TO_PARTICIPATE_IN_ANOTHER_AUCTION_AT_THIS_TIME);
+			return false;
+		}
+		
+		return true;
+	}
+	
+	/**
+	 * AgitSale1.htm: a clan that cancelled an auction cannot list a hall again for seven days.
+	 * @param player the selling player
+	 * @return whether the clan may list now
+	 */
+	private boolean canList(Player player)
+	{
+		if (ClanHallAuction.relistWait(player.getClan()) > 0)
+		{
+			player.sendPacket(SystemMessageId.IT_HAS_NOT_YET_BEEN_SEVEN_DAYS_SINCE_CANCELING_AN_AUCTION);
+			return false;
+		}
+		
+		return true;
 	}
 	
 	/**

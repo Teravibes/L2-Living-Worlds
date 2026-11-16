@@ -51,6 +51,7 @@ public final class LivingManor implements ColdLife.Manor
 	private final boolean _steward;
 	private final long _stewardMs;
 	private long _stewardAt;
+	private boolean _onSim; // whether the manor's periods run on the sim calendar (speed above 1)
 
 	/**
 	 * @param catalog the zones and towns
@@ -71,12 +72,39 @@ public final class LivingManor implements ColdLife.Manor
 	}
 
 	/**
+	 * Above speed 1 the manor's periods (modifiable, approved, the nightly maintenance) run on the sim calendar: the stock manager's own schedule and config
+	 * (CastleManorManager.setSimCalendar), its real timer held, each period change the stock routine at the stock time of day of the sim clock. Back at 1x the real
+	 * schedule starts again. The switch is logged once each way.
+	 * shortcut: periods that pass while the speed changes are not replayed (the mode is the start-up rule's at the new clock's time of day); upgrade by running the missed changes.
+	 */
+	private void calendar(long now)
+	{
+		if (!GeneralConfig.ALLOW_MANOR)
+		{
+			return;
+		}
+		final boolean fast = LivingClock.speed() > 1;
+		final CastleManorManager manor = CastleManorManager.getInstance();
+		if (fast != _onSim)
+		{
+			_onSim = fast;
+			manor.setSimCalendar(fast, now);
+			LOGGER.info(fast ? ("LivingPopulation: the manor periods run on the sim calendar at " + LivingClock.speed() + "x (the stock real schedule is held).") : "LivingPopulation: the manor periods are back on the real schedule.");
+		}
+		if (fast)
+		{
+			manor.simTick(now);
+		}
+	}
+
+	/**
 	 * Called from the simulation's tick: the steward serves only castles nobody owns (see {@link ManorPlanner#steward}). An ownerless castle's current
 	 * lists are always the steward's, so a restart or a lost castle (lists cleared in place) is stocked again; when a castle gets an owner while it still
 	 * holds the steward's lists they are cleared at once, before a rollover can credit them.
 	 */
 	public synchronized void tick(long now)
 	{
+		calendar(now);
 		if (!_steward || !GeneralConfig.ALLOW_MANOR)
 		{
 			return;

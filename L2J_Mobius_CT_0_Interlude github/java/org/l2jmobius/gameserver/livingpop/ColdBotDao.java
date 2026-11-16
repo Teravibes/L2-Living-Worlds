@@ -215,9 +215,11 @@ public class ColdBotDao
 
 	/**
 	 * Moves saved bots out of zones a zones.xml rebuild renamed or removed ({@code data/zone_renames.tsv}: old name, tab, new name;
-	 * append only). Each line is applied once per database: the lines past the count already done go in one statement (so a new
-	 * name that is also an old one is not moved twice), then the count is stored. A failure is logged and the bots load as they
-	 * are; the next start tries again.
+	 * append only). Each line is applied at most once per database: the count of lines done is stored first, then the lines past
+	 * the old count go in one statement (so a new name that is also an old one is not moved twice). Never twice matters more than
+	 * always: run again, a line whose old name is now another area's new name would move bots that belong there. So when the
+	 * count cannot be stored nothing is moved (the next start tries again), and when the move fails after it was stored the bots
+	 * keep their old zone names.
 	 * @param file the renames file
 	 */
 	public void renameZones(String file)
@@ -246,6 +248,13 @@ public class ColdBotDao
 			return;
 		}
 		final List<String[]> pending = renames.subList(done, renames.size());
+		variables.set(ZONE_RENAMES_VAR, renames.size());
+		if (!variables.storeMe())
+		{
+			variables.set(ZONE_RENAMES_VAR, done);
+			LOGGER.warning("LivingPopulation: could not store " + ZONE_RENAMES_VAR + ", saved bots keep their zone names until the next start.");
+			return;
+		}
 		final StringBuilder sql = new StringBuilder("UPDATE " + TABLE + " SET zone = CASE zone");
 		final StringBuilder in = new StringBuilder();
 		for (int i = 0; i < pending.size(); i++)
@@ -272,11 +281,9 @@ public class ColdBotDao
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not move saved bots out of renamed zones, they load as they are: " + e.getMessage(), e);
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not move saved bots out of renamed zones, they keep their old zone names: " + e.getMessage(), e);
 			return;
 		}
-		variables.set(ZONE_RENAMES_VAR, renames.size());
-		variables.storeMe(); // stored now as well, not only at shutdown, so a crash does not run the renames again
 		LOGGER.info("LivingPopulation: " + pending.size() + " zone renames applied, " + moved + " saved bots moved.");
 	}
 

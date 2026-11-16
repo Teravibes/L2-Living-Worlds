@@ -6302,9 +6302,9 @@ public class LivingPopulationManager
 			_fishRolled.put(bot.getId(), leg.startAt()); // one roll per departure
 			// shortcut: the nearest town with a grocer (it buys its lures there), so a bot leaving one without (Giran Harbor) fishes by the next; add an any-town lookup if that shows
 			final ZoneCatalog.Town town = life.catalog().nearestShoppingTown(leg.from());
-			if ((town == null) || (hot && _handoff.isPartied(bot.getId())) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)) || (ColdFishing.dayMs(now, _fishMs, localMidnight()) <= 0L))
+			if ((town == null) || (hot && _handoff.isPartied(bot.getId())) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)) || (ColdFishing.dayMs(now, _fishMs, FISH_MIDNIGHT) < (_fishMs / 2L)))
 			{
-				continue; // (a trip that would be all game night catches nothing with the bots' ordinary lure: it hunts instead)
+				continue; // (a trip that would be mostly game night catches little with the bots' ordinary lure: it hunts instead)
 			}
 			final FishingSpots.Spot spot = FishingSpots.near(town.arrival().x(), town.arrival().y(), FISH_SPOT_RANGE);
 			final ZoneCatalog.Point at = (spot == null) ? town.arrival() : new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
@@ -6408,19 +6408,21 @@ public class LivingPopulationManager
 		return fish.contains(itemId);
 	}
 
-	/** @return a local midnight in epoch ms: game days count from one (GameTimeTaskManager), for ColdFishing.dayMs */
-	private static long localMidnight()
-	{
-		return java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-	}
+	/** The local midnight game days count from, fixed at start like GameTimeTaskManager's reference, for ColdFishing.dayMs. */
+	private static final long FISH_MIDNIGHT = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
 
 	private void endFishing(ColdBot bot, long now, ColdLife.Context life, long lurePrice)
 	{
 		synchronized (bot)
 		{
 			final int lures = (int) Math.min(Integer.MAX_VALUE, bot.getAdena() / lurePrice);
-			// The trip ends now and fished only its game daytime: the bots' ordinary lure catches nothing at night, as on the server.
-			final ColdFishing.Trip trip = ColdFishing.trip(bot.getLevel(), ColdFishing.dayMs(now - _fishMs, _fishMs, localMidnight()), lures, (level, group) ->
+			// The trip fished only its game daytime: the bots' ordinary lure catches nothing at night, as on the server. Its window is
+			// its own leg (it may end well before now after a restart or a slow tick), else the minutes before now.
+			final TravelLeg leg = bot.getLeg();
+			final boolean ownLeg = (leg != null) && (leg.endAt() > leg.startAt()); // shortcut kept: a spot a hot bot could not reach (a 0 ms leg) still counts as the minutes before now (HotColdHandoff)
+			final long from = ownLeg ? leg.startAt() : (now - _fishMs);
+			final long span = ownLeg ? Math.min(_fishMs, leg.endAt() - leg.startAt()) : _fishMs;
+			final ColdFishing.Trip trip = ColdFishing.trip(bot.getLevel(), ColdFishing.dayMs(from, span, FISH_MIDNIGHT), lures, (level, group) ->
 			{
 				final List<ColdFishing.Fish> fish = new ArrayList<>();
 				for (org.l2jmobius.gameserver.model.fishing.Fish f : org.l2jmobius.gameserver.data.xml.FishData.getInstance().getFish(level, group, 1))

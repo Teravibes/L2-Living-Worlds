@@ -3075,6 +3075,8 @@ public class LivingPopulationManager
 			stewardOf.tick(now);
 		}
 
+		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.calendarTick(now, LivingClock.speed()); // above speed 1 the Olympiad's and the Seven Signs' calendars run on sim time
+		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.calendarTick(now, LivingClock.speed());
 		if (_coldOlympiad && (life != null) && combat.enabled())
 		{
 			olympiadTick(life, _raidRuntime.raidHost(combat));

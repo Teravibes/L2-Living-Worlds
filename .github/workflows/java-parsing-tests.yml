@@ -17,6 +17,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadRewardRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadCalendar.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/sevensigns/SevenSignsCalendar.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/TownFakeInviteRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerGrudgeRules.java"
@@ -62,6 +64,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadRewardRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadCalendar.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/sevensigns/SevenSignsCalendar.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/TownFakeInviteRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerGrudgeRules.java"
@@ -126,6 +130,8 @@ jobs:
             "java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java" \
             "java/org/l2jmobius/gameserver/model/olympiad/OlympiadRewardRules.java" \
+            "java/org/l2jmobius/gameserver/model/olympiad/OlympiadCalendar.java" \
+            "java/org/l2jmobius/gameserver/model/sevensigns/SevenSignsCalendar.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java" \
             "java/org/l2jmobius/gameserver/managers/TownFakeInviteRules.java" \
             "java/org/l2jmobius/gameserver/managers/FakePlayerGrudgeRules.java" \
@@ -282,6 +288,7 @@ jobs:
           java -cp build/test-classes PhantomPvpManagerTest
           java -cp build/test-classes PhantomOlympiadRulesTest
           java -cp build/test-classes OlympiadRewardRulesTest
+          java -cp build/test-classes SimCalendarTest
           java -cp build/test-classes PhantomEncounterRulesTest
           java -cp build/test-classes PhantomFightRulesTest
           java -cp build/test-classes LootHandoverRulesTest

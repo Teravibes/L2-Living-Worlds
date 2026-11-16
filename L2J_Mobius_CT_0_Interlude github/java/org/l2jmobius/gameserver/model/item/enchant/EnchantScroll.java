@@ -198,7 +198,11 @@ public class EnchantScroll extends AbstractEnchantItem
 		{
 			try
 			{
-				bonusRate += Math.max(0, byItem.applyAsDouble(player, enchantItem));
+				final double extra = byItem.applyAsDouble(player, enchantItem);
+				if (extra > 0) // NaN and negatives add nothing
+				{
+					bonusRate += extra;
+				}
 			}
 			catch (RuntimeException e)
 			{

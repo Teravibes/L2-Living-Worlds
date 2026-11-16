@@ -5176,7 +5176,7 @@ public class Player extends Playable
 	public boolean doDie(Creature killer)
 	{
 		// Playable.doDie clears the charm, so read it before.
-		final boolean charmedInSiege = hasCharmOfCourage() && isInSiege() && isInsideZone(ZoneId.SIEGE);
+		final boolean charmedInSiege = hasCharmOfCourage() && isInSiege(); // exactly when Playable.doDie uses the charm up
 		// Playable.doDie also removes the Resurrection Special effect (Salvation, Soul of the Phoenix), so read it before.
 		final boolean resurrectSpecial = isResurrectSpecialAffected();
 		
@@ -5319,7 +5319,9 @@ public class Player extends Playable
 					// Charm of Courage prevents the exp loss when killed during a siege.
 					if (PlayerConfig.PLAYER_DELEVEL && !isLucky() && !charmedInSiege && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
 					{
-						calculateDeathExpPenalty(killer, (pk != null) && (pk.getClan() != null) && (getClan() != null) && pk.getClan().isAtWarWith(_clanId));
+						// C5 patch notes: the war discount is for a mutual war, and academy members still take the full penalty.
+						final boolean mutualWar = (pk != null) && (pk.getClan() != null) && (getClan() != null) && !isAcademyMember() && !pk.isAcademyMember() && pk.getClan().isAtWarWith(_clanId) && getClan().isAtWarWith(pk.getClanId());
+						calculateDeathExpPenalty(killer, mutualWar);
 					}
 				}
 			}
@@ -10909,6 +10911,8 @@ public class Player extends Playable
 			
 			// The skill wipe above removed the weight penalty skill (4270); forget the level so refreshOverloaded adds it back.
 			_curWeightPenalty = 0;
+			_expertiseWeaponPenalty = 0; // the switch removed skill 4267 too: let refreshExpertisePenalty add it back
+			_expertiseArmorPenalty = 0;
 			refreshOverloaded();
 			refreshExpertisePenalty();
 			broadcastUserInfo();

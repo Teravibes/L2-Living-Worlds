@@ -700,7 +700,7 @@ public class Pet extends Summon
 	public boolean doDie(Creature killer)
 	{
 		final Player owner = getOwner();
-		if ((owner != null) && !owner.isInDuel() && (!isInsideZone(ZoneId.PVP) || isInsideZone(ZoneId.SIEGE)))
+		if (!isDead() && (owner != null) && !owner.isInDuel() && (!isInsideZone(ZoneId.PVP) || isInsideZone(ZoneId.SIEGE)))
 		{
 			deathPenalty();
 		}

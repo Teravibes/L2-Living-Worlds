@@ -12,7 +12,7 @@
 
 ## Members and joining
 - Max main members (Clan.java:617-654): level 0 = 10, 1 = 15, 2 = 20, 3 = 30, 4+ = 40. Academy 20; Royal Guard / Knights 20 (30 at level 11).
-- Levels 6/7/8 need 30/50/80 members (Feature.ini:393-395): 50 and 80 exceed the main pledge (40), so they need academy / royal guard / knight sub-units.
+- Levels 6/7/8 need 30/80/120 members (Feature.ini; C5 table since Nov 16 2026): 80 and 120 exceed the main pledge (40), so they need academy / royal guard / knight sub-units.
 - Join: inviter needs INVITE_MEMBER; target not in a clan, no join penalty; academy only below 40 and before 2nd class; clan not full (Clan.java:2227-2294). Player.ini: DaysBeforeJoinAClan 1, DaysBeforeCreateAClan 10, DaysToPassToDissolveAClan 7, AltClanMembersForWar 15.
 
 ## Warehouse

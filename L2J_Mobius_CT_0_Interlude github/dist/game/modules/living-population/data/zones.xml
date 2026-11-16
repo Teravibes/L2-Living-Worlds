@@ -5049,15 +5049,12 @@
 		<monster npcId="21312" count="1" />
 	</zone>
 
-	<zone name="Wall of Argos, Center: Area 2" minLevel="73" maxLevel="75" mobLevel="74.5" ground="Wall of Argos, Center">
+	<zone name="Wall of Argos, Center: Area 2" minLevel="73" maxLevel="75" mobLevel="74.4" ground="Wall of Argos, Center">
 		<teleport town="Goddard" x="164564" y="-48145" z="-3536" fee="2200" />
 		<spot x="184754" y="-50682" z="-2999" />
-		<spot x="187696" y="-50220" z="-2833" />
 		<spot x="183627" y="-48812" z="-3038" />
-		<monster npcId="21306" count="13" />
-		<monster npcId="21307" count="10" />
-		<monster npcId="21308" count="2" />
-		<monster npcId="21309" count="2" />
+		<monster npcId="21306" count="9" />
+		<monster npcId="21307" count="5" />
 	</zone>
 
 	<zone name="Wall of Argos, Center: Area 3" minLevel="70" maxLevel="72" mobLevel="70.8" ground="Wall of Argos, Center">
@@ -5067,7 +5064,16 @@
 		<monster npcId="21297" count="3" />
 	</zone>
 
-	<zone name="Wall of Argos, Center: Area 4" minLevel="70" maxLevel="72" mobLevel="70.8" ground="Wall of Argos, Center">
+	<zone name="Wall of Argos, Center: Area 4" minLevel="73" maxLevel="75" mobLevel="74.8" ground="Wall of Argos, Center">
+		<teleport town="Goddard" x="164564" y="-48145" z="-3536" fee="2200" />
+		<spot x="187696" y="-50220" z="-2833" />
+		<monster npcId="21306" count="4" />
+		<monster npcId="21307" count="5" />
+		<monster npcId="21308" count="6" />
+		<monster npcId="21309" count="6" />
+	</zone>
+
+	<zone name="Wall of Argos, Center: Area 5" minLevel="70" maxLevel="72" mobLevel="70.8" ground="Wall of Argos, Center">
 		<teleport town="Goddard" x="164564" y="-48145" z="-3536" fee="2200" />
 		<spot x="187444" y="-57168" z="-2820" />
 		<monster npcId="21296" count="1" />

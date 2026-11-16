@@ -1447,15 +1447,10 @@ public class Formulas
 		if (skill.isMagic())
 		{
 			final double mAtk = attacker.getMAtk(null, null);
-			double val = 0;
-			if (attacker.isChargedShot(ShotType.BLESSED_SPIRITSHOTS))
-			{
-				val = mAtk * 3.0; // 3.0 is the blessed spiritshot multiplier
-			}
-			
-			val += mAtk;
-			val = (Math.sqrt(val) / target.getMDef(null, null)) * 11.0;
-			mAtkMod = val;
+			// Spiritshots raise the land rate as they raise damage: M.Atk x4 blessed, x2 plain (plain ones gave nothing). L2Reborn's
+			// Interlude FAQ (docs/gameplay/monsters.md): blessed "Higher chance for successful debuff", plain "Bit lower chance for debuff".
+			final double shot = attacker.isChargedShot(ShotType.BLESSED_SPIRITSHOTS) ? 4.0 : attacker.isChargedShot(ShotType.SPIRITSHOTS) ? 2.0 : 1.0;
+			mAtkMod = (Math.sqrt(mAtk * shot) / target.getMDef(null, null)) * 11.0;
 		}
 		
 		final double rate = baseMod * elementMod * traitMod * mAtkMod * buffDebuffMod;

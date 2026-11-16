@@ -79,10 +79,12 @@ public final class HennaBook implements BotHennas.Book
 	@Override
 	public int[] base(int classId)
 	{
-		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
-		final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
-		// shortcut: a class with no template counts as base 40 in every stat, so no dye is refused for it; upgrade if such a class can ever be a bot.
-		return (template == null) ? new int[]{40, 40, 40, 40, 40, 40} : new int[]{template.getBaseSTR(), template.getBaseCON(), template.getBaseDEX(), template.getBaseINT(), template.getBaseMEN(), template.getBaseWIT()};
+		final PlayerTemplate template = PlayerTemplateData.getInstance().getTemplate(classId); // every class id has one; a null is a broken load, so fail loudly
+		if (template == null)
+		{
+			throw new IllegalStateException("No player template for class " + classId);
+		}
+		return new int[]{template.getBaseSTR(), template.getBaseCON(), template.getBaseDEX(), template.getBaseINT(), template.getBaseMEN(), template.getBaseWIT()};
 	}
 
 	@Override

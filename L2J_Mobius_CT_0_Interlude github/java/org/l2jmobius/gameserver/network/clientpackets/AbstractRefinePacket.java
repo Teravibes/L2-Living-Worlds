@@ -179,25 +179,7 @@ public abstract class AbstractRefinePacket extends ClientPacket
 	 */
 	public static int minLifeStonePlayerLevel(CrystalType grade)
 	{
-		switch (grade)
-		{
-			case B:
-			{
-				return 52;
-			}
-			case A:
-			{
-				return 61;
-			}
-			case S:
-			{
-				return 76;
-			}
-			default:
-			{
-				return 0;
-			}
-		}
+		return org.l2jmobius.gameserver.livingpop.Augments.minStonePlayerLevel(grade.name()); // one rule for the server and the cold bots, tested in LivingTravelTest
 	}
 	
 	/**

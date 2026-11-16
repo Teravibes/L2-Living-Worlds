@@ -160,7 +160,7 @@ public final class BotHennas
 			{
 				sum += other.stats()[i];
 			}
-			if (sum <= 0)
+			if ((dye.stats()[i] < 0) && (sum <= 0)) // only a stat this dye lowers refuses it, as the server's Player.canWearHenna
 			{
 				return false;
 			}

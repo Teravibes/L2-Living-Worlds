@@ -176,4 +176,32 @@ public final class Augments
 	{
 		return ((weaponId <= 0) || (weaponId != augmentWeapon) || (augmentId == 0)) ? new double[4] : rules.bonus(augmentId);
 	}
+
+	/**
+	 * Owner decision R12 (old L2J RequestRefine): a weapon takes a Life Stone of its grade or better: C any, B a level 52 stone or more, A 61 or more, S the level 76 stone.
+	 * @param grade the weapon's grade name (CrystalType.name())
+	 * @return the player level its Life Stone must need at least, 0 for no limit
+	 */
+	public static int minStonePlayerLevel(String grade)
+	{
+		switch (grade)
+		{
+			case "B":
+			{
+				return 52;
+			}
+			case "A":
+			{
+				return 61;
+			}
+			case "S":
+			{
+				return 76;
+			}
+			default:
+			{
+				return 0;
+			}
+		}
+	}
 }

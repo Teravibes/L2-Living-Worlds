@@ -2501,6 +2501,7 @@ public class Player extends Playable
 			}
 			
 			recalcHennaStats(); // the new class's base stats move the floor of the dyes it keeps
+			sendPacket(new HennaInfo(this));
 			
 			// Update class icon in party and clan
 			if (isInParty())
@@ -8515,7 +8516,7 @@ public class Player extends Playable
 			_hennaDEX += h.getStatDEX();
 		}
 		
-		// The +5 cap applies to the sum of all dyes, so the order of the slots does not matter. Owner decision R12: a stat is never reduced to 0 (base + henna >= 1);
+		// The +5 cap applies to the sum of all dyes, so the order of the slots does not matter. Owner decision R11: a stat is never reduced to 0 (base + henna >= 1);
 		// the base is the class template's, so this also holds after a class change or a subclass switch.
 		final PlayerTemplate base = getTemplate();
 		_hennaINT = Math.max(Math.min(_hennaINT, 5), 1 - base.getBaseINT());
@@ -8527,7 +8528,7 @@ public class Player extends Playable
 	}
 	
 	/**
-	 * Owner decision R12 (Reborn docs/gameplay/dyes.md): a dye may reduce a stat as far as it likes, but never all the way to zero.
+	 * Owner decision R11 (Reborn docs/gameplay/dyes.md): a dye may reduce a stat as far as it likes, but never all the way to zero.
 	 * @param henna the henna to draw
 	 * @return {@code false} when, with the hennas already worn, it would leave a stat of this class at 0 or less
 	 */
@@ -8552,7 +8553,8 @@ public class Player extends Playable
 			}
 		}
 		final PlayerTemplate base = getTemplate();
-		return ((base.getBaseSTR() + str) > 0) && ((base.getBaseCON() + con) > 0) && ((base.getBaseDEX() + dex) > 0) && ((base.getBaseINT() + int_) > 0) && ((base.getBaseMEN() + men) > 0) && ((base.getBaseWIT() + wit) > 0);
+		// Only a stat this dye lowers can refuse it: a stat already floored (an older save, a class change) does not block an unrelated dye.
+		return ((henna.getStatSTR() >= 0) || ((base.getBaseSTR() + str) > 0)) && ((henna.getStatCON() >= 0) || ((base.getBaseCON() + con) > 0)) && ((henna.getStatDEX() >= 0) || ((base.getBaseDEX() + dex) > 0)) && ((henna.getStatINT() >= 0) || ((base.getBaseINT() + int_) > 0)) && ((henna.getStatMEN() >= 0) || ((base.getBaseMEN() + men) > 0)) && ((henna.getStatWIT() >= 0) || ((base.getBaseWIT() + wit) > 0));
 	}
 	
 	/**

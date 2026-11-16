@@ -889,9 +889,12 @@ public class Formulas
 		if (PlayerConfig.ALT_GAME_MAGICFAILURES && !calcMagicSuccess(attacker, target, skill))
 		{
 			CombatCapture.resisted();
+			// A resisted spell is weakened whoever cast it (monsters and summons too); only the messages are for players.
+			final boolean halfResisted = calcMagicSuccess(attacker, target, skill) && ((target.getLevel() - attacker.getLevel()) <= 9);
+			damage = halfResisted ? damage / 2 : 1;
 			if (attacker.isPlayer())
 			{
-				if (calcMagicSuccess(attacker, target, skill) && ((target.getLevel() - attacker.getLevel()) <= 9))
+				if (halfResisted)
 				{
 					if (skill.hasEffectType(EffectType.HP_DRAIN))
 					{
@@ -901,8 +904,6 @@ public class Formulas
 					{
 						attacker.sendPacket(SystemMessageId.YOUR_ATTACK_HAS_FAILED);
 					}
-					
-					damage /= 2;
 				}
 				else
 				{
@@ -910,7 +911,6 @@ public class Formulas
 					sm.addString(target.getName());
 					sm.addSkillName(skill);
 					attacker.sendPacket(sm);
-					damage = 1;
 				}
 			}
 			
@@ -1578,10 +1578,10 @@ public class Formulas
 		// Failure calculation
 		if (PlayerConfig.ALT_GAME_MAGICFAILURES && !calcMagicSuccess(attacker, target, skill))
 		{
+			damage /= 2; // whoever cast it
 			if (attacker.isPlayer())
 			{
 				attacker.sendMessage("Damage is decreased because " + target.getName() + " resisted " + attacker.getName() + "'s magic.");
-				damage /= 2;
 			}
 			
 			if (target.isPlayer())

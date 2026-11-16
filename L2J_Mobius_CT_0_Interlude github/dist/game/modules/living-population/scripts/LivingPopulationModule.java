@@ -384,6 +384,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setStrifeContest(context.config().getInt("StrifeContestDays", 7), context.config().getString("StrifeContestScoring", "Average"));
 		LivingPopulationManager.getInstance().setBotFestival(context.config().getBoolean("BotFestival", true));
 		LivingPopulationManager.getInstance().setBotFestivalCountsForScore(context.config().getBoolean("BotFestivalCountsForScore", false));
+		LivingPopulationManager.getInstance().setSimSeed(context.config().getLong("SimSeed", 0L));
 		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());

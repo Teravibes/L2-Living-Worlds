@@ -60,6 +60,8 @@ public class LivingClockTest
 		LivingClock.restore(600_000L);
 		near(System.currentTimeMillis() + 600_000L, LivingClock.now(), "a restart restores a larger saved offset");
 
+		eq(100, LivingClock.MAX_SPEED, "the highest speed is 100");
+		eq(100, LivingClock.setSpeed(100), "100x is taken");
 		eq(LivingClock.MAX_SPEED, LivingClock.setSpeed(500), "speed is capped");
 		LivingClock.restore(900_000L);
 		near(System.currentTimeMillis() + 900_000L, LivingClock.now(), "a saved offset is restored above speed 1 too");

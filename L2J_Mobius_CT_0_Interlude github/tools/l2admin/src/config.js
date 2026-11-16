@@ -2266,6 +2266,7 @@ const state = {
 "ShotsFromHits":"True",
 "ShotsMatter":"True",
 "SideQuestChance":"10",
+"SimSeed":"0",
 "SimSpeed":"1",
 "SkillDamageFloor":"0.5",
 "SkillTraining":"True",

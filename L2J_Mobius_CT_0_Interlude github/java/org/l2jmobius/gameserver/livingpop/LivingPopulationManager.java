@@ -236,6 +236,7 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
+	private volatile long _simSeed; // SimSeed: 0 = unseeded; else the Random above is reseeded with it at every start
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
 	private volatile boolean _closing;
@@ -286,6 +287,7 @@ public class LivingPopulationManager
 		@Override public void setTargetLevel(int value) { _targetLevel = value; }
 		@Override public LivingPopulationTestGear testGear() { return _testGear; }
 		@Override public void safeTestGearTick() { LivingPopulationManager.this.safeTestGearTick(); }
+		@Override public void simTickWork() { LivingPopulationManager.this.simTickWork(); }
 		@Override public void closeForShutdown() { LivingPopulationManager.this.closeForShutdown(); }
 		@Override public void stop() { LivingPopulationManager.this.stop(); }
 		@Override public void scheduleResolve(ScheduledExecutorService executor, long delayMs) { LivingPopulationManager.this.scheduleResolve(executor, delayMs); }
@@ -564,6 +566,12 @@ public class LivingPopulationManager
 	private volatile Map<String, Integer> _raceShares; // module.ini RaceShare*: each race's share of new bots, null for an even split over the starting classes
 
 	/** @param on whether bot parties play the Festival of Darkness on paper (BotFestival) */
+	/** @param seed SimSeed: 0 leaves the manager's random unseeded; any other value seeds it at every start */
+	public void setSimSeed(long seed)
+	{
+		_simSeed = seed;
+	}
+
 	public void setBotFestival(boolean on)
 	{
 		_festival.setEnabled(on);
@@ -925,6 +933,39 @@ public class LivingPopulationManager
 	}
 
 	/** Once a minute with TestGearBots on: dresses each bot not in its test set yet (new bots, a new grade with AUTO). */
+	private long _simTestGearAt; // resolver thread: sim time of the last test-gear pass above speed 1
+
+	/**
+	 * Above speed 1, once per resolver tick (resolver thread): the passes the snapshot tick (every SnapshotIntervalSeconds of REAL time)
+	 * and the test-gear tick (every minute of real time) make by sim time at speed 1, so they keep pace with the sim clock. The snapshot
+	 * and test-gear ticks skip them meanwhile; at speed 1 nothing changes.
+	 */
+	private void simTickWork()
+	{
+		// shortcut: these run once per resolve interval (30 s of sim time by default) instead of every SnapshotIntervalSeconds (5 s) at speed 1; lower ColdResolveIntervalSeconds if a threshold shorter than that matters.
+		final long now = LivingClock.now();
+		try
+		{
+			sweepTownStock();
+			overflowTownStock();
+			checkRequests();
+			expireGearOrders();
+			if (_strife.roll(now))
+			{
+				LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(now));
+			}
+			if ((now - _simTestGearAt) >= TEST_GEAR_EVERY_MS)
+			{
+				_simTestGearAt = now;
+				_testGear.safeTestGearTick();
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: sim-time pass failed: " + e.getMessage(), e);
+		}
+	}
+
 	private void safeTestGearTick()
 	{
 		_lifecycle.safeTestGearTick();
@@ -2564,6 +2605,11 @@ public class LivingPopulationManager
 	 */
 	public void start(LivingPopulationConfig config, TravelConfig travel)
 	{
+		if (_simSeed != 0L)
+		{
+			_random.setSeed(_simSeed); // before anything is assembled: a run with the same seed and settings starts from the same random stream
+			LOGGER.info("LivingPopulation: SimSeed " + _simSeed + ": the manager's random is seeded (code that uses the server's Rnd or ThreadLocalRandom is not covered).");
+		}
 		if (!_lifecycle.assemble(config, travel))
 		{
 			return;
@@ -2809,6 +2855,8 @@ public class LivingPopulationManager
 			return hot + " bot(s) are live (hot). Move away so they cool back to cold, then try again. Speed stays 1x.";
 		}
 		final int now = LivingClock.setSpeed(speed);
+		_dao.flush(); // rows held back at the old speed are written now
+		saveClock();
 		return "Cold simulation speed: " + now + "x" + ((now > 1) ? " (bots do not go hot; it starts with the next resolver tick)." : ".");
 	}
 
@@ -4047,6 +4095,7 @@ public class LivingPopulationManager
 
 	private void writeSnapshot()
 	{
+		_dao.flush(); // rows held back above speed 1 (ColdBotDao.update) are written with every snapshot
 		_snapshot.writeSnapshot();
 	}
 

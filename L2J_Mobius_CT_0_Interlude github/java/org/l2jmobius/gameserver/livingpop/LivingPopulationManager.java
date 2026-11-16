@@ -3104,6 +3104,14 @@ public class LivingPopulationManager
 		// First in the tick, so nothing later in it (a feature switched off, a step that throws) can leave the stock timers held with no sim calendar running.
 		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.calendarTick(now, LivingClock.speed()); // above speed 1 the Olympiad's and the Seven Signs' calendars run on sim time
 		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.calendarTick(now, LivingClock.speed());
+		try
+		{
+			LivingSieges.stockClocks(now); // the switch of the stock calendars to and from sim time (castle and hall sieges, cursed weapons, clan hall auctions, rent and fees) and their sim step, before anything below can throw, whether or not clans, raids or combat run
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the stock calendars' sim step failed: " + e.getMessage(), e);
+		}
 		readRequests();
 		removeRequested();
 		if ((now >= _nextBirthAt) && !_resetPending)
@@ -3249,11 +3257,11 @@ public class LivingPopulationManager
 
 		try
 		{
-			LivingSieges.stockClocks(now); // above speed 1 the castle and clan hall sieges, the cursed weapons and the clan halls' auctions, rent and fees run on sim time (after the sieges' paper results above), whether or not clans, raids or combat run
+			LivingSieges.siegeClocks(now); // after the sieges' paper results above: a paper siege that is up this tick finishes before the siege's own end
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: the stock calendars' sim step failed: " + e.getMessage(), e);
+			LOGGER.log(Level.WARNING, "LivingPopulation: the siege calendars' sim step failed: " + e.getMessage(), e);
 		}
 		if (_coldOlympiad && (life != null) && combat.enabled())
 		{

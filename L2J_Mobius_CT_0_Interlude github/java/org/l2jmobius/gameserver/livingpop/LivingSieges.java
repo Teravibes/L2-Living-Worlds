@@ -405,21 +405,6 @@ public final class LivingSieges
 		{
 			return;
 		}
-		for (Castle castle : CastleManager.getInstance().getCastles())
-		{
-			if (sieges(castle))
-			{
-				try
-				{
-					castle.getSiege().simTick();
-				}
-				catch (Exception e)
-				{
-					LOGGER.log(Level.WARNING, "LivingPopulation: the sim calendar for " + castle.getName() + " failed: " + e.getMessage(), e);
-				}
-			}
-		}
-		LivingHallSieges.simTick(now);
 		try
 		{
 			for (CursedWeapon weapon : CursedWeaponsManager.getInstance().getCursedWeapons())
@@ -457,6 +442,35 @@ public final class LivingSieges
 		}
 	}
 
+	/**
+	 * Above speed 1, one step of the castle and clan hall siege calendars on the sim clock. It runs after the living clans' sieges were looked at in the same tick
+	 * ({@link #tick}), so a paper siege whose time is up this tick finishes (its win is rolled and engraved) before the siege's own end can end it with no fight;
+	 * the switch of the clocks itself ({@link #stockClocks}) runs at the start of the tick and does not wait for this.
+	 * @param now the sim clock
+	 */
+	public static synchronized void siegeClocks(long now)
+	{
+		if (!_owned)
+		{
+			return;
+		}
+		for (Castle castle : CastleManager.getInstance().getCastles())
+		{
+			if (sieges(castle))
+			{
+				try
+				{
+					castle.getSiege().simTick();
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: the sim calendar for " + castle.getName() + " failed: " + e.getMessage(), e);
+				}
+			}
+		}
+		LivingHallSieges.simTick(now);
+	}
+
 	/** The population stops: the stock calendars go back to real time with their dates, so a server stopped above speed 1 saves real dates and its stock timers run. */
 	public static synchronized void releaseClocks()
 	{
@@ -464,12 +478,17 @@ public final class LivingSieges
 		{
 			handOver(false, LivingClock.offset(), LivingClock.now());
 		}
+		_seen1x = false; // a start after this one (the same JVM) reads the clock's offset afresh
 	}
 
 	private static void handOver(boolean toSim, long shift, long now)
 	{
 		_owned = toSim;
-		LivingStockClock.set(toSim); // first: the stock code below reads the clock it is given
+		if (!toSim)
+		{
+			LivingStockClock.set(false); // first: the stock code below (the next dates) reads real time
+			_seen1x = false; // 1x ticks of a later run set it again
+		}
 		for (Castle castle : CastleManager.getInstance().getCastles())
 		{
 			if (sieges(castle))
@@ -524,6 +543,10 @@ public final class LivingSieges
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: moving the clan hall rent, fees and auctions to the " + (toSim ? "sim" : "real") + " clock failed: " + e.getMessage(), e);
+		}
+		if (toSim)
+		{
+			LivingStockClock.set(true); // after every date moved: the stock timers are held and the stock clock is the sim clock from here
 		}
 		LOGGER.info("LivingPopulation: castle and clan hall sieges, the cursed weapons and the clan halls' auctions, rent and fees run on the " + (toSim ? ("sim calendar at " + LivingClock.speed() + "x (the stock real-time timers are held)") : "real calendar (the stock timers are set again)") + ".");
 	}

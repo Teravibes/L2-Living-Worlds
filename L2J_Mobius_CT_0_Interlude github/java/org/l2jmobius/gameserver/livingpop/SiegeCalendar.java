@@ -29,6 +29,8 @@ public final class SiegeCalendar
 {
 	/** How long before its siege a castle's registration ends (Siege.ScheduleStartSiegeTask: 24 h). */
 	public static final long REGISTRATION_END_MS = 86_400_000L;
+	/** The stock's lower bound of that window (ScheduleStartSiegeTask: 13600000 ms). */
+	public static final long REGISTRATION_LAST_MS = 13_600_000L;
 
 	private SiegeCalendar()
 	{
@@ -53,9 +55,9 @@ public final class SiegeCalendar
 		date.set(Calendar.HOUR_OF_DAY, hour);
 		date.set(Calendar.MINUTE, 0);
 		date.set(Calendar.SECOND, 0);
-		if (date.getTimeInMillis() < now)
+		if (date.getTimeInMillis() <= now)
 		{
-			date.add(Calendar.WEEK_OF_YEAR, cycleWeeks);
+			date.add(Calendar.WEEK_OF_YEAR, cycleWeeks); // not before: a siege that ends in the very millisecond of its slot (the sim clock steps in whole seconds) must not get the same slot again
 		}
 	}
 
@@ -73,10 +75,12 @@ public final class SiegeCalendar
 	/**
 	 * @param dateMs the castle's siege date
 	 * @param stockNow the siege clock's now
-	 * @return whether the castle's registration is over (its last 24 hours, and a siege that is on)
+	 * @return whether the stock marks the registration over now: only when the siege is within 24 hours and more than 13600000 ms (the stock's own bound,
+	 *         about 3.8 hours) away, as Siege.ScheduleStartSiegeTask does; a siege date set closer than that gets no end of registration
 	 */
-	public static boolean registrationOver(long dateMs, long stockNow)
+	public static boolean registrationEnds(long dateMs, long stockNow)
 	{
-		return (dateMs - stockNow) <= REGISTRATION_END_MS;
+		final long left = dateMs - stockNow;
+		return (left <= REGISTRATION_END_MS) && (left > REGISTRATION_LAST_MS);
 	}
 }

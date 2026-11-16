@@ -1029,6 +1029,7 @@ public class LivingPopulationManager
 				org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance().setSimCalendar(false, LivingClock.now());
 			}
 			_raidRuntime.releaseCalendars();
+			LivingSieges.releaseClocks(); // the castle and hall sieges, the cursed weapons and the clan halls' timers go back to real time with real dates
 		}
 		catch (RuntimeException e)
 		{
@@ -3191,7 +3192,6 @@ public class LivingPopulationManager
 			ensureRaidBosses();
 			final RaidHost raidHost = _raidRuntime.raidHost(combat);
 			_raids.tick(now, _bots, life, raidHost);
-			LivingSieges.cursedClock(); // the cursed weapons' end times on the sim clock above speed 1 (with or without living clans)
 			final LivingClans siegeClans = _clans;
 			final LivingSieges sieges = _sieges;
 			if ((siegeClans != null) && (sieges != null) && (_raidConfig != null))
@@ -3225,6 +3225,14 @@ public class LivingPopulationManager
 			stewardOf.tick(now);
 		}
 
+		try
+		{
+			LivingSieges.stockClocks(now); // above speed 1 the castle and clan hall sieges, the cursed weapons and the clan halls' auctions, rent and fees run on sim time (after the sieges' paper results above), whether or not clans, raids or combat run
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the stock calendars' sim step failed: " + e.getMessage(), e);
+		}
 		if (_coldOlympiad && (life != null) && combat.enabled())
 		{
 			olympiadTick(life, _raidRuntime.raidHost(combat));

@@ -93,8 +93,8 @@ final class LivingHallSieges
 	private final Map<Long, Long> _retryAt = new HashMap<>(); // hall x clan -> not played again before
 	private final Map<Integer, Integer> _left = new HashMap<>(); // hall -> the siege start it was left alone for
 	private final Map<Integer, Long> _began = new HashMap<>(); // hall -> when a pass first saw its siege running (a hall may wait for night)
-	private final Map<Integer, Long> _simStartAt = new HashMap<>(); // hall -> the sim time its prepared siege starts (above speed 1, where the cold layer owns the calendar)
-	private final Map<Integer, Long> _simEndAt = new HashMap<>(); // hall -> the sim time its running siege ends on time (above speed 1)
+	private static final Map<Integer, Long> _simStartAt = new HashMap<>(); // hall -> the sim time its prepared siege starts (above speed 1, where the cold layer owns the calendar)
+	private static final Map<Integer, Long> _simEndAt = new HashMap<>(); // hall -> the sim time its running siege ends on time (above speed 1)
 	private final Map<Integer, Integer> _said = new HashMap<>(); // hall -> the registration it said real players hold (logged once per siege)
 	private long _nextCheck;
 	private boolean _dirty; // a paper siege began or ended since the last encode
@@ -192,7 +192,7 @@ final class LivingHallSieges
 	 * @param shift the sim clock minus real time at the switch
 	 * @param now the sim clock
 	 */
-	synchronized void switchClock(boolean fast, long shift, long now)
+	static synchronized void switchClock(boolean fast, long shift, long now)
 	{
 		for (SiegableHall hall : CHSiegeManager.getInstance().getConquerableHalls().values())
 		{
@@ -238,7 +238,7 @@ final class LivingHallSieges
 	 * putting those on the sim clock when hot bots or players fight them above speed 1.
 	 * @param now the sim clock
 	 */
-	synchronized void simTick(long now)
+	static synchronized void simTick(long now)
 	{
 		for (SiegableHall hall : CHSiegeManager.getInstance().getConquerableHalls().values())
 		{

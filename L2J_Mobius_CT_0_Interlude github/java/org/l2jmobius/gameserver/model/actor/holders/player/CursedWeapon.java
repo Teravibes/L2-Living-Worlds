@@ -32,7 +32,7 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.data.xml.SkillData;
-import org.l2jmobius.gameserver.livingpop.LivingClock;
+import org.l2jmobius.gameserver.livingpop.LivingStockClock;
 import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.managers.IdManager;
 import org.l2jmobius.gameserver.model.Location;
@@ -100,7 +100,7 @@ public class CursedWeapon
 	 */
 	public static long clock()
 	{
-		return (LivingClock.speed() > 1) ? LivingClock.now() : System.currentTimeMillis();
+		return LivingStockClock.now();
 	}
 	
 	/**
@@ -118,7 +118,7 @@ public class CursedWeapon
 	}
 	
 	/** Living Population, above speed 1: ends the weapon when its time is out on the sim clock (the stock check runs a few real minutes apart, too slow there). */
-	public void endIfDue()
+	public synchronized void endIfDue()
 	{
 		if (_isActivated && (clock() >= _endTime))
 		{

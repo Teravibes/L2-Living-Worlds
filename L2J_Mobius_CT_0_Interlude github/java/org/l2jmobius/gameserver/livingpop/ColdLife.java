@@ -3688,7 +3688,7 @@ public final class ColdLife
 		final double rate = combat.deathsPerHour(bot.getZone(), bot.getClassId(), level, stats);
 		final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
 		final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
-		final double perHour = (kills * 60.0 * combat.expPerKill(bot.getZone())) - (deaths * lossPerDeath);
+		final double perHour = (kills * 60.0 * combat.expPerKill(bot.getZone()) * ZoneCombat.expShare(level, combat.mobLevel(bot.getZone()))) - (deaths * lossPerDeath);
 		if (perHour <= 0.0)
 		{
 			return GEAR_HORIZON_MAX;
@@ -3716,7 +3716,7 @@ public final class ColdLife
 		{
 			return null;
 		}
-		final double expPerKill = combat.expPerKill(bot.getZone());
+		final double expPerKill = combat.expPerKill(bot.getZone()) * ZoneCombat.expShare(bot.getLevel(), combat.mobLevel(bot.getZone())); // as the server pays it at the bot's level gap
 		if ((expPerKill <= 0.0) || (bot.getKillRate() <= 0.0) || (bot.getIncomeRate() <= 0.0))
 		{
 			return null;
@@ -3748,7 +3748,6 @@ public final class ColdLife
 	 *         the deaths without potions); NaN where the model does not know the zone, so the chooser falls back to level fit. Null
 	 *         without a zone model
 	 */
-	static volatile int _expGap;
 	static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
 	static volatile int _gradeSaveLevels = 0;
 	static volatile GearRules.Params _gearRules; // GearRules: null (the default) keeps the planner as before
@@ -3798,10 +3797,10 @@ public final class ColdLife
 		_gradeSaveLevels = Math.max(0, gradeSaveLevels);
 	}
 
-	/** The server's limit on the level gap between a bot and its monsters, past which a kill pays no experience (0 = none). */
-	public static void setExpGap(int levels)
+	/** Whether a kill pays less as the bot outlevels its monsters, as on the server (module.ini ExpLevelGap). */
+	public static void setExpGap(boolean on)
 	{
-		_expGap = levels;
+		ZoneCombat.setExpGap(on);
 	}
 
 	/** Cold sim 4.0's judge of a zone for a bot (set by the manager with ColdModel 4): its averaged-model score, NaN when the zone gives it nothing. */

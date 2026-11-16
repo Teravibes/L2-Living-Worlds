@@ -210,7 +210,7 @@ public class LivingPopulationManager
 	}
 	private final List<AbstractEventListener> _questKillListeners = new ArrayList<>(); // on the quest monsters' templates, so a live bot's kill of one rolls its quest drop (item 17C)
 	private volatile ColdQuest.Data _quests; // the class quests the cold quest runner walks (quest_steps.tsv), loaded with the fight tables
-	private volatile boolean _expGap = true; // no hunting experience when outleveled for the zone, like the server
+	private volatile boolean _expGap = true; // hunting pays x 5/6 a level past 5 levels above the zone's monsters, like the server
 	private volatile String _combatFile = "modules/living-population/data/zone_combat.tsv";
 	private volatile long[] _kitPrices; // gear kit price by grade, from the item data (see kitPrices)
 	private final Map<String, DropYield.Yield> _zoneYields = new ConcurrentHashMap<>(); // zone|level|spoiler|gear -> per kill
@@ -463,7 +463,7 @@ public class LivingPopulationManager
 	 * @param params the tuning ({@code enabled} false keeps the flat kill and death rates)
 	 * @param dataFile the generated zone_combat.tsv
 	 * @param buffShares per role (tank, melee, bow, mage) the share of the buffer party's buffs the bots have while leveling, 0 to 1 (null or zeros = unbuffed)
-	 * @param expLevelGap whether hunting gives no experience when the bot is {@code MonsterExpMaxLevelDifference} or more levels away from the zone's monsters (uses the same data file)
+	 * @param expLevelGap whether hunting pays x 5/6 a level past 5 levels above the zone's monsters, as the server does (uses the same data file)
 	 */
 	public void setZoneLimits(boolean respawnLimit, double respawnShare, double aggroRisk, boolean zoneExp)
 	{
@@ -2976,10 +2976,9 @@ public class LivingPopulationManager
 		final PopulationDirector.Params directorParams = _config.directorParams();
 		final ZoneCombat combat = _combatRates ? _combat : ZoneCombat.off(); // rates
 		final ZoneCombat gapData = (_expGap || _zoneExp) ? _combat : ZoneCombat.off(); // zone monster levels and exp
-		final int maxLevelGap = RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE;
 		ColdLife.setHero(charId -> (charId > 0) && org.l2jmobius.gameserver.model.olympiad.Hero.getInstance().isHero((int) charId)); // hero weapons stay only on a hero
 		ColdLife.setNewbieGuideOpen(PlayerConfig.ALT_GAME_NEW_CHAR_ALWAYS_IS_NEWBIE); // SupportMagic only buffs newbies
-		ColdLife.setExpGap(_expGap ? maxLevelGap : 0); // a zone whose monsters pay no experience is not worth hunting
+		ColdLife.setExpGap(_expGap); // a kill pays less as the bot outlevels its zone, as on the server
 		final double flatKillsPerMinute = Math.max(0.0, _config.killsPerMinute());
 		final double expPerKillUnitPerRate = Math.max(0.0, _config.expPerMobLevel()) * rate; // times a kill rate: experience per mob level per minute
 
@@ -3116,7 +3115,7 @@ public class LivingPopulationManager
 			fishingTick(now, life);
 		}
 
-		_coldResolver.resolveBatch(now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life);
+		_coldResolver.resolveBatch(now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life);
 	}
 
 	/**

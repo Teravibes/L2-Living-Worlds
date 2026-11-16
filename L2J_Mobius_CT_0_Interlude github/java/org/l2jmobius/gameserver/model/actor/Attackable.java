@@ -1478,69 +1478,72 @@ public class Attackable extends Npc
 	private double[] calculateExpAndSp(int charLevel, long damage, long totalDamage)
 	{
 		final int levelDiff = charLevel - getLevel();
-		double xp = 0;
-		double sp = 0;
 		
-		if ((levelDiff < RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE) && (levelDiff > -RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE))
+		// Interlude: a monster above the killer pays it all; from 6 levels above it pays x 5/6 for each level past 5, with no cutoff
+		// (Interlude-era L2J L2Attackable.calculateExpAndSp, and L2Reborn's table: 83%, 69%, 58%, 48% at 6 to 9 levels above).
+		double xp = Math.max(0, (getExpReward(charLevel) * damage) / totalDamage);
+		double sp = Math.max(0, (getSpReward(charLevel) * damage) / totalDamage);
+		if (levelDiff > 5)
 		{
-			xp = Math.max(0, (getExpReward(charLevel) * damage) / totalDamage);
-			sp = Math.max(0, (getSpReward(charLevel) * damage) / totalDamage);
-			
-			if ((charLevel > 84) && (levelDiff <= -3))
+			final double share = Math.pow(5.0 / 6.0, levelDiff - 5);
+			xp *= share;
+			sp *= share;
+		}
+		
+		if ((charLevel > 84) && (levelDiff <= -3))
+		{
+			double mul;
+			switch (levelDiff)
 			{
-				double mul;
-				switch (levelDiff)
+				case -3:
 				{
-					case -3:
-					{
-						mul = 0.97;
-						break;
-					}
-					case -4:
-					{
-						mul = 0.67;
-						break;
-					}
-					case -5:
-					{
-						mul = 0.42;
-						break;
-					}
-					case -6:
-					{
-						mul = 0.25;
-						break;
-					}
-					case -7:
-					{
-						mul = 0.15;
-						break;
-					}
-					case -8:
-					{
-						mul = 0.09;
-						break;
-					}
-					case -9:
-					{
-						mul = 0.05;
-						break;
-					}
-					case -10:
-					{
-						mul = 0.03;
-						break;
-					}
-					default:
-					{
-						mul = 1;
-						break;
-					}
+					mul = 0.97;
+					break;
 				}
-				
-				xp *= mul;
-				sp *= mul;
+				case -4:
+				{
+					mul = 0.67;
+					break;
+				}
+				case -5:
+				{
+					mul = 0.42;
+					break;
+				}
+				case -6:
+				{
+					mul = 0.25;
+					break;
+				}
+				case -7:
+				{
+					mul = 0.15;
+					break;
+				}
+				case -8:
+				{
+					mul = 0.09;
+					break;
+				}
+				case -9:
+				{
+					mul = 0.05;
+					break;
+				}
+				case -10:
+				{
+					mul = 0.03;
+					break;
+				}
+				default:
+				{
+					mul = 0; // more than 10 levels under the monster: none, as upstream had it (its level cutoff kept these out; only past level 84)
+					break;
+				}
 			}
+			
+			xp *= mul;
+			sp *= mul;
 		}
 		
 		return new double[]

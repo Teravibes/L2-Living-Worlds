@@ -402,6 +402,7 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		check("raid loot caps a chance item inside a sure group", mixedMost == 2);
 		// The server's level gap check: full drops up to 5 levels above (items) or 8 (adena), the minimum chance at 10 and 15.
 		check("raid loot level gap chance follows the server's scale", (RaidLoot.levelGapChance(40, 45, 5, 10, 10.0) == 100.0) && (RaidLoot.levelGapChance(40, 50, 5, 10, 10.0) == 10.0) && (Math.abs(RaidLoot.levelGapChance(40, 48, 5, 10, 10.0) - 46.0) < 1e-9) && (RaidLoot.levelGapChance(40, 30, 5, 10, 10.0) == 100.0));
+		check("raid boss drop gap matches L2Reborn's boss column (2..8 to 10%)", (RaidLoot.levelGapChance(40, 42, 2, 8, 10.0) == 100.0) && (Math.abs(RaidLoot.levelGapChance(40, 43, 2, 8, 10.0) - 85.0) < 1e-9) && (Math.abs(RaidLoot.levelGapChance(40, 44, 2, 8, 10.0) - 70.0) < 1e-9) && (Math.abs(RaidLoot.levelGapChance(40, 45, 2, 8, 10.0) - 55.0) < 1e-9) && (Math.abs(RaidLoot.levelGapChance(40, 46, 2, 8, 10.0) - 40.0) < 1e-9) && (Math.abs(RaidLoot.levelGapChance(40, 47, 2, 8, 10.0) - 25.0) < 1e-9) && (RaidLoot.levelGapChance(40, 48, 2, 8, 10.0) == 10.0) && (RaidLoot.levelGapChance(40, 55, 2, 8, 10.0) == 10.0));
 		int gapped = 0;
 		for (int seed = 0; seed < 200; seed++)
 		{

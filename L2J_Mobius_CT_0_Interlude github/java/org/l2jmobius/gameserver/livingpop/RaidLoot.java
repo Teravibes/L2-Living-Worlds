@@ -82,9 +82,9 @@ public final class RaidLoot
 	 * levels above the victim, falling in a straight line to {@code minChance} at {@code maxDifference} levels and above.
 	 * @param victimLevel the victim's level
 	 * @param killerLevel the killer's level
-	 * @param minDifference DropItemMinLevelDifference or DropAdenaMinLevelDifference
-	 * @param maxDifference DropItemMaxLevelDifference or DropAdenaMaxLevelDifference
-	 * @param minChance DropItemMinLevelGapChance or DropAdenaMinLevelGapChance
+	 * @param minDifference DropItemMinLevelDifference, DropAdenaMinLevelDifference or DropRaidMinLevelDifference
+	 * @param maxDifference DropItemMaxLevelDifference, DropAdenaMaxLevelDifference or DropRaidMaxLevelDifference
+	 * @param minChance DropItemMinLevelGapChance, DropAdenaMinLevelGapChance or DropRaidMinLevelGapChance
 	 * @return the chance in percent that a picked drop survives the gap check
 	 */
 	public static double levelGapChance(int victimLevel, int killerLevel, int minDifference, int maxDifference, double minChance)

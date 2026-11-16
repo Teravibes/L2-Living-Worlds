@@ -1567,13 +1567,6 @@ public class SevenSignsFestival
 		// Check if this is the highest score for this level range so far for the player's cabal.
 		if (offeringScore > thisCabalHighScore)
 		{
-			// If the current score is greater than that for the other cabal,
-			// then they already have the points from this festival.
-			if (thisCabalHighScore > otherCabalHighScore)
-			{
-				return false;
-			}
-			
 			// Record a string list of the party members involved.
 			final StringJoiner sj = new StringJoiner(",");
 			for (String partyMember : memberNames)
@@ -1587,7 +1580,8 @@ public class SevenSignsFestival
 			currFestData.set("members", sj.toString());
 			
 			// Only add the score to the cabal's overall if it's higher than the other cabal's score.
-			if (offeringScore > otherCabalHighScore)
+			// If this cabal's previous score already beat the other cabal's, it already has the points from this festival.
+			if ((thisCabalHighScore <= otherCabalHighScore) && (offeringScore > otherCabalHighScore))
 			{
 				final int contribPoints = FESTIVAL_LEVEL_SCORES[festivalId];
 				

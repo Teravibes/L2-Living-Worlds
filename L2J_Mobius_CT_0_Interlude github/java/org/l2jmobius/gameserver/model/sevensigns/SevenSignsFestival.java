@@ -40,6 +40,7 @@ import org.l2jmobius.gameserver.data.SpawnTable;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.managers.GlobalVariablesManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
@@ -766,8 +767,8 @@ public class SevenSignsFestival
 	protected boolean _festivalInitialized;
 	protected boolean _festivalInProgress;
 	protected List<Integer> _accumulatedBonuses = new ArrayList<>(); // The total bonus available (in Ancient Adena)
-	// shortcut: the names already paid this cycle are kept in memory only, so a server restart lets a paid member claim a second (smaller) share; add a column when that matters.
-	private final Set<String> _bonusPaid = ConcurrentHashMap.newKeySet(); // Members that already took their share of the accumulated bonus this cycle
+	private static final String BONUS_PAID_VAR = "FESTIVAL_BONUS_PAID"; // GlobalVariablesManager: "<signs cycle>|<name>,<name>..."
+	private final Set<String> _bonusPaid = ConcurrentHashMap.newKeySet(); // Members that already took their share of the accumulated bonus this cycle (saved with the pool)
 	
 	boolean _noPartyRegister;
 	private Npc _dawnChatGuide;
@@ -974,6 +975,20 @@ public class SevenSignsFestival
 			LOGGER.log(Level.SEVERE, "SevenSignsFestival: Failed to load configuration: " + e.getMessage(), e);
 		}
 		
+		// The members already paid their share this cycle (only the current cycle's list counts).
+		final String paid = GlobalVariablesManager.getInstance().getString(BONUS_PAID_VAR, "");
+		final int split = paid.indexOf('|');
+		if ((split > 0) && paid.substring(0, split).equals(String.valueOf(_signsCycle)))
+		{
+			for (String name : paid.substring(split + 1).split(","))
+			{
+				if (!name.isEmpty())
+				{
+					_bonusPaid.add(name);
+				}
+			}
+		}
+		
 		final StringBuilder query = new StringBuilder();
 		query.append("SELECT festival_cycle, ");
 		for (int i = 0; i < (FESTIVAL_COUNT - 1); i++)
@@ -1164,6 +1179,7 @@ public class SevenSignsFestival
 			_accumulatedBonuses.set(i, 0);
 		}
 		_bonusPaid.clear();
+		GlobalVariablesManager.getInstance().remove(BONUS_PAID_VAR);
 		
 		_dawnFestivalParticipants.clear();
 		_dawnPreviousParticipants.clear();
@@ -1758,6 +1774,12 @@ public class SevenSignsFestival
 					{
 						_accumulatedBonuses.set(festivalId, totalAccumBonus - playerBonus);
 						_bonusPaid.add(playerName);
+						
+						// Saved with the pool, so a restart cannot pay the member again. storeMe() rewrites the whole global_variables table, which is fine here:
+						// a claim is rare (once per member per cycle, at the priest) and the pool it takes from is saved at the same moment.
+						GlobalVariablesManager.getInstance().set(BONUS_PAID_VAR, _signsCycle + "|" + String.join(",", _bonusPaid));
+						GlobalVariablesManager.getInstance().storeMe();
+						saveFestivalData(true);
 					}
 					break;
 				}

@@ -294,6 +294,8 @@ public class LivingPopulationManager
 		@Override public LivingPopulationTestGear testGear() { return _testGear; }
 		@Override public void safeTestGearTick() { LivingPopulationManager.this.safeTestGearTick(); }
 		@Override public void simTickWork() { LivingPopulationManager.this.simTickWork(); }
+		@Override public void calendarsTick() { LivingPopulationManager.this.calendarsTick(); }
+		@Override public void releaseCalendars() { LivingPopulationManager.this.releaseCalendars(); }
 		@Override public void closeForShutdown() { LivingPopulationManager.this.closeForShutdown(); }
 		@Override public void stop() { LivingPopulationManager.this.stop(); }
 		@Override public void scheduleResolve(ScheduledExecutorService executor, long delayMs) { LivingPopulationManager.this.scheduleResolve(executor, delayMs); }
@@ -946,6 +948,92 @@ public class LivingPopulationManager
 	 * and the test-gear tick (every minute of real time) make by sim time at speed 1, so they keep pace with the sim clock. The snapshot
 	 * and test-gear ticks skip them meanwhile; at speed 1 nothing changes.
 	 */
+	private boolean _manorOnSim; // resolver thread: the stock manor's periods are held and run on the sim calendar
+	private boolean _fishOnSim; // resolver thread: the same for the Fishing Championship week
+	private boolean _pointsOnSim; // resolver thread: and the raid points' daily reset and Monday pay-out
+	private boolean _calendarFailLogged;
+
+	/**
+	 * Every resolver tick, at any speed (the module runs, whatever else is switched on): moves the manor's periods and the Fishing Championship week to the sim calendar above
+	 * speed 1 and back at 1x. The stock real schedules are held only while this has taken them over (the flags), and handed back by {@link #releaseCalendars} at stop.
+	 */
+	private void calendarsTick()
+	{
+		final boolean fast = LivingClock.speed() > 1;
+		final long now = LivingClock.now();
+		try
+		{
+			if (org.l2jmobius.gameserver.config.GeneralConfig.ALLOW_MANOR && (fast != _manorOnSim))
+			{
+				_manorOnSim = fast;
+				org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().setSimCalendar(fast, now);
+				LOGGER.info(fast ? ("LivingPopulation: the manor periods run on the sim calendar at " + LivingClock.speed() + "x (the stock real schedule is held).") : "LivingPopulation: the manor periods are back on the real schedule.");
+			}
+			if (_manorOnSim)
+			{
+				org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().simTick(now);
+			}
+			if (org.l2jmobius.gameserver.config.GeneralConfig.ALT_FISH_CHAMPIONSHIP_ENABLED && (fast != _fishOnSim))
+			{
+				_fishOnSim = fast;
+				org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance().setSimCalendar(fast, now);
+			}
+			if (_fishOnSim)
+			{
+				org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance().simTick(now);
+			}
+			if (fast != _pointsOnSim)
+			{
+				_pointsOnSim = fast;
+				org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance().setSimCalendar(fast, now);
+				LOGGER.info(fast ? ("LivingPopulation: the raid points' daily reset and Monday clan pay-out run on the sim calendar at " + LivingClock.speed() + "x (the stock real timer does nothing meanwhile).") : "LivingPopulation: the raid points' reset is back on the real timer.");
+			}
+			if (_pointsOnSim)
+			{
+				org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance().simTick(now);
+			}
+			_calendarFailLogged = false;
+		}
+		catch (RuntimeException e)
+		{
+			if (!_calendarFailLogged)
+			{
+				_calendarFailLogged = true;
+				LOGGER.log(Level.WARNING, "LivingPopulation: a sim calendar (manor, championship) failed: " + e.getMessage() + "; tried again next tick.", e);
+			}
+		}
+	}
+
+	/** At stop: every stock real schedule a sim calendar holds runs again (the manor, the championship, the Olympiad and Seven Signs, the boss respawns and altar waits). */
+	private void releaseCalendars()
+	{
+		try
+		{
+			if (_manorOnSim)
+			{
+				_manorOnSim = false;
+				org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().setSimCalendar(false, LivingClock.now());
+			}
+			if (_fishOnSim)
+			{
+				_fishOnSim = false;
+				org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance().setSimCalendar(false, LivingClock.now());
+			}
+			if (_pointsOnSim)
+			{
+				_pointsOnSim = false;
+				org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance().setSimCalendar(false, LivingClock.now());
+			}
+			_raidRuntime.releaseCalendars();
+		}
+		catch (RuntimeException e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not hand a sim calendar back: " + e.getMessage(), e);
+		}
+		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.release(); // the stock Olympiad and Seven Signs timers run again if the sim calendars held them
+		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.release();
+	}
+
 	private void simTickWork()
 	{
 		// shortcut: these run once per resolve interval (30 s of sim time by default) instead of every SnapshotIntervalSeconds (5 s) at speed 1; lower ColdResolveIntervalSeconds if a threshold shorter than that matters.

@@ -646,6 +646,7 @@ final class LivingPopulationRaidRuntime
 		if (_raidBossesLoaded)
 		{
 			bossCalendar(); // the speed crossing 1x is noticed every tick, whether or not a cold raid asks about a boss
+			altarCalendar();
 			return;
 		}
 		final RaidDirector.Config config = _host.raidConfig();
@@ -801,9 +802,14 @@ final class LivingPopulationRaidRuntime
 	 * speed crosses 1x. Above 1x the cold layer owns them: the waits are kept here in sim time and the stock variable and the totem's timer are left alone
 	 * (nothing is written twice); back at 1x what is left of each wait is written to the stock variable and timer once, in real time.
 	 */
-	private synchronized void altarCalendar()
+	private void altarCalendar()
 	{
-		final boolean fast = LivingClock.speed() > 1;
+		altarCalendar(false);
+	}
+
+	private synchronized void altarCalendar(boolean released)
+	{
+		final boolean fast = !released && (LivingClock.speed() > 1);
 		if (fast == _altarsOnSim)
 		{
 			return;
@@ -995,10 +1001,15 @@ final class LivingPopulationRaidRuntime
 	 * 1x every boss the ledger holds dead is made dead in the real server with the time left, one that is back stays as it is; logged once each way.
 	 * shortcut: Antharas's script keeps its own copy of the respawn time, which is not retimed at the hand-back (its unlock timer and the boss manager's respawn_time are); upgrade with a script hook.
 	 */
-	private synchronized void bossCalendar()
+	private void bossCalendar()
+	{
+		bossCalendar(false);
+	}
+
+	private synchronized void bossCalendar(boolean released)
 	{
 		final RaidDirector.Config config = _host.raidConfig();
-		final boolean fast = (config != null) && config.sync() && ColdWorld.fast();
+		final boolean fast = !released && (config != null) && config.sync() && ColdWorld.fast();
 		if ((fast == _bossesOnSim) || !_raidBossesLoaded)
 		{
 			return;
@@ -1145,6 +1156,13 @@ final class LivingPopulationRaidRuntime
 			org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().resumeRespawn(bossId, 0L);
 		}
 		return false;
+	}
+
+	/** At stop: the altars' waits and the world bosses' respawns go back to the stock server with their time left (see {@link #altarCalendar}, {@link #bossCalendar}). */
+	void releaseCalendars()
+	{
+		altarCalendar(true);
+		bossCalendar(true);
 	}
 
 	void removeSummons()

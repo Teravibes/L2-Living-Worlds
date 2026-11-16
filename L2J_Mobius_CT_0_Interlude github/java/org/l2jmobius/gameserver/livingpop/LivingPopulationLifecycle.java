@@ -146,6 +146,8 @@ final class LivingPopulationLifecycle
 		LivingPopulationTestGear testGear();
 		void safeTestGearTick();
 		void simTickWork();
+		void calendarsTick();
+		void releaseCalendars();
 		void closeForShutdown();
 		void stop();
 		void scheduleResolve(ScheduledExecutorService executor, long delayMs);
@@ -893,8 +895,7 @@ final class LivingPopulationLifecycle
 			_host.setExecutor(null);
 		}
 		_host.dao().flush(); // rows held back above speed 1, before anything below reads or deletes them
-		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.release(); // the stock Olympiad and Seven Signs timers run again if the sim calendars held them
-		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.release();
+		_host.releaseCalendars(); // the stock Olympiad, Seven Signs, manor, championship and boss/altar timers run again if the sim calendars held them
 		_host.stopRaidMeasurer();
 		_host.raidRuntime().clearResources();
 		DecisionLog.setSink(null); // nothing writes the export once the resolver is stopped
@@ -978,6 +979,7 @@ final class LivingPopulationLifecycle
 		final int speed = LivingClock.speed();
 		LivingClock.step(interval);
 		safeResolveTick();
+		_host.calendarsTick(); // the manor and championship calendars follow the speed, whatever else is switched on
 		if (speed > 1)
 		{
 			_host.simTickWork(); // what the snapshot and test-gear ticks do by sim time runs here, once per sim interval

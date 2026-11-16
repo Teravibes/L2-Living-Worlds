@@ -1,0 +1,514 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * This file is part of the L2J Mobius project.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.network.enums.ChatType;
+import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
+import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
+
+/** Request, settlement and refund orchestration on the existing manager execution paths. */
+final class LivingPopulationOrders
+{
+	interface Host
+	{
+		List<ColdBot> bots();
+		LivingPopulationManager.MerchantConfig merchant();
+		HotColdHandoff handoff();
+		TownStock townStock();
+		ScheduledExecutorService executor();
+		ColdBot botById(long id);
+		ColdBot merchantBot();
+		boolean isBotId(long id);
+		void payOwner(long id, long adena, EconomyLedger.Flow flow, String town);
+		void tell(long playerId, String text);
+		void whisper(Player player, String name, String text);
+		GearCrafting.Market snapshotMarket(double share, long forPlayer);
+		GearCrafting.Recipe gearRecipeOf(int productId);
+		List<GearCrafting.Recipe> gearRecipeList();
+	}
+	private final Host _host;
+	private static final Logger LOGGER = Logger.getLogger(LivingPopulationManager.class.getName());
+	private final PlayerRequests _requests = new PlayerRequests(); // what real players asked Sateya for, and what she laid out on their orders (saved)
+	private final Map<Long, long[]> _blocked = new ConcurrentHashMap<>(); // hunters held up by stock a player's request set aside: bot id to {product, time}
+	private final GearOrders _gearOrders = new GearOrders(); // the book of gear orders the hunters and the Merchant share (saved)
+	private static final String HELP = "I craft gear to order. Whisper me: craft <exact item name or item id> (it has to be the exact name, I can't guess; use the item id if the name has odd characters) (the materials are set aside for you), cancel, status, trade (when I tell you it is ready). One request an hour.";
+	private static final double TRADE_RANGE = 3000.0;
+	private static final int PLAYER_PRIORITY = 998;
+	LivingPopulationOrders(Host host) { _host = host; }
+	PlayerRequests requests() { return _requests; }
+	GearOrders gearOrders() { return _gearOrders; }
+	Map<Long, long[]> blocked() { return _blocked; }
+	boolean completeTrade(long botId, String town, int productId, long paid)
+	{
+		final GearOrders.Order order = _gearOrders.of(botId);
+		if ((order == null) || (order.state() != GearOrders.State.READY) || (order.productId() != productId) || !town.equals(order.town()))
+		{
+			return false;
+		}
+		final long crafter = order.crafter();
+		final List<TownStock.Listing> taken = (crafter == 0L) ? null : _host.townStock().take(town, crafter, productId, 1); // the crafter's own piece, never a hunter's or the trader's copy of it
+		if (taken == null)
+		{
+			return false;
+		}
+		final List<Long> shares = TownStock.shares(taken, Math.max(0L, paid));
+		for (int i = 0; i < taken.size(); i++)
+		{
+			_host.payOwner(taken.get(i).owner(), shares.get(i), EconomyLedger.Flow.BOT_TRADE_IN, town);
+		}
+		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, productId, 1L, Math.max(0L, paid));
+		_gearOrders.remove(botId);
+		_requests.settle(botId);
+		// The pieces of the craft beyond the ones its other orders hold are excess once this trade is done: the crafter sells them to a vendor at half their reference price.
+		final long spare = _host.townStock().count(town, crafter, productId) - _gearOrders.ready(productId, crafter);
+		if ((spare > 0L) && (_host.townStock().take(town, crafter, productId, spare) != null))
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(productId);
+			final long value = spare * ((item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L));
+			_host.payOwner(crafter, value, EconomyLedger.Flow.VENDOR_SALES, town);
+			EconomyLedger.get().move(EconomyLedger.Move.VENDORED, town, productId, spare, value);
+		}
+		return true;
+	}
+
+	boolean chargeBot(long id, long adena)
+	{
+		final long held = _host.handoff().hotAdena(id);
+		if (held >= 0L)
+		{
+			final boolean charged = (held >= adena) && _host.handoff().chargeHot(id, adena); // a live character is charged only what it holds
+			if (charged)
+			{
+				EconomyLedger.get().money(EconomyLedger.Flow.BOT_TRADE_OUT, _host.botById(id), null, adena);
+			}
+			return charged;
+		}
+		for (ColdBot bot : _host.bots())
+		{
+			if (bot.getId() == id)
+			{
+				synchronized (bot)
+				{
+					if (bot.getAdena() < adena)
+					{
+						return false;
+					}
+					bot.setAdena(bot.getAdena() - adena);
+				}
+				EconomyLedger.get().money(EconomyLedger.Flow.BOT_TRADE_OUT, bot, null, adena);
+				return true;
+			}
+		}
+		final Player player = World.getInstance().getPlayer((int) id); // a real player
+		if ((player != null) && (adena <= Integer.MAX_VALUE) && (player.getAdena() >= adena))
+		{
+			return player.reduceAdena(ItemProcessType.REWARD, (int) adena, null, true);
+		}
+		return false;
+	}
+
+	void expireGearOrders()
+	{
+		final GearCrafting.Params params = (_host.merchant() == null) ? null : _host.merchant().gear();
+		if (params == null)
+		{
+			return;
+		}
+		final long now = LivingClock.now();
+		final ColdBot merchant = _host.merchantBot();
+		if (merchant != null)
+		{
+			_gearOrders.adopt(merchant.getId()); // orders saved before orders had a crafter were all hers
+		}
+		// A player that has not come for its piece in an hour: she is refunded and keeps the materials.
+		for (GearOrders.Order late : _gearOrders.orders(GearOrders.State.READY))
+		{
+			if ((_requests.spent(late.botId()) != null) && ((now - late.at()) > PlayerRequests.HOLD_MS) && !_host.isBotId(late.botId()) && (_gearOrders.remove(late.botId()) != null))
+			{
+				lapse(late, _host.botById(late.crafter()));
+			}
+		}
+		for (GearOrders.Order gone : _gearOrders.expire(now, params.wishMs(), params.readyMs(), 24L * 3_600_000L))
+		{
+			if (gone.state() == GearOrders.State.WISH)
+			{
+				if (_requests.remove(gone.botId()) != null)
+				{
+					_host.tell(gone.botId(), "Your request has waited too long, so I've let it go and released the materials I set aside.");
+				}
+				continue;
+			}
+			lapse(gone, _host.botById(gone.crafter()));
+		}
+	}
+
+	void lapse(GearOrders.Order gone, ColdBot merchant)
+	{
+		if (gone.advance() > 0L)
+		{
+			refund(gone.botId(), gone.advance());
+			if (merchant != null)
+			{
+				synchronized (merchant)
+				{
+					merchant.setAdena(Math.max(0L, merchant.getAdena() - gone.advance()));
+				}
+				EconomyLedger.get().money(EconomyLedger.Flow.ADVANCES_RETURNED, merchant, gone.town(), gone.advance());
+			}
+		}
+		final boolean piece = (gone.state() == GearOrders.State.READY) && (gone.town() != null) && (merchant != null) && (_host.townStock().take(gone.town(), merchant.getId(), gone.productId(), 1) != null);
+		final PlayerRequests.Spent spent = _requests.settle(gone.botId());
+		if ((spent != null) && (merchant != null))
+		{
+			final String town = (gone.town() != null) ? gone.town() : GearCrafting.C_TOWN;
+			spent.mats().forEach((item, count) ->
+			{
+				_host.townStock().add(town, merchant.getId(), item, count);
+				EconomyLedger.get().move(EconomyLedger.Move.RETURNED, town, item, count, 0L);
+			});
+			_host.tell(gone.botId(), "You didn't come for your order in time, so I've cancelled it" + ((gone.advance() > 0L) ? " and returned your advance." : "."));
+		}
+		else if (piece && (merchant != null))
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(gone.productId());
+			final long value = (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
+			_host.payOwner(merchant.getId(), value, EconomyLedger.Flow.VENDOR_SALES, gone.town());
+			EconomyLedger.get().move(EconomyLedger.Move.VENDORED, gone.town(), gone.productId(), 1L, value);
+		}
+	}
+
+	void refund(long id, long adena)
+	{
+		if ((adena <= 0L) || _host.isBotId(id) || (World.getInstance().getPlayer((int) id) != null))
+		{
+			_host.payOwner(id, adena, EconomyLedger.Flow.REFUNDS, null);
+			return;
+		}
+		_requests.owe(id, adena);
+	}
+
+	void payOwed()
+	{
+		for (Map.Entry<Long, Long> owed : _requests.owed().entrySet())
+		{
+			final Player player = World.getInstance().getPlayer((int) owed.getKey().longValue());
+			if ((player != null) && player.isOnline())
+			{
+				final long adena = _requests.clearOwed(owed.getKey());
+				if (adena > 0L)
+				{
+					_host.payOwner(owed.getKey(), adena, EconomyLedger.Flow.REFUNDS, null);
+					_host.tell(owed.getKey(), "You weren't around when your order was cancelled, so here are the " + adena + " adena of your advance.");
+				}
+			}
+		}
+	}
+
+	void checkRequests()
+	{
+		final long now = LivingClock.now();
+		payOwed();
+		for (PlayerRequests.Request gone : _requests.expire(now))
+		{
+			_gearOrders.clearWish(gone.playerId());
+			_host.tell(gone.playerId(), "Your request has lapsed, so I've released the materials I set aside.");
+		}
+		_blocked.values().removeIf(entry -> (now - entry[1]) > 30 * 60_000L);
+		final ColdBot merchant = _host.merchantBot();
+		if ((merchant == null) || _blocked.isEmpty())
+		{
+			return;
+		}
+		for (PlayerRequests.Request request : _requests.askable(now))
+		{
+			final GearOrders.Order order = _gearOrders.of(request.playerId());
+			if ((order == null) || (order.state() != GearOrders.State.WISH))
+			{
+				continue;
+			}
+			// A hunter that could be served if this request's stock were free?
+			final GearCrafting.Market free = _host.snapshotMarket(GearCrafting.STOCK_SHARE, request.playerId());
+			for (long[] entry : _blocked.values())
+			{
+				final GearCrafting.Recipe recipe = _host.gearRecipeOf((int) entry[0]);
+				if ((recipe == null) || !GearCrafting.craftable(recipe, merchant.getLevel(), merchant.getGearRecipes(), free))
+				{
+					continue;
+				}
+				final boolean uses = request.mats().containsKey(recipe.recipeItemId()) || recipe.ingredients().keySet().stream().anyMatch(request.mats()::containsKey);
+				if (uses && _requests.ask(request.playerId(), now))
+				{
+					final ItemTemplate item = ItemData.getInstance().getTemplate(request.productId());
+					_host.tell(request.playerId(), "Another buyer wants materials I set aside for your " + ((item == null) ? "order" : item.getName()) + ". Do you want to go ahead with the exchange now? Whisper me 'yes' to continue, or 'no' and I'll release them (I'll take silence as a no in " + (PlayerRequests.ANSWER_MS / 60_000L) + " minutes).");
+					return;
+				}
+			}
+		}
+	}
+
+	boolean handleRequestCommand(Player sender, ColdBot bot, String text)
+	{
+		final GearCrafting.Params params = (_host.merchant() == null) ? null : _host.merchant().gear();
+		if (params == null)
+		{
+			return false;
+		}
+		final String line = text.trim();
+		final String lower = line.toLowerCase(java.util.Locale.ROOT);
+		final long id = sender.getObjectId();
+		final boolean command = _requests.asked(id) ? (lower.equals("yes") || lower.equals("no") || lower.equals("y") || lower.equals("n")) : (lower.startsWith("craft ") || lower.startsWith("order ") || lower.equals("craft") || lower.equals("cancel") || lower.equals("status") || lower.equals("trade") || lower.equals("pay"));
+		if (!command)
+		{
+			return false;
+		}
+		sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+		// Answered on the population's own thread, the one that accepts, finishes and lapses orders, so a cancel or a trade
+		// never lands halfway through one of those.
+		final ScheduledExecutorService executor = _host.executor();
+		if (executor != null)
+		{
+			executor.execute(() ->
+			{
+				try
+				{
+					_host.whisper(sender, bot.getName(), requestAnswer(sender, bot, line, lower));
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: gear request from " + sender.getName() + " failed: " + e.getMessage(), e);
+				}
+			});
+		}
+		return true;
+	}
+
+	String requestAnswer(Player sender, ColdBot bot, String line, String lower)
+	{
+		final long id = sender.getObjectId();
+		final long now = LivingClock.now();
+		String answer;
+		if (_requests.asked(id))
+		{
+			if (lower.startsWith("y"))
+			{
+				_requests.confirm(id, now);
+				final PlayerRequests.Request request = _requests.of(id);
+				if (request != null)
+				{
+					_gearOrders.wish(id, PLAYER_PRIORITY, request.productId(), sender.getAdena(), now); // first in line now
+				}
+				answer = "Good, I'll start on it as soon as I'm free.";
+			}
+			else
+			{
+				_requests.remove(id);
+				_gearOrders.clearWish(id);
+				answer = "Alright, I've released the materials.";
+			}
+		}
+		else if (lower.equals("cancel"))
+		{
+			final GearOrders.Order order = _gearOrders.of(id);
+			if ((order != null) && (order.state() != GearOrders.State.WISH))
+			{
+				answer = "I've already started yours, so I can't drop it now. Whisper 'status' to see where it is.";
+			}
+			else
+			{
+				_requests.remove(id);
+				_gearOrders.clearWish(id);
+				answer = (order == null) ? "You have no request with me." : "Done, I've released the materials.";
+			}
+		}
+		else if (lower.equals("status"))
+		{
+			final GearOrders.Order order = _gearOrders.of(id);
+			final long wait = _requests.cooldownLeft(id, now);
+			answer = (order == null) ? ("You have nothing with me." + ((wait > 0L) ? (" You can ask for something new in " + (wait / 60_000L + 1L) + " minutes.") : "")) : switch (order.state())
+			{
+				case WISH -> "Your request is in my queue.";
+				case CRAFTING -> "I'm making it now.";
+				case READY -> "It's ready in " + order.town() + ": whisper 'trade' when you are there with " + order.due() + " adena.";
+			};
+		}
+		else if (lower.equals("trade") || lower.equals("pay"))
+		{
+			answer = playerTrade(sender, bot);
+		}
+		else
+		{
+			answer = playerRequest(sender, line.length() > 6 ? line.substring(6).trim() : "", now);
+		}
+		return answer;
+	}
+
+	String playerRequest(Player sender, String what, long now)
+	{
+		final long id = sender.getObjectId();
+		final ColdBot merchant = _host.merchantBot();
+		if ((merchant == null) || what.isEmpty())
+		{
+			return HELP;
+		}
+		if ((_requests.of(id) != null) || (_gearOrders.of(id) != null))
+		{
+			return "You already have an order with me. Whisper 'status'.";
+		}
+		final long wait = _requests.cooldownLeft(id, now);
+		if (wait > 0L)
+		{
+			return "I can only take one request from you an hour. Ask me again in " + (wait / 60_000L + 1L) + " minutes.";
+		}
+		GearCrafting.Recipe recipe = null;
+		for (GearCrafting.Recipe candidate : _host.gearRecipeList())
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(candidate.productId());
+			if ((item != null) && (what.equals(String.valueOf(candidate.productId())) || item.getName().equalsIgnoreCase(what)))
+			{
+				recipe = candidate;
+				break;
+			}
+		}
+		if (recipe == null)
+		{
+			return "I can only work from the exact item name, spelled exactly as the game shows it, or its item id; I can't guess. If the name has unusual characters or several items share it, give me the item id instead. I don't know a piece called that.";
+		}
+		final GearCrafting.Market market = _host.snapshotMarket(0.7, id);
+		final GearCrafting.Quote quote = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, sender.getAdena(), GearCrafting.SURCHARGE_MAX);
+		if (quote == null)
+		{
+			final boolean possible = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX) != null;
+			_requests.deny(id, now);
+			return (possible ? "That would cost more than you have on you." : "I can't make that right now.") + " You can ask me again in " + (PlayerRequests.DENIED_COOLDOWN_MS / 60_000L) + " minutes.";
+		}
+		final Map<Integer, Long> mats = new HashMap<>();
+		recipe.ingredients().forEach((item, count) -> {
+			final GearCrafting.Cost cost = GearCrafting.cost(item, count, market);
+			if ((cost != null) && (cost.fromStock() > 0L))
+			{
+				mats.put(item, cost.fromStock());
+			}
+		});
+		if (quote.recipeCost() > 0L)
+		{
+			final GearCrafting.Cost cost = GearCrafting.cost(recipe.recipeItemId(), 1L, market);
+			if ((cost != null) && (cost.fromStock() > 0L))
+			{
+				mats.put(recipe.recipeItemId(), cost.fromStock());
+			}
+		}
+		_requests.open(id, sender.getName(), sender.getLevel(), recipe.productId(), mats, now);
+		_gearOrders.wish(id, PLAYER_PRIORITY, recipe.productId(), sender.getAdena(), now); // a player's own request goes ahead of the hunters' queue
+		final boolean busy = (_gearOrders.crafting(merchant.getId()) != null) || (merchant.getActivity() != null && merchant.getActivity().startsWith("gear_"));
+		return "I can make that for about " + quote.price() + " adena. I've set the materials aside for you. "
+			+ (busy ? "I'm busy with another job right now; I'll message you when I'm done with it and start yours. " : "I'll start as soon as I'm next free and whisper you. ")
+			+ "When it's ready, come to me and whisper 'trade'. Keep the adena on you: I check that you can pay when I start and again when you trade. If you haven't paid within " + (PlayerRequests.HOLD_MS / 60_000L) + " minutes of it being ready, I cancel the order (any advance goes back to you) and keep the materials. Whisper 'cancel' to drop it before I start.";
+	}
+
+	String playerTrade(Player sender, ColdBot bot)
+	{
+		final long id = sender.getObjectId();
+		final GearOrders.Order order = _gearOrders.of(id);
+		if ((order == null) || (order.state() != GearOrders.State.READY) || (_requests.spent(id) == null))
+		{
+			return "Nothing of yours is ready.";
+		}
+		final ColdLife.Context life = _host.handoff().life();
+		final ZoneCatalog.Town town = (life == null) ? null : life.catalog().town(order.town());
+		if (town == null)
+		{
+			return "Come to " + order.town() + " first, then whisper 'trade'.";
+		}
+		// Within 3000 units of her while she is in the town (her live character if she has one), else of the town's arrival point.
+		ZoneCatalog.Point meet = town.arrival();
+		if (order.town().equals(bot.getTown()))
+		{
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			meet = (live != null) ? new ZoneCatalog.Point(live.getX(), live.getY(), live.getZ()) : new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ());
+		}
+		if (meet.distance(new ZoneCatalog.Point(sender.getX(), sender.getY(), sender.getZ())) > TRADE_RANGE)
+		{
+			return "Come to " + order.town() + " first (within " + (int) TRADE_RANGE + " of me), then whisper 'trade'.";
+		}
+		if (sender.getAdena() < order.due())
+		{
+			return "You need " + order.due() + " adena for it.";
+		}
+		if (!chargeBot(id, order.due()))
+		{
+			return "I couldn't take the adena. Try again.";
+		}
+		if (!completeTrade(id, order.town(), order.productId(), order.due()))
+		{
+			_host.payOwner(id, order.due(), EconomyLedger.Flow.REFUNDS, order.town());
+			return "I couldn't find your piece. Try again in a moment.";
+		}
+		sender.addItem(ItemProcessType.REWARD, order.productId(), 1, null, true);
+		return "Pleasure doing business. Take care of it.";
+	}
+
+	void cancelForReset(Set<Long> resetBotIds)
+	{
+		// A player's request is an order in the same book, and its materials or finished piece sit in the stock wiped below,
+		// so the requests are cancelled too: an advance the player paid comes back, and the player is told. The advance is
+		// paid when Sateya starts crafting, and that is also when the request leaves the open requests, so every player
+		// order is read from the order book in any state (wish, crafting or ready), plus the open requests that have no
+		// order yet. The orders of the deleted hunters need nothing: their bots are gone.
+		final Set<Long> players = new LinkedHashSet<>();
+		for (GearOrders.Order order : _gearOrders.all())
+		{
+			if (!resetBotIds.contains(order.botId()))
+			{
+				players.add(order.botId());
+			}
+		}
+		for (PlayerRequests.Request request : _requests.all())
+		{
+			players.add(request.playerId());
+		}
+		for (long playerId : players)
+		{
+			final GearOrders.Order order = _gearOrders.of(playerId);
+			final long advance = (order == null) ? 0L : order.advance();
+			if (advance > 0L)
+			{
+				// Owed first and paid once everything is saved (below, or at the next login): a stop in the middle of the wipe
+				// then never pays an advance twice, and the owed amount is saved with the cancelled requests (cancelAll keeps it).
+				_requests.owe(playerId, advance);
+			}
+			_requests.settle(playerId);
+			_host.tell(playerId, "The world was reset, so I've cancelled your craft " + ((order != null) && (order.state() != GearOrders.State.WISH) ? "order" : "request") + ((advance > 0L) ? " and your advance comes back to you." : ".") + " You can ask me again now.");
+		}
+		_requests.cancelAll();
+	}
+}

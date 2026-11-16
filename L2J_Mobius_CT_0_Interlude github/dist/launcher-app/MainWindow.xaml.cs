@@ -484,7 +484,7 @@ public partial class MainWindow : Window
 
         var answer = MessageBox.Show(
             $"Update {info.InstalledTag}  ->  {info.LatestTag}?\n\n" +
-            "This stops the server, then overlays the patch. Your database and customized configs are not touched.",
+            "This stops the server, then overlays the patch. Your database is not touched. Changed config files are installed at the next server start: your old files are saved in config-backup and the settings you changed are kept.",
             "Living World Launcher", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return;
 

@@ -1753,6 +1753,10 @@ public class SevenSigns
 
 			if (_simCalendar)
 			{
+				if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE)
+				{
+					SevenSignsAutoClose.periodStarted(); // the period start in real time (the sim clock's change is now), so a restart at 1x counts the running period's age right
+				}
 				return; // Living Population: the sim calendar arms and times the next change, not the real clock
 			}
 			

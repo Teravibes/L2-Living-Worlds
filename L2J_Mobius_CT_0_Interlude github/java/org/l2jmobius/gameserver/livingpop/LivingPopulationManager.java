@@ -2986,6 +2986,9 @@ public class LivingPopulationManager
 	{
 		_handoff.drainCompletions(); // bots the game thread finished cooling are unlocked here, before any is resolved
 		final long now = LivingClock.now();
+		// First in the tick, so nothing later in it (a feature switched off, a step that throws) can leave the stock timers held with no sim calendar running.
+		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.calendarTick(now, LivingClock.speed()); // above speed 1 the Olympiad's and the Seven Signs' calendars run on sim time
+		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.calendarTick(now, LivingClock.speed());
 		readRequests();
 		removeRequested();
 		if ((now >= _nextBirthAt) && !_resetPending)
@@ -3130,8 +3133,6 @@ public class LivingPopulationManager
 			stewardOf.tick(now);
 		}
 
-		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.calendarTick(now, LivingClock.speed()); // above speed 1 the Olympiad's and the Seven Signs' calendars run on sim time
-		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.calendarTick(now, LivingClock.speed());
 		if (_coldOlympiad && (life != null) && combat.enabled())
 		{
 			olympiadTick(life, _raidRuntime.raidHost(combat));

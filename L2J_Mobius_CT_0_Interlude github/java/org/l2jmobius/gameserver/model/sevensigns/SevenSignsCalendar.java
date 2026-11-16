@@ -138,8 +138,10 @@ public final class SevenSignsCalendar
 		}
 		while ((_changeAt <= now) && (changes < MAX_CHANGES))
 		{
+			// the next change is set first: a stock change that throws part-way has moved the period, and must not be forced again by the next tick
+			final long due = _changeAt;
+			_changeAt = nextScheduledChange((_period + 1) % 4, due, _zone);
 			_period = host.changePeriod();
-			_changeAt = nextScheduledChange(_period, _changeAt, _zone);
 			changes++;
 		}
 		return changes;

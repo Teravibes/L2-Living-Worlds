@@ -472,7 +472,7 @@ public class Formulas
 		// If the player isn't found in the festival, leave the regen rate as it is.
 		if (festivalId < 0)
 		{
-			return 0;
+			return 1;
 		}
 		
 		// Retrieve the X and Y coords for the center of the festival arena the player is in.
@@ -488,7 +488,7 @@ public class Formulas
 		// Check the distance between the player and the player spawn point, in the center of the arena.
 		final double distToCenter = player.calculateDistance2D(festivalCenter[0], festivalCenter[1], 0);
 		
-		return 1.0 - (distToCenter * 0.0005); // Maximum Decreased Regen of ~ -65%;
+		return Math.max(0, 1.0 - (distToCenter * 0.0005)); // Maximum Decreased Regen of ~ -65% inside the arena; never negative
 	}
 	
 	public static double calcSiegeRegenModifier(Player player)

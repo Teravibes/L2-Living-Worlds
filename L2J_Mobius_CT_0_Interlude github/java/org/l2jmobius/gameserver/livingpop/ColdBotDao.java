@@ -43,6 +43,14 @@ public class ColdBotDao
 {
 	private static final Logger LOGGER = Logger.getLogger(ColdBotDao.class.getName());
 
+	/** The most often a faster run (SimSpeed above 1) writes its rows, in real milliseconds. */
+	private static final long FLUSH_REAL_MS = 1000L;
+	/** Bots whose row is older than their state: written by the next {@link #flush()} (SimSpeed above 1 only). */
+	private final WriteBehind<ColdBot> _dirty = new WriteBehind<>();
+	private volatile boolean _writeBehind; // set while the resolver runs; off at stop and shutdown, so a late update writes at once
+	private volatile long _lastFlushAt; // real time
+	private volatile int _ticksSinceFlush;
+
 	private volatile TownStock _stock; // the town stock, whose trader listings a bot's sale changed are saved with its row; null when the stock is not saved
 
 	private static final String TABLE = "living_population_bots";
@@ -212,6 +220,7 @@ public class ColdBotDao
 	 */
 	public List<ColdBot> loadAll()
 	{
+		flush(); // a read of the table sees every update made so far
 		final List<ColdBot> bots = new ArrayList<>();
 		// Use a PreparedStatement, not a plain Statement.executeQuery(String): the latter trips MySQL
 		// Connector/J's "cannot issue statements that do not produce result sets" pre-check when the server
@@ -358,6 +367,7 @@ public class ColdBotDao
 	 */
 	public boolean delete(ColdBot bot)
 	{
+		_dirty.unmark(bot); // no later flush writes a row of a bot that is gone
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("DELETE FROM " + TABLE + " WHERE id=?"))
 		{
@@ -455,16 +465,69 @@ public class ColdBotDao
 	 * Persists the mutable fields of a resolved bot. When it sold items to a town trader since its last save, the trader's
 	 * listings for them are written in the same transaction: the items leave the bot and reach the stock together, or not
 	 * at all.
+	 * <p>Above speed 1 (a SimSpeed run, while the resolver runs) the row is only marked: {@link #flush()} writes the bot's
+	 * state as it is by then, so a bot updated many times costs one write and an older state never lands over a newer one.
+	 * A failed write stays marked and is tried again by the next flush. Callers that need the row on disk before they go
+	 * on read the table through this class ({@link #loadAll()} flushes first) or call {@link #flush()}.
 	 * @param bot the bot to update
-	 * @return true on success
+	 * @return true on success (above speed 1: true once it is marked)
 	 */
 	public boolean update(ColdBot bot)
+	{
+		if (_writeBehind && (LivingClock.speed() > 1))
+		{
+			_dirty.mark(bot); // no flush from here: the caller may hold the bot's lock, and a flush takes other bots' locks
+			return true;
+		}
+		_dirty.unmark(bot); // speed 1: this write is the newest state
+		return writeRow(bot);
+	}
+
+	private boolean writeRow(ColdBot bot)
 	{
 		final TownStock stock = _stock;
 		synchronized ((stock == null) ? this : stock)
 		{
 			return updateLocked(bot, stock);
 		}
+	}
+
+	/**
+	 * Writes every marked row now. Safe from any thread; call it before reading rows another way, on a speed change, at a
+	 * snapshot and at stop.
+	 */
+	public void flush()
+	{
+		_lastFlushAt = System.currentTimeMillis();
+		_ticksSinceFlush = 0;
+		if (_dirty.isEmpty())
+		{
+			return;
+		}
+		_dirty.flush(this::writeRow);
+	}
+
+	/**
+	 * The resolver's tick ended (no bot's lock held): flushes once a sim minute's worth of ticks has passed or a real second has, whichever is first.
+	 * @param ticksPerSimMinute how many resolver ticks make one sim minute
+	 */
+	public void tickEnded(int ticksPerSimMinute)
+	{
+		if (_dirty.isEmpty())
+		{
+			return;
+		}
+		_ticksSinceFlush++;
+		if ((_ticksSinceFlush >= ticksPerSimMinute) || ((System.currentTimeMillis() - _lastFlushAt) >= FLUSH_REAL_MS))
+		{
+			flush();
+		}
+	}
+
+	/** @param on whether updates above speed 1 are held until {@link #flush()}; turned off, every update writes at once */
+	public void setWriteBehind(boolean on)
+	{
+		_writeBehind = on;
 	}
 
 	private boolean updateLocked(ColdBot bot, TownStock stock)

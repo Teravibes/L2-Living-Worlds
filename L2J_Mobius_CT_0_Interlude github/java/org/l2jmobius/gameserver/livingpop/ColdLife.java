@@ -5312,7 +5312,7 @@ public final class ColdLife
 		{
 			return Double.NaN;
 		}
-		final double expPerKill = combat.expPerKill(bot.getZone()) * combat.expRate(); // the experience a kill gives at the server's XP rate, the same units as a reward after RateQuestRewardXP
+		final double expPerKill = combat.expPerKill(bot.getZone()) * ZoneCombat.expShare(bot.getLevel(), combat.mobLevel(bot.getZone())) * combat.expRate(); // the experience a kill gives at the server's XP rate and level gap, the same units as a reward after RateQuestRewardXP
 		return (expPerKill <= 0.0) ? Double.NaN : (((bot.getIncomeRate() / (bot.getKillRate() * 60.0)) * POTION_EXP_WEIGHT) / expPerKill);
 	}
 
@@ -10489,7 +10489,7 @@ public final class ColdLife
 		final double rate = combat.deathsPerHour(bot.getZone(), bot.getClassId(), level, stats);
 		final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
 		final double lossPerDeath = (ColdRisk.expLossPercent(level) / 100.0) * context.expToNext().applyAsLong(level);
-		final double perHour = (kills * 60.0 * combat.expPerKill(bot.getZone())) - (deaths * lossPerDeath);
+		final double perHour = (kills * 60.0 * combat.expPerKill(bot.getZone()) * ZoneCombat.expShare(level, combat.mobLevel(bot.getZone()))) - (deaths * lossPerDeath);
 		if (perHour <= 0.0)
 		{
 			return GEAR_HORIZON_MAX;
@@ -10517,7 +10517,7 @@ public final class ColdLife
 		{
 			return null;
 		}
-		final double expPerKill = combat.expPerKill(bot.getZone());
+		final double expPerKill = combat.expPerKill(bot.getZone()) * ZoneCombat.expShare(bot.getLevel(), combat.mobLevel(bot.getZone())); // as the server pays it at the bot's level gap
 		if ((expPerKill <= 0.0) || (bot.getKillRate() <= 0.0) || (bot.getIncomeRate() <= 0.0))
 		{
 			return null;
@@ -10549,7 +10549,6 @@ public final class ColdLife
 	 *         the deaths without potions); NaN where the model does not know the zone, so the chooser falls back to level fit. Null
 	 *         without a zone model
 	 */
-	private static volatile int _expGap;
 	private static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
 	private static volatile int _gradeSaveLevels = 0;
 	private static volatile GearRules.Params _gearRules; // GearRules: null (the default) keeps the planner as before
@@ -10599,10 +10598,10 @@ public final class ColdLife
 		_gradeSaveLevels = Math.max(0, gradeSaveLevels);
 	}
 
-	/** The server's limit on the level gap between a bot and its monsters, past which a kill pays no experience (0 = none). */
+	/** The server's limit on the level gap between a bot and its monsters, past which a kill pays no experience (0 = the gap rule is off). */
 	public static void setExpGap(int levels)
 	{
-		_expGap = levels;
+		ZoneCombat.setExpGap(levels);
 	}
 
 	/** Cold sim 4.0's judge of a zone for a bot (set by the manager with ColdModel 4): its averaged-model score, NaN when the zone gives it nothing. */
@@ -10708,13 +10707,14 @@ public final class ColdLife
 			};
 				exp = zone ->
 			{
-				if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0) || ZoneCombat.outleveled(level, combat.mobLevel(zone.name()), _expGap))
+				final double share = ZoneCombat.expShare(level, combat.mobLevel(zone.name())); // the server pays less, then none, as the bot outlevels the zone
+				if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0) || (share <= 0.0))
 				{
 					return Double.NaN;
 				}
 				final double rate = combat.deathsPerHour(zone.name(), bot.getClassId(), level, stats);
 				final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
-				return (kills.applyAsDouble(zone) * 60.0 * combat.expPerKill(zone.name())) - (deaths * lossPerDeath);
+				return (kills.applyAsDouble(zone) * 60.0 * combat.expPerKill(zone.name()) * share) - (deaths * lossPerDeath);
 			};
 		}
 		// Saving up for something it cannot afford: when a zone that pays more adena gets it there clearly sooner, it farms there.

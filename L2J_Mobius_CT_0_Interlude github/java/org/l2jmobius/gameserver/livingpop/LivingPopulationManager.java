@@ -5366,14 +5366,11 @@ public class LivingPopulationManager
 				// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
 				final java.util.function.IntToDoubleFunction perKillAt = level ->
 				{
-					// Like the server, a kill pays no experience when the bot is too many levels away from the zone's monsters.
-					if (_expGap && ZoneCombat.outleveled(level, gapData.mobLevel(bot.getZone()), maxLevelGap))
-					{
-						return 0.0;
-					}
+					// Like the server, a kill pays less, then nothing, as the bot outlevels the zone's monsters (set by setExpGap above).
+					final double share = ZoneCombat.expShare(level, gapData.mobLevel(bot.getZone()));
 					// Experience per kill: the zone's real average (option), else a representative level x ColdExpPerMobLevel.
 					final double zoneExp = _zoneExp ? gapData.expPerKill(bot.getZone()) : -1.0;
-					return (zoneExp > 0.0) ? (zoneExp * rate) : (level * expPerKillUnitPerRate);
+					return share * ((zoneExp > 0.0) ? (zoneExp * rate) : (level * expPerKillUnitPerRate));
 				};
 				final int topLevelNow = topLevel;
 				final IntToLongFunction expPerMinuteForLevel = level ->

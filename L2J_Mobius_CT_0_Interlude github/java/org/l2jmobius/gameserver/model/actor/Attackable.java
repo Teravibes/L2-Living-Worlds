@@ -1480,10 +1480,19 @@ public class Attackable extends Npc
 		double xp = 0;
 		double sp = 0;
 		
-		if ((levelDiff < RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE) && (levelDiff > -RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE))
+		// Interlude: a monster above the killer pays it all; from 6 levels above it pays x 5/6 for each level past 5 (Interlude-era
+		// L2J L2Attackable.calculateExpAndSp, and L2Reborn's table: 83%, 69%, 58%, 48% at 6 to 9 levels above), and nothing from
+		// MonsterExpMaxLevelDifference levels above.
+		if (levelDiff < RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE)
 		{
 			xp = Math.max(0, (getExpReward(charLevel) * damage) / totalDamage);
 			sp = Math.max(0, (getSpReward(charLevel) * damage) / totalDamage);
+			if (levelDiff > 5)
+			{
+				final double share = Math.pow(5.0 / 6.0, levelDiff - 5);
+				xp *= share;
+				sp *= share;
+			}
 			
 			if ((charLevel > 84) && (levelDiff <= -3))
 			{
@@ -1532,7 +1541,7 @@ public class Attackable extends Npc
 					}
 					default:
 					{
-						mul = 1;
+						mul = 0; // more than 10 levels under the monster: none, as before the curve change let these through (only past level 84)
 						break;
 					}
 				}

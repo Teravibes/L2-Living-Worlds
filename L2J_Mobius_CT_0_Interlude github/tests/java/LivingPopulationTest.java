@@ -775,10 +775,10 @@ public class LivingPopulationTest
 		check("zone combat: the class guess applies only without a zone factor", (ColdRisk.danger(risk, 40, 37, 43, 20, 4, 4, 6).deathsPerHour() < ColdRisk.danger(risk, 40, 37, 43, 20, 4, 4, 10).deathsPerHour()) && (Math.abs(ColdRisk.danger(risk, 40, 37, 43, 20, 4, 4, 6, 1.0).deathsPerHour() - ColdRisk.danger(risk, 40, 37, 43, 20, 4, 4, 10, 1.0).deathsPerHour()) < 1e-9));
 		check("zone combat: a zone with no rest rows is not rest-modeled (the fixed rests stay)", !model.restModeled("Nowhere"));
 		check("zone combat: mob level is read from the data", (Math.abs(model.mobLevel("Mid") - 42.0) < 1e-9) && (model.mobLevel("Nowhere") < 0));
-		check("exp gap: a bot 11+ levels over the zone earns nothing", ZoneCombat.outleveled(25, 4.0, 11) && ZoneCombat.outleveled(15, 4.0, 11));
-		check("exp gap: inside the limit earns", !ZoneCombat.outleveled(14, 4.0, 11) && !ZoneCombat.outleveled(42, 42.0, 11));
-		check("exp gap: far below the zone earns nothing too", ZoneCombat.outleveled(20, 42.0, 11) && !ZoneCombat.outleveled(35, 42.0, 11));
-		check("exp gap: unknown zone or no limit never blocks", !ZoneCombat.outleveled(80, -1.0, 11) && !ZoneCombat.outleveled(80, 4.0, 0));
+		check("exp gap: a bot 11+ levels over the zone earns nothing", (ZoneCombat.expShare(25, 4.0, 11) == 0.0) && (ZoneCombat.expShare(15, 4.0, 11) == 0.0));
+		check("exp gap: full up to 5 over, then 5/6 a level (Reborn 83/69/58/48%)", (ZoneCombat.expShare(9, 4.0, 11) == 1.0) && (ZoneCombat.expShare(42, 42.0, 11) == 1.0) && (Math.round(ZoneCombat.expShare(10, 4.0, 11) * 100) == 83) && (Math.round(ZoneCombat.expShare(11, 4.0, 11) * 100) == 69) && (Math.round(ZoneCombat.expShare(12, 4.0, 11) * 100) == 58) && (Math.round(ZoneCombat.expShare(13, 4.0, 11) * 100) == 48) && (Math.round(ZoneCombat.expShare(14, 4.0, 11) * 100) == 40));
+		check("exp gap: a zone above the bot pays it all", ZoneCombat.expShare(20, 42.0, 11) == 1.0);
+		check("exp gap: unknown zone or no limit never cuts", (ZoneCombat.expShare(80, -1.0, 11) == 1.0) && (ZoneCombat.expShare(80, 4.0, 0) == 1.0));
 		// buffed leveling: a share of the full buffer party, per role
 		final String withBuffs = ZONE_DATA + "\nBUFF\tmelee\t40\t1.25\t1.10\t1.40\nBUFF\tmage\t40\t1.60\t1.10\t1.40";
 		final ZoneCombat buffed;

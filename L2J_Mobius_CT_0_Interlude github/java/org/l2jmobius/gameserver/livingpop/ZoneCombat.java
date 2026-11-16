@@ -1452,22 +1452,42 @@ public final class ZoneCombat
 		return (zi == null) ? -1.0 : _zones.get(zi).mobLevel();
 	}
 
+	/** The server's level limit for experience (Rates.ini MonsterExpMaxLevelDifference) when the level gap is modeled, else 0 (off). */
+	private static volatile int _expGap;
+
+	/** Turn the level gap rule on with the server's limit, or off with 0. */
+	public static void setExpGap(int levels)
+	{
+		_expGap = levels;
+	}
+
 	/**
-	 * The server's own rule for experience from a kill (Attackable.calculateExpAndSp): none when the killer and the monster
-	 * are {@code maxDifference} or more levels apart, either way (Rates.ini MonsterExpMaxLevelDifference).
+	 * The share of a kill's experience the server pays (Attackable.calculateExpAndSp): all of it up to 5 levels above the monster,
+	 * x 5/6 for each level past that, and none at {@code maxDifference} or more above (Rates.ini MonsterExpMaxLevelDifference);
+	 * a monster above the killer pays it all.
 	 * @param level the bot's level
-	 * @param mobLevel the average level of the monsters in its zone (0 or less = unknown)
-	 * @param maxDifference the server's limit (0 or less = no limit)
-	 * @return whether hunting there pays no experience
+	 * @param mobLevel the average level of the monsters in its zone (0 or less = unknown: all of it)
+	 * @param maxDifference the server's limit (0 or less = the rule is off: all of it)
+	 * @return 0 to 1
 	 */
-	public static boolean outleveled(int level, double mobLevel, int maxDifference)
+	public static double expShare(int level, double mobLevel, int maxDifference)
 	{
 		if ((maxDifference <= 0) || (mobLevel <= 0))
 		{
-			return false;
+			return 1.0;
 		}
 		final double gap = level - mobLevel;
-		return (gap >= maxDifference) || (gap <= -maxDifference);
+		if (gap >= maxDifference)
+		{
+			return 0.0;
+		}
+		return (gap > 5) ? Math.pow(5.0 / 6.0, gap - 5) : 1.0;
+	}
+
+	/** @return {@link #expShare(int, double, int)} with the limit set by {@link #setExpGap} */
+	public static double expShare(int level, double mobLevel)
+	{
+		return expShare(level, mobLevel, _expGap);
 	}
 
 	/** @return whether the model is active (on and with data) */
@@ -1703,7 +1723,7 @@ public final class ZoneCombat
 				return killsWith > killsWithout;
 			}
 			final double loss = (ColdRisk.expLossPercent(level) / 100.0) * Math.max(1L, span.applyAsLong(level));
-			final double gain = _zones.get(zi).expPerKill() * _expRate * 60.0;
+			final double gain = _zones.get(zi).expPerKill() * expShare(level, _zones.get(zi).mobLevel()) * _expRate * 60.0;
 			final double base = _partyParams.baseDeathsPerHour();
 			final double netWith = (gain * killsWith) - (base * deathCalc(zi, role, classId, level, stats, true) * loss);
 			final double netWithout = (gain * killsWithout) - (base * deathCalc(zi, role, classId, level, stats, false) * loss);

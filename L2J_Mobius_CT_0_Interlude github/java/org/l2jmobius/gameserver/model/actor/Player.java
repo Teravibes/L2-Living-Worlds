@@ -5175,6 +5175,11 @@ public class Player extends Playable
 	@Override
 	public boolean doDie(Creature killer)
 	{
+		// Playable.doDie clears the charm, so read it before.
+		final boolean charmedInSiege = hasCharmOfCourage() && isInSiege(); // exactly when Playable.doDie uses the charm up
+		// Playable.doDie also removes the Resurrection Special effect (Salvation, Soul of the Phoenix), so read it before.
+		final boolean resurrectSpecial = isResurrectSpecialAffected();
+		
 		// Kill the Player
 		if (!super.doDie(killer))
 		{
@@ -5196,6 +5201,9 @@ public class Player extends Playable
 			stopFakeDeath(true);
 		}
 		// }
+		
+		// Clear resurrect xp calculation
+		setExpBeforeDeath(0);
 		
 		if (killer != null)
 		{
@@ -5271,9 +5279,6 @@ public class Player extends Playable
 			
 			broadcastStatusUpdate();
 			
-			// Clear resurrect xp calculation
-			setExpBeforeDeath(0);
-			
 			// Issues drop of Cursed Weapon.
 			if (isCursedWeaponEquipped())
 			{
@@ -5311,9 +5316,12 @@ public class Player extends Playable
 					}
 					
 					// Should not penalize player when lucky, in a non siege PvP zone or is in an event.
-					if (PlayerConfig.PLAYER_DELEVEL && !isLucky() && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
+					// Charm of Courage prevents the exp loss when killed during a siege.
+					if (PlayerConfig.PLAYER_DELEVEL && !isLucky() && !charmedInSiege && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
 					{
-						calculateDeathExpPenalty(killer, isAtWarWith(pk));
+						// C5 patch notes: the war discount is for a mutual war, and academy members still take the full penalty.
+						final boolean mutualWar = (pk != null) && (pk.getClan() != null) && (getClan() != null) && !isAcademyMember() && !pk.isAcademyMember() && pk.getClan().isAtWarWith(_clanId) && getClan().isAtWarWith(pk.getClanId());
+						calculateDeathExpPenalty(killer, mutualWar);
 					}
 				}
 			}
@@ -5347,7 +5355,7 @@ public class Player extends Playable
 		}
 		
 		// calculate death penalty buff
-		calculateDeathPenaltyBuffLevel(killer);
+		calculateDeathPenaltyBuffLevel(killer, resurrectSpecial);
 		
 		if (hasSummon())
 		{
@@ -5364,8 +5372,8 @@ public class Player extends Playable
 		
 		AntiFeedManager.getInstance().setLastDeathTime(getObjectId());
 		
-		// FIXME: Karma reduction tempfix.
-		if (getKarma() > 0) // && (killer instanceof GuardInstance))
+		// Karma reduction tempfix: like the exp penalty, not in a non siege PvP zone or in an event.
+		if ((getKarma() > 0) && (isInsideZone(ZoneId.SIEGE) || !isInsideZone(ZoneId.PVP)) && !isOnEvent())
 		{
 			setKarma(getKarma() < 200 ? 0 : (int) (getKarma() - (getKarma() / 4)));
 		}
@@ -5438,7 +5446,7 @@ public class Player extends Playable
 						itemDrop.isTimeLimitedItem() || // do not drop Time Limited Items
 						!itemDrop.isDropable() || (itemDrop.getId() == Inventory.ADENA_ID) || // Adena
 						(itemDrop.getTemplate().getType2() == ItemTemplate.TYPE2_QUEST) || // Quest Items
-						(hasSummon() && (_summon.getControlObjectId() == itemDrop.getId())) || // Control Item of active pet
+						(hasSummon() && (_summon.getControlObjectId() == itemDrop.getObjectId())) || // Control Item of active pet
 						(Arrays.binarySearch(PvpConfig.KARMA_LIST_NONDROPPABLE_ITEMS, itemDrop.getId()) >= 0) || // Item listed in the non droppable item list
 						(Arrays.binarySearch(PvpConfig.KARMA_LIST_NONDROPPABLE_PET_ITEMS, itemDrop.getId()) >= 0 // Item listed in the non droppable pet item list
 						))
@@ -5738,7 +5746,7 @@ public class Player extends Playable
 		if (_expBeforeDeath > 0)
 		{
 			// Restore the specified % of lost experience.
-			getStat().addExp(Math.round(((_expBeforeDeath - getExp()) * restorePercent) / 100));
+			getStat().addExp(Math.round(((_expBeforeDeath - getExp()) * restorePercent) / 100), false);
 			setExpBeforeDeath(0);
 		}
 	}
@@ -10901,6 +10909,10 @@ public class Player extends Playable
 				setCurrentCp(getMaxCp());
 			}
 			
+			// The skill wipe above removed the weight penalty skill (4270); forget the level so refreshOverloaded adds it back.
+			_curWeightPenalty = 0;
+			_expertiseWeaponPenalty = 0; // the switch removed skill 4267 too: let refreshExpertisePenalty add it back
+			_expertiseArmorPenalty = 0;
 			refreshOverloaded();
 			refreshExpertisePenalty();
 			broadcastUserInfo();
@@ -12817,7 +12829,7 @@ public class Player extends Playable
 		_deathPenaltyBuffLevel = level;
 	}
 	
-	public void calculateDeathPenaltyBuffLevel(Creature killer)
+	public void calculateDeathPenaltyBuffLevel(Creature killer, boolean resurrectSpecial)
 	{
 		if (killer == null)
 		{
@@ -12825,7 +12837,7 @@ public class Player extends Playable
 			return;
 		}
 		
-		if (isResurrectSpecialAffected() || isLucky() || isOnEvent() || isInsideZone(ZoneId.PVP) || isInsideZone(ZoneId.SIEGE) || isGM())
+		if (resurrectSpecial || isLucky() || isOnEvent() || isInsideZone(ZoneId.PVP) || isInsideZone(ZoneId.SIEGE) || isGM())
 		{
 			return;
 		}
@@ -12839,12 +12851,9 @@ public class Player extends Playable
 		{
 			percent *= calcStat(Stat.REDUCE_DEATH_PENALTY_BY_MOB, 1);
 		}
-		else if (killer.isPlayable())
-		{
-			percent *= calcStat(Stat.REDUCE_DEATH_PENALTY_BY_PVP, 1);
-		}
 		
-		if ((Rnd.get(1, 100) <= ((PlayerConfig.DEATH_PENALTY_CHANCE) * percent)) && (!killer.isPlayable() || (getKarma() > 0)))
+		// Owner decision R5: only a non-player killer (not a player, nor a player's summon or pet) can give the penalty, whatever the karma.
+		if (!killer.isPlayable() && (Rnd.get(1, 100) <= (PlayerConfig.DEATH_PENALTY_CHANCE * percent)))
 		{
 			increaseDeathPenaltyBuffLevel();
 		}

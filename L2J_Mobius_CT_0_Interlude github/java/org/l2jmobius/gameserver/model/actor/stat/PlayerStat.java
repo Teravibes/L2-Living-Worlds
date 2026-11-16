@@ -77,6 +77,16 @@ public class PlayerStat extends PlayableStat
 	@Override
 	public boolean addExp(long value)
 	{
+		return addExp(value, true);
+	}
+	
+	/**
+	 * @param value the exp to add
+	 * @param karmaLoss {@code false} to skip the karma loss (restoring lost exp must not cost karma)
+	 * @return {@code true} if the exp was added
+	 */
+	public boolean addExp(long value, boolean karmaLoss)
+	{
 		final Player player = getActiveChar();
 		
 		// Allowed to gain exp?
@@ -91,7 +101,7 @@ public class PlayerStat extends PlayableStat
 		}
 		
 		// Set new karma
-		if (!player.isCursedWeaponEquipped() && (player.getKarma() > 0) && !player.isInsideZone(ZoneId.PVP))
+		if (karmaLoss && !player.isCursedWeaponEquipped() && (player.getKarma() > 0) && !player.isInsideZone(ZoneId.PVP))
 		{
 			final int karmaLost = Formulas.calculateKarmaLost(player, value);
 			if (karmaLost > 0)

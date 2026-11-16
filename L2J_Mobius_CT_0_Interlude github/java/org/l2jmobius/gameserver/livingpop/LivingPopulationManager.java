@@ -7328,17 +7328,17 @@ public class LivingPopulationManager
 		return ratio;
 	}
 
-	/** The server's drop rates and rules from Rates.ini, as the cold income reads them. */
+	/** The server's drop rates and rules from Rates.ini, as the cold income reads them (independent group rolls: no death drop cap, as on the server). */
 	private static DropYield.Rates dropRates()
 	{
-		return new DropYield.Rates(RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, (RatesConfig.RATE_DROP_CHANCE_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_CHANCE_BY_ID, (RatesConfig.RATE_DROP_AMOUNT_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_AMOUNT_BY_ID, RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, new DropYield.Gap(RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE), new DropYield.Gap(RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE));
+		return new DropYield.Rates(RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, (RatesConfig.RATE_DROP_CHANCE_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_CHANCE_BY_ID, (RatesConfig.RATE_DROP_AMOUNT_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_AMOUNT_BY_ID, RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? 0 : RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, new DropYield.Gap(RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE), new DropYield.Gap(RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE));
 	}
 
 	/** The server's drop rates for raid and grand bosses: their own chance multiplier and drop cap per kill. */
 	private static DropYield.Rates raidDropRates()
 	{
 		final DropYield.Rates rates = dropRates();
-		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, rates.adenaGap(), rates.itemGap());
+		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? 0 : RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, rates.adenaGap(), rates.itemGap());
 	}
 
 	/**

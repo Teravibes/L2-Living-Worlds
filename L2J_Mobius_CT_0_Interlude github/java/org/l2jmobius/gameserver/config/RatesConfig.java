@@ -110,6 +110,7 @@ public class RatesConfig
 	public static Map<Integer, Float> RATE_DROP_AMOUNT_BY_ID;
 	public static Map<Integer, Float> RATE_DROP_CHANCE_BY_ID;
 	public static int DROP_MAX_OCCURRENCES_NORMAL;
+	public static boolean DROP_GROUP_INDEPENDENT_ROLLS;
 	// Project drop rules (DropRules): items that never drop, and the amount rates on stackable items only.
 	public static Set<Integer> DROP_EXCLUDED_ITEMS = Set.of();
 	public static boolean DROP_EXCLUDE_SKILL_BOOKS;
@@ -246,6 +247,7 @@ public class RatesConfig
 			}
 		}
 		DROP_MAX_OCCURRENCES_NORMAL = config.getInt("DropMaxOccurrencesNormal", 2);
+		DROP_GROUP_INDEPENDENT_ROLLS = config.getBoolean("DropGroupIndependentRolls", true);
 		final Set<Integer> excluded = new HashSet<>();
 		for (String id : config.getString("DropExcludedItems", "").split("[,;\\s]+"))
 		{

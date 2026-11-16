@@ -72,10 +72,10 @@ public class FishingChampionshipManager
 	protected boolean _needRefresh = true;
 	
 	// Living Population: above speed 1 the week runs on the simulation's calendar (setSimCalendar); the real end above is held meanwhile
-	private boolean _simCalendar = false;
-	private int _weekToken = 0;
-	private long _simEnd = 0;
-	private long _simNow = 0;
+	private volatile boolean _simCalendar = false;
+	private volatile int _weekToken = 0;
+	private volatile long _simEnd = 0;
+	private volatile long _simNow = 0;
 	
 	private FishingChampionshipManager()
 	{

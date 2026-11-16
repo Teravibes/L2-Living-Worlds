@@ -271,7 +271,7 @@ final class LivingClanMembership
 		for (ColdBot bot : bots)
 		{
 			final long[] row = rows.get(bot.getCharId());
-			if (!usable(bot) || _mgr._inFlight.containsKey(bot.getId()) || (bot.getClanId() != 0L) || ((row != null) && (row[1] > now))) // no join penalty (Clan.java:2266)
+			if (!usable(bot) || _mgr._inFlight.containsKey(bot.getId()) || (bot.getClanId() != 0L) || ((row != null) && (row[1] > 0L) && ((row[1] + OfflineRecommends.stockOffset()) > now))) // no join penalty (Clan.java:2266); the column is real time, read on the sim's clock
 			{
 				continue;
 			}
@@ -408,7 +408,7 @@ final class LivingClanMembership
 	void leaveNow(ColdBot bot, Clan clan, Player player, String why)
 	{
 		final long now = LivingClock.now(); // the bot's join penalty is the living clock's: it lasts its days of sim time at any speed (the row is read back against it in recruit)
-		clan.removeClanMember((int) bot.getCharId(), now + java.util.concurrent.TimeUnit.DAYS.toMillis(PlayerConfig.ALT_CLAN_JOIN_DAYS)); // also writes the character row
+		clan.removeClanMember((int) bot.getCharId(), (now - OfflineRecommends.stockOffset()) + java.util.concurrent.TimeUnit.DAYS.toMillis(PlayerConfig.ALT_CLAN_JOIN_DAYS)); // also writes the character row
 		final SystemMessage left = new SystemMessage(SystemMessageId.S1_HAS_WITHDRAWN_FROM_THE_CLAN);
 		left.addString(bot.getName());
 		clan.broadcastToOnlineMembers(left);

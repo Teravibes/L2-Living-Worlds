@@ -757,14 +757,9 @@ final class LivingPopulationWorldActivities
 	void fishingTick(long now, ColdLife.Context life)
 	{
 		final org.l2jmobius.gameserver.managers.FishingChampionshipManager champ = org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance();
-		// Above 1x the championship week runs on the sim calendar (the stock weekday and hour, its real end held, winners and prizes as the stock routine writes them);
-		// at 1x it is the real clock's. getTimeRemaining is in minutes, in whichever calendar runs.
+		// Above 1x the championship week runs on the sim calendar (driven every tick by the manager's calendarsTick); at 1x it is the real clock's.
+		// getTimeRemaining is in minutes, in whichever calendar runs.
 		final boolean fast = LivingClock.speed() > 1;
-		champ.setSimCalendar(fast, now);
-		if (fast)
-		{
-			champ.simTick(now);
-		}
 		final long week = (fast ? now : System.currentTimeMillis()) + (champ.getTimeRemaining() * 60_000L);
 		if (Math.abs(week - _fishWeek) > 3_600_000L)
 		{

@@ -146,6 +146,7 @@ final class LivingPopulationLifecycle
 		LivingPopulationTestGear testGear();
 		void safeTestGearTick();
 		void simTickWork();
+		void calendarsTick();
 		void releaseCalendars();
 		void closeForShutdown();
 		void stop();
@@ -984,6 +985,7 @@ final class LivingPopulationLifecycle
 		final int speed = LivingClock.speed();
 		LivingClock.step(interval);
 		safeResolveTick();
+		_host.calendarsTick(); // the manor and championship calendars follow the speed, whatever else is switched on
 		if (speed > 1)
 		{
 			_host.simTickWork(); // what the snapshot and test-gear ticks do by sim time runs here, once per sim interval

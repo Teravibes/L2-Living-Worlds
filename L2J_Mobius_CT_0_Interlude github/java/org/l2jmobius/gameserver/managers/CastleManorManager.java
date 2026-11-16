@@ -412,7 +412,7 @@ public class CastleManorManager implements IXmlReader
 		}, delay);
 	}
 	
-	public void changeMode()
+	public synchronized void changeMode()
 	{
 		switch (_mode)
 		{

@@ -656,6 +656,7 @@ final class LivingPopulationRaidRuntime
 			return; // the world has not loaded its bosses yet; look again next tick
 		}
 		_raidBossesLoaded = true;
+		_bossReleased = false; // loaded anew: the calendar may take the bosses over again
 		final List<RaidDirector.BossInfo> bosses = new ArrayList<>();
 		for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> (t.isType("RaidBoss") || (config.sync() && config.botGrandBosses() && RaidDirector.GRAND_BOSSES.contains(t.getId()))) && (foughtLevel(t) >= config.minLevel()) && (foughtLevel(t) <= config.maxLevel()) && !config.excluded().contains(t.getId()) && (config.questBosses() || !RaidDirector.QUEST_BOSSES.contains(t.getId()))))
 		{
@@ -1006,102 +1007,141 @@ final class LivingPopulationRaidRuntime
 		bossCalendar(false);
 	}
 
-	private synchronized void bossCalendar(boolean released)
+	private boolean _bossReleased; // set by a release: no take-over again until the bosses are loaded anew
+
+	/** One boss handed back at 1x: its ledger time left, and whether it was taken over already dead (then there is no real kill to make). */
+	private record HandBack(int id, long left, boolean held)
 	{
-		final RaidDirector.Config config = _host.raidConfig();
-		final boolean fast = !released && (config != null) && config.sync() && ColdWorld.fast();
-		if ((fast == _bossesOnSim) || !_raidBossesLoaded)
-		{
-			return;
-		}
-		_bossesOnSim = fast;
+	}
+
+	private void bossCalendar(boolean released)
+	{
 		final long wall = System.currentTimeMillis();
 		final long sim = LivingClock.now();
-		final org.l2jmobius.gameserver.managers.RaidBossSpawnManager raids = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance();
-		final org.l2jmobius.gameserver.managers.GrandBossManager grand = org.l2jmobius.gameserver.managers.GrandBossManager.getInstance();
-		if (fast)
+		final List<HandBack> back = new ArrayList<>();
+		synchronized (this)
 		{
-			for (Map.Entry<Integer, Long> waiting : raids.holdRespawns().entrySet())
+			if (released)
 			{
-				_bossUntil.put(waiting.getKey(), sim + waiting.getValue());
-				_bossHeld.add(waiting.getKey());
+				_bossReleased = true;
 			}
-			if (config.botGrandBosses())
+			final RaidDirector.Config config = _host.raidConfig();
+			final boolean fast = !_bossReleased && (config != null) && config.sync() && ColdWorld.fast();
+			if ((fast == _bossesOnSim) || (fast && !_raidBossesLoaded)) // only taking over waits for the bosses to be loaded; handing back always runs
 			{
-				for (int id : RaidDirector.GRAND_BOSSES)
-				{
-					final org.l2jmobius.gameserver.model.StatSet info = grand.getStatSet(id);
-					final long until = (info == null) ? 0L : info.getLong("respawn_time", 0L);
-					if ((ColdBosses.unlockEvent(id) != null) && (until > wall) && (grand.getStatus(id) != GrandBossEntry.IDLE))
-					{
-						_bossUntil.put(id, sim + (until - wall));
-						_bossHeld.add(id);
-						final org.l2jmobius.gameserver.model.script.Quest script = org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getScript(ColdBosses.script(id));
-						if (script != null)
-						{
-							script.cancelQuestTimers(ColdBosses.unlockEvent(id)); // the script's real timer would unlock it on the real clock
-						}
-					}
-				}
+				return;
 			}
-			LOGGER.info("LivingPopulation: raid and grand boss respawns run on the sim calendar at " + LivingClock.speed() + "x (" + _bossUntil.size() + " already dead, taken over with their time left; the real bosses are not killed above 1x).");
-			return;
+			if (fast)
+			{
+				takeOverBosses(config, sim, wall);
+				_bossesOnSim = true;
+				return;
+			}
+			for (Map.Entry<Integer, Long> entry : _bossUntil.entrySet())
+			{
+				back.add(new HandBack(entry.getKey(), entry.getValue() - sim, _bossHeld.contains(entry.getKey())));
+			}
+			_bossUntil.clear();
+			_bossHeld.clear();
+			_bossesOnSim = false;
 		}
-		final Map<Integer, Long> ledger = new HashMap<>(_bossUntil);
-		final java.util.Set<Integer> held = new java.util.HashSet<>(_bossHeld);
-		_bossUntil.clear();
-		_bossHeld.clear();
+		// Outside the lock: the grand bosses' real kills wait for a game thread, whose work reads this runtime's state (bossReady) and must find the monitor free.
 		int dead = 0;
-		for (Map.Entry<Integer, Long> entry : ledger.entrySet())
+		for (HandBack one : back)
 		{
-			final int id = entry.getKey();
-			final long left = entry.getValue() - sim;
-			final boolean grandBoss = RaidDirector.GRAND_BOSSES.contains(id);
-			if (!grandBoss)
+			try
 			{
-				if (left > 0)
-				{
-					final org.l2jmobius.gameserver.model.actor.instance.RaidBoss boss = raids.getBosses().get(id);
-					if (!held.contains(id) && (boss != null) && !boss.isDead())
-					{
-						boss.doDie(null); // as a cold raid kills it at 1x: no drops, the stock respawn starts
-					}
-					raids.resumeRespawn(id, left); // with the time the ledger had left, in place of the stock random wait
-					dead++;
-				}
-				else if (held.contains(id))
-				{
-					raids.resumeRespawn(id, 0L);
-				}
-				continue;
+				dead += handBack(one, wall) ? 1 : 0;
 			}
-			final String script = ColdBosses.script(id);
-			final org.l2jmobius.gameserver.model.script.Quest quest = (script == null) ? null : org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getScript(script);
-			if (left > 0)
+			catch (RuntimeException e)
 			{
-				if (!held.contains(id))
-				{
-					handBackKill(id);
-				}
-				final org.l2jmobius.gameserver.model.StatSet info = grand.getStatSet(id);
-				if (info != null)
-				{
-					info.set("respawn_time", wall + left);
-					grand.setStatSet(id, info);
-				}
-				if (quest != null)
-				{
-					quest.cancelQuestTimers(ColdBosses.unlockEvent(id));
-					quest.startQuestTimer(ColdBosses.unlockEvent(id), left, null, null);
-				}
-				dead++;
-			}
-			else if (held.contains(id) && (quest != null))
-			{
-				quest.startQuestTimer(ColdBosses.unlockEvent(id), 1000L, null, null); // its time passed: the script unlocks it
+				LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: could not hand boss " + one.id() + " back to the stock server: " + e.getMessage(), e);
 			}
 		}
 		LOGGER.info("LivingPopulation: raid and grand boss respawns are back on the stock server (" + dead + " bosses made dead there with their time left).");
+	}
+
+	/** Above 1x: holds the stock respawn timers and takes over the bosses that were waiting on them, with their time left. */
+	private void takeOverBosses(RaidDirector.Config config, long sim, long wall)
+	{
+		final org.l2jmobius.gameserver.managers.GrandBossManager grand = org.l2jmobius.gameserver.managers.GrandBossManager.getInstance();
+		for (Map.Entry<Integer, Long> waiting : org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().holdRespawns().entrySet())
+		{
+			_bossUntil.put(waiting.getKey(), sim + waiting.getValue());
+			_bossHeld.add(waiting.getKey());
+		}
+		if (config.botGrandBosses())
+		{
+			for (int id : RaidDirector.GRAND_BOSSES)
+			{
+				final org.l2jmobius.gameserver.model.StatSet info = grand.getStatSet(id);
+				final long until = (info == null) ? 0L : info.getLong("respawn_time", 0L);
+				if ((ColdBosses.unlockEvent(id) != null) && (until > wall) && (grand.getStatus(id) != GrandBossEntry.IDLE))
+				{
+					_bossUntil.put(id, sim + (until - wall));
+					_bossHeld.add(id);
+					final org.l2jmobius.gameserver.model.script.Quest script = org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getScript(ColdBosses.script(id));
+					if (script != null)
+					{
+						script.cancelQuestTimers(ColdBosses.unlockEvent(id)); // the script's real timer would unlock it on the real clock
+					}
+				}
+			}
+		}
+		LOGGER.info("LivingPopulation: raid and grand boss respawns run on the sim calendar at " + LivingClock.speed() + "x (" + _bossUntil.size() + " already dead, taken over with their time left; the real bosses are not killed above 1x).");
+	}
+
+	/** @return whether the boss was made dead in the real server with its time left */
+	private boolean handBack(HandBack one, long wall)
+	{
+		final int id = one.id();
+		final long left = one.left();
+		final org.l2jmobius.gameserver.managers.RaidBossSpawnManager raids = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance();
+		if (!RaidDirector.GRAND_BOSSES.contains(id))
+		{
+			if (left > 0)
+			{
+				final org.l2jmobius.gameserver.model.actor.instance.RaidBoss boss = raids.getBosses().get(id);
+				if (!one.held() && (boss != null) && !boss.isDead())
+				{
+					boss.doDie(null); // as a cold raid kills it at 1x: no drops, the stock respawn starts
+				}
+				raids.resumeRespawn(id, left); // with the time the ledger had left, in place of the stock random wait
+				return true;
+			}
+			if (one.held())
+			{
+				raids.resumeRespawn(id, 0L);
+			}
+			return false;
+		}
+		final String script = ColdBosses.script(id);
+		final org.l2jmobius.gameserver.model.script.Quest quest = (script == null) ? null : org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getScript(script);
+		if (left > 0)
+		{
+			if (!one.held())
+			{
+				handBackKill(id);
+			}
+			final org.l2jmobius.gameserver.managers.GrandBossManager grand = org.l2jmobius.gameserver.managers.GrandBossManager.getInstance();
+			final org.l2jmobius.gameserver.model.StatSet info = grand.getStatSet(id);
+			if (info != null)
+			{
+				info.set("respawn_time", wall + left);
+				grand.setStatSet(id, info);
+			}
+			if (quest != null)
+			{
+				quest.cancelQuestTimers(ColdBosses.unlockEvent(id));
+				quest.startQuestTimer(ColdBosses.unlockEvent(id), left, null, null);
+			}
+			return true;
+		}
+		if (one.held() && (quest != null))
+		{
+			quest.startQuestTimer(ColdBosses.unlockEvent(id), 1000L, null, null); // its time passed: the script unlocks it
+		}
+		return false;
 	}
 
 	/** Back at 1x: kills a grand boss the ledger held dead the way a cold raid does at 1x (the stock script then sets it DEAD and starts its own wait, which the caller retimes). */
@@ -2165,7 +2205,7 @@ final class LivingPopulationRaidRuntime
 				}
 				try
 				{
-					return task.get(); // it is running: its answer is the truth
+					return task.get(10, java.util.concurrent.TimeUnit.SECONDS); // it is running: its answer is the truth (not waited on forever)
 				}
 				catch (Exception running)
 				{

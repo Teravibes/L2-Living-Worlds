@@ -411,6 +411,17 @@ public class MapRegionData implements IXmlReader
 	}
 	
 	/**
+	 * @param locX the x coordinate
+	 * @param locY the y coordinate
+	 * @return the id of the castle whose region the point is in, 0 for none
+	 */
+	public int getAreaCastle(int locX, int locY)
+	{
+		final RegionData region = getMapRegion(locX, locY);
+		return region == null ? 0 : region.castle;
+	}
+	
+	/**
 	 * Determines the teleportation location based on creature type, status and teleport destination.<br>
 	 * Handles castle, fortress, clan hall teleports, siege flags, karma spawns and faction bases.
 	 * @param creature

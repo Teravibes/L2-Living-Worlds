@@ -1,0 +1,229 @@
+# Recipe goals: recipes the server wants found, posted to the wanted list when bots near the grade and nobody holds one.
+# Columns: recipe item id, grade (D C B A S), tier (1 shots, 2 top gear and dual parts, 3 weaker weapons), town the want
+# is posted in, and for a weapon its group/rank (type and grade / its attack as a share of the best). A goal is not
+# wanted once a better one of its group is held. Rest of the line is a note.
+# Generated from the datapack (only recipes some monster drops or spoils); edit freely.
+1804	D	1	Gludio	# Recipe: Soulshot: D-Grade -> Soulshot: D-grade
+3953	D	1	Gludio	# Recipe: Blessed Spiritshot D -> Blessed Spiritshot: D-Grade
+1805	C	1	Giran	# Recipe: Soulshot: C-Grade -> Soulshot: C-grade
+3954	C	1	Giran	# Recipe: Blessed Spiritshot C -> Blessed Spiritshot: C-Grade
+1806	B	1	Giran	# Recipe: Soulshot: B-Grade -> Soulshot: B-grade
+3955	B	1	Giran	# Recipe: Blessed Spiritshot B -> Blessed Spiritshot: B-Grade
+1807	A	1	Giran	# Recipe: Soulshot: A-Grade -> Soulshot: A-grade
+3956	A	1	Giran	# Recipe: Blessed Spiritshot A -> Blessed Spiritshot: A-Grade
+1808	S	1	Giran	# Recipe: Soulshot: S Grade -> Soulshot: S-grade
+3957	S	1	Giran	# Recipe: Blessed Spiritshot S -> Blessed Spiritshot: S Grade
+2259	D	2	Gludio	# Recipe: Spinebone Sword -> Spinebone Sword
+2285	D	2	Gludio	D-SWORD-2H/100	# Recipe: Claymore -> Claymore
+2286	D	2	Gludio	D-BLUNT/100	# Recipe: Bonebreaker -> Bonebreaker
+2287	D	2	Gludio	D-BLUNT-MAGIC/100	# Recipe: Atuba Hammer -> Atuba Hammer
+2290	D	2	Gludio	D-DAGGER/100	# Recipe: Mithril Dagger -> Mithril Dagger
+2291	D	2	Gludio	D-DUALFIST/100	# Recipe: Scallop Jamadhr -> Scallop Jamadhr
+2292	D	2	Gludio	D-BOW/100	# Recipe: Light Crossbow -> Light Crossbow
+2293	D	2	Gludio	D-POLE/100	# Recipe: Glaive -> Glaive
+2975	D	2	Gludio	# Recipe: Brigandine Helmet -> Brigandine Helmet
+2976	D	2	Gludio	# Recipe: Manticore Skin Boots -> Manticore Skin Boots
+2981	D	2	Gludio	# Recipe: Elven Mithril Gloves -> Mithril Gloves
+2982	D	2	Gludio	# Recipe: Brigandine Shield -> Brigandine Shield
+3020	D	2	Gludio	D-SWORD/100	# Recipe: Elven Long Sword -> Elven Long Sword
+2199	C	2	Giran	# Recipe: Karmian Stockings -> Karmian Stockings
+2207	C	2	Giran	# Recipe: Karmian Tunic -> Karmian Tunic
+2211	C	2	Giran	# Recipe: Plated Leather Armor -> Plated Leather
+2212	C	2	Giran	# Recipe: Plated Leather Gaiters -> Plated Leather Gaiters
+2231	C	2	Giran	# Recipe: Full Plate Armor -> Full Plate Armor
+2233	C	2	Giran	# Recipe: Divine Tunic -> Divine Tunic
+2234	C	2	Giran	# Recipe: Divine Stockings -> Divine Stockings
+2315	C	2	Giran	# Recipe: Shamshir -> Shamshir
+2316	C	2	Giran	# Recipe: Katana -> Katana
+2318	C	2	Giran	# Recipe: Spirit Sword -> Spirit Sword
+2319	C	2	Giran	# Recipe: Raid Sword -> Raid Sword
+2353	C	2	Giran	C-SWORD/100	# Recipe: Samurai Longsword -> Samurai Longsword
+2354	C	2	Giran	C-BLUNT-MAGIC/100	# Recipe: Deadman's Staff -> Deadman's Staff
+2357	C	2	Giran	C-DAGGER/100	# Recipe: Crystal Dagger -> Crystal Dagger
+2358	C	2	Giran	C-DUALFIST/100	# Recipe: Great Pata -> Great Pata
+2359	C	2	Giran	C-BOW/100	# Recipe: Eminence Bow -> Eminence Bow
+2360	C	2	Giran	C-POLE/100	# Recipe: Orcish Poleaxe -> Orcish Poleaxe
+2992	C	2	Giran	# Recipe: Plated Leather Boots -> Plated Leather Boots
+2997	C	2	Giran	# Recipe: Karmian Gloves -> Karmian Gloves
+3012	C	2	Giran	# Recipe: Full Plate Helmet -> Full Plate Helmet
+3017	C	2	Giran	# Recipe: Divine Gloves -> Divine Gloves
+3019	C	2	Giran	# Recipe: Full Plate Shield -> Full Plate Shield
+3022	C	2	Giran	C-BLUNT/100	# Recipe: Yaksa Mace -> Yaksa Mace
+5436	C	2	Giran	C-SWORD-2H/100	# Recipe: Berserker Blade(100%) -> Berserker Blade
+8318	C	2	Giran	C-BLUNT-2H/100	# Recipe: Dwarven Hammer (100%) -> Dwarven Hammer
+4148	B	2	Giran	# Recipe: Avadon Robe -> Avadon Robe
+4149	B	2	Giran	# Recipe: Avadon Circlet -> Avadon Circlet
+4150	B	2	Giran	# Recipe: Avadon Gloves -> Avadon Gloves - Robe
+4154	B	2	Giran	# Recipe: Doom Shield -> Doom Shield
+4155	B	2	Giran	# Recipe: Blue Wolf Breastplate -> Blue Wolf Breastplate
+4157	B	2	Giran	# Recipe: Blue Wolf Gaiters -> Blue Wolf Gaiters
+4158	B	2	Giran	# Recipe: Doom Plate Armor -> Doom Plate Armor
+4160	B	2	Giran	# Recipe: Leather Armor of Doom -> Leather Armor of Doom
+4161	B	2	Giran	# Recipe: Blue Wolf Tunic -> Blue Wolf Tunic
+4163	B	2	Giran	# Recipe: Blue Wolf Stockings -> Blue Wolf Stockings
+4166	B	2	Giran	# Recipe: Doom Helmet -> Doom Helmet
+4167	B	2	Giran	# Recipe: Blue Wolf Boots -> Blue Wolf Boots - Heavy Armor
+4168	B	2	Giran	# Recipe: Doom Gloves -> Doom Gloves - Light Armor
+4173	B	2	Giran	# Recipe: Blue Wolf Gloves -> Blue Wolf Gloves - Heavy Armor
+4175	B	2	Giran	# Recipe: Avadon Boots -> Avadon Boots - Robe
+4176	B	2	Giran	# Recipe: Doom Boots -> Doom Boots - Light Armor
+4192	B	2	Giran	B-SWORD/100	# Recipe: Sword of Damascus -> Sword of Damascus
+4194	B	2	Giran	B-BLUNT/100	# Recipe: Deadman's Glory -> Deadman's Glory
+4196	B	2	Giran	B-BLUNT-MAGIC/100	# Recipe: Staff of Evil Spirits -> Staff of Evil Spirits
+4197	B	2	Giran	B-DAGGER/100	# Recipe: Demon Dagger -> Demon's Dagger
+4198	B	2	Giran	B-DUALFIST/100	# Recipe: Bellion Cestus -> Bellion Cestus
+4199	B	2	Giran	B-BOW/100	# Recipe: Bow of Peril -> Bow of Peril
+4951	B	2	Giran	# Recipe: Avadon Robe (60%) -> Avadon Robe
+4952	B	2	Giran	# Recipe: Avadon Circlet (60%) -> Avadon Circlet
+4953	B	2	Giran	# Recipe: Avadon Gloves (60%) -> Avadon Gloves - Robe
+4959	B	2	Giran	# Recipe: Avadon Boots (60%) -> Avadon Boots - Robe
+4980	B	2	Giran	# Recipe: Doom Shield (60%) -> Doom Shield
+4981	B	2	Giran	# Recipe: Blue Wolf Breastplate (60%) -> Blue Wolf Breastplate
+4982	B	2	Giran	# Recipe: Blue Wolf Gaiters (60%) -> Blue Wolf Gaiters
+4983	B	2	Giran	# Recipe: Doom Plate Armor (60%) -> Doom Plate Armor
+4985	B	2	Giran	# Recipe: Leather Armor of Doom (60%) -> Leather Armor of Doom
+4986	B	2	Giran	# Recipe: Blue Wolf Tunic (60%) -> Blue Wolf Tunic
+4988	B	2	Giran	# Recipe: Blue Wolf Stockings (60%) -> Blue Wolf Stockings
+4990	B	2	Giran	# Recipe: Blue Wolf Helmet (60%) -> Blue Wolf Helmet
+4991	B	2	Giran	# Recipe: Doom Helmet (60%) -> Doom Helmet
+4992	B	2	Giran	# Recipe: Blue Wolf Boots (60%) -> Blue Wolf Boots - Heavy Armor
+4993	B	2	Giran	# Recipe: Doom Gloves (60%) -> Doom Gloves - Light Armor
+4998	B	2	Giran	# Recipe: Blue Wolf Gloves (60%) -> Blue Wolf Gloves - Heavy Armor
+4999	B	2	Giran	# Recipe: Doom Boots (60%) -> Doom Boots - Light Armor
+5000	B	2	Giran	B-SWORD/100	# Recipe: Sword of Damascus (60%) -> Sword of Damascus
+5002	B	2	Giran	B-BLUNT/100	# Recipe: Deadman's Glory (60%) -> Deadman's Glory
+5004	B	2	Giran	B-BLUNT-MAGIC/100	# Recipe: Staff of Evil Spirits (60%) -> Staff of Evil Spirits
+5005	B	2	Giran	B-DAGGER/100	# Recipe: Demon Dagger (60%) -> Demon's Dagger
+5006	B	2	Giran	B-DUALFIST/100	# Recipe: Bellion Cestus (60%) -> Bellion Cestus
+8297	B	2	Giran	B-SWORD-2H/100	# Recipe: Guardian's Sword (100%) -> Guardian Sword
+8298	B	2	Giran	B-SWORD-2H/100	# Recipe: Guardian's Sword (60%) -> Guardian Sword
+8305	B	2	Giran	B-SWORD-MAGIC/100	# Recipe: Wizard's Tear (100%) -> Wizard's Tear
+8324	B	2	Giran	B-BLUNT-2H/100	# Recipe: Star Buster (60%) -> Star Buster
+5332	A	2	Giran	# Recipe: Sealed Dark Crystal Leather Armor(60%) -> Dark Crystal Leather Armor
+5338	A	2	Giran	# Recipe: Sealed Majestic Leather Armor(60%) -> Majestic Leather Armor
+5340	A	2	Giran	# Recipe: Sealed Dark Crystal Leggings(60%) -> Dark Crystal Leggings
+5346	A	2	Giran	# Recipe: Sealed Tallum Tunic(60%) -> Tallum Tunic
+5348	A	2	Giran	# Recipe: Sealed Dark Crystal Robe(60%) -> Dark Crystal Robe
+5352	A	2	Giran	# Recipe: Sealed Majestic Robe(60%) -> Majestic Robe
+5354	A	2	Giran	# Recipe: Sealed Tallum Stockings(60%) -> Tallum Stockings
+5366	A	2	Giran	# Recipe: Sealed Shield of Nightmare(60%) -> Shield of Nightmare
+5368	A	2	Giran	# Recipe: Sealed Dark Crystal Boots(60%) -> Dark Crystal Boots - Light Armor
+5370	A	2	Giran	# Recipe: Sealed Tallum Boots(60%) -> Tallum Boots - Heavy Armor
+5380	A	2	Giran	# Recipe: Sealed Boots of Nightmare(60%) -> Boots of Nightmare - Heavy Armor
+5382	A	2	Giran	# Recipe: Sealed Majestic Boots(60%) -> Majestic Boots - Heavy Armor
+5392	A	2	Giran	# Recipe: Sealed Dark Crystal Gloves(60%) -> Dark Crystal Gloves - Light Armor
+5394	A	2	Giran	# Recipe: Sealed Tallum Gloves(60%) -> Tallum Gloves - Heavy Armor
+5404	A	2	Giran	# Recipe: Sealed Gauntlets of Nightmare(60%) -> Gauntlets of Nightmare - Heavy Armor
+5406	A	2	Giran	# Recipe: Sealed Majestic Gauntlets(60%) -> Majestic Gauntlets - Heavy Armor
+5418	A	2	Giran	# Recipe: Sealed Tallum Plate Armor(60%) -> Tallum Plate Armor
+5420	A	2	Giran	# Recipe: Sealed Armor of Nightmare(60%) -> Armor of Nightmare
+5422	A	2	Giran	# Recipe: Sealed Majestic Plate Armor(60%) -> Majestic Plate Armor
+5426	A	2	Giran	# Recipe: Sealed Dark Crystal Helmet(60%) -> Dark Crystal Helmet
+5428	A	2	Giran	# Recipe: Sealed Tallum Helmet(60%) -> Tallum Helm
+5430	A	2	Giran	# Recipe: Sealed Helm of Nightmare(60%) -> Helm of Nightmare
+5432	A	2	Giran	# Recipe: Sealed Majestic Circlet(60%) -> Majestic Circlet
+5462	A	2	Giran	A-BLUNT-MAGIC/100	# Recipe: Branch of The Mother Tree(60%) -> Branch of the Mother Tree
+5464	A	2	Giran	# Recipe: Dark Legion's Edge(60%) -> Dark Legion's Edge
+5470	A	2	Giran	# Recipe: Tallum Blade(60%) -> Tallum Blade
+2260	D	3	Gludio	D-BLUNT-MAGIC/54	# Recipe: Mace of Judgment -> Mace of Judgment
+2261	D	3	Gludio	D-BLUNT-MAGIC/59	# Recipe: Conjuror's Staff -> Conjuror's Staff
+2269	D	3	Gludio	D-BLUNT/86	# Recipe: Morning Star -> Morning Star
+2274	D	3	Gludio	D-BLUNT/86	# Recipe: Skull Breaker -> Skull Breaker
+2288	D	3	Gludio	D-BLUNT-MAGIC/100	# Recipe: Ghost Staff -> Ghost Staff
+2289	D	3	Gludio	D-BLUNT-MAGIC/91	# Recipe: Staff of Life -> Staff of Life
+2296	D	3	Gludio	D-BLUNT-MAGIC/100	# Recipe: Atuba Mace -> Atuba Mace
+2297	C	3	Giran	C-SWORD-2H/68	# Recipe: Flamberge -> Flamberge
+2298	C	3	Giran	C-SWORD/69	# Recipe: Stormbringer -> Stormbringer
+2299	C	3	Giran	C-BLUNT/69	# Recipe: Big Hammer -> Big Hammer
+2300	C	3	Giran	C-POLE/69	# Recipe: Scythe -> Scythe
+2301	C	3	Giran	C-BLUNT/69	# Recipe: Battle Axe -> Battle Axe
+2302	C	3	Giran	C-BLUNT/69	# Recipe: Silver Axe -> Silver Axe
+2303	C	3	Giran	C-BLUNT/69	# Recipe: Skull Graver -> Skull Graver
+2304	C	3	Giran	C-BLUNT-MAGIC/73	# Recipe: Heavy Doom Hammer -> Heavy Doom Hammer
+2305	C	3	Giran	C-BLUNT-MAGIC/73	# Recipe: Crystal Staff -> Crystal Staff
+2306	C	3	Giran	C-BLUNT-MAGIC/66	# Recipe: Stick of Faith -> Stick of Faith
+2308	C	3	Giran	C-DAGGER/69	# Recipe: Cursed Dagger -> Cursed Dagger
+2310	C	3	Giran	C-DAGGER/69	# Recipe: Dark Elven Dagger -> Dark Elven Dagger
+2311	C	3	Giran	C-DUALFIST/68	# Recipe: Chakram -> Chakram
+2312	C	3	Giran	C-BOW/68	# Recipe: Crystallized Ice Bow -> Crystallized Ice Bow
+2313	C	3	Giran	C-POLE/69	# Recipe: Orcish Glaive -> Orcish Glaive
+2314	C	3	Giran	C-POLE/69	# Recipe: Body Slasher -> Body Slasher
+2317	C	3	Giran	C-POLE/78	# Recipe: Bec de Corbin -> Bec de Corbin
+2320	C	3	Giran	C-BLUNT-MAGIC/82	# Recipe: Cursed Staff -> Cursed Staff
+2321	C	3	Giran	C-DAGGER/79	# Recipe: Stiletto -> Stiletto
+2322	C	3	Giran	C-DAGGER-MAGIC/100	# Recipe: Soulfire Dirk -> Soulfire Dirk
+2323	C	3	Giran	C-BOW/86	# Recipe: Elemental Bow -> Elemental Bow
+2324	C	3	Giran	C-BOW/78	# Recipe: Elven Bow of Nobility -> Noble Elven Bow
+2327	C	3	Giran	C-SWORD/89	# Recipe: Caliburs -> Caliburs
+2328	C	3	Giran	C-SWORD/89	# Recipe: Sword of Delusion -> Sword of Delusion
+2329	C	3	Giran	C-SWORD/89	# Recipe: Tsurugi -> Tsurugi
+2330	C	3	Giran	C-SWORD-MAGIC/91	# Recipe: Homunkulus's Sword -> Homunkulus's Sword
+2333	C	3	Giran	C-SWORD/89	# Recipe: Sword of Nightmare -> Sword of Nightmare
+2334	C	3	Giran	C-SWORD-MAGIC/91	# Recipe: Sword of Whispering Death -> Sword of Whispering Death
+2335	C	3	Giran	C-BLUNT/89	# Recipe: War Axe -> War Axe
+2336	C	3	Giran	C-BLUNT-MAGIC/83	# Recipe: Nirvana Axe -> Nirvana Axe
+2337	C	3	Giran	C-BLUNT-MAGIC/83	# Recipe: Stick of Eternity -> Stick of Eternity
+2338	C	3	Giran	C-BLUNT-MAGIC/91	# Recipe: Paradia Staff -> Paradia Staff
+2340	C	3	Giran	C-BLUNT-MAGIC/91	# Recipe: Pa'agrian Hammer -> Pa'agrian Hammer
+2341	C	3	Giran	C-BLUNT-MAGIC/91	# Recipe: Sage's Staff -> Sage's Staff
+2342	C	3	Giran	C-BLUNT-MAGIC/83	# Recipe: Club of Nature -> Club of Nature
+2343	C	3	Giran	C-BLUNT-MAGIC/83	# Recipe: Mace of the Underworld -> Mace of Underworld
+2344	C	3	Giran	C-DAGGER/90	# Recipe: Grace Dagger -> Grace Dagger
+2345	C	3	Giran	C-DAGGER/90	# Recipe: Dark Screamer -> Dark Screamer
+2346	C	3	Giran	C-DUALFIST/89	# Recipe: Fisted Blade -> Fisted Blade
+2347	C	3	Giran	C-BOW/98	# Recipe: Akat Long Bow -> Akat Long Bow
+2351	C	3	Giran	C-POLE/92	# Recipe: Scorpion -> Scorpion
+2352	C	3	Giran	C-POLE/92	# Recipe: Widow Maker -> Widow Maker
+2355	C	3	Giran	C-BLUNT-MAGIC/100	# Recipe: Ghoul's Staff -> Ghoul's Staff
+2356	C	3	Giran	C-BLUNT-MAGIC/100	# Recipe: Demon's Staff -> Demon's Staff
+3021	C	3	Giran	C-BLUNT/78	# Recipe: Dwarven War Hammer -> Dwarven War Hammer
+4440	C	3	Giran	C-DUALFIST/78	# Recipe: Knuckle Duster -> Knuckle Duster
+8296	C	3	Giran	C-SWORD-2H/89	# Recipe: Pa'agrian Sword (100%) -> Pa'agrian Sword
+8308	C	3	Giran	C-BLUNT-MAGIC/91	# Recipe: Ecliptic Axe (100%) -> Ecliptic Axe
+4182	B	3	Giran	B-SWORD-2H/90	# Recipe: Great Sword -> Great Sword
+4183	B	3	Giran	B-BLUNT/90	# Recipe: Heavy War Axe -> Heavy War Axe
+4184	B	3	Giran	B-BLUNT-MAGIC/92	# Recipe: Sprite's Staff -> Sprite's Staff
+4185	B	3	Giran	B-SWORD/90	# Recipe: Keshanberk -> Keshanberk
+4186	B	3	Giran	B-SWORD-MAGIC/92	# Recipe: Sword of Valhalla -> Sword of Valhalla
+4187	B	3	Giran	B-DAGGER/90	# Recipe: Kris -> Kris
+4188	B	3	Giran	B-DAGGER-MAGIC/100	# Recipe: Hell Knife -> Hell Knife
+4189	B	3	Giran	B-DUALFIST/90	# Recipe: Arthro Nail -> Arthro Nail
+4190	B	3	Giran	B-BOW/99	# Recipe: Dark Elven Long Bow -> Dark Elven Long Bow
+4191	B	3	Giran	B-POLE/90	# Recipe: Great Axe -> Great Axe
+4193	B	3	Giran	B-POLE/100	# Recipe: Lance -> Lance
+4195	B	3	Giran	B-BLUNT/100	# Recipe: Art of Battle Axe -> Art of Battle Axe
+4963	B	3	Giran	B-SWORD-2H/90	# Recipe: Great Sword (60%) -> Great Sword
+4964	B	3	Giran	B-BLUNT/90	# Recipe: Heavy War Axe (60%) -> Heavy War Axe
+4965	B	3	Giran	B-BLUNT-MAGIC/92	# Recipe: Sprite's Staff (60%) -> Sprite's Staff
+4966	B	3	Giran	B-SWORD/90	# Recipe: Keshanberk (60%) -> Keshanberk
+4967	B	3	Giran	B-SWORD-MAGIC/92	# Recipe: Sword of Valhalla (60%) -> Sword of Valhalla
+4968	B	3	Giran	B-DAGGER/90	# Recipe: Kris (60%) -> Kris
+4969	B	3	Giran	B-DAGGER-MAGIC/100	# Recipe: Hell Knife (60%) -> Hell Knife
+4970	B	3	Giran	B-DUALFIST/90	# Recipe: Arthro Nail (60%) -> Arthro Nail
+4971	B	3	Giran	B-BOW/99	# Recipe: Dark Elven Long Bow (60%) -> Dark Elven Long Bow
+4972	B	3	Giran	B-POLE/90	# Recipe: Great Axe (60%) -> Great Axe
+5001	B	3	Giran	B-POLE/100	# Recipe: Lance (60%) -> Lance
+5003	B	3	Giran	B-BLUNT/100	# Recipe: Art of Battle Axe (60%) -> Art of Battle Axe
+8309	B	3	Giran	B-BLUNT-MAGIC/84	# Recipe: Spell Breaker (100%) -> Spell Breaker
+8311	B	3	Giran	B-BLUNT-MAGIC/91	# Recipe: Kaim Vanul's Bones (100%) -> Kaim Vanul's Bones
+8312	B	3	Giran	B-BLUNT-MAGIC/91	# Recipe: Kaim Vanul's Bones (60%) -> Kaim Vanul's Bones
+8322	B	3	Giran	B-BLUNT-2H/90	# Recipe: Ice Storm Hammer (60%) -> Ice Storm Hammer
+5434	A	3	Giran	A-SWORD-2H/92	# Recipe: Dragon Slayer(60%) -> Dragon Slayer
+5438	A	3	Giran	A-BLUNT/85	# Recipe: Meteor Shower(60%) -> Meteor Shower
+5440	A	3	Giran	A-BLUNT/92	# Recipe: Elysian(60%) -> Elysian
+5442	A	3	Giran	A-BOW/93	# Recipe: Soul Bow(60%) -> Soul Bow
+5444	A	3	Giran	A-BOW/77	# Recipe: Carnage Bow(60%) -> Carnage Bow
+5446	A	3	Giran	A-DAGGER/85	# Recipe: Bloody Orchid(60%) -> Bloody Orchid
+5448	A	3	Giran	A-DAGGER/92	# Recipe: Soul Separator(60%) -> Soul Separator
+5450	A	3	Giran	A-DUALFIST/92	# Recipe: Dragon Grinder(60%) -> Dragon Grinder
+5452	A	3	Giran	A-DUALFIST/85	# Recipe: Blood Tornado(60%) -> Blood Tornado
+5456	A	3	Giran	A-POLE/92	# Recipe: Tallum Glaive(60%) -> Tallum Glaive
+5458	A	3	Giran	A-POLE/85	# Recipe: Halberd(60%) -> Halberd
+5460	A	3	Giran	A-BLUNT-MAGIC/94	# Recipe: Dasparion's Staff(60%) -> Dasparion's Staff
+5466	A	3	Giran	A-SWORD-MAGIC/94	# Recipe: Sword of Miracles(60%) -> Sword of Miracles
+5468	A	3	Giran	A-SWORD-MAGIC/89	# Recipe: Elemental Sword(60%) -> Elemental Sword
+8300	A	3	Giran	A-SWORD-2H/85	# Recipe: Infernal Master (60%) -> Infernal Master
+8314	A	3	Giran	A-BLUNT-MAGIC/86	# Recipe: Spiritual Eye (60%) -> Spiritual Eye
+8316	A	3	Giran	A-BLUNT-MAGIC/91	# Recipe: Flaming Dragon Skull (60%) -> Flaming Dragon Skull
+8326	A	3	Giran	A-BLUNT-2H/92	# Recipe: Doom Crusher (60%) -> Doom Crusher
+8487	A	3	Giran	A-BLUNT-2H/85	# Recipe: Destroyer Hammer (60%) -> Destroyer Hammer

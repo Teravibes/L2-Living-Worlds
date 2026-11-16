@@ -42,12 +42,19 @@ public final class WantedList
 	 * @param targetHours how long the chasers together should take to bring an entry in; more are sent when one would take longer
 	 * @param maxChasers the most hunters on one entry
 	 * @param maxHours how long an entry stays up when nobody can chase it, and the most time it ever gets
+	 * @param minRecipeChasers the fewest hunters sent after a recipe wanted for itself (a server recipe goal or a shot crafter's
+	 *            recipe, FPC-468): one recipe would otherwise always get a single hunter, since one is all the count asks for
 	 */
-	public record Params(boolean enabled, double targetHours, int maxChasers, double maxHours)
+	public record Params(boolean enabled, double targetHours, int maxChasers, double maxHours, int minRecipeChasers)
 	{
+		public Params(boolean enabled, double targetHours, int maxChasers, double maxHours)
+		{
+			this(enabled, targetHours, maxChasers, maxHours, 1);
+		}
+
 		public static Params defaults()
 		{
-			return new Params(true, 4.0, 5, 24.0);
+			return new Params(true, 4.0, 5, 24.0, 3);
 		}
 	}
 
@@ -136,6 +143,12 @@ public final class WantedList
 			return Set.copyOf(_chasers);
 		}
 
+		/** @return whether it is a recipe wanted for itself (a server recipe goal or a shot crafter's recipe), not a material for a piece */
+		public boolean recipe()
+		{
+			return _productId == _itemId;
+		}
+
 		private String key()
 		{
 			return WantedList.key(_productId, _itemId);
@@ -198,21 +211,31 @@ public final class WantedList
 	 */
 	public synchronized Entry chase(long hunter, java.util.function.IntToDoubleFunction rateOf, long now)
 	{
+		return chase(hunter, rateOf, entry -> true, now);
+	}
+
+	/**
+	 * As {@link #chase(long, java.util.function.IntToDoubleFunction, long)}, only for the entries this hunter may take: one
+	 * it chases that it may no longer take is let go.
+	 * @param may the entries it may take
+	 */
+	public synchronized Entry chase(long hunter, java.util.function.IntToDoubleFunction rateOf, java.util.function.Predicate<Entry> may, long now)
+	{
 		expire(now);
 		final String held = _chasing.get(hunter);
 		if (held != null)
 		{
 			final Entry entry = _entries.get(held);
-			if (entry != null)
+			if ((entry != null) && may.test(entry))
 			{
 				return entry;
 			}
-			_chasing.remove(hunter);
+			release(hunter);
 		}
 		final Params params = _params;
 		for (Entry entry : _entries.values())
 		{
-			if (entry.wantedBy() == hunter)
+			if ((entry.wantedBy() == hunter) || !may.test(entry))
 			{
 				continue;
 			}
@@ -225,15 +248,18 @@ public final class WantedList
 			{
 				final long remaining = Math.max(0L, entry._count - entry._filled);
 				// As many hunters as it takes to bring it in within the target time, at this hunter's pace.
-				entry._needed = (int) Math.max(1L, Math.min(Math.max(1, params.maxChasers()), (long) Math.ceil(remaining / (rate * Math.max(0.1, params.targetHours())))));
+				final int byPace = (int) Math.max(1L, Math.min(Math.max(1, params.maxChasers()), (long) Math.ceil(remaining / (rate * Math.max(0.1, params.targetHours())))));
+				// A recipe wanted for itself is a rare drop: send at least the set number after it, as players would all look for it (FPC-468).
+				entry._needed = entry.recipe() ? Math.max(byPace, Math.max(1, params.minRecipeChasers())) : byPace;
 				if (entry._chasers.size() >= entry._needed)
 				{
 					continue;
 				}
 				if (entry._chasers.isEmpty())
 				{
-					// Its time runs from the first chaser: about twice what the chasers should take, within the longest allowed.
-					final double expected = remaining / (rate * entry._needed);
+					// Its time runs from the first chaser: about twice what the chasers should take at the pace count (extra recipe
+					// hunters do not shorten it, so the want is not dropped and put on cooldown sooner), within the longest allowed.
+					final double expected = remaining / (rate * byPace);
 					entry._deadline = now + Math.min(hoursMs(params.maxHours()), Math.max(hoursMs(1.0), hoursMs(2.0 * expected)));
 				}
 				entry._chasers.add(hunter);
@@ -320,6 +346,21 @@ public final class WantedList
 		for (Entry entry : new ArrayList<>(_entries.values()))
 		{
 			if (entry.productId() == productId)
+			{
+				drop(entry);
+			}
+		}
+	}
+
+	/**
+	 * Drops only the wants of a piece that one poster made: the server's recipe goals take back their own want of a recipe, never a
+	 * shot crafter's want of the same recipe (FPC-444), which holds the one entry when it posted first.
+	 */
+	public synchronized void withdraw(int productId, long wantedBy)
+	{
+		for (Entry entry : new ArrayList<>(_entries.values()))
+		{
+			if ((entry.productId() == productId) && (entry.wantedBy() == wantedBy))
 			{
 				drop(entry);
 			}

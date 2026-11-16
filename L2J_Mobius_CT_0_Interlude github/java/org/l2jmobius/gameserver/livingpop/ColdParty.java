@@ -921,7 +921,7 @@ public final class ColdParty
 	/** @return the resurrection effect's power (the experience percent it restores), read from the effect handler, which has no getter */
 	private static double resurrectPower(Skill res)
 	{
-		for (org.l2jmobius.gameserver.model.effects.AbstractEffect effect : res.getEffects(org.l2jmobius.gameserver.model.skill.EffectScope.GENERAL))
+		for (org.l2jmobius.gameserver.model.effects.AbstractEffect effect : ColdHits.general(res))
 		{
 			try
 			{

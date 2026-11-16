@@ -551,6 +551,88 @@ public class ModuleDamageTest
 		check(amount(hits, target) == 10, "listener exception does not alter native damage or block later callbacks");
 	}
 
+	private static String interceptMode = "none";
+	private static Skill seenSkill;
+
+	private static void interceptCases(Player attacker, ModuleDamage surface) throws Exception
+	{
+		check(!ModuleDamage.intercepting() && ModuleDamage.intercept(attacker, attacker, 77, 1, false) == 77, "no interceptor leaves the hit alone");
+		surface.addInterceptor((source, target, damage, survivable, dot) ->
+		{
+			switch (interceptMode)
+			{
+				case "absorb": return 0;
+				case "cap": return Math.min(damage, survivable);
+				case "grow": return damage * 1.5;
+				case "bad": return Double.NaN;
+				case "throw": throw new IllegalStateException("interceptor failure");
+				case "skill": seenSkill = ModuleDamage.interceptedSkill(); return damage;
+				default: return damage;
+			}
+		});
+		check(ModuleDamage.intercepting(), "an interceptor is registered");
+		hits.clear();
+		interceptMode = "absorb";
+		final Player absorbed = player(1000, 200);
+		absorbed.reduceCurrentHp(500, attacker, null);
+		check(absorbed.getCurrentHp() == 1000 && absorbed.getCurrentCp() == 200 && hits.isEmpty(), "an absorbed hit lowers neither CP nor HP");
+		interceptMode = "cap";
+		final Player pvp = player(1000, 200);
+		pvp.reduceCurrentHp(5000, attacker, null);
+		check(!pvp.isDead() && pvp.getCurrentHp() == 1 && pvp.getCurrentCp() == 0, "a hit from a player is capped at CP plus HP minus 1");
+		final Player byNpc = player(1000, 200);
+		byNpc.reduceCurrentHp(5000, creature(1000), null);
+		check(!byNpc.isDead() && byNpc.getCurrentHp() == 1 && byNpc.getCurrentCp() == 200, "a hit from a monster is capped at HP minus 1; CP untouched");
+		final Player direct = player(1000, 200);
+		final Skill directSkill = skill(EffectScope.GENERAL, heal(1));
+		set(directSkill, Skill.class, "_directHpDmg", true);
+		direct.reduceCurrentHp(5000, attacker, directSkill);
+		check(!direct.isDead() && direct.getCurrentHp() == 1 && direct.getCurrentCp() == 200, "a direct-HP hit is capped at HP minus 1");
+		final TestCreature plain = creature(1000);
+		plain.reduceCurrentHp(5000, attacker, null);
+		check(!plain.isDead() && plain.getCurrentHp() == 1, "a non-player is capped at HP minus 1");
+		interceptMode = "grow";
+		final TestCreature grown = creature(1000);
+		grown.reduceCurrentHp(100, attacker, null);
+		check(grown.getCurrentHp() == 850, "an interceptor can raise the damage");
+		interceptMode = "bad";
+		final TestCreature bad = creature(1000);
+		bad.reduceCurrentHp(100, attacker, null);
+		check(bad.getCurrentHp() == 900, "a non-finite result is read as no change");
+		interceptMode = "throw";
+		final TestCreature thrown = creature(1000);
+		thrown.reduceCurrentHp(100, attacker, null);
+		check(thrown.getCurrentHp() == 900, "a failing interceptor does not change the hit");
+		interceptMode = "absorb";
+		final TestCreature cost = creature(1000);
+		cost.getStatus().reduceHp(100, attacker, true);
+		check(cost.getCurrentHp() == 900, "HP consumption (a skill's own cost) is not intercepted");
+		// An interceptor alone, with no damage listener registered, still reads the hit's skill.
+		final java.lang.reflect.Field listenersField = ModuleDamage.class.getDeclaredField("LISTENERS");
+		listenersField.setAccessible(true);
+		@SuppressWarnings("unchecked")
+		final List<Object> listeners = (List<Object>) listenersField.get(null);
+		final List<Object> saved = new java.util.ArrayList<>(listeners);
+		listeners.clear();
+		try
+		{
+			check(!ModuleDamage.active() && ModuleDamage.intercepting(), "only an interceptor is registered");
+			interceptMode = "skill";
+			final Skill hitSkill = skill(EffectScope.GENERAL, heal(1));
+			seenSkill = null;
+			creature(1000).reduceCurrentHp(100, attacker, hitSkill);
+			check(seenSkill == hitSkill, "an interceptor with no damage listener sees the hit's skill");
+			seenSkill = hitSkill;
+			creature(1000).reduceCurrentHp(100, attacker, null);
+			check(seenSkill == null, "and no skill for an auto attack");
+		}
+		finally
+		{
+			listeners.addAll(saved);
+			interceptMode = "none";
+		}
+	}
+
 	public static void main(String[] args) throws Exception
 	{
 		PlayerConfig.DISABLE_TUTORIAL = true;
@@ -573,6 +655,9 @@ public class ModuleDamageTest
 		reflectionCases(surface);
 		healCases(creature(1000));
 		concurrencyAndExceptions(attacker, surface);
+		interceptCases(attacker, surface);
+		try { surface.addInterceptor(null); check(false, "null interceptor rejected"); }
+		catch (NullPointerException expected) { check(true, "null interceptor rejected"); }
 		try { surface.addListener(null); check(false, "null damage listener rejected"); }
 		catch (NullPointerException expected) { check(true, "null damage listener rejected"); }
 		try { surface.addHealListener(null); check(false, "null heal listener rejected"); }

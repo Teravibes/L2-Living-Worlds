@@ -55,6 +55,16 @@ public final class ZoneChooser
 	public static final int MIN_ZONE_CAPACITY = 3;
 	/** How far from its home village's newbie grounds a zone may be to count as local (L2Solo's starter region). */
 	public static final double LOCAL_RADIUS = 42000;
+	/**
+	 * From this level a newbie whose race's newbie grounds are crowded hunts the fields around them instead (FPC-479): a whole
+	 * race is born there within hours, far more than the grounds' monsters keep busy.
+	 */
+	public static final int STARTER_SPILL_LEVEL = 5;
+	/**
+	 * A zone that spawns fewer monsters than this (a quest monster's own small ground, a stray spawn or two) is left to the
+	 * quests that need it: ordinary hunting never picks it (FPC-480). A zone with no monster counts in the data keeps its place.
+	 */
+	public static final int MIN_HUNT_MONSTERS = 3;
 
 	private ZoneChooser()
 	{
@@ -68,7 +78,11 @@ public final class ZoneChooser
 		/** This town's gatekeeper goes there directly. */
 		GATEKEEPER,
 		/** Gatekeeper to another town first, then that town's gatekeeper. */
-		HOP
+		HOP,
+		/** A dungeon: gatekeeper to the town nearest its Dungeon Gatekeeper (none when it is this town), then on foot to him; his teleport is free. */
+		ENTRANCE,
+		/** A dungeon, by the Dusk priestess' hunting-grounds hop (paid in Ancient Adena), then on foot to the Dungeon Gatekeeper. */
+		PRIEST
 	}
 
 	/**
@@ -93,15 +107,33 @@ public final class ZoneChooser
 	 * @param occupancy how many bots are in or heading to each zone (the bot itself excluded)
 	 * @param capacity how many bots a zone takes before it counts as full
 	 * @param avoid a zone it is staying away from after dying there, or null
+	 * @param avoided all the zones it is staying away from (it can remember up to {@link ColdRisk#MAX_AVOIDS}), also those in {@code avoid}
 	 * @param freeTeleport whether the bot's own level is low enough for the gatekeepers to teleport it for free (the server's
 	 *            MaxFreeTeleportLevel); its own level, not {@code level}, which drops while it avoids a zone
 	 * @param hasEscape whether the bot carries a Scroll of Escape. Without one it does not go where there is no way home on foot
 	 *            or by gatekeeper (an island without a town; see {@link #needsEscape})
 	 * @param wary a zone it died in once not long ago, or null
 	 * @param scorer what hunting a zone is worth this bot, in net experience an hour (after the experience its deaths cost), or null to choose by level fit alone; NaN for a zone it cannot judge
+	 * @param stay how long it has hunted its zone and the shortest stay (CrowdStickiness), or null for the old rule: it leaves at once for a zone that is clearly better, the trip not counted
+	 * @param canEnter whether the bot may be in a zone now (the Seven Signs decide for a Catacomb or Necropolis), or null when every zone is open to it
 	 */
-	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer)
+	public record Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer, CrowdRules.Stay stay, List<String> avoided, java.util.function.Predicate<Zone> canEnter)
 	{
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer, CrowdRules.Stay stay, List<String> avoided)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, scorer, stay, avoided, null);
+		}
+
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer, java.util.function.Predicate<Zone> canEnter)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, scorer, null, List.of(), canEnter);
+		}
+
+		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary, java.util.function.ToDoubleFunction<Zone> scorer)
+		{
+			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, scorer, null, List.of(), null);
+		}
+
 		public Situation(int level, String race, Zone currentZone, Town town, long budget, Map<String, Integer> occupancy, int capacity, String avoid, boolean freeTeleport, boolean hasEscape, String wary)
 		{
 			this(level, race, currentZone, town, budget, occupancy, capacity, avoid, freeTeleport, hasEscape, wary, null);
@@ -130,12 +162,18 @@ public final class ZoneChooser
 		/** @return whether the bot died once in this zone not long ago and should prefer another that fits */
 		boolean warns(Zone zone)
 		{
-			return (wary != null) && wary.equals(zone.name());
+			return (wary != null) && (wary.equals(zone.name()) || wary.equals(zone.ground())); // deaths count per ground
+		}
+
+		/** @return whether the bot may not be in this zone now (a Seven Signs dungeon its side is shut out of) */
+		boolean shut(Zone zone)
+		{
+			return (canEnter != null) && !canEnter.test(zone);
 		}
 
 		boolean avoids(Zone zone)
 		{
-			return (avoid != null) && avoid.equals(zone.name());
+			return ((avoid != null) && (avoid.equals(zone.name()) || avoid.equals(zone.ground()))) || ((avoided != null) && (avoided.contains(zone.name()) || avoided.contains(zone.ground()))); // a ground avoided after deaths, or one area it was dry in; up to ColdRisk.MAX_AVOIDS of them
 		}
 
 		/** @return what the zone is worth this bot, or NaN when there is no scorer or the zone is not one it can judge */
@@ -182,8 +220,8 @@ public final class ZoneChooser
 		for (Zone zone : catalog.zones())
 		{
 			// By its own level: while it avoids a zone it picks as if a little lower, which must not send a level 11 or 12
-			// bot back to newbie grounds that end at 10 (FPC-320).
-			if (zone.isStarter() && zone.starterRace().equals(situation.race()) && (ownLevel(situation) <= zone.maxLevel()) && !situation.avoids(zone))
+			// bot back to newbie grounds it has outgrown (FPC-320). They end where their monsters stop paying (FPC-485).
+			if (zone.isStarter() && zone.starterRace().equals(situation.race()) && (ownLevel(situation) <= zone.lastLevel()) && !situation.avoids(zone) && !starterCrowded(zone, situation))
 			{
 				// On foot from a town on their land, by gatekeeper from one across the water (FPC-277).
 				final Choice starter = route(zone, town, catalog, situation.freeTeleport());
@@ -198,7 +236,7 @@ public final class ZoneChooser
 		// while it is not clearly overcrowded. A zone just at its limit is kept: the bots already there do not all bounce
 		// out to another one.
 		final Zone current = situation.currentZone();
-		if ((current != null) && !current.isStarter() && !situation.avoids(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= current.lastLevel()) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town) && !(situation.worth(current) < 0.0))
+		if ((current != null) && !current.isStarter() && huntable(current) && !situation.avoids(current) && !situation.shut(current) && !situation.warns(current) && !situation.cannotReturnFrom(current, catalog) && (situation.level() >= current.minLevel()) && (situation.level() <= current.lastLevel()) && !overFull(current, situation) && !clearlyWorse(current, situation, catalog, town) && !(situation.worth(current) < 0.0))
 		{
 			final Choice stay = route(current, town, catalog, situation.freeTeleport());
 			if ((stay != null) && (stay.fee() <= situation.budget()))
@@ -211,7 +249,7 @@ public final class ZoneChooser
 		final List<Choice> crowded = new ArrayList<>();
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog))
+			if (zone.isStarter() || !huntable(zone) || !zone.suits(situation.level()) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog))
 			{
 				continue;
 			}
@@ -222,7 +260,7 @@ public final class ZoneChooser
 			}
 		}
 		// One death in a zone is a warning: it moves on to another zone that fits when there is one. With none, it stays.
-		if (options.size() > 1)
+		if ((options.size() > 1) || !crowded.isEmpty())
 		{
 			final List<Choice> others = new ArrayList<>(options);
 			others.removeIf(c -> situation.warns(c.zone()));
@@ -230,6 +268,12 @@ public final class ZoneChooser
 			{
 				options.clear();
 				options.addAll(others);
+			}
+			else if (crowded.stream().anyMatch(c -> !situation.warns(c.zone())))
+			{
+				// Only the warned zone is open and the others that fit are just crowded: crowded is a preference, a death is a warning.
+				options.clear();
+				crowded.removeIf(c -> situation.warns(c.zone()));
 			}
 		}
 		retreatIfLosing(options, crowded, situation, catalog, town);
@@ -331,7 +375,7 @@ public final class ZoneChooser
 			double topWorth = Math.max(0.0, best);
 			for (Zone zone : catalog.zones())
 			{
-				if (zone.isStarter() || zone.fits(situation.level()) || (zone.maxLevel() >= situation.level()) || (zone.maxLevel() < (situation.level() - depth)) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || full(zone, situation))
+				if (zone.isStarter() || !huntable(zone) || zone.fits(situation.level()) || (zone.maxLevel() >= situation.level()) || (zone.maxLevel() < (situation.level() - depth)) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog) || full(zone, situation))
 				{
 					continue;
 				}
@@ -420,7 +464,7 @@ public final class ZoneChooser
 	{
 		// Never on foot across water (FPC-277): a zone on another island is reached through the gatekeepers only.
 		final boolean sameLand = catalog.sameLand(zone.center(), town.arrival());
-		if (sameLand && (zone.center().distance(town.arrival()) <= WALK_RANGE))
+		if (sameLand && !zone.isSevenSigns() && (zone.center().distance(town.arrival()) <= WALK_RANGE)) // a dungeon is below the ground: only its gatekeeper gets in
 		{
 			return new Choice(zone, Way.WALK, null, 0L, town.arrival());
 		}
@@ -437,6 +481,10 @@ public final class ZoneChooser
 				return new Choice(zone, Way.GATEKEEPER, null, fee, home.arrival());
 			}
 			return sameLand ? new Choice(zone, Way.WALK, null, 0L, town.arrival()) : null;
+		}
+		if (zone.entrance() != null)
+		{
+			return entranceWay(zone, town, catalog);
 		}
 		final Teleport direct = zone.teleportFrom(town.name());
 		if (direct != null)
@@ -464,6 +512,26 @@ public final class ZoneChooser
 	}
 
 	/**
+	 * The way to a dungeon's Dungeon Gatekeeper: the gatekeeper hop to the town nearest to him that this town's gatekeepers reach (and that
+	 * lies on his land), the fees of the hops added up. The Dusk priestess' hop (Ancient Adena) is the bot's own choice later, {@link ColdLife}.
+	 */
+	private static Choice entranceWay(Zone zone, Town town, ZoneCatalog catalog)
+	{
+		final Point gate = zone.entrance().gate();
+		final Map<String, Long> fees = catalog.feesFrom(town);
+		Town home = null;
+		for (Town candidate : catalog.towns())
+		{
+			// His x and y at the town's height: some gatekeepers stand in the sunken ziggurat, inside the dungeon's z band, whose island is not for walking.
+			if (fees.containsKey(candidate.name()) && catalog.sameLand(candidate.arrival(), new Point(gate.x(), gate.y(), candidate.arrival().z())) && ((home == null) || (candidate.arrival().distance(gate) < home.arrival().distance(gate))))
+			{
+				home = candidate;
+			}
+		}
+		return (home == null) ? null : new Choice(zone, Way.ENTRANCE, home.name(), fees.get(home.name()), home.arrival());
+	}
+
+	/**
 	 * The way on for a bot too poor for any gatekeeper: on foot, however far, to the zone nearest its town that fits its
 	 * level and lies on the same land, one that is not full when there is one. A bot that has outgrown every zone on its
 	 * land takes the highest one below its level.
@@ -484,7 +552,7 @@ public final class ZoneChooser
 		for (Zone zone : catalog.zones())
 		{
 			// Never on foot across the sea (FPC-277).
-			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
+			if (zone.isStarter() || !huntable(zone) || zone.isSevenSigns() || !zone.suits(situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
 			{
 				continue;
 			}
@@ -503,7 +571,7 @@ public final class ZoneChooser
 			// hunt the highest zone it has outgrown rather than wait in town forever (FPC-297).
 			for (Zone zone : catalog.zones())
 			{
-				if (zone.isStarter() || (top(zone) >= situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
+				if (zone.isStarter() || !huntable(zone) || zone.isSevenSigns() || (top(zone) >= situation.level()) || situation.avoids(zone) || !catalog.sameLand(zone.center(), town.arrival()))
 				{
 					continue;
 				}
@@ -540,7 +608,7 @@ public final class ZoneChooser
 	/** @return the bot's own level: {@link Situation#level()} is two lower while it avoids a zone ({@link ColdRisk#AVOID_LEVEL_PENALTY}) */
 	private static int ownLevel(Situation situation)
 	{
-		return (situation.avoid() != null) ? (situation.level() + ColdRisk.AVOID_LEVEL_PENALTY) : situation.level();
+		return ((situation.avoid() != null) || ((situation.avoided() != null) && !situation.avoided().isEmpty())) ? (situation.level() + ColdRisk.AVOID_LEVEL_PENALTY) : situation.level();
 	}
 
 	private static int occupancy(Zone zone, Situation situation)
@@ -549,7 +617,7 @@ public final class ZoneChooser
 		return (count == null) ? 0 : count.intValue();
 	}
 
-	private static boolean full(Zone zone, Situation situation)
+	static boolean full(Zone zone, Situation situation)
 	{
 		final Integer count = (situation.occupancy() == null) ? null : situation.occupancy().get(zone.name());
 		final int capacity = capacityOf(zone, situation.capacity());
@@ -582,6 +650,25 @@ public final class ZoneChooser
 		return Math.max(MIN_ZONE_CAPACITY, Math.min(capacity, (int) Math.ceil(monsters / MONSTERS_PER_BOT)));
 	}
 
+	/** The leave reason for a zone it avoids; also what makes a party member go at once ({@link #isAvoidMove}). */
+	private static final String LEAVE_AVOIDS = "it stays away from it for now (deaths, or nothing it could fight there)";
+	private static final String LEAVE_WARY = "it died there not long ago";
+
+	/** The end of the leave reason for crowded newbie grounds ({@link #isStarterSpill}). */
+	private static final String STARTER_SPILL = " and its newbie grounds have no room";
+
+	/** @return whether a leave reason is the spill out of crowded newbie grounds, which a party does not hold back (FPC-487) */
+	public static boolean isStarterSpill(String reason)
+	{
+		return (reason != null) && reason.endsWith(STARTER_SPILL);
+	}
+
+	/** @return whether a leave reason is the bot avoiding or fearing its zone, not a mere preference */
+	public static boolean isAvoidMove(String reason)
+	{
+		return LEAVE_AVOIDS.equals(reason) || LEAVE_WARY.equals(reason);
+	}
+
 	/**
 	 * Why a bot would leave a zone that still fits its level in the middle of a hunt, the way a player moves on from a spot
 	 * that went bad: it died there not long ago, it got crowded, it loses experience there, or another zone it can reach
@@ -592,17 +679,23 @@ public final class ZoneChooser
 	{
 		final Zone current = situation.currentZone();
 		final Town town = situation.town();
-		if ((current == null) || (town == null) || current.isStarter() || (situation.level() < current.minLevel()) || (situation.level() > current.lastLevel()))
+		if ((current != null) && (town != null) && current.isStarter() && current.starterRace().equals(situation.race()) && starterCrowded(current, situation))
+		{
+			// Its race's newbie grounds are well over their limit: from STARTER_SPILL_LEVEL it tries the fields around (FPC-479),
+			// and a party there does not hold it back (FPC-487).
+			return "it is crowded (" + occupancy(current, situation) + " bots for " + capacityOf(current, situation.capacity()) + ")" + STARTER_SPILL;
+		}
+		if ((current == null) || (town == null) || current.isStarter() || (ownLevel(situation) < current.minLevel()) || (situation.level() > current.lastLevel()))
 		{
 			return null;
 		}
 		if (situation.warns(current))
 		{
-			return "it died there not long ago";
+			return LEAVE_WARY;
 		}
 		if (situation.avoids(current))
 		{
-			return "it stays away from it for now (deaths, or nothing it could fight there)";
+			return LEAVE_AVOIDS;
 		}
 		if (overFull(current, situation))
 		{
@@ -619,8 +712,34 @@ public final class ZoneChooser
 		return null;
 	}
 
+	/**
+	 * Whether a bot of {@link #STARTER_SPILL_LEVEL} or more passes over its race's newbie grounds for the fields around (FPC-479):
+	 * one hunting there leaves only once they are clearly over their limit ({@link #overFull}), one elsewhere comes back only
+	 * once they have room ({@link #full}), so the bots do not bounce in and out at the limit.
+	 */
+	static boolean starterCrowded(Zone zone, Situation situation)
+	{
+		if (situation.level() < STARTER_SPILL_LEVEL)
+		{
+			return false;
+		}
+		final Zone current = situation.currentZone();
+		return ((current != null) && current.name().equals(zone.name())) ? overFull(zone, situation) : full(zone, situation);
+	}
+
+	/** @return whether ordinary hunting may pick the zone: at least {@link #MIN_HUNT_MONSTERS} monsters, or no counts in the data (FPC-480) */
+	public static boolean huntable(Zone zone)
+	{
+		int monsters = 0;
+		for (ZoneCatalog.Monster monster : zone.monsters())
+		{
+			monsters += Math.max(0, monster.count());
+		}
+		return (monsters <= 0) || (monsters >= MIN_HUNT_MONSTERS);
+	}
+
 	/** @return whether a zone is clearly over its limit: a quarter more bots than it takes, and at least one more */
-	private static boolean overFull(Zone zone, Situation situation)
+	static boolean overFull(Zone zone, Situation situation)
 	{
 		final Integer count = (situation.occupancy() == null) ? null : situation.occupancy().get(zone.name());
 		final int capacity = capacityOf(zone, situation.capacity());
@@ -640,9 +759,10 @@ public final class ZoneChooser
 		}
 		final Point home = (situation.level() <= LOCAL_UNTIL_LEVEL) ? home(situation.race(), catalog) : null;
 		double best = Double.NEGATIVE_INFINITY;
+		final boolean sticky = situation.stay() != null;
 		for (Zone zone : catalog.zones())
 		{
-			if (zone.isStarter() || !zone.suits(situation.level()) || situation.avoids(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
+			if (zone.isStarter() || !huntable(zone) || !zone.suits(situation.level()) || situation.avoids(zone) || situation.shut(zone) || situation.cannotReturnFrom(zone, catalog) || ((zone != current) && full(zone, situation)))
 			{
 				continue;
 			}
@@ -655,13 +775,19 @@ public final class ZoneChooser
 			{
 				continue;
 			}
-			final double worth = situation.worth(zone);
+			double worth = situation.worth(zone);
 			if (!Double.isNaN(worth))
 			{
+				if (sticky)
+				{
+					// shortcut: a hop counts as 2 gatekeeper legs (a guess), and the trip is the straight line from the zone it hunts (a walk) or a minute a gatekeeper leg, not the road from town; upgrade when the road length is at hand
+					worth = CrowdRules.afterTravel(worth, CrowdRules.travelMinutes(choice.way() == Way.WALK, (choice.way() == Way.HOP) ? 2 : 1, current.center().distance(zone.center())));
+				}
 				best = Math.max(best, worth);
 			}
 		}
-		return (best > 0.0) && (here < (best * STAY_SHARE));
+		// shortcut: up to CrowdMinStayMinutes in a dry or full-but-not-overfull area, hard exits still apply (the death warning, the overfull limit, a losing zone and an outgrown zone are checked before this)
+		return CrowdRules.leaves(here, best, STAY_SHARE, situation.stay());
 	}
 
 	private static double fitScore(Zone zone, int level)

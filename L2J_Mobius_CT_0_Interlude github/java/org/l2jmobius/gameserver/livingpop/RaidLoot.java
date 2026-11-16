@@ -21,6 +21,7 @@ package org.l2jmobius.gameserver.livingpop;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.function.IntPredicate;
 import java.util.function.ToLongFunction;
 
 /**
@@ -112,6 +113,25 @@ public final class RaidLoot
 	 */
 	public static List<Drop> roll(List<Group> groups, double chanceMultiplier, double amountMultiplier, int maxChanceDrops, double itemGapChance, double adenaGapChance, Random random)
 	{
+		return roll(groups, chanceMultiplier, amountMultiplier, maxChanceDrops, itemGapChance, adenaGapChance, null, null, random);
+	}
+
+	/**
+	 * As {@link #roll(List, double, double, int, double, double, Random)}, with the server's drop rules: an item that never
+	 * drops is skipped (its share of the group drops nothing), and a single item drops without the amount rate.
+	 * @param groups the groups
+	 * @param chanceMultiplier the server's raid drop chance rate
+	 * @param amountMultiplier the server's raid drop amount rate
+	 * @param maxChanceDrops the server's cap on chance-based drops per raid kill
+	 * @param itemGapChance the level gap chance for items, in percent
+	 * @param adenaGapChance the level gap chance for adena, in percent
+	 * @param neverDrops items that never drop (Rates.ini DropExcludedItems, DropExcludeSkillBooks), or null for none
+	 * @param single items that drop one copy whatever the amount rate (DropAmountStackableOnly), or null for none
+	 * @param random the dice
+	 * @return the items dropped, adena included
+	 */
+	public static List<Drop> roll(List<Group> groups, double chanceMultiplier, double amountMultiplier, int maxChanceDrops, double itemGapChance, double adenaGapChance, IntPredicate neverDrops, IntPredicate single, Random random)
+	{
 		final List<Drop> drops = new ArrayList<>();
 		if (maxChanceDrops <= 0)
 		{
@@ -137,6 +157,10 @@ public final class RaidLoot
 				pick -= entry.chance();
 				if (pick < 0.0)
 				{
+					if ((neverDrops != null) && neverDrops.test(entry.itemId()))
+					{
+						break; // the server never drops it: its share of the group drops nothing
+					}
 					// The cap is checked per item, as the server does: a sure group can still hold an item that only drops by chance.
 					final boolean chance = (groupChance * entry.chance() / 100.0) < 100.0;
 					if (chance && (chanceDrops >= maxChanceDrops))
@@ -149,7 +173,7 @@ public final class RaidLoot
 						break; // too far above the boss: the server's level gap check takes this drop
 					}
 					final long span = Math.max(0L, entry.max() - entry.min());
-					final long count = Math.round((entry.min() + (long) (random.nextDouble() * (span + 1))) * amountMultiplier);
+					final long count = Math.round((entry.min() + (long) (random.nextDouble() * (span + 1))) * (((single != null) && single.test(entry.itemId())) ? 1.0 : amountMultiplier));
 					if (count > 0L)
 					{
 						drops.add(new Drop(entry.itemId(), count));

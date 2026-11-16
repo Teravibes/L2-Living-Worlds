@@ -512,6 +512,15 @@ public abstract class ItemTemplate extends ListenersContainer
 	{
 		return _referencePrice;
 	}
+
+	/**
+	 * Sets the reference price from a server setting (Feature.ini AncientAdenaPrice) after the item data is read.
+	 * @param price the price in adena
+	 */
+	public void setReferencePrice(int price)
+	{
+		_referencePrice = Math.max(0, price);
+	}
 	
 	/**
 	 * @return {@code true} if the item can be sold, {@code false} otherwise.

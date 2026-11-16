@@ -163,6 +163,7 @@ public class EnergyDamage extends AbstractEffect
 			}
 		}
 		
+		damage = Formulas.flatReduce(effected, damage); // Living World: flat per-hit damage reduction (e.g. an Interlude+ shirt)
 		if (damage > 0)
 		{
 			attacker.sendDamageMessage(effected, (int) damage, false, critical, false);

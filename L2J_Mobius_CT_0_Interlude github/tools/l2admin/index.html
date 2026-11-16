@@ -624,6 +624,7 @@ body.fpc-active .content,body.lp-active .content{padding:0}
 .raw-bar .btn{margin-left:8px}
 .panel-head p{color:var(--ink-soft);margin:8px 0 0;font-size:14px;max-width:64ch}
 .file-chip{display:inline-flex;margin-top:12px;padding:2px 9px;border:1px solid var(--line-solid);border-radius:999px;font:500 11.5px var(--mono);color:var(--stone)}
+.panel .note.guide ul{margin:0;padding-left:18px}.panel .note.guide li{margin:2px 0}
 .panel .note{padding:10px 13px;border:1px solid var(--line-solid);border-radius:10px;background:var(--panel);color:var(--ink-soft);font-size:13px;margin:0 0 18px}
 .panel-head + .seg,.seg + .panel-head{margin-top:0}
 .panel.curated > .seg{margin-bottom:16px}
@@ -844,42 +845,66 @@ body.show-keys .row-key{display:block}
 const PANELS = [
   { id:"xp", title:"Experience & SP", group:"Rates", icon:"xp", file:"Rates.ini",
     blurb:"How fast characters gain experience and skill points. Retail is 1.",
+    guide:["Every rate is a multiplier: 10 means ten times retail.",
+      "For a x10 server set XP rate and SP rate to 10. Leave the party rates at 1 unless parties should get even more.",
+      "Quests have their own XP and SP rates (Quests & Economy). Adena and loot are on the Drops & Spoil page."],
     fields:[
       {heading:"Hunting"},
-      {key:"RateXp",       label:"XP rate",        type:"float", unit:"x", short:"Experience from hunting.", help:"Global experience multiplier for hunting."},
-      {key:"RateSp",       label:"SP rate",        type:"float", unit:"x", short:"Skill points from hunting.", help:"Global skill-point multiplier."},
+      {key:"RateXp",       label:"XP rate",        type:"float", unit:"x", short:"Experience from killing monsters.", help:"Experience from killing monsters. 10 = ten times retail. Quest experience is set on the Quests & Economy page."},
+      {key:"RateSp",       label:"SP rate",        type:"float", unit:"x", short:"Skill points from killing monsters.", help:"Skill points from killing monsters. Usually the same as the XP rate."},
       {heading:"In a party"},
-      {key:"RatePartyXp",  label:"Party XP rate",  type:"float", unit:"x", short:"Experience while in a party.", help:"Experience multiplier while in a party."},
-      {key:"RatePartySp",  label:"Party SP rate",  type:"float", unit:"x", short:"Skill points while in a party.", help:"Skill-point multiplier while in a party."},
+      {key:"RatePartyXp",  label:"Party XP bonus", type:"float", unit:"x", short:"Extra for a party, on top of the XP rate.", help:"An extra multiplier for a party, on top of the XP rate. 1 = a party gets the normal party bonus with the XP rate above; 2 = twice that."},
+      {key:"RatePartySp",  label:"Party SP bonus", type:"float", unit:"x", short:"Extra for a party, on top of the SP rate.", help:"An extra multiplier for a party, on top of the SP rate. 1 = no extra."},
     ]},
   { id:"drops", title:"Drops & Spoil", group:"Rates", icon:"drop", file:"Rates.ini",
     blurb:"Loot from monsters, spoil, herbs and raid bosses. Retail is 1.",
+    guide:["Drop chance = how often items drop. 3 makes a 5% item drop 15% of the time. It can not pass 100%, so it mostly makes rare items less rare.",
+      "Drop amount = how many of a stack. 3 to 5 bones with amount 10 become 30 to 50. With 'Amount for stacks only' on, gear and skill books still drop one at a time.",
+      "The two multiply: chance 5 and amount 5 is about 25 times the loot. Raise the chance first.",
+      "Adena does not follow the drop rates: set it with Adena amount below (10 for x10 adena).",
+      "Example x10 server: Drop chance 3, Drop amount 2, Adena amount 10, Spoil chance 3, Spoil amount 2."],
     fields:[
       {heading:"Monsters"},
-      {key:"DeathDropAmountMultiplier", label:"Drop amount", type:"float", unit:"x", short:"How much drops per kill. Not adena.",
-       help:"How much drops per kill. Adena has its own rate below and does not follow this one."},
-      {key:"DeathDropChanceMultiplier", label:"Drop chance", type:"float", unit:"x", short:"How often something drops. Not adena.",
-       help:"How often something drops. Adena has its own rate below and does not follow this one."},
+      {key:"DeathDropChanceMultiplier", label:"Drop chance", type:"float", unit:"x", short:"How often items drop. Not adena.",
+       help:"How often items drop from monsters. An item at 5% with 3 here drops 15% of the time; no item goes past 100%. Adena has its own rate below."},
+      {key:"DeathDropAmountMultiplier", label:"Drop amount", type:"float", unit:"x", short:"How many of a stack drop. Not adena.",
+       help:"How many of a stack drop once an item drops: 3 to 5 Animal Bones with 10 here become 30 to 50. With 'Amount for stacks only' on, items that do not stack (gear, skill books) still drop one copy. Adena has its own rate below."},
+      {key:"DropAmountStackableOnly", label:"Amount for stacks only", type:"bool", default:"True", short:"Gear and books drop one copy.",
+       help:"ON: the amount rates (drop, spoil, raid) only make stacks bigger: materials, shots, potions. Weapons, armor, jewelry and skill books drop one copy at a time, so a high amount rate does not flood the ground with copies. OFF: an amount of 10 gives 10 copies of a dropped sword (stock behaviour)."},
+      {key:"DropMaxOccurrencesNormal", label:"Different items per kill", type:"int", default:"2", short:"Most rare items one monster drops.",
+       help:"The most chance-based items one monster can drop per kill. Sure drops (100% before the rates) come on top. Raise it with the drop chance if monsters should drop more different items at once."},
       {heading:"Adena"},
-      {key:"DropAmountMultiplierByItemId:57", label:"Adena amount", type:"float", unit:"x", default:"1", short:"How much adena drops per kill.",
-       help:"How much adena monsters drop per kill. Set it to your server's adena rate, for example 100 on a x100 server. It is the 57 entry of DropAmountMultiplierByItemId; the other entries of that list are kept as they are."},
-      {key:"DropChanceMultiplierByItemId:57", label:"Adena chance", type:"float", unit:"x", default:"1", short:"How often adena drops.",
-       help:"How often monsters drop adena. The server caps the adena chance at 100%, so most servers leave this at 1 and raise the amount instead. It is the 57 entry of DropChanceMultiplierByItemId."},
+      {key:"DropAmountMultiplierByItemId:57", label:"Adena amount", type:"float", unit:"x", default:"1", short:"Your adena rate.",
+       help:"How much adena monsters drop per kill. This is your server's adena rate: 10 for x10 adena. It is the 57 entry of DropAmountMultiplierByItemId; the other entries of that list are kept as they are."},
+      {key:"DropChanceMultiplierByItemId:57", label:"Adena chance", type:"float", unit:"x", default:"1", short:"Leave at 1.",
+       help:"How often monsters drop adena. The server caps the adena chance at 100%, so leave this at 1 and raise the amount instead. It is the 57 entry of DropChanceMultiplierByItemId."},
+      {heading:"Never drop"},
+      {key:"DropExcludeSkillBooks", label:"No skill books", type:"bool", default:"False", short:"No spellbooks from monsters or spoil.",
+       help:"ON: monsters and spoil never give skill books: every item a class needs to learn a skill (Spellbooks, Amulets, Ancient Spellbooks and Tactical Manuals, Blueprints). Players buy them in shops or from other players. OFF: retail."},
+      {key:"DropExcludedItems", label:"Never drop these items", type:"text", default:"", short:"Item ids, separated by commas.",
+       help:"Items that never drop from monsters, raid bosses or spoil. Write the item ids separated by commas, for example 1047,1048,4916. Empty = none."},
       {heading:"Spoil and herbs"},
-      {key:"SpoilDropAmountMultiplier", label:"Spoil amount",        type:"float", unit:"x", short:"Sweep yield from spoiled monsters.", help:"Sweep yield from spoiled mobs."},
-      {key:"SpoilDropChanceMultiplier", label:"Spoil chance",        type:"float", unit:"x", short:"Chance a sweep yields items.", help:"Chance a sweep yields items."},
-      {key:"HerbDropAmountMultiplier",  label:"Herb amount",         type:"float", unit:"x", short:"Herb drop quantity.", help:"Herb drop quantity."},
+      {key:"SpoilDropChanceMultiplier", label:"Spoil chance",        type:"float", unit:"x", short:"How often Sweeper finds items.", help:"How often a sweep of a spoiled monster gives each item. Works like Drop chance."},
+      {key:"SpoilDropAmountMultiplier", label:"Spoil amount",        type:"float", unit:"x", short:"How many of a stack a sweep gives.", help:"How many of a stack a sweep gives. Works like Drop amount, and follows 'Amount for stacks only'."},
+      {key:"HerbDropChanceMultiplier",  label:"Herb chance",         type:"float", unit:"x", short:"How often herbs drop.", help:"How often monsters drop herbs (the buffs picked up on the spot)."},
+      {key:"HerbDropAmountMultiplier",  label:"Herb amount",         type:"float", unit:"x", short:"How many herbs drop.", help:"How many herbs drop at once."},
       {heading:"Raid bosses"},
-      {key:"RaidDropAmountMultiplier",  label:"Raid drop amount",    type:"float", unit:"x", short:"Raid boss drop quantity.", help:"Raid-boss drop quantity."},
-      {key:"RaidDropChanceMultiplier",  label:"Raid drop chance",    type:"float", unit:"x", short:"Raid boss drop chance.", help:"Raid-boss drop chance."},
+      {key:"RaidDropChanceMultiplier",  label:"Raid drop chance",    type:"float", unit:"x", short:"Raid bosses use this, not Drop chance.", help:"How often raid boss items drop. Raid bosses use this instead of Drop chance. Raid boss jewelry stays at x1 through its own entries in DropAmountMultiplierByItemId."},
+      {key:"RaidDropAmountMultiplier",  label:"Raid drop amount",    type:"float", unit:"x", short:"Raid bosses use this, not Drop amount.", help:"How many of a stack raid bosses drop. Raid bosses use this instead of Drop amount, and it follows 'Amount for stacks only'."},
+      {key:"DropMaxOccurrencesRaidboss", label:"Different items per raid", type:"int", default:"7", short:"Most rare items one raid boss drops.", help:"The most chance-based items one raid boss can drop per kill. Sure drops come on top."},
+      {heading:"Manor"},
+      {key:"RateDropManor", label:"Manor rate", type:"float", unit:"x", default:"1", short:"Crops per harvest, castle seed and crop limits.", help:"How many crops a harvest gives, and how many seeds and crops a castle manor trades."},
     ]},
   { id:"quest", title:"Quests & Economy", group:"Rates", icon:"quest", file:"Rates.ini",
     blurb:"Quest rewards, and the prices in stores run by town bots.",
+    guide:["Quest rewards do not follow the hunting rates: on a x10 server set Quest XP, Quest SP and Quest adena to 10 too.",
+      "Quest item drops are the items monsters drop for a quest (Wolf Pelts and the like)."],
     fields:[
       {heading:"Quest rewards"},
-      {key:"RateQuestRewardXP",    label:"Quest XP",    type:"float", unit:"x", short:"Experience from quest rewards.", help:"Experience from quest rewards."},
-      {key:"RateQuestRewardSP",    label:"Quest SP",    type:"float", unit:"x", short:"Skill points from quest rewards.", help:"Skill points from quest rewards."},
-      {key:"RateQuestRewardAdena", label:"Quest adena", type:"float", unit:"x", short:"Adena from quest rewards.", help:"Adena from quest rewards."},
+      {key:"RateQuestRewardXP",    label:"Quest XP",    type:"float", unit:"x", short:"Experience a quest gives at the end.", help:"Experience a quest gives when you finish it. Not affected by the XP rate."},
+      {key:"RateQuestRewardSP",    label:"Quest SP",    type:"float", unit:"x", short:"Skill points a quest gives at the end.", help:"Skill points a quest gives when you finish it. Not affected by the SP rate."},
+      {key:"RateQuestRewardAdena", label:"Quest adena", type:"float", unit:"x", short:"Adena a quest gives at the end.", help:"Adena a quest gives when you finish it. Not affected by the adena drop rate."},
+      {key:"QuestItemDropAmountMultiplier", label:"Quest item drops", type:"float", unit:"x", default:"1", short:"Quest items monsters drop per kill.", help:"How many quest items (Wolf Pelts and the like) a monster drops per kill for a quest. Higher means fewer kills per quest."},
       {heading:"Town bot stores"},
       {key:"FakePlayerStorePriceMultiplier", label:"Town bot store prices", type:"float", unit:"x", short:"Raise it to match a higher adena rate.",
        help:"Multiplier on the prices of private stores and crafters run by town bots. Raise it to match an inflated adena rate."},
@@ -920,6 +945,8 @@ const PANELS = [
        help:"How far above the second highest attacker the phantom tank's hate is kept. 1.5 = 50% more. 1.0 adds nothing."},
       {key:"FakePlayerRaidHumanTankGraceSeconds", label:"Pause when you lose raid aggro", type:"int", default:"5", unit:"sec", short:"Time for you to taunt the boss back. 0: never pause.",
        help:"When you tank a raid boss and lose its aggro, damage dealers stop attacking it for this many seconds so you can taunt it back, then resume. A member the boss turned on eases off for the same time. 0: they never stop."},
+      {key:"FakePlayerAlliedRetailChannel", label:"Allied parties need the retail channel rule", type:"bool", default:"False", short:"OFF: the server forms the command channel for you.",
+       help:"Allied parties (say raid party or raid party living in party chat) join your command channel. OFF (default): the server forms that channel for you. ON: the retail rule applies, so you need a level 5 clan you lead, a Strategy Guide, or Baron rank with Clan Imperium."},
       {heading:"Healers"},
       {key:"PhantomHealerPartyHp", label:"Heal a party member below", type:"int", default:"60", unit:"%", short:"When a recruited healer heals someone.",
        help:"A recruited party healer heals a party member (you included) whose HP drops below this percent."},
@@ -1141,6 +1168,12 @@ const PANELS = [
       {key:"BirthBatch", parent:"PopulationSize", label:"New bots per wave", type:"int", default:"10", unit:"bots", short:"Born at level 1. 0: all at once.", help:"While the population is below the number of bots, this many are born at a time, at level 1 in their starting village. 0 = all at once."},
       {key:"BirthIntervalMinutes", parent:"PopulationSize", label:"Time between waves", type:"int", default:"20", unit:"min", short:"Spreads levels out, like new players joining.", help:"Time between waves of new bots. Waves spread the levels out, like new players joining over time."},
       {key:"BirthSpreadHours", parent:"PopulationSize", label:"Arrive within", type:"int", default:"0", unit:"h", short:"0: off, waves stay at New bots per wave.", help:"Longest the whole population may take to arrive. When set, a large population gets waves bigger than New bots per wave so every bot is born within about this time (3 h with 500 bots and 20 minute waves gives about 56 per wave). 0 = off."},
+      {key:"RaceShareHuman", parent:"PopulationSize", label:"Share of Humans", type:"int", default:"22", short:"Of new bots. 0: none.", help:"How much of the new bots are Humans. The five race shares are relative and need not add up to 100. A race share is split between its fighter and mystic start (Dwarves only have a fighter). Only new bots follow it: bots already born keep their race. 0 = no new Humans. All five at 0 = an even split over the nine starting classes."},
+      {key:"RaceShareElf", parent:"PopulationSize", label:"Share of Elves", type:"int", default:"22", short:"Of new bots. 0: none.", help:"How much of the new bots are Elves. The five race shares are relative and need not add up to 100. A race share is split between its fighter and mystic start (Dwarves only have a fighter). Only new bots follow it: bots already born keep their race. 0 = no new Elves. All five at 0 = an even split over the nine starting classes."},
+      {key:"RaceShareDarkElf", parent:"PopulationSize", label:"Share of Dark Elves", type:"int", default:"22", short:"Of new bots. 0: none.", help:"How much of the new bots are Dark Elves. The five race shares are relative and need not add up to 100. A race share is split between its fighter and mystic start (Dwarves only have a fighter). Only new bots follow it: bots already born keep their race. 0 = no new Dark Elves. All five at 0 = an even split over the nine starting classes."},
+      {key:"RaceShareOrc", parent:"PopulationSize", label:"Share of Orcs", type:"int", default:"22", short:"Of new bots. 0: none.", help:"How much of the new bots are Orcs. The five race shares are relative and need not add up to 100. A race share is split between its fighter and mystic start (Dwarves only have a fighter). Only new bots follow it: bots already born keep their race. 0 = no new Orcs. All five at 0 = an even split over the nine starting classes."},
+      {key:"RaceShareDwarf", parent:"PopulationSize", label:"Share of Dwarves", type:"int", default:"12", short:"Of new bots. 0: none.", help:"How much of the new bots are Dwarves. The five race shares are relative and need not add up to 100. A race share is split between its fighter and mystic start (Dwarves only have a fighter). Only new bots follow it: bots already born keep their race. 0 = no new Dwarves. All five at 0 = an even split over the nine starting classes."},
+      {key:"NamedBots", parent:"PopulationSize", label:"Named bots", type:"bool", default:"True", short:"aiSateriok, aiSonOfZion and aiTeras.", help:"ON: three named bots are born with the first wave: aiSateriok (titled Dev God, always a Duelist), aiSonOfZion (Bot Torturer, a Bishop or a Titan) and aiTeras (Administrator, a spoiler). They earn 30% more experience until they are within a level of the top bot and stay out of living clans. OFF: they are not born, and any already born live on as ordinary bots. The Merchant, the shot crafter, is always born."},
       {heading:"Leveling"},
       {key:"DirectorEnabled", label:"Level director", type:"bool", default:"True", short:"Bots below the goal level faster, above it slower.", help:"Steer bot leveling toward a target level: bots below it level faster, bots above it slower."},
       {key:"DirectorLevelGoal", parent:"DirectorEnabled", label:"Level goal", type:"int", default:"0", unit:"lv", short:"0 follows the online players' level.", help:"The level the director steers toward. 0 = follow the online players' level; any other number is a fixed goal."},
@@ -1159,13 +1192,22 @@ const PANELS = [
       {key:"SkillTraining", label:"Skill training", type:"bool", default:"True", short:"Learn from trainers with SP and adena.", help:"Bots learn skills from their trainer with SP and adena instead of knowing every skill of their level."},
       {key:"GearSlots", label:"Gear per slot", type:"bool", default:"True", short:"Buy and wear gear piece by piece.", help:"Bots buy and wear gear piece by piece and wear better drops."},
       {key:"GearTrade", label:"Buy gear shops do not sell", type:"bool", default:"True", short:"At reference price, as if from a player.", help:"Gear no town shop sells is bought at its reference price as if from another player."},
+      {key:"GearTradeCraftable", label:"Bought gear includes crafted", type:"bool", default:"True", short:"Off: crafter-made gear is ordered instead.", help:"With buying gear shops do not sell on: off stops selling a piece once a bot crafter other than the buyer can make it, so hunters order it from the crafters; on sells everything."},
+      {key:"BridgeWeapon", label:"Stop-gap weapon", type:"bool", default:"True", short:"An unarmed bot buys a weapon it can afford.", help:"A bot whose weapon is gone and whose wished weapon is out of reach buys the best weapon it can afford above its reserve, else the cheapest one out of the reserve, before armor and jewelry. Off: it waits until it can afford its wished weapon."},
+      {key:"ZoneMoneyWeight", label:"Adena vs experience in zone choice", type:"float", default:"0.6", short:"How much the greediest bot weighs adena.", help:"Cold sim 4.0 bots pick where to hunt by experience and adena an hour, each weighed by the bot's greed trait. This is the share adena gets for the greediest bot (greed 100); a bot with greed 50 gets half. A Seven Signs member's seal stones count as the Ancient Adena they trade for. 0 = zone choice by experience only (farming for a goal still reads the adena)."},
       {key:"Q234WeaponSink", label:"Fate's Whisper weapon as adena", type:"bool", default:"False", short:"Off: the bot hands over a B weapon it owns.", help:"Q234's last stop takes a B-grade weapon of the script's list. Off: the bot must own one (held, bought second-hand from the town trader, or ordered from a gear crafter). On: it pays the Sword of Damascus's price (13,100,000 adena) at the stop instead."},
       {key:"NoGradeSoulshots", label:"Shots before D grade", type:"bool", default:"False", short:"Off: no soulshots bought at levels 1-19.", help:"No-grade soulshots cost about what a kill drops, so by default a bot buys none before D grade (it still fires the newbie reward's) and carries only a few potions (NoGradePotionStock). On: it buys them as before."},
+      {key:"SmoothSupplyRates", label:"Smooth supply rates", type:"bool", default:"True", short:"Plan stock by an hour's average, not the last span.", help:"On: kills a minute, potions wanted and drunk, shots a kill and adena an hour are running averages over about an hour of hunting, so one short or odd span cannot swing the shots and potions a bot buys. Off: each hunting span replaces them."},
       {key:"TestShotsAtCost", label:"Test: shots at cost", type:"bool", default:"False", short:"Testing: bots buy any shots in town at their price.", help:"For tests only. On: every bot buys whatever shots it fires (D to S too) in town at their price, so a test is not slowed by bots hunting without shots. Off: D and better shots come only from the crafters' shop stock, and a bot hunts without them while nobody sells them."},
       {key:"GearRules", label:"Gear rules", type:"bool", default:"False", short:"Weapon, then armor, then jewelry, one list a visit.", help:"ON: each town visit a bot buys from one shopping list: weapon first, then armor (chests ranked by role), then jewelry. Weapon and armor only at its own grade, jewelry one grade lower at most, small steps priced after resale, ties to the piece that pays back soonest, and outgrown pieces go to the town trader for other bots to buy. OFF (default): the planner as before (gear milestone, payback, then any stat upgrade)."},
       {key:"GearJewelrySharePercent", parent:"GearRules", label:"Jewelry budget share", type:"int", default:"10", unit:"%", short:"Most a jewelry step may cost.", help:"After its first set, a jewelry step costs at most this share of what a bot can spend on gear."},
       {key:"GearHorizonLevels", parent:"GearRules", label:"No buys before next grade", type:"int", default:"3", unit:"levels", short:"Levels before a grade with no weapon or armor buys.", help:"This many levels before its next grade a bot buys no weapon or armor that grade replaces, unless the piece is cheap (see small share)."},
       {key:"GearSmallSharePercent", parent:"GearRules", label:"Small buy share", type:"int", default:"10", unit:"%", short:"Cheap enough to buy anyway.", help:"Before its next grade a piece costing at most this share of the gear budget is still bought."},
+      {key:"TestGearAll", label:"Test gear for everyone", type:"enum", options:["Off","Auto","NG","D","C","B","A","S"], default:"Off", short:"Off, Auto, or NG/D/C/B/A/S.", help:"Testing only. Every living bot wears a held full set of one grade (the top-ranked armor set for its role). Auto: the grade its level allows, put on again when it reaches a new grade, and real players get their new grade's set when they level into it. Release with .testgear release (test-gear module)."},
+      {key:"StrifeContestDays", label:"Seal of Strife contest", type:"int", default:"7", unit:"days", short:"How long one contest runs.", help:"With SevenSignsNoSchedule on, only players decide the real competition, so for the bots' own sieges bots and players contest the Seal of Strife here: every seal stone traded for Ancient Adena at a priest counts for its side, and the side ahead when a contest ends holds Strife for the next one. Strife changes the gates' defence in the bots' sieges. Average or Total scoring is StrifeContestScoring in module.ini."},
+      {key:"BotDyes", label:"Bots draw hennas", type:"bool", default:"True", short:"Symbols from the Symbol Maker.", help:"ON: in a town with a Symbol Maker a bot draws the hennas its role scores best among those its class may wear, with what is left above its reserve after its gear (dye items and fee paid in adena). The symbols count in its combat stats; a class change takes off the ones the new class cannot keep. Live bots wear what their row says. OFF: no bot draws or drops a henna (symbols already worn stay)."},
+      {key:"BotFishingRewards", label:"Bots use fishing rewards", type:"bool", default:"True", short:"Open catches, Proofs, bag size.", help:"ON: on a town visit a bot opens the fish and chests it caught when that pays more than selling them, exchanges what pays better for Proofs of Catching a Fish at the Fishing Guild, and learns Expand Inventory and Expand Storage levels with the proofs. Proofs are never sold. OFF: catches are only sold."},
+      {key:"BotAugmentation", label:"Bots augment weapons", type:"bool", default:"True", short:"Life Stone on the weapon they wear.", help:"ON: in a town with a Blacksmith that augments, a bot augments the weapon it wears once, when the weapon can be augmented (C grade or better, not shadow, hero or common), it holds a Life Stone its level can use and the gemstones of the fee (missing ones come from the town trader's stock), and it expects to keep the weapon. The server rolls the augmentation; live bots carry it on their real weapon. A usable Life Stone is kept, not sold. OFF: bots never augment."},
       {heading:"Monitor"},
       {key:"SnapshotIntervalSeconds", label:"Monitor update", type:"int", default:"5", unit:"sec", short:"Lower is fresher.", help:"How often the server writes what the Living Population monitor shows. Lower is fresher."},
     ]},
@@ -1417,6 +1459,7 @@ const state = {
 "FakePlayerAggroFPC":"False",
 "FakePlayerAggroMonsters":"True",
 "FakePlayerAggroPlayers":"False",
+"FakePlayerAlliedRetailChannel":"False",
 "FakePlayerAmbientShoutIntervalSeconds":"120",
 "FakePlayerAmbientTradeIntervalSeconds":"90",
 "FakePlayerAutoAttackable":"False",
@@ -1548,6 +1591,7 @@ const state = {
 "AltOpenNecropolis":"False",
 "AltRequireClanCastle":"False",
 "AltSevenSignsLazyUpdate":"True",
+"AncientAdenaPrice":"11",
 "BloodAlliancePoints":"500",
 "BloodOathPoints":"200",
 "CastleDefendedPoints":"750",
@@ -1631,6 +1675,7 @@ const state = {
 "CreateKnightUnitCost":"10000",
 "CreateRoyalGuardCost":"5000",
 "FestivalOfDarknessWin":"200",
+"FestivalPayOnCompletion":"True",
 "FortressBloodOathCount":"1",
 "FortressExpRegenerationFeeLvl1":"9000",
 "FortressExpRegenerationFeeLvl2":"10000",
@@ -1659,17 +1704,20 @@ const state = {
 "KnightsEpaulettePoints":"20",
 "LooseCastlePoints":"3000",
 "LooseFortPoints":"0",
+"MammonAlwaysSpawned":"False",
 "OuterDoorUpgradePriceLvl2":"3000000",
 "OuterDoorUpgradePriceLvl3":"4000000",
 "OuterDoorUpgradePriceLvl5":"5000000",
 "ReinforceKnightUnitCost":"5000",
 "ReputationScorePerKill":"1",
+"SevenSignsCompetitionDays":"7",
 "SevenSignsDawnTicketBundle":"10",
 "SevenSignsDawnTicketPrice":"1000",
 "SevenSignsDawnTicketQuantity":"300",
 "SevenSignsJoinDawnFee":"50000",
 "SevenSignsManorsAgreementId":"6388",
 "SevenSignsNoSchedule":"True",
+"SevenSignsValidationDays":"7",
 "SiegeHourList":"16,20",
 "StrictSevenSigns":"False",
 "TakeCastlePoints":"1500",
@@ -1873,7 +1921,7 @@ const state = {
 "CommanderCost":"30",
 "CorrectPrices":"True",
 "CursedWeaponDropRate":"-1",
-"CustomBuyListLoad":"True",
+"CustomBuyListLoad":"False",
 "CustomItemsLoad":"True",
 "CustomMultisellLoad":"True",
 "CustomNpcData":"True",
@@ -2030,7 +2078,7 @@ const state = {
 "AggroDistanceCheckRestoreLife":"True",
 "AllowWyvernUpgrader":"False",
 "AltAttackableNpcs":"True",
-"AltGameViewNpc":"False",
+"AltGameViewNpc":"True",
 "AltMobAgroInPeaceZone":"True",
 "AnnounceMammonSpawn":"False",
 "AttackablesCampPlayerCorpses":"False",
@@ -2062,7 +2110,7 @@ const state = {
 "RaidPDefenceMultiplier":"100",
 "ShowCrestWithoutQuest":"False",
 "ShowNpcAggression":"False",
-"ShowNpcLevel":"False",
+"ShowNpcLevel":"True",
 "SpoiledCorpseExtendTime":"10"
 },
 "Network.ini":{
@@ -2501,7 +2549,10 @@ const state = {
 "DropAdenaMinLevelDifference":"8",
 "DropAdenaMinLevelGapChance":"10",
 "DropAmountMultiplierByItemId":"57,1;6656,1;6657,1;6658,1;6659,1;6660,1;6661,1;6662,1;8191,1",
+"DropAmountStackableOnly":"True",
 "DropChanceMultiplierByItemId":"57,1",
+"DropExcludeSkillBooks":"False",
+"DropExcludedItems":"",
 "DropItemMaxLevelDifference":"10",
 "DropItemMinLevelDifference":"5",
 "DropItemMinLevelGapChance":"10",
@@ -2802,6 +2853,7 @@ const state = {
 "StagnantDays":"7"
 },
 "living-population/module.ini":{
+"AcademyGraduates":"True",
 "AdenaPerMobLevel":"5",
 "AfkChancePercent":"15",
 "AfkMaxMinutes":"10",
@@ -2814,28 +2866,47 @@ const state = {
 "ArmorRanksFile":"modules/living-population/data/armor_ranks.tsv",
 "ArrowBatch":"2000",
 "AvoidZoneMinutes":"60",
+"BabyPetShare":"25",
 "BirthBatch":"10",
 "BirthIntervalMinutes":"20",
 "BirthSpreadHours":"0",
 "BlessedSpiritshotDamage":"2.0",
 "BlessedSpiritshotShare":"0.0",
+"BotAugmentation":"True",
+"BotBeastFarm":"True",
+"BotDyes":"True",
 "BotEnchanting":"True",
+"BotFestival":"True",
+"BotFestivalCountsForScore":"False",
 "BotFishingChampionshipCatches":"20",
 "BotFishingMinutes":"60",
 "BotFishingPercent":"5",
+"BotFishingRewards":"True",
+"BotGrandBosses":"True",
+"BotHeroes":"True",
 "BotItems":"True",
 "BotItemsFutureGearLevels":"5",
 "BotItemsLoadPercent":"50",
 "BotItemsTownAtPercent":"80",
+"BotManor":"True",
+"BotMounts":"True",
+"BotRecommends":"True",
+"BotStriders":"True",
+"BotWyvern":"True",
 "BowAttackSeconds":"2.4",
+"BridgeWeapon":"True",
 "BuffShareBow":"1.0",
 "BuffShareMage":"1.0",
 "BuffShareMelee":"1.0",
 "BuffShareTank":"1.0",
 "BuffedLeveling":"False",
 "CastSeconds":"2.2",
+"CastleMercenaries":"True",
+"ClanCastleOps":"True",
+"ClanHalls":"True",
 "ClanJoinsPerPass":"50",
 "ClanPassMinutes":"5",
+"ClanSkills":"True",
 "ClassChanges":"True",
 "ClassQuestMinutes1":"60",
 "ClassQuestMinutes2":"180",
@@ -2845,12 +2916,19 @@ const state = {
 "ColdFightShare":"0.5",
 "ColdKillsPerMinute":"12",
 "ColdModel":"4",
+"ColdOlympiad":"True",
 "ColdParty":"True",
 "ColdPotionsPerHour":"4",
 "ColdResolveBatch":"128",
 "ColdResolveIntervalSeconds":"30",
 "CrafterCrystalKeep":"500",
 "CrafterTrades":"shots:1,gear:1,both:1",
+"CraftersStayHot":"True",
+"CrowdBusyHours":"True",
+"CrowdLearning":"True",
+"CrowdMinStayMinutes":"30",
+"CrowdShareFirst":"True",
+"CrowdStickiness":"True",
 "CrystalFallback":"True",
 "CrystallizeProtectedSets":"352,395,437,356,401,442,439,398,358,2391,2398,2381,2392,2399,2383,2395,2409,374,2394,2408,6373,6379,6383",
 "DeathRecoverSeconds":"90",
@@ -2884,8 +2962,10 @@ const state = {
 "GearSmallSharePercent":"10",
 "GearTierLevelStep":"10",
 "GearTrade":"True",
+"GearTradeCraftable":"True",
 "GearUpgradeCost":"50000",
 "GradeSaveLevels":"3",
+"HallSieges":"True",
 "HandoffActivationRadius":"3000",
 "HandoffAllHot":"False",
 "HandoffCheckSeconds":"5",
@@ -2893,6 +2973,8 @@ const state = {
 "HandoffDeactivationRadius":"4000",
 "HandoffEnabled":"True",
 "HandoffMaxHotBots":"0",
+"HotOlympiad":"True",
+"HotPartyPulls":"True",
 "HotStuckSeconds":"180",
 "LivingChatBotCooldownMinutes":"60",
 "LivingChatIntervalSeconds":"120",
@@ -2907,6 +2989,10 @@ const state = {
 "LivingShoutRecruitHours":"3",
 "LivingShoutRecruitWorldGapMinutes":"10",
 "LivingShouts":"True",
+"MammonVisits":"True",
+"ManorSteward":"False",
+"ManorStewardHours":"24",
+"ManufactureStores":"True",
 "MaxActiveQuests":"3",
 "MaxDeathFactor":"4",
 "MaxKillsPerMinute":"24",
@@ -2941,6 +3027,7 @@ const state = {
 "MerchantWorkingCapital":"3000000",
 "MinDeathFactor":"0.25",
 "MoveSpeed":"120",
+"NamedBots":"True",
 "NoGradePotionStock":"5",
 "NoGradeSoulshots":"False",
 "NoblessePath":"True",
@@ -2956,6 +3043,7 @@ const state = {
 "PartyHealMpPerHp":"0.12",
 "PartyHealers":"True",
 "PartyResetSeconds":"45",
+"PartyRooms":"True",
 "PetQuestChance":"7",
 "PopulationSize":"500",
 "PotionCost":"60",
@@ -2963,11 +3051,17 @@ const state = {
 "PotionRestockFraction":"0.25",
 "PotionRestockThreshold":"100",
 "PotionStock":"30",
+"PrivateStores":"True",
 "Q234WeaponSink":"False",
 "QuestExclude":"",
 "QuestStallMinutes":"180",
 "QuestZoneBonusPercent":"25",
 "Quests":"True",
+"RaceShareDarkElf":"22",
+"RaceShareDwarf":"12",
+"RaceShareElf":"22",
+"RaceShareHuman":"22",
+"RaceShareOrc":"22",
 "RaidBossBurst":"1.0",
 "RaidBossSkillSeconds":"15",
 "RaidCheckMinutes":"5",
@@ -2994,6 +3088,11 @@ const state = {
 "RealPartyMaxSize":"9",
 "RealPartyStayMaxMinutes":"180",
 "RealPartyStayMinMinutes":"60",
+"RecipeGoalLeadLevels":"5",
+"RecipeGoalMinBots":"3",
+"RecipeGoalMinChasers":"3",
+"RecipeGoals":"True",
+"RecipeGoalsFile":"modules/living-population/data/recipe_goals.tsv",
 "ResentAvoidOfferAbove":"15",
 "ResentRefuseAbove":"30",
 "ReserveFloor":"500",
@@ -3011,6 +3110,7 @@ const state = {
 "SimSpeed":"1",
 "SkillDamageFloor":"0.5",
 "SkillTraining":"True",
+"SmoothSupplyRates":"True",
 "SnapshotFile":"log/LivingPopulation.json",
 "SnapshotIntervalSeconds":"5",
 "SoulshotCost":"12",
@@ -3026,6 +3126,9 @@ const state = {
 "SpiritshotDamage":"1.41",
 "SpiritshotsPerKill":"2",
 "StartingBuffs":"True",
+"StrifeContestDays":"7",
+"StrifeContestScoring":"Average",
+"TestGearAll":"Off",
 "TestShotsAtCost":"False",
 "TownStockHalfLifeHours":"1.0",
 "TownStockShops":"True",
@@ -3052,6 +3155,7 @@ const state = {
 "ZoneExtraMonsterChances":"0.15, 0.075, 0.04, 0.02, 0.01",
 "ZoneFightRisk":"0.002",
 "ZoneHpDeaths":"True",
+"ZoneMoneyWeight":"0.6",
 "ZoneRangedWalk":"0.5",
 "ZoneRest":"True",
 "ZoneRotationTtk":"True",
@@ -3456,7 +3560,7 @@ const LP_TOWN_ACTIVITIES = ["in_town", "afk", "walking_to_town", "escaping", "to
 const LP_ACTIVITY_WORDS = {
   hunting: "Hunting", resting: "Resting in the field", in_town: "In town", afk: "AFK in town",
   walking_to_town: "Walking to town", escaping: "Casting Scroll of Escape", to_zone: "Heading to a hunting ground",
-  dead: "Recovering from a death"
+  dead: "Recovering from a death", mammon: "Walking to the Blacksmith of Mammon"
 };
 function lpCat(b){
   if (b.hot) return "hot";
@@ -3890,11 +3994,11 @@ function lpClanGoalsHtml(c){
     '<div class="lp-row-sub">' + escapeHtml(new Date(Number(l.at)).toLocaleString()) + '</div></div></div>').join('') + '</div>' : '<p class="lp-muted">Nothing yet.</p>';
   return '<div class="lp-section"><h4>Goals</h4>' + list + '</div><div class="lp-section"><h4>Clan log</h4>' + lines + '</div>';
 }
-// Rankings: the top twenty of the shown bots by level (then progress into the level), adena, gear tier, or kills.
+// Rankings: the top twenty of the shown bots by level (then progress into the level), adena, gear grade, or kills.
 const LP_RANKS = {
   level: { label: "Level", value: b => Number(b.level) || 0, tie: b => Number(b.levelProgress) || 0, show: b => "Lv " + b.level },
   adena: { label: "Adena", value: b => Number(b.adena) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.adena) || 0).toLocaleString() + " adena" },
-  gear:  { label: "Gear", value: b => Number(b.gearTier) || 0, tie: b => Number(b.level) || 0, show: b => lpGear(b) },
+  gear:  { label: "Gear", value: b => lpGearScore(b), tie: b => Number(b.level) || 0, show: b => lpGear(b) },
   kills: { label: "Kills", value: b => Number(b.kills) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.kills) || 0).toLocaleString() + " kills" }
 };
 function lpRankingsHtml(bots){
@@ -4249,11 +4353,11 @@ function lpDetailHtml(b){
     '<p class="lp-muted lp-pos">Position ' + (b.x != null ? lpNum(b.x) + ", " + lpNum(b.y) + ", " + lpNum(b.z) : "-") + ' &#183; id ' + escapeHtml(String(b.id)) + '</p>' +
   '</div>';
 }
-// A bot's four traits (0 to 100) as labelled bars.
+// A bot's traits (0 to 100) as labelled bars.
 function lpTraitsHtml(t){
   if (!t) return '';
   const row = (label, v) => '<div class="lp-trait"><span>' + label + '</span><i><b style="width:' + Math.max(0, Math.min(100, Number(v) || 0)) + '%"></b></i><em>' + escapeHtml(String(Number(v) || 0)) + '</em></div>';
-  return '<div class="lp-traits">' + row("Sociability", t.sociability) + row("Ambition", t.ambition) + row("Loyalty", t.loyalty) + row("Aggression", t.aggression) + '</div>';
+  return '<div class="lp-traits">' + row("Sociability", t.sociability) + row("Ambition", t.ambition) + row("Loyalty", t.loyalty) + row("Aggression", t.aggression) + (t.greed != null ? row("Greed", t.greed) : '') + '</div>';
 }
 // The bots it partied with most, with the number of runs together.
 function lpPartnersHtml(list){
@@ -4266,8 +4370,26 @@ function lpItemsHtml(items, empty){
   const sorted = items.slice().sort((a, b) => Number(b.count) - Number(a.count));
   return '<dl class="lp-kv lp-gear">' + sorted.map(i => '<dt>' + escapeHtml(String(i.item)) + '</dt><dd>' + lpNum(i.count) + '</dd>').join('') + '</dl>';
 }
-// Gear as the grade its owned tier reaches.
+// The gear a bot really wears, counted by grade ("Wears 7 D-grade, 4 no-grade pieces"). Bots buy gear one slot at a
+// time, so the old tier stays 0 for them; the tier line is kept only for a bot whose pieces carry no grade.
+const LP_GRADES = ["none", "D", "C", "B", "A", "S"];
+function lpWornGrades(b){
+  return Array.isArray(b.equipment) ? b.equipment.filter(w => w && LP_GRADES.includes(String(w.grade))) : [];
+}
+// For the Gear ranking: the average grade of the worn pieces (0 no grade to 5 S), or the grade of the owned tier.
+function lpGearScore(b){
+  const worn = lpWornGrades(b);
+  if (worn.length) return worn.reduce((sum, w) => sum + LP_GRADES.indexOf(String(w.grade)), 0) / worn.length;
+  return Math.max(0, LP_GRADES.indexOf(String(b.gearGrade)));
+}
 function lpGear(b){
+  const worn = lpWornGrades(b);
+  if (worn.length) {
+    const counts = {};
+    worn.forEach(w => { counts[w.grade] = (counts[w.grade] || 0) + 1; });
+    const parts = LP_GRADES.slice().reverse().filter(g => counts[g]).map(g => counts[g] + " " + (g === "none" ? "no-grade" : g + "-grade"));
+    return "Wears " + parts.join(", ") + (worn.length === 1 ? " piece" : " pieces");
+  }
   if (b.gearGrade == null) return b.gearTier != null ? "tier " + b.gearTier : "-";
   if (!Number(b.gearLevel)) return "Starter gear (tier " + (Number(b.gearTier) || 0) + ")";
   const grade = String(b.gearGrade) === "none" ? "No-grade" : String(b.gearGrade) + "-grade";
@@ -4491,7 +4613,8 @@ function buildCuratedPanel(p){
     '<h2>' + escapeHtml(p.title) + '</h2><p>' + escapeHtml(p.blurb) + '</p>' +
     '<span class="file-chip">' + escapeHtml(f ? f.relPath : p.file) + '</span>' +
     '<button type="button" class="btn btn-ghost reset-page">Reset page to defaults</button></div>' +
-    (p.restart ? '<div class="note">Read only when the server starts. Save here, then restart the server to apply.</div>' : '');
+    (p.restart ? '<div class="note">Read only when the server starts. Save here, then restart the server to apply.</div>' : '') +
+    (p.guide ? '<div class="note guide"><ul>' + p.guide.map(line => '<li>' + escapeHtml(line) + '</li>').join('') + '</ul></div>' : '');
 
   sec.querySelector(".reset-page").onclick = () => resetPage(p);
   const master = p.fields.find(fd => fd.master);

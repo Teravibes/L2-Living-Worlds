@@ -35,6 +35,7 @@ import org.w3c.dom.Node;
 import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.config.ConfigLoader;
 import org.l2jmobius.gameserver.config.GeneralConfig;
+import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
@@ -86,6 +87,7 @@ public class MultisellData implements IXmlReader
 
 		verify();
 		LOGGER.log(Level.INFO, getClass().getSimpleName() + ": Loaded " + _entries.size() + " multisell lists.");
+		FakePlayerGearFilter.invalidate(); // the bot gear allow-list reads the exchanges
 	}
 	
 	@Override

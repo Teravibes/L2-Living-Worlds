@@ -1,0 +1,10 @@
+{
+  "id": "test-gear",
+  "name": "Test Gear",
+  "version": "1.1.1",
+  "apiVersion": "1",
+  "entrypoint": "modules.testgear.TestGearModule",
+  "description": "GM test command .testgear: puts a full set of one grade on you, your target, your party or every living bot, and holds the bots' gear so it stays the same while you test.",
+  "author": "Living World",
+  "priority": 100
+}

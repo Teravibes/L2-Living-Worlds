@@ -49,6 +49,7 @@ import org.l2jmobius.gameserver.model.actor.holders.npc.DropGroupHolder;
 import org.l2jmobius.gameserver.model.actor.holders.npc.DropHolder;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerHolder;
 import org.l2jmobius.gameserver.model.actor.stat.PlayerStat;
+import org.l2jmobius.gameserver.model.drops.DropRules;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
@@ -745,6 +746,11 @@ public class NpcTemplate extends CreatureTemplate
 				totalChance = 0;
 				GROUP_DROP: for (DropHolder dropItem : group.getDropList())
 				{
+					if (dropItem.isDisplayOnly() || DropRules.excluded(dropItem.getItemId()))
+					{
+						continue; // shown in drop lists, rolled by its module; or never dropped (Rates.ini DropExcludedItems, DropExcludeSkillBooks)
+					}
+					
 					final int itemId = dropItem.getItemId();
 					final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 					final boolean champion = victim.isChampion();
@@ -955,6 +961,11 @@ public class NpcTemplate extends CreatureTemplate
 		{
 			for (DropHolder dropItem : dropList)
 			{
+				if (dropItem.isDisplayOnly() || DropRules.excluded(dropItem.getItemId()))
+				{
+					continue; // shown in drop lists, rolled by its module; or never dropped (Rates.ini DropExcludedItems, DropExcludeSkillBooks)
+				}
+				
 				// check if maximum drop occurrences have been reached
 				// items that have 100% drop chance without server rate multipliers drop normally
 				if ((dropOccurrenceCounter == 0) && (dropItem.getChance() < 100) && (randomDrops != null) && (calculatedDrops != null))
@@ -1108,7 +1119,7 @@ public class NpcTemplate extends CreatureTemplate
 			}
 			
 			// finally
-			return new ItemHolder(itemId, (int) (Rnd.get(dropItem.getMin(), dropItem.getMax()) * rateAmount));
+			return new ItemHolder(itemId, DropRules.amount(itemId, Rnd.get(dropItem.getMin(), dropItem.getMax()), rateAmount)); // a single item drops one copy when DropAmountStackableOnly is on
 		}
 		
 		return null;
@@ -1245,7 +1256,7 @@ public class NpcTemplate extends CreatureTemplate
 					}
 					
 					// finally
-					return new ItemHolder(itemId, (int) (Rnd.get(dropItem.getMin(), dropItem.getMax()) * rateAmount));
+					return new ItemHolder(itemId, DropRules.amount(itemId, Rnd.get(dropItem.getMin(), dropItem.getMax()), rateAmount)); // a single item drops one copy when DropAmountStackableOnly is on
 				}
 				break;
 			}
@@ -1280,7 +1291,7 @@ public class NpcTemplate extends CreatureTemplate
 					}
 					
 					// finally
-					return new ItemHolder(dropItem.getItemId(), (int) (Rnd.get(dropItem.getMin(), dropItem.getMax()) * rateAmount));
+					return new ItemHolder(dropItem.getItemId(), DropRules.amount(dropItem.getItemId(), Rnd.get(dropItem.getMin(), dropItem.getMax()), rateAmount));
 				}
 				break;
 			}

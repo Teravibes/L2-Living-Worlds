@@ -23,6 +23,7 @@ package modules.livingpopulation;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -31,6 +32,7 @@ import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
 import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
+import org.l2jmobius.gameserver.livingpop.ColdSeedPlan;
 import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -42,10 +44,12 @@ import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.BotParties;
+import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.Subclasses;
 import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.livingpop.Crafters;
+import org.l2jmobius.gameserver.livingpop.CrowdRules;
 import org.l2jmobius.gameserver.livingpop.GoalRoute;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GearSources;
@@ -53,6 +57,7 @@ import org.l2jmobius.gameserver.livingpop.GearRules;
 import org.l2jmobius.gameserver.livingpop.GearCatalog;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
+import org.l2jmobius.gameserver.livingpop.RecipeGoals;
 import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.ZoneCombat;
 import org.l2jmobius.gameserver.managers.PhantomManager;
@@ -62,6 +67,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageDealt;
 import org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableKill;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLevelChanged;
 import org.l2jmobius.gameserver.modules.GameModule;
 import org.l2jmobius.gameserver.modules.ModuleContext;
 
@@ -166,17 +172,27 @@ public class LivingPopulationModule implements GameModule
 
 		// Bot pets: the share of bots that run a pet quest (a wolf or a hatchling) and keep the pet.
 		ColdLife.setPetQuestChance(context.config().getDouble("PetQuestChance", 7.0));
+		ColdLife.setStriders(context.config().getBoolean("BotStriders", true));
+		ColdLife.setBabyPetShare(context.config().getDouble("BabyPetShare", 25.0));
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));
+		ColdLife.setMounts(context.config().getBoolean("BotMounts", true));
 		ColdLife.setQuestStallMinutes(context.config().getLong("QuestStallMinutes", 180L));
+		ColdLife.setWyverns(context.config().getBoolean("BotWyvern", true));
 		// Experimental: rotating bot downtime, a share of the population off hunting at a time.
 		ColdLife.setDowntime(context.config().getDouble("DowntimePercent", 20.0), context.config().getDouble("DowntimeHours", 2.0));
 		ColdLife.setDowntimeLogout(context.config().getInt("DowntimeLogoutPercent", 50));
+		ColdLife.setPrivateStores(context.config().getBoolean("PrivateStores", true));
+		ColdLife.setManufactureStores(context.config().getBoolean("ManufactureStores", true));
+		ColdLife.setCraftersHot(context.config().getBoolean("CraftersStayHot", true));
 		ColdLife.setQuestGates(LivingClans::questGate); // clan level and clan leader gates read the server's clans
 		ColdLife.setNoblessePath(context.config().getBoolean("NoblessePath", true), org.l2jmobius.gameserver.config.PlayerConfig.ALT_GAME_SUBCLASS_WITHOUT_QUESTS, org.l2jmobius.gameserver.config.PlayerConfig.MAX_SUBCLASS > 0);
 		Subclasses.setStartLevel(org.l2jmobius.gameserver.config.PlayerConfig.BASE_SUBCLASS_LEVEL);
 		ColdLife.setClanReputation(LivingClans::addQuestReputation); // Q508 to Q510 pay their clan reputation
 		ColdLife.setFateWeaponSink(context.config().getBoolean("Q234WeaponSink", false));
 		ColdLife.setEnchanting(context.config().getBoolean("BotEnchanting", true));
+		LivingPopulationManager.getInstance().setColdOlympiad(context.config().getBoolean("ColdOlympiad", true));
+		LivingPopulationManager.getInstance().setHotOlympiad(context.config().getBoolean("HotOlympiad", true));
+		org.l2jmobius.gameserver.livingpop.ColdHeroes.setEnabled(context.config().getBoolean("BotHeroes", true));
 
 		// Zone combat: each cold bot's kill and death rates come from its gear and skills against its zone's monsters.
 		LivingPopulationManager.getInstance().setZoneCombat(new ZoneCombat.Params( //
@@ -211,14 +227,29 @@ public class LivingPopulationModule implements GameModule
 			new ZoneCombat.PartyParams(true, Math.max(0.0, Math.min(1.0, context.config().getDouble("PartyHealCoverage", 0.75))), Math.max(0.0, Math.min(1.0, context.config().getDouble("PartyChainChance", 0.3))), Math.max(0.0, context.config().getDouble("PartyResetSeconds", 45.0)), Math.max(0.0, context.config().getDouble("PartyHealMpPerHp", 0.12)), Math.max(0.0, context.config().getDouble("ColdDeathsPerHour", 0.3))));
 		LivingPopulationManager.getInstance().setQuests(context.config().getBoolean("Quests", true), context.config().getInt("MaxActiveQuests", 3), context.config().getInt("QuestZoneBonusPercent", 25), idsOf(context.config().getString("QuestExclude", "")));
 		LivingPopulationManager.getInstance().setRealParties(new BotParties.Params(context.config().getBoolean("RealParties", true), Math.max(0, context.config().getInt("RealPartyLevelRange", 5)), Math.max(2, Math.min(9, context.config().getInt("RealPartyMaxSize", 9))), Math.max(1L, context.config().getLong("RealPartyStayMinMinutes", 60L)) * 60_000L, Math.max(1L, context.config().getLong("RealPartyStayMaxMinutes", 180L)) * 60_000L, Math.max(1, context.config().getInt("RealPartyMaxDeaths", 2)), Math.max(0.0, Math.min(1.0, context.config().getDouble("PartyHealCoverage", 0.75))), Math.max(1.0, context.config().getDouble("PartyClanWeight", 3.0))));
+		LivingPopulationManager.getInstance().setHotPartyPulls(context.config().getBoolean("HotPartyPulls", true));
+		final Map<String, Integer> raceShares = new HashMap<>();
+		raceShares.put("Human", Math.max(0, context.config().getInt("RaceShareHuman", 22)));
+		raceShares.put("Elf", Math.max(0, context.config().getInt("RaceShareElf", 22)));
+		raceShares.put("DarkElf", Math.max(0, context.config().getInt("RaceShareDarkElf", 22)));
+		raceShares.put("Orc", Math.max(0, context.config().getInt("RaceShareOrc", 22)));
+		raceShares.put("Dwarf", Math.max(0, context.config().getInt("RaceShareDwarf", 12)));
+		LivingPopulationManager.getInstance().setRaceShares(raceShares);
+		ColdSeedPlan.setNamedBots(context.config().getBoolean("NamedBots", true));
+		LivingPopulationManager.getInstance().setCrowd(new CrowdRules.Params(context.config().getBoolean("CrowdLearning", true), context.config().getBoolean("CrowdShareFirst", true), context.config().getBoolean("CrowdStickiness", true), context.config().getBoolean("CrowdBusyHours", true), Math.max(0L, context.config().getLong("CrowdMinStayMinutes", 30L)) * 60_000L));
 		LivingPopulationManager.getInstance().setRangedWalk(context.config().getDouble("ZoneRangedWalk", 0.5));
 		LivingPopulationManager.getInstance().setHpDeaths(context.config().getBoolean("ZoneHpDeaths", true), context.config().getDouble("ZoneFightRisk", 0.002));
 		LivingPopulationManager.getInstance().setExtraMonsters(chancesOf(context.config().getString("ZoneExtraMonsterChances", "0.15,0.075,0.04,0.02,0.01")));
 		LivingPopulationManager.getInstance().setRotationWindow(context.config().getInt("ZoneRotationWindowSeconds", 60));
 		LivingPopulationManager.getInstance().setShotModel(context.config().getBoolean("ShotsFromHits", true), context.config().getDouble("MeleeAttackSeconds", 1.4), context.config().getDouble("BowAttackSeconds", 2.4), context.config().getDouble("CastSeconds", 2.2));
+		org.l2jmobius.gameserver.livingpop.BotPartyRooms.setEnabled(context.config().getBoolean("PartyRooms", true));
+		org.l2jmobius.gameserver.livingpop.BeastFeeding.setEnabled(context.config().getBoolean("BotBeastFarm", true));
 		LivingSupplies.setArrowBatch(context.config().getLong("ArrowBatch", 2000L));
 		LivingPopulationManager.getInstance().setTownStockShops(context.config().getBoolean("TownStockShops", true));
+		LivingPopulationManager.getInstance().setBotDyes(context.config().getBoolean("BotDyes", true));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));
+		LivingPopulationManager.getInstance().setManor(context.config().getBoolean("BotManor", true), context.config().getBoolean("ManorSteward", false), context.config().getInt("ManorStewardHours", 24));
+		ColdLife.setFishRewards(context.config().getBoolean("BotFishingRewards", true));
 		LivingPopulationManager.getInstance().setBotItems(context.config().getBoolean("BotItems", true), context.config().getInt("BotItemsFutureGearLevels", 5), context.config().getInt("BotItemsLoadPercent", 50), context.config().getInt("BotItemsTownAtPercent", 80));
 		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 1.0));
 		LivingPopulationManager.getInstance().setTraders(new LivingPopulationManager.TraderConfig(Math.max(100, context.config().getInt("TraderPricePercent", 120)), Math.max(0L, context.config().getLong("TraderCap", 5L)), Math.max(0L, context.config().getLong("TraderStackCap", 250L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("TraderCaps", ""))));
@@ -226,7 +257,12 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setOverflow(new LivingPopulationManager.OverflowConfig(overflowTown.isEmpty() ? null : overflowTown, Math.max(1, context.config().getInt("OverflowMinutes", 60)), Math.max(0, Math.min(100, context.config().getInt("OverflowReservePercent", 50))), Math.max(0L, context.config().getLong("OverflowCap", 20L)), Math.max(0L, context.config().getLong("OverflowStackCap", 400L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("OverflowCaps", ""))));
 		org.l2jmobius.gameserver.livingpop.LivingClans.loadSettings("modules/living-population/config/clans.ini");
 		org.l2jmobius.gameserver.livingpop.LivingClans.setPace(context.config().getInt("ClanPassMinutes", 5), context.config().getInt("ClanJoinsPerPass", 50));
+		org.l2jmobius.gameserver.livingpop.LivingClans.setCastleOps(context.config().getBoolean("ClanCastleOps", true));
+		org.l2jmobius.gameserver.livingpop.LivingClans.setCastleMercenaries(context.config().getBoolean("CastleMercenaries", true));
+		org.l2jmobius.gameserver.livingpop.LivingClans.setClanSkills(context.config().getBoolean("ClanSkills", true), context.config().getBoolean("AcademyGraduates", true));
 		LivingPopulationManager.getInstance().setClans(context.config().getBoolean("LivingClans", true));
+		org.l2jmobius.gameserver.livingpop.LivingClans.setClanHalls(context.config().getBoolean("ClanHalls", true));
+		org.l2jmobius.gameserver.livingpop.LivingSieges.setHallSieges(context.config().getBoolean("HallSieges", true));
 		// Living bot shouts (FPC-406): real events, fixed lines, inside the world public chat budget.
 		// Living Relationships phase 3 (FPC-413): Short sends the brain one remembered fact and the last 4 whisper lines (best
 		// for local models), Full every fact and all saved lines (cloud models).
@@ -236,6 +272,7 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0, context.config().getInt("ResentAvoidOfferAbove", 15)), //
 			Math.max(0.0, context.config().getDouble("TrustOfferWeight", 2.0)), //
 			Math.max(0.0, context.config().getDouble("TrustClanBonusPercent", 20.0))));
+		org.l2jmobius.gameserver.livingpop.BotRecommends.setEnabled(context.config().getBoolean("BotRecommends", true));
 		// Living Relationships phase 5 (FPC-415): free living chat in shout, off by default.
 		LivingPopulationManager.getInstance().setChatter(new LivingChatter.Settings( //
 			!context.config().getBoolean("LivingShoutEventsOnly", false), //
@@ -255,12 +292,68 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
+		ColdLife.setZoneMoneyWeight(context.config().getDouble("ZoneMoneyWeight", 0.6));
 		ColdLife.setTestShotsAtCost(context.config().getBoolean("TestShotsAtCost", false));
+		ColdLife.setBridgeWeapon(context.config().getBoolean("BridgeWeapon", true));
+		ColdBot.setSmoothRates(context.config().getBoolean("SmoothSupplyRates", true));
 		ColdLife.setNoGradeSupplies(context.config().getBoolean("NoGradeSoulshots", false), context.config().getInt("NoGradePotionStock", 5));
 		ColdLife.setGearRules(context.config().getBoolean("GearRules", false) ? new GearRules.Params(Math.max(0, context.config().getInt("GearJewelrySharePercent", 10)) / 100.0, Math.max(0, context.config().getInt("GearHorizonLevels", 3)), Math.max(0, context.config().getInt("GearSmallSharePercent", 10)) / 100.0, Math.max(0, context.config().getInt("GearArmorTie", 3))) : null);
+		final String testGear = context.config().getString("TestGearAll", "Off").trim().toLowerCase();
+		final int testGearGrade;
+		switch (testGear) // a switch statement: module scripts compile at Java 8
+		{
+			case "auto":
+			{
+				testGearGrade = -1;
+				break;
+			}
+			case "ng":
+			{
+				testGearGrade = 0;
+				break;
+			}
+			case "d":
+			{
+				testGearGrade = 1;
+				break;
+			}
+			case "c":
+			{
+				testGearGrade = 2;
+				break;
+			}
+			case "b":
+			{
+				testGearGrade = 3;
+				break;
+			}
+			case "a":
+			{
+				testGearGrade = 4;
+				break;
+			}
+			case "s":
+			{
+				testGearGrade = 5;
+				break;
+			}
+			default:
+			{
+				testGearGrade = LivingPopulationManager.TEST_GEAR_OFF;
+				break;
+			}
+		}
+		LivingPopulationManager.getInstance().setTestGearAll(testGearGrade);
+		if (testGearGrade == -1)
+		{
+			context.events().onGlobal(EventType.ON_PLAYER_LEVEL_CHANGED, (OnPlayerLevelChanged event) -> LivingPopulationManager.getInstance().onPlayerLevel(event.getPlayer(), event.getOldLevel(), event.getNewLevel()));
+		}
+		ColdLife.setAugments(context.config().getBoolean("BotAugmentation", true));
 		GearCatalog.loadArmorTable(context.config().getString("ArmorRanksFile", "modules/living-population/data/armor_ranks.tsv"));
 		ColdLife.setGoals(new GoalRoute.Params(context.config().getBoolean("FarmForGoals", true), Math.max(1.0, context.config().getDouble("FarmFasterBy", 1.5)), Math.max(0.0, context.config().getDouble("FarmMinHours", 1.0))), context.config().getInt("GradeSaveLevels", 3));
-		LivingPopulationManager.getInstance().setWanted(new WantedList.Params(context.config().getBoolean("WantedList", true), Math.max(0.1, context.config().getDouble("WantedTargetHours", 4.0)), Math.max(1, context.config().getInt("WantedMaxChasers", 5)), Math.max(1.0, context.config().getDouble("WantedMaxHours", 24.0))));
+		LivingPopulationManager.getInstance().setWanted(new WantedList.Params(context.config().getBoolean("WantedList", true), Math.max(0.1, context.config().getDouble("WantedTargetHours", 4.0)), Math.max(1, context.config().getInt("WantedMaxChasers", 5)), Math.max(1.0, context.config().getDouble("WantedMaxHours", 24.0)), Math.max(1, context.config().getInt("RecipeGoalMinChasers", 3))));
+		LivingPopulationManager.getInstance().setGearTradeCraftable(context.config().getBoolean("GearTradeCraftable", true));
+		LivingPopulationManager.getInstance().setRecipeGoals(context.config().getString("RecipeGoalsFile", "modules/living-population/data/recipe_goals.tsv"), new RecipeGoals.Params(context.config().getBoolean("RecipeGoals", true), Math.max(0, context.config().getInt("RecipeGoalLeadLevels", 5)), Math.max(1, context.config().getInt("RecipeGoalMinBots", 3))));
 		LivingPopulationManager.getInstance().setCrystallize(idsOf(context.config().getString("CrystallizeProtectedSets", "352,395,437,356,401,442,439,398,358,2391,2398,2381,2392,2399,2383,2395,2409,374,2394,2408,6373,6379,6383")), Math.max(0L, context.config().getLong("CrafterCrystalKeep", 500L)), context.config().getBoolean("CrystalFallback", true));
 		LivingPopulationManager.getInstance().setMerchant(context.config().getBoolean("MerchantCrafting", true)
 			? new LivingPopulationManager.MerchantConfig(new ShotCrafting.Prices(context.config().getLong("MerchantSoulOrePrice", 275L), context.config().getLong("MerchantSpiritOrePrice", 440L), context.config().getLong("MerchantDCrystalCost", 596L), context.config().getLong("MerchantCCrystalCost", 2799L), context.config().getLong("MerchantBCrystalCost", 6382L), context.config().getLong("MerchantACrystalCost", 12793L), context.config().getLong("MerchantSCrystalCost", 22000L)), Math.max(1, context.config().getInt("MerchantCraftMinutes", 30)) * 60_000L, Math.max(0.1, context.config().getDouble("MerchantHoursOfStock", 2.0)), Math.max(1L, context.config().getLong("MerchantMaxCrafts", 100L)), Math.max(1, context.config().getInt("MerchantDemandHours", 6)), Math.max(0.0, context.config().getDouble("MerchantMaxMarkup", 0.5)), context.config().getBoolean("MerchantGearCrafting", true) //
@@ -269,7 +362,7 @@ public class LivingPopulationModule implements GameModule
 			: null);
 		LivingPopulationManager.getInstance().setRaids(context.config().getBoolean("RaidParties", true)
 			? new RaidDirector.Config(Math.max(1, context.config().getInt("RaidMinLevel", 20)), Math.max(1, context.config().getInt("RaidMaxLevel", 87)), Math.max(0, context.config().getInt("RaidLevelsBelow", 5)), Math.max(0, context.config().getInt("RaidLevelsAbove", 10)), Math.max(1, context.config().getInt("RaidCheckMinutes", 5)) * 60_000L, Math.max(0, context.config().getInt("RaidGatherMinutes", 5)) * 60_000L, Math.max(0, context.config().getInt("RaidCooldownMinutes", 30)) * 60_000L, Math.max(0, context.config().getInt("RaidRetries", 1)),
-				new RaidPlanner.Params(Math.max(2, context.config().getInt("RaidMinParty", 6)), Math.min(200, Math.max(2, context.config().getInt("RaidMaxParty", 45))), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidMinWinChance", 0.8))), 70.0, Math.max(0.1, context.config().getDouble("RaidBossBurst", 1.0)), 1.8, 240.0, Math.max(60.0, context.config().getDouble("RaidMaxFightMinutes", 30.0) * 60.0), Math.max(1.0, context.config().getDouble("RaidBossSkillSeconds", 15.0)), Math.max(1.0, context.config().getDouble("RaidClanWeight", 3.0))), context.config().getBoolean("RaidWorldSync", true), idsOf(context.config().getString("RaidExcludeBosses", "")), context.config().getBoolean("RaidQuestBosses", true))
+				new RaidPlanner.Params(Math.max(2, context.config().getInt("RaidMinParty", 6)), Math.min(200, Math.max(2, context.config().getInt("RaidMaxParty", 45))), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidMinWinChance", 0.8))), 70.0, Math.max(0.1, context.config().getDouble("RaidBossBurst", 1.0)), 1.8, 240.0, Math.max(60.0, context.config().getDouble("RaidMaxFightMinutes", 30.0) * 60.0), Math.max(1.0, context.config().getDouble("RaidBossSkillSeconds", 15.0)), Math.max(1.0, context.config().getDouble("RaidClanWeight", 3.0))), context.config().getBoolean("RaidWorldSync", true), idsOf(context.config().getString("RaidExcludeBosses", "")), context.config().getBoolean("RaidQuestBosses", true), context.config().getBoolean("BotGrandBosses", true))
 			: null);
 		LivingPopulationManager.getInstance().setSelfHeal(context.config().getBoolean("SelfHeal", true));
 		LivingPopulationManager.getInstance().setStartingBuffs(context.config().getBoolean("StartingBuffs", true));
@@ -288,6 +381,10 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
 		LivingPopulationManager.getInstance().setFreeBuffSuite(context.config().getBoolean("FreeBuffSuite", false));
 		LivingPopulationManager.getInstance().setColdModel(context.config().getInt("ColdModel", 4));
+		LivingPopulationManager.getInstance().setMammonVisits(context.config().getBoolean("MammonVisits", true));
+		LivingPopulationManager.getInstance().setStrifeContest(context.config().getInt("StrifeContestDays", 7), context.config().getString("StrifeContestScoring", "Average"));
+		LivingPopulationManager.getInstance().setBotFestival(context.config().getBoolean("BotFestival", true));
+		LivingPopulationManager.getInstance().setBotFestivalCountsForScore(context.config().getBoolean("BotFestivalCountsForScore", false));
 		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());

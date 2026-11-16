@@ -1,0 +1,743 @@
+/*
+ * Copyright (c) 2013 L2jMobius
+ *
+ * This file is part of the L2J Mobius project.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <http://www.gnu.org/licenses/>.
+ */
+package org.l2jmobius.gameserver.livingpop;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
+import org.l2jmobius.commons.threads.ThreadPool;
+import org.l2jmobius.commons.util.Rnd;
+import org.l2jmobius.gameserver.managers.PhantomPartyManager;
+import org.l2jmobius.gameserver.network.SystemMessageId;
+import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.managers.FakePlayerChatManager;
+import org.l2jmobius.gameserver.managers.FakePlayerChatParsing;
+import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
+import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
+import org.l2jmobius.gameserver.network.serverpackets.AskJoinParty;
+import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
+
+/** Human party invitations, activation waits and allied-party recruitment on existing dispatch paths. */
+final class LivingPopulationPlayerParties
+{
+	interface Host
+	{
+		List<ColdBot> bots();
+		boolean closing();
+		ScheduledExecutorService executor();
+		HotColdHandoff handoff();
+		long worldLfpAt();
+		long worldLfpBot();
+		void worldLfpBot(long value);
+		ColdBot botById(long id);
+		ColdBot botNamed(String name);
+		String displayName(Object value);
+		String ground(String zone);
+		void handleWhisperQuietly(Player player, ColdBot bot, String text);
+		boolean holdsCursed(ColdBot bot);
+		boolean isOlympiadHeld(long id);
+		boolean resents(ColdBot bot, Player player);
+		void whisper(Player player, String name, String text);
+		String partyRefusal(ColdBot bot, Player player);
+		boolean onPartyInvite(Player player, String name);
+	}
+	private final Host _host;
+	private static final int PARTY_LEVEL_GAP = LivingPopulationManager.PARTY_LEVEL_GAP;
+	private final Map<Long, Integer> _comesToBot = new ConcurrentHashMap<>();
+	private final Set<Long> _joining = ConcurrentHashMap.newKeySet();
+	private final Map<Integer, Long> _botInvites = new ConcurrentHashMap<>(); // player object id to the bot that last asked it to group (the invite waits for the player's answer)
+	private final Map<Integer, PartyOfferWait> _partyOffers = new ConcurrentHashMap<>(); // player object id to the bot that whispered it a party offer
+	private final Map<Integer, Long> _partyOfferedAt = new ConcurrentHashMap<>(); // player object id to when a bot last whispered it a party offer (real time)
+	private static final int PARTY_MAX_MEMBERS = 9;
+	private static final int LFP_YES_MAX_WORDS = 6;
+	private static final java.util.regex.Pattern LFP_YES_WORD = java.util.regex.Pattern.compile("\\b(?:me|inv|invite|pt|party|join|grp|group)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+	private static final int PARTY_ANSWER_MIN_MS = 1000;
+	private static final int PARTY_ANSWER_MAX_MS = 2500;
+	private static final long PARTY_GO_LIVE_TIMEOUT_MS = 20_000L;
+	private static final long PARTY_OFFER_ANSWER_MS = 3L * 60_000L;
+	private static final long PARTY_OFFER_PLAYER_GAP_MS = 10L * 60_000L;
+	LivingPopulationPlayerParties(Host host) { _host = host; }
+	void onPartyAgreed(Player player, String botName, boolean comeToBot)
+	{
+		if ((player == null) || !player.isOnline() || _host.closing())
+		{
+			return;
+		}
+		final ColdBot bot = _host.botNamed(botName);
+		if (bot != null)
+		{
+			formParty(bot, player, comeToBot);
+		}
+	}
+
+	String partyRefusal(ColdBot bot, Player player)
+	{
+		if ((player == null) || !player.isOnline())
+		{
+			return "";
+		}
+		if (_joining.contains(bot.getId()))
+		{
+			return ""; // already answering an invite
+		}
+		if (_host.resents(bot, player))
+		{
+			return RelationRules.partyRefusal(bot.getTraits(), java.util.concurrent.ThreadLocalRandom.current());
+		}
+		if (LivingClock.speed() > 1)
+		{
+			return "cant join pts rn, the world runs at " + LivingClock.speed() + "x"; // above speed 1 no bot goes hot
+		}
+		if ((CursedWeaponsManager.getInstance().checkOwnsWeaponId(player.getObjectId()) >= 0) || _host.holdsCursed(bot))
+		{
+			return "no pt with a cursed sword around, sry";
+		}
+		if (ColdLife.DEAD.equals(bot.getActivity()))
+		{
+			return "im dead rn, ask me later";
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if ((live != null) && live.isInParty())
+		{
+			return (live.getParty() == player.getParty()) ? "" : "already in a pt, sry";
+		}
+		if (ColdLife.CLASS_MASTER.equals(bot.getActivity()))
+		{
+			return "doing my class change rn, ask me after";
+		}
+		final org.l2jmobius.gameserver.model.groups.Party party = player.getParty();
+		if ((party != null) && !party.isLeader(player))
+		{
+			return "ur in a pt already, ask ur leader to inv me";
+		}
+		if ((party != null) && (party.getMemberCount() >= PARTY_MAX_MEMBERS))
+		{
+			return "ur pt is full";
+		}
+		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
+		final boolean support = (playerClass != null) && PhantomManager.roleForClass(playerClass).isSupport();
+		return levelGapRefusal((live != null) ? live.getLevel() : bot.getLevel(), player.getLevel(), support);
+	}
+
+	void formParty(ColdBot bot, Player player, boolean comeToBot)
+	{
+		final String refusal = _host.partyRefusal(bot, player);
+		if (refusal != null)
+		{
+			if (!refusal.isEmpty())
+			{
+				_host.whisper(player, bot.getName(), refusal);
+			}
+			return;
+		}
+		if (comeToBot)
+		{
+			_comesToBot.put(bot.getId(), player.getObjectId());
+		}
+		else
+		{
+			_comesToBot.remove(bot.getId());
+		}
+		if (player.getParty() != null)
+		{
+			// It leads a party: the bot cannot invite it, so it joins as if the player had invited it.
+			FakePlayerChatManager.openLivingPartyFor(player, bot.getName());
+			_host.onPartyInvite(player, bot.getName());
+			return;
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if (live != null)
+		{
+			invitePlayer(bot, player);
+			return;
+		}
+		// A row only: it becomes a live character where it is, then sends the invite.
+		final ScheduledExecutorService executor = _host.executor();
+		if (executor == null)
+		{
+			return;
+		}
+		bot.getDecisions().add(LivingClock.now(), null, "Agreed to group with " + player.getName() + ": going live to send the invite");
+		executor.execute(() -> _host.handoff().activateForParty(bot, LivingClock.now()));
+		waitLiveThenInvite(player, bot, LivingClock.now() + PARTY_GO_LIVE_TIMEOUT_MS);
+	}
+
+	void waitLiveThenInvite(Player player, ColdBot bot, long giveUpAt)
+	{
+		ThreadPool.schedule(() ->
+		{
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			if ((live == null) || !_host.handoff().isHot(bot.getId()) || (World.getInstance().findObject(live.getObjectId()) == null))
+			{
+				if (LivingClock.now() < giveUpAt)
+				{
+					waitLiveThenInvite(player, bot, giveUpAt);
+					return;
+				}
+				_host.whisper(player, bot.getName(), "sry cant rn");
+				return;
+			}
+			invitePlayer(bot, player);
+		}, 1000);
+	}
+
+	void offeredInShout(ColdBot bot, String speakerName, boolean human)
+	{
+		final Player player = human ? World.getInstance().getPlayer(speakerName) : null;
+		if ((player == null) || PhantomManager.getInstance().isPhantom(player))
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		_partyOffers.put(player.getObjectId(), new PartyOfferWait(bot.getId(), now));
+		_partyOfferedAt.put(player.getObjectId(), now);
+	}
+
+	boolean takeShoutYes(String speakerName, String text)
+	{
+		final Player player = World.getInstance().getPlayer(speakerName);
+		if ((player == null) || PhantomManager.getInstance().isPhantom(player))
+		{
+			return false;
+		}
+		final long now = System.currentTimeMillis();
+		final PartyOfferWait wait = _partyOffers.get(player.getObjectId());
+		ColdBot bot = null;
+		if ((wait != null) && ((now - wait.at()) <= PARTY_OFFER_ANSWER_MS))
+		{
+			bot = _host.botById(wait.botId());
+		}
+		else if ((_host.worldLfpBot() != 0L) && ((now - _host.worldLfpAt()) <= PARTY_OFFER_ANSWER_MS))
+		{
+			final ColdBot shouter = _host.botById(_host.worldLfpBot());
+			// Anyone may answer it, so a stray "ok" is not enough: the line names the bot, or is short and offers the speaker ("me", "inv me").
+			if ((shouter != null) && (namesBot(text, shouter.getName()) || ((text.trim().split("\\s+").length <= LFP_YES_MAX_WORDS) && LFP_YES_WORD.matcher(text).find())))
+			{
+				bot = shouter;
+			}
+		}
+		if (bot == null)
+		{
+			return false;
+		}
+		final int answer = FakePlayerChatParsing.livingOfferAnswer(text);
+		if (answer < 0)
+		{
+			if (wait != null)
+			{
+				_partyOffers.remove(player.getObjectId(), wait);
+			}
+			return false; // a no: the brain may still answer it in shout
+		}
+		if ((answer == 0) && !(namesBot(text, bot.getName()) && FakePlayerChatParsing.isPartyAsk(text)))
+		{
+			return false; // not an answer to the offer
+		}
+		if (wait != null)
+		{
+			_partyOffers.remove(player.getObjectId(), wait);
+		}
+		if (bot.getId() == _host.worldLfpBot())
+		{
+			_host.worldLfpBot(0L); // its group is taken
+		}
+		final boolean comeToBot = FakePlayerChatParsing.comesToBot(text);
+		bot.getDecisions().add(LivingClock.now(), null, "Heard " + player.getName() + " say yes in shout to its group offer");
+		final ColdBot answering = bot;
+		ThreadPool.schedule(() ->
+		{
+			if (_host.partyRefusal(answering, player) == null)
+			{
+				final boolean invites = player.getParty() == null; // a party leader is joined, not invited
+				_host.whisper(player, answering.getName(), invites ? (comeToBot ? "k, sending pt inv, ill wait for u" : "k, sending pt inv") : (comeToBot ? "k, joining, ill wait for u" : "k, joining"));
+			}
+			formParty(answering, player, comeToBot);
+		}, Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS) + 1500);
+		return true;
+	}
+
+	static boolean namesBot(String text, String botName)
+	{
+		return (text != null) && (botName != null) && java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])" + java.util.regex.Pattern.quote(botName) + "(?![\\p{L}\\p{N}])", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text).find();
+	}
+
+	boolean onBotInviteAccepted(Player botCharacter, Player answerer)
+	{
+		final Long id = _botInvites.remove(answerer.getObjectId());
+		final ColdBot bot = (id == null) ? null : _host.botNamed(botCharacter.getName());
+		if ((bot == null) || (bot.getId() != id))
+		{
+			return false;
+		}
+		if (_joining.add(bot.getId()))
+		{
+			ThreadPool.execute(() ->
+			{
+				try
+				{
+					joinParty(answerer, bot, botCharacter);
+				}
+				finally
+				{
+					_joining.remove(bot.getId());
+				}
+			});
+		}
+		return true;
+	}
+
+	void offerPartyToNearbyPlayer(ColdBot bot)
+	{
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if ((live == null) || live.isInParty() || live.isProcessingRequest() || _host.holdsCursed(bot) || _joining.contains(bot.getId()))
+		{
+			return; // a cursed weapon's bearer cannot be in a party (stock rule)
+		}
+		final long now = System.currentTimeMillis();
+		_partyOffers.values().removeIf(wait -> (now - wait.at()) > PARTY_OFFER_ANSWER_MS);
+		_partyOfferedAt.values().removeIf(at -> (now - at) > PARTY_OFFER_PLAYER_GAP_MS);
+		// Whom to ask (FPC-414): never a player it resents; a player it trusts is likelier to be asked first.
+		final RelationRules.Settings rules = RelationRules.settings();
+		final List<Player> candidates = new ArrayList<>();
+		final List<Double> weights = new ArrayList<>();
+		for (Player other : World.getInstance().getVisibleObjects(live, Player.class))
+		{
+			if (!mayAskToGroup(live, other) || _partyOffers.containsKey(other.getObjectId()) || _partyOfferedAt.containsKey(other.getObjectId()))
+			{
+				continue;
+			}
+			final Relationships.Memory memory = bot.getRelationships().memory(other.getObjectId(), now);
+			if (RelationRules.avoids(memory, rules))
+			{
+				continue;
+			}
+			candidates.add(other);
+			weights.add(RelationRules.offerWeight(memory, rules));
+		}
+		final int chosen = RelationRules.pick(weights.stream().mapToDouble(Double::doubleValue).toArray(), java.util.concurrent.ThreadLocalRandom.current());
+		if (chosen >= 0)
+		{
+			final Player other = candidates.get(chosen);
+			_partyOffers.put(other.getObjectId(), new PartyOfferWait(bot.getId(), now));
+			_partyOfferedAt.put(other.getObjectId(), now);
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(live.getPlayerClass().getId());
+			final String activity = LivingChat.activity(bot.getActivity(), _host.ground(bot.getZone()), bot.getTown());
+			FakePlayerChatManager.getInstance().sendLivingPartyOffer(other, bot.getName(), live.getLevel(), _host.displayName(playerClass), _host.displayName(bot.getRace()), FakePlayerChatManager.nearestLocation(live), activity);
+			bot.getDecisions().add(LivingClock.now(), null, "Whispered " + other.getName() + " to ask for a group");
+			return;
+		}
+	}
+
+	static boolean mayAskToGroup(Player live, Player other)
+	{
+		return (other != null) && !PhantomManager.getInstance().isPhantom(other) && (other.getClient() != null) && !other.getClient().isDetached() && other.isOnline() && !other.isInParty() //
+			&& !other.isProcessingRequest() && !other.isPartyBanned() && (CursedWeaponsManager.getInstance().checkOwnsWeaponId(other.getObjectId()) < 0) //
+			&& (Math.abs(live.getLevel() - other.getLevel()) <= PARTY_LEVEL_GAP);
+	}
+
+	FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot)
+	{
+		final long now = System.currentTimeMillis();
+		final PartyOfferWait wait = _partyOffers.get(player.getObjectId());
+		if ((wait == null) || (wait.botId() != bot.getId()) || ((now - wait.at()) > PARTY_OFFER_ANSWER_MS))
+		{
+			if ((_host.worldLfpBot() == bot.getId()) && ((now - _host.worldLfpAt()) <= PARTY_OFFER_ANSWER_MS) && !PhantomManager.getInstance().isPhantom(player))
+			{
+				// A whisper answering its looking-for-party shout (FPC-436): a yes has it send the invite, as after a whisper offer.
+				return new FakePlayerChatManager.PartyOffer(comeToBot ->
+				{
+					if (_host.worldLfpBot() == bot.getId())
+					{
+						_host.worldLfpBot(0L);
+					}
+					formParty(bot, player, comeToBot);
+				}, () ->
+				{
+					// a no from one player leaves the shout open for others
+				});
+			}
+			return null;
+		}
+		final int playerId = player.getObjectId();
+		return new FakePlayerChatManager.PartyOffer(comeToBot ->
+		{
+			if (_partyOffers.remove(playerId, wait))
+			{
+				formParty(bot, player, comeToBot); // a cold bot (its offer was in shout) first goes live where it is (FPC-436)
+			}
+		}, () -> _partyOffers.remove(playerId, wait));
+	}
+
+	void invitePlayer(ColdBot bot, Player other)
+	{
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if ((live == null) || live.isInParty() || _host.holdsCursed(bot) || _joining.contains(bot.getId()) || (other == null) || !other.isOnline() || other.isInParty() || other.isPartyBanned())
+		{
+			return;
+		}
+		if (live.isProcessingRequest() || other.isProcessingRequest())
+		{
+			_host.whisper(other, bot.getName(), "ur busy, whisper me again in a sec"); // it agreed: say why no invite comes (FPC-435)
+			return;
+		}
+		_botInvites.put(other.getObjectId(), bot.getId());
+		other.setActiveRequester(live);
+		live.onTransactionRequest(other);
+		other.sendPacket(new AskJoinParty(live.getName(), PartyDistributionType.RANDOM_INCLUDING_SPOIL));
+		bot.getDecisions().add(LivingClock.now(), null, "Asked " + other.getName() + " to group");
+	}
+
+	static String levelGapRefusal(int botLevel, int inviterLevel, boolean support)
+	{
+		if (support || (Math.abs(botLevel - inviterLevel) <= PARTY_LEVEL_GAP))
+		{
+			return null;
+		}
+		return (botLevel < inviterLevel) ? ("too low for u, im " + botLevel + " :/") : ("lvl gap too big, im " + botLevel);
+	}
+
+	boolean onPartyInvite(Player owner, String name)
+	{
+		if ((_host.executor() == null) || (owner == null) || (name == null))
+		{
+			return false;
+		}
+		final ColdBot bot = _host.botNamed(name);
+		if (bot == null)
+		{
+			return false;
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		final Player online = World.getInstance().getPlayer(name);
+		if ((online != null) && (online != live))
+		{
+			// Another character online carries this name (an !lfm recruit, a buddy or a friend phantom). The invite is
+			// meant for that one: the living row only shares its name, and answering for it turned the recruit's
+			// "add me" into a cold-invite refusal (FPC-307).
+			return false;
+		}
+		if ((CursedWeaponsManager.getInstance().checkOwnsWeaponId(owner.getObjectId()) >= 0) || _host.holdsCursed(bot)) // the manager's state: a hot spawn whose weapon is not equipped yet still counts
+		{
+			owner.sendPacket(SystemMessageId.INVALID_TARGET); // as RequestJoinParty: no party with a cursed weapon's bearer
+			return true;
+		}
+		if (LivingClock.speed() > 1)
+		{
+			owner.sendMessage("Bots do not join parties while the cold simulation runs at " + LivingClock.speed() + "x.");
+			return true; // above speed 1 no bot goes hot, so none can join a party
+		}
+		if ((live != null) && live.isInParty())
+		{
+			if (live.getParty() != owner.getParty())
+			{
+				owner.sendPacket(SystemMessageId.THE_PLAYER_DECLINED_TO_JOIN_YOUR_PARTY);
+				_host.whisper(owner, bot.getName(), "already in a pt, sry");
+			}
+			return true;
+		}
+		if (!FakePlayerChatManager.mayInviteLivingBot(owner))
+		{
+			return true; // the stock refusal was sent
+		}
+		final SystemMessage invited = new SystemMessage(SystemMessageId.YOU_HAVE_INVITED_S1_TO_YOUR_PARTY);
+		invited.addString(bot.getName());
+		owner.sendPacket(invited);
+		final int answerIn = Rnd.get(PARTY_ANSWER_MIN_MS, PARTY_ANSWER_MAX_MS);
+		if (_host.resents(bot, owner))
+		{
+			// It remembers what this player did (FPC-414): no party, whatever was said before.
+			final String line = RelationRules.partyRefusal(bot.getTraits(), java.util.concurrent.ThreadLocalRandom.current());
+			ThreadPool.schedule(() ->
+			{
+				owner.sendPacket(SystemMessageId.THE_PLAYER_DECLINED_TO_JOIN_YOUR_PARTY);
+				_host.whisper(owner, bot.getName(), line);
+			}, answerIn);
+			bot.getDecisions().add(LivingClock.now(), null, "Refused a party invite from " + owner.getName() + " (resents them)");
+			return true;
+		}
+		if (!FakePlayerChatManager.isLivingPartyAgreed(owner, bot.getName()))
+		{
+			// Out of the blue: decline, then ask what they want, in its own voice.
+			ThreadPool.schedule(() -> owner.sendPacket(SystemMessageId.THE_PLAYER_DECLINED_TO_JOIN_YOUR_PARTY), answerIn);
+			_host.handleWhisperQuietly(owner, bot, FakePlayerChatManager.INVITE_OUT_OF_BLUE);
+			return true;
+		}
+		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
+		final boolean support = (playerClass != null) && PhantomManager.roleForClass(playerClass).isSupport();
+		final String gap = levelGapRefusal((live != null) ? live.getLevel() : bot.getLevel(), owner.getLevel(), support);
+		if (gap != null)
+		{
+			ThreadPool.schedule(() ->
+			{
+				owner.sendPacket(SystemMessageId.THE_PLAYER_DECLINED_TO_JOIN_YOUR_PARTY);
+				_host.whisper(owner, bot.getName(), gap);
+			}, answerIn);
+			return true;
+		}
+		if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.VILLAGE_MASTER.equals(bot.getActivity()))
+		{
+			ThreadPool.schedule(() ->
+			{
+				owner.sendPacket(SystemMessageId.THE_PLAYER_DECLINED_TO_JOIN_YOUR_PARTY);
+				_host.whisper(owner, bot.getName(), "doing my class change rn, inv me after");
+			}, answerIn);
+			return true;
+		}
+		if (!_joining.add(bot.getId()))
+		{
+			return true; // already answering an invite
+		}
+		bot.getDecisions().add(LivingClock.now(), null, "Accepted a party invite from " + owner.getName());
+		final ScheduledExecutorService executor = _host.executor();
+		ThreadPool.schedule(() -> executor.execute(() -> _host.handoff().activateForParty(bot, LivingClock.now())), answerIn);
+		waitLiveThenJoin(owner, bot, LivingClock.now() + answerIn + PARTY_GO_LIVE_TIMEOUT_MS);
+		return true;
+	}
+
+	void waitLiveThenJoin(Player owner, ColdBot bot, long giveUpAt)
+	{
+		ThreadPool.schedule(() ->
+		{
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			if ((live == null) || !_host.handoff().isHot(bot.getId()) || (World.getInstance().findObject(live.getObjectId()) == null))
+			{
+				if (LivingClock.now() < giveUpAt)
+				{
+					waitLiveThenJoin(owner, bot, giveUpAt);
+					return;
+				}
+				_joining.remove(bot.getId());
+				owner.sendPacket(SystemMessageId.THE_PLAYER_DECLINED_TO_JOIN_YOUR_PARTY);
+				_host.whisper(owner, bot.getName(), "sry cant rn");
+				return;
+			}
+			try
+			{
+				joinParty(owner, bot, live);
+			}
+			finally
+			{
+				_joining.remove(bot.getId());
+			}
+		}, 1000);
+	}
+
+	void joinParty(Player owner, ColdBot bot, Player live)
+	{
+		if (!owner.isOnline())
+		{
+			return;
+		}
+		final ColdLife.Context life = _host.handoff().life();
+		final LivingPartyTravel travel = new LivingPartyTravel((life == null) ? null : life.catalog(), (life == null) ? 120.0 : life.travel().moveSpeed(), (life == null) ? 0 : life.travel().freeTeleportLevel());
+		_host.handoff().setPartied(bot, true);
+		synchronized (live) // the bot party sync adopts under this lock too: it cannot slip in between the two
+		{
+			PhantomPartyManager.getInstance().leaveLivingBotParty(live); // out of its bots' party AI before the player's takes it
+			PhantomManager.getInstance().adoptLivingForParty(live);
+		}
+		if (!PhantomPartyManager.getInstance().joinFromTownFake(owner, live, lastSeen -> _host.handoff().setPartied(bot, false), travel))
+		{
+			return; // released at once: back on its own
+		}
+		bot.getDecisions().add(LivingClock.now(), null, "Joined " + owner.getName() + "'s party");
+		final Integer comesToBot = _comesToBot.remove(bot.getId());
+		if ((comesToBot != null) && (comesToBot == owner.getObjectId()) && (live.calculateDistance2D(owner) > LivingPartyTravel.ARRIVE_RANGE))
+		{
+			// The player said they come to it (FPC-436): it stays where it is and says where that is.
+			travel.waitForLeader();
+			final String zone = bot.getZone();
+			final String where = ((zone != null) && !zone.isBlank() && ColdLife.isHunting(bot.getActivity())) ? ("at " + zone) : FakePlayerChatManager.nearestLocation(live);
+			_host.whisper(owner, bot.getName(), "k, im " + where + ", ill wait here");
+			bot.getDecisions().add(LivingClock.now(), null, "Waits " + where + " for " + owner.getName() + " to come");
+			return;
+		}
+		if (live.calculateDistance2D(owner) > LivingPartyTravel.ARRIVE_RANGE)
+		{
+			final LivingPartyTravel.Plan plan = travel.start(live, owner);
+			final long minutes = Math.max(1L, Math.round(plan.seconds() / 60.0));
+			_host.whisper(owner, bot.getName(), plan.teleports() ? ("omw, gk to " + plan.town() + ", ~" + minutes + " min") : ("omw, ~" + minutes + " min walk"));
+		}
+	}
+
+	String formAlliedParty(Player owner)
+	{
+		if (_host.executor() == null)
+		{
+			return "Living bots are off on this server.";
+		}
+		final String refusal = PhantomPartyManager.getInstance().alliedRefusal(owner);
+		if (refusal != null)
+		{
+			return refusal;
+		}
+		if (LivingClock.speed() > 1)
+		{
+			return "Bots do not join parties while the cold simulation runs at " + LivingClock.speed() + "x.";
+		}
+		final List<ColdBot> chosen = alliedPick(owner);
+		if (chosen.size() < 2)
+		{
+			return "Not enough living bots within " + PARTY_LEVEL_GAP + " levels of you are free to form a party.";
+		}
+		final PhantomPartyManager.AlliedGroup group = PhantomPartyManager.getInstance().openAlliedGroup(owner, true);
+		if (group == null)
+		{
+			return "";
+		}
+		final ScheduledExecutorService executor = _host.executor();
+		final long now = LivingClock.now();
+		for (ColdBot bot : chosen)
+		{
+			_joining.add(bot.getId());
+			bot.getDecisions().add(now, null, "Agreed to join " + owner.getName() + "'s raid as allied party " + group.number());
+			executor.execute(() -> _host.handoff().activateForParty(bot, LivingClock.now()));
+			waitLiveThenJoinAllied(owner, bot, group, now + PARTY_GO_LIVE_TIMEOUT_MS);
+		}
+		// A party no bot reached (all of them failed to go live) is not kept as one of the player's.
+		ThreadPool.schedule(() -> PhantomPartyManager.getInstance().closeAlliedIfEmpty(owner, group), PARTY_GO_LIVE_TIMEOUT_MS + 5000L);
+		return "Allied party " + group.number() + " (living bots): " + chosen.size() + " bots are on their way.";
+	}
+
+	List<ColdBot> alliedPick(Player owner)
+	{
+		final List<ColdBot> free = new ArrayList<>();
+		for (ColdBot bot : _host.bots())
+		{
+			if (alliedRefusal(bot, owner) == null)
+			{
+				free.add(bot);
+			}
+		}
+		free.sort(Comparator.comparingInt(bot -> Math.abs(bot.getLevel() - owner.getLevel())));
+		final List<ColdBot> chosen = new ArrayList<>();
+		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.TANK, 1);
+		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.HEALER, 1);
+		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.BUFFER, 1);
+		alliedTake(free, chosen, role -> !role.isSupport(), PARTY_MAX_MEMBERS - chosen.size());
+		alliedTake(free, chosen, role -> true, PARTY_MAX_MEMBERS - chosen.size());
+		return chosen;
+	}
+
+	static void alliedTake(List<ColdBot> free, List<ColdBot> chosen, java.util.function.Predicate<PhantomManager.PartyRole> fits, int count)
+	{
+		int taken = 0;
+		for (java.util.Iterator<ColdBot> it = free.iterator(); it.hasNext() && (taken < count);)
+		{
+			final ColdBot bot = it.next();
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(bot.getClassId());
+			if ((playerClass != null) && fits.test(PhantomManager.roleForClass(playerClass)))
+			{
+				chosen.add(bot);
+				it.remove();
+				taken++;
+			}
+		}
+	}
+
+	String alliedRefusal(ColdBot bot, Player owner)
+	{
+		if (_joining.contains(bot.getId()) || _host.handoff().isPartied(bot.getId()) || bot.isHotLock() || _host.holdsCursed(bot) || _host.isOlympiadHeld(bot.getId()))
+		{
+			return "busy";
+		}
+		final String activity = bot.getActivity();
+		if (ColdLife.DEAD.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.RAIDING.equals(activity) || ColdLife.SIEGING.equals(activity) || ColdLife.FESTIVAL.equals(activity) || ColdLife.CLAN_QUEST.equals(activity))
+		{
+			return "busy";
+		}
+		final ColdLife.Context life = _host.handoff().life();
+		if ((life != null) && ColdLife.staysCold(bot, life))
+		{
+			return "stays cold";
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if ((live != null) && live.isInParty())
+		{
+			return "in a party";
+		}
+		if (Math.abs(((live != null) ? live.getLevel() : bot.getLevel()) - owner.getLevel()) > PARTY_LEVEL_GAP)
+		{
+			return "level";
+		}
+		return _host.resents(bot, owner) ? "resents" : null;
+	}
+
+	void waitLiveThenJoinAllied(Player owner, ColdBot bot, PhantomPartyManager.AlliedGroup group, long giveUpAt)
+	{
+		ThreadPool.schedule(() ->
+		{
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			if ((live == null) || !_host.handoff().isHot(bot.getId()) || (World.getInstance().findObject(live.getObjectId()) == null))
+			{
+				if ((LivingClock.now() < giveUpAt) && PhantomPartyManager.getInstance().alliedOpen(owner, group))
+				{
+					waitLiveThenJoinAllied(owner, bot, group, giveUpAt);
+					return;
+				}
+				_joining.remove(bot.getId());
+				return;
+			}
+			try
+			{
+				joinAllied(owner, bot, live, group);
+			}
+			finally
+			{
+				_joining.remove(bot.getId());
+			}
+		}, 1000);
+	}
+
+	void joinAllied(Player owner, ColdBot bot, Player live, PhantomPartyManager.AlliedGroup group)
+	{
+		if (!owner.isOnline() || live.isInParty() || !PhantomPartyManager.getInstance().alliedOpen(owner, group))
+		{
+			return;
+		}
+		final ColdLife.Context life = _host.handoff().life();
+		final LivingPartyTravel travel = new LivingPartyTravel((life == null) ? null : life.catalog(), (life == null) ? 120.0 : life.travel().moveSpeed(), (life == null) ? 0 : life.travel().freeTeleportLevel());
+		_host.handoff().setPartied(bot, true);
+		synchronized (live) // the bot party sync adopts under this lock too: it cannot slip in between the two
+		{
+			PhantomPartyManager.getInstance().leaveLivingBotParty(live);
+			PhantomManager.getInstance().adoptLivingForParty(live);
+		}
+		if (!PhantomPartyManager.getInstance().joinAlliedLiving(owner, live, group, lastSeen -> _host.handoff().setPartied(bot, false), travel))
+		{
+			return; // released at once: back on its own
+		}
+		bot.getDecisions().add(LivingClock.now(), null, "Joined " + owner.getName() + "'s command channel in allied party " + group.number());
+		if (live.calculateDistance2D(owner) > LivingPartyTravel.ARRIVE_RANGE)
+		{
+			travel.start(live, owner);
+		}
+	}
+
+	private record PartyOfferWait(long botId, long at)
+	{
+	}
+}

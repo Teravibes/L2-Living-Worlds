@@ -399,7 +399,7 @@ public class RecipeManager
 			if (_items != null)
 			{
 				// Living World: CRAFT_RATE adds percent points of success, and so does the account's mastery of this recipe
-				// (account variable CraftMastery "recipeId:points,...", kept by a module).
+				// (account variable CraftMastery "recipeId:points[:mpCut[:double]],...", kept by a module).
 				final boolean success = Rnd.get(100) < Math.min(100, _recipeList.getSuccessRate() + (int) _player.calcStat(Stat.CRAFT_RATE, 0, null, null) + masteryPoints(_player, _recipeList.getId()));
 				if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_CRAFT, _player))
 				{
@@ -534,8 +534,8 @@ public class RecipeManager
 			boolean ret = true;
 			for (RecipeStatHolder statUse : _recipeList.getStatUse())
 			{
-				// Living World: CRAFT_MP_COST multiplies the MP a craft costs.
-				final double modifiedValue = (statUse.getValue() / _creationPasses) * ((statUse.getType() == StatType.MP) ? Math.max(0, _player.calcStat(Stat.CRAFT_MP_COST, 1, null, null)) : 1);
+				// Living World: CRAFT_MP_COST multiplies the MP a craft costs, and the recipe's mastery cuts it by a percent.
+				final double modifiedValue = (statUse.getValue() / _creationPasses) * ((statUse.getType() == StatType.MP) ? Math.max(0, _player.calcStat(Stat.CRAFT_MP_COST, 1, null, null)) * Math.max(0, 1 - (mastery(_player, _recipeList.getId(), 2) / 100.0)) : 1);
 				if (statUse.getType() == StatType.HP)
 				{
 					// we do not want to kill the player, so its CurrentHP must be greater than the reduce value
@@ -659,8 +659,8 @@ public class RecipeManager
 		private void rewardPlayer()
 		{
 			final int itemId = _recipeList.getItemId();
-			// Living World: CRAFT_DOUBLE is the percent chance of twice the items.
-			final int itemCount = _recipeList.getCount() * ((Rnd.get(100) < _player.calcStat(Stat.CRAFT_DOUBLE, 0, null, null)) ? 2 : 1);
+			// Living World: CRAFT_DOUBLE is the percent chance of twice the items; the recipe's mastery adds to it.
+			final int itemCount = _recipeList.getCount() * ((Rnd.get(100) < (_player.calcStat(Stat.CRAFT_DOUBLE, 0, null, null) + mastery(_player, _recipeList.getId(), 3))) ? 2 : 1);
 			final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
 			_target.getInventory().addItem(ItemProcessType.CRAFT, itemId, itemCount, _target, _player);
 			
@@ -772,6 +772,19 @@ public class RecipeManager
 	 */
 	static int masteryPoints(Player player, int recipeId)
 	{
+		return mastery(player, recipeId, 1);
+	}
+
+	/**
+	 * Living World: one field of a recipe's CraftMastery entry ("recipeId:points[:mpCut[:double]]"): 1 success points, 2 percent
+	 * off the MP cost, 3 percent chance of a double result. A missing field is 0, so older two-field entries still read.
+	 * @param player the crafter
+	 * @param recipeId the recipe list id
+	 * @param field 1, 2 or 3
+	 * @return the value, 0 when none
+	 */
+	static int mastery(Player player, int recipeId, int field)
+	{
 		final String text = player.getAccountVariables().getString("CraftMastery", "");
 		if (text.isEmpty())
 		{
@@ -782,9 +795,10 @@ public class RecipeManager
 		{
 			if (part.startsWith(key))
 			{
+				final String[] f = part.split(":");
 				try
 				{
-					return Math.max(0, Integer.parseInt(part.substring(key.length())));
+					return (field < f.length) ? Math.max(0, Integer.parseInt(f[field].trim())) : 0;
 				}
 				catch (NumberFormatException e)
 				{

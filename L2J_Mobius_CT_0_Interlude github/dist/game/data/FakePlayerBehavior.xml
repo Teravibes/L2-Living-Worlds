@@ -40,26 +40,6 @@
 		<point x="-14780" y="123915" z="-3000"/>
 		<point x="-14413" y="123701" z="-3000"/>
 	</profile>
-	<profile name="mv_dion_village_runner" type="PATROL" run="true" pauseMin="10" pauseMax="30">
-		<point x="15571" y="142892" z="-2696" delay="60"/>
-		<point x="16789" y="144526" z="-2966"/>
-		<point x="17925" y="145928" z="-3112"/>
-		<point x="18592" y="145300" z="-3120"/>
-		<point x="19134" y="145592" z="-3107"/>
-		<point x="19264" y="146104" z="-3064" delay="60"/>
-		<point x="19272" y="145362" z="-3106"/>
-		<point x="18464" y="144840" z="-3072"/>
-		<point x="18234" y="144685" z="-3040"/>
-		<point x="18120" y="144578" z="-3040" delay="60"/>
-		<point x="18371" y="144154" z="-3061"/>
-		<point x="18868" y="144763" z="-3112"/>
-		<point x="19194" y="144127" z="-3080"/>
-		<point x="20086" y="144170" z="-3080"/>
-		<point x="20379" y="144557" z="-3088"/>
-		<point x="20568" y="144696" z="-3072"/>
-		<point x="20715" y="144751" z="-3064"/>
-		<point x="20765" y="144487" z="-3064" delay="120"/>
-	</profile>
 	<profile name="mv_dion_sellers" type="WANDER" radius="120" run="false" pauseMin="25" pauseMax="80"/>
 	<profile name="mv_dion_sellers_gk" type="WANDER" radius="120" run="false" pauseMin="25" pauseMax="80"/>
 	<profile name="mv_new_population" type="WANDER" radius="100" run="true" pauseMin="25" pauseMax="80"/>
@@ -271,7 +251,6 @@
 	<population name="Giran Ancient Adena Buyers" x="81434" y="148096" z="-3000" radius="300" count="3" minLevel="25" maxLevel="60" profile="mv_giran_buyers" store="AABUY" fullStock="true" />
 	<population name="Gludio Sellers" x="-14411" y="123749" z="-3000" radius="350" count="20" minLevel="1" maxLevel="20" profile="mv_gludio_sellers" store="SELL" />
 	<population name="Gludio Store hopper" x="-14411" y="123703" z="-3000" radius="100" count="1" minLevel="1" maxLevel="25" profile="mv_gludio_store_hopper" />
-	<population name="Dion Village Runner" x="15580" y="142894" z="-3000" radius="100" count="1" minLevel="1" maxLevel="40" profile="mv_dion_village_runner" route="Dion_village_run" />
 	<population name="Dion Sellers" x="19204" y="145606" z="-3000" radius="300" count="12" minLevel="20" maxLevel="40" profile="mv_dion_sellers" store="SELL" />
 	<population name="Dion Sellers GK" x="15636" y="142960" z="-3000" radius="250" count="10" minLevel="20" maxLevel="40" profile="mv_dion_sellers_gk" store="SELL" />
 	<population name="new_population" x="15602" y="142940" z="-3000" radius="100" count="6" minLevel="25" maxLevel="40" profile="mv_new_population" />

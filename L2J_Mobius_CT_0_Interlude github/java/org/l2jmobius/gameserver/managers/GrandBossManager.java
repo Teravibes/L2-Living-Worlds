@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -208,11 +209,30 @@ public class GrandBossManager
 		return _bossStatus.get(bossId);
 	}
 	
-	public void setStatus(int bossId, int status)
+	public synchronized void setStatus(int bossId, int status)
 	{
 		_bossStatus.put(bossId, status);
 		LOGGER.info(getClass().getSimpleName() + ": Updated " + NpcData.getInstance().getTemplate(bossId).getName() + "(" + bossId + ") status to " + status);
 		updateDb(bossId, true);
+	}
+	
+	/**
+	 * Sets a boss's status only if it is still {@code expected} and {@code allowed} still says yes, as one step under the same lock every status write takes (the scripts' and
+	 * this one). For a write that does not call into a boss script: a script may hold its own lock while it writes the status here, so never run script code inside this lock.
+	 * @param bossId the boss
+	 * @param expected the status it must still have
+	 * @param status the status to set
+	 * @param allowed asked under the lock, right before the write (for example: no real player is in the lair)
+	 * @return whether the status was set
+	 */
+	public synchronized boolean setStatusIf(int bossId, int expected, int status, BooleanSupplier allowed)
+	{
+		if ((_bossStatus.getOrDefault(bossId, -1) != expected) || !allowed.getAsBoolean())
+		{
+			return false;
+		}
+		setStatus(bossId, status);
+		return true;
 	}
 	
 	/**
@@ -237,7 +257,7 @@ public class GrandBossManager
 		return _storedInfo.get(bossId);
 	}
 	
-	public void setStatSet(int bossId, StatSet info)
+	public synchronized void setStatSet(int bossId, StatSet info)
 	{
 		_storedInfo.put(bossId, info);
 		updateDb(bossId, false);

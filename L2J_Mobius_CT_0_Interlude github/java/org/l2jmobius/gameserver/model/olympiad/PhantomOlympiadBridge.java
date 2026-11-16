@@ -80,6 +80,24 @@ public final class PhantomOlympiadBridge
 		}
 	}
 
+	/**
+	 * @param player a noble
+	 * @return 0 when the matcher has it in no list and no game, 1 while it waits in a list, 2 once a game holds it (read under the matcher's monitor, so a
+	 *         noble picked for a game is never seen in between)
+	 */
+	public static int stage(Player player)
+	{
+		synchronized (OlympiadManager.getInstance())
+		{
+			final Olympiad olympiad = Olympiad.getInstance();
+			if (olympiad.isRegistered(player))
+			{
+				return 1;
+			}
+			return (player.isInOlympiadMode() || olympiad.isRegisteredInComp(player)) ? 2 : 0;
+		}
+	}
+
 	/** @return a copy of both waiting lists */
 	public static Pools pools()
 	{

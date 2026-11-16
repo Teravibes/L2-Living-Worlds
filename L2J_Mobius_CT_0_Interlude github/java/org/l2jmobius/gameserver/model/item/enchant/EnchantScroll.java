@@ -23,6 +23,7 @@ package org.l2jmobius.gameserver.model.item.enchant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiConsumer;
 
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.data.xml.EnchantItemData;
@@ -38,6 +39,18 @@ import org.l2jmobius.gameserver.model.item.type.ItemType;
  */
 public class EnchantScroll extends AbstractEnchantItem
 {
+	/**
+	 * Living World: extra success chance in percent for one player, from this player variable (kept by a module, e.g. the
+	 * Interlude+ Enchanting profession). Read only for risky attempts (a chance below 100).
+	 */
+	public static final String ENCHANT_BONUS_VAR = "EnchantBonus";
+	/**
+	 * Living World: told about every risky attempt (a chance below 100): the player and {scroll item id, 1 = success / 0 =
+	 * failure, enchant level before}. Set by a module (plain JDK types, so a module can set it by reflection and still
+	 * compile on a server without this hook); null = nobody listens.
+	 */
+	public static volatile BiConsumer<Player, int[]> ENCHANT_HOOK;
+
 	private final boolean _isWeapon;
 	private final boolean _isBlessed;
 	private final boolean _isSafe;
@@ -171,10 +184,28 @@ public class EnchantScroll extends AbstractEnchantItem
 			return EnchantResultType.ERROR;
 		}
 		
-		final double bonusRate = getBonusRate();
+		final boolean risky = ((chance + getBonusRate()) > 0) && (Math.min(chance + getBonusRate(), 100) < 100); // a real gamble: not a sure success (safe level, crystal scroll) nor a sure failure
+		final double bonusRate = getBonusRate() + (risky ? Math.max(0, player.getVariables().getDouble(ENCHANT_BONUS_VAR, 0)) : 0); // Living World: module bonus
 		final double finalChance = Math.min(chance + bonusRate, 100);
 		final double random = 100 * Rnd.nextDouble();
 		final boolean success = (random < finalChance);
+		final BiConsumer<Player, int[]> hook = ENCHANT_HOOK;
+		if (risky && (finalChance < 100) && (hook != null)) // the module bonus can make it a sure success: no longer a gamble
+		{
+			try
+			{
+				hook.accept(player, new int[]
+				{
+					getId(),
+					success ? 1 : 0,
+					enchantItem.getEnchantLevel()
+				});
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.warning(getClass().getSimpleName() + ": Enchant hook failed: " + e);
+			}
+		}
 		return success ? EnchantResultType.SUCCESS : EnchantResultType.FAILURE;
 	}
 }

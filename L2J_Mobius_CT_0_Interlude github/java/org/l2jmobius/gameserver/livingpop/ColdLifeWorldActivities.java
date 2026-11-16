@@ -1765,7 +1765,7 @@ final class ColdLifeWorldActivities
 		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(shop.items().piece(itemId)), withEnchants(bot, shop.items()));
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(shop.items().piece(itemId)), items);
 		if (worn.isEmpty())
 		{
 			return false;

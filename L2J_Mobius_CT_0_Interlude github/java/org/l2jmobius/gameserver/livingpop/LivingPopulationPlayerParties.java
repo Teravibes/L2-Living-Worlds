@@ -124,7 +124,7 @@ final class LivingPopulationPlayerParties
 		{
 			return (live.getParty() == player.getParty()) ? "" : "already in a pt, sry";
 		}
-		if (ColdLife.CLASS_MASTER.equals(bot.getActivity()))
+		if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.VILLAGE_MASTER.equals(bot.getActivity()))
 		{
 			return "doing my class change rn, ask me after";
 		}
@@ -665,7 +665,7 @@ final class LivingPopulationPlayerParties
 			return "busy";
 		}
 		final String activity = bot.getActivity();
-		if (ColdLife.DEAD.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.RAIDING.equals(activity) || ColdLife.SIEGING.equals(activity) || ColdLife.FESTIVAL.equals(activity) || ColdLife.CLAN_QUEST.equals(activity))
+		if (ColdLife.DEAD.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.VILLAGE_MASTER.equals(activity) || ColdLife.RAIDING.equals(activity) || ColdLife.SIEGING.equals(activity) || ColdLife.FESTIVAL.equals(activity) || ColdLife.CLAN_QUEST.equals(activity))
 		{
 			return "busy";
 		}

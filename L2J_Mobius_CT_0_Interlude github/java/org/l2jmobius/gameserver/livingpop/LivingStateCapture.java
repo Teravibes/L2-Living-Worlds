@@ -586,9 +586,6 @@ final class LivingStateCapture
 		if (sameClass)
 		{
 			captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
-		}
-		if (sameClass)
-		{
 			captureSupplies(bot, player); // (another class's shots and arrows are never written into this class's row)
 		}
 		if (PhantomManager.livingBuysCrystals())

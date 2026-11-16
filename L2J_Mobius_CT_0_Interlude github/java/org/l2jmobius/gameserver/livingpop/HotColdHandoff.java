@@ -3681,7 +3681,7 @@ public class HotColdHandoff
 	 */
 	void recordEnchants(ColdBot bot, Player player)
 	{
-		if (!_pilots.contains(bot.getId()))
+		if (!_pilots.contains(bot.getId()) && onRowClass(bot, player)) // another class's enchants are never written into this class's row
 		{
 			bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
 		}
@@ -3690,6 +3690,10 @@ public class HotColdHandoff
 	/** @return whether the character plays the class its row plays (class index 1 for the subclass): only then are its level, experience, SP and gear the row's */
 	boolean onRowClass(ColdBot bot, Player player)
 	{
+		if (_pilots.contains(bot.getId()))
+		{
+			return true; // a real player's character on autopilot: read back as on main, whatever class it plays
+		}
 		final boolean same = player.getClassIndex() == (bot.isOnSub() ? 1 : 0);
 		if (!same && _classMismatchLogged.add(bot.getId()))
 		{

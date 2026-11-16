@@ -14406,9 +14406,14 @@ public class Player extends Playable
 		// A client that attaches later gets a full ItemList in EnterWorld.
 		if (_client == null)
 		{
+			// Also drop entries left by a client that disconnected before its pending send: a reattached client would get them stale.
+			synchronized (_inventoryUpdate.getItemEntries())
+			{
+				_inventoryUpdate.getItemEntries().clear();
+			}
 			return;
 		}
-
+		
 		if (_inventoryUpdateTask != null)
 		{
 			_inventoryUpdateTask.cancel(false);
@@ -14424,6 +14429,11 @@ public class Player extends Playable
 	
 	public void sendItemList(boolean open)
 	{
+		if (_client == null) // no one to receive it (hot bot); a client that attaches gets a full ItemList in EnterWorld
+		{
+			return;
+		}
+		
 		if (_itemListTask != null)
 		{
 			_itemListTask.cancel(false);

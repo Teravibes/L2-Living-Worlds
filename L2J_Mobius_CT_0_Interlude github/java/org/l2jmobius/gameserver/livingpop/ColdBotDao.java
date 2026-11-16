@@ -18,6 +18,10 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -31,6 +35,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.database.DatabaseFactory;
+import org.l2jmobius.gameserver.managers.GlobalVariablesManager;
 
 /**
  * Persistence for cold bots against the module-owned {@code living_population_bots} table.
@@ -203,6 +208,76 @@ public class ColdBotDao
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not check or add table columns: " + e.getMessage(), e);
 		}
+	}
+
+	/** The global variable that keeps how many lines of the zone renames file are applied on this database. */
+	private static final String ZONE_RENAMES_VAR = "LivingZoneRenames";
+
+	/**
+	 * Moves saved bots out of zones a zones.xml rebuild renamed or removed ({@code data/zone_renames.tsv}: old name, tab, new name;
+	 * append only). Each line is applied once per database: the lines past the count already done go in one statement (so a new
+	 * name that is also an old one is not moved twice), then the count is stored. A failure is logged and the bots load as they
+	 * are; the next start tries again.
+	 * @param file the renames file
+	 */
+	public void renameZones(String file)
+	{
+		final List<String[]> renames = new ArrayList<>();
+		try
+		{
+			for (String line : Files.readAllLines(Path.of(file), StandardCharsets.UTF_8))
+			{
+				final String[] cols = line.split("\t");
+				if (!line.startsWith("#") && (cols.length == 2) && !cols[0].isBlank() && !cols[1].isBlank())
+				{
+					renames.add(cols);
+				}
+			}
+		}
+		catch (IOException e)
+		{
+			LOGGER.warning("LivingPopulation: could not read " + file + ", saved bots keep their zone names: " + e.getMessage());
+			return;
+		}
+		final GlobalVariablesManager variables = GlobalVariablesManager.getInstance();
+		final int done = Math.max(0, variables.getInt(ZONE_RENAMES_VAR, 0));
+		if (done >= renames.size())
+		{
+			return;
+		}
+		final List<String[]> pending = renames.subList(done, renames.size());
+		final StringBuilder sql = new StringBuilder("UPDATE " + TABLE + " SET zone = CASE zone");
+		final StringBuilder in = new StringBuilder();
+		for (int i = 0; i < pending.size(); i++)
+		{
+			sql.append(" WHEN ? THEN ?");
+			in.append((i == 0) ? "?" : ",?");
+		}
+		sql.append(" END WHERE zone IN (").append(in).append(')');
+		int moved;
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement(sql.toString()))
+		{
+			int p = 1;
+			for (String[] rename : pending)
+			{
+				ps.setString(p++, rename[0]);
+				ps.setString(p++, rename[1]);
+			}
+			for (String[] rename : pending)
+			{
+				ps.setString(p++, rename[0]);
+			}
+			moved = ps.executeUpdate();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not move saved bots out of renamed zones, they load as they are: " + e.getMessage(), e);
+			return;
+		}
+		variables.set(ZONE_RENAMES_VAR, renames.size());
+		variables.storeMe(); // stored now as well, not only at shutdown, so a crash does not run the renames again
+		LOGGER.info("LivingPopulation: " + pending.size() + " zone renames applied, " + moved + " saved bots moved.");
 	}
 
 	/**

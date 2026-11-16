@@ -2500,6 +2500,8 @@ public class Player extends Playable
 				}
 			}
 			
+			recalcHennaStats(); // the new class's base stats move the floor of the dyes it keeps
+			
 			// Update class icon in party and clan
 			if (isInParty())
 			{
@@ -8513,13 +8515,44 @@ public class Player extends Playable
 			_hennaDEX += h.getStatDEX();
 		}
 		
-		// The +5 cap applies to the sum of all dyes, so the order of the slots does not matter.
-		_hennaINT = Math.min(_hennaINT, 5);
-		_hennaSTR = Math.min(_hennaSTR, 5);
-		_hennaMEN = Math.min(_hennaMEN, 5);
-		_hennaCON = Math.min(_hennaCON, 5);
-		_hennaWIT = Math.min(_hennaWIT, 5);
-		_hennaDEX = Math.min(_hennaDEX, 5);
+		// The +5 cap applies to the sum of all dyes, so the order of the slots does not matter. Owner decision R12: a stat is never reduced to 0 (base + henna >= 1);
+		// the base is the class template's, so this also holds after a class change or a subclass switch.
+		final PlayerTemplate base = getTemplate();
+		_hennaINT = Math.max(Math.min(_hennaINT, 5), 1 - base.getBaseINT());
+		_hennaSTR = Math.max(Math.min(_hennaSTR, 5), 1 - base.getBaseSTR());
+		_hennaMEN = Math.max(Math.min(_hennaMEN, 5), 1 - base.getBaseMEN());
+		_hennaCON = Math.max(Math.min(_hennaCON, 5), 1 - base.getBaseCON());
+		_hennaWIT = Math.max(Math.min(_hennaWIT, 5), 1 - base.getBaseWIT());
+		_hennaDEX = Math.max(Math.min(_hennaDEX, 5), 1 - base.getBaseDEX());
+	}
+	
+	/**
+	 * Owner decision R12 (Reborn docs/gameplay/dyes.md): a dye may reduce a stat as far as it likes, but never all the way to zero.
+	 * @param henna the henna to draw
+	 * @return {@code false} when, with the hennas already worn, it would leave a stat of this class at 0 or less
+	 */
+	public boolean canWearHenna(Henna henna)
+	{
+		int str = henna.getStatSTR();
+		int con = henna.getStatCON();
+		int dex = henna.getStatDEX();
+		int int_ = henna.getStatINT();
+		int men = henna.getStatMEN();
+		int wit = henna.getStatWIT();
+		for (Henna worn : _henna)
+		{
+			if (worn != null)
+			{
+				str += worn.getStatSTR();
+				con += worn.getStatCON();
+				dex += worn.getStatDEX();
+				int_ += worn.getStatINT();
+				men += worn.getStatMEN();
+				wit += worn.getStatWIT();
+			}
+		}
+		final PlayerTemplate base = getTemplate();
+		return ((base.getBaseSTR() + str) > 0) && ((base.getBaseCON() + con) > 0) && ((base.getBaseDEX() + dex) > 0) && ((base.getBaseINT() + int_) > 0) && ((base.getBaseMEN() + men) > 0) && ((base.getBaseWIT() + wit) > 0);
 	}
 	
 	/**

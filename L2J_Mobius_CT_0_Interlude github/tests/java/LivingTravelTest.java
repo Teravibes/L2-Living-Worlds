@@ -10802,6 +10802,8 @@ public class LivingTravelTest
 		check("hall siege save: written again the same", HallSieges.encodeRuns(back).equals(HallSieges.encodeRuns(List.of(new HallSieges.SavedRun(35, "Bandit Stronghold", 123456L, 268, "Oren", run.held()), draw))));
 	}
 
+	private static final int[] BASE = {40, 40, 40, 40, 40, 40}; // a class's base stats, far from the floor
+
 	private static BotHennas.Dye dye(int id, long cost, int... stats)
 	{
 		return new BotHennas.Dye(id, 4000 + id, stats, 10, cost - 100L, 10L, 50L);
@@ -10818,12 +10820,16 @@ public class LivingTravelTest
 		final BotHennas.Dye conStr = dye(4, 1000L, -3, 2, 0, 0, 0, 0);
 		final BotHennas.Dye intBig = dye(5, 5000L, 0, 0, 0, 3, -1, 0);
 		final List<BotHennas.Dye> all = List.of(strCon, strDex, intMen, conStr, intBig);
-		check("a fighter takes the dye that adds the most power", BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 10_000L).get(0).id() == 1);
-		check("a mage takes the INT dye, the dearer one that adds more when it can pay", (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 10_000L).get(0).id() == 5) && (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 2000L).get(0).id() == 3));
-		check("no dye that adds less than the minimum is drawn", BotHennas.pick(GearRules.Role.HEAVY, List.of(), List.of(strDex, conStr), 2, 10_000L).isEmpty());
-		check("it fills only the free slots and never past its budget", (BotHennas.pick(GearRules.Role.HEAVY, List.of(strCon), List.of(strCon), 2, 10_000L).size() == 1) && BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 999L).isEmpty());
-		check("a stat's gain stops at +5", BotHennas.total(List.of(intBig, intBig))[3] == 5);
-		check("the +5 cap is on the sum, whatever the slot order", (BotHennas.total(List.of(dye(6, 1L, 0, 0, 0, 4, 0, 0), dye(7, 1L, 0, 0, 0, 4, 0, 0), dye(8, 1L, 0, 0, 0, -3, 0, 0)))[3] == 5) && (BotHennas.total(List.of(dye(8, 1L, 0, 0, 0, -3, 0, 0), dye(6, 1L, 0, 0, 0, 4, 0, 0), dye(7, 1L, 0, 0, 0, 4, 0, 0)))[3] == 5));
+		check("a fighter takes the dye that adds the most power", BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 10_000L, BASE).get(0).id() == 1);
+		check("a mage takes the INT dye, the dearer one that adds more when it can pay", (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 10_000L, BASE).get(0).id() == 5) && (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 2000L, BASE).get(0).id() == 3));
+		check("no dye that adds less than the minimum is drawn", BotHennas.pick(GearRules.Role.HEAVY, List.of(), List.of(strDex, conStr), 2, 10_000L, BASE).isEmpty());
+		check("it fills only the free slots and never past its budget", (BotHennas.pick(GearRules.Role.HEAVY, List.of(strCon), List.of(strCon), 2, 10_000L, BASE).size() == 1) && BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 999L, BASE).isEmpty());
+		check("a stat's gain stops at +5", BotHennas.total(List.of(intBig, intBig), BASE)[3] == 5);
+		check("the +5 cap is on the sum, whatever the slot order", (BotHennas.total(List.of(dye(6, 1L, 0, 0, 0, 4, 0, 0), dye(7, 1L, 0, 0, 0, 4, 0, 0), dye(8, 1L, 0, 0, 0, -3, 0, 0)), BASE)[3] == 5) && (BotHennas.total(List.of(dye(8, 1L, 0, 0, 0, -3, 0, 0), dye(6, 1L, 0, 0, 0, 4, 0, 0), dye(7, 1L, 0, 0, 0, 4, 0, 0)), BASE)[3] == 5));
+		// Owner decision R12: no stat is reduced to 0 (base + dyes >= 1): the total is floored and a dye that would do it is not drawn.
+		final int[] low = {40, 40, 40, 40, 5, 40};
+		final BotHennas.Dye menBig = dye(9, 1000L, 0, 0, 0, 3, -5, 0);
+		check("a dye may not reduce a stat to zero, a bot does not draw it and the total is floored at base 1", !BotHennas.fits(List.of(), menBig, low) && BotHennas.fits(List.of(), dye(10, 1000L, 0, 0, 0, 3, -3, 0), low) && !BotHennas.fits(List.of(dye(10, 1000L, 0, 0, 0, 3, -3, 0)), dye(11, 1000L, 0, 0, 0, 0, -2, 0), low) && (BotHennas.total(List.of(menBig), low)[4] == -4) && (BotHennas.total(List.of(menBig, menBig), low)[4] == -4) && BotHennas.pick(GearRules.Role.MAGE, List.of(), List.of(menBig), 2, 10_000L, low).isEmpty());
 		check("a dye is described by its stats", "STR+1 CON-1".equals(BotHennas.describe(strCon)) && "1,3".equals(BotHennas.encode(List.of(strCon, intMen))));
 
 		// The errand: a knight (class 19, first class) in a Symbol Maker town draws one dye; its second class cannot keep it.
@@ -10853,6 +10859,12 @@ public class LivingTravelTest
 			public boolean symbolMaker(String town)
 			{
 				return "Alpha".equals(town);
+			}
+
+			@Override
+			public int[] base(int classId)
+			{
+				return BASE;
 			}
 		};
 		final ColdLife.Context base = context(0);

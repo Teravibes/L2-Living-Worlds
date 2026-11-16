@@ -26,7 +26,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
+import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
 import org.l2jmobius.gameserver.model.item.Henna;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 
@@ -72,6 +74,15 @@ public final class HennaBook implements BotHennas.Book
 	public boolean symbolMaker(String town)
 	{
 		return SYMBOL_TOWNS.contains(town);
+	}
+
+	@Override
+	public int[] base(int classId)
+	{
+		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
+		final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
+		// shortcut: a class with no template counts as base 40 in every stat, so no dye is refused for it; upgrade if such a class can ever be a bot.
+		return (template == null) ? new int[]{40, 40, 40, 40, 40, 40} : new int[]{template.getBaseSTR(), template.getBaseCON(), template.getBaseDEX(), template.getBaseINT(), template.getBaseMEN(), template.getBaseWIT()};
 	}
 
 	@Override

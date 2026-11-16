@@ -3321,7 +3321,7 @@ public class PhantomManager implements IXmlReader
 		{
 			final Henna henna = HennaData.getInstance().getHenna(dyeId);
 			// shortcut: a dye its class may not wear, or with no free slot, is skipped with a log line and the next capture overwrites the row; upgrade by refunding the row's adena.
-			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()))
+			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()) || !phantom.canWearHenna(henna))
 			{
 				LOGGER.warning("LivingPopulation: " + phantom.getName() + " (class " + phantom.getPlayerClass().getId() + ") can not wear the dye " + dyeId + " its row names; skipped.");
 				continue;

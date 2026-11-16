@@ -1284,13 +1284,11 @@ public class SevenSignsFestival
 			-1,
 			-1
 		};
-		int festivalId = 0;
-		
-		while (festivalId < FESTIVAL_COUNT)
+		// Dawn and Dusk festival n for every n (the old loop stepped the index before the Dusk check and again after it, so it only
+		// ever checked Dawn 0, 2, 4 and Dusk 1, 3, and never found the players of the other five arenas).
+		for (int festivalId = 0; festivalId < FESTIVAL_COUNT; festivalId++)
 		{
 			List<Integer> participants = _dawnFestivalParticipants.get(festivalId);
-			
-			// If there are no participants in this festival, move on to the next.
 			if ((participants != null) && participants.contains(player.getObjectId()))
 			{
 				playerFestivalInfo[0] = SevenSigns.CABAL_DAWN;
@@ -1298,15 +1296,13 @@ public class SevenSignsFestival
 				return playerFestivalInfo;
 			}
 			
-			participants = _duskFestivalParticipants.get(++festivalId);
+			participants = _duskFestivalParticipants.get(festivalId);
 			if ((participants != null) && participants.contains(player.getObjectId()))
 			{
 				playerFestivalInfo[0] = SevenSigns.CABAL_DUSK;
 				playerFestivalInfo[1] = festivalId;
 				return playerFestivalInfo;
 			}
-			
-			festivalId++;
 		}
 		
 		// Return default data if the player is not found as a participant.

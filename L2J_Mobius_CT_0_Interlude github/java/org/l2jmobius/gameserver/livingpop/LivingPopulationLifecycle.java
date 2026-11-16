@@ -893,6 +893,8 @@ final class LivingPopulationLifecycle
 			_host.setExecutor(null);
 		}
 		_host.dao().flush(); // rows held back above speed 1, before anything below reads or deletes them
+		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.release(); // the stock Olympiad and Seven Signs timers run again if the sim calendars held them
+		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.release();
 		_host.stopRaidMeasurer();
 		_host.raidRuntime().clearResources();
 		DecisionLog.setSink(null); // nothing writes the export once the resolver is stopped

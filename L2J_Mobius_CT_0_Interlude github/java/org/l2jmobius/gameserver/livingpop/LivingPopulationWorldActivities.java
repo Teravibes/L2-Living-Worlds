@@ -946,8 +946,8 @@ final class LivingPopulationWorldActivities
 
 	void olympiadHotTick()
 	{
-		final long real = System.currentTimeMillis();
-		if (((real - _olympiadHotAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod())
+		final long real = LivingClock.now(); // sim time: above speed 1 the round beat and the window are the sim calendar's
+		if (((real - _olympiadHotAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod(real))
 		{
 			return;
 		}
@@ -966,8 +966,8 @@ final class LivingPopulationWorldActivities
 
 	void olympiadTick(ColdLife.Context life, RaidHost host)
 	{
-		final long real = System.currentTimeMillis();
-		if (((real - _olympiadRoundAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod())
+		final long real = LivingClock.now(); // sim time, as above
+		if (((real - _olympiadRoundAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod(real))
 		{
 			return;
 		}
@@ -1069,7 +1069,7 @@ final class LivingPopulationWorldActivities
 
 	void olympiadClaims()
 	{
-		final long real = System.currentTimeMillis();
+		final long real = LivingClock.now();
 		if ((real - _olympiadClaimAt) < OLYMPIAD_CLAIM_MS)
 		{
 			return;
@@ -1098,7 +1098,7 @@ final class LivingPopulationWorldActivities
 			return;
 		}
 		final long base = Math.max(5, org.l2jmobius.gameserver.config.custom.FakePlayersConfig.FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS) * 1000L;
-		if (!ColdHeroes.shoutDue(System.currentTimeMillis(), base, _host.random()))
+		if (!ColdHeroes.shoutDue(LivingClock.now(), base, _host.random()))
 		{
 			return;
 		}
@@ -1118,7 +1118,7 @@ final class LivingPopulationWorldActivities
 
 	void olympiadHeroes(ColdLife.Context life)
 	{
-		final long real = System.currentTimeMillis();
+		final long real = LivingClock.now();
 		if ((real - _olympiadHeroAt) < OLYMPIAD_CLAIM_MS)
 		{
 			return;

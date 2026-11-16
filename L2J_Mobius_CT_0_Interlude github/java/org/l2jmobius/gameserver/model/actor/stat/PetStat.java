@@ -39,10 +39,12 @@ public class PetStat extends SummonStat
 		super(activeChar);
 	}
 	
-	public boolean addExp(int value)
+	@Override
+	public boolean addExp(long value)
 	{
+		// The uncontrollable check stays in addExpAndSp (the gain path): death penalty, restore and loading exp still apply to a starving pet.
 		final Pet pet = getActiveChar();
-		if (pet.isUncontrollable() || !super.addExp(value))
+		if (!super.addExp(value))
 		{
 			return false;
 		}

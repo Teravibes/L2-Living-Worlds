@@ -67,7 +67,7 @@ final class OfflineRecommends
 		{
 			return;
 		}
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now(); // the daily reset at 13:00 and the day of partying are the simulation's, at any speed
 		for (ColdBot bot : bots)
 		{
 			if (bot.isHotLock() || (bot.getCharId() <= 0) || (bot.getLevel() < RecommendRules.MIN_LEVEL) || bot.getPartners().isEmpty())
@@ -97,7 +97,7 @@ final class OfflineRecommends
 			if ((other != null) && (other != bot) && (other.getCharId() > 0))
 			{
 				partners.add(other);
-				candidates.add(new RecommendRules.Candidate(false, partner.lastAt() - LivingClock.offset(), true, 0)); // the history stamps are LivingClock time; the counts are checked in the database
+				candidates.add(new RecommendRules.Candidate(false, partner.lastAt(), true, 0)); // the history stamps and now are both LivingClock time; the counts are checked in the database
 			}
 		}
 		final int pick = RecommendRules.pick(candidates, now, bot.getLevel(), 1, ThreadLocalRandom.current());

@@ -792,8 +792,8 @@ final class ColdLifeTravel
 		final Map<String, Integer> exact = occupancy;
 		final int capacity = context.travel().zoneCapacity();
 		// Learned crowding: what it believes of each area, its own included, the same measure for all (the exact count still decides which areas are full, in the chooser).
-		// The busy hours are the wall clock's, read once for this choice; above sim speed 1 they are not used.
-		final int hour = (crowd == null) ? -1 : crowd.hourAt(System.currentTimeMillis(), CrowdRules.useBusyHours(crowdParams.busyHours(), LivingClock.speed()));
+		// The busy hours are the sim's hours of the day, read once for this choice at any speed.
+		final int hour = (crowd == null) ? -1 : crowd.hourAt(now, CrowdRules.useBusyHours(crowdParams.busyHours()));
 		final java.util.function.ToIntFunction<String> believed = (crowd == null || !crowdParams.learn()) ? (name -> (exact == null) ? 0 : exact.getOrDefault(name, 0)) : (name ->
 		{
 			final Zone area = context.catalog().zone(name);

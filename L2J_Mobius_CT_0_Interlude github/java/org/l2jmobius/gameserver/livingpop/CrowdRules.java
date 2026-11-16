@@ -174,12 +174,11 @@ public final class CrowdRules
 
 	/**
 	 * @param busyHours the CrowdBusyHours setting
-	 * @param speed the sim speed (LivingClock.speed())
-	 * @return whether the busy-hour memory is read and written: above speed 1 the sim's days no longer follow the wall clock
+	 * @return whether the busy-hour memory is read and written: at any speed, by the sim's hour of the day (the times passed in are LivingClock time)
 	 */
-	public static boolean useBusyHours(boolean busyHours, int speed)
+	public static boolean useBusyHours(boolean busyHours)
 	{
-		return busyHours && (speed == 1);
+		return busyHours;
 	}
 
 	/**
@@ -428,7 +427,7 @@ public final class CrowdRules
 			}
 		}
 
-		/** Adds one count of an area to the hour being collected (wall clock). A finished hour folds into the day average of its hour of the day. */
+		/** Adds one count of an area to the hour being collected (the sim's clock, LivingClock time). A finished hour folds into the day average of its hour of the day. */
 		public void sample(String zone, int count, long wallMs)
 		{
 			final Busy busy = _busy.computeIfAbsent(zone, z -> new Busy());
@@ -453,13 +452,13 @@ public final class CrowdRules
 			}
 		}
 
-		/** @return the hour of the day to read the busy hours at for a bot that arrives soon, or -1 when they are not used (off, or the sim runs faster than the wall clock) */
+		/** @return the hour of the day to read the busy hours at for a bot that arrives soon, or -1 when they are not used (off) */
 		public int hourAt(long wallMs, boolean useBusyHours)
 		{
 			return useBusyHours ? hourOf(wallMs + ARRIVAL_LEAD_MS, _zone) : -1;
 		}
 
-		/** @return the usual crowd of the zone at this hour of the day (wall clock), or NaN before {@link #MIN_DAYS} days of samples */
+		/** @return the usual crowd of the zone at this hour of the day (sim clock), or NaN before {@link #MIN_DAYS} days of samples */
 		public double busyAt(String zone, long wallMs)
 		{
 			return busyAtHour(zone, hourOf(wallMs, _zone));

@@ -1425,8 +1425,8 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("an unseen area is expected at its usual crowd (read ten minutes ahead)", crowd.estimate(9L, "Low Field", 16, 0L, crowd.hourAt(day0 + evening - 5 * 60_000L, true)) == 12);
 		check("with the memory off it is the prior", crowd.estimate(9L, "Low Field", 16, 0L, crowd.hourAt(day0 + evening, false)) == 8);
 		check("an hour without enough days is the prior", crowd.estimate(9L, "Low Field", 16, 0L, crowd.hourAt(day0 + (3 * 3_600_000L), true)) == 8);
-		check("above sim speed 1 the busy hours are neither read nor written", CrowdRules.useBusyHours(true, 1) && !CrowdRules.useBusyHours(true, 2) && !CrowdRules.useBusyHours(false, 1)
-			&& (crowd.hourAt(day0 + evening, CrowdRules.useBusyHours(true, 5)) == -1) && (crowd.estimate(9L, "Low Field", 16, 0L, crowd.hourAt(day0 + evening, CrowdRules.useBusyHours(true, 5))) == 8));
+		check("the busy hours are read and written at any speed (by the sim's hour), and off only with CrowdBusyHours off", CrowdRules.useBusyHours(true) && !CrowdRules.useBusyHours(false)
+			&& (crowd.hourAt(day0 + evening, CrowdRules.useBusyHours(true)) >= 0) && (crowd.estimate(9L, "Low Field", 16, 0L, crowd.hourAt(day0 + evening, CrowdRules.useBusyHours(false))) == 8));
 		// The believed crowd (what ColdLife.situation hands the scorer): unknown areas at the prior, a sighting believed, the own area exact until seen.
 		check("believed: an unknown area is at the prior", crowd.believed(40L, "Wide Field", false, 99, 16, 0L, -1) == 8);
 		check("believed: the exact count of an area it is not in is not used", crowd.believed(41L, "Wide Field", false, 0, 16, 0L, -1) == 8);

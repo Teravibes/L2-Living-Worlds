@@ -3114,7 +3114,7 @@ public class LivingPopulationManager
 
 		if (life != null)
 		{
-			_festival.tick(now, System.currentTimeMillis(), _bots, _partyMembers, life, _worldActivities.festivalHost());
+			_festival.tick(now, _bots, _partyMembers, life, _worldActivities.festivalHost());
 		}
 
 		final LivingManor stewardOf = _manor;

@@ -152,8 +152,8 @@ final class LivingPopulationSocial
 		{
 			// What the bot's clan thinks of the player (Phase 6): a grudge, or lies it told about the clan, make the bot colder.
 			final ClanGrudges.Settings rules = ClanGrudges.settings();
-			final String feeling = ClanGrudges.feeling(clans.book().grudges().towardPlayer(clanId, player.getObjectId(), rules.temper(clans.stance(clanId)), now));
-			final boolean liar = clans.book().grudges().lies(clanId, player.getObjectId(), now, (long) (rules.lieDays() * ClanGrudges.DAY_MS)) >= rules.liarAt();
+			final String feeling = ClanGrudges.feeling(clans.book().grudges().towardPlayer(clanId, player.getObjectId(), rules.temper(clans.stance(clanId)), LivingClock.now()));
+			final boolean liar = clans.book().grudges().lies(clanId, player.getObjectId(), LivingClock.now(), (long) (rules.lieDays() * ClanGrudges.DAY_MS)) >= rules.liarAt();
 			final Clan clan = ClanTable.getInstance().getClan(clanId);
 			if ((clan != null) && (liar || !feeling.isEmpty()) && json.endsWith("}"))
 			{
@@ -878,7 +878,7 @@ final class LivingPopulationSocial
 		final ClanGrudges grudges = clans.book().grudges();
 		final ClanGrudges.Settings rules = ClanGrudges.settings();
 		final ClanGrudges.Temper temper = rules.temper(clans.stance(clanId));
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now(); // grudge stamps are on the living clock
 		final long lieMs = (long) (rules.lieDays() * ClanGrudges.DAY_MS);
 		final boolean liar = grudges.lies(clanId, speaker.getObjectId(), now, lieMs) >= rules.liarAt();
 		final StringBuilder fields = new StringBuilder();
@@ -926,7 +926,7 @@ final class LivingPopulationSocial
 			}
 		}
 		final ClanGrudges.Temper temper = ClanGrudges.settings().temper(clans.stance(clanId));
-		final Clan rival = ClanTable.getInstance().getClan(clans.book().grudges().rival(clanId, temper, System.currentTimeMillis(), 30.0));
+		final Clan rival = ClanTable.getInstance().getClan(clans.book().grudges().rival(clanId, temper, LivingClock.now(), 30.0));
 		return (rival == null) ? "" : fields.append(",\"rival\":").append(Relationships.quote(rival.getName())).toString();
 	}
 

@@ -354,7 +354,7 @@ public class PlayerConfig
 		MAX_PATK = config.getInt("MaxPAtk", 999999);
 		MAX_MATK = config.getInt("MaxMAtk", 999999);
 		MAX_PCRIT_RATE = config.getInt("MaxPCritRate", 500);
-		MAX_MCRIT_RATE = config.getInt("MaxMCritRate", 200);
+		MAX_MCRIT_RATE = config.getInt("MaxMCritRate", 1000);
 		MAX_PATK_SPEED = config.getInt("MaxPAtkSpeed", 1500);
 		MAX_MATK_SPEED = config.getInt("MaxMAtkSpeed", 1999);
 		MAX_EVASION = config.getInt("MaxEvasion", 250);

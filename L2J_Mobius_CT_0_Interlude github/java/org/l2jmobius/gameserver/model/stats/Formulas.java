@@ -1262,13 +1262,10 @@ public class Formulas
 			shldRate *= 1.3;
 		}
 		
-		if ((shldRate > 0) && ((100 - PlayerConfig.ALT_PERFECT_SHLD_BLOCK) < Rnd.get(100)))
+		// A perfect block is a share of successful blocks, so it follows the shield rate (it used to be a flat pre-roll that ignored it).
+		if (shldRate > Rnd.get(100))
 		{
-			shldSuccess = SHIELD_DEFENSE_PERFECT_BLOCK;
-		}
-		else if (shldRate > Rnd.get(100))
-		{
-			shldSuccess = SHIELD_DEFENSE_SUCCEED;
+			shldSuccess = (Rnd.get(100) < PlayerConfig.ALT_PERFECT_SHLD_BLOCK) ? SHIELD_DEFENSE_PERFECT_BLOCK : SHIELD_DEFENSE_SUCCEED;
 		}
 		
 		if (sendSysMsg && target.isPlayer())

@@ -74,7 +74,6 @@ public class RatesConfig
 	public static float RATE_QUEST_REWARD_SCROLL;
 	public static float RATE_QUEST_REWARD_RECIPE;
 	public static float RATE_QUEST_REWARD_MATERIAL;
-	public static int MONSTER_EXP_MAX_LEVEL_DIFFERENCE;
 	public static float RATE_VITALITY_LEVEL_1;
 	public static float RATE_VITALITY_LEVEL_2;
 	public static float RATE_VITALITY_LEVEL_3;
@@ -154,7 +153,6 @@ public class RatesConfig
 		RATE_QUEST_REWARD_SCROLL = config.getFloat("RateQuestRewardScroll", 1);
 		RATE_QUEST_REWARD_RECIPE = config.getFloat("RateQuestRewardRecipe", 1);
 		RATE_QUEST_REWARD_MATERIAL = config.getFloat("RateQuestRewardMaterial", 1);
-		MONSTER_EXP_MAX_LEVEL_DIFFERENCE = config.getInt("MonsterExpMaxLevelDifference", 11);
 		RATE_VITALITY_LEVEL_1 = config.getFloat("RateVitalityLevel1", 1.5f);
 		RATE_VITALITY_LEVEL_2 = config.getFloat("RateVitalityLevel2", 2);
 		RATE_VITALITY_LEVEL_3 = config.getFloat("RateVitalityLevel3", 2.5f);

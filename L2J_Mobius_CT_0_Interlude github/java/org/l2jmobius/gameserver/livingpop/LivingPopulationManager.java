@@ -208,7 +208,7 @@ public class LivingPopulationManager
 	}
 	private final List<AbstractEventListener> _questKillListeners = new ArrayList<>(); // on the quest monsters' templates, so a live bot's kill of one rolls its quest drop (item 17C)
 	private volatile ColdQuest.Data _quests; // the class quests the cold quest runner walks (quest_steps.tsv), loaded with the fight tables
-	private volatile boolean _expGap = true; // no hunting experience when outleveled for the zone, like the server
+	private volatile boolean _expGap = true; // hunting pays x 5/6 a level past 5 levels above the zone's monsters, like the server
 	private volatile String _combatFile = "modules/living-population/data/zone_combat.tsv";
 	private volatile long[] _kitPrices; // gear kit price by grade, from the item data (see kitPrices)
 	private final Map<String, DropYield.Yield> _zoneYields = new ConcurrentHashMap<>(); // zone|level|spoiler|gear -> per kill
@@ -291,7 +291,7 @@ public class LivingPopulationManager
 	 * @param params the tuning ({@code enabled} false keeps the flat kill and death rates)
 	 * @param dataFile the generated zone_combat.tsv
 	 * @param buffShares per role (tank, melee, bow, mage) the share of the buffer party's buffs the bots have while leveling, 0 to 1 (null or zeros = unbuffed)
-	 * @param expLevelGap whether hunting gives no experience when the bot is {@code MonsterExpMaxLevelDifference} or more levels away from the zone's monsters (uses the same data file)
+	 * @param expLevelGap whether hunting pays x 5/6 a level past 5 levels above the zone's monsters, as the server does (uses the same data file)
 	 */
 	public void setZoneLimits(boolean respawnLimit, double respawnShare, double aggroRisk, boolean zoneExp)
 	{
@@ -5157,10 +5157,9 @@ public class LivingPopulationManager
 		final PopulationDirector.Params directorParams = _config.directorParams();
 		final ZoneCombat combat = _combatRates ? _combat : ZoneCombat.off(); // rates
 		final ZoneCombat gapData = (_expGap || _zoneExp) ? _combat : ZoneCombat.off(); // zone monster levels and exp
-		final int maxLevelGap = RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE;
 		ColdLife.setHero(charId -> (charId > 0) && org.l2jmobius.gameserver.model.olympiad.Hero.getInstance().isHero((int) charId)); // hero weapons stay only on a hero
 		ColdLife.setNewbieGuideOpen(PlayerConfig.ALT_GAME_NEW_CHAR_ALWAYS_IS_NEWBIE); // SupportMagic only buffs newbies
-		ColdLife.setExpGap(_expGap ? maxLevelGap : 0); // a zone whose monsters pay no experience is not worth hunting
+		ColdLife.setExpGap(_expGap); // a kill pays less as the bot outlevels its zone, as on the server
 		final double flatKillsPerMinute = Math.max(0.0, _config.killsPerMinute());
 		final double expPerKillUnitPerRate = Math.max(0.0, _config.expPerMobLevel()) * rate; // times a kill rate: experience per mob level per minute
 
@@ -5366,7 +5365,8 @@ public class LivingPopulationManager
 				// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
 				final java.util.function.IntToDoubleFunction perKillAt = level ->
 				{
-					// Like the server, a kill pays less, then nothing, as the bot outlevels the zone's monsters (set by setExpGap above).
+					// Like the server, a kill pays less as the bot outlevels the zone's monsters (set by setExpGap above); in a real party realParty
+					// moves this to the party's top level.
 					final double share = ZoneCombat.expShare(level, gapData.mobLevel(bot.getZone()));
 					// Experience per kill: the zone's real average (option), else a representative level x ColdExpPerMobLevel.
 					final double zoneExp = _zoneExp ? gapData.expPerKill(bot.getZone()) : -1.0;
@@ -6246,7 +6246,16 @@ public class LivingPopulationManager
 		final double deathsPerHour = (soloModel >= 0.0) ? BotParties.deathsPerHour(soloModel, size, healed, params) : -1.0;
 		final double factor = BotParties.deathsPerHour(combat.deathFactor(bot.getZone(), bot.getClassId(), level, stats), size, healed, params);
 		bot.setPartyPotionShare(healed ? 0.0 : (1.0 / size)); // without a healer each member still drinks, its share of the hits
-		return new ZoneCombat.PartyOutcome(BotParties.killsPerMinute(rates), Math.max(1e-6, factor), deathsPerHour, BotParties.expShare(level, levels), 1, null, 1.0 / size, spoils);
+		// The server takes a party kill's level gap at its highest member's level (Attackable.calculateRewards partyLvl), and the
+		// bot's experience per kill came at its own: move it to the top level's share.
+		int top = level;
+		for (int l : levels)
+		{
+			top = Math.max(top, l);
+		}
+		final double mobLevel = combat.mobLevel(bot.getZone());
+		final double gap = ZoneCombat.expShare(top, mobLevel) / ZoneCombat.expShare(level, mobLevel); // never 0: a share has no cutoff
+		return new ZoneCombat.PartyOutcome(BotParties.killsPerMinute(rates), Math.max(1e-6, factor), deathsPerHour, BotParties.expShare(level, levels) * gap, 1, null, 1.0 / size, spoils);
 	}
 
 	/**

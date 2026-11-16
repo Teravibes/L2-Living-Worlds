@@ -1452,42 +1452,34 @@ public final class ZoneCombat
 		return (zi == null) ? -1.0 : _zones.get(zi).mobLevel();
 	}
 
-	/** The server's level limit for experience (Rates.ini MonsterExpMaxLevelDifference) when the level gap is modeled, else 0 (off). */
-	private static volatile int _expGap;
+	/** Whether the server's level gap rule for experience is modeled (module.ini ExpLevelGap). */
+	private static volatile boolean _expGap;
 
-	/** Turn the level gap rule on with the server's limit, or off with 0. */
-	public static void setExpGap(int levels)
+	/** Turn the level gap rule on or off. */
+	public static void setExpGap(boolean on)
 	{
-		_expGap = levels;
+		_expGap = on;
 	}
 
 	/**
-	 * The share of a kill's experience the server pays (Attackable.calculateExpAndSp): all of it up to 5 levels above the monster,
-	 * x 5/6 for each level past that, and none at {@code maxDifference} or more above (Rates.ini MonsterExpMaxLevelDifference);
-	 * a monster above the killer pays it all.
-	 * @param level the bot's level
-	 * @param mobLevel the average level of the monsters in its zone (0 or less = unknown: all of it)
-	 * @param maxDifference the server's limit (0 or less = the rule is off: all of it)
+	 * The share of a kill's experience the server pays at a level gap (Attackable.calculateExpAndSp): all of it up to 5 levels
+	 * above the monster, then x 5/6 for each level past that, with no cutoff; a monster above the killer pays it all.
+	 * @param gap the killer's level minus the monster's
 	 * @return 0 to 1
 	 */
-	public static double expShare(int level, double mobLevel, int maxDifference)
+	public static double levelShare(double gap)
 	{
-		if ((maxDifference <= 0) || (mobLevel <= 0))
-		{
-			return 1.0;
-		}
-		final double gap = level - mobLevel;
-		if (gap >= maxDifference)
-		{
-			return 0.0;
-		}
 		return (gap > 5) ? Math.pow(5.0 / 6.0, gap - 5) : 1.0;
 	}
 
-	/** @return {@link #expShare(int, double, int)} with the limit set by {@link #setExpGap} */
+	/**
+	 * @param level the bot's level
+	 * @param mobLevel the average level of the monsters in its zone (0 or less = unknown: all of it)
+	 * @return {@link #levelShare} for the bot against its zone's average monster, or 1 with the rule off ({@link #setExpGap})
+	 */
 	public static double expShare(int level, double mobLevel)
 	{
-		return expShare(level, mobLevel, _expGap);
+		return (!_expGap || (mobLevel <= 0)) ? 1.0 : levelShare(level - mobLevel);
 	}
 
 	/** @return whether the model is active (on and with data) */

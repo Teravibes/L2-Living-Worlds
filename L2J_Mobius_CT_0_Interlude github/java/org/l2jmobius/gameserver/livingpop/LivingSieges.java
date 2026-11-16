@@ -1066,7 +1066,7 @@ public final class LivingSieges
 	/**
 	 * Each attacker's share of the guards' experience, as a killer's in Attackable.calculateRewards: the guard's exp (and SP) x the server's rate for the
 	 * member's level (Npc.getExpReward / getSpReward: DynamicExpRates.xml when it is on, else RATE_XP / RATE_SP), nothing for a guard
-	 * RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE levels or more above it and x 5/6 a level past 5 above (calculateExpAndSp, ZoneCombat.expShare), split among the parties as a raid boss's
+	 * x 5/6 a level the member is past 5 above it (calculateExpAndSp, ZoneCombat.levelShare), split among the parties as a raid boss's
 	 * ({@link RaidDirector#expShares}). Gates and defending members give none.
 	 * A loss gives none of it (ClanRules.expWaves), as a lost raid gives none of its boss's.
 	 * @return per member {exp on a win, SP on a win, exp on a loss (0), SP on a loss (0)}
@@ -1098,7 +1098,7 @@ public final class LivingSieges
 		{
 			for (double[] guard : guards.get(w))
 			{
-				final double share = ZoneCombat.expShare(level, guard[0], RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE);
+				final double share = ZoneCombat.levelShare(level - guard[0]);
 				exp += guard[1] * guard[3] * expRate * share;
 				sp += guard[2] * guard[3] * spRate * share;
 			}

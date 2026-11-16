@@ -10598,10 +10598,10 @@ public final class ColdLife
 		_gradeSaveLevels = Math.max(0, gradeSaveLevels);
 	}
 
-	/** The server's limit on the level gap between a bot and its monsters, past which a kill pays no experience (0 = the gap rule is off). */
-	public static void setExpGap(int levels)
+	/** Whether a kill pays less as the bot outlevels its monsters, as on the server (module.ini ExpLevelGap). */
+	public static void setExpGap(boolean on)
 	{
-		ZoneCombat.setExpGap(levels);
+		ZoneCombat.setExpGap(on);
 	}
 
 	/** Cold sim 4.0's judge of a zone for a bot (set by the manager with ColdModel 4): its averaged-model score, NaN when the zone gives it nothing. */
@@ -10707,8 +10707,8 @@ public final class ColdLife
 			};
 				exp = zone ->
 			{
-				final double share = ZoneCombat.expShare(level, combat.mobLevel(zone.name())); // the server pays less, then none, as the bot outlevels the zone
-				if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0) || (share <= 0.0))
+				final double share = ZoneCombat.expShare(level, combat.mobLevel(zone.name())); // the server pays less as the bot outlevels the zone
+				if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0))
 				{
 					return Double.NaN;
 				}

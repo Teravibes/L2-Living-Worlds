@@ -1045,7 +1045,7 @@ public class Formulas
 		}
 		else if (mcrit)
 		{
-			damage *= 3;
+			damage *= 4; // Interlude x4, as for player spells
 		}
 		
 		damage *= calcAttributeBonus(owner, target, skill);
@@ -1593,7 +1593,7 @@ public class Formulas
 		
 		if (mcrit)
 		{
-			damage *= 3;
+			damage *= 4; // Interlude x4, as for player spells
 			attacker.sendPacket(SystemMessageId.MAGIC_CRITICAL_HIT);
 		}
 		

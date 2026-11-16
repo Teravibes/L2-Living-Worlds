@@ -6302,9 +6302,9 @@ public class LivingPopulationManager
 			_fishRolled.put(bot.getId(), leg.startAt()); // one roll per departure
 			// shortcut: the nearest town with a grocer (it buys its lures there), so a bot leaving one without (Giran Harbor) fishes by the next; add an any-town lookup if that shows
 			final ZoneCatalog.Town town = life.catalog().nearestShoppingTown(leg.from());
-			if ((town == null) || (hot && _handoff.isPartied(bot.getId())) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)))
+			if ((town == null) || (hot && _handoff.isPartied(bot.getId())) || (_random.nextInt(100) >= _fishPercent) || (bot.getAdena() < (lurePrice * 10L)) || (ColdFishing.dayMs(now, _fishMs, localMidnight()) <= 0L))
 			{
-				continue;
+				continue; // (a trip that would be all game night catches nothing with the bots' ordinary lure: it hunts instead)
 			}
 			final FishingSpots.Spot spot = FishingSpots.near(town.arrival().x(), town.arrival().y(), FISH_SPOT_RANGE);
 			final ZoneCatalog.Point at = (spot == null) ? town.arrival() : new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
@@ -6408,12 +6408,19 @@ public class LivingPopulationManager
 		return fish.contains(itemId);
 	}
 
+	/** @return a local midnight in epoch ms: game days count from one (GameTimeTaskManager), for ColdFishing.dayMs */
+	private static long localMidnight()
+	{
+		return java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+	}
+
 	private void endFishing(ColdBot bot, long now, ColdLife.Context life, long lurePrice)
 	{
 		synchronized (bot)
 		{
 			final int lures = (int) Math.min(Integer.MAX_VALUE, bot.getAdena() / lurePrice);
-			final ColdFishing.Trip trip = ColdFishing.trip(bot.getLevel(), _fishMs, lures, (level, group) ->
+			// The trip ends now and fished only its game daytime: the bots' ordinary lure catches nothing at night, as on the server.
+			final ColdFishing.Trip trip = ColdFishing.trip(bot.getLevel(), ColdFishing.dayMs(now - _fishMs, _fishMs, localMidnight()), lures, (level, group) ->
 			{
 				final List<ColdFishing.Fish> fish = new ArrayList<>();
 				for (org.l2jmobius.gameserver.model.fishing.Fish f : org.l2jmobius.gameserver.data.xml.FishData.getInstance().getFish(level, group, 1))

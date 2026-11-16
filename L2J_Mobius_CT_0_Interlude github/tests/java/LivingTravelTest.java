@@ -2773,6 +2773,8 @@ public class LivingTravelTest
 		// One fish of each level and group: 20 s to the first bite with a 10 s start, a 30 s fight (45 s a cast).
 		final ColdFishing.Table table = (level, group) -> List.of(new ColdFishing.Fish(6400 + level, 10, 30));
 		check("Fishing Expertise follows the skill tree (1 at level 1, 14 at 40, 27 at 79 and up)", (ColdFishing.expertise(1) == 1) && (ColdFishing.expertise(40) == 14) && (ColdFishing.expertise(80) == 27));
+		final long h = 3_600_000L;
+		check("fishing: game night (the first real hour of every four from midnight) catches nothing with the bots' lure", (ColdFishing.dayMs(0L, h, 0L) == 0L) && (ColdFishing.dayMs(h, 3 * h, 0L) == (3 * h)) && (ColdFishing.dayMs(h / 2, h, 0L) == (h / 2)) && (ColdFishing.dayMs(0L, 8 * h, 0L) == (6 * h)) && (ColdFishing.dayMs((4 * h) - 60_000L, 2 * h, 0L) == h) && (ColdFishing.dayMs(-(h / 2), h, 0L) == (h / 2)));
 		final ColdFishing.Trip hour = ColdFishing.trip(40, 3_600_000L, 1000, table, new Random(1));
 		check("an hour of fishing is 80 casts of 45 s (" + hour.casts() + "), the last ending past the hour, and lands about three in four that are not a monster (" + hour.catches() + ")", (hour.casts() == 80) && (hour.ms() >= 3_600_000L) && (hour.catches() > 40) && (hour.catches() < 70));
 		final ColdFishing.Trip few = ColdFishing.trip(40, 3_600_000L, 5, table, new Random(1));

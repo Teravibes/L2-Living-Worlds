@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Writes the shipped .ini values into tools/l2admin/index.html as INI_DEFAULTS, so the config editor can reset any
-setting to what the project ships.
+"""Writes the shipped .ini values into tools/l2admin/src/config.js as INI_DEFAULTS and rebuilds tools/l2admin/index.html,
+so the config editor can reset any setting to what the project ships.
 
-    python3 tools/gen_ini_defaults.py           rewrite the block in index.html
-    python3 tools/gen_ini_defaults.py --check   exit 1 when the block is out of date (used by tests/run_all.sh and CI)
+    python3 tools/gen_ini_defaults.py           rewrite the block in src/config.js and rebuild index.html
+    python3 tools/gen_ini_defaults.py --check   exit 1 when the block or index.html is out of date (tests/run_all.sh and CI)
 
 Keys follow the editor's own file keys: the file's base name (the shortest path wins when a name repeats, as in the
 editor's scan of config/ and config/Custom/), plus living-population/module.ini and clans.ini. A key listed twice in one file takes its
@@ -17,7 +17,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG = os.path.join(ROOT, "dist", "game", "config")
 MODULE_INI = os.path.join(ROOT, "dist", "game", "modules", "living-population", "config", "module.ini")
 CLANS_INI = os.path.join(ROOT, "dist", "game", "modules", "living-population", "config", "clans.ini")
-HTML = os.path.join(ROOT, "tools", "l2admin", "index.html")
+SOURCE = os.path.join(ROOT, "tools", "l2admin", "src", "config.js")
+sys.path.insert(0, os.path.join(ROOT, "tools", "l2admin"))
+import build_editor  # noqa: E402  (builds index.html from tools/l2admin/src)
 BEGIN = "/*INI_DEFAULTS_BEGIN*/"
 END = "/*INI_DEFAULTS_END*/"
 KV = re.compile(r"^(\s*)([^#;\s=][^=]*?)(\s*=\s*)(.*)$")  # same pattern as the editor's KV_RE
@@ -55,25 +57,33 @@ def collect():
 
 
 def block():
-    # One key per line, so two branches that each change a different .ini merge without a conflict in index.html.
+    # One key per line, so two branches that each change a different .ini merge without a conflict in config.js.
     text = json.dumps(collect(), ensure_ascii=False, indent=0, separators=(",", ":")).replace("</", "<\\/")
     return BEGIN + "const INI_DEFAULTS=" + text + ";" + END
 
 
 def main():
-    with open(HTML, encoding="utf-8", newline="") as handle:
-        html = handle.read()
-    start, stop = html.find(BEGIN), html.find(END)
+    with open(SOURCE, encoding="utf-8", newline="") as handle:
+        source = handle.read()
+    start, stop = source.find(BEGIN), source.find(END)
     if start < 0 or stop < 0:
-        sys.exit("index.html has no INI_DEFAULTS markers")
-    updated = html[:start] + block() + html[stop + len(END):]
+        sys.exit("tools/l2admin/src/config.js has no INI_DEFAULTS markers")
+    updated = source[:start] + block() + source[stop + len(END):]
     if "--check" in sys.argv:
-        if updated != html:
-            sys.exit("INI_DEFAULTS in tools/l2admin/index.html is out of date: run python3 tools/gen_ini_defaults.py")
+        if updated != source:
+            sys.exit("INI_DEFAULTS in tools/l2admin/src/config.js is out of date: run python3 tools/gen_ini_defaults.py")
+        failed = build_editor.unparsable_sources()
+        if failed:
+            sys.exit("tools/l2admin/src has files that do not parse on their own:\n  " + "\n  ".join(failed))
+        with open(build_editor.HTML, encoding="utf-8", newline="") as handle:
+            if handle.read().replace("\r\n", "\n") != build_editor.build():
+                sys.exit("tools/l2admin/index.html is not what src/ builds: run python3 tools/gen_ini_defaults.py")
         print("INI_DEFAULTS up to date")
         return
-    with open(HTML, "w", encoding="utf-8", newline="") as handle:
+    with open(SOURCE, "w", encoding="utf-8", newline="") as handle:
         handle.write(updated)
+    with open(build_editor.HTML, "w", encoding="utf-8", newline="") as handle:
+        handle.write(build_editor.build())
     print("INI_DEFAULTS written")
 
 

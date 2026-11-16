@@ -3090,6 +3090,7 @@ public class LivingPopulationManager
 			ensureRaidBosses();
 			final RaidHost raidHost = _raidRuntime.raidHost(combat);
 			_raids.tick(now, _bots, life, raidHost);
+			LivingSieges.cursedClock(); // the cursed weapons' end times on the sim clock above speed 1 (with or without living clans)
 			final LivingClans siegeClans = _clans;
 			final LivingSieges sieges = _sieges;
 			if ((siegeClans != null) && (sieges != null) && (_raidConfig != null))
@@ -5149,7 +5150,7 @@ public class LivingPopulationManager
 	/** @return whether the clan is in a castle siege (attacking or defending) that is on or starts within {@link #SIEGE_LEAD_MS} */
 	private static boolean siegeSoon(int clanId)
 	{
-		final long now = System.currentTimeMillis();
+		final long now = org.l2jmobius.gameserver.model.siege.Siege.stockNow(); // the siege dates' clock: real time at speed 1, the sim calendar above it
 		for (org.l2jmobius.gameserver.model.siege.Castle castle : org.l2jmobius.gameserver.managers.CastleManager.getInstance().getCastles())
 		{
 			final org.l2jmobius.gameserver.model.siege.Siege siege = castle.getSiege();

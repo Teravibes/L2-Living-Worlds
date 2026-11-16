@@ -35,6 +35,7 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.ConquerableHallSiegeConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.MapRegionData;
+import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.managers.CHSiegeManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
@@ -627,11 +628,49 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 	
 	public abstract Clan getWinner();
 	
+	/** The siege's time is out (the stock end task, or the Living Population's sim calendar above speed 1): ends it unless it already ended. */
+	public void endByTime()
+	{
+		synchronized (this) // endSiegeBy holds it: the two ends do not interleave
+		{
+			if (_hall.isInSiege()) // a siege already ended (a kill, a paper decision) is not ended twice
+			{
+				endSiege();
+			}
+		}
+	}
+	
+	/**
+	 * Living Population, a speed change: the stock timer is set again for the state the hall is in, after the sim calendar held it (or took it over).
+	 * @param delayMs the time left to the start of a waiting siege or the end of a running one (the other states take their delay from the hall's date)
+	 */
+	public void rearm(long delayMs)
+	{
+		cancelSiegeTask();
+		if (_hall.isInSiege())
+		{
+			_siegeTask = ThreadPool.schedule(new SiegeEnds(), Math.max(0L, delayMs));
+		}
+		else if (_hall.isWaitingBattle())
+		{
+			_siegeTask = ThreadPool.schedule(new SiegeStarts(), Math.max(0L, delayMs));
+		}
+		else
+		{
+			_hall.updateNextSiege(); // a hall waiting for its date gets the next one by the stock rule from real time, as a server that was down does
+			reopenRegistration();
+		}
+	}
+	
 	public class PrepareOwner implements Runnable
 	{
 		@Override
 		public void run()
 		{
+			if (LivingClock.speed() > 1)
+			{
+				return; // above speed 1 the sim calendar (LivingHallSieges) prepares the siege
+			}
 			prepareOwner();
 		}
 	}
@@ -641,6 +680,10 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		@Override
 		public void run()
 		{
+			if (LivingClock.speed() > 1)
+			{
+				return; // above speed 1 the sim calendar starts the siege
+			}
 			startSiege();
 		}
 	}
@@ -650,13 +693,11 @@ public abstract class ClanHallSiegeEngine extends Script implements Siegable
 		@Override
 		public void run()
 		{
-			synchronized (ClanHallSiegeEngine.this) // endSiegeBy holds it: the two ends do not interleave
+			if (LivingClock.speed() > 1)
 			{
-				if (_hall.isInSiege()) // a siege already ended (a kill, a paper decision) is not ended twice
-				{
-					endSiege();
-				}
+				return; // above speed 1 the sim calendar ends the siege
 			}
+			endByTime();
 		}
 	}
 }

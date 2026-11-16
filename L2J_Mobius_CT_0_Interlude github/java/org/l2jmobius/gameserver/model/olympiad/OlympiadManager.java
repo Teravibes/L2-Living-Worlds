@@ -338,9 +338,11 @@ class OlympiadManager implements Runnable
 			}
 			else
 			{
+				// Every game must be over before the cleanup, not just one of them.
+				allGamesTerminated = true;
 				for (OlympiadGameTask game : gamesQueue.values())
 				{
-					allGamesTerminated = allGamesTerminated || game.isTerminated();
+					allGamesTerminated = allGamesTerminated && game.isTerminated();
 				}
 			}
 		}
@@ -367,13 +369,8 @@ class OlympiadManager implements Runnable
 	{
 		if ((_olympiadInstances != null) && !_olympiadInstances.isEmpty())
 		{
-			for (int i = 0; i < _olympiadInstances.size(); i++)
-			{
-				if (_olympiadInstances.get(i) == game)
-				{
-					_olympiadInstances.remove(i);
-				}
-			}
+			// The map is keyed by stadium id, so walk the entries, not the indexes 0..size().
+			_olympiadInstances.values().removeIf(instance -> instance == game);
 		}
 	}
 	

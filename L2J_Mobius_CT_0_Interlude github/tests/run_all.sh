@@ -180,6 +180,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdRisk.java"
 	"java/org/l2jmobius/gameserver/livingpop/MonsterLedger.java"
 	"java/org/l2jmobius/gameserver/livingpop/SimGameClock.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdBosses.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClassPath.java"
 	"java/org/l2jmobius/gameserver/livingpop/SkillPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingGear.java"

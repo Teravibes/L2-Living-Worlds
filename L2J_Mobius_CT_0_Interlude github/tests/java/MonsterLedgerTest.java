@@ -23,6 +23,7 @@
 import java.util.List;
 import java.util.Random;
 
+import org.l2jmobius.gameserver.livingpop.ColdBosses;
 import org.l2jmobius.gameserver.livingpop.MonsterLedger;
 import org.l2jmobius.gameserver.livingpop.SimGameClock;
 
@@ -45,6 +46,7 @@ public class MonsterLedgerTest
 		testPeriodCap();
 		testSeeded();
 		testGameClock();
+		testBossDelays();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -200,6 +202,40 @@ public class MonsterLedgerTest
 		eq(ref + 3_600_000L, SimGameClock.nextStart(false, ref + 10_000L, ref), "from night the day starts when the night ends");
 		eq(0, SimGameClock.hour(ref, ref), "game hour 0 at the reference midnight");
 		eq(23, SimGameClock.hour(ref + 14_399_999L, ref), "game hour 23 at the end of the game day");
+	}
+
+	/** The boss respawn rules of RaidBossSpawnManager.updateStatus and the grand boss scripts, for the boss ledger. */
+	static void testBossDelays()
+	{
+		final Random rng = new Random(11);
+		boolean raidIn = true;
+		boolean spread = false;
+		long first = -1;
+		for (int i = 0; i < 2000; i++)
+		{
+			final long d = ColdBosses.raidDelay(36_000_000L, 72_000_000L, 1.0, 2.0, rng);
+			raidIn &= (d >= 36_000_000L) && (d <= 144_000_000L);
+			if (first < 0)
+			{
+				first = d;
+			}
+			spread |= d != first;
+		}
+		truth(raidIn && spread, "a raid boss waits between its spawn's min delay times the min multiplier and its max delay times the max multiplier, at random");
+		eq(30_000_000L, ColdBosses.raidDelay(30_000_000L, 30_000_000L, 1.0, 1.0, rng), "a fixed raid delay is that delay");
+		boolean grandIn = true;
+		long lowest = Long.MAX_VALUE;
+		long highest = Long.MIN_VALUE;
+		for (int i = 0; i < 4000; i++)
+		{
+			final long d = ColdBosses.grandDelay(36, 12, rng);
+			grandIn &= (d >= (24 * 3_600_000L)) && (d <= (48 * 3_600_000L));
+			lowest = Math.min(lowest, d);
+			highest = Math.max(highest, d);
+		}
+		truth(grandIn && (lowest < (26 * 3_600_000L)) && (highest > (46 * 3_600_000L)), "a grand boss waits its interval hours plus or minus the random hours (36 +- 12 h: 24 to 48 h)");
+		eq(36 * 3_600_000L, ColdBosses.grandDelay(36, 0, rng), "with no random part it waits the interval");
+		truth("zaken_unlock".equals(ColdBosses.unlockEvent(29022)) && "Zaken".equals(ColdBosses.script(29022)) && (ColdBosses.script(1) == null), "the script and unlock event of each grand boss");
 	}
 
 	private static void eq(long expected, long actual, String what)

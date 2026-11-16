@@ -15,14 +15,29 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BRAIN_PATH = PROJECT_ROOT / "fpc_brain.py"
 
 
+def fresh_brain(name):
+    """Load fpc_brain and a fresh copy of its brain_service package, so each load starts with its own state and
+    reads the environment again. To replace a value of the brain, set it on the module that owns it
+    (brain.providers.call_llm, brain.memory._memory); reading brain.<name> always gives the current value."""
+    if str(PROJECT_ROOT) not in sys.path:
+        sys.path.insert(0, str(PROJECT_ROOT))
+    for loaded in [key for key in sys.modules if key == "brain_service" or key.startswith("brain_service.")]:
+        del sys.modules[loaded]
+    spec = importlib.util.spec_from_file_location(name, BRAIN_PATH)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # as a normal import does, before the module runs
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    return module
+
+
 def load_brain_module():
     """Load fpc_brain without requiring a live LLM endpoint."""
     os.environ["PROVIDER"] = "ollama"
-    spec = importlib.util.spec_from_file_location("fpc_brain_under_test", BRAIN_PATH)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+    return fresh_brain("fpc_brain_under_test")
 
 
 class FpcBrainRegressionTests(unittest.TestCase):
@@ -36,15 +51,27 @@ class FpcBrainRegressionTests(unittest.TestCase):
         self.original_memory_file = self.brain.MEMORY_FILE
         self.original_memory = self.brain._memory
 
-        self.brain.MEMORY_DIR = self.temp_dir.name
-        self.brain.MEMORY_FILE = os.path.join(self.temp_dir.name, "fpc_memory.json")
-        self.brain._memory = {}
+        self.brain.memory.MEMORY_DIR = self.temp_dir.name
+        self.brain.memory.MEMORY_FILE = os.path.join(self.temp_dir.name, "fpc_memory.json")
+        self.brain.memory._memory = {}
 
     def tearDown(self):
-        self.brain.MEMORY_DIR = self.original_memory_dir
-        self.brain.MEMORY_FILE = self.original_memory_file
-        self.brain._memory = self.original_memory
+        self.brain.memory.MEMORY_DIR = self.original_memory_dir
+        self.brain.memory.MEMORY_FILE = self.original_memory_file
+        self.brain.memory._memory = self.original_memory
         self.temp_dir.cleanup()
+
+    def test_setting_a_brain_name_on_the_entry_module_is_refused(self):
+        # A value set on fpc_brain would never be used: the brain reads call_llm from brain_service.providers.
+        with self.assertRaises(AttributeError) as raised:
+            self.brain.call_llm = lambda *args, **kwargs: "never used"
+        self.assertIn("brain_service.providers.call_llm", str(raised.exception))
+        with self.assertRaises(AttributeError):
+            mock.patch.object(self.brain, "_memory", {}).start()
+        self.brain.not_a_brain_name = 1  # anything else is an ordinary attribute
+        self.assertEqual(1, self.brain.not_a_brain_name)
+        del self.brain.not_a_brain_name
+        self.assertIs(self.brain.call_llm, self.brain.providers.call_llm)
 
     def test_voice_is_stable_for_same_name(self):
         first = self.brain._voice("Mirella")
@@ -61,13 +88,13 @@ class FpcBrainRegressionTests(unittest.TestCase):
         self.assertEqual("pm me at or now", result)
 
     def test_load_memory_missing_file_is_safe(self):
-        self.brain._memory = {"stale": {}}
+        self.brain.memory._memory = {"stale": {}}
         self.brain.load_memory()
         self.assertEqual({}, self.brain._memory)
 
     def test_load_memory_malformed_json_is_safe(self):
         Path(self.brain.MEMORY_FILE).write_text("{not valid json", encoding="utf-8")
-        self.brain._memory = {"stale": {}}
+        self.brain.memory._memory = {"stale": {}}
         self.brain.load_memory()
         self.assertEqual({}, self.brain._memory)
 
@@ -79,7 +106,7 @@ class FpcBrainRegressionTests(unittest.TestCase):
         self.assertEqual(1, len(entry["trade"]))
         self.assertTrue(Path(self.brain.MEMORY_FILE).exists())
 
-        self.brain._memory = {}
+        self.brain.memory._memory = {}
         self.brain.load_memory()
         self.assertEqual(1, len(self.brain._memory["playerone"]["trade"]))
 
@@ -374,14 +401,14 @@ class FpcBrainRegressionTests(unittest.TestCase):
     def test_identity_note_omits_farm_spot_for_state_question(self):
         # FPC-039: "where are you?" must not surface a level-derived farm spot as current state.
         original = self.brain.farm_spot_for_level
-        self.brain.farm_spot_for_level = lambda level: "Cruma Tower (40-50)"
+        self.brain.knowledge.farm_spot_for_level = lambda level: "Cruma Tower (40-50)"
         try:
             with self.brain.app.test_request_context(data="where are you?", headers={"X-Bot-Level": "42"}):
                 state_note = self.brain.identity_note()
             with self.brain.app.test_request_context(data="where should i farm?", headers={"X-Bot-Level": "42"}):
                 farm_note = self.brain.identity_note()
         finally:
-            self.brain.farm_spot_for_level = original
+            self.brain.knowledge.farm_spot_for_level = original
         self.assertNotIn("Cruma Tower", state_note)
         self.assertIn("Cruma Tower", farm_note)
 
@@ -401,12 +428,12 @@ class FpcBrainRegressionTests(unittest.TestCase):
         def fake_spot(level):
             captured["level"] = level
             return "Cruma Tower"
-        self.brain.farm_spot_for_level = fake_spot
+        self.brain.knowledge.farm_spot_for_level = fake_spot
         try:
             with self.brain.app.test_request_context(data="where should i farm at 42?", headers={"X-Bot-Level": "70"}):
                 self.brain.identity_note()
         finally:
-            self.brain.farm_spot_for_level = original
+            self.brain.knowledge.farm_spot_for_level = original
         self.assertEqual("42", captured.get("level"))
 
     def test_memory_note_empty_when_no_facts(self):
@@ -919,12 +946,12 @@ class LlmTimeoutTests(unittest.TestCase):
     def test_call_llm_passes_the_timeout_and_records_the_raw_output(self):
         original = self.brain.client
         fake = _FakeClient("  hello there  ")
-        self.brain.client = fake
+        self.brain.providers.client = fake
         try:
             self.brain._diag_reset()
             result = self.brain.call_llm("system", [{"role": "user", "content": "hi"}])
         finally:
-            self.brain.client = original
+            self.brain.providers.client = original
         self.assertEqual("hello there", result)  # stripped
         self.assertEqual(self.brain.LLM_TIMEOUT_SECONDS, fake.chat.completions.last_kwargs["timeout"])
         self.assertEqual(["hello there"], self.brain._diag.raw)
@@ -953,13 +980,13 @@ class DiagnosticsTests(unittest.TestCase):
         self.brain._diag_record_raw("secret raw reply")
         buffer = io.StringIO()
         original = self.brain.LOG_CONTENT
-        self.brain.LOG_CONTENT = False
+        self.brain.diagnostics.LOG_CONTENT = False
         try:
             with redirect_stdout(buffer):
                 self.brain.log_diagnostics("abc123", "WHISPER", "Mirella", "SecretPlayer", 120,
                     "private message", "final reply", "final reply")
         finally:
-            self.brain.LOG_CONTENT = original
+            self.brain.diagnostics.LOG_CONTENT = original
         out = buffer.getvalue()
         # Structural fields are always present; conversation content is not.
         self.assertIn("id=abc123", out)
@@ -974,13 +1001,13 @@ class DiagnosticsTests(unittest.TestCase):
         self.brain._diag_record_raw("secret raw reply")
         buffer = io.StringIO()
         original = self.brain.LOG_CONTENT
-        self.brain.LOG_CONTENT = True
+        self.brain.diagnostics.LOG_CONTENT = True
         try:
             with redirect_stdout(buffer):
                 self.brain.log_diagnostics("abc123", "WHISPER", "Mirella", "SecretPlayer", 120,
                     "private message", "final reply", "final reply")
         finally:
-            self.brain.LOG_CONTENT = original
+            self.brain.diagnostics.LOG_CONTENT = original
         out = buffer.getvalue()
         self.assertIn("private message", out)
         self.assertIn("secret raw reply", out)
@@ -995,10 +1022,7 @@ class DiagnosticsTests(unittest.TestCase):
             os.environ.pop(name, None)
         os.environ.update({k: str(v) for k, v in env.items()})
         try:
-            spec = importlib.util.spec_from_file_location("fpc_brain_content_test", BRAIN_PATH)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            return module
+            return fresh_brain("fpc_brain_content_test")
         finally:
             for k, v in saved.items():
                 if v is None:
@@ -1037,15 +1061,15 @@ class ReplyFinalizationTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self._mem_dir, self._mem_file, self._mem = (
             self.brain.MEMORY_DIR, self.brain.MEMORY_FILE, self.brain._memory)
-        self.brain.MEMORY_DIR = self.temp_dir.name
-        self.brain.MEMORY_FILE = os.path.join(self.temp_dir.name, "fpc_memory.json")
-        self.brain._memory = {}
+        self.brain.memory.MEMORY_DIR = self.temp_dir.name
+        self.brain.memory.MEMORY_FILE = os.path.join(self.temp_dir.name, "fpc_memory.json")
+        self.brain.memory._memory = {}
         self.brain.conversations.clear()
         self.brain._conversation_seen.clear()
         self.brain._turn_locks.clear()
 
     def tearDown(self):
-        self.brain.MEMORY_DIR, self.brain.MEMORY_FILE, self.brain._memory = (
+        self.brain.memory.MEMORY_DIR, self.brain.memory.MEMORY_FILE, self.brain.memory._memory = (
             self._mem_dir, self._mem_file, self._mem)
         self.temp_dir.cleanup()
 
@@ -1057,13 +1081,13 @@ class ReplyFinalizationTests(unittest.TestCase):
     def test_history_stores_the_finalized_reply_not_the_raw(self):
         original = self.brain.call_llm
         # The model emits a foreign action tag; the player must never see it and history must not keep it.
-        self.brain.call_llm = lambda *a, **k: (self.brain._diag_record_raw("ok deal [[DISBAND]]") or "ok deal [[DISBAND]]")
+        self.brain.providers.call_llm = lambda *a, **k: (self.brain._diag_record_raw("ok deal [[DISBAND]]") or "ok deal [[DISBAND]]")
         try:
             client = self.brain.app.test_client()
             response = client.post("/chat", data="wanna trade?",
                 headers={"X-FPC": "Mirella", "X-Mode": "WHISPER", "X-Player": "Tester"})
         finally:
-            self.brain.call_llm = original
+            self.brain.providers.call_llm = original
         body = response.get_data(as_text=True)
         self.assertEqual("ok deal", body)  # foreign tag stripped from the player-visible reply
         stored = [m["content"] for m in self.brain.conversations[("Tester", "Mirella")] if m["role"] == "assistant"]
@@ -1073,22 +1097,22 @@ class ReplyFinalizationTests(unittest.TestCase):
         # Java sends this marker when a party invite reaches a bot the player never talked to about partying. Even if
         # the model says yes, the PARTY tag is dropped so the bot does not take the invite.
         original = self.brain.call_llm
-        self.brain.call_llm = lambda *a, **k: "sure lol [[PARTY]]"
+        self.brain.providers.call_llm = lambda *a, **k: "sure lol [[PARTY]]"
         try:
             response = self.brain.app.test_client().post("/chat", data=self.brain.INVITE_OUT_OF_BLUE,
                 headers={"X-FPC": "Mirella", "X-Mode": "WHISPER", "X-Player": "Tester"})
         finally:
-            self.brain.call_llm = original
+            self.brain.providers.call_llm = original
         self.assertEqual("sure lol", response.get_data(as_text=True))
 
     def test_party_ask_keeps_the_party_tag(self):
         original = self.brain.call_llm
-        self.brain.call_llm = lambda *a, **k: "ya sure, inv me [[PARTY]]"
+        self.brain.providers.call_llm = lambda *a, **k: "ya sure, inv me [[PARTY]]"
         try:
             response = self.brain.app.test_client().post("/chat", data="wanna pt?",
                 headers={"X-FPC": "Mirella", "X-Mode": "WHISPER", "X-Player": "Tester"})
         finally:
-            self.brain.call_llm = original
+            self.brain.providers.call_llm = original
         self.assertEqual("ya sure, inv me [[PARTY]]", response.get_data(as_text=True))
         stored = [m["content"] for m in self.brain.conversations[("Tester", "Mirella")] if m["role"] == "assistant"]
         self.assertEqual(["ya sure, inv me"], stored)  # Java decides whether the bot joins, so history keeps no tag
@@ -1096,12 +1120,12 @@ class ReplyFinalizationTests(unittest.TestCase):
     def test_invite_after_talk_keeps_the_party_tag(self):
         # An invite after party talk is the bot's moment to decide, so its yes must reach Java.
         original = self.brain.call_llm
-        self.brain.call_llm = lambda *a, **k: "k omw [[PARTY]]"
+        self.brain.providers.call_llm = lambda *a, **k: "k omw [[PARTY]]"
         try:
             response = self.brain.app.test_client().post("/chat", data=self.brain.INVITE_AFTER_TALK,
                 headers={"X-FPC": "Mirella", "X-Mode": "WHISPER", "X-Player": "Tester"})
         finally:
-            self.brain.call_llm = original
+            self.brain.providers.call_llm = original
         self.assertEqual("k omw [[PARTY]]", response.get_data(as_text=True))
 
     def test_invite_markers_match_java(self):
@@ -1113,26 +1137,26 @@ class ReplyFinalizationTests(unittest.TestCase):
     def test_party_offer_open_never_carries_the_party_tag(self):
         # A living bot whispering a player first writes its ask; its own ask is not a yes, so the tag is dropped.
         original = self.brain.call_llm
-        self.brain.call_llm = lambda *a, **k: "hey want to party? im a cleric lvl 34 [[PARTY]]"
+        self.brain.providers.call_llm = lambda *a, **k: "hey want to party? im a cleric lvl 34 [[PARTY]]"
         try:
             response = self.brain.app.test_client().post("/chat", data=self.brain.PARTY_OFFER_OPEN,
                 headers={"X-FPC": "Jordil", "X-Mode": "WHISPER", "X-Player": "Tester"})
         finally:
-            self.brain.call_llm = original
+            self.brain.providers.call_llm = original
         self.assertEqual("hey want to party? im a cleric lvl 34", response.get_data(as_text=True))
 
     def test_private_mode_validator_trim_is_diagnosed(self):
         # FPC-051 regression (8A): private modes finalize the reply early (inside finalize_reply), but the diagnostic
         # must still report the validator trim, not "ok". The pre-contract text is recorded on _diag for this.
         original = self.brain.call_llm
-        self.brain.call_llm = lambda *a, **k: (self.brain._diag_record_raw("ok deal [[DISBAND]]") or "ok deal [[DISBAND]]")
+        self.brain.providers.call_llm = lambda *a, **k: (self.brain._diag_record_raw("ok deal [[DISBAND]]") or "ok deal [[DISBAND]]")
         buffer = io.StringIO()
         try:
             with redirect_stdout(buffer):
                 self.brain.app.test_client().post("/chat", data="hi",
                     headers={"X-FPC": "Mirella", "X-Mode": "WHISPER", "X-Player": "Tester"})
         finally:
-            self.brain.call_llm = original
+            self.brain.providers.call_llm = original
         line = next(l for l in buffer.getvalue().splitlines() if l.startswith("[brain]"))
         self.assertIn("outcome=validator-trimmed", line)
 
@@ -1236,10 +1260,7 @@ class TimeoutBudgetTests(unittest.TestCase):
         os.environ["PROVIDER"] = "ollama"
         os.environ.update({k: str(v) for k, v in env.items()})
         try:
-            spec = importlib.util.spec_from_file_location("fpc_brain_budget_test", BRAIN_PATH)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            return module
+            return fresh_brain("fpc_brain_budget_test")
         finally:
             for k, v in saved.items():
                 if v is None:
@@ -1412,13 +1433,13 @@ class LivingVoiceBrainTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.original = (self.brain.MEMORY_DIR, self.brain.MEMORY_FILE, self.brain._memory, self.brain.call_llm)
-        self.brain.MEMORY_DIR = self.temp_dir.name
-        self.brain.MEMORY_FILE = os.path.join(self.temp_dir.name, "fpc_memory.json")
-        self.brain._memory = {}
+        self.brain.memory.MEMORY_DIR = self.temp_dir.name
+        self.brain.memory.MEMORY_FILE = os.path.join(self.temp_dir.name, "fpc_memory.json")
+        self.brain.memory._memory = {}
         self.calls = []
 
     def tearDown(self):
-        self.brain.MEMORY_DIR, self.brain.MEMORY_FILE, self.brain._memory, self.brain.call_llm = self.original
+        self.brain.memory.MEMORY_DIR, self.brain.memory.MEMORY_FILE, self.brain.memory._memory, self.brain.providers.call_llm = self.original
         self.temp_dir.cleanup()
 
     def memory(self, **fields):
@@ -1434,7 +1455,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
         def fake(system, messages, *a, **k):
             self.calls.append((system, list(messages)))
             return model_reply
-        self.brain.call_llm = fake
+        self.brain.providers.call_llm = fake
         response = self.brain.app.test_client().post("/chat", data=text, headers={
             "X-FPC": "Dravyn", "X-Mode": "WHISPER", "X-Player": "Nick", "X-Living-Memory": self.memory(**fields)})
         return response.get_data(as_text=True)
@@ -1496,7 +1517,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.assertEqual("sure, inv me [[PARTY]]", self.whisper("wanna pt?", "sure, inv me [[PARTY]]", mood="friendly", parties=1))
 
     def test_without_the_header_a_whisper_is_unchanged(self):
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(system) or "yo")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(system) or "yo")
         self.brain.app.test_client().post("/chat", data="hey", headers={"X-FPC": "Dravyn", "X-Mode": "WHISPER", "X-Player": "Nick"})
         self.assertIn("Trade behavior:", self.calls[0])
         self.assertNotIn("HOW YOU FEEL", self.calls[0])
@@ -1505,7 +1526,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
         def fake(system, messages, *a, **k):
             self.calls.append((system, list(messages)))
             return "anyone know if cruma is busy rn?"
-        self.brain.call_llm = fake
+        self.brain.providers.call_llm = fake
         response = self.brain.app.test_client().post("/chat", data="", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUTAMBIENT", "X-Player": "", "X-Bot-Level": "34",
             "X-Activity": "hunting in Cruma Tower"})
@@ -1516,12 +1537,12 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.assertEqual("anyone know if cruma is busy rn?", response.get_data(as_text=True))
 
     def test_town_fake_ambient_shout_is_unchanged(self):
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "lfm cruma")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "lfm cruma")
         self.brain.app.test_client().post("/chat", data="", headers={"X-FPC": "Mirella", "X-Mode": "SHOUTAMBIENT", "X-Player": ""})
         self.assertIn("OR an LFM/LFP ad", self.calls[0])
 
     def test_living_answer_to_a_player_shout_is_never_an_ad(self):
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma is packed tonight")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma is packed tonight")
         response = self.brain.app.test_client().post("/chat", data="where is everyone?", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower"})
@@ -1531,7 +1552,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.assertEqual("cruma is packed tonight", response.get_data(as_text=True))
 
     def test_town_fake_answer_to_a_shout_is_unchanged(self):
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "hey there")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "hey there")
         self.brain.app.test_client().post("/chat", data="where is everyone?", headers={
             "X-FPC": "Mirella", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true"})
         self.assertNotIn("WTS/WTB ad", self.calls[0])
@@ -1545,7 +1566,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
         import json, urllib.parse
         memory = urllib.parse.quote_plus(json.dumps({"profile": "you solo grind and avoid parties",
                                                      "examples": ["cruma mobs hit like trucks", "back to pulling"]}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma is quiet")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma is quiet")
         self.brain.app.test_client().post("/chat", data="", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUTAMBIENT", "X-Player": "", "X-Bot-Level": "34",
             "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
@@ -1556,7 +1577,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
     def test_a_named_clan_answers_in_its_temperament(self):
         import json, urllib.parse
         memory = urllib.parse.quote_plus(json.dumps({"profile": "", "clan": "BloodRaven", "stance": "bloodthirsty"}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "lol cry more")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "lol cry more")
         self.brain.app.test_client().post("/chat", data="bloodraven ganked me at cruma", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
@@ -1567,7 +1588,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
         import json, urllib.parse
         memory = urllib.parse.quote_plus(json.dumps({"profile": "", "clan": "BloodRaven", "stance": "peaceful",
                                                      "accusation": "false", "liar": True}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "never happened")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "never happened")
         self.brain.app.test_client().post("/chat", data="bloodraven ganked me again", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
@@ -1577,14 +1598,14 @@ class LivingVoiceBrainTests(unittest.TestCase):
     def test_a_member_may_mention_its_clan_war(self):
         import json, urllib.parse
         memory = urllib.parse.quote_plus(json.dumps({"profile": "", "ownClan": "BloodRaven", "war": "IronHammer"}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "hammers again")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "hammers again")
         self.brain.app.test_client().post("/chat", data="where do people level at 34", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "34", "X-Activity": "hunting in Cruma Tower", "X-Living-Memory": memory})
         self.assertIn("is at war with the clan IronHammer", self.calls[0])
 
     def _start_keep_warm(self, refresh_effects):
-        with mock.patch.object(self.brain, "_ollama_refresh_model", side_effect=refresh_effects) as refresh, \
+        with mock.patch.object(self.brain.providers, "_ollama_refresh_model", side_effect=refresh_effects) as refresh, \
                 mock.patch.object(self.brain.time, "sleep"), \
                 mock.patch.object(self.brain.threading, "Thread") as thread, \
                 redirect_stdout(io.StringIO()):
@@ -1598,7 +1619,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
 
     def test_keep_warm_stops_waiting_for_ollama_after_the_limit(self):
         refused = urllib.error.URLError(ConnectionRefusedError())
-        with mock.patch.object(self.brain, "OLLAMA_STARTUP_WAIT_SECONDS", 0):
+        with mock.patch.object(self.brain.providers, "OLLAMA_STARTUP_WAIT_SECONDS", 0):
             self.assertEqual(1, self._start_keep_warm([refused]))
 
     def test_keep_warm_does_not_retry_a_failed_load(self):
@@ -1607,7 +1628,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
     def test_a_fitting_bot_offers_itself_for_a_group(self):
         import json, urllib.parse
         memory = urllib.parse.quote_plus(json.dumps({"profile": "", "group": "fit"}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "me, 22 bd, inv?")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "me, 22 bd, inv?")
         self.brain.app.test_client().post("/chat", data="any level 21 around?", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "22", "X-Activity": "hunting in Ruins of Agony", "X-Living-Memory": memory})
@@ -1617,7 +1638,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
     def test_a_clan_with_room_offers_itself(self):
         import json, urllib.parse
         memory = urllib.parse.quote_plus(json.dumps({"profile": "", "clanAsk": "fit", "recruitClan": "IronHammer"}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "IronHammer has room, pm me")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "IronHammer has room, pm me")
         self.brain.app.test_client().post("/chat", data="any clan recruiting?", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
@@ -1626,7 +1647,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
     def test_a_spot_question_gets_the_real_zones(self):
         import json, urllib.parse
         memory = urllib.parse.quote_plus(json.dumps({"profile": "", "spotLevel": 30, "spots": ["Cruma Tower", "Sea of Spores"]}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma tower is good")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "cruma tower is good")
         self.brain.app.test_client().post("/chat", data="where to level at 30?", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
@@ -1635,7 +1656,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
     def test_a_raid_member_answers_a_raid_question(self):
         import json, urllib.parse
         memory = urllib.parse.quote_plus(json.dumps({"profile": "", "raid": "going", "boss": "Queen Ant"}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "omw to qa now")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "omw to qa now")
         self.brain.app.test_client().post("/chat", data="anyone going to qa?", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "40", "X-Activity": "raiding", "X-Living-Memory": memory})
@@ -1646,7 +1667,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
         memory = urllib.parse.quote_plus(json.dumps({"profile": "", "castleAsk": "siege", "castle": "Giran", "castleOwner": "IronHammer",
                                                      "siegeDay": "Sunday 20:00", "attackers": ["BloodRaven"], "castleRole": "attacker",
                                                      "roleCastle": "Giran", "castleStance": "bloodthirsty"}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "we are, see you sunday")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "we are, see you sunday")
         self.brain.app.test_client().post("/chat", data="who's sieging Giran?", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})
@@ -1656,7 +1677,7 @@ class LivingVoiceBrainTests(unittest.TestCase):
     def test_an_owner_question_with_no_owner(self):
         import json, urllib.parse
         memory = urllib.parse.quote_plus(json.dumps({"profile": "", "castleAsk": "owner", "castle": "Aden", "castleOwner": ""}))
-        self.brain.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "nobody holds aden")
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "nobody holds aden")
         self.brain.app.test_client().post("/chat", data="who owns aden?", headers={
             "X-FPC": "Dravyn", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true",
             "X-Bot-Level": "40", "X-Activity": "shopping in Giran", "X-Living-Memory": memory})

@@ -292,6 +292,15 @@ public class SimCalendarTest
 			check(false, "no second change on the next tick");
 		}
 		check(host.period == 1, "the period moved once");
+		try
+		{
+			c.advance(at(2026, 1, 12, 18, 0), host); // fails again: the calendar must still know the period moved (competition -> results)
+		}
+		catch (IllegalStateException expected)
+		{
+			// as above
+		}
+		check(host.period == 2 && c.changeAt() == at(2026, 1, 12, 18, 15), "a failed change leaves the calendar's period moved, so the next change is the 15 minute results slot, got " + c.changeAt());
 	}
 
 	private static void noScheduleRules()

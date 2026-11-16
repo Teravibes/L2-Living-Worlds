@@ -140,7 +140,8 @@ public final class SevenSignsCalendar
 		{
 			// the next change is set first: a stock change that throws part-way has moved the period, and must not be forced again by the next tick
 			final long due = _changeAt;
-			_changeAt = nextScheduledChange((_period + 1) % 4, due, _zone);
+			_period = (_period + 1) % 4; // the stock change moves the period first, so a failure part-way leaves it moved
+			_changeAt = nextScheduledChange(_period, due, _zone);
 			_period = host.changePeriod();
 			changes++;
 		}

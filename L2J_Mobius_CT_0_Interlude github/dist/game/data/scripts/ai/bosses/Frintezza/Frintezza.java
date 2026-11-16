@@ -1535,9 +1535,9 @@ public class Frintezza extends Script
 			return;
 		}
 		
-		if (getQuestTimer("songs_effect", _frintezza, null) != null)
+		if ((_onSong == 5) && (getQuestTimer("songs_effect", _frintezza, null) != null))
 		{
-			_abnormal = 0; // Hypnotic Mazurka was cut before its effect started.
+			_abnormal = 0; // Hypnotic Mazurka was cut before its effect started (another song leaves Scarlet's float flag alone).
 		}
 		
 		cancelQuestTimers("songs_play");

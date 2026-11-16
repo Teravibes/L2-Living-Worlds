@@ -1510,6 +1510,7 @@ const state = {
 "DecreaseSkillOnDelevel":"True",
 "DeleteCharAfterDays":"0",
 "Delevel":"True",
+"DisableCp":"False",
 "DisableOverEnchanting":"True",
 "DisableTutorial":"False",
 "DisconnectAfterDeath":"False",

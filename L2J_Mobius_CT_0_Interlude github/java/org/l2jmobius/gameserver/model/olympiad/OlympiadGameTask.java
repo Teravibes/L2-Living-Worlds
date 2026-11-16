@@ -59,7 +59,9 @@ class OlympiadGameTask implements Runnable
 	
 	public boolean isTerminated()
 	{
-		return _terminated || _game._aborted;
+		// run() sets _game to null just before _terminated, so read it once.
+		final OlympiadGame game = _game;
+		return _terminated || (game == null) || game._aborted;
 	}
 	
 	public boolean isStarted()
@@ -295,13 +297,6 @@ class OlympiadGameTask implements Runnable
 			sm.addInt(i);
 			_game.broadcastMessage(sm, true);
 			
-			// Apply buffs at 0 seconds remaining.
-			if (i == 0)
-			{
-				applyBuffs();
-				healplayer();
-			}
-			
 			switch (i)
 			{
 				case 10:
@@ -328,6 +323,10 @@ class OlympiadGameTask implements Runnable
 		{
 			return false;
 		}
+		
+		// Apply buffs at 0 seconds remaining (the countdown loop ends at 1, so it never reaches 0).
+		applyBuffs();
+		healplayer();
 		
 		if (!_game.makeCompetitionStart())
 		{

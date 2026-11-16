@@ -1610,7 +1610,7 @@ public class Formulas
 		double restorePercent = baseRestorePercent * BaseStat.WIT.calcBonus(caster);
 		if ((restorePercent - baseRestorePercent) > 20.0)
 		{
-			restorePercent += 20.0;
+			restorePercent = baseRestorePercent + 20.0; // WIT adds at most 20 points.
 		}
 		
 		restorePercent = Math.max(restorePercent, baseRestorePercent);

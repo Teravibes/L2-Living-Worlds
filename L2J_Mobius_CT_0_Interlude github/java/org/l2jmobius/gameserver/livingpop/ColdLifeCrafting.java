@@ -97,10 +97,6 @@ final class ColdLifeCrafting
 		{
 			return true; // a raid party, a sieging clan, a clan on its quest or a festival party is cold from start to end
 		}
-		if (bot.isOnSub())
-		{
-			return true; // shortcut: a bot playing its subclass stays cold (the live character has no subclass set up); upgrade with Player subclass sync
-		}
 		if (bot.isOnSub() && (bot.getMainClass() == bot.getClassId()))
 		{
 			if (DAMAGED_CLASS_LOGGED.add(bot.getId()))

@@ -416,7 +416,17 @@ final class LivingPopulationColdResolver
 
 		try
 		{
-			synchronized (bot) // the row flusher (ColdBotDao, above speed 1) reads a bot under this lock: never a half-resolved bot
+			if (_host.dao().writesBehind())
+			{
+				// Above speed 1 (no hot bots): the row flusher reads a bot under its lock, so it never sees a half-resolved bot. At 1x nothing is
+				// held here, as on main: rows are written at once and hot and pool threads that need the bot never wait for a resolve.
+				// A resolve that started at 1x and ends above it is not locked; its last update() marks the bot again, so the next flush corrects any row read halfway.
+				synchronized (bot)
+				{
+					resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+				}
+			}
+			else
 			{
 				resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
 			}

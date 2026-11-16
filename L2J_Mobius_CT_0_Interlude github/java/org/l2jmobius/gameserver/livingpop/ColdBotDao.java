@@ -55,6 +55,7 @@ public class ColdBotDao
 	/** Bots whose row is older than their state: written by the next {@link #flush()} (SimSpeed above 1 only). */
 	private final WriteBehind<ColdBot> _dirty = new WriteBehind<>();
 	private final ReentrantLock _flushLock = new ReentrantLock(); // one flush at a time, forced or by the flusher
+	private final Object _flusherLock = new Object(); // guards _flusher's start and end
 	private volatile boolean _writeBehind; // set while the resolver runs; off at stop and shutdown, so a late update writes at once
 	private volatile long _lastFlushAt; // real time
 	private volatile long _lastFlushSim; // sim time
@@ -516,7 +517,8 @@ public class ColdBotDao
 
 	/**
 	 * Writes every marked row now, on the calling thread, and returns when all that can be written are. Safe from any thread; waits for a flush
-	 * already running. Call it before reading rows another way, on a speed change, at a snapshot and at stop. A database that is down is logged once.
+	 * already running. NEVER call it while holding a bot's lock: the flush needs each marked bot's lock, and the resolver holds one while it resolves
+	 * that bot above speed 1. Call it before reading rows another way, on a speed change, at a snapshot and at stop. A database that is down is logged once.
 	 */
 	public void flush()
 	{
@@ -543,7 +545,7 @@ public class ColdBotDao
 			});
 			if (failed > 0)
 			{
-				LOGGER.warning("LivingPopulation: " + failed + " bot row(s) are not written yet and stay queued for the next flush" + ((streak[0] >= FLUSH_MAX_FAILURES) ? " (the database looks down: the rest were not tried)" : "") + ": " + first[0]);
+				LOGGER.warning("LivingPopulation: " + failed + " bot row(s) are not written yet and stay queued for the next flush" + ((streak[0] >= FLUSH_MAX_FAILURES) ? " (the database looks down: rows after the third failure were not tried)" : "") + ": " + first[0]);
 			}
 		}
 		finally
@@ -592,11 +594,17 @@ public class ColdBotDao
 		}
 	}
 
+	/** @return whether updates are being held back for a flush now (the resolver runs and the speed is above 1) */
+	public boolean writesBehind()
+	{
+		return _writeBehind && (LivingClock.speed() > 1);
+	}
+
 	/** @param on whether updates above speed 1 are held until a flush; turned off, every update writes at once (and the flusher thread ends) */
 	public void setWriteBehind(boolean on)
 	{
 		_writeBehind = on;
-		synchronized (_flushLock)
+		synchronized (_flusherLock)
 		{
 			if (on && (_flusher == null))
 			{

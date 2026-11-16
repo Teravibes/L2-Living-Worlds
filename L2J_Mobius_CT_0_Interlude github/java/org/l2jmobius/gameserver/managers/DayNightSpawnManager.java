@@ -69,6 +69,26 @@ public class DayNightSpawnManager
 	}
 	
 	/**
+	 * @return the spawns that exist by day only, by identity (spawn equality is location equality)
+	 */
+	public Set<Spawn> getDaySpawns()
+	{
+		final Set<Spawn> spawns = Collections.newSetFromMap(new IdentityHashMap<>());
+		spawns.addAll(_dayCreatures);
+		return spawns;
+	}
+	
+	/**
+	 * @return the spawns that exist by night only, by identity (spawn equality is location equality)
+	 */
+	public Set<Spawn> getNightSpawns()
+	{
+		final Set<Spawn> spawns = Collections.newSetFromMap(new IdentityHashMap<>());
+		spawns.addAll(_nightCreatures);
+		return spawns;
+	}
+	
+	/**
 	 * Spawn Day Creatures, and Unspawn Night Creatures
 	 */
 	public void spawnDayCreatures()

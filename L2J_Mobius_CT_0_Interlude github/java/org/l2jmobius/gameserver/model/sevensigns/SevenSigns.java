@@ -787,7 +787,7 @@ public class SevenSigns
 	 */
 	public int getStrifeEffectOwner()
 	{
-		return isSealValidationPeriod() ? getSealOwner(SEAL_STRIFE) : CABAL_NULL;
+		return org.l2jmobius.gameserver.livingpop.SevenSignsRules.strifeInForce(isSealValidationPeriod(), getSealOwner(SEAL_STRIFE)); // the same rule the cold model and its test use
 	}
 	
 	public int getSealProportion(int seal, int cabal)

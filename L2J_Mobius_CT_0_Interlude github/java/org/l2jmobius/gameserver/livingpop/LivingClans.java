@@ -767,7 +767,7 @@ public final class LivingClans
 		final LivingClans clans = ACTIVE;
 		if ((clans != null) && clans.isLivingClan(clanId))
 		{
-			clans._book.grudges().hitByClan(clanId, otherId, hit, ClanGrudges.settings().temper(clans.stance(clanId)), System.currentTimeMillis());
+			clans._book.grudges().hitByClan(clanId, otherId, hit, ClanGrudges.settings().temper(clans.stance(clanId)), LivingClock.now()); // every grudge stamp is on the living clock, whoever caused it
 		}
 	}
 
@@ -787,7 +787,7 @@ public final class LivingClans
 		{
 			return;
 		}
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now(); // grudges are kept on the living clock (ClanWars writes them in it)
 		final ClanGrudges grudges = clans._book.grudges();
 		final ClanGrudges.Temper temper = ClanGrudges.settings().temper(clans.stance(clanId));
 		if (hit != null)
@@ -816,7 +816,7 @@ public final class LivingClans
 		final LivingClans clans = ACTIVE;
 		if ((clans != null) && clans.isLivingClan(clanId))
 		{
-			clans._book.ledger().log(clanId, System.currentTimeMillis(), text);
+			clans._book.ledger().log(clanId, LivingClock.now(), text);
 		}
 	}
 
@@ -1072,7 +1072,7 @@ public final class LivingClans
 				clan.changeLevel(clan.getLevel() + 1);
 				clan.updateClanInDB(); // changeLevel stores the level only: the reputation it took is saved here
 				_savedReputation.put(clan.getId(), clan.getReputationScore());
-				leader.getDecisions().add(System.currentTimeMillis(), null, "Raised the clan " + clan.getName() + " to level " + clan.getLevel() + " for " + reputation + " reputation");
+				leader.getDecisions().add(LivingClock.now(), null, "Raised the clan " + clan.getName() + " to level " + clan.getLevel() + " for " + reputation + " reputation");
 				_dao.update(leader);
 				LOGGER.info("LivingPopulation: clan " + clan.getName() + " is now level " + clan.getLevel() + " (" + reputation + " reputation).");
 				continue;
@@ -1098,7 +1098,7 @@ public final class LivingClans
 			}
 			leader.setSp(leader.getSp() - cost.sp());
 			clan.changeLevel(clan.getLevel() + 1);
-			leader.getDecisions().add(System.currentTimeMillis(), null, "Raised the clan " + clan.getName() + " to level " + clan.getLevel());
+			leader.getDecisions().add(LivingClock.now(), null, "Raised the clan " + clan.getName() + " to level " + clan.getLevel());
 			_dao.update(leader);
 			LOGGER.info("LivingPopulation: clan " + clan.getName() + " is now level " + clan.getLevel() + ".");
 		}
@@ -1146,7 +1146,7 @@ public final class LivingClans
 						bot.setClanId(0L);
 						bot.getClanLife().joined(0L); // in no clan now; no rejoin wait, as the server gives a graduate no join penalty (it may join the main pledge)
 						bot.getItems().takeIn(ClanRules.ACADEMY_CIRCLET, 1);
-						bot.getDecisions().add(System.currentTimeMillis(), null, "Graduated from the academy of " + clan.getName() + " (" + reputation + " clan reputation) and got the academy circlet");
+						bot.getDecisions().add(LivingClock.now(), null, "Graduated from the academy of " + clan.getName() + " (" + reputation + " clan reputation) and got the academy circlet");
 						LOGGER.info("LivingPopulation: " + bot.getName() + " graduated from the academy of clan " + clan.getName() + " (+" + reputation + " reputation).");
 					}
 					_dao.update(bot);
@@ -1389,7 +1389,7 @@ public final class LivingClans
 		clan.broadcastToOnlineMembers(new PledgeSkillList(clan));
 		clan.updateClanInDB(); // the server saves no reputation change by itself
 		_savedReputation.put(clan.getId(), clan.getReputationScore());
-		leader.getDecisions().add(System.currentTimeMillis(), null, "The clan " + clan.getName() + " learned " + skill.getName() + " " + skill.getLevel() + " for " + pick.cost() + " reputation");
+		leader.getDecisions().add(LivingClock.now(), null, "The clan " + clan.getName() + " learned " + skill.getName() + " " + skill.getLevel() + " for " + pick.cost() + " reputation");
 		LOGGER.info("LivingPopulation: clan " + clan.getName() + " learned the clan skill " + skill.getName() + " " + skill.getLevel() + " (" + pick.cost() + " reputation).");
 		return true;
 	}
@@ -1471,7 +1471,7 @@ public final class LivingClans
 				}
 			}
 			final String kind = (type == ClanRules.ACADEMY) ? "academy" : knights ? "order of knights" : "royal guard";
-			leader.getDecisions().add(System.currentTimeMillis(), null, "Made the " + kind + " " + name + " of the clan " + clan.getName() + ((captain == null) ? "" : (", captained by " + captain.getName())));
+			leader.getDecisions().add(LivingClock.now(), null, "Made the " + kind + " " + name + " of the clan " + clan.getName() + ((captain == null) ? "" : (", captained by " + captain.getName())));
 			_dao.update(leader);
 			LOGGER.info("LivingPopulation: clan " + clan.getName() + " made its " + kind + " " + name + ".");
 		}
@@ -1976,7 +1976,7 @@ public final class LivingClans
 		{
 			_book.refuse(player.getObjectId(), clan.getId(), now + settings.playerRetryMs());
 			whisper(player, leader, "Sorry, we're not taking anyone right now. Maybe later.");
-			leader.getDecisions().add(now, null, "Turned down " + player.getName() + " for the clan " + clan.getName());
+			leader.getDecisions().add(LivingClock.now(), null, "Turned down " + player.getName() + " for the clan " + clan.getName());
 			LOGGER.info("LivingPopulation: " + leader.getName() + " (" + clan.getName() + ") turned down " + player.getName() + " by the roll.");
 			return;
 		}
@@ -2037,7 +2037,7 @@ public final class LivingClans
 	private synchronized void officers(Map<Long, ColdBot> byChar)
 	{
 		final ClanRules.Settings settings = SETTINGS;
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now(); // members' joined times (bots' and the book's) are on the living clock
 		final Set<Long> players = new HashSet<>();
 		for (ClanRules.Entry entry : _book.entries())
 		{

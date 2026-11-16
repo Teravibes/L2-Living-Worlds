@@ -180,13 +180,13 @@ public class PhantomOlympiadRulesTest
 		eq(0, PhantomOlympiadRules.missing(3, 0), "0 wanted turns it off");
 	}
 
-	/** The minimum is 1 point, classed or not. */
+	/** Stock minimums: 3 points for classed, 5 for non-classed. */
 	private static void testPoints()
 	{
-		eqBool(true, PhantomOlympiadRules.hasPointsFor(true, 1), "classed at 1");
-		eqBool(false, PhantomOlympiadRules.hasPointsFor(true, 0), "classed below 1");
-		eqBool(true, PhantomOlympiadRules.hasPointsFor(false, 1), "non-classed at 1");
-		eqBool(false, PhantomOlympiadRules.hasPointsFor(false, 0), "non-classed below 1");
+		eqBool(true, PhantomOlympiadRules.hasPointsFor(true, 3), "classed at 3");
+		eqBool(false, PhantomOlympiadRules.hasPointsFor(true, 2), "classed below 3");
+		eqBool(true, PhantomOlympiadRules.hasPointsFor(false, 5), "non-classed at 5");
+		eqBool(false, PhantomOlympiadRules.hasPointsFor(false, 4), "non-classed below 5");
 	}
 
 	private static void testIsFree()

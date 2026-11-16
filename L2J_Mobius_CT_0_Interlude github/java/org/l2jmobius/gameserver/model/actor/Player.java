@@ -5175,6 +5175,9 @@ public class Player extends Playable
 	@Override
 	public boolean doDie(Creature killer)
 	{
+		// Playable.doDie clears the charm, so read it before.
+		final boolean charmedInSiege = hasCharmOfCourage() && isInSiege() && isInsideZone(ZoneId.SIEGE);
+		
 		// Kill the Player
 		if (!super.doDie(killer))
 		{
@@ -5311,7 +5314,8 @@ public class Player extends Playable
 					}
 					
 					// Should not penalize player when lucky, in a non siege PvP zone or is in an event.
-					if (PlayerConfig.PLAYER_DELEVEL && !isLucky() && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
+					// Charm of Courage prevents the exp loss when killed during a siege.
+					if (PlayerConfig.PLAYER_DELEVEL && !isLucky() && !charmedInSiege && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
 					{
 						calculateDeathExpPenalty(killer, isAtWarWith(pk));
 					}

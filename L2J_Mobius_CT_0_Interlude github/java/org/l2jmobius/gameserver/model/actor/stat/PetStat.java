@@ -20,6 +20,7 @@
  */
 package org.l2jmobius.gameserver.model.actor.stat;
 
+import org.l2jmobius.gameserver.config.custom.ClassBalanceConfig;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.PetDataTable;
 import org.l2jmobius.gameserver.model.actor.Creature;
@@ -187,7 +188,13 @@ public class PetStat extends SummonStat
 	@Override
 	public double getMDef(Creature target, Skill skill)
 	{
-		return calcStat(Stat.MAGIC_DEFENCE, getActiveChar().getPetLevelData().getPetMDef(), target, skill);
+		double defence = getActiveChar().getPetLevelData().getPetMDef();
+		// Class balance: the owner's class, when a monster's skill hits the pet (as CreatureStat.getMDef does for servitors).
+		if ((skill != null) && (target != null) && !target.isPlayable())
+		{
+			defence *= skill.isMagic() ? ClassBalanceConfig.PVE_MAGICAL_SKILL_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()] : ClassBalanceConfig.PVE_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()];
+		}
+		return calcStat(Stat.MAGIC_DEFENCE, defence, target, skill);
 	}
 	
 	@Override

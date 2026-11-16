@@ -1497,6 +1497,7 @@ const state = {
 "CommonRecipeLimit":"50",
 "CpRegenMultiplier":"100",
 "CraftingEnabled":"True",
+"CraftingInCombat":"False",
 "DanceCancelBuff":"False",
 "DanceConsumeAdditionalMP":"True",
 "DaysBeforeAcceptNewClanWhenDismissed":"1",

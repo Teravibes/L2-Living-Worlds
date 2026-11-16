@@ -678,13 +678,14 @@ public class Attackable extends Npc
 						
 						// Check for an over-hit enabled strike
 						// (When in party, the over-hit exp bonus is given to the whole party and splitted proportionally through the party members)
+						// The party is rewarded once, through whichever member the loop reaches first, so check the over-hitter is in it.
 						final Creature overhitAttacker = _overhitAttacker;
 						if (_overhit && (overhitAttacker != null))
 						{
 							final Player player = overhitAttacker.asPlayer();
-							if ((player != null) && (attacker == player))
+							if ((player != null) && rewardedMembers.contains(player))
 							{
-								attacker.sendPacket(SystemMessageId.OVER_HIT);
+								player.sendPacket(SystemMessageId.OVER_HIT);
 								exp += calculateOverhitExp(exp);
 							}
 						}

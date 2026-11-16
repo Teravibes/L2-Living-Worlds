@@ -47,6 +47,8 @@ public class AuctionableHall extends ClanHall
 	protected boolean _paid;
 	final int _lease;
 	private ScheduledFuture<?> _feeTask;
+	/** The FeeTask that may run: an older one (the previous owner's chain) stops. */
+	private volatile FeeTask _currentFee;
 	
 	public AuctionableHall(StatSet set)
 	{
@@ -116,7 +118,9 @@ public class AuctionableHall extends ClanHall
 			_feeTask.cancel(false);
 		}
 		
-		_feeTask = ThreadPool.schedule(new FeeTask(), delay);
+		final FeeTask task = new FeeTask();
+		_currentFee = task; // set before it can run
+		_feeTask = ThreadPool.schedule(task, delay);
 	}
 	
 	/**
@@ -157,6 +161,11 @@ public class AuctionableHall extends ClanHall
 		{
 			try
 			{
+				if (_currentFee != this)
+				{
+					return; // replaced by a newer chain (new owner): no charge, no new schedule
+				}
+				
 				final long _time = System.currentTimeMillis();
 				if (isFree())
 				{

@@ -94,6 +94,10 @@ public final class ColdRotation
 	private static final int KITE_STEP = 300;
 	private static final int KITE_MAX_STEPS = 3;
 	private static final long KITE_PAUSE = 4000;
+	/** A baby pet's think (BabyPet.CastTask: first at 3 s, then every 2 s). */
+	private static final long BABY_THINK_MS = 2000;
+	private static final int BABY_HEAL_MINOR = 4717;
+	private static final int BABY_HEAL_MAJOR = 4718;
 	private static final long KITE_MOVE_MS = 1500;
 	/** The virtual clock's start (the engine's pacing and the controller compare with it). */
 	private static final long EPOCH = 1_000_000_000L;
@@ -408,7 +412,7 @@ public final class ColdRotation
 		final Skill summon = (pet == null) ? null : body.getKnownSkill(pet.summonSkill());
 		if (summon != null)
 		{
-			for (AbstractEffect effect : summon.getEffects(EffectScope.GENERAL))
+			for (AbstractEffect effect : ColdHits.general(summon))
 			{
 				if (effect.getClass().getSimpleName().equals("Summon"))
 				{
@@ -557,6 +561,19 @@ public final class ColdRotation
 		final double hateRatio = mob.getHateRatio(body); // the template's SetHateGroup / Occupation / Race on the bot's damage (Attackable.addDamage; step 1b row 10)
 		double hatePet = 0;
 		long nextPetSwing = 0;
+		// A baby pet's heals on its owner (BabyPet.CastTask): Greater Heal Trick under 15% HP on 75% of its thinks, Heal Trick under 80% on 25%, as expected values.
+		// shortcut: its MP does not regenerate inside one fight and it casts no buff (the three pets' data has only the two heals), upgrade by reading the pet's MP regen.
+		// shortcut: the heal is applied through the real status of the shared dummy body (a combat capture could record it), and the pet's MP resets each fight so cold heals slightly
+		// stronger than hot, upgrade by healing a copy of the status and carrying the pet's MP across fights.
+		final Skill babyMinor0 = babyHeal(ownPet, BABY_HEAL_MINOR);
+		final Skill babyMajor = (babyHeal(ownPet, BABY_HEAL_MAJOR) != null) ? babyHeal(ownPet, BABY_HEAL_MAJOR) : babyMinor0; // with one heal known, BabyPet.onSpawn sets both to it
+		final Skill babyMinor = (babyMinor0 != null) ? babyMinor0 : babyMajor;
+		double babyMp = (babyMajor == null) ? 0 : ownPet.getMaxMp();
+		double babyCredit = 0;
+		long nextBabyThink = 3000;
+		long babyLandAt = -1;
+		Skill babyCasting = null;
+		final Map<Integer, Long> babyReadyAt = new HashMap<>();
 
 		// A ranged bot (a bow, or a mage at its casting range) lands its first hits before the monster walks up (step 4);
 		// the monster's own reach counts (a ranged monster shoots back from there).
@@ -937,6 +954,34 @@ public final class ColdRotation
 					}
 				}
 
+				// The baby pet's cast lands (its cast time after the think), then its next think.
+				if ((babyCasting != null) && (t >= babyLandAt))
+				{
+					body.setCurrentHp(botHp);
+					babyCasting.applyEffects(ownPet, body);
+					hpHealed += Math.max(0, body.getCurrentHp() - botHp);
+					botHp = body.getCurrentHp();
+					babyCasting = null;
+				}
+				if ((babyMajor != null) && (babyCasting == null) && (t >= nextBabyThink) && (botHp > 0))
+				{
+					nextBabyThink = t + BABY_THINK_MS;
+					final double hpShare = botHp / body.getMaxHp();
+					final Skill pick = (hpShare < 0.15) ? babyMajor : ((babyMinor != babyMajor) && (hpShare < 0.8)) ? babyMinor : null;
+					if (pick != null)
+					{
+						babyCredit += (pick == babyMajor) ? 0.75 : 0.25;
+						if ((babyCredit >= 1) && (babyReadyAt.getOrDefault(pick.getId(), 0L) <= t) && (babyMp >= pick.getMpConsume()))
+						{
+							babyCredit -= 1;
+							babyMp -= pick.getMpConsume();
+							babyCasting = pick;
+							babyLandAt = t + pick.getHitTime();
+							babyReadyAt.put(pick.getId(), t + pick.getReuseDelay());
+						}
+					}
+				}
+
 				// The monster's cast ends: it lands on whoever it hates more.
 				if ((mobPending != null) && (t >= mobCastUntil) && (mobHp > 0))
 				{
@@ -1192,6 +1237,18 @@ public final class ColdRotation
 				body.stopSkillEffects(org.l2jmobius.gameserver.model.skill.enums.SkillFinishType.REMOVED, held.getId());
 			}
 			mob.stopAllEffects(); // the monster's body is shared: it starts the next timeline clean
+			// A damage skill or DoT put on it for real adds the bot's body (and its pet) to its hate list (Attackable.addDamage) and sets its AI to
+			// attack, which puts it on the think task. The template is kept for the whole uptime, so without this every body that ever fought it stays
+			// in memory with its whole inventory, and the unspawned monster thinks every second (FPC-458).
+			mob.clearAggroList();
+			// Every hit also puts the body (and its pet) on the monster's attacker list (NpcStatus.reduceHp), which only death, a teleport or the AI's
+			// think ever clears. The template never dies or thinks, so each body that hit it stayed reachable for the whole uptime (FPC-483).
+			mob.getAttackByList().clear();
+			if (mob.hasAI())
+			{
+				mob.getAI().stopAITask();
+				mob.detachAI();
+			}
 			mob.setSpoilerObjectId(0);
 			for (Integer id : readyAt.keySet())
 			{
@@ -1227,6 +1284,17 @@ public final class ColdRotation
 		final boolean stalemate = !window && ((mobHp > 0) || (standing(packHp) > 0));
 		final Pet petOut = (pet == null) ? null : (summon == null) ? new Pet(0, ColdBody.ownerExpShare(ownPet), false, 0, 0) : new Pet(summon.skill().getId(), summon.expShare(), petHp <= 0, summon.crystalItem(), summon.crystalsPerMs());
 		return new Fight(window ? t : stalemate ? STALEMATE_MS : t, stalemate, mpSpent - mpRegained, hpTaken, hpVariance, hpHealed, ss, sps, casts, charges, spoiled, petOut, 0, 0, Map.of(), java.util.List.of(), areaTaken, areaVariance, dotTaken, dotSeconds, dotCount);
+	}
+
+	/** @return the baby pet's heal skill of this id at its level (PetData.getAvailableLevel, as BabyPet.onSpawn reads it), or null for any other pet */
+	private static Skill babyHeal(org.l2jmobius.gameserver.model.actor.Summon pet, int skillId)
+	{
+		if ((pet == null) || !pet.getTemplate().isType("BabyPet"))
+		{
+			return null;
+		}
+		final int level = org.l2jmobius.gameserver.data.xml.PetDataTable.getInstance().getPetData(pet.getId()).getAvailableLevel(skillId, pet.getLevel());
+		return (level == 0) ? null : org.l2jmobius.gameserver.data.xml.SkillData.getInstance().getSkill(skillId, level);
 	}
 
 	/** @return how many of the rest of a pack still stand */
@@ -1332,7 +1400,7 @@ public final class ColdRotation
 	private static double dotPerSecond(Skill skill)
 	{
 		double total = 0;
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			total += Math.max(0, effect.getDamagePerSecond());
 		}
@@ -1356,7 +1424,7 @@ public final class ColdRotation
 		{
 			return null;
 		}
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			if (effect.getClass().getSimpleName().equals("Summon"))
 			{
@@ -1378,7 +1446,7 @@ public final class ColdRotation
 	/** @return an HpDrain skill's share of its damage the caster gets back (its power), 0 for another skill */
 	private static double drainShare(Skill skill)
 	{
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			if (effect.getClass().getSimpleName().equals("HpDrain"))
 			{
@@ -1391,7 +1459,7 @@ public final class ColdRotation
 	/** @return whether the skill carries an effect of this handler */
 	static boolean hasEffect(Skill skill, String handler)
 	{
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			if (effect.getClass().getSimpleName().equals(handler))
 			{
@@ -1415,7 +1483,7 @@ public final class ColdRotation
 	/** @return the charges a builder adds (FocusEnergy/FocusMaxEnergy), 0 for any other skill */
 	private static int chargeGain(Skill skill)
 	{
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			final String name = effect.getClass().getSimpleName();
 			if (name.equals("FocusEnergy"))
@@ -1433,7 +1501,7 @@ public final class ColdRotation
 	/** @return the most charges the builder reaches (its effect's charge parameter) */
 	private static int chargeCap(Skill skill)
 	{
-		for (AbstractEffect effect : skill.getEffects(EffectScope.GENERAL))
+		for (AbstractEffect effect : ColdHits.general(skill))
 		{
 			if (effect.getClass().getSimpleName().startsWith("FocusEnergy") || effect.getClass().getSimpleName().startsWith("FocusMaxEnergy"))
 			{

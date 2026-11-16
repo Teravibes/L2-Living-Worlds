@@ -684,6 +684,21 @@ public class CreatureStat
 		return skill == null ? 1 : (int) calcStat(Stat.MP_CONSUME, skill.getMpInitialConsume(), null, skill);
 	}
 	
+	/**
+	 * @param mpCost an MP cost of the skill (its initial or its main cost)
+	 * @param skill the skill
+	 * @return the part of that cost paid with HP instead of MP ({@link Stat#MP_COST_AS_HP}; 0 unless a module set the stat)
+	 */
+	public int getMpCostAsHp(int mpCost, Skill skill)
+	{
+		if ((mpCost <= 0) || (skill == null))
+		{
+			return 0;
+		}
+		final double share = calcStat(Stat.MP_COST_AS_HP, 0, null, skill);
+		return (share <= 0) ? 0 : (int) Math.round(mpCost * Math.min(1, share));
+	}
+	
 	public byte getAttackElement()
 	{
 		// temp fix starts

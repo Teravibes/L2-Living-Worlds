@@ -1086,7 +1086,7 @@ public class FakePlayerStoreFactory
 	/**
 	 * Builds a dedicated Ancient Adena SELL store: a single line offering Ancient Adena for regular adena, so
 	 * a player can buy some to spend at the Mammon merchants. Priced by the flat {@link #ANCIENT_ADENA_SELL_UNIT}
-	 * (AA has no reference price), not the level-gated grade roll.
+	 * (kept flat on purpose, apart from the {@code AncientAdenaPrice} reference price), not the level-gated grade roll.
 	 * @return a one-entry sell stock, or empty if the Ancient Adena template is unavailable
 	 */
 	public static List<FakePlayerStoreItem> generateAncientAdenaSell()

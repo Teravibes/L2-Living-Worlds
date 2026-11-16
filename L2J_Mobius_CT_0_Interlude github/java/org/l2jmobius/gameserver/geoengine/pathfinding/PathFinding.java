@@ -36,6 +36,8 @@ import org.l2jmobius.gameserver.model.World;
 public class PathFinding
 {
 	private static final Logger LOGGER = Logger.getLogger(PathFinding.class.getName());
+	/** Living Worlds: how far from the asked height another floor of the same cell may be to be tried when no path is found. */
+	private static final int LAYER_RETRY = 64;
 	
 	private BufferInfo[] _allBuffers;
 	
@@ -179,7 +181,28 @@ public class PathFinding
 		List<GeoLocation> path = null;
 		try
 		{
-			final GeoNode result = buffer.findPath(gx, gy, gz, gtx, gty, gtz);
+			// Living Worlds: when no path is found, try again from another floor of the start or target cell that lies
+			// within LAYER_RETRY of the asked height. A character placed a little below the real floor (for example by a
+			// lower client height) otherwise resolves to a sealed layer under it and can never move out.
+			final int[] starts = layersNear(geoEngine, gx, gy, gz, z);
+			final int[] targets = layersNear(geoEngine, gtx, gty, gtz, tz);
+			GeoNode result = null;
+			search:
+			for (int startZ : starts)
+			{
+				for (int targetZ : targets)
+				{
+					if ((startZ != gz) || (targetZ != gtz))
+					{
+						buffer.reset();
+					}
+					result = buffer.findPath(gx, gy, startZ, gtx, gty, targetZ);
+					if (result != null)
+					{
+						break search;
+					}
+				}
+			}
 			if (result == null)
 			{
 				return null;
@@ -319,6 +342,37 @@ public class PathFinding
 		}
 		
 		return path;
+	}
+	
+	/**
+	 * Living Worlds: the cell's floor nearest to the asked height first, then the next floor above and below it when they
+	 * lie within {@link #LAYER_RETRY} of the asked height, nearest first.
+	 * @param geoEngine the geodata engine
+	 * @param geoX the cell X
+	 * @param geoY the cell Y
+	 * @param nearest the floor nearest to the asked height
+	 * @param asked the asked height
+	 * @return the floors to try, in order
+	 */
+	private static int[] layersNear(GeoEngine geoEngine, int geoX, int geoY, int nearest, int asked)
+	{
+		final int above = geoEngine.getNextHigherZ(geoX, geoY, nearest + 1);
+		final int below = geoEngine.getNextLowerZ(geoX, geoY, nearest - 1);
+		final boolean useAbove = (above > (nearest + 1)) && (Math.abs(above - asked) <= LAYER_RETRY);
+		final boolean useBelow = (below < (nearest - 1)) && (Math.abs(below - asked) <= LAYER_RETRY);
+		if (useAbove && useBelow)
+		{
+			return Math.abs(above - asked) <= Math.abs(below - asked) ? new int[] { nearest, above, below } : new int[] { nearest, below, above };
+		}
+		if (useAbove)
+		{
+			return new int[] { nearest, above };
+		}
+		if (useBelow)
+		{
+			return new int[] { nearest, below };
+		}
+		return new int[] { nearest };
 	}
 	
 	/**

@@ -9,9 +9,11 @@
 #   - libs\GameServer.jar and libs\LoginServer.jar are ALWAYS included automatically - do NOT list them.
 #   - Blank lines and lines starting with # are ignored.
 #   - Forward or back slashes are both fine.
-#   - Do NOT list files a tester may have customized (e.g. game\config\*.ini,
-#     especially Rates.ini) - overwriting those would reset their settings.
-#     Mention any new config keys in the release notes instead.
+#   - List every config file that changed (game\config, login\config, module
+#     config folders). The patch does not put them at their real place: they go
+#     to config-updates\ and the servers install them at their next start,
+#     backing up the tester's file to config-backup\before-<version>\ and
+#     keeping the settings the tester changed. Name them in the release notes.
 #   - After every commit, re-check this list and report to the owner which
 #     entries are no longer needed. The owner decides on the spot whether each
 #     one stays or goes; never remove an entry without that decision. A tester
@@ -21,102 +23,57 @@
 #   - The build FAILS if a listed file is missing from the pack, so a typo or a
 #     stale path can't ship a broken patch.
 #
-# ---- current release -------------------------------------------------------
-# Hunters fight back when a monster attacks them (FPC-405): Java only (in the jar).
-# Town bot store prices (FPC-397): Java only (in the jar) plus tools/l2admin/index.html (listed below). New Rates.ini
-# keys FakePlayerStoreRecipePriceMultiplier, FakePlayerStoreMaterialPriceMultiplier,
-# FakePlayerStoreBlessedScrollPriceMultiplier (2.5), FakePlayerStoreCategoryPriceExcludedItems, and (FPC-398)
-# FakePlayerStoreGearBuyMin 0.6 / FakePlayerStoreGearBuyMax 0.95 default in Java;
-# Rates.ini does not ship, so mention them in the release notes.
-# Phantom playstyles, fallback and support skills: Java (in the jar), the playstyle schema and data (attackAfterMs),
-# the l2admin Playstyles page, and the new combat-measure test module (off by default; its module.ini is new, so no
-# tester has customized it). FakePlayers.ini ships with the new key PhantomSkillFallbackMode (MISSING_ONLY, also the
-# Java default). It overwrites the tester's copy, so mention that in the release notes.
-game/config/Custom/FakePlayers.ini
-game/data/PhantomPlaystyles.xml
-game/data/xsd/PhantomPlaystyles.xsd
-tools/l2admin/index.html
-game/modules/combat-measure/module.json
-game/modules/combat-measure/MODULE.md
-game/modules/combat-measure/config/module.ini
-game/modules/combat-measure/scripts/CombatMeasureModule.java
-# Fish out of town stores and bots logging off for their off-hours (FPC-388, FPC-389): Java (in the jar) plus the
-# Living Population module files. module.ini adds DowntimeLogoutPercent (50, also the script default) and overwrites
-# the tester's copy, so their own changes to it must be redone after patching.
+# ---- next release (not released yet) ---------------------------------------
+# From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
+# say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
+# next patch on their changed settings are kept. Java rides in the jar.
+# NPC.ini: shift-click on a monster shows its stats with the drop and spoil lists (AltGameViewNpc) and monsters show
+# their level (ShowNpcLevel), both now True. The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
+game/config/NPC.ini
+# The brain is now fpc_brain.py plus the brain_service folder (FPC-502). Both must ship together: the new
+# fpc_brain.py does not start without the folder.
+brain/fpc_brain.py
+brain/brain_service
+# The fallback updater's message about config files changed with FPC-503.
+launcher/update.ps1
+#
+# ---- current release: v0.4.5 ----------------------------------------------
+# Castles, clan halls, Olympiad and noblesse for living bots, progression items (dyes, augments, fishing rewards),
+# race shares, NamedBots, the Rates.ini rework (never-drop list, no skill books switch, drop amount only on stackable
+# items), the custom buylist template and the startup warning fixes. The Java fixes (Elven Village lake, Catacomb of the
+# Heretic floor, cursed weapon bearers, Queen Ant nurses) ride in the jar.
+# module.ini, General.ini and Rates.ini overwrite the tester's copies, so their own changes must be redone after patching.
 game/modules/living-population/MODULE.md
+game/modules/living-population/module.json
 game/modules/living-population/config/module.ini
 game/modules/living-population/scripts/LivingPopulationModule.java
-game/modules/living-population/data/armor_ranks.tsv
-# Shutdown save and cold bodies fixes (FPC-402, FPC-403): Java only (in the jar).
-# Living bots shout real events (FPC-406): Java (in the jar) plus the living-population module.ini (new LivingShout*
-# keys), LivingPopulationModule.java and MODULE.md, FakePlayers.ini (new FakePlayerPublicChat) and
-# tools/l2admin/index.html, all listed above. module.ini and FakePlayers.ini overwrite the tester's copies.
-# Living bots talk from what they remember: Java (in the jar), the brain (new X-Living-Memory handling), and
-# the living-population module.ini (new LivingMemoryPrompt, Short by default), LivingPopulationModule.java and
-# tools/l2admin/index.html, the last three already listed above. Testers who run the brain must restart it.
-# Living bots act on what they remember: Java (in the jar), the brain, and the module.ini keys ResentRefuseAbove,
-# ResentAvoidOfferAbove, TrustOfferWeight and TrustClanBonusPercent (defaults also in the script), all listed above.
-# Living bots take over shout chat: Java (in the jar), the brain, the module.ini keys LivingShoutEventsOnly (now False,
-# so free chat and living answers are on), LivingChatIntervalSeconds and LivingChatBotCooldownMinutes, and
-# FakePlayers.ini with FakePlayerPublicChat now False (town fakes quiet in public chat), all files listed here.
-# Living bot chat lines and player profiles: Java (in the jar), the brain, and the new data/living folder below
-# (prewritten lines for openers, mood replies, free chat without the brain, real life and gossip in clan chat, and the
-# player profile pieces). Lines that break the rules are dropped and logged at startup.
-game/data/living/lines/chat.clan.txt
-game/data/living/lines/chat.crafting.txt
-game/data/living/lines/chat.fishing.txt
-game/data/living/lines/chat.general.txt
-game/data/living/lines/chat.hunting.txt
-game/data/living/lines/chat.raiding.txt
-game/data/living/lines/chat.resting.txt
-game/data/living/lines/chat.sieging.txt
-game/data/living/lines/chat.skills.txt
-game/data/living/lines/chat.town.txt
-game/data/living/lines/chat.travelling.txt
-game/data/living/lines/gossip.helper.txt
-game/data/living/lines/gossip.killer.txt
-game/data/living/lines/gossip.partner.txt
-game/data/living/lines/gossip.rude.txt
-game/data/living/lines/irl.afk.txt
-game/data/living/lines/irl.arrive.txt
-game/data/living/lines/irl.back.txt
-game/data/living/lines/irl.leave.txt
-game/data/living/lines/irl.misc.txt
-game/data/living/lines/moment.attacked.txt
-game/data/living/lines/moment.killed.txt
-game/data/living/lines/moment.partied.txt
-game/data/living/lines/moment.resurrected.txt
-game/data/living/lines/mood.cold.txt
-game/data/living/lines/mood.friendly.txt
-game/data/living/lines/mood.hostile.txt
-game/data/living/lines/mood.neutral.txt
-game/data/living/lines/mood.new.txt
-game/data/living/profile/experience.txt
-game/data/living/profile/goal.txt
-game/data/living/profile/life.txt
-game/data/living/profile/playstyle.txt
-game/data/living/profile/quirk.txt
-brain/fpc_brain.py
-# Living clans grudges, wars, skirmishes, alliances and credibility: Java (in the jar) plus the
-# new clan war, alliance and grudge keys in the Living Population clans.ini. It overwrites the tester's copy, so their own
-# clan settings must be redone after patching.
-game/modules/living-population/config/clans.ini
-#
-# ---- previous release (kept so a tester one release behind catches up) ----
-# Fermata client support: the server side of the Fermata client features. Java in the jar plus these data files.
-# Fermata.ini is new, so no tester has customized it yet. The Fermata tables are created at server start;
-# the SQL files ship for servers that prefer to run them by hand.
-game/config/Custom/Fermata.ini
-game/data/fermata/companions/families.xml
-game/data/fermata/companions/petdata.xml
-game/data/fermata/companions/regions.xml
-game/data/html/fermata/companions/herder.htm
-game/data/stats/npcs/60000-60278.xml
-game/data/stats/skills/09300-09408.xml
-db_installer/sql/game/fermata_auto_use.sql
-db_installer/sql/game/fermata_companions.sql
-db_installer/sql/game/fermata_warehouse.sql
-# //admin Teleport button with an empty box opens the location menu again (the Fermata client sends a trailing space).
-game/data/scripts/handlers/chat/commands/admin/AdminTeleport.java
-# Level 11 Dwarves hunt at home: Abandoned Coal Mines opens at level 11 (data only).
 game/modules/living-population/data/zones.xml
+game/modules/living-population/data/fight/side_quests.tsv
+game/modules/living-population/sql/install.sql
+game/data/scripts/conquerablehalls/BanditStronghold/BanditStronghold.java
+game/data/scripts/conquerablehalls/WildBeastReserve/WildBeastReserve.java
+game/data/scripts/conquerablehalls/RainbowSpringsChateau/RainbowSpringsChateau.java
+game/data/scripts/conquerablehalls/FortressOfTheDead/FortressOfTheDead.java
+game/data/scripts/conquerablehalls/FortressOfResistance/FortressOfResistance.java
+game/data/FakePlayerBehavior.xml
+game/data/buylists/custom/README.txt
+game/data/buylists/custom/TEMPLATE.xml.txt
+game/data/stats/npcs/60000-60278.xml
+game/config/General.ini
+game/config/Rates.ini
+tools/l2admin/index.html
+#
+# ---- previous release: v0.4.4 (kept so a tester one release behind catches up) ----
+# Hunting areas, Seven Signs, festival, Mammon, pets and mounts, stores, party rooms, recipe goals, the test gear module.
+# The v0.4.4 files already listed above (module files, zones.xml, side_quests.tsv, l2admin) are not repeated.
+game/modules/living-population/data/zone_combat.tsv
+game/modules/living-population/data/quest_places.xml
+game/modules/living-population/data/recipe_goals.tsv
+game/modules/living-population/data/fight/pet_quests.tsv
+game/config/Feature.ini
+game/data/scripts/handlers/bypass/npc/Festival.java
+game/data/scripts/handlers/skill/effects/EnergyDamage.java
+game/modules/test-gear/module.json
+game/modules/test-gear/MODULE.md
+game/modules/test-gear/config/module.ini
+game/modules/test-gear/scripts/TestGearModule.java

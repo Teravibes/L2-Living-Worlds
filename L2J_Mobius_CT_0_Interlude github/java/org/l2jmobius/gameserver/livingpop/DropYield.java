@@ -125,6 +125,24 @@ public final class DropYield
 		{
 			return false;
 		}
+
+		/**
+		 * @param itemId an item
+		 * @return whether the server never drops it (Rates.ini DropExcludedItems, DropExcludeSkillBooks)
+		 */
+		default boolean neverDrops(int itemId)
+		{
+			return false;
+		}
+
+		/**
+		 * @param itemId an item
+		 * @return whether it drops one copy whatever the amount rate (Rates.ini DropAmountStackableOnly, an item that does not stack)
+		 */
+		default boolean single(int itemId)
+		{
+			return false;
+		}
 	}
 
 	/**
@@ -167,14 +185,14 @@ public final class DropYield
 		{
 			if (drops.get(i).itemId() == ADENA)
 			{
-				adena += probability[i] * average(drops.get(i)) * amountRate(drops.get(i), rates);
+				adena += probability[i] * average(drops.get(i)) * amountRate(drops.get(i), rates, items);
 			}
 		}
 		if (spoiler)
 		{
 			for (Drop spoil : spoils)
 			{
-				if (spoil.itemId() == ADENA)
+				if ((spoil.itemId() == ADENA) && !items.neverDrops(ADENA))
 				{
 					adena += Math.min(1.0, (spoil.chance() / 100.0) * rates.spoilChance()) * itemGap * average(spoil) * rates.spoilAmount();
 				}
@@ -207,9 +225,9 @@ public final class DropYield
 		for (int i = 0; i < drops.size(); i++)
 		{
 			final Drop drop = drops.get(i);
-			if ((drop.itemId() != ADENA) && !items.herb(drop.itemId()) && ((items.sellPrice(drop.itemId()) > 0) || items.carried(drop.itemId())))
+			if ((drop.itemId() != ADENA) && !items.herb(drop.itemId()) && !items.neverDrops(drop.itemId()) && ((items.sellPrice(drop.itemId()) > 0) || items.carried(drop.itemId())))
 			{
-				counts.merge(drop.itemId(), probability[i] * average(drop) * amountRate(drop, rates), Double::sum);
+				counts.merge(drop.itemId(), probability[i] * average(drop) * amountRate(drop, rates, items), Double::sum);
 			}
 		}
 		if (spoiler)
@@ -217,17 +235,21 @@ public final class DropYield
 			final double itemGap = rates.itemGap().chance(monsterLevel - killerLevel) / 100.0;
 			for (Drop spoil : spoils)
 			{
-				if ((spoil.itemId() != ADENA) && ((items.sellPrice(spoil.itemId()) > 0) || items.carried(spoil.itemId())))
+				if ((spoil.itemId() != ADENA) && !items.neverDrops(spoil.itemId()) && ((items.sellPrice(spoil.itemId()) > 0) || items.carried(spoil.itemId())))
 				{
-					counts.merge(spoil.itemId(), Math.min(1.0, (spoil.chance() / 100.0) * rates.spoilChance()) * itemGap * average(spoil) * rates.spoilAmount(), Double::sum);
+					counts.merge(spoil.itemId(), Math.min(1.0, (spoil.chance() / 100.0) * rates.spoilChance()) * itemGap * average(spoil) * (items.single(spoil.itemId()) ? 1.0 : rates.spoilAmount()), Double::sum);
 				}
 			}
 		}
 		return counts;
 	}
 
-	private static double amountRate(Drop drop, Rates rates)
+	private static double amountRate(Drop drop, Rates rates, Items items)
 	{
+		if (items.single(drop.itemId()))
+		{
+			return 1.0; // one copy whatever the rate (DropAmountStackableOnly)
+		}
 		final Float byId = rates.amountById().get(drop.itemId());
 		return (byId != null) ? byId : rates.amount();
 	}
@@ -262,7 +284,7 @@ public final class DropYield
 			for (Drop spoil : spoils)
 			{
 				final double p = Math.min(1.0, (spoil.chance() / 100.0) * rates.spoilChance()) * itemGap;
-				if ((spoil.itemId() != ADENA) && (p > 0))
+				if ((spoil.itemId() != ADENA) && (p > 0) && !items.neverDrops(spoil.itemId()))
 				{
 					chances.merge(spoil.itemId(), p, DropYield::either);
 				}
@@ -286,6 +308,10 @@ public final class DropYield
 		for (int i = 0; i < count; i++)
 		{
 			final Drop drop = drops.get(i);
+			if (items.neverDrops(drop.itemId()))
+			{
+				continue; // the server never drops it: no chance, and it takes no place under the cap
+			}
 			final Float byId = rates.chanceById().get(drop.itemId());
 			final double rate = (byId != null) ? byId : (items.herb(drop.itemId()) ? 1.0 : rates.chance());
 			final double p = Math.min(1.0, (drop.groupChance() / 100.0) * (drop.chance() / 100.0) * rate);

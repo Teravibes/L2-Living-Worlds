@@ -188,6 +188,9 @@ public final class LivingGear
 	{
 	}
 
+	/** What a bot whose gear is held for a test wears: nothing fits, so it buys, puts on and wishes for no other gear (see {@code ColdLife.holdGear}). */
+	public static final Fit HELD = new Fit("HELD", Set.of(), false, false, 0);
+
 	/** Item facts the gear rules need. */
 	public interface Items
 	{
@@ -206,6 +209,15 @@ public final class LivingGear
 		{
 			return false;
 		}
+
+		/**
+		 * @param chestId a chest piece
+		 * @return whether it is the chest of an armor set
+		 */
+		default boolean setChest(int chestId)
+		{
+			return false;
+		}
 	}
 
 	/**
@@ -216,6 +228,19 @@ public final class LivingGear
 	 *            {@code GearCatalog.tradePrice})
 	 */
 	public record Offer(Piece piece, long price, boolean shop)
+	{
+	}
+
+	/**
+	 * A blacksmith's exchange of two swords for a dual sword (the town blacksmiths' and the Blacksmith of Mammon's multisells).
+	 * @param productId the dual sword
+	 * @param parts the two swords it takes (the same id twice for a pair)
+	 * @param items the other items it takes (crystals, Stones of Purity), item to count
+	 * @param adena the adena it takes
+	 * @param ancientAdena the Ancient Adena it takes (Mammon)
+	 * @param stamps the Dualsword Craft Stamps it takes
+	 */
+	public record Smithing(int productId, List<Integer> parts, Map<Integer, Long> items, long adena, long ancientAdena, int stamps)
 	{
 	}
 
@@ -231,6 +256,15 @@ public final class LivingGear
 	 */
 	public record Change(Slot slot, Piece piece, long price, boolean shop, int gain, boolean good, List<Integer> removed)
 	{
+	}
+
+	/**
+	 * @param grade a grade (0 no grade to 5 S)
+	 * @return the first level that may wear it
+	 */
+	public static int gradeLevel(int grade)
+	{
+		return GRADE_LEVEL[Math.max(0, Math.min(GRADE_LEVEL.length - 1, grade))];
 	}
 
 	/**
@@ -291,6 +325,10 @@ public final class LivingGear
 	 */
 	public static boolean fits(Piece piece, Fit fit)
 	{
+		if (fit == HELD)
+		{
+			return false;
+		}
 		switch (piece.kind())
 		{
 			case WEAPON:
@@ -398,6 +436,10 @@ public final class LivingGear
 		if ((piece.kind() == Kind.WEAPON) && !piece.shadow() && (level >= SHADOW_FROM_LEVEL) && ((piece.grade() == 2) || (piece.grade() == 3)))
 		{
 			return null; // a bot of this level buys shadow weapons at C and B grade and sells the drops
+		}
+		if ((piece.kind() == Kind.WEAPON) && ColdHeroes.isWeapon(gear.get(Slot.WEAPON)))
+		{
+			return null; // a hero keeps the Monument's weapon until its period ends (ColdHeroes)
 		}
 		final Slot slot = slotFor(gear, piece, fit, items);
 		if (slot == null)
@@ -745,6 +787,54 @@ public final class LivingGear
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * A stop-gap weapon for a bot that wears none (its shadow weapon wore out and its wish is out of reach): of the weapons its class
+	 * uses and its level allows, of any grade, the best it can afford within {@code budget} (as {@link #shop}); when that is none, the
+	 * cheapest it can afford with all its {@code cash}, out of its operating reserve (a player never hunts without a weapon). The wish
+	 * stays on its list and replaces the bridge through the normal upgrade path.
+	 * @param gear what it wears; updated in place when it buys
+	 * @param budget what it may spend above its reserve
+	 * @param cash everything it can spend
+	 * @return the weapon bought, or null when it wears one already or can afford none
+	 */
+	public static Change bridgeWeapon(Map<Slot, Integer> gear, Fit fit, int level, long budget, long cash, List<Offer> offers, Items items)
+	{
+		if (gear.get(Slot.WEAPON) != null)
+		{
+			return null;
+		}
+		final List<Offer> weapons = new ArrayList<>();
+		for (Offer offer : offers)
+		{
+			if (offer.piece().kind() == Kind.WEAPON)
+			{
+				weapons.add(offer);
+			}
+		}
+		final Set<Slot> others = java.util.EnumSet.complementOf(java.util.EnumSet.of(Slot.WEAPON));
+		final List<Change> inReserve = shop(gear, fit, level, budget, weapons, items, others);
+		if (!inReserve.isEmpty())
+		{
+			return inReserve.get(0);
+		}
+		final Offer cheapest = cheapestWeapon(gear, fit, level, cash, weapons, items);
+		return (cheapest == null) ? null : new Change(Slot.WEAPON, cheapest.piece(), cheapest.price(), cheapest.shop(), gain(gear, Slot.WEAPON, cheapest.piece(), fit, items), true, put(gear, Slot.WEAPON, cheapest.piece(), items));
+	}
+
+	/** @return the cheapest weapon its class uses and its level allows that {@code cash} pays for (the stop-gap of {@link #bridgeWeapon}), or null */
+	public static Offer cheapestWeapon(Map<Slot, Integer> gear, Fit fit, int level, long cash, List<Offer> offers, Items items)
+	{
+		Offer cheapest = null;
+		for (Offer offer : offers)
+		{
+			if ((offer.piece().kind() == Kind.WEAPON) && (offer.price() > 0) && (offer.price() <= cash) && (target(gear, offer.piece(), fit, level, items) == Slot.WEAPON) && ((cheapest == null) || (offer.price() < cheapest.price()) || ((offer.price() == cheapest.price()) && better(offer, cheapest))))
+			{
+				cheapest = offer;
+			}
+		}
+		return cheapest;
 	}
 
 	/**

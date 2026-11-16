@@ -212,6 +212,12 @@ public class TeleportHolder
 			}
 		}
 		
+		// A module may refuse the teleport (ON_CREATURE_TELEPORT): ask before the fee is taken.
+		if (player.isTeleportRefused(loc.getX(), loc.getY(), loc.getZ(), loc.getInstanceId()))
+		{
+			return;
+		}
+		
 		// Check if player should pay fee.
 		if (shouldPayFee(player, loc) && !player.destroyItemByItemId(ItemProcessType.FEE, loc.getFeeId(), calculateFee(player, loc), npc, true))
 		{
@@ -226,7 +232,7 @@ public class TeleportHolder
 			return;
 		}
 		
-		player.teleToLocation(loc);
+		player.teleportForced(() -> player.teleToLocation(loc)); // asked above, before the fee: not asked again after paying
 	}
 	
 	/**

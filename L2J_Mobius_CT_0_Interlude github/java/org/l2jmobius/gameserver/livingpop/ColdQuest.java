@@ -286,7 +286,7 @@ public final class ColdQuest
 	 * @param after quests that must be done first
 	 * @param classes the classes the script lets start it (empty: any)
 	 * @param gates the start conditions beyond level, race and class (side_gate: subclass>=N, noble, clan_level>=N, clan_leader, academy_pair, pk>=N,
-	 *            pet_level>=N, cabal_dawn, cabal_dusk, other:...), empty for none
+	 *            pet_level>=N, cabal_dawn, cabal_dusk, item:ID or item:IDxN (holds it), other:... (never met)), empty for none
 	 */
 	public record Side(int minLevel, int maxLevel, Set<String> races, int mage, boolean repeat, Set<Integer> after, Set<Integer> classes, Set<String> gates)
 	{
@@ -301,17 +301,38 @@ public final class ColdQuest
 		 */
 		public boolean allows(int level, String race, boolean mystic, int classId, IntPredicate done, int quest)
 		{
-			return gatesOpen() && (classes.isEmpty() || classes.contains(classId)) && (level >= minLevel) && (level <= maxLevel) && (races.isEmpty() || races.contains(race)) && ((mage < 0) || ((mage == 1) == mystic)) && (repeat || !done.test(quest)) && after.stream().allMatch(done::test);
+			return allows(level, race, mystic, classId, done, quest, gate -> false);
 		}
 
 		/**
-		 * @return whether a bot meets the side gates: none of them can be met yet, so only a quest without gates opens.
-		 *         shortcut: every gate is false: bots have no subclass, noble, academy, PK, pet level or Seven Signs state, and this branch keeps no clan
-		 *         data for clan_level>=N / clan_leader; upgrade by reading the bot's clan (and the other states) here once they exist
+		 * As {@link #allows(int, String, boolean, int, IntPredicate, int)}, with the bot's side gates.
+		 * @param gate whether the bot meets one gate (an {@code other:} gate is never met)
 		 */
+		public boolean allows(int level, String race, boolean mystic, int classId, IntPredicate done, int quest, java.util.function.Predicate<String> gate)
+		{
+			return gatesOpen(gate) && (classes.isEmpty() || classes.contains(classId)) && (level >= minLevel) && (level <= maxLevel) && (races.isEmpty() || races.contains(race)) && ((mage < 0) || ((mage == 1) == mystic)) && (repeat || !done.test(quest)) && after.stream().allMatch(done::test);
+		}
+
+		/**
+		 * @param gate whether the bot meets one gate
+		 * @return whether it meets every side gate ({@code other:} gates, prose for the hand-folded cases, never)
+		 */
+		public boolean gatesOpen(java.util.function.Predicate<String> gate)
+		{
+			for (String g : gates)
+			{
+				if (g.startsWith("other:") || !gate.test(g))
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
+		/** @return whether the quest opens with no gate at all */
 		public boolean gatesOpen()
 		{
-			return gates.isEmpty();
+			return gatesOpen(gate -> false);
 		}
 	}
 
@@ -398,13 +419,13 @@ public final class ColdQuest
 
 		/**
 		 * Takes quests out of the runner (quests.ini set to False): a class change that needs one runs on the flat quest timer, a pet quest is not taken.
-		 * @param off the quest numbers as the scripts have them (419 also takes out the per-race plans 41900-41904)
+		 * @param off the quest numbers as the scripts have them (419 also takes out the per-race plans 41900-41904, 373 the noblesse path's 37301-37302)
 		 */
 		public void disable(Set<Integer> off)
 		{
 			for (int q : Set.copyOf(_plans.keySet()))
 			{
-				if (off.contains(q) || ((q >= 41900) && (q <= 41904) && off.contains(419)))
+				if (off.contains(q) || ((q >= 41900) && (q <= 41904) && off.contains(419)) || ((q >= 37301) && (q <= 37302) && off.contains(373)))
 				{
 					_plans.remove(q);
 					_timers.put(q, "off in quests.ini");
@@ -990,10 +1011,20 @@ public final class ColdQuest
 		return out;
 	}
 
+	/** How far from the ground a zone that lists its monsters may be and still be where they are fought (the quest tool's own HUNT_RADIUS). */
+	private static final double LISTED_REACH = 30_000;
+	/**
+	 * How much farther than the nearest zone that lists the ground's monsters another such zone may be and still be preferred for holding more of them:
+	 * a split ground's nearest area can hold one spawn of the quest monster while the area beside it holds ten.
+	 */
+	private static final double HOLDER_SLACK = 6_000;
+
 	/**
 	 * @param catalog the catalog
 	 * @param ground the hunt's ground
-	 * @return the hunting zone nearest its spawns (the walk to the real spawns is not modelled), or null for a ground on the spot
+	 * @return among the hunting zones that list the ground's monsters within {@link #LISTED_REACH} (on the same land), the one holding the most spawns of them
+	 *         no more than {@link #HOLDER_SLACK} farther than the nearest such zone (a split ground's nearest part may hold one of them while a sibling part holds
+	 *         many); else the nearest zone (the walk to the real spawns is not modelled); null for a ground on the spot
 	 */
 	public static ZoneCatalog.Zone zoneOf(ZoneCatalog catalog, Ground ground)
 	{
@@ -1003,8 +1034,20 @@ public final class ColdQuest
 		}
 		ZoneCatalog.Zone best = null;
 		double bestDistance = Double.MAX_VALUE;
+		final List<ZoneCatalog.Zone> holders = new ArrayList<>();
+		final List<double[]> held = new ArrayList<>(); // per holder: its nearest spot's distance, the spawns of the ground's monsters it lists
+		double nearestHolder = Double.MAX_VALUE;
 		for (ZoneCatalog.Zone zone : catalog.zones())
 		{
+			int spawns = 0;
+			for (ZoneCatalog.Monster monster : zone.monsters())
+			{
+				if (ground.counts().containsKey(monster.npcId()))
+				{
+					spawns += Math.max(1, monster.count());
+				}
+			}
+			double reach = Double.MAX_VALUE;
 			for (Point spot : zone.spots())
 			{
 				final double d = spot.distance(ground.at());
@@ -1013,8 +1056,29 @@ public final class ColdQuest
 					best = zone;
 					bestDistance = d;
 				}
+				if ((spawns > 0) && (d < reach) && catalog.sameLand(spot, ground.at())) // not across water
+				{
+					reach = d;
+				}
+			}
+			if (reach <= LISTED_REACH)
+			{
+				holders.add(zone);
+				held.add(new double[] { reach, spawns });
+				nearestHolder = Math.min(nearestHolder, reach);
 			}
 		}
-		return best;
+		ZoneCatalog.Zone holder = null;
+		double[] top = null;
+		for (int i = 0; i < holders.size(); i++)
+		{
+			final double[] h = held.get(i);
+			if ((h[0] <= (nearestHolder + HOLDER_SLACK)) && ((top == null) || (h[1] > top[1]) || ((h[1] == top[1]) && (h[0] < top[0]))))
+			{
+				holder = holders.get(i);
+				top = h;
+			}
+		}
+		return (holder != null) ? holder : best;
 	}
 }

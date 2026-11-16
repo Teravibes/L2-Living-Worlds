@@ -41,6 +41,7 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
+import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.enums.npc.AISkillScope;
 import org.l2jmobius.gameserver.model.actor.enums.npc.DropType;
@@ -98,6 +99,7 @@ public class NpcData implements IXmlReader
 
 		loadNpcsSkillLearn();
 		FermataCatalogs.reload();
+		FakePlayerGearFilter.invalidate(); // the bot gear allow-list reads the drops and spoils
 	}
 
 	/**

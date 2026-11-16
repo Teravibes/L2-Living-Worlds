@@ -115,6 +115,12 @@ public class PlayerStatus extends PlayableStatus
 		}
 		
 		double amount = value;
+		if (!isHPConsumption && ModuleDamage.intercepting())
+		{
+			// Living World: modules see the hit before CP/HP change and before death is decided; CP only soaks hits from players.
+			final boolean cpSoaks = !ignoreCP && (attacker != null) && (attacker != player) && (attacker.isPlayable() || attacker.isFakePlayer());
+			amount = ModuleDamage.intercept(attacker, player, amount, (getCurrentHp() - 1) + (cpSoaks ? _currentCp : 0), isDOT);
+		}
 		int fullValue = (int) amount;
 		int tDmg = 0;
 		int mpDam = 0;

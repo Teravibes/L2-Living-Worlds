@@ -245,3 +245,14 @@ reports the first differing line.
 
 Both parsers are covered by `tests/js/playstyle_editor_test.js`, which runs the panel's real code
 against the shipped data files.
+
+## Changing the editor (developers)
+
+`index.html` is generated. Its sources are in `src/`: `index.template.html` is the page, and each
+`<!--@include name-->` line in it is replaced by the file `src/name` (`styles.css`, `config.js`, `files.js`,
+`config-ui.js`, `living-monitor.js`, `config-nav.js`, `playstyles.js`, `botclans.js`, `utils.js`,
+`populations.js`, `startup.js`). Edit those files, then run `python3 tools/l2admin/build_editor.py` and
+commit the sources and `index.html` together. `python3 tools/l2admin/build_editor.py --check` fails when
+they do not match. Each `.js` file in `src/` must parse on its own (the build script checks this when
+node is installed), so do not let a function open in one file and close in another. Also, `tools/gen_ini_defaults.py` writes the shipped defaults into `src/config.js` and
+rebuilds `index.html`. Players still get the single `index.html`; `src/` and the build script are not packed.

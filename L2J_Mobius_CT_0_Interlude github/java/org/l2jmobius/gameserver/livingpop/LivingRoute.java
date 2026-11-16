@@ -59,6 +59,8 @@ public final class LivingRoute
 
 	/** Grid spacing in game units: fine enough to find a bridge a few hundred units wide. */
 	public static final int CELL = 80;
+	/** How far above and below its own floor a step looks for another floor (a ramp, a bridge end, stairs). */
+	private static final int CLIMB = 80;
 	/** A step into water costs this many dry steps, so a detour of up to that length to a bridge is preferred. */
 	public static final double WATER_COST = 30.0;
 	/** The most grid nodes one search opens before it settles for the best piece so far. */
@@ -153,7 +155,7 @@ public final class LivingRoute
 			return null;
 		}
 		final Point start = new Point(from.x(), from.y(), terrain.height(from.x(), from.y(), from.z()));
-		final double total = start.distance(to);
+		final double total = reach(start, to);
 		if (total <= CELL)
 		{
 			return terrain.canWalk(start.x(), start.y(), start.z(), to.x(), to.y(), to.z()) ? List.of(to) : null;
@@ -162,8 +164,8 @@ public final class LivingRoute
 		final Map<Long, Node> nodes = new HashMap<>();
 		final PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> Double.compare(a.cost + a.estimate, b.cost + b.estimate));
 		final Node first = new Node(0, 0, start, false); // the start never counts as water: a swimming bot must get out
-		first.estimate = HEURISTIC_WEIGHT * start.distance(to);
-		nodes.put(key(0, 0), first);
+		first.estimate = HEURISTIC_WEIGHT * total;
+		nodes.put(key(0, 0, start.z()), first);
 		open.add(first);
 
 		Node best = first; // the dry node closest to the target, for a partial plan
@@ -179,7 +181,7 @@ public final class LivingRoute
 			}
 			node.closed = true;
 			opened++;
-			final double left = node.at.distance(to);
+			final double left = reach(node.at, to);
 			if (!node.wet && (left < bestDistance))
 			{
 				best = node;
@@ -194,42 +196,52 @@ public final class LivingRoute
 			{
 				final int ni = node.i + step[0];
 				final int nj = node.j + step[1];
-				final long id = key(ni, nj);
-				Node next = nodes.get(id);
-				if ((next != null) && next.closed)
+				final int x = start.x() + (ni * CELL);
+				final int y = start.y() + (nj * CELL);
+				if (!terrain.known(x, y))
 				{
 					continue;
 				}
-				final int x = start.x() + (ni * CELL);
-				final int y = start.y() + (nj * CELL);
-				if (next == null)
+				// A cell can hold more than one floor (a bridge or a village deck over a lake, a cave over a valley): each floor
+				// is its own node, so a ground node reached first never hides the bridge above it, and the floors a step above
+				// and below are tried too, so a ramp that leaves the ground is found where the ground is still the nearest floor.
+				final int here = node.at.z();
+				final int level = terrain.height(x, y, here);
+				final int up = terrain.height(x, y, here + CLIMB);
+				final int down = terrain.height(x, y, here - CLIMB);
+				final int[] floors = (up == level) ? ((down == level) ? new int[] { level } : new int[] { level, down }) : (((down == level) || (down == up)) ? new int[] { level, up } : new int[] { level, up, down });
+				for (int z : floors)
 				{
-					if (!terrain.known(x, y))
+					final long id = key(ni, nj, z);
+					Node next = nodes.get(id);
+					if ((next != null) && next.closed)
 					{
 						continue;
 					}
-					final int z = terrain.height(x, y, node.at.z());
-					next = new Node(ni, nj, new Point(x, y, z), terrain.water(x, y, z));
-				}
-				if (!terrain.canWalk(node.at.x(), node.at.y(), node.at.z(), next.at.x(), next.at.y(), next.at.z()))
-				{
-					continue;
-				}
-				final double length = ((step[0] != 0) && (step[1] != 0)) ? (CELL * Math.sqrt(2.0)) : CELL;
-				final double cost = node.cost + (length * (next.wet ? WATER_COST : 1.0));
-				if ((next.parent == null) && (next != first))
-				{
-					next.parent = node;
-					next.cost = cost;
-					next.estimate = HEURISTIC_WEIGHT * next.at.distance(to);
-					nodes.put(id, next);
-					open.add(next);
-				}
-				else if (cost < next.cost)
-				{
-					next.parent = node;
-					next.cost = cost;
-					open.add(next); // the stale entry is skipped once this one is closed
+					if (next == null)
+					{
+						next = new Node(ni, nj, new Point(x, y, z), terrain.water(x, y, z));
+					}
+					if (!terrain.canWalk(node.at.x(), node.at.y(), node.at.z(), next.at.x(), next.at.y(), next.at.z()))
+					{
+						continue;
+					}
+					final double length = ((step[0] != 0) && (step[1] != 0)) ? (CELL * Math.sqrt(2.0)) : CELL;
+					final double cost = node.cost + (length * (next.wet ? WATER_COST : 1.0));
+					if ((next.parent == null) && (next != first))
+					{
+						next.parent = node;
+						next.cost = cost;
+						next.estimate = HEURISTIC_WEIGHT * reach(next.at, to);
+						nodes.put(id, next);
+						open.add(next);
+					}
+					else if (cost < next.cost)
+					{
+						next.parent = node;
+						next.cost = cost;
+						open.add(next); // the stale entry is skipped once this one is closed
+					}
 				}
 			}
 		}
@@ -353,8 +365,18 @@ public final class LivingRoute
 		return around;
 	}
 
-	private static long key(int i, int j)
+	/** @return a node's key: its grid cell and its floor (the geodata height of that floor) */
+	private static long key(int i, int j, int z)
 	{
-		return (((long) i) << 32) ^ (j & 0xffffffffL);
+		return ((((long) i) & 0xFFFFL) << 48) | ((((long) j) & 0xFFFFL) << 32) | (z & 0xFFFFFFFFL);
+	}
+
+	/**
+	 * @return how far a point is from the target counting the height too, so a floor far below the target (the lake under a
+	 *         village on stilts, the ground under a bridge) is not taken for being there
+	 */
+	private static double reach(Point a, Point b)
+	{
+		return Math.hypot(a.distance(b), (double) a.z() - b.z());
 	}
 }

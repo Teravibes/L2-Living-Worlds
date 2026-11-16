@@ -45,6 +45,29 @@ public final class ClanHooks
 		{
 			return 0L;
 		}
+
+		/** @return the name of the town of the castle this bot's clan owns when the bot leads it, else null */
+		default String castleTown(ColdBot bot)
+		{
+			return null;
+		}
+
+		/** @return whether that castle lets a wyvern out now: no siege, and not the Dusk seal of strife (the Wyvern Manager's own refusals) */
+		default boolean wyvernOpen(ColdBot bot)
+		{
+			return false;
+		}
+
+		/** A member got back on its feet in the town: in its clan's hall it leaves with the hall's support buffs (sets them on its row). */
+		default void recovered(ColdBot bot, String town, long now)
+		{
+		}
+
+		/** @return how long a member recovers in a town: shorter where its clan's hall is (the hall's regeneration) */
+		default long recoverMs(ColdBot bot, String town, long baseMs)
+		{
+			return baseMs;
+		}
 	}
 
 	private static volatile Hooks HOOKS;
@@ -72,6 +95,35 @@ public final class ClanHooks
 	{
 		final Hooks hooks = HOOKS;
 		return ((hooks == null) || (bot.getClanId() == 0L)) ? 0L : hooks.leaderSpToKeep(bot);
+	}
+
+	/** @return the town of the castle the bot leads (its clan owns it), or null for none */
+	public static String castleTown(ColdBot bot)
+	{
+		final Hooks hooks = HOOKS;
+		return ((hooks == null) || (bot.getClanId() == 0L)) ? null : hooks.castleTown(bot);
+	}
+
+	/** @return whether the castle the bot leads lets a wyvern out now */
+	public static boolean wyvernOpen(ColdBot bot)
+	{
+		final Hooks hooks = HOOKS;
+		return (hooks != null) && (bot.getClanId() != 0L) && hooks.wyvernOpen(bot);
+	}
+
+	public static long recoverMs(ColdBot bot, String town, long baseMs)
+	{
+		final Hooks hooks = HOOKS;
+		return ((hooks == null) || (bot.getClanId() == 0L)) ? baseMs : hooks.recoverMs(bot, town, baseMs);
+	}
+
+	public static void recovered(ColdBot bot, String town, long now)
+	{
+		final Hooks hooks = HOOKS;
+		if ((hooks != null) && (bot.getClanId() != 0L))
+		{
+			hooks.recovered(bot, town, now);
+		}
 	}
 
 	public static boolean giveOutgrown(ColdBot bot, int itemId, ColdLife.Context context)

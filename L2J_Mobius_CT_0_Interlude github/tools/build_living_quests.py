@@ -5,8 +5,8 @@ and this tool writes where those quests are, for the module to read:
     dist/game/modules/living-population/data/quest_places.xml
 - each quest's start NPC is placed from data/spawns and given the town it stands in (the nearest town of zones.xml),
 - each quest monster a bot needs is found in the hunting zones of zones.xml. A monster no zone lists (quest monsters and
-  the like often stand apart, or outside the zone's level band) is added to the nearest zone whose levels suit the
-  quest, with its spawn count, so a bot hunting there meets it as often as its spawns allow. These monsters only count
+  the like often stand apart, or outside the zone's level band) is added, with its spawn count, to the few zones (nearest first) that
+  together serve the levels of the quests that need it (each within HUNT_RADIUS of a spawn of the monster; the build fails when none is), so a bot hunting there meets it as often as its spawns allow. These monsters only count
   for quests: they never change a zone's drops or its combat model.
 It also checks every NPC and item id in quests.xml against data/stats, and Miss Queen's coupon weapons against her
 multisell lists. Re-run it after editing quests.xml or zones.xml:
@@ -31,8 +31,8 @@ ZONES = os.path.join(MODULE_DATA, "zones.xml")
 OUT = os.path.join(MODULE_DATA, "quest_places.xml")
 
 GIVER_RADIUS = 26000  # how far from a town's arrival point a start NPC may stand to belong to it (Roien's training hall, Pano's farm)
-HUNT_RADIUS = 30000  # how far from a zone's nearest spot a quest monster may live to be hunted from it (a detour on the way)
-LEVEL_SLACK = 3  # a zone suits a quest when its levels come within this of the quest's
+HUNT_RADIUS = 6000  # how far a quest monster's nearest spawn may be from a spot of the zone it is added to; a monster no zone this close serves fails the build (add a QUEST_AREAS entry in build_living_zones.py)
+MAX_HUNT_ZONES = 6  # a quest monster is added to at most this many zones, each serving levels the ones before it do not
 # The race whose newbie grounds lie by each starting village: a quest given there may send its monsters to them.
 VILLAGE_RACES = {"Talking Island Village": "Human", "Elven Village": "Elf", "Dark Elf Village": "DarkElf", "Orc Village": "Orc", "Dwarven Village": "Dwarf"}
 
@@ -61,8 +61,10 @@ def main():
     for zone in catalog.iter("zone"):
         spots = [(int(s.get("x")), int(s.get("y"))) for s in zone.iter("spot")]
         listed = {int(m.get("npcId")) for m in zone.iter("monster")}
-        zones.append((zone.get("name"), int(zone.get("minLevel")), int(zone.get("maxLevel")), spots, listed, zone.get("starterRace")))
-    listed_anywhere = set().union(*(z[4] for z in zones))
+        mob = float(zone.get("mobLevel") or 0)
+        last = int(zone.get("maxLevel")) if zone.get("starterRace") else (int(mob + 5) if mob > 0 else int(zone.get("maxLevel")) + 4)  # ZoneCatalog.Zone.lastLevel
+        first = min(int(zone.get("minLevel")), int(zone.get("questMin") or 99))  # ZoneCatalog.Zone.questFirst
+        zones.append((zone.get("name"), first, int(zone.get("maxLevel")), spots, listed, zone.get("starterRace"), max(last, int(zone.get("questLast") or 0))))
 
     by_npc = {}
     for npc_id, x, y, _z, count in spawns:
@@ -103,24 +105,46 @@ def main():
                 if npc_id not in npcs:
                     problems.append("quest %d %s: monster %d is not in data/stats/npcs" % (qid, name, npc_id))
                     continue
-                if npc_id in listed_anywhere or npc_id in hunts:
-                    continue
                 places = by_npc.get(npc_id, [])
                 if not places:
                     problems.append("quest %d %s: monster %d %s has no spawn" % (qid, name, npc_id, npcs[npc_id][2]))
                     continue
-                count = sum(p[2] for p in places)
-                center = (sum(p[0] for p in places) / len(places), sum(p[1] for p in places) / len(places))
-                # Newbie grounds only of the race whose village gives the quest: a newbie of another race never hunts there.
-                usable = [z for z in zones if z[3] and (z[5] is None or z[5] == village_race)]
-                suited = [z for z in usable if (z[1] - LEVEL_SLACK) <= high and (z[2] + LEVEL_SLACK) >= low]
-                pool = suited or usable
-                best = min(pool, key=lambda z: min(dist(s, center) for s in z[3]))
-                gap = min(dist(s, center) for s in best[3])
-                if gap > HUNT_RADIUS:
-                    problems.append("quest %d %s: monster %d %s lives %d from the nearest zone (%s)" % (qid, name, npc_id, npcs[npc_id][2], gap, best[0]))
-                    continue
-                hunts[npc_id] = (best[0], count)
+                # Every quest that needs the monster adds its levels and its village's race (a newbie ground of another race never hunts it).
+                need = hunts.setdefault(npc_id, {"levels": set(), "races": set(), "quests": []})
+                need["levels"].update(range(low, high + 1))
+                need["races"].add(village_race)
+                need["quests"].append("%d %s" % (qid, name))
+    for npc_id in sorted(hunts):
+        need = hunts[npc_id]
+        places = by_npc[npc_id]
+        count = sum(p[2] for p in places)
+        usable = [z for z in zones if z[3] and (z[5] is None or z[5] in need["races"])]
+        low, high = min(need["levels"]), max(need["levels"])
+
+        def serves(z):
+            # ColdLife.questHuntable: a zone from 3 levels under its band to its last level, a newbie ground from its first level to its top (no slack).
+            return {level for level in need["levels"] if (z[1] - (0 if z[5] else 3)) <= level <= z[6]}
+        # The zones that list it serve what they serve; it is added to others only for the levels of its quests they leave out.
+        chosen, left = [], set(need["levels"])
+        for z in zones:
+            if npc_id in z[4] and (z[5] is None or z[5] in need["races"]):
+                left -= serves(z)
+        def gap(z):
+            return min(dist(s, (p[0], p[1])) for s in z[3] for p in places)
+        while left and len(chosen) < MAX_HUNT_ZONES:
+            # The zone within HUNT_RADIUS of a spawn that serves the most levels still uncovered (a monster the quests need over a wide range may be
+            # added to a few zones), then the nearest. None: the levels stay left and the build fails below.
+            near = [z for z in usable if gap(z) <= HUNT_RADIUS and serves(z) & left]
+            best = min(near, key=lambda z: (-len(serves(z) & left), gap(z)), default=None)
+            if best is None:
+                break
+            chosen.append(best)
+            left -= serves(best)
+        if left:
+            nearest = min((z for z in zones if z[3]), key=gap)
+            problems.append("monster %d %s (%s): no zone within %d of its spawns serves its quest levels %s (nearest %s, %d)" % (npc_id, npcs[npc_id][2], "; ".join(need["quests"]), HUNT_RADIUS, sorted(left), nearest[0], gap(nearest)))
+        need["zones"] = [z[0] for z in chosen]
+        need["count"] = count
     # Miss Queen's coupons: every weapon must be one her multisell list gives for the coupon, and every town a zones.xml town.
     town_names = {t[0] for t in towns}
     for coupon in quests.iter("coupon"):
@@ -143,8 +167,8 @@ def main():
         if weapons != listed:
             problems.append("coupon %s: weapons %s do not match multisell %s %s" % (cid, sorted(weapons), coupon.get("multisell"), sorted(listed)))
     for npc_id in sorted(hunts):
-        zone, count = hunts[npc_id]
-        lines.append('\t<hunt zone="%s" npc="%d" count="%d" /><!-- %s -->' % (zone.replace("'", "&apos;"), npc_id, count, npcs[npc_id][2]))
+        for zone in hunts[npc_id].get("zones", []):
+            lines.append('\t<hunt zone="%s" npc="%d" count="%d" /><!-- %s -->' % (zone.replace("'", "&apos;"), npc_id, hunts[npc_id]["count"], npcs[npc_id][2]))
     lines.append("</places>")
 
     with open(OUT, "w", encoding="utf-8", newline="\n") as handle:

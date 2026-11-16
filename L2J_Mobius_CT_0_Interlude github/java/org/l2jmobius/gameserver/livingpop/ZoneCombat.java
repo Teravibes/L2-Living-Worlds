@@ -178,6 +178,11 @@ public final class ZoneCombat
 	private static final double POTION_HEAL_LESSER = 120.0; // Lesser Healing Potion: 8 HP a second for 15 s
 	private static final double POTION_HEAL = 360.0; // Healing Potion: 24 HP a second for 15 s
 	private volatile boolean _rotationTtk; // time to kill from the sim's rotations in real seconds, not the calibrated relative model
+	/**
+	 * The most entries one estimate cache keeps. The keys hold zone, level, class, attack and defence values, potion rate and more, so with hundreds of
+	 * bots levelling and changing gear new ones keep coming: a full cache is emptied and fills again with the estimates still in use (FPC-458).
+	 */
+	private static final int CACHE_LIMIT = 50_000;
 	private final Map<Long, Double> _killCache = new ConcurrentHashMap<>();
 	private final Map<Long, Double> _deathCache = new ConcurrentHashMap<>();
 	private final Map<Long, Double> _rateCache = new ConcurrentHashMap<>(); // deaths an hour from the HP model (-1 where it has no data)
@@ -385,6 +390,16 @@ public final class ZoneCombat
 		model._rest.putAll(rest);
 		model._partyBuffs.putAll(partyBuffs);
 		return model;
+	}
+
+	/** @return the cache, emptied first when it holds {@link #CACHE_LIMIT} entries (its values are worked out again on demand) */
+	private static <K, V> Map<K, V> roomIn(Map<K, V> cache)
+	{
+		if (cache.size() >= CACHE_LIMIT)
+		{
+			cache.clear();
+		}
+		return cache;
 	}
 
 	/**
@@ -748,7 +763,7 @@ public final class ZoneCombat
 		final long attack = Math.max(0, Math.min(8191, Math.round(stats.attack())));
 		final int skills = (int) Math.round(Math.max(0.0, Math.min(1.0, skillFraction)) * 10.0);
 		final List<Object> full = List.of(zi, level, classId, attack, Math.round(stats.pDef()), Math.round(stats.selfBuffs() * 10.0), skills, shots, blessed, variant & 63);
-		return _partyCache.computeIfAbsent(full, k -> computeParty(zi, p, classId, role, level, stats, skills / 10.0, shots / 10.0, blessed, variant));
+		return roomIn(_partyCache).computeIfAbsent(full, k -> computeParty(zi, p, classId, role, level, stats, skills / 10.0, shots / 10.0, blessed, variant));
 	}
 
 	private PartyOutcome computeParty(int zi, PartyParams p, int classId, Role role, int level, Stats stats, double skillFraction, double shotFraction, boolean blessed, int variant)
@@ -1537,7 +1552,7 @@ public final class ZoneCombat
 		final long selfIdx = (stats.selfBuffs() < 0) ? 11L : Math.round(Math.min(1.0, stats.selfBuffs()) * 10.0);
 		final long key = (((((((((zi * 4L) + role.ordinal()) * 128L) + Math.min(127, level)) * 8192L + attack) * 16L * 22L + (skills * 22L) + (shots * 2L) + ((blessed && (role == Role.MAGE)) ? 1L : 0L)) * 128L + (rotation ? (classId & 127) + 0L : 0L)) * 256L + Math.min(255L, Math.round(potionsPerHour * 10.0))) * 12L + selfIdx) * 2L + (LivingSupplies.isSpoiler(classId) ? 1L : 0L);
 		final double selfBuffs = stats.selfBuffs();
-		return _killCache.computeIfAbsent(key, k ->
+		return roomIn(_killCache).computeIfAbsent(key, k ->
 		{
 			// A bot only heals itself when that nets it more experience (see healsHelp): the casting and the mana cost kills, the heals save deaths.
 			return killRate(zi, role, classId, level, attack, skills, shots, blessed, potionsPerHour, selfBuffs, rotation, healsHelp(zi, role, classId, level, stats));
@@ -1624,7 +1639,7 @@ public final class ZoneCombat
 		final long mDef = Math.max(0, Math.min(8191, Math.round(stats.mDef())));
 		final long selfIdx = (stats.selfBuffs() < 0) ? 11L : Math.round(Math.min(1.0, stats.selfBuffs()) * 10.0);
 		final long key = (((((((zi * 4L) + role.ordinal()) * 128L) + Math.min(127, level)) * 8192L) + pDef) * 8192L + mDef) * 12L * 128L + (selfIdx * 128L) + (classId & 127);
-		return _deathCache.computeIfAbsent(key, k -> deathCalc(zi, role, classId, level, stats, healsHelp(zi, role, classId, level, stats)));
+		return roomIn(_deathCache).computeIfAbsent(key, k -> deathCalc(zi, role, classId, level, stats, healsHelp(zi, role, classId, level, stats)));
 	}
 
 	private double deathCalc(int zi, Role role, int classId, int level, Stats stats, boolean heal)
@@ -1677,7 +1692,7 @@ public final class ZoneCombat
 			return false;
 		}
 		final List<Object> key = List.of(zi, classId, level, Math.round(stats.attack()), Math.round(stats.pDef()), Math.round(stats.mDef()));
-		return _healCache.computeIfAbsent(key, k ->
+		return roomIn(_healCache).computeIfAbsent(key, k ->
 		{
 			final long a = Math.round(stats.attack());
 			final double killsWith = killRate(zi, role, classId, level, a, 10, 0, false, 0.0, stats.selfBuffs(), true, true);
@@ -2166,7 +2181,7 @@ public final class ZoneCombat
 		}
 		final Role role = roleOf(classId);
 		final long key = ((((((zi * 4L) + role.ordinal()) * 128L) + Math.min(127, level)) * 8192L + Math.max(0, Math.min(8191, Math.round(stats.pDef())))) * 8192L + Math.max(0, Math.min(8191, Math.round(stats.mDef())))) * 12L * 128L + ((stats.selfBuffs() < 0 ? 11L : Math.round(Math.min(1.0, stats.selfBuffs()) * 10.0)) * 128L) + (classId & 127);
-		return _rateCache.computeIfAbsent(key, k -> hpRate(zi, role, classId, level, stats, healsHelp(zi, role, classId, level, stats)));
+		return roomIn(_rateCache).computeIfAbsent(key, k -> hpRate(zi, role, classId, level, stats, healsHelp(zi, role, classId, level, stats)));
 	}
 
 	/** @param factor the share of the walk and targeting time between monsters that ranged classes (archers and mages) keep: 0.5 halves it, 1 turns it off */

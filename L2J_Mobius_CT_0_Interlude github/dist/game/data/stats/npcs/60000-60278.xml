@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Fermata companion templates 60000-60278, one per covered wild template. displayId is the wild appearance; pet data is in data/fermata/companions/petdata.xml. -->
-<list>
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../xsd/npcs.xsd">
 	<npc id="60000" level="1" type="Pet" name="Bearded Keltir" displayId="18003" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -17,7 +17,7 @@
 	<npc id="60001" level="1" type="Pet" name="Rabbit" displayId="20002" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="18.879" hpRegen="2.0" mp="24.0" mpRegen="0.9"/>
 			<attack physical="1.8008" magical="1.6638" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -30,7 +30,7 @@
 	<npc id="60002" level="14" type="Pet" name="Red Bear" displayId="20021" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="138.2313" hpRegen="2.5" mp="66.918" mpRegen="1.2"/>
 			<attack physical="5.7899" magical="3.9537" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -43,7 +43,7 @@
 	<npc id="60003" level="15" type="Pet" name="Shadow Beast" displayId="20023" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="117.3033" hpRegen="2.5" mp="74.6" mpRegen="1.2"/>
 			<attack physical="13.1149" magical="5.0561" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -56,7 +56,7 @@
 	<npc id="60004" level="17" type="Pet" name="Omen Beast" displayId="20031" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="134.2227" hpRegen="2.5" mp="83.04" mpRegen="1.2"/>
 			<attack physical="14.6331" magical="5.9577" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -69,7 +69,7 @@
 	<npc id="60005" level="27" type="Pet" name="Lesser Basilisk" displayId="20070" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="270.4687" hpRegen="3.5" mp="157.806" mpRegen="1.5"/>
 			<attack physical="22.7478" magical="14.0826" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -82,7 +82,7 @@
 	<npc id="60006" level="28" type="Pet" name="Basilisk" displayId="20072" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="285.4928" hpRegen="3.5" mp="165.528" mpRegen="1.5"/>
 			<attack physical="24.1351" magical="15.1247" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -95,7 +95,7 @@
 	<npc id="60007" level="29" type="Pet" name="Androscorpio" displayId="20074" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="272.3789" hpRegen="3.5" mp="157.56" mpRegen="1.5"/>
 			<attack physical="29.4458" magical="14.7534" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -108,7 +108,7 @@
 	<npc id="60008" level="30" type="Pet" name="Androscorpio Hunter" displayId="20077" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="286.94" hpRegen="3.5" mp="164.7" mpRegen="1.5"/>
 			<attack physical="31.2347" magical="15.8157" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -121,7 +121,7 @@
 	<npc id="60009" level="1" type="Pet" name="Young Fox" displayId="20091" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -134,7 +134,7 @@
 	<npc id="60010" level="10" type="Pet" name="Vampire Bat" displayId="20095" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="77.5609" hpRegen="2.0" mp="54.2" mpRegen="0.9"/>
 			<attack physical="5.0761" magical="3.1362" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -147,7 +147,7 @@
 	<npc id="60011" level="11" type="Pet" name="Drill Bat" displayId="20097" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="88.0581" hpRegen="2.5" mp="58.2" mpRegen="1.2"/>
 			<attack physical="5.538" magical="3.4216" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -160,7 +160,7 @@
 	<npc id="60012" level="2" type="Pet" name="Fox" displayId="20116" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="24.0458" hpRegen="2.0" mp="26.004" mpRegen="0.9"/>
 			<attack physical="2.214" magical="1.7506" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -173,7 +173,7 @@
 	<npc id="60013" level="3" type="Pet" name="Elder Fox" displayId="20119" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -186,7 +186,7 @@
 	<npc id="60014" level="4" type="Pet" name="Wolf" displayId="20120" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="32.3997" hpRegen="2.0" mp="31.04" mpRegen="0.9"/>
 			<attack physical="2.9528" magical="1.8244" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -199,7 +199,7 @@
 	<npc id="60015" level="5" type="Pet" name="Giant Toad" displayId="20121" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="40.0866" hpRegen="2.0" mp="38.28" mpRegen="0.9"/>
 			<attack physical="2.9308" magical="2.3173" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -212,7 +212,7 @@
 	<npc id="60016" level="59" type="Pet" name="Cave Maiden" displayId="20134" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="940.4626" hpRegen="6.5" mp="553.85" mpRegen="2.4"/>
 			<attack physical="113.5117" magical="86.7481" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -225,7 +225,7 @@
 	<npc id="60017" level="40" type="Pet" name="Alligator" displayId="20135" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="483.289" hpRegen="4.5" mp="263.34" mpRegen="1.8"/>
 			<attack physical="45.6857" magical="33.1187" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -238,7 +238,7 @@
 	<npc id="60018" level="27" type="Pet" name="Gargoyle" displayId="20138" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="309.1071" hpRegen="3.5" mp="136.287" mpRegen="1.5"/>
 			<attack physical="19.3356" magical="10.882" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -251,7 +251,7 @@
 	<npc id="60019" level="47" type="Pet" name="Giant Wild Hog" displayId="20141" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="670.1815" hpRegen="5.5" mp="365.75" mpRegen="2.1"/>
 			<attack physical="69.4239" magical="49.1436" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -264,7 +264,7 @@
 	<npc id="60020" level="20" type="Pet" name="Griffon" displayId="20142" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="162.6935" hpRegen="2.5" mp="115.2" mpRegen="1.2"/>
 			<attack physical="12.8198" magical="8.7028" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -277,7 +277,7 @@
 	<npc id="60021" level="12" type="Pet" name="Grizzly" displayId="20143" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="119.7739" hpRegen="2.5" mp="59.128" mpRegen="1.2"/>
 			<attack physical="4.8867" magical="3.337" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -290,7 +290,7 @@
 	<npc id="60022" level="32" type="Pet" name="Harpy" displayId="20145" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="317.5239" hpRegen="4.5" mp="214.992" mpRegen="1.8"/>
 			<attack physical="25.9601" magical="20.8429" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -303,7 +303,7 @@
 	<npc id="60023" level="34" type="Pet" name="Medusa" displayId="20158" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="368.4809" hpRegen="4.5" mp="213.246" mpRegen="1.8"/>
 			<attack physical="32.5869" magical="22.7616" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -316,7 +316,7 @@
 	<npc id="60024" level="43" type="Pet" name="Minotaur" displayId="20159" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="519.7875" hpRegen="5.5" mp="278.7" mpRegen="2.1"/>
 			<attack physical="64.9889" magical="35.8589" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="80" distance="80" width="120"/>
@@ -329,7 +329,7 @@
 	<npc id="60025" level="40" type="Pet" name="Serpent Slave" displayId="20167" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="483.289" hpRegen="4.5" mp="263.34" mpRegen="1.8"/>
 			<attack physical="45.6857" magical="33.1187" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -342,7 +342,7 @@
 	<npc id="60026" level="33" type="Pet" name="Troll" displayId="20173" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="421.3228" hpRegen="4.5" mp="177.156" mpRegen="1.8"/>
 			<attack physical="27.5168" magical="16.4686" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -355,7 +355,7 @@
 	<npc id="60027" level="15" type="Pet" name="Puma" displayId="20189" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="117.3033" hpRegen="2.5" mp="74.6" mpRegen="1.2"/>
 			<attack physical="13.1149" magical="5.0561" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -368,7 +368,7 @@
 	<npc id="60028" level="35" type="Pet" name="Tyrant" displayId="20192" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="367.0506" hpRegen="4.5" mp="201.3" mpRegen="1.8"/>
 			<attack physical="41.7821" magical="22.0787" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -381,7 +381,7 @@
 	<npc id="60029" level="36" type="Pet" name="Tyrant Kingpin" displayId="20193" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="384.525" hpRegen="4.5" mp="208.8" mpRegen="1.8"/>
 			<attack physical="44.2361" magical="23.5359" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -394,7 +394,7 @@
 	<npc id="60030" level="30" type="Pet" name="Amber Basilisk" displayId="20199" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="317.1442" hpRegen="3.5" mp="181.17" mpRegen="1.5"/>
 			<attack physical="27.1606" magical="17.3972" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -407,7 +407,7 @@
 	<npc id="60031" level="34" type="Pet" name="Dead Seeker" displayId="20202" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="350.0568" hpRegen="4.5" mp="193.86" mpRegen="1.8"/>
 			<attack physical="36.0171" magical="19.6577" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -420,7 +420,7 @@
 	<npc id="60032" level="20" type="Pet" name="Dion Grizzly" displayId="20203" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="205.5076" hpRegen="2.5" mp="91.2" mpRegen="1.2"/>
 			<attack physical="12.8198" magical="6.4325" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -433,7 +433,7 @@
 	<npc id="60033" level="24" type="Pet" name="Dire Wolf" displayId="20205" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="206.7886" hpRegen="3.5" mp="122.76" mpRegen="1.5"/>
 			<attack physical="20.0017" magical="9.7628" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -446,7 +446,7 @@
 	<npc id="60034" level="42" type="Pet" name="Mordeo" displayId="20215" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="499.1378" hpRegen="5.5" mp="265.5" mpRegen="2.1"/>
 			<attack physical="61.6244" magical="33.8611" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -459,7 +459,7 @@
 	<npc id="60035" level="45" type="Pet" name="Premo" displayId="20218" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="710.2836" hpRegen="5.5" mp="290.13" mpRegen="2.1"/>
 			<attack physical="53.3159" magical="34.0861" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -472,7 +472,7 @@
 	<npc id="60036" level="46" type="Pet" name="Validus" displayId="20219" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="584.1487" hpRegen="5.5" mp="318.9" mpRegen="2.1"/>
 			<attack physical="75.9151" magical="42.3469" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -485,7 +485,7 @@
 	<npc id="60037" level="49" type="Pet" name="Torfe" displayId="20222" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="651.7882" hpRegen="5.5" mp="360.0" mpRegen="2.1"/>
 			<attack physical="88.1032" magical="49.5842" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -498,7 +498,7 @@
 	<npc id="60038" level="32" type="Pet" name="Toad Lord" displayId="20231" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="334.2357" hpRegen="4.5" mp="197.076" mpRegen="1.8"/>
 			<attack physical="29.0142" magical="19.9367" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -511,7 +511,7 @@
 	<npc id="60039" level="52" type="Pet" name="Hunter Gargoyle" displayId="20241" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="912.2289" hpRegen="6.5" mp="381.9" mpRegen="2.4"/>
 			<attack physical="75.0526" magical="48.9294" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -524,7 +524,7 @@
 	<npc id="60040" level="53" type="Pet" name="Dustwind Gargoyle" displayId="20242" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="942.5078" hpRegen="6.5" mp="395.39" mpRegen="2.4"/>
 			<attack physical="78.5636" magical="51.327" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -537,7 +537,7 @@
 	<npc id="60041" level="58" type="Pet" name="Cave Keeper" displayId="20246" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="914.3413" hpRegen="6.5" mp="537.57" mpRegen="2.4"/>
 			<attack physical="108.9886" magical="83.1718" random="5" critical="4" accuracy="4.75" attackSpeed="282" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -550,7 +550,7 @@
 	<npc id="60042" level="27" type="Pet" name="Glass Jaguar" displayId="20250" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="244.7098" hpRegen="3.5" mp="143.46" mpRegen="1.5"/>
 			<attack physical="26.16" magical="12.8023" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -563,7 +563,7 @@
 	<npc id="60043" level="58" type="Pet" name="Cave Keeper" displayId="20277" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="914.3413" hpRegen="6.5" mp="537.57" mpRegen="2.4"/>
 			<attack physical="108.9886" magical="83.1718" random="5" critical="4" accuracy="4.75" attackSpeed="282" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -576,7 +576,7 @@
 	<npc id="60044" level="53" type="Pet" name="Dustwind Gargoyle" displayId="20281" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="942.5078" hpRegen="6.5" mp="395.39" mpRegen="2.4"/>
 			<attack physical="78.5636" magical="51.327" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -589,7 +589,7 @@
 	<npc id="60045" level="52" type="Pet" name="Hunter Gargoyle" displayId="20286" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="912.2289" hpRegen="6.5" mp="381.9" mpRegen="2.4"/>
 			<attack physical="75.0526" magical="48.9294" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -602,7 +602,7 @@
 	<npc id="60046" level="59" type="Pet" name="Cave Maiden" displayId="20287" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="940.4626" hpRegen="6.5" mp="553.85" mpRegen="2.4"/>
 			<attack physical="113.5117" magical="86.7481" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -615,7 +615,7 @@
 	<npc id="60047" level="40" type="Pet" name="Grave" displayId="20305" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="459.1245" hpRegen="4.5" mp="239.4" mpRegen="1.8"/>
 			<attack physical="55.3037" magical="30.1079" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -628,7 +628,7 @@
 	<npc id="60048" level="2" type="Pet" name="Brown Fox" displayId="20309" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="24.0458" hpRegen="2.0" mp="26.004" mpRegen="0.9"/>
 			<attack physical="2.214" magical="1.7506" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -641,7 +641,7 @@
 	<npc id="60049" level="16" type="Pet" name="Brown Bear" displayId="20310" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="158.6061" hpRegen="2.5" mp="74.86" mpRegen="1.2"/>
 			<attack physical="10.2348" magical="4.6673" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -654,7 +654,7 @@
 	<npc id="60050" level="42" type="Pet" name="Great White Shark" displayId="20314" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="499.1378" hpRegen="5.5" mp="265.5" mpRegen="2.1"/>
 			<attack physical="61.6244" magical="33.8611" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -667,7 +667,7 @@
 	<npc id="60051" level="11" type="Pet" name="Darkwing Bat" displayId="20316" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="88.0581" hpRegen="2.5" mp="58.2" mpRegen="1.2"/>
 			<attack physical="5.538" magical="3.4216" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -680,7 +680,7 @@
 	<npc id="60052" level="4" type="Pet" name="Black Wolf" displayId="20317" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="32.3997" hpRegen="2.0" mp="31.04" mpRegen="0.9"/>
 			<attack physical="2.9528" magical="1.8244" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -693,7 +693,7 @@
 	<npc id="60053" level="6" type="Pet" name="Black Timber Wolf" displayId="20318" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="44.4322" hpRegen="2.0" mp="38.6" mpRegen="0.9"/>
 			<attack physical="3.5502" magical="2.1935" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -706,7 +706,7 @@
 	<npc id="60054" level="11" type="Pet" name="Mineshaft Bat" displayId="20330" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="88.0581" hpRegen="2.5" mp="58.2" mpRegen="1.2"/>
 			<attack physical="5.538" magical="3.4216" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -719,7 +719,7 @@
 	<npc id="60055" level="17" type="Pet" name="Grizzly Bear" displayId="20335" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="169.5444" hpRegen="2.5" mp="78.888" mpRegen="1.2"/>
 			<attack physical="10.8158" magical="5.064" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -732,7 +732,7 @@
 	<npc id="60056" level="2" type="Pet" name="Longtail Fox" displayId="20337" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="24.0458" hpRegen="2.0" mp="26.004" mpRegen="0.9"/>
 			<attack physical="2.214" magical="1.7506" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -745,7 +745,7 @@
 	<npc id="60057" level="13" type="Pet" name="Cave Bat" displayId="20349" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="101.9425" hpRegen="2.5" mp="66.32" mpRegen="1.2"/>
 			<attack physical="6.5737" magical="4.0615" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -758,7 +758,7 @@
 	<npc id="60058" level="17" type="Pet" name="Moonstone Beast" displayId="20369" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="134.2227" hpRegen="2.5" mp="83.04" mpRegen="1.2"/>
 			<attack physical="14.6331" magical="5.9577" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -771,7 +771,7 @@
 	<npc id="60059" level="12" type="Pet" name="Barbed Bat" displayId="20370" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="94.821" hpRegen="2.5" mp="62.24" mpRegen="1.2"/>
 			<attack physical="6.0365" magical="3.7295" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -784,7 +784,7 @@
 	<npc id="60060" level="2" type="Pet" name="Red Fox" displayId="20391" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="24.0458" hpRegen="2.0" mp="26.004" mpRegen="0.9"/>
 			<attack physical="2.214" magical="1.7506" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -797,7 +797,7 @@
 	<npc id="60061" level="15" type="Pet" name="Redeye Bat" displayId="20392" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="117.3033" hpRegen="2.5" mp="74.6" mpRegen="1.2"/>
 			<attack physical="11.9744" magical="4.8033" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -810,7 +810,7 @@
 	<npc id="60062" level="9" type="Pet" name="Vrykolakas Wolfkin" displayId="20399" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="68.0084" hpRegen="2.0" mp="50.24" mpRegen="0.9"/>
 			<attack physical="4.6485" magical="2.872" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -823,7 +823,7 @@
 	<npc id="60063" level="1" type="Pet" name="Young Brown Fox" displayId="20405" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -836,7 +836,7 @@
 	<npc id="60064" level="1" type="Pet" name="Young Red Fox" displayId="20406" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -849,7 +849,7 @@
 	<npc id="60065" level="1" type="Pet" name="Young Crimson Fox" displayId="20407" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -862,7 +862,7 @@
 	<npc id="60066" level="18" type="Pet" name="Scavenger Bat" displayId="20411" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="143.2915" hpRegen="2.5" mp="87.32" mpRegen="1.2"/>
 			<attack physical="14.1302" magical="6.1352" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -875,7 +875,7 @@
 	<npc id="60067" level="18" type="Pet" name="Crystalline Beast" displayId="20418" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="143.2915" hpRegen="2.5" mp="87.32" mpRegen="1.2"/>
 			<attack physical="15.4759" magical="6.4581" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -888,7 +888,7 @@
 	<npc id="60068" level="1" type="Pet" name="Elpy" displayId="20432" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="18.879" hpRegen="2.0" mp="24.0" mpRegen="0.9"/>
 			<attack physical="1.8008" magical="1.6638" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -901,7 +901,7 @@
 	<npc id="60069" level="13" type="Pet" name="Festering Bat" displayId="20433" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="101.9425" hpRegen="2.5" mp="66.32" mpRegen="1.2"/>
 			<attack physical="6.5737" magical="4.0615" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -914,7 +914,7 @@
 	<npc id="60070" level="15" type="Pet" name="Opal Beast" displayId="20435" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="117.3033" hpRegen="2.5" mp="74.6" mpRegen="1.2"/>
 			<attack physical="13.1149" magical="5.0561" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -927,7 +927,7 @@
 	<npc id="60071" level="3" type="Pet" name="Elder Brown Fox" displayId="20440" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -940,7 +940,7 @@
 	<npc id="60072" level="3" type="Pet" name="Elder Longtail Fox" displayId="20441" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -953,7 +953,7 @@
 	<npc id="60073" level="5" type="Pet" name="Elder Wolf" displayId="20442" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="38.0823" hpRegen="2.0" mp="34.8" mpRegen="0.9"/>
 			<attack physical="3.2393" magical="2.0013" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -966,7 +966,7 @@
 	<npc id="60074" level="3" type="Pet" name="Elder Red Fox" displayId="20443" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -979,7 +979,7 @@
 	<npc id="60075" level="3" type="Pet" name="Elder Prairie Fox" displayId="20444" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -992,7 +992,7 @@
 	<npc id="60076" level="4" type="Pet" name="Ashen Wolf" displayId="20456" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="32.3997" hpRegen="2.0" mp="31.04" mpRegen="0.9"/>
 			<attack physical="2.9528" magical="1.8244" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1005,7 +1005,7 @@
 	<npc id="60077" level="2" type="Pet" name="Prairie Fox" displayId="20465" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="24.0458" hpRegen="2.0" mp="26.004" mpRegen="0.9"/>
 			<attack physical="2.214" magical="1.7506" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1018,7 +1018,7 @@
 	<npc id="60078" level="4" type="Pet" name="Kasha Wolf" displayId="20475" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="32.3997" hpRegen="2.0" mp="31.04" mpRegen="0.9"/>
 			<attack physical="2.9528" magical="1.8244" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1031,7 +1031,7 @@
 	<npc id="60079" level="6" type="Pet" name="Kasha Timber Wolf" displayId="20477" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="44.4322" hpRegen="2.0" mp="38.6" mpRegen="0.9"/>
 			<attack physical="3.5502" magical="2.1935" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1044,7 +1044,7 @@
 	<npc id="60080" level="15" type="Pet" name="Kasha Bear" displayId="20479" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="148.1725" hpRegen="2.5" mp="70.87" mpRegen="1.2"/>
 			<attack physical="9.6936" magical="4.2977" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1057,7 +1057,7 @@
 	<npc id="60081" level="10" type="Pet" name="Blade Bat" displayId="20480" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="77.5609" hpRegen="2.0" mp="54.2" mpRegen="0.9"/>
 			<attack physical="5.0761" magical="3.1362" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1070,7 +1070,7 @@
 	<npc id="60082" level="1" type="Pet" name="Bearded Keltir" displayId="20481" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1083,7 +1083,7 @@
 	<npc id="60083" level="15" type="Pet" name="Quicksilver Beast" displayId="20489" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="117.3033" hpRegen="2.5" mp="74.6" mpRegen="1.2"/>
 			<attack physical="13.1149" magical="5.0561" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1096,7 +1096,7 @@
 	<npc id="60084" level="24" type="Pet" name="Turek War Hound" displayId="20494" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="206.7886" hpRegen="3.5" mp="122.76" mpRegen="1.5"/>
 			<attack physical="20.0017" magical="9.7628" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1109,7 +1109,7 @@
 	<npc id="60085" level="15" type="Pet" name="Twink Puma" displayId="20502" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="117.3033" hpRegen="2.5" mp="74.6" mpRegen="1.2"/>
 			<attack physical="13.1149" magical="5.0561" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1122,7 +1122,7 @@
 	<npc id="60086" level="20" type="Pet" name="Ruin Bat" displayId="20505" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="162.6935" hpRegen="2.5" mp="96.0" mpRegen="1.2"/>
 			<attack physical="15.8363" magical="7.1893" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1135,7 +1135,7 @@
 	<npc id="60087" level="12" type="Pet" name="Puma" displayId="20510" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="94.821" hpRegen="2.5" mp="62.24" mpRegen="1.2"/>
 			<attack physical="6.6114" magical="3.9258" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1148,7 +1148,7 @@
 	<npc id="60088" level="10" type="Pet" name="White Fang" displayId="20522" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="77.5609" hpRegen="2.0" mp="54.2" mpRegen="0.9"/>
 			<attack physical="5.0761" magical="3.1362" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1161,7 +1161,7 @@
 	<npc id="60089" level="7" type="Pet" name="Grey Wolf Elder" displayId="20524" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="51.5007" hpRegen="2.0" mp="42.44" mpRegen="0.9"/>
 			<attack physical="3.8875" magical="2.4018" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1174,7 +1174,7 @@
 	<npc id="60090" level="4" type="Pet" name="Gray Wolf" displayId="20525" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="32.3997" hpRegen="2.0" mp="31.04" mpRegen="0.9"/>
 			<attack physical="2.9528" magical="1.8244" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1187,7 +1187,7 @@
 	<npc id="60091" level="4" type="Pet" name="White Wolf" displayId="20527" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="32.3997" hpRegen="2.0" mp="31.04" mpRegen="0.9"/>
 			<attack physical="2.9528" magical="1.8244" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1200,7 +1200,7 @@
 	<npc id="60092" level="1" type="Pet" name="Young Brown Keltir" displayId="20529" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1213,7 +1213,7 @@
 	<npc id="60093" level="1" type="Pet" name="Young Red Keltir" displayId="20530" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1226,7 +1226,7 @@
 	<npc id="60094" level="1" type="Pet" name="Young Prairie Keltir" displayId="20531" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1239,7 +1239,7 @@
 	<npc id="60095" level="2" type="Pet" name="Brown Keltir" displayId="20532" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="24.0458" hpRegen="2.0" mp="26.004" mpRegen="0.9"/>
 			<attack physical="2.214" magical="1.7506" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1252,7 +1252,7 @@
 	<npc id="60096" level="2" type="Pet" name="Longtail Keltir" displayId="20533" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="24.0458" hpRegen="2.0" mp="26.004" mpRegen="0.9"/>
 			<attack physical="2.214" magical="1.7506" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1265,7 +1265,7 @@
 	<npc id="60097" level="2" type="Pet" name="Red Keltir" displayId="20534" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="24.0458" hpRegen="2.0" mp="26.004" mpRegen="0.9"/>
 			<attack physical="2.214" magical="1.7506" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1278,7 +1278,7 @@
 	<npc id="60098" level="2" type="Pet" name="Prairie Keltir" displayId="20535" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="24.0458" hpRegen="2.0" mp="26.004" mpRegen="0.9"/>
 			<attack physical="2.214" magical="1.7506" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1291,7 +1291,7 @@
 	<npc id="60099" level="3" type="Pet" name="Elder Brown Keltir" displayId="20536" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1304,7 +1304,7 @@
 	<npc id="60100" level="3" type="Pet" name="Elder Red Keltir" displayId="20537" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1317,7 +1317,7 @@
 	<npc id="60101" level="3" type="Pet" name="Elder Prairie Keltir" displayId="20538" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1330,7 +1330,7 @@
 	<npc id="60102" level="3" type="Pet" name="Elder Longtail Keltir" displayId="20539" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1343,7 +1343,7 @@
 	<npc id="60103" level="12" type="Pet" name="Gemstone Beast" displayId="20540" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="94.821" hpRegen="2.5" mp="62.24" mpRegen="1.2"/>
 			<attack physical="6.6114" magical="3.9258" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1356,7 +1356,7 @@
 	<npc id="60104" level="17" type="Pet" name="Ore Bat" displayId="20541" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="134.2227" hpRegen="2.5" mp="83.04" mpRegen="1.2"/>
 			<attack physical="13.3607" magical="5.6598" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1369,7 +1369,7 @@
 	<npc id="60105" level="3" type="Pet" name="Elder Keltir" displayId="20544" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="28.7744" hpRegen="2.0" mp="30.052" mpRegen="0.9"/>
 			<attack physical="2.4332" magical="1.9239" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1382,7 +1382,7 @@
 	<npc id="60106" level="1" type="Pet" name="Young Keltir" displayId="20545" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="19.8726" hpRegen="2.0" mp="22.0" mpRegen="0.9"/>
 			<attack physical="2.0127" magical="1.5914" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1395,7 +1395,7 @@
 	<npc id="60107" level="36" type="Pet" name="Guardian Basilisk" displayId="20550" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="425.0014" hpRegen="4.5" mp="229.68" mpRegen="1.8"/>
 			<attack physical="38.4662" magical="25.8895" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1408,7 +1408,7 @@
 	<npc id="60108" level="39" type="Pet" name="Windsus" displayId="20553" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="486.0759" hpRegen="4.5" mp="254.826" mpRegen="1.8"/>
 			<attack physical="45.5162" magical="31.1852" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1421,7 +1421,7 @@
 	<npc id="60109" level="40" type="Pet" name="Manashen Gargoyle" displayId="20563" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="579.9467" hpRegen="4.5" mp="227.43" mpRegen="1.8"/>
 			<attack physical="40.8767" magical="25.5917" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1434,7 +1434,7 @@
 	<npc id="60110" level="44" type="Pet" name="Enchanted Gargoyle" displayId="20567" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="683.1775" hpRegen="5.5" mp="277.4" mpRegen="2.1"/>
 			<attack physical="50.6241" magical="32.2479" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1447,7 +1447,7 @@
 	<npc id="60111" level="45" type="Pet" name="Formor" displayId="20568" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="710.2836" hpRegen="5.5" mp="290.13" mpRegen="2.1"/>
 			<attack physical="53.3159" magical="34.0861" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1460,7 +1460,7 @@
 	<npc id="60112" level="46" type="Pet" name="Formor Elder" displayId="20569" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="737.8721" hpRegen="5.5" mp="302.955" mpRegen="2.1"/>
 			<attack physical="56.1112" magical="35.9949" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1473,7 +1473,7 @@
 	<npc id="60113" level="50" type="Pet" name="Tarlk Basilisk" displayId="20573" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="746.0255" hpRegen="5.5" mp="411.29" mpRegen="2.1"/>
 			<attack physical="80.3873" magical="57.3789" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1486,7 +1486,7 @@
 	<npc id="60114" level="51" type="Pet" name="Elder Tarlk Basilisk" displayId="20574" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="771.9684" hpRegen="6.5" mp="426.69" mpRegen="2.4"/>
 			<attack physical="84.283" magical="60.3052" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1499,7 +1499,7 @@
 	<npc id="60115" level="61" type="Pet" name="Cave Beast" displayId="20620" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1191.3356" hpRegen="7.5" mp="506.73" mpRegen="2.7"/>
 			<attack physical="109.8796" magical="72.7118" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1512,7 +1512,7 @@
 	<npc id="60116" level="55" type="Pet" name="Halingka" displayId="20646" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="794.701" hpRegen="6.5" mp="444.9" mpRegen="2.4"/>
 			<attack physical="116.182" magical="66.2574" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1525,7 +1525,7 @@
 	<npc id="60117" level="59" type="Pet" name="Kranrot" displayId="20650" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1128.5551" hpRegen="6.5" mp="478.325" mpRegen="2.4"/>
 			<attack physical="101.5631" magical="67.0327" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1538,7 +1538,7 @@
 	<npc id="60118" level="49" type="Pet" name="Hatar Hanishee" displayId="20663" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="686.0928" hpRegen="5.5" mp="396.0" mpRegen="2.1"/>
 			<attack physical="72.7809" magical="54.5426" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1551,7 +1551,7 @@
 	<npc id="60119" level="53" type="Pet" name="Farcran" displayId="20667" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="942.5078" hpRegen="6.5" mp="395.39" mpRegen="2.4"/>
 			<attack physical="78.5636" magical="51.327" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1564,7 +1564,7 @@
 	<npc id="60120" level="54" type="Pet" name="Grave Guard" displayId="20668" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="973.0537" hpRegen="6.5" mp="408.975" mpRegen="2.4"/>
 			<attack physical="82.1714" magical="53.7907" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1577,7 +1577,7 @@
 	<npc id="60121" level="63" type="Pet" name="Trives" displayId="20672" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1044.9614" hpRegen="7.5" mp="620.07" mpRegen="2.7"/>
 			<attack physical="132.3938" magical="101.6781" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1590,7 +1590,7 @@
 	<npc id="60122" level="64" type="Pet" name="Falibati" displayId="20673" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1070.9106" hpRegen="7.5" mp="636.9" mpRegen="2.7"/>
 			<attack physical="137.2804" magical="105.5419" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1603,7 +1603,7 @@
 	<npc id="60123" level="66" type="Pet" name="Tulben" displayId="20677" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1066.2216" hpRegen="7.5" mp="609.9" mpRegen="2.7"/>
 			<attack physical="162.6972" magical="97.9252" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1616,7 +1616,7 @@
 	<npc id="60124" level="54" type="Pet" name="Marsh Stalker" displayId="20679" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="973.0537" hpRegen="6.5" mp="408.975" mpRegen="2.4"/>
 			<attack physical="82.1714" magical="53.7907" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1629,7 +1629,7 @@
 	<npc id="60125" level="10" type="Pet" name="Bepook's Pet" displayId="20739" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="77.5609" hpRegen="2.0" mp="54.2" mpRegen="0.9"/>
 			<attack physical="5.0761" magical="3.1362" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1642,7 +1642,7 @@
 	<npc id="60126" level="22" type="Pet" name="Red Eye Vampire Bat" displayId="20744" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="183.8387" hpRegen="3.5" mp="109.26" mpRegen="1.5"/>
 			<attack physical="17.7851" magical="8.3934" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1655,7 +1655,7 @@
 	<npc id="60127" level="44" type="Pet" name="Snipe" displayId="20751" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="540.8489" hpRegen="5.5" mp="292.0" mpRegen="2.1"/>
 			<attack physical="68.4914" magical="37.9388" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1668,7 +1668,7 @@
 	<npc id="60128" level="42" type="Pet" name="Snipe Cohort" displayId="20752" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="499.1378" hpRegen="5.5" mp="265.5" mpRegen="2.1"/>
 			<attack physical="61.6244" magical="33.8611" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1681,7 +1681,7 @@
 	<npc id="60129" level="72" type="Pet" name="Conjurer Bat Lord" displayId="20773" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1206.5728" hpRegen="7.5" mp="705.0" mpRegen="2.7"/>
 			<attack physical="196.2253" magical="118.64" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1694,7 +1694,7 @@
 	<npc id="60130" level="70" type="Pet" name="Conjurer Bat" displayId="20774" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1161.1224" hpRegen="7.5" mp="672.9" mpRegen="2.7"/>
 			<attack physical="185.0267" magical="111.7211" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1707,7 +1707,7 @@
 	<npc id="60131" level="14" type="Pet" name="Hunter Bear" displayId="20777" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="138.2313" hpRegen="2.5" mp="66.918" mpRegen="1.2"/>
 			<attack physical="5.7899" magical="3.9537" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1720,7 +1720,7 @@
 	<npc id="60132" level="35" type="Pet" name="Dread Wolf" displayId="20783" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="367.0506" hpRegen="4.5" mp="201.3" mpRegen="1.8"/>
 			<attack physical="38.1489" magical="20.9748" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1733,7 +1733,7 @@
 	<npc id="60133" level="39" type="Pet" name="Lienrik" displayId="20786" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="439.7829" hpRegen="4.5" mp="277.992" mpRegen="1.8"/>
 			<attack physical="38.6888" magical="32.6027" random="7" critical="4" accuracy="4.75" attackSpeed="282" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1746,7 +1746,7 @@
 	<npc id="60134" level="40" type="Pet" name="Lienrik Lad" displayId="20787" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="459.1245" hpRegen="4.5" mp="287.28" mpRegen="1.8"/>
 			<attack physical="40.8767" magical="34.6241" random="7" critical="4" accuracy="4.75" attackSpeed="282" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1759,7 +1759,7 @@
 	<npc id="60135" level="36" type="Pet" name="Crokian" displayId="20789" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="384.525" hpRegen="4.5" mp="250.56" mpRegen="1.8"/>
 			<attack physical="32.6962" magical="27.0663" random="5" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1772,7 +1772,7 @@
 	<npc id="60136" level="37" type="Pet" name="Dailaon" displayId="20790" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="402.4758" hpRegen="4.5" mp="216.36" mpRegen="1.8"/>
 			<attack physical="42.7418" magical="23.8125" random="5" critical="4" accuracy="4.75" attackSpeed="221" reuseDelay="0" type="FIST" range="500" distance="80" width="120"/>
@@ -1785,7 +1785,7 @@
 	<npc id="60137" level="38" type="Pet" name="Crokian Warrior" displayId="20791" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="420.8974" hpRegen="4.5" mp="268.776" mpRegen="1.8"/>
 			<attack physical="36.5973" magical="30.6705" random="5" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1798,7 +1798,7 @@
 	<npc id="60138" level="39" type="Pet" name="Farhite" displayId="20792" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="439.7829" hpRegen="4.5" mp="277.992" mpRegen="1.8"/>
 			<attack physical="38.6888" magical="32.6027" random="5" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1811,7 +1811,7 @@
 	<npc id="60139" level="40" type="Pet" name="Nos" displayId="20793" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="459.1245" hpRegen="4.5" mp="239.4" mpRegen="1.8"/>
 			<attack physical="50.4947" magical="28.6025" random="5" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1824,7 +1824,7 @@
 	<npc id="60140" level="41" type="Pet" name="Crokian Lad" displayId="20804" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="478.913" hpRegen="5.5" mp="302.88" mpRegen="2.1"/>
 			<attack physical="43.1627" magical="36.7361" random="5" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1837,7 +1837,7 @@
 	<npc id="60141" level="42" type="Pet" name="Dailaon Lad" displayId="20805" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="499.1378" hpRegen="5.5" mp="265.5" mpRegen="2.1"/>
 			<attack physical="56.2658" magical="32.1681" random="5" critical="4" accuracy="4.75" attackSpeed="221" reuseDelay="0" type="FIST" range="500" distance="80" width="120"/>
@@ -1850,7 +1850,7 @@
 	<npc id="60142" level="43" type="Pet" name="Crokian Lad Warrior" displayId="20806" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="519.7875" hpRegen="5.5" mp="334.44" mpRegen="2.1"/>
 			<attack physical="48.0353" magical="41.2378" random="5" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1863,7 +1863,7 @@
 	<npc id="60143" level="44" type="Pet" name="Farhite Lad" displayId="20807" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="540.8489" hpRegen="5.5" mp="350.4" mpRegen="2.1"/>
 			<attack physical="50.6241" magical="43.6296" random="5" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1876,7 +1876,7 @@
 	<npc id="60144" level="45" type="Pet" name="Nos Lad" displayId="20808" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="562.3078" hpRegen="5.5" mp="305.4" mpRegen="2.1"/>
 			<attack physical="65.8608" magical="38.0962" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1889,7 +1889,7 @@
 	<npc id="60145" level="63" type="Pet" name="Hound Dog of Hallate" displayId="20815" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="992.7133" hpRegen="7.5" mp="563.7" mpRegen="2.7"/>
 			<attack physical="146.33" magical="87.8129" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1902,7 +1902,7 @@
 	<npc id="60146" level="45" type="Pet" name="Bloody Bat" displayId="20838" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="562.3078" hpRegen="5.5" mp="305.4" mpRegen="2.1"/>
 			<attack physical="65.8608" magical="38.0962" random="7" critical="4" accuracy="4.75" attackSpeed="282" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1915,7 +1915,7 @@
 	<npc id="60147" level="46" type="Pet" name="Light Bringer" displayId="20848" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="614.8934" hpRegen="5.5" mp="350.79" mpRegen="2.1"/>
 			<attack physical="62.7125" magical="46.5816" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1928,7 +1928,7 @@
 	<npc id="60148" level="50" type="Pet" name="Golden Stag Lord" displayId="20850" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="674.9755" hpRegen="5.5" mp="373.9" mpRegen="2.1"/>
 			<attack physical="84.4066" magical="49.5545" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1941,7 +1941,7 @@
 	<npc id="60149" level="32" type="Pet" name="Hatu Dire Wolf" displayId="20929" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="317.5239" hpRegen="4.5" mp="179.16" mpRegen="1.8"/>
 			<attack physical="32.0684" magical="17.2181" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1954,7 +1954,7 @@
 	<npc id="60150" level="34" type="Pet" name="Hatu Brown Bear" displayId="20930" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="442.1771" hpRegen="4.5" mp="184.167" mpRegen="1.8"/>
 			<attack physical="29.1567" magical="17.5885" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1967,7 +1967,7 @@
 	<npc id="60151" level="36" type="Pet" name="Hatu Onyx Beast" displayId="20931" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="384.525" hpRegen="4.5" mp="208.8" mpRegen="1.8"/>
 			<attack physical="44.2361" magical="23.5359" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1980,7 +1980,7 @@
 	<npc id="60152" level="38" type="Pet" name="Hatu Crimson Bear" displayId="20932" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="531.6598" hpRegen="4.5" mp="212.781" mpRegen="1.8"/>
 			<attack physical="36.5973" magical="22.6695" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -1993,7 +1993,7 @@
 	<npc id="60153" level="40" type="Pet" name="Hatu Windsus" displayId="20933" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="507.4534" hpRegen="4.5" mp="263.34" mpRegen="1.8"/>
 			<attack physical="48.0902" magical="33.1187" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2006,7 +2006,7 @@
 	<npc id="60154" level="43" type="Pet" name="Nightmare Guide" displayId="20942" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="519.7875" hpRegen="5.5" mp="334.44" mpRegen="2.1"/>
 			<attack physical="48.0353" magical="41.2378" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2019,7 +2019,7 @@
 	<npc id="60155" level="45" type="Pet" name="Nightmare Keeper" displayId="20943" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="562.3078" hpRegen="5.5" mp="366.48" mpRegen="2.1"/>
 			<attack physical="53.3159" magical="46.1165" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2032,7 +2032,7 @@
 	<npc id="60156" level="52" type="Pet" name="Sanhidro" displayId="20946" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="912.2289" hpRegen="6.5" mp="381.9" mpRegen="2.4"/>
 			<attack physical="75.0526" magical="48.9294" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2045,7 +2045,7 @@
 	<npc id="60157" level="72" type="Pet" name="Chimera Piece" displayId="20965" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1206.5728" hpRegen="7.5" mp="705.0" mpRegen="2.7"/>
 			<attack physical="214.9135" magical="124.8842" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2058,7 +2058,7 @@
 	<npc id="60158" level="45" type="Pet" name="Swamp Tribe" displayId="20991" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="562.3078" hpRegen="5.5" mp="366.48" mpRegen="2.1"/>
 			<attack physical="53.3159" magical="46.1165" random="5" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2071,7 +2071,7 @@
 	<npc id="60159" level="44" type="Pet" name="Swamp Alligator" displayId="20992" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="540.8489" hpRegen="5.5" mp="350.4" mpRegen="2.1"/>
 			<attack physical="50.6241" magical="43.6296" random="5" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2084,7 +2084,7 @@
 	<npc id="60160" level="44" type="Pet" name="Swamp Warrior" displayId="20993" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="540.8489" hpRegen="5.5" mp="292.0" mpRegen="2.1"/>
 			<attack physical="62.5357" magical="36.0418" random="5" critical="4" accuracy="4.75" attackSpeed="221" reuseDelay="0" type="FIST" range="500" distance="80" width="120"/>
@@ -2097,7 +2097,7 @@
 	<npc id="60161" level="33" type="Pet" name="Lesser Warlike Tyrant" displayId="21014" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="333.5472" hpRegen="4.5" mp="186.48" mpRegen="1.8"/>
 			<attack physical="37.2286" magical="19.3749" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2110,7 +2110,7 @@
 	<npc id="60162" level="35" type="Pet" name="Warlike Tyrant" displayId="21016" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="367.0506" hpRegen="4.5" mp="201.3" mpRegen="1.8"/>
 			<attack physical="41.7821" magical="22.0787" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2123,7 +2123,7 @@
 	<npc id="60163" level="56" type="Pet" name="Ancient Gargoyle" displayId="21018" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1034.8099" hpRegen="6.5" mp="436.43" mpRegen="2.4"/>
 			<attack physical="89.6675" magical="58.9095" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2136,7 +2136,7 @@
 	<npc id="60164" level="59" type="Pet" name="Sharp Talon Tiger" displayId="21021" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="893.4395" hpRegen="6.5" mp="503.5" mpRegen="2.4"/>
 			<attack physical="137.4089" magical="78.8619" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2149,7 +2149,7 @@
 	<npc id="60165" level="43" type="Pet" name="Snipe Cohort" displayId="21039" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="519.7875" hpRegen="5.5" mp="278.7" mpRegen="2.1"/>
 			<attack physical="64.9889" magical="35.8589" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2162,7 +2162,7 @@
 	<npc id="60166" level="60" type="Pet" name="Beast Lord" displayId="21058" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="918.2892" hpRegen="6.5" mp="518.4" mpRegen="2.4"/>
 			<attack physical="142.9868" magical="82.1741" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2175,7 +2175,7 @@
 	<npc id="60167" level="59" type="Pet" name="Beast Guardian" displayId="21059" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="893.4395" hpRegen="6.5" mp="503.5" mpRegen="2.4"/>
 			<attack physical="137.4089" magical="78.8619" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2188,7 +2188,7 @@
 	<npc id="60168" level="69" type="Pet" name="Valac's Creature" displayId="21079" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1197.7277" hpRegen="7.5" mp="722.7" mpRegen="2.7"/>
 			<attack physical="162.3321" magical="125.3501" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2201,7 +2201,7 @@
 	<npc id="60169" level="22" type="Pet" name="Cloudy Beast" displayId="21096" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="183.8387" hpRegen="3.5" mp="109.26" mpRegen="1.5"/>
 			<attack physical="19.4789" magical="8.8351" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2214,7 +2214,7 @@
 	<npc id="60170" level="24" type="Pet" name="Plain Grizzly" displayId="21098" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="261.2066" hpRegen="3.5" mp="116.622" mpRegen="1.5"/>
 			<attack physical="16.1918" magical="8.7352" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2227,7 +2227,7 @@
 	<npc id="60171" level="25" type="Pet" name="Cloudy Beast Turen" displayId="21099" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="218.9572" hpRegen="3.5" mp="129.6" mpRegen="1.5"/>
 			<attack physical="23.2392" magical="11.068" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2240,7 +2240,7 @@
 	<npc id="60172" level="23" type="Pet" name="Kasha Dire Wolf" displayId="21121" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="195.0845" hpRegen="3.5" mp="115.98" mpRegen="1.5"/>
 			<attack physical="18.8583" magical="9.0564" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2253,7 +2253,7 @@
 	<npc id="60173" level="18" type="Pet" name="Red Eye Barbed Bat" displayId="21124" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="143.2915" hpRegen="2.5" mp="87.32" mpRegen="1.2"/>
 			<attack physical="14.1302" magical="6.1352" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2266,7 +2266,7 @@
 	<npc id="60174" level="23" type="Pet" name="Catacomb Barbed Bat" displayId="21139" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="195.0845" hpRegen="3.5" mp="115.98" mpRegen="1.5"/>
 			<attack physical="18.8583" magical="9.0564" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2279,7 +2279,7 @@
 	<npc id="60175" level="28" type="Pet" name="Catacomb Serpent" displayId="21141" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="271.8979" hpRegen="3.5" mp="165.528" mpRegen="1.5"/>
 			<attack physical="22.9284" magical="15.1247" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2292,7 +2292,7 @@
 	<npc id="60176" level="31" type="Pet" name="Catacomb Scavenger Bat" displayId="21143" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="301.9881" hpRegen="4.5" mp="171.9" mpRegen="1.8"/>
 			<attack physical="30.2452" magical="16.0916" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2305,7 +2305,7 @@
 	<npc id="60177" level="43" type="Pet" name="Catacomb Gargoyle" displayId="21147" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="656.5737" hpRegen="5.5" mp="264.765" mpRegen="2.1"/>
 			<attack physical="48.0353" magical="30.4801" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2318,7 +2318,7 @@
 	<npc id="60178" level="56" type="Pet" name="Purgatory Serpent" displayId="21153" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="862.3415" hpRegen="6.5" mp="505.34" mpRegen="2.4"/>
 			<attack physical="100.2166" magical="76.2358" random="30" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2331,7 +2331,7 @@
 	<npc id="60179" level="58" type="Pet" name="Hell Keeper Medusa" displayId="21154" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="914.3413" hpRegen="6.5" mp="537.57" mpRegen="2.4"/>
 			<attack physical="108.9886" magical="83.1718" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2344,7 +2344,7 @@
 	<npc id="60180" level="59" type="Pet" name="Purgatory Conjurer" displayId="21155" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="893.4395" hpRegen="6.5" mp="503.5" mpRegen="2.4"/>
 			<attack physical="125.4603" magical="74.9188" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2357,7 +2357,7 @@
 	<npc id="60181" level="68" type="Pet" name="Purgatory Gargoyle" displayId="21159" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1407.4602" hpRegen="7.5" mp="609.14" mpRegen="2.7"/>
 			<attack physical="140.7132" magical="93.7671" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2370,7 +2370,7 @@
 	<npc id="60182" level="73" type="Pet" name="Lesser Ancient Soldier" displayId="21161" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1293.3345" hpRegen="7.5" mp="793.32" mpRegen="2.7"/>
 			<attack physical="182.5756" magical="141.3564" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2383,7 +2383,7 @@
 	<npc id="60183" level="67" type="Pet" name="Kookaburra" displayId="21274" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1090.3537" hpRegen="7.5" mp="750.6" mpRegen="2.7"/>
 			<attack physical="136.198" magical="122.6899" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2396,7 +2396,7 @@
 	<npc id="60184" level="67" type="Pet" name="Kookaburra" displayId="21275" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1090.3537" hpRegen="7.5" mp="750.6" mpRegen="2.7"/>
 			<attack physical="136.198" magical="122.6899" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2409,7 +2409,7 @@
 	<npc id="60185" level="67" type="Pet" name="Kookaburra" displayId="21276" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1090.3537" hpRegen="7.5" mp="750.6" mpRegen="2.7"/>
 			<attack physical="136.198" magical="122.6899" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2422,7 +2422,7 @@
 	<npc id="60186" level="67" type="Pet" name="Kookaburra" displayId="21277" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1090.3537" hpRegen="7.5" mp="750.6" mpRegen="2.7"/>
 			<attack physical="136.198" magical="122.6899" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2435,7 +2435,7 @@
 	<npc id="60187" level="68" type="Pet" name="Antelope" displayId="21278" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1114.2393" hpRegen="7.5" mp="641.2" mpRegen="2.7"/>
 			<attack physical="173.8222" magical="104.7985" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2448,7 +2448,7 @@
 	<npc id="60188" level="68" type="Pet" name="Antelope" displayId="21279" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1114.2393" hpRegen="7.5" mp="641.2" mpRegen="2.7"/>
 			<attack physical="173.8222" magical="104.7985" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2461,7 +2461,7 @@
 	<npc id="60189" level="68" type="Pet" name="Antelope" displayId="21280" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1114.2393" hpRegen="7.5" mp="641.2" mpRegen="2.7"/>
 			<attack physical="173.8222" magical="104.7985" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2474,7 +2474,7 @@
 	<npc id="60190" level="68" type="Pet" name="Antelope" displayId="21281" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1114.2393" hpRegen="7.5" mp="641.2" mpRegen="2.7"/>
 			<attack physical="173.8222" magical="104.7985" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2487,7 +2487,7 @@
 	<npc id="60191" level="69" type="Pet" name="Bandersnatch" displayId="21282" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1197.7277" hpRegen="7.5" mp="722.7" mpRegen="2.7"/>
 			<attack physical="162.3321" magical="125.3501" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2500,7 +2500,7 @@
 	<npc id="60192" level="69" type="Pet" name="Bandersnatch" displayId="21283" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1197.7277" hpRegen="7.5" mp="722.7" mpRegen="2.7"/>
 			<attack physical="162.3321" magical="125.3501" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2513,7 +2513,7 @@
 	<npc id="60193" level="69" type="Pet" name="Bandersnatch" displayId="21284" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1197.7277" hpRegen="7.5" mp="722.7" mpRegen="2.7"/>
 			<attack physical="162.3321" magical="125.3501" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2526,7 +2526,7 @@
 	<npc id="60194" level="69" type="Pet" name="Bandersnatch" displayId="21285" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1197.7277" hpRegen="7.5" mp="722.7" mpRegen="2.7"/>
 			<attack physical="162.3321" magical="125.3501" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2539,7 +2539,7 @@
 	<npc id="60195" level="70" type="Pet" name="Buffalo" displayId="21286" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1466.6809" hpRegen="7.5" mp="639.255" mpRegen="2.7"/>
 			<attack physical="149.7835" magical="99.961" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2552,7 +2552,7 @@
 	<npc id="60196" level="70" type="Pet" name="Buffalo" displayId="21287" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1466.6809" hpRegen="7.5" mp="639.255" mpRegen="2.7"/>
 			<attack physical="149.7835" magical="99.961" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2565,7 +2565,7 @@
 	<npc id="60197" level="70" type="Pet" name="Buffalo" displayId="21288" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1466.6809" hpRegen="7.5" mp="639.255" mpRegen="2.7"/>
 			<attack physical="149.7835" magical="99.961" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2578,7 +2578,7 @@
 	<npc id="60198" level="70" type="Pet" name="Buffalo" displayId="21289" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1466.6809" hpRegen="7.5" mp="639.255" mpRegen="2.7"/>
 			<attack physical="149.7835" magical="99.961" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2591,7 +2591,7 @@
 	<npc id="60199" level="71" type="Pet" name="Grendel" displayId="21290" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1308.6817" hpRegen="7.5" mp="757.79" mpRegen="2.7"/>
 			<attack physical="181.5546" magical="133.3715" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2604,7 +2604,7 @@
 	<npc id="60200" level="71" type="Pet" name="Grendel" displayId="21291" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1308.6817" hpRegen="7.5" mp="757.79" mpRegen="2.7"/>
 			<attack physical="181.5546" magical="133.3715" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2617,7 +2617,7 @@
 	<npc id="60201" level="71" type="Pet" name="Grendel" displayId="21292" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1308.6817" hpRegen="7.5" mp="757.79" mpRegen="2.7"/>
 			<attack physical="181.5546" magical="133.3715" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2630,7 +2630,7 @@
 	<npc id="60202" level="71" type="Pet" name="Grendel" displayId="21293" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1308.6817" hpRegen="7.5" mp="757.79" mpRegen="2.7"/>
 			<attack physical="181.5546" magical="133.3715" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2643,7 +2643,7 @@
 	<npc id="60203" level="68" type="Pet" name="Canyon Antelope" displayId="21294" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1114.2393" hpRegen="7.5" mp="641.2" mpRegen="2.7"/>
 			<attack physical="173.8222" magical="104.7985" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2656,7 +2656,7 @@
 	<npc id="60204" level="69" type="Pet" name="Canyon Antelope Slave" displayId="21295" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1137.8413" hpRegen="7.5" mp="657.0" mpRegen="2.7"/>
 			<attack physical="179.4197" magical="108.2569" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2669,7 +2669,7 @@
 	<npc id="60205" level="70" type="Pet" name="Canyon Bandersnatch" displayId="21296" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1222.2341" hpRegen="7.5" mp="740.19" mpRegen="2.7"/>
 			<attack physical="167.4051" magical="129.3613" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2682,7 +2682,7 @@
 	<npc id="60206" level="71" type="Pet" name="Canyon Bandersnatch Slave" displayId="21297" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1246.3635" hpRegen="7.5" mp="757.79" mpRegen="2.7"/>
 			<attack physical="172.4769" magical="133.3715" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2695,7 +2695,7 @@
 	<npc id="60207" level="72" type="Pet" name="Buffalo Slave" displayId="21299" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1524.092" hpRegen="7.5" mp="669.75" mpRegen="2.7"/>
 			<attack physical="158.8491" magical="106.1516" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2708,7 +2708,7 @@
 	<npc id="60208" level="74" type="Pet" name="Grendel Slave" displayId="21304" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1381.9031" hpRegen="7.5" mp="811.25" mpRegen="2.7"/>
 			<attack physical="197.454" magical="145.3144" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2721,7 +2721,7 @@
 	<npc id="60209" level="72" type="Pet" name="Sly Hound Dog" displayId="21313" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1270.0767" hpRegen="7.5" mp="775.5" mpRegen="2.7"/>
 			<attack physical="177.5372" magical="137.3726" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2734,7 +2734,7 @@
 	<npc id="60210" level="73" type="Pet" name="Hot Springs Bandersnatchling" displayId="21314" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1293.3345" hpRegen="7.5" mp="793.32" mpRegen="2.7"/>
 			<attack physical="182.5756" magical="141.3564" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2747,7 +2747,7 @@
 	<npc id="60211" level="73" type="Pet" name="Hot Springs Buffalo" displayId="21315" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1552.0014" hpRegen="7.5" mp="685.14" mpRegen="2.7"/>
 			<attack physical="163.3571" magical="109.23" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2760,7 +2760,7 @@
 	<npc id="60212" level="74" type="Pet" name="Hot Springs Antelope" displayId="21318" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1250.2933" hpRegen="7.5" mp="737.5" mpRegen="2.7"/>
 			<attack physical="207.3267" magical="125.4988" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2773,7 +2773,7 @@
 	<npc id="60213" level="76" type="Pet" name="Hot Springs Bandersnatch" displayId="21322" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1359.9898" hpRegen="7.5" mp="847.44" mpRegen="2.7"/>
 			<attack physical="197.4507" magical="153.1181" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2786,7 +2786,7 @@
 	<npc id="60214" level="76" type="Pet" name="Hot Springs Grendel" displayId="21323" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1427.9892" hpRegen="7.5" mp="847.44" mpRegen="2.7"/>
 			<attack physical="207.8429" magical="153.1181" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2799,7 +2799,7 @@
 	<npc id="60215" level="77" type="Pet" name="Ketra's War Hound" displayId="21325" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1381.0422" hpRegen="7.5" mp="865.7" mpRegen="2.7"/>
 			<attack physical="202.292" magical="156.946" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2812,7 +2812,7 @@
 	<npc id="60216" level="77" type="Pet" name="Grazing Kookaburra" displayId="21326" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1311.9901" hpRegen="7.5" mp="944.4" mpRegen="2.7"/>
 			<attack physical="180.9981" magical="164.0799" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2825,7 +2825,7 @@
 	<npc id="60217" level="79" type="Pet" name="Grazing Buffalo" displayId="21330" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1705.4123" hpRegen="7.5" mp="779.475" mpRegen="2.7"/>
 			<attack physical="189.4432" magical="127.0434" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2838,7 +2838,7 @@
 	<npc id="60218" level="80" type="Pet" name="Grazing Windsus" displayId="21333" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1512.1975" hpRegen="7.5" mp="921.14" mpRegen="2.7"/>
 			<attack physical="227.6896" magical="168.0261" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2851,7 +2851,7 @@
 	<npc id="60219" level="80" type="Pet" name="Grazing Elder Buffalo" displayId="21337" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1728.2258" hpRegen="7.5" mp="795.53" mpRegen="2.7"/>
 			<attack physical="193.5362" magical="129.8384" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2864,7 +2864,7 @@
 	<npc id="60220" level="80" type="Pet" name="Grazing Elder Kookaburra" displayId="21341" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="1004.88" mpRegen="2.7"/>
 			<attack physical="193.5362" magical="175.6637" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2877,7 +2877,7 @@
 	<npc id="60221" level="77" type="Pet" name="Grazing Antelope" displayId="21352" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1311.9901" hpRegen="7.5" mp="787.0" mpRegen="2.7"/>
 			<attack physical="223.5859" magical="135.5443" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2890,7 +2890,7 @@
 	<npc id="60222" level="80" type="Pet" name="Grazing Bandersnatch" displayId="21359" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1440.1881" hpRegen="7.5" mp="921.14" mpRegen="2.7"/>
 			<attack physical="216.3052" magical="168.0261" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2903,7 +2903,7 @@
 	<npc id="60223" level="80" type="Pet" name="Grazing Elder Antelope" displayId="21367" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="239.0741" magical="145.1135" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2916,7 +2916,7 @@
 	<npc id="60224" level="80" type="Pet" name="Lavasillisk" displayId="21391" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1512.1975" hpRegen="7.5" mp="921.14" mpRegen="2.7"/>
 			<attack physical="227.6896" magical="168.0261" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2929,7 +2929,7 @@
 	<npc id="60225" level="64" type="Pet" name="Alpen Bandersnatch" displayId="21445" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1070.9106" hpRegen="7.5" mp="636.9" mpRegen="2.7"/>
 			<attack physical="137.2804" magical="105.5419" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2942,7 +2942,7 @@
 	<npc id="60226" level="68" type="Pet" name="Alpen Grendel" displayId="21450" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1231.5277" hpRegen="7.5" mp="705.32" mpRegen="2.7"/>
 			<attack physical="165.5449" magical="121.3457" random="7" critical="4" accuracy="4.75" attackSpeed="178" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2955,7 +2955,7 @@
 	<npc id="60227" level="68" type="Pet" name="Devil Bat" displayId="21568" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1114.2393" hpRegen="7.5" mp="641.2" mpRegen="2.7"/>
 			<attack physical="173.8222" magical="104.7985" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2968,7 +2968,7 @@
 	<npc id="60228" level="68" type="Pet" name="Devil Bat" displayId="21569" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="1114.2393" hpRegen="7.5" mp="641.2" mpRegen="2.7"/>
 			<attack physical="173.8222" magical="104.7985" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2981,7 +2981,7 @@
 	<npc id="60229" level="35" type="Pet" name="Dread Wolf" displayId="21638" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="367.0506" hpRegen="4.5" mp="201.3" mpRegen="1.8"/>
 			<attack physical="38.1489" magical="20.9748" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -2994,7 +2994,7 @@
 	<npc id="60230" level="39" type="Pet" name="Lienrik" displayId="21644" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="439.7829" hpRegen="4.5" mp="277.992" mpRegen="1.8"/>
 			<attack physical="38.6888" magical="32.6027" random="7" critical="4" accuracy="4.75" attackSpeed="282" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3007,7 +3007,7 @@
 	<npc id="60231" level="40" type="Pet" name="Lienrik Lad" displayId="21645" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="459.1245" hpRegen="4.5" mp="287.28" mpRegen="1.8"/>
 			<attack physical="40.8767" magical="34.6241" random="7" critical="4" accuracy="4.75" attackSpeed="282" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3020,7 +3020,7 @@
 	<npc id="60232" level="25" type="Pet" name="Grim Wolf" displayId="22001" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="218.9572" hpRegen="3.5" mp="129.6" mpRegen="1.5"/>
 			<attack physical="21.2184" magical="10.5146" random="10" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3033,7 +3033,7 @@
 	<npc id="60233" level="26" type="Pet" name="Grim Grizzly" displayId="22002" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="292.5422" hpRegen="3.5" mp="129.675" mpRegen="1.5"/>
 			<attack physical="18.2238" magical="10.1228" random="10" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3046,7 +3046,7 @@
 	<npc id="60234" level="31" type="Pet" name="Bandit Hound" displayId="22018" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="301.9881" hpRegen="4.5" mp="171.9" mpRegen="1.8"/>
 			<attack physical="30.2452" magical="16.0916" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3059,7 +3059,7 @@
 	<npc id="60235" level="33" type="Pet" name="Snow Lynx" displayId="22020" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="333.5472" hpRegen="4.5" mp="186.48" mpRegen="1.8"/>
 			<attack physical="37.2286" magical="19.3749" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3072,7 +3072,7 @@
 	<npc id="60236" level="53" type="Pet" name="Lost Bandersnatch" displayId="22079" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="785.4231" hpRegen="6.5" mp="457.82" mpRegen="2.4"/>
 			<attack physical="87.8063" magical="66.4231" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3085,7 +3085,7 @@
 	<npc id="60237" level="54" type="Pet" name="Massive Maze Bandersnatch" displayId="22080" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="810.8781" hpRegen="6.5" mp="473.55" mpRegen="2.4"/>
 			<attack physical="91.8386" magical="69.6115" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3098,7 +3098,7 @@
 	<npc id="60238" level="55" type="Pet" name="Baby Panthera" displayId="22083" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="794.701" hpRegen="6.5" mp="444.9" mpRegen="2.4"/>
 			<attack physical="116.182" magical="66.2574" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3111,7 +3111,7 @@
 	<npc id="60239" level="56" type="Pet" name="Panthera" displayId="22084" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="819.2245" hpRegen="6.5" mp="459.4" mpRegen="2.4"/>
 			<attack physical="121.3148" magical="69.3053" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3124,7 +3124,7 @@
 	<npc id="60240" level="55" type="Pet" name="Lost Gargoyle" displayId="22085" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1003.8328" hpRegen="6.5" mp="422.655" mpRegen="2.4"/>
 			<attack physical="85.8737" magical="56.3188" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3137,7 +3137,7 @@
 	<npc id="60241" level="56" type="Pet" name="Lost Gargoyle Youngling" displayId="22086" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1034.8099" hpRegen="6.5" mp="436.43" mpRegen="2.4"/>
 			<attack physical="89.6675" magical="58.9095" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3150,7 +3150,7 @@
 	<npc id="60242" level="57" type="Pet" name="Pronghorn" displayId="22088" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="843.8756" hpRegen="6.5" mp="474.0" mpRegen="2.4"/>
 			<attack physical="115.5612" magical="68.8028" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3163,7 +3163,7 @@
 	<npc id="60243" level="61" type="Pet" name="Frost Buffalo" displayId="22094" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1191.3356" hpRegen="7.5" mp="506.73" mpRegen="2.7"/>
 			<attack physical="109.8796" magical="72.7118" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3176,7 +3176,7 @@
 	<npc id="60244" level="61" type="Pet" name="Ursus Cub" displayId="22095" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1191.3356" hpRegen="7.5" mp="506.73" mpRegen="2.7"/>
 			<attack physical="109.8796" magical="72.7118" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3189,7 +3189,7 @@
 	<npc id="60245" level="62" type="Pet" name="Ursus" displayId="22096" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1222.6865" hpRegen="7.5" mp="521.075" mpRegen="2.7"/>
 			<attack physical="114.1388" magical="75.6203" random="30" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3202,7 +3202,7 @@
 	<npc id="60246" level="80" type="Pet" name="Velociraptor" displayId="22196" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3215,7 +3215,7 @@
 	<npc id="60247" level="80" type="Pet" name="Velociraptor" displayId="22197" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3228,7 +3228,7 @@
 	<npc id="60248" level="80" type="Pet" name="Velociraptor" displayId="22198" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3241,7 +3241,7 @@
 	<npc id="60249" level="80" type="Pet" name="Pterosaur" displayId="22199" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1440.1881" hpRegen="7.5" mp="921.14" mpRegen="2.7"/>
 			<attack physical="216.3052" magical="168.0261" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3254,7 +3254,7 @@
 	<npc id="60250" level="80" type="Pet" name="Ornithomimus" displayId="22200" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="239.0741" magical="145.1135" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3267,7 +3267,7 @@
 	<npc id="60251" level="80" type="Pet" name="Ornithomimus" displayId="22201" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="239.0741" magical="145.1135" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3280,7 +3280,7 @@
 	<npc id="60252" level="80" type="Pet" name="Ornithomimus" displayId="22202" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="239.0741" magical="145.1135" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3293,7 +3293,7 @@
 	<npc id="60253" level="80" type="Pet" name="Deinonychus" displayId="22203" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3306,7 +3306,7 @@
 	<npc id="60254" level="80" type="Pet" name="Deinonychus" displayId="22204" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3319,7 +3319,7 @@
 	<npc id="60255" level="80" type="Pet" name="Deinonychus" displayId="22205" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3332,7 +3332,7 @@
 	<npc id="60256" level="80" type="Pet" name="Pachycephalosaurus" displayId="22208" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1440.1881" hpRegen="7.5" mp="921.14" mpRegen="2.7"/>
 			<attack physical="216.3052" magical="168.0261" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3345,7 +3345,7 @@
 	<npc id="60257" level="80" type="Pet" name="Pachycephalosaurus" displayId="22209" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1440.1881" hpRegen="7.5" mp="921.14" mpRegen="2.7"/>
 			<attack physical="216.3052" magical="168.0261" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3358,7 +3358,7 @@
 	<npc id="60258" level="80" type="Pet" name="Pachycephalosaurus" displayId="22210" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1440.1881" hpRegen="7.5" mp="921.14" mpRegen="2.7"/>
 			<attack physical="216.3052" magical="168.0261" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3371,7 +3371,7 @@
 	<npc id="60259" level="80" type="Pet" name="Wild Strider" displayId="22211" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1728.2258" hpRegen="7.5" mp="795.53" mpRegen="2.7"/>
 			<attack physical="193.5362" magical="129.8384" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3384,7 +3384,7 @@
 	<npc id="60260" level="80" type="Pet" name="Wild Strider" displayId="22212" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1728.2258" hpRegen="7.5" mp="795.53" mpRegen="2.7"/>
 			<attack physical="193.5362" magical="129.8384" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3397,7 +3397,7 @@
 	<npc id="60261" level="80" type="Pet" name="Wild Strider" displayId="22213" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1728.2258" hpRegen="7.5" mp="795.53" mpRegen="2.7"/>
 			<attack physical="193.5362" magical="129.8384" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3410,7 +3410,7 @@
 	<npc id="60262" level="80" type="Pet" name="Elroki" displayId="22214" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="1004.88" mpRegen="2.7"/>
 			<attack physical="193.5362" magical="175.6637" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3423,7 +3423,7 @@
 	<npc id="60263" level="80" type="Pet" name="Tyrannosaurus" displayId="22215" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3436,7 +3436,7 @@
 	<npc id="60264" level="80" type="Pet" name="Tyrannosaurus" displayId="22216" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3449,7 +3449,7 @@
 	<npc id="60265" level="80" type="Pet" name="Tyrannosaurus" displayId="22217" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3462,7 +3462,7 @@
 	<npc id="60266" level="80" type="Pet" name="Velociraptor" displayId="22218" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3475,7 +3475,7 @@
 	<npc id="60267" level="80" type="Pet" name="Ornithomimus" displayId="22219" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="239.0741" magical="145.1135" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3488,7 +3488,7 @@
 	<npc id="60268" level="80" type="Pet" name="Deinonychus" displayId="22220" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3501,7 +3501,7 @@
 	<npc id="60269" level="80" type="Pet" name="Pachycephalosaurus" displayId="22221" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1440.1881" hpRegen="7.5" mp="921.14" mpRegen="2.7"/>
 			<attack physical="216.3052" magical="168.0261" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3514,7 +3514,7 @@
 	<npc id="60270" level="80" type="Pet" name="Wild Strider" displayId="22222" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1728.2258" hpRegen="7.5" mp="795.53" mpRegen="2.7"/>
 			<attack physical="193.5362" magical="129.8384" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3527,7 +3527,7 @@
 	<npc id="60271" level="80" type="Pet" name="Velociraptor" displayId="22223" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3540,7 +3540,7 @@
 	<npc id="60272" level="80" type="Pet" name="Ornithomimus" displayId="22224" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="239.0741" magical="145.1135" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3553,7 +3553,7 @@
 	<npc id="60273" level="80" type="Pet" name="Deinonychus" displayId="22225" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1368.1787" hpRegen="7.5" mp="837.4" mpRegen="2.7"/>
 			<attack physical="261.8431" magical="152.751" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3566,7 +3566,7 @@
 	<npc id="60274" level="80" type="Pet" name="Pachycephalosaurus" displayId="22226" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1440.1881" hpRegen="7.5" mp="921.14" mpRegen="2.7"/>
 			<attack physical="216.3052" magical="168.0261" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3579,7 +3579,7 @@
 	<npc id="60275" level="80" type="Pet" name="Wild Strider" displayId="22227" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="20">
 			<vitals hp="1728.2258" hpRegen="7.5" mp="795.53" mpRegen="2.7"/>
 			<attack physical="193.5362" magical="129.8384" random="50" critical="4" accuracy="4.75" attackSpeed="253" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3592,7 +3592,7 @@
 	<npc id="60276" level="25" type="Pet" name="Malcom" displayId="27191" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>ANIMAL</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="276.5775" hpRegen="3.5" mp="123.12" mpRegen="1.5"/>
 			<attack physical="17.1768" magical="9.4078" random="7" critical="4" accuracy="4.75" attackSpeed="210" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3605,7 +3605,7 @@
 	<npc id="60277" level="40" type="Pet" name="Bluebacked Alligator" displayId="27196" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="483.289" hpRegen="4.5" mp="263.34" mpRegen="1.8"/>
 			<attack physical="45.6857" magical="33.1187" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>
@@ -3618,7 +3618,7 @@
 	<npc id="60278" level="40" type="Pet" name="Bejewelled Alligator" displayId="27197" usingServerSideName="true" title="" usingServerSideTitle="true">
 		<race>BEAST</race>
 		<sex>ETC</sex>
-		<acquire exp="0" sp="0" raidPoints="0"/>
+		<acquire exp="0" sp="0"/>
 		<stats str="40" int="21" dex="30" wit="20" con="43" men="10">
 			<vitals hp="483.289" hpRegen="4.5" mp="263.34" mpRegen="1.8"/>
 			<attack physical="45.6857" magical="33.1187" random="7" critical="4" accuracy="4.75" attackSpeed="247" reuseDelay="0" type="FIST" range="40" distance="80" width="120"/>

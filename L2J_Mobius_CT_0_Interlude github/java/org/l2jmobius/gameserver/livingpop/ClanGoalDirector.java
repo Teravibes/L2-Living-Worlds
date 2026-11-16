@@ -166,7 +166,7 @@ final class ClanGoalDirector
 			}
 			if (settings.shareGear())
 			{
-				store(clan, members, life, needs);
+				store(clan, members, life, needs, now);
 				handOut(clan, members, life, settings, now);
 			}
 		}
@@ -709,11 +709,22 @@ final class ClanGoalDirector
 		return 0;
 	}
 
-	/** @return the adena the treasury keeps back for the next level-up, while the clan is below its ambition */
-	private static long reserve(Clan clan, ClanRules.Entry entry)
+	/** @return the adena the clan's goals may still spend (their allowances less what they spent), which a clan hall must leave alone */
+	long owed(int clanId)
+	{
+		long owed = 0L;
+		for (ClanGoals.Goal goal : _ledger.goals(clanId))
+		{
+			owed += Math.max(0L, goal.allowance() - goal.spent());
+		}
+		return owed;
+	}
+
+	/** @return the adena the treasury keeps back for the next level-up, while the clan is below its ambition, and for its clan hall's rent */
+	static long reserve(Clan clan, ClanRules.Entry entry)
 	{
 		final ClanRules.Cost cost = (clan.getLevel() < entry.roll().ambition()) ? ClanRules.levelCost(clan.getLevel()) : null;
-		return (cost == null) ? 0L : cost.adena();
+		return ((cost == null) ? 0L : cost.adena()) + ClanHallPass.rent(clan);
 	}
 
 	/**
@@ -746,6 +757,8 @@ final class ClanGoalDirector
 				// What it wore and carried, to put back when its row cannot be saved (FPC-370).
 				final String gear = member.getGear();
 				final int tier = member.getGearTier();
+				final int augWeapon = member.getAugWeapon();
+				final int augId = member.getAugId();
 				final long loot = member.getLoot();
 				final Map<Integer, Long> held = member.getItems().held();
 				worn = !member.isHotLock() && ColdLife.wearRaidPiece(member, itemId, life, events);
@@ -755,6 +768,7 @@ final class ClanGoalDirector
 					// The row still holds the old gear: the bot goes back to it in memory too, and the piece goes back to the
 					// warehouse, so neither a restart nor the next save can lose or copy it.
 					member.setGear(gear);
+					member.setAugment(augWeapon, augId); // setGear dropped it with the raid piece's weapon change
 					member.setGearTier(tier);
 					member.setLoot(loot);
 					for (Map.Entry<Integer, Long> entry : member.getItems().held().entrySet())
@@ -810,6 +824,10 @@ final class ClanGoalDirector
 			{
 				return;
 			}
+			if (ColdLife.loggedOff(member, now))
+			{
+				continue; // logged off for its off-hours: out of the world, nothing is handed to it until it is back (FPC-470)
+			}
 			int best = 0;
 			int bestGain = 0;
 			final Map<Integer, Integer> gains = new HashMap<>();
@@ -831,12 +849,12 @@ final class ClanGoalDirector
 	}
 
 	/** Cold members put in the clan warehouse what they kept for the clan: pieces a clanmate would wear and the craft's materials. */
-	private void store(Clan clan, List<ColdBot> members, ColdLife.Context life, Map<Integer, Long> needs)
+	private void store(Clan clan, List<ColdBot> members, ColdLife.Context life, Map<Integer, Long> needs, long now)
 	{
 		final Map<Integer, Long> stillNeeded = new HashMap<>(needs);
 		for (ColdBot member : members)
 		{
-			if (member.isHotLock() || (life.storage() == null))
+			if (member.isHotLock() || (life.storage() == null) || ColdLife.loggedOff(member, now)) // logged off: out of the world, it reaches no warehouse (FPC-470)
 			{
 				continue;
 			}

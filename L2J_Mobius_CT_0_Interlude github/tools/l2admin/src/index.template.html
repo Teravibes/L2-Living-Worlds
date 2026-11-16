@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Living World - Server Control Panel</title>
+<script>
+  // Set theme before first paint to avoid a flash. Default: dark.
+  (function(){ try{ document.documentElement.setAttribute("data-theme", localStorage.getItem("l2admin-theme") || "dark"); }
+    catch(e){ document.documentElement.setAttribute("data-theme","dark"); } })();
+</script>
+<style>
+<!--@include styles.css-->
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <button id="menuBtn" class="icon-btn menu-btn hidden" type="button" aria-label="Show the sections">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="brand">
+      <svg class="crest" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2l7 4v6c0 4.4-3 7.6-7 10-4-2.4-7-5.6-7-10V6l7-4z"/></svg>
+      <div>Living World<small>Server Control Panel</small></div>
+    </div>
+    <button id="searchBtn" class="search hidden" type="button" aria-label="Search settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <span>Search settings</span><kbd>Ctrl K</kbd>
+    </button>
+    <div class="top-actions">
+      <span id="folderPill" class="folder-pill hidden"></span>
+      <button id="reopenBtn" class="btn btn-ghost hidden" onclick="pickFolder()">Change folder</button>
+      <button id="themeBtn" class="icon-btn" onclick="toggleTheme()" title="Toggle light / dark theme" aria-label="Toggle light or dark theme">
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- EMPTY STATE -->
+  <section id="empty" class="hero wrap">
+    <svg class="crest-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 2l7 4v6c0 4.4-3 7.6-7 10-4-2.4-7-5.6-7-10V6l7-4z"/><path d="M9 12l2 2 4-4"/></svg>
+    <h1>Server Control Panel</h1>
+    <p>Edit your rates, phantoms, the Olympiad and more - no server, no login, no editing raw text files. Open your server's <code class="inl">game</code> folder to begin, and the config and data tabs both load from it.</p>
+    <div class="cta">
+      <button id="reopenBtnBig" class="btn btn-primary hidden" onclick="reopenRemembered()"></button>
+      <button id="openBtn" class="btn btn-primary" onclick="pickFolder()">Open game folder</button>
+    </div>
+    <p class="note">Point it at your live server's <code class="inl">game</code> folder. Config changes are written straight back to the <code class="inl">.ini</code> files, and the Phantom Playstyles / Bot Clans tabs read <code class="inl">game/data</code> from the same pick, so there is no second folder to open. (You can still point it straight at <code class="inl">game/config</code>; the data tabs then open their own folder.)</p>
+    <p id="rememberHint" class="note hidden"></p>
+    <p id="compatNote" class="compat hidden"></p>
+  </section>
+
+  <!-- EDITOR -->
+  <section id="editor" class="shell hidden">
+    <nav id="tabs" class="side" aria-label="Sections"></nav>
+    <div id="panels" class="content"></div>
+  </section>
+</main>
+
+<!-- SAVE BAR -->
+<div id="savebar" class="savebar" role="region" aria-label="Unsaved changes">
+  <div class="savebar-inner">
+    <div class="msg" id="saveMsg">No changes</div>
+    <button class="btn btn-ghost" id="reviewBtn" type="button">Review</button>
+    <button class="btn btn-ghost" type="button" onclick="discardAll()">Discard</button>
+    <button class="btn btn-primary" id="saveBtn" type="button" onclick="saveAll()">Save</button>
+  </div>
+</div>
+
+<!-- SEARCH -->
+<div id="palette" class="scrim hidden">
+  <div class="dialog" role="dialog" aria-label="Search settings">
+    <div class="pal-in">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="palInput" type="text" placeholder="Type a setting, a page or an ini key" autocomplete="off" aria-label="Search settings"><kbd>Esc</kbd>
+    </div>
+    <div id="palResults" class="pal-list"></div>
+  </div>
+</div>
+
+<!-- REVIEW CHANGES -->
+<div id="review" class="scrim hidden">
+  <div class="dialog" role="dialog" aria-label="Review changes">
+    <div class="dlg-h"><b>Review changes</b><button id="reviewClose" class="icon-btn" type="button" aria-label="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div id="reviewList" class="rv-list"></div>
+    <div class="dlg-f"><button class="btn btn-ghost" type="button" onclick="reviewClose()">Keep editing</button><button id="reviewSave" class="btn btn-primary" type="button">Save</button></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+"use strict";
+
+<!--@include config.js-->
+<!--@include files.js-->
+<!--@include config-ui.js-->
+<!--@include living-monitor.js-->
+<!--@include config-nav.js-->
+<!--@include playstyles.js-->
+<!--@include botclans.js-->
+<!--@include utils.js-->
+<!--@include populations.js-->
+<!--@include startup.js-->
+</script>
+</body>
+</html>

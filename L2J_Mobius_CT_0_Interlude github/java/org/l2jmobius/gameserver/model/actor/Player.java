@@ -14402,6 +14402,13 @@ public class Player extends Playable
 	
 	public void sendInventoryUpdate(InventoryUpdate iu)
 	{
+		// Living World: a clientless player (hot bot) never writes the shared packet, so its entries would never be cleared.
+		// A client that attaches later gets a full ItemList in EnterWorld.
+		if (_client == null)
+		{
+			return;
+		}
+
 		if (_inventoryUpdateTask != null)
 		{
 			_inventoryUpdateTask.cancel(false);

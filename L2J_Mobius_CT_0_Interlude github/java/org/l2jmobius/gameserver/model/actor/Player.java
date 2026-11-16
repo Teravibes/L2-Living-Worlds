@@ -5202,6 +5202,9 @@ public class Player extends Playable
 		}
 		// }
 		
+		// Clear resurrect xp calculation
+		setExpBeforeDeath(0);
+		
 		if (killer != null)
 		{
 			final Player pk = killer.asPlayer();
@@ -5275,9 +5278,6 @@ public class Player extends Playable
 			}
 			
 			broadcastStatusUpdate();
-			
-			// Clear resurrect xp calculation
-			setExpBeforeDeath(0);
 			
 			// Issues drop of Cursed Weapon.
 			if (isCursedWeaponEquipped())
@@ -5444,7 +5444,7 @@ public class Player extends Playable
 						itemDrop.isTimeLimitedItem() || // do not drop Time Limited Items
 						!itemDrop.isDropable() || (itemDrop.getId() == Inventory.ADENA_ID) || // Adena
 						(itemDrop.getTemplate().getType2() == ItemTemplate.TYPE2_QUEST) || // Quest Items
-						(hasSummon() && (_summon.getControlObjectId() == itemDrop.getId())) || // Control Item of active pet
+						(hasSummon() && (_summon.getControlObjectId() == itemDrop.getObjectId())) || // Control Item of active pet
 						(Arrays.binarySearch(PvpConfig.KARMA_LIST_NONDROPPABLE_ITEMS, itemDrop.getId()) >= 0) || // Item listed in the non droppable item list
 						(Arrays.binarySearch(PvpConfig.KARMA_LIST_NONDROPPABLE_PET_ITEMS, itemDrop.getId()) >= 0 // Item listed in the non droppable pet item list
 						))

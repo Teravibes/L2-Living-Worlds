@@ -1789,7 +1789,7 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 				party.add(member);
 			}
 			final FestivalDirector director = new FestivalDirector(true);
-			director.tick(1_000L, 1_000L, party, java.util.Map.of(1L, party), signsContext(), host);
+			director.tick(1_000L, party, java.util.Map.of(1L, party), signsContext(), host);
 			long left = 0;
 			for (ColdBot member : party)
 			{
@@ -1802,6 +1802,10 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 			else
 			{
 				check("festival: a party that can pay gives the fee (270 of 300) up front and is in the festival", (left == 30) && (paid[0] == 1) && ColdLife.FESTIVAL.equals(party.get(4).getActivity()));
+				director.tick(1_000L + (18 * 60_000L) - 1, party, java.util.Map.of(), signsContext(), host);
+				final boolean early = ColdLife.FESTIVAL.equals(party.get(4).getActivity());
+				director.tick(1_000L + (18 * 60_000L), party, java.util.Map.of(), signsContext(), host);
+				check("festival: the run ends when its length has passed on the living clock (not before), whatever the speed", early && !ColdLife.FESTIVAL.equals(party.get(4).getActivity()));
 			}
 		}
 	}

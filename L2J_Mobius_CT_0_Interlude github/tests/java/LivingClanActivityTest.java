@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.LivingChat;
+import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;

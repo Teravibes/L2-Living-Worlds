@@ -75,8 +75,9 @@ updates** button in the launcher). It:
    twice: `vX.Y.Z` (the full pack) and `vX.Y.Z-patch` (the overlay). The checker compares by version
    number, ignoring the `-patch` suffix.
 3. If you are behind, it asks for confirmation, then **stops the server, downloads the `-patch` asset,
-   overlays it on your install, and stamps the new version.** Your `mariadb\` database and any configs
-   you customized are never touched (the patch zip does not contain them).
+   overlays it on your install, and stamps the new version.** Your `mariadb\` database is never touched
+   (the patch zip does not contain it). Changed config files are installed at the next server start, keeping
+   your own settings; see "Config files in a patch" below.
 
 `update.ps1` is the single implementation behind both the `.bat` and the Control Panel button. It never
 applies anything without asking first.
@@ -94,8 +95,26 @@ losing their database**:
 3. `Start-Server.bat`.
 
 The patch carries no `mariadb\` folder, so the player's database (characters, items, adena) is never
-touched. It also deliberately excludes configs a player may have customized (e.g. `Rates.ini`) — new
-config keys are called out in the release notes instead.
+touched.
+
+### Config files in a patch
+
+A changed config file (anything under `game\config`, `login\config` or `game\modules\<module>\config`) is not
+put at its real place, because the overlay would overwrite the player's edited copy. `build-pack.ps1` puts it
+under `config-updates\<same path>` in the patch zip, and each server installs the files of its own folder at its
+next start, before it reads any config (`ConfigUpdates.java`):
+
+- The player's old file is copied to `config-backup\before-<version>\<same path>` first.
+- In an `.ini` file, every setting the player changed keeps the player's value, every other setting takes the new
+  value, new settings are added and removed ones are dropped. Settings the player added themselves are kept at the
+  end. Other files are replaced.
+- A re-shipped file that did not change leaves the player's file alone.
+- `config-backup\before-<version>\CHANGES.txt` and the server log list what was kept.
+
+To tell a changed setting from an old default the servers compare with the file as it was shipped, kept in
+`config-backup\shipped`. The full pack carries that record for every config file, and a patch carries it for
+every config file it does not change. An install without a record of a file (installs from before this change, the
+first time a patch changes that file) gets the new file and only the backup.
 
 **Per release:** edit `dist/launcher/patch-manifest.txt` — clear last release's entries and list the
 datapack/config/html files that changed this time (one path per line, relative to the pack root; the

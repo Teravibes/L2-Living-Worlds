@@ -1138,15 +1138,9 @@ public class Party extends AbstractPlayerGroup
 					sqLevelSum += (member.getLevel() * member.getLevel());
 				}
 				
-				int i = members.size() - 1;
-				if (i < 1)
+				if (members.size() < 2)
 				{
 					return members;
-				}
-				
-				if (i >= BONUS_EXP_SP.length)
-				{
-					i = BONUS_EXP_SP.length - 1;
 				}
 				
 				for (Player member : members)

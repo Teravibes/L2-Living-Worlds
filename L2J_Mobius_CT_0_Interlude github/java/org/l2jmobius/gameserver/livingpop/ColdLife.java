@@ -3811,7 +3811,7 @@ public final class ColdLife
 		 * @param zone a zone
 		 * @param others the other bots hunting there
 		 * @param lossPerDeath the experience a death costs it
-		 * @return [the zone's score (ColdJudge.Worth.score), kills an hour, adena an hour (ColdJudge.Worth.moneyScore)]; the score is NaN when it has no monster in the bot's level window
+		 * @return [the zone's score (ColdJudge.Worth.score), kills an hour, adena an hour (ColdJudge.Worth.moneyScore)]; the score is 0 when the zone has monsters but none the bot can fight, NaN when it cannot be judged (no spawn data or no matchup table)
 		 */
 		double[] judge(ColdBot bot, Zone zone, int others, double lossPerDeath);
 	}

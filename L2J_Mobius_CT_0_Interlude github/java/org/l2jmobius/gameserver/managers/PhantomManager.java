@@ -1992,9 +1992,9 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** See {@link PhantomLivingAdapter#livingReviewBag}. */
-	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items items, IntPredicate wearable, boolean sell)
+	public LivingBag livingReviewBag(Player phantom, LivingGear.Items items, IntPredicate wearable, java.util.function.BiFunction<Map<LivingGear.Slot, Integer>, List<LivingGear.Piece>, List<LivingGear.Change>> wearing, boolean sell)
 	{
-		return phantomLivingAdapter().livingReviewBag(phantom, fit, items, wearable, sell);
+		return phantomLivingAdapter().livingReviewBag(phantom, items, wearable, wearing, sell);
 	}
 
 	/** See {@link PhantomLivingAdapter#setLivingNoPet}. */

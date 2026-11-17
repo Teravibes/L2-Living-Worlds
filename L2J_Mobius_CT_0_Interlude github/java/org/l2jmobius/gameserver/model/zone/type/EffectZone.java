@@ -23,9 +23,11 @@ import java.util.concurrent.Future;
 
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.commons.util.Rnd;
+import org.l2jmobius.gameserver.config.NpcConfig;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.enums.creature.InstanceType;
+import org.l2jmobius.gameserver.model.skill.CommonSkill;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.enums.SkillFinishType;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
@@ -252,6 +254,12 @@ public class EffectZone extends ZoneType
 		return _skills.get(skillId);
 	}
 	
+	/** @return whether the skill is a Raid Curse and DisableRaidCurse turns it off (a zone that curses on entry, such as Queen Ant's, follows the setting too) */
+	private static boolean raidCurseOff(Skill skill)
+	{
+		return NpcConfig.RAID_DISABLE_CURSE && ((skill.getId() == CommonSkill.RAID_CURSE.getId()) || (skill.getId() == CommonSkill.RAID_CURSE2.getId()));
+	}
+	
 	private class ApplySkill implements Runnable
 	{
 		protected ApplySkill()
@@ -287,7 +295,7 @@ public class EffectZone extends ZoneType
 					for (Entry<Integer, Integer> e : _skills.entrySet())
 					{
 						final Skill skill = SkillData.getInstance().getSkill(e.getKey().intValue(), e.getValue().intValue());
-						if ((skill != null) && (_bypassConditions || skill.checkCondition(character, character, false)))
+						if ((skill != null) && !raidCurseOff(skill) && (_bypassConditions || skill.checkCondition(character, character, false)))
 						{
 							if (!character.isAffectedBySkill(skill.getId()))
 							{

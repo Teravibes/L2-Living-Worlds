@@ -26,7 +26,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.data.xml.HennaData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
+import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
 import org.l2jmobius.gameserver.model.item.Henna;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 
@@ -72,6 +74,17 @@ public final class HennaBook implements BotHennas.Book
 	public boolean symbolMaker(String town)
 	{
 		return SYMBOL_TOWNS.contains(town);
+	}
+
+	@Override
+	public int[] base(int classId)
+	{
+		final PlayerTemplate template = PlayerTemplateData.getInstance().getTemplate(classId); // every class id has one; a null is a broken load, so fail loudly
+		if (template == null)
+		{
+			throw new IllegalStateException("No player template for class " + classId);
+		}
+		return new int[]{template.getBaseSTR(), template.getBaseCON(), template.getBaseDEX(), template.getBaseINT(), template.getBaseMEN(), template.getBaseWIT()};
 	}
 
 	@Override

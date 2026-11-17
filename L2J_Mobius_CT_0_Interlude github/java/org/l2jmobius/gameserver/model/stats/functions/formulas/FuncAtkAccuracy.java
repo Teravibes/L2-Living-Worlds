@@ -41,20 +41,8 @@ public class FuncAtkAccuracy extends AbstractFunction
 	@Override
 	public double calc(Creature effector, Creature effected, Skill skill, double initVal)
 	{
-		final int level = effector.getLevel();
-		
-		// [Square(DEX)] * 6 + level + weapon hitbonus;
-		double value = initVal + (Math.sqrt(effector.getDEX()) * 6) + level;
-		if (level > 77)
-		{
-			value += level - 76;
-		}
-		
-		if (level > 69)
-		{
-			value += level - 69;
-		}
-		
-		return value;
+		// Interlude: [Square(DEX)] * 6 + level + weapon hitbonus, with no extra points past level 69 (those are a later chronicle's),
+		// as Interlude-era L2J and L2Reborn's Interlude calculator (github.com/tab1-web/faq, calculator.js) have it.
+		return initVal + (Math.sqrt(effector.getDEX()) * 6) + effector.getLevel();
 	}
 }

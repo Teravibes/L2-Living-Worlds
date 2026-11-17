@@ -42,7 +42,6 @@ import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.SocialAction;
-import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.fermata.equipmentpreview.EquipmentProjectionContext;
 
@@ -77,6 +76,16 @@ public class PlayerStat extends PlayableStat
 	@Override
 	public boolean addExp(long value)
 	{
+		return addExp(value, true);
+	}
+	
+	/**
+	 * @param value the exp to add
+	 * @param karmaLoss {@code false} to skip the karma loss (restoring lost exp must not cost karma)
+	 * @return {@code true} if the exp was added
+	 */
+	public boolean addExp(long value, boolean karmaLoss)
+	{
 		final Player player = getActiveChar();
 		
 		// Allowed to gain exp?
@@ -91,7 +100,7 @@ public class PlayerStat extends PlayableStat
 		}
 		
 		// Set new karma
-		if (!player.isCursedWeaponEquipped() && (player.getKarma() > 0) && !player.isInsideZone(ZoneId.PVP))
+		if (karmaLoss && !player.isCursedWeaponEquipped() && (player.getKarma() > 0) && !player.isInsideZone(ZoneId.PVP))
 		{
 			final int karmaLost = Formulas.calculateKarmaLost(player, value);
 			if (karmaLost > 0)
@@ -103,8 +112,6 @@ public class PlayerStat extends PlayableStat
 			}
 		}
 		
-		// EXP status update currently not used in retail
-		player.updateUserInfo();
 		return true;
 	}
 	
@@ -180,6 +187,8 @@ public class PlayerStat extends PlayableStat
 			player.sendPacket(sm);
 		}
 		
+		player.updateUserInfo();
+		
 		return true;
 	}
 	
@@ -197,12 +206,13 @@ public class PlayerStat extends PlayableStat
 			return false;
 		}
 		
+		final Player player = getActiveChar();
+		
 		if (sendMessage)
 		{
 			// Send a Server->Client System Message to the Player
 			SystemMessage sm = new SystemMessage(SystemMessageId.YOUR_EXPERIENCE_HAS_DECREASED_BY_S1);
 			sm.addLong(addToExp);
-			final Player player = getActiveChar();
 			player.sendPacket(sm);
 			sm = new SystemMessage(SystemMessageId.YOUR_SP_HAS_DECREASED_BY_S1);
 			sm.addLong(addToSp);
@@ -212,6 +222,8 @@ public class PlayerStat extends PlayableStat
 				player.broadcastStatusUpdate();
 			}
 		}
+		
+		player.updateUserInfo();
 		
 		return true;
 	}
@@ -279,13 +291,6 @@ public class PlayerStat extends PlayableStat
 			}
 		}
 		
-		final StatusUpdate su = new StatusUpdate(player);
-		su.addAttribute(StatusUpdate.LEVEL, getLevel());
-		su.addAttribute(StatusUpdate.MAX_CP, getMaxCp());
-		su.addAttribute(StatusUpdate.MAX_HP, getMaxHp());
-		su.addAttribute(StatusUpdate.MAX_MP, getMaxMp());
-		player.sendPacket(su);
-		
 		// Update the overloaded status of the Player
 		player.refreshOverloaded();
 		
@@ -295,22 +300,6 @@ public class PlayerStat extends PlayableStat
 		// Send a Server->Client packet UserInfo to the Player
 		player.updateUserInfo();
 		return levelIncreased;
-	}
-	
-	@Override
-	public boolean addSp(long value)
-	{
-		if (!super.addSp(value))
-		{
-			return false;
-		}
-		
-		final Player player = getActiveChar();
-		final StatusUpdate su = new StatusUpdate(player);
-		su.addAttribute(StatusUpdate.SP, (int) getSp());
-		player.sendPacket(su);
-		
-		return true;
 	}
 	
 	@Override
@@ -433,7 +422,12 @@ public class PlayerStat extends PlayableStat
 	@Override
 	public int getMaxCp()
 	{
-		// Get the Max CP (base+modifier) of the Player
+		if (PlayerConfig.DISABLE_CP)
+		{
+			return 0;
+		}
+		
+		// Get the Max CP (base+modifier) of the Player.
 		final Player player = getActiveChar();
 		final int val = (player == null) ? 1 : (int) calcStat(Stat.MAX_CP, player.getTemplate().getBaseCpMax(player.getLevel()));
 		if ((val != _oldMaxCp) && !EquipmentProjectionContext.isProjecting())

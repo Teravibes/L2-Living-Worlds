@@ -383,6 +383,8 @@
 			<node x="13860" y="-16920" />
 		</territory>
 		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
+		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
+		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_02">
 		<territory minZ="-3232" maxZ="-2832">
@@ -402,6 +404,8 @@
 			<node x="15180" y="-16024" />
 			<node x="13856" y="-16916" />
 		</territory>
+		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
+		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_04">
@@ -425,6 +429,7 @@
 			<node x="20532" y="-17568" />
 			<node x="17684" y="-16072" />
 		</territory>
+		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 		<npc id="22199" count="1" respawnDelay="250" respawnRandom="55" /> <!-- Pterosaur -->
 		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 	</spawn>
@@ -527,6 +532,7 @@
 			<node x="23344" y="-18032" />
 		</territory>
 		<npc id="22199" count="1" respawnDelay="250" respawnRandom="55" /> <!-- Pterosaur -->
+		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_14">
@@ -799,6 +805,7 @@
 		</territory>
 		<npc id="22199" count="1" respawnDelay="250" respawnRandom="55" /> <!-- Pterosaur -->
 		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
+		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_35">
 		<territory minZ="-2764" maxZ="-2364">
@@ -956,9 +963,10 @@
 			<node x="13496" y="-11484" />
 		</territory>
 		<npc id="22224" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Ornithomimus -->
-		<npc id="22223" count="2" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
+		<npc id="22223" count="1" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 		<npc id="18345" count="2" respawnDelay="200" respawnRandom="30" /> <!-- Sprigant -->
 		<npc id="18346" count="2" respawnDelay="200" respawnRandom="30" /> <!-- Sprigant -->
+		<npc id="22223" count="2" respawnDelay="100" respawnRandom="35" /> <!-- Velociraptor -->
 		<npc id="18344" count="1" respawnDelay="300" respawnRandom="100" /> <!-- Ancient Egg -->
 	</spawn>
 	<spawn zone="rune17_2017_47_Night">
@@ -1257,6 +1265,7 @@
 			<node x="18884" y="-17684" />
 		</territory>
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 		<npc id="22205" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Deinonychus -->
 	</spawn>
 	<spawn zone="rune17_2017_sp09">
@@ -1275,6 +1284,7 @@
 			<node x="20872" y="-18152" />
 			<node x="20256" y="-18356" />
 		</territory>
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 		<npc id="22202" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Ornithomimus -->
 	</spawn>
@@ -1315,6 +1325,7 @@
 			<node x="26176" y="-16160" />
 		</territory>
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 		<npc id="22217" count="1" respawnDelay="300" respawnRandom="100" /> <!-- Tyrannosaurus -->
 	</spawn>
 	<spawn zone="rune17_2017_sp23">
@@ -1353,6 +1364,7 @@
 			<node x="21636" y="-15096" />
 		</territory>
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_sp31">
 		<territory minZ="-3192" maxZ="-2992">
@@ -1389,6 +1401,7 @@
 			<node x="16924" y="-15576" />
 			<node x="15764" y="-15328" />
 		</territory>
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_sp39">
@@ -1427,6 +1440,7 @@
 			<node x="13856" y="-11264" />
 		</territory>
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_sp47">
 		<territory minZ="-3212" maxZ="-3012">
@@ -1464,6 +1478,7 @@
 			<node x="16736" y="-11872" />
 		</territory>
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_sp55">
 		<territory minZ="-3108" maxZ="-2908">
@@ -1481,6 +1496,7 @@
 			<node x="21256" y="-13780" />
 			<node x="20460" y="-13612" />
 		</territory>
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_sp59">
@@ -1500,6 +1516,7 @@
 			<node x="25988" y="-11588" />
 		</territory>
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_sp63">
 		<territory minZ="-2596" maxZ="-2196">
@@ -1517,6 +1534,7 @@
 			<node x="26928" y="-12376" />
 			<node x="26132" y="-12804" />
 		</territory>
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_sp67">
@@ -1555,6 +1573,7 @@
 			<node x="22408" y="-10028" />
 		</territory>
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_sp75">
 		<territory minZ="-2828" maxZ="-2628">
@@ -1591,6 +1610,7 @@
 			<node x="20524" y="-10212" />
 			<node x="19304" y="-10056" />
 		</territory>
+		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 		<npc id="22198" count="1" respawnDelay="150" respawnRandom="100" /> <!-- Velociraptor -->
 	</spawn>
 	<spawn zone="rune17_2017_sp83">

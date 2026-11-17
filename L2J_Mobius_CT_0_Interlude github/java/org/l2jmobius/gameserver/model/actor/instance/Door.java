@@ -345,18 +345,16 @@ public class Door extends Creature
 			return hall.isInSiege() && hall.getSiege().doorIsAutoAttackable() && hall.getSiege().checkIsAttacker(actingPlayer.getClan());
 		}
 		
-		// Attackable only during siege by everyone (not owner)
+		// Owner decision R10: castle gates are attackable during a siege by registered attackers only. The Interlude patch notes say the defending
+		// side cannot destroy the castle gates; old L2J allowed attackers only, which also stops unregistered players or alts from opening a gate.
 		final boolean isCastle = ((getCastle() != null) && (getCastle().getResidenceId() > 0) && getCastle().getZone().isActive());
 		if (isCastle)
 		{
 			final Clan clan = actingPlayer.getClan();
-			if ((clan != null) && (clan.getId() == getCastle().getOwnerId()))
-			{
-				return false;
-			}
+			return (clan != null) && (clan.getId() != getCastle().getOwnerId()) && getCastle().getSiege().checkIsAttacker(clan);
 		}
 		
-		return isCastle;
+		return false;
 	}
 	
 	@Override

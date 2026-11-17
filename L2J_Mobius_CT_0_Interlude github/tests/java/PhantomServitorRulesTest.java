@@ -42,6 +42,10 @@ public class PhantomServitorRulesTest
 		check(PhantomServitorRules.summonTarget("summon Missing").equals("Missing"), "unknown explicit name never becomes me");
 		check(PhantomServitorRules.summonTarget("can you summon me please").equals("me"), "caller request resolves to caller");
 		check(PhantomServitorRules.isSummonCancellation("cancel summon") && PhantomServitorRules.isSummonCancellation("do not port me"), "pending summons can be cancelled");
+		check(PhantomServitorRules.livingCubics(id -> id == 1330, 3).equals(java.util.List.of(1330)), "a Phantom Summoner keeps its mass phantom cubic");
+		check(PhantomServitorRules.livingCubics(id -> (id == 10) || (id == 1328), 3).equals(java.util.List.of(10)), "single and mass storm are one cubic");
+		check(PhantomServitorRules.knowsAnyCubic(id -> id == 1329) && !PhantomServitorRules.knowsAnyCubic(id -> false), "mass cubic counts as a cubic skill");
+		check((PhantomServitorRules.singleOfMass(1330) == 33) && (PhantomServitorRules.massOfSingle(33) == 1330) && (PhantomServitorRules.massOfSingle(67) == 0), "mass and single summons pair up");
 
 		System.out.println("PhantomServitorRulesTest: " + checks + " checks passed");
 	}

@@ -103,6 +103,41 @@ public final class ColdFishing
 		return (check <= 54) ? 1 : (check <= 74) ? 0 : (check <= 94) ? 2 : 3;
 	}
 
+	/** A game day: a sixth of a real day (GameTimeTaskManager.IG_DAYS_PER_DAY = 6). */
+	private static final long GAME_DAY_MS = (24L * 3600000L) / 6L;
+	/** Its night, game 00:00 to 06:00 (GameTimeTaskManager: game hour under 6): the first quarter of each game day from local midnight. */
+	private static final long GAME_NIGHT_MS = GAME_DAY_MS / 4L;
+
+	/**
+	 * The part of a stretch of time that falls in game daytime: the bots' lure (an ordinary lure) catches nothing at night on the
+	 * server (Player.startFishing: only night lures catch at night, only ordinary lures by day), so a trip fishes only this part.
+	 * @param start when the stretch starts (epoch ms, on the clock the bot lives on)
+	 * @param ms how long it lasts
+	 * @param midnight a local midnight (epoch ms): game days count from it, as GameTimeTaskManager's do
+	 * @return the daytime ms in it
+	 */
+	public static long dayMs(long start, long ms, long midnight)
+	{
+		long day = 0L;
+		long t = start;
+		final long end = start + Math.max(0L, ms);
+		while (t < end)
+		{
+			final long phase = Math.floorMod(t - midnight, GAME_DAY_MS);
+			if (phase < GAME_NIGHT_MS)
+			{
+				t = Math.min(end, t + (GAME_NIGHT_MS - phase));
+			}
+			else
+			{
+				final long next = Math.min(end, t + (GAME_DAY_MS - phase));
+				day += next - t;
+				t = next;
+			}
+		}
+		return day;
+	}
+
 	/**
 	 * Fishes until the time is up or the lures run out.
 	 * @param level the bot's level

@@ -20,6 +20,18 @@ def old_file(name):
     return shown.stdout if shown.returncode == 0 else None
 
 
+def zone_renames():
+    """old zone name -> new one, from data/zone_renames.tsv (saved bots are moved by ColdBotDao.renameZones)."""
+    path = Path(tool.OUT).parent / "zone_renames.tsv"
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            cols = line.rstrip("\n").split("\t")
+            if not line.startswith("#") and len(cols) == 2:
+                out[cols[0]] = cols[1]
+    return out
+
+
 def pre_split_names():
     """Zone names a bot row may still hold from before the grounds were split: the zones of zones.xml on origin/main (None when git cannot say)."""
     text = old_file("zones.xml")
@@ -164,8 +176,11 @@ class LivingZonesTest(unittest.TestCase):
         current = {z.get("name") for z in zones}
         grounds = {z.get("ground") for z in zones}
         self.assertGreater(len(names), 60)
+        renames = zone_renames()
+        for old, new in renames.items():
+            self.assertIn(new, current, "data/zone_renames.tsv moves saved bots from " + old + " to " + new + ", which is not a zone")
         for name in names:
-            self.assertTrue(name in current or name in grounds, name + " is neither a zone nor a ground now; saved bots holding it cannot be moved (ZoneCatalog.migrated)")
+            self.assertTrue(name in current or name in grounds or name in renames, name + " is neither a zone nor a ground now, nor in data/zone_renames.tsv; saved bots holding it cannot be moved (ZoneCatalog.migrated, ColdBotDao.renameZones)")
 
 
 if __name__ == "__main__":

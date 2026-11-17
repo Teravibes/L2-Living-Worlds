@@ -33,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.IntPredicate;
 import java.util.logging.Level;
 
@@ -728,7 +729,7 @@ final class PhantomLivingAdapter
 		{
 			final Henna henna = HennaData.getInstance().getHenna(dyeId);
 			// shortcut: a dye its class may not wear, or with no free slot, is skipped with a log line and the next capture overwrites the row; upgrade by refunding the row's adena.
-			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()))
+			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()) || !phantom.canWearHenna(henna))
 			{
 				LOGGER.warning("LivingPopulation: " + phantom.getName() + " (class " + phantom.getPlayerClass().getId() + ") can not wear the dye " + dyeId + " its row names; skipped.");
 				continue;
@@ -2245,13 +2246,13 @@ final class PhantomLivingAdapter
 	 * loot into sale value and takes it out of the bag, as a cold bot carries its loot's worth to town. Adena, its shots,
 	 * potions, Scrolls of Escape, arrows and quest items stay. Game thread only.
 	 * @param phantom the bot
-	 * @param fit what its class wears
 	 * @param items item facts
 	 * @param wearable which items it may wear
+	 * @param wearing what it would put on of the pieces it carries, in what it wears now (the cold bot's own rule, gear rules included)
 	 * @param sell whether to turn the leftovers into loot value
 	 * @return what it put on and what the rest is worth
 	 */
-	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items items, IntPredicate wearable, boolean sell)
+	public LivingBag livingReviewBag(Player phantom, LivingGear.Items items, IntPredicate wearable, BiFunction<Map<LivingGear.Slot, Integer>, List<LivingGear.Piece>, List<LivingGear.Change>> wearing, boolean sell)
 	{
 		if (_mgr._livingFishing.containsKey(phantom.getObjectId()) || phantom.isMounted() || _mgr._livingMounts.containsKey(phantom.getObjectId()))
 		{
@@ -2276,7 +2277,7 @@ final class PhantomLivingAdapter
 					}
 				}
 			}
-			final List<LivingGear.Change> best = LivingGear.wearDrops(gear, found, fit, phantom.getLevel(), items);
+			final List<LivingGear.Change> best = wearing.apply(gear, found);
 			if (best.isEmpty())
 			{
 				break;

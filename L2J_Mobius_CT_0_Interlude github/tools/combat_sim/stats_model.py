@@ -192,7 +192,7 @@ def compute(class_id, level, weapon, armor, learned_skills, buffs=()):
         if sid in (355, 357) and (lv is not None or sid in learned_skills):
             for p in crit_pos:
                 crit_pos[p] = max(crit_pos[p], crit_pos_mult(sid, p))    # Focus Death and Focus Power share an abnormal type: only one applies
-    # magic: mAtk = (template base + weapon mAtk) * INTbonus^2 * levelMod^2 * mul + add (FuncMAtkMod); mAtkSpd = template base * WITbonus * mul + add; mCrit per 1000 = mCritRate stat * 10
+    # magic: mAtk = (template base + weapon mAtk) * INTbonus^2 * levelMod^2 * mul + add (FuncMAtkMod); mAtkSpd = template base * WITbonus * mul + add; mCrit per 1000 = base 5 * WITbonus * mul + add (CreatureStat.getMCriticalHit)
     int_b = bonus("INT", t["baseINT"] + float(a.get("int", 0) or 0))
     wit_b = bonus("WIT", t["baseWIT"] + float(a.get("wit", 0) or 0))
     m, ad, _ = _apply(entries, "mAtk")
@@ -200,7 +200,7 @@ def compute(class_id, level, weapon, armor, learned_skills, buffs=()):
     m, ad, _ = _apply(entries, "mAtkSpd")
     matk_spd = min(t["baseMAtkSpd"] * wit_b * m + ad, 1999)
     m, ad, _ = _apply(entries, "mCritRate")
-    mcrit = min((1 * m + ad) * 10, 200)
+    mcrit = int(min(5 * wit_b * m + ad, 1000) + 0.5)    # capped then rounded, as the server
     reuse_mul = _apply(entries, "pReuse")[0]
     mcrit_mul = _apply(entries, "mCritPower")[0]
     mreuse_mul = _apply(entries, "mReuse")[0]

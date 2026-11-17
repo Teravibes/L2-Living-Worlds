@@ -511,7 +511,7 @@ public class MapRegionData implements IXmlReader
 			
 			// Respawn far from castle during siege if clan is participating.
 			castle = CastleManager.getInstance().getCastle(player);
-			if ((castle != null) && castle.getSiege().isInProgress() && (castle.getSiege().checkIsDefender(clan) || castle.getSiege().checkIsAttacker(clan)) && (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE) == SevenSigns.CABAL_DAWN))
+			if ((castle != null) && castle.getSiege().isInProgress() && (castle.getSiege().checkIsDefender(clan) || castle.getSiege().checkIsAttacker(clan)) && (SevenSigns.getInstance().getStrifeEffectOwner() == SevenSigns.CABAL_DAWN))
 			{
 				return castle.getResidenceZone().getOtherSpawnLoc();
 			}

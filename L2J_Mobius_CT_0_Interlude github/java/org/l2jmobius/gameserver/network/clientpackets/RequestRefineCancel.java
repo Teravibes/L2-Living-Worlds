@@ -17,6 +17,7 @@
 package org.l2jmobius.gameserver.network.clientpackets;
 
 import org.l2jmobius.gameserver.config.GeneralConfig;
+import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.managers.PunishmentManager;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
@@ -65,6 +66,21 @@ public class RequestRefineCancel extends ClientPacket
 		if (!targetItem.isAugmented())
 		{
 			player.sendPacket(SystemMessageId.AUGMENTATION_REMOVAL_CAN_ONLY_BE_DONE_ON_AN_AUGMENTED_ITEM);
+			player.sendPacket(new ExVariationCancelResult(0));
+			return;
+		}
+		
+		// same checks as RequestConfirmCancelItem, which the client passes first but a packet can skip
+		if (targetItem.isPvp() && !PlayerConfig.ALT_ALLOW_AUGMENT_PVP_ITEMS)
+		{
+			player.sendPacket(SystemMessageId.THIS_IS_NOT_A_SUITABLE_ITEM);
+			player.sendPacket(new ExVariationCancelResult(0));
+			return;
+		}
+		
+		// player state (store, trade, dead, sitting...) as for augmenting
+		if (!AbstractRefinePacket.isValid(player))
+		{
 			player.sendPacket(new ExVariationCancelResult(0));
 			return;
 		}

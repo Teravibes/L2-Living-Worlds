@@ -19,6 +19,7 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * The Festival of Darkness as a party of living bots plays it on paper. Pure (the director reads the server's festival into the arguments), so the
@@ -268,6 +269,32 @@ public final class FestivalRules
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * A member's share of a festival's accumulated bonus when the bonus is paid on request: the pool divided among the party members not yet paid, so every member
+	 * gets an equal share and a repeat claim gets nothing.
+	 * @param pool the festival's accumulated bonus left
+	 * @param members the winning party, names joined with commas
+	 * @param name the member who claims
+	 * @param paid the members already paid this cycle
+	 * @return the member's share, 0 when it was paid already
+	 */
+	public static int bonusShare(int pool, String members, String name, Set<String> paid)
+	{
+		if (paid.contains(name))
+		{
+			return 0;
+		}
+		int unpaid = 0;
+		for (String member : members.split(","))
+		{
+			if (!paid.contains(member))
+			{
+				unpaid++;
+			}
+		}
+		return pool / Math.max(1, unpaid);
 	}
 
 	/**

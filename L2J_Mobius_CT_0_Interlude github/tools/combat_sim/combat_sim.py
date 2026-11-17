@@ -4,7 +4,7 @@ Mechanics mirrored from the server source (Formulas.calcPhysDam / calcMagicDam /
   physical skill  dmg = 76 * (PAtk * shot + power) * prox / PDef        (shot = 2 with soulshots)
   physical auto   dmg = 76 * PAtk * shot * prox / PDef
   magic skill     dmg = 91 * sqrt(MAtk * shot) / MDef * power           (shot = 2 spirit, 4 blessed)
-  crit            physical about x2, magic x3
+  crit            physical about x2, magic x4
   skill time      (hitTime + coolTime) / PAtkSpd * 300  (physical)  or  / MAtkSpd * 333  (magic), floor 500/550 ms,
                   x0.7 for magic with spirit shots
   skill reuse     reuseDelay * 333 / PAtkSpd (or MAtkSpd), unless static reuse
@@ -116,7 +116,7 @@ def skill_dmg(skill, actor, dummy, boost=1.0):
     if skill.damage_kind() == "magic":
         shot = 4 if actor.spiritshot == 2 else 2 if actor.spiritshot == 1 else 1
         base = 91 * math.sqrt(actor.matk * shot) / dummy.mdef * skill.power
-        return base * (1 - actor.mcrit) + base * 3 * actor.mcrit_mul * actor.mcrit
+        return base * (1 - actor.mcrit) + base * 4 * actor.mcrit_mul * actor.mcrit
     shot = 2 if actor.soulshot else 1
     base = 76 * (actor.patk * shot + skill.power) * actor.prox / dummy.pdef
     # physical skills roll crit from the skill's own baseCritRate and STR (Formulas.calcCrit), not weapon crit or Focus

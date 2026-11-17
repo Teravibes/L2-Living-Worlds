@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.LivingChat;
+import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
@@ -95,17 +96,21 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		final int n = 20_000;
 		for (int i = 0; i < n; i++)
 		{
-			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 50, 80);
-			sizes[java.util.Arrays.binarySearch(ClanRules.SIZES, roll.size())]++;
+			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 80, 120);
+			final int sizeIndex = java.util.Arrays.binarySearch(ClanRules.SIZES, roll.size());
+			if (sizeIndex >= 0)
+			{
+				sizes[sizeIndex]++;
+			}
 			final int a = java.util.Arrays.binarySearch(ClanRules.AMBITIONS, roll.ambition());
 			ambitions[a]++;
 			stances[roll.stance().ordinal()]++;
 			final double[] band = ClanRules.TITHE_BANDS[a];
 			inBands &= (roll.tithe() >= band[0]) && (roll.tithe() <= band[1]);
-			sizeFits &= (roll.ambition() < 7) || (roll.size() >= ((roll.ambition() >= 8) ? 80 : 50));
+			sizeFits &= (roll.ambition() < 7) || (roll.size() >= ((roll.ambition() >= 8) ? 120 : 80));
 		}
 		check("rolls: the tithe falls in its ambition's band", inBands);
-		check("rolls: the size is raised to fit the ambition (7 needs 50, so 80; 8 needs 80)", sizeFits && (ClanRules.fitSize(15, 7, 30, 50, 80) == 80) && (ClanRules.fitSize(15, 8, 30, 50, 80) == 80) && (ClanRules.fitSize(15, 5, 30, 50, 80) == 15) && (ClanRules.fitSize(15, 6, 30, 50, 80) == 30));
+		check("rolls: the size is raised to fit the ambition (7 needs 80; 8 needs 120, more than any size, so 120)", sizeFits && (ClanRules.fitSize(15, 7, 30, 80, 120) == 80) && (ClanRules.fitSize(15, 8, 30, 80, 120) == 120) && (ClanRules.fitSize(15, 5, 30, 80, 120) == 15) && (ClanRules.fitSize(15, 6, 30, 80, 120) == 30));
 		check("rolls: ambitions 40/30/20/10 and stances 70/25/5 percent", (Math.abs(ambitions[0] / (double) n - 0.40) < 0.02) && (Math.abs(ambitions[1] / (double) n - 0.30) < 0.02) && (Math.abs(ambitions[2] / (double) n - 0.20) < 0.02) && (Math.abs(ambitions[3] / (double) n - 0.10) < 0.02) && (Math.abs(stances[0] / (double) n - 0.70) < 0.02) && (Math.abs(stances[1] / (double) n - 0.25) < 0.02) && (Math.abs(stances[2] / (double) n - 0.05) < 0.02));
 		check("rolls: every size comes up", (sizes[0] > 0) && (sizes[1] > 0) && (sizes[2] > 0) && (sizes[3] > 0));
 
@@ -257,7 +262,7 @@ public class LivingClanActivityTest extends LivingTestFixtures
 	{
 		check("the academy takes level 40 and below with no 2nd class (Clan.java:2274)", ClanRules.mayJoinAcademy(40, 1) && ClanRules.mayJoinAcademy(1, 0) && !ClanRules.mayJoinAcademy(41, 1) && !ClanRules.mayJoinAcademy(30, 2) && !ClanRules.mayJoinAcademy(30, -1));
 		check("a member graduates at its 2nd class change, only with a join level", ClanRules.graduates(20, 2) && ClanRules.graduates(20, 3) && !ClanRules.graduates(20, 1) && !ClanRules.graduates(0, 2));
-		check("the graduation pays the server's reputation by join level (650 to 16, 190 from 39, 20 less a level between)", (ClanRules.graduationReputation(10, 190, 650) == 650) && (ClanRules.graduationReputation(16, 190, 650) == 650) && (ClanRules.graduationReputation(20, 190, 650) == 570) && (ClanRules.graduationReputation(38, 190, 650) == 210) && (ClanRules.graduationReputation(39, 190, 650) == 190) && (ClanRules.graduationReputation(40, 190, 650) == 190));
+		check("the graduation pays the server's reputation by join level (400 to 16, 170 from 39, 10 less a level between)", (ClanRules.graduationReputation(10, 170, 400) == 400) && (ClanRules.graduationReputation(16, 170, 400) == 400) && (ClanRules.graduationReputation(20, 170, 400) == 360) && (ClanRules.graduationReputation(38, 170, 400) == 180) && (ClanRules.graduationReputation(39, 170, 400) == 170) && (ClanRules.graduationReputation(40, 170, 400) == 170));
 		final java.util.List<ClanRules.SkillOption> skillOptions = java.util.List.of(new ClanRules.SkillOption(370, 1, 500, true), new ClanRules.SkillOption(376, 1, 1000, true), new ClanRules.SkillOption(377, 1, 1000, true), new ClanRules.SkillOption(375, 1, 3900, true), new ClanRules.SkillOption(378, 1, 3900, false));
 		final Set<ClanRules.ClanRole> tankDamage = Set.of(ClanRules.ClanRole.TANK, ClanRules.ClanRole.DAMAGE);
 		check("a clan skill helping the members' roles beats a cheaper one that helps all", ClanRules.pickSkill(skillOptions, tankDamage, 5_000, 0).skillId() == 376);
@@ -548,13 +553,13 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		final ClanQuests.Result resumed = ClanQuests.aspiration(1L, here, crew, recording(live, fight -> (next[0] < restored.size()) ? restored.get(next[0]++) : fight.get()), 60_000L, new Random(11));
 		check("a run saved mid-way goes on after a restart and ends as the run played at once", (resumed.done() == whole.done()) && (resumed.ms() == whole.ms()) && resumed.log().equals(whole.log()) && (next[0] == cut));
 
-		// Clan levels 6 to 8 take reputation and members (Clan.levelUpClan); the defaults of Feature.ini: 5,000/10,000/20,000 and 30/50/80.
-		final int[] costs = { 5_000, 10_000, 20_000 };
-		final int[] members = { 30, 50, 80 };
-		check("a level 5 clan with 5,000 reputation and 30 members goes to 6 for 5,000", ClanRules.reputationCost(5, 8, 5_000, 30, costs, members) == 5_000);
-		check("not one point or one member short", (ClanRules.reputationCost(5, 8, 4_999, 30, costs, members) < 0) && (ClanRules.reputationCost(5, 8, 5_000, 29, costs, members) < 0));
-		check("level 7 to 8 costs 20,000 and 80 members; none past 8, none below 5, none past the ambition",
-			(ClanRules.reputationCost(7, 8, 20_000, 80, costs, members) == 20_000) && (ClanRules.reputationCost(8, 9, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(4, 8, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(5, 5, 99_999, 999, costs, members) < 0));
+		// Clan levels 6 to 8 take reputation and members (Clan.levelUpClan); the defaults of Feature.ini (C5 patch notes, owner decision R8): 10,000/20,000/40,000 and 30/80/120.
+		final int[] costs = { 10_000, 20_000, 40_000 };
+		final int[] members = { 30, 80, 120 };
+		check("a level 5 clan with 10,000 reputation and 30 members goes to 6 for 10,000", ClanRules.reputationCost(5, 8, 10_000, 30, costs, members) == 10_000);
+		check("not one point or one member short", (ClanRules.reputationCost(5, 8, 9_999, 30, costs, members) < 0) && (ClanRules.reputationCost(5, 8, 10_000, 29, costs, members) < 0));
+		check("level 7 to 8 costs 40,000 and 120 members; none past 8, none below 5, none past the ambition",
+			(ClanRules.reputationCost(7, 8, 40_000, 120, costs, members) == 40_000) && (ClanRules.reputationCost(8, 9, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(4, 8, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(5, 5, 99_999, 999, costs, members) < 0));
 	}
 
 	static void testClanCastleRules()
@@ -569,6 +574,7 @@ public class LivingClanActivityTest extends LivingTestFixtures
 			mercBought++;
 		}
 		check("castle mercenaries: the buying loop (stop when none more) buys the cap from an empty keep, not fewer", mercBought == ClanCastleRules.MERC_CAP);
+		check("the Seal of Strife has an effect only in the validation period", (SevenSignsRules.strifeInForce(false, SevenSignsRules.CABAL_DAWN) == SevenSignsRules.CABAL_NULL) && (SevenSignsRules.strifeInForce(true, SevenSignsRules.CABAL_DUSK) == SevenSignsRules.CABAL_DUSK));
 		check("castle tax limit follows the Seal of Strife: Dawn 25, Dusk 5, none 15", (ClanCastleRules.taxLimit(true, false) == 25) && (ClanCastleRules.taxLimit(false, true) == 5) && (ClanCastleRules.taxLimit(false, false) == 15));
 		final int greedy = ClanCastleRules.taxPick(new BotTraits(0, 100, 50, 100), 15);
 		final int kind = ClanCastleRules.taxPick(new BotTraits(100, 0, 50, 0), 15);
@@ -624,19 +630,19 @@ public class LivingClanActivityTest extends LivingTestFixtures
 	{
 		final java.util.function.IntPredicate none = item -> false;
 		final java.util.function.IntPredicate all = item -> true;
-		final ClanRules.Cost first = ClanRules.levelUpCost(0, 2, 20_000L, 650_000L, none);
-		final ClanRules.Cost second = ClanRules.levelUpCost(1, 2, 120_000L, 2_500_000L, none);
-		check("a clan with funds and a qualifying leader levels up and pays exactly the server cost (0 to 1: 20,000 SP and 650,000 adena)", (first != null) && (first.sp() == 20_000L) && (first.adena() == 650_000L) && (first.item() == 0));
-		check("1 to 2 costs 100,000 SP and 2,500,000 adena", (second != null) && (second.sp() == 100_000L) && (second.adena() == 2_500_000L));
-		check("a poor clan does not (one adena short), nor a leader short of SP", (ClanRules.levelUpCost(0, 2, 20_000L, 649_999L, none) == null) && (ClanRules.levelUpCost(0, 2, 19_999L, 650_000L, none) == null) && (ClanRules.levelUpCost(1, 2, 100_000L, 2_499_999L, none) == null));
-		check("level 2 to 3 needs the Blood Mark held, level 3 the Manifesto, level 4 the Seal", (ClanRules.levelUpCost(2, 5, 350_000L, 0L, none) == null) && (ClanRules.levelUpCost(2, 5, 350_000L, 0L, all).item() == 1419) && (ClanRules.levelUpCost(3, 5, 1_000_000L, 0L, all).item() == 3874) && (ClanRules.levelUpCost(4, 5, 2_500_000L, 0L, all).item() == 3870));
+		final ClanRules.Cost first = ClanRules.levelUpCost(0, 2, 30_000L, 650_000L, none);
+		final ClanRules.Cost second = ClanRules.levelUpCost(1, 2, 150_000L, 2_500_000L, none);
+		check("a clan with funds and a qualifying leader levels up and pays exactly the server cost (0 to 1: 30,000 SP and 650,000 adena)", (first != null) && (first.sp() == 30_000L) && (first.adena() == 650_000L) && (first.item() == 0));
+		check("1 to 2 costs 150,000 SP and 2,500,000 adena", (second != null) && (second.sp() == 150_000L) && (second.adena() == 2_500_000L));
+		check("a poor clan does not (one adena short), nor a leader short of SP", (ClanRules.levelUpCost(0, 2, 30_000L, 649_999L, none) == null) && (ClanRules.levelUpCost(0, 2, 29_999L, 650_000L, none) == null) && (ClanRules.levelUpCost(1, 2, 150_000L, 2_499_999L, none) == null));
+		check("level 2 to 3 needs the Blood Mark held, level 3 the Manifesto, level 4 the Seal", (ClanRules.levelUpCost(2, 5, 500_000L, 0L, none) == null) && (ClanRules.levelUpCost(2, 5, 500_000L, 0L, all).item() == 1419) && (ClanRules.levelUpCost(3, 5, 1_400_000L, 0L, all).item() == 3874) && (ClanRules.levelUpCost(4, 5, 3_500_000L, 0L, all).item() == 3870));
 		check("the level stops at the ambition", (ClanRules.levelUpCost(2, 2, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(5, 5, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(1, 2, 9_999_999L, 99_999_999L, all) != null));
 		check("level 5 and up need reputation (Phase C3): no cost here, whatever the ambition", (ClanRules.levelCost(5) == null) && (ClanRules.levelUpCost(5, 8, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(7, 8, 9_999_999L, 99_999_999L, all) == null));
 		boolean inBand = true;
 		final Random dice = new Random(3);
 		for (int i = 0; i < 2000; i++)
 		{
-			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 50, 80);
+			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 80, 120);
 			final long paid = ClanRules.tithe(100_000L, roll.tithe(), Long.MAX_VALUE);
 			final double[] band = ClanRules.TITHE_BANDS[java.util.Arrays.binarySearch(ClanRules.AMBITIONS, roll.ambition())];
 			inBand &= (paid >= Math.floor(100_000L * band[0] / 100.0)) && (paid <= Math.ceil(100_000L * band[1] / 100.0));
@@ -677,7 +683,7 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		final Map<Integer, Long> drained = pending.drain();
 		check("tithes wait and drain whole at the snapshot, then nothing is left to lose", drained.equals(Map.of(7, 150L, 8, 5L)) && pending.drain().isEmpty());
 		check("a real player's clan gets a tithe in the middle band, 3 to 5 percent (MANUAL)", (ClanRules.PLAYER_CLAN_TITHE >= 3.0) && (ClanRules.PLAYER_CLAN_TITHE <= 5.0) && (ClanRules.tithe(100_000L, ClanRules.PLAYER_CLAN_TITHE, Long.MAX_VALUE) == 4_000L));
-		check("a hot leader's cost is judged on its live SP like a cold one's", (ClanRules.levelUpCost(0, 2, 20_000L, 650_000L, item -> false) != null) && (ClanRules.levelUpCost(0, 2, 19_999L, 650_000L, item -> false) == null));
+		check("a hot leader's cost is judged on its live SP like a cold one's", (ClanRules.levelUpCost(0, 2, 30_000L, 650_000L, item -> false) != null) && (ClanRules.levelUpCost(0, 2, 29_999L, 650_000L, item -> false) == null));
 		final int[] cap = {10, 15, 20, 30, 40, 40}; // Clan.getMaxNrOfMembers(0) for levels 0 to 5 (Clan.java:617-654)
 		check("the cap grows with the level, and recruiting follows it up to the target", (ClanRules.room(30, cap[0], 10) == 0) && (ClanRules.room(30, cap[1], 10) == 5) && (ClanRules.room(30, cap[3], 10) == 20) && (ClanRules.room(80, cap[4], 10) == 30));
 	}

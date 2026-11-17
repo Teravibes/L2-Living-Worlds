@@ -556,7 +556,7 @@ public final class ZoneCombat
 	}
 
 	/** The server's party experience bonus by member count (Party.BONUS_EXP_SP, one member first). */
-	private static final double[] EXP_BONUS = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
+	private static final double[] EXP_BONUS = { 1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72 };
 	/** How likely a virtual party is 4, 5 ... 9 members: small parties are the common ones, and the higher the level the bigger they get. Rows by level: below 61, 61+, 70+, 76+. */
 	private static final double[][] SIZE_CHANCE = { { 0.50, 0.25, 0.12, 0.07, 0.04, 0.02 }, { 0.30, 0.25, 0.175, 0.125, 0.10, 0.05 }, { 0.0, 0.0, 0.35, 0.25, 0.25, 0.15 }, { 0.0, 0.0, 0.0, 0.20, 0.30, 0.50 } };
 
@@ -1452,22 +1452,34 @@ public final class ZoneCombat
 		return (zi == null) ? -1.0 : _zones.get(zi).mobLevel();
 	}
 
-	/**
-	 * The server's own rule for experience from a kill (Attackable.calculateExpAndSp): none when the killer and the monster
-	 * are {@code maxDifference} or more levels apart, either way (Rates.ini MonsterExpMaxLevelDifference).
-	 * @param level the bot's level
-	 * @param mobLevel the average level of the monsters in its zone (0 or less = unknown)
-	 * @param maxDifference the server's limit (0 or less = no limit)
-	 * @return whether hunting there pays no experience
-	 */
-	public static boolean outleveled(int level, double mobLevel, int maxDifference)
+	/** Whether the server's level gap rule for experience is modeled (module.ini ExpLevelGap). */
+	private static volatile boolean _expGap;
+
+	/** Turn the level gap rule on or off. */
+	public static void setExpGap(boolean on)
 	{
-		if ((maxDifference <= 0) || (mobLevel <= 0))
-		{
-			return false;
-		}
-		final double gap = level - mobLevel;
-		return (gap >= maxDifference) || (gap <= -maxDifference);
+		_expGap = on;
+	}
+
+	/**
+	 * The share of a kill's experience the server pays at a level gap (Attackable.calculateExpAndSp): all of it up to 5 levels
+	 * above the monster, then x 5/6 for each level past that, with no cutoff; a monster above the killer pays it all.
+	 * @param gap the killer's level minus the monster's
+	 * @return 0 to 1
+	 */
+	public static double levelShare(double gap)
+	{
+		return (gap > 5) ? Math.pow(5.0 / 6.0, gap - 5) : 1.0;
+	}
+
+	/**
+	 * @param level the bot's level
+	 * @param mobLevel the average level of the monsters in its zone (0 or less = unknown: all of it)
+	 * @return {@link #levelShare} for the bot against its zone's average monster, or 1 with the rule off ({@link #setExpGap})
+	 */
+	public static double expShare(int level, double mobLevel)
+	{
+		return (!_expGap || (mobLevel <= 0)) ? 1.0 : levelShare(level - mobLevel);
 	}
 
 	/** @return whether the model is active (on and with data) */
@@ -1703,7 +1715,7 @@ public final class ZoneCombat
 				return killsWith > killsWithout;
 			}
 			final double loss = (ColdRisk.expLossPercent(level) / 100.0) * Math.max(1L, span.applyAsLong(level));
-			final double gain = _zones.get(zi).expPerKill() * _expRate * 60.0;
+			final double gain = _zones.get(zi).expPerKill() * expShare(level, _zones.get(zi).mobLevel()) * _expRate * 60.0;
 			final double base = _partyParams.baseDeathsPerHour();
 			final double netWith = (gain * killsWith) - (base * deathCalc(zi, role, classId, level, stats, true) * loss);
 			final double netWithout = (gain * killsWithout) - (base * deathCalc(zi, role, classId, level, stats, false) * loss);

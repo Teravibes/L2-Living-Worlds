@@ -385,11 +385,11 @@ final class LivingGiveItems
 		return (item == null) ? ("item " + itemId) : item.getName();
 	}
 
-	/** @return what an NPC vendor pays for one (the Market's value of an item), 0 when vendors do not buy it */
+	/** @return the Market view's value of one (half the reference price, what an NPC vendor pays: LivingPopulationStateFiles' market render) */
 	private static long valueOf(int itemId)
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return ((item == null) || !item.isSellable()) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
+		return (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
 	}
 
 	/** Books given items in the Market view (EconomyLedger ADMIN_ITEMS), at their value. */

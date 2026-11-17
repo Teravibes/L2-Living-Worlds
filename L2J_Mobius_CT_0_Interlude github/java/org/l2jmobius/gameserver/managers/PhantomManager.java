@@ -79,6 +79,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
+import org.l2jmobius.gameserver.livingpop.BotSpares;
 import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.ChestRules;
@@ -2006,8 +2007,9 @@ public class PhantomManager implements IXmlReader
 	 * @param loot what the rest sells for at a shop
 	 * @param sold how many items went to the loot
 	 * @param items the items that went to the loot, with how many of each
+	 * @param spares of those, the pieces with an enchant or an augmentation, so the row's bag keeps them (FPC-484)
 	 */
-	public record LivingBag(List<LivingGear.Change> worn, long loot, int sold, Map<Integer, Long> items)
+	public record LivingBag(List<LivingGear.Change> worn, long loot, int sold, Map<Integer, Long> items, List<BotSpares.Spare> spares)
 	{
 	}
 

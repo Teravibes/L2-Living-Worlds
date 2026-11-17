@@ -63,6 +63,7 @@ import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
+import org.l2jmobius.gameserver.livingpop.BotSpares;
 import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.ChestRules;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
@@ -2543,7 +2544,7 @@ final class PhantomLivingAdapter
 	{
 		if (_mgr._livingFishing.containsKey(phantom.getObjectId()) || phantom.isMounted() || _mgr._livingMounts.containsKey(phantom.getObjectId()))
 		{
-			return new LivingBag(List.of(), 0L, 0, new HashMap<>()); // the rod is in its hands, or riding took the weapon off: no gear review (it would put the weapon back on and sell the rod, or sell what the dismount puts back)
+			return new LivingBag(List.of(), 0L, 0, new HashMap<>(), List.of()); // the rod is in its hands, or riding took the weapon off: no gear review (it would put the weapon back on and sell the rod, or sell what the dismount puts back)
 		}
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<LivingGear.Change> worn = new ArrayList<>();
@@ -2613,6 +2614,7 @@ final class PhantomLivingAdapter
 		long loot = 0;
 		int sold = 0;
 		final Map<Integer, Long> soldItems = new HashMap<>();
+		final List<BotSpares.Spare> spares = new ArrayList<>(); // the enchanted or augmented pieces among them keep that in the row's bag (FPC-484); a pilot's row weighs everything at +0
 		if (sell)
 		{
 			for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
@@ -2630,6 +2632,10 @@ final class PhantomLivingAdapter
 				loot += (item.getTemplate().getReferencePrice() / 2L) * count;
 				sold++;
 				soldItems.merge(item.getId(), (long) count, Long::sum);
+				if (liveEnchants && !item.isStackable() && ((item.getEnchantLevel() > 0) || item.isAugmented()))
+				{
+					spares.add(new BotSpares.Spare(item.getId(), item.getEnchantLevel(), item.isAugmented() ? item.getAugmentation().getAugmentationId() : 0));
+				}
 				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, count, phantom, null);
 			}
 		}
@@ -2637,7 +2643,7 @@ final class PhantomLivingAdapter
 		{
 			showLivingLook(phantom);
 		}
-		return new LivingBag(List.copyOf(worn), loot, sold, soldItems);
+		return new LivingBag(List.copyOf(worn), loot, sold, soldItems, List.copyOf(spares));
 	}
 
 	/**

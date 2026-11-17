@@ -2525,10 +2525,11 @@ final class ColdLifeShopping
 		final boolean onFate = (fate != null) && !fate.finished() && fate.quests().contains(234); // Q234's weapon waits in the bag for Reorin, never put on
 		for (Map.Entry<Integer, Long> entry : bot.getItems().held().entrySet())
 		{
-			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? shop.items().piece(entry.getKey()) : null; // a bag copy is +0
-			for (long copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
+			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? shop.items().piece(entry.getKey()) : null; // a plain bag copy is +0
+			final List<BotSpares.Spare> spares = (piece == null) ? List.of() : bot.getSpares().of(entry.getKey()); // a copy it took off keeps its +N (FPC-484), the best first
+			for (int copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
 			{
-				pieces.add(piece);
+				pieces.add((copy < spares.size()) ? Enchanting.boost(piece, spares.get(copy).enchant()) : piece);
 			}
 		}
 		if (pieces.isEmpty())

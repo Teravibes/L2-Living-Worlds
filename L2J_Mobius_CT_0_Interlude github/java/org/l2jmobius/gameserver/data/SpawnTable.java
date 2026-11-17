@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 import org.l2jmobius.gameserver.model.spawns.Spawn;
 
@@ -85,6 +86,36 @@ public class SpawnTable
 	public void addSpawn(Spawn spawn)
 	{
 		_npcSpawns.computeIfAbsent(spawn.getId(), _ -> ConcurrentHashMap.newKeySet(1)).add(spawn);
+	}
+	
+	/**
+	 * Removes every spawn the filter accepts. A set left empty is removed from the table.
+	 * @param filter which spawns to remove
+	 */
+	public void removeSpawnsIf(Predicate<Spawn> filter)
+	{
+		// A spawn's hash follows its coordinates, which a random or group spawn changes after it is added, so Set#remove and
+		// Iterator#remove can miss it. Each set that loses a spawn is rebuilt from the ones it keeps instead.
+		for (Integer npcId : _npcSpawns.keySet())
+		{
+			_npcSpawns.computeIfPresent(npcId, (id, spawns) ->
+			{
+				if (spawns.stream().noneMatch(filter))
+				{
+					return spawns;
+				}
+				
+				final Set<Spawn> kept = ConcurrentHashMap.newKeySet(spawns.size());
+				for (Spawn spawn : spawns)
+				{
+					if (!filter.test(spawn))
+					{
+						kept.add(spawn);
+					}
+				}
+				return kept.isEmpty() ? null : kept;
+			});
+		}
 	}
 	
 	/**

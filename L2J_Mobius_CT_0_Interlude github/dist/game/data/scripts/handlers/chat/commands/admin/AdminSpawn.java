@@ -21,12 +21,10 @@
 package handlers.chat.commands.admin;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.NoSuchElementException;
-import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.logging.Logger;
 
@@ -269,18 +267,8 @@ public class AdminSpawn implements IAdminCommandHandler
 				}
 			}
 			
-			// Group slots are swept by iterator, their mutated coordinates make hash based removal unreliable.
-			for (Set<Spawn> spawns : SpawnTable.getInstance().getSpawnTable().values())
-			{
-				final Iterator<Spawn> spawnIterator = spawns.iterator();
-				while (spawnIterator.hasNext())
-				{
-					if (spawnIterator.next().getGroup() != null)
-					{
-						spawnIterator.remove();
-					}
-				}
-			}
+			// Group slots move between territories, so their sets are rebuilt rather than removed from by hash (SpawnTable.removeSpawnsIf).
+			SpawnTable.getInstance().removeSpawnsIf(spawn -> spawn.getGroup() != null);
 			
 			// Reload.
 			ScriptManager.getInstance().reloadAllScripts();

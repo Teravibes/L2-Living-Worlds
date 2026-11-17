@@ -215,11 +215,11 @@ public class ColdBotDao
 
 	/**
 	 * Moves saved bots out of zones a zones.xml rebuild renamed or removed ({@code data/zone_renames.tsv}: old name, tab, new name;
-	 * append only). Each line is applied at most once per database: the count of lines done is stored first, then the lines past
-	 * the old count go in one statement (so a new name that is also an old one is not moved twice). Never twice matters more than
-	 * always: run again, a line whose old name is now another area's new name would move bots that belong there. So when the
-	 * count cannot be stored nothing is moved (the next start tries again), and when the move fails after it was stored the bots
-	 * keep their old zone names.
+	 * append only). Each line is applied exactly once per database: the bots' zone column, the dry zone they remember in their stats
+	 * and the count of lines done are written in one transaction, so a failure or a crash part way leaves all of it as it was and the
+	 * next start tries again, and a line done is never applied twice (run again, a line whose old name is now another area's new name
+	 * would move bots that belong there). The lines past the old count go in one statement, so a new name that is also an old one is
+	 * not moved twice.
 	 * @param file the renames file
 	 */
 	public void renameZones(String file)
@@ -248,13 +248,6 @@ public class ColdBotDao
 			return;
 		}
 		final List<String[]> pending = renames.subList(done, renames.size());
-		variables.set(ZONE_RENAMES_VAR, renames.size());
-		if (!variables.storeMe())
-		{
-			variables.set(ZONE_RENAMES_VAR, done);
-			LOGGER.warning("LivingPopulation: could not store " + ZONE_RENAMES_VAR + ", saved bots keep their zone names until the next start.");
-			return;
-		}
 		final StringBuilder sql = new StringBuilder("UPDATE " + TABLE + " SET zone = CASE zone");
 		final StringBuilder in = new StringBuilder();
 		for (int i = 0; i < pending.size(); i++)
@@ -263,39 +256,65 @@ public class ColdBotDao
 			in.append((i == 0) ? "?" : ",?");
 		}
 		sql.append(" END WHERE zone IN (").append(in).append(')');
-		int moved;
-		try (Connection con = DatabaseFactory.getConnection();
-			PreparedStatement ps = con.prepareStatement(sql.toString()))
+		final int moved;
+		final int dry;
+		try (Connection con = DatabaseFactory.getConnection())
 		{
-			int p = 1;
-			for (String[] rename : pending)
+			final boolean autoCommit = con.getAutoCommit();
+			con.setAutoCommit(false);
+			try
 			{
-				ps.setString(p++, rename[0]);
-				ps.setString(p++, rename[1]);
+				try (PreparedStatement ps = con.prepareStatement(sql.toString()))
+				{
+					int p = 1;
+					for (String[] rename : pending)
+					{
+						ps.setString(p++, rename[0]);
+						ps.setString(p++, rename[1]);
+					}
+					for (String[] rename : pending)
+					{
+						ps.setString(p++, rename[0]);
+					}
+					moved = ps.executeUpdate();
+				}
+				dry = renameDryZones(con, pending);
+				try (PreparedStatement ps = con.prepareStatement("REPLACE INTO global_variables (var, value) VALUES (?, ?)"))
+				{
+					ps.setString(1, ZONE_RENAMES_VAR);
+					ps.setString(2, String.valueOf(renames.size()));
+					ps.executeUpdate();
+				}
+				con.commit();
 			}
-			for (String[] rename : pending)
+			catch (Exception e)
 			{
-				ps.setString(p++, rename[0]);
+				con.rollback();
+				throw e;
 			}
-			moved = ps.executeUpdate();
+			finally
+			{
+				con.setAutoCommit(autoCommit);
+			}
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not move saved bots out of renamed zones, they keep their old zone names: " + e.getMessage(), e);
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not move saved bots out of renamed zones, nothing was changed and the next start tries again: " + e.getMessage(), e);
 			return;
 		}
-		final int dry = renameDryZones(pending);
+		variables.set(ZONE_RENAMES_VAR, renames.size()); // written above with the moves; kept in memory too, so a later storeMe() writes it back
 		LOGGER.info("LivingPopulation: " + pending.size() + " zone renames applied, " + moved + " saved bots moved" + ((dry > 0) ? (", " + dry + " remembered dry zones renamed.") : "."));
 	}
 
 	/**
-	 * The dry zone a bot remembers in its stats (counters "dryZone") follows the same renames, once, as the zone column does: each name is looked up in the
-	 * pending lines and replaced at most once, so a chain (A to B, B to C) moves A only to B. A failure is logged and leaves the old name, which only means the
-	 * memory never matches and expires on its own.
+	 * The dry zone a bot remembers in its stats (counters "dryZone") follows the same renames as the zone column, in the same transaction: each name is
+	 * looked up in the pending lines and replaced at most once, so a chain (A to B, B to C) moves A only to B.
+	 * @param con the connection the renames run in
 	 * @param pending the rename lines applied now (old name, new name)
 	 * @return how many bots had their remembered dry zone renamed
+	 * @throws java.sql.SQLException when a read or write fails (the caller rolls everything back)
 	 */
-	private int renameDryZones(List<String[]> pending)
+	private int renameDryZones(Connection con, List<String[]> pending) throws java.sql.SQLException
 	{
 		final java.util.Map<String, String> renames = new java.util.HashMap<>();
 		for (String[] rename : pending)
@@ -304,9 +323,8 @@ public class ColdBotDao
 		}
 		final java.util.regex.Pattern dry = java.util.regex.Pattern.compile("\"dryZone\":\"([^\"]*)\"");
 		int renamed = 0;
-		try (Connection con = DatabaseFactory.getConnection();
-			PreparedStatement select = con.prepareStatement("SELECT id,stats_json FROM " + TABLE + " WHERE stats_json LIKE ?");
-			PreparedStatement update = con.prepareStatement("UPDATE " + TABLE + " SET stats_json=? WHERE id=? AND stats_json=?"))
+		try (PreparedStatement select = con.prepareStatement("SELECT id,stats_json FROM " + TABLE + " WHERE stats_json LIKE ?");
+			PreparedStatement update = con.prepareStatement("UPDATE " + TABLE + " SET stats_json=? WHERE id=?"))
 		{
 			select.setString(1, "%\"dryZone\"%");
 			try (ResultSet rs = select.executeQuery())
@@ -317,18 +335,12 @@ public class ColdBotDao
 					final java.util.regex.Matcher m = dry.matcher(json);
 					if (m.find() && renames.containsKey(m.group(1)))
 					{
-						final String changed = json.substring(0, m.start(1)) + renames.get(m.group(1)) + json.substring(m.end(1));
-						update.setString(1, changed);
+						update.setString(1, json.substring(0, m.start(1)) + renames.get(m.group(1)) + json.substring(m.end(1)));
 						update.setLong(2, rs.getLong("id"));
-						update.setString(3, json);
 						renamed += update.executeUpdate();
 					}
 				}
 			}
-		}
-		catch (Exception e)
-		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not rename the remembered dry zones, those bots keep the old names until the memory expires: " + e.getMessage(), e);
 		}
 		return renamed;
 	}

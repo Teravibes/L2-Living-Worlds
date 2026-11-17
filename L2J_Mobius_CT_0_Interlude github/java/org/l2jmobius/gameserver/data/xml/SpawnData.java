@@ -27,7 +27,6 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -93,20 +92,10 @@ public class SpawnData implements IXmlReader
 		if (!DevelopmentConfig.NO_SPAWNS)
 		{
 			// Reloading must not accumulate: groups respawn from scratch and pending replacements die with them.
-			// Group slots are swept by iterator, their mutated coordinates make hash based removal unreliable.
+			// Group slots move between territories, so their sets are rebuilt rather than removed from by hash (SpawnTable.removeSpawnsIf).
 			_spawnCount = 0;
 			_parsedFiles.clear();
-			for (Set<Spawn> spawns : SpawnTable.getInstance().getSpawnTable().values())
-			{
-				final Iterator<Spawn> iterator = spawns.iterator();
-				while (iterator.hasNext())
-				{
-					if (iterator.next().getGroup() != null)
-					{
-						iterator.remove();
-					}
-				}
-			}
+			SpawnTable.getInstance().removeSpawnsIf(spawn -> spawn.getGroup() != null);
 			
 			SpawnGroupTable.getInstance().clear();
 			SpawnGroupTaskManager.getInstance().clear();

@@ -100,7 +100,7 @@ public final class ColdLoop
 			"already fighting",
 			"scripted on death",
 			"near a real player",
-			"out of reach",
+			"beyond its search radius", // only seen in the wider ring the search looks over: not a pathing failure (FPC-513)
 			"too far above or below",
 			"not a target for bots",
 			"more than 5 levels above it",
@@ -1108,13 +1108,13 @@ public final class ColdLoop
 			{
 				dead++;
 			}
+			else if (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT) // the floor first, as the pick counts it: a monster above or below is not "far" (FPC-513)
+			{
+				floor++;
+			}
 			else if (Math.hypot(m.getX() - x, m.getY() - y) > searchRange())
 			{
 				far++;
-			}
-			else if (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT)
-			{
-				floor++;
 			}
 			else if (!free(m, taken))
 			{
@@ -1141,7 +1141,7 @@ public final class ColdLoop
 				}
 			}
 		}
-		return "Found nothing to fight at " + (int) x + ", " + (int) y + ", " + z + ": " + around.size() + " monsters within " + (searchRange() + 1500) + " (" + dead + " dead, " + far + " out of reach, " + floor + " on another floor, " + busy + " busy or near a player, " + forbidden + " left alone, " + unfit + " out of its levels or radius, " + lose + " fights it would lose, " + ok + " fit)";
+		return "Found nothing to fight at " + (int) x + ", " + (int) y + ", " + z + ": " + around.size() + " monsters within " + (searchRange() + 1500) + " (" + dead + " dead, " + far + " beyond its search radius, " + floor + " on another floor, " + busy + " busy or near a player, " + forbidden + " left alone, " + unfit + " out of its levels or radius, " + lose + " fights it would lose, " + ok + " fit)";
 	}
 
 	/** The monsters within range of a point, from the world regions around it (above speed 1 from the tick's cached list of each region, without those the sim's world does not list). */

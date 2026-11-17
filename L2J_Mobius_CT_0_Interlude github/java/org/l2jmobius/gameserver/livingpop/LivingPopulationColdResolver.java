@@ -1563,7 +1563,10 @@ final class LivingPopulationColdResolver
 		for (List<ColdBot> members : parties.values())
 		{
 			members.sort(Comparator.comparingLong(ColdBot::getId));
-			final String zone = members.stream().filter(m -> ColdLife.isHunting(m.getActivity())).map(ColdBot::getZone).filter(Objects::nonNull).findFirst().orElse(null);
+			// Parties form per hunting ground (BotParties.form gets ground(zone)), so they are kept per ground too: members in two areas of one
+			// ground stay together. Checked against the exact area, such a party broke up and formed again on every tick, and each join reset its
+			// stay, so the break its members wait for never came (FPC-508).
+			final String zone = members.stream().filter(m -> ColdLife.isHunting(m.getActivity())).map(ColdBot::getZone).filter(Objects::nonNull).map(_host::ground).findFirst().orElse(null);
 			final int[] levels = members.stream().mapToInt(ColdBot::getLevel).toArray();
 			for (ColdBot member : new ArrayList<>(members))
 			{
@@ -1584,7 +1587,7 @@ final class LivingPopulationColdResolver
 				{
 					reason = "went off on its own errand (" + ((member.getGoal() == null) ? member.getActivity() : member.getGoal()) + ")";
 				}
-				else if ((zone == null) || !zone.equals(member.getZone()))
+				else if ((zone == null) || !zone.equals(_host.ground(member.getZone())))
 				{
 					reason = "moved on to " + member.getZone();
 				}

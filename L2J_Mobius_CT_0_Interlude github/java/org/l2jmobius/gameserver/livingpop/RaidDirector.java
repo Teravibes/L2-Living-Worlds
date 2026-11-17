@@ -287,6 +287,7 @@ public final class RaidDirector
 
 	private final Map<Integer, ClanRaid> _clanRaids = new HashMap<>(); // clan -> the raid its leader asked for
 	private final List<ClanResult> _clanResults = new ArrayList<>();
+	private final Map<Integer, String> _clanWhy = new HashMap<>(); // clan -> why its raid did not set off at the last check (FPC-514), not saved: worked out again at each check
 
 	private static final Logger LOGGER = Logger.getLogger(RaidDirector.class.getName());
 
@@ -486,6 +487,7 @@ public final class RaidDirector
 			// shortcut: a clan's goal never takes a grand boss (the lair rules - entry item, team size, night - are applied on the world path only); upgrade by running them in clanTeam
 			if ((boss == null) || (boss.kind() != Kind.WORLD) || GRAND_BOSSES.contains(boss.id()) || !free(boss, now, host) || _raids.stream().anyMatch(raid -> clan.equals(raid.clan())))
 			{
+				_clanWhy.put(clan.clanId(), ((boss == null) || (boss.kind() != Kind.WORLD) || GRAND_BOSSES.contains(boss.id())) ? "the boss is not one a clan raid takes" : _raids.stream().anyMatch(raid -> clan.equals(raid.clan())) ? "its raid is under way" : "the boss was not up or not free (dead, fought, a player near it, or a retry wait)");
 				continue;
 			}
 			final Map<Long, ColdBot> byId = new HashMap<>();
@@ -500,9 +502,11 @@ public final class RaidDirector
 				final Town town = life.catalog().nearestShoppingTown(at);
 				if ((team == null) || (town == null) || !host.settled(buffs, team))
 				{
+					_clanWhy.put(clan.clanId(), (town == null) ? "no shopping town near the boss" : (team != null) ? "its team's buffs are still being measured" : clanShortfall(boss, clan, bots, candidates, byId, life, taken, now));
 					continue; // the goal waits (or its team's buffs are still being measured)
 				}
 				_clanRaids.remove(clan.clanId());
+				_clanWhy.remove(clan.clanId());
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
 				final boolean started = start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
 				settle(switched, started ? team : null, now, life); // after the start: if it threw, the finally puts them back; a raid that did not start books no switch
@@ -828,6 +832,87 @@ public final class RaidDirector
 	public synchronized void cancelClanRaid(int clanId)
 	{
 		_clanRaids.remove(clanId);
+		_clanWhy.remove(clanId);
+	}
+
+	/** @return why the clan's raid did not set off at the last check, or null when it was not looked at (FPC-514) */
+	public synchronized String clanRaidWhy(int clanId)
+	{
+		return _clanWhy.get(clanId);
+	}
+
+	/**
+	 * Why no team could be put together for a clan's raid: how many of its members were candidates, and for each one that was not, the first
+	 * gate it failed. Before this a clan raid that never set off said nothing about why (FPC-514).
+	 * @param candidates the bots that are candidates against the boss (members and others)
+	 * @param byId the candidates by id
+	 * @return the reason, for the clan's log
+	 */
+	private String clanShortfall(BossInfo boss, ClanRaid clan, List<ColdBot> bots, List<RaidPlanner.Member> candidates, Map<Long, ColdBot> byId, ColdLife.Context life, Set<Long> taken, long now)
+	{
+		final Map<String, Integer> gates = new java.util.LinkedHashMap<>();
+		int own = 0;
+		for (ColdBot bot : bots)
+		{
+			if (!clan.members().contains(bot.getId()))
+			{
+				continue;
+			}
+			final String gate;
+			if (byId.containsKey(bot.getId()))
+			{
+				own++;
+				continue;
+			}
+			else if (taken.contains(bot.getId()))
+			{
+				gate = "in another raid";
+			}
+			else if (_cooldownUntil.getOrDefault(bot.getId(), 0L) > now)
+			{
+				gate = "resting after a wipe";
+			}
+			else if (bot.isHotLock())
+			{
+				gate = "played live";
+			}
+			else if (!inRange(boss, bot.getLevel()))
+			{
+				gate = "outside the boss's levels";
+			}
+			else if (!ColdLife.isHunting(bot.getActivity()))
+			{
+				gate = "not hunting";
+			}
+			else if (bot.getEscapes() < 1L)
+			{
+				gate = "no Scroll of Escape";
+			}
+			else if (ColdLife.classChangePending(bot, life))
+			{
+				gate = "class change pending";
+			}
+			else if (!ColdLife.canSupplyForRaid(bot, life))
+			{
+				gate = "cannot afford its potions";
+			}
+			else
+			{
+				gate = "fight not measured yet";
+			}
+			gates.merge(gate, 1, Integer::sum);
+		}
+		final StringBuilder sb = new StringBuilder();
+		sb.append(own).append(" members ready, ").append(candidates.size() - own).append(" others");
+		if (own > 0)
+		{
+			sb.append(", but no team of ").append(_config.planner().minSize()).append(" or more with a tank and a healer reached the win chance");
+		}
+		for (Map.Entry<String, Integer> gate : gates.entrySet())
+		{
+			sb.append("; ").append(gate.getValue()).append(' ').append(gate.getKey());
+		}
+		return sb.toString();
 	}
 
 	/** @return whether the clan's raid is waiting for a party or under way */

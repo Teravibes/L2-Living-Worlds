@@ -181,6 +181,13 @@ public class LivingPartyRulesTest extends LivingTestFixtures
 		check("out of potions it still goes, leaving the party", (potions.chosen().goal() == GoalPlanner.Goal.TOWN) && "potions".equals(potions.chosen().key()));
 		final GoalPlanner.Plan arrowsOut = GoalPlanner.inParty(GoalPlanner.plan(new GoalPlanner.View(45, 1_000_000L, 10L, 5000L, 2L, 4, true, "Near Woods", 40, 50, null, null, null, null, null, null, null, null, 0, null, null, null, null, "Arrows low (0 of 2,000)", null, true), prices(), supply));
 		check("and so it does out of arrows", "arrows".equals(arrowsOut.chosen().key()));
+		// FPC-509: out of shots, or wearing no weapon, it leaves the party for town as well; a shot top-up still waits.
+		final GoalPlanner.Plan shotsOut = GoalPlanner.inParty(GoalPlanner.plan(new GoalPlanner.View(30, 1_000_000L, 10L, 0L, 2L, 3, true, "Near Woods", 25, 35, null), prices(), supply));
+		check("out of shots it goes, leaving the party", (shotsOut.chosen().goal() == GoalPlanner.Goal.TOWN) && GoalPlanner.SHOTS_OUT.equals(shotsOut.chosen().key()));
+		final GoalPlanner.Plan shotsLow = GoalPlanner.inParty(GoalPlanner.plan(new GoalPlanner.View(30, 1_000_000L, 10L, 10L, 2L, 3, true, "Near Woods", 25, 35, null), prices(), supply));
+		check("with a few shots left it hunts on with its party", shotsLow.chosen().goal() == GoalPlanner.Goal.HUNT);
+		final GoalPlanner.Plan unarmed = GoalPlanner.inParty(GoalPlanner.plan(new GoalPlanner.View(30, 1_000_000L, 10L, 5000L, 2L, 3, true, "Near Woods", 25, 35, null, null, null, null, null, "Wears no weapon: can afford Willow Staff", null, GoalPlanner.WEAPON_KEY + "8", 0, null, null, null, null), prices(), supply));
+		check("wearing no weapon it goes for a stop-gap one, leaving the party", (unarmed.chosen().goal() == GoalPlanner.Goal.TOWN) && unarmed.chosen().key().startsWith(GoalPlanner.WEAPON_KEY));
 	}
 
 	/** FPC-485 to 487: newbie grounds end where their monsters stop paying, party size follows level, crowded newbie grounds spill instead of grouping. */

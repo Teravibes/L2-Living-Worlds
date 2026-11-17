@@ -183,6 +183,16 @@ function bnavRenameZone(docs, zone, to){
   return hunts;
 }
 
+// A new area of like's ground named `name`, after `after`: like's levels, starter race, quest window and signs,
+// its catacomb entrance and its teleports; no spots or monsters.
+function bnavNewArea(root, like, name, after){
+  const attrs = { name };
+  for (const k of ["minLevel", "maxLevel", "mobLevel", "starterRace", "ground", "questMin", "questLast", "signs"]) if (bnavHas(like, k)) attrs[k] = bnavGet(like, k);
+  const z = bnavAdd(root, "zone", attrs, false, after);
+  for (const tag of ["entrance", "teleport"]) bnavEls(like, tag).forEach(t => bnavAdd(z, tag, Object.fromEntries(t.attrs.map(([k, v]) => [k, bnavDecode(v)])), true));
+  return z;
+}
+
 // zone_combat.tsv with the zones renamed ([[old, new], ...]): column 2 of ZONE/REST/ZUNDEAD rows, every other line byte for byte.
 function bnavRenameCombat(text, renames){
   const to = new Map(renames);
@@ -215,7 +225,7 @@ function bnavParsePairs(text){
 
 if (typeof module !== "undefined" && module.exports){
   module.exports = { bnavParse, bnavSerialize, bnavRoot, bnavEls, bnavGet, bnavSet, bnavAdd, bnavRemove, bnavFlags, bnavValidate,
-    bnavRenameZone, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSlug, bnavSpawns, BNAV_FILES };
+    bnavRenameZone, bnavNewArea, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSlug, bnavSpawns, BNAV_FILES };
 }
 
 /* ---------- the map side: mounted by the Population tab (fpcMount) ---------- */
@@ -530,9 +540,8 @@ function bnavMount(api){
     const c = center(), root = bnavRoot(st.docs.zones);
     const ground = like ? bnavGet(like, "ground") : "New ground";
     let n = 1; while (zones().some(z => bnavGet(z, "name") === ground + ": New area " + n)) n++;
-    const attrs = { name: ground + ": New area " + n, minLevel: like ? bnavGet(like, "minLevel") : 1, maxLevel: like ? bnavGet(like, "maxLevel") : 10, mobLevel: like ? bnavGet(like, "mobLevel") : "5.0", ground };
-    const z = bnavAdd(root, "zone", attrs, false, like ? areasOf(ground).pop() : null);
-    if (like) bnavEls(like, "teleport").forEach(t => bnavAdd(z, "teleport", Object.fromEntries(t.attrs.map(([k, v]) => [k, bnavDecode(v)])), true));
+    const z = like ? bnavNewArea(root, like, ground + ": New area " + n, areasOf(ground).pop())
+      : bnavAdd(root, "zone", { name: ground + ": New area " + n, minLevel: 1, maxLevel: 10, mobLevel: "5.0", ground }, false, null);
     const zNear = like && bnavEls(like, "spot")[0] ? bnavGet(bnavEls(like, "spot")[0], "z") : "0";
     const spot = bnavAdd(z, "spot", { x: c.x, y: c.y, z: zNear }, true);
     touch("zones"); $("bnavZones").checked = true;

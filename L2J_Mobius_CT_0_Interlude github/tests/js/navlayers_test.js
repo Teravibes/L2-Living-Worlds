@@ -70,6 +70,19 @@ check(nav.bnavSerialize(nav.bnavParse(added)) === added, "the file with the new 
 nav.bnavRemove(root, z);
 check(nav.bnavSerialize(docs.zones) === before, "deleting it gives the file back as it was");
 
+// 4b. "+ Area of this ground" copies the ground's levels, quest window, signs, entrance and teleports.
+const apostate = zones.find(x => nav.bnavGet(x, "name") === "Catacomb of the Apostate");
+const area = nav.bnavNewArea(root, apostate, "Catacomb of the Apostate: New area 1", apostate);
+nav.bnavSet(apostate, "questMin", 7, true); nav.bnavSet(apostate, "starterRace", "Orc", true); // these exist on other zones, not this one
+const area2 = nav.bnavNewArea(root, apostate, "Catacomb of the Apostate: New area 2", area);
+for (const k of ["minLevel", "maxLevel", "mobLevel", "ground", "signs"]) check(nav.bnavGet(area, k) === nav.bnavGet(apostate, k), "a new area copies " + k);
+check(nav.bnavGet(area2, "questMin") === "7" && nav.bnavGet(area2, "starterRace") === "Orc", "a new area copies questMin and starterRace");
+check(JSON.stringify(nav.bnavEls(area, "entrance").map(e => e.attrs)) === JSON.stringify(nav.bnavEls(apostate, "entrance").map(e => e.attrs)) && nav.bnavEls(area, "entrance").length === 1, "a new area copies the catacomb entrance");
+check(nav.bnavEls(area, "teleport").length === nav.bnavEls(apostate, "teleport").length, "a new area copies the teleports");
+nav.bnavRemove(root, area); nav.bnavRemove(root, area2);
+nav.bnavSet(apostate, "questMin", "", true); nav.bnavSet(apostate, "starterRace", "", true);
+check(nav.bnavSerialize(docs.zones) === before, "removing them gives the file back as it was");
+
 // 5. Checks refuse what the server cannot read.
 nav.bnavSet(cruma, "minLevel", 60);
 check(nav.bnavValidate(docs).some(e => /minLevel is above maxLevel/.test(e)), "minLevel above maxLevel is refused");

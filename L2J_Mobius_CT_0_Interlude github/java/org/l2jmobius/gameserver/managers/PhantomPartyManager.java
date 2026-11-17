@@ -663,6 +663,8 @@ public class PhantomPartyManager
 		int rebuffRefusals; // consecutive native refusals of the current rebuff buff (skipped at REBUFF_MAX_REFUSALS)
 		List<Creature> rebuffQueue; // targets still owed a full kit (leader only, a named member, or the whole party with its pets)
 		Set<Integer> rebuffPartyCast; // party-wide buffs (chants, songs, dances) this order already cast (FPC-364)
+		List<String> rebuffTooFar; // who this order passed over as more than SUPPORT_RANGE away, said when the order ends (FPC-516)
+		int raidCurseWarnedId; // the raid this member last said it cannot cast near (it would draw the Raid Curse), so it says it once (FPC-516)
 		boolean healNow; // "heal me" order: heal the leader once even at full HP
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
 		Player pendingBuffTarget; // who that on-demand buff goes on (the leader, or a named party member)

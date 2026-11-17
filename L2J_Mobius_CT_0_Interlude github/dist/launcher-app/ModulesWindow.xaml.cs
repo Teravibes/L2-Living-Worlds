@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -9,6 +10,8 @@ namespace LivingWorld;
 // The Installed Modules panel. It lists what is in game\modules, lets the player
 // turn a module on or off (which rewrites that module's config\module.ini and takes
 // effect on the next server start), and removes a module by deleting its one folder.
+// Modules are shown in two sections: the ones the player added (User modules) and
+// the ones that ship with the server files (Core modules, named in core-modules.txt).
 // It never drops database tables: player data outlives a removed module.
 public partial class ModulesWindow : Window
 {
@@ -30,6 +33,60 @@ public partial class ModulesWindow : Window
         ModuleList.Children.Clear();
         var modules = _modules.Scan();
         EmptyText.Visibility = modules.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (modules.Count == 0)
+            return;
+
+        // An install from before core-modules.txt existed: one plain list, as before,
+        // rather than guessing which modules shipped with the server.
+        if (!_modules.HasCoreList)
+        {
+            foreach (var module in modules)
+                ModuleList.Children.Add(BuildCard(module));
+            return;
+        }
+
+        AddSection("User modules", "Modules you added to game\\modules yourself.",
+            modules.FindAll(m => !m.Core),
+            "You have not added any modules. Drop a module folder into game\\modules and it will appear here.",
+            first: true);
+        AddSection("Core modules", "Modules that ship with the server files.",
+            modules.FindAll(m => m.Core),
+            "No core modules are installed.",
+            first: false);
+    }
+
+    private void AddSection(string title, string subtitle, List<ModuleInfo> modules, string emptyText, bool first)
+    {
+        ModuleList.Children.Add(new TextBlock
+        {
+            Text = title + "  (" + modules.Count + ")",
+            Foreground = Res("Gold"),
+            FontFamily = new FontFamily("Georgia"),
+            FontSize = 14,
+            Margin = new Thickness(2, first ? 4 : 14, 0, 0)
+        });
+        ModuleList.Children.Add(new TextBlock
+        {
+            Text = subtitle,
+            Foreground = Res("InkDim"),
+            FontSize = 11.5,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(2, 2, 0, 8)
+        });
+
+        if (modules.Count == 0)
+        {
+            ModuleList.Children.Add(new TextBlock
+            {
+                Text = emptyText,
+                Foreground = Res("InkDim"),
+                FontSize = 12.5,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(2, 0, 0, 10)
+            });
+            return;
+        }
+
         foreach (var module in modules)
             ModuleList.Children.Add(BuildCard(module));
     }

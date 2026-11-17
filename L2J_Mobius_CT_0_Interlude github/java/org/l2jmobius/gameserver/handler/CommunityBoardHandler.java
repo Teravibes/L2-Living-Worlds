@@ -285,6 +285,10 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 		final StringBuilder sb = new StringBuilder();
 		for (String[] tab : _extraTabs)
 		{
+			if (CommunityBoardButtons.isHiddenByName(tab[0]))
+			{
+				continue; // CommunityHiddenButtons in CommunityBoard.ini
+			}
 			sb.append("<button value=\"").append(tab[0]).append("\" action=\"bypass ").append(tab[1]).append("\" width=114 height=30 back=\"L2UI_CH3.Button.bigbutton2_down\" fore=\"L2UI_CH3.Button.bigbutton2\"><br>\n");
 		}
 		return sb.toString();
@@ -298,7 +302,7 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	 */
 	public static void separateAndSend(String html, Player player)
 	{
-		HtmlUtil.sendCBHtml(player, (html == null) ? null : html.replace("%moduleTabs%", getInstance().buildExtraTabs()));
+		HtmlUtil.sendCBHtml(player, (html == null) ? null : CommunityBoardButtons.filter(html.replace("%moduleTabs%", getInstance().buildExtraTabs())));
 	}
 	
 	public static CommunityBoardHandler getInstance()

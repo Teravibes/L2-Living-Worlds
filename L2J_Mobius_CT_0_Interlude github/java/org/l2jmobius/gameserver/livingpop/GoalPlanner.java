@@ -269,7 +269,7 @@ public final class GoalPlanner
 			final long target = SupplyPlanner.soulshotTarget(view.rewardClaimed(), params);
 			final long batch = Math.max(1L, target / 2);
 			final String reason = (spiritshots ? "Spiritshots" : "Soulshots") + " low (" + DecisionLog.num(view.soulshots()) + " of " + DecisionLog.num(target) + ")";
-			candidates.add(new Candidate(Goal.TOWN, 60, reason, (prices.soulshot() >= SupplyPlanner.NOT_SOLD) ? "nobody sells them now, so it hunts on without and looks again next time in town" : (haul.soulshots() >= batch) ? null : ((haul.soulshots() > 0) ? "it could only buy " + DecisionLog.num(haul.soulshots()) : "it cannot afford the smallest batch of " + DecisionLog.num(SupplyPlanner.soulshotMinPurchase(view.rewardClaimed(), params))) + " and a trip is worth it from " + DecisionLog.num(batch) + " (" + DecisionLog.num(prices.soulshot()) + " each, it can spend " + DecisionLog.num(spendable) + ")", "soulshots"));
+			candidates.add(new Candidate(Goal.TOWN, 60, reason, (prices.soulshot() >= SupplyPlanner.NOT_SOLD) ? "nobody sells them now, so it hunts on without and looks again next time in town" : (haul.soulshots() >= batch) ? null : ((haul.soulshots() > 0) ? "it could only buy " + DecisionLog.num(haul.soulshots()) : "it cannot afford the smallest batch of " + DecisionLog.num(SupplyPlanner.soulshotMinPurchase(view.rewardClaimed(), params))) + " and a trip is worth it from " + DecisionLog.num(batch) + " (" + DecisionLog.num(prices.soulshot()) + " each, it can spend " + DecisionLog.num(spendable) + ")", (view.soulshots() <= 0L) ? SHOTS_OUT : "soulshots"));
 		}
 
 		// Zone fit: too weak for the zone is urgent; outleveled means it is time to move on.
@@ -312,13 +312,19 @@ public final class GoalPlanner
 		return new Plan(chosen, List.copyOf(candidates));
 	}
 
+	/** The key of a shot errand once it has none left: it leaves its party for it, as for potions (FPC-509). */
+	public static final String SHOTS_OUT = "shots-out";
+
+	/** The key prefix of the errand for a stop-gap weapon when it wears none: it leaves its party for it (FPC-509). */
+	public static final String WEAPON_KEY = "weapon-";
+
 	/** The town errands a bot in a party of living bots leaves it for: running out of supplies, or its class change. */
-	private static final Set<String> URGENT_IN_PARTY = Set.of("potions", "arrows", "class");
+	private static final Set<String> URGENT_IN_PARTY = Set.of("potions", "arrows", "class", SHOTS_OUT);
 
 	/**
 	 * A plan for a bot hunting in a party of living bots: routine town errands (an optional upgrade, skill training, the
 	 * Merchant's business, a full bag, a soulshot top-up) wait for a break, as a player in a party puts them off. Running
-	 * out of potions or arrows, its class change, a zone it is too low for and a zone it avoids (after deaths, or finding
+	 * out of potions, arrows or shots, wearing no weapon, its class change, a zone it is too low for and a zone it avoids (after deaths, or finding
 	 * nothing it could fight: an "avoid-" move) still win, and make it leave the party.
 	 * @param plan the plan it would make alone
 	 * @return the plan in the party
@@ -330,7 +336,7 @@ public final class GoalPlanner
 		{
 			// A mid-hunt move waits too: the party picked its zone together. A "spill-" move out of crowded newbie grounds is not held back either (FPC-487).
 			// An "avoid-" move is not held back: the member leaves the party and goes.
-			final boolean routine = (((candidate.goal() == Goal.TOWN) && !URGENT_IN_PARTY.contains(candidate.key())) || candidate.key().startsWith("move-")) && candidate.available();
+			final boolean routine = (((candidate.goal() == Goal.TOWN) && !URGENT_IN_PARTY.contains(candidate.key()) && !candidate.key().startsWith(WEAPON_KEY)) || candidate.key().startsWith("move-")) && candidate.available();
 			candidates.add(routine ? new Candidate(candidate.goal(), candidate.priority(), candidate.reason(), "it hunts with its party until a break", candidate.key()) : candidate);
 		}
 		Candidate chosen = candidates.get(candidates.size() - 1);

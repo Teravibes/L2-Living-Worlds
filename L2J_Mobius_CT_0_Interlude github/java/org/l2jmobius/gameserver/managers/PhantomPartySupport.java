@@ -34,6 +34,7 @@ import java.util.function.Predicate;
 
 import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.config.GeneralConfig;
+import org.l2jmobius.gameserver.config.NpcConfig;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.data.xml.PetSkillData;
 import org.l2jmobius.gameserver.handler.IItemHandler;
@@ -41,7 +42,9 @@ import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.managers.PhantomManager.PartyRole;
 import org.l2jmobius.gameserver.managers.PhantomPartyManager.*;
 import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
+import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
@@ -66,6 +69,9 @@ import org.l2jmobius.gameserver.modules.ModuleSupport;
 /** Healing, buffing, cleansing, recharge, songs, cubics, servitors and resurrection by party phantoms. Bodies moved unchanged from {@link PhantomPartyManager}; state stays in the manager. */
 final class PhantomPartySupport
 {
+	/** How near a raid a cast is seen by it (Creature's skill see: "Mobs in range 1000 see spell"), for the Raid Curse hold (FPC-516). */
+	private static final int RAID_CURSE_CAST_RANGE = 1000;
+
 	private final PhantomPartyManager _mgr;
 
 	PhantomPartySupport(PhantomPartyManager owner)
@@ -686,6 +692,10 @@ final class PhantomPartySupport
 		{
 			return true; // a song is mid-cast - don't clobber it with an attack intention
 		}
+		if (holdForRaidCurse(state))
+		{
+			return false; // no song or dance near a raid that would curse it (FPC-516)
+		}
 		// On-demand SPECIFIC song/dance ("dance of fire pls"): cast it now, in or out of combat, even if it's outside
 		// the auto rotation. Handled before the fight-time gate so a named request lands while resting too.
 		if (state.pendingSong != null)
@@ -1043,6 +1053,13 @@ final class PhantomPartySupport
 					_mgr.driveFollow(state, anchor);
 				}
 			}
+			return;
+		}
+
+		// 0b) Near a raid it is more than RAID_CURSE_LEVEL_GAP levels above, any cast draws the Raid Curse (Creature's skill see: a
+		// silence that cuts the cast), so it said "buffing" and nothing landed. It holds its casts there and says why (FPC-516).
+		if (holdForRaidCurse(state))
+		{
 			return;
 		}
 
@@ -2016,6 +2033,58 @@ final class PhantomPartySupport
 		return null;
 	}
 
+	/**
+	 * The in-combat raid within {@link #RAID_CURSE_CAST_RANGE} whose Raid Curse a cast from {@code npc} would draw: the core skill see rule
+	 * (Creature, "Players which are 9 levels above a Raid Boss and cast a skill nearby") silences a caster more than
+	 * {@link PhantomPartyManager#RAID_CURSE_LEVEL_GAP} levels above a raid in combat, unless DisableRaidCurse is on or the raid gives no curse (FPC-516).
+	 * @return that raid, or {@code null} when a cast here is safe
+	 */
+	static Attackable raidCurser(Player npc)
+	{
+		if (NpcConfig.RAID_DISABLE_CURSE)
+		{
+			return null;
+		}
+		for (Attackable mob : World.getInstance().getVisibleObjectsInRange(npc, Attackable.class, RAID_CURSE_CAST_RANGE))
+		{
+			if (mob.isRaid() && !mob.isDead() && mob.isInCombat() && mob.giveRaidCurse() && ((npc.getLevel() - mob.getLevel()) > PhantomPartyManager.RAID_CURSE_LEVEL_GAP))
+			{
+				return mob;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Holds a member's casts near a raid that would curse it ({@link #raidCurser}). Orders it was given (rebuff, a named buff, heal me,
+	 * sing or dance) are dropped, and it tells the party why, once per raid or whenever such an order came in (FPC-516).
+	 * @return {@code true} when it must not cast this tick
+	 */
+	boolean holdForRaidCurse(Member state)
+	{
+		final Attackable raid = raidCurser(state.npc);
+		if (raid == null)
+		{
+			return false;
+		}
+		final boolean ordered = state.rebuffing || (state.pendingBuff != null) || state.healNow || state.songsRequested || (state.pendingSong != null);
+		state.rebuffing = false;
+		state.rebuffQueue = null;
+		state.rebuffPartyCast = null;
+		state.rebuffTooFar = null;
+		state.pendingBuff = null;
+		state.pendingBuffTarget = null;
+		state.healNow = false;
+		state.songsRequested = false;
+		state.pendingSong = null;
+		if (ordered || (state.raidCurseWarnedId != raid.getObjectId()))
+		{
+			state.raidCurseWarnedId = raid.getObjectId();
+			_mgr.deliver(state, "can't cast near " + raid.getName() + ", I'm " + (state.npc.getLevel() - raid.getLevel()) + " levels above it and it would curse me");
+		}
+		return true;
+	}
+
 	/** Begins a forced (re)buff: every {@code targets} entry is owed a full archetype kit, served one cast per tick. */
 	void startRebuff(Member state, List<Creature> targets)
 	{
@@ -2023,6 +2092,7 @@ final class PhantomPartySupport
 		state.rebuffIdx = 0;
 		state.rebuffRefusals = 0;
 		state.rebuffPartyCast = new HashSet<>();
+		state.rebuffTooFar = new ArrayList<>();
 		state.rebuffing = !targets.isEmpty();
 	}
 
@@ -2078,6 +2148,10 @@ final class PhantomPartySupport
 			final Creature target = state.rebuffQueue.get(0);
 			if ((target == null) || target.isDead() || (npc.calculateDistance2D(target) > SUPPORT_RANGE))
 			{
+				if ((target != null) && !target.isDead() && (state.rebuffTooFar != null))
+				{
+					state.rebuffTooFar.add(target.getName()); // said when the order ends, so a skipped member is not a silent miss (FPC-516)
+				}
 				state.rebuffQueue.remove(0); // can't reach/buff this one now - skip to the next target
 				state.rebuffIdx = 0;
 				state.rebuffRefusals = 0;
@@ -2149,9 +2223,14 @@ final class PhantomPartySupport
 			state.rebuffIdx = 0;
 			state.rebuffRefusals = 0;
 		}
+		if ((state.rebuffTooFar != null) && !state.rebuffTooFar.isEmpty())
+		{
+			_mgr.deliver(state, "couldn't reach " + String.join(", ", state.rebuffTooFar) + ", too far away"); // FPC-516
+		}
 		state.rebuffing = false;
 		state.rebuffQueue = null;
 		state.rebuffPartyCast = null;
+		state.rebuffTooFar = null;
 		return false;
 	}
 

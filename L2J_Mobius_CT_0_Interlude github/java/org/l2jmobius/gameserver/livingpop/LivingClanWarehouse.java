@@ -35,6 +35,7 @@ import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.itemcontainer.ClanWarehouse;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
+import org.l2jmobius.gameserver.model.options.Augmentation;
 
 /** The clan warehouse and treasury of living clans: what a clan keeps, hand-me-downs, materials, tithes and deposits. Bodies moved unchanged from {@link LivingClans}; state stays in the clan director. */
 final class LivingClanWarehouse
@@ -130,9 +131,44 @@ final class LivingClanWarehouse
 			if (item != null)
 			{
 				clans._book.ledger().share(clanId, item.getObjectId()); // a member's own piece: the clan may hand it out
+				// It goes in at the enchant and with the augmentation it wore (FPC-484), unless it wears a second copy, which keeps the +N (ColdBot.keepEnchants).
+				final Map<LivingGear.Slot, Integer> worn = LivingGear.decode(bot.getGear());
+				if ((worn != null) && (worn.values().stream().filter(id -> id == itemId).count() == 1L))
+				{
+					applyState(item, bot.getEnchant(itemId), (bot.getAugWeapon() == itemId) ? bot.getAugId() : 0);
+				}
 			}
 			return item != null;
 		}
+	}
+
+	/**
+	 * Gives a piece in a clan warehouse the enchant and augmentation of the bot's copy it stands for, saved at once (FPC-484).
+	 * @param item the warehouse piece (null does nothing)
+	 * @param enchant its enchant (0 for none)
+	 * @param augmentId its augmentation id (0 for none; only a weapon takes one)
+	 */
+	static void applyState(Item item, int enchant, int augmentId)
+	{
+		if ((item == null) || item.isStackable() || ((enchant <= 0) && (augmentId == 0)))
+		{
+			return;
+		}
+		if (enchant > 0)
+		{
+			item.setEnchantLevel(enchant);
+		}
+		if ((augmentId != 0) && item.isWeapon() && !item.isAugmented())
+		{
+			item.setAugmentation(new Augmentation(augmentId));
+		}
+		item.updateDatabase(true);
+	}
+
+	/** @return the enchant and augmentation of a warehouse piece, as a bot's spare copy (FPC-484) */
+	static BotSpares.Spare stateOf(Item item)
+	{
+		return new BotSpares.Spare(item.getId(), item.getEnchantLevel(), item.isAugmented() ? item.getAugmentation().getAugmentationId() : 0);
 	}
 
 	/**

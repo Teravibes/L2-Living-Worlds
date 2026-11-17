@@ -26,6 +26,7 @@ import java.util.Random;
 import java.util.Set;
 
 import org.l2jmobius.gameserver.livingpop.BotItems;
+import org.l2jmobius.gameserver.livingpop.BotSpares;
 import org.l2jmobius.gameserver.livingpop.ColdFishing;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
@@ -66,6 +67,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		testColdQuestShortcuts();
 		testNoblessePath();
 		testBotEnchanting();
+		testSparePieces();
 		testSpecialAbilities();
 		testEnchantedPairsAndChests();
 		testSideQuestPicking();
@@ -1181,6 +1183,74 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final Map<LivingGear.Slot, Integer> worn = LivingGear.decode(wisher.getGear());
 		check("cross-type: a lower-ranked +0 light chest is not allowed over the +6 heavy one", !GearRules.chestAllowed(worn, pieces.get(805), heavy, 25, GearRules.Params.defaults(), table));
 		check("cross-type: nor bought", GearRules.basket(new java.util.EnumMap<>(worn), WARRIOR, heavy, 25, 1_000_000L, List.of(new LivingGear.Offer(pieces.get(805), 9000L, true)), ColdLife.withEnchants(wisher, pieces::get), Set.of(), GearRules.Params.defaults(), table, resale).isEmpty());
+	}
+
+	/** FPC-484: a piece taken off keeps its enchant and augmentation in the bag and the warehouse, and has them again when put back on. */
+	private static void testSparePieces()
+	{
+		final BotSpares list = new BotSpares();
+		list.add(new BotSpares.Spare(800, 0, 0));
+		check("spares: a plain +0 copy is not listed", list.isEmpty());
+		list.add(new BotSpares.Spare(800, 2, 0));
+		list.add(new BotSpares.Spare(800, 5, 0));
+		list.add(new BotSpares.Spare(801, 0, 1234));
+		check("spares: the best copy is taken first", (list.take(800).enchant() == 5) && (list.of(800).size() == 1) && (list.bestEnchant(800) == 2));
+		list.add(new BotSpares.Spare(800, 7, 0));
+		final List<BotSpares.Spare> dropped = list.prune(Map.of(800, 1L));
+		check("spares: of an item only as many copies as it holds stay, the best; one it no longer holds goes", (list.of(800).size() == 1) && (list.bestEnchant(800) == 7) && list.of(801).isEmpty() && (dropped.size() == 2) && (dropped.get(0).enchant() == 0));
+		list.add(new BotSpares.Spare(800, 3, 0));
+		check("spares: a save writes only the copies it holds, and leaves the list as it is", "800:7:0".equals(list.encode(Map.of(800, 1L))) && (list.of(800).size() == 2));
+		final BotSpares read = new BotSpares();
+		read.decode(list.encode(null) + ";bad;9:x:1");
+		check("spares: read back, a damaged entry dropped", (read.all().size() == 2) && (read.bestEnchant(800) == 7));
+		final List<BotSpares.Spare> gone = list.release(800, 1L);
+		check("spares: an item that leaves takes the plainest special copy with it", (gone.size() == 1) && (gone.get(0).enchant() == 3) && (list.bestEnchant(800) == 7));
+
+		// A +5 augmented sword is taken off into the bag for another sword, then put back on.
+		final ColdBot bot = new ColdBot();
+		bot.setGear("weapon:800,chest:801");
+		bot.setEnchant(800, 5);
+		bot.setEnchant(801, 4);
+		bot.setAugment(800, 4242);
+		bot.getItems().takeIn(800, 1L);
+		bot.setGear("weapon:900,chest:801");
+		check("a sword taken off into the bag keeps its +5 and augmentation as a spare", (bot.getEnchant(800) == 0) && (bot.getAugWeapon() == 0) && bot.getSpares().of(800).equals(List.of(new BotSpares.Spare(800, 5, 4242))));
+		final ColdBot saved = new ColdBot();
+		saved.setStatsJson(bot.getStatsJson());
+		saved.setGear(bot.getGear());
+		saved.setItems(bot.getItems());
+		check("the spare survives a save", saved.getSpares().of(800).equals(List.of(new BotSpares.Spare(800, 5, 4242))) && (saved.getEnchant(801) == 4));
+		saved.getItems().remove(800, 1L);
+		saved.getItems().takeIn(900, 1L);
+		saved.setGear("weapon:800,chest:801");
+		check("put back on, the sword is +5 and augmented again", (saved.getEnchant(800) == 5) && (saved.getAugWeapon() == 800) && (saved.getAugId() == 4242) && saved.getSpares().isEmpty() && (saved.getEnchant(801) == 4));
+
+		// A piece taken off and sold (not in the bag) goes with its enchant.
+		saved.setGear("weapon:800");
+		check("a chest taken off and not kept leaves no spare", saved.getSpares().isEmpty() && (saved.getEnchant(801) == 0));
+
+		// The blacksmith gives the new weapon the old one's enchant before it is put on: no spare is taken for it.
+		final ColdBot smith = new ColdBot();
+		smith.setGear("weapon:700");
+		smith.getItems().takeIn(710, 1L);
+		smith.getSpares().add(new BotSpares.Spare(710, 2, 0));
+		smith.setEnchant(710, 6);
+		smith.getItems().remove(710, 1L);
+		smith.setGear("weapon:710");
+		check("a piece given an enchant before it is put on keeps that one", (smith.getEnchant(710) == 6));
+
+		// A live character's gear read back moves no spare: its pieces carry their own.
+		final ColdBot live = new ColdBot();
+		live.setGear("weapon:800");
+		live.getItems().takeIn(900, 1L);
+		live.getSpares().add(new BotSpares.Spare(900, 4, 0));
+		live.setGear("weapon:900", false);
+		check("live gear read back takes no spare", (live.getEnchant(900) == 0) && (live.getSpares().bestEnchant(900) == 4));
+		live.takeSpares(List.of(new BotSpares.Spare(800, 3, 0), new BotSpares.Spare(950, 9, 0)));
+		check("live pieces that reached the bag keep their state, those that did not fit are dropped", live.getSpares().of(950).isEmpty() && live.getSpares().of(800).isEmpty());
+		live.getItems().takeIn(800, 1L);
+		live.takeSpares(List.of(new BotSpares.Spare(800, 3, 0)));
+		check("a live piece in the bag keeps its +3", live.getSpares().bestEnchant(800) == 3);
 	}
 
 	private static void testBotEnchanting() throws Exception

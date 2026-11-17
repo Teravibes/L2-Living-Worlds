@@ -55,6 +55,7 @@ public class FakePlayersConfig
 	public static double FAKE_PLAYER_RAID_TANK_HATE_MARGIN;
 	public static int FAKE_PLAYER_RAID_HUMAN_TANK_GRACE;
 	public static boolean FAKE_PLAYER_ALLIED_RETAIL_CHANNEL;
+	public static boolean FAKE_PLAYER_RECRUIT_TOWN_ONLY;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_CHANCE;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_MIN;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_MAX;
@@ -143,7 +144,7 @@ public class FakePlayersConfig
 		FAKE_PLAYER_BEHAVIOR = config.getBoolean("FakePlayerBehavior", false);
 		FAKE_PLAYER_DEPLOY_COUNT = config.getInt("FakePlayerDeployCount", 0);
 		FAKE_PLAYER_TOWN_FOLLOWS_LIVING_POPULATION = config.getBoolean("FakePlayerTownFollowsLivingPopulation", true);
-		FAKE_PLAYER_BASE_NPC_ID = config.getInt("FakePlayerBaseNpcId", 0);
+		FAKE_PLAYER_BASE_NPC_ID = config.getInt("FakePlayerBaseNpcId", 80000);
 		FAKE_PLAYER_USE_SHOTS = config.getBoolean("FakePlayerUseShots", false);
 		FAKE_PLAYER_KILL_PVP = config.getBoolean("FakePlayerKillsRewardPvP", false);
 		FAKE_PLAYER_KILL_KARMA = config.getBoolean("FakePlayerUnflaggedKillsKarma", false);
@@ -164,6 +165,7 @@ public class FakePlayersConfig
 		FAKE_PLAYER_RAID_TANK_HATE_MARGIN = Math.max(1.0, config.getDouble("FakePlayerRaidTankHateMargin", 1.5));
 		FAKE_PLAYER_RAID_HUMAN_TANK_GRACE = Math.max(0, config.getInt("FakePlayerRaidHumanTankGraceSeconds", 5));
 		FAKE_PLAYER_ALLIED_RETAIL_CHANNEL = config.getBoolean("FakePlayerAlliedRetailChannel", false);
+		FAKE_PLAYER_RECRUIT_TOWN_ONLY = config.getBoolean("FakePlayerRecruitTownOnly", false);
 		FAKE_PLAYER_RECRUIT_ENCHANT_CHANCE = config.getInt("FakePlayerRecruitEnchantChance", 65);
 		FAKE_PLAYER_RECRUIT_ENCHANT_MIN = config.getInt("FakePlayerRecruitEnchantMin", 3);
 		FAKE_PLAYER_RECRUIT_ENCHANT_MAX = config.getInt("FakePlayerRecruitEnchantMax", 6);

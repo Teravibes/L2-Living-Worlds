@@ -949,6 +949,10 @@ final class LivingPopulationColdResolver
 			return;
 		}
 		events.add(new DecisionLog.Event(null, "In " + zone.name() + " " + tally.describe()));
+		if (tally.mostlyTaken())
+		{
+			ZoneChooser.markCrowded(zone.name(), LivingClock.now()); // other bots held what it could reach: others pick it last for a while (FPC-518)
+		}
 	}
 
 	void applyFour(ColdBot bot, ColdLoop.Result result, long now, long elapsed, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, Player deathBody, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, Map<Integer, Integer> questShare, boolean party, int partySize)
@@ -1563,7 +1567,10 @@ final class LivingPopulationColdResolver
 		for (List<ColdBot> members : parties.values())
 		{
 			members.sort(Comparator.comparingLong(ColdBot::getId));
-			final String zone = members.stream().filter(m -> ColdLife.isHunting(m.getActivity())).map(ColdBot::getZone).filter(Objects::nonNull).findFirst().orElse(null);
+			// Parties form per hunting ground (BotParties.form gets ground(zone)), so they are kept per ground too: members in two areas of one
+			// ground stay together. Checked against the exact area, such a party broke up and formed again on every tick, and each join reset its
+			// stay, so the break its members wait for never came (FPC-508).
+			final String zone = members.stream().filter(m -> ColdLife.isHunting(m.getActivity())).map(ColdBot::getZone).filter(Objects::nonNull).map(_host::ground).findFirst().orElse(null);
 			final int[] levels = members.stream().mapToInt(ColdBot::getLevel).toArray();
 			for (ColdBot member : new ArrayList<>(members))
 			{
@@ -1584,7 +1591,7 @@ final class LivingPopulationColdResolver
 				{
 					reason = "went off on its own errand (" + ((member.getGoal() == null) ? member.getActivity() : member.getGoal()) + ")";
 				}
-				else if ((zone == null) || !zone.equals(member.getZone()))
+				else if ((zone == null) || !zone.equals(_host.ground(member.getZone())))
 				{
 					reason = "moved on to " + member.getZone();
 				}

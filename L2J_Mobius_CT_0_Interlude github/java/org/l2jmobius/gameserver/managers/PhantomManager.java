@@ -79,6 +79,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
+import org.l2jmobius.gameserver.livingpop.BotSpares;
 import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.ChestRules;
@@ -87,6 +88,7 @@ import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
+import org.l2jmobius.gameserver.livingpop.LivingGifts;
 import org.l2jmobius.gameserver.livingpop.LivingManor;
 import org.l2jmobius.gameserver.livingpop.ManorPlanner;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -2011,9 +2013,35 @@ public class PhantomManager implements IXmlReader
 	 * @param loot what the rest sells for at a shop
 	 * @param sold how many items went to the loot
 	 * @param items the items that went to the loot, with how many of each
+	 * @param spares of those, the pieces with an enchant or an augmentation, so the row's bag keeps them (FPC-484)
 	 */
-	public record LivingBag(List<LivingGear.Change> worn, long loot, int sold, Map<Integer, Long> items)
+	public record LivingBag(List<LivingGear.Change> worn, long loot, int sold, Map<Integer, Long> items, List<BotSpares.Spare> spares)
 	{
+	}
+
+	/**
+	 * Gear a real player gave a hot Living Population bot, and what it did with it (FPC-520).
+	 * @param itemId the item
+	 * @param name its name
+	 * @param giver the drop that made it a gift
+	 * @param fit where it went on, or why it stays in the bag
+	 * @param worn whether it is on the bot now
+	 */
+	public record LivingGift(int itemId, String name, LivingGifts.Drop giver, LivingGear.GiftFit fit, boolean worn)
+	{
+	}
+
+	/** Weighs one gift for a hot living bot: see LivingGear.giftTarget. */
+	@FunctionalInterface
+	public interface LivingGiftJudge
+	{
+		LivingGear.GiftFit judge(Map<LivingGear.Slot, Integer> gear, LivingGear.Piece piece, LivingGear.Items items);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingWearGifts}. */
+	public List<LivingGift> livingWearGifts(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingGiftJudge judge)
+	{
+		return phantomLivingAdapter().livingWearGifts(phantom, raw, wearable, judge);
 	}
 
 	/** See {@link PhantomLivingAdapter#livingOpenStore}. */

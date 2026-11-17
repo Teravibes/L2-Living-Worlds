@@ -2328,7 +2328,9 @@ public final class LivingClans
 					}
 					else if (goal.kind() == ClanGoals.Kind.RAID)
 					{
-						sb.append(",\"waits\":").append(ColdBotStatus.quote("waits for a party of members in range of the boss"));
+						final RaidDirector raids = _raids;
+						final String why = (raids == null) ? null : raids.clanRaidWhy(clanId); // the last check's reason (FPC-514)
+						sb.append(",\"waits\":").append(ColdBotStatus.quote("waits for a party of members in range of the boss" + ((why == null) ? "" : (": " + why))));
 					}
 					sb.append('}');
 					firstGoal = false;

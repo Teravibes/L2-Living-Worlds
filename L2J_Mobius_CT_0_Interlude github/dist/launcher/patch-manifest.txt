@@ -24,6 +24,24 @@
 #     stale path can't ship a broken patch.
 #
 # ---- next release (not released yet) ---------------------------------------
+# The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that
+# ship with the server files; the new LivingWorld.exe (a release asset, not in the patch) reads it. Without it the
+# panel shows one list as before.
+game/modules/core-modules.txt
+# Config files: the servers install them at their next start and keep the tester's changed settings. The l2admin
+# page (tools/l2admin/index.html, listed below) has the new settings and defaults.
+# FakePlayers.ini: the town crowd uses the passive template 80000 (FakePlayerBaseNpcId, FPC-517) and the new
+# FakePlayerRecruitTownOnly (default False) lets phantoms answer party calls only in towns.
+game/config/Custom/FakePlayers.ini
+# PhantomOlympiad.ini: the Phantom Olympiad base roster defaults to 20 nobles (FPC-519).
+game/config/Custom/PhantomOlympiad.ini
+# CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
+# (FPC-523).
+game/config/Custom/CommunityBoard.ini
+# Also changed and already listed below: Player.ini (DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after
+# dismissing a member), living-population clans.ini and MODULE.md (clan goal budgets).
+#
+# ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
 # say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
 # next patch on their changed settings are kept. Java rides in the jar.
@@ -80,46 +98,16 @@ game/data/zones/dummy.xml
 game/modules/living-population/ZONE_COMBAT.md
 game/data/scripts/handlers/items/MercTicket.java
 #
-# ---- current release: v0.4.5 ----------------------------------------------
-# Castles, clan halls, Olympiad and noblesse for living bots, progression items (dyes, augments, fishing rewards),
-# race shares, NamedBots, the Rates.ini rework (never-drop list, no skill books switch, drop amount only on stackable
-# items), the custom buylist template and the startup warning fixes. The Java fixes (Elven Village lake, Catacomb of the
-# Heretic floor, cursed weapon bearers, Queen Ant nurses) ride in the jar.
-# module.ini, General.ini and Rates.ini overwrite the tester's copies, so their own changes must be redone after patching.
+# Living Population module files, zone data, Rates.ini, Feature.ini and the festival script, changed again from v0.4.7 on.
 game/modules/living-population/MODULE.md
-game/modules/living-population/module.json
 game/modules/living-population/config/module.ini
 game/modules/living-population/scripts/LivingPopulationModule.java
 game/modules/living-population/data/zones.xml
 game/modules/living-population/data/fight/side_quests.tsv
-game/modules/living-population/sql/install.sql
-game/data/scripts/conquerablehalls/BanditStronghold/BanditStronghold.java
-game/data/scripts/conquerablehalls/WildBeastReserve/WildBeastReserve.java
-game/data/scripts/conquerablehalls/RainbowSpringsChateau/RainbowSpringsChateau.java
-game/data/scripts/conquerablehalls/FortressOfTheDead/FortressOfTheDead.java
-game/data/scripts/conquerablehalls/FortressOfResistance/FortressOfResistance.java
-game/data/FakePlayerBehavior.xml
-game/data/buylists/custom/README.txt
-game/data/buylists/custom/TEMPLATE.xml.txt
-game/data/stats/npcs/60000-60278.xml
-game/config/General.ini
 game/config/Rates.ini
-tools/l2admin/index.html
-#
-# ---- previous release: v0.4.4 (kept so a tester one release behind catches up) ----
-# Hunting areas, Seven Signs, festival, Mammon, pets and mounts, stores, party rooms, recipe goals, the test gear module.
-# The v0.4.4 files already listed above (module files, zones.xml, side_quests.tsv, l2admin) are not repeated.
 game/modules/living-population/data/zone_combat.tsv
-game/modules/living-population/data/quest_places.xml
-game/modules/living-population/data/recipe_goals.tsv
-game/modules/living-population/data/fight/pet_quests.tsv
 game/config/Feature.ini
 game/data/scripts/handlers/bypass/npc/Festival.java
-game/data/scripts/handlers/skill/effects/EnergyDamage.java
-game/modules/test-gear/module.json
-game/modules/test-gear/MODULE.md
-game/modules/test-gear/config/module.ini
-game/modules/test-gear/scripts/TestGearModule.java
 
 # Missed upstream L2J Mobius fixes (backport/mobius-missed-clean): spawns, buylist, skills, fishing, tutorial and Dark Elf
 # dialogues, admin commands, the Forest of the Dead corpse AI, Living Population zone data and its saved-zone renames.

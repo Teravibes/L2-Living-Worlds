@@ -900,7 +900,7 @@ function draw(){
 	if (bnavApi) bnavApi.draw(ctx, cv.width, cv.height);
 	drawImageSelection();
 	// empty-state hint
-	if (!geoRegions.length && !mapImages.length && !pops.length){
+	if (!geoRegions.length && !mapImages.length && !pops.length && !(bnavApi && bnavApi.loaded())){
 		ctx.fillStyle = '#6b6d76'; ctx.font = '14px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
 		ctx.fillText('Click "Open data folder" to load your XML, geodata and images.', cv.width / 2, cv.height / 2);
 		ctx.textAlign = 'left';

@@ -170,13 +170,14 @@ function bnavValidate(docs){
   return errs;
 }
 
-// Rename a zone and the quest hunts that name it. Returns true when the name changed.
+// Rename a zone and the quest hunts that name it. Returns how many hunts followed, or -1 when the name did not change.
 function bnavRenameZone(docs, zone, to){
   const from = bnavGet(zone, "name");
-  if (from === to) return false;
+  if (from === to) return -1;
   bnavSet(zone, "name", to);
-  if (docs.places) for (const h of bnavEls(bnavRoot(docs.places), "hunt")) if (bnavGet(h, "zone") === from) bnavSet(h, "zone", to);
-  return true;
+  let hunts = 0;
+  if (docs.places) for (const h of bnavEls(bnavRoot(docs.places), "hunt")) if (bnavGet(h, "zone") === from){ bnavSet(h, "zone", to); hunts++; }
+  return hunts;
 }
 
 // "npcId count" lines <-> monster/hunt elements. Returns null when a line is not two whole numbers.
@@ -456,11 +457,12 @@ function bnavMount(api){
     if (scope === "a" && s.kind === "zone" && name === "name"){
       const from = bnavGet(node, "name");
       if (zones().some(z => z !== node && bnavGet(z, "name") === value)){ api.toast("Another zone already has that name", true); render(); return; }
-      if (bnavRenameZone(st.docs, node, value)){
+      const hunts = bnavRenameZone(st.docs, node, value);
+      if (hunts >= 0){
         const r = st.renames.find(x => x[1] === from);
         if (r) r[1] = value; else st.renames.push([from, value]);
         st.renames = st.renames.filter(x => x[0] !== x[1]);
-        if (st.docs.places) touch("places");
+        if (hunts > 0) touch("places");
       }
     } else bnavSet(node, name, value, s.kind === "zone" && !BNAV_ZONE_REQUIRED.includes(name) && scope === "a");
     touch(kind); render(); api.draw();
@@ -478,7 +480,11 @@ function bnavMount(api){
         const root = bnavRoot(st.docs.zones), name = bnavGet(s.node, "name");
         bnavRemove(root, s.node);
         st.renames = st.renames.filter(r => r[1] !== name);
-        if (st.docs.places){ const pr = bnavRoot(st.docs.places); bnavEls(pr, "hunt").filter(h => bnavGet(h, "zone") === name).forEach(h => bnavRemove(pr, h)); touch("places"); }
+        if (st.docs.places){
+          const pr = bnavRoot(st.docs.places), gone = bnavEls(pr, "hunt").filter(h => bnavGet(h, "zone") === name);
+          gone.forEach(h => bnavRemove(pr, h));
+          if (gone.length) touch("places");
+        }
       } else if (s.kind === "walk") bnavRemove(s.parent, s.node);
       else bnavRemove(bnavRoot(st.docs.places), s.node);
       st.sel = null;

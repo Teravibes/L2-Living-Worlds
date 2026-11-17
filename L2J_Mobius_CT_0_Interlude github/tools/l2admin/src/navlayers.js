@@ -1,0 +1,550 @@
+/* ==========================================================================
+ * Bot navigation layers for the Population map: the Living Population module's
+ * hunting zones (zones.xml; every area of a ground is a zone of its own, the
+ * sub-zones), town walks (town_walks.xml) and quest places (quest_places.xml),
+ * read from game/modules/living-population/data, the files the server reads
+ * (ZoneCatalog, TownWalks, QuestBook).
+ *
+ * The files are edited line by line: these files hold one tag per line, and a
+ * line nobody changed is written back byte for byte, so load -> save with no
+ * edit gives the same bytes. A file laid out any other way is refused, never
+ * guessed at.
+ * ======================================================================== */
+const BNAV_FILES = { zones: "zones.xml", walks: "town_walks.xml", places: "quest_places.xml" };
+const BNAV_RENAMES = "zone_renames.tsv";
+// The zone review page's flags, same thresholds: THIN in tools/zone_review/build_zone_review.py and LONG_WALK in
+// tools/build_living_zones.py. Its other flags (wide level spread, split only by distance) need parts.json, not shown here.
+const BNAV_THIN = 10, BNAV_LONG_WALK = 25000;
+const BNAV_ZONE_FIELDS = ["name", "ground", "minLevel", "maxLevel", "mobLevel", "description", "questMin", "questLast", "starterRace", "signs"];
+const BNAV_ZONE_REQUIRED = ["name", "ground", "minLevel", "maxLevel"];
+// A link from the zone review page (#navzone=<zone name>) opens the Population map on that zone once a folder is loaded.
+if (typeof location !== "undefined" && /^#navzone=/.test(location.hash)) window.__bnavPendingZone = decodeURIComponent(location.hash.slice(9));
+
+function bnavDecode(s){
+  return String(s).replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-fA-F]+);/g, (m, n) =>
+    n === "lt" ? "<" : n === "gt" ? ">" : n === "quot" ? '"' : n === "apos" ? "'" : n === "amp" ? "&" :
+    String.fromCodePoint(n[1] === "x" ? parseInt(n.slice(2), 16) : parseInt(n.slice(1), 10)));
+}
+function bnavEncode(s){ return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;"); }
+
+// Parse a one-tag-per-line XML file into a tree that remembers every line as read.
+function bnavParse(text){
+  const eol = text.indexOf("\r\n") >= 0 ? "\r\n" : "\n";
+  const doc = { eol, children: [] };
+  const stack = [doc];
+  let inComment = false;
+  const ELEM = /^(\s*)<([A-Za-z_][\w.-]*)((?:\s+[\w:.-]+="[^"]*")*)\s*(\/?)>(.*)$/;
+  const CLOSE = /^\s*<\/([A-Za-z_][\w.-]*)>\s*$/;
+  text.split(eol).forEach((line, i) => {
+    const top = stack[stack.length - 1];
+    const t = line.trim();
+    if (inComment || t === "" || t.startsWith("<?") || t.startsWith("<!--")){
+      if (inComment){ if (line.includes("-->")) inComment = false; }
+      else if (t.startsWith("<!--") && !t.includes("-->")) inComment = true;
+      top.children.push({ text: line });
+      return;
+    }
+    let m = CLOSE.exec(line);
+    if (m){
+      const node = stack.pop();
+      if (!stack.length || node.tag !== m[1]) throw new Error("line " + (i + 1) + ": </" + m[1] + "> closes nothing open");
+      node.closeRaw = line;
+      return;
+    }
+    m = ELEM.exec(line);
+    if (!m || !/^\s*(<!--.*-->\s*)?$/.test(m[5])) throw new Error("line " + (i + 1) + ": not one tag on its own line, edit this file by hand");
+    const node = { tag: m[2], indent: m[1], attrs: [...m[3].matchAll(/([\w:.-]+)="([^"]*)"/g)].map(a => [a[1], a[2]]),
+      self: m[4] === "/", tail: m[5], raw: line, closeRaw: null, children: [] };
+    top.children.push(node);
+    if (!node.self) stack.push(node);
+  });
+  if (stack.length !== 1) throw new Error("<" + stack[stack.length - 1].tag + "> is never closed");
+  if (inComment) throw new Error("a comment is never closed");
+  return doc;
+}
+function bnavLine(n){ return n.indent + "<" + n.tag + n.attrs.map(a => " " + a[0] + '="' + a[1] + '"').join("") + (n.self ? " />" : ">") + n.tail; }
+function bnavSerialize(doc){
+  const out = [];
+  const walk = parent => parent.children.forEach(c => {
+    if ("text" in c){ out.push(c.text); return; }
+    out.push(c.raw != null ? c.raw : bnavLine(c));
+    if (!c.self){ walk(c); out.push(c.closeRaw != null ? c.closeRaw : c.indent + "</" + c.tag + ">"); }
+  });
+  walk(doc);
+  return out.join(doc.eol);
+}
+
+function bnavRoot(doc){ return doc.children.find(c => c.tag); }
+function bnavEls(n, tag){ return n.children.filter(c => c.tag === tag); }
+function bnavGet(n, k){ const a = n.attrs.find(x => x[0] === k); return a ? bnavDecode(a[1]) : ""; }
+function bnavHas(n, k){ return n.attrs.some(x => x[0] === k); }
+// Set an attribute; an empty value removes an optional one. A line is rewritten only when a value really changes.
+function bnavSet(n, k, v, optional){
+  v = v == null ? "" : String(v);
+  const i = n.attrs.findIndex(x => x[0] === k);
+  if (i >= 0 && bnavDecode(n.attrs[i][1]) === v && !(optional && v === "")) return false;
+  if (i < 0 && optional && v === "") return false;
+  if (optional && v === "") n.attrs.splice(i, 1);
+  else if (i >= 0) n.attrs[i][1] = bnavEncode(v);
+  else n.attrs.push([k, bnavEncode(v)]);
+  n.raw = null;
+  return true;
+}
+// A new element under parent, after `after` (or after the last of its tag, or at the end), indented like its siblings.
+function bnavAdd(parent, tag, attrs, self, after){
+  const like = bnavEls(parent, tag);
+  const indent = like.length ? like[0].indent : (parent.indent || "") + "\t";
+  const node = { tag, indent, attrs: Object.entries(attrs).map(([k, v]) => [k, bnavEncode(v)]), self, tail: "", raw: null, closeRaw: null, children: [] };
+  const ref = after || like[like.length - 1];
+  const at = ref ? parent.children.indexOf(ref) + 1 : parent.children.length;
+  const blank = tag === "zone" && ref ? [{ text: "" }] : []; // zones.xml keeps a blank line between zones
+  parent.children.splice(at, 0, ...blank, node);
+  return node;
+}
+function bnavRemove(parent, node){
+  const i = parent.children.indexOf(node);
+  if (i < 0) return;
+  const next = parent.children[i + 1], prev = parent.children[i - 1];
+  if (node.tag === "zone" && next && next.text === "") parent.children.splice(i, 2);
+  else if (node.tag === "zone" && prev && prev.text === "") parent.children.splice(i - 1, 2);
+  else parent.children.splice(i, 1);
+}
+
+function bnavInt(v){ return /^-?\d+$/.test(String(v).trim()); }
+function bnavSpawns(zone){ return bnavEls(zone, "monster").reduce((s, m) => s + Math.max(1, parseInt(bnavGet(m, "count"), 10) || 1), 0); }
+function bnavPoint(n){ return { x: +bnavGet(n, "x"), y: +bnavGet(n, "y"), z: +bnavGet(n, "z") }; }
+// The zone review page's id for an area (tools/zone_review/build_zone_review.py area_id, same rule).
+function bnavSlug(name){ return "z-" + String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+
+// The flags the zone review page shows that zones.xml alone can tell, plus what would make the server skip the zone.
+function bnavFlags(zone, areasOfGround){
+  const flags = [];
+  const spots = bnavEls(zone, "spot");
+  const spawns = bnavSpawns(zone);
+  if (areasOfGround > 1 && spawns < BNAV_THIN) flags.push("thin: " + spawns + " spawns");
+  const tp = bnavEls(zone, "teleport")[0];
+  if (tp && spots.length){
+    const a = bnavPoint(tp), b = bnavPoint(spots[0]);
+    const walk = Math.round(Math.hypot(a.x - b.x, a.y - b.y));
+    if (walk > BNAV_LONG_WALK) flags.push("long walk: " + walk + " from the landing");
+  }
+  if (!spots.length) flags.push("no spot: the server skips this zone");
+  return flags;
+}
+
+// Problems that would make the server fail or skip data; empty when the files can be saved.
+function bnavValidate(docs){
+  const errs = [];
+  const names = new Set();
+  const pointOk = (n, what) => { for (const k of ["x", "y", "z"]) if (!bnavInt(bnavGet(n, k))) { errs.push(what + ": " + k + " must be a whole number"); return; } };
+  if (docs.zones){
+    for (const z of bnavEls(bnavRoot(docs.zones), "zone")){
+      const name = bnavGet(z, "name"), what = "zone " + (name || "(no name)");
+      for (const k of BNAV_ZONE_REQUIRED) if (!bnavGet(z, k).trim()) errs.push(what + ": " + k + " is empty");
+      if (names.has(name)) errs.push(what + ": the name is used twice");
+      names.add(name);
+      for (const k of ["minLevel", "maxLevel", "questMin", "questLast"]) if (bnavGet(z, k) !== "" && !bnavInt(bnavGet(z, k))) errs.push(what + ": " + k + " must be a whole number");
+      if (bnavInt(bnavGet(z, "minLevel")) && bnavInt(bnavGet(z, "maxLevel")) && +bnavGet(z, "minLevel") > +bnavGet(z, "maxLevel")) errs.push(what + ": minLevel is above maxLevel");
+      if (bnavGet(z, "mobLevel") !== "" && isNaN(+bnavGet(z, "mobLevel"))) errs.push(what + ": mobLevel must be a number");
+      if (!bnavEls(z, "spot").length) errs.push(what + ": needs at least one spot (the server skips a zone without)");
+      bnavEls(z, "spot").forEach(s => pointOk(s, what + " spot"));
+      bnavEls(z, "teleport").forEach(t => { pointOk(t, what + " teleport"); if (!bnavInt(bnavGet(t, "fee"))) errs.push(what + " teleport: fee must be a whole number"); });
+      bnavEls(z, "monster").forEach(m => { if (!bnavInt(bnavGet(m, "npcId")) || !bnavInt(bnavGet(m, "count"))) errs.push(what + ": monster npcId and count must be whole numbers"); });
+    }
+  }
+  if (docs.walks){
+    for (const town of bnavEls(bnavRoot(docs.walks), "town"))
+      for (const w of bnavEls(town, "walk")) bnavEls(w, "point").forEach(p => pointOk(p, "walk in " + bnavGet(town, "name")));
+  }
+  if (docs.places){
+    const root = bnavRoot(docs.places);
+    for (const g of bnavEls(root, "giver")){
+      const what = "quest " + bnavGet(g, "quest") + " giver";
+      for (const k of ["quest", "npc", "x", "y"]) if (!bnavInt(bnavGet(g, k))) errs.push(what + ": " + k + " must be a whole number");
+    }
+    for (const h of bnavEls(root, "hunt")){
+      if (docs.zones && !names.has(bnavGet(h, "zone"))) errs.push("quest hunt in \"" + bnavGet(h, "zone") + "\": no zone has that name");
+      if (!bnavInt(bnavGet(h, "npc")) || !bnavInt(bnavGet(h, "count"))) errs.push("quest hunt in " + bnavGet(h, "zone") + ": npc and count must be whole numbers");
+    }
+  }
+  return errs;
+}
+
+// Rename a zone and the quest hunts that name it. Returns true when the name changed.
+function bnavRenameZone(docs, zone, to){
+  const from = bnavGet(zone, "name");
+  if (from === to) return false;
+  bnavSet(zone, "name", to);
+  if (docs.places) for (const h of bnavEls(bnavRoot(docs.places), "hunt")) if (bnavGet(h, "zone") === from) bnavSet(h, "zone", to);
+  return true;
+}
+
+// "npcId count" lines <-> monster/hunt elements. Returns null when a line is not two whole numbers.
+function bnavParsePairs(text){
+  const out = [];
+  for (const line of String(text).split(/\n/)){
+    const t = line.trim();
+    if (!t) continue;
+    const m = /^(\d+)\s+(\d+)$/.exec(t);
+    if (!m) return null;
+    out.push([m[1], m[2]]);
+  }
+  return out;
+}
+
+if (typeof module !== "undefined" && module.exports){
+  module.exports = { bnavParse, bnavSerialize, bnavRoot, bnavEls, bnavGet, bnavSet, bnavAdd, bnavRemove, bnavFlags, bnavValidate,
+    bnavRenameZone, bnavParsePairs, bnavSlug, bnavSpawns, BNAV_FILES };
+}
+
+/* ---------- the map side: mounted by the Population tab (fpcMount) ---------- */
+function bnavMount(api){
+  const $ = api.$;
+  const st = { dir: null, docs: {}, dirty: {}, renames: [], sel: null, drag: null, addMode: false, error: "" };
+  const shown = () => ({ zones: $("bnavZones").checked, subzones: $("bnavSub").checked, walks: $("bnavWalks").checked, places: $("bnavPlaces").checked });
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const PALETTE = ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#e69f00", "#56b4e9", "#8c564b", "#b3a100", "#6a3d9a", "#1b9e77", "#e7298a"];
+  const groundColor = g => { let h = 0; for (const c of String(g)) h = (h * 31 + c.charCodeAt(0)) | 0; return PALETTE[Math.abs(h) % PALETTE.length]; };
+  const zones = () => st.docs.zones ? bnavEls(bnavRoot(st.docs.zones), "zone") : [];
+  const areasOf = ground => zones().filter(z => bnavGet(z, "ground") === ground);
+
+  async function dataDir(){
+    const game = api.gameDir();
+    if (!game) return null;
+    for (const hop of [["modules", "living-population", "data"], ["game", "modules", "living-population", "data"]]){
+      try { let d = game; for (const p of hop) d = await d.getDirectoryHandle(p); return d; } catch (_){ /* next */ }
+    }
+    return null;
+  }
+  async function load(){
+    st.dir = await dataDir();
+    st.docs = {}; st.dirty = {}; st.renames = []; st.sel = null; st.error = "";
+    if (!st.dir){ st.error = "Open the server's game folder in the control panel to edit bot navigation (modules/living-population/data)."; return render(); }
+    for (const [kind, file] of Object.entries(BNAV_FILES)){
+      try { st.docs[kind] = bnavParse(await (await (await st.dir.getFileHandle(file)).getFile()).text()); }
+      catch (err){ st.error += file + ": " + (err.name === "NotFoundError" ? "not found" : err.message) + ". "; }
+    }
+    render(); api.draw();
+    if (window.__bnavPendingZone){ const z = window.__bnavPendingZone; window.__bnavPendingZone = null; jump(z); }
+  }
+  async function save(){
+    const errs = bnavValidate(st.docs);
+    if (errs.length){ api.toast("Not saved: " + esc(errs.slice(0, 3).join("; ")) + (errs.length > 3 ? " (+" + (errs.length - 3) + " more)" : ""), true); return; }
+    const saved = [];
+    try {
+      for (const kind of Object.keys(st.dirty)){
+        const text = bnavSerialize(st.docs[kind]);
+        const w = await (await st.dir.getFileHandle(BNAV_FILES[kind])).createWritable(); await w.write(text); await w.close();
+        st.docs[kind] = bnavParse(text);
+        saved.push(BNAV_FILES[kind]);
+      }
+      if (st.renames.length){
+        const fh = await st.dir.getFileHandle(BNAV_RENAMES, { create: true });
+        let old = ""; try { old = await (await fh.getFile()).text(); } catch (_){ /* new file */ }
+        const eol = old.indexOf("\r\n") >= 0 ? "\r\n" : "\n";
+        const add = st.renames.map(r => r[0] + "\t" + r[1]).join(eol) + eol;
+        const w = await fh.createWritable(); await w.write(old + (old && !old.endsWith("\n") ? eol : "") + add); await w.close();
+        saved.push(BNAV_RENAMES + " (+" + st.renames.length + ")");
+      }
+    } catch (err){ api.toast("Save failed: " + esc(err.message), true); return; }
+    st.dirty = {}; st.renames = []; st.sel = null;
+    render(); api.draw();
+    api.toast(saved.length ? "✓ Saved " + saved.join(" · ") + ". Restart the server to apply." : "Nothing changed.");
+  }
+  function touch(kind){ st.dirty[kind] = true; $("bnavSave").disabled = false; }
+
+  // ---- drawing ----
+  function hull(pts){
+    if (pts.length < 3) return pts;
+    const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const q of p){ while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (const q of p.slice().reverse()){ while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  function screenPts(nodes){ return nodes.map(n => api.w2s(+bnavGet(n, "x"), +bnavGet(n, "y"))); }
+  function outline(ctx, pts, col, fill, dash, width){
+    if (!pts.length) return;
+    const h = hull(pts);
+    ctx.setLineDash(dash || []);
+    ctx.beginPath();
+    if (h.length === 1){ ctx.arc(h[0][0], h[0][1], 10, 0, 7); }
+    else { h.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); }
+    if (fill){ ctx.fillStyle = col + fill; ctx.fill(); }
+    ctx.strokeStyle = col; ctx.lineWidth = width || 1.5; ctx.stroke(); ctx.setLineDash([]);
+  }
+  function onScreen(pts, w, h){ return pts.some(q => q[0] > -50 && q[1] > -50 && q[0] < w + 50 && q[1] < h + 50); }
+  function dot(ctx, x, y, r, col, square){
+    ctx.beginPath(); if (square) ctx.rect(x - r, y - r, 2 * r, 2 * r); else ctx.arc(x, y, r, 0, 7);
+    ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = "#15161a"; ctx.lineWidth = 1; ctx.stroke();
+  }
+  function label(ctx, text, x, y, col){ ctx.font = "11px sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "#15161a"; ctx.strokeText(text, x, y); ctx.fillStyle = col; ctx.fillText(text, x, y); }
+  function draw(ctx, w, h){
+    const on = shown(), zoomed = api.scale() > 0.004, sel = st.sel;
+    if (on.subzones && st.docs.zones){
+      const grounds = new Map();
+      zones().forEach(z => { const g = bnavGet(z, "ground"); if (!grounds.has(g)) grounds.set(g, []); grounds.get(g).push(...bnavEls(z, "spot")); });
+      grounds.forEach((spots, g) => {
+        const pts = screenPts(spots);
+        if (!onScreen(pts, w, h)) return;
+        const mine = sel && sel.kind === "zone" && bnavGet(sel.node, "ground") === g;
+        outline(ctx, pts, groundColor(g), mine ? "18" : "", [6, 4], mine ? 2.5 : 1.2);
+        if (zoomed || mine){ const t = hull(pts)[0]; label(ctx, g, t[0] + 4, t[1] - 6, groundColor(g)); }
+      });
+    }
+    if (on.zones && st.docs.zones){
+      zones().forEach(z => {
+        const spots = bnavEls(z, "spot"), pts = screenPts(spots);
+        const isSel = sel && sel.node === z;
+        if (!isSel && !onScreen(pts, w, h)) return;
+        const col = groundColor(bnavGet(z, "ground"));
+        outline(ctx, pts, col, "22", null, isSel ? 3 : 1.2);
+        pts.forEach((q, k) => dot(ctx, q[0], q[1], isSel ? (sel.sub === spots[k] ? 6 : 4.5) : 3, isSel && sel.sub === spots[k] ? "#fff" : col));
+        if (isSel) bnavEls(z, "teleport").forEach(t => {
+          const [tx, ty] = api.w2s(+bnavGet(t, "x"), +bnavGet(t, "y"));
+          if (pts.length){ ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(pts[0][0], pts[0][1]); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); ctx.setLineDash([]); }
+          ctx.beginPath(); ctx.moveTo(tx, ty - 9); ctx.lineTo(tx - 8, ty + 6); ctx.lineTo(tx + 8, ty + 6); ctx.closePath();
+          ctx.fillStyle = sel.sub === t ? "#fff" : "#111"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.stroke();
+          label(ctx, "landing (" + bnavGet(t, "town") + ")", tx + 10, ty + 4, "#ddd");
+        });
+        if ((zoomed || isSel) && pts.length){ const c = pts.reduce((a, q) => [a[0] + q[0] / pts.length, a[1] + q[1] / pts.length], [0, 0]); label(ctx, bnavGet(z, "name"), c[0] + 6, c[1] - 6, isSel ? "#fff" : col); }
+      });
+    }
+    if (on.walks && st.docs.walks){
+      bnavEls(bnavRoot(st.docs.walks), "town").forEach(town => bnavEls(town, "walk").forEach(wk => {
+        const pts = screenPts(bnavEls(wk, "point"));
+        const isSel = sel && sel.node === wk;
+        if (!isSel && !onScreen(pts, w, h)) return;
+        const col = isSel ? "#ffcc44" : "#39c5bb";
+        ctx.beginPath(); pts.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.strokeStyle = col; ctx.lineWidth = isSel ? 3 : 1.5; ctx.stroke();
+        bnavEls(wk, "point").forEach((p, k) => dot(ctx, pts[k][0], pts[k][1], isSel ? (sel.sub === p ? 6 : 4) : 2.5, isSel && sel.sub === p ? "#fff" : col));
+        if (isSel && pts.length) label(ctx, bnavGet(town, "name") + " walk to " + (bnavGet(wk, "npcs") || "?"), pts[pts.length - 1][0] + 8, pts[pts.length - 1][1], col);
+      }));
+    }
+    if (on.places && st.docs.places){
+      bnavEls(bnavRoot(st.docs.places), "giver").forEach(g => {
+        const [x, y] = api.w2s(+bnavGet(g, "x"), +bnavGet(g, "y"));
+        const isSel = sel && sel.node === g;
+        if (!isSel && (x < -20 || y < -20 || x > w + 20 || y > h + 20)) return;
+        dot(ctx, x, y, isSel ? 6 : 4, isSel ? "#fff" : "#ff7a45", true);
+        if (zoomed || isSel) label(ctx, "Q" + bnavGet(g, "quest"), x + 8, y + 4, "#ff7a45");
+      });
+    }
+  }
+
+  // ---- picking and dragging ----
+  // Every draggable point of the visible layers, the selected item's first.
+  function handles(){
+    const on = shown(), out = [];
+    const push = (kind, node, parent, sub) => out.push({ kind, node, parent, sub });
+    if (st.sel){
+      const s = st.sel;
+      if (s.kind === "zone"){ bnavEls(s.node, "spot").forEach(p => push("zone", s.node, null, p)); bnavEls(s.node, "teleport").forEach(p => push("zone", s.node, null, p)); }
+      if (s.kind === "walk") bnavEls(s.node, "point").forEach(p => push("walk", s.node, s.parent, p));
+      if (s.kind === "giver") push("giver", s.node, null, s.node);
+    }
+    if (on.zones) zones().forEach(z => bnavEls(z, "spot").forEach(p => push("zone", z, null, p)));
+    if (on.walks && st.docs.walks) bnavEls(bnavRoot(st.docs.walks), "town").forEach(t => bnavEls(t, "walk").forEach(wk => bnavEls(wk, "point").forEach(p => push("walk", wk, t, p))));
+    if (on.places && st.docs.places) bnavEls(bnavRoot(st.docs.places), "giver").forEach(g => push("giver", g, null, g));
+    return out;
+  }
+  function select(sel){ st.sel = sel; st.addMode = false; render(); api.draw(); }
+  function mousedown(mx, my, wx, wy){
+    if (st.addMode && st.sel){
+      const s = st.sel, tag = s.kind === "zone" ? "spot" : "point", list = bnavEls(s.node, tag);
+      const near = list.reduce((b, p) => { const d = Math.hypot(+bnavGet(p, "x") - wx, +bnavGet(p, "y") - wy); return !b || d < b.d ? { p, d } : b; }, null);
+      const z = near ? bnavGet(near.p, "z") : (bnavEls(s.node, "teleport")[0] ? bnavGet(bnavEls(s.node, "teleport")[0], "z") : "0");
+      // shortcut: z is copied from the nearest point, the 2D map has no height; fix z by hand where floors differ.
+      s.sub = bnavAdd(s.node, tag, { x: Math.round(wx), y: Math.round(wy), z }, true, s.kind === "walk" && s.sub && s.sub.tag === "point" ? s.sub : null);
+      touch(s.kind === "zone" ? "zones" : "walks"); render(); api.draw();
+      return true;
+    }
+    for (const h of handles()){
+      const [sx, sy] = api.w2s(+bnavGet(h.sub, "x"), +bnavGet(h.sub, "y"));
+      if (Math.hypot(mx - sx, my - sy) < 7){
+        if (!st.sel || st.sel.node !== h.node) select({ kind: h.kind, node: h.node, parent: h.parent, sub: h.sub });
+        else { st.sel.sub = h.sub; render(); api.draw(); }
+        st.drag = h;
+        return true;
+      }
+    }
+    if (shown().zones){
+      for (const z of zones()){
+        const h = hull(screenPts(bnavEls(z, "spot")));
+        if (h.length > 2 && api.inPoly(mx, my, h.map(q => ({ x: q[0], y: q[1] })))){ select({ kind: "zone", node: z, sub: null }); return true; }
+      }
+    }
+    return false;
+  }
+  function dragTo(wx, wy){
+    if (!st.drag) return;
+    bnavSet(st.drag.sub, "x", Math.round(wx)); bnavSet(st.drag.sub, "y", Math.round(wy));
+    touch(st.drag.kind === "zone" ? "zones" : st.drag.kind === "walk" ? "walks" : "places");
+    api.draw();
+  }
+  function dragEnd(){ if (st.drag){ st.drag = null; render(); } }
+
+  // ---- the side form ----
+  function input(id, label, value, wide){ return '<div' + (wide ? ' style="flex:2"' : "") + '><label>' + esc(label) + '</label><input data-bnav="' + esc(id) + '" value="' + esc(value) + '" /></div>'; }
+  function pointRow(n, what){ return '<div class="row">' + ["x", "y", "z"].map(k => input("p:" + k, what + " " + k, bnavGet(n, k))).join("") + "</div>"; }
+  function pairs(nodes, a, b){ return nodes.map(n => bnavGet(n, a) + " " + bnavGet(n, b)).join("\n"); }
+  function render(){
+    const box = $("bnavForm");
+    $("bnavStatus").textContent = st.error || (st.docs.zones ? zones().length + " zones, " +
+      (st.docs.walks ? bnavEls(bnavRoot(st.docs.walks), "town").reduce((s, t) => s + bnavEls(t, "walk").length, 0) : 0) + " town walks, " +
+      (st.docs.places ? bnavEls(bnavRoot(st.docs.places), "giver").length : 0) + " quest givers" : "");
+    $("bnavSave").disabled = !Object.keys(st.dirty).length && !st.renames.length;
+    const s = st.sel;
+    if (!s){ box.innerHTML = '<div class="muted">Click a zone, a spot, a walk point or a quest giver on the map.</div>'; return; }
+    let html = "";
+    if (s.kind === "zone"){
+      const z = s.node, ground = bnavGet(z, "ground"), sibs = areasOf(ground);
+      const flags = bnavFlags(z, sibs.length);
+      html += "<b>" + esc(bnavGet(z, "name")) + "</b> <span class=\"muted\">" + bnavSpawns(z) + " spawns, " + bnavEls(z, "spot").length + " spots</span>";
+      if (flags.length) html += '<div>' + flags.map(f => '<span class="chip" style="border-color:var(--danger)">' + esc(f) + "</span>").join(" ") + "</div>";
+      html += '<div class="row">' + input("a:name", "name", bnavGet(z, "name"), true) + input("a:ground", "ground", ground, true) + "</div>";
+      html += '<div class="row">' + ["minLevel", "maxLevel", "mobLevel"].map(k => input("a:" + k, k, bnavGet(z, k))).join("") + "</div>";
+      html += '<div class="row">' + ["questMin", "questLast", "starterRace", "signs"].map(k => input("a:" + k, k, bnavGet(z, k))).join("") + "</div>";
+      html += input("a:description", "description", bnavGet(z, "description"));
+      bnavEls(z, "teleport").forEach((t, k) => {
+        html += '<div class="muted" style="margin-top:6px">Entry ' + (k + 1) + ": " + esc(bnavGet(t, "town")) + " gatekeeper, " + esc(bnavGet(t, "fee")) + " adena (drag the triangle to move the landing)</div>";
+      });
+      if (s.sub) html += pointRow(s.sub, s.sub.tag === "teleport" ? "landing" : "spot");
+      html += '<div class="row" style="margin-top:6px"><button class="sec" data-act="add">' + (st.addMode ? "Finish adding (Esc)" : "+ Spot (click the map)") + '</button><button class="sec" data-act="delsub"' + (s.sub && s.sub.tag === "spot" ? "" : " disabled") + ">Delete spot</button></div>";
+      html += '<label>monsters (npcId count, one per line)</label><textarea data-bnav="monsters" rows="4" style="width:100%">' + esc(pairs(bnavEls(z, "monster"), "npcId", "count")) + "</textarea>";
+      if (st.docs.places) html += '<label>quest hunts here (quest_places.xml: npc count)</label><textarea data-bnav="hunts" rows="2" style="width:100%">' + esc(pairs(bnavEls(bnavRoot(st.docs.places), "hunt").filter(h => bnavGet(h, "zone") === bnavGet(z, "name")), "npc", "count")) + "</textarea>";
+      if (sibs.length > 1) html += '<div class="muted" style="margin-top:6px">Areas of ' + esc(ground) + ": " + sibs.map((a, i) => a === z ? "<b>" + (i + 1) + "</b>" : '<a href="#" data-area="' + i + '">' + esc(bnavGet(a, "name").split(": ").pop()) + "</a>").join(" · ") + "</div>";
+      html += '<div class="row" style="margin-top:6px"><button class="sec" data-act="review">Open in zone review</button><button class="sec" data-act="newarea">+ Area of this ground</button><button data-act="delete">Delete zone</button></div>';
+    } else if (s.kind === "walk"){
+      html += "<b>" + esc(bnavGet(s.parent, "name")) + " walk</b> <span class=\"muted\">" + bnavEls(s.node, "point").length + " points</span>";
+      html += input("a:npcs", "npcs (the walk leads to these NPC ids)", bnavGet(s.node, "npcs"));
+      if (s.sub) html += pointRow(s.sub, "point");
+      html += '<div class="row" style="margin-top:6px"><button class="sec" data-act="add">' + (st.addMode ? "Finish adding (Esc)" : "+ Point after selected (click the map)") + '</button><button class="sec" data-act="delsub"' + (s.sub ? "" : " disabled") + ">Delete point</button></div>";
+      html += '<div class="row" style="margin-top:6px"><button data-act="delete">Delete walk</button></div>';
+    } else {
+      html += "<b>Quest " + esc(bnavGet(s.node, "quest")) + " giver</b>";
+      html += '<div class="row">' + ["quest", "town", "npc"].map(k => input("a:" + k, k, bnavGet(s.node, k))).join("") + "</div>";
+      html += '<div class="row">' + ["x", "y"].map(k => input("a:" + k, k, bnavGet(s.node, k))).join("") + "</div>";
+      html += '<div class="muted">The server reads the quest and the town; x and y place the NPC on this map.</div>';
+      html += '<div class="row" style="margin-top:6px"><button data-act="delete">Delete giver</button></div>';
+    }
+    box.innerHTML = html;
+  }
+  function applyField(key, value){
+    const s = st.sel;
+    if (!s) return;
+    const kind = s.kind === "zone" ? "zones" : s.kind === "walk" ? "walks" : "places";
+    if (key === "monsters" || key === "hunts"){
+      const list = bnavParsePairs(value);
+      if (!list){ api.toast("Each line needs two whole numbers: npcId count", true); return; }
+      const parent = key === "monsters" ? s.node : bnavRoot(st.docs.places), tag = key === "monsters" ? "monster" : "hunt";
+      const a = key === "monsters" ? "npcId" : "npc", zname = bnavGet(s.node, "name");
+      const old = bnavEls(parent, tag).filter(n => key === "monsters" || bnavGet(n, "zone") === zname);
+      const keep = new Set();
+      let last = old[old.length - 1] || null;
+      list.forEach(([id, count]) => {
+        let n = old.find(o => bnavGet(o, a) === id && !keep.has(o));
+        if (!n){ n = bnavAdd(parent, tag, key === "monsters" ? { npcId: id, count } : { zone: zname, npc: id, count }, true, last); last = n; }
+        bnavSet(n, "count", count); keep.add(n);
+      });
+      old.filter(o => !keep.has(o)).forEach(o => bnavRemove(parent, o));
+      touch(key === "monsters" ? "zones" : "places"); render(); api.draw(); return;
+    }
+    const [scope, name] = key.split(":");
+    const node = scope === "p" ? s.sub : s.node;
+    if (scope === "a" && s.kind === "zone" && name === "name"){
+      const from = bnavGet(node, "name");
+      if (zones().some(z => z !== node && bnavGet(z, "name") === value)){ api.toast("Another zone already has that name", true); render(); return; }
+      if (bnavRenameZone(st.docs, node, value)){
+        const r = st.renames.find(x => x[1] === from);
+        if (r) r[1] = value; else st.renames.push([from, value]);
+        st.renames = st.renames.filter(x => x[0] !== x[1]);
+        if (st.docs.places) touch("places");
+      }
+    } else bnavSet(node, name, value, s.kind === "zone" && !BNAV_ZONE_REQUIRED.includes(name) && scope === "a");
+    touch(kind); render(); api.draw();
+  }
+  function act(what){
+    const s = st.sel;
+    if (!s) return;
+    const kind = s.kind === "zone" ? "zones" : s.kind === "walk" ? "walks" : "places";
+    if (what === "add"){ st.addMode = !st.addMode; render(); return; }
+    if (what === "delsub" && s.sub){
+      bnavRemove(s.node, s.sub); s.sub = null;
+    } else if (what === "delete"){
+      if (!confirm("Delete this entry? It is gone from the file when you save.")) return;
+      if (s.kind === "zone"){
+        const root = bnavRoot(st.docs.zones), name = bnavGet(s.node, "name");
+        bnavRemove(root, s.node);
+        st.renames = st.renames.filter(r => r[1] !== name);
+        if (st.docs.places){ const pr = bnavRoot(st.docs.places); bnavEls(pr, "hunt").filter(h => bnavGet(h, "zone") === name).forEach(h => bnavRemove(pr, h)); touch("places"); }
+      } else if (s.kind === "walk") bnavRemove(s.parent, s.node);
+      else bnavRemove(bnavRoot(st.docs.places), s.node);
+      st.sel = null;
+    } else if (what === "review"){
+      window.open("../zone_review/index.html#" + bnavSlug(bnavGet(s.node, "name")), "_blank"); return;
+    } else if (what === "newarea"){ addZone(s.node); return; }
+    touch(kind); render(); api.draw();
+  }
+  function center(){ const [x, y] = api.center(); return { x: Math.round(x), y: Math.round(y) }; }
+  function nearestTown(c){
+    const towns = st.docs.zones ? bnavEls(bnavRoot(st.docs.zones), "town") : [];
+    return towns.reduce((b, t) => { const d = Math.hypot(+bnavGet(t, "x") - c.x, +bnavGet(t, "y") - c.y); return !b || d < b.d ? { t, d } : b; }, null);
+  }
+  function addZone(like){
+    if (!st.docs.zones) return;
+    const c = center(), root = bnavRoot(st.docs.zones);
+    const ground = like ? bnavGet(like, "ground") : "New ground";
+    let n = 1; while (zones().some(z => bnavGet(z, "name") === ground + ": New area " + n)) n++;
+    const attrs = { name: ground + ": New area " + n, minLevel: like ? bnavGet(like, "minLevel") : 1, maxLevel: like ? bnavGet(like, "maxLevel") : 10, mobLevel: like ? bnavGet(like, "mobLevel") : "5.0", ground };
+    const z = bnavAdd(root, "zone", attrs, false, like ? areasOf(ground).pop() : null);
+    if (like) bnavEls(like, "teleport").forEach(t => bnavAdd(z, "teleport", Object.fromEntries(t.attrs.map(([k, v]) => [k, bnavDecode(v)])), true));
+    const zNear = like && bnavEls(like, "spot")[0] ? bnavGet(bnavEls(like, "spot")[0], "z") : "0";
+    const spot = bnavAdd(z, "spot", { x: c.x, y: c.y, z: zNear }, true);
+    touch("zones"); $("bnavZones").checked = true;
+    select({ kind: "zone", node: z, sub: spot });
+  }
+  function addWalk(){
+    if (!st.docs.walks) return;
+    const c = center(), near = nearestTown(c);
+    if (!near){ api.toast("zones.xml lists no towns", true); return; }
+    const name = bnavGet(near.t, "name"), root = bnavRoot(st.docs.walks);
+    const town = bnavEls(root, "town").find(t => bnavGet(t, "name") === name) || bnavAdd(root, "town", { name }, false);
+    const wk = bnavAdd(town, "walk", { npcs: "" }, false);
+    const p = bnavAdd(wk, "point", { x: c.x, y: c.y, z: bnavGet(near.t, "z") }, true);
+    touch("walks"); $("bnavWalks").checked = true;
+    select({ kind: "walk", node: wk, parent: town, sub: p }); st.addMode = true; render();
+  }
+  function addGiver(){
+    if (!st.docs.places) return;
+    const c = center(), near = nearestTown(c);
+    const g = bnavAdd(bnavRoot(st.docs.places), "giver", { quest: 0, town: near ? bnavGet(near.t, "name") : "", npc: 0, x: c.x, y: c.y }, true);
+    touch("places"); $("bnavPlaces").checked = true;
+    select({ kind: "giver", node: g, sub: g });
+  }
+  function jump(name){
+    const z = zones().find(x => bnavGet(x, "name") === name);
+    if (!z){ if (st.docs.zones) api.toast("No zone named " + esc(name), true); else window.__bnavPendingZone = name; return; }
+    $("bnavZones").checked = true;
+    const spots = bnavEls(z, "spot").map(bnavPoint);
+    if (spots.length) api.panTo(spots.reduce((s, p) => s + p.x, 0) / spots.length, spots.reduce((s, p) => s + p.y, 0) / spots.length);
+    select({ kind: "zone", node: z, sub: null });
+  }
+
+  $("bnavForm").addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.bnav; if (k) applyField(k, e.target.value); });
+  $("bnavForm").addEventListener("click", e => {
+    const t = e.target;
+    if (t.dataset.act){ act(t.dataset.act); }
+    else if (t.dataset.area){ e.preventDefault(); const z = areasOf(bnavGet(st.sel.node, "ground"))[+t.dataset.area]; if (z) jump(bnavGet(z, "name")); }
+  });
+  ["bnavZones", "bnavSub", "bnavWalks", "bnavPlaces"].forEach(id => $(id).addEventListener("change", () => api.draw()));
+  $("bnavSave").onclick = save;
+  $("bnavReload").onclick = () => { if (!(Object.keys(st.dirty).length || st.renames.length) || confirm("Drop the unsaved bot navigation edits?")) load(); };
+  $("bnavNewZone").onclick = () => addZone(null);
+  $("bnavNewWalk").onclick = addWalk;
+  $("bnavNewGiver").onclick = addGiver;
+  window.addEventListener("keydown", e => { if (e.key === "Escape" && st.addMode){ st.addMode = false; render(); } });
+  window.__bnavJump = jump;
+  return { load, draw, mousedown, dragTo, dragEnd, loaded: () => !!st.dir };
+}

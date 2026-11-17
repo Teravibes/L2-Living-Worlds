@@ -190,6 +190,24 @@ const FPC_APP_HTML = `<div id="app">
 		<div class="muted" style="margin-top:8px">These six scale attack, defense and regen — <b>not</b> the boss's HP pool. To shrink a specific boss's HP, edit its <code>&lt;vitals hp="…"/&gt;</code> in <code>data/stats/npcs</code>.</div>
 		</details>
 
+		<!-- ====== BOT NAVIGATION (living bots: modules/living-population/data) ====== -->
+		<details class="section" id="bnavSection">
+		<summary>Bot navigation (Living Population)</summary>
+		<div class="muted" style="margin-bottom:6px">The living bots' hunting zones (<code>zones.xml</code>, one zone per area of a ground), town walks (<code>town_walks.xml</code>) and quest places (<code>quest_places.xml</code>). Drag a point to move it. zones.xml and quest_places.xml are generated: re-running <code>tools/build_living_zones.py</code> or <code>build_living_quests.py</code> overwrites edits made here. Restart the server to apply.</div>
+		<div class="quickbar">
+			<label><input id="bnavZones" type="checkbox" style="width:auto" /> hunting zones</label>
+			<label><input id="bnavSub" type="checkbox" style="width:auto" /> grounds (sub-zones)</label>
+			<label><input id="bnavWalks" type="checkbox" style="width:auto" /> town walks</label>
+			<label><input id="bnavPlaces" type="checkbox" style="width:auto" /> quest givers</label>
+		</div>
+		<div class="row" style="margin-top:6px">
+			<button id="bnavNewZone" class="sec">+ Zone</button><button id="bnavNewWalk" class="sec">+ Walk</button><button id="bnavNewGiver" class="sec">+ Giver</button>
+		</div>
+		<div id="bnavStatus" class="muted" style="margin:6px 0"></div>
+		<div id="bnavForm"></div>
+		<div class="row" style="margin-top:8px"><button id="bnavSave" class="save" disabled style="flex:2">💾 Save bot navigation</button><button id="bnavReload" class="sec" style="flex:1">Reload</button></div>
+		</details>
+
 		<details class="section" id="imgSection">
 			<summary>Map image layers</summary>
 			<label><input id="editImages" type="checkbox" style="width:auto;margin-right:6px" />edit images (drag / resize)</label>
@@ -221,6 +239,7 @@ function fpcMount(){
   if (__fpcMounted) return; __fpcMounted = true;
   const FPCROOT = document.getElementById('fpcRoot');
   const FPCGID = id => FPCROOT.querySelector('#' + id);
+  let bnavApi = null; // the bot navigation layers (navlayers.js), mounted at the end of fpcMount
 
 // ---- theme ----
 let LABEL_COLOR = '#e8dcc4';  // canvas map-label text; canvas can't read CSS vars, so cache it
@@ -878,6 +897,7 @@ function draw(){
 		});
 	}
 
+	if (bnavApi) bnavApi.draw(ctx, cv.width, cv.height);
 	drawImageSelection();
 	// empty-state hint
 	if (!geoRegions.length && !mapImages.length && !pops.length){
@@ -1117,6 +1137,9 @@ cv.addEventListener('mousedown', e => {
 	if (imgHit){ selectImage(imgHit.i); drag = { mode: imgHit.mode, i: imgHit.i, corner: imgHit.corner, px: wx, py: wy }; cv.style.cursor = imgHit.cursor; return; }
 	if (FPCGID('editImages').checked && (selectedImage >= 0)){ selectedImage = -1; updateImageStatus(); draw(); }
 
+	// Bot navigation layers: their points and zones
+	if (bnavApi && bnavApi.mousedown(mx, my, wx, wy)){ drag = { mode: 'bnav' }; return; }
+
 	// Drag a route waypoint
 	const wpHit = pickWaypoint(mx, my);
 	if (wpHit){ if (wpHit.pi !== selected) select(wpHit.pi); drag = { mode: 'waypoint', pi: wpHit.pi, wi: wpHit.wi }; return; }
@@ -1134,6 +1157,7 @@ cv.addEventListener('mousemove', e => {
 	FPCGID('coord').textContent = Math.round(wx) + ', ' + Math.round(wy);
 	if (!drag){ updateCanvasCursor(e.offsetX, e.offsetY); return; }
 	if (drag.mode === 'pan'){ cam.x = drag.cx - (e.offsetX - drag.sx) / cam.scale; cam.y = drag.cy - (e.offsetY - drag.sy) / cam.scale; draw(); }
+	else if (drag.mode === 'bnav'){ bnavApi.dragTo(wx, wy); }
 	else if (drag.mode === 'vertex'){ const v = pops[drag.i].poly[drag.v]; v.x = Math.round(wx); v.y = Math.round(wy); draw(); }
 	else if (drag.mode === 'move'){ const p = pops[drag.i];
 		if (p.poly && p.poly.length){ const dx = wx - drag.px, dy = wy - drag.py; p.poly.forEach(v => { v.x = Math.round(v.x + dx); v.y = Math.round(v.y + dy); }); drag.px = wx; drag.py = wy; }
@@ -1151,6 +1175,7 @@ cv.addEventListener('mousemove', e => {
 	else if (drag.mode === 'image-resize'){ resizeImageLayer(mapImages[drag.i], drag.corner, wx, wy); updateImageStatus(); draw(); }
 });
 window.addEventListener('mouseup', () => {
+	if (drag && drag.mode === 'bnav') bnavApi.dragEnd();
 	if (drag && drag.mode === 'waypoint'){
 		const p = pops[drag.pi];
 		renderWaypointList(p);
@@ -2000,6 +2025,10 @@ FPCGID('showMarks').addEventListener('change', draw);
 	} catch (err){ /* no remembered NPC.ini */ }
 })();
 
+  bnavApi = bnavMount({ $: FPCGID, w2s, draw, toast, scale: () => cam.scale, inPoly: pointInPoly, center: () => s2w(cv.width / 2, cv.height / 2),
+    panTo: (x, y) => { cam.scale = Math.max(cam.scale, 0.01); cam.x = x - (cv.width / 2) / cam.scale; cam.y = y - (cv.height / 2) / cam.scale; draw(); },
+    gameDir: () => window.__fpcGameDir || null });
+  window.__bnavLoad = bnavApi.load;
   window.__fpcResize = (typeof resize === 'function') ? resize : null;
   window.fpcRemoveFriend = (typeof removeFriend === 'function') ? removeFriend : undefined;
 }

@@ -16,7 +16,9 @@ import collections
 import html
 import json
 import os
+import re
 import sys
+import urllib.parse
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +44,16 @@ th{color:var(--mute);font-weight:600}td.n,th.n{text-align:right;white-space:nowr
 .cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}@media(min-width:900px){.cols{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
 .scroll{overflow-x:auto}nav a{margin-right:10px}code{background:var(--line);padding:0 4px;border-radius:3px}
 """
+
+
+def area_id(name):
+    """The page's id for an area; the control panel's Population map links here with the same rule (bnavSlug in tools/l2admin/src/navlayers.js)."""
+    return "z-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def map_link(name):
+    """A link that opens the control panel's Population map on this area (its bot navigation layer)."""
+    return '<a href="../l2admin/index.html#navzone=%s">map</a>' % esc(urllib.parse.quote(name, safe=""))
 
 
 def esc(value):
@@ -156,8 +168,8 @@ def ground_section(ground, rule, index):
         desc = (' <em>"%s"</em>' % esc(part["description"])) if part["description"] else ""
         mob = "mobs ~%.1f" % part["mobLevel"]
         warn = ' class="warn"' if (len(parts) > 1 and part["spawns"] < THIN) else ""
-        out.append('<tr><td><span class="sw" style="background:%s"></span><b>%s</b><br><span class="mute">main: %s%s</span></td><td>%d-%d<br><span class="mute">%s</span></td><td>%s</td><td class="n"><span%s>%d</span></td><td class="n">%d</td><td class="n">%d</td><td class="n">%d</td><td class="n">%d</td></tr>' % (
-            colour(i), esc(part["name"]), label, desc, part["minLevel"], part["maxLevel"], mob, mix_text(part), warn, part["spawns"], len(part["spots"]), part["capacity"], part["walkToFirstSpot"], part["walkMean"]))
+        out.append('<tr id="%s"><td><span class="sw" style="background:%s"></span><b>%s</b> %s<br><span class="mute">main: %s%s</span></td><td>%d-%d<br><span class="mute">%s</span></td><td>%s</td><td class="n"><span%s>%d</span></td><td class="n">%d</td><td class="n">%d</td><td class="n">%d</td><td class="n">%d</td></tr>' % (
+            area_id(part["name"]), colour(i), esc(part["name"]), map_link(part["name"]), label, desc, part["minLevel"], part["maxLevel"], mob, mix_text(part), warn, part["spawns"], len(part["spots"]), part["capacity"], part["walkToFirstSpot"], part["walkMean"]))
     out.append("</table></div>")
     if len(parts) > 1:
         out.append("<h3>Why the boundaries are there</h3>")

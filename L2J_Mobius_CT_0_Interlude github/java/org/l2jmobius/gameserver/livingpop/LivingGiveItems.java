@@ -597,8 +597,7 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(who + "'s purse is full (" + DecisionLog.num(PlayerConfig.MAX_ADENA) + " adena, the server's MaxAdena)");
 				}
-				EconomyLedger.get().hotAdjust(bot.getId(), added); // booked here: the purse capture when it cools does not count it as live play
-				EconomyLedger.get().money(EconomyLedger.Flow.ADMIN_GRANTS, bot, null, added);
+				GiveItems.hotAdena(bot, added, EconomyLedger.get(), LivingClock.now()); // the row's purse too: no clan tithe or live play on it at the next capture
 				bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(added) + " adena by a GM");
 				return GiveItems.Verdict.yes("Gives " + who + " " + DecisionLog.num(added) + " adena" + ((added < request.count()) ? " (its purse is full now)" : ""));
 			}

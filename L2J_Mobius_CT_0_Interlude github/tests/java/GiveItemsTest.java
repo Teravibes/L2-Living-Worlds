@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.Crafters;
+import org.l2jmobius.gameserver.livingpop.EconomyLedger;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GiveItems;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
@@ -45,6 +47,7 @@ public class GiveItemsTest
 		supplies();
 		recipes();
 		results();
+		hotAdena();
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
 		if (failures > 0)
@@ -266,6 +269,24 @@ public class GiveItemsTest
 		final Map<?, ?> map = (Map<?, ?>) Json.parse(json);
 		truth("refused".equals(map.get("status")) && "g-1".equals(map.get("id")) && "it said \"no\"\n".equals(map.get("message")), "a result is valid JSON with the reason, quotes and line breaks escaped");
 		truth("ok".equals(((Map<?, ?>) Json.parse(GiveItems.resultJson("g-2", GiveItems.Verdict.yes("fine"), 5L))).get("status")), "an ok result says ok");
+	}
+
+	private static void hotAdena()
+	{
+		// A live clan member of 1,000 adena is given 500: its character holds 1,500. The next capture (LivingStateCapture.captureLive and the
+		// purse refresh) tithes player adena above the row's as a deposit, then books the purse change as live play.
+		final EconomyLedger ledger = new EconomyLedger();
+		final ColdBot bot = new ColdBot();
+		bot.setId(7L);
+		bot.setLevel(40);
+		bot.setAdena(1000L);
+		final long character = 1500L;
+		GiveItems.hotAdena(bot, 500L, ledger, 0L);
+		eq(0L, character - bot.getAdena(), "a live adena gift leaves no surplus for the next capture to tithe as a clan deposit");
+		ledger.livePlay(bot, bot.getAdena(), character, 0L);
+		final Map<EconomyLedger.Flow, Long> money = ledger.money(null, 3_600_000L, 0L);
+		eq(500L, money.getOrDefault(EconomyLedger.Flow.ADMIN_GRANTS, 0L), "it is booked once as given by admin tools");
+		truth(!money.containsKey(EconomyLedger.Flow.LIVE_PLAY_IN) && !money.containsKey(EconomyLedger.Flow.LIVE_PLAY_OUT), "and never as live play (got " + money + ")");
 	}
 
 	private static void eq(long expected, long actual, String what)

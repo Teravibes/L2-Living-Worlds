@@ -676,8 +676,8 @@ refused, `message`, `at`).
   fails keeps the character live, and a row gift would be written over by it), else it is answered "give again in a
   moment". A gift the character already took is in the capture a cool makes, which waits for it.
 - **Economy ledger:** adena gifts (the amount actually added) are booked as `ADMIN_GRANTS` ("Given by admin tools"),
-  items at their NPC vendor value as `ADMIN_ITEMS`, cold and hot; the Market view lists both. A live gift is noted so
-  the purse capture at cooling does not count it again as live play.
+  items at their NPC vendor value as `ADMIN_ITEMS`, cold and hot; the Market view lists both. A live adena gift
+  raises the row's purse too, so the next capture neither counts it as live play nor takes a clan tithe from it.
 - **Recipes** teach: a live bot learns through the stock recipe book (dwarven or common skill level, book size,
   already known are refused as the game would); a simulated bot gets it in the crafting model, which knows the shot
   recipes and the wearable D+ gear recipes only, other recipes are refused with the reason. A recipe a live bot learns

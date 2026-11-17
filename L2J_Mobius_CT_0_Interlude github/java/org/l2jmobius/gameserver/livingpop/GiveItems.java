@@ -201,6 +201,21 @@ public final class GiveItems
 		return null;
 	}
 
+	/**
+	 * Books an adena gift a live character took: the row's purse is raised by the same amount (caller holds the bot's monitor, as the
+	 * captures do), so neither the purse refresh, the clan tithe nor the live play booking at the next capture sees it as a surplus;
+	 * it is booked once, as ADMIN_GRANTS. The row is raised first, so a failing ledger never leaves the gift unseen.
+	 * @param bot the bot
+	 * @param added the adena the character took
+	 * @param ledger the ledger
+	 * @param now the time
+	 */
+	public static void hotAdena(ColdBot bot, long added, EconomyLedger ledger, long now)
+	{
+		bot.setAdena(bot.getAdena() + added);
+		ledger.money(EconomyLedger.Flow.ADMIN_GRANTS, bot.getLevel(), bot.getTown(), added, now);
+	}
+
 	/** @return the text in JSON quotes, escaped */
 	public static String quote(String text)
 	{

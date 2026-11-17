@@ -487,9 +487,14 @@ public final class LivingSieges
 
 	private static void handOver(boolean toSim, long shift, long now)
 	{
-		if (toSim)
+		// First the database, in one transaction with the marker: every stored date moves to the other clock at once, so a crash at any later point leaves
+		// the marker saying which clock all of them are on (LivingStockClock.recoverAfterCrash). The moves in memory below store the same dates again.
+		// A failed transaction changes nothing and the switch waits for the next tick: switching in memory alone would store some dates on the new clock
+		// under a marker that says the old one.
+		if (!LivingStockClock.convertStored(toSim, shift))
 		{
-			LivingStockClock.markOnSim(LivingClock.offset()); // first, before any date is stored on the sim clock (LivingStockClock.recoverAfterCrash)
+			LOGGER.warning("LivingPopulation: the castle and clan hall calendars stay on the " + (toSim ? "real" : "sim") + " clock until the database takes the switch (tried again next tick).");
+			return;
 		}
 		_owned = toSim;
 		if (!toSim)
@@ -555,10 +560,6 @@ public final class LivingSieges
 		if (toSim)
 		{
 			LivingStockClock.set(true); // after every date moved: the stock timers are held and the stock clock is the sim clock from here
-		}
-		else
-		{
-			LivingStockClock.clearMark(); // last: every date is stored in real time again
 		}
 		LOGGER.info("LivingPopulation: castle and clan hall sieges, the cursed weapons and the clan halls' auctions, rent and fees run on the " + (toSim ? ("sim calendar at " + LivingClock.speed() + "x (the stock real-time timers are held)") : "real calendar (the stock timers are set again)") + ".");
 	}

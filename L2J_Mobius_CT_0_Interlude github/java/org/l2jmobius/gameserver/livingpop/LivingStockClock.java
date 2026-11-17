@@ -38,17 +38,17 @@ public final class LivingStockClock
 	private static final Logger LOGGER = Logger.getLogger(LivingStockClock.class.getName());
 
 	/**
-	 * global_variables: present while the stock dates in the database are on the sim clock (from the start of a takeover to the end of the hand-back); its value
-	 * is the sim clock minus real time, kept current while the sim calendar owns them. A clean stop removes it; one still there at boot means the server went
-	 * down above speed 1 and {@link #recoverAfterCrash} turns the dates back into real ones.
+	 * global_variables: present exactly while the stock dates in the database are on the sim clock (set and deleted in the same transaction that moves them,
+	 * {@link #convertStored}); its value is the sim clock minus real time, kept current while the sim calendar owns them. A clean stop removes it; one still
+	 * there at boot means the server went down above speed 1 and {@link #recoverAfterCrash} turns the dates back into real ones.
 	 */
 	static final String ON_SIM_VAR = "LP_STOCK_CLOCKS_ON_SIM";
 	/** How often (real time) the marker's offset is written while the sim calendar owns the stock calendars. */
 	private static final long MARK_EVERY_MS = 10_000L;
 	/**
-	 * Every stock date column a sim run stores on the sim clock: the takeover and the hand-back store each of them (Siege.toSimClock and toRealClock,
-	 * CursedWeapon.switchClock, ClanHall and AuctionableHall.switchClock, ClanHallAuction.switchClock, LivingHallSieges.switchClock), and the stock code run by
-	 * the sim calendar stores sim dates while it owns them.
+	 * Every stock date column a sim run stores on the sim clock. A switch moves all of them in one transaction ({@link #convertStored}) before the castles,
+	 * halls, auctions and cursed weapons move their dates in memory and store them again (Siege.toSimClock and toRealClock, CursedWeapon.switchClock, ClanHall and
+	 * AuctionableHall.switchClock, ClanHallAuction.switchClock, LivingHallSieges.switchClock); the stock code run by the sim calendar stores sim dates meanwhile.
 	 */
 	private static final String[][] DATE_COLUMNS =
 	{
@@ -87,54 +87,102 @@ public final class LivingStockClock
 	}
 
 	/**
-	 * Marks the stock dates in the database as on the sim clock, before the takeover moves the first of them (written at once, so a crash right after leaves it).
-	 * @param offset the sim clock minus real time
+	 * The database side of a switch, in ONE transaction: every stock date column ({@link #DATE_COLUMNS}) moves to the other clock and the marker is written
+	 * (to the sim clock) or deleted (back to real time) with it, so the marker always says which clock every stored date is on, whatever the moment of a crash.
+	 * The switch runs it before the castles, halls, auctions and cursed weapons move their own dates in memory; their saves after it write the same dates again.
+	 * @param toSim true: the dates move onto the sim clock (+shift) and the marker is set; false: they move back (-shift) and the marker goes
+	 * @param shift the sim clock minus real time
+	 * @return whether it was committed; nothing changed otherwise
 	 */
-	static synchronized void markOnSim(long offset)
+	static synchronized boolean convertStored(boolean toSim, long shift)
 	{
-		writeMark(offset);
+		try (Connection con = DatabaseFactory.getConnection())
+		{
+			final boolean autoCommit = con.getAutoCommit();
+			con.setAutoCommit(false);
+			try
+			{
+				if (shift > 0L)
+				{
+					for (String[] column : DATE_COLUMNS)
+					{
+						// 0 means no date. Going back, only stamps past the shift move: an unsigned column must not go below 0.
+						try (PreparedStatement ps = con.prepareStatement("UPDATE " + column[0] + " SET " + column[1] + " = " + column[1] + (toSim ? " + ?" : " - ?") + " WHERE " + column[1] + " > ?"))
+						{
+							ps.setLong(1, shift);
+							ps.setLong(2, toSim ? 0L : shift);
+							ps.executeUpdate();
+						}
+					}
+				}
+				if (toSim)
+				{
+					try (PreparedStatement ps = con.prepareStatement("REPLACE INTO global_variables (var, value) VALUES (?, ?)"))
+					{
+						ps.setString(1, ON_SIM_VAR);
+						ps.setString(2, Long.toString(shift));
+						ps.execute();
+					}
+				}
+				else
+				{
+					try (PreparedStatement ps = con.prepareStatement("DELETE FROM global_variables WHERE var = ?"))
+					{
+						ps.setString(1, ON_SIM_VAR);
+						ps.execute();
+					}
+				}
+				con.commit();
+			}
+			catch (SQLException e)
+			{
+				con.rollback();
+				throw e;
+			}
+			finally
+			{
+				con.setAutoCommit(autoCommit);
+			}
+		}
+		catch (SQLException e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not move the stored castle and clan hall dates to the " + (toSim ? "sim" : "real") + " clock: " + e.getMessage(), e);
+			return false;
+		}
+		// The variables' own store at shutdown rewrites the whole table from memory: memory follows the committed row.
+		if (toSim)
+		{
+			GlobalVariablesManager.getInstance().set(ON_SIM_VAR, shift);
+			_markedAt = System.currentTimeMillis();
+		}
+		else
+		{
+			GlobalVariablesManager.getInstance().remove(ON_SIM_VAR);
+			_markedAt = 0L;
+		}
+		return true;
 	}
 
 	/**
 	 * While the sim calendar owns the stock calendars: keeps the marker's offset current, at most once every {@link #MARK_EVERY_MS} of real time (the offset
-	 * grows with every tick above speed 1, and a recovery after a crash takes the dates back by the last one written).
+	 * grows with every tick above speed 1, and a recovery after a crash takes the dates back by the last one written). Only the value changes: every stored
+	 * date is already on the sim clock.
 	 * @param offset the sim clock minus real time
 	 */
 	static synchronized void keepMark(long offset)
 	{
 		final long real = System.currentTimeMillis();
-		if ((real - _markedAt) >= MARK_EVERY_MS)
+		if ((_markedAt == 0L) || ((real - _markedAt) < MARK_EVERY_MS))
 		{
-			writeMark(offset);
+			return; // not marked (the takeover's conversion failed), or written a moment ago
 		}
-	}
-
-	/** Removes the marker once the hand-back has stored every date in real time again. */
-	static synchronized void clearMark()
-	{
-		_markedAt = 0L;
-		GlobalVariablesManager.getInstance().remove(ON_SIM_VAR);
+		_markedAt = real;
+		GlobalVariablesManager.getInstance().set(ON_SIM_VAR, offset);
 		try (Connection con = DatabaseFactory.getConnection();
-			PreparedStatement ps = con.prepareStatement("DELETE FROM global_variables WHERE var = ?"))
+			PreparedStatement ps = con.prepareStatement("UPDATE global_variables SET value = ? WHERE var = ?"))
 		{
-			ps.setString(1, ON_SIM_VAR);
-			ps.execute();
-		}
-		catch (SQLException e)
-		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not clear the sim calendar marker: " + e.getMessage(), e);
-		}
-	}
-
-	private static void writeMark(long offset)
-	{
-		_markedAt = System.currentTimeMillis();
-		GlobalVariablesManager.getInstance().set(ON_SIM_VAR, offset); // also in memory: the variables' own store at shutdown rewrites the whole table
-		try (Connection con = DatabaseFactory.getConnection();
-			PreparedStatement ps = con.prepareStatement("REPLACE INTO global_variables (var, value) VALUES (?, ?)"))
-		{
-			ps.setString(1, ON_SIM_VAR);
-			ps.setString(2, Long.toString(offset));
+			ps.setString(1, Long.toString(offset));
+			ps.setString(2, ON_SIM_VAR);
 			ps.execute();
 		}
 		catch (SQLException e)
@@ -145,10 +193,11 @@ public final class LivingStockClock
 
 	/**
 	 * At boot, after the global variables and before the stock castles, clan halls, auctions and cursed weapons load (GameServer): when the server went down
-	 * while the sim calendar owned the stock calendars (the marker is still there), every stock date column is taken back to real time by the marker's offset,
-	 * in one transaction, so the stock code loads real dates as after a clean stop. Nothing happens on a normal boot.
-	 * shortcut: a crash in the middle of a takeover or hand-back leaves some rows moved and some not, and the offset is at most {@link #MARK_EVERY_MS} of real
-	 * time old (at 100x up to about 17 sim minutes); both only move a date by that much. Upgrade by storing the dates of a switch in one transaction.
+	 * while the sim calendar owned the stock calendars (the marker is still there), every stock date column goes back to real time by the marker's offset and
+	 * the marker is deleted in the same transaction ({@link #convertStored}), so a crash during the recovery itself leaves either everything to do again or
+	 * nothing. The stock code then loads real dates as after a clean stop. Nothing happens on a normal boot.
+	 * shortcut: the offset is at most {@link #MARK_EVERY_MS} of real time old (at 100x up to about 17 sim minutes), so a recovered date can be that much early;
+	 * upgrade by writing the marker every tick.
 	 */
 	public static void recoverAfterCrash()
 	{
@@ -157,44 +206,12 @@ public final class LivingStockClock
 		{
 			return;
 		}
-		final long offset = variables.getLong(ON_SIM_VAR, 0L);
-		if (offset > 0L)
+		final long offset = Math.max(0L, variables.getLong(ON_SIM_VAR, 0L));
+		if (!convertStored(false, offset))
 		{
-			try (Connection con = DatabaseFactory.getConnection())
-			{
-				final boolean autoCommit = con.getAutoCommit();
-				con.setAutoCommit(false);
-				try
-				{
-					for (String[] column : DATE_COLUMNS)
-					{
-						// Only stamps past the offset: 0 means none, and an unsigned column must not go below it.
-						try (PreparedStatement ps = con.prepareStatement("UPDATE " + column[0] + " SET " + column[1] + " = " + column[1] + " - ? WHERE " + column[1] + " > ?"))
-						{
-							ps.setLong(1, offset);
-							ps.setLong(2, offset);
-							ps.executeUpdate();
-						}
-					}
-					con.commit();
-				}
-				catch (SQLException e)
-				{
-					con.rollback();
-					throw e;
-				}
-				finally
-				{
-					con.setAutoCommit(autoCommit);
-				}
-			}
-			catch (SQLException e)
-			{
-				LOGGER.log(Level.WARNING, "LivingPopulation: the server went down with the castle and clan hall dates on the sim clock, and taking them back to real time failed (they stay " + (offset / 60_000L) + " minute(s) late): " + e.getMessage(), e);
-				return; // the marker stays: the next boot tries again
-			}
+			LOGGER.warning("LivingPopulation: the server went down with the castle and clan hall dates on the sim clock, and taking them back to real time failed (they stay " + (offset / 60_000L) + " minute(s) late until a start succeeds).");
+			return; // the marker stays: the next boot tries again
 		}
-		clearMark();
 		LOGGER.warning("LivingPopulation: the server went down above SimSpeed 1. The castle sieges, clan hall rent, fees, auctions and sieges and the cursed weapons' end times were on the sim clock and are taken back to real time (" + (offset / 60_000L) + " minute(s)).");
 	}
 }

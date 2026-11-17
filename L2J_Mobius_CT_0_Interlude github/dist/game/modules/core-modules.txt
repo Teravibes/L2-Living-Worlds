@@ -1,0 +1,16 @@
+# Modules that ship with the server files.
+# The launcher's Modules panel lists these under "Core modules" and every other
+# module folder in game\modules under "User modules" (the ones a player added).
+# One module id (its folder name) per line. Blank lines and lines starting with #
+# are ignored. Keep this list in step with the folders in dist/game/modules:
+# tests/test_core_modules_list.py fails when they differ.
+alt-companion
+autopilot
+bot-siege
+combat-measure
+custom-item
+hello-world
+living-measure
+living-population
+living-scenarios
+test-gear

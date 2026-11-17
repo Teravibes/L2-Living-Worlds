@@ -2023,7 +2023,9 @@ public final class ColdLife
 
 		// Its class change comes before any shopping, and what it buys cannot eat the money for the way to the class master:
 		// the fees of the whole route stay in the purse and only the rest buys supplies, potions on the way.
-		final long hold = classTripHold(bot, town, context) + questCost(bot, context); // and a pet quest's paid stop (Maria's materials) is saved for
+		// A paid quest stop (a pet quest's weapon for Waters, Maria's materials) is saved for out of the gear money, not out of its supplies: a
+		// 409,000 hold left a bot with 100,000 buying no Scroll of Escape, potion or shot until it had it all (FPC-511).
+		final long hold = classTripHold(bot, town, context);
 		final long weaponHold = bridgeHold(bot, town, context); // an unarmed bot's weapon money is not spent on shots
 		if (hold > 0L)
 		{
@@ -4215,6 +4217,16 @@ public final class ColdLife
 	public static void setGear(ColdBot bot, Map<LivingGear.Slot, Integer> gear, GearShop shop)
 	{
 		bot.setGear(LivingGear.encode(gear));
+		bot.setGearTier(LivingGear.tierFor(LivingGear.weaponGrade(gear, shop.items()), shop.tierStep()));
+	}
+
+	/**
+	 * As {@link #setGear}, for the gear a live character wears, read back: its pieces carry their own enchant and augmentation (read with it),
+	 * and the pieces it took off reach the row's bag with theirs (ColdBot.takeSpares), so no spare is moved here (FPC-484).
+	 */
+	public static void setLiveGear(ColdBot bot, Map<LivingGear.Slot, Integer> gear, GearShop shop)
+	{
+		bot.setGear(LivingGear.encode(gear), false);
 		bot.setGearTier(LivingGear.tierFor(LivingGear.weaponGrade(gear, shop.items()), shop.tierStep()));
 	}
 

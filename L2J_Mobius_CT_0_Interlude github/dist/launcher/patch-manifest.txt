@@ -23,6 +23,24 @@
 #   - The build FAILS if a listed file is missing from the pack, so a typo or a
 #     stale path can't ship a broken patch.
 #
+# ---- next release (not released yet) ---------------------------------------
+# The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that
+# ship with the server files; the new LivingWorld.exe (a release asset, not in the patch) reads it. Without it the
+# panel shows one list as before.
+game/modules/core-modules.txt
+# Config files: the servers install them at their next start and keep the tester's changed settings. The l2admin
+# page (tools/l2admin/index.html, listed below) has the new settings and defaults.
+# FakePlayers.ini: the town crowd uses the passive template 80000 (FakePlayerBaseNpcId, FPC-517) and the new
+# FakePlayerRecruitTownOnly (default False) lets phantoms answer party calls only in towns.
+game/config/Custom/FakePlayers.ini
+# PhantomOlympiad.ini: the Phantom Olympiad base roster defaults to 20 nobles (FPC-519).
+game/config/Custom/PhantomOlympiad.ini
+# CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
+# (FPC-523).
+game/config/Custom/CommunityBoard.ini
+# Also changed and already listed below: Player.ini (DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after
+# dismissing a member), living-population clans.ini and MODULE.md (clan goal budgets).
+#
 # ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
 # say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the

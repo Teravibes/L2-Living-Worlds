@@ -22,6 +22,7 @@ package org.l2jmobius.gameserver.config.custom;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -58,6 +59,8 @@ public class CommunityBoardConfig
 	public static boolean COMMUNITY_RAID_BOSS_RESPAWN_GM_ONLY;
 	public static Set<Integer> COMMUNITY_AVAILABLE_BUFFS;
 	public static Map<String, Location> COMMUNITY_AVAILABLE_TELEPORTS;
+	public static boolean COMMUNITY_HIDE_DISABLED_BUTTONS;
+	public static Set<String> COMMUNITY_HIDDEN_BUTTONS = new HashSet<>();
 	
 	public static void load(String baseConfigPath)
 	{
@@ -84,6 +87,16 @@ public class CommunityBoardConfig
 		COMMUNITY_RAID_BOSS_BOARD = config.getBoolean("CommunityRaidBossBoard", true);
 		COMMUNITY_RAID_BOSS_RESPAWN = config.getBoolean("CommunityRaidBossRespawn", true);
 		COMMUNITY_RAID_BOSS_RESPAWN_GM_ONLY = config.getBoolean("CommunityRaidBossRespawnGmOnly", false);
+		COMMUNITY_HIDE_DISABLED_BUTTONS = config.getBoolean("CommunityHideDisabledButtons", true);
+		final Set<String> hiddenButtons = new HashSet<>();
+		for (String name : config.getString("CommunityHiddenButtons", "").split(","))
+		{
+			if (!name.isBlank())
+			{
+				hiddenButtons.add(name.trim().toLowerCase(Locale.ROOT));
+			}
+		}
+		COMMUNITY_HIDDEN_BUTTONS = hiddenButtons;
 		final String[] allowedBuffs = config.getString("CommunityAvailableBuffs", "").split(",");
 		COMMUNITY_AVAILABLE_BUFFS = new HashSet<>(allowedBuffs.length);
 		for (String s : allowedBuffs)

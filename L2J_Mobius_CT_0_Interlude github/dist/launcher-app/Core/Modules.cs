@@ -19,6 +19,9 @@ public sealed class ModuleInfo
     public string Directory { get; init; } = "";
     public bool Enabled { get; set; }
     public bool Valid { get; init; }
+    // True when the module ships with the server files (named in core-modules.txt),
+    // false when the player added it themselves.
+    public bool Core { get; init; }
     public string Problem { get; init; } = "";
 }
 
@@ -34,13 +37,25 @@ public sealed class Modules
 
     public string Root => _root;
 
+    // The file that names the modules shipped with the server files, one id per
+    // line. It travels with the game files, so it always matches the modules the
+    // installed release shipped, whatever version the launcher itself is.
+    public const string CoreListFile = "core-modules.txt";
+
+    // False when the install has no core-modules.txt (a release from before the
+    // list existed). The panel then shows one list, as it did before, instead of
+    // guessing which modules are core.
+    public bool HasCoreList { get; private set; }
     // All installed modules, ordered by display name. Invalid ones are still listed
     // (with a reason) so a player can see and remove them rather than being puzzled.
     public List<ModuleInfo> Scan()
     {
         var list = new List<ModuleInfo>();
+        HasCoreList = false;
         if (!System.IO.Directory.Exists(_root))
             return list;
+
+        var core = ReadCoreList();
 
         foreach (var dir in System.IO.Directory.GetDirectories(_root))
         {
@@ -49,14 +64,45 @@ public sealed class Modules
             if (!File.Exists(manifest))
                 continue;
 
-            list.Add(Read(dir, name, manifest));
+            list.Add(Read(dir, name, manifest, core.Contains(name)));
         }
 
         list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
         return list;
     }
 
-    private ModuleInfo Read(string dir, string dirName, string manifest)
+    // Reads the shipped-module ids. A missing or unreadable file leaves HasCoreList
+    // false and the set empty, so nothing is marked core by accident.
+    private HashSet<string> ReadCoreList()
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var path = Path.Combine(_root, CoreListFile);
+        if (!File.Exists(path))
+            return ids;
+
+        try
+        {
+            foreach (var raw in File.ReadAllLines(path))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#')
+                    continue;
+                ids.Add(line);
+            }
+            HasCoreList = true;
+        }
+        catch (IOException)
+        {
+            ids.Clear();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            ids.Clear();
+        }
+        return ids;
+    }
+
+    private ModuleInfo Read(string dir, string dirName, string manifest, bool core)
     {
         string id = "", name = "", version = "", author = "", description = "", problem = "";
         var valid = true;
@@ -97,7 +143,8 @@ public sealed class Modules
             Directory = dir,
             Enabled = ReadEnabled(dir),
             Valid = valid,
-            Problem = problem
+            Problem = problem,
+            Core = core
         };
     }
 

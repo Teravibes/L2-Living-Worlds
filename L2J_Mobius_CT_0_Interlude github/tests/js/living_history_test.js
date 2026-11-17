@@ -51,7 +51,7 @@ const sandbox = {
 const api = {};
 new Function(...Object.keys(sandbox), "__api", scriptMatch[1] +
   "\n;Object.assign(__api,{lpHRng,LpHReservoir,LpHDecimator,LpHDecisionKeeper,LpHSampleThinner,lpHCsvFields,lpHSampleRow,lpHReadLines,lpHLoadRun,lpHParity,lpHCompare,lpHWhy," +
-  "lpHEconomy,lpHHuntingSpans,lpHBotsAt,lpHFrameTimes,lpHPosition,lpHParseAnchors,lpHThinDecisions,lpHSimLabel,lpHOrderFiles,lpHFiles,lpHLoadEconomy,lpHDecisionsPerBot,lpHSpanTuple,lpHRatesOf,LpHRateAccumulator,lpHSpanOf});"
+  "lpHEconomy,lpHBotsAt,lpHFrameTimes,lpHPosition,lpHParseAnchors,lpHThinDecisions,lpHSimLabel,lpHOrderFiles,lpHFiles,lpHLoadEconomy,lpHDecisionsPerBot,lpHSpanTuple,lpHRatesOf,LpHRateAccumulator,lpHSpanOf});"
 )(...Object.values(sandbox), api);
 const A = api;
 // The same script with a storage that refuses everything (private mode, a blocked or full storage).
@@ -144,7 +144,9 @@ function mixedRows(steady, flippers, n) {
   }
   return rows;
 }
-const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) => { if (id < steady) A.lpHHuntingSpans(rows, run.spanGap).forEach(s => { h += s[2]; }); }); return h; };
+// The hunting spans of one bot's rows that count for rates (lpHSpanOf, at most two intervals apart), as the accumulator takes them.
+const spansOf = (rows, interval) => { const out = []; for (let i = 1; i < rows.length; i++) { if (rows[i].t <= rows[i - 1].t) continue; const sp = A.lpHSpanOf(rows[i - 1], rows[i]); if (sp && sp.gap <= 2 * interval) out.push(sp); } return out; };
+const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) => { if (id < steady) spansOf(rows, run.spanGap).forEach(s => { h += s.tuple[0]; }); }); return h; };
 
 (async () => {
   console.log("csv and line reading");
@@ -190,7 +192,7 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   const lateRates = (thinner, from) => {
     const run = thinner.finish();
     const tot = [0, 0, 0, 0, 0];
-    run.bots.forEach(rows => A.lpHHuntingSpans(rows, run.spanGap).forEach(sp => { if (sp[1].t >= from) { const tt = A.lpHSpanTuple(sp[0], sp[1], sp[2]); for (let i = 0; i < 5; i++) tot[i] += tt[i]; } }));
+    run.bots.forEach(rows => spansOf(rows, run.spanGap).forEach(sp => { if (sp.t >= from) { const tt = sp.tuple; for (let i = 0; i < 5; i++) tot[i] += tt[i]; } }));
     return { run, kph: tot[1] / tot[0], eph: tot[3] / tot[0], hours: tot[0] };
   };
   const fullT = new A.LpHSampleThinner(0); feed(fullT, HEADER_OLD, bigRows);
@@ -254,7 +256,7 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   }
   const racc = new A.LpHRateAccumulator(); rrows.forEach(r => racc.add(r));
   const rres = racc.finish();
-  const brute = side => { const out = new Map(); perBotRows.forEach((rows, id) => { const tot = [0, 0, 0, 0, 0]; A.lpHHuntingSpans(rows, 900000).forEach(sp => { if ((sp[0].phase === "hot" ? "hot" : "cold") === side) { const tt = A.lpHSpanTuple(sp[0], sp[1], sp[2]); for (let i = 0; i < 5; i++) tot[i] += tt[i]; } }); out.set(id, tot); }); return out; };
+  const brute = side => { const out = new Map(); perBotRows.forEach((rows, id) => { const tot = [0, 0, 0, 0, 0]; spansOf(rows, 900000).forEach(sp => { if (sp.side === side) { const tt = sp.tuple; for (let i = 0; i < 5; i++) tot[i] += tt[i]; } }); out.set(id, tot); }); return out; };
   const bh = brute("hot"), bc = brute("cold");
   let rdiff = 0; rres.bots.forEach((b, id) => { for (let i = 0; i < 5; i++) rdiff = Math.max(rdiff, Math.abs(b.hot[i] - bh.get(id)[i]), Math.abs(b.cold[i] - bc.get(id)[i])); });
   check(rrows.length > 20000 && rres.interval === 900000 && rdiff < 1e-6, "a randomized run over the estimate window matches the brute-force totals (" + rrows.length + " rows, max difference " + rdiff + ")");
@@ -267,10 +269,10 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
 
   console.log("deaths inside a hunting span");
   const dead = (t, act, deaths, exp) => ({ t, activity: act, zone: act === "hunting" ? "Z" : "", phase: "cold", kills: 0, deaths, exp, adena: 0, level: 20 });
-  const dsp = A.lpHHuntingSpans([dead(0, "hunting", 0, 0), dead(900000, "hunting", 0, 100), dead(1800000, "dead", 1, 50), dead(2700000, "hunting", 1, 60)], 900000);
-  const dtot = dsp.map(x => A.lpHSpanTuple(x[0], x[1], x[2])).reduce((a, x) => a.map((v, i) => v + x[i]), [0, 0, 0, 0, 0]);
+  const dsp = spansOf([dead(0, "hunting", 0, 0), dead(900000, "hunting", 0, 100), dead(1800000, "dead", 1, 50), dead(2700000, "hunting", 1, 60)], 900000);
+  const dtot = dsp.map(x => x.tuple).reduce((a, x) => a.map((v, i) => v + x[i]), [0, 0, 0, 0, 0]);
   check(dsp.length === 2 && dtot[2] === 1 && dtot[3] === 100, "a hunting -> dead span counts with its death (and no negative exp): deaths " + dtot[2]);
-  check(A.lpHHuntingSpans([dead(0, "dead", 0, 0), dead(900000, "hunting", 1, 5)], 900000).length === 0, "dead -> hunting is not a hunting span");
+  check(spansOf([dead(0, "dead", 0, 0), dead(900000, "hunting", 1, 5)], 900000).length === 0, "dead -> hunting is not a hunting span");
   const dparity = A.lpHParity({ hasPhase: true, spanGap: 900000, bots: new Map([[1, [Object.assign(dead(0, "hunting", 0, 0), { id: 1, name: "A", cls: 1, clsName: "F", phase: "hot" }), Object.assign(dead(900000, "dead", 1, 0), { id: 1, name: "A", cls: 1, clsName: "F", phase: "hot" })]]]) });
   check(dparity.perZone.length === 0, "a zone row needs both hot and cold time");
   const dhc = (ph, id) => [0, 1, 2, 3, 4, 5, 6, 7].map(k => Object.assign(dead(k * 900000, k === 5 ? "dead" : "hunting", k >= 5 ? 1 : 0, k * 100), { id, name: "N" + id, cls: 1, clsName: "F", phase: ph, kills: k * 2 }));

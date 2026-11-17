@@ -244,23 +244,6 @@ class LpHSampleThinner {
 }
 
 // ---------------------------------------------------------------- rates, parity, compare
-// The [prev, cur, hours] spans of one bot's rows that count for rates: both samples hunting, in the same zone (and phase), at most
-// two intervals apart, exp known at both ends. A span that starts hunting and ends with the bot dead counts too, with its death
-// (the zone is then the one it was hunting in, and a loss of exp is not counted as negative exp): a bot that dies stops hunting, so
-// without this no death would ever fall inside a hunting span.
-function lpHHuntingSpans(rows, interval, samePhase){
-  const out = [];
-  for (let i = 1; i < rows.length; i++){
-    const prev = rows[i - 1], cur = rows[i];
-    const hunting = a => a === "" || a === "hunting";
-    if (!hunting(prev.activity)) continue;
-    if (cur.activity !== "dead" && (prev.activity !== cur.activity || prev.zone !== cur.zone || !hunting(cur.activity))) continue;
-    if (samePhase !== false && prev.phase !== cur.phase) continue;
-    if (cur.t - prev.t > 2 * interval || prev.exp === null || cur.exp === null) continue;
-    out.push([prev, cur, (cur.t - prev.t) / LP_H_HOUR]);
-  }
-  return out;
-}
 // [hours, kills, deaths, exp, adena] per span
 function lpHSpanTuple(prev, cur, hours){
   const dead = cur.activity === "dead";
@@ -373,7 +356,10 @@ function lpHRatesOf(bots, blocks){
   bots.forEach(rows => rows.forEach(r => acc.add(r)));
   return acc.finish();
 }
-// One hunting span between two consecutive raw rows of a bot, or null: the rule of lpHHuntingSpans, with the gap left to the caller.
+// One hunting span between two consecutive raw rows of a bot, or null. It counts for rates when both samples are hunting, in the
+// same zone and phase, exp known at both ends, and (left to the caller) at most two intervals apart. A span that starts hunting
+// and ends with the bot dead counts too, with its death (the zone is then the one it was hunting in, and a loss of exp is not
+// counted as negative exp): a bot that dies stops hunting, so without this no death would ever fall inside a hunting span.
 function lpHSpanOf(prev, cur){
   const hunting = a => a === "" || a === "hunting";
   if (!hunting(prev.activity)) return null;

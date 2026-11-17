@@ -14,7 +14,7 @@
  * Big runs stay responsive because the files are streamed in chunks, one file at a time, and kept bounded while reading:
  *   - rates (Hot vs cold, Compare) are summed from every RAW row while it streams (LpHRateAccumulator): hunting-span totals per
  *     bot, per zone / 5-level band / phase and in 12 fixed time windows of the run per bot (Compare's blocks; a span counts in the
- *     window it ends in; the run's first and last sample time are read from the two ends of the files first). Thinning the replay
+ *     window it ends in; the run's last sample time is read from the end of the newest file first, its first from the first row read). Thinning the replay
  *     never changes them. The "two intervals apart" rule uses the interval_ms the export wrote on each row; a run from before that
  *     column falls back to the median gap of the first 20,000 raw rows.
  *   - replay rows: when a run holds more than the Replay detail setting (default LP_H_MAX_ROWS; kept in localStorage) rows, every stride-th row of a bot is kept, plus rows where its
@@ -291,7 +291,7 @@ function lpHTooSmall(total, bots){
 // With no bot having two rows there is no gap and no span: `rates.none` is set.
 const LP_H_ESTIMATE = 20000, LP_H_MIN_GAPS = 1000, LP_H_RECHECK = 500;
 class LpHRateAccumulator {
-  // range {t0, t1}: the run's first and last sample time (for the Compare windows); blocks: how many windows
+  // range {t0, t1}: the run's first and last sample time (for the Compare windows; t0 null: the first row added); blocks: how many windows
   constructor(estimateRows, range, blocks){
     this.estimateRows = estimateRows || LP_H_ESTIMATE;
     this.t0 = range ? range.t0 : 0; this.t1 = range ? range.t1 : 0; this.blockCount = blocks || LP_H_BLOCKS;
@@ -299,6 +299,7 @@ class LpHRateAccumulator {
     this.gapCounts = new Map(); this.gapTotal = 0; this.interval = null; this.rows = 0; this.batch = []; this.candidate = null; this.sawGap = false; this.recorded = false;
   }
   add(row){
+    if (this.t0 === null) this.t0 = row.t;
     this.rows++;
     const prev = this.prev.get(row.id);
     let b = this.bots.get(row.id);
@@ -618,10 +619,10 @@ async function lpHFiles(dir, name){
   for (const n of lpHOrderFiles(names, name)) out.push(await dir.getFileHandle(n));
   return out;
 }
-// Calls fn(file, index) for each handle in turn and lets go of the file before opening the next.
-async function lpHEachFile(handles, fn){
+// Calls fn(file, index) for each handle in turn and lets go of the file before opening the next. first: the first handle's file when it is already open.
+async function lpHEachFile(handles, fn, first){
   for (let i = 0; i < handles.length; i++){
-    let file = await handles[i].getFile();
+    let file = (i === 0 && first) ? first : await handles[i].getFile();
     await fn(file, i);
     file = null;
   }
@@ -676,20 +677,27 @@ async function lpHFileEdges(file){
   for (let i = tail.length - 1; i >= 0; i--){ const t = tail[i] ? tOf(tail[i]) : null; if (t !== null) return { first, last: t }; }
   return { first, last: first };
 }
-// {t0, t1}: the first row of the oldest file that has rows to the last row of the newest one (rows are written in time order); null when no file has rows.
-async function lpHTimeRange(handles){
-  let t0 = null, t1 = null;
-  for (let i = 0; i < handles.length && t0 === null; i++){ const e = await lpHFileEdges(await handles[i].getFile()); if (e) t0 = e.first; }
-  for (let i = handles.length - 1; i >= 0 && t1 === null; i--){ const e = await lpHFileEdges(await handles[i].getFile()); if (e) t1 = e.last; }
-  return (t0 === null || t1 === null) ? null : { t0, t1: Math.max(t0, t1) };
+// {t1, file, index}: the last row of the newest file that has rows (rows are written in time order) and that file; null when no file has rows.
+// Only the end of the file is read, but the desktop launcher's bridge hands over a whole file per getFile(), so the file is
+// returned too: when it is also the first one read (a run of one file), the loader reads it from here instead of again.
+async function lpHLastTime(handles){
+  for (let i = handles.length - 1; i >= 0; i--){
+    const file = await handles[i].getFile();
+    const e = await lpHFileEdges(file);
+    if (e) return { t1: e.last, file, index: i };
+  }
+  return null;
 }
 // Loads one run folder: {bots: Map id -> rows, interval, spanGap, thin, rows, totalRows, hasX, hasPhase, why, economy, decisionsTotal, t0, t1}. null when it has no samples.
 async function lpHLoadRun(dir, progress, maxRows){
   const files = await lpHFiles(dir, LP_H_FILES.samples);
   if (!files.length) return null;
   const say = p => { if (progress) progress(p); };
-  const range = await lpHTimeRange(files); // the run's first and last sample time, read from the two ends of the files
-  if (!range) return null;
+  const last = await lpHLastTime(files); // the run's last sample time, from the end of the newest file; the first comes with the first row read
+  if (!last) return null;
+  const range = { t0: null, t1: last.t1 };
+  const reuse = last.index === 0 ? last.file : null; // one file at a time: any other file is let go and opened again in turn
+  last.file = null;
   const thinner = new LpHSampleThinner(maxRows === undefined ? LP_H_MAX_ROWS : maxRows);
   const rates = new LpHRateAccumulator(undefined, range);
   await lpHEachFile(files, (file, n) => {
@@ -703,7 +711,7 @@ async function lpHLoadRun(dir, progress, maxRows){
         thinner.add(row);
       }
     }, { csv: true, progress: p => say("Reading samples, file " + (n + 1) + " of " + files.length + ", " + Math.round(p * 100) + "%") });
-  });
+  }, reuse);
   const run = thinner.finish();
   if (!run.bots.size) return null;
   run.rates = rates.finish();

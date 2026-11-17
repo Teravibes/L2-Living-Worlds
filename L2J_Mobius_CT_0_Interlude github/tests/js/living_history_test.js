@@ -438,7 +438,7 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   const cutAt = Math.floor(rowsA.length / 2);
   const runA = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv.1": csvOf(rowsA.slice(0, cutAt), true), "LivingPopulation-samples.csv": csvOf(rowsA.slice(cutAt), true) }), null, 0);
   const runB = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv": csvOf(rowsB, true) }), null, 4000); // thinned replay, same rates
-  check(runA.rates.recorded === true && runA.rates.t0 === rowsA[0].t && runA.rates.t1 === rowsA[rowsA.length - 1].t, "the recorded interval is used, and the time range is read from the two ends of the files");
+  check(runA.rates.recorded === true && runA.rates.t0 === rowsA[0].t && runA.rates.t1 === rowsA[rowsA.length - 1].t, "the recorded interval is used; the time range runs from the first row read to the end of the newest file");
   const refA = reference(rowsA), refB = reference(rowsB);
   let bd = 0; runA.rates.bots.forEach((b, id) => { for (let i = 0; i < 5; i++) { bd = Math.max(bd, Math.abs(b.hot[i] - refA.bots.get(id).hot[i]), Math.abs(b.cold[i] - refA.bots.get(id).cold[i])); for (let w = 0; w < 12; w++) bd = Math.max(bd, Math.abs(b.blocks[w][i] - refA.bots.get(id).blocks[w][i])); } });
   check(runA.rates.bots.size === 30 && bd < 1e-9, "bot totals and every time window equal the brute-force pass over all spans (" + rowsA.length + " rows, max difference " + bd + ")");
@@ -448,11 +448,23 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   // the same run without the column falls back to the estimate and is the same up to the interval switch lag
   const runOld = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv": csvOf(rowsA, false) }), null, 0);
   check(runOld.rates.recorded === false && runOld.rates.interval > 0, "a run without interval_ms falls back to the estimate (" + runOld.rates.interval + ")");
-  // the range comes from the two ends of the files: a cut last line and a header-only newest file do not move it
+  // the end of the range comes from the end of the newest file with rows: a cut last line and a header-only newest file do not move it
   const cutText = csvOf(rowsA.slice(cutAt), true), cutRun = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv.1": csvOf(rowsA.slice(0, cutAt), true), "LivingPopulation-samples.csv": cutText.slice(0, cutText.length - 40) }), null, 0);
   check(cutRun.rates.t1 === rowsA[rowsA.length - 2].t && cutRun.rates.t0 === rowsA[0].t, "a cut-off last line is not taken as the end of the run");
   const emptyNewest = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv.1": csvOf(rowsA, true), "LivingPopulation-samples.csv": HEADER_IVL + "\n" }), null, 0);
   check(emptyNewest && emptyNewest.rows === rowsA.length && emptyNewest.rates.bots.get(1).blocks.reduce((t, w) => t + w[0], 0) > 0, "a header-only live file after the chunks still loads the run");
+  // the launcher's bridge hands over a whole file per getFile(): each file is opened once, only the newest twice (its end is read first, and a bridge reads no less)
+  const counting = (files) => { const dir = memDir(files), opens = {}; return { opens, dir: { async getFileHandle(n){ const h = await dir.getFileHandle(n); return { async getFile(){ opens[n] = (opens[n] || 0) + 1; return h.getFile(); } }; }, values: dir.values } }; };
+  const one = counting({ "LivingPopulation-samples.csv": csvOf(rowsA, true) });
+  const oneRun = await A.lpHLoadRun(one.dir, null, 0);
+  check(oneRun && oneRun.rates.t0 === rowsA[0].t && one.opens["LivingPopulation-samples.csv"] === 1, "a run of one file opens it once (" + JSON.stringify(one.opens) + ")");
+  const tri = counting({ "LivingPopulation-samples.csv.1": csvOf(rowsA.slice(0, 1000), true), "LivingPopulation-samples.csv.2": csvOf(rowsA.slice(1000, cutAt), true), "LivingPopulation-samples.csv": csvOf(rowsA.slice(cutAt), true) });
+  const triRun = await A.lpHLoadRun(tri.dir, null, 0);
+  check(triRun && triRun.rates.t0 === rowsA[0].t && triRun.rates.t1 === rowsA[rowsA.length - 1].t && tri.opens["LivingPopulation-samples.csv.1"] === 1 && tri.opens["LivingPopulation-samples.csv.2"] === 1 && tri.opens["LivingPopulation-samples.csv"] === 2,
+    "a run of three files opens the older two once and the newest twice (" + JSON.stringify(tri.opens) + ")");
+  const lone = counting({ "LivingPopulation-samples.csv.1": csvOf(rowsA, true), "LivingPopulation-samples.csv": HEADER_IVL + "\n" });
+  const loneRun = await A.lpHLoadRun(lone.dir, null, 0);
+  check(loneRun && loneRun.rows === rowsA.length && lone.opens["LivingPopulation-samples.csv.1"] === 1, "when the only file with rows is the first one read it is opened once (" + JSON.stringify(lone.opens) + ")");
   // rows written after the range was read are left out of the rates instead of all landing in the last Compare window
   const lastOf = new Map(); rowsA.forEach(r => lastOf.set(r.id, r));
   const later = Array.from(lastOf.values()).map(r => Object.assign({}, r, { t: rowsA[rowsA.length - 1].t + r.ivl, exp: r.exp + 100, kills: r.kills + 3, activity: r.activity === "dead" ? "hunting" : r.activity }));

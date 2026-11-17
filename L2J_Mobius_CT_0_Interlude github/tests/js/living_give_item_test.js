@@ -105,11 +105,11 @@ check(ids(lpGiveFilter(w, cat, "", "", "3")) === "3", "by item id typed in searc
 check(lpGiveGradesOf(cat.filter(e => e.k === "WEAPON")).join() === "5,1", "grades list, best first");
 
 console.log(">>> confirmation and request");
-check(lpGiveSentence(bot(true), w, cat[0], 1) === "Equips Long Sword on Tester; Long Sword goes to its bag.", "equip sentence says the replaced piece goes to its bag: " + lpGiveSentence(bot(true), w, cat[0], 1));
+check(lpGiveSentence(bot(true), w, cat[0], 1) === "Equips Long Sword on Tester as a gift (stays on until a higher grade opens); Long Sword goes to its bag.", "equip sentence says the replaced piece goes to its bag: " + lpGiveSentence(bot(true), w, cat[0], 1));
 const ears = Object.assign(bot(true), { give: { gear: { EAR1: 1 } } });
-check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester.", "an earring with the other side free goes there and takes nothing off");
+check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester as a gift (stays on until a higher grade opens).", "an earring with the other side free goes there and takes nothing off");
 ears.give.gear.EAR2 = 2;
-check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester; Long Sword goes to its bag.", "with both sides worn the chosen one goes to its bag");
+check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester as a gift (stays on until a higher grade opens); Long Sword goes to its bag.", "with both sides worn the chosen one goes to its bag");
 check(lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[6], 3) === "Puts 3 " + cat[6].n + " in Tester's bag as a gift: it never sells it.", "a bag gift is a gift, never sold: " + lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[6], 3));
 check(/^Puts 1 Long Sword in Tester's bag as a gift: it never sells it, and wears it if its class uses it/.test(lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[0], 1)), "gear in the bag may be worn by the player-gift rule");
 check(/^Teaches Tester Recipe: Soulshot D/.test(lpGiveSentence(bot(true), slot(bot(true), "recipe"), cat[6], 1)), "recipe sentence says teach");

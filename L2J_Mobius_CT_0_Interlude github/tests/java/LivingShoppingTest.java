@@ -2072,7 +2072,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final ColdBot found = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
 		given.getItems().takeIn(IRON_ORE, 30L);
 		found.getItems().takeIn(IRON_ORE, 30L);
-		GiveItems.bagGift(given, IRON_ORE);
+		GiveItems.markGift(given, IRON_ORE);
 		check("a bag gift of crafting material is kept, a found one is not", (ColdLife.keep(given, context).getOrDefault(IRON_ORE, 0L) == 30L) && !ColdLife.keep(found, context).containsKey(IRON_ORE));
 		final BotItems.Visit kept = given.getItems().visit(ColdLife.keep(given, context), 10, context.storage().catalog());
 		final BotItems.Visit sold = found.getItems().visit(ColdLife.keep(found, context), 10, context.storage().catalog());

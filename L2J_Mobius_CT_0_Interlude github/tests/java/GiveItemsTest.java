@@ -38,12 +38,45 @@ public class GiveItemsTest
 	private static final Map<Integer, LivingGear.Piece> PIECES = Map.of(10, SWORD, 11, S_SWORD, 12, STAFF, 13, TWO_HANDER, 20, SHIELD, 30, CHEST, 31, FULL, 32, LEGS, 33, ROBE);
 	private static final LivingGear.Items ITEMS = PIECES::get;
 	private static final LivingGear.Fit WARRIOR = new LivingGear.Fit("HEAVY", Set.of("SWORD", "BLUNT"), false, true, 0);
+	private static final ColdLife.GearShop SHOP = new ColdLife.GearShop()
+	{
+		@Override
+		public LivingGear.Items items()
+		{
+			return ITEMS;
+		}
+
+		@Override
+		public LivingGear.Fit fit(int classId)
+		{
+			return WARRIOR;
+		}
+
+		@Override
+		public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+		{
+			return List.of();
+		}
+
+		@Override
+		public boolean wearable(int itemId)
+		{
+			return true;
+		}
+
+		@Override
+		public int tierStep()
+		{
+			return 10;
+		}
+	};
 
 	public static void main(String[] args) throws Exception
 	{
 		parsing();
 		gear();
 		replacedToBag();
+		equipGiftStaysOn();
 		serverFacts();
 		legalLists();
 		described();
@@ -142,42 +175,26 @@ public class GiveItemsTest
 		bot.setEnchant(20, 3);
 		bot.setAugment(10, 4242);
 		final GiveItems.Equip equip = GiveItems.equipCold(TWO_HANDER, LivingGear.Slot.WEAPON, WARRIOR, 80, false, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN);
-		GiveItems.wearCold(bot, equip, new ColdLife.GearShop()
-		{
-			@Override
-			public LivingGear.Items items()
-			{
-				return ITEMS;
-			}
-
-			@Override
-			public LivingGear.Fit fit(int classId)
-			{
-				return WARRIOR;
-			}
-
-			@Override
-			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
-			{
-				return List.of();
-			}
-
-			@Override
-			public boolean wearable(int itemId)
-			{
-				return true;
-			}
-
-			@Override
-			public int tierStep()
-			{
-				return 10;
-			}
-		});
+		GiveItems.wearCold(bot, TWO_HANDER.itemId(), equip, SHOP);
 		truth(Integer.valueOf(13).equals(LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON)) && !LivingGear.decode(bot.getGear()).containsKey(LivingGear.Slot.SHIELD), "the two-handed gift is worn, the shield is off");
 		truth((bot.getItems().held(10) == 1L) && (bot.getItems().held(20) == 1L), "the replaced sword and shield are in its bag, nothing destroyed");
 		truth(bot.getSpares().of(10).equals(List.of(new BotSpares.Spare(10, 5, 4242))) && bot.getSpares().of(20).equals(List.of(new BotSpares.Spare(20, 3, 0))), "they keep their enchant and augmentation there (got " + bot.getSpares().all() + ")");
 		truth((bot.getAugWeapon() == 0) && (bot.getItems().held(13) == 0L), "the augmentation went with the old sword; the gift itself is worn, not in the bag");
+	}
+
+	private static void equipGiftStaysOn()
+	{
+		// Owner's call (Nov 17): gear the GM puts on a slot is a gift, as a player's, so it stays on until a higher grade comes along. A
+		// weaker sword replacing a two-hander: the two-hander goes to the bag, and the bot's look at its bag (ColdLife.wearDrops, what
+		// wearSaved runs at a town visit) does not put it back on over the gift.
+		final ColdBot bot = new ColdBot();
+		bot.setLevel(45);
+		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.WEAPON, 13)));
+		final GiveItems.Equip equip = GiveItems.equipCold(SWORD, LivingGear.Slot.WEAPON, WARRIOR, 45, false, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN);
+		GiveItems.wearCold(bot, SWORD.itemId(), equip, SHOP);
+		truth(bot.isGift(SWORD.itemId()) && (bot.getItems().held(13) == 1L), "the given sword is marked as a gift and the two-hander is in the bag");
+		final List<LivingGear.Change> back = ColdLife.wearDrops(bot, SHOP, LivingGear.decode(bot.getGear()), List.of(TWO_HANDER), ITEMS);
+		truth(back.isEmpty(), "the two-hander of the same grade does not go back on over the gift (got " + back + ")");
 	}
 
 	private static void serverFacts()

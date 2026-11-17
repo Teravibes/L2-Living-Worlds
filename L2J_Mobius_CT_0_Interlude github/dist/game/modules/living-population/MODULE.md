@@ -666,6 +666,10 @@ refused, `message`, `at`).
   of Escape, shots and arrows at one stack (2,147,483,647, what its live character can hold); the answer gives the
   amount that went in. A piece a gift replaces (with a two-handed weapon the shield, with a full-body chest the legs)
   goes to the bot's bag and keeps its enchant and augmentation there (BotSpares), as the bots' own swaps do.
+- **Gear put on a slot is a gift** (live and simulated), marked as a real player's (ColdBot gifts, FPC-520): it stays on
+  until a higher grade opens (shopping leaves the slot alone, LivingGear.giftLocked; the bot's look at its bag, cold
+  town visits and live pick-ups alike, puts no piece of the same or a lower grade over it, LivingGear.giftBlocks), so the
+  piece it replaced stays in the bag, and it is never sold.
 - **Live bots** are changed on their character, on the handoff's game-thread executor (where the bot's own gear changes
   run, under the same bot lock; a shutdown waits for it). Gear goes on by the game's own equip after its equip rules are
   checked: nothing is taken off before that, the piece in the chosen earring or ring slot is taken off first (the game

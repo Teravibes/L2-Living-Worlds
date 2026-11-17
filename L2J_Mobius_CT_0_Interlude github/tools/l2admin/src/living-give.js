@@ -110,14 +110,14 @@ function lpGiveSentence(b, slot, item, count){
   if (!item) return "Pick an item.";
   const give = b.give || {};
   if (slot.kind === "equip"){
-    // What it takes off goes to its bag, with its enchant and augmentation (the server's rule: GiveItems.wearCold, livingGiveGear).
+    // What it takes off goes to its bag, with its enchant and augmentation; the gift is marked and stays on until a higher grade (the server's rule: GiveItems.wearCold, markGift).
     const gear = give.gear || {};
     const pair = { EAR1: "EAR2", EAR2: "EAR1", RING1: "RING2", RING2: "RING1" }[slot.key];
     const off = [];
     if (gear[slot.key] && !(pair && !gear[pair])) off.push(lpGiveName(gear[slot.key])); // with the other side of the pair free it goes there
     if (slot.key === "WEAPON" && item.h && gear.SHIELD) off.push(lpGiveName(gear.SHIELD));
     if (slot.key === "CHEST" && item.f && gear.LEGS) off.push(lpGiveName(gear.LEGS));
-    return "Equips " + item.n + " on " + b.name + (off.length ? "; " + off.join(", ") + (off.length > 1 ? " go" : " goes") + " to its bag" : "") + ".";
+    return "Equips " + item.n + " on " + b.name + " as a gift (stays on until a higher grade opens)" + (off.length ? "; " + off.join(", ") + (off.length > 1 ? " go" : " goes") + " to its bag" : "") + ".";
   }
   if (slot.kind === "supply"){
     let extra = "";
@@ -130,7 +130,7 @@ function lpGiveSentence(b, slot, item, count){
     const how = b.hot ? "through the game's own recipe book (same checks as using the item)" : "in the crafting model; it uses it on its next craft decision";
     return "Teaches " + b.name + " " + item.n + (item.pn ? " (makes " + item.pn + ")" : "") + " " + how + "." + known;
   }
-  // A bag gift is a gift as a player's (the server's rule: GiveItems.bagGift, LivingGifts.given).
+  // A bag gift is a gift as a player's (the server's rule: GiveItems.markGift, LivingGifts.given).
   return "Puts " + n + " " + item.n + " in " + b.name + "'s bag as a gift: it never sells it" + (item.c === "g" ? ", and wears it if its class uses it and it is not much weaker than what it wears" : "") + ".";
 }
 function lpGiveEntry(b, slot, item, count, force){

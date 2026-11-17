@@ -434,28 +434,32 @@ public final class GiveItems
 
 	/**
 	 * Puts a gift on a simulated bot's row: what it replaces goes to the bot's bag and keeps its enchant and augmentation there
-	 * (BotSpares, by ColdBot.setGear), as the bots' own swaps do. Nothing is destroyed. The bag first, or the spare is dropped.
+	 * (BotSpares, by ColdBot.setGear), as the bots' own swaps do. Nothing is destroyed. The bag first, or the spare is dropped. The gift
+	 * is marked as one ({@link #markGift}), so it stays on until a piece of a higher grade comes along (main's FPC-520 rule:
+	 * LivingGear.giftLocked when shopping, giftBlocks when it looks at its bag), and the piece it replaced does not go back on.
 	 * @param bot the bot (the caller holds its lock)
+	 * @param itemId the gift
 	 * @param equip an accepted {@link #equipCold}
 	 * @param shop the gear data (the gear tier follows the weapon)
 	 */
-	public static void wearCold(ColdBot bot, Equip equip, ColdLife.GearShop shop)
+	public static void wearCold(ColdBot bot, int itemId, Equip equip, ColdLife.GearShop shop)
 	{
-		for (int itemId : equip.replaced())
+		for (int replaced : equip.replaced())
 		{
-			bot.getItems().takeIn(itemId, 1L);
+			bot.getItems().takeIn(replaced, 1L);
 		}
 		ColdLife.setGear(bot, equip.after(), shop);
+		markGift(bot, itemId);
 	}
 
 	/**
-	 * Marks what the Bag slot put in a bot's bag as a gift, the way main marks a real player's (ColdBot gifts, FPC-520): it is never
-	 * sold (ColdLife.keep), cold or live, whatever it is (crafting materials and recipe items too, not only gear), up to the
-	 * ColdBot.MAX_GIFTS newest gift ids.
+	 * Marks what the Give item tool gave a bot (the Bag slot, or gear put on a slot) as a gift, the way main marks a real player's
+	 * (ColdBot gifts, FPC-520): it is never sold (ColdLife.keep), cold or live, whatever it is (crafting materials and recipe items
+	 * too, not only gear), and worn gear stays on until a higher grade opens.
 	 * @param bot the bot
 	 * @param itemId what was given
 	 */
-	public static void bagGift(ColdBot bot, int itemId)
+	public static void markGift(ColdBot bot, int itemId)
 	{
 		bot.addGift(itemId);
 	}

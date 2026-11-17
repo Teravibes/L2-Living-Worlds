@@ -81,6 +81,8 @@ final class LivingGiveItems
 	private static final int ADENA_ITEM = 57;
 	/** How many seconds a gift waits for a bot switching between live and simulated before it is refused. */
 	private static final int SETTLE_TRIES = 30;
+	/** The answer's word on gear put on a slot: a gift, as a player's (GiveItems.markGift). */
+	private static final String EQUIP_GIFT = " as a gift (stays on until a higher grade opens)";
 
 	private final Host _host;
 	private volatile boolean _enabled = true;
@@ -424,8 +426,8 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(equip.refusal());
 				}
-				GiveItems.wearCold(bot, equip, gear); // what it replaces goes to its bag with its enchant and augmentation; the gear tier follows the weapon
-				final String text = "Equips " + itemName(request.itemId()) + " on " + who + toBag(equip.replaced());
+				GiveItems.wearCold(bot, request.itemId(), equip, gear); // what it replaces goes to its bag with its enchant and augmentation; the gear tier follows the weapon; marked as a gift
+				final String text = "Equips " + itemName(request.itemId()) + " on " + who + EQUIP_GIFT + toBag(equip.replaced());
 				afterGift(bot, () ->
 				{
 					bot.getDecisions().add(now, null, "Given " + itemName(request.itemId()) + " by a GM (" + text + ")");
@@ -587,10 +589,11 @@ final class LivingGiveItems
 				afterGift(bot, () ->
 				{
 					mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player)); // as worn: an earring or ring may sit in the other slot of its pair; what it took off stays in the character's bag and reaches the row's bag (with its enchant and augmentation) at the next look at its bag, as its own swaps do
-					bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (equipped)");
+					GiveItems.markGift(bot, request.itemId()); // stays on until a higher grade opens: its next look at its bag (livingReviewBag, ColdLife.hotDrops) does not put the old piece back on
+					bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (Equips " + template.getName() + " on " + who + EQUIP_GIFT + toBag(equip.replaced()) + ")");
 					bookItems(bot, request.itemId(), 1L);
 				});
-				return GiveItems.Verdict.yes("Equips " + template.getName() + " on " + who + toBag(equip.replaced()));
+				return GiveItems.Verdict.yes("Equips " + template.getName() + " on " + who + EQUIP_GIFT + toBag(equip.replaced()));
 			}
 			case SUPPLY:
 			{
@@ -669,7 +672,7 @@ final class LivingGiveItems
 		{
 			if (gift)
 			{
-				GiveItems.bagGift(bot, request.itemId()); // never sold, cold or live (main's player-gift mark)
+				GiveItems.markGift(bot, request.itemId()); // never sold, cold or live (main's player-gift mark)
 			}
 			bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM" + (gift ? " (a gift: never sold)" : ""));
 			bookItems(bot, request.itemId(), request.count());

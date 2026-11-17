@@ -3341,7 +3341,15 @@ public class LivingPopulationManager
 		bot.setHotLock(false);
 		bot.getDecisions().add(now, null, "Born a level 1 " + ClassPath.name(baseClass) + " (custom bot, path to " + ClassPath.name(design.classId()) + ") " + ((town != null) ? ("in " + town.name()) : ("at the " + design.race() + " starting point")) + ". Goal: hunt to level up");
 		final PhaseSnapshot.Result result = CustomBots.startOf(design, customMaxLevel());
-		if (_travel && (result == null))
+		if (_travel && (result == null) && (town != null))
+		{
+			// A level 1 bot born in a home town arrives there and picks its first zone from that town after its errands, as after a home
+			// town move (moveHome); its race's newbie grounds would be a walk across the map from the town.
+			bot.setTown(town.name());
+			bot.setActivity(ColdLife.TO_TOWN);
+			bot.setLeg(TravelLeg.stay(ColdLife.point(bot), now, 0L));
+		}
+		else if (_travel && (result == null))
 		{
 			ColdLife.adoptStartingZone(bot, _catalog);
 		}

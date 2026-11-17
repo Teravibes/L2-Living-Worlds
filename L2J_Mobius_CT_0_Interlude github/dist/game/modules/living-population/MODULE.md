@@ -666,7 +666,9 @@ Every place a design is made goes through the same code (`LivingPopulationManage
   make room), never on top of the size. When more designs are on than the size leaves room for (after the Merchant and the named
   bots), the extras wait in line, first switched on first born, and are born as slots open. A lowered size removes no bot, as
   before. A design whose name a character took meanwhile waits ("waiting: a character has the name", shown in the panel) without
-  holding a slot, so the next design in line is born; it is tried again once the name is free or the design is renamed. Above level 1 the bot is phased to its starting level by the phase snapshot step (all or nothing): its class on its own
+  holding a slot, so the next design in line is born; it is tried again once the name is free or the design is renamed. A level 1
+  bot with a home town arrives in that town, does its errands and picks its first zone from there (with no home town it starts in
+  its race's newbie grounds, as any newborn). Above level 1 the bot is phased to its starting level by the phase snapshot step (all or nothing): its class on its own
   path for that level, the skills of that level, a set of the grade `LivingGear.allowedGrade` gives that level, supplies, a zone
   picked from its home town, and 2000 adena a level, all booked in the ledger as admin grants. The `PhaseFile` population works
   exactly as before and never phases a custom bot.

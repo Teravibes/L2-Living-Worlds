@@ -114,6 +114,19 @@ function memDir(files) {
     async *values() { for (const name of Object.keys(files)) yield { kind: "file", name }; }
   };
 }
+// memDir, but the server appends `extra` to file `name` after it was first opened (a run still being written).
+function memDirGrowing(files, name, extra) {
+  const dir = memDir(files);
+  let opened = 0;
+  return {
+    async getFileHandle(n) {
+      const h = await dir.getFileHandle(n);
+      if (n !== name) return h;
+      return { async getFile() { return new Blob([files[n] + (opened++ ? extra : "")]); } };
+    },
+    values: dir.values
+  };
+}
 // Rows through the thinner as the loader feeds them; header HEADER_OLD, `rows` = [[...fields]].
 function feed(thinner, header, rows) {
   const ix = {}; header.split(",").forEach((h, i) => { ix[h] = i; });
@@ -440,6 +453,13 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   check(cutRun.rates.t1 === rowsA[rowsA.length - 2].t && cutRun.rates.t0 === rowsA[0].t, "a cut-off last line is not taken as the end of the run");
   const emptyNewest = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv.1": csvOf(rowsA, true), "LivingPopulation-samples.csv": HEADER_IVL + "\n" }), null, 0);
   check(emptyNewest && emptyNewest.rows === rowsA.length && emptyNewest.rates.bots.get(1).blocks.reduce((t, w) => t + w[0], 0) > 0, "a header-only live file after the chunks still loads the run");
+  // rows written after the range was read are left out of the rates instead of all landing in the last Compare window
+  const lastOf = new Map(); rowsA.forEach(r => lastOf.set(r.id, r));
+  const later = Array.from(lastOf.values()).map(r => Object.assign({}, r, { t: rowsA[rowsA.length - 1].t + r.ivl, exp: r.exp + 100, kills: r.kills + 3, activity: r.activity === "dead" ? "hunting" : r.activity }));
+  const laterSpans = Array.from(lastOf.values()).filter((r, i) => { const sp = A.lpHSpanOf(r, later[i]); return sp && sp.gap <= 2 * r.ivl; }).length;
+  const grownRun = await A.lpHLoadRun(memDirGrowing({ "LivingPopulation-samples.csv.1": csvOf(rowsA.slice(0, cutAt), true), "LivingPopulation-samples.csv": csvOf(rowsA.slice(cutAt), true) }, "LivingPopulation-samples.csv", csvOf(later, true).split("\n").slice(1).join("\n")), null, 0);
+  let gd = 0; grownRun.rates.bots.forEach((b, id) => { for (let i = 0; i < 5; i++) for (let w = 0; w < 12; w++) gd = Math.max(gd, Math.abs(b.blocks[w][i] - refA.bots.get(id).blocks[w][i])); });
+  check(laterSpans > 0 && grownRun.rates.t1 === rowsA[rowsA.length - 1].t && gd < 1e-9, "rows appended while the run is read (" + laterSpans + " more hunting spans) leave every Compare window as it was (max difference " + gd + ")");
   check(Math.abs(cutRun.rates.bots.get(2).hot[0] + cutRun.rates.bots.get(2).cold[0] - (refA.bots.get(2).hot[0] + refA.bots.get(2).cold[0])) < 5, "a cut-off last line only loses that row");
 
   console.log("replay detail when storage refuses");

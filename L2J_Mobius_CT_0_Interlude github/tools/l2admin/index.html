@@ -5759,7 +5759,10 @@ async function lpHLoadRun(dir, progress, maxRows){
       const f = lpHCsvFields(line);
       if (!ix){ ix = { __len: f.length }; f.forEach((h, i) => { ix[h.trim()] = i; }); return; }
       const row = lpHSampleRow(f, ix);
-      if (row){ rates.add(row); thinner.add(row); }
+      if (row){
+        if (row.t <= range.t1) rates.add(row); // a row the server wrote after the range was read would all land in the last Compare window
+        thinner.add(row);
+      }
     }, { csv: true, progress: p => say("Reading samples, file " + (n + 1) + " of " + files.length + ", " + Math.round(p * 100) + "%") });
   });
   const run = thinner.finish();

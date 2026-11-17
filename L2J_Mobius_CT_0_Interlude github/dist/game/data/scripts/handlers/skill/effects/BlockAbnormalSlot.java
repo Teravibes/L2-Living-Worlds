@@ -69,9 +69,9 @@ public class BlockAbnormalSlot extends AbstractEffect
 			
 			for (AbstractEffect effect : info.getEffects())
 			{
-				if (effect instanceof BlockAbnormalSlot block)
+				if (effect instanceof BlockAbnormalSlot)
 				{
-					slots.removeAll(block._blockAbnormalSlots);
+					slots.removeAll(((BlockAbnormalSlot) effect)._blockAbnormalSlots);
 				}
 			}
 		}

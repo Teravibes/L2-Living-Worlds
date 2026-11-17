@@ -63,9 +63,24 @@ public final class DecisionLog
 		 * @param text the decision
 		 */
 		void decision(ColdBot bot, long at, String key, String text);
+
+		/**
+		 * As {@link #decision(ColdBot, long, String, String)}, with the structured detail of the decision.
+		 * @param detail JSON members to add to the exported line (no braces), or null; never part of the text shown to GMs
+		 */
+		default void decision(ColdBot bot, long at, String key, String text, String detail)
+		{
+			decision(bot, at, key, text);
+		}
 	}
 
 	private static volatile Sink _sink;
+
+	/** @return whether the analysis export is listening, so callers can skip building structured details nobody will read */
+	public static boolean exporting()
+	{
+		return _sink != null;
+	}
 
 	/** A log on its own (not attached to a bot). */
 	public DecisionLog()
@@ -104,9 +119,14 @@ public final class DecisionLog
 	 * A decision reported by a pure layer (such as {@link ColdEconomy}) for the caller to log.
 	 * @param key a stable key for a repeating situation, or null for a one-off decision that is always logged
 	 * @param text the decision in plain words
+	 * @param detail JSON members for the analysis export only (such as the planner's considered options), or null
 	 */
-	public record Event(String key, String text)
+	public record Event(String key, String text, String detail)
 	{
+		public Event(String key, String text)
+		{
+			this(key, text, null);
+		}
 	}
 
 	/**
@@ -116,6 +136,15 @@ public final class DecisionLog
 	 * @param text the decision in plain words; blank text is ignored
 	 */
 	public synchronized void add(long at, String key, String text)
+	{
+		add(at, key, text, null);
+	}
+
+	/**
+	 * As {@link #add(long, String, String)}, with detail for the analysis export only.
+	 * @param detail JSON members (no braces) added to the exported decision line, or null
+	 */
+	public synchronized void add(long at, String key, String text, String detail)
 	{
 		if ((text == null) || text.isBlank())
 		{
@@ -138,7 +167,7 @@ public final class DecisionLog
 		{
 			try
 			{
-				sink.decision(_owner, at, key, text);
+				sink.decision(_owner, at, key, text, detail);
 			}
 			catch (RuntimeException e)
 			{
@@ -157,7 +186,7 @@ public final class DecisionLog
 		final Set<String> reported = new HashSet<>();
 		for (Event event : events)
 		{
-			add(at, event.key(), event.text());
+			add(at, event.key(), event.text(), event.detail());
 			if (event.key() != null)
 			{
 				reported.add(event.key());

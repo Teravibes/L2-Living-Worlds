@@ -27,12 +27,18 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.IntToLongFunction;
+import java.util.function.LongFunction;
 import java.util.logging.Logger;
 
 /**
@@ -42,11 +48,14 @@ import java.util.logging.Logger;
  * A new run ({@link #newRun}: a fresh or reset population, or the GM command) moves the files of the last run into
  * {@code LivingPopulation-runs/<sim time>/}, so every file pair holds one run.
  * Decisions are queued by whatever thread logs them and written by the resolver thread.
+ * With an economy source ({@code LivingPopulation-economy.jsonl}) every sample also writes one economy snapshot line. A
+ * sample's last columns x, y, z, pos_kind say where the bot is and how exact that is ({@link Position}); a decision line
+ * that came from the goal planner also carries "considered" and "chosen" ({@link GoalPlanner#exportJson}).
  */
 public final class SimExport implements DecisionLog.Sink
 {
 	/** The CSV header of the state samples. */
-	public static final String SAMPLE_HEADER = "t,sim,id,name,class,class_name,level,exp_into_level,exp_total,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase,clan_id";
+	public static final String SAMPLE_HEADER = "t,sim,id,name,class,class_name,level,exp_into_level,exp_total,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase,clan_id,x,y,z,pos_kind";
 	/** Decisions waiting beyond this many are dropped (nothing is writing them). */
 	public static final int MAX_PENDING = 200_000;
 
@@ -59,6 +68,10 @@ public final class SimExport implements DecisionLog.Sink
 	private final Path _fights;
 	private final IntToLongFunction _expForLevel;
 	private final Path _samples;
+	private final Path _economy;
+	private final Function<ColdBot, Position> _position;
+	private final LongFunction<String> _economyLine;
+	private boolean _economyLogged;
 	private final Path _runs;
 	private final IntFunction<String> _className;
 	private final long _sampleMs;
@@ -80,6 +93,18 @@ public final class SimExport implements DecisionLog.Sink
 	 */
 	public SimExport(Path folder, long sampleMs, long maxBytes, IntFunction<String> className, IntToLongFunction expForLevel)
 	{
+		this(folder, sampleMs, maxBytes, className, expForLevel, null, null);
+	}
+
+	/**
+	 * @param position where a bot is for the x, y, z columns (null: every bot is "none")
+	 * @param economyLine the economy snapshot line for a sim time, written to LivingPopulation-economy.jsonl at every sample (null: no file)
+	 */
+	public SimExport(Path folder, long sampleMs, long maxBytes, IntFunction<String> className, IntToLongFunction expForLevel, Function<ColdBot, Position> position, LongFunction<String> economyLine)
+	{
+		_position = position;
+		_economyLine = economyLine;
+		_economy = folder.resolve("LivingPopulation-economy.jsonl");
 		_decisions = folder.resolve("LivingPopulation-decisions.jsonl");
 		_fights = folder.resolve("LivingPopulation-fights.jsonl");
 		_expForLevel = (expForLevel != null) ? expForLevel : level -> 0L;
@@ -93,6 +118,12 @@ public final class SimExport implements DecisionLog.Sink
 	@Override
 	public void decision(ColdBot bot, long at, String key, String text)
 	{
+		decision(bot, at, key, text, null);
+	}
+
+	@Override
+	public void decision(ColdBot bot, long at, String key, String text, String detail)
+	{
 		if (_pendingCount.incrementAndGet() > MAX_PENDING)
 		{
 			_pendingCount.decrementAndGet();
@@ -103,7 +134,7 @@ public final class SimExport implements DecisionLog.Sink
 			}
 			return;
 		}
-		_pending.add(decisionLine(bot, className(bot), at, key, text));
+		_pending.add(decisionLine(bot, className(bot), at, key, text, detail));
 	}
 
 	/**
@@ -161,9 +192,14 @@ public final class SimExport implements DecisionLog.Sink
 			final StringBuilder sb = new StringBuilder(bots.size() * 120);
 			for (ColdBot bot : bots)
 			{
-				sb.append(sampleRow(bot, className(bot), expTotal(bot), now)).append('\n');
+				sb.append(sampleRow(bot, className(bot), expTotal(bot), now, position(bot))).append('\n');
 			}
 			append(_samples, sb.toString(), SAMPLE_HEADER + "\n");
+			final String economy = economy(now);
+			if (economy != null)
+			{
+				append(_economy, economy + "\n", null);
+			}
 		}
 		drainDecisions();
 	}
@@ -186,6 +222,37 @@ public final class SimExport implements DecisionLog.Sink
 				sb.append(line).append('\n');
 			}
 			append(file, sb.toString(), null);
+		}
+	}
+
+	/** The economy line, or null when there is none or it could not be built: that must not fail the sample write. */
+	private String economy(long now)
+	{
+		try
+		{
+			return (_economyLine == null) ? null : _economyLine.apply(now);
+		}
+		catch (RuntimeException e)
+		{
+			if (!_economyLogged)
+			{
+				_economyLogged = true;
+				LOGGER.warning("LivingPopulation: analysis export could not build the economy line (" + e.getClass().getSimpleName() + ": " + e.getMessage() + "); skipping it.");
+			}
+			return null;
+		}
+	}
+
+	private Position position(ColdBot bot)
+	{
+		try
+		{
+			final Position position = (_position == null) ? null : _position.apply(bot);
+			return (position != null) ? position : Position.NONE;
+		}
+		catch (RuntimeException e)
+		{
+			return Position.NONE;
 		}
 	}
 
@@ -228,8 +295,8 @@ public final class SimExport implements DecisionLog.Sink
 		{
 			drainDecisions(); // decisions made before the new run belong to the last one
 			Path target = null;
-			final List<Path> files = new java.util.ArrayList<>(List.of(_samples, _decisions, _fights));
-			for (Path live : List.of(_samples, _decisions, _fights))
+			final List<Path> files = new java.util.ArrayList<>(List.of(_samples, _decisions, _fights, _economy));
+			for (Path live : List.of(_samples, _decisions, _fights, _economy))
 			{
 				for (int i = 1; Files.exists(chunk(live, i)); i++)
 				{
@@ -353,7 +420,21 @@ public final class SimExport implements DecisionLog.Sink
 	 */
 	public static String decisionLine(ColdBot bot, String className, long at, String key, String text)
 	{
-		return "{\"t\":" + at + ",\"sim\":" + ColdBotStatus.quote(SIM_TIME.format(Instant.ofEpochMilli(at))) + ",\"id\":" + bot.getId() + ",\"name\":" + ColdBotStatus.quote(bot.getName()) + ",\"class\":" + bot.getClassId() + ",\"class_name\":" + ColdBotStatus.quote(className) + ",\"level\":" + bot.getLevel() + ",\"activity\":" + ColdBotStatus.quote(bot.getActivity()) + ",\"zone\":" + ColdBotStatus.quote(bot.getZone()) + ",\"town\":" + ColdBotStatus.quote(bot.getTown()) + ",\"adena\":" + bot.getAdena() + ",\"key\":" + ColdBotStatus.quote(key) + ",\"text\":" + ColdBotStatus.quote(text) + "}";
+		return decisionLine(bot, className, at, key, text, null);
+	}
+
+	/**
+	 * @param bot the bot
+	 * @param className its class's display name
+	 * @param at the sim time
+	 * @param key the situation key or null
+	 * @param text the decision
+	 * @param detail extra JSON members to add to the line (such as {@link GoalPlanner#exportJson}), or null
+	 * @return one JSON line
+	 */
+	public static String decisionLine(ColdBot bot, String className, long at, String key, String text, String detail)
+	{
+		return "{\"t\":" + at + ",\"sim\":" + ColdBotStatus.quote(SIM_TIME.format(Instant.ofEpochMilli(at))) + ",\"id\":" + bot.getId() + ",\"name\":" + ColdBotStatus.quote(bot.getName()) + ",\"class\":" + bot.getClassId() + ",\"class_name\":" + ColdBotStatus.quote(className) + ",\"level\":" + bot.getLevel() + ",\"activity\":" + ColdBotStatus.quote(bot.getActivity()) + ",\"zone\":" + ColdBotStatus.quote(bot.getZone()) + ",\"town\":" + ColdBotStatus.quote(bot.getTown()) + ",\"adena\":" + bot.getAdena() + ",\"key\":" + ColdBotStatus.quote(key) + ",\"text\":" + ColdBotStatus.quote(text) + (((detail == null) || detail.isEmpty()) ? "" : ("," + detail)) + "}";
 	}
 
 	/**
@@ -365,7 +446,17 @@ public final class SimExport implements DecisionLog.Sink
 	 */
 	public static String sampleRow(ColdBot bot, String className, long expTotal, long at)
 	{
-		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + csv(className) + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + expTotal + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase()) + "," + bot.getClanId();
+		return sampleRow(bot, className, expTotal, at, Position.NONE);
+	}
+
+	/**
+	 * @param position where the bot is
+	 * @return one CSV row matching {@link #SAMPLE_HEADER}
+	 * @see #sampleRow(ColdBot, String, long, long)
+	 */
+	public static String sampleRow(ColdBot bot, String className, long expTotal, long at, Position position)
+	{
+		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + csv(className) + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + expTotal + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase()) + "," + bot.getClanId() + "," + (position.known() ? (position.x() + "," + position.y() + "," + position.z()) : ",,") + "," + position.kind();
 	}
 
 	/**
@@ -401,6 +492,182 @@ public final class SimExport implements DecisionLog.Sink
 		}
 		return sb.append("}}").toString();
 	}
+
+	/** Position kinds: how exact a sample's x, y, z is. */
+	public static final String POS_LIVE = "live";
+	public static final String POS_FIGHT = "fight";
+	public static final String POS_TRAVEL = "travel";
+	public static final String POS_ZONE = "zone";
+	public static final String POS_TOWN = "town";
+	public static final String POS_NONE = "none";
+
+	/**
+	 * Where a bot is in a sample.
+	 * @param x x
+	 * @param y y
+	 * @param z z
+	 * @param kind {@link #POS_LIVE} (the live character), {@link #POS_FIGHT} (where it last fought), {@link #POS_TRAVEL} (the point its travel leg or activity last left it at), {@link #POS_ZONE} (a point of its zone), {@link #POS_TOWN} (its town's arrival point) or {@link #POS_NONE}
+	 */
+	public record Position(int x, int y, int z, String kind)
+	{
+		/** No position known. */
+		public static final Position NONE = new Position(0, 0, 0, POS_NONE);
+
+		/** @return whether there is a position */
+		public boolean known()
+		{
+			return !POS_NONE.equals(kind);
+		}
+	}
+
+	/**
+	 * Picks the most exact position there is, in the order live, fight, zone, town.
+	 * @param live the live character's position, or null
+	 * @param fight where it last fought, or null
+	 * @param zone a point of its zone, or null
+	 * @param town its town's position, or null
+	 * @return the position, or {@link Position#NONE}
+	 */
+	public static Position choosePosition(ZoneCatalog.Point live, ZoneCatalog.Point fight, ZoneCatalog.Point zone, ZoneCatalog.Point town)
+	{
+		if (live != null)
+		{
+			return new Position(live.x(), live.y(), live.z(), POS_LIVE);
+		}
+		if (fight != null)
+		{
+			return new Position(fight.x(), fight.y(), fight.z(), POS_FIGHT);
+		}
+		if (zone != null)
+		{
+			return new Position(zone.x(), zone.y(), zone.z(), POS_ZONE);
+		}
+		if (town != null)
+		{
+			return new Position(town.x(), town.y(), town.z(), POS_TOWN);
+		}
+		return Position.NONE;
+	}
+
+	/** Shots per hour that hunters of a town fired and wanted, and what its stock holds, for one grade. */
+	private record ShotGrade(double fired, double wanted, long stock)
+	{
+	}
+
+	/**
+	 * One line of LivingPopulation-economy.jsonl. Anything the code does not track is null.
+	 * @param at the sim time
+	 * @param coldBots how many cold bots the adena total covers
+	 * @param coldAdena the adena they hold
+	 * @param flows the ledger's adena per flow over the last {@code windowMs}, or null when there is no ledger
+	 * @param windowMs the span {@code flows} covers
+	 * @param stock each town's items and how many it holds ({@link TownStock#totals})
+	 * @param price an item's reference price (0: unknown)
+	 * @param shots the shot demand of the towns' hunters (null: not tracked)
+	 * @param demandHours how many hours the shot demand is averaged over
+	 * @return one JSON line
+	 */
+	public static String economyLine(long at, int coldBots, long coldAdena, Map<EconomyLedger.Flow, Long> flows, long windowMs, Map<String, Map<Integer, Long>> stock, IntToLongFunction price, ShotDemand shots, int demandHours)
+	{
+		final StringBuilder sb = new StringBuilder(2048);
+		sb.append("{\"t\":").append(at).append(",\"sim\":").append(ColdBotStatus.quote(SIM_TIME.format(Instant.ofEpochMilli(at))));
+		sb.append(",\"cold_bots\":").append(coldBots).append(",\"cold_adena\":").append(coldAdena);
+		long created = 0L;
+		long removed = 0L;
+		if (flows != null)
+		{
+			for (Map.Entry<EconomyLedger.Flow, Long> flow : flows.entrySet())
+			{
+				if (flow.getKey().external())
+				{
+					if (flow.getKey().income())
+					{
+						created += flow.getValue();
+					}
+					else
+					{
+						removed += flow.getValue();
+					}
+				}
+			}
+		}
+		sb.append(",\"window_ms\":").append((flows == null) ? "null" : String.valueOf(windowMs));
+		sb.append(",\"adena_created\":").append((flows == null) ? "null" : String.valueOf(created));
+		sb.append(",\"adena_removed\":").append((flows == null) ? "null" : String.valueOf(removed));
+		sb.append(",\"shot_demand_hours\":").append((shots == null) ? "null" : String.valueOf(demandHours));
+		sb.append(",\"towns\":[");
+		boolean firstTown = true;
+		for (Map.Entry<String, Map<Integer, Long>> town : new TreeMap<>(stock).entrySet())
+		{
+			long count = 0L;
+			long value = 0L;
+			final List<long[]> items = new ArrayList<>(); // {value, id, count, price}
+			for (Map.Entry<Integer, Long> item : town.getValue().entrySet())
+			{
+				final long unit = Math.max(0L, price.applyAsLong(item.getKey()));
+				final long worth = unit * item.getValue();
+				count += item.getValue();
+				value += worth;
+				items.add(new long[]
+				{
+					worth,
+					item.getKey(),
+					item.getValue(),
+					unit
+				});
+			}
+			items.sort(Comparator.<long[]> comparingLong(i -> -i[0]).thenComparingLong(i -> i[1]));
+			sb.append(firstTown ? "" : ",").append("{\"town\":").append(ColdBotStatus.quote(town.getKey())).append(",\"stock_count\":").append(count).append(",\"stock_value\":").append(value).append(",\"top\":[");
+			for (int i = 0; i < Math.min(TOP_ITEMS, items.size()); i++)
+			{
+				final long[] item = items.get(i);
+				sb.append((i == 0) ? "" : ",").append("{\"item\":").append(item[1]).append(",\"count\":").append(item[2]).append(",\"price\":").append(item[3]).append('}');
+			}
+			sb.append("],\"shots\":");
+			if (shots == null)
+			{
+				sb.append("null");
+			}
+			else
+			{
+				final ShotGrade[] grades = new ShotGrade[LivingSupplies.GRADES];
+				final Map<Integer, ShotDemand.Rate> rates = shots.town(town.getKey(), demandHours, at);
+				for (int grade = 0; grade < grades.length; grade++)
+				{
+					double fired = 0.0;
+					double wanted = 0.0;
+					long held = 0L;
+					for (int item : LivingSupplies.shotItems(grade))
+					{
+						final ShotDemand.Rate rate = rates.get(item);
+						fired += (rate == null) ? 0.0 : rate.fired();
+						wanted += (rate == null) ? 0.0 : rate.wanted();
+						held += town.getValue().getOrDefault(item, 0L);
+					}
+					grades[grade] = new ShotGrade(fired, wanted, held);
+				}
+				sb.append('[');
+				boolean firstGrade = true;
+				for (int grade = 0; grade < grades.length; grade++)
+				{
+					final ShotGrade g = grades[grade];
+					if ((g.wanted() <= 0.0) && (g.stock() <= 0L))
+					{
+						continue;
+					}
+					sb.append(firstGrade ? "" : ",").append("{\"grade\":").append(ColdBotStatus.quote(LivingSupplies.GRADE_NAMES[grade])).append(",\"fired_per_hour\":").append(String.format(Locale.US, "%.1f", g.fired())).append(",\"wanted_per_hour\":").append(String.format(Locale.US, "%.1f", g.wanted())).append(",\"stock\":").append(g.stock()).append('}');
+					firstGrade = false;
+				}
+				sb.append(']');
+			}
+			sb.append('}');
+			firstTown = false;
+		}
+		return sb.append("]}").toString();
+	}
+
+	/** How many of a town's most valuable stock items the economy snapshot lists. */
+	public static final int TOP_ITEMS = 20;
 
 	/**
 	 * @param value a text field

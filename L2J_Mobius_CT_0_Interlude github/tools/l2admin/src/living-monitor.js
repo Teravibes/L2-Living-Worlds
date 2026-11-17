@@ -860,7 +860,7 @@ async function lpWriteRequest(bots, populationSize, reset){
   if (Array.isArray(old.remove)) req.remove = old.remove;
   if (old.populationSize != null) req.populationSize = old.populationSize;
   if (old.resetPopulation === true) req.resetPopulation = true;
-  if (Array.isArray(old.give)) req.give = old.give; // gifts still waiting for the server
+  if (Array.isArray(old.give)){ req.give = old.give; await lpDropAnsweredGives(dir, req); } // gifts still waiting for the server
   if (Array.isArray(old.describe)) req.describe = old.describe; // and the bots a Give item picker asked about
   const have = new Set(req.remove.map(r => String(r.id)));
   bots.forEach(b => { if (!have.has(String(b.id))) req.remove.push({ id: Number(b.id), name: String(b.name) }); });

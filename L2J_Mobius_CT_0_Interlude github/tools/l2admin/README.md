@@ -247,7 +247,8 @@ list of `LivingPopulation-requests.json`) and the picker opens with the next sna
 list of the same file; the server answers in `LivingPopulation-give-results.json` and the monitor shows the answer when
 it appears. While the server is off, requests wait in the file and apply at the next start; once the server has written
 a newer snapshot, a request with no answer a minute later is shown as lost. The monitor never overwrites a requests file
-it cannot read (it says so instead). The item list comes from
+it cannot read (it says so instead), and when it writes the file back it drops the gifts the server has answered, so a
+gift the server took meanwhile is not applied again after a restart. The item list comes from
 `LivingPopulation-itemcatalog.json`, written by the module at start from the server's own item data (custom items included).
 
 ## Safety

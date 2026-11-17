@@ -44,9 +44,9 @@ const sandbox = {
 };
 const api = {};
 new Function(...Object.keys(sandbox), "__api", scriptMatch[1] +
-  "\n;Object.assign(__api,{lpGiveSlots,lpGiveCandidates,lpGiveFilter,lpGiveGradesOf,lpGiveSentence,lpGiveEntry,lpGiveMaxCount,lpGive,lpReadRequestFile,lpGiveTimedOut,lpState,LP_GIVE_GEAR});"
+  "\n;Object.assign(__api,{lpAddRequest,lpWriteRequest,lpGiveSlots,lpGiveCandidates,lpGiveFilter,lpGiveGradesOf,lpGiveSentence,lpGiveEntry,lpGiveMaxCount,lpGive,lpReadRequestFile,lpGiveTimedOut,lpState,LP_GIVE_GEAR});"
 )(...Object.values(sandbox), api);
-const { lpGiveSlots, lpGiveCandidates, lpGiveFilter, lpGiveGradesOf, lpGiveSentence, lpGiveEntry, lpGiveMaxCount, lpGive, lpReadRequestFile, lpGiveTimedOut, lpState, LP_GIVE_GEAR } = api;
+const { lpAddRequest, lpWriteRequest, lpGiveSlots, lpGiveCandidates, lpGiveFilter, lpGiveGradesOf, lpGiveSentence, lpGiveEntry, lpGiveMaxCount, lpGive, lpReadRequestFile, lpGiveTimedOut, lpState, LP_GIVE_GEAR } = api;
 
 
 const cat = [
@@ -138,6 +138,33 @@ Date.now = realNow;
   check(await lpReadRequestFile(dirWith('{"remove":[{"id"')) === null, "a file it cannot parse is refused, never overwritten as empty");
   check(await lpReadRequestFile(dirWith("[1]")) === null, "a file that is not a request object is refused");
   check(await lpReadRequestFile(dirWith(null, "NotReadableError")) === null, "a file it cannot read is refused");
+
+  console.log(">>> writing the request file back never brings back a gift the server answered");
+  // The server may take the file between the page's read and write; the page then writes back a gift the server applied, and a
+  // restart (which forgets the ids it saw) would apply it again. Gifts answered in the results file, or shown answered here, are dropped.
+  const files = {};
+  const fakeDir = { getFileHandle: async (name, opt) => {
+    if (!(name in files) && !(opt && opt.create)){ const e = new Error("NotFoundError"); e.name = "NotFoundError"; throw e; }
+    return { getFile: async () => ({ text: async () => files[name] }),
+      createWritable: async () => { let t = ""; return { write: async (x) => { t += x; }, close: async () => { files[name] = t; } }; } };
+  } };
+  lpState.logDir = fakeDir;
+  const giftIds = () => (JSON.parse(files["LivingPopulation-requests.json"]).give || []).map(e => e.id).join(",");
+  const seed = () => {
+    files["LivingPopulation-requests.json"] = JSON.stringify({ give: [{ id: "gA" }, { id: "gB" }, { id: "gC" }] });
+    files["LivingPopulation-give-results.json"] = JSON.stringify({ results: [{ id: "gA", status: "ok", message: "done", at: 1 }] });
+  };
+  lpGive.sent = [{ id: "gB", state: "refused", message: "no" }, { id: "gC", state: "waiting", text: "x" }];
+  seed();
+  await lpAddRequest(req => { req.give = req.give.concat([{ id: "gD" }]); });
+  check(giftIds() === "gC,gD", "a new gift: answered ones (results file, or answered here) are dropped, waiting ones kept: " + giftIds());
+  seed();
+  await lpWriteRequest([{ id: 5, name: "Five" }], null, false);
+  check(giftIds() === "gC", "a removal write drops them too: " + giftIds());
+  delete files["LivingPopulation-give-results.json"];
+  files["LivingPopulation-requests.json"] = JSON.stringify({ give: [{ id: "gA" }] });
+  await lpWriteRequest([], null, false);
+  check(giftIds() === "gA", "no results file yet: nothing is dropped");
   if (failures){ console.log("\n" + failures + " FAILED"); process.exit(1); }
   console.log("\nall ok");
 })();

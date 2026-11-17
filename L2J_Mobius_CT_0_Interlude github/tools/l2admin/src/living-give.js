@@ -224,11 +224,20 @@ async function lpCheckGive(){
   if (changed && lpGive.g && lpGive.g.render) lpGive.g.render();
 }
 // Adds to the request file the server reads, keeping whatever else waits in it. False (after a toast) when it cannot.
+// Drops the gifts the server has answered (in its results file, or shown answered here) from a request read for writing back: the server
+// may have taken the file between this page's read and write, and a restart forgets the ids it applied, so it would apply them again.
+async function lpDropAnsweredGives(dir, req){
+  if (!Array.isArray(req.give) || !req.give.length) return;
+  const done = new Set(lpGive.sent.filter(s => s.state !== "waiting").map(s => String(s.id)));
+  try{ (JSON.parse(await (await (await dir.getFileHandle(LP_GIVE_RESULTS)).getFile()).text()).results || []).forEach(r => done.add(String(r.id))); }catch(_){ /* no answers yet */ }
+  req.give = req.give.filter(e => !(e && done.has(String(e.id))));
+}
 async function lpAddRequest(add){
   const dir = lpState.logDir;
   if (!dir){ toast("Open your game folder first (top of the page), so the monitor can reach the server's log folder.", true); return false; }
   const req = await lpReadRequestFile(dir);
   if (!req) return false;
+  await lpDropAnsweredGives(dir, req);
   add(req);
   const w = await (await dir.getFileHandle(LP_REQ_FILE, { create: true })).createWritable();
   await w.write(JSON.stringify(req));

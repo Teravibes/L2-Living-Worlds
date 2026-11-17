@@ -723,19 +723,32 @@ final class LivingPopulationStateFiles
 	void readRequests()
 	{
 		final Path file = requestFile();
-		if (!Files.exists(file))
+		final Path taken = file.resolveSibling(file.getFileName() + ".processing");
+		if (!Files.exists(taken)) // one left by a stop between taking and reading it is read first; the new file waits for the next tick
 		{
-			return;
+			if (!Files.exists(file))
+			{
+				return;
+			}
+			try
+			{
+				Files.move(file, taken, java.nio.file.StandardCopyOption.ATOMIC_MOVE); // taken whole: the monitor writing a new file at the same time starts a new one
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not take " + file + " (tried again next tick): " + e.getMessage(), e);
+				return;
+			}
 		}
 		String text;
 		try
 		{
-			text = Files.readString(file, StandardCharsets.UTF_8);
-			Files.delete(file);
+			text = Files.readString(taken, StandardCharsets.UTF_8);
+			Files.delete(taken);
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + file + ": " + e.getMessage(), e);
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + taken + ": " + e.getMessage(), e);
 			return;
 		}
 		try

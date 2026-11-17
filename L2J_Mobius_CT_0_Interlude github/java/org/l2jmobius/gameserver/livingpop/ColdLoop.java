@@ -125,6 +125,27 @@ public final class ColdLoop
 			return _empty;
 		}
 
+		/**
+		 * @return whether its empty searches were mostly about other bots (FPC-518): of the monsters in its reach, the commonest reason it
+		 *         passed one over was that another bot had it (taken or already fighting)
+		 */
+		public boolean mostlyTaken()
+		{
+			if (_empty <= 0)
+			{
+				return false;
+			}
+			final long others = _counts[TAKEN] + _counts[BUSY];
+			for (int i = 1; i < SEEN; i++)
+			{
+				if ((i != TAKEN) && (i != BUSY) && (i != FAR) && (i != HEIGHT) && (_counts[i] > others))
+				{
+					return false;
+				}
+			}
+			return others > 0;
+		}
+
 		/** @return the empty searches in plain words: the monsters it saw on average and why it passed them over, the commonest reasons first */
 		public String describe()
 		{
@@ -515,11 +536,26 @@ public final class ColdLoop
 			}
 			if (target == null)
 			{
-				// Nothing free in reach: roam 400 to 1,200 around the spot, as hot bots do.
-				final double angle = rng.nextDouble() * Math.PI * 2;
-				final double radius = ROAM_MIN + (rng.nextDouble() * (ROAM_MAX - ROAM_MIN));
-				final double nx = start.homeX() + (Math.cos(angle) * radius);
-				final double ny = start.homeY() + (Math.sin(angle) * radius);
+				// Nothing free in reach: walk toward the nearest monster just beyond its search range that it could take (FPC-518), so
+				// a hunter on a crowded spot reaches the free monsters a little farther off; with none, roam 400 to 1,200 around the
+				// spot, as hot bots do.
+				final Monster beyond = nearestBeyond(start, around, x, y, z, taken);
+				final double nx;
+				final double ny;
+				if (beyond != null)
+				{
+					final double far = Math.hypot(beyond.getX() - x, beyond.getY() - y);
+					final double part = (far - (searchRange() / 2.0)) / far; // it stops with the monster well inside its search range
+					nx = x + ((beyond.getX() - x) * part);
+					ny = y + ((beyond.getY() - y) * part);
+				}
+				else
+				{
+					final double angle = rng.nextDouble() * Math.PI * 2;
+					final double radius = ROAM_MIN + (rng.nextDouble() * (ROAM_MAX - ROAM_MIN));
+					nx = start.homeX() + (Math.cos(angle) * radius);
+					ny = start.homeY() + (Math.sin(angle) * radius);
+				}
 				final long walk = Math.min(budgetMs - spent, Math.max(1000, Math.round((Math.hypot(nx - x, ny - y) / runSpeed) * 1000)));
 				hp = Math.min(maxHp, hp + (((hpRegen * RUN_OVER_STAND) + life) * (walk / 1000.0)));
 				mp = Math.min(maxMp, mp + (mpRegen * RUN_OVER_STAND * (walk / 1000.0)));
@@ -974,6 +1010,40 @@ public final class ColdLoop
 	private static boolean free(Monster m, Set<Integer> taken)
 	{
 		return blockReason(m, taken) == 0;
+	}
+
+	/**
+	 * FPC-518: the nearest monster beyond its search range, on its floor, that it could take (free, not left alone, in its levels and
+	 * hunting radius), so a hunter whose spot is taken by other bots walks to the free monsters farther off instead of roaming at random.
+	 * @return that monster, or {@code null} for none
+	 */
+	static Monster nearestBeyond(Start start, List<Monster> around, double x, double y, int z, Set<Integer> taken)
+	{
+		Monster best = null;
+		double bestFar = Double.MAX_VALUE;
+		for (Monster m : around)
+		{
+			if (ColdWorld.dead(m) || m.isAlikeDead() || (Math.abs(m.getZ() - z) >= HEIGHT_LIMIT))
+			{
+				continue;
+			}
+			final double far = Math.hypot(m.getX() - x, m.getY() - y);
+			if ((far <= searchRange()) || (far >= bestFar) || (blockReason(m, taken) != 0))
+			{
+				continue;
+			}
+			if (PhantomManager.isPhantomForbiddenTarget(m) && !questTarget(m, start))
+			{
+				continue;
+			}
+			if (PhantomFightRules.livingFit(start.level(), m.getLevel(), Math.hypot(m.getX() - start.homeX(), m.getY() - start.homeY())) == PhantomFightRules.LivingFit.NEVER)
+			{
+				continue;
+			}
+			best = m;
+			bestFar = far;
+		}
+		return best;
 	}
 
 	/** @return why a cold bot may not take the monster (a {@link PickTally} reason), or 0 when it may */

@@ -196,8 +196,8 @@ const PANELS = [
       {key:"PhantomOlympiadEnabled", master:true, label:"Phantom nobles", type:"bool", default:"True", short:"They log in when the competition opens.",
        help:"Master switch. Phantom nobles log in when the competition opens, wait near the Olympiad Managers and log out when it closes."},
       {heading:"Roster"},
-      {key:"PhantomOlympiadRosterSize", label:"Roster size", type:"int", default:"40", unit:"nobles", short:"Spread over the 31 third classes.",
-       help:"How many phantom nobles the base roster has, spread over the 31 third classes. Raising it adds nobles next time the competition opens. Lowering it does not remove existing ones."},
+      {key:"PhantomOlympiadRosterSize", label:"Roster size", type:"int", default:"20", unit:"nobles", short:"Spread over the 22 fighting third classes.",
+       help:"How many phantom nobles the base roster has, spread over the 22 fighting third classes (22 or more gives every one a noble). Raising it adds nobles next time the competition opens. Lowering it does not remove existing ones."},
       {key:"PhantomOlympiadMinLevel", label:"Lowest level", type:"int", default:"76", unit:"lv", short:"For newly created nobles.",
        help:"Lowest level for newly created nobles. An existing noble keeps its level."},
       {key:"PhantomOlympiadMaxLevel", label:"Highest level", type:"int", default:"80", unit:"lv", short:"For newly created nobles.",
@@ -633,7 +633,7 @@ const state = {
 "FakePlayerAmbientShoutIntervalSeconds":"120",
 "FakePlayerAmbientTradeIntervalSeconds":"90",
 "FakePlayerAutoAttackable":"False",
-"FakePlayerBaseNpcId":"0",
+"FakePlayerBaseNpcId":"80000",
 "FakePlayerBehavior":"True",
 "FakePlayerBotChatChainDepth":"2",
 "FakePlayerBotChatReplyChance":"15",
@@ -1445,7 +1445,7 @@ const state = {
 "PhantomOlympiadRejoinParty":"True",
 "PhantomOlympiadRestSeconds":"180",
 "PhantomOlympiadRivalsPerClass":"6",
-"PhantomOlympiadRosterSize":"40",
+"PhantomOlympiadRosterSize":"20",
 "PhantomOlympiadSignUpChancePercent":"10"
 },
 "Player.ini":{

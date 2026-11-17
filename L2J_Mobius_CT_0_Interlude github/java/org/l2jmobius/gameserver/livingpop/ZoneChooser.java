@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Teleport;
@@ -619,9 +620,47 @@ public final class ZoneChooser
 
 	static boolean full(Zone zone, Situation situation)
 	{
+		if (crowdedLately(zone))
+		{
+			return true;
+		}
 		final Integer count = (situation.occupancy() == null) ? null : situation.occupancy().get(zone.name());
 		final int capacity = capacityOf(zone, situation.capacity());
 		return (capacity > 0) && (count != null) && (count.intValue() >= capacity);
+	}
+
+	/** How long a zone counts as full after a hunt there found nothing because other bots held every monster in reach (FPC-518). */
+	public static final long CROWDED_MS = 60L * 60 * 1000;
+
+	/**
+	 * Zones a hunt lately found crowded (FPC-518), with the LivingClock time the mark runs out. Not saved: it only steers the next choices,
+	 * and the first empty hunts after a restart mark a zone that is still crowded again.
+	 */
+	private static final Map<String, Long> CROWDED_UNTIL = new ConcurrentHashMap<>();
+
+	/** Marks a zone as crowded for {@link #CROWDED_MS}: bots choosing a zone pick it only when no zone with room fits them (FPC-518). */
+	public static void markCrowded(String zoneName, long now)
+	{
+		if (zoneName != null)
+		{
+			CROWDED_UNTIL.put(zoneName, now + CROWDED_MS);
+		}
+	}
+
+	/** @return whether a hunt in the zone found it crowded within the last {@link #CROWDED_MS} */
+	static boolean crowdedLately(Zone zone)
+	{
+		final Long until = CROWDED_UNTIL.get(zone.name());
+		if (until == null)
+		{
+			return false;
+		}
+		if (until.longValue() <= LivingClock.now())
+		{
+			CROWDED_UNTIL.remove(zone.name(), until);
+			return false;
+		}
+		return true;
 	}
 
 	/**

@@ -949,6 +949,10 @@ final class LivingPopulationColdResolver
 			return;
 		}
 		events.add(new DecisionLog.Event(null, "In " + zone.name() + " " + tally.describe()));
+		if (tally.mostlyTaken())
+		{
+			ZoneChooser.markCrowded(zone.name(), LivingClock.now()); // other bots held what it could reach: others pick it last for a while (FPC-518)
+		}
 	}
 
 	void applyFour(ColdBot bot, ColdLoop.Result result, long now, long elapsed, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, Player deathBody, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, Map<Integer, Integer> questShare, boolean party, int partySize)

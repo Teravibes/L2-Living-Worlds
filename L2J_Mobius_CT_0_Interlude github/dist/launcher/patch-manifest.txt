@@ -52,6 +52,8 @@ game/config/NPC.ini
 # fpc_brain.py does not start without the folder.
 brain/fpc_brain.py
 brain/brain_service
+# KoboldCPP as a brain provider (FPC-522): the setup offers it as choice 7.
+brain/setup_brain.bat
 # The fallback updater's message about config files changed with FPC-503.
 launcher/update.ps1
 # The Living Population section in the control panel (FPC-504): the page and the item icon sheet it shows items with.

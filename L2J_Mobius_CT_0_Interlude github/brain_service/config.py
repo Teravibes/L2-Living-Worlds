@@ -6,11 +6,17 @@ load_dotenv()
 
 # Supported LLM providers. Every one of these speaks the OpenAI chat-completions
 # protocol, so a single OpenAI() client handles them all - only the base URL,
-# the default model, and the API-key env var differ. Ollama is the local/offline
-# option and needs no real key; the rest are cloud APIs keyed by <NAME>_API_KEY.
-# setup_brain.bat writes PROVIDER, MODEL and the relevant key into .env.
+# the default model, and the API-key env var differ. Ollama and KoboldCPP are the
+# local/offline options and need no real key; the rest are cloud APIs keyed by
+# <NAME>_API_KEY. setup_brain.bat writes PROVIDER, MODEL and the relevant key into .env.
+#
+# KoboldCPP (FPC-522) answers with whatever model it was started with, so its MODEL is only a label. Its address
+# can be moved with KOBOLDCPP_URL (KoboldCPP's --port flag, or another PC), and KOBOLDCPP_API_KEY is only needed
+# when KoboldCPP was started with --password.
 PROVIDERS = {
     "ollama":     {"base_url": "http://localhost:11434/v1",     "default_model": "gemma3:12b",     "key_env": None},
+    "koboldcpp":  {"base_url": "http://localhost:5001/v1",      "default_model": "koboldcpp",      "key_env": None,
+                   "url_env": "KOBOLDCPP_URL", "optional_key_env": "KOBOLDCPP_API_KEY"},
     "deepseek":   {"base_url": "https://api.deepseek.com",      "default_model": "deepseek-chat",  "key_env": "DEEPSEEK_API_KEY"},
     "openai":     {"base_url": "https://api.openai.com/v1",     "default_model": "gpt-4o-mini",    "key_env": "OPENAI_API_KEY"},
     "groq":       {"base_url": "https://api.groq.com/openai/v1", "default_model": "llama-3.3-70b-versatile", "key_env": "GROQ_API_KEY"},
@@ -35,9 +41,21 @@ if not MODEL and PROVIDER == "ollama":
 if not MODEL:
     MODEL = _cfg["default_model"]
 
-# Key: Ollama accepts any non-empty string; the cloud providers need a real key.
+# Base URL: the provider's default, unless the provider allows an override (KOBOLDCPP_URL). A bare host:port such as
+# http://192.168.1.20:5001 gets the /v1 the OpenAI client needs.
+BASE_URL = _cfg["base_url"]
+
+if _cfg.get("url_env"):
+    _url = os.getenv(_cfg["url_env"], "").strip().rstrip("/")
+    if _url:
+        BASE_URL = _url if _url.endswith("/v1") else _url + "/v1"
+
+# Key: the local providers accept any non-empty string (KoboldCPP takes a real one only when started with
+# --password); the cloud providers need a real key.
 if _cfg["key_env"] is None:
     _api_key = "ollama"
+    if _cfg.get("optional_key_env"):
+        _api_key = os.getenv(_cfg["optional_key_env"], "").strip() or "koboldcpp"
 else:
     _api_key = os.getenv(_cfg["key_env"], "").strip()
     if not _api_key:

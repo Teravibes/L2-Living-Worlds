@@ -4218,6 +4218,16 @@ public final class ColdLife
 		bot.setGearTier(LivingGear.tierFor(LivingGear.weaponGrade(gear, shop.items()), shop.tierStep()));
 	}
 
+	/**
+	 * As {@link #setGear}, for the gear a live character wears, read back: its pieces carry their own enchant and augmentation (read with it),
+	 * and the pieces it took off reach the row's bag with theirs (ColdBot.takeSpares), so no spare is moved here (FPC-484).
+	 */
+	public static void setLiveGear(ColdBot bot, Map<LivingGear.Slot, Integer> gear, GearShop shop)
+	{
+		bot.setGear(LivingGear.encode(gear), false);
+		bot.setGearTier(LivingGear.tierFor(LivingGear.weaponGrade(gear, shop.items()), shop.tierStep()));
+	}
+
 	/** See {@link ColdLifeShopping#supplyFor}. */
 	static SupplyPlanner.Params supplyFor(ColdBot bot, Context context)
 	{

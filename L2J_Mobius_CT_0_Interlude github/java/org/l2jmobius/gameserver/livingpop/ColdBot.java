@@ -116,6 +116,7 @@ public class ColdBot
 	private boolean _noble;
 	private String _otherClass; // the class not active now, ClassRecord text (null without a subclass)
 	private volatile String _enchants = ""; // the enchant of the gear it owns, "itemId:level;..." (Enchanting)
+	private final BotSpares _spares = new BotSpares(); // the enchant and augmentation of the pieces it owns but does not wear (FPC-484), kept with the counters
 	private volatile long _classSince; // when it last took or switched class (LivingClock, 0 = not known), for the time share between its classes
 	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
 	// Lifetime hunting counters for the monitor, persisted next to the decision log in stats_json (no schema change).
@@ -1900,7 +1901,23 @@ public class ColdBot
 
 	public void setGear(String gear)
 	{
+		setGear(gear, true);
+	}
+
+	/**
+	 * @param gear the gear it wears now
+	 * @param spares whether a piece it takes off keeps its enchant and augmentation as a spare and a piece it puts on takes a spare's
+	 *            (FPC-484); false for a live character's gear read back, whose pieces carry their own (the live bag reports them:
+	 *            {@link #takeSpares})
+	 */
+	public void setGear(String gear, boolean spares)
+	{
+		final String before = _gear;
 		_gear = gear;
+		if (spares && (before != null) && (gear != null) && !before.equals(gear))
+		{
+			moveSpares(before, gear);
+		}
 		if (!_wishedDuals.isEmpty() && (gear != null))
 		{
 			synchronized (this) // the hot gear sync and a raid's undo write here too, beside the cold planner's setWishedDual
@@ -1943,6 +1960,87 @@ public class ColdBot
 	{
 		_augWeapon = (augmentId != 0) ? Math.max(0, weapon) : 0;
 		_augId = (_augWeapon != 0) ? augmentId : 0;
+	}
+
+	/**
+	 * A piece it took off keeps its enchant and its augmentation as a spare, and a piece it put on takes the best spare of its item id,
+	 * unless it was given an enchant already (the blacksmith keeps the old weapon's: ColdLife). Then the spares it no longer holds are
+	 * dropped: a piece taken off that was sold, crystallized, handed over or lost goes with its enchant (FPC-484). Of an item id worn
+	 * twice one copy carries the enchant, as before (keepEnchants), so only an item id it no longer wears at all leaves a spare.
+	 */
+	private synchronized void moveSpares(String before, String after)
+	{
+		final Map<LivingGear.Slot, Integer> was = LivingGear.decode(before);
+		final Map<LivingGear.Slot, Integer> now = LivingGear.decode(after);
+		if ((was == null) || (now == null))
+		{
+			return;
+		}
+		final Set<Integer> wasIds = new java.util.HashSet<>(was.values());
+		final Set<Integer> nowIds = new java.util.HashSet<>(now.values());
+		final Map<Integer, Integer> enchants = getEnchants();
+		for (int itemId : wasIds)
+		{
+			if (!nowIds.contains(itemId))
+			{
+				final int augment = ((_augWeapon != 0) && (_augWeapon == itemId)) ? _augId : 0;
+				_spares.add(new BotSpares.Spare(itemId, enchants.getOrDefault(itemId, 0), augment));
+				if (augment != 0)
+				{
+					setAugment(0, 0); // it went with the weapon, into the spare
+				}
+			}
+		}
+		final Integer weapon = now.get(LivingGear.Slot.WEAPON);
+		for (int itemId : nowIds)
+		{
+			if (wasIds.contains(itemId) || enchants.containsKey(itemId))
+			{
+				continue;
+			}
+			final BotSpares.Spare spare = _spares.take(itemId);
+			if (spare == null)
+			{
+				continue;
+			}
+			if (spare.enchant() > 0)
+			{
+				setEnchant(itemId, spare.enchant());
+			}
+			if (spare.augmentId() != 0)
+			{
+				if ((weapon != null) && (weapon == itemId) && (_augWeapon == 0))
+				{
+					setAugment(itemId, spare.augmentId());
+				}
+				else
+				{
+					_spares.add(new BotSpares.Spare(itemId, 0, spare.augmentId())); // not in its hand: the augmentation stays on the spare copy
+				}
+			}
+		}
+		_spares.prune(_items.held());
+	}
+
+	/** @return the enchant and augmentation of the pieces it owns but does not wear (FPC-484) */
+	public BotSpares getSpares()
+	{
+		return _spares;
+	}
+
+	/**
+	 * Pieces of a live character that went into the row's bag (picked up, given, or taken off) keep their enchant and augmentation; the
+	 * ones the bag had no room for are dropped (FPC-484).
+	 * @param pieces the special pieces that went into the bag
+	 */
+	public void takeSpares(java.util.Collection<BotSpares.Spare> pieces)
+	{
+		if ((pieces == null) || pieces.isEmpty())
+		{
+			return;
+		}
+		pieces.forEach(_spares::add);
+		_spares.prune(_items.held());
 	}
 
 	/**
@@ -2357,9 +2455,11 @@ public class ColdBot
 		{
 			extra.append(",\"revenge\":").append(_revenge.toJson());
 		}
-		if ((_subClass != 0) || _noble || !_enchants.isEmpty() || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_hallBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_fragmentRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_karma > 0) || (_pkKills > 0) || (_augWeapon != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
+		final String spareText = _spares.isEmpty() ? "" : _spares.encode(_items.held()); // only the spares it holds are saved; the list itself is not trimmed here (FPC-484)
+		final String spares = spareText.isEmpty() ? "" : (",\"spares\":\"" + spareText + "\"");
+		if ((_subClass != 0) || _noble || !_enchants.isEmpty() || !spares.isEmpty() || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_hallBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_fragmentRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_karma > 0) || (_pkKills > 0) || (_augWeapon != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_karma > 0) ? (",\"karma\":" + _karma) : "") + ((_pkKills > 0) ? (",\"pk\":" + _pkKills) : "") + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_fragmentRestUntil > 0L) ? (",\"fragmentRest\":" + _fragmentRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_augWeapon != 0) ? (",\"augWeapon\":" + _augWeapon + ",\"augId\":" + _augId) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_hallBuffUntil > 0L) ? (",\"hallUntil\":" + _hallBuffUntil + ",\"hallLevel\":" + _hallBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits)+ ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"" + ((_classSince > 0L) ? (",\"classSince\":" + _classSince) : "") + ((_otherAugWeapon != 0) ? (",\"otherAugWeapon\":" + _otherAugWeapon + ",\"otherAugId\":" + _otherAugId) : "") + (_otherHennas.isEmpty() ? "" : (",\"otherHennas\":\"" + _otherHennas + "\""))) : "") + (_noble ? ",\"noble\":true" : "") + (_enchants.isEmpty() ? "" : (",\"enchants\":\"" + _enchants + "\"")) + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_karma > 0) ? (",\"karma\":" + _karma) : "") + ((_pkKills > 0) ? (",\"pk\":" + _pkKills) : "") + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_fragmentRestUntil > 0L) ? (",\"fragmentRest\":" + _fragmentRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_augWeapon != 0) ? (",\"augWeapon\":" + _augWeapon + ",\"augId\":" + _augId) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_hallBuffUntil > 0L) ? (",\"hallUntil\":" + _hallBuffUntil + ",\"hallLevel\":" + _hallBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits)+ ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"" + ((_classSince > 0L) ? (",\"classSince\":" + _classSince) : "") + ((_otherAugWeapon != 0) ? (",\"otherAugWeapon\":" + _otherAugWeapon + ",\"otherAugId\":" + _otherAugId) : "") + (_otherHennas.isEmpty() ? "" : (",\"otherHennas\":\"" + _otherHennas + "\""))) : "") + (_noble ? ",\"noble\":true" : "") + (_enchants.isEmpty() ? "" : (",\"enchants\":\"" + _enchants + "\"")) + spares + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -2434,6 +2534,7 @@ public class ColdBot
 		_noble = false;
 		_otherClass = null;
 		_enchants = "";
+		_spares.clear();
 		_classSince = 0L;
 		setCarry(0, 0L, null);
 		_traits = null;
@@ -2591,6 +2692,10 @@ public class ColdBot
 				if (counters.get("enchants") instanceof String enchants)
 				{
 					_enchants = enchants;
+				}
+				if (counters.get("spares") instanceof String spares)
+				{
+					_spares.decode(spares);
 				}
 				if (counters.get("petRun") instanceof String petRun)
 				{

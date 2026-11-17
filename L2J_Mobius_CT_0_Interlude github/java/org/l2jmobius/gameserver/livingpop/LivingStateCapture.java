@@ -696,10 +696,11 @@ final class LivingStateCapture
 		if (intake && !bag.items().isEmpty())
 		{
 			takeLoot(bot, bag.items(), life, now);
+			bot.takeSpares(bag.spares()); // its enchanted and augmented pieces keep that in the row's bag (FPC-484)
 		}
 		if (!bag.worn().isEmpty())
 		{
-			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+			ColdLife.setLiveGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 			_mgr.recordEnchants(bot, player);
 		}
 	}
@@ -735,7 +736,7 @@ final class LivingStateCapture
 		if (World.getInstance().findObject(player.getObjectId()) == null)
 		{
 			// Left the world outside the simulation: only read what it wears, do not touch its bag.
-			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+			ColdLife.setLiveGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 			captureAugment(bot, player);
 			_mgr.recordEnchants(bot, player);
 			return;
@@ -753,6 +754,7 @@ final class LivingStateCapture
 			if (!bag.items().isEmpty())
 			{
 				takeLoot(bot, bag.items(), life, now);
+				bot.takeSpares(bag.spares()); // its enchanted and augmented pieces keep that in the row's bag (FPC-484)
 			}
 		}
 		else if ((townStock != null) && (bot.getTown() != null))
@@ -768,7 +770,7 @@ final class LivingStateCapture
 		{
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
-		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+		ColdLife.setLiveGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 		_mgr.recordEnchants(bot, player);
 		captureAugment(bot, player);
 	}

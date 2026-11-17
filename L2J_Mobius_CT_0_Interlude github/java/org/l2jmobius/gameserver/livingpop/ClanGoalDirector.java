@@ -741,6 +741,7 @@ final class ClanGoalDirector
 			return false; // gone, or not the clan's to hand out
 		}
 		final int itemId = piece.getId();
+		final BotSpares.Spare state = LivingClanWarehouse.stateOf(piece); // its enchant and augmentation go with it (FPC-484)
 		// Checked before the warehouse gives anything up, so a piece the member would not wear never leaves it.
 		if (member.isHotLock() || (ColdLife.wearGain(member, itemId, life) <= 0) || !LivingClans.withdrawObject(clan, objectId))
 		{
@@ -761,7 +762,12 @@ final class ClanGoalDirector
 				final int augId = member.getAugId();
 				final long loot = member.getLoot();
 				final Map<Integer, Long> held = member.getItems().held();
+				member.getSpares().add(state); // the piece it puts on takes it (ColdBot.setGear)
 				worn = !member.isHotLock() && ColdLife.wearRaidPiece(member, itemId, life, events);
+				if (!worn)
+				{
+					member.getSpares().remove(state); // it goes back to the warehouse with it, below
+				}
 				saved = worn && _dao.update(member);
 				if (worn && !saved)
 				{
@@ -787,7 +793,9 @@ final class ClanGoalDirector
 		{
 			if (!saved)
 			{
-				mark(clan, LivingClans.depositItem(clan, itemId, 1)); // not put on, or not saved: back to the warehouse, still the clan's
+				final Item back = LivingClans.depositItem(clan, itemId, 1);
+				LivingClanWarehouse.applyState(back, state.enchant(), state.augmentId()); // as it was (FPC-484)
+				mark(clan, back); // not put on, or not saved: back to the warehouse, still the clan's
 			}
 		}
 		if (!saved)
@@ -881,6 +889,15 @@ final class ClanGoalDirector
 						final Item item = LivingClans.depositItem(clan, itemId, 1);
 						mark(clan, item); // a member's own piece: the clan may hand it out
 						added = (item == null) ? 0 : 1;
+						if (item != null)
+						{
+							// A copy it held at an enchant or with an augmentation goes in with it when it holds no plainer copy (FPC-484).
+							for (BotSpares.Spare spare : member.getSpares().release(itemId, member.getItems().held().getOrDefault(itemId, 0L)))
+							{
+								LivingClanWarehouse.applyState(item, spare.enchant(), spare.augmentId());
+								break;
+							}
+						}
 					}
 					else
 					{

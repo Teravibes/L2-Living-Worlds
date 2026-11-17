@@ -655,7 +655,7 @@ adena per level 2000
 
 The shares add up to 100 at most (the rest are ordinary level 1 newborns). A wrong line (not a band, unknown grade, levels outside 1 to the maximum, a grade the lowest level cannot wear, shares over 100) is logged in plain words with its line number, and then no phase is applied at all.
 
-Only a population that begins empty in this run is phased, never a bot that already exists (reset the bots first). The waves after the first wave of that run are phased too; after a restart in the middle of the waves the rest are level 1. The Merchant (Sateya) keeps her own start.
+Only a population that begins empty in this run is phased, never a bot that already exists (reset the bots first). Only the first fill is phased: the waves up to the first time the population reaches its target size (`PopulationTarget`); newborns that replace retired bots later are ordinary level 1 bots. After a restart in the middle of the waves the rest are level 1. The phase file is read once per seeding, not at every wave. The Merchant (Sateya) keeps her own start.
 
 Each newborn gets, from the id it is born with, so the same ids always give the same result:
 - a band by the shares, and a level in the band (the exp of that level, nothing into the next);
@@ -665,9 +665,11 @@ Each newborn gets, from the id it is born with, so the same ids always give the 
 - supplies by the supply rules' own stock targets (potions for its class, shots of its weapon's grade and arrows for a bow, Scrolls of Escape), and `adena per level` times its level;
 - a zone from the zone chooser for its level and race, counting the bots already there.
 
+The step is all or nothing: if any part of it fails (class, skills, gear, supplies, zone), the bot gets back the level 1 row it was born with and the failure is logged. The adena (`adena per level`) and the free gear and shots are not booked in the economy ledger: none of its flows is for adena created from nothing (using Quest rewards or Adena drops would mislabel it), so the economy view's adena created does not show them.
+
 It is all written to the bot's row, so a phased bot that goes hot is the same character: its level, class, skills, gear and supplies come from the row.
 
-Shortcuts (logged once at the first phased bot): SP starts at 0 (the skills are granted, not bought); the zone is picked by level fit, without the zone-worth scorer (no hunting span has run yet); no quest progress (class quests, Noblesse, subclasses, pets, hennas) and no clan; the seed is 0 because there is no `SimSeed` setting yet; dungeon zones are entered at their hunting spot without the gate walk.
+Shortcuts (logged once at the first phased bot): SP starts at 0 (the skills are granted, not bought); the zone is picked by level fit, without the zone-worth scorer (no hunting span has run yet); no quest progress (class quests, Noblesse, subclasses, pets, hennas) and no clan, so keep bands at level 75 or lower (third-class bots get no quest rows); the seed is 0 because there is no `SimSeed` setting yet; dungeon zones are entered at their hunting spot without the gate walk.
 
 ## Subclasses and noblesse (`NoblessePath`)
 

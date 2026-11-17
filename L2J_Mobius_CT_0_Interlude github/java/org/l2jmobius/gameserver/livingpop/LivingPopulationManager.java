@@ -147,7 +147,9 @@ public class LivingPopulationManager
 	private LivingPopulationConfig _config = LivingPopulationConfig.defaults();
 	private TravelConfig _travelConfig = TravelConfig.defaults();
 	private volatile String _phaseFile = ""; // module.ini PhaseFile
-	private boolean _phaseBorn; // this population began empty in this run, so its newborns get a phase (the waves after the first too)
+	private volatile boolean _phaseBorn; // this population began empty in this run and has not reached its target yet: its newborns get a phase (cleared at the target, so later replacements are level 1)
+	private volatile PhaseSnapshot.Plan _phasePlan; // the phase file as read for this seeding; null when off or wrong
+	private volatile boolean _phaseLoaded; // _phasePlan was read (a null plan is not read again until the next seeding)
 	private volatile ZoneCatalog _catalog = ZoneCatalog.empty();
 	private volatile ZoneCombat _combat = ZoneCombat.off(); // zone-based kill and death rates, or off for the flat ones
 	private volatile ZoneCombat.Params _combatParams = new ZoneCombat.Params(false, 12.0, 0.5, 0.5, 24.0, 0.25, 4.0, 10);
@@ -2635,6 +2637,7 @@ public class LivingPopulationManager
 		final boolean needZion = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.ZION.equalsIgnoreCase(present.getName()));
 		if ((missing <= 0) && !needMerchant && !needOwner && !needFriend && !needZion)
 		{
+			endPhase();
 			return;
 		}
 		final int needed = (missing <= 0) ? 0 : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), _config.birthSpreadMs(), wanted, missing);
@@ -2648,7 +2651,12 @@ public class LivingPopulationManager
 		}
 		// A phase snapshot only for a population that began empty in this run: never a bot that already exists.
 		_phaseBorn |= _bots.isEmpty();
-		final PhaseSnapshot.Plan phase = (_phaseBorn && !_phaseFile.isEmpty()) ? PhaseSnapshots.load(_phaseFile, Math.min(_config.maxLevel(), ExperienceData.getInstance().getMaxLevel() - 1)) : null;
+		if (_phaseBorn && !_phaseLoaded)
+		{
+			_phasePlan = _phaseFile.isEmpty() ? null : PhaseSnapshots.load(_phaseFile, Math.min(_config.maxLevel(), ExperienceData.getInstance().getMaxLevel() - 1)); // once per seeding, not every wave
+			_phaseLoaded = true;
+		}
+		final PhaseSnapshot.Plan phase = _phaseBorn ? _phasePlan : null;
 		final Map<String, Integer> phaseZones = (phase == null) ? null : new HashMap<>(zoneOccupancy());
 		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing), _raceShares));
 		// Named bots in the first wave: Sateya the Merchant (a dwarf), aiSateriok (a human Fighter who becomes a Duelist), aiSonOfZion (a man, a Mystic who becomes a Bishop or an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, man or woman by a coin toss, who becomes a spoiler).
@@ -2728,10 +2736,22 @@ public class LivingPopulationManager
 				created++;
 			}
 		}
+		if (_bots.size() >= wanted)
+		{
+			endPhase(); // the first fill is done: replacements after retirements are ordinary level 1 newborns
+		}
 		if (created > 0)
 		{
 			LOGGER.info("LivingPopulation: " + created + " new bot(s) born (total " + _bots.size() + " of " + wanted + ((_bots.size() < wanted) ? ("; the next wave in " + (_config.birthIntervalMs() / 60_000L) + " min") : "") + ").");
 		}
+	}
+
+	/** Ends the phase seeding: later newborns are level 1, and the file is read again only if the population ever starts empty again. */
+	private void endPhase()
+	{
+		_phaseBorn = false;
+		_phaseLoaded = false;
+		_phasePlan = null;
 	}
 
 	/** Moves a newborn bot to its phase (see {@link PhaseSnapshots}) and saves it; the bot keeps its level 1 row when this fails. */

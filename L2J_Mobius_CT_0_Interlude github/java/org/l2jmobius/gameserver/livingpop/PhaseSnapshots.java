@@ -111,28 +111,71 @@ final class PhaseSnapshots
 	{
 		synchronized (bot)
 		{
-			final int level = result.level();
-			final int startClass = bot.getClassId();
-			bot.setLevel(level);
-			bot.setExpIntoLevel(0L); // the exp of the level itself; nothing into the next
-			bot.setClassId(result.classId());
-			if (result.classId() != startClass)
+			// All or nothing: the helpers read the bot as they go (class, level, gear), so they run on the bot itself, and a failure puts back what the newborn row had.
+			final Start start = new Start(bot);
+			try
 			{
-				bot.setClassSince(now);
+				final int level = result.level();
+				bot.setLevel(level);
+				bot.setExpIntoLevel(0L); // the exp of the level itself; nothing into the next
+				bot.setClassId(result.classId());
+				if (result.classId() != start.classId())
+				{
+					bot.setClassSince(now);
+				}
+				bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, result.adena()));
+				// Skills: every skill level its level allows, as a bot that had always learned on time.
+				if (env.skillTree() != null)
+				{
+					final Map<Integer, Integer> known = new TreeMap<>();
+					SkillPlanner.grantAll(env.skillTree().apply(bot.getClassId()), known, level);
+					bot.setSkills(SkillPlanner.encode(known));
+				}
+				final String gearNote = dress(bot, result, env);
+				supply(bot, level, env);
+				final String zoneNote = place(bot, level, env);
+				bot.getDecisions().add(now, null, "Phase snapshot: born as a level " + level + " " + ClassPath.name(bot.getClassId()) + " in " + LivingGear.gradeName(result.band().grade()) + " grade gear (band " + result.band().percent() + "% of levels " + result.band().minLevel() + "-" + result.band().maxLevel() + "). " + gearNote + zoneNote);
 			}
-			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, result.adena()));
-			// Skills: every skill level its level allows, as a bot that had always learned on time.
-			if (env.skillTree() != null)
+			catch (RuntimeException e)
 			{
-				final Map<Integer, Integer> known = new TreeMap<>();
-				SkillPlanner.grantAll(env.skillTree().apply(bot.getClassId()), known, level);
-				bot.setSkills(SkillPlanner.encode(known));
+				start.restore(bot);
+				throw e;
 			}
-			final String gearNote = dress(bot, result, env);
-			supply(bot, level, env);
-			final String zoneNote = place(bot, level, env);
-			bot.getDecisions().add(now, null, "Phase snapshot: born as a level " + level + " " + ClassPath.name(bot.getClassId()) + " in " + LivingGear.gradeName(result.band().grade()) + " grade gear (band " + result.band().percent() + "% of levels " + result.band().minLevel() + "-" + result.band().maxLevel() + "). " + gearNote + zoneNote);
 			logShortcuts();
+		}
+	}
+
+	/** What a newborn row holds that {@link #apply} changes, to put back when a step fails. */
+	private record Start(int level, long exp, int classId, long classSince, long adena, String skills, String gear, int gearTier, boolean rewardClaimed, long potions, long escapes, int shotItem, long soulshots, int arrowItem, long arrows, int x, int y, int z, String zone, String town, TravelLeg leg, String activity)
+	{
+		Start(ColdBot bot)
+		{
+			this(bot.getLevel(), bot.getExpIntoLevel(), bot.getClassId(), bot.getClassSince(), bot.getAdena(), bot.getSkills(), bot.getGear(), bot.getGearTier(), bot.isRewardClaimed(), bot.getPotions(), bot.getEscapes(), bot.getShotItem(), bot.getSoulshots(), bot.getArrowItem(), bot.getArrows(), bot.getX(), bot.getY(), bot.getZ(), bot.getZone(), bot.getTown(), bot.getLeg(), bot.getActivity());
+		}
+
+		void restore(ColdBot bot)
+		{
+			bot.setLevel(level);
+			bot.setExpIntoLevel(exp);
+			bot.setClassId(classId);
+			bot.setClassSince(classSince);
+			bot.setAdena(adena);
+			bot.setSkills(skills);
+			bot.setGear(gear);
+			bot.setGearTier(gearTier);
+			bot.setRewardClaimed(rewardClaimed);
+			bot.setPotions(potions);
+			bot.setEscapes(escapes);
+			bot.setShotItem(shotItem);
+			bot.setSoulshots(soulshots);
+			bot.setArrows(arrowItem, arrows);
+			bot.setX(x);
+			bot.setY(y);
+			bot.setZ(z);
+			bot.setZone(zone);
+			bot.setTown(town);
+			bot.setLeg(leg);
+			bot.setActivity(activity);
 		}
 	}
 

@@ -684,7 +684,7 @@ refused, `message`, `at`).
   are in the bag then and come back on when it stops); give again in a moment. Supplies and bag items go to the
   inventory; the bag never takes a cursed weapon, and a hero weapon only for a hero with show everything. A bag item is a
   gift, marked as a real player's gift (ColdBot gifts, FPC-520): the bot never sells it, live or simulated, whatever it is
-  (crafting materials and recipe items too; the newest 16 gift item ids are remembered, as for players' gifts), and gear
+  (crafting materials and recipe items too). The Give item tool's gifts (bag and equipped, live and simulated) have their own list on the row, the newest 64 item ids (`adminGifts` in `stats_json`, saved as players' `gifts` are; main's 16 for real players' gifts is unchanged), read by the same keep and stays-on rules, and gear
   it weighs at its next look at its bag by the player-gift rule (LivingGear.giftTarget: it wears it if its class uses
   it, its level allows the grade and it is not much weaker than what it wears; a worn gift stays on until a higher grade
   opens). Adena is what the character's purse took (`MaxAdena`).

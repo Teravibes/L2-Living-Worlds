@@ -95,6 +95,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testDropUnwearable();
 		testGifts();
 		testGiveBagGifts();
+		testAdminGiftList();
 		System.out.println("LivingShoppingTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -2080,6 +2081,33 @@ public class LivingShoppingTest extends LivingTestFixtures
 		reloaded.setStatsJson(given.getStatsJson());
 		check("the mark survives a save, so a restart or a switch to live does not sell it either", reloaded.isGift(IRON_ORE));
 		check("a stack stops at one stack, as its live character holds it", (GiveItems.bagCold(given, IRON_ORE, Integer.MAX_VALUE, true) == (Integer.MAX_VALUE - 30L)) && (GiveItems.bagCold(given, IRON_ORE, 5L, true) == 0L));
+	}
+
+	static void testAdminGiftList() throws Exception
+	{
+		// Owner's call (Nov 17): the Give item tool's gifts have their own list of 64 item ids, so a GM testing a crafter can give 17+ kinds of
+		// material and none is sold; main's list of real players' gifts stays at 16.
+		final ColdLife.Context context = storageContext(20, null);
+		final ColdBot bot = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
+		for (int kind = 0; kind < 20; kind++)
+		{
+			GiveItems.bagCold(bot, 5000 + kind, 3L, true);
+		}
+		final Map<Integer, Long> kept = ColdLife.keep(bot, context);
+		boolean all = true;
+		for (int kind = 0; kind < 20; kind++)
+		{
+			all &= bot.isGift(5000 + kind) && (kept.getOrDefault(5000 + kind, 0L) == 3L);
+		}
+		check("20 kinds of GM gifts are all kept, never sold", all);
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setStatsJson(bot.getStatsJson());
+		check("the GM gift list survives a save (a restart, a switch between live and simulated)", reloaded.isGift(5000) && reloaded.isGift(5019));
+		for (int kind = 0; kind < ColdBot.MAX_GIFTS + 1; kind++)
+		{
+			bot.addGift(6000 + kind);
+		}
+		check("a real player's gift list is still capped at 16 (the oldest forgotten), the GM list untouched", !bot.isGift(6000) && bot.isGift(6001) && bot.isGift(5000));
 	}
 
 	static void testHeldGearKept() throws Exception

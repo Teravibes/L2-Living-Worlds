@@ -41,6 +41,9 @@ game/config/Custom/CommunityBoard.ini
 # Also changed and already listed below: Player.ini (DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after
 # dismissing a member), living-population clans.ini and MODULE.md (clan goal budgets).
 #
+# KoboldCPP can be picked as the brain provider: the brain setup offers it as choice 7. The brain's changed
+# brain_service folder and fpc_brain.py are already listed below.
+brain/setup_brain.bat
 # ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
 # say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
@@ -52,8 +55,6 @@ game/config/NPC.ini
 # fpc_brain.py does not start without the folder.
 brain/fpc_brain.py
 brain/brain_service
-# KoboldCPP as a brain provider (FPC-522): the setup offers it as choice 7.
-brain/setup_brain.bat
 # The fallback updater's message about config files changed with FPC-503.
 launcher/update.ps1
 # The Living Population section in the control panel (FPC-504): the page and the item icon sheet it shows items with.

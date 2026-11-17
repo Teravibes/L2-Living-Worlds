@@ -910,7 +910,7 @@ Living bots take part in the Seven Signs and hunt the 6 Catacombs and 8 Necropol
 
 ## Bot fishing
 
-A bot setting off from a town to hunt goes fishing instead, `BotFishingPercent` in 100 (once per departure, when it can buy ten lures), for `BotFishingMinutes`.
+A bot setting off from a town to hunt goes fishing instead, `BotFishingPercent` in 100 (once per departure, when it can buy ten lures), for `BotFishingMinutes`. Only its game daytime catches fish: the green lure is an ordinary lure, which catches nothing at game night (00:00 to 06:00, the first real hour of every four), so a trip that would be mostly night is not taken.
 
 - Cold: the trip is played on paper with the server's fish tables (`ColdFishing`): fish of the level its Fishing Expertise allows, one Low Grade green lure bought per cast at its reference price, about three casts in four landed. The fish go into its bag like loot.
 - Hot: it walks to the nearest fishing spot within 20,000 of the town (`FishingSpots`, a stand point just outside a fishing zone corner), equips a rod and casts with the fishing animation; the catch is the same paper roll.

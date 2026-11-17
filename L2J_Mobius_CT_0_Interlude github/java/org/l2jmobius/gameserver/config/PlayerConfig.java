@@ -52,6 +52,7 @@ public class PlayerConfig
 	public static double HP_REGEN_MULTIPLIER;
 	public static double MP_REGEN_MULTIPLIER;
 	public static double CP_REGEN_MULTIPLIER;
+	public static boolean DISABLE_CP;
 	public static boolean ENABLE_MODIFY_SKILL_DURATION;
 	public static Map<Integer, Integer> SKILL_DURATION_LIST;
 	public static boolean ENABLE_MODIFY_SKILL_REUSE;
@@ -168,6 +169,7 @@ public class PlayerConfig
 	public static int CASTLE_ZONE_FAME_AQUIRE_POINTS;
 	public static boolean FAME_FOR_DEAD_PLAYERS;
 	public static boolean IS_CRAFTING_ENABLED;
+	public static boolean CRAFTING_IN_COMBAT;
 	public static int DWARF_RECIPE_LIMIT;
 	public static int COMMON_RECIPE_LIMIT;
 	public static boolean ALT_GAME_CREATION;
@@ -247,6 +249,7 @@ public class PlayerConfig
 		HP_REGEN_MULTIPLIER = config.getDouble("HpRegenMultiplier", 100) / 100;
 		MP_REGEN_MULTIPLIER = config.getDouble("MpRegenMultiplier", 100) / 100;
 		CP_REGEN_MULTIPLIER = config.getDouble("CpRegenMultiplier", 100) / 100;
+		DISABLE_CP = config.getBoolean("DisableCp", false);
 		ENABLE_MODIFY_SKILL_DURATION = config.getBoolean("EnableModifySkillDuration", false);
 		if (ENABLE_MODIFY_SKILL_DURATION)
 		{
@@ -448,6 +451,7 @@ public class PlayerConfig
 		CASTLE_ZONE_FAME_AQUIRE_POINTS = config.getInt("CastleZoneFameAquirePoints", 125);
 		FAME_FOR_DEAD_PLAYERS = config.getBoolean("FameForDeadPlayers", true);
 		IS_CRAFTING_ENABLED = config.getBoolean("CraftingEnabled", true);
+		CRAFTING_IN_COMBAT = config.getBoolean("CraftingInCombat", false);
 		DWARF_RECIPE_LIMIT = config.getInt("DwarfRecipeLimit", 50);
 		COMMON_RECIPE_LIMIT = config.getInt("CommonRecipeLimit", 50);
 		ALT_GAME_CREATION = config.getBoolean("AltGameCreation", false);

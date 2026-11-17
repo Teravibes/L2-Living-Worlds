@@ -25,6 +25,7 @@ import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.conditions.Condition;
 import org.l2jmobius.gameserver.model.effects.AbstractEffect;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
+import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
 
 /**
@@ -57,7 +58,25 @@ public class BlockAbnormalSlot extends AbstractEffect
 	@Override
 	public void onExit(Creature effector, Creature effected, Skill skill)
 	{
-		effected.getEffectList().removeBlockedAbnormalTypes(_blockAbnormalSlots);
+		// Keep the slots that another active effect still blocks.
+		final Set<AbnormalType> slots = new HashSet<>(_blockAbnormalSlots);
+		for (BuffInfo info : effected.getEffectList().getEffects())
+		{
+			if (info.getSkill() == skill)
+			{
+				continue;
+			}
+			
+			for (AbstractEffect effect : info.getEffects())
+			{
+				if (effect instanceof BlockAbnormalSlot block)
+				{
+					slots.removeAll(block._blockAbnormalSlots);
+				}
+			}
+		}
+		
+		effected.getEffectList().removeBlockedAbnormalTypes(slots);
 	}
 	
 	@Override

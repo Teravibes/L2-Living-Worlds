@@ -1724,8 +1724,8 @@ final class PhantomLivingAdapter
 
 	/**
 	 * Puts one new piece on a live Living Population bot for the l2admin Give item tool, by the game's own equip. Nothing is destroyed
-	 * before the game has put the new piece on: the piece in the chosen earring or ring slot is taken off first (the game fills the left
-	 * one first otherwise), the game itself takes off what the new piece displaces (the old piece, a shield under a two-handed weapon, the
+	 * before the game has put the new piece on: when both earring (or ring) slots are worn, the piece in the chosen one is taken off first
+	 * (the game would replace the left one otherwise); with one side free the game puts the new piece there and both stay worn, the game itself takes off what the new piece displaces (the old piece, a shield under a two-handed weapon, the
 	 * legs under a full-body chest), and only once the new piece is worn are the displaced pieces destroyed, as the bot's own gear changes
 	 * destroy what they replace. When the game does not put it on, the new piece is destroyed and the old pieces go back on: the same
 	 * items, so their enchants and augmentations stay. Game thread only, under the bot's lock.
@@ -1773,7 +1773,15 @@ final class PhantomLivingAdapter
 			case RING2 -> Inventory.PAPERDOLL_LFINGER;
 			default -> -1;
 		};
-		if ((chosen >= 0) && (inventory.getPaperdollItem(chosen) != null))
+		final int partner = switch (slot)
+		{
+			case EAR1 -> Inventory.PAPERDOLL_LEAR;
+			case EAR2 -> Inventory.PAPERDOLL_REAR;
+			case RING1 -> Inventory.PAPERDOLL_LFINGER;
+			case RING2 -> Inventory.PAPERDOLL_RFINGER;
+			default -> -1;
+		};
+		if ((chosen >= 0) && (inventory.getPaperdollItem(chosen) != null) && (inventory.getPaperdollItem(partner) != null)) // both sides worn: free the chosen one; with one side free the game puts the new piece there and nothing is taken off
 		{
 			inventory.unEquipItemInSlot(chosen);
 		}

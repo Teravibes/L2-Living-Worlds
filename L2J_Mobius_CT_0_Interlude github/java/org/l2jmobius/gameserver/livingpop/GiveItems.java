@@ -360,7 +360,9 @@ public final class GiveItems
 		{
 			return new Equip("its " + chest.name() + " covers the legs (give it a different chest piece first)", worn, List.of());
 		}
-		final Integer old = after.put(slot, piece.itemId());
+		final LivingGear.Slot partner = partnerOf(slot);
+		final LivingGear.Slot target = ((partner != null) && worn.containsKey(slot) && !worn.containsKey(partner)) ? partner : slot; // as the game does: a second earring or ring goes on the free side, the worn one stays
+		final Integer old = after.put(target, piece.itemId());
 		if (old != null)
 		{
 			replaced.add(old);
@@ -386,6 +388,19 @@ public final class GiveItems
 	{
 		/** Plain player gear on a bot without a cursed weapon. */
 		public static final Facts PLAIN = new Facts(true, false, false);
+	}
+
+	/** @return the other slot of an earring or ring pair, else null */
+	static LivingGear.Slot partnerOf(LivingGear.Slot slot)
+	{
+		return switch (slot)
+		{
+			case EAR1 -> LivingGear.Slot.EAR2;
+			case EAR2 -> LivingGear.Slot.EAR1;
+			case RING1 -> LivingGear.Slot.RING2;
+			case RING2 -> LivingGear.Slot.RING1;
+			default -> null;
+		};
 	}
 
 	/** The slot the legal lists test a kind in: the first slot of that kind (the two earring and ring slots follow the same rules). */

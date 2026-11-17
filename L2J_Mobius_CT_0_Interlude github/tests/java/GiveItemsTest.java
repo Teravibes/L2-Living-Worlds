@@ -115,6 +115,11 @@ public class GiveItemsTest
 		truth(GiveItems.equipCold(LEGS, LivingGear.Slot.LEGS, WARRIOR, 80, true, worn(LivingGear.Slot.CHEST, 31), ITEMS, GiveItems.Facts.PLAIN).refusal() != null, "no legs under a full-body chest");
 		equip = GiveItems.equipCold(CHEST, LivingGear.Slot.CHEST, WARRIOR, 80, false, worn(), ITEMS, GiveItems.Facts.PLAIN);
 		truth((equip.refusal() == null) && equip.replaced().isEmpty(), "an empty slot replaces nothing");
+		final LivingGear.Piece ring = new LivingGear.Piece(40, "Ring", LivingGear.Kind.RING, 1, "NONE", false, false, false, 0, 0, 0, 10, 0);
+		equip = GiveItems.equipCold(ring, LivingGear.Slot.RING1, WARRIOR, 80, true, worn(LivingGear.Slot.RING1, 39), ITEMS, GiveItems.Facts.PLAIN);
+		truth((equip.refusal() == null) && (equip.after().get(LivingGear.Slot.RING1) == 39) && (equip.after().get(LivingGear.Slot.RING2) == 40) && equip.replaced().isEmpty(), "a ring for a worn slot goes on the free side of the pair and the worn one stays");
+		equip = GiveItems.equipCold(ring, LivingGear.Slot.RING1, WARRIOR, 80, true, worn(LivingGear.Slot.RING1, 39, LivingGear.Slot.RING2, 38), ITEMS, GiveItems.Facts.PLAIN);
+		truth((equip.refusal() == null) && (equip.after().get(LivingGear.Slot.RING1) == 40) && (equip.after().get(LivingGear.Slot.RING2) == 38) && equip.replaced().equals(List.of(39)), "with both sides worn it replaces the chosen one");
 	}
 
 	private static void serverFacts()

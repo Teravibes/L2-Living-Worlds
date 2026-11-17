@@ -108,6 +108,7 @@ final class LivingPopulationColdResolver
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given);
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies);
 		void cursedDrop(ColdBot taker, double kills, int x, int y, int z, String by, List<DecisionLog.Event> events);
+		void towTrain(ColdBot fallen, ZoneCatalog.Zone zone, long now, List<DecisionLog.Event> events);
 		java.util.Set<Integer> questPrefer(ColdBot bot);
 		Map<Integer, Double> reagentProbe(ColdBot bot, ZoneCatalog.Zone zone, double kills, long huntedMs, java.util.Set<Integer> have);
 		int shotOf(ColdBot bot, int tierStep);
@@ -831,6 +832,10 @@ final class LivingPopulationColdResolver
 				deathPenalty(bot, deathBody, events);
 				bot.setCarriedState(CarriedState.NONE.withPenalty(bot.getCarriedState().penalty()));
 				spanDied = ColdLife.died(bot, zone, now, life, events, ""); // false when no town takes it in: then it has not died
+				if (spanDied && !party)
+				{
+					_host.towTrain(bot, zone, now, events);
+				}
 			}
 			else if (result.dry() && (zone.spots().size() > 1))
 			{

@@ -26,6 +26,14 @@ import java.util.Random;
 import java.util.Set;
 import java.util.function.Predicate;
 
+import org.l2jmobius.gameserver.livingpop.ClanGrudges;
+import org.l2jmobius.gameserver.livingpop.BotTraits;
+import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
+import org.l2jmobius.gameserver.livingpop.Revenge;
+import org.l2jmobius.gameserver.livingpop.ColdRevenge;
+import org.l2jmobius.gameserver.livingpop.PvpReferee;
+import org.l2jmobius.gameserver.livingpop.SpotDisputeRules;
+import org.l2jmobius.gameserver.livingpop.SpotDisputes;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.ClanHooks;
@@ -63,6 +71,278 @@ import org.l2jmobius.gameserver.livingpop.ZoneChooser;
 /** Standalone Travel behavior characterizations. */
 public class LivingTravelTest extends LivingTestFixtures
 {
+	/** The environment of a spot dispute pass: nobody busy, clans at war when asked, a war fight counted. */
+	private static final class DisputeEnv implements SpotDisputes.Env
+	{
+		boolean war;
+		double skirmish = 100.0;
+		final Set<Long> busy = new HashSet<>();
+		int warFights;
+		int saves;
+
+		@Override
+		public boolean atWar(long clanA, long clanB)
+		{
+			return war;
+		}
+
+		@Override
+		public boolean allied(long clanA, long clanB)
+		{
+			return false;
+		}
+
+		@Override
+		public boolean onQuest(long botId)
+		{
+			return false;
+		}
+
+		@Override
+		public boolean busy(long botId)
+		{
+			return busy.contains(botId);
+		}
+
+		@Override
+		public double skirmishPercent()
+		{
+			return skirmish;
+		}
+
+		@Override
+		public boolean warFight(ColdBot winner, ColdBot loser, String zone, long now)
+		{
+			warFights++;
+			return true;
+		}
+
+		@Override
+		public void save(ColdBot bot)
+		{
+			saves++;
+		}
+	}
+
+	private static ColdBot disputer(long id, int level, long clan)
+	{
+		final ColdBot bot = bot(level, "Near Woods", 600L, 10L, 2L, 0);
+		bot.setId(id);
+		bot.setName("Disputer" + id);
+		bot.setClanId(clan);
+		bot.setTraits(new BotTraits(50, 50, 50, 10)); // calm: only a war makes it fight
+		return bot;
+	}
+
+	private static ColdLife.Context crowdedContext() throws Exception
+	{
+		final ColdLife.Context base = context(0);
+		base.occupancy().put("Near Woods", 99);
+		return new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), new ColdRisk.Params(0.3, 90_000L, 600_000L, 60_000L, 3_600_000L), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), null, null);
+	}
+
+	private static boolean avoids(ColdBot bot)
+	{
+		return "Near Woods".equals(bot.getRisk().avoidZone());
+	}
+
+	/** The bot-vs-bot dispute passes: the hot answer by the live zone, a hot unit left alone, and a loss applied once. */
+	static void testSpotDisputes() throws Exception
+	{
+		final long now = 1_000_000L;
+		final PvpReferee held = new PvpReferee(id -> id == 7L);
+		check("a bot held in the real Olympiad queue is never free for a fight", !held.free(7L, now) && !held.tryMark(now, 7L, 8L) && held.free(8L, now));
+		final PvpReferee ref = new PvpReferee();
+		// Hot answer: the row zone is null (stale), the zone comes from the live body.
+		final ColdBot owner = disputer(11, 40, 0L);
+		final ColdBot intruder = disputer(12, 40, 0L);
+		owner.setZone(null);
+		intruder.setZone(null);
+		owner.setHotLock(true);
+		intruder.setHotLock(true);
+		check("a hot answer to another zone is no dispute", SpotDisputes.answer(ref, owner, intruder, "Near Woods", "Far Hills", false, now, 3_600_000L) == null);
+		check("and neither is one with no live zone", SpotDisputes.answer(ref, owner, intruder, null, null, false, now, 3_600_000L) == null);
+		final SpotDisputeRules.Outcome answer = SpotDisputes.answer(ref, owner, intruder, "Near Woods", "Near Woods", false, now, 3_600_000L);
+		final ColdRisk.State risk = intruder.getRisk();
+		check("a hot intruder on the live zone leaves: it avoids the zone for the hour, with no fake death", (answer == SpotDisputeRules.Outcome.INTRUDER_YIELDS) && avoids(intruder) && (risk.avoidUntil() == (now + 3_600_000L)) && (risk.zoneDeaths() == 0) && (risk.deathZone() == null) && !avoids(owner));
+
+		// A pass skips a unit that is hot (or busy in the handoff) and leaves the other alone with no rival.
+		final ColdLife.Context life = crowdedContext();
+		final ColdBot cold = disputer(21, 40, 0L);
+		final ColdBot hot = disputer(22, 40, 0L);
+		hot.setHotLock(true);
+		final DisputeEnv env = new DisputeEnv();
+		for (int seed = 0; seed < 20; seed++)
+		{
+			new SpotDisputes(new Random(seed), ref).pass(now + (seed * PvpReferee.FIGHT_PAUSE_MS), List.of(cold, hot), life, env);
+		}
+		check("a hot unit is never disputed, and its rival is not alone against it", !avoids(cold) && !avoids(hot) && (env.saves == 0));
+		hot.setHotLock(false);
+		env.busy.add(22L);
+		new SpotDisputes(new Random(1), ref).pass(now, List.of(cold, hot), life, env);
+		check("a bot the handoff holds (hot, going hot, in a player's party) is skipped too", !avoids(cold) && !avoids(hot));
+		env.busy.clear();
+		boolean marked = false;
+		for (int seed = 0; (seed < 40) && !marked; seed++)
+		{
+			new SpotDisputes(new Random(seed), ref).pass(now + ((seed + 100) * PvpReferee.FIGHT_PAUSE_MS), List.of(cold, hot), life, env);
+			marked = avoids(cold) || avoids(hot);
+		}
+		check("two cold solos in a full zone do dispute it: the weaker one avoids the zone, no fake death", marked && (avoids(hot) ? hot : cold).getRisk().zoneDeaths() == 0);
+
+		// A war loss is applied once: a pair that already fought (the war skirmish pass) is not disputed again, and a dispute is not repeated.
+		final ColdBot a = disputer(31, 40, 5L);
+		final ColdBot b = disputer(32, 40, 6L);
+		final DisputeEnv war = new DisputeEnv();
+		war.war = true;
+		final long later = now + (10_000L * PvpReferee.FIGHT_PAUSE_MS);
+		ref.mark(31, later); // ClanWars.skirmishes fought it this pass
+		for (int seed = 0; seed < 20; seed++)
+		{
+			new SpotDisputes(new Random(seed), ref).pass(later, List.of(a, b), life, war);
+		}
+		check("a pair that just skirmished is not put through a second loss", (war.warFights == 0) && !avoids(a) && !avoids(b));
+		final long evenLater = later + (2 * PvpReferee.FIGHT_PAUSE_MS);
+		for (int seed = 0; seed < 40; seed++)
+		{
+			new SpotDisputes(new Random(seed), ref).pass(evenLater, List.of(a, b), life, war);
+		}
+		check("a war fight in a dispute happens once, however many passes follow", war.warFights == 1);
+		war.skirmish = 0.0;
+		final ColdBot c = disputer(41, 40, 5L);
+		final ColdBot d = disputer(42, 40, 6L);
+		for (int seed = 0; seed < 40; seed++)
+		{
+			new SpotDisputes(new Random(seed), ref).pass(evenLater + (10_000L * PvpReferee.FIGHT_PAUSE_MS) + (seed * PvpReferee.FIGHT_PAUSE_MS), List.of(c, d), life, war);
+		}
+		check("with the skirmishes off, a war pair duels: no war fight", war.warFights == 1);
+	}
+
+	/** The cold PvP referee: one fight and one penalty per bot, whichever feature asks, and one odds function. */
+	static void testPvpReferee() throws Exception
+	{
+		final long now = 1_000_000L;
+		final Random dice = new Random(1);
+		final PvpReferee ref = new PvpReferee();
+		final ColdBot a = disputer(51, 40, 5L);
+		final ColdBot b = disputer(52, 40, 6L);
+		final ColdBot c = disputer(53, 40, 7L);
+		check("the first source gets the fight", ref.fight(dice, now, List.of(a), List.of(b), 40, 0, 40, 0) != null);
+		check("two sources asking for the same bot in one pass give one fight", (ref.fight(dice, now, List.of(c), List.of(a), 40, 0, 40, 0) == null) && (ref.fight(dice, now, List.of(b), List.of(c), 40, 0, 40, 0) == null));
+		check("a failed ask claims nothing, and a penalty needs a free bot too", ref.free(53, now) && !ref.claim(now, List.of(b)) && ref.claim(now, List.of(c)) && !ref.claim(now, List.of(c)));
+		check("the claim runs out after the pause", ref.free(51, now + PvpReferee.FIGHT_PAUSE_MS) && !ref.free(51, now + PvpReferee.FIGHT_PAUSE_MS - 1L));
+		check("one odds function: the skirmish odds, a helper worth its levels", (PvpReferee.winChance(40, 0, 41, 0) == ClanGrudges.skirmishWinChance(40, 41)) && (PvpReferee.winChance(40, 1, 41, 0) == ClanGrudges.skirmishWinChance(40 + Revenge.HELPER_LEVELS, 41)) && (Revenge.winChance(40, 1, 41, 0) == PvpReferee.winChance(40, 1, 41, 0)));
+
+		// War, dispute and revenge on one pair: one penalty. Revenge first (cold revenge needs PvP on), then a dispute and a "war skirmish" ask for the same two.
+		final boolean pvpWas = FakePlayersConfig.PHANTOM_PVP_ENABLED;
+		final boolean betweenWas = FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS;
+		FakePlayersConfig.PHANTOM_PVP_ENABLED = true;
+		FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS = true;
+		final Random zero = new Random()
+		{
+			@Override
+			protected int next(int bits)
+			{
+				return 0;
+			}
+		};
+		final PvpReferee one = new PvpReferee();
+		final ColdBot x = disputer(61, 40, 5L);
+		final ColdBot y = disputer(62, 40, 6L);
+		x.setExpIntoLevel(50_000L);
+		y.setExpIntoLevel(50_000L);
+		final long wall = 10_000_000L;
+		x.getRevenge().killedBy(false, 62L, "Disputer62", wall - 1_000L, Revenge.DEFAULTS.ttlMs());
+		final int revenge = new ColdRevenge(zero, row -> { }, (p, q) -> { }, (p, q) -> false, one).pass(now, wall, List.of(x, y), riskyContext(0.0, 0L));
+		final DisputeEnv war = new DisputeEnv();
+		war.war = true;
+		for (int seed = 0; seed < 40; seed++)
+		{
+			new SpotDisputes(new Random(seed), one).pass(now, List.of(x, y), crowdedContext(), war);
+		}
+		check("revenge played the pair, so the dispute and the war fight leave it alone", (revenge == 1) && (war.warFights == 0) && !avoids(x) && !avoids(y) && (one.fight(dice, now, List.of(x), List.of(y), 40, 0, 40, 0) == null));
+		check("the loser took exactly one death", (x.getDeaths() + y.getDeaths()) == 1);
+		final PvpReferee two = new PvpReferee();
+		final ColdBot p = disputer(71, 40, 5L);
+		final ColdBot q = disputer(72, 40, 6L);
+		p.setExpIntoLevel(50_000L);
+		q.setExpIntoLevel(50_000L);
+		p.getRevenge().killedBy(false, 72L, "Disputer72", wall - 1_000L, Revenge.DEFAULTS.ttlMs());
+		int disputed = 0;
+		for (int seed = 0; (seed < 40) && (war.warFights == 0); seed++)
+		{
+			new SpotDisputes(new Random(seed), two).pass(now, List.of(p, q), crowdedContext(), war);
+		}
+		disputed = war.warFights;
+		check("a dispute that fought first leaves nothing for the revenge pass", (disputed == 1) && (new ColdRevenge(zero, row -> { }, (m, n) -> { }, (m, n) -> false, two).pass(now, wall, List.of(p, q), riskyContext(0.0, 0L)) == 0) && (p.getDeaths() + q.getDeaths() == 0));
+		FakePlayersConfig.PHANTOM_PVP_ENABLED = pvpWas;
+		FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS = betweenWas;
+
+		// Hot PK strikes and hot revenge mark both bots when they begin; then every cold feature and the other hot one is refused.
+		final PvpReferee hot = new PvpReferee();
+		hot.mark(81, now);
+		hot.mark(82, now);
+		hot.mark(0, now); // a real player victim has no bot id: nothing is claimed
+		check("a hot strike claims the striker and a bot victim for everyone", !hot.free(81, now) && !hot.free(82, now) && hot.free(0, now) && !hot.tryMark(now, 83, 82) && hot.free(83, now) && (hot.fight(dice, now, List.of(disputer(81, 40, 0L)), List.of(disputer(84, 40, 0L)), 40, 0, 40, 0) == null));
+		// A hot war fight keeps its own 120 s gap, not the cold window.
+		hot.mark(85, now, 120_000L);
+		check("a hot war claim lasts its own gap", !hot.free(85, now + 119_999L) && hot.free(85, now + 120_000L));
+		// A fight that did not happen gives its claim back.
+		final ColdBot r1 = disputer(86, 40, 0L);
+		final ColdBot r2 = disputer(87, 40, 0L);
+		check("a skipped fight releases its bots", (hot.fight(dice, now, List.of(r1), List.of(r2), 40, 0, 40, 0) != null) && !hot.free(86, now));
+		hot.release(List.of(r1, r2));
+		check("and they are free again", hot.free(86, now) && hot.free(87, now));
+		// tryMark is atomic: of many threads asking for one bot, one gets it.
+		for (int round = 0; round < 50; round++)
+		{
+			final PvpReferee race = new PvpReferee();
+			final java.util.concurrent.atomic.AtomicInteger winners = new java.util.concurrent.atomic.AtomicInteger();
+			final List<Thread> threads = new ArrayList<>();
+			for (int i = 0; i < 8; i++)
+			{
+				final Thread t = new Thread(() ->
+				{
+					if (race.tryMark(now, 90L, 91L))
+					{
+						winners.incrementAndGet();
+					}
+				});
+				threads.add(t);
+			}
+			threads.forEach(Thread::start);
+			for (Thread t : threads)
+			{
+				t.join();
+			}
+			if (winners.get() != 1)
+			{
+				check("tryMark gave one winner (round " + round + ", got " + winners.get() + ")", false);
+			}
+		}
+		check("tryMark is atomic across 50 rounds of 8 threads", true);
+		// The window is never shorter than a clan pass.
+		PvpReferee.setPassMs(30 * 60_000L);
+		check("a claim lasts at least a clan pass", PvpReferee.window() >= (30 * 60_000L));
+		PvpReferee.setPassMs(300_000L);
+		check("and at least the pause when passes are shorter", PvpReferee.window() == PvpReferee.FIGHT_PAUSE_MS);
+	}
+
+	/** Bot-vs-bot spot disputes: who yields and who fights. */
+	static void testSpotDisputeRules()
+	{
+		final SpotDisputeRules.Outcome calm = SpotDisputeRules.decide(20, 40, 20, 40, false, false);
+		check("two calm bots of one strength: the newcomer yields", calm == SpotDisputeRules.Outcome.INTRUDER_YIELDS);
+		check("a PvP-minded owner fights for the spot", SpotDisputeRules.decide(80, 40, 20, 40, false, false) == SpotDisputeRules.Outcome.FIGHT);
+		check("a PvP-minded intruder fights for it", SpotDisputeRules.decide(20, 40, 80, 40, false, false) == SpotDisputeRules.Outcome.FIGHT);
+		check("clans at war fight even when both are calm", SpotDisputeRules.decide(10, 40, 10, 40, true, false) == SpotDisputeRules.Outcome.FIGHT);
+		check("a much stronger intruder makes a calm owner give the spot up", SpotDisputeRules.decide(20, 40, 20, 44, false, false) == SpotDisputeRules.Outcome.OWNER_YIELDS);
+		check("a stronger intruder fights back once the owner committed to attack", SpotDisputeRules.decide(20, 40, 20, 44, false, true) == SpotDisputeRules.Outcome.FIGHT);
+		check("a slightly stronger intruder still yields to a committed owner", SpotDisputeRules.decide(20, 40, 20, 42, false, true) == SpotDisputeRules.Outcome.INTRUDER_YIELDS);
+		check("the higher level wins a fight on the skirmish math", (PvpReferee.winChance(45, 0, 40, 0) > 0.5) && (PvpReferee.winChance(40, 0, 45, 0) < 0.5));
+	}
+
+
 	public static void main(String[] args) throws Exception
 	{
 		testSmoothedHuntRates();
@@ -72,6 +352,9 @@ public class LivingTravelTest extends LivingTestFixtures
 		testRolesAndPrices();
 		testZoneChooser();
 		testStarterSpillAndTinyZones();
+		testSpotDisputeRules();
+		testSpotDisputes();
+		testPvpReferee();
 		testTravelLeg();
 		testTownTripWithScroll();
 		testWalkWithoutScroll();

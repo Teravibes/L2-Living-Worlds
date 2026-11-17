@@ -236,6 +236,15 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
+	private final PvpReferee _referee = new PvpReferee(id -> _handoff.olympiadHeld(id)); // every cold PvP feature goes through it; a bot in the real Olympiad queue is never free
+	private final LivingPk _pk = new LivingPk(_dao, _random, _referee); // player killing, karma and repenting among the bots
+	private final BotDuels _duels = new BotDuels(_random, _dao::update, _referee);
+	private final ColdRevenge _coldRevenge = new ColdRevenge(_random, _dao::update, (victimClan, killerClan) -> LivingClans.clanHit(victimClan, killerClan, ClanGrudges.Hit.MEMBER_KILLED), (clanA, clanB) ->
+	{
+		final Clan clan = ClanTable.getInstance().getClan(clanA);
+		return (clan != null) && clan.isAtWarWith(clanB);
+	}, _referee);
+	private final Map<String, Long> _botStartedAt = new ConcurrentHashMap<>(); // bot id and real player's object id -> when the bot last attacked that player (wall clock)
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
 	private volatile boolean _closing;
@@ -1180,6 +1189,22 @@ public class LivingPopulationManager
 		return _handoff.isPinned(botId);
 	}
 
+	/**
+	 * @param botId a bot's row id
+	 * @return its personality, or null when no such bot is loaded
+	 */
+	public BotTraits traitsOf(long botId)
+	{
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getId() == botId)
+			{
+				return bot.getTraits();
+			}
+		}
+		return null;
+	}
+
 	/** @return a class id's display name, or null when it is not a known class */
 	private static String className(int classId)
 	{
@@ -1881,6 +1906,7 @@ public class LivingPopulationManager
 		@Override public FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot) { return LivingPopulationManager.this.partyOfferFor(player, bot); }
 		@Override public void requestClanJoin(Player player, String clanName) { LivingPopulationManager.this.requestClanJoin(player, clanName); }
 		@Override public boolean shoutReply(String speakerName, String text, boolean human, int depth) { return LivingPopulationManager.this.shoutReply(speakerName, text, human, depth); }
+		@Override public void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall) { LivingPopulationManager.this.rememberKiller(botId, character, acting, blamedHuman, wall); }
 	});
 	private volatile long _worldLfpAt; // the last looking-for-party shout of any bot (not saved: only spaces lines out)
 	private volatile long _worldLfpBot; // the bot that shouted it: a player's "me" or "inv me" in shout answers it (FPC-436)
@@ -2887,6 +2913,7 @@ public class LivingPopulationManager
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given) { return LivingPopulationManager.this.coldTable(bot, reagents, given); }
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies) { return LivingPopulationManager.this.coldTable(bot, reagents, partyGiven, bodies); }
 		@Override public void cursedDrop(ColdBot taker, double kills, int x, int y, int z, String by, List<DecisionLog.Event> events) { LivingPopulationManager.this.cursedDrop(taker, kills, x, y, z, by, events); }
+		@Override public void towTrain(ColdBot fallen, ZoneCatalog.Zone zone, long now, List<DecisionLog.Event> events) { LivingPopulationManager.this.towTrain(fallen, zone, now, events); }
 		@Override public java.util.Set<Integer> questPrefer(ColdBot bot) { return LivingPopulationManager.this.questPrefer(bot); }
 		@Override public Map<Integer, Double> reagentProbe(ColdBot bot, ZoneCatalog.Zone zone, double kills, long huntedMs, java.util.Set<Integer> have) { return LivingPopulationManager.this.reagentProbe(bot, zone, kills, huntedMs, have); }
 		@Override public int shotOf(ColdBot bot, int tierStep) { return LivingPopulationManager.this.shotOf(bot, tierStep); }
@@ -3090,6 +3117,11 @@ public class LivingPopulationManager
 			olympiadHeroes(life); // also with the cold Olympiad off: a hero weapon still goes when the status does
 		}
 
+		if ((life != null) && !_closing)
+		{
+			_duels.pass(now, _bots);
+		}
+
 		final LivingClans clans = _clans;
 		if (clans != null)
 		{
@@ -3109,11 +3141,15 @@ public class LivingPopulationManager
 			}
 		}
 
+		spotDisputePass(now, life);
+
 		if (travel && combat.enabled())
 		{
 			crowdTick(now);
 			partyTick(now);
 			fishingTick(now, life);
+			_pk.tick(now, _bots, life);
+			_coldRevenge.pass(now, System.currentTimeMillis(), _bots, life); // cold bots settle scores with the killers they hunt beside (on paper)
 		}
 
 		_coldResolver.resolveBatch(now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life);
@@ -3873,7 +3909,19 @@ public class LivingPopulationManager
 	/** How often the pass over the live bots looks at their parties and puts its listeners on new characters (FPC-407). */
 	private static final long RELATION_TICK_MS = 10_000L;
 
-	/** @return whether this is a real player at a game client (not a bot of any kind) */
+	/** @return whether the referee has the bot free of a fight or penalty (hot PvP asks before it starts one) */
+	public boolean pvpFree(long botId)
+	{
+		return _referee.free(botId, LivingClock.now());
+	}
+
+	/** Claims the bots at once if all are free (ids of zero or less are skipped). @return whether it did */
+	public boolean pvpTryMark(long... botIds)
+	{
+		return _referee.tryMark(LivingClock.now(), botIds);
+	}
+
+	/** @return whether this is a real player at a game client (not a bot of any kind): PhantomManager.isRealPlayer, the one test, and a live client */
 	private static boolean isHuman(Player player)
 	{
 		return LivingPopulationSocial.isHuman(player);
@@ -3909,6 +3957,145 @@ public class LivingPopulationManager
 	private void endPartyMemories(long now)
 	{
 		_social.endPartyMemories(now);
+	}
+
+	/**
+	 * Revenge (hot side): a live bot that a real player or another living bot killed remembers the killer in its own list, which is on its row, so
+	 * the cold side reads the same list. A real player is remembered only when it was the aggressor ({@code blamedHuman} is set only then: the
+	 * bot was not flagged and not a player killer). The killer's clan earns the victim's clan a grudge (ClanGrudges, reused), and the killer's
+	 * own list notes that the score is settled when the killer was the one it hunted. With corpse camping on, a bot that keeps killing the same
+	 * bot waits where it will come back, and the victim gives up the zone after enough deaths.
+	 */
+	private void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall)
+	{
+		final Revenge.Settings settings = Revenge.settings();
+		if (!settings.revenge() || (acting == null) || (acting == character) || acting.isInOlympiadMode() || acting.isInDuel() || character.isInDuel())
+		{
+			return;
+		}
+		final long killerBot = PhantomManager.getInstance().livingBotIdOf(acting);
+		final boolean human = isHuman(acting);
+		if (!Revenge.recordable(human, (blamedHuman != null) && !botStartedIt(botId, acting)) || (!human && (killerBot <= 0L)))
+		{
+			return; // a real player that did not start it, or neither a real player nor a living bot (a plain phantom): nothing to remember
+		}
+		if ((character.getParty() != null) && (character.getParty() == acting.getParty()))
+		{
+			return;
+		}
+		final ColdBot bot = botById(botId);
+		if (bot == null)
+		{
+			return;
+		}
+		final long id = human ? acting.getObjectId() : killerBot;
+		// No bot lock here: this runs on the game thread, the bot is hot (the resolver skips it), and the list and the log take their own monitors.
+		// A hot victim reads the avoid state when it stands up in town and picks its next zone (ColdLife.diedHot keeps it), so it does leave the zone.
+		final int deaths = bot.getRevenge().killedBy(human, id, acting.getName(), wall, settings.ttlMs());
+		bot.getDecisions().add(LivingClock.now(), null, "Was killed by " + acting.getName() + (human ? "" : " (a bot)") + " (" + deaths + "x): remembers it");
+		if (!human && (bot.getZone() != null) && Revenge.shouldGiveUp(settings, deaths, true))
+		{
+			bot.getRevenge().forget(false, id);
+			ColdLife.avoidZone(bot, bot.getZone(), LivingClock.now(), _travelConfig.riskParams().avoidMs());
+			bot.getDecisions().add(LivingClock.now(), null, "Gave up on " + acting.getName() + " after dying to it " + deaths + " times and leaves " + bot.getZone());
+		}
+		if (human)
+		{
+			return;
+		}
+		final ColdBot killer = botById(killerBot);
+		if (killer == null)
+		{
+			return;
+		}
+		killer.getRevenge().forget(false, botId); // the score is settled if it was the one it hunted
+		final Revenge.Entry hunted = bot.getRevenge().find(false, killerBot, wall, settings.ttlMs());
+		if ((hunted != null) && Revenge.shouldCamp(settings, hunted.deaths(), true))
+		{
+			killer.getRevenge().startCamp(botId, wall + settings.campMs());
+			killer.getDecisions().add(LivingClock.now(), null, "Waits here for " + bot.getName() + " to come back (killed it " + hunted.deaths() + "x)");
+		}
+		if ((bot.getClanId() > 0L) && (killer.getClanId() > 0L) && (bot.getClanId() != killer.getClanId()))
+		{
+			LivingClans.clanHit((int) bot.getClanId(), (int) killer.getClanId(), ClanGrudges.Hit.MEMBER_KILLED);
+		}
+	}
+
+	/** A live bot started a fight with a real player (revenge or reacting to a flagged player): the player hitting back is not the aggressor. */
+	public void botAttacked(long botId, Player target)
+	{
+		_botStartedAt.put(botId + ":" + target.getObjectId(), System.currentTimeMillis());
+		if (_botStartedAt.size() > 2000)
+		{
+			final long now = System.currentTimeMillis();
+			_botStartedAt.values().removeIf(at -> (now - at) > Revenge.STARTED_MS);
+		}
+	}
+
+	/** @return whether this live bot attacked that real player lately (so the player did not start the fight) */
+	public boolean botStartedIt(long botId, Player human)
+	{
+		final Long at = _botStartedAt.get(botId + ":" + human.getObjectId());
+		return (at != null) && ((System.currentTimeMillis() - at) <= Revenge.STARTED_MS);
+	}
+
+	/** @return the bot a live camper waits for (0 when it is not camping) */
+	public long campVictim(long botId)
+	{
+		final ColdBot bot = botById(botId);
+		return (bot == null) ? 0L : bot.getRevenge().campVictim(System.currentTimeMillis());
+	}
+
+	/** @return who the live bot remembers killing it (still within the time they are held against), for the hot revenge scan */
+	public java.util.List<Revenge.Entry> revengeEntries(long botId)
+	{
+		final ColdBot bot = botById(botId);
+		return (bot == null) ? java.util.List.of() : bot.getRevenge().entries(System.currentTimeMillis(), Revenge.settings().ttlMs());
+	}
+
+	/** Notes a hot bot's revenge or help given in its decision log. */
+	public void noteDecision(long botId, String text)
+	{
+		final ColdBot bot = botById(botId);
+		if (bot != null)
+		{
+			bot.getDecisions().add(LivingClock.now(), null, text);
+		}
+	}
+
+	/**
+	 * A live bot that is losing a fight shouts for help: in its party chat when it is in a party, else in its clan chat (real clanmates read it;
+	 * the clan's bots come through the server's clanmate defense, PhantomManager.withinDefendRange).
+	 * @return whether there was a party or clan to call
+	 */
+	public boolean callForHelp(long botId, Player live, String attackerName)
+	{
+		final ColdBot bot = botById(botId);
+		if (bot == null)
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.groups.Party party = live.getParty();
+		final Clan clan = (bot.getClanId() > 0L) ? ClanTable.getInstance().getClan((int) bot.getClanId()) : null;
+		if ((party == null) && (clan == null))
+		{
+			return false;
+		}
+		final String line = LivingLines.get().pick("help.call", bot.getTraits(), Map.of("player", attackerName, "zone", (bot.getZone() == null) ? "here" : bot.getZone()), _random, System.currentTimeMillis());
+		if (line != null)
+		{
+			if (party != null)
+			{
+				party.broadcastCreatureSay(new CreatureSay(live, ChatType.PARTY, bot.getName(), line), live);
+			}
+			else
+			{
+				final CreatureSay packet = new CreatureSay(live, ChatType.CLAN, bot.getName(), line);
+				clan.getOnlineMembers(0).stream().filter(LivingPopulationManager::isHuman).forEach(human -> human.sendPacket(packet));
+			}
+		}
+		bot.getDecisions().add(LivingClock.now(), null, "Called for help against " + attackerName + ((party != null) ? " in party chat" : " in clan chat"));
+		return true;
 	}
 
 	/**
@@ -4499,6 +4686,40 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * A cold bot lost its fight on a spot: the monsters that killed it can go on to another solo cold bot hunting the same zone (setting
+	 * ColdTrains, default off). That bot is rolled at its next step for a span of danger with its own death odds, so a train costs what the
+	 * zone's model says a bad span costs, never more.
+	 * shortcut: the trigger is a death (the cold model has no flight), and the other bot cannot flee or lose time, only die; upgrade if the model gains a flight.
+	 */
+	private void towTrain(ColdBot fallen, ZoneCatalog.Zone zone, long now, List<DecisionLog.Event> events)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!settings.coldTrains() || (_random.nextInt(100) >= settings.coldTrainPercent()))
+		{
+			return;
+		}
+		final List<ColdBot> mates = new ArrayList<>();
+		for (ColdBot other : _bots)
+		{
+			if ((other != fallen) && !other.isHotLock() && (other.getParty() == 0L) && ColdLife.isHunting(other.getActivity()) && zone.name().equals(other.getZone()) && _referee.free(other.getId(), now))
+			{
+				mates.add(other);
+			}
+		}
+		if (mates.isEmpty())
+		{
+			return;
+		}
+		final ColdBot victim = mates.get(_random.nextInt(mates.size()));
+		if (!_referee.claim(now, List.of(victim))) // a train is a penalty: one per bot with the fights
+		{
+			return;
+		}
+		victim.addTrained(settings.coldTrainWindowMs());
+		events.add(new DecisionLog.Event(null, "The monsters that killed it went on to " + victim.getName() + " in the same zone"));
+	}
+
+	/**
 	 * What a 4.0 span earned goes where 2.0's span sends it (the purse, the bag or the town's stock, the gear it wears), its deaths are its own, and the
 	 * planning of the life step runs as before. Solo ({@link #resolveFour}) and party ({@link #resolveFourParty}) spans alike.
 	 */
@@ -4557,6 +4778,129 @@ public class LivingPopulationManager
 	private java.util.Set<Integer> questPrefer(ColdBot bot)
 	{
 		return _coldResolver.questPrefer(bot);
+	}
+
+	/** Bot-vs-bot spot disputes on or off (module.ini SpotDisputes), cold and hot. */
+	public void setSpotDisputes(boolean enabled)
+	{
+		SpotDisputes.setEnabled(enabled);
+	}
+
+	/** @return whether bots dispute hunting spots with other bots (module.ini SpotDisputes) */
+	public boolean spotDisputesOn()
+	{
+		return SpotDisputes.enabled();
+	}
+
+	private final SpotDisputes _spotDisputes = new SpotDisputes(_random, _referee);
+	private long _nextSpotDisputeAt;
+
+	/** Bots against bots over a crowded zone (cold), once per clan pass, also with clans off so clanless solos dispute too. */
+	private void spotDisputePass(long now, ColdLife.Context life)
+	{
+		if ((life == null) || (now < _nextSpotDisputeAt))
+		{
+			return;
+		}
+		_nextSpotDisputeAt = now + LivingClans.PASS_INTERVAL_MS;
+		try
+		{
+			_spotDisputes.pass(now, _bots, life, new SpotDisputes.Env()
+			{
+				@Override
+				public boolean atWar(long clanA, long clanB)
+				{
+					return spotAtWar(clanA, clanB);
+				}
+
+				@Override
+				public boolean allied(long clanA, long clanB)
+				{
+					final Clan a = ClanTable.getInstance().getClan((int) clanA);
+					final Clan b = ClanTable.getInstance().getClan((int) clanB);
+					return (a != null) && (b != null) && (a.getAllyId() != 0) && (a.getAllyId() == b.getAllyId());
+				}
+
+				@Override
+				public boolean onQuest(long botId)
+				{
+					final LivingClans clans = _clans;
+					return (clans != null) && clans.onQuest(botId);
+				}
+
+				@Override
+				public boolean busy(long botId)
+				{
+					return _handoff.isHot(botId) || _handoff.isPartied(botId);
+				}
+
+				@Override
+				public double skirmishPercent()
+				{
+					final ClanGrudges.Settings settings = ClanGrudges.settings();
+					return settings.wars() ? settings.skirmishPercent() : 0.0;
+				}
+
+				@Override
+				public boolean warFight(ColdBot winner, ColdBot loser, String zone, long fightAt)
+				{
+					final LivingClans clans = _clans;
+					return (clans != null) && clans.warSkirmished(winner, loser, zone, fightAt, life);
+				}
+
+				@Override
+				public void save(ColdBot bot)
+				{
+					_dao.update(bot);
+				}
+			});
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the spot dispute pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	private static boolean spotAtWar(long clanA, long clanB)
+	{
+		if ((clanA <= 0) || (clanB <= 0) || (clanA == clanB))
+		{
+			return false;
+		}
+		final Clan a = ClanTable.getInstance().getClan((int) clanA);
+		final Clan b = ClanTable.getInstance().getClan((int) clanB);
+		return (a != null) && (b != null) && a.isAtWarWith((int) clanB) && b.isAtWarWith((int) clanA);
+	}
+
+	/**
+	 * Hot: a hot living bot's ultimatum to another hot living bot over its hunting spot ran out. The other bot answers: it leaves (it avoids the zone and plans
+	 * at once, so it moves to another spot through the hot life step) or fights back.
+	 * @param ownerBotId the bot that defends the spot
+	 * @param intruderBotId the bot on it
+	 * @return {@code true} if the intruder stands and fights, {@code false} if it left, {@code null} if there is no dispute (off, not both hot living bots
+	 *         outside a player's party, not in one zone by their live positions)
+	 */
+	public Boolean answerSpotDispute(long ownerBotId, long intruderBotId)
+	{
+		final ColdBot owner = botById(ownerBotId);
+		final ColdBot intruder = botById(intruderBotId);
+		final ColdLife.Context life = _handoff.life();
+		final Map<Long, Player> live = PhantomManager.getInstance().livingPopulationPhantoms();
+		final Player ownerBody = live.get(ownerBotId);
+		final Player intruderBody = live.get(intruderBotId);
+		if ((owner == null) || (intruder == null) || (life == null) || (life.risk() == null) || (ownerBody == null) || (intruderBody == null) || _handoff.isPartied(ownerBotId) || _handoff.isPartied(intruderBotId))
+		{
+			return null;
+		}
+		// The row's zone is null or stale for a hot bot: the zone is that of the live body.
+		final ZoneCatalog.Zone ownerZone = _catalog.zoneAt(new ZoneCatalog.Point(ownerBody.getX(), ownerBody.getY(), ownerBody.getZ()), 3000);
+		final ZoneCatalog.Zone intruderZone = _catalog.zoneAt(new ZoneCatalog.Point(intruderBody.getX(), intruderBody.getY(), intruderBody.getZ()), 3000);
+		final SpotDisputeRules.Outcome outcome = SpotDisputes.answer(_referee, owner, intruder, (ownerZone == null) ? null : ownerZone.name(), (intruderZone == null) ? null : intruderZone.name(), spotAtWar(owner.getClanId(), intruder.getClanId()), LivingClock.now(), life.risk().avoidMs());
+		if (outcome == SpotDisputeRules.Outcome.INTRUDER_YIELDS)
+		{
+			_handoff.planNow(intruderBotId); // a hunter in a fight does not plan on its own: it plans now and moves on
+		}
+		return (outcome == null) ? null : (outcome == SpotDisputeRules.Outcome.FIGHT);
 	}
 
 	/** @return the bot with this id, or null when it is not in the population (a real player, say) */
@@ -4897,6 +5241,8 @@ public class LivingPopulationManager
 		@Override public AtomicBoolean started() { return _started; }
 
 		@Override public SiegeBodies siegeBodies(RaidHost host) { return _raidRuntime.siegeBodies(host); }
+		@Override public boolean pvpFree(long botId) { return LivingPopulationManager.this.pvpFree(botId); }
+		@Override public boolean pvpTryMark(long... botIds) { return LivingPopulationManager.this.pvpTryMark(botIds); }
 
 		@Override public int characterOf(ColdBot bot) { return LivingPopulationManager.this.characterOf(bot); }
 		@Override public ColdOlympiad.Duelist duelist(ColdBot bot, ColdBot foe, ColdLife.Context life, RaidHost host, SiegeBodies bodies) { return LivingPopulationManager.this.duelist(bot, foe, life, host, bodies); }
@@ -5156,7 +5502,7 @@ public class LivingPopulationManager
 			_sieges = null;
 			return;
 		}
-		final LivingClans clans = new LivingClans(_random, _dao);
+		final LivingClans clans = new LivingClans(_random, _dao, _referee);
 		clans.setGround(this::ground);
 		_sieges = sieges;
 		try
@@ -5212,13 +5558,17 @@ public class LivingPopulationManager
 	{
 		try
 		{
-			if ((_clans == null) || !isHuman(victim) || (killer == null))
+			if (!isHuman(victim) || (killer == null))
 			{
 				return;
 			}
 			final long botId = PhantomManager.getInstance().livingBotIdOf(killer);
 			final ColdBot bot = (botId > 0) ? botById(botId) : null;
 			if (bot != null)
+			{
+				bot.getRevenge().forget(true, victim.getObjectId()); // a bot that killed the player it hunted has settled that score
+			}
+			if ((_clans != null) && (bot != null))
 			{
 				LivingClans.playerDeed((int) bot.getClanId(), victim.getObjectId(), victim.getClanId(), null, ClanGrudges.Deed.KILLED_PLAYER);
 			}

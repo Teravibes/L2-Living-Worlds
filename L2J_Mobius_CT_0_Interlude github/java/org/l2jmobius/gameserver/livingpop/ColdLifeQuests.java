@@ -1227,6 +1227,10 @@ final class ColdLifeQuests
 			{
 				return bot.isNoble();
 			}
+			if (gate.startsWith("pk>=") || gate.equals(ColdQuest.SIN_EATER_GATE))
+			{
+				return ColdQuest.pkGate(bot.getPkKills()).test(gate); // its PK count; Q422's Sin Eater level is the quest's run (ColdKarma.reliefRoll)
+			}
 			if (gate.equals("path"))
 			{
 				return false; // a path quest is started by its path, never drawn
@@ -1249,6 +1253,45 @@ final class ColdLifeQuests
 			return false; // a gate that does not read is not met
 		}
 		return _questGates.meets(bot, gate);
+	}
+
+	/** Q422 Repent Your Sins: takes the PK count down. */
+	public static final int REPENT_QUEST = 422;
+
+	/** @return whether the bot is on its Q422 run: its Black Judge visits are not met with guards (shortcut: the guards' attack on the Black Judge's towns is skipped for the run; upgrade with a guard row) */
+	static boolean onRepentRun(ColdBot bot)
+	{
+		final ColdQuest.State run = ColdQuest.State.decode(bot.getSideRun());
+		return (run != null) && run.quests().contains(REPENT_QUEST);
+	}
+
+	/** Starts Q422 for a bot with a lot of PKs when it may take it (its level window, the adena its visits cost). */
+	static boolean startRepent(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final ColdQuest.Side listed = context.quests().sides().get(REPENT_QUEST);
+		// The script has no level cap, but the table gives a side quest without one 10 levels above its minimum (Q422 would end at 51): a repent has no cap here, as in the script.
+		final ColdQuest.Side side = (listed == null) ? null : new ColdQuest.Side(listed.minLevel(), Integer.MAX_VALUE, listed.races(), listed.mage(), listed.repeat(), listed.after(), listed.classes(), listed.gates());
+		if ((side == null) || !side.allows(bot.getLevel(), bot.getRace(), LivingSupplies.isMystic(bot.getClassId()), bot.getClassId(), bot::questDone, REPENT_QUEST, bot.getPkKills()) || (context.quests().totalCost(REPENT_QUEST) > bot.getAdena()))
+		{
+			return false;
+		}
+		final ColdQuest.State state = new ColdQuest.State(List.of(REPENT_QUEST), 0, new HashMap<>());
+		bot.setSideRun(state.encode());
+		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " to work off its " + bot.getPkKills() + " PKs"));
+		return true;
+	}
+
+	/** Q422 done: a Sin Eater level took 1 to 10 PKs off (ColdKarma.reliefRoll). A hot bot's live character loses them at its next quest reward (HotColdHandoff). */
+	static void repented(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final int removed = ColdKarma.reliefRoll(context.random());
+		final int left = ColdKarma.relieved(bot.getPkKills(), removed);
+		if (bot.isHotLock())
+		{
+			bot.holdPkRelief(removed);
+		}
+		bot.setPkKills(left);
+		events.add(new DecisionLog.Event(null, "Repented at the Black Judge: " + removed + " PKs gone, " + left + " left"));
 	}
 
 	/**
@@ -1302,6 +1345,10 @@ final class ColdLifeQuests
 		if (noblessePath(bot, now, context, events, inTown))
 		{
 			return;
+		}
+		if ((bot.getPkKills() >= ColdKarma.repentPkKills()) && startRepent(bot, context, events))
+		{
+			return; // a bot with this many PKs goes to the Black Judge before anything else
 		}
 		if (context.random().nextDouble() >= _sideQuestChance)
 		{
@@ -2186,6 +2233,10 @@ final class ColdLifeQuests
 			{
 				items.put(item.getKey(), count);
 			}
+		}
+		if (step.done() == REPENT_QUEST)
+		{
+			repented(bot, context, events);
 		}
 		bot.addQuestDone(step.done()); // a repeatable one too: a later quest may need it done (Side.after); Side.allows still lets a repeatable be taken again
 		bot.setSideRun(null);

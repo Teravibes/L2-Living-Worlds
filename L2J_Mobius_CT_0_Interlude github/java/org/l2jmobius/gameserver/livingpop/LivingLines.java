@@ -93,6 +93,7 @@ public final class LivingLines
 			{ "moment.attacked", "player ago" },
 			{ "moment.resurrected", "player ago" },
 			{ "moment.partied", "player ago" },
+			{ "help.call", "player zone" },
 			{ "mood.new", "" },
 			{ "mood.neutral", "player" },
 			{ "mood.friendly", "player" },

@@ -76,6 +76,7 @@ final class LivingPopulationSocial
 		FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot);
 		void requestClanJoin(Player player, String clanName);
 		boolean shoutReply(String speakerName, String text, boolean human, int depth);
+		void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall);
 	}
 	private final Host _host;
 	private static final Logger LOGGER = Logger.getLogger(LivingPopulationManager.class.getName());
@@ -261,7 +262,7 @@ final class LivingPopulationSocial
 
 	static boolean isHuman(Player player)
 	{
-		return (player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot();
+		return PhantomManager.getInstance().isRealPlayer(player) && player.isOnline() && (player.getClient() != null);
 	}
 
 	static Player blamed(Player character, org.l2jmobius.gameserver.model.actor.Creature attacker, boolean startedFight)
@@ -310,6 +311,14 @@ final class LivingPopulationSocial
 		final long now = System.currentTimeMillis();
 		final Long started = (acting == null) ? null : _fightAt.get(botId + ":" + acting.getObjectId());
 		final Player player = blamed(character, killer, (started != null) && ((now - started) <= FIGHT_GAP_MS));
+		try
+		{
+			_host.rememberKiller(botId, character, acting, player, now);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: remembering a killer failed: " + e.getMessage(), e);
+		}
 		if (player == null)
 		{
 			return;

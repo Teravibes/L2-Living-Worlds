@@ -39,6 +39,8 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -259,17 +261,11 @@ public class PhantomManager implements IXmlReader
 		return helper;
 	}
 
-	private PhantomPvpDriver _phantomPvpDriver; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+	private final PhantomPvpDriver _phantomPvpDriver = new PhantomPvpDriver(this); // made once: it holds the help calls, war-fight asks and strike asks
 
 	PhantomPvpDriver phantomPvpDriver()
 	{
-		PhantomPvpDriver helper = _phantomPvpDriver;
-		if (helper == null)
-		{
-			helper = new PhantomPvpDriver(this);
-			_phantomPvpDriver = helper;
-		}
-		return helper;
+		return _phantomPvpDriver;
 	}
 
 	private PhantomEventDriver _phantomEventDriver; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
@@ -1184,6 +1180,13 @@ public class PhantomManager implements IXmlReader
 		int beastX; // where the beast it fed stood, so a grown one that turns on it is told from another
 		int beastY;
 		long beastFedAt; // when it last fed one: a grown beast that turns on it a moment later is the one it raised
+		// Monster train (FlagTrainRules): monsters it did not pull came for this living bot. It runs until trainFleeUntil; trainEscape asks the
+		// module to read a Scroll of Escape once nothing is hitting it (until trainEscapeUntil); livingNote is the line for its decision log.
+		volatile long trainFleeUntil; // non-zero while it runs from a train: the mage and supervise ticks leave it alone
+		long trainFightNoteAt; // the fight line is logged once a minute, not every tick of a long fight
+		final AtomicBoolean trainEscape = new AtomicBoolean();
+		volatile long trainEscapeUntil;
+		final AtomicReference<String> livingNote = new AtomicReference<>();
 		volatile boolean livingBlessed; // its row buys blessed spiritshots: hot stocks, fires and reads back blessed ones (livingUseShot)
 		// Living Population travel or town visit (walking, casting a Scroll of Escape, shopping, AFK): the module drives the
 		// character through the living* methods, so every hunter tick (supervise, assignTargets, mageCombat) stands aside.
@@ -1218,6 +1221,8 @@ public class PhantomManager implements IXmlReader
 		// hunt/deconflict ticks (assignTargets, mageCombat, supervise) to defer to PvP, so these are volatile: the
 		// tasks run on different pool threads and a stale read of pvpTargetOid would let the hunt yank the phantom
 		// off its PvP target.
+		volatile int warClanId; // clan war fight: this phantom's clan (0 = not a war fight)
+		volatile int warEnemyClanId; // clan war fight: the enemy's clan
 		volatile int pvpTargetOid; // objectId of the Player this phantom is currently fighting in PvP (0 = not engaged)
 		volatile boolean freshEngagement; // set when a PvP engagement is claimed; the first playstyle tick clears the PvE pacing so the opener fires at once
 		volatile long pvpUntil; // hard cap on the current PvP engagement, so a phantom never stays locked on a vanished target
@@ -1232,6 +1237,8 @@ public class PhantomManager implements IXmlReader
 		// Phase 2 (react to flagged/PK): earliest time this aggressor phantom next CONSIDERS initiating on a flagged
 		// target. Set after each consideration so reacting is occasional, not a per-tick scan. Non-aggressors never set it.
 		volatile long nextInitiateAt;
+		volatile long nextRevengeAt; // living bot: earliest next scan for a killer it holds a grudge against
+		volatile long lastHelpCallAt; // living bot: when it last shouted for help (0 = never)
 		// Phase 3 duel state (see DUEL_* constants). Armed from the duel answer task and driven by the pvpCombat tick.
 		volatile int duelPhase; // DUEL_NONE unless the current engagement is a formal duel
 		volatile long duelAnsweredAt; // challenger side: when its pending request was first seen answered or expired
@@ -3194,10 +3201,19 @@ public class PhantomManager implements IXmlReader
 		phantomHunterDriver().noteKillStealLocked(data, monster, now);
 	}
 
+	/**
+	 * @return whether this is a bot-vs-bot spot dispute (SpotDisputes in the module.ini): both are living population bots, not a real player's autopilot or
+	 *         companion (those have no positive bot id), and the other bot is not in a party with a real player
+	 */
+	private boolean botOnBotSpot(Player phantom, Player p)
+	{
+		return LivingPopulationManager.getInstance().spotDisputesOn() && (livingBotIdOf(phantom) > 0) && (livingBotIdOf(p) > 0) && (!phantom.isInParty() || phantom.getParty().getMembers().stream().allMatch(m -> livingBotIdOf(m) > 0)) && (!p.isInParty() || p.getParty().getMembers().stream().allMatch(m -> livingBotIdOf(m) > 0));
+	}
+
 	/** @return whether this real player is out hunting where the hunter could be annoyed by it. */
 	boolean spotOffender(Player phantom, Player p, long now)
 	{
-		if (_phantoms.containsKey(p.getObjectId()) || p.isInOfflineMode() || p.isDead() || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP))
+		if ((_phantoms.containsKey(p.getObjectId()) && !botOnBotSpot(phantom, p)) || p.isInOfflineMode() || p.isDead() || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP))
 		{
 			return false;
 		}
@@ -3217,6 +3233,48 @@ public class PhantomManager implements IXmlReader
 	void spotDefense(Player phantom, PhantomData data, long now)
 	{
 		phantomHunterDriver().spotDefense(phantom, data, now);
+	}
+
+	/** See {@link PhantomPvpDriver#requestLivingWarFight}. */
+	public void requestLivingWarFight(Player phantom, boolean playersAllowed, java.util.function.Consumer<Player> fights)
+	{
+		phantomPvpDriver().requestLivingWarFight(phantom, playersAllowed, fights);
+	}
+
+	/** See {@link PhantomPvpDriver#requestLivingStrike}. */
+	public void requestLivingStrike(Player phantom, boolean againstPlayers, java.util.function.Consumer<Player> attacked)
+	{
+		phantomPvpDriver().requestLivingStrike(phantom, againstPlayers, attacked);
+	}
+
+	/** See {@link PhantomPvpDriver#livingTrainReaction}. */
+	boolean livingTrainReaction(Player phantom, PhantomData data, long now)
+	{
+		return phantomPvpDriver().livingTrainReaction(phantom, data, now);
+	}
+
+	/** See {@link PhantomPvpDriver#takeLivingNote}. */
+	public String takeLivingNote(Player phantom)
+	{
+		return phantomPvpDriver().takeLivingNote(phantom);
+	}
+
+	/** See {@link PhantomPvpDriver#takeLivingTrainEscape}. */
+	public boolean takeLivingTrainEscape(Player phantom)
+	{
+		return phantomPvpDriver().takeLivingTrainEscape(phantom);
+	}
+
+	/** See {@link PhantomPvpDriver#withinDefendRange}. */
+	public boolean withinDefendRange(Player defender, Player victim, long now)
+	{
+		return phantomPvpDriver().withinDefendRange(defender, victim, now);
+	}
+
+	/** See {@link PhantomPvpDriver#isRealPlayer}. */
+	public boolean isRealPlayer(Player p)
+	{
+		return phantomPvpDriver().isRealPlayer(p);
 	}
 
 	/** See {@link PhantomPvpDriver#validPvpOpponent}. */
@@ -4135,9 +4193,9 @@ public class PhantomManager implements IXmlReader
 				// PvP-engaged: the pvpCombat tick owns this phantom's target and movement while it fights or flees a
 				// player. Don't let the rest/roam/idle-clear logic below (whose danger check only sees monsters) sit it
 				// down, clear its target, or wander it off mid-fight.
-				if (data.pvpTargetOid != 0)
+				if ((data.pvpTargetOid != 0) || (data.trainFleeUntil != 0))
 				{
-					continue;
+					continue; // (a train's run is driven by livingTrainReaction)
 				}
 
 				// Resting: when safe and low on HP/MP, sit to regen; stand when recovered or threatened.

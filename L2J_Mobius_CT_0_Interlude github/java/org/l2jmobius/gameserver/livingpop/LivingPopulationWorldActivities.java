@@ -60,6 +60,8 @@ final class LivingPopulationWorldActivities
 		AtomicBoolean started();
 
 		SiegeBodies siegeBodies(RaidHost host);
+		boolean pvpFree(long botId);
+		boolean pvpTryMark(long... botIds);
 
 		int characterOf(ColdBot bot);
 		ColdOlympiad.Duelist duelist(ColdBot bot, ColdBot foe, ColdLife.Context life, RaidHost host, SiegeBodies bodies);
@@ -970,7 +972,7 @@ final class LivingPopulationWorldActivities
 		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
 		for (ColdBot bot : _host.bots())
 		{
-			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || _host.handoff().olympiadHeld(bot.getId()) || (hotCycle && _olympiadHotIds.contains(bot.getId())) || !ColdLife.isHunting(bot.getActivity()) || (_host.random().nextDouble() >= ColdOlympiad.interest(bot.getId())))
+			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || _host.handoff().olympiadHeld(bot.getId()) || !_host.pvpFree(bot.getId()) || (hotCycle && _olympiadHotIds.contains(bot.getId())) || !ColdLife.isHunting(bot.getActivity()) || (_host.random().nextDouble() >= ColdOlympiad.interest(bot.getId())))
 			{
 				continue;
 			}
@@ -1016,7 +1018,7 @@ final class LivingPopulationWorldActivities
 			final ColdBot winner = (result < 0) ? b : a;
 			final ColdBot loser = (result < 0) ? a : b;
 			final int diff = ColdOlympiad.pointDiff(match.a().points(), match.b().points(), match.classed(), org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.maxPoints());
-			if (!org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.record((int) winner.getCharId(), (int) loser.getCharId(), diff, result == 0))
+			if (!_host.pvpTryMark(a.getId(), b.getId()) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.record((int) winner.getCharId(), (int) loser.getCharId(), diff, result == 0))
 			{
 				continue;
 			}

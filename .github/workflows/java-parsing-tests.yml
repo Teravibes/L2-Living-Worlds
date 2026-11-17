@@ -213,6 +213,12 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/RaidStats.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGrudges.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ClanWarFights.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SpotDisputeRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SpotDisputes.java" \
+            "java/org/l2jmobius/gameserver/livingpop/Revenge.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdRevenge.java" \
+            "java/org/l2jmobius/gameserver/livingpop/PvpReferee.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearCrafting.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearOrders.java" \
             "java/org/l2jmobius/gameserver/livingpop/PlayerRequests.java" \
@@ -223,6 +229,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/BotHennas.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotItems.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotParties.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotDuels.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotTraits.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyHistory.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShoutLog.java" \
@@ -232,6 +239,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/RelationRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/RecommendRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/FlagTrainRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChatter.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingLines.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
@@ -260,6 +268,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/FishRewards.java" \
             "java/org/l2jmobius/gameserver/livingpop/CarriedState.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdCursed.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdKarma.java" \
             "java/org/l2jmobius/gameserver/livingpop/Sepulchers.java" \
             "java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java" \
             tests/java/*.java
@@ -318,6 +327,7 @@ jobs:
           java -cp build/test-classes RelationRulesTest
           java -cp build/test-classes RecommendRulesTest
           java -cp build/test-classes PartyRoomRulesTest
+          java -cp build/test-classes FlagTrainRulesTest
           java -cp build/test-classes LivingChatterTest
           java -cp build/test-classes LivingLinesTest
           java -cp build/test-classes ClanGrudgesTest

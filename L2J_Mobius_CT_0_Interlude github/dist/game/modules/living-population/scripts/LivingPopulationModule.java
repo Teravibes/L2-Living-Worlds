@@ -32,18 +32,22 @@ import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
 import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
+import org.l2jmobius.gameserver.livingpop.BotDuels;
+import org.l2jmobius.gameserver.livingpop.FlagTrainRules;
 import org.l2jmobius.gameserver.livingpop.ColdSeedPlan;
 import org.l2jmobius.gameserver.livingpop.LivingClock;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationPanel;
 import org.l2jmobius.gameserver.livingpop.LivingChatter;
+import org.l2jmobius.gameserver.livingpop.Revenge;
 import org.l2jmobius.gameserver.livingpop.LivingShouts;
 import org.l2jmobius.gameserver.livingpop.RelationRules;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.RaidDirector;
 import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.BotParties;
+import org.l2jmobius.gameserver.livingpop.ColdKarma;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.Subclasses;
@@ -177,6 +181,8 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));
 		ColdLife.setMounts(context.config().getBoolean("BotMounts", true));
 		ColdLife.setQuestStallMinutes(context.config().getLong("QuestStallMinutes", 180L));
+		// Player killers: a small share of bots are prone to killing weaker lone bots; a bot with many PKs repents at Q422.
+		ColdKarma.configure(context.config().getDouble("BotPkChancePercent", 5.0), context.config().getBoolean("BotPkPlayers", false), context.config().getInt("BotRepentPkKills", 10), org.l2jmobius.gameserver.config.RatesConfig.RATE_KARMA_EXP_LOST);
 		ColdLife.setWyverns(context.config().getBoolean("BotWyvern", true));
 		// Experimental: rotating bot downtime, a share of the population off hunting at a time.
 		ColdLife.setDowntime(context.config().getDouble("DowntimePercent", 20.0), context.config().getDouble("DowntimeHours", 2.0));
@@ -245,6 +251,11 @@ public class LivingPopulationModule implements GameModule
 		org.l2jmobius.gameserver.livingpop.BeastFeeding.setEnabled(context.config().getBoolean("BotBeastFarm", true));
 		LivingSupplies.setArrowBatch(context.config().getLong("ArrowBatch", 2000L));
 		LivingPopulationManager.getInstance().setTownStockShops(context.config().getBoolean("TownStockShops", true));
+		FlagTrainRules.setSettings(new FlagTrainRules.Settings( //
+			context.config().getBoolean("FlagWaitOut", true), Math.max(0L, context.config().getLong("FlagWaitMaxSeconds", 180L)) * 1000L, //
+			context.config().getBoolean("FlagAvoidGuards", true), Math.max(0, context.config().getInt("FlagGuardRange", 900)), //
+			context.config().getBoolean("TrainReact", true), Math.max(1, context.config().getInt("TrainMinMobs", 4)), Math.max(1L, context.config().getLong("TrainFleeSeconds", 8L)) * 1000L, context.config().getBoolean("TrainFleeSteer", true), //
+			context.config().getBoolean("ColdTrains", false), Math.max(0, Math.min(100, context.config().getInt("ColdTrainPercent", 10))), Math.max(1L, context.config().getLong("ColdTrainMinutes", 10L)) * 60_000L));
 		LivingPopulationManager.getInstance().setBotDyes(context.config().getBoolean("BotDyes", true));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));
 		LivingPopulationManager.getInstance().setManor(context.config().getBoolean("BotManor", true), context.config().getBoolean("ManorSteward", false), context.config().getInt("ManorStewardHours", 24));
@@ -288,6 +299,16 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0L, context.config().getLong("LivingShoutRecruitWorldGapMinutes", 10L)) * 60_000L, //
 			Math.max(1L, context.config().getLong("LivingShoutRaidMaxMinutes", 30L)) * 60_000L, //
 			context.config().getBoolean("ClassChanges", true)));
+		Revenge.setSettings(new Revenge.Settings( //
+			context.config().getBoolean("PvpRevenge", true), //
+			context.config().getBoolean("PvpCallForHelp", true), //
+			context.config().getBoolean("PvpCorpseCamping", false), //
+			Math.max(1L, context.config().getLong("PvpRevengeHours", 24L)) * 3_600_000L, //
+			Math.max(1L, context.config().getLong("PvpCampMinutes", 10L)) * 60_000L, //
+			Math.max(1, context.config().getInt("PvpCampAfterKills", 2)), //
+			Math.max(1, context.config().getInt("PvpCampGiveUpDeaths", 3)), //
+			Revenge.DEFAULTS.helpRadius(), //
+			Revenge.DEFAULTS.helpers()));
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
@@ -378,6 +399,8 @@ public class LivingPopulationModule implements GameModule
 			context.config().getBoolean("ZoneExp", true));
 		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", false), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
 		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
+		LivingPopulationManager.getInstance().setSpotDisputes(context.config().getBoolean("SpotDisputes", true));
+		BotDuels.setEnabled(context.config().getBoolean("BotDuels", true));
 		LivingPopulationManager.getInstance().setFreeBuffSuite(context.config().getBoolean("FreeBuffSuite", false));
 		LivingPopulationManager.getInstance().setColdModel(context.config().getInt("ColdModel", 4));
 		LivingPopulationManager.getInstance().setMammonVisits(context.config().getBoolean("MammonVisits", true));

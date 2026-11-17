@@ -29,6 +29,8 @@ import java.util.logging.Logger;
 import org.l2jmobius.commons.util.StringUtil;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
+import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.Clan;
 
 /**
@@ -59,14 +61,20 @@ final class ClanWars
 	private long _lastPassAt;
 	private final Map<Long, Long> _partiedAt = new HashMap<>(); // (clan, clan) -> when their members' party together last counted
 
+	/** A bot in a hot clan war fight is claimed this long (the gap between hot war fights). */
+	static final long HOT_FIGHT_MS = 120_000L;
+
+	private final PvpReferee _referee; // a bot in a hot war fight is claimed here, so no cold PvP feature touches it either
+
 	/** Members of two clans in one party count toward the clans liking each other at most this often. */
 	static final long PARTY_CREDIT_MS = 6L * 3_600_000L;
 
-	ClanWars(LivingClans clans, Random random, ColdBotDao dao)
+	ClanWars(LivingClans clans, Random random, ColdBotDao dao, PvpReferee referee)
 	{
 		_clans = clans;
 		_random = random;
 		_dao = dao;
+		_referee = referee;
 	}
 
 	/**
@@ -93,6 +101,7 @@ final class ClanWars
 					LOGGER.log(Level.WARNING, "LivingPopulation: the war pass of clan " + clanId + " failed: " + e.getMessage(), e);
 				}
 			}
+			hotFights(now, bots);
 			if (life != null)
 			{
 				skirmishes(now, bots, life, settings);
@@ -275,6 +284,82 @@ final class ClanWars
 		}
 	}
 
+	private volatile Map<Long, ColdBot> _botsById = new HashMap<>(); // the bots of the latest pass, for the enemy's decision log when a fight starts
+
+	/**
+	 * A live (hot) member of a clan at war with another clan (both sides declared) may look for a fight: when its aggression says so, the phantom tick
+	 * (PhantomManager.requestLivingWarFight) starts a fight with the nearest enemy clan member in sight whose level is within the fair gap. The server's own
+	 * rules then decide flags, karma and war kills. Both fighters, when bots, are claimed by the referee, so no cold PvP feature takes them for a while.
+	 */
+	private void hotFights(long now, List<ColdBot> bots)
+	{
+		Map<Long, Player> live = null;
+		final Map<Long, ColdBot> byId = new HashMap<>(); // only this pass; the asks hold the latest copy through _botsById
+		for (ColdBot b : bots)
+		{
+			byId.put(b.getId(), b);
+		}
+		_botsById = byId;
+		if (!LivingClans.WAR_FIGHTS)
+		{
+			return;
+		}
+		for (ColdBot bot : bots)
+		{
+			final int clanId = (int) bot.getClanId();
+			if ((clanId <= 0) || !bot.isHotLock() || (bot.getParty() != 0L) || !ColdLife.isHunting(bot.getActivity()) || _clans.onQuest(bot.getId()) || !_referee.free(bot.getId(), now) || !_clans.isLivingClan(clanId) || !ClanWarFights.wants(bot.getTraits().aggression(), _random.nextInt(100)) || !hasMutualWar(clanId))
+			{
+				continue;
+			}
+			if (live == null)
+			{
+				live = PhantomManager.getInstance().livingPopulationPhantoms();
+			}
+			final Player fighter = live.get(bot.getId());
+			if (fighter == null)
+			{
+				continue;
+			}
+			PhantomManager.getInstance().requestLivingWarFight(fighter, LivingClans.WAR_FIGHT_PLAYERS, enemy ->
+			{
+				final long enemyBotId = PhantomManager.getInstance().livingBotIdOf(enemy);
+				final long when = LivingClock.now();
+				_referee.mark(bot.getId(), when, HOT_FIGHT_MS); // the fight has begun: claimed for the old 120 s gap between hot fights, not the cold window
+				if (enemyBotId > 0)
+				{
+					_referee.mark(enemyBotId, when, HOT_FIGHT_MS);
+				}
+				final ColdBot enemyBot = (enemyBotId > 0) ? _botsById.get(enemyBotId) : null;
+				final String enemyClan = (enemy.getClan() == null) ? "?" : enemy.getClan().getName();
+				bot.getDecisions().add(when, null, "Fights " + enemy.getName() + " of the enemy clan " + enemyClan + " (clan war)");
+				if (enemyBot != null)
+				{
+					enemyBot.getDecisions().add(when, null, "Is attacked by " + fighter.getName() + " of the enemy clan (clan war)");
+				}
+				LOGGER.info("LivingPopulation: clan war fight: " + fighter.getName() + " (level " + fighter.getLevel() + ", " + fighter.getClan().getName() + ") fights " + enemy.getName() + " (level " + enemy.getLevel() + ", " + enemyClan + ")" + ((enemyBot == null) ? " [real player]" : "") + ".");
+			});
+		}
+	}
+
+	/** @return whether this clan and another have each declared war on the other */
+	private static boolean hasMutualWar(int clanId)
+	{
+		final Clan clan = ClanTable.getInstance().getClan(clanId);
+		if (clan == null)
+		{
+			return false;
+		}
+		for (int otherId : clan.getWarList())
+		{
+			final Clan other = ClanTable.getInstance().getClan(otherId);
+			if ((other != null) && other.isAtWarWith(clanId))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/**
 	 * Two living clans at war with each other (both sides declared, so both may fight) whose free cold members hunt the same zone may meet: one member each,
 	 * the win rolled on their levels; the loser dies with the quarter experience loss of a clan war death, and its clan's grudge grows.
@@ -289,7 +374,7 @@ final class ClanWars
 		for (ColdBot bot : bots)
 		{
 			final int clanId = (int) bot.getClanId();
-			if ((clanId > 0) && (bot.getZone() != null) && !bot.isHotLock() && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity()) && !_clans.onQuest(bot.getId()) && _clans.isLivingClan(clanId))
+			if ((clanId > 0) && (bot.getZone() != null) && !bot.isHotLock() && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity()) && !_clans.onQuest(bot.getId()) && _referee.free(bot.getId(), now) && _clans.isLivingClan(clanId))
 			{
 				hunters.computeIfAbsent(clanId, k -> new HashMap<>()).computeIfAbsent(_clans.groundOf(bot.getZone()), k -> new ArrayList<>()).add(bot);
 			}
@@ -323,23 +408,28 @@ final class ClanWars
 				final List<ColdBot> theirs = hunters.get(otherId).get(zone);
 				final ColdBot a = mine.get(_random.nextInt(mine.size()));
 				final ColdBot b = theirs.get(_random.nextInt(theirs.size()));
-				final boolean aWins = _random.nextDouble() < ClanGrudges.skirmishWinChance(a.getLevel(), b.getLevel());
+				final PvpReferee.Verdict verdict = _referee.fight(_random, now, List.of(a), List.of(b), a.getLevel(), 0, b.getLevel(), 0);
+				if (verdict == null)
+				{
+					continue; // one of them took another fight or penalty in this pass
+				}
+				final boolean aWins = verdict.firstWins();
 				final ColdBot winner = aWins ? a : b;
 				final ColdBot loser = aWins ? b : a;
 				final Clan winnerClan = aWins ? clan : other;
 				final Clan loserClan = aWins ? other : clan;
 				skirmished(winner, loser, winnerClan, loserClan, zone, now, life);
-				(aWins ? hunters.get(otherId) : hunters.get(clanId)).get(zone).remove(loser); // it died: no second fight this pass
 			}
 		}
 	}
 
-	private void skirmished(ColdBot winner, ColdBot loser, Clan winnerClan, Clan loserClan, String zone, long now, ColdLife.Context life)
+	void skirmished(ColdBot winner, ColdBot loser, Clan winnerClan, Clan loserClan, String zone, long now, ColdLife.Context life)
 	{
 		synchronized (loser)
 		{
 			if (loser.isHotLock() || !ColdLife.isHunting(loser.getActivity()))
 			{
+				_referee.release(List.of(winner, loser)); // the fight never happened: give both claims back
 				return;
 			}
 			final List<DecisionLog.Event> events = new ArrayList<>();

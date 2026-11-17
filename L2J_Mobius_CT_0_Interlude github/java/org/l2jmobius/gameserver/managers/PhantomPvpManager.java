@@ -155,6 +155,18 @@ public class PhantomPvpManager
 	}
 
 	/**
+	 * A living bot's fight with someone it may not turn flagged or red on: it must stop. Pure, so it is unit tested without a world.
+	 * @param botIsLiving whether the fighter is a living-population bot
+	 * @param targetIsLivingBot whether the target is a living-population bot (bots may fight each other)
+	 * @param targetAutoAttackable whether the target is legal to attack now (flagged or red; a real player's lapsed flag makes it false)
+	 * @return {@code true} if the fight must stop: the target is not a living bot, real player or field phantom alike, and is not legal to attack
+	 */
+	public static boolean livingFightIllegal(boolean botIsLiving, boolean targetIsLivingBot, boolean targetAutoAttackable)
+	{
+		return botIsLiving && !targetIsLivingBot && !targetAutoAttackable;
+	}
+
+	/**
 	 * Whether a phantom may fight an opponent of the given kind. A real player is always allowed; a phantom opponent
 	 * (phantom-versus-phantom) is allowed only when {@code betweenPhantomsAllowed}. Pure, so the participant rule is
 	 * unit tested without a world; the world-facing {@code validPvpOpponent} in {@link PhantomManager} calls this.

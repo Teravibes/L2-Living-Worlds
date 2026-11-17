@@ -207,6 +207,7 @@ public final class LivingClans
 	public static void setPace(int passMinutes, int joinsPerPass)
 	{
 		PASS_INTERVAL_MS = Math.max(1, passMinutes) * 60_000L;
+		PvpReferee.setPassMs(PASS_INTERVAL_MS);
 		JOINS_PER_PASS = Math.max(1, joinsPerPass);
 	}
 	/** The clan settings (module config clans.ini, {@link #loadSettings}); the agreed MANUAL values until it is read. */
@@ -280,6 +281,8 @@ public final class LivingClans
 			Math.max(0L, c.getLong("GoalRetryHours", g.retryMs() / 3_600_000L)) * 3_600_000L, //
 			Math.max(0.0, c.getDouble("GoalBudgetRaisePercent", g.raisePercent())));
 		ClanGrudges.setSettings(grudgeSettings(c));
+		WAR_FIGHTS = c.getBoolean("BotWarFights", true);
+		WAR_FIGHT_PLAYERS = c.getBoolean("BotWarFightPlayers", false);
 	}
 
 	/** The temperaments, grudges, wars, alliances and credibility rules (clans.ini, Phase 6). */
@@ -314,6 +317,12 @@ public final class LivingClans
 			percent(c.getDouble(name + "RivalPercentPerDay", d.rivalPercentPerDay())), //
 			c.getBoolean(name + "TakesStrongHurter", d.takesStrongHurter()));
 	}
+
+	/** Whether live bots of a clan at war look for fights with the enemy clan (clans.ini BotWarFights). */
+	static volatile boolean WAR_FIGHTS = true;
+
+	/** Whether live bots of a clan at war also fight real players of the enemy clan (clans.ini BotWarFightPlayers). */
+	static volatile boolean WAR_FIGHT_PLAYERS;
 
 	/** The goal settings (clans.ini, Phase 3); the agreed values until it is read. */
 	static volatile ClanGoals.Settings GOALS = ClanGoals.DEFAULTS;
@@ -425,14 +434,14 @@ public final class LivingClans
 
 	static final Flight JOINING = new Flight(null, null, 0);
 
-	public LivingClans(Random random, ColdBotDao dao)
+	public LivingClans(Random random, ColdBotDao dao, PvpReferee referee)
 	{
 		_random = random;
 		_dao = dao;
 		_goals = new ClanGoalDirector(this, _book.ledger(), dao, random);
 		_castles = new ClanCastleDirector(this, dao);
 		_halls = new ClanHallPass(_goals);
-		_wars = new ClanWars(this, random, dao);
+		_wars = new ClanWars(this, random, dao, referee);
 	}
 
 	private volatile java.util.function.UnaryOperator<String> _ground = zone -> zone;
@@ -695,6 +704,19 @@ public final class LivingClans
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: the clan pass failed: " + e.getMessage(), e);
 		}
+	}
+
+	/** A spot dispute between two clans at war that came to blows: the clan war skirmish's paper death, grudge and clan log. */
+	boolean warSkirmished(ColdBot winner, ColdBot loser, String zone, long now, ColdLife.Context life)
+	{
+		final Clan winnerClan = ClanTable.getInstance().getClan((int) winner.getClanId());
+		final Clan loserClan = ClanTable.getInstance().getClan((int) loser.getClanId());
+		if ((winnerClan != null) && (loserClan != null) && isLivingClan(winnerClan.getId()) && isLivingClan(loserClan.getId()))
+		{
+			_wars.skirmished(winner, loser, winnerClan, loserClan, zone, now, life);
+			return true;
+		}
+		return false;
 	}
 
 	/** The goal pass's views of the living clans' bots (Phase 3). */

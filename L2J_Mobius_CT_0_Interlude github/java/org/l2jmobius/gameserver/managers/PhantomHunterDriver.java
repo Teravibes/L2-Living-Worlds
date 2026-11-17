@@ -43,9 +43,11 @@ import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingManor;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.ManorPlanner;
 import org.l2jmobius.gameserver.managers.PhantomManager.*;
 import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.livingpop.FlagTrainRules;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
@@ -583,7 +585,7 @@ final class PhantomHunterDriver
 	{
 		for (PhantomData data : _mgr._phantoms.values())
 		{
-			if (!data.mage || data.olympian || data.role.isBuddy() || data.recruited || data.dormant || data.resting || data.dispersing || data.livingIdle || (data.huntPauseUntil > 0) || (data.pvpTargetOid != 0))
+			if (!data.mage || data.olympian || data.role.isBuddy() || data.recruited || data.dormant || data.resting || data.dispersing || data.livingIdle || (data.huntPauseUntil > 0) || (data.pvpTargetOid != 0) || (data.trainFleeUntil != 0))
 			{
 				continue; // buddies/recruits never auto-hunt; otherwise skip if fanning out, on a breather, resting, asleep, or PvP-engaged
 			}
@@ -865,6 +867,13 @@ final class PhantomHunterDriver
 		mage.setRunning();
 		mage.getAI().setIntention(Intention.MOVE_TO, destination);
 	}
+	private static final String[] SPOT_YIELD_LINES =
+	{
+		"fine, fine, i'll go",
+		"ok ok, it's yours. moving on",
+		"not worth it, i'll find another spot",
+		"alright, leaving"
+	};
 
 	/** @return a currently eligible real player with positive native damage against this monster. */
 	private Player realPlayerOn(Player phantom, Monster monster, long now)
@@ -1068,8 +1077,24 @@ final class PhantomHunterDriver
 		final long cooldownMs = FakePlayersConfig.PHANTOM_PVP_SPOT_COOLDOWN_SECONDS * 1000L;
 		data.spotCooldownUntil = now + cooldownMs;
 		final boolean attackable = worst.isAutoAttackable(phantom);
+		boolean botFights = false;
+		if (_mgr.livingBotIdOf(worst) > 0)
+		{
+			// Another bot: it answers the ultimatum. It leaves (and moves on to another spot), or it fights back (stronger, or either is PvP-minded).
+			final Boolean fights = LivingPopulationManager.getInstance().answerSpotDispute(_mgr.livingBotIdOf(phantom), _mgr.livingBotIdOf(worst));
+			if (fights == null)
+			{
+				return; // disputes are off, or one of the two just went cold: dropped, nothing marked
+			}
+			if (!fights)
+			{
+				sayNearby(worst, SPOT_YIELD_LINES);
+				return;
+			}
+			botFights = true;
+		}
 		// A clean white farmer can be warned and challenged, but never gains a forced PvP exception.
-		final boolean realFight = attackable && PhantomSpotRules.realFight(Rnd.get(100), FakePlayersConfig.PHANTOM_PVP_SPOT_FIGHT_PERCENT);
+		final boolean realFight = attackable && (botFights || PhantomSpotRules.realFight(Rnd.get(100), FakePlayersConfig.PHANTOM_PVP_SPOT_FIGHT_PERCENT));
 		if (!realFight)
 		{
 			if (PhantomPvpManager.duelsEnabled() && phantom.canDuel() && worst.canDuel() && !phantom.isProcessingRequest() && !worst.isProcessingRequest() && armDuel(data, worst, DUEL_APPROACH))
@@ -1077,6 +1102,16 @@ final class PhantomHunterDriver
 				_mgr._duelTargetCooldownUntil.put(worst.getObjectId(), now + DUEL_TARGET_COOLDOWN_MS);
 			}
 			// The selected duel is authoritative. An unavailable challenge never becomes ordinary PvP.
+			return;
+		}
+		// Hitting a player who is neither flagged nor red flags the bot: not beside a town guard. Only this unprovoked start asks (self-defense and
+		// defending clan or party are never held back); it runs once per spot cooldown, so the scan and the note cannot repeat every tick.
+		if (FlagTrainRules.settings().avoidGuards() && !FlagTrainRules.mayFlagHere((worst.getPvpFlag() != 0) || (worst.getKarma() > 0), PhantomPvpDriver.guardNear(phantom)))
+		{
+			if (data.livingBotId != 0)
+			{
+				data.livingNote.set("Would have fought " + worst.getName() + " over the spot but that would flag it beside a guard, so it left it");
+			}
 			return;
 		}
 		_mgr._pvpVictimCooldownUntil.put(worst.getObjectId(), now + cooldownMs);
@@ -1118,6 +1153,12 @@ final class PhantomHunterDriver
 				// PvP owns this phantom this tick: the pvpCombat tick has it engaged with (or fleeing from) a player.
 				// Leave its target and intention alone so the hunt loop does not yank it back onto a monster.
 				if (data.pvpTargetOid != 0)
+				{
+					continue;
+				}
+
+				// A train of monsters it did not pull: it fights if it can win, else runs or escapes.
+				if ((data.livingBotId != 0) && _mgr.livingTrainReaction(phantom, data, now))
 				{
 					continue;
 				}

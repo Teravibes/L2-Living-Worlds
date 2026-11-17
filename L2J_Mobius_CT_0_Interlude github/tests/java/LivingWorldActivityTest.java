@@ -25,6 +25,9 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
+import org.l2jmobius.gameserver.livingpop.BotTraits;
+import org.l2jmobius.gameserver.livingpop.ColdKarma;
+import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.BotHennas;
 import org.l2jmobius.gameserver.livingpop.Augments;
 import org.l2jmobius.gameserver.livingpop.FishRewards;
@@ -65,6 +68,7 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		testFishRewards();
 		testBotAugmentation();
 		testColdCursed();
+		testColdKarma();
 		testRaids();
 		testRaidPhases();
 		testColdFishing();
@@ -83,6 +87,55 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		testMammon();
 		System.out.println("LivingWorldActivityTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
+	}
+
+	static void testColdKarma()
+	{
+		int prone = 0;
+		for (long id = 1L; id <= 100_000L; id++)
+		{
+			prone += ColdKarma.prone(BotTraits.roll(id)) ? 1 : 0;
+		}
+		check("about 3 bots in 100 are prone to killing (" + prone + " of 100000)", (prone > 2_400) && (prone < 4_200));
+		check("a prone bot is aggressive and unsociable, not one or the other", ColdKarma.prone(new BotTraits(30, 50, 50, 70)) && !ColdKarma.prone(new BotTraits(31, 50, 50, 90)) && !ColdKarma.prone(new BotTraits(10, 50, 50, 69)));
+		check("a real player or an autopilot character is a target only with BotPkPlayers on; a living bot always", ColdKarma.mayTarget(true, false) && ColdKarma.mayTarget(true, true) && !ColdKarma.mayTarget(false, false) && ColdKarma.mayTarget(false, true));
+		check("a strike target is 1 to 9 levels weaker, white, alone and not a clanmate", ColdKarma.mayStrike(50, 49, 0, false, false) && ColdKarma.mayStrike(50, 41, 0, false, false) && !ColdKarma.mayStrike(50, 40, 0, false, false) && !ColdKarma.mayStrike(50, 50, 0, false, false) && !ColdKarma.mayStrike(50, 60, 0, false, false) && !ColdKarma.mayStrike(50, 45, 100, false, false) && !ColdKarma.mayStrike(50, 45, 0, true, false) && !ColdKarma.mayStrike(50, 45, 0, false, true));
+		check("a strike needs a prone bot, a target and a roll under the chance", ColdKarma.strikes(true, true, 5.0, 0.049) && !ColdKarma.strikes(true, true, 5.0, 0.05) && !ColdKarma.strikes(false, true, 100.0, 0.0) && !ColdKarma.strikes(true, false, 100.0, 0.0) && !ColdKarma.strikes(true, true, 0.0, 0.0));
+		check("an even match is always hit back (a PvP kill, no PK); nine levels up almost never", !ColdKarma.diedUnflagged(0.5, 0.0) && ColdKarma.diedUnflagged(0.96, 0.5) && !ColdKarma.diedUnflagged(0.96, 0.95));
+		check("experience works karma off like Formulas.calculateKarmaLost: exp / rate / level modifier / 30", ColdKarma.lostByExp(27_000_000L, 50.0, 18.0) == 1000 && ColdKarma.lostByExp(540_000L, 1.0, 2.0) == 9000 && ColdKarma.lostByExp(0L, 50.0, 18.0) == 0 && ColdKarma.lostByExp(-5L, 50.0, 18.0) == 0 && ColdKarma.lostByExp(100L, 50.0, 18.0) == 0);
+		check("a death clears karma under 200 and takes a quarter of the rest", (ColdKarma.afterDeath(150) == 0) && (ColdKarma.afterDeath(200) == 150) && (ColdKarma.afterDeath(1000) == 750) && (ColdKarma.afterDeath(0) == 0));
+		final ColdKarma.DropRates all = new ColdKarma.DropRates(100, 100, 100, 100, 3, 5);
+		final List<ColdKarma.Piece> carried = List.of(new ColdKarma.Piece(1, true, true), new ColdKarma.Piece(2, true, false), new ColdKarma.Piece(3, false, false), new ColdKarma.Piece(4, false, false));
+		check("a red name with enough PKs drops up to the limit", ColdKarma.dropped(new Random(1), 500, 5, all, carried).size() == 3);
+		check("no drop with too few PKs, no karma, or a 0% death chance", ColdKarma.dropped(new Random(1), 500, 4, all, carried).isEmpty() && ColdKarma.dropped(new Random(1), 0, 9, all, carried).isEmpty() && ColdKarma.dropped(new Random(1), 500, 9, new ColdKarma.DropRates(0, 100, 100, 100, 3, 5), carried).isEmpty());
+		check("the weapon, worn pieces and bag items use their own chances", ColdKarma.dropped(new Random(1), 500, 9, new ColdKarma.DropRates(100, 0, 100, 0, 10, 5), carried).equals(List.of(new ColdKarma.Piece(1, true, true))) && ColdKarma.dropped(new Random(1), 500, 9, new ColdKarma.DropRates(100, 0, 0, 100, 10, 5), carried).size() == 2);
+		boolean inRange = true;
+		final Random dice = new Random(7);
+		for (int i = 0; i < 1000; i++)
+		{
+			final int roll = ColdKarma.reliefRoll(dice);
+			inRange &= (roll >= 1) && (roll <= 10);
+		}
+		check("Q422 takes 1 to 10 PKs off and zeroes a count that is not above it", inRange && (ColdKarma.relieved(11, 5) == 6) && (ColdKarma.relieved(5, 5) == 0) && (ColdKarma.relieved(3, 10) == 0));
+		final ColdQuest.Side repent = new ColdQuest.Side(41, 99, Set.of(), -1, true, Set.of(), Set.of(), Set.of("pk>=1", ColdQuest.SIN_EATER_GATE));
+		check("Q422's PK gate opens with a PK, its other gates stay closed", !repent.gatesOpen(0) && repent.gatesOpen(1) && repent.allows(45, "Human", false, 1, q -> false, 422, 3) && !repent.allows(45, "Human", false, 1, q -> false, 422, 0) && !repent.allows(45, "Human", false, 1, q -> false, 422) && !new ColdQuest.Side(1, 99, Set.of(), -1, true, Set.of(), Set.of(), Set.of("pk>=1", "noble")).gatesOpen(9));
+		check("a pass that spanned a hot run counts no experience or deaths (they would be taken twice)", ColdKarma.coldSince(2, 2, false) && !ColdKarma.coldSince(2, 3, false) && !ColdKarma.coldSince(2, 2, true));
+		final ColdBot runs = bot(50, "Near Woods", 0L, 0L, 0L, 0);
+		final int before = runs.getHotRuns();
+		runs.setHotLock(true);
+		runs.setHotLock(true);
+		runs.setHotLock(false);
+		check("a bot's hot runs count each time it turns hot", runs.getHotRuns() == (before + 1));
+		check("a drop skips shadow, time-limited, quest, cursed or hero, listed and pet items", ColdKarma.mayDrop(true, false, false, false, false, false, false) && !ColdKarma.mayDrop(false, false, false, false, false, false, false) && !ColdKarma.mayDrop(true, true, false, false, false, false, false) && !ColdKarma.mayDrop(true, false, true, false, false, false, false) && !ColdKarma.mayDrop(true, false, false, true, false, false, false) && !ColdKarma.mayDrop(true, false, false, false, true, false, false) && !ColdKarma.mayDrop(true, false, false, false, false, true, false) && !ColdKarma.mayDrop(true, false, false, false, false, false, true));
+		final ColdBot red = bot(50, "Near Woods", 0L, 0L, 0L, 0);
+		red.setKarma(1234);
+		red.setPkKills(7);
+		final ColdBot back = bot(50, "Near Woods", 0L, 0L, 0L, 0);
+		back.setStatsJson(red.getStatsJson());
+		check("karma and the PK count are saved with the bot", (back.getKarma() == 1234) && (back.getPkKills() == 7) && (bot(50, "Near Woods", 0L, 0L, 0L, 0).getKarma() == 0));
+		red.holdPkRelief(4);
+		red.holdPkRelief(3);
+		check("a hot bot's PK relief is held once for the live character", (red.takePkRelief() == 7) && (red.takePkRelief() == 0));
 	}
 
 	static void testColdCursed()

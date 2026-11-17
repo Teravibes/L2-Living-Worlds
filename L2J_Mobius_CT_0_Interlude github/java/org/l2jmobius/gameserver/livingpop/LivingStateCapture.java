@@ -552,6 +552,8 @@ final class LivingStateCapture
 	/** The capture of a bot that stays hot: a store it sits in stays open (its goods are not loot, see {@code livingReviewBag}). */
 	void captureLive(ColdBot bot, Player player, long now)
 	{
+		bot.setEmergencyTrip(false); // asked and answered in one live() pass; never stale
+		bot.takeTrained(); // a hot bot is not rolled for a cold train
 		final int level = player.getLevel();
 		bot.setLevel(level);
 		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));
@@ -571,6 +573,13 @@ final class LivingStateCapture
 		}
 		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now); // shortcut: adena from its private store sales is booked as live play income, not as a store sale, until the ledger gets a store flow
 		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
+		if (player.getPkKills() > bot.getPkKills())
+		{
+			bot.getDecisions().add(now, null, "Killed a player unflagged: a PK, karma " + player.getKarma() + ", PK count " + player.getPkKills());
+			LOGGER.info("LivingPopulation: " + bot.getName() + " (live) made a PK: karma " + player.getKarma() + ", PK count " + player.getPkKills() + ".");
+		}
+		bot.setKarma(player.getKarma()); // the server's own karma rules ran on the character: the row follows
+		bot.setPkKills(player.getPkKills());
 		if (bot.getSkills() != null)
 		{
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)

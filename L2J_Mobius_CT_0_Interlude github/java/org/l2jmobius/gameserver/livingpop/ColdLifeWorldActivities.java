@@ -360,7 +360,8 @@ final class ColdLifeWorldActivities
 	/** The experience a death costs this bot: the real death rate for its level, never more than it has into the level. */
 	private static long deathExpLoss(ColdBot bot, Context context)
 	{
-		return Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) / 100.0)));
+		final double karmaFactor = (bot.getKarma() > 0) ? ColdKarma.karmaExpLostRate() : 1.0; // Player.calculateDeathExpPenalty: RateKarmaExpLost for a red name
+		return Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) * karmaFactor / 100.0)));
 	}
 
 	/**

@@ -19,6 +19,7 @@ const NAV_ICONS = {
   clan:'<path d="M6 3h12v8c0 5-6 10-6 10S6 16 6 11z"/>',
   map:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   live:'<circle cx="12" cy="12" r="3"/><path d="M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   raw:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',
   coin:'<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
@@ -47,6 +48,7 @@ function navItems(){
       { id:"__lp_rank", nav:"Rankings", icon:"olymp", open:() => lpOpen("__lp_rank") },
       { id:"__lp_clans", nav:"Clans", icon:"clan", open:() => lpOpen("__lp_clans") },
       { id:"__lp_market", nav:"Market", icon:"coin", open:() => lpOpen("__lp_market") },
+      { id:"__lp_hist", nav:"History", icon:"clock", open:() => lpOpen("__lp_hist") },
       { id:"livingpop", nav:"Settings", icon:"gear" }] },
     { group:"Advanced", items:[{ id:"__raw", nav:"Raw editor", icon:"raw", open:() => rawRefresh() }] },
   ].map(g => ({ group:g.group, items:g.items.filter(Boolean) })).filter(g => g.items.length);
@@ -536,7 +538,7 @@ function switchTab(id){
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === navId));
   document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.dataset.panel === id));
   document.body.classList.toggle("fpc-active", id === "__fpc");   // full-bleed map tab: suppress the 100vw h-scrollbar
-  document.body.classList.toggle("lp-active", id === "__lp");     // full-bleed Living Population observer, same reason
+  document.body.classList.toggle("lp-active", id === "__lp" || id === "__lp_hist");     // full-bleed Living Population observer, same reason
   document.body.classList.remove("nav-open");
   window.scrollTo({ top:0 });
 }

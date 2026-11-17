@@ -3,7 +3,7 @@
  * ------------------------------------------------------------
  * Renders the JSON snapshot the living-population module writes (game/log/LivingPopulation.json, or a file you
  * pick) as a section of its own: an Overview, the World map, a Bots table with a page per bot, Rankings, Clans and
- * the Market. Items show with their client icons (item-icons.webp and item-icons.js next to this page). The only
+ * the Market, plus a History page that replays the analysis export (living-history.js). Items show with their client icons (item-icons.webp and item-icons.js next to this page). The only
  * things it writes are the remove and reset requests the module reads on its next tick. It is safe when the module is
  * off or has not written a snapshot yet: it just says so.
  * ============================================================ */
@@ -48,7 +48,7 @@ function lpNum(v){ return (v == null || v === "") ? "-" : (typeof v === "number"
  * Living Population is a section of its own in the sidebar: Overview, World map, Bots (with a page per bot),
  * Rankings, Clans, Market and Settings. All pages read the same snapshot; each has the same header with the
  * snapshot time, the population counts and the Live / Reload / Load file buttons. */
-const LP_PAGES = { __lp_ov: "Overview", __lp: "World map", __lp_bots: "Bots", __lp_bot: "Bot", __lp_rank: "Rankings", __lp_clans: "Clans", __lp_market: "Market" };
+const LP_PAGES = { __lp_ov: "Overview", __lp: "World map", __lp_bots: "Bots", __lp_bot: "Bot", __lp_rank: "Rankings", __lp_clans: "Clans", __lp_market: "Market", __lp_hist: "History" };
 function lpIsPage(id){ return Object.prototype.hasOwnProperty.call(LP_PAGES, id); }
 function lpActivePage(){ return lpIsPage(state.activeTab) ? state.activeTab : null; }
 function lpHeadHtml(title){
@@ -69,6 +69,7 @@ function lpPanel(id, html, cls){
   sec.firstChild.addEventListener("click", lpOnClick);
   sec.firstChild.addEventListener("input", lpOnInput);
   sec.firstChild.addEventListener("change", lpOnChange);
+  sec.firstChild.addEventListener("mousemove", lpHChartHover); // the economy charts of the Market and History pages
   return sec;
 }
 function lpBuildPanels(){
@@ -80,7 +81,8 @@ function lpBuildPanels(){
     lpPanel("__lp_bot", lpHeadHtml("Bot") + body("bot")),
     lpPanel("__lp_rank", lpHeadHtml("Rankings") + '<div class="lp-filters" data-lp-filters></div>' + body("rank")),
     lpPanel("__lp_clans", lpHeadHtml("Clans") + body("clans")),
-    lpPanel("__lp_market", lpHeadHtml("Market") + body("market"))
+    lpPanel("__lp_market", lpHeadHtml("Market") + body("market")),
+    lpBuildHistoryPanel()
   ];
 }
 // The world map page: a large map with a side panel for the picked bot and the roster of a circle.
@@ -88,7 +90,7 @@ function lpBuildMapPanel(){
   const sec = lpPanel("__lp",
     lpHeadHtml("World map") +
     '<div class="lp-filters" data-lp-filters></div>' +
-    '<div class="lp-main">' +
+    '<div class="lp-main" id="lpMain">' +
       '<div id="lpMapWrap" class="lp-map">' +
         '<canvas id="lpMap"></canvas>' +
         '<div class="lp-zoom">' +
@@ -115,7 +117,10 @@ function lpBuildMapPanel(){
 // Opening any page of the section: wire the shared parts once, draw from the data in hand, then read the snapshot again.
 function lpOpen(id){
   lpWireOnce();
+  if (id === "__lp_hist"){ lpHistOpen(); return; } // the History page reads run files, not the snapshot
+  lpHMapHome(); // the map goes back to the World map page if History borrowed it
   if (id === "__lp"){ lpMapInit(); lpFitHeight(); }
+  if (id === "__lp_market") lpHEconomyStale(); // the economy file grows while the server runs: read it again on each visit
   lpRenderView();
   lpReloadFromFolder();
 }
@@ -133,10 +138,10 @@ function lpSetLive(on){
 }
 // Fill the window below the page header: the map page is as tall as the screen allows.
 function lpFitHeight(){
-  const root = document.getElementById("lpRoot");
+  const root = document.getElementById(lpHActive() ? "lpHRoot" : "lpRoot");
   if (!root || !root.offsetParent) return;
   const top = root.getBoundingClientRect().top + window.scrollY;
-  root.style.height = Math.max(560, window.innerHeight - top - 10) + "px";
+  root.style.height = Math.max(lpHActive() ? 760 : 560, window.innerHeight - top - 10) + "px"; // History has four bars above its map
   lpMapDraw();
 }
 // Try the remembered game folder first, so the common case needs no file pick.
@@ -169,6 +174,7 @@ async function lpPickFile(){
   }catch(err){ if (err && err.name === "AbortError") return; lpSetStatus("Could not read that file.", true); }
 }
 async function lpRefresh(){
+  if (lpHActive()) return; // History shows a run, not the live snapshot
   if (lpState.source && lpState.source.kind === "handle"){ await lpRenderFromHandle(lpState.source.handle); }
   else { await lpReloadFromFolder(); }
 }
@@ -186,7 +192,11 @@ function lpSetStatus(msg, warn){
   lpState.status = { msg: msg || "", warn: !!warn };
   document.querySelectorAll(".lp-page .lp-status").forEach(el => { el.textContent = lpState.status.msg; el.classList.toggle("warn", lpState.status.warn); });
 }
-function lpBots(){ return Array.isArray(lpState.data && lpState.data.bots) ? lpState.data.bots : []; }
+// The bots every page reads: the live snapshot's, or (History page) the replay's bots at the chosen sim time.
+function lpBots(){
+  if (lpHActive()) return lpHist.frameBots;
+  return Array.isArray(lpState.data && lpState.data.bots) ? lpState.data.bots : [];
+}
 function lpBotById(id){ return lpBots().find(b => String(b.id) === String(id)); }
 // ---- filters (one set, shared by the map, the Bots table and the rankings) ----
 const LP_NO_FILTER = { state: "all", min: "", max: "", race: "all", cls: "all", name: "" };
@@ -194,14 +204,14 @@ lpState.f = Object.assign({}, LP_NO_FILTER);
 function lpFiltersHtml(){
   const f = lpState.f;
   const opt = (v, label, cur) => '<option value="' + escapeHtml(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
-  const races = Array.from(new Set(lpBots().map(b => String(b.race)).filter(r => r && r !== "null"))).sort();
-  const classes = Array.from(new Set(lpBots().map(b => String(b.classId)).filter(c => c && c !== "null" && c !== "undefined")))
+  const races = Array.from(new Set(lpOptionBots().map(b => String(b.race)).filter(r => r && r !== "null"))).sort();
+  const classes = Array.from(new Set(lpOptionBots().map(b => String(b.classId)).filter(c => c && c !== "null" && c !== "undefined")))
     .sort((a, b) => lpClassName(a).localeCompare(lpClassName(b)));
   return '<label class="lp-search"><input data-lp-f="name" type="search" placeholder="Find a bot by name" autocomplete="off" value="' + escapeHtml(f.name) + '"></label>' +
     '<label>State <select data-lp-f="state">' + opt("all", "All", f.state) + Object.keys(LP_CATS).map(k => opt(k, LP_CATS[k].label, f.state)).join('') + '</select></label>' +
     '<label>Level <input data-lp-f="min" type="number" min="1" max="80" placeholder="1" value="' + escapeHtml(f.min) + '"><span class="muted">to</span>' +
       '<input data-lp-f="max" type="number" min="1" max="80" placeholder="80" value="' + escapeHtml(f.max) + '"></label>' +
-    '<label>Race <select data-lp-f="race">' + opt("all", "All races", f.race) + races.map(r => opt(r, r, f.race)).join('') + '</select></label>' +
+    (races.length ? '<label>Race <select data-lp-f="race">' + opt("all", "All races", f.race) + races.map(r => opt(r, r, f.race)).join('') + '</select></label>' : '') + // a run's export has no race
     '<label>Class <select data-lp-f="cls">' + opt("all", "All classes", f.cls) + classes.map(c => opt(c, lpClassName(c), f.cls)).join('') + '</select></label>' +
     '<button type="button" data-lp-act="clear" class="btn btn-ghost lp-btn">Clear filters</button>' +
     '<span class="lp-shown"></span>';
@@ -210,7 +220,8 @@ function lpFiltersHtml(){
 function lpRenderFilters(root){
   const bar = root && root.querySelector("[data-lp-filters]");
   if (!bar) return;
-  if (!bar.contains(document.activeElement) || !bar.innerHTML) bar.innerHTML = lpFiltersHtml();
+  // History redraws its bots every replay step: the options only change with the run (lpHSetupReplay clears the bar then)
+  if (!bar.innerHTML || (!lpHActive() && !bar.contains(document.activeElement))) bar.innerHTML = lpFiltersHtml();
   const shown = bar.querySelector(".lp-shown");
   if (shown) shown.textContent = lpNum(lpFiltered().length) + " of " + lpNum(lpBots().length) + " shown";
 }
@@ -228,6 +239,7 @@ function lpFiltered(){
   });
 }
 function lpOnInput(ev){
+  if (lpHistInput(ev)) return;
   const t = ev.target;
   if (t.dataset && t.dataset.lpF){
     lpState.f[t.dataset.lpF] = t.value;
@@ -238,6 +250,7 @@ function lpOnInput(ev){
 function lpOnChange(ev){
   const t = ev.target;
   if (t.classList && t.classList.contains("lp-auto")) lpSetLive(t.checked);
+  else lpHistChange(ev);
 }
 function lpRenderData(data){
   lpState.data = data;
@@ -286,7 +299,8 @@ function lpRenderView(){
   else if (page === "__lp_rank") body.innerHTML = lpRankingsHtml(lpFiltered());
   else if (page === "__lp_clans") body.innerHTML = lpClansPageHtml();
   else if (page === "__lp_market") lpRenderMarket(body);
-  if (body && page !== "__lp_market" && lpState._pageWas === was) body.scrollTop = keep;
+  else if (page === "__lp_hist") lpHistRenderView(root);
+  if (body && page !== "__lp_market" && page !== "__lp_hist" && lpState._pageWas === was) body.scrollTop = keep;
   lpState._pageWas = was;
 }
 function lpRenderStats(root){
@@ -295,9 +309,11 @@ function lpRenderStats(root){
   const all = lpBots();
   const counts = { hot: 0, hunt: 0, town: 0, dead: 0 };
   all.forEach(b => counts[lpCat(b)]++);
-  const data = lpState.data || {};
+  const history = lpHActive();
+  const data = history ? { total: all.length } : (lpState.data || {});
   el.innerHTML =
     '<span class="lp-stat lp-stat-total"><b>' + lpNum(data.total != null ? data.total : all.length) + '</b> bots</span>' +
+    (history && lpHist.times.length ? '<span class="lp-stat" title="Sim time of this replay step (UTC)">sim <b>' + escapeHtml(lpHSimLabel(lpHist.times[lpHist.frame])) + '</b></span>' : '') +
     Object.keys(LP_CATS).map(k => '<span class="lp-stat" title="' + escapeHtml(LP_CATS[k].label) + '"><i style="background:' + LP_CATS[k].color + '"></i><b>' + lpNum(counts[k]) + '</b> ' + escapeHtml(LP_CATS[k].label.split(" (")[0].toLowerCase()) + '</span>').join('') +
     (data.directorTarget ? '<span class="lp-stat" title="The level the population director is steering bots toward">target Lv <b>' + escapeHtml(String(data.directorTarget)) + '</b></span>' : '');
 }
@@ -326,8 +342,10 @@ function lpOnClick(ev){
     else if (a === "back") openTab(lpState.botFrom && lpState.botFrom !== "__lp_bot" ? lpState.botFrom : "__lp_bots");
     else if (a === "map"){ const b = lpBotById(lpState.selected); openTab("__lp"); if (b){ lpSelect(b.id); lpMapFocus(b); } }
     else if (a === "open"){ if (lpState.selected != null) lpOpenBot(lpState.selected); }
+    else if (a === "why"){ const b = lpBotById(lpState.selected); if (b) lpHistOpenWhy(String(b.name)); }
     return;
   }
+  if (lpHistClick(ev)) return;
   const pick = t.closest("input[data-lp-pick]");
   if (pick){ if (pick.checked) lpState.picked.add(pick.dataset.lpPick); else lpState.picked.delete(pick.dataset.lpPick); lpRenderView(); return; }
   const side = t.closest("button[data-lp-side]");
@@ -463,6 +481,7 @@ function lpSorted(list){
 }
 const LP_ROSTER_LIMIT = 400;
 function lpPickBarHtml(){
+  if (lpHActive()) return ''; // a run's bots cannot be removed
   const picked = lpState.picked.size;
   return '<div class="lp-picked-bar">' +
     (picked ? '<span>' + picked + ' selected</span><button type="button" id="lpDeletePicked" class="btn btn-ghost lp-btn lp-danger">Delete selected</button><button type="button" id="lpClearPicked" class="btn btn-ghost lp-btn">Clear</button>'
@@ -475,11 +494,11 @@ function lpRosterHtml(byId){
     ? '<div class="lp-chip-row"><span class="lp-chip">' + rows.length + (rows.length === 1 ? ' bot' : ' bots') + ' in this circle <button type="button" id="lpClusterClose" title="Show all bots">&#215;</button></span></div>'
     : '';
   const sorts = '<div class="lp-seg">' + ["level", "name", "adena", "kills"].map(k => '<button type="button" data-lp-sort="' + k + '"' + (k === lpState.sort ? ' class="active"' : '') + '>' + LP_SORTS[k].label + '</button>').join('') + '</div>';
-  if (!rows.length) return head + sorts + '<div class="lp-empty">' + (lpBots().length ? 'No bots match the filters.' : 'No snapshot loaded yet.') + '</div>';
+  if (!rows.length) return head + sorts + '<div class="lp-empty">' + (lpBots().length ? 'No bots match the filters.' : (lpHActive() ? 'No run loaded yet.' : 'No snapshot loaded yet.')) + '</div>';
   const shown = rows.slice(0, LP_ROSTER_LIMIT);
   return head + sorts + lpPickBarHtml() + '<div class="lp-roster">' + shown.map(b =>
     '<div class="lp-row' + (String(b.id) === String(lpState.selected) ? ' active' : '') + '" data-lp-bot="' + escapeHtml(String(b.id)) + '">' +
-      '<input type="checkbox" class="lp-pick" data-lp-pick="' + escapeHtml(String(b.id)) + '"' + (lpState.picked.has(String(b.id)) ? ' checked' : '') + ' title="Select">' +
+      (lpHActive() ? '' : '<input type="checkbox" class="lp-pick" data-lp-pick="' + escapeHtml(String(b.id)) + '"' + (lpState.picked.has(String(b.id)) ? ' checked' : '') + ' title="Select">') +
       lpDot(b) +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(b.name)) + '</div>' +
       '<div class="lp-row-sub">' + escapeHtml(lpClassName(b.classId)) + ' &#183; ' + escapeHtml(lpWhere(b) || lpActivity(b)) + '</div></div>' +
@@ -746,9 +765,10 @@ function lpRenderMarket(el){
   el.dataset.lpScope = scope;
   el.querySelectorAll(".lp-mk-scroll").forEach((box, i) => { if (inner[i]) box.scrollTop = inner[i]; });
   el.scrollTop = keep;
+  lpHEnsureEconomy(); // the economy history below the tables reads its file once, not on every refresh
 }
 function lpMarketHtml(m){
-  if (!m || !m.server) return '<div class="lp-empty lp-empty-big"><div class="lp-empty-glyph">&#9878;</div><strong>No market data</strong>' + escapeHtml(lpState.marketNote || "Waiting for the first market file.") + '</div>';
+  if (!m || !m.server) return '<div class="lp-empty lp-empty-big"><div class="lp-empty-glyph">&#9878;</div><strong>No market data</strong>' + escapeHtml(lpState.marketNote || "Waiting for the first market file.") + '</div>' + lpHEconHtml();
   const towns = Array.isArray(m.towns) ? m.towns : [];
   if (lpState.mTown && !towns.some(t => t.name === lpState.mTown)) lpState.mTown = "";
   const scope = lpState.mTown ? towns.find(t => t.name === lpState.mTown) : m.server;
@@ -823,7 +843,7 @@ function lpMarketHtml(m){
           '<td class="n">' + lpAdena(Number(o.count) * Number(o.value)) + '</td><td class="n">' + lpAge(now - Number(o.since || now)) + '</td></tr>').join('') +
         '</tbody></table></div><p class="lp-muted">Longest waiting first. Value is what an NPC vendor would pay.</p>' : '<p class="lp-muted">Nothing on offer.</p>') + '</div>';
   }
-  return head + tiles + '<div class="lp-mk-grid">' + flowTable(true) + flowTable(false) + '</div>' + extra + '<div class="lp-mk-grid">' + moveTable + topTable + '</div>';
+  return head + tiles + '<div class="lp-mk-grid">' + flowTable(true) + flowTable(false) + '</div>' + extra + '<div class="lp-mk-grid">' + moveTable + topTable + '</div>' + lpHEconHtml();
 }
 // ---- removing bots ----
 // The monitor cannot reach the server: it writes a request file next to the snapshot, which the module reads on its
@@ -948,7 +968,7 @@ function lpBotHeadHtml(b){
   const progress = Math.max(0, Math.min(100, Number(b.levelProgress) || 0));
   return '<div class="lp-card-head">' +
     '<div class="lp-avatar" style="border-color:' + cat.color + '">' + escapeHtml(String(b.level)) + '<small>Lv</small></div>' +
-    '<div class="lp-card-id"><h3>' + escapeHtml(String(b.name)) + '</h3><div>' + escapeHtml(String(b.race)) + ' &#183; ' + escapeHtml(lpClassName(b.classId)) +
+    '<div class="lp-card-id"><h3>' + escapeHtml(String(b.name)) + '</h3><div>' + (b.race == null ? '' : escapeHtml(String(b.race)) + ' &#183; ') + escapeHtml(lpClassName(b.classId)) +
       (b.clan ? ' &#183; ' + escapeHtml(String(b.clan)) : '') + '</div>' +
       '<span class="lp-pill" style="color:' + cat.color + ';border-color:' + cat.color + '">' + escapeHtml(cat.label) + '</span>' +
       (b.levelProgress != null ? '<span class="lp-lvbar lp-lvbar-wide" title="' + progress + '% into level ' + escapeHtml(String(b.level)) + '"><i style="width:' + progress + '%"></i></span>' : '') +
@@ -972,7 +992,7 @@ function lpDecisionsHtml(b, max){
   const decisions = Array.isArray(b.decisions) ? b.decisions : [];
   const list = max ? decisions.slice(0, max) : decisions;
   return '<div class="lp-section"><h4>Recent decisions</h4>' + (list.length
-    ? '<ol class="lp-log">' + list.map(d => '<li><time>' + escapeHtml(new Date(Number(d.t)).toLocaleString()) + '</time>' + escapeHtml(String(d.m)) + '</li>').join('') + '</ol>'
+    ? '<ol class="lp-log">' + list.map(d => '<li><time>' + escapeHtml(d.sim ? String(d.sim) + ' sim' : new Date(Number(d.t)).toLocaleString()) + '</time>' + escapeHtml(String(d.m)) + '</li>').join('') + '</ol>'
     : '<p class="lp-muted">No decisions recorded yet.</p>') + '</div>';
 }
 function lpGearSectionHtml(b, compact){
@@ -986,8 +1006,10 @@ function lpSideCardHtml(b){
     return '<div class="lp-empty lp-empty-big"><div class="lp-empty-glyph">&#9678;</div><strong>No bot selected</strong>' +
       '<p>Click a bot on the map or in the Roster to see what it is doing and why.</p></div>';
   }
+  const history = lpHActive();
+  if (history) lpHistDecorate(b);
   return '<div class="lp-card">' + lpBotHeadHtml(b) +
-    '<div class="lp-card-actions"><button type="button" data-lp-act="open" class="btn btn-primary lp-btn">Open bot page</button>' +
+    '<div class="lp-card-actions">' + (history ? '<button type="button" data-lp-act="why" class="btn btn-primary lp-btn">Why: its decisions</button>' : '<button type="button" data-lp-act="open" class="btn btn-primary lp-btn">Open bot page</button>') +
       (lpState.cluster || lpFiltered().length ? '<button type="button" id="lpBackToRoster" class="btn btn-ghost lp-btn">Back to roster</button>' : '') + '</div>' +
     lpBotTilesHtml(b) + lpNowHtml(b) + lpGearSectionHtml(b, true) + lpDecisionsHtml(b, 5) +
   '</div>';
@@ -1225,6 +1247,7 @@ function lpMapDraw(){
       ctx.fillText(c.names[0], c.x, c.y - 14);
     }
   });
+  lpHistDrawTrail(ctx);
   // Ring the selected bot so it stands out inside its circle.
   const sel = lpBots().find(b => String(b.id) === String(lpState.selected));
   if (sel && sel.x != null && sel.y != null){

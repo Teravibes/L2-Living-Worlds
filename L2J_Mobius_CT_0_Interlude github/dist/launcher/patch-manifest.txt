@@ -40,6 +40,39 @@ launcher/update.ps1
 tools/l2admin/index.html
 tools/l2admin/item-icons.webp
 tools/l2admin/item-icons.js
+# Datapack files changed by the combined fix branch (public PRs #164 to #168) that were not listed yet. Scripts and data
+# load from the datapack, not the jar, so they ship here.
+game/data/EnchantSkillTreeData.xml
+game/data/html/admin/getbuff_effects.htm
+game/data/html/admin/getbuff_skills.htm
+game/data/scripts/ai/bosses/Frintezza/Frintezza.java
+game/data/scripts/ai/others/BlackJudge/BlackJudge.java
+game/data/scripts/ai/others/CastleChamberlain/CastleChamberlain.java
+game/data/scripts/ai/others/CastleMercenaryManager/CastleMercenaryManager.java
+game/data/scripts/ai/others/MonumentOfHeroes/MonumentOfHeroes.java
+game/data/scripts/ai/others/NpcBuffers/NpcBuffersData.xml
+game/data/scripts/custom/EchoCrystals/EchoCrystals.java
+game/data/scripts/handlers/chat/commands/admin/AdminBuffs.java
+game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
+game/data/scripts/handlers/chat/commands/admin/AdminSiege.java
+game/data/scripts/handlers/items/PetFood.java
+game/data/scripts/handlers/skill/effects/BlockAbnormalSlot.java
+game/data/scripts/quests/Q00230_TestOfTheSummoner/Q00230_TestOfTheSummoner.java
+game/data/scripts/quests/Q00247_PossessorOfAPreciousSoul4/Q00247_PossessorOfAPreciousSoul4.java
+game/data/scripts/quests/Q00350_EnhanceYourWeapon/Q00350_EnhanceYourWeapon.java
+game/data/scripts/village_master/ClanMaster/9000-03.htm
+game/data/stats/npcs/13000-13099.xml
+game/data/stats/skills/00100-00199.xml
+game/data/stats/skills/00300-00399.xml
+game/data/stats/skills/00400-00499.xml
+game/data/stats/skills/01400-01499.xml
+game/data/stats/skills/03500-03599.xml
+game/data/stats/skills/05100-05199.xml
+game/data/stats/skills/07000-07099.xml
+game/data/xsd/skills.xsd
+game/data/xsd/spawns.xsd
+game/data/zones/dummy.xml
+game/modules/living-population/ZONE_COMBAT.md
 #
 # ---- current release: v0.4.5 ----------------------------------------------
 # Castles, clan halls, Olympiad and noblesse for living bots, progression items (dyes, augments, fishing rewards),

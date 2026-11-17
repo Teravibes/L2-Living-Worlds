@@ -204,7 +204,22 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   const sRows = []; for (let k = 0; k < 300; k++) sRows.push({ id: 1, name: "S", clsName: "F", cls: 1, t: T0 + k * 900000, activity: "hunting", zone: "Z", phase: "cold", kills: k, deaths: 0, exp: k * 10, adena: 0, level: 20 });
   sRows.forEach(r => accSpan.add(r));
   const sr = accSpan.finish();
-  check(sr.interval === 900000 && Math.abs(sr.bots.get(1).cold[0] - 299 / 4) < 1e-9 && sr.bots.get(1).micro.length <= 65, "299 quarter-hour spans are all counted, in at most 65 time buckets (" + sr.bots.get(1).micro.length + ")");
+  check(sr.interval === 900000 && Math.abs(sr.bots.get(1).cold[0] - 299 / 4) < 1e-9 && sr.bots.get(1).micro.length <= 25, "299 quarter-hour spans are all counted, in at most 25 time buckets (" + sr.bots.get(1).micro.length + ")");
+
+  // an interval that cannot be measured early (every bot appears once in the window), a changed sample interval, and more bots than rows
+  const many = new A.LpHRateAccumulator(100);
+  for (let b = 0; b < 300; b++) many.add({ id: b, name: "M" + b, clsName: "F", cls: 1, t: T0, activity: "hunting", zone: "Z", phase: "cold", kills: 0, deaths: 0, exp: 0, adena: 0, level: 20 });
+  for (let b = 0; b < 300; b++) many.add({ id: b, name: "M" + b, clsName: "F", cls: 1, t: T0 + 900000, activity: "hunting", zone: "Z", phase: "cold", kills: 3, deaths: 0, exp: 90, adena: 0, level: 20 });
+  const mr = many.finish();
+  check(mr.interval === 900000 && Math.abs(mr.bots.get(7).cold[0] - 0.25) < 1e-9, "no repeated bot in the first rows: the interval waits for enough gaps (" + mr.interval + ")");
+  check(new A.LpHRateAccumulator().finish().none === true, "no rows at all reports that nothing can be measured");
+  const chg = new A.LpHRateAccumulator(10);
+  for (let k = 0; k < 3000; k++) chg.add({ id: 1, name: "C", clsName: "F", cls: 1, t: T0 + (k < 1200 ? k * 900000 : 1200 * 900000 + (k - 1200) * 1800000), activity: "hunting", zone: "Z", phase: "cold", kills: k, deaths: 0, exp: k, adena: 0, level: 20 });
+  const cr = chg.finish();
+  check(cr.interval === 1800000 && Math.abs(cr.bots.get(1).cold[0] - (1199 * 0.25 + 1800 * 0.5)) < 5, "a sample interval changed mid-run is followed (" + cr.interval + ", hours " + cr.bots.get(1).cold[0].toFixed(1) + ")");
+  const tiny = new A.LpHSampleThinner(5);
+  for (let k = 0; k < 3; k++) for (let b = 0; b < 10; b++) tiny.add({ id: b, name: "B" + b, t: T0 + k * 900000, activity: "hunting", zone: "Z", phase: "cold", hasX: false });
+  check(tiny.finish().bots.size === 10, "more bots than allowed rows does not hang the thinner");
 
   console.log("deaths inside a hunting span");
   const dead = (t, act, deaths, exp) => ({ t, activity: act, zone: act === "hunting" ? "Z" : "", phase: "cold", kills: 0, deaths, exp, adena: 0, level: 20 });

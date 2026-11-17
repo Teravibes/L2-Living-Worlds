@@ -13,7 +13,7 @@
  * The economy file is drawn inside the Market page as "Economy history".
  * Big runs stay responsive because the files are streamed in chunks, one file at a time, and kept bounded while reading:
  *   - rates (Hot vs cold, Compare) are summed from every RAW row while it streams (LpHRateAccumulator): hunting-span totals per
- *     bot, per zone / 5-level band / phase and in up to 64 time buckets per bot. Thinning the replay never changes them. The
+ *     bot, per zone / 5-level band / phase and in up to 24 time buckets per bot. Thinning the replay never changes them. The
  *     sampling interval for the "two intervals apart" rule is the median gap of the first 20,000 raw rows.
  *   - replay rows: when a run holds more than LP_H_MAX_ROWS rows, every stride-th row of a bot is kept, plus rows where its
  *     activity, zone or phase changes, its first row and its last row; the stride doubles whenever the budget is passed.
@@ -162,7 +162,7 @@ class LpHSampleThinner {
   constructor(maxRows){
     this.maxRows = maxRows;
     this.stride = 1;
-    this.held = 0; this.total = 0; this.dropParity = 0;
+    this.held = 0; this.total = 0; this.dropParity = 0; this.limit = maxRows;
     this.bots = new Map(); this.seen = new Map(); this.lastState = new Map(); this.skipped = new Map(); this.lastT = new Map(); this.gaps = new Map();
     this.hasX = false; this.hasPhase = false;
   }
@@ -187,7 +187,11 @@ class LpHSampleThinner {
     if (!list){ list = []; this.bots.set(key, list); }
     list.push(row);
     this.held++;
-    while (this.maxRows && this.held > this.maxRows) this.compact();
+    if (this.maxRows && this.held > this.limit){
+      const before = this.held;
+      this.compact();
+      if (this.held >= before) this.limit = this.held * 2; // nothing left to drop (more bots than rows allowed: each keeps its first row): wait for the rows to double
+    }
   }
   compact(){
     this.stride *= 2;
@@ -254,40 +258,53 @@ function lpHTooSmall(total, bots){
   return reasons;
 }
 // Hunting-span totals gathered from the RAW rows while they stream, so the rates never depend on how the replay rows were thinned
-// (a dropped row would let one long span swallow a trip to town). Per bot (hot and cold totals, and up to LP_H_MICRO time-ordered
-// buckets of its spans for the Compare blocks) and per zone, 5-level band and phase. Memory is bounded by bots x LP_H_MICRO plus the
-// zones. The usual sampling interval, which the "two intervals apart" rule needs, is the median gap of the first LP_H_ESTIMATE rows;
-// spans seen before it is known wait in a list of at most that many. shortcut: a run whose sampling interval changes after that
-// many rows keeps the first interval; upgrade to a per-gap tally.
-const LP_H_MICRO = 64, LP_H_ESTIMATE = 20000;
+// (a dropped row would let one long span swallow a trip to town). The totals are exact. Kept per bot (hot and cold totals, and up to
+// LP_H_MICRO time-ordered buckets of its spans, for the Compare blocks: Compare's blocks are span-level only up to that bucket
+// granularity) and per zone, 5-level band and phase. Memory is bounded by bots x LP_H_MICRO x 5 numbers plus the zones.
+// Assumes each bot's rows arrive in time order (the export writes them so, and the numbered copies are read oldest first); a row not
+// later than its bot's previous one makes no span.
+// The sampling interval, which the "two intervals apart" rule needs, is the median gap of the first rows: it settles once at least
+// LP_H_ESTIMATE rows were read AND LP_H_MIN_GAPS gaps were tallied (spans seen before that wait in a list, at most a few thousand
+// more than that). Afterwards every LP_H_RECHECK gaps are checked and the interval follows a change of AnalysisSampleMinutes (a median
+// more than 1.5 times off). With no bot having two rows there is no gap and no span: `rates.none` is set.
+const LP_H_MICRO = 24, LP_H_ESTIMATE = 20000, LP_H_MIN_GAPS = 1000, LP_H_RECHECK = 500;
 class LpHRateAccumulator {
   constructor(estimateRows){
     this.estimateRows = estimateRows || LP_H_ESTIMATE;
     this.prev = new Map(); this.bots = new Map(); this.cells = new Map(); this.pending = [];
-    this.gapCounts = new Map(); this.interval = null; this.rows = 0;
+    this.gapCounts = new Map(); this.gapTotal = 0; this.interval = null; this.rows = 0; this.batch = [];
   }
   add(row){
     this.rows++;
     const prev = this.prev.get(row.id);
     let b = this.bots.get(row.id);
-    if (!b){ b = { name: "", clsName: "", cls: 0, hot: [0, 0, 0, 0, 0], cold: [0, 0, 0, 0, 0], micro: [], size: 1, cur: null, n: 0 }; this.bots.set(row.id, b); }
+    if (!b){ b = { name: "", clsName: "", cls: 0, hot: new Float64Array(5), cold: new Float64Array(5), buf: new Float64Array(5 * (LP_H_MICRO + 1)), m: 0, cur: new Float64Array(5), size: 1, n: 0 }; this.bots.set(row.id, b); }
     b.name = row.name; b.clsName = row.clsName; b.cls = row.cls;
     if (prev && row.t > prev.t){
-      if (this.interval === null) this.gapCounts.set(row.t - prev.t, (this.gapCounts.get(row.t - prev.t) || 0) + 1);
+      const gap = row.t - prev.t;
+      if (this.interval === null){ this.gapCounts.set(gap, (this.gapCounts.get(gap) || 0) + 1); this.gapTotal++; }
+      else this.watch(gap);
       const span = lpHSpanOf(prev, row);
       if (span){ if (this.interval === null) this.pending.push([row.id, span]); else this.record(row.id, span); }
     }
     this.prev.set(row.id, row);
-    if (this.interval === null && this.rows >= this.estimateRows) this.settle();
+    if (this.interval === null && this.rows >= this.estimateRows && this.gapTotal >= LP_H_MIN_GAPS) this.settle();
+  }
+  // After the interval settled: follow a change of the sample interval.
+  watch(gap){
+    this.batch.push(gap);
+    if (this.batch.length < LP_H_RECHECK) return;
+    this.batch.sort((a, c) => a - c);
+    const med = this.batch[this.batch.length >> 1];
+    if (this.interval > 0 && (med > 1.5 * this.interval || med < this.interval / 1.5)) this.interval = med;
+    this.batch = [];
   }
   settle(){
-    let sum = 0;
-    this.gapCounts.forEach(c => { sum += c; });
     this.interval = 0;
-    if (sum){
+    if (this.gapTotal){
       let counted = 0;
       const gaps = Array.from(this.gapCounts.keys()).sort((a, c) => a - c);
-      for (let i = 0; i < gaps.length; i++){ counted += this.gapCounts.get(gaps[i]); if (counted > Math.floor(sum / 2)){ this.interval = gaps[i]; break; } }
+      for (let i = 0; i < gaps.length; i++){ counted += this.gapCounts.get(gaps[i]); if (counted > Math.floor(this.gapTotal / 2)){ this.interval = gaps[i]; break; } }
     }
     this.pending.forEach(p => this.record(p[0], p[1]));
     this.pending = []; this.gapCounts = new Map();
@@ -301,21 +318,23 @@ class LpHRateAccumulator {
     if (!cell){ cell = { zone: span.zone, band: span.band, hot: [0, 0, 0, 0, 0], cold: [0, 0, 0, 0, 0], hotBots: new Set(), coldBots: new Set() }; this.cells.set(ck, cell); }
     lpHAdd(cell[span.side], span.tuple);
     cell[span.side + "Bots"].add(id);
-    if (!b.cur) b.cur = [0, 0, 0, 0, 0];
     lpHAdd(b.cur, span.tuple);
     if (++b.n >= b.size){
-      b.micro.push(b.cur); b.cur = null; b.n = 0;
-      if (b.micro.length > LP_H_MICRO){ // merge neighbours: the buckets get twice as long
-        const merged = [];
-        for (let i = 0; i < b.micro.length; i += 2){ const m = b.micro[i].slice(); if (b.micro[i + 1]) lpHAdd(m, b.micro[i + 1]); merged.push(m); }
-        b.micro = merged; b.size *= 2;
+      b.buf.set(b.cur, 5 * b.m++); b.cur.fill(0); b.n = 0;
+      if (b.m > LP_H_MICRO){ // merge neighbours in place: the buckets get twice as long
+        const half = (b.m + 1) >> 1;
+        for (let i = 0; i < half; i++) for (let k = 0; k < 5; k++) b.buf[5 * i + k] = b.buf[5 * 2 * i + k] + (2 * i + 1 < b.m ? b.buf[5 * (2 * i + 1) + k] : 0);
+        b.m = half; b.size *= 2;
       }
     }
   }
   finish(){
     if (this.interval === null) this.settle();
-    this.bots.forEach(b => { if (b.cur){ b.micro.push(b.cur); b.cur = null; } });
-    return { interval: this.interval, bots: this.bots, cells: this.cells };
+    this.bots.forEach(b => {
+      if (b.n > 0){ b.buf.set(b.cur, 5 * b.m++); b.cur.fill(0); b.n = 0; }
+      b.micro = []; for (let i = 0; i < b.m; i++) b.micro.push(b.buf.subarray(5 * i, 5 * i + 5));
+    });
+    return { interval: this.interval, bots: this.bots, cells: this.cells, none: this.gapTotal === 0 && this.interval === 0 };
   }
 }
 // The rates of rows held in memory (tests, and a run that was not read through the loader).
@@ -1111,7 +1130,7 @@ function lpHRenderParity(){
   const el = lpHEl("lpHistory"), run = lpHist.a;
   if (!run.parity) run.parity = lpHParity(run);
   const P = run.parity;
-  el.innerHTML =
+  el.innerHTML = (run.rates && run.rates.none ? '<p class="lp-hwarn">No bot has two samples in this run, so there are no rates to measure.</p>' : '') +
     '<p class="lp-muted">' + (P.hasPhase ? "" : '<span class="lp-hwarn">These samples have no phase column, so every bot counts as cold and there is nothing to compare.</span> ') +
       'Rates are per hunting sim-hour, from counter changes between samples of one bot in one zone. Hot = live character, cold = the model. Rule: ' + escapeHtml(P.rule) + '; those rows are greyed and flagged.</p>' +
     '<div class="lp-section"><h4>Per zone and 5-level band</h4><div id="lpHParZone"></div></div>' +
@@ -1201,7 +1220,7 @@ function lpHEconomyStale(){ lpHist.econ = null; }
 // The Market page shows the economy history block when it has market data, or the economy file has data, or a run was picked in it.
 function lpHEconShown(hasMarket){
   const e = lpHist.econ;
-  return !!hasMarket || (e && e.state === "ready") || (lpHist.eKey || "current") !== "current";
+  return !!hasMarket || (e && (e.state === "ready" || e.state === "error")) || lpHist.runs.length > 0 || (lpHist.eKey || "current") !== "current";
 }
 function lpHEconHtml(){
   const e = lpHist.econ;

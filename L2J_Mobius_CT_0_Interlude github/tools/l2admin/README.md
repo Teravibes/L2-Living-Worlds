@@ -255,22 +255,24 @@ is fetched from the network. The views:
   under 10 kills or (zone rows) under 2 bots is greyed and flagged "too small to judge".
 - **Compare** - run A against run B for the bots they share (matched by name) and per class: the difference A minus B with a
   95% bootstrap interval. A row whose interval contains 0 says "not distinguishable from noise".
-- **Economy history** is not a History view: it is drawn inside the **Market** page, below the market tables (shown when there is market data or an economy file) (adena held and
+- **Economy history** is not a History view: it is drawn inside the **Market** page, below the market tables (shown when there is market data, an economy file, or archived runs) (adena held and
   created/removed per sim hour, stock per town, item prices, shots wanted against fired, shot stock), for the run picked there
   (the current run by default), with its own run picker and **Reload**.
 
 Big runs stay responsive because the files are read in 4 MB chunks, one file at a time (the desktop launcher's bridge holds a
 whole file in memory per file), and kept bounded while reading. **Rates** (Hot vs cold and Compare) are summed from every raw row as
-it streams, so thinning never changes them: hunting-span totals per bot, per zone, 5-level band and phase, and in up to 64 time
-buckets per bot for the Compare blocks. The sampling interval for the "two intervals apart" rule is the median gap of the first
-20,000 raw rows. The **replay** keeps at most 300,000 rows (about 100 MB per run, so two runs for Compare stay near 200 MB):
-every n-th row of a bot, plus the rows where its activity, zone or phase changes, and each bot's first and last row. Whenever the
-budget is passed the stride doubles and the held rows are thinned to match, so change rows are thinned evenly over the whole run.
-Per bot at most max(10, 2 x 40,000 / bots) decisions (up to 2,000) are kept while reading (the first considered ones, a seeded
-sample of the rest, and its first and last), then 40,000 in total; the economy file is decimated evenly to 1,500 snapshots and
-always keeps the first and the last. The status line names each run's counts ("Run A: ...", "Run B: ...") and how much of the
-replay was thinned. A hunting span that ends with the bot dead counts, with its death, in Hot vs cold (and in the live-vs-model
-table of `tools/livingpop_report.py`). Run `node tests/js/living_history_test.js` for the rules.
+it streams, so thinning never changes the totals: hunting-span sums per bot, per zone, 5-level band and phase. Hot vs cold is exact.
+Compare's per-bot time blocks are built from up to 24 time-ordered buckets of a bot's spans, so they follow the spans only to that
+granularity (the pooled rates and the class rows are exact). A bot's rows are assumed to arrive in time order. The sampling interval
+for the "two intervals apart" rule is the median gap of the first 20,000 raw rows once at least 1,000 gaps were seen, and it follows
+a later change of `AnalysisSampleMinutes` (checked every 500 gaps). The **replay** keeps at most 300,000 rows (about 100 MB per run,
+so two runs for Compare stay near 200 MB): every n-th row of a bot, plus the rows where its activity, zone or phase changes, and
+each bot's first and last row. Whenever the budget is passed the stride doubles and the held rows are thinned to match, so change
+rows are thinned evenly over the whole run. Per bot at most max(10, 2 x 40,000 / bots) decisions (up to 2,000) are kept while
+reading (the first considered ones, a seeded sample of the rest, and its first and last), then 40,000 in total; the economy file is
+decimated evenly to 1,500 snapshots and always keeps the first and the last. The status line names each run's counts ("Run A: ...",
+"Run B: ...") and how much of the replay was thinned. A hunting span that ends with the bot dead counts, with its death, in Hot vs
+cold (and in the live-vs-model table of `tools/livingpop_report.py`). Run `node tests/js/living_history_test.js` for the rules.
 
 ## Safety
 

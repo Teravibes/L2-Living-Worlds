@@ -3380,7 +3380,8 @@ public class LivingPopulationManager
 
 	/**
 	 * Books what admin tools gave a newborn bot (a phase snapshot or a custom bot's starting level) in the economy ledger: the adena as
-	 * {@code ADMIN_GRANTS}, and its gear, shots, arrows, potions and Scrolls of Escape as {@code ADMIN_ITEMS} at their reference price.
+	 * {@code ADMIN_GRANTS}, and its gear, shots, arrows, potions and Scrolls of Escape as {@code ADMIN_ITEMS} at the Market view's value
+	 * (half the reference price, what an NPC vendor pays), as the give-items tool books its gifts.
 	 */
 	private void bookGrants(ColdBot bot, long adena)
 	{
@@ -3401,7 +3402,7 @@ public class LivingPopulationManager
 			final ItemTemplate item = (itemId <= 0) ? null : ItemData.getInstance().getTemplate(itemId);
 			if ((item != null) && (count > 0))
 			{
-				ledger.move(EconomyLedger.Move.ADMIN_ITEMS, null, itemId, count, Math.max(0L, item.getReferencePrice()) * count);
+				ledger.move(EconomyLedger.Move.ADMIN_ITEMS, bot.getTown(), itemId, count, Math.max(0L, item.getReferencePrice() / 2L) * count);
 			}
 		});
 	}

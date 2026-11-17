@@ -723,7 +723,7 @@ Each newborn gets, from the id it is born with and `SimSeed` (0 when it is off),
 - supplies by the supply rules' own stock targets (potions for its class, shots of its weapon's grade and arrows for a bow, Scrolls of Escape), and `adena per level` times its level;
 - a zone from the zone chooser for its level and race, counting the bots already there.
 
-The step is all or nothing: if any part of it fails (class, skills, gear, supplies, zone), the bot gets back the level 1 row it was born with and the failure is logged. The adena (`adena per level`) is booked in the economy ledger as `Given by admin tools (gifts, starting levels)` (money in, new to the server), and the gear, shots, arrows, potions and Scrolls of Escape it is given as `Items given by admin tools (gifts, starting levels)` at their reference price.
+The step is all or nothing: if any part of it fails (class, skills, gear, supplies, zone), the bot gets back the level 1 row it was born with and the failure is logged. The adena (`adena per level`) is booked in the economy ledger as `Given by admin tools (gifts, starting levels)` (money in, new to the server), and the gear, shots, arrows, potions and Scrolls of Escape it is given as `Items given by admin tools (gifts, starting levels)` at the Market view's value (half the reference price, what an NPC vendor pays), the same as the give-items tool.
 
 It is all written to the bot's row, so a phased bot that goes hot is the same character: its level, class, skills, gear and supplies come from the row.
 

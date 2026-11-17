@@ -49,6 +49,7 @@ import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.itemcontainer.PlayerInventory;
+import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.EffectScope;
 import org.l2jmobius.gameserver.model.skill.SkillOperateType;
@@ -449,8 +450,13 @@ public class ModuleDamageTest
 		heals.clear();
 		hp(target, 900);
 		final Skill channel = skill(EffectScope.CHANNELING, heal(200));
-		channel.applyEffects(healer, target);
+		// Since the upstream a4c31517 backport Skill.applyEffects no longer runs the CHANNELING scope: SkillChannelizer applies it on each tick, with this call.
+		channel.applyEffectScope(EffectScope.CHANNELING, new BuffInfo(healer, target, channel), true, false);
 		check(amount(heals, target) == 100, "instant CHANNELING heal is reported");
+		heals.clear();
+		hp(target, 900);
+		channel.applyEffects(healer, target);
+		check((target.getCurrentHp() == 900) && heals.isEmpty(), "Skill.applyEffects leaves the CHANNELING scope to the channelizer");
 		heals.clear();
 		final Player playerHealer = player(1000, 0);
 		final Player playerTarget = player(500, 0);

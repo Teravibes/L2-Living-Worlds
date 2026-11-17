@@ -11,12 +11,14 @@
  *   Hot vs cold   live (hot) against modelled (cold) hunting rates, per zone and level band and per bot
  *   Compare   two runs side by side with a 95% bootstrap interval, so noise is not read as a difference
  * The economy file is drawn inside the Market page as "Economy history".
- * Big runs stay responsive because the files are streamed in chunks and kept bounded while reading:
- *   - samples: when a run holds more than LP_H_MAX_ROWS rows, every n-th row of a bot is kept, plus rows where its
- *     activity, zone or phase changes (up to a third of the budget) and its last row. The usual sampling interval is
- *     measured on the raw rows before thinning, and a hunting span may be interval * n long (span_gap), so rates stay right.
- *   - decisions: per bot the first considered ones, a seeded reservoir of the rest, and the first and last of those; then
- *     at most LP_H_MAX_DECISIONS are kept in total (first considered, last, the rest evenly spaced).
+ * Big runs stay responsive because the files are streamed in chunks, one file at a time, and kept bounded while reading:
+ *   - rates (Hot vs cold, Compare) are summed from every RAW row while it streams (LpHRateAccumulator): hunting-span totals per
+ *     bot, per zone / 5-level band / phase and in up to 64 time buckets per bot. Thinning the replay never changes them. The
+ *     sampling interval for the "two intervals apart" rule is the median gap of the first 20,000 raw rows.
+ *   - replay rows: when a run holds more than LP_H_MAX_ROWS rows, every stride-th row of a bot is kept, plus rows where its
+ *     activity, zone or phase changes, its first row and its last row; the stride doubles whenever the budget is passed.
+ *   - decisions: per bot the first considered ones, a seeded reservoir of the rest, and the first and last of those; then at
+ *     most LP_H_MAX_DECISIONS are kept in total (first considered, last, the rest evenly spaced).
  *   - economy: an even decimator that always keeps the first and the last snapshot.
  * Nothing is written and nothing is fetched from the network. Every text shown goes through escapeHtml.
  * ============================================================ */
@@ -74,8 +76,8 @@ class LpHDecimator {
   result(){ return (this.last !== null && this.items.indexOf(this.last) < 0) ? this.items.concat([this.last]) : this.items.slice(); }
 }
 // A bot's decision budget while reading: the Why view keeps at most LP_H_MAX_DECISIONS in total, so with many bots each gets a
-// share (twice its share, as the busy ones use more), never under 50 and never over LP_H_DEC_PER_BOT.
-function lpHDecisionsPerBot(bots){ return Math.min(LP_H_DEC_PER_BOT, Math.max(50, Math.floor(LP_H_MAX_DECISIONS * 2 / Math.max(1, bots)))); }
+// share (twice its share, as the busy ones use more), never under 10 and never over LP_H_DEC_PER_BOT.
+function lpHDecisionsPerBot(bots){ return Math.min(LP_H_DEC_PER_BOT, Math.max(10, Math.floor(LP_H_MAX_DECISIONS * 2 / Math.max(1, bots)))); }
 // Per bot: the first considered decisions (up to half), a reservoir of the others, and the first and last of those.
 class LpHDecisionKeeper {
   constructor(perBot){ this.perBot = perBot || LP_H_DEC_PER_BOT; this.rng = lpHRng(1); this.per = new Map(); }
@@ -179,7 +181,7 @@ class LpHSampleThinner {
     const changed = this.lastState.get(key) !== state;
     this.lastState.set(key, state);
     if (!regular && !changed){ this.skipped.set(key, row); return; } // dropped unless it turns out to be the bot's last row
-    row.n = n; row.ch = !regular;
+    row.n = n; row.ch = !regular; row.first = (n === 1); // a bot's first row is never thinned: the replay starts where the run does
     this.skipped.delete(key);
     let list = this.bots.get(key);
     if (!list){ list = []; this.bots.set(key, list); }
@@ -192,7 +194,7 @@ class LpHSampleThinner {
     let held = 0;
     this.bots.forEach((list, key) => {
       const kept = list.filter(r => {
-        if (r.n % this.stride === 0){ r.ch = false; return true; }
+        if (r.first || r.n % this.stride === 0){ r.ch = false; return true; }
         if (!r.ch) return false;
         this.dropParity ^= 1; // every other change row stays
         return this.dropParity === 0;
@@ -251,32 +253,97 @@ function lpHTooSmall(total, bots){
   if (bots !== null && bots !== undefined && bots < LP_H_MIN_BOTS) reasons.push("1 bot");
   return reasons;
 }
+// Hunting-span totals gathered from the RAW rows while they stream, so the rates never depend on how the replay rows were thinned
+// (a dropped row would let one long span swallow a trip to town). Per bot (hot and cold totals, and up to LP_H_MICRO time-ordered
+// buckets of its spans for the Compare blocks) and per zone, 5-level band and phase. Memory is bounded by bots x LP_H_MICRO plus the
+// zones. The usual sampling interval, which the "two intervals apart" rule needs, is the median gap of the first LP_H_ESTIMATE rows;
+// spans seen before it is known wait in a list of at most that many. shortcut: a run whose sampling interval changes after that
+// many rows keeps the first interval; upgrade to a per-gap tally.
+const LP_H_MICRO = 64, LP_H_ESTIMATE = 20000;
+class LpHRateAccumulator {
+  constructor(estimateRows){
+    this.estimateRows = estimateRows || LP_H_ESTIMATE;
+    this.prev = new Map(); this.bots = new Map(); this.cells = new Map(); this.pending = [];
+    this.gapCounts = new Map(); this.interval = null; this.rows = 0;
+  }
+  add(row){
+    this.rows++;
+    const prev = this.prev.get(row.id);
+    let b = this.bots.get(row.id);
+    if (!b){ b = { name: "", clsName: "", cls: 0, hot: [0, 0, 0, 0, 0], cold: [0, 0, 0, 0, 0], micro: [], size: 1, cur: null, n: 0 }; this.bots.set(row.id, b); }
+    b.name = row.name; b.clsName = row.clsName; b.cls = row.cls;
+    if (prev && row.t > prev.t){
+      if (this.interval === null) this.gapCounts.set(row.t - prev.t, (this.gapCounts.get(row.t - prev.t) || 0) + 1);
+      const span = lpHSpanOf(prev, row);
+      if (span){ if (this.interval === null) this.pending.push([row.id, span]); else this.record(row.id, span); }
+    }
+    this.prev.set(row.id, row);
+    if (this.interval === null && this.rows >= this.estimateRows) this.settle();
+  }
+  settle(){
+    let sum = 0;
+    this.gapCounts.forEach(c => { sum += c; });
+    this.interval = 0;
+    if (sum){
+      let counted = 0;
+      const gaps = Array.from(this.gapCounts.keys()).sort((a, c) => a - c);
+      for (let i = 0; i < gaps.length; i++){ counted += this.gapCounts.get(gaps[i]); if (counted > Math.floor(sum / 2)){ this.interval = gaps[i]; break; } }
+    }
+    this.pending.forEach(p => this.record(p[0], p[1]));
+    this.pending = []; this.gapCounts = new Map();
+  }
+  record(id, span){
+    if (span.gap > 2 * this.interval) return;
+    const b = this.bots.get(id);
+    lpHAdd(b[span.side], span.tuple);
+    const ck = span.zone + "\u0001" + span.band;
+    let cell = this.cells.get(ck);
+    if (!cell){ cell = { zone: span.zone, band: span.band, hot: [0, 0, 0, 0, 0], cold: [0, 0, 0, 0, 0], hotBots: new Set(), coldBots: new Set() }; this.cells.set(ck, cell); }
+    lpHAdd(cell[span.side], span.tuple);
+    cell[span.side + "Bots"].add(id);
+    if (!b.cur) b.cur = [0, 0, 0, 0, 0];
+    lpHAdd(b.cur, span.tuple);
+    if (++b.n >= b.size){
+      b.micro.push(b.cur); b.cur = null; b.n = 0;
+      if (b.micro.length > LP_H_MICRO){ // merge neighbours: the buckets get twice as long
+        const merged = [];
+        for (let i = 0; i < b.micro.length; i += 2){ const m = b.micro[i].slice(); if (b.micro[i + 1]) lpHAdd(m, b.micro[i + 1]); merged.push(m); }
+        b.micro = merged; b.size *= 2;
+      }
+    }
+  }
+  finish(){
+    if (this.interval === null) this.settle();
+    this.bots.forEach(b => { if (b.cur){ b.micro.push(b.cur); b.cur = null; } });
+    return { interval: this.interval, bots: this.bots, cells: this.cells };
+  }
+}
+// The rates of rows held in memory (tests, and a run that was not read through the loader).
+function lpHRatesOf(bots){
+  const acc = new LpHRateAccumulator(Infinity);
+  bots.forEach(rows => rows.forEach(r => acc.add(r)));
+  return acc.finish();
+}
+// One hunting span between two consecutive raw rows of a bot, or null: the rule of lpHHuntingSpans, with the gap left to the caller.
+function lpHSpanOf(prev, cur){
+  const hunting = a => a === "" || a === "hunting";
+  if (!hunting(prev.activity)) return null;
+  const dead = cur.activity === "dead";
+  if (!dead && (prev.activity !== cur.activity || prev.zone !== cur.zone || !hunting(cur.activity))) return null;
+  if (prev.phase !== cur.phase || prev.exp === null || cur.exp === null) return null;
+  const at = dead ? prev : cur; // a span ending in death belongs to the zone it was hunting in
+  return { gap: cur.t - prev.t, tuple: lpHSpanTuple(prev, cur, (cur.t - prev.t) / LP_H_HOUR), side: prev.phase === "hot" ? "hot" : "cold", zone: at.zone || "-", band: Math.floor(at.level / 5) * 5 };
+}
 function lpHParityRow(name, group, hot, cold, hotBots, coldBots){
   const flag = Array.from(new Set(lpHTooSmall(hot, hotBots).concat(lpHTooSmall(cold, coldBots)))).sort();
   return { name, group, hot: lpHRates(hot), cold: lpHRates(cold), hours: [Math.round(hot[0] * 100) / 100, Math.round(cold[0] * 100) / 100], kills: [Math.round(hot[1]), Math.round(cold[1])],
     deaths: [hot[2], cold[2]], bots: [hotBots, coldBots], flag: flag.join(", ") };
 }
 function lpHParity(run){
-  const cells = new Map();
+  const R = run.rates || lpHRatesOf(run.bots); // from the raw rows, whatever was thinned for the replay
   const perBot = [];
-  run.bots.forEach((rows, bid) => {
-    const mine = { hot: [0, 0, 0, 0, 0], cold: [0, 0, 0, 0, 0] };
-    lpHHuntingSpans(rows, run.spanGap).forEach(([prev, cur, hours]) => {
-      const side = prev.phase === "hot" ? "hot" : "cold";
-      const span = lpHSpanTuple(prev, cur, hours);
-      lpHAdd(mine[side], span);
-      const at = cur.activity === "dead" ? prev : cur; // a span ending in death belongs to the zone it was hunting in
-      const ck = (at.zone || "-") + "\u0001" + (Math.floor(at.level / 5) * 5); // zone and band of the span's end row, as in the report
-      let cell = cells.get(ck);
-      if (!cell){ cell = { zone: at.zone || "-", band: Math.floor(at.level / 5) * 5, hot: [0, 0, 0, 0, 0], cold: [0, 0, 0, 0, 0], hotBots: new Set(), coldBots: new Set() }; cells.set(ck, cell); }
-      lpHAdd(cell[side], span);
-      cell[side + "Bots"].add(bid);
-    });
-    if (mine.hot[0] > 0 && mine.cold[0] > 0){
-      const last = rows[rows.length - 1];
-      perBot.push(lpHParityRow(last.name, last.clsName || "-", mine.hot, mine.cold, null, null));
-    }
-  });
+  R.bots.forEach(b => { if (b.hot[0] > 0 && b.cold[0] > 0) perBot.push(lpHParityRow(b.name, b.clsName || "-", b.hot, b.cold, null, null)); });
+  const cells = R.cells;
   const perZone = [];
   cells.forEach(cell => { if (cell.hot[0] > 0 && cell.cold[0] > 0) perZone.push(lpHParityRow(cell.zone, cell.band + "-" + (cell.band + 4), cell.hot, cell.cold, cell.hotBots.size, cell.coldBots.size)); });
   const order = (a, b) => ((a.flag ? 1 : 0) - (b.flag ? 1 : 0)) || (-Math.min(a.hours[0], a.hours[1]) + Math.min(b.hours[0], b.hours[1]));
@@ -317,10 +384,8 @@ function lpHCompare(a, b, draws, blockCount, maxBots){
   const rng = lpHRng(20260101);
   const perBot = run => {
     const out = new Map();
-    run.bots.forEach(rows => {
-      const spans = lpHHuntingSpans(rows, run.spanGap).map(s => lpHSpanTuple(s[0], s[1], s[2]));
-      if (spans.length){ const last = rows[rows.length - 1]; out.set(last.name, [last.clsName || String(last.cls), spans]); }
-    });
+    const R = run.rates || lpHRatesOf(run.bots); // from the raw rows, whatever was thinned for the replay
+    R.bots.forEach(b => { if (b.micro.length) out.set(b.name, [b.clsName || String(b.cls), b.micro]); });
     return out;
   };
   const pa = perBot(a), pb = perBot(b);
@@ -553,22 +618,24 @@ async function lpHStreamJson(handles, onItem, progress){
   }, { progress }));
 }
 // Loads one run folder: {bots: Map id -> rows, interval, spanGap, thin, rows, totalRows, hasX, hasPhase, why, economy, decisionsTotal, t0, t1}. null when it has no samples.
-async function lpHLoadRun(dir, progress){
+async function lpHLoadRun(dir, progress, maxRows){
   const files = await lpHFiles(dir, LP_H_FILES.samples);
   if (!files.length) return null;
   const say = p => { if (progress) progress(p); };
-  const thinner = new LpHSampleThinner(LP_H_MAX_ROWS);
+  const thinner = new LpHSampleThinner(maxRows === undefined ? LP_H_MAX_ROWS : maxRows);
+  const rates = new LpHRateAccumulator();
   await lpHEachFile(files, (file, n) => {
     let ix = null;
     return lpHReadLines(file, line => {
       const f = lpHCsvFields(line);
       if (!ix){ ix = { __len: f.length }; f.forEach((h, i) => { ix[h.trim()] = i; }); return; }
       const row = lpHSampleRow(f, ix);
-      if (row) thinner.add(row);
+      if (row){ rates.add(row); thinner.add(row); }
     }, { csv: true, progress: p => say("Reading samples, file " + (n + 1) + " of " + files.length + ", " + Math.round(p * 100) + "%") });
   });
   const run = thinner.finish();
   if (!run.bots.size) return null;
+  run.rates = rates.finish();
   say("Reading decisions...");
   const keeper = new LpHDecisionKeeper(lpHDecisionsPerBot(run.bots.size));
   await lpHStreamJson(await lpHFiles(dir, LP_H_FILES.decisions), d => keeper.add(d));
@@ -696,7 +763,9 @@ function lpBuildHistoryPanel(){
 // Opening the page: borrow the map, then load the run(s).
 async function lpHistOpen(){
   lpMapInit();
-  if (lpHist.sel !== undefined){ lpState.selected = lpHist.sel; lpHist.sel = undefined; }
+  const main0 = lpHEl("lpMain"), host0 = lpHEl("lpHReplay");
+  if (main0 && host0 && main0.parentNode !== host0){ lpHist.worldSel = lpState.selected; lpHist.worldCluster = lpState.cluster; lpState.cluster = null; } // the World map's selection waits until the map goes home
+  if (lpHist.sel !== undefined){ lpState.selected = lpHist.sel; lpHist.sel = undefined; } else if (main0 && host0 && main0.parentNode !== host0) lpState.selected = null;
   const main = lpHEl("lpMain"), host = lpHEl("lpHReplay");
   if (main && host && main.parentNode !== host) host.appendChild(main);
   lpHistApply();
@@ -709,7 +778,9 @@ function lpHMapHome(){
   if (main && home && main.parentNode !== home){
     home.appendChild(main);
     lpHist.sel = lpState.selected; // the replay's selection comes back with the page
-    lpState.selected = null; lpState.cluster = null; // a replay's bot ids mean nothing in the live snapshot
+    lpState.selected = lpHist.worldSel === undefined ? null : lpHist.worldSel; // and the World map gets its own back
+    lpState.cluster = lpHist.worldCluster === undefined ? null : lpHist.worldCluster;
+    lpHist.worldSel = undefined; lpHist.worldCluster = undefined;
   }
 }
 async function lpHistEnter(){
@@ -818,7 +889,7 @@ function lpHStatusText(){
 }
 function lpHInfoText(run){
   let t = run.bots.size.toLocaleString() + " bots, " + run.rows.toLocaleString() + " sample rows";
-  if (run.thin > 1) t += " (thinned from " + run.totalRows.toLocaleString() + ": every " + run.thin + "th row of a bot kept, plus every change of activity, zone or phase)";
+  if (run.thin > 1) t += " (the replay keeps about 1 in " + run.thin + " of the " + run.totalRows.toLocaleString() + " rows, plus changes of activity, zone or phase; the rates use every row)";
   t += ", " + run.decisionsTotal.toLocaleString() + " decisions, " + run.economy.length.toLocaleString() + " economy snapshots.";
   if (!run.hasX) t += " This run has no x/y columns: bots are placed at their zone or town" + (lpHist.anchors ? "." : " (the zone catalog was not found, so most have no position).");
   return t;
@@ -1127,6 +1198,11 @@ function lpHRedrawMarket(){
 }
 // The economy file grows while the server runs: forget what was read so the next visit to the Market page reads it again.
 function lpHEconomyStale(){ lpHist.econ = null; }
+// The Market page shows the economy history block when it has market data, or the economy file has data, or a run was picked in it.
+function lpHEconShown(hasMarket){
+  const e = lpHist.econ;
+  return !!hasMarket || (e && e.state === "ready") || (lpHist.eKey || "current") !== "current";
+}
 function lpHEconHtml(){
   const e = lpHist.econ;
   let h = '<div class="lp-section"><h4>Economy history</h4><div class="lp-mk-head"><label class="lp-hlabel">Run <select id="lpMkRun">' + lpHRunOptionsHtml(lpHist.eKey || "current", "") + '</select></label>' +
@@ -1141,7 +1217,7 @@ function lpHEconHtml(){
   }
   return h + '</div>';
 }
-const LP_H_CW = 900, LP_H_CH = 280, LP_H_CL = 90, LP_H_CB = 30, LP_H_CT = 12, LP_H_CR = 12;
+const LP_H_CW = 900, LP_H_CH = 280, LP_H_CL = 90, LP_H_CB = 30, LP_H_CT = 12, LP_H_CR = 30;
 function lpHChartScale(E, ch){
   let xmax = 0;
   E.x.forEach(x => { if (x > xmax) xmax = x; });

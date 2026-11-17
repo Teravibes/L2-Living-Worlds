@@ -76,10 +76,21 @@ public final class DecisionLog
 
 	private static volatile Sink _sink;
 
-	/** @return whether the analysis export is listening, so callers can skip building structured details nobody will read */
+	private static volatile boolean _exporting;
+
+	/** @return whether the analysis export (AnalysisExport) is on, so callers can skip building structured details only it reads. The sink itself is always installed, for GMs watching a bot. */
 	public static boolean exporting()
 	{
-		return _sink != null;
+		return _exporting;
+	}
+
+	/**
+	 * Says whether the analysis export is on; set next to the export itself.
+	 * @param on true when a SimExport exists
+	 */
+	public static void setExporting(boolean on)
+	{
+		_exporting = on;
 	}
 
 	/** A log on its own (not attached to a bot). */

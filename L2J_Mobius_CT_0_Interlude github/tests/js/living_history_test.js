@@ -51,7 +51,7 @@ const sandbox = {
 const api = {};
 new Function(...Object.keys(sandbox), "__api", scriptMatch[1] +
   "\n;Object.assign(__api,{lpHRng,LpHReservoir,LpHDecimator,LpHDecisionKeeper,LpHSampleThinner,lpHCsvFields,lpHSampleRow,lpHReadLines,lpHLoadRun,lpHParity,lpHCompare,lpHWhy," +
-  "lpHEconomy,lpHHuntingSpans,lpHBotsAt,lpHFrameTimes,lpHPosition,lpHParseAnchors,lpHThinDecisions,lpHSimLabel,lpHOrderFiles,lpHFiles,lpHLoadEconomy,lpHDecisionsPerBot,lpHSpanTuple});"
+  "lpHEconomy,lpHHuntingSpans,lpHBotsAt,lpHFrameTimes,lpHPosition,lpHParseAnchors,lpHThinDecisions,lpHSimLabel,lpHOrderFiles,lpHFiles,lpHLoadEconomy,lpHDecisionsPerBot,lpHSpanTuple,lpHRatesOf,LpHRateAccumulator});"
 )(...Object.values(sandbox), api);
 const A = api;
 
@@ -184,6 +184,28 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   const lateChange = Array.from(thinLate.run.bots.values()).reduce((n, rows) => n + rows.filter(r => r.t >= T0 + 300 * 900000 && r.activity === "in_town").length, 0);
   check(lateChange > 0, "late rows where a bot changed activity are still held (" + lateChange + ")");
 
+  // The rates come from the raw rows: a thinned load and an unthinned load of the same files give identical Hot vs cold and Compare numbers,
+  // and the replay rows still start at each bot's first row.
+  const bigCsv = [HEADER_OLD].concat(bigRows.map((r, i) => r.concat(i % 3 === 0 ? [] : []).join(","))).join("\n") + "\n";
+  const bigDir = memDir({ "LivingPopulation-samples.csv": bigCsv });
+  const loadFull = await A.lpHLoadRun(bigDir, null, 0), loadThin = await A.lpHLoadRun(bigDir, null, 3000);
+  check(loadThin.thin > 1 && loadFull.thin === 1 && loadThin.rows < loadFull.rows, "the same files load thinned (stride " + loadThin.thin + ") and unthinned");
+  check(loadThin.bots.get(5)[0].t === loadFull.bots.get(5)[0].t && loadThin.bots.get(17)[0].t === T0, "a bot's first row survives thinning, so the replay starts at the start of the run");
+  const hotflip = loadFull.bots; // mark half of the second-half spans hot in a copy of the rows, to exercise Hot vs cold on thinned data
+  const phased = csv => csv.split("\n").map((l, i) => { if (i === 0 || !l) return l; const f = l.split(","); if (Number(f[2]) % 2 === 0 && Number(f[0]) >= T0 + 200 * 900000) f[20] = "hot"; return f.join(","); }).join("\n");
+  const pdir = memDir({ "LivingPopulation-samples.csv": phased(bigCsv) });
+  const pFull = await A.lpHLoadRun(pdir, null, 0), pThin = await A.lpHLoadRun(pdir, null, 3000);
+  const pa = A.lpHParity(pFull), pb = A.lpHParity(pThin);
+  check(pa.perZone.length > 0 && JSON.stringify(pa) === JSON.stringify(pb), "Hot vs cold from a thinned run equals the unthinned run exactly (" + pa.perZone.length + " zone rows)");
+  const cmpSame = A.lpHCompare(pFull, pThin, 100, 12, 600);
+  check(cmpSame.bots.length > 0 && cmpSame.bots.every(r => r.m && r.m[0][2] === 0) && cmpSame.classes.every(c => !c.m || (c.m[0][2] === 0 && c.m[0][3] <= 0 && c.m[0][4] >= 0)), "Compare of a thinned run against the unthinned one says no difference");
+  check(JSON.stringify(A.lpHRatesOf(loadFull.bots).bots.get(0).hot) === JSON.stringify(loadFull.rates.bots.get(0).hot), "rates held in memory agree with the loader's streaming rates");
+  const accSpan = new A.LpHRateAccumulator(10); // a short estimate window: spans seen before the interval is known are kept and counted
+  const sRows = []; for (let k = 0; k < 300; k++) sRows.push({ id: 1, name: "S", clsName: "F", cls: 1, t: T0 + k * 900000, activity: "hunting", zone: "Z", phase: "cold", kills: k, deaths: 0, exp: k * 10, adena: 0, level: 20 });
+  sRows.forEach(r => accSpan.add(r));
+  const sr = accSpan.finish();
+  check(sr.interval === 900000 && Math.abs(sr.bots.get(1).cold[0] - 299 / 4) < 1e-9 && sr.bots.get(1).micro.length <= 65, "299 quarter-hour spans are all counted, in at most 65 time buckets (" + sr.bots.get(1).micro.length + ")");
+
   console.log("deaths inside a hunting span");
   const dead = (t, act, deaths, exp) => ({ t, activity: act, zone: act === "hunting" ? "Z" : "", phase: "cold", kills: 0, deaths, exp, adena: 0, level: 20 });
   const dsp = A.lpHHuntingSpans([dead(0, "hunting", 0, 0), dead(900000, "hunting", 0, 100), dead(1800000, "dead", 1, 50), dead(2700000, "hunting", 1, 60)], 900000);
@@ -197,7 +219,7 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   check(dpar.perZone.length === 1 && dpar.perZone[0].deaths[0] === 1 && dpar.perZone[0].hot[1] > 0, "Hot vs cold shows the death per hunting hour, not always 0 (hot deaths " + (dpar.perZone[0] && dpar.perZone[0].deaths) + ")");
 
   console.log("decision budget per bot");
-  check(A.lpHDecisionsPerBot(6) === 2000 && A.lpHDecisionsPerBot(100) === 800 && A.lpHDecisionsPerBot(5000) === 50 && A.lpHDecisionsPerBot(0) === 2000, "per-bot decision cap shrinks with the number of bots and is never under 50");
+  check(A.lpHDecisionsPerBot(6) === 2000 && A.lpHDecisionsPerBot(100) === 800 && A.lpHDecisionsPerBot(5000) === 16 && A.lpHDecisionsPerBot(50000) === 10 && A.lpHDecisionsPerBot(0) === 2000, "per-bot decision cap shrinks with the number of bots and is never under 10");
 
   console.log("samplers");
   const res = new A.LpHReservoir(3, A.lpHRng(1));

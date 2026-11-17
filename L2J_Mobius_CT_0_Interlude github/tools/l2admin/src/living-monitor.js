@@ -768,7 +768,7 @@ function lpRenderMarket(el){
   lpHEnsureEconomy(); // the economy history below the tables reads its file once, not on every refresh
 }
 function lpMarketHtml(m){
-  if (!m || !m.server) return '<div class="lp-empty lp-empty-big"><div class="lp-empty-glyph">&#9878;</div><strong>No market data</strong>' + escapeHtml(lpState.marketNote || "Waiting for the first market file.") + '</div>' + lpHEconHtml();
+  if (!m || !m.server) return '<div class="lp-empty lp-empty-big"><div class="lp-empty-glyph">&#9878;</div><strong>No market data</strong>' + escapeHtml(lpState.marketNote || "Waiting for the first market file.") + '</div>' + (lpHEconShown(false) ? lpHEconHtml() : '');
   const towns = Array.isArray(m.towns) ? m.towns : [];
   if (lpState.mTown && !towns.some(t => t.name === lpState.mTown)) lpState.mTown = "";
   const scope = lpState.mTown ? towns.find(t => t.name === lpState.mTown) : m.server;

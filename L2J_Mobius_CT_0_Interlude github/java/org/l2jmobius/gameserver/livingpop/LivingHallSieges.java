@@ -215,6 +215,7 @@ final class LivingHallSieges
 				}
 				engine.cancelSiegeTask();
 				hall.getSiegeDate().setTimeInMillis(hall.getNextSiegeTime() + shift);
+				hall.updateDb(); // the database holds the sim date while the sim calendar owns it (LivingStockClock.recoverAfterCrash)
 			}
 			else
 			{
@@ -225,6 +226,7 @@ final class LivingHallSieges
 					hall.getSiegeDate().setTimeInMillis(hall.getNextSiegeTime() - shift);
 				}
 				engine.rearm(hall.isWaitingBattle() ? ((start == null) ? 0L : (start - now)) : (hall.isInSiege() ? ((end == null) ? 0L : (end - now)) : 0L));
+				hall.updateDb(); // real dates again (a hall waiting for its date got a new one from real time just above)
 			}
 		}
 	}

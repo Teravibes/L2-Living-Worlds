@@ -405,6 +405,10 @@ public final class LivingSieges
 		{
 			return;
 		}
+		if (_owned)
+		{
+			LivingStockClock.keepMark(LivingClock.offset()); // a crash from here leaves the dates on the sim clock: the next boot takes them back by this offset
+		}
 		try
 		{
 			for (CursedWeapon weapon : CursedWeaponsManager.getInstance().getCursedWeapons())
@@ -483,6 +487,10 @@ public final class LivingSieges
 
 	private static void handOver(boolean toSim, long shift, long now)
 	{
+		if (toSim)
+		{
+			LivingStockClock.markOnSim(LivingClock.offset()); // first, before any date is stored on the sim clock (LivingStockClock.recoverAfterCrash)
+		}
 		_owned = toSim;
 		if (!toSim)
 		{
@@ -547,6 +555,10 @@ public final class LivingSieges
 		if (toSim)
 		{
 			LivingStockClock.set(true); // after every date moved: the stock timers are held and the stock clock is the sim clock from here
+		}
+		else
+		{
+			LivingStockClock.clearMark(); // last: every date is stored in real time again
 		}
 		LOGGER.info("LivingPopulation: castle and clan hall sieges, the cursed weapons and the clan halls' auctions, rent and fees run on the " + (toSim ? ("sim calendar at " + LivingClock.speed() + "x (the stock real-time timers are held)") : "real calendar (the stock timers are set again)") + ".");
 	}

@@ -28,6 +28,7 @@ import java.util.Random;
 import java.util.TreeSet;
 import java.util.logging.Logger;
 
+import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.NpcConfig;
 import org.l2jmobius.gameserver.config.custom.ChampionMonstersConfig;
 import org.l2jmobius.gameserver.managers.DayNightSpawnManager;
@@ -54,7 +55,7 @@ import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
  * taken by cold bots at all).</li>
  * </ul>
  * Raid bosses and monsters with minions or a leader are not Spawn-respawned monsters: {@link #kill} kills them for real as before, and the caller owns their respawn.
- * All of it runs on the resolver thread.
+ * The ledger runs on the resolver thread; a monster that comes back is changed on the game thread pool ({@link #sweep}).
  */
 public final class ColdWorld
 {
@@ -259,7 +260,11 @@ public final class ColdWorld
 		}
 	}
 
-	/** Above speed 1, brings back the monsters whose sim time has come, each as the stock respawn would: a new place and a new champion roll. Cheap when none is due. */
+	/**
+	 * Above speed 1, brings back the monsters whose sim time has come, each as the stock respawn would: a new place and a new champion roll. Cheap when none is
+	 * due. The ledger is read here on the resolver thread; the monster and its stock spawn are changed on the game thread pool ({@link #respawnInPlace}), where the
+	 * stock respawn changes them too, so the two never touch one spawn at once.
+	 */
 	static void sweep(Random rng)
 	{
 		if (!fast())
@@ -269,21 +274,8 @@ public final class ColdWorld
 		final List<Monster> back = LEDGER.revive(LivingClock.now());
 		for (Monster monster : back)
 		{
-			final Spawn spawn = monster.getSpawn();
-			if ((spawn == null) || !monster.isSpawned() || monster.isDead())
-			{
-				continue; // gone from the world since (a day/night group the stock server removed), or really killed meanwhile (a player, a script): its real respawn owns it, the ledger forgets it
-			}
-			final Location where = spawn.respawnLocation(monster); // Spawn.initializeNpc's own pick: territory point, random spawn shift, geodata height
-			if ((where != null) && ((where.getX() != monster.getX()) || (where.getY() != monster.getY()) || (where.getZ() != monster.getZ())))
-			{
-				monster.setXYZ(where.getX(), where.getY(), where.getZ());
-			}
-			monster.setChampion(false);
-			if (spawn.canBeChampion(monster) && (rng.nextInt(100) < ChampionMonstersConfig.CHAMPION_FREQUENCY))
-			{
-				monster.setChampion(true);
-			}
+			final boolean champion = rng.nextInt(100) < ChampionMonstersConfig.CHAMPION_FREQUENCY; // rolled here on the host's random (SimSeed), applied only where the stock rule allows it
+			ThreadPool.execute(() -> respawnInPlace(monster, champion));
 		}
 		if (!back.isEmpty())
 		{
@@ -291,6 +283,42 @@ public final class ColdWorld
 			{
 				REGION_MONSTERS.clear(); // some changed region
 			}
+		}
+	}
+
+	/**
+	 * What a stock respawn does to a monster the ledger kept alive: the place {@link Spawn#respawnLocation} picks, shown to the clients that see it by a teleport, and the
+	 * champion roll by the stock rule ({@link Spawn#canBeChampion}), shown by its info and full HP and MP as a fresh spawn has. A monster in a fight (a real player, a
+	 * live bot or a script took it on meanwhile) is left as it is.
+	 * @param monster the monster
+	 * @param championRoll whether the champion roll came up
+	 */
+	private static void respawnInPlace(Monster monster, boolean championRoll)
+	{
+		try
+		{
+			final Spawn spawn = monster.getSpawn();
+			if ((spawn == null) || !monster.isSpawned() || monster.isDead() || monster.isInCombat())
+			{
+				return; // gone from the world since (a day/night group the stock server removed), really killed meanwhile (its real respawn owns it), or fighting: left as it is
+			}
+			final Location where = spawn.respawnLocation(monster); // Spawn.initializeNpc's own pick: territory point, random spawn shift, geodata height
+			final boolean champion = championRoll && spawn.canBeChampion(monster);
+			final boolean wasChampion = monster.isChampion();
+			monster.setChampion(champion);
+			if ((where != null) && ((where.getX() != monster.getX()) || (where.getY() != monster.getY()) || (where.getZ() != monster.getZ())))
+			{
+				monster.teleToLocation(where); // moves it with its world region and tells the clients that see it
+			}
+			if (champion != wasChampion)
+			{
+				monster.setCurrentHpMp(monster.getMaxHp(), monster.getMaxMp()); // a champion's HP is the champion's, as at a stock spawn
+				monster.broadcastInfo(); // the clients see the champion look come or go
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("ColdLoop: bringing back " + monster.getName() + " from the monster ledger failed: " + e.getMessage());
 		}
 	}
 

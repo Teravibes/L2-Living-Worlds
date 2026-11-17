@@ -185,6 +185,10 @@ public class AuctionableHall extends ClanHall
 			_feeTask = ThreadPool.schedule(new FeeTask(), Math.max(0L, _simFeeAt - simNow));
 			_simFeeAt = HallClock.NONE;
 		}
+		if (getOwnerId() > 0)
+		{
+			updateDb(); // the database follows the clock the paid-until is on (LivingStockClock.recoverAfterCrash)
+		}
 	}
 	
 	/** Fee Task */

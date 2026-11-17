@@ -199,6 +199,7 @@ public abstract class ClanHall
 				_task = ThreadPool.schedule(new FunctionTask(_cwh), Math.max(0L, _simAt - simNow));
 				_simAt = HallClock.NONE;
 			}
+			dbSave(); // the database follows the clock the date is on (LivingStockClock.recoverAfterCrash)
 		}
 		
 		private class FunctionTask implements Runnable

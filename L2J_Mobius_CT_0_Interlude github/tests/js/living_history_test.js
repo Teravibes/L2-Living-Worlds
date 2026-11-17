@@ -54,6 +54,10 @@ new Function(...Object.keys(sandbox), "__api", scriptMatch[1] +
   "lpHEconomy,lpHHuntingSpans,lpHBotsAt,lpHFrameTimes,lpHPosition,lpHParseAnchors,lpHThinDecisions,lpHSimLabel,lpHOrderFiles,lpHFiles,lpHLoadEconomy,lpHDecisionsPerBot,lpHSpanTuple,lpHRatesOf,LpHRateAccumulator,lpHSpanOf});"
 )(...Object.values(sandbox), api);
 const A = api;
+// The same script with a storage that refuses everything (private mode, a blocked or full storage).
+const noStore = { getItem(){ throw new Error("SecurityError"); }, setItem(){ throw new Error("QuotaExceededError"); } };
+const B = {};
+new Function(...Object.keys(sandbox), "__api", scriptMatch[1] + "\n;Object.assign(__api,{lpHReplayRows,lpHistChange});")(...Object.values(Object.assign({}, sandbox, { localStorage: noStore })), B);
 
 const HOUR = 3600000;
 const HEADER_OLD = "t,sim,id,name,class,class_name,level,exp_into_level,exp_total,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase,clan_id";
@@ -437,6 +441,13 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   const emptyNewest = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv.1": csvOf(rowsA, true), "LivingPopulation-samples.csv": HEADER_IVL + "\n" }), null, 0);
   check(emptyNewest && emptyNewest.rows === rowsA.length && emptyNewest.rates.bots.get(1).blocks.reduce((t, w) => t + w[0], 0) > 0, "a header-only live file after the chunks still loads the run");
   check(Math.abs(cutRun.rates.bots.get(2).hot[0] + cutRun.rates.bots.get(2).cold[0] - (refA.bots.get(2).hot[0] + refA.bots.get(2).cold[0])) < 5, "a cut-off last line only loses that row");
+
+  console.log("replay detail when storage refuses");
+  check(B.lpHReplayRows() === 300000, "with no storage the Replay detail starts at the default");
+  B.lpHistChange({ target: { id: "lpHDetail", value: "100000" } });
+  check(B.lpHReplayRows() === 100000, "a Replay detail picked while storage refuses to save it is kept for this page (" + B.lpHReplayRows() + ")");
+  B.lpHistChange({ target: { id: "lpHDetail", value: "0" } });
+  check(B.lpHReplayRows() === 0, "and so is the next pick");
 
   console.log("economy history");
   const econ = A.lpHEconomy(loaded.economy);

@@ -5090,9 +5090,10 @@ const LP_H_HOUR = 3600000;
 const LP_H_MAX_ROWS = 300000;      // sample rows kept in memory (about 100 MB per run): the default of the Replay detail control
 const LP_H_DETAIL = [[100000, "100k rows (about 35 MB per run)"], [300000, "300k rows (about 100 MB per run)"], [1000000, "1M rows (about 330 MB per run)"], [0, "All rows (no limit: a huge run can exhaust the browser's memory)"]];
 const LP_H_DETAIL_KEY = "l2admin-lp-replay-rows";
+let lpHDetailChoice = null; // the Replay detail picked on this page: it wins over storage, which may refuse to save it (private mode, a full or blocked storage)
 function lpHReplayRows(){
-  let v = null;
-  try{ v = localStorage.getItem(LP_H_DETAIL_KEY); }catch(_){}
+  let v = lpHDetailChoice;
+  if (v === null){ try{ v = localStorage.getItem(LP_H_DETAIL_KEY); }catch(_){} }
   const n = v === null ? NaN : Number(v);
   return LP_H_DETAIL.some(d => d[0] === n) ? n : LP_H_MAX_ROWS;
 }
@@ -5971,6 +5972,7 @@ function lpHistChange(ev){
   else if (t.id === "lpHRunB") lpHSelectRun("b", t.value);
   else if (t.id === "lpMkRun"){ lpHist.eKey = t.value; lpHEnsureEconomy(); }
   else if (t.id === "lpHDetail"){
+    lpHDetailChoice = t.value;
     try{ localStorage.setItem(LP_H_DETAIL_KEY, t.value); }catch(_){}
     if (lpHist.aKey || lpHist.bKey) lpHReloadAll(); // the rows kept are decided while reading, so read the runs again
   }

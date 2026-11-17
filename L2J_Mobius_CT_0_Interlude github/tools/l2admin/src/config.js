@@ -319,7 +319,7 @@ const PANELS = [
       {key:"EnableFallingDamage", label:"Falling damage", type:"bool", default:"True", short:"Characters take damage from long drops.", help:"OFF: no falling damage at all. Restart required."},
       {key:"FallingDamageMultiplier", parent:"EnableFallingDamage", label:"Falling damage", type:"int", default:"100", unit:"%", short:"100 is retail, 50 is half, 0 is none.", help:"Percent of the normal falling damage, which is a share of max HP for every unit of drop past the race's safe height. Restart required."},
     ]},
-  { id:"livingpop", title:"Living Population", nav:"Living Population settings", group:"World", icon:"live", hidden:true, file:"living-population/module.ini", restart:true,
+  { id:"livingpop", title:"Living Population", nav:"Living Population settings", group:"Living Population", icon:"live", hidden:true, file:"living-population/module.ini", restart:true,
     blurb:"Player like bots that level, shop and travel on their own. Read at server start (the bot count can also be lowered live from the monitor).",
     fields:[
       {key:"Enabled", master:true, label:"Run the simulation", type:"bool", default:"True", short:"Master switch for the whole Living Population.", help:"Master switch for the whole Living Population. Restart required."},

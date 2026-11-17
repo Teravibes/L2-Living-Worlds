@@ -36,6 +36,10 @@ brain/fpc_brain.py
 brain/brain_service
 # The fallback updater's message about config files changed with FPC-503.
 launcher/update.ps1
+# The Living Population section in the control panel (FPC-504): the page and the item icon sheet it shows items with.
+tools/l2admin/index.html
+tools/l2admin/item-icons.webp
+tools/l2admin/item-icons.js
 #
 # ---- current release: v0.4.5 ----------------------------------------------
 # Castles, clan halls, Olympiad and noblesse for living bots, progression items (dyes, augments, fishing rewards),

@@ -34,9 +34,9 @@ function buildTabs(){
   gp.className = "panel"; gp.dataset.panel = "__fpc";
   gp.innerHTML = '<div id="fpcRoot"></div>';
   panels.appendChild(gp);
-  // Living Population monitor: a read-only view of the bot-simulation snapshot the living-population
-  // module writes (log/LivingPopulation.json under the game folder).
-  panels.appendChild(lpBuildPanel());
+  // Living Population: the pages that show the snapshot the living-population module writes
+  // (log/LivingPopulation.json under the game folder).
+  lpBuildPanels().forEach(sec => panels.appendChild(sec));
   panels.appendChild(buildRawPanel());
 
   openTab(state.activeTab || "__ov");

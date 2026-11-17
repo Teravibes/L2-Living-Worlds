@@ -655,7 +655,7 @@ adena per level 2000
 
 The shares add up to 100 at most (the rest are ordinary level 1 newborns). A wrong line (not a band, unknown grade, levels outside 1 to the maximum, a grade the lowest level cannot wear, shares over 100) is logged in plain words with its line number, and then no phase is applied at all.
 
-Only a population that begins empty in this run is phased, never a bot that already exists (reset the bots first). Only the first fill is phased: the waves up to the first time the population reaches its target size (`PopulationTarget`); newborns that replace retired bots later are ordinary level 1 bots. After a restart in the middle of the waves the rest are level 1. The phase file is read once per seeding, not at every wave. The Merchant (Sateya) keeps her own start.
+Only a population that begins empty in this run is phased, never a bot that already exists (reset the bots first). Only the first fill is phased: the waves up to the first time the population reaches its target size (`PopulationTarget`); newborns that replace retired bots later are ordinary level 1 bots. After a restart in the middle of the waves the rest are level 1. The phase file is read once per seeding, not at every wave. A population reset from the monitor ends the current seeding, so the file is read again (edit it before the reset takes effect) and the emptied population is phased afresh. The Merchant (Sateya) keeps her own start.
 
 Each newborn gets, from the id it is born with, so the same ids always give the same result:
 - a band by the shares, and a level in the band (the exp of that level, nothing into the next);

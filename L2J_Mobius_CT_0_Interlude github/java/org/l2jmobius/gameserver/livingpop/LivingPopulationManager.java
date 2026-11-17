@@ -5053,7 +5053,14 @@ public class LivingPopulationManager
 		@Override public void setPopulationTarget(int value) { _populationTarget = value; }
 		@Override public Set<Long> removals() { return _removals; }
 		@Override public boolean resetPending() { return _resetPending; }
-		@Override public void setResetPending(boolean value) { _resetPending = value; }
+		@Override public void setResetPending(boolean value)
+		{
+			_resetPending = value;
+			if (value)
+			{
+				endPhase(); // the emptied population is seeded afresh: phasing re-arms and the phase file is read again
+			}
+		}
 
 		@Override public boolean stockSaving() { return _stockSaving; }
 		@Override public TownStockDao townStockDao() { return _townStockDao; }

@@ -41,7 +41,7 @@ final class PhaseSnapshots
 	private static final String FOLDER = "modules/living-population/config/";
 
 	/** The shortcuts are logged on the first bot only. */
-	private static boolean _shortcutsLogged;
+	private static volatile boolean _shortcutsLogged;
 
 	private PhaseSnapshots()
 	{

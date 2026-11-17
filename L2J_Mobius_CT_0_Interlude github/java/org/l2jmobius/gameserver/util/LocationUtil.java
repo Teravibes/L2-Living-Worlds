@@ -120,6 +120,18 @@ public class LocationUtil
 	}
 	
 	/**
+	 * Calculates the smallest difference between two angles, across the 0/360 line (350 and 10 are 20 apart).
+	 * @param first an angle in degrees
+	 * @param second an angle in degrees
+	 * @return the difference in degrees, from 0 to 180
+	 */
+	public static double angleDifference(double first, double second)
+	{
+		final double difference = Math.abs(first - second) % 360;
+		return difference > 180 ? 360 - difference : difference;
+	}
+	
+	/**
 	 * Calculates the distance between two sets of coordinates, with options to include the Z-axis and return the squared distance.
 	 * @param x1 the x-coordinate of the first point
 	 * @param y1 the y-coordinate of the first point

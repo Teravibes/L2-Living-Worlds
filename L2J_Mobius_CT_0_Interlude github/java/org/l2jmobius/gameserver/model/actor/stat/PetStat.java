@@ -188,7 +188,13 @@ public class PetStat extends SummonStat
 	@Override
 	public double getMDef(Creature target, Skill skill)
 	{
-		return calcStat(Stat.MAGIC_DEFENCE, getActiveChar().getPetLevelData().getPetMDef(), target, skill);
+		double defence = getActiveChar().getPetLevelData().getPetMDef();
+		// Class balance: the owner's class, when a monster's skill hits the pet (as CreatureStat.getMDef does for servitors).
+		if ((skill != null) && (target != null) && !target.isPlayable())
+		{
+			defence *= skill.isMagic() ? ClassBalanceConfig.PVE_MAGICAL_SKILL_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()] : ClassBalanceConfig.PVE_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()];
+		}
+		return calcStat(Stat.MAGIC_DEFENCE, defence, target, skill);
 	}
 	
 	@Override
@@ -200,16 +206,7 @@ public class PetStat extends SummonStat
 	@Override
 	public double getPDef(Creature target)
 	{
-		if (target != null)
-		{
-			if (target.isPlayable())
-			{
-				return ClassBalanceConfig.PVP_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()] * calcStat(Stat.POWER_DEFENCE, getActiveChar().getPetLevelData().getPetPDef(), target, null);
-			}
-			
-			return ClassBalanceConfig.PVE_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()] * calcStat(Stat.POWER_DEFENCE, getActiveChar().getPetLevelData().getPetPDef(), target, null);
-		}
-		
+		// Class balance defence multipliers are applied by each damage formula, not here.
 		return calcStat(Stat.POWER_DEFENCE, getActiveChar().getPetLevelData().getPetPDef(), target, null);
 	}
 	

@@ -880,13 +880,14 @@ final class ColdLifeTravel
 			};
 				exp = zone ->
 			{
-				if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0) || ZoneCombat.outleveled(level, combat.mobLevel(zone.name()), _expGap))
+				final double share = ZoneCombat.expShare(level, combat.mobLevel(zone.name())); // the server pays less as the bot outlevels the zone
+				if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0))
 				{
 					return Double.NaN;
 				}
 				final double rate = combat.deathsPerHour(zone.name(), bot.getClassId(), level, stats);
 				final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
-				return (kills.applyAsDouble(zone) * 60.0 * combat.expPerKill(zone.name())) - (deaths * lossPerDeath);
+				return (kills.applyAsDouble(zone) * 60.0 * combat.expPerKill(zone.name()) * share) - (deaths * lossPerDeath);
 			};
 		}
 		// Saving up for something it cannot afford: when a zone that pays more adena gets it there clearly sooner, it farms there.

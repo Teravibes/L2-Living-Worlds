@@ -330,7 +330,9 @@ public class CreatureStat
 	 */
 	public int getMCriticalHit(Creature target, Skill skill)
 	{
-		int val = (int) calcStat(Stat.MCRITICAL_RATE, 1, target, skill) * 10;
+		// Interlude: out of 1000, from the template's base (5, i.e. 0.5%) times the WIT bonus and buffs. It was 1 x 10 truncated: double the
+		// base and the decimals cut (Gracia Part 1 later raised the rate 10 times and capped it at 20%: lineage2wiki.org/gracia1/patch-notes).
+		double val = calcStat(Stat.MCRITICAL_RATE, _creature.getTemplate().getBaseMCritRate(), target, skill);
 		
 		if ((skill != null) && (target != null) && _creature.isPlayable())
 		{
@@ -349,7 +351,7 @@ public class CreatureStat
 		val = Math.min(val, PlayerConfig.MAX_MCRIT_RATE);
 		// }
 		
-		return val;
+		return (int) (val + .5);
 	}
 	
 	/**
@@ -369,15 +371,16 @@ public class CreatureStat
 			defence *= NpcConfig.RAID_MDEFENCE_MULTIPLIER;
 		}
 		
-		if ((skill != null) && (target != null) && target.isPlayable())
+		// Class balance: this player (or its summon) defending against a monster's skill. The target is the attacker.
+		if ((skill != null) && (target != null) && _creature.isPlayable() && !target.isPlayable())
 		{
 			if (skill.isMagic())
 			{
-				defence *= ClassBalanceConfig.PVE_MAGICAL_SKILL_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()];
+				defence *= ClassBalanceConfig.PVE_MAGICAL_SKILL_DEFENCE_MULTIPLIERS[_creature.asPlayer().getPlayerClass().getId()];
 			}
 			else
 			{
-				defence *= ClassBalanceConfig.PVE_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()];
+				defence *= ClassBalanceConfig.PVE_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[_creature.asPlayer().getPlayerClass().getId()];
 			}
 		}
 		
@@ -580,16 +583,7 @@ public class CreatureStat
 	 */
 	public double getPDef(Creature target)
 	{
-		if (_creature.isPlayable() && (target != null))
-		{
-			if (target.isPlayable())
-			{
-				return ClassBalanceConfig.PVP_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[_creature.asPlayer().getPlayerClass().getId()] * calcStat(Stat.POWER_DEFENCE, _creature.isRaid() ? _creature.getTemplate().getBasePDef() * NpcConfig.RAID_PDEFENCE_MULTIPLIER : _creature.getTemplate().getBasePDef(), target, null);
-			}
-			
-			return ClassBalanceConfig.PVE_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[_creature.asPlayer().getPlayerClass().getId()] * calcStat(Stat.POWER_DEFENCE, _creature.isRaid() ? _creature.getTemplate().getBasePDef() * NpcConfig.RAID_PDEFENCE_MULTIPLIER : _creature.getTemplate().getBasePDef(), target, null);
-		}
-		
+		// Class balance defence multipliers are applied by each damage formula (auto attack, skill, blow, energy), not here.
 		return calcStat(Stat.POWER_DEFENCE, _creature.isRaid() ? _creature.getTemplate().getBasePDef() * NpcConfig.RAID_PDEFENCE_MULTIPLIER : _creature.getTemplate().getBasePDef(), target, null);
 	}
 	
@@ -661,18 +655,27 @@ public class CreatureStat
 			mpConsume += _creature.getDanceCount() * nextDanceMpCost;
 		}
 		
-		mpConsume = calcStat(Stat.MP_CONSUME, mpConsume, null, skill);
+		return (int) mpConsumeRate(skill, calcStat(Stat.MP_CONSUME, mpConsume, null, skill));
+	}
+	
+	/**
+	 * @param skill the skill
+	 * @param mp an MP cost of it
+	 * @return the cost after the skill kind's MP consumption rate (dance, magic or physical)
+	 */
+	private double mpConsumeRate(Skill skill, double mp)
+	{
 		if (skill.isDance())
 		{
-			return (int) calcStat(Stat.DANCE_MP_CONSUME_RATE, mpConsume);
+			return calcStat(Stat.DANCE_MP_CONSUME_RATE, mp);
 		}
 		
 		if (skill.isMagic())
 		{
-			return (int) calcStat(Stat.MAGICAL_MP_CONSUME_RATE, mpConsume);
+			return calcStat(Stat.MAGICAL_MP_CONSUME_RATE, mp);
 		}
 		
-		return (int) calcStat(Stat.PHYSICAL_MP_CONSUME_RATE, mpConsume);
+		return calcStat(Stat.PHYSICAL_MP_CONSUME_RATE, mp);
 	}
 	
 	/**
@@ -681,7 +684,8 @@ public class CreatureStat
 	 */
 	public int getMpInitialConsume(Skill skill)
 	{
-		return skill == null ? 1 : (int) calcStat(Stat.MP_CONSUME, skill.getMpInitialConsume(), null, skill);
+		// The up-front part takes the same MP consumption rates as the main part (they used to reach the main part only).
+		return skill == null ? 1 : (int) mpConsumeRate(skill, calcStat(Stat.MP_CONSUME, skill.getMpInitialConsume(), null, skill));
 	}
 	
 	/**

@@ -583,35 +583,40 @@ public class EffectList
 		// Stop the buff effects.
 		info.stopAllEffects(type, broadcast);
 		
-		// If it's a hidden buff that ends, then decrease hidden buff count.
-		if (!info.isInUse())
+		// Leaving the stack and a herb's restore of a hidden buff are one step under the lock that EffectList.add stacks with,
+		// so no buff can take the slot in between and run alongside the restored one.
+		synchronized (this)
 		{
-			_hiddenBuffs.decrementAndGet();
-		}
-		else // Removes the buff from the stack.
-		{
-			_stackedEffects.remove(info.getSkill().getAbnormalType(), info);
-		}
-		
-		// If it's an herb that ends, check if there are hidden buffs.
-		if (info.getSkill().isAbnormalInstant() && hasBuffs())
-		{
-			for (BuffInfo buff : _buffs)
+			// If it's a hidden buff that ends, then decrease hidden buff count.
+			if (!info.isInUse())
 			{
-				if ((buff != null) && (buff.getSkill().getAbnormalType() == info.getSkill().getAbnormalType()) && !buff.isInUse())
+				_hiddenBuffs.decrementAndGet();
+			}
+			else // Removes the buff from the stack.
+			{
+				_stackedEffects.remove(info.getSkill().getAbnormalType(), info);
+			}
+			
+			// If it's an herb that ends, check if there are hidden buffs.
+			if (info.getSkill().isAbnormalInstant() && hasBuffs())
+			{
+				for (BuffInfo buff : _buffs)
 				{
-					// Sets the buff in use again.
-					buff.setInUse(true);
-					
-					// Adds the stats.
-					buff.addStats();
-					
-					// Adds the buff to the stack.
-					_stackedEffects.put(buff.getSkill().getAbnormalType(), buff);
-					
-					// If it's a hidden buff that gets activated, then decrease hidden buff count.
-					_hiddenBuffs.decrementAndGet();
-					break;
+					if ((buff != null) && (buff.getSkill().getAbnormalType() == info.getSkill().getAbnormalType()) && !buff.isInUse())
+					{
+						// Sets the buff in use again.
+						buff.setInUse(true);
+						
+						// Adds the stats.
+						buff.addStats();
+						
+						// Adds the buff to the stack.
+						_stackedEffects.put(buff.getSkill().getAbnormalType(), buff);
+						
+						// If it's a hidden buff that gets activated, then decrease hidden buff count.
+						_hiddenBuffs.decrementAndGet();
+						break;
+					}
 				}
 			}
 		}
@@ -1345,6 +1350,9 @@ public class EffectList
 			return;
 		}
 		
+		// A lesser buff that lands while a herb covers its abnormal type waits hidden under the herb (see below).
+		boolean hideUnderHerb = false;
+		
 		// The old effect is removed using Map#remove(key) instead of Map#put(key, value) (that would be the wisest choice),
 		// Because order matters and put method would insert in the same place it was before, instead of, at the end of the effect list
 		// Where new buff should be placed
@@ -1394,13 +1402,38 @@ public class EffectList
 							stopSkillEffects(SkillFinishType.NORMAL, skill.getAbnormalType());
 						}
 					}
+					else if ((stackedInfo != null) && stackedInfo.getSkill().isAbnormalInstant() && !skill.isAbnormalInstant() && (getEffectList(skill) == _buffs))
+					{
+						// A herb covers a lesser buff instead of removing it (above, when the buff came first; the buff comes back when the
+						// herb ends in stopAndRemove). A lesser buff that lands during the herb waits hidden the same way, instead of being lost.
+						// One buff waits per type: a newer one replaces an older one of equal or lower level, as stacking does.
+						final Queue<BuffInfo> list = getEffectList(skill);
+						for (BuffInfo waiting : list)
+						{
+							if (!waiting.isInUse() && (waiting.getSkill().getAbnormalType() == skill.getAbnormalType()))
+							{
+								if (waiting.getSkill().getAbnormalLevel() > skill.getAbnormalLevel())
+								{
+									return; // a stronger buff already waits under the herb
+								}
+								
+								stopAndRemove(true, SkillFinishType.SILENT, waiting, list); // it never showed: no worn-off message
+								break;
+							}
+						}
+						
+						hideUnderHerb = true;
+					}
 					else // If the new buff is a lesser buff, then don't add it.
 					{
 						return;
 					}
 				}
 				
-				_stackedEffects.put(skill.getAbnormalType(), info);
+				if (!hideUnderHerb)
+				{
+					_stackedEffects.put(skill.getAbnormalType(), info);
+				}
 			}
 		}
 		
@@ -1413,7 +1446,7 @@ public class EffectList
 		// a Bladedancer's dances must NOT eat into a buffer's 20 slots (and vice-versa). Each pool is counted and
 		// trimmed on its own: a full buff pool evicts only the oldest buff, a full dance pool only the oldest dance -
 		// they never displace each other.
-		if (!skill.isDebuff() && !skill.isToggle() && !skill.is7Signs() && !doesStack(skill))
+		if (!hideUnderHerb && !skill.isDebuff() && !skill.isToggle() && !skill.is7Signs() && !doesStack(skill))
 		{
 			if (skill.isDance())
 			{
@@ -1434,6 +1467,50 @@ public class EffectList
 		
 		// Initialize effects.
 		info.initializeEffects();
+		
+		// Hidden under a herb: started like any buff, then set aside as the herb branch above does to a buff that came first.
+		// Under the same lock as the herb-end restore in stopAndRemove, so the herb cannot end between this check and the hiding.
+		if (hideUnderHerb)
+		{
+			synchronized (this)
+			{
+				if (effects.contains(info))
+				{
+					// Settle the slot by the usual stacking rule. A herb over it (the one checked above, or another one since) covers the
+					// lesser buff, which waits hidden; anything else lower goes; an equal or higher level replaces the holder. Stopping a
+					// herb can bring back a buff that waited under it, so look at the slot again after every stop.
+					final AbnormalType type = skill.getAbnormalType();
+					BuffInfo holder;
+					boolean placed = false;
+					while (!placed && ((holder = _stackedEffects.get(type)) != null))
+					{
+						if (skill.getAbnormalLevel() < holder.getSkill().getAbnormalLevel())
+						{
+							if (holder.getSkill().isAbnormalInstant())
+							{
+								info.setInUse(false);
+								info.removeStats();
+								_hiddenBuffs.incrementAndGet();
+							}
+							else
+							{
+								stopAndRemove(true, SkillFinishType.SILENT, info, effects); // the lesser buff goes
+							}
+							placed = true;
+						}
+						else
+						{
+							stopSkillEffects(SkillFinishType.NORMAL, type);
+						}
+					}
+					
+					if (!placed)
+					{
+						_stackedEffects.put(type, info);
+					}
+				}
+			}
+		}
 		
 		// Update effect flags and icons.
 		updateEffectList(true);

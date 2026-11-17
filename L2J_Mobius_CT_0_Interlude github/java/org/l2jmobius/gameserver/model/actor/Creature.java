@@ -1510,7 +1510,7 @@ public abstract class Creature extends WorldObject
 					}
 					
 					// Check if target is within attack angle.
-					if (Math.abs(calculateDirectionTo(obj) - headingAngle) > physicalAttackAngle)
+					if (LocationUtil.angleDifference(calculateDirectionTo(obj), headingAngle) > physicalAttackAngle)
 					{
 						continue;
 					}

@@ -675,8 +675,12 @@ refused, `message`, `at`).
   piece is destroyed and the same old pieces go back on.
   The row mirrors what the character wears. Gear is refused while the bot is fishing or riding (its weapon and shield
   are in the bag then and come back on when it stops); give again in a moment. Supplies and bag items go to the
-  inventory; the bag never takes a cursed weapon, and a hero weapon only for a hero with show everything. Adena is what
-  the character's purse took (`MaxAdena`).
+  inventory; the bag never takes a cursed weapon, and a hero weapon only for a hero with show everything. A bag item is a
+  gift, marked as a real player's gift (ColdBot gifts, FPC-520): the bot never sells it, live or simulated, whatever it is
+  (crafting materials and recipe items too; the newest 16 gift item ids are remembered, as for players' gifts), and gear
+  it weighs at its next look at its bag by the player-gift rule (LivingGear.giftTarget: it wears it if its class uses
+  it, its level allows the grade and it is not much weaker than what it wears; a worn gift stays on until a higher grade
+  opens). Adena is what the character's purse took (`MaxAdena`).
 - **A bot switching** between live and simulated (going live, or cooling) gets the gift once it has settled: it waits
   up to 30 seconds and then goes to the row or the character, whichever is the bot's truth by then (a cooldown that
   fails keeps the character live, and a row gift would be written over by it), else it is answered "give again in a

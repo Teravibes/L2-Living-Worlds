@@ -5213,7 +5213,8 @@ function lpGiveSentence(b, slot, item, count){
     const how = b.hot ? "through the game's own recipe book (same checks as using the item)" : "in the crafting model; it uses it on its next craft decision";
     return "Teaches " + b.name + " " + item.n + (item.pn ? " (makes " + item.pn + ")" : "") + " " + how + "." + known;
   }
-  return "Puts " + n + " " + item.n + " in " + b.name + "'s bag.";
+  // A bag gift is a gift as a player's (the server's rule: GiveItems.bagGift, LivingGifts.given).
+  return "Puts " + n + " " + item.n + " in " + b.name + "'s bag as a gift: it never sells it" + (item.c === "g" ? ", and wears it if its class uses it and it is not much weaker than what it wears" : "") + ".";
 }
 function lpGiveEntry(b, slot, item, count, force){
   if (!slot || (slot.kind !== "adena" && !item)) return null;

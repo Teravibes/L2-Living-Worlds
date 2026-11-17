@@ -47,6 +47,7 @@ import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.TownStock;
 import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.GearRules;
+import org.l2jmobius.gameserver.livingpop.GiveItems;
 import org.l2jmobius.gameserver.livingpop.GoalPlanner;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingSupplies;
@@ -93,6 +94,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testGearGuardrails();
 		testDropUnwearable();
 		testGifts();
+		testGiveBagGifts();
 		System.out.println("LivingShoppingTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -2059,6 +2061,25 @@ public class LivingShoppingTest extends LivingTestFixtures
 			bot.addGift(i);
 		}
 		check("past the cap the oldest gift is forgotten", (bot.getGifts().size() == ColdBot.MAX_GIFTS) && !bot.isGift(4));
+	}
+
+	static void testGiveBagGifts() throws Exception
+	{
+		// The l2admin Give item tool's Bag slot (owner's call, Nov 17): what it puts in a bag is a gift, marked as a player's (FPC-520),
+		// never sold, crafting materials too. A bot that found the same ore sells it on its next town visit.
+		final ColdLife.Context context = storageContext(20, null);
+		final ColdBot given = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
+		final ColdBot found = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
+		given.getItems().takeIn(IRON_ORE, 30L);
+		found.getItems().takeIn(IRON_ORE, 30L);
+		GiveItems.bagGift(given, IRON_ORE);
+		check("a bag gift of crafting material is kept, a found one is not", (ColdLife.keep(given, context).getOrDefault(IRON_ORE, 0L) == 30L) && !ColdLife.keep(found, context).containsKey(IRON_ORE));
+		final BotItems.Visit kept = given.getItems().visit(ColdLife.keep(given, context), 10, context.storage().catalog());
+		final BotItems.Visit sold = found.getItems().visit(ColdLife.keep(found, context), 10, context.storage().catalog());
+		check("a town visit sells none of the gift, all of the found ore", !kept.sold().containsKey(IRON_ORE) && (given.getItems().held(IRON_ORE) == 30L) && (sold.sold().getOrDefault(IRON_ORE, 0L) == 30L));
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setStatsJson(given.getStatsJson());
+		check("the mark survives a save, so a restart or a switch to live does not sell it either", reloaded.isGift(IRON_ORE));
 	}
 
 	static void testHeldGearKept() throws Exception

@@ -30,7 +30,8 @@ import org.l2jmobius.gameserver.model.item.instance.Item;
  * Gear a real player gives a living bot (FPC-520). A player gives a piece by dropping it for the bot, which picks it up. The
  * drop is noted here (the dropped item keeps its object id when it is picked up), and when a hot living bot finds the item in
  * its bag it claims the gift: it puts it on when its class uses it (LivingGear.giftTarget), keeps it in its bag otherwise, never
- * sells it (ColdBot gifts) and whispers the giver why it does not wear it.
+ * sells it (ColdBot gifts) and whispers the giver why it does not wear it. Gear the l2admin Give item tool puts in a live
+ * bot's bag is noted the same way ({@link #given}).
  * shortcut: only a drop counts as a gift, a trade window with a bot does not exist; upgrade when bots accept trades.
  */
 public final class LivingGifts
@@ -73,6 +74,21 @@ public final class LivingGifts
 			DROPS.values().removeIf(drop -> drop.until() < now);
 		}
 		DROPS.put(item.getObjectId(), new Drop(player.getObjectId(), player.getName(), now + GIFT_MS));
+	}
+
+	/**
+	 * The l2admin Give item tool put gear in a live bot's bag (LivingGiveItems, Bag slot): it is weighed and kept as a player's
+	 * gift at the bot's next look at its bag (wearGifts). No giver to whisper (object id 0).
+	 * @param item what went into the bag (null when it did not)
+	 * @param giver who gave it, for the decision log
+	 */
+	public static void given(Item item, String giver)
+	{
+		if ((item == null) || !item.isEquipable())
+		{
+			return;
+		}
+		DROPS.put(item.getObjectId(), new Drop(0, giver, System.currentTimeMillis() + GIFT_MS));
 	}
 
 	/**

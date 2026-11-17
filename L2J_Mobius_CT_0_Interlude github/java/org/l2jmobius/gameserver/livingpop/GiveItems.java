@@ -449,6 +449,18 @@ public final class GiveItems
 	}
 
 	/**
+	 * Marks what the Bag slot put in a bot's bag as a gift, the way main marks a real player's (ColdBot gifts, FPC-520): it is never
+	 * sold (ColdLife.keep), cold or live, whatever it is (crafting materials and recipe items too, not only gear), up to the
+	 * ColdBot.MAX_GIFTS newest gift ids.
+	 * @param bot the bot
+	 * @param itemId what was given
+	 */
+	public static void bagGift(ColdBot bot, int itemId)
+	{
+		bot.addGift(itemId);
+	}
+
+	/**
 	 * What the server's data says about a piece and the bot, beyond its class and level. Neither show everything nor the bot's class lifts these.
 	 * @param wearable whether the piece is gear the bots wear (GearCatalog.wearable: player gear that shows right on every race)
 	 * @param cursed whether the piece is a cursed weapon

@@ -618,7 +618,7 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(refused);
 				}
-				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + template.getName() + " in " + who + "'s bag");
+				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + template.getName() + " in " + who + "'s bag as a gift (never sold)");
 			}
 			case ADENA:
 			{
@@ -655,13 +655,23 @@ final class LivingGiveItems
 		{
 			return GiveItems.Verdict.no(tooMany);
 		}
-		if (player.getInventory().addItem(ItemProcessType.REWARD, request.itemId(), (int) request.count(), player, null) == null)
+		final Item added = player.getInventory().addItem(ItemProcessType.REWARD, request.itemId(), (int) request.count(), player, null);
+		if (added == null)
 		{
 			return GiveItems.Verdict.no("the character could not take it");
 		}
+		final boolean gift = request.kind() == GiveItems.Kind.BAG;
+		if (gift)
+		{
+			LivingGifts.given(added, "a GM"); // gear: at its next look at its bag it puts it on if its class uses it (main's LivingGear.giftTarget), else keeps it
+		}
 		afterGift(bot, () ->
 		{
-			bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM");
+			if (gift)
+			{
+				GiveItems.bagGift(bot, request.itemId()); // never sold, cold or live (main's player-gift mark)
+			}
+			bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM" + (gift ? " (a gift: never sold)" : ""));
 			bookItems(bot, request.itemId(), request.count());
 		});
 		return GiveItems.Verdict.yes(text);

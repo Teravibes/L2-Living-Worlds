@@ -110,6 +110,8 @@ const ears = Object.assign(bot(true), { give: { gear: { EAR1: 1 } } });
 check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester.", "an earring with the other side free goes there and takes nothing off");
 ears.give.gear.EAR2 = 2;
 check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester; Long Sword goes to its bag.", "with both sides worn the chosen one goes to its bag");
+check(lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[6], 3) === "Puts 3 " + cat[6].n + " in Tester's bag as a gift: it never sells it.", "a bag gift is a gift, never sold: " + lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[6], 3));
+check(/^Puts 1 Long Sword in Tester's bag as a gift: it never sells it, and wears it if its class uses it/.test(lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[0], 1)), "gear in the bag may be worn by the player-gift rule");
 check(/^Teaches Tester Recipe: Soulshot D/.test(lpGiveSentence(bot(true), slot(bot(true), "recipe"), cat[6], 1)), "recipe sentence says teach");
 check(lpGiveSentence(bot(true), slot(bot(true), "adena"), null, 1000) === "Gives Tester 1,000 adena (it has 5,000).", "adena sentence");
 const e = lpGiveEntry(bot(true), w, cat[0], 5, false);

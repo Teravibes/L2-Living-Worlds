@@ -42,7 +42,7 @@ public class PhantomOlympiadConfig
 		final String phantomOlympiadConfigFile = String.format("./%s/Custom/PhantomOlympiad.ini", baseConfigPath);
 		final ConfigReader config = new ConfigReader(phantomOlympiadConfigFile);
 		PHANTOM_OLYMPIAD_ENABLED = config.getBoolean("PhantomOlympiadEnabled", true);
-		PHANTOM_OLYMPIAD_ROSTER_SIZE = config.getInt("PhantomOlympiadRosterSize", 40);
+		PHANTOM_OLYMPIAD_ROSTER_SIZE = config.getInt("PhantomOlympiadRosterSize", 20);
 		PHANTOM_OLYMPIAD_MIN_LEVEL = config.getInt("PhantomOlympiadMinLevel", 76);
 		PHANTOM_OLYMPIAD_MAX_LEVEL = config.getInt("PhantomOlympiadMaxLevel", 80);
 		PHANTOM_OLYMPIAD_RIVALS_PER_CLASS = config.getInt("PhantomOlympiadRivalsPerClass", 6);

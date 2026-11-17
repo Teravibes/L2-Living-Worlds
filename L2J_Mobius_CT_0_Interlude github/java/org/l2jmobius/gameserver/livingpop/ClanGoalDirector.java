@@ -314,11 +314,12 @@ final class ClanGoalDirector
 				}
 				if ((raids == null) || ClanGoals.stale(goal, now, settings))
 				{
+					final String why = (raids == null) ? "raids are off" : raids.clanRaidWhy(clanId); // read before the cancel drops it (FPC-514)
 					if (raids != null)
 					{
 						raids.cancelClanRaid(clanId);
 					}
-					_ledger.log(clanId, now, "Could not raise a party for " + bossName(raids, goal.target()));
+					_ledger.log(clanId, now, "Could not raise a party for " + bossName(raids, goal.target()) + ((why == null) ? "" : (": " + why)));
 					_ledger.rest(clanId, goal, now + settings.retryMs());
 					return null;
 				}

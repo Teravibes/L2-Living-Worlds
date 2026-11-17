@@ -27,6 +27,12 @@
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
 # say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
 # next patch on their changed settings are kept. Java rides in the jar.
+# Next release (open bugs round, FPC-517 and FPC-519): the town crowd now uses the passive template 80000
+# (FakePlayerBaseNpcId) and the Phantom Olympiad base roster defaults to 20 nobles. Both are config files: the servers
+# install them at their next start and keep the tester's changed settings. The l2admin defaults changed with them
+# (tools/l2admin/index.html, already listed below).
+game/config/Custom/FakePlayers.ini
+game/config/Custom/PhantomOlympiad.ini
 # NPC.ini: shift-click on a monster shows its stats with the drop and spoil lists (AltGameViewNpc) and monsters show
 # their level (ShowNpcLevel), both now True. The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
 game/config/NPC.ini

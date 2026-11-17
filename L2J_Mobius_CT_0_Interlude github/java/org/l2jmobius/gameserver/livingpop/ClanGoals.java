@@ -157,12 +157,15 @@ public final class ClanGoals
 	 * @param treasury the adena in the clan warehouse
 	 * @param reserve what the next level-up needs (0 when the clan is at its ambition)
 	 * @param settings the settings
-	 * @return what one goal may spend: its share of the treasury, never what the next level-up needs
+	 * @return what one goal may spend: its share of the treasury that is not held for the next level-up. At most half the treasury is
+	 *         held for it (user decision, 2026-11-17, FPC-510): holding the whole cost left a clan below it, a new clan most of all, unable to
+	 *         spend on any goal for weeks.
 	 */
 	public static long budget(long treasury, long reserve, Settings settings)
 	{
-		final long share = (long) Math.floor((Math.max(0L, treasury) * Math.max(0.0, settings.treasuryPercent())) / 100.0);
-		return Math.max(0L, Math.min(share, treasury - Math.max(0L, reserve)));
+		final long held = Math.min(Math.max(0L, reserve), Math.max(0L, treasury) / 2L);
+		final long free = Math.max(0L, treasury - held);
+		return (long) Math.floor((free * Math.max(0.0, settings.treasuryPercent())) / 100.0); // its share of what is not held
 	}
 
 	/**

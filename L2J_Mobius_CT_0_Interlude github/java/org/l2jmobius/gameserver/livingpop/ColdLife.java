@@ -2023,7 +2023,9 @@ public final class ColdLife
 
 		// Its class change comes before any shopping, and what it buys cannot eat the money for the way to the class master:
 		// the fees of the whole route stay in the purse and only the rest buys supplies, potions on the way.
-		final long hold = classTripHold(bot, town, context) + questCost(bot, context); // and a pet quest's paid stop (Maria's materials) is saved for
+		// A paid quest stop (a pet quest's weapon for Waters, Maria's materials) is saved for out of the gear money, not out of its supplies: a
+		// 409,000 hold left a bot with 100,000 buying no Scroll of Escape, potion or shot until it had it all (FPC-511).
+		final long hold = classTripHold(bot, town, context);
 		final long weaponHold = bridgeHold(bot, town, context); // an unarmed bot's weapon money is not spent on shots
 		if (hold > 0L)
 		{

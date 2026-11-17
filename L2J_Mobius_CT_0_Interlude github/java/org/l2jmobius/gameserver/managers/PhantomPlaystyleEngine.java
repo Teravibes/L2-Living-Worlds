@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond;
 import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.PlayEntry;
 import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Playstyle;
 import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Use;
+import org.l2jmobius.gameserver.livingpop.ColdHits;
 import org.l2jmobius.gameserver.managers.PhantomCombatPolicy.Availability;
 import org.l2jmobius.gameserver.managers.PhantomCombatPolicy.Context;
 import org.l2jmobius.gameserver.model.World;
@@ -735,11 +736,13 @@ public class PhantomPlaystyleEngine
 	/**
 	 * Whether {@code skill} brings an effect (stun, debuff, DoT, root...) that {@code focus}, a raid, resists nearly always: the server's
 	 * landing chance ({@link Formulas#calcEffectChance}, which reads the raid's DefenceTrait skills and debuff immunity) is under
-	 * {@link #RAID_MIN_LAND}. Plain damage skills have no effect to land and are never held back here.
+	 * {@link #RAID_MIN_LAND}, or its stun can never start on a raid (the Stun effect refuses every raid whatever the landing chance, see
+	 * {@link ColdHits#holdCanStart}), so an archer no longer fires Stunning Shot at a boss again and again (FPC-515). Plain damage skills
+	 * have no effect to land and are never held back here.
 	 */
 	private static boolean raidResists(Player npc, Creature focus, Skill skill)
 	{
-		return (skill != null) && focus.isRaid() && skill.hasNegativeEffect() && (skill.getAbnormalTime() > 0) && (Formulas.calcEffectChance(npc, focus, skill) < RAID_MIN_LAND);
+		return (skill != null) && focus.isRaid() && skill.hasNegativeEffect() && (skill.getAbnormalTime() > 0) && (!ColdHits.holdCanStart(skill, npc, focus) || (Formulas.calcEffectChance(npc, focus, skill) < RAID_MIN_LAND));
 	}
 
 	/**

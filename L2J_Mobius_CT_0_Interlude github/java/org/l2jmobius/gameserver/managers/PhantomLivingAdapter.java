@@ -70,6 +70,7 @@ import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
+import org.l2jmobius.gameserver.livingpop.LivingGifts;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.ManorPlanner;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
@@ -2439,6 +2440,88 @@ final class PhantomLivingAdapter
 			case Inventory.PAPERDOLL_LFINGER -> Inventory.PAPERDOLL_RFINGER;
 			default -> -1;
 		};
+	}
+
+	/**
+	 * Gear real players dropped for a hot Living Population bot that it has picked up (FPC-520, LivingGifts): each gift is
+	 * claimed once and weighed by {@code judge}. A piece that goes on replaces what the slot held (that piece stays in the bag
+	 * and is handled by the bag review as any other); the rest stays in the bag. Runs before {@link #livingReviewBag}, which
+	 * then moves the bag into the row's bag, where a gift is kept and never sold. Game thread only.
+	 * @param phantom the bot
+	 * @param raw item facts at +0
+	 * @param wearable which items it may wear
+	 * @param judge what it does with a gift
+	 * @return the gifts it claimed (empty when none)
+	 */
+	public List<PhantomManager.LivingGift> livingWearGifts(Player phantom, LivingGear.Items raw, IntPredicate wearable, PhantomManager.LivingGiftJudge judge)
+	{
+		if (_mgr._livingFishing.containsKey(phantom.getObjectId()) || phantom.isMounted() || _mgr._livingMounts.containsKey(phantom.getObjectId()))
+		{
+			return List.of(); // the rod is in its hands, or riding took the weapon off: the gift waits for the next review
+		}
+		List<PhantomManager.LivingGift> gifts = null;
+		final Weapon before = phantom.getActiveWeaponItem();
+		boolean changed = false;
+		for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
+		{
+			if (item.isEquipped() || inLivingStore(phantom, item.getObjectId()))
+			{
+				continue;
+			}
+			final LivingGifts.Drop drop = LivingGifts.claim(item.getObjectId());
+			if (drop == null)
+			{
+				continue;
+			}
+			final LivingGear.Piece base = wearable.test(item.getId()) ? raw.piece(item.getId()) : null;
+			LivingGear.GiftFit fit;
+			if (base == null)
+			{
+				fit = new LivingGear.GiftFit(null, "it isn't gear I know how to use");
+			}
+			else if (phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate()))
+			{
+				fit = new LivingGear.GiftFit(null, "I can't let go of the cursed weapon I hold");
+			}
+			else if (!canEquip(phantom, item.getTemplate()))
+			{
+				fit = new LivingGear.GiftFit(null, "I can't equip it");
+			}
+			else
+			{
+				final Map<LivingGear.Slot, Integer> gear = livingGearOf(phantom);
+				final Map<Integer, Integer> wornEnchants = livingEnchantsOf(phantom);
+				final LivingGear.Items items = ColdLife.withEnchants(wornEnchants, raw);
+				fit = judge.judge(gear, Enchanting.boost(base, item.getEnchantLevel()), items);
+			}
+			boolean worn = false;
+			if (fit.slot() != null)
+			{
+				final int slot = livingPaperdollSlot(fit.slot());
+				if (slot >= 0)
+				{
+					phantom.getInventory().unEquipItemInSlot(slot);
+				}
+				phantom.getInventory().equipItem(item);
+				worn = item.isEquipped();
+				changed |= worn;
+				if (!worn)
+				{
+					fit = new LivingGear.GiftFit(null, "it wouldn't go on");
+				}
+			}
+			if (gifts == null)
+			{
+				gifts = new ArrayList<>();
+			}
+			gifts.add(new PhantomManager.LivingGift(item.getId(), item.getName(), drop, fit, worn));
+		}
+		if (changed)
+		{
+			_mgr.livingWeaponChanged(phantom, before);
+			showLivingLook(phantom);
+		}
+		return (gifts == null) ? List.of() : gifts;
 	}
 
 	/**

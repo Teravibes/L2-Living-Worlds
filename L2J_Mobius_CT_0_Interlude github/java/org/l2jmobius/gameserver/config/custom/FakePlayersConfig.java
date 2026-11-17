@@ -143,7 +143,7 @@ public class FakePlayersConfig
 		FAKE_PLAYER_BEHAVIOR = config.getBoolean("FakePlayerBehavior", false);
 		FAKE_PLAYER_DEPLOY_COUNT = config.getInt("FakePlayerDeployCount", 0);
 		FAKE_PLAYER_TOWN_FOLLOWS_LIVING_POPULATION = config.getBoolean("FakePlayerTownFollowsLivingPopulation", true);
-		FAKE_PLAYER_BASE_NPC_ID = config.getInt("FakePlayerBaseNpcId", 0);
+		FAKE_PLAYER_BASE_NPC_ID = config.getInt("FakePlayerBaseNpcId", 80000);
 		FAKE_PLAYER_USE_SHOTS = config.getBoolean("FakePlayerUseShots", false);
 		FAKE_PLAYER_KILL_PVP = config.getBoolean("FakePlayerKillsRewardPvP", false);
 		FAKE_PLAYER_KILL_KARMA = config.getBoolean("FakePlayerUnflaggedKillsKarma", false);

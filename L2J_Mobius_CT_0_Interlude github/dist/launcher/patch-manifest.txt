@@ -28,23 +28,26 @@
 # ship with the server files; the new LivingWorld.exe (a release asset, not in the patch) reads it. Without it the
 # panel shows one list as before.
 game/modules/core-modules.txt
+# Config files: the servers install them at their next start and keep the tester's changed settings. The l2admin
+# page (tools/l2admin/index.html, listed below) has the new settings and defaults.
+# FakePlayers.ini: the town crowd uses the passive template 80000 (FakePlayerBaseNpcId, FPC-517) and the new
+# FakePlayerRecruitTownOnly (default False) lets phantoms answer party calls only in towns.
+game/config/Custom/FakePlayers.ini
+# PhantomOlympiad.ini: the Phantom Olympiad base roster defaults to 20 nobles (FPC-519).
+game/config/Custom/PhantomOlympiad.ini
+# CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
+# (FPC-523).
+game/config/Custom/CommunityBoard.ini
+# Also changed and already listed below: Player.ini (DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after
+# dismissing a member), living-population clans.ini and MODULE.md (clan goal budgets).
 #
 # ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
 # say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
 # next patch on their changed settings are kept. Java rides in the jar.
-# Next release (open bugs round, FPC-517 and FPC-519): the town crowd now uses the passive template 80000
-# (FakePlayerBaseNpcId) and the Phantom Olympiad base roster defaults to 20 nobles. Both are config files: the servers
-# install them at their next start and keep the tester's changed settings. The l2admin defaults changed with them
-# (tools/l2admin/index.html, already listed below).
-game/config/Custom/FakePlayers.ini
-game/config/Custom/PhantomOlympiad.ini
 # NPC.ini: shift-click on a monster shows its stats with the drop and spoil lists (AltGameViewNpc) and monsters show
 # their level (ShowNpcLevel), both now True. The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
 game/config/NPC.ini
-# CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
-# (FPC-523). The l2admin page (tools/l2admin/index.html, listed below) has a Community Board section for it.
-game/config/Custom/CommunityBoard.ini
 # The brain is now fpc_brain.py plus the brain_service folder (FPC-502). Both must ship together: the new
 # fpc_brain.py does not start without the folder.
 brain/fpc_brain.py
@@ -170,8 +173,3 @@ game/data/spawns/Rune/PrimevalIsle.xml
 game/data/stats/skills/01300-01399.xml
 game/data/teleporters/others/IvoryTower/30162.xml
 game/modules/living-population/data/zone_renames.tsv
-#
-# Phantoms answer party calls only in towns, as an option (FPC-521): FakePlayers.ini adds FakePlayerRecruitTownOnly
-# (default False). Config file: the servers install it at their next start and keep the tester's changed settings.
-# The l2admin page (tools/l2admin/index.html) is already listed above.
-game/config/Custom/FakePlayers.ini

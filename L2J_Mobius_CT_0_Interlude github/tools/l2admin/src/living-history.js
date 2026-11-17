@@ -94,6 +94,7 @@ class LpHDecisionKeeper {
   constructor(perBot){ this.perBot = perBot || LP_H_DEC_PER_BOT; this.rng = lpHRng(1); this.per = new Map(); }
   add(d){
     if (!d || typeof d !== "object" || Array.isArray(d)) return;
+    if (d.t !== undefined && d.t !== null && !lpHTimeOk(d.t)) return; // a damaged line: a time no date can show
     const name = d.name || "?";
     let kept = this.per.get(name);
     if (!kept){ kept = { considered: [], rest: new LpHReservoir(Math.floor(this.perBot / 2), this.rng) }; this.per.set(name, kept); }
@@ -114,7 +115,9 @@ class LpHDecisionKeeper {
     return { byName: out, total };
   }
 }
-function lpHSimLabel(t){ return new Date(t).toISOString().slice(0, 16).replace("T", " "); }
+// A sim time a Date can hold (a number within +-8.64e15 ms); anything else would make toISOString throw.
+function lpHTimeOk(t){ return typeof t === "number" && isFinite(t) && Math.abs(t) <= 8.64e15; }
+function lpHSimLabel(t){ return lpHTimeOk(t) ? new Date(t).toISOString().slice(0, 16).replace("T", " ") : ""; }
 function lpHCsvFields(line){
   if (line.indexOf('"') < 0) return line.split(",");
   const out = [];

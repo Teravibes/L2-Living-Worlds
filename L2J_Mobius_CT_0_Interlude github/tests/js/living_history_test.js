@@ -476,6 +476,14 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   check(laterSpans > 0 && grownRun.rates.t1 === rowsA[rowsA.length - 1].t && gd < 1e-9, "rows appended while the run is read (" + laterSpans + " more hunting spans) leave every Compare window as it was (max difference " + gd + ")");
   check(Math.abs(cutRun.rates.bots.get(2).hot[0] + cutRun.rates.bots.get(2).cold[0] - (refA.bots.get(2).hot[0] + refA.bots.get(2).cold[0])) < 5, "a cut-off last line only loses that row");
 
+  console.log("a decision line with a time no date can hold");
+  const badDec = { "LivingPopulation-samples.csv": csvOf(rowsA.slice(0, 300), true),
+    "LivingPopulation-decisions.jsonl": [{ t: rowsA[0].t, name: "G1", text: "fine" }, { t: 1e17, name: "G1", text: "damaged" }, { t: "soon", name: "G1", text: "not a number" }, { t: rowsA[1].t, name: "G1", text: "fine too" }].map(d => JSON.stringify(d)).join("\n") + "\n" };
+  let badRun = null, badErr = null;
+  try { badRun = await A.lpHLoadRun(memDir(badDec), null, 0); } catch (e) { badErr = e; }
+  check(badErr === null && badRun && badRun.why.bots.G1 && badRun.why.bots.G1.length === 2 && badRun.why.bots.G1.every(d => /^\d{4}-/.test(d[1])), "the run loads and the lines with a bad time are skipped (" + (badErr ? badErr.name : badRun && badRun.why.bots.G1 && badRun.why.bots.G1.map(d => d[5]).join(", ")) + ")");
+  check(A.lpHSimLabel(1e17) === "" && A.lpHSimLabel(NaN) === "" && A.lpHSimLabel(T0) === "2023-11-14 22:13", "only a time a date can hold gets a label");
+
   console.log("replay detail when storage refuses");
   check(B.lpHReplayRows() === 300000, "with no storage the Replay detail starts at the default");
   B.lpHistChange({ target: { id: "lpHDetail", value: "100000" } });

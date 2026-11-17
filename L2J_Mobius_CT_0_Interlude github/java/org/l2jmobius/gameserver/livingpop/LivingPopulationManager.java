@@ -2989,8 +2989,9 @@ public class LivingPopulationManager
 				return; // the share the file leaves out stays an ordinary level 1 newborn
 			}
 			final int tierStep = _config.gearTierLevelStep();
+			final String bornIn = bot.getTown(); // apply ends with the bot placed out of town
 			PhaseSnapshots.apply(bot, result, new PhaseSnapshots.Env(_travel ? _catalog : null, _gear, _travelConfig.skillTraining() ? this::skillTree : null, _travelConfig.supplyParams(_config), _travelConfig.spiritshotsPerKill(), tierStep, b -> shotOf(b, tierStep), zones, _travelConfig.zoneCapacity()), now);
-			bookGrants(bot, result.adena());
+			bookGrants(bot, result.adena(), bornIn);
 			_dao.update(bot);
 		}
 		catch (Exception e)
@@ -3368,8 +3369,9 @@ public class LivingPopulationManager
 			try
 			{
 				final int tierStep = _config.gearTierLevelStep();
+				final String bornIn = design.town().isEmpty() ? bot.getTown() : design.town(); // apply ends with the bot placed out of town
 				PhaseSnapshots.apply(bot, result, new PhaseSnapshots.Env(_travel ? _catalog : null, _gear, _travelConfig.skillTraining() ? this::skillTree : null, _travelConfig.supplyParams(_config), _travelConfig.spiritshotsPerKill(), tierStep, b -> shotOf(b, tierStep), new HashMap<>(zoneOccupancy()), _travelConfig.zoneCapacity()), now);
-				bookGrants(bot, result.adena());
+				bookGrants(bot, result.adena(), bornIn);
 			}
 			catch (Exception e)
 			{
@@ -3391,10 +3393,10 @@ public class LivingPopulationManager
 	 * {@code ADMIN_GRANTS}, and its gear, shots, arrows, potions and Scrolls of Escape as {@code ADMIN_ITEMS} at the Market view's value
 	 * (half the reference price, what an NPC vendor pays), as the give-items tool books its gifts.
 	 */
-	private void bookGrants(ColdBot bot, long adena)
+	private void bookGrants(ColdBot bot, long adena, String town)
 	{
 		final EconomyLedger ledger = EconomyLedger.get();
-		ledger.money(EconomyLedger.Flow.ADMIN_GRANTS, bot, null, adena);
+		ledger.money(EconomyLedger.Flow.ADMIN_GRANTS, bot, town, adena);
 		final Map<Integer, Long> items = new HashMap<>();
 		ColdLife.gearOf(bot).values().forEach(itemId -> items.merge(itemId, 1L, Long::sum));
 		items.merge(bot.getShotItem(), bot.getSoulshots(), Long::sum);
@@ -3410,7 +3412,7 @@ public class LivingPopulationManager
 			final ItemTemplate item = (itemId <= 0) ? null : ItemData.getInstance().getTemplate(itemId);
 			if ((item != null) && (count > 0))
 			{
-				ledger.move(EconomyLedger.Move.ADMIN_ITEMS, bot.getTown(), itemId, count, Math.max(0L, item.getReferencePrice() / 2L) * count);
+				ledger.move(EconomyLedger.Move.ADMIN_ITEMS, town, itemId, count, Math.max(0L, item.getReferencePrice() / 2L) * count);
 			}
 		});
 	}

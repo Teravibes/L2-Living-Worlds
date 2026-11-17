@@ -223,7 +223,7 @@ public final class RaidDirector
 		void unsummon(BossInfo boss, boolean killed);
 	}
 
-	private static final double[] PARTY_EXP = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
+	private static final double[] PARTY_EXP = { 1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72 };
 
 	/** @param fightAt when the party is at the boss: an ALTAR or SEPULCHER boss is summoned then (a SEPULCHER run enters then) */
 	private record Raid(BossInfo boss, List<ColdBot> members, RaidPlanner.Team team, long endAt, String town, int attempt, long fightAt, ClanRaid clan)

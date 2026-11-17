@@ -217,7 +217,7 @@ final class ClanCastleDirector
 		{
 			return;
 		}
-		final int owner = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
+		final int owner = SevenSigns.getInstance().getStrifeEffectOwner();
 		final int limit = ClanCastleRules.taxLimit(owner == SevenSigns.CABAL_DAWN, owner == SevenSigns.CABAL_DUSK);
 		final int target = ClanCastleRules.taxPick(leader.getTraits(), limit);
 		final long real = System.currentTimeMillis();
@@ -436,7 +436,7 @@ final class ClanCastleDirector
 				break;
 			}
 		}
-		final int owner = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
+		final int owner = SevenSigns.getInstance().getStrifeEffectOwner();
 		return ClanCastleRules.sealPrice(price, owner == SevenSigns.CABAL_DAWN, owner == SevenSigns.CABAL_DUSK);
 	}
 

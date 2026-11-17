@@ -215,9 +215,9 @@ public class ZoneCombatReport
 					}
 				}
 			}
-			// the flat model has no party: its rates (12 kills/min, 0.3 deaths/hr, level x 13 exp) with the four-member share, 1.30 / 4, for reference
+			// the flat model has no party: its rates (12 kills/min, 0.3 deaths/hr, level x 13 exp) with the four-member share, 1.50 / 4, for reference
 			final double flatSolo = (level * 13.0 * 12 * 60) - (0.3 * lossPerDeath);
-			final double flatParty = (level * 13.0 * 12 * 60 * 1.3 / 4.0) - (0.3 * lossPerDeath);
+			final double flatParty = (level * 13.0 * 12 * 60 * 1.5 / 4.0) - (0.3 * lossPerDeath);
 			avg.append(String.format("| %d | %.0f | %.0f | %.1f > %.1f | %.2f > %.2f | %.0f > %.0f | %.1f > %.1f | %.2f > %.2f | %.0f > %.0f |%n", level, flatSolo, flatParty, 12.0, sum[0], 0.3, sum[1], flatSolo, sum[2], 12.0, sum[3], 0.3, sum[4], flatParty, sum[5]));
 		}
 		System.out.println();

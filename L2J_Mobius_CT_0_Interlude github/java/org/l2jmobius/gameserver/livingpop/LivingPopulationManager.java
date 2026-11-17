@@ -5437,7 +5437,7 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * @return who holds the Seal of Strife for the bots' sieges: in the no-schedule mode the winner of the last contest (the server's own owner never
+	 * @return who the Seal of Strife favours in the bots' sieges (its effects apply only in the Seal Validation period): in the no-schedule mode the winner of the last contest (the server's own owner never
 	 *         changes there), else the server's own owner. {@link SevenSignsRules#CABAL_NULL} for nobody.
 	 */
 	public int strifeHolder()

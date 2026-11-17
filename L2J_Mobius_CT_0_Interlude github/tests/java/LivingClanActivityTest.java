@@ -37,6 +37,7 @@ import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.LivingChat;
+import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
@@ -573,6 +574,7 @@ public class LivingClanActivityTest extends LivingTestFixtures
 			mercBought++;
 		}
 		check("castle mercenaries: the buying loop (stop when none more) buys the cap from an empty keep, not fewer", mercBought == ClanCastleRules.MERC_CAP);
+		check("the Seal of Strife has an effect only in the validation period", (SevenSignsRules.strifeInForce(false, SevenSignsRules.CABAL_DAWN) == SevenSignsRules.CABAL_NULL) && (SevenSignsRules.strifeInForce(true, SevenSignsRules.CABAL_DUSK) == SevenSignsRules.CABAL_DUSK));
 		check("castle tax limit follows the Seal of Strife: Dawn 25, Dusk 5, none 15", (ClanCastleRules.taxLimit(true, false) == 25) && (ClanCastleRules.taxLimit(false, true) == 5) && (ClanCastleRules.taxLimit(false, false) == 15));
 		final int greedy = ClanCastleRules.taxPick(new BotTraits(0, 100, 50, 100), 15);
 		final int kind = ClanCastleRules.taxPick(new BotTraits(100, 0, 50, 0), 15);

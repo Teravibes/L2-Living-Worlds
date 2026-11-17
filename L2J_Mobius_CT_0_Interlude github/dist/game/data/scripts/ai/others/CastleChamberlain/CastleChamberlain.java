@@ -339,7 +339,7 @@ public class CastleChamberlain extends Script
 			}
 		}
 		
-		switch (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE))
+		switch (SevenSigns.getInstance().getStrifeEffectOwner())
 		{
 			case SevenSigns.CABAL_DUSK:
 			{
@@ -384,7 +384,7 @@ public class CastleChamberlain extends Script
 	private final int getTaxLimit()
 	{
 		final int taxLimit;
-		switch (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE))
+		switch (SevenSigns.getInstance().getStrifeEffectOwner())
 		{
 			case SevenSigns.CABAL_DAWN:
 			{
@@ -433,7 +433,7 @@ public class CastleChamberlain extends Script
 			}
 		}
 		
-		switch (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE))
+		switch (SevenSigns.getInstance().getStrifeEffectOwner())
 		{
 			case SevenSigns.CABAL_DUSK:
 			{

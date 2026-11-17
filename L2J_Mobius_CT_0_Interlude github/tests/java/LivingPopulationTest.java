@@ -848,7 +848,7 @@ public class LivingPopulationTest
 			final ZoneCombat.PartyOutcome healerParty = rot.party("Rot", 97, 40, mage, 1.0, 1.0, false, 3);
 			final ZoneCombat.PartyOutcome tankParty = rot.party("Rot", 90, 40, rot.curveStats(ZoneCombat.Role.TANK, 2, 2), 1.0, 1.0, false, 3);
 			check("party: a healer gets a party outcome", (healerParty != null) && (healerParty.slot() == 3));
-			final double[] serverBonus = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
+			final double[] serverBonus = { 1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72 };
 			final int[] sizes = new int[10];
 			boolean sharesFit = true;
 			for (int v = 0; v < 64; v++)

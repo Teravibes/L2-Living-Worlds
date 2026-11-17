@@ -132,6 +132,17 @@ public final class SevenSignsRules
 	}
 
 	/**
+	 * The Seal of Strife's effects apply only in the Seal Validation period (owner decision R9; {@code SevenSigns.getStrifeEffectOwner}).
+	 * @param validation whether it is the Seal Validation period
+	 * @param holder who holds the Seal of Strife
+	 * @return the holder in the validation period, else {@link #CABAL_NULL}
+	 */
+	public static int strifeInForce(boolean validation, int holder)
+	{
+		return validation ? holder : CABAL_NULL;
+	}
+
+	/**
 	 * Joining either side ({@code SignsPriest.java} case 4): the competition period, the first class change done, not a member yet, and for Dusk no castle
 	 * of its own clan while {@code AltCastleForDusk} is on. Dawn's fee is apart ({@link #dawnFee}).
 	 * @param state the Seven Signs

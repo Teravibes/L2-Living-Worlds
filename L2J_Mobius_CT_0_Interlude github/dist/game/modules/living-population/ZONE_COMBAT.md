@@ -159,7 +159,7 @@ These are the smaller choices, written down so the reason survives. Almost all a
 **Party**
 - *Random damage dealer from every damage line.* Picking from all of them averages out the strengths and weaknesses of any one class.
 - *No gear penalty.* The 15% cut that stood in for real members' worse gear was removed: simulated parties already looked weak, and it was a flat guess.
-- *The server's bonus by size over the size.* The server's party bonus table (1.30 for four members up to 2.20 for nine, `Party.BONUS_EXP_SP`) divided by the member count; members are assumed to be the bot's level, so the level split is even.
+- *The server's bonus by size over the size.* The server's party bonus table (1.50 for four members up to 1.72 for nine, `Party.BONUS_EXP_SP`) divided by the member count; members are assumed to be the bot's level, so the level split is even.
 - *Loot split by party size.* Cold bots are not actually grouped, but they can level in groups, so drops come out even across the board: 1 / size of the adena and of the chance at each item. Shots and potions stay at the bot's own rate, since it attacks the whole time.
 - *Healer's mage uses the healer's equipped gear.* The healer's stats and gear are the only real data the cold bot has, so the party's mage is built from them, with all skills assumed (1.0).
 - *Bots only take a party when it nets more experience* (after the death loss) than going alone, except healers, who always party because they cannot level alone.

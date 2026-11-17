@@ -58,6 +58,18 @@ public class PhantomSpotIntegrationTest
 		field.setAccessible(true);
 		field.set(object, value);
 	}
+	/** The manager's PvP driver is made by its field initializer, which allocateInstance skips: make it here (a baseline with a lazy driver has no such field to set). */
+	private static void pvpDriver(PhantomManager manager) throws Exception
+	{
+		final Field field = PhantomManager.class.getDeclaredField("_phantomPvpDriver");
+		field.setAccessible(true);
+		if (field.get(manager) == null)
+		{
+			final java.lang.reflect.Constructor<?> make = field.getType().getDeclaredConstructor(PhantomManager.class);
+			make.setAccessible(true);
+			field.set(manager, make.newInstance(manager));
+		}
+	}
 	private static Object get(Object object, String name) throws Exception
 	{
 		Field field = DATA.getDeclaredField(name);
@@ -108,6 +120,7 @@ public class PhantomSpotIntegrationTest
 			set(manager, PhantomManager.class, "_phantoms", new ConcurrentHashMap<Integer, Object>());
 			set(manager, PhantomManager.class, "_pvpVictimCooldownUntil", new ConcurrentHashMap<Integer, Long>());
 			set(manager, PhantomManager.class, "_duelTargetCooldownUntil", new ConcurrentHashMap<Integer, Long>());
+			pvpDriver(manager);
 			set(data, DATA, "player", hunter);
 			set(data, DATA, "spotScores", scores);
 			try { set(data, DATA, "spotCrowding", new java.util.HashSet<Integer>()); }

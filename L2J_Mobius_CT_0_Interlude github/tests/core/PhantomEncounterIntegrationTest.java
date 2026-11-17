@@ -52,6 +52,19 @@ public class PhantomEncounterIntegrationTest
 		return type.cast(unsafeClass.getMethod("allocateInstance", Class.class).invoke(unsafe.get(null), type));
 	}
 
+	/** The manager's PvP driver is made by its field initializer, which allocateInstance skips: make it here (a baseline with a lazy driver has no such field to set). */
+	private static void pvpDriver(PhantomManager manager) throws Exception
+	{
+		final Field field = PhantomManager.class.getDeclaredField("_phantomPvpDriver");
+		field.setAccessible(true);
+		if (field.get(manager) == null)
+		{
+			final java.lang.reflect.Constructor<?> make = field.getType().getDeclaredConstructor(PhantomManager.class);
+			make.setAccessible(true);
+			field.set(manager, make.newInstance(manager));
+		}
+	}
+
 	private static void set(Object target, Class<?> owner, String name, Object value) throws Exception
 	{
 		final Field field = owner.getDeclaredField(name);
@@ -241,6 +254,7 @@ public class PhantomEncounterIntegrationTest
 	private static void disabledCleanup() throws Exception
 	{
 		final RecordingManager manager = allocate(RecordingManager.class);
+		pvpDriver(manager);
 		manager.actors = new ConcurrentHashMap<>();
 		set(manager, PhantomManager.class, "_phantoms", manager.actors);
 		set(manager, PhantomManager.class, "_duelsToCancel", new ConcurrentHashMap<Integer, Long>());

@@ -40,6 +40,7 @@ import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GearOrders;
 import org.l2jmobius.gameserver.livingpop.GearRules;
+import org.l2jmobius.gameserver.livingpop.SoulCrystals;
 import org.l2jmobius.gameserver.livingpop.GoalPlanner;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationConfig;
@@ -65,6 +66,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		testColdQuestShortcuts();
 		testNoblessePath();
 		testBotEnchanting();
+		testSpecialAbilities();
 		testEnchantedPairsAndChests();
 		testSideQuestPicking();
 		testSideQuestReview();
@@ -1277,7 +1279,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 				}
 
 				@Override
-				public long traderStock(String town, int itemId)
+				public long stocked(String town, int itemId)
 				{
 					return (itemId == 955) ? stock[0] : 0L;
 				}
@@ -1486,6 +1488,323 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 			}
 		};
 		check("a failed scroll leaves its crystals less half the base, as RequestEnchantItem", crystalItems.failedEnchant(800, 3).crystals() == 50L);
+	}
+
+	private static void testSpecialAbilities() throws Exception
+	{
+		check("crystal chain: red 0 is 4629, blue 13 is 5914", (SoulCrystals.item(SoulCrystals.RED, 0) == 4629) && (SoulCrystals.item(SoulCrystals.BLUE, 13) == 5914) && java.util.Arrays.equals(SoulCrystals.of(4634), new int[] { SoulCrystals.RED, 5 }) && (SoulCrystals.of(57) == null));
+		check("a sure absorb levels one stage a kill up to the target, a zone with no souls does nothing", (SoulCrystals.levelUp(0, 5, 3.0, st -> 1.0, new Random(1)) == 3) && (SoulCrystals.levelUp(0, 5, 50.0, st -> 1.0, new Random(1)) == 5) && (SoulCrystals.levelUp(2, 5, 1000.0, st -> 0.0, new Random(1)) == 2));
+		long kills = 0;
+		final Random dice = new Random(5);
+		for (int i = 0; i < 2000; i++)
+		{
+			kills += (SoulCrystals.levelUp(0, 1, 100.0, st -> 0.1, dice) == 1) ? 1 : 0;
+		}
+		check("at 10% a kill, 100 kills nearly always level it (1 - 0.9^100)", kills > 1990);
+
+		final Map<Integer, LivingGear.Piece> pieces = new HashMap<>();
+		pieces.put(810, new LivingGear.Piece(810, "Sword of C", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 120, 60, 0, 0, 50_000L));
+		pieces.put(811, new LivingGear.Piece(811, "Sword of C - Haste", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 120, 60, 0, 0, 60_000L));
+		SoulCrystals.setRecipes(List.of(new SoulCrystals.Recipe(810, SoulCrystals.GREEN, 5, 2131, 97L, 291_000L, 812, "Health"), new SoulCrystals.Recipe(810, SoulCrystals.RED, 5, 2131, 97L, 291_000L, 811, "Haste"), new SoulCrystals.Recipe(810, SoulCrystals.BLUE, 5, 2131, 97L, 291_000L, 813, "Focus")));
+		final ColdLife.GearShop shop = new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return pieces::get;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return WARRIOR;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+		};
+		final ColdLife.PriceBook book = new ColdLife.PriceBook()
+		{
+			@Override
+			public SupplyPlanner.Prices prices(int level, int gearTier)
+			{
+				return LivingTravelTest.prices();
+			}
+
+			@Override
+			public long listPrice(int itemId)
+			{
+				return (itemId == 2131) ? 1000L : 0L;
+			}
+		};
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog(), supply(), travel, book, new HashMap<>(), new Random(3), null, level -> 0L, null, null, shop);
+		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
+		final ColdBot fighter = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		fighter.setGear("weapon:810");
+		fighter.setEnchant(810, 3);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.specialAbility(fighter, alpha, context, log);
+		check("a fighter takes Q350's crystal of the colour of Haste", fighter.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 0), 0L) == 1L);
+		check("its crystal levels to the stage its weapon takes", ColdLife.crystalTarget(fighter, ColdLife.heldCrystal(fighter)) == 5);
+		check("its crystal is never sold", ColdLife.keep(fighter, storageContext(10, null)).containsKey(SoulCrystals.item(SoulCrystals.RED, 0)));
+		final ColdBot pilotCrystal = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		pilotCrystal.setId(-fighter.getId() - 1L); // a real player's character on autopilot: negative row id
+		pilotCrystal.setGear("weapon:810");
+		pilotCrystal.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 0), 1L);
+		check("a real player's character on autopilot keeps no soul crystal: it sells as on main", !ColdLife.keep(pilotCrystal, storageContext(10, null)).containsKey(SoulCrystals.item(SoulCrystals.RED, 0)));
+		fighter.getItems().remove(SoulCrystals.item(SoulCrystals.RED, 0), 1L);
+		fighter.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);
+		fighter.getItems().takeIn(2131, 10L);
+		ColdLife.specialAbility(fighter, alpha, context, log);
+		check("short of gemstones with no trader stock, it waits (no NPC sells gemstones)", "weapon:810".equals(fighter.getGear()) && (ColdLife.heldCrystal(fighter) != null) && log.stream().anyMatch(e -> e.text().contains("lacks 87 gemstones")));
+		{
+			// With the trader holding enough, it buys the 87 it lacks in one go, out of its gear budget.
+			final ColdLife.Storage plain = storageContext(10, null).storage();
+			final long[] gems = {100L};
+			final ColdLife.Storage trader = new ColdLife.Storage()
+			{
+				@Override
+				public BotItems.Catalog catalog()
+				{
+					return plain.catalog();
+				}
+
+				@Override
+				public int carryLimit(ColdBot bot)
+				{
+					return plain.carryLimit(bot);
+				}
+
+				@Override
+				public int warehouseLimit(ColdBot bot)
+				{
+					return plain.warehouseLimit(bot);
+				}
+
+				@Override
+				public String name(int itemId)
+				{
+					return plain.name(itemId);
+				}
+
+				@Override
+				public int futureGearLevels()
+				{
+					return 0;
+				}
+
+				@Override
+				public long stocked(String town, int itemId)
+				{
+					return (itemId == 2131) ? gems[0] : 0L;
+				}
+
+				@Override
+				public long traderSellPrice(int itemId)
+				{
+					return (itemId == 2131) ? 1000L : 0L;
+				}
+
+				@Override
+				public long buyFromTrader(ColdBot bot, String town, int itemId, long count, long maxPrice)
+				{
+					final long n = Math.min(count, gems[0]);
+					gems[0] -= n;
+					bot.setAdena(bot.getAdena() - (n * 1000L));
+					bot.getItems().takeIn(itemId, n);
+					return n;
+				}
+			};
+			final ColdLife.Context stocked = new ColdLife.Context(catalog(), supply(), travel, book, new HashMap<>(), new Random(3), null, level -> 0L, null, null, shop, null, null, trader);
+			final ColdBot buyer = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			buyer.setGear("weapon:810");
+			buyer.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);
+			buyer.getItems().takeIn(2131, 10L);
+			ColdLife.specialAbility(buyer, alpha, stocked, new ArrayList<>());
+			check("with the trader's stock it buys the gemstones it lacks in one go and has the ability put in", "weapon:811".equals(buyer.getGear()) && (gems[0] == 13L) && !buyer.getItems().held().containsKey(2131));
+		}
+		check("the gemstones it found wait for the blacksmith", ColdLife.keep(fighter, storageContext(10, null)).getOrDefault(2131, 0L) == 10L);
+		fighter.getItems().takeIn(2131, 87L); // found the rest
+		ColdLife.specialAbility(fighter, alpha, context, log);
+		check("at the stage, the blacksmith makes the Haste version and the enchant stays", "weapon:811".equals(fighter.getGear()) && (fighter.getEnchant(811) == 3) && (fighter.getEnchant(810) == 0));
+		check("it pays the blacksmith's adena and uses its gemstones", (fighter.getAdena() == (1_000_000L - 291_000L)) && !fighter.getItems().held().containsKey(2131) && (ColdLife.heldCrystal(fighter) == null));
+		ColdLife.specialAbility(fighter, alpha, context, log);
+		check("an ability weapon takes no new crystal", ColdLife.heldCrystal(fighter) == null);
+		{
+			final ColdBot live = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			live.setGear("weapon:810");
+			live.setHotLock(true);
+			live.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 0), 1L);
+			ColdLife.levelCrystal(live, 1.0, stage -> 1.0, new Random(1), new ArrayList<>()); // one live last hit on a monster that surely levels it
+			check("a live bot's last hit raises its crystal one stage", live.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 1), 0L) == 1L);
+			ColdLife.levelCrystal(live, 50.0, stage -> 1.0, new Random(1), new ArrayList<>());
+			check("never past the stage its weapon takes", live.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 5), 0L) == 1L);
+			live.getItems().takeIn(2131, 97L);
+			ColdLife.specialAbility(live, alpha, context, new ArrayList<>());
+			check("a live bot has the blacksmith put the ability in too", "weapon:811".equals(live.getGear()));
+			final ColdBot pilot = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			pilot.setId(-78L); // a real player's character on autopilot
+			pilot.setHotLock(true);
+			pilot.setGear("weapon:810");
+			ColdLife.specialAbility(pilot, alpha, context, new ArrayList<>());
+			check("a real player's character on autopilot takes no crystal", ColdLife.heldCrystal(pilot) == null);
+		}
+		final ColdBot poor = bot(45, "Near Woods", 1000L, 10L, 2L, 5000);
+		poor.setGear("weapon:810");
+		poor.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 5), 1L);
+		poor.getItems().takeIn(2131, 97L);
+		final boolean farOff = ColdLife.specialAbility(poor, alpha, context, log); // earns nothing yet: the fee is out of reach
+		poor.setIncomeRate(200_000.0); // the rest within a few hours of hunting
+		final boolean saving = ColdLife.specialAbility(poor, alpha, context, log);
+		check("without the money it keeps its crystal; it saves (buys no shop gear) only while its hunting earns the fee within hours", !farOff && saving && "weapon:810".equals(poor.getGear()) && (ColdLife.heldCrystal(poor) != null) && log.stream().anyMatch(e -> e.text().contains("saves for the blacksmith")));
+		final ColdBot changed = bot(45, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		changed.setGear("weapon:810");
+		changed.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 7), 1L); // levelled for a weapon it no longer wears
+		final boolean changedSaving = ColdLife.specialAbility(changed, alpha, context, log);
+		check("a crystal past the stage its new weapon takes is thrown away for a new one", !changedSaving && (changed.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 7), 0L) == 0L) && (changed.getItems().held().getOrDefault(SoulCrystals.item(SoulCrystals.RED, 0), 0L) == 1L));
+		final ColdBot young = bot(39, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+		young.setGear("weapon:810");
+		ColdLife.specialAbility(young, alpha, context, log);
+		check("below 40 no crystal", ColdLife.heldCrystal(young) == null);
+		final Map<Integer, LivingGear.Piece> saPieces = Map.of(811, new LivingGear.Piece(811, "Sword - Haste", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 120, 60, 0, 0, 10_000L), 812, new LivingGear.Piece(812, "Better C Sword", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 130, 60, 0, 0, 10_000L), 813, new LivingGear.Piece(813, "B Sword", LivingGear.Kind.WEAPON, 3, "SWORD", false, false, false, 150, 70, 0, 0, 10_000L));
+		final LivingGear.Items saItems = new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return saPieces.get(itemId);
+			}
+
+			@Override
+			public boolean ability(int itemId)
+			{
+				return itemId == 811;
+			}
+		};
+		final LivingGear.Fit swordFit = new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
+		final Map<LivingGear.Slot, Integer> saGear = new java.util.EnumMap<>(Map.of(LivingGear.Slot.WEAPON, 811));
+		check("a better weapon of the same grade does not replace one with a special ability", LivingGear.gain(saGear, LivingGear.Slot.WEAPON, saPieces.get(812), swordFit, saItems) <= 0);
+		check("a higher grade weapon still does", LivingGear.gain(saGear, LivingGear.Slot.WEAPON, saPieces.get(813), swordFit, saItems) > 0);
+		{
+			// A real player's character on autopilot picks up as on main: a better same-grade weapon replaces its special-ability one (A grade:
+			// at C and B a bot of that level takes shadow weapons only).
+			// It wears a full set too (chest 840, set gloves 841): main keeps set gloves over better same-grade gloves of no set (842).
+			final Map<Integer, LivingGear.Piece> aPieces = Map.of(831, new LivingGear.Piece(831, "A Sword - Haste", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 200, 100, 0, 0, 50_000L), 832, new LivingGear.Piece(832, "Better A Sword", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 210, 100, 0, 0, 50_000L), 840, new LivingGear.Piece(840, "A Set Breastplate", LivingGear.Kind.CHEST, 4, "HEAVY", false, false, true, 0, 0, 300, 0, 50_000L), 841, new LivingGear.Piece(841, "A Set Gloves", LivingGear.Kind.GLOVES, 4, "HEAVY", false, false, false, 0, 0, 50, 0, 50_000L), 842, new LivingGear.Piece(842, "Better A Gloves", LivingGear.Kind.GLOVES, 4, "HEAVY", false, false, false, 0, 0, 80, 0, 50_000L));
+			final LivingGear.Items aItems = new LivingGear.Items()
+			{
+				@Override
+				public LivingGear.Piece piece(int itemId)
+				{
+					return aPieces.get(itemId);
+				}
+
+				@Override
+				public boolean inSet(int chestId, int pieceId)
+				{
+					return (chestId == 840) && (pieceId == 841);
+				}
+
+				@Override
+				public boolean ability(int itemId)
+				{
+					return itemId == 831;
+				}
+			};
+			final LivingGear.Items mainItems = new LivingGear.Items() // main's view: look-ups and set rules, no special abilities
+			{
+				@Override
+				public LivingGear.Piece piece(int itemId)
+				{
+					return aPieces.get(itemId);
+				}
+
+				@Override
+				public boolean inSet(int chestId, int pieceId)
+				{
+					return aItems.inSet(chestId, pieceId);
+				}
+			};
+			final Map<LivingGear.Slot, Integer> aGear = LivingGear.decode("weapon:831,chest:840,gloves:841");
+			final ColdLife.GearShop saShop = new ColdLife.GearShop()
+			{
+				@Override
+				public LivingGear.Items items()
+				{
+					return aItems;
+				}
+
+				@Override
+				public LivingGear.Fit fit(int classId)
+				{
+					return swordFit;
+				}
+
+				@Override
+				public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+				{
+					return List.of();
+				}
+
+				@Override
+				public boolean wearable(int itemId)
+				{
+					return true;
+				}
+
+				@Override
+				public int tierStep()
+				{
+					return 10;
+				}
+			};
+			final ColdBot saPilot = bot(65, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			saPilot.setGear("weapon:831,chest:840,gloves:841");
+			final List<LivingGear.Piece> aFound = List.of(aPieces.get(832), aPieces.get(842));
+			final List<LivingGear.Change> saPick = ColdLife.hotDrops(saPilot, saShop, true, 65, new java.util.EnumMap<>(aGear), aFound, aItems);
+			check("an autopilot pilot swaps its special-ability weapon for a better one of the same grade and keeps its set gloves, as on main", (saPick.size() == 1) && (saPick.get(0).piece().itemId() == 832));
+			check("(the pilot's pick-up is main's: the same changes)", saPick.equals(LivingGear.wearDrops(new java.util.EnumMap<>(aGear), aFound, ColdLife.fitOf(saPilot, saShop), 65, mainItems)));
+			check("(a living bot keeps the weapon)", ColdLife.hotDrops(saPilot, saShop, false, 65, new java.util.EnumMap<>(aGear), List.of(aPieces.get(832)), aItems).isEmpty());
+			// keep(): a pilot's bag weighs as main's does, so it keeps the better same-grade weapon main keeps; a living bot sells it.
+			final ColdLife.Context k = storageContext(10, null);
+			final ColdLife.Context saKeep = new ColdLife.Context(k.catalog(), k.supply(), k.travel(), k.priceBook(), k.occupancy(), k.random(), k.risk(), k.expToNext(), k.classQuestMs(), k.skills(), saShop, k.combat(), null, k.storage());
+			final ColdBot keepPilot = bot(65, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			keepPilot.setId(-79L); // a real player's character on autopilot
+			keepPilot.setGear("weapon:831,chest:840,gloves:841");
+			keepPilot.getItems().takeIn(832, 1L);
+			check("an autopilot pilot keeps a better same-grade weapon over its special-ability one, as on main", ColdLife.keep(keepPilot, saKeep).containsKey(832));
+			final ColdBot keepLiving = bot(65, "Near Woods", 1_000_000L, 10L, 2L, 5000);
+			keepLiving.setGear("weapon:831,chest:840,gloves:841");
+			keepLiving.getItems().takeIn(832, 1L);
+			check("(a living bot sells it: it keeps its special-ability weapon)", !ColdLife.keep(keepLiving, saKeep).containsKey(832));
+		}
+		SoulCrystals.setRecipes(List.of(new SoulCrystals.Recipe(820, SoulCrystals.RED, 11, 2133, 10L, 1_000_000L, 821, "Haste"), new SoulCrystals.Recipe(810, SoulCrystals.RED, 5, 2131, 97L, 291_000L, 811, "Haste")));
+		check("Mammon's stage 11-13 recipes are read too (A and S abilities)", (SoulCrystals.recipes(820).size() == 1) && (SoulCrystals.recipes(820).get(0).stage() == 11));
+		pieces.put(820, new LivingGear.Piece(820, "Sword of A", LivingGear.Kind.WEAPON, 4, "SWORD", false, false, false, 200, 100, 0, 0, 5_000_000L));
+		final ColdBot aGrade = bot(65, "Near Woods", 0L, 10L, 2L, 5000);
+		aGrade.setGear("weapon:820");
+		aGrade.getItems().takeIn(SoulCrystals.item(SoulCrystals.RED, 10), 1L);
+		ColdLife.levelCrystal(aGrade, 1.0, stage -> (stage == 10) ? 1.0 : 0.0, new Random(1), log); // a raid boss's souls for stage 10
+		check("a raid boss's souls take a stage 10 crystal to the A weapon's stage 11", (ColdLife.heldCrystal(aGrade)[1] == 11) && (ColdLife.crystalTarget(aGrade, ColdLife.heldCrystal(aGrade)) == 11));
+		aGrade.setGear("weapon:810"); // back to a C sword (stage 5 recipes)
+		ColdLife.specialAbility(aGrade, alpha, context, log);
+		check("a raid-souled crystal is kept when its weapon changes (no stage 0 crystal instead)", (ColdLife.heldCrystal(aGrade) != null) && (ColdLife.heldCrystal(aGrade)[1] == 11));
+		SoulCrystals.setRecipes(List.of());
 	}
 
 	private static void testEnchantedPairsAndChests() throws Exception

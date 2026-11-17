@@ -272,6 +272,7 @@ final class LivingPopulationLifecycle
 		long shotFloor(int itemId);
 		void listenForQuestKills(ColdQuest.Data quests);
 		void dropQuestKillListeners();
+		void listenForCrystalKills();
 		void seed(long now);
 		void renamePlaceholders(List<ColdBot> bots);
 		int dwarfLine(long botId);
@@ -501,6 +502,7 @@ final class LivingPopulationLifecycle
 
 		// The class quest runner (item 17B): the quests it walks step by step, and the live kills that roll their drops (item 17C).
 		_host.dropQuestKillListeners();
+		_host.listenForCrystalKills(); // a live bot's last hits level its soul crystal
 		_host.setQuests(null);
 		try
 		{

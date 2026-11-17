@@ -2075,6 +2075,7 @@ const state = {
 "BotRace":"True",
 "BotRecommends":"True",
 "BotRepentPkKills":"10",
+"BotSpecialAbilities":"True",
 "BotStriders":"True",
 "BotTreasureChests":"True",
 "BotWyvern":"True",

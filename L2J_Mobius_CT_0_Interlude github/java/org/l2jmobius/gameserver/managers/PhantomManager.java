@@ -85,6 +85,7 @@ import org.l2jmobius.gameserver.livingpop.ChestRules;
 import org.l2jmobius.gameserver.livingpop.DimensionalRifts;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
+import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingManor;
 import org.l2jmobius.gameserver.livingpop.ManorPlanner;

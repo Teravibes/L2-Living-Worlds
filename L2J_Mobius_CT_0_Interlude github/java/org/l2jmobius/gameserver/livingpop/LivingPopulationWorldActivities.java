@@ -91,7 +91,7 @@ final class LivingPopulationWorldActivities
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents);
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given);
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies);
-		long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour);
+		long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare);
 		void cursedDrop(ColdBot taker, double kills, int x, int y, int z, String by, List<DecisionLog.Event> events);
 		void deathPenalty(ColdBot bot, Player body, List<DecisionLog.Event> events);
 		boolean holdsCursed(ColdBot bot);
@@ -241,7 +241,7 @@ final class LivingPopulationWorldActivities
 			synchronized (bot)
 			{
 				final List<DecisionLog.Event> events = new ArrayList<>();
-				final long earned = _host.creditFour(bot, result, _now, spentMs(result), _life, _economy, _expToNext, _maxLevel, _targetLevel, _director, _host.topLevel(), events, null, (side == null) ? null : side.pet(), (side == null) ? 1 : side.petOwnerShare(), (side == null) ? 0 : side.summonCrystal(), (side == null) ? 0 : side.summonUpkeepPerHour());
+				final long earned = _host.creditFour(bot, result, _now, spentMs(result), _life, _economy, _expToNext, _maxLevel, _targetLevel, _director, _host.topLevel(), events, null, (side == null) ? null : side.pet(), (side == null) ? 1 : side.petOwnerShare(), (side == null) ? 0 : side.summonCrystal(), (side == null) ? 0 : side.summonUpkeepPerHour(), 1.0);
 				events.add(new DecisionLog.Event("hunt4", "Hunted " + DecisionLog.num(result.killCount()) + " monsters on its clan quest (" + (result.fightMs() / 1000) + " s fighting, " + (result.restMs() / 1000) + " s resting, " + (result.searchMs() / 1000) + " s searching)"));
 				for (double restored : result.revives())
 				{

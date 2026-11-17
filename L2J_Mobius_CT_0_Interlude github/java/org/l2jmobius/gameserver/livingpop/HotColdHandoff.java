@@ -1635,6 +1635,49 @@ public class HotColdHandoff
 		}
 	}
 
+	/**
+	 * A live kill of a monster that levels soul crystals: each live bot of the killer's party (or the killer alone) whose crystal takes this monster's souls
+	 * levels it in its row, by the monster's absorb type (LivingPopulationManager.soulChance: last hit, one random member of the party, the whole party).
+	 * Never a real player's character on autopilot (its crystal is the player's own). Game thread.
+	 */
+	public void crystalKill(Player killer, int npcId)
+	{
+		final ColdLife.Context life = _life;
+		if ((life == null) || (killer == null) || !ColdLife.specialAbilities())
+		{
+			return;
+		}
+		final org.l2jmobius.gameserver.model.groups.Party group = killer.getParty(); // read once: it may be disbanded meanwhile
+		final List<Player> party = (group != null) ? List.copyOf(group.getMembers()) : List.of(killer); // a copy: a member leaving between the size and the pick must not throw
+		final Player chosen = party.get(Rnd.get(party.size()));
+		for (HotEntry entry : _hot.values())
+		{
+			final ColdBot bot = entry._bot;
+			final Player member = entry._player;
+			if ((bot == null) || (member == null) || !party.contains(member))
+			{
+				continue;
+			}
+			if (_pilots.contains(bot.getId()))
+			{
+				continue; // a real player's character on autopilot: its crystal is the player's own
+			}
+			synchronized (bot)
+			{
+				if (_hot.get(bot.getId()) == entry)
+				{
+					final boolean isKiller = member == killer;
+					final boolean isChosen = member == chosen;
+					final List<DecisionLog.Event> events = new ArrayList<>();
+					ColdLife.levelCrystal(bot, 1.0, stage -> LivingPopulationManager.soulChance(npcId, stage, isKiller ? 1.0 : 0.0, isChosen ? 1.0 : 0.0), life.random(), events);
+					if (!events.isEmpty())
+					{
+						bot.getDecisions().addTick(LivingClock.now(), events); // (an empty tick would close the bot's open situations in its log)
+					}
+				}
+			}
+		}
+	}
 	/** Gives the live character the experience and SP a quest just gave its row, as a quest script does (Quest.addExpAndSp: the server's rates, levels, skills). */
 	private static void giveQuestReward(Player player, ColdBot bot)
 	{

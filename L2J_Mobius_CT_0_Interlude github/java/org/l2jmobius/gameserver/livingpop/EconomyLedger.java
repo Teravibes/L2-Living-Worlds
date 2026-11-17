@@ -117,6 +117,8 @@ public final class EconomyLedger
 		CRYSTALLIZED(false, "Gear crystallized by crafters"),
 		CRYSTALS_MADE(true, "Crystals made by crafters"),
 		CRYSTALS_USED(false, "Crystals used in crafts"),
+		QUEST_ITEMS(true, "Quest items given to bots"),
+		BLACKSMITH_USED(false, "Taken by blacksmiths"),
 		WYVERN_RIDES(false, "Crystals paid for wyvern rides"),
 		WYVERN_REFUNDS(true, "Wyvern ride crystals given back when the bot went hot mid-flight"),
 		ANCIENT_ADENA_IN(true, "Ancient Adena from seal stones traded at the priests (value at its price)"),

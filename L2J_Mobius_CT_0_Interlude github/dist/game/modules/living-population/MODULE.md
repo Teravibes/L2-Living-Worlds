@@ -707,15 +707,46 @@ server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchan
   first copy's enchant; a live bot weighs a picked-up copy at +0 when a copy of that item is already worn at its level or
   higher (the level it would keep), and takes off the +0 copy, not the enchanted one.
 - A real player's character on autopilot picks up loot exactly as on main: everything weighed at +0, no gear rules' chest
-  filter. Its row records no enchants, so its keeps and shopping weigh at +0 too; it never reads or buys enchant scrolls, its
-  town sale holds back none of the items newer rules keep (enchant scrolls, the noblesse path's items, the Antique Brooch,
-  Q234's weapons), and the autopilot never sets a player's enchants from the row.
+  filter, no special-ability weapon keep. Its row records no enchants, so its keeps and shopping weigh at +0 too; it never reads or buys enchant scrolls, its
+  town sale holds back no soul crystals, gemstones or enchant scrolls (it keeps the noblesse path's items, the Antique
+  Brooch and Q234's weapons as on main), and the autopilot never sets a player's enchants from the row.
 - Bots start enchant tracking fresh from this PR: main never tracked bot enchants, so a character's leftover +N from before
   is set to its record's level (+0) on its next spawn, never adopted.
 
 Shortcuts: a bot reads no scroll on its shield (a shield enchanted otherwise still counts); blessed scrolls come only from
 drops and spoils; of a pair only one copy is ever enchanted (enchants are kept per
 item id, on one copy).
+
+## Weapon special abilities (`BotSpecialAbilities`)
+
+The soul crystal line, by the server's own data (`SoulCrystals`):
+- From level 40, a cold bot whose weapon takes a special ability (the regular blacksmiths' C and B recipes and the
+  Blacksmith of Mammon's A and S ones, read from the multisell lists once they are loaded) gets a stage 0 soul crystal (Q350) of the colour of the ability its role wants most on that
+  weapon: fighters Haste, Focus, Critical Damage, Health, Anger...; mages Acumen, Empower, M. Atk., Magic Power, Mana Up...
+- While it hunts, its crystal absorbs souls: each kill of a monster that takes the crystal's stage (LevelUpCrystalData,
+  the stock roll of chance + 1 in 100) raises it, up to the exact stage its weapon's recipe takes. Hunting alone it takes
+  every absorb type (the Primeval Isle Tyrannosaurs' one-random-member souls for stages 10 and 11 too).
+- Stages 10 to 13 (A and S) come mostly from raid bosses: when its raid party wins, the boss's souls go by its absorb type
+  (to every member of the party that landed the last hit, or to one of them drawn at random: Anakazel, Roaring Skylancer,
+  Beast Lord Behemoth, Ember...). A live bot's kills follow the same rules for its party.
+- On a town visit with the crystal at that stage, the blacksmith puts it in: the recipe's gemstones (those it lacks bought
+  from the town trader's stock: no NPC sells gemstones; with too few there it waits, and keeps the ones it found) and adena; its weapon becomes the ability version at the same enchant. The ability version's own
+  skill counts on the cold model 4.0 bodies and on the live character (it is the real item). While its crystal is ready and
+  its hunting earns the missing fee within 4 hours, it saves (buys no shop gear; a broken piece is still bought again),
+  for at most 8 hours (then its income fell short and it shops again).
+- A weapon with a special ability is kept until a weapon of a higher grade replaces it: a better piece of the same grade
+  (in a shop, a drop, a coupon, a crafter's) does not, so the fee is not thrown away.
+- A live bot does the same: its own kills level its crystal by the monster's absorb type, and the blacksmith's weapon is put
+  on its character at the same enchant. A real player's character on autopilot never does: its crystal and weapon are the
+  player's (and its pick-up is main's: a better weapon of the same grade may replace one with a special ability).
+- The crystal is never sold. A crystal its weapon cannot use (the weapon changed) is thrown away for a new one, except one
+  past stage 10 (raid souls): that is kept for a weapon that takes it.
+
+Shortcuts: Q350's crystal and the blacksmith are had in any town; the absorb is taken as used on every kill;
+the Blacksmith of Mammon's A and S abilities are had in any town too (not in the Seven Signs catacombs); bots do not choose
+zones or raids for souls (a raid soul comes when a party happens to go); souls of the grand bosses the raid director does
+not fight (Antharas, Valakas, Frintezza, Zaken) are never had; a live bot's crystal sits in its row's bag, not in its
+character's inventory; the 2.0 gear stats do not count the ability.
 
 ## Grand Olympiad for noble bots (`ColdOlympiad`)
 

@@ -2630,6 +2630,15 @@ final class LivingPopulationRaidRuntime
 		}
 
 		@Override
+		public void raidSouls(ColdBot bot, RaidDirector.BossInfo boss, boolean inKillerParty, boolean chosen, List<DecisionLog.Event> events)
+		{
+			if (inKillerParty)
+			{
+				ColdLife.levelCrystal(bot, 1.0, stage -> LivingPopulationManager.soulChance(boss.id(), stage, chosen ? 1.0 : 0.0, chosen ? 1.0 : 0.0), _host.random(), events); // (a raid's last hit is drawn as its random member)
+			}
+		}
+
+		@Override
 		public void raidPoints(ColdBot bot, RaidDirector.BossInfo boss)
 		{
 			if (bot.getCharId() > 0) // a bot with no character yet has no raid record (nor a clan)

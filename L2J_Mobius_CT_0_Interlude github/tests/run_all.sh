@@ -106,6 +106,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdQuest.java"
 	"java/org/l2jmobius/gameserver/livingpop/RecipeGoals.java"
 	"java/org/l2jmobius/gameserver/livingpop/Subclasses.java"
+	"java/org/l2jmobius/gameserver/livingpop/SoulCrystals.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdOlympiad.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdHeroes.java"
 	"java/org/l2jmobius/gameserver/livingpop/HotOlympiad.java"

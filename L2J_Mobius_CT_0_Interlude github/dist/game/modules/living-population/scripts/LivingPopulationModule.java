@@ -196,6 +196,7 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setClanReputation(LivingClans::addQuestReputation); // Q508 to Q510 pay their clan reputation
 		ColdLife.setFateWeaponSink(context.config().getBoolean("Q234WeaponSink", false));
 		ColdLife.setEnchanting(context.config().getBoolean("BotEnchanting", true));
+		ColdLife.setSpecialAbilities(context.config().getBoolean("BotSpecialAbilities", true));
 		LivingPopulationManager.getInstance().setColdOlympiad(context.config().getBoolean("ColdOlympiad", true));
 		LivingPopulationManager.getInstance().setHotOlympiad(context.config().getBoolean("HotOlympiad", true));
 		org.l2jmobius.gameserver.livingpop.ColdHeroes.setEnabled(context.config().getBoolean("BotHeroes", true));

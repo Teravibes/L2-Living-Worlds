@@ -137,6 +137,8 @@ final class LivingPopulationColdResolver
 		List<ColdBot> coldParty(ColdBot bot);
 		void convertGear(ColdBot bot, List<DecisionLog.Event> events);
 		void cursedSpan(ColdBot bot, double kills, long huntedMs, boolean died, ColdLife.Context life, long now, List<DecisionLog.Event> events);
+		void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events);
+		void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, double share, List<DecisionLog.Event> events);
 		boolean fourHunts();
 		ZoneCombat.PartyOutcome partyChoice(ZoneCombat combat, ColdBot bot, int level, double perKill, double soloKills, long now, IntToLongFunction expToNextLevel);
 		double ratePerMinute(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy);
@@ -303,6 +305,7 @@ final class LivingPopulationColdResolver
 					bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + lootValue));
 					huntAdena += lootValue;
 				}
+				_host.soulCrystalSpan(bot, kills, events); // its soul crystal absorbs the span's souls
 			}
 			// Gear kept per slot: the weapons and armor its kills dropped are rolled for real; it wears the better ones.
 			if ((_host.gear() != null) && _host.travelConfig().dropIncome() && (huntedMs > 0))
@@ -956,7 +959,7 @@ final class LivingPopulationColdResolver
 		if (result != null)
 		{
 			kills = result.killCount();
-			huntAdena = creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour);
+			huntAdena = creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, party ? (1.0 / Math.max(1, partySize)) : 1.0);
 			events.add(new DecisionLog.Event("hunt4", "Hunted " + DecisionLog.num((long) kills) + " monsters in " + zone.name() + " (" + (result.fightMs() / 1000) + " s fighting, " + (result.restMs() / 1000) + " s resting, " + (result.searchMs() / 1000) + " s searching)"));
 			for (double restored : result.revives())
 			{
@@ -1066,7 +1069,7 @@ final class LivingPopulationColdResolver
 		}
 	}
 
-	long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour)
+	long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare)
 	{
 		final double kills = result.killCount();
 		if (zone != null)
@@ -1108,6 +1111,7 @@ final class LivingPopulationColdResolver
 		bot.mixShotsPerKill(result.shots() / kills, huntedMs / 3_600_000.0); // a running average, so one short span cannot swing the shot stock
 	}
 			ColdLife.useArrows(bot, kills, result.shots() / kills);
+			_host.soulCrystalKills(bot, result.kills(), crystalShare, events); // its soul crystal absorbs the souls of the monsters it really killed
 		}
 		bot.drinkPotions(result.potions());
 		if (petOut != null)

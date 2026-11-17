@@ -769,6 +769,7 @@ final class LivingStateCapture
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+		_mgr.recordEnchants(bot, player);
 		captureAugment(bot, player);
 	}
 

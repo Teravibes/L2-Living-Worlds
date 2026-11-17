@@ -210,11 +210,8 @@ public final class LivingGear
 			return false;
 		}
 
-		/**
-		 * @param chestId a chest piece
-		 * @return whether it is the chest of an armor set
-		 */
-		default boolean setChest(int chestId)
+		/** @return whether the item is a weapon with a special ability put in (a soul crystal at the blacksmith) */
+		default boolean ability(int itemId)
 		{
 			return false;
 		}
@@ -233,6 +230,15 @@ public final class LivingGear
 		default int enchant(int itemId)
 		{
 			return 0;
+		}
+
+		/**
+		 * @param chestId a chest piece
+		 * @return whether it is the chest of an armor set
+		 */
+		default boolean setChest(int chestId)
+		{
+			return false;
 		}
 	}
 
@@ -517,6 +523,11 @@ public final class LivingGear
 			return after - before;
 		}
 		final int gain = score(piece, fit) - worth(gear, slot, fit, items);
+		final Piece worn = (gear.get(Slot.WEAPON) == null) ? null : items.piece(gear.get(Slot.WEAPON));
+		if ((slot == Slot.WEAPON) && (worn != null) && items.ability(worn.itemId()) && fits(worn, fit) && (piece.grade() <= worn.grade()))
+		{
+			return Math.min(0, gain); // a weapon with a special ability is kept until a higher grade one replaces it (its fee would be lost)
+		}
 		if (completesSet(gear, slot, piece, fit, items))
 		{
 			return Math.max(1, gain);

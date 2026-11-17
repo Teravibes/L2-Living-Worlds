@@ -338,8 +338,8 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		return (_catalog.vendorPrice(itemId) * _host.traders().pricePercent()) / 100L;
 	}
 
-	@Override
-	public long traderStock(String town, int itemId)
+	/** @return how many of an item the town trader holds that a bot may buy (what players' requests set aside is never sold to a bot) */
+	private long traderStock(String town, int itemId)
 	{
 		return Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
 	}
@@ -349,6 +349,24 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 		return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+	}
+
+	@Override
+	public long buyFromTrader(ColdBot bot, String town, int itemId, long count, long maxPrice)
+	{
+		final long price = traderSellPrice(itemId);
+		final long n = ((price <= 0L) || (price > maxPrice)) ? 0L : Math.min(Math.min(count, stocked(town, itemId)), bot.getAdena() / price);
+		if ((n <= 0L) || (_host.townStock().take(town, TownStock.TRADER, itemId, n) == null))
+		{
+			return 0L;
+		}
+		final long paid = n * price;
+		bot.setAdena(bot.getAdena() - paid);
+		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town, paid);
+		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, n, paid);
+		bot.getItems().takeIn(itemId, n);
+		_host.syncShopkeepers();
+		return n;
 	}
 
 	@Override
@@ -469,7 +487,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	@Override
 	public long stocked(String town, int itemId)
 	{
-		return ((town == null) || !_host.townStockShops()) ? 0L : Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L));
+		return ((town == null) || !_host.townStockShops()) ? 0L : traderStock(town, itemId);
 	}
 
 	@Override

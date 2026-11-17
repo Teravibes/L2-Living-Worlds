@@ -208,6 +208,7 @@ public class LivingPopulationManager
 		}
 		return off;
 	}
+	private final List<AbstractEventListener> _crystalKillListeners = new ArrayList<>(); // on the soul-crystal monsters' templates: a live bot's last hit levels its crystal
 	private final List<AbstractEventListener> _questKillListeners = new ArrayList<>(); // on the quest monsters' templates, so a live bot's kill of one rolls its quest drop (item 17C)
 	private volatile ColdQuest.Data _quests; // the class quests the cold quest runner walks (quest_steps.tsv), loaded with the fight tables
 	private volatile boolean _expGap = true; // hunting pays x 5/6 a level past 5 levels above the zone's monsters, like the server
@@ -429,6 +430,7 @@ public class LivingPopulationManager
 		@Override public long shotFloor(int itemId) { return LivingPopulationManager.this.shotFloor(itemId); }
 		@Override public void listenForQuestKills(ColdQuest.Data quests) { LivingPopulationManager.this.listenForQuestKills(quests); }
 		@Override public void dropQuestKillListeners() { LivingPopulationManager.this.dropQuestKillListeners(); }
+		@Override public void listenForCrystalKills() { LivingPopulationManager.this.listenForCrystalKills(); }
 		@Override public void seed(long now) { LivingPopulationManager.this.seed(now); }
 		@Override public void renamePlaceholders(List<ColdBot> bots) { LivingPopulationManager.this.renamePlaceholders(bots); }
 		@Override public int dwarfLine(long botId) { return LivingPopulationManager.this.dwarfLine(botId); }
@@ -2779,8 +2781,33 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** Listens on the templates of the monsters that level soul crystals, so a live bot's last hit on one levels the crystal in its row (once: a reload drops the old set first). */
+	private void listenForCrystalKills()
+	{
+		synchronized (_crystalKillListeners)
+		{
+			dropCrystalKillListenersLocked();
+			for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(t.getId()) != null))
+			{
+				final int id = template.getId();
+				final Consumer<OnAttackableKill> kill = event -> _handoff.crystalKill(event.getAttacker(), id);
+				_crystalKillListeners.add(template.addListener(new ConsumerEventListener(template, EventType.ON_ATTACKABLE_KILL, kill, this)));
+			}
+		}
+	}
+
+	private void dropCrystalKillListenersLocked()
+	{
+		_crystalKillListeners.forEach(listener -> listener.getContainer().removeListener(listener));
+		_crystalKillListeners.clear();
+	}
+
 	private void dropQuestKillListeners()
 	{
+		synchronized (_crystalKillListeners)
+		{
+			dropCrystalKillListenersLocked(); // dropped with the quest listeners: at a reload and at stop
+		}
 		_questKillListeners.forEach(listener -> listener.getContainer().removeListener(listener));
 		_questKillListeners.clear();
 	}
@@ -3110,6 +3137,8 @@ public class LivingPopulationManager
 		@Override public double capToZone(ZoneCombat combat, ColdBot bot, double rate, Map<String, Integer> occupancy) { return LivingPopulationManager.this.capToZone(combat, bot, rate, occupancy); }
 		@Override public List<ColdBot> coldParty(ColdBot bot) { return LivingPopulationManager.this.coldParty(bot); }
 		@Override public void convertGear(ColdBot bot, List<DecisionLog.Event> events) { LivingPopulationManager.this.convertGear(bot, events); }
+		@Override public void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events) { LivingPopulationManager.this.soulCrystalSpan(bot, kills, events); }
+		@Override public void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, double share, List<DecisionLog.Event> events) { LivingPopulationManager.this.soulCrystalKills(bot, kills, share, events); }
 		@Override public void cursedSpan(ColdBot bot, double kills, long huntedMs, boolean died, ColdLife.Context life, long now, List<DecisionLog.Event> events) { LivingPopulationManager.this.cursedSpan(bot, kills, huntedMs, died, life, now, events); }
 		@Override public boolean fourHunts() { return LivingPopulationManager.this.fourHunts(); }
 		@Override public ZoneCombat.PartyOutcome partyChoice(ZoneCombat combat, ColdBot bot, int level, double perKill, double soloKills, long now, IntToLongFunction expToNextLevel) { return LivingPopulationManager.this.partyChoice(combat, bot, level, perKill, soloKills, now, expToNextLevel); }
@@ -3227,6 +3256,10 @@ public class LivingPopulationManager
 		_tickOccupancy = occupancy;
 		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : newWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus), _botDyes ? HennaBook.INSTANCE : null) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
+		if ((life != null) && ColdLife.specialAbilities())
+		{
+			ensureSoulRecipes();
+		}
 		final boolean directing = (_raids != null) && (life != null) && (_gear != null) && combat.enabled();
 		if ((_raids != null) && (directing == _raidsIdle))
 		{
@@ -3541,6 +3574,165 @@ public class LivingPopulationManager
 	private ColdOlympiad.Duelist duelist(ColdBot bot, ColdBot foe, ColdLife.Context life, RaidHost host, SiegeBodies bodies)
 	{
 		return _raidRuntime.duelist(bot, foe, life, host, bodies);
+	}
+
+	private volatile boolean _soulRecipesLoaded;
+	/** Zone and crystal stage to the chance a kill there raises the stage (soulCrystalSpan). */
+	private final Map<String, Double> _zoneCrystalChance = new ConcurrentHashMap<>();
+
+	/**
+	 * Reads the blacksmiths' special ability recipes (SoulCrystals) from the server's multisell lists once: every entry that takes one weapon, one soul
+	 * crystal, gemstones and adena and makes one weapon.
+	 */
+	private void ensureSoulRecipes()
+	{
+		if (_soulRecipesLoaded)
+		{
+			return;
+		}
+		final java.util.Collection<org.l2jmobius.gameserver.model.multisell.ListContainer> lists = org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists();
+		if (lists.isEmpty())
+		{
+			return; // multisells not read yet: tried again next pass
+		}
+		final List<SoulCrystals.Recipe> recipes = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : lists)
+		{
+			for (org.l2jmobius.gameserver.model.multisell.Entry entry : list.getEntries())
+			{
+				if (entry.getProducts().size() != 1)
+				{
+					continue;
+				}
+				final ItemTemplate product = ItemData.getInstance().getTemplate(entry.getProducts().get(0).getItemId());
+				int weapon = 0;
+				int[] crystal = null;
+				int gemId = 0;
+				long gems = 0L;
+				long adena = 0L;
+				boolean other = false;
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient ingredient : entry.getIngredients())
+				{
+					final int id = ingredient.getItemId();
+					final ItemTemplate template = ItemData.getInstance().getTemplate(id);
+					if (id == 57)
+					{
+						adena += ingredient.getItemCount();
+					}
+					else if (SoulCrystals.of(id) != null)
+					{
+						crystal = SoulCrystals.of(id);
+					}
+					else if ((id >= 2130) && (id <= 2134)) // Gemstone D to S
+					{
+						gemId = id;
+						gems += ingredient.getItemCount();
+					}
+					else if ((template instanceof Weapon) && (weapon == 0))
+					{
+						weapon = id;
+					}
+					else
+					{
+						other = true;
+					}
+				}
+				if (!other && (crystal != null) && (weapon != 0) && (product instanceof Weapon) && ((_gear == null) || _gear.wearable(product.getId()))) // a product the gear list keeps off players is not made
+				{
+					final String name = product.getName();
+					final int dash = name.lastIndexOf(" - ");
+					recipes.add(new SoulCrystals.Recipe(weapon, crystal[0], crystal[1], gemId, gems, adena, product.getId(), (dash < 0) ? name : name.substring(dash + 3)));
+				}
+			}
+		}
+		SoulCrystals.setRecipes(recipes); // the regular blacksmiths' C and B abilities and the Blacksmith of Mammon's A and S ones
+		_soulRecipesLoaded = true;
+		LOGGER.info("LivingPopulation: " + recipes.size() + " weapon special ability recipe entries read for the bots.");
+	}
+
+	/**
+	 * @return the chance a kill in a zone raises a soul crystal of this stage: its monsters' LevelUpCrystalData chances (the stock roll is
+	 *         {@code getRandom(100) <= chance}: chance + 1 in 100), by their share of the zone's spawns, every absorb type counted for
+	 *         a bot hunting alone (it is the killer and its own party).
+	 */
+	private double zoneCrystalChance(String zoneName, int stage)
+	{
+		final ZoneCatalog.Zone zone = (zoneName == null) ? null : _catalog.zone(zoneName);
+		if ((zone == null) || zone.monsters().isEmpty())
+		{
+			return 0.0;
+		}
+		return _zoneCrystalChance.computeIfAbsent(zone.name() + '|' + stage, key ->
+		{
+			double total = 0.0;
+			double chance = 0.0;
+			for (ZoneCatalog.Monster monster : zone.monsters())
+			{
+				final int weight = Math.max(0, monster.count());
+				total += weight;
+				chance += weight * soulChance(monster.npcId(), stage, 1.0, 1.0); // a bot hunting alone is the killer, its party's random member and its whole party
+			}
+			return (total > 0.0) ? (chance / total) : 0.0;
+		});
+	}
+
+	/**
+	 * @return the chance one kill of this monster raises a soul crystal of a stage for one member (LevelUpCrystalData; the stock roll is chance + 1 in 100):
+	 *         the last hit souls go to the killer, the random-member ones to the member drawn, the whole-party ones to every member of the killer's party
+	 * @param killer the member's share of the last hits (1 for the killer, 0 for the others; a cold party member its share of the party's kills)
+	 * @param chosen its share of the draws for the random-member souls (likewise)
+	 */
+	static double soulChance(int npcId, int stage, double killer, double chosen)
+	{
+		final Map<Integer, org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo> info = org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(npcId);
+		final org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo at = (info == null) ? null : info.get(stage);
+		if (at == null)
+		{
+			return 0.0;
+		}
+		final double share = switch (at.getAbsorbCrystalType())
+		{
+			case LAST_HIT -> killer;
+			case PARTY_ONE_RANDOM -> chosen;
+			case PARTY_RANDOM -> 0.33; // each member about a third of the time (Q350: draws while getRandom(100) < 33)
+			case FULL_PARTY -> 1.0;
+		};
+		return share * Math.min(1.0, (at.getChance() + 1) / 100.0);
+	}
+
+	/**
+	 * A Cold Sim 4.0 span's real kills raise the soul crystal the bot holds, at each monster's own chance by its absorb type (soulChance): a party member
+	 * gets its share of the last-hit and random-member souls and every whole-party soul.
+	 * shortcut: the absorb is taken as used on every kill (players cast it on the monster at half HP).
+	 */
+	void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, double share, List<DecisionLog.Event> events)
+	{
+		final int total = kills.values().stream().mapToInt(Integer::intValue).sum();
+		if (total > 0)
+		{
+			levelCrystal(bot, total, stage -> kills.entrySet().stream().mapToDouble(e -> e.getValue() * soulChance(e.getKey(), stage, share, share)).sum() / total, events); // a party member last-hits (and is drawn for) its share of the party's kills; whole-party souls go to each
+		}
+	}
+
+	/**
+	 * A hunting span's kills raise the soul crystal the bot holds (SoulCrystals.levelUp, at its zone's chances) up to the stage its weapon's recipe takes.
+	 * shortcut: the absorb is taken as used on every kill (players cast it on the monster at half HP); alone it takes every absorb type. A live bot's own kills
+	 * level it through crystalKill.
+	 */
+	void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events)
+	{
+		if (!ColdLife.specialAbilities() || (kills <= 0.0))
+		{
+			return;
+		}
+		final String zone = bot.getZone();
+		levelCrystal(bot, kills, st -> zoneCrystalChance(zone, st), events);
+	}
+
+	/** Raises the bot's soul crystal over {@code kills} kills at these chances by stage (ColdLife.levelCrystal). */
+	private void levelCrystal(ColdBot bot, double kills, java.util.function.IntToDoubleFunction chanceAt, List<DecisionLog.Event> events)
+	{
+		ColdLife.levelCrystal(bot, kills, chanceAt, _random, events);
 	}
 
 	/** @return the bot's character id, making the character (not spawned) when it has none yet; 0 when it cannot be made */
@@ -4958,9 +5150,9 @@ public class LivingPopulationManager
 	 *        hour, reagent needs) are then left as its hunting set them
 	 * @return the adena it earned (drops, and the worth of what it found)
 	 */
-	private long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour)
+	private long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare)
 	{
-		return _coldResolver.creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour);
+		return _coldResolver.creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, crystalShare);
 	}
 
 	/** Adds experience to a bot's row, through its level-ups, never past the max level. */
@@ -5478,7 +5670,7 @@ public class LivingPopulationManager
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents) { return LivingPopulationManager.this.coldTable(bot, reagents); }
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given) { return LivingPopulationManager.this.coldTable(bot, reagents, given); }
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies) { return LivingPopulationManager.this.coldTable(bot, reagents, partyGiven, bodies); }
-		@Override public long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour) { return LivingPopulationManager.this.creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour); }
+		@Override public long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare) { return LivingPopulationManager.this.creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, crystalShare); }
 		@Override public void cursedDrop(ColdBot taker, double kills, int x, int y, int z, String by, List<DecisionLog.Event> events) { LivingPopulationManager.this.cursedDrop(taker, kills, x, y, z, by, events); }
 		@Override public void deathPenalty(ColdBot bot, Player body, List<DecisionLog.Event> events) { LivingPopulationManager.this.deathPenalty(bot, body, events); }
 		@Override public boolean holdsCursed(ColdBot bot) { return LivingPopulationManager.this.holdsCursed(bot); }

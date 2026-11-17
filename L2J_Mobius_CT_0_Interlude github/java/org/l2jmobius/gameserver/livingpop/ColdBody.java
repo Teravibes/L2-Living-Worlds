@@ -87,7 +87,7 @@ public final class ColdBody
 	 */
 	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, List<Integer> hennas)
 	{
-		return bot(classId, level, skills, gear, hennas, 0, 0);
+		return bot(classId, level, skills, gear, hennas, 0, 0, Map.of());
 	}
 
 	/**
@@ -165,6 +165,7 @@ public final class ColdBody
 			if (item != null)
 			{
 				final Item worn = new Item(IdManager.getInstance().getNextId(), item);
+				worn.setEnchantLevel(enchanted.add(itemId) ? enchants.getOrDefault(itemId, 0) : 0);
 				if ((augId != 0) && (itemId == augWeapon) && (item instanceof org.l2jmobius.gameserver.model.item.Weapon) && !worn.isAugmented())
 				{
 					worn.setAugmentationUnsaved(new org.l2jmobius.gameserver.model.options.Augmentation(augId));

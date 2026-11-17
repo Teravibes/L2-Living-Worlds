@@ -584,14 +584,17 @@ public final class ColdLife
 			return buyFromTrader(bot, town, itemIds, Long.MAX_VALUE);
 		}
 
-		/** @return how many of an item the town trader holds that a bot may buy (what players' requests set aside left out) */
-		default long traderStock(String town, int itemId)
+		/** @return what the town trader asks a bot for one (buyFromTrader's price), 0 when it has no price */
+		default long traderSellPrice(int itemId)
 		{
 			return 0L;
 		}
 
-		/** @return what the town trader asks a bot for one (buyFromTrader's price), 0 when it has no price */
-		default long traderSellPrice(int itemId)
+		/**
+		 * Buys up to {@code count} of one item from the town trader at most {@code maxPrice} each, in one go.
+		 * @return how many it bought
+		 */
+		default long buyFromTrader(ColdBot bot, String town, int itemId, long count, long maxPrice)
 		{
 			return 0L;
 		}
@@ -1606,6 +1609,192 @@ public final class ColdLife
 	}
 
 	static volatile boolean _enchanting = true;
+	private static volatile boolean _specialAbilities = true;
+
+	/** @param on whether bots level soul crystals and have special abilities put into their weapons (BotSpecialAbilities) */
+	public static void setSpecialAbilities(boolean on)
+	{
+		_specialAbilities = on;
+	}
+
+	/** @return whether bots level soul crystals (BotSpecialAbilities) */
+	public static boolean specialAbilities()
+	{
+		return _specialAbilities;
+	}
+
+	/** @return the soul crystal it holds ({colour, stage, item id}), or null */
+	public static int[] heldCrystal(ColdBot bot)
+	{
+		for (int itemId : bot.getItems().held().keySet())
+		{
+			final int[] crystal = SoulCrystals.of(itemId);
+			if (crystal != null)
+			{
+				return new int[] { crystal[0], crystal[1], itemId };
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Kills raise the soul crystal it holds (SoulCrystals.levelUp) up to the stage its weapon's recipe takes: a cold hunting span's kills at its zone's
+	 * chances, or one live kill at that monster's chance. The crystal is in the row's bag, hot or cold.
+	 * @param chanceAt the chance one kill raises a crystal of a stage
+	 */
+	public static void levelCrystal(ColdBot bot, double kills, java.util.function.IntToDoubleFunction chanceAt, Random random, List<DecisionLog.Event> events)
+	{
+		if (!_specialAbilities || (kills <= 0.0) || (bot.getId() < 0)) // never a real player's character on autopilot (a party or raid soul included)
+		{
+			return;
+		}
+		final int[] crystal = heldCrystal(bot);
+		if (crystal == null)
+		{
+			return;
+		}
+		final int target = crystalTarget(bot, crystal);
+		if (target <= crystal[1])
+		{
+			return;
+		}
+		final int stage = SoulCrystals.levelUp(crystal[1], target, kills, chanceAt, random);
+		if ((stage > crystal[1]) && bot.getItems().remove(crystal[2], 1L))
+		{
+			bot.getItems().takeIn(SoulCrystals.item(crystal[0], stage), 1L);
+			events.add(new DecisionLog.Event(null, "Its soul crystal absorbed souls while hunting: now stage " + stage + ((stage >= target) ? ", ready for its weapon" : "")));
+		}
+	}
+
+	/** @return the stage its crystal levels to: the stage its weapon's recipe of the crystal's colour takes (its own stage when none: it stays) */
+	public static int crystalTarget(ColdBot bot, int[] crystal)
+	{
+		final Integer weapon = gearOf(bot).get(LivingGear.Slot.WEAPON);
+		final SoulCrystals.Recipe recipe = (weapon == null) ? null : SoulCrystals.best(SoulCrystals.recipes(weapon), ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE, crystal[0]);
+		return ((recipe == null) || (recipe.stage() < crystal[1])) ? crystal[1] : recipe.stage();
+	}
+
+	/** A crystal above this stage (raid boss souls) is never thrown away when its weapon changes: it waits for a weapon that takes it. */
+	static final int KEEP_CRYSTAL_STAGE = 10;
+
+	/** A bot whose crystal is ready saves for the fee (and buys no shop gear) only while its hunting earns the rest within this many hours. */
+	static final double ABILITY_SAVE_HOURS = 4.0;
+	/** When each bot began saving for the blacksmith (LivingClock): after twice ABILITY_SAVE_HOURS it shops for gear again (its income fell short). */
+	private static final Map<Long, Long> ABILITY_SAVING_SINCE = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/** @return false, and the bot is not saving for the blacksmith (its saving clock, if any, is cleared) */
+	private static boolean notSaving(ColdBot bot)
+	{
+		ABILITY_SAVING_SINCE.remove(bot.getId());
+		return false;
+	}
+
+	/**
+	 * Weapon special abilities (SoulCrystals), on a town visit. A bot of level 40 or more whose weapon takes an ability and that holds no soul crystal
+	 * takes Q350 and gets a stage 0 crystal of the colour of the ability its role wants most on that weapon; it levels while it hunts (the manager's span,
+	 * LevelUpCrystalData). Once the crystal has the exact stage its weapon's recipe takes, the blacksmith puts it in, with the recipe's gemstones (those it
+	 * lacks bought at their list price) and adena: its weapon becomes the ability version, at the same enchant. Live bots too (their character is re-equipped); never autopilot.
+	 * A crystal its weapon cannot use (the weapon changed) is thrown away for a new one.
+	 * @return whether its crystal is ready and it saves for the blacksmith (it buys no shop gear meanwhile): only while the fee is within
+	 *         ABILITY_SAVE_HOURS of its hunting income, so a bot far from the fee keeps upgrading its gear
+	 * Missing gemstones are bought from the town trader's stock (no NPC sells them), or it waits.
+	 * shortcut: Q350's crystal and the blacksmith are had in any town (no trip to Q350's three NPCs or a blacksmith); the Blacksmith of Mammon's A and S
+	 * abilities (stages 11 to 13) are had in any town too.
+	 */
+	public static boolean specialAbility(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		if (!_specialAbilities || (bot.getId() < 0) || (context.gear() == null) || (bot.getGear() == null) || (bot.getLevel() < SoulCrystals.QUEST_LEVEL)) // live bots too; never a real player's character on autopilot (its row id is negative)
+		{
+			return notSaving(bot);
+		}
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
+		final List<SoulCrystals.Recipe> recipes = (weapon == null) ? List.of() : SoulCrystals.recipes(weapon);
+		if (recipes.isEmpty())
+		{
+			return notSaving(bot);
+		}
+		final boolean mage = ZoneCombat.roleOf(bot.getClassId()) == ZoneCombat.Role.MAGE;
+		int[] crystal = heldCrystal(bot);
+		final SoulCrystals.Recipe fits = (crystal == null) ? null : SoulCrystals.best(recipes, mage, crystal[0]);
+		if ((crystal != null) && ((fits == null) || (fits.stage() < crystal[1])) && (crystal[1] > KEEP_CRYSTAL_STAGE))
+		{
+			return false; // a crystal past stage 10 took raid souls: kept for an A or S weapon that takes it, no ability on this one meanwhile
+		}
+		if ((crystal != null) && ((fits == null) || (fits.stage() < crystal[1])))
+		{
+			// Its weapon changed and the crystal is of no use on it (no recipe of its colour, or past the stage it takes): thrown away for a new one.
+			bot.getItems().remove(crystal[2], 1L);
+			events.add(new DecisionLog.Event(null, "Throws away a soul crystal its weapon cannot use"));
+			crystal = null;
+		}
+		if (crystal == null)
+		{
+			final SoulCrystals.Recipe wanted = SoulCrystals.best(recipes, mage, -1);
+			bot.getItems().takeIn(SoulCrystals.item(wanted.color(), 0), 1L);
+			EconomyLedger.get().move(EconomyLedger.Move.QUEST_ITEMS, town.name(), SoulCrystals.item(wanted.color(), 0), 1L, 0L); // Q350's crystal
+			events.add(new DecisionLog.Event(null, "Takes Enhance Your Weapon (Q350) and gets a soul crystal for " + wanted.effect() + " on its weapon"));
+			return notSaving(bot);
+		}
+		final SoulCrystals.Recipe recipe = fits;
+		if (recipe.stage() != crystal[1])
+		{
+			return notSaving(bot); // still levelling
+		}
+		final long haveGems = bot.getItems().held().getOrDefault(recipe.gemId(), 0L);
+		final long buyGems = Math.max(0L, recipe.gems() - haveGems);
+		final Storage storage = context.storage();
+		final long gemPrice = ((buyGems <= 0L) || (storage == null)) ? 0L : storage.traderSellPrice(recipe.gemId());
+		if ((buyGems > 0L) && ((gemPrice <= 0L) || (storage.stocked(town.name(), recipe.gemId()) < buyGems)))
+		{
+			// No NPC sells gemstones: only what players and bots sold the town trader. It waits until it finds them or the trader has enough.
+			events.add(new DecisionLog.Event("wait-gems", "Its soul crystal is ready for " + recipe.effect() + " but it lacks " + buyGems + " gemstones and the trader in " + town.name() + " has too few"));
+			return notSaving(bot);
+		}
+		final long gemCost = buyGems * gemPrice;
+		final long cost = recipe.adena() + gemCost;
+		// Paid out of what it may spend on gear: never its reserve, the money held for its next grade, a class trip or a quest stop.
+		final long budget = Math.max(0L, upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve() - classTripHold(bot, town, context) - questCost(bot, context));
+		if (budget < cost)
+		{
+			final long now = LivingClock.now();
+			if ((cost - budget) > (bot.getIncomeRate() * ABILITY_SAVE_HOURS))
+			{
+				ABILITY_SAVING_SINCE.remove(bot.getId());
+				return false; // out of reach for now: it keeps upgrading its gear
+			}
+			final Long started = ABILITY_SAVING_SINCE.putIfAbsent(bot.getId(), now);
+			if (started == null)
+			{
+				events.add(new DecisionLog.Event("wait-ability", "Its soul crystal is ready for " + recipe.effect() + " and it saves for the blacksmith (" + DecisionLog.num(cost) + " adena)"));
+			}
+			return (started == null) || ((now - started) <= (long) (2 * ABILITY_SAVE_HOURS * 3_600_000L)); // it buys no gear meanwhile, unless it has saved too long (its income fell short)
+		}
+		ABILITY_SAVING_SINCE.remove(bot.getId());
+		if (buyGems > 0L)
+		{
+			if (storage.buyFromTrader(bot, town.name(), recipe.gemId(), buyGems, gemPrice) < buyGems)
+			{
+				return false; // the trader ran short after all: the gemstones bought wait in its bag (keep) for the next visit
+			}
+		}
+		// The gemstones first: they are never lost; the crystal last, once everything else is taken.
+		if (((recipe.gems() > 0L) && !bot.getItems().remove(recipe.gemId(), recipe.gems())) || !bot.getItems().remove(crystal[2], 1L))
+		{
+			return false;
+		}
+		EconomyLedger.get().move(EconomyLedger.Move.BLACKSMITH_USED, town.name(), recipe.gemId(), recipe.gems(), 0L);
+		EconomyLedger.get().move(EconomyLedger.Move.BLACKSMITH_USED, town.name(), crystal[2], 1L, 0L);
+		bot.setAdena(bot.getAdena() - recipe.adena()); // the gemstones were paid to the trader
+		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), recipe.adena());
+		final int enchant = bot.getEnchant(weapon);
+		gear.put(LivingGear.Slot.WEAPON, recipe.productId());
+		setGear(bot, gear, context.gear());
+		bot.setEnchant(recipe.productId(), enchant); // the blacksmith keeps the enchant (maintainEnchantment)
+		final LivingGear.Piece made = context.gear().items().piece(recipe.productId());
+		events.add(new DecisionLog.Event(null, "Had " + recipe.effect() + " put into its weapon" + ((made == null) ? "" : (": now " + made.name())) + " in " + town.name() + " for " + DecisionLog.num(cost) + " adena"));
+		return false;
+	}
 
 	/** @param on whether bots read the enchant scrolls they find on their gear (BotEnchanting) */
 	public static void setEnchanting(boolean on)
@@ -1735,7 +1924,7 @@ public final class ColdLife
 			final int scroll = want.getKey();
 			final long buy = want.getValue() - bot.getItems().held().getOrDefault(scroll, 0L);
 			final long price = storage.traderSellPrice(scroll);
-			if ((buy <= 0L) || (price <= 0L) || (storage.traderStock(town.name(), scroll) < buy) || ((buy * price) > upgradeBudget(bot, bot.getAdena(), context)))
+			if ((buy <= 0L) || (price <= 0L) || (storage.stocked(town.name(), scroll) < buy) || ((buy * price) > upgradeBudget(bot, bot.getAdena(), context)))
 			{
 				continue; // all of them at once, or none: a level or two alone is not worth its price
 			}
@@ -1872,10 +2061,12 @@ public final class ColdLife
 			return;
 		}
 
+		// Its soul crystal goes into its weapon when it is ready; while it saves for the blacksmith (a fee within reach) it buys no gear from the shops.
+		final boolean savingForAbility = specialAbility(bot, town, context, events);
 		// Gear, piece by piece, with what is left after supplies (while it saves for a paid quest stop, only a stop-gap weapon, or none with BridgeWeapon off).
 		final boolean saving = questCost(bot, context) > 0L;
-		final boolean buysGear = !saving; // (its scrolls and its second shopping wait for the gear money the quest's stop leaves)
-		if (_bridgeWeapon || !saving)
+		final boolean buysGear = !saving && !savingForAbility; // (its scrolls and its second shopping wait for the gear money the quest's stop or the blacksmith's fee leaves)
+		if ((_bridgeWeapon || !saving) && !savingForAbility)
 		{
 			shopGear(bot, town, context, events, now, saving);
 			if (!saving) // the quest's adena and its stop-gap weapon come first: no dyes, and no augment on a weapon it means to replace
@@ -1886,7 +2077,7 @@ public final class ColdLife
 		}
 		// Then it reads the enchant scrolls it found or buys on the gear it wears now (not on a piece it was about to replace); a piece that breaks is bought again.
 		final String worn = bot.getGear();
-		if (buysGear)
+		if (buysGear && !saving) // never with the adena held for a paid quest stop
 		{
 			buyScrolls(bot, town, context, events);
 		}
@@ -1894,9 +2085,10 @@ public final class ColdLife
 		if (!java.util.Objects.equals(worn, bot.getGear()))
 		{
 			wearSaved(bot, context, events); // a broken weapon: a better piece in its bag goes on first
-			if (buysGear)
+			final boolean stillSaving = questCost(bot, context) > 0L;
+			if (_bridgeWeapon || !stillSaving) // (even while it saves for the blacksmith: it does not hunt without the piece; while it saves for a quest stop, a stop-gap one)
 			{
-				shopGear(bot, town, context, events, now, false);
+				shopGear(bot, town, context, events, now, stillSaving);
 			}
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
@@ -3461,7 +3653,8 @@ public final class ColdLife
 	/**
 	 * A live character's pick-up (PhantomManager.livingReviewBag). A living bot puts on what cold {@link #wearDrops} would. A real player's
 	 * character on autopilot (HotColdHandoff pilots) picks up exactly as on main (owner, Nov 9 2026): LivingGear.wearDrops in its class fit at
-	 * its live level, every piece weighed at +0 (livingReviewBag passes the +0 facts for a pilot), no gear rules' chest filter.
+	 * its live level, every piece weighed at +0 (livingReviewBag passes the +0 facts for a pilot), no gear rules' chest filter and no
+	 * special-ability weapon keep.
 	 * @param pilot whether a real player's character on autopilot
 	 * @param level the live character's level (the pilot's weighing)
 	 * @param items its live levels (for a pilot, the +0 facts)
@@ -3472,7 +3665,7 @@ public final class ColdLife
 		{
 			return wearDrops(bot, shop, gear, pieces, items);
 		}
-		return LivingGear.wearDrops(gear, pieces, fitOf(bot, shop), level, items);
+		return LivingGear.wearDrops(gear, pieces, fitOf(bot, shop), level, mainView(items)); // main's look-ups and set rules, no special-ability weapon keep (Items.ability)
 	}
 
 	/** @return the bot's role for armor, from the class its path ends in */
@@ -3887,7 +4080,51 @@ public final class ColdLife
 	 */
 	public static LivingGear.Items withEnchants(ColdBot bot, LivingGear.Items items)
 	{
+		if (bot.getId() < 0)
+		{
+			return mainView(items); // a real player's character on autopilot weighs its gear as on main: +0, no special-ability weapon keep (keep, shopping, pick-ups)
+		}
 		return withEnchants(bot.getEnchants(), items);
+	}
+
+	/**
+	 * @return the item facts as main weighs them, for a real player's character on autopilot: every look-up and set rule of the view, but no weapon
+	 *         counts as having a special ability (main had no special-ability weapon keep in LivingGear.gain)
+	 */
+	static LivingGear.Items mainView(LivingGear.Items items)
+	{
+		return new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return items.piece(itemId);
+			}
+
+			@Override
+			public boolean inSet(int chestId, int pieceId)
+			{
+				return items.inSet(chestId, pieceId);
+			}
+
+			@Override
+			public boolean setChest(int chestId)
+			{
+				return items.setChest(chestId);
+			}
+
+			@Override
+			public LivingGear.Piece worn(Map<LivingGear.Slot, Integer> gear, LivingGear.Slot slot)
+			{
+				return items.worn(gear, slot);
+			}
+
+			@Override
+			public int enchant(int itemId)
+			{
+				return items.enchant(itemId);
+			}
+		};
 	}
 
 	/** @return the gear at these enchants (item id to level), as above: a hot bot's live levels (PhantomManager.livingReviewBag) */
@@ -3909,6 +4146,18 @@ public final class ColdLife
 			public boolean inSet(int chestId, int pieceId)
 			{
 				return items.inSet(chestId, pieceId); // the set rules stay with the enchanted view
+			}
+
+			@Override
+			public boolean setChest(int chestId)
+			{
+				return items.setChest(chestId);
+			}
+
+			@Override
+			public boolean ability(int itemId)
+			{
+				return items.ability(itemId);
 			}
 
 			@Override

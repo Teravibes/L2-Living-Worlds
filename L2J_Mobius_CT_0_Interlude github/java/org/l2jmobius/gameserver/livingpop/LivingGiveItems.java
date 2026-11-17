@@ -424,8 +424,8 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(equip.refusal());
 				}
-				ColdLife.setGear(bot, equip.after(), gear); // the gear tier follows the weapon, as for any gear the bot buys
-				final String text = "Equips " + itemName(request.itemId()) + " on " + who + replaces(equip.replaced());
+				GiveItems.wearCold(bot, equip, gear); // what it replaces goes to its bag with its enchant and augmentation; the gear tier follows the weapon
+				final String text = "Equips " + itemName(request.itemId()) + " on " + who + toBag(equip.replaced());
 				afterGift(bot, () ->
 				{
 					bot.getDecisions().add(now, null, "Given " + itemName(request.itemId()) + " by a GM (" + text + ")");
@@ -543,7 +543,8 @@ final class LivingGiveItems
 		}
 	}
 
-	private static String replaces(List<Integer> replaced)
+	/** @return the answer's tail for the pieces a gift replaced: "; X goes to its bag", or "" */
+	private static String toBag(List<Integer> replaced)
 	{
 		if (replaced.isEmpty())
 		{
@@ -554,7 +555,7 @@ final class LivingGiveItems
 		{
 			names.add(itemName(id));
 		}
-		return " (replaces " + String.join(", ", names) + ")";
+		return "; " + String.join(", ", names) + ((names.size() > 1) ? " go" : " goes") + " to its bag";
 	}
 
 	// ----- live bots: the real inventory and recipe book, on a game thread, under the bot's monitor -----
@@ -585,11 +586,11 @@ final class LivingGiveItems
 				}
 				afterGift(bot, () ->
 				{
-					mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player)); // as worn: an earring or ring may sit in the other slot of its pair
+					mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player)); // as worn: an earring or ring may sit in the other slot of its pair; what it took off stays in the character's bag and reaches the row's bag (with its enchant and augmentation) at the next look at its bag, as its own swaps do
 					bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (equipped)");
 					bookItems(bot, request.itemId(), 1L);
 				});
-				return GiveItems.Verdict.yes("Equips " + template.getName() + " on " + who + replaces(equip.replaced()));
+				return GiveItems.Verdict.yes("Equips " + template.getName() + " on " + who + toBag(equip.replaced()));
 			}
 			case SUPPLY:
 			{
@@ -729,7 +730,7 @@ final class LivingGiveItems
 		final GearCatalog gear = _host.gear();
 		if (gear != null)
 		{
-			ColdLife.setGear(bot, on, gear);
+			ColdLife.setLiveGear(bot, on, gear); // a live character's gear read back: its pieces carry their own enchant, no spare is moved (as the captures do)
 		}
 	}
 

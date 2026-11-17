@@ -1725,12 +1725,12 @@ final class PhantomLivingAdapter
 	}
 
 	/**
-	 * Puts one new piece on a live Living Population bot for the l2admin Give item tool, by the game's own equip. Nothing is destroyed
-	 * before the game has put the new piece on: when both earring (or ring) slots are worn, the piece in the chosen one is taken off first
-	 * (the game would replace the left one otherwise); with one side free the game puts the new piece there and both stay worn, the game itself takes off what the new piece displaces (the old piece, a shield under a two-handed weapon, the
-	 * legs under a full-body chest), and only once the new piece is worn are the displaced pieces destroyed, as the bot's own gear changes
-	 * destroy what they replace. When the game does not put it on, the new piece is destroyed and the old pieces go back on: the same
-	 * items, so their enchants and augmentations stay. Game thread only, under the bot's lock.
+	 * Puts one new piece on a live Living Population bot for the l2admin Give item tool, by the game's own equip. When both earring (or
+	 * ring) slots are worn, the piece in the chosen one is taken off first (the game would replace the left one otherwise); with one side
+	 * free the game puts the new piece there and both stay worn. The game itself takes off what the new piece displaces (the old piece, a
+	 * shield under a two-handed weapon, the legs under a full-body chest); those pieces stay in its bag, the same items with their enchant
+	 * and augmentation, and reach the row's bag at its next look at its bag (livingReviewBag, BotSpares), as its own swaps do. Nothing is
+	 * destroyed but the new piece when the game does not put it on: then the old pieces go back on. Game thread only, under the bot's lock.
 	 * @param phantom the bot
 	 * @param itemId the piece
 	 * @param slot the slot the GM chose
@@ -1816,13 +1816,6 @@ final class PhantomLivingAdapter
 				}
 			}
 			return "the game did not put it on";
-		}
-		for (Item item : old)
-		{
-			if (!item.isEquipped() && !CursedWeaponsManager.getInstance().isCursed(item.getId()))
-			{
-				inventory.destroyItem(ItemProcessType.DESTROY, item, phantom, null);
-			}
 		}
 		_mgr.livingWeaponChanged(phantom, before);
 		showLivingLook(phantom);

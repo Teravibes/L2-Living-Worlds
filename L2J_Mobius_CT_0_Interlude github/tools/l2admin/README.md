@@ -237,7 +237,7 @@ by grade, then type (weapon type, armor kind, or the dwarven/common book), then 
 box or the item id box. Equipment, supplies and recipes default to what the server says the bot may take (its own
 rules, sent with the bot's data); **Show everything** lifts that (the server still refuses a piece it cannot place,
 cursed weapons and gear that does not show right on every race). Items show with their client icons. A sentence under the list says exactly what Give will do, for
-example "Equips X on Bot (replaces Y)". **Recipes** teach: a live bot learns it through the game's own recipe book
+example "Equips X on Bot; Y goes to its bag" (a replaced piece keeps its enchant and augmentation there). **Recipes** teach: a live bot learns it through the game's own recipe book
 (same checks as using the item), a simulated bot gets it in its crafting model (shot recipes and wearable D+ gear
 recipes only; others are refused with the reason). Recipe items can also go into a live bot's bag.
 

@@ -8,13 +8,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.l2jmobius.gameserver.livingpop.BotSpares;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.Crafters;
 import org.l2jmobius.gameserver.livingpop.EconomyLedger;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GiveItems;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
+import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.modules.Json;
 
 /** The Give item tool: request parsing and validation, and what a cold bot's model takes (gear, supplies, adena, recipes). */
@@ -40,6 +43,7 @@ public class GiveItemsTest
 	{
 		parsing();
 		gear();
+		replacedToBag();
 		serverFacts();
 		legalLists();
 		described();
@@ -127,6 +131,53 @@ public class GiveItemsTest
 		truth((equip.refusal() == null) && (equip.after().get(LivingGear.Slot.RING1) == 39) && (equip.after().get(LivingGear.Slot.RING2) == 40) && equip.replaced().isEmpty(), "a ring for a worn slot goes on the free side of the pair and the worn one stays");
 		equip = GiveItems.equipCold(ring, LivingGear.Slot.RING1, WARRIOR, 80, true, worn(LivingGear.Slot.RING1, 39, LivingGear.Slot.RING2, 38), ITEMS, GiveItems.Facts.PLAIN);
 		truth((equip.refusal() == null) && (equip.after().get(LivingGear.Slot.RING1) == 40) && (equip.after().get(LivingGear.Slot.RING2) == 38) && equip.replaced().equals(List.of(39)), "with both sides worn it replaces the chosen one");
+	}
+
+	private static void replacedToBag()
+	{
+		// A +5 augmented sword and a +3 shield, replaced by a two-handed gift on a simulated bot: both go to its bag with their state (BotSpares).
+		final ColdBot bot = new ColdBot();
+		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.WEAPON, 10, LivingGear.Slot.SHIELD, 20, LivingGear.Slot.CHEST, 30)));
+		bot.setEnchant(10, 5);
+		bot.setEnchant(20, 3);
+		bot.setAugment(10, 4242);
+		final GiveItems.Equip equip = GiveItems.equipCold(TWO_HANDER, LivingGear.Slot.WEAPON, WARRIOR, 80, false, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN);
+		GiveItems.wearCold(bot, equip, new ColdLife.GearShop()
+		{
+			@Override
+			public LivingGear.Items items()
+			{
+				return ITEMS;
+			}
+
+			@Override
+			public LivingGear.Fit fit(int classId)
+			{
+				return WARRIOR;
+			}
+
+			@Override
+			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
+			{
+				return List.of();
+			}
+
+			@Override
+			public boolean wearable(int itemId)
+			{
+				return true;
+			}
+
+			@Override
+			public int tierStep()
+			{
+				return 10;
+			}
+		});
+		truth(Integer.valueOf(13).equals(LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON)) && !LivingGear.decode(bot.getGear()).containsKey(LivingGear.Slot.SHIELD), "the two-handed gift is worn, the shield is off");
+		truth((bot.getItems().held(10) == 1L) && (bot.getItems().held(20) == 1L), "the replaced sword and shield are in its bag, nothing destroyed");
+		truth(bot.getSpares().of(10).equals(List.of(new BotSpares.Spare(10, 5, 4242))) && bot.getSpares().of(20).equals(List.of(new BotSpares.Spare(20, 3, 0))), "they keep their enchant and augmentation there (got " + bot.getSpares().all() + ")");
+		truth((bot.getAugWeapon() == 0) && (bot.getItems().held(13) == 0L), "the augmentation went with the old sword; the gift itself is worn, not in the bag");
 	}
 
 	private static void serverFacts()

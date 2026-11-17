@@ -105,7 +105,11 @@ check(ids(lpGiveFilter(w, cat, "", "", "3")) === "3", "by item id typed in searc
 check(lpGiveGradesOf(cat.filter(e => e.k === "WEAPON")).join() === "5,1", "grades list, best first");
 
 console.log(">>> confirmation and request");
-check(lpGiveSentence(bot(true), w, cat[0], 1) === "Equips Long Sword on Tester (replaces Long Sword).", "equip sentence names the replaced piece: " + lpGiveSentence(bot(true), w, cat[0], 1));
+check(lpGiveSentence(bot(true), w, cat[0], 1) === "Equips Long Sword on Tester; Long Sword goes to its bag.", "equip sentence says the replaced piece goes to its bag: " + lpGiveSentence(bot(true), w, cat[0], 1));
+const ears = Object.assign(bot(true), { give: { gear: { EAR1: 1 } } });
+check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester.", "an earring with the other side free goes there and takes nothing off");
+ears.give.gear.EAR2 = 2;
+check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester; Long Sword goes to its bag.", "with both sides worn the chosen one goes to its bag");
 check(/^Teaches Tester Recipe: Soulshot D/.test(lpGiveSentence(bot(true), slot(bot(true), "recipe"), cat[6], 1)), "recipe sentence says teach");
 check(lpGiveSentence(bot(true), slot(bot(true), "adena"), null, 1000) === "Gives Tester 1,000 adena (it has 5,000).", "adena sentence");
 const e = lpGiveEntry(bot(true), w, cat[0], 5, false);

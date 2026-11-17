@@ -5193,11 +5193,14 @@ function lpGiveSentence(b, slot, item, count){
   if (!item) return "Pick an item.";
   const give = b.give || {};
   if (slot.kind === "equip"){
-    const old = give.gear && give.gear[slot.key];
-    let extra = "";
-    if (slot.key === "WEAPON" && item.h && give.gear && give.gear.SHIELD) extra = " and takes off its shield";
-    if (slot.key === "CHEST" && item.f && give.gear && give.gear.LEGS) extra = " and takes off its legs piece";
-    return "Equips " + item.n + " on " + b.name + (old ? " (replaces " + lpGiveName(old) + extra + ")" : (extra ? " (" + extra.trim() + ")" : "")) + ".";
+    // What it takes off goes to its bag, with its enchant and augmentation (the server's rule: GiveItems.wearCold, livingGiveGear).
+    const gear = give.gear || {};
+    const pair = { EAR1: "EAR2", EAR2: "EAR1", RING1: "RING2", RING2: "RING1" }[slot.key];
+    const off = [];
+    if (gear[slot.key] && !(pair && !gear[pair])) off.push(lpGiveName(gear[slot.key])); // with the other side of the pair free it goes there
+    if (slot.key === "WEAPON" && item.h && gear.SHIELD) off.push(lpGiveName(gear.SHIELD));
+    if (slot.key === "CHEST" && item.f && gear.LEGS) off.push(lpGiveName(gear.LEGS));
+    return "Equips " + item.n + " on " + b.name + (off.length ? "; " + off.join(", ") + (off.length > 1 ? " go" : " goes") + " to its bag" : "") + ".";
   }
   if (slot.kind === "supply"){
     let extra = "";

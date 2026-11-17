@@ -664,13 +664,15 @@ refused, `message`, `at`).
 - **Simulated bots** are changed in their rows (gear, supplies, adena, recipes) on the resolver thread. A bag gift is
   refused (a simulated bot has no bag). Adena stops at the purse limit (2,147,483,647), and potions (per kind), Scrolls
   of Escape, shots and arrows at one stack (2,147,483,647, what its live character can hold); the answer gives the
-  amount that went in.
+  amount that went in. A piece a gift replaces (with a two-handed weapon the shield, with a full-body chest the legs)
+  goes to the bot's bag and keeps its enchant and augmentation there (BotSpares), as the bots' own swaps do.
 - **Live bots** are changed on their character, on the handoff's game-thread executor (where the bot's own gear changes
   run, under the same bot lock; a shutdown waits for it). Gear goes on by the game's own equip after its equip rules are
   checked: nothing is taken off before that, the piece in the chosen earring or ring slot is taken off first (the game
-  fills the left one first otherwise, so the piece may sit in the other slot of the pair, which counts as worn), and
-  what the new piece displaced is destroyed only once it is worn, as the bot's own gear changes do. If the game still
-  does not put it on, the new piece is destroyed and the same old pieces go back on, enchants and augmentations intact.
+  fills the left one first otherwise, so the piece may sit in the other slot of the pair, which counts as worn). What
+  the new piece displaced stays in the character's bag, the same items with their enchant and augmentation, and reaches
+  the row's bag at the bot's next look at its bag, as its own swaps do. If the game still does not put it on, the new
+  piece is destroyed and the same old pieces go back on.
   The row mirrors what the character wears. Gear is refused while the bot is fishing or riding (its weapon and shield
   are in the bag then and come back on when it stops); give again in a moment. Supplies and bag items go to the
   inventory; the bag never takes a cursed weapon, and a hero weapon only for a hero with show everything. Adena is what

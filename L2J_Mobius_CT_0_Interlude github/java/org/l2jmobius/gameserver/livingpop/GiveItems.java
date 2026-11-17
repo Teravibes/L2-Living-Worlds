@@ -433,6 +433,22 @@ public final class GiveItems
 	}
 
 	/**
+	 * Puts a gift on a simulated bot's row: what it replaces goes to the bot's bag and keeps its enchant and augmentation there
+	 * (BotSpares, by ColdBot.setGear), as the bots' own swaps do. Nothing is destroyed. The bag first, or the spare is dropped.
+	 * @param bot the bot (the caller holds its lock)
+	 * @param equip an accepted {@link #equipCold}
+	 * @param shop the gear data (the gear tier follows the weapon)
+	 */
+	public static void wearCold(ColdBot bot, Equip equip, ColdLife.GearShop shop)
+	{
+		for (int itemId : equip.replaced())
+		{
+			bot.getItems().takeIn(itemId, 1L);
+		}
+		ColdLife.setGear(bot, equip.after(), shop);
+	}
+
+	/**
 	 * What the server's data says about a piece and the bot, beyond its class and level. Neither show everything nor the bot's class lifts these.
 	 * @param wearable whether the piece is gear the bots wear (GearCatalog.wearable: player gear that shows right on every race)
 	 * @param cursed whether the piece is a cursed weapon

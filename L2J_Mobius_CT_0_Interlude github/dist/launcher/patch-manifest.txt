@@ -30,6 +30,9 @@
 # NPC.ini: shift-click on a monster shows its stats with the drop and spoil lists (AltGameViewNpc) and monsters show
 # their level (ShowNpcLevel), both now True. The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
 game/config/NPC.ini
+# CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
+# (FPC-523). The l2admin page (tools/l2admin/index.html, listed below) has a Community Board section for it.
+game/config/Custom/CommunityBoard.ini
 # The brain is now fpc_brain.py plus the brain_service folder (FPC-502). Both must ship together: the new
 # fpc_brain.py does not start without the folder.
 brain/fpc_brain.py

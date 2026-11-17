@@ -167,3 +167,8 @@ game/data/spawns/Rune/PrimevalIsle.xml
 game/data/stats/skills/01300-01399.xml
 game/data/teleporters/others/IvoryTower/30162.xml
 game/modules/living-population/data/zone_renames.tsv
+#
+# Phantoms answer party calls only in towns, as an option (FPC-521): FakePlayers.ini adds FakePlayerRecruitTownOnly
+# (default False). Config file: the servers install it at their next start and keep the tester's changed settings.
+# The l2admin page (tools/l2admin/index.html) is already listed above.
+game/config/Custom/FakePlayers.ini

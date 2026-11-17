@@ -46,6 +46,7 @@ function navItems(){
       { id:"__lp_bots", nav:"Bots", icon:"phantom", open:() => lpOpen("__lp_bots") },
       { id:"__lp_rank", nav:"Rankings", icon:"olymp", open:() => lpOpen("__lp_rank") },
       { id:"__lp_clans", nav:"Clans", icon:"clan", open:() => lpOpen("__lp_clans") },
+      { id:"__lp_custom", nav:"Custom bots", icon:"phantom", open:() => lpOpen("__lp_custom") },
       { id:"__lp_market", nav:"Market", icon:"coin", open:() => lpOpen("__lp_market") },
       { id:"livingpop", nav:"Settings", icon:"gear" }] },
     { group:"Advanced", items:[{ id:"__raw", nav:"Raw editor", icon:"raw", open:() => rawRefresh() }] },

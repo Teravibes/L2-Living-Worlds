@@ -636,6 +636,50 @@ and name both match, and only characters on the `living_population` account are 
 the target for this run so waves do not refill the gap; l2admin also writes it to `PopulationSize` so a restart
 keeps it.
 
+A custom bot (below) is never removed this way: the `remove` list skips it (logged) and the monitor leaves it out of
+Reduce; switch its design off instead. A population reset removes custom bots with the rest and switches their designs off.
+The same file carries the control panel's custom bot requests (`"custom":[{"op":"save"|"on"|"off"|"delete", ...}]`).
+
+## Custom bots
+
+Living Population bots designed by hand: a GM, the control panel's **Custom bots** page, or (when the host allows it) a player on
+the Community Board. A design is: name (1-16 letters or digits, the Friends form's rule; unique against every character, bot and
+design; the server's own bot names are kept), race, sex, look (face 0-2, hair style 0-2, hair color 0-3: the Friends form's
+ranges), class path (its final class, which must be on its race's line; the base class is the root of that class), playstyle
+(the bot's greed, 0-100: how much it weighs adena against experience when it picks a zone; default 50), home town (where it is
+born; empty is its race's starting village) and starting level (1-80, default 1). The designs are kept in one file the module
+owns, `LivingPopulation-custombots.txt` next to the snapshot file (`game/log/` by default), tab separated, one design a line.
+Every place a design is made goes through the same code (`LivingPopulationManager.customAction`, rules in `CustomBots`).
+
+- **Where.** GM: `.livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-2 color=0-3 greed=0-100
+  town=<town> level=1-80]` (an underscore stands for a space: `class=Phoenix_Knight town=Town_of_Giran`, `town=Starting_village`
+  for the race's village), `.livingpop edit <name> key=value ...`, `.livingpop list`, `.livingpop on|off|delete <name>`. Control
+  panel: Living Population, Custom bots (list, form, switch on or off, edit, delete); it writes the request file and the module
+  answers in the page's log on its next tick. Board: `CustomBotsBoard = True` adds a **Custom bots** tab where a player makes and
+  manages their own designs, at most `CustomBotsPerAccount` (default 2) an account; GMs and the panel have no limit.
+- **Birth.** A new design is saved switched off; switched on, it waits for a slot. Custom bots count toward `PopulationSize`:
+  each switched-on design takes the place of a random bot (the lowest level cold random bot outside clans and raids is removed to
+  make room), never on top of the size. When more designs are on than the size leaves room for (after the Merchant and the named
+  bots), the extras wait in line, first switched on first born, and are born as slots open. A lowered size removes no bot, as
+  before. Above level 1 the bot is phased to its starting level by the phase snapshot step (all or nothing): its class on its own
+  path for that level, the skills of that level, a set of the grade `LivingGear.allowedGrade` gives that level, supplies, a zone
+  picked from its home town, and 2000 adena a level, all booked in the ledger as admin grants. The `PhaseFile` population works
+  exactly as before and never phases a custom bot.
+- **Life.** It dies and comes back like any bot and never retires. Its class changes follow its design's path, cold and hot
+  (`ClassPath.setCustomPath`). The 30% catch-up experience bonus stays only with the three named bots.
+- **Hot.** Its character is made with the design's sex and look the first time it goes live (or a clan needs its character).
+- **Edits.** Name, look, playstyle and home town can change any time. A name, look or playstyle edit to a born bot waits until the
+  bot is cold (never while it is live), then the row and its character are renamed together, the character's face and hair are
+  written, and its greed is set. A player who takes the new name first keeps it, and the design goes back to the bot's name.
+  Race, sex and class path lock once the bot is born. The starting level only counts at birth: an edit keeps the living bot's
+  level (the panel and board say so).
+- **Off, delete, reset.** Switching a design off, or deleting it, removes its bot (row, character and everything it owns); switched
+  on again, it is born anew at its starting level. A population reset switches every design off (kept) until someone switches each
+  back on.
+- Shortcuts: the home town is only where the bot is born (and the town its first zone is picked from); bots have no home town
+  after that, so a later home town edit counts at the next birth. 2000 adena a starting level is fixed (the phase example's
+  figure). A bot born above level 75 gets no class quest progress, as the phase snapshot step.
+
 ## Test gear for everyone (`TestGearAll`, testing only)
 
 Off, Auto or a grade. Every living bot wears a held test
@@ -657,7 +701,7 @@ The shares add up to 100 at most (the rest are ordinary level 1 newborns). A wro
 
 Only a population that begins empty in this run is phased, never a bot that already exists (reset the bots first). Only the first fill is phased: the waves up to the first time the population reaches its target size (`PopulationTarget`); newborns that replace retired bots later are ordinary level 1 bots. After a restart in the middle of the waves the rest are level 1. The phase file is read once per seeding, not at every wave. A population reset from the monitor ends the current seeding, so the file is read again (edit it before the reset takes effect) and the emptied population is phased afresh. The Merchant (Sateya) keeps her own start.
 
-Each newborn gets, from the id it is born with, so the same ids always give the same result:
+Each newborn gets, from the id it is born with and `SimSeed` (0 when it is off), so the same ids and seed always give the same result:
 - a band by the shares, and a level in the band (the exp of that level, nothing into the next);
 - its class advanced along its settled class path to what that level allows (named bots keep their fixed paths);
 - the skills of its class a bot of that level could have learned (as the starting skills of a row from before skills were tracked);
@@ -665,11 +709,11 @@ Each newborn gets, from the id it is born with, so the same ids always give the 
 - supplies by the supply rules' own stock targets (potions for its class, shots of its weapon's grade and arrows for a bow, Scrolls of Escape), and `adena per level` times its level;
 - a zone from the zone chooser for its level and race, counting the bots already there.
 
-The step is all or nothing: if any part of it fails (class, skills, gear, supplies, zone), the bot gets back the level 1 row it was born with and the failure is logged. The adena (`adena per level`) and the free gear and shots are not booked in the economy ledger: none of its flows is for adena created from nothing (using Quest rewards or Adena drops would mislabel it), so the economy view's adena created does not show them.
+The step is all or nothing: if any part of it fails (class, skills, gear, supplies, zone), the bot gets back the level 1 row it was born with and the failure is logged. The adena (`adena per level`) is booked in the economy ledger as `Given by admin tools (gifts, starting levels)` (money in, new to the server), and the gear, shots, arrows, potions and Scrolls of Escape it is given as `Items given by admin tools (gifts, starting levels)` at their reference price.
 
 It is all written to the bot's row, so a phased bot that goes hot is the same character: its level, class, skills, gear and supplies come from the row.
 
-Shortcuts (logged once at the first phased bot): SP starts at 0 (the skills are granted, not bought); the zone is picked by level fit, without the zone-worth scorer (no hunting span has run yet); no quest progress (class quests, Noblesse, subclasses, pets, hennas) and no clan, so keep bands at level 75 or lower (third-class bots get no quest rows); the seed is 0 because there is no `SimSeed` setting yet; dungeon zones are entered at their hunting spot without the gate walk.
+Shortcuts (logged once at the first phased bot): SP starts at 0 (the skills are granted, not bought); the zone is picked by level fit, without the zone-worth scorer (no hunting span has run yet); no quest progress (class quests, Noblesse, subclasses, pets, hennas) and no clan, so keep bands at level 75 or lower (third-class bots get no quest rows); dungeon zones are entered at their hunting spot without the gate walk.
 
 ## Subclasses and noblesse (`NoblessePath`)
 
@@ -839,6 +883,8 @@ class becomes one exactly as a player does; nothing extra feeds the points.
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
 | `RaceShareHuman`, `RaceShareElf`, `RaceShareDarkElf`, `RaceShareOrc`, `RaceShareDwarf` | Each race's share of new bots, relative (they need not add up to 100). 0 = no new bots of that race; all 0 = an even split over the nine starting classes. Only new bots follow it. Defaults 22, 22, 22, 22, 12. |
 | `NamedBots` | Whether aiSateriok, aiSonOfZion and aiTeras are born (titles, fixed class paths, 30% more experience until near the top, kept out of living clans). Off: not born, and any already born live on as ordinary bots. The Merchant is always born. Default True. |
+| `CustomBotsBoard` | A Community Board tab where regular players design their own custom bots (see Custom bots). GMs and the control panel can always make them. Default False. |
+| `CustomBotsPerAccount` | The most custom bot designs one player account may make on the board (GMs and the control panel have no limit). Default 2. |
 | `BirthSpreadHours` | Longest the whole population may take to arrive, in hours. When set, a large population gets waves bigger than `BirthBatch` to fit. Default 0 (off: waves are always `BirthBatch`). |
 | `DirectorLevelGoal` | Level the director pulls the population toward; 0 follows the online players. Default 0. |
 | `ColdResolveIntervalSeconds` | How often the resolver advances due bots. |

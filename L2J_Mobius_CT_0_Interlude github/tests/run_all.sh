@@ -178,6 +178,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ClanRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanGrudges.java"
 	"java/org/l2jmobius/gameserver/livingpop/PhaseSnapshot.java"
+	"java/org/l2jmobius/gameserver/livingpop/CustomBots.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanWarFights.java"
 	"java/org/l2jmobius/gameserver/livingpop/SpotDisputeRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/SpotDisputes.java"
@@ -265,6 +266,7 @@ JAVA_MAIN_CLASSES=(
 	"LivingLinesTest"
 	"ClanGrudgesTest"
 	"PhaseSnapshotTest"
+	"CustomBotsTest"
 	"EnchantRatesTest"
 	"PlayerGearRulesTest"
 )

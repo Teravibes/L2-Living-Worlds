@@ -226,6 +226,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ClanRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGrudges.java" \
             "java/org/l2jmobius/gameserver/livingpop/PhaseSnapshot.java" \
+            "java/org/l2jmobius/gameserver/livingpop/CustomBots.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanWarFights.java" \
             "java/org/l2jmobius/gameserver/livingpop/SpotDisputeRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/SpotDisputes.java" \
@@ -356,6 +357,7 @@ jobs:
           java -cp build/test-classes LivingLinesTest
           java -cp build/test-classes ClanGrudgesTest
           java -cp build/test-classes PhaseSnapshotTest
+          java -cp build/test-classes CustomBotsTest
 
       - name: Set up Node
         uses: actions/setup-node@v4

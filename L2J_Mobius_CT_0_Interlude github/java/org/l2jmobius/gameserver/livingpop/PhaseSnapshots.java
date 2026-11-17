@@ -31,7 +31,8 @@ import java.util.logging.Logger;
 
 /**
  * Phase snapshots (game part): reads the phase file and moves a newborn bot to its phase. The rules that pick the band, level and
- * class are in {@link PhaseSnapshot}. Runs only when the manager births a fresh population (never on a bot that already exists), on
+ * class are in {@link PhaseSnapshot}; a custom bot's starting level uses the same step ({@link CustomBots#startOf}). Runs only when the
+ * manager births a fresh population or a custom bot (never on a bot that already exists), on
  * the bot's row, so a cold bot and a bot that later goes hot (the handoff reads level, class, skills, gear and supplies from the row)
  * are the same character.
  */
@@ -257,8 +258,7 @@ final class PhaseSnapshots
 		// shortcut: the zone comes from the chooser's level-fit rule, not the zone-worth scorer (no hunting span has run for the bot yet); upgrade by building a ColdLife context at birth.
 		// shortcut: no quest progress (class quests, Noblesse, subclasses, pets, hennas) and no clan; upgrade when those have a "state at level" rule.
 		// shortcut: a dungeon zone is entered at its hunting spot without the gate walk; upgrade by placing the bot at the entrance.
-		// shortcut: the seed is 0 because the module has no SimSeed setting yet; upgrade by passing it to PhaseSnapshot.assign.
-		LOGGER.info("LivingPopulation: phase snapshot shortcuts: SP starts at 0 (skills are granted, not bought), the zone is picked by level fit without the zone-worth scorer, no quest progress, subclass or clan is given, a dungeon zone is entered at its hunting spot without the gate walk, and the seed is 0 (no SimSeed setting exists yet).");
+		LOGGER.info("LivingPopulation: phase snapshot shortcuts: SP starts at 0 (skills are granted, not bought), the zone is picked by level fit without the zone-worth scorer, no quest progress, subclass or clan is given and a dungeon zone is entered at its hunting spot without the gate walk.");
 	}
 
 	/** Logs a failure of the whole step for one bot (the bot is then an ordinary level 1 newborn row). */

@@ -162,6 +162,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/RaidStats.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanGrudges.java"
+	"java/org/l2jmobius/gameserver/livingpop/PhaseSnapshot.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanGoals.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanHalls.java"
 	"java/org/l2jmobius/gameserver/livingpop/HallSieges.java"
@@ -234,6 +235,7 @@ JAVA_MAIN_CLASSES=(
 	"LivingChatterTest"
 	"LivingLinesTest"
 	"ClanGrudgesTest"
+	"PhaseSnapshotTest"
 	"EnchantRatesTest"
 	"PlayerGearRulesTest"
 )

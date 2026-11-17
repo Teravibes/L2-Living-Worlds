@@ -146,6 +146,10 @@ public class LivingPopulationManager
 
 	private LivingPopulationConfig _config = LivingPopulationConfig.defaults();
 	private TravelConfig _travelConfig = TravelConfig.defaults();
+	private volatile String _phaseFile = ""; // module.ini PhaseFile
+	private volatile boolean _phaseBorn; // this population began empty in this run and has not reached its target yet: its newborns get a phase (cleared at the target, so later replacements are level 1)
+	private volatile PhaseSnapshot.Plan _phasePlan; // the phase file as read for this seeding; null when off or wrong
+	private volatile boolean _phaseLoaded; // _phasePlan was read (a null plan is not read again until the next seeding)
 	private volatile ZoneCatalog _catalog = ZoneCatalog.empty();
 	private volatile ZoneCombat _combat = ZoneCombat.off(); // zone-based kill and death rates, or off for the flat ones
 	private volatile ZoneCombat.Params _combatParams = new ZoneCombat.Params(false, 12.0, 0.5, 0.5, 24.0, 0.25, 4.0, 10);
@@ -587,6 +591,12 @@ public class LivingPopulationManager
 	public void setRaceShares(Map<String, Integer> shares)
 	{
 		_raceShares = (shares == null) ? null : Map.copyOf(shares);
+	}
+
+	/** @param fileName module.ini PhaseFile: the phase file in the module's config folder (empty: off). Read when a fresh population is born, never for bots that already exist */
+	public void setPhaseFile(String fileName)
+	{
+		_phaseFile = (fileName == null) ? "" : fileName.trim();
 	}
 
 	/** @param on module.ini HotPartyPulls: whether the party pass calls cold bots into parties with a live member (off: such a party is closed to them) */
@@ -2627,6 +2637,7 @@ public class LivingPopulationManager
 		final boolean needZion = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.ZION.equalsIgnoreCase(present.getName()));
 		if ((missing <= 0) && !needMerchant && !needOwner && !needFriend && !needZion)
 		{
+			endPhase();
 			return;
 		}
 		final int needed = (missing <= 0) ? 0 : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), _config.birthSpreadMs(), wanted, missing);
@@ -2638,6 +2649,15 @@ public class LivingPopulationManager
 			existing.add(present.getName().toLowerCase());
 			classes.merge(startingClassOf(present.getClassId()), 1, Integer::sum);
 		}
+		// A phase snapshot only for a population that began empty in this run: never a bot that already exists.
+		_phaseBorn |= _bots.isEmpty();
+		if (_phaseBorn && !_phaseLoaded)
+		{
+			_phasePlan = _phaseFile.isEmpty() ? null : PhaseSnapshots.load(_phaseFile, Math.min(_config.maxLevel(), ExperienceData.getInstance().getMaxLevel() - 1)); // once per seeding, not every wave
+			_phaseLoaded = true;
+		}
+		final PhaseSnapshot.Plan phase = _phaseBorn ? _phasePlan : null;
+		final Map<String, Integer> phaseZones = (phase == null) ? null : new HashMap<>(zoneOccupancy());
 		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing), _raceShares));
 		// Named bots in the first wave: Sateya the Merchant (a dwarf), aiSateriok (a human Fighter who becomes a Duelist), aiSonOfZion (a man, a Mystic who becomes a Bishop or an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, man or woman by a coin toss, who becomes a spoiler).
 		final List<ColdSeedPlan.SeedSpec> named = new ArrayList<>();
@@ -2707,14 +2727,51 @@ public class LivingPopulationManager
 			}
 			if (_dao.insert(bot))
 			{
-				_bots.add(bot);
+				_bots.add(bot); // before its phase: a dwarf's class line (dwarfLine) counts the dwarves in the list
+				if ((phase != null) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName())) // Sateya keeps her own start: her recipes and crafting trips are level-gated
+				{
+					phaseSnapshot(bot, phase, phaseZones, now);
+				}
 				existing.add(bot.getName().toLowerCase());
 				created++;
 			}
 		}
+		if (_bots.size() >= wanted)
+		{
+			endPhase(); // the first fill is done: replacements after retirements are ordinary level 1 newborns
+		}
 		if (created > 0)
 		{
 			LOGGER.info("LivingPopulation: " + created + " new bot(s) born (total " + _bots.size() + " of " + wanted + ((_bots.size() < wanted) ? ("; the next wave in " + (_config.birthIntervalMs() / 60_000L) + " min") : "") + ").");
+		}
+	}
+
+	/** Ends the phase seeding: later newborns are level 1, and the file is read again only if the population ever starts empty again. */
+	private void endPhase()
+	{
+		_phaseBorn = false;
+		_phaseLoaded = false;
+		_phasePlan = null;
+	}
+
+	/** Moves a newborn bot to its phase (see {@link PhaseSnapshots}) and saves it; the bot keeps its level 1 row when this fails. */
+	private void phaseSnapshot(ColdBot bot, PhaseSnapshot.Plan plan, Map<String, Integer> zones, long now)
+	{
+		try
+		{
+			// shortcut: the seed is 0, the module has no SimSeed setting yet; upgrade by passing it here.
+			final PhaseSnapshot.Result result = PhaseSnapshot.assign(plan, bot.getId(), bot.getName(), bot.getClassId(), 0L);
+			if (result == null)
+			{
+				return; // the share the file leaves out stays an ordinary level 1 newborn
+			}
+			final int tierStep = _config.gearTierLevelStep();
+			PhaseSnapshots.apply(bot, result, new PhaseSnapshots.Env(_travel ? _catalog : null, _gear, _travelConfig.skillTraining() ? this::skillTree : null, _travelConfig.supplyParams(_config), _travelConfig.spiritshotsPerKill(), tierStep, b -> shotOf(b, tierStep), zones, _travelConfig.zoneCapacity()), now);
+			_dao.update(bot);
+		}
+		catch (Exception e)
+		{
+			PhaseSnapshots.failed(bot, e);
 		}
 	}
 
@@ -4996,7 +5053,14 @@ public class LivingPopulationManager
 		@Override public void setPopulationTarget(int value) { _populationTarget = value; }
 		@Override public Set<Long> removals() { return _removals; }
 		@Override public boolean resetPending() { return _resetPending; }
-		@Override public void setResetPending(boolean value) { _resetPending = value; }
+		@Override public void setResetPending(boolean value)
+		{
+			_resetPending = value;
+			if (value)
+			{
+				endPhase(); // the emptied population is seeded afresh: phasing re-arms and the phase file is read again
+			}
+		}
 
 		@Override public boolean stockSaving() { return _stockSaving; }
 		@Override public TownStockDao townStockDao() { return _townStockDao; }

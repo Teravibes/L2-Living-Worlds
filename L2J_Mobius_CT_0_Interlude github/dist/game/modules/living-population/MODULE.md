@@ -642,6 +642,35 @@ Off, Auto or a grade. Every living bot wears a held test
 set (see the test-gear module's MODULE.md) with shots and arrows of its grade; with Auto it is dressed again at each
 new grade, and real players get their new grade's set when they level into it.
 
+## Phase snapshots (`PhaseFile`, testing)
+
+Starts a fresh population already at a chosen point of the game instead of everyone at level 1, to test mid-game features without simulating weeks. `PhaseFile` in `module.ini` is the name of a plain text file in this config folder (empty is off; `config/phase-example.txt` is a ready one). One band a line:
+
+```
+15% level 40-52 grade C
+60% level 20-39 grade D
+25% level 1-19 grade NG
+adena per level 2000
+```
+
+The shares add up to 100 at most (the rest are ordinary level 1 newborns). A wrong line (not a band, unknown grade, levels outside 1 to the maximum, a grade the lowest level cannot wear, shares over 100) is logged in plain words with its line number, and then no phase is applied at all.
+
+Only a population that begins empty in this run is phased, never a bot that already exists (reset the bots first). Only the first fill is phased: the waves up to the first time the population reaches its target size (`PopulationTarget`); newborns that replace retired bots later are ordinary level 1 bots. After a restart in the middle of the waves the rest are level 1. The phase file is read once per seeding, not at every wave. A population reset from the monitor ends the current seeding, so the file is read again (edit it before the reset takes effect) and the emptied population is phased afresh. The Merchant (Sateya) keeps her own start.
+
+Each newborn gets, from the id it is born with, so the same ids always give the same result:
+- a band by the shares, and a level in the band (the exp of that level, nothing into the next);
+- its class advanced along its settled class path to what that level allows (named bots keep their fixed paths);
+- the skills of its class a bot of that level could have learned (as the starting skills of a row from before skills were tracked);
+- the gear a bot would want at that grade for its role, picked by the gear rules with an open purse (the armor table's first set for its role, the best weapon, shield and jewelry of that grade), not a GM-shop set;
+- supplies by the supply rules' own stock targets (potions for its class, shots of its weapon's grade and arrows for a bow, Scrolls of Escape), and `adena per level` times its level;
+- a zone from the zone chooser for its level and race, counting the bots already there.
+
+The step is all or nothing: if any part of it fails (class, skills, gear, supplies, zone), the bot gets back the level 1 row it was born with and the failure is logged. The adena (`adena per level`) and the free gear and shots are not booked in the economy ledger: none of its flows is for adena created from nothing (using Quest rewards or Adena drops would mislabel it), so the economy view's adena created does not show them.
+
+It is all written to the bot's row, so a phased bot that goes hot is the same character: its level, class, skills, gear and supplies come from the row.
+
+Shortcuts (logged once at the first phased bot): SP starts at 0 (the skills are granted, not bought); the zone is picked by level fit, without the zone-worth scorer (no hunting span has run yet); no quest progress (class quests, Noblesse, subclasses, pets, hennas) and no clan, so keep bands at level 75 or lower (third-class bots get no quest rows); the seed is 0 because there is no `SimSeed` setting yet; dungeon zones are entered at their hunting spot without the gate walk.
+
 ## Subclasses and noblesse (`NoblessePath`)
 
 From level 75 on its main class a bot works toward noblesse the way players did, one quest at a time when it has no

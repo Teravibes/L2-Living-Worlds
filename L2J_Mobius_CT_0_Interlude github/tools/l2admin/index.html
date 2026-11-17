@@ -5074,9 +5074,11 @@ function makeControl(file, fd, cur){
  * The economy file is drawn inside the Market page as "Economy history".
  * Big runs stay responsive because the files are streamed in chunks, one file at a time, and kept bounded while reading:
  *   - rates (Hot vs cold, Compare) are summed from every RAW row while it streams (LpHRateAccumulator): hunting-span totals per
- *     bot, per zone / 5-level band / phase and in up to 24 time buckets per bot. Thinning the replay never changes them. The
- *     sampling interval for the "two intervals apart" rule is the median gap of the first 20,000 raw rows.
- *   - replay rows: when a run holds more than LP_H_MAX_ROWS rows, every stride-th row of a bot is kept, plus rows where its
+ *     bot, per zone / 5-level band / phase and in 12 fixed time windows of the run per bot (Compare's blocks; a span counts in the
+ *     window it ends in; the run's first and last sample time are read from the two ends of the files first). Thinning the replay
+ *     never changes them. The "two intervals apart" rule uses the interval_ms the export wrote on each row; a run from before that
+ *     column falls back to the median gap of the first 20,000 raw rows.
+ *   - replay rows: when a run holds more than the Replay detail setting (default LP_H_MAX_ROWS; kept in localStorage) rows, every stride-th row of a bot is kept, plus rows where its
  *     activity, zone or phase changes, its first row and its last row; the stride doubles whenever the budget is passed.
  *   - decisions: per bot the first considered ones, a seeded reservoir of the rest, and the first and last of those; then at
  *     most LP_H_MAX_DECISIONS are kept in total (first considered, last, the rest evenly spaced).
@@ -5085,7 +5087,15 @@ function makeControl(file, fd, cur){
  * ============================================================ */
 const LP_H_RUNS_DIR = "LivingPopulation-runs";
 const LP_H_HOUR = 3600000;
-const LP_H_MAX_ROWS = 300000;      // sample rows kept in memory (about 100 MB per run)
+const LP_H_MAX_ROWS = 300000;      // sample rows kept in memory (about 100 MB per run): the default of the Replay detail control
+const LP_H_DETAIL = [[100000, "100k rows (about 35 MB per run)"], [300000, "300k rows (about 100 MB per run)"], [1000000, "1M rows (about 330 MB per run)"], [0, "All rows (no limit: a huge run can exhaust the browser's memory)"]];
+const LP_H_DETAIL_KEY = "l2admin-lp-replay-rows";
+function lpHReplayRows(){
+  let v = null;
+  try{ v = localStorage.getItem(LP_H_DETAIL_KEY); }catch(_){}
+  const n = v === null ? NaN : Number(v);
+  return LP_H_DETAIL.some(d => d[0] === n) ? n : LP_H_MAX_ROWS;
+}
 const LP_H_DEC_PER_BOT = 2000;     // decisions kept per bot while reading
 const LP_H_MAX_ECONOMY = 1500;     // economy snapshots kept
 const LP_H_MAX_DECISIONS = 40000;  // decisions kept for the Why view
@@ -5210,9 +5220,11 @@ function lpHSampleRow(f, ix){
   if (!name) return null;
   const xs = g("x"), ys = g("y");
   const x = parseFloat(xs), y = parseFloat(ys);
+  const ivlText = g("interval_ms"); // the sample interval the export recorded (absent in runs from before it existed)
+  const ivl = /^\d+$/.test(ivlText) ? parseInt(ivlText, 10) : 0;
   return { t, id: v.id, name, cls: v["class"], clsName: lpHIntern(g("class_name")), level: v.level, exp, adena: v.adena, activity: lpHIntern(g("activity")), zone: lpHIntern(g("zone")), town: lpHIntern(g("town")),
     gearTier: v.gear_tier, soulshots: v.soulshots, escapes: v.escapes, deaths: v.deaths, kills, adenaEarned: v.adena_earned, itemsWorth: v.items_worth, phase: lpHIntern(g("phase")), clanId,
-    hasX: xs !== "", x: isNaN(x) ? 0 : Math.trunc(x), y: isNaN(y) ? 0 : Math.trunc(y), z: g("z"), kind: lpHIntern(g("pos_kind")) };
+    hasX: xs !== "", x: isNaN(x) ? 0 : Math.trunc(x), y: isNaN(y) ? 0 : Math.trunc(y), z: g("z"), kind: lpHIntern(g("pos_kind")), ivl };
 }
 // Thins the sample rows of a big run while they are read, one at a time, without knowing how many there will be: it keeps
 // every `stride`-th row of a bot (stride 1 to begin with) and, besides those, the rows where the bot's activity, zone or phase
@@ -5325,39 +5337,48 @@ function lpHTooSmall(total, bots){
   return reasons;
 }
 // Hunting-span totals gathered from the RAW rows while they stream, so the rates never depend on how the replay rows were thinned
-// (a dropped row would let one long span swallow a trip to town). The totals are exact. Kept per bot (hot and cold totals, and up to
-// LP_H_MICRO time-ordered buckets of its spans, for the Compare blocks: Compare's blocks are span-level only up to that bucket
-// granularity) and per zone, 5-level band and phase. Memory is bounded by bots x LP_H_MICRO x 5 numbers plus the zones.
+// (a dropped row would let one long span swallow a trip to town). The totals are exact. Kept per bot (hot and cold totals, and
+// LP_H_BLOCKS fixed TIME WINDOWS over the run for Compare: the run's first to last sample time cut in equal windows, and a span
+// belongs to the window its end time is in; so Compare's blocks are exact at any run size) and per zone, 5-level band and phase.
+// Memory is bots x LP_H_BLOCKS x 5 numbers plus the zones.
 // Assumes each bot's rows arrive in time order (the export writes them so, and the numbered copies are read oldest first); a row not
 // later than its bot's previous one makes no span.
-// The sampling interval, which the "two intervals apart" rule needs, is the median gap of the first rows: it settles once at least
-// LP_H_ESTIMATE rows were read AND LP_H_MIN_GAPS gaps were tallied (spans seen before that wait in a list, at most one per row read until it settles). Afterwards every LP_H_RECHECK gaps are checked and the interval follows a change of AnalysisSampleMinutes (a median
-// more than 1.5 times off, and two batches in a row agreeing; only spans after the switch use the new interval, so up to about a thousand gaps
-// are still judged by the old one). With no bot having two rows there is no gap and no span: `rates.none` is set.
-const LP_H_MICRO = 24, LP_H_ESTIMATE = 20000, LP_H_MIN_GAPS = 1000, LP_H_RECHECK = 500;
+// The "two intervals apart" rule uses the interval the export recorded on the earlier row (`interval_ms`): exact, also when the setting
+// changed mid-run. A run from before that column falls back to an estimate, the median gap of the first rows: it settles once at least
+// LP_H_ESTIMATE rows were read AND LP_H_MIN_GAPS gaps were tallied (spans seen before that wait in a list, at most one per row read until it
+// settles). Afterwards every LP_H_RECHECK gaps are checked and the estimate follows a change (a median more than 1.5 times off, and two
+// batches in a row agreeing; only spans after the switch use the new value, so up to about a thousand gaps are still judged by the old one).
+// With no bot having two rows there is no gap and no span: `rates.none` is set.
+const LP_H_ESTIMATE = 20000, LP_H_MIN_GAPS = 1000, LP_H_RECHECK = 500;
 class LpHRateAccumulator {
-  constructor(estimateRows){
+  // range {t0, t1}: the run's first and last sample time (for the Compare windows); blocks: how many windows
+  constructor(estimateRows, range, blocks){
     this.estimateRows = estimateRows || LP_H_ESTIMATE;
+    this.t0 = range ? range.t0 : 0; this.t1 = range ? range.t1 : 0; this.blockCount = blocks || LP_H_BLOCKS;
     this.prev = new Map(); this.bots = new Map(); this.cells = new Map(); this.pending = [];
-    this.gapCounts = new Map(); this.gapTotal = 0; this.interval = null; this.rows = 0; this.batch = []; this.candidate = null;
+    this.gapCounts = new Map(); this.gapTotal = 0; this.interval = null; this.rows = 0; this.batch = []; this.candidate = null; this.sawGap = false; this.recorded = false;
   }
   add(row){
     this.rows++;
     const prev = this.prev.get(row.id);
     let b = this.bots.get(row.id);
-    if (!b){ b = { name: "", clsName: "", cls: 0, hot: new Float64Array(5), cold: new Float64Array(5), buf: new Float64Array(5 * (LP_H_MICRO + 1)), m: 0, cur: new Float64Array(5), size: 1, n: 0 }; this.bots.set(row.id, b); }
+    if (!b){ b = { name: "", clsName: "", cls: 0, hot: new Float64Array(5), cold: new Float64Array(5), buf: new Float64Array(5 * this.blockCount) }; this.bots.set(row.id, b); }
     b.name = row.name; b.clsName = row.clsName; b.cls = row.cls;
     if (prev && row.t > prev.t){
-      const gap = row.t - prev.t;
-      if (this.interval === null){ this.gapCounts.set(gap, (this.gapCounts.get(gap) || 0) + 1); this.gapTotal++; }
-      else this.watch(gap);
+      this.sawGap = true;
       const span = lpHSpanOf(prev, row);
-      if (span){ if (this.interval === null) this.pending.push([row.id, span]); else this.record(row.id, span); }
+      if (prev.ivl > 0){ this.recorded = true; if (span) this.record(row.id, span, prev.ivl); }
+      else {
+        const gap = row.t - prev.t;
+        if (this.interval === null){ this.gapCounts.set(gap, (this.gapCounts.get(gap) || 0) + 1); this.gapTotal++; }
+        else this.watch(gap);
+        if (span){ if (this.interval === null) this.pending.push([row.id, span]); else this.record(row.id, span, this.interval); }
+      }
     }
     this.prev.set(row.id, row);
     if (this.interval === null && this.rows >= this.estimateRows && this.gapTotal >= LP_H_MIN_GAPS) this.settle();
   }
-  // After the interval settled: follow a change of the sample interval.
+  // Estimate only: follow a change of the sample interval.
   watch(gap){
     this.batch.push(gap);
     if (this.batch.length < LP_H_RECHECK) return;
@@ -5377,40 +5398,37 @@ class LpHRateAccumulator {
       const gaps = Array.from(this.gapCounts.keys()).sort((a, c) => a - c);
       for (let i = 0; i < gaps.length; i++){ counted += this.gapCounts.get(gaps[i]); if (counted > Math.floor(this.gapTotal / 2)){ this.interval = gaps[i]; break; } }
     }
-    this.pending.forEach(p => this.record(p[0], p[1]));
+    this.pending.forEach(p => this.record(p[0], p[1], this.interval));
     this.pending = []; this.gapCounts = new Map();
   }
-  record(id, span){
-    if (span.gap > 2 * this.interval) return;
+  // The window of Compare a time falls in.
+  windowOf(t){
+    if (!(this.t1 > this.t0)) return 0;
+    return Math.max(0, Math.min(this.blockCount - 1, Math.floor(this.blockCount * (t - this.t0) / (this.t1 - this.t0))));
+  }
+  record(id, span, limit){
+    if (span.gap > 2 * limit) return;
     const b = this.bots.get(id);
     lpHAdd(b[span.side], span.tuple);
+    const w = 5 * this.windowOf(span.t);
+    for (let i = 0; i < 5; i++) b.buf[w + i] += span.tuple[i];
     const ck = span.zone + "\u0001" + span.band;
     let cell = this.cells.get(ck);
     if (!cell){ cell = { zone: span.zone, band: span.band, hot: [0, 0, 0, 0, 0], cold: [0, 0, 0, 0, 0], hotBots: new Set(), coldBots: new Set() }; this.cells.set(ck, cell); }
     lpHAdd(cell[span.side], span.tuple);
     cell[span.side + "Bots"].add(id);
-    lpHAdd(b.cur, span.tuple);
-    if (++b.n >= b.size){
-      b.buf.set(b.cur, 5 * b.m++); b.cur.fill(0); b.n = 0;
-      if (b.m > LP_H_MICRO){ // merge neighbours in place: the buckets get twice as long
-        const half = (b.m + 1) >> 1;
-        for (let i = 0; i < half; i++) for (let k = 0; k < 5; k++) b.buf[5 * i + k] = b.buf[5 * 2 * i + k] + (2 * i + 1 < b.m ? b.buf[5 * (2 * i + 1) + k] : 0);
-        b.m = half; b.size *= 2;
-      }
-    }
   }
   finish(){
     if (this.interval === null) this.settle();
-    this.bots.forEach(b => {
-      if (b.n > 0){ b.buf.set(b.cur, 5 * b.m++); b.cur.fill(0); b.n = 0; }
-      b.micro = []; for (let i = 0; i < b.m; i++) b.micro.push(b.buf.subarray(5 * i, 5 * i + 5));
-    });
-    return { interval: this.interval, bots: this.bots, cells: this.cells, none: this.gapTotal === 0 && this.interval === 0 };
+    this.bots.forEach(b => { b.blocks = []; for (let i = 0; i < this.blockCount; i++) b.blocks.push(b.buf.subarray(5 * i, 5 * i + 5)); });
+    return { interval: this.interval, recorded: this.recorded, t0: this.t0, t1: this.t1, bots: this.bots, cells: this.cells, blockCount: this.blockCount, none: !this.sawGap };
   }
 }
 // The rates of rows held in memory (tests, and a run that was not read through the loader).
-function lpHRatesOf(bots){
-  const acc = new LpHRateAccumulator(Infinity);
+function lpHRatesOf(bots, blocks){
+  let t0 = Infinity, t1 = -Infinity;
+  bots.forEach(rows => rows.forEach(r => { if (r.t < t0) t0 = r.t; if (r.t > t1) t1 = r.t; }));
+  const acc = new LpHRateAccumulator(Infinity, { t0, t1 }, blocks);
   bots.forEach(rows => rows.forEach(r => acc.add(r)));
   return acc.finish();
 }
@@ -5422,7 +5440,7 @@ function lpHSpanOf(prev, cur){
   if (!dead && (prev.activity !== cur.activity || prev.zone !== cur.zone || !hunting(cur.activity))) return null;
   if (prev.phase !== cur.phase || prev.exp === null || cur.exp === null) return null;
   const at = dead ? prev : cur; // a span ending in death belongs to the zone it was hunting in
-  return { gap: cur.t - prev.t, tuple: lpHSpanTuple(prev, cur, (cur.t - prev.t) / LP_H_HOUR), side: prev.phase === "hot" ? "hot" : "cold", zone: at.zone || "-", band: Math.floor(at.level / 5) * 5 };
+  return { t: cur.t, gap: cur.t - prev.t, tuple: lpHSpanTuple(prev, cur, (cur.t - prev.t) / LP_H_HOUR), side: prev.phase === "hot" ? "hot" : "cold", zone: at.zone || "-", band: Math.floor(at.level / 5) * 5 };
 }
 function lpHParityRow(name, group, hot, cold, hotBots, coldBots){
   const flag = Array.from(new Set(lpHTooSmall(hot, hotBots).concat(lpHTooSmall(cold, coldBots)))).sort();
@@ -5459,34 +5477,25 @@ function lpHBootstrap(aUnits, bUnits, rng, draws){
   }
   return out;
 }
-// A bot's spans (time order) as at most k contiguous blocks of summed values.
-function lpHBlocks(spans, k){
-  k = Math.min(k, spans.length);
-  if (k < 1) return [];
-  const out = [];
-  for (let b = 0; b < k; b++){
-    const part = spans.slice(Math.floor(b * spans.length / k), Math.floor((b + 1) * spans.length / k));
-    out.push([0, 1, 2, 3, 4].map(i => part.reduce((s, x) => s + x[i], 0)));
-  }
-  return out;
-}
 function lpHCompare(a, b, draws, blockCount, maxBots){
   const rng = lpHRng(20260101);
   const perBot = run => {
     const out = new Map();
-    const R = run.rates || lpHRatesOf(run.bots); // from the raw rows, whatever was thinned for the replay
-    R.bots.forEach(b => { if (b.micro.length) out.set(b.name, [b.clsName || String(b.cls), b.micro]); });
+    const R = run.rates || lpHRatesOf(run.bots, blockCount); // from the raw rows, whatever was thinned for the replay
+    blocks = R.blockCount;
+    R.bots.forEach(b => { if (b.blocks.some(w => w[0] > 0)) out.set(b.name, [b.clsName || String(b.cls), b.blocks]); });
     return out;
   };
+  let blocks = blockCount;
   const pa = perBot(a), pb = perBot(b);
   const hoursOf = spans => spans.reduce((s, x) => s + x[0], 0);
   const shared = Array.from(pa.keys()).filter(n => pb.has(n)).sort((x, y) => -Math.min(hoursOf(pa.get(x)[1]), hoursOf(pb.get(x)[1])) + Math.min(hoursOf(pa.get(y)[1]), hoursOf(pb.get(y)[1])));
   const bots = [];
   shared.slice(0, maxBots).forEach(name => {
-    const ba = lpHBlocks(pa.get(name)[1], blockCount), bb = lpHBlocks(pb.get(name)[1], blockCount);
+    const ba = pa.get(name)[1], bb = pb.get(name)[1]; // the bot's fixed time windows in each run, exact sums of its spans
     const row = { name, group: pa.get(name)[0], hours: [Math.round(ba.reduce((s, x) => s + x[0], 0) * 100) / 100, Math.round(bb.reduce((s, x) => s + x[0], 0) * 100) / 100] };
-    if (ba.length >= 4 && bb.length >= 4) row.m = lpHBootstrap(ba, bb, rng, draws);
-    else { row.m = null; row.note = "too little data (under 4 time blocks)"; }
+    if (ba.filter(w => w[0] > 0).length >= 4 && bb.filter(w => w[0] > 0).length >= 4) row.m = lpHBootstrap(ba, bb, rng, draws);
+    else { row.m = null; row.note = "too little data (hunting in under 4 of the " + blocks + " time windows)"; }
     bots.push(row);
   });
   const classesA = new Map(), classesB = new Map();
@@ -5503,7 +5512,7 @@ function lpHCompare(a, b, draws, blockCount, maxBots){
     else { row.m = null; row.note = "fewer than 3 bots in a run"; }
     classes.push(row);
   });
-  return { bots, classes, shared: shared.length, onlyA: Array.from(pa.keys()).filter(n => !pb.has(n)).length, onlyB: Array.from(pb.keys()).filter(n => !pa.has(n)).length, draws, blocks: blockCount, shownBots: bots.length };
+  return { bots, classes, shared: shared.length, onlyA: Array.from(pa.keys()).filter(n => !pb.has(n)).length, onlyB: Array.from(pb.keys()).filter(n => !pa.has(n)).length, draws, blocks, shownBots: bots.length };
 }
 
 // ---------------------------------------------------------------- why (decisions)
@@ -5707,13 +5716,42 @@ async function lpHStreamJson(handles, onItem, progress){
     try{ onItem(JSON.parse(line)); }catch(_){}
   }, { progress }));
 }
+const LP_H_EDGE = 256 * 1024;
+// The t of the first and of the last complete sample row of one file, reading only its two ends; null for a file without rows.
+async function lpHFileEdges(file){
+  if (!file.size) return null;
+  const text = async (a, b) => new TextDecoder("utf-8").decode(new Uint8Array(await file.slice(a, b).arrayBuffer()));
+  const head = (await text(0, Math.min(file.size, LP_H_EDGE))).split("\n").map(l => l.endsWith("\r") ? l.slice(0, -1) : l);
+  const header = lpHCsvFields(head[0]);
+  const tOf = line => {
+    const f = lpHCsvFields(line);
+    return (f.length >= header.length && /^[-+]?\d+$/.test(f[0].trim())) ? parseInt(f[0].trim(), 10) : null;
+  };
+  if (header[0].trim() !== "t") return null;
+  const first = head.length > 2 || file.size <= LP_H_EDGE ? tOf(head[1] || "") : null; // a first row cut by the read size is not trusted
+  if (first === null) return null;
+  const start = Math.max(0, file.size - LP_H_EDGE);
+  const tail = (await text(start, file.size)).split("\n").map(l => l.endsWith("\r") ? l.slice(0, -1) : l);
+  if (start > 0) tail.shift(); // the first line of the tail is probably cut
+  for (let i = tail.length - 1; i >= 0; i--){ const t = tail[i] ? tOf(tail[i]) : null; if (t !== null) return { first, last: t }; }
+  return { first, last: first };
+}
+// {t0, t1}: the first row of the oldest file that has rows to the last row of the newest one (rows are written in time order); null when no file has rows.
+async function lpHTimeRange(handles){
+  let t0 = null, t1 = null;
+  for (let i = 0; i < handles.length && t0 === null; i++){ const e = await lpHFileEdges(await handles[i].getFile()); if (e) t0 = e.first; }
+  for (let i = handles.length - 1; i >= 0 && t1 === null; i--){ const e = await lpHFileEdges(await handles[i].getFile()); if (e) t1 = e.last; }
+  return (t0 === null || t1 === null) ? null : { t0, t1: Math.max(t0, t1) };
+}
 // Loads one run folder: {bots: Map id -> rows, interval, spanGap, thin, rows, totalRows, hasX, hasPhase, why, economy, decisionsTotal, t0, t1}. null when it has no samples.
 async function lpHLoadRun(dir, progress, maxRows){
   const files = await lpHFiles(dir, LP_H_FILES.samples);
   if (!files.length) return null;
   const say = p => { if (progress) progress(p); };
+  const range = await lpHTimeRange(files); // the run's first and last sample time, read from the two ends of the files
+  if (!range) return null;
   const thinner = new LpHSampleThinner(maxRows === undefined ? LP_H_MAX_ROWS : maxRows);
-  const rates = new LpHRateAccumulator();
+  const rates = new LpHRateAccumulator(undefined, range);
   await lpHEachFile(files, (file, n) => {
     let ix = null;
     return lpHReadLines(file, line => {
@@ -5834,6 +5872,7 @@ function lpBuildHistoryPanel(){
       '<label>Run <select id="lpHRunA"></select></label>' +
       '<label>Compare with <select id="lpHRunB"></select></label>' +
       '<div id="lpHSub" class="lp-seg" role="group" aria-label="History view"><button type="button" data-lp-hsub="replay" class="active">Replay</button><button type="button" data-lp-hsub="why">Why</button><button type="button" data-lp-hsub="parity">Hot vs cold</button><button type="button" data-lp-hsub="compare">Compare</button></div>' +
+      '<label title="How many sample rows the Replay keeps in memory per run. Hot vs cold and Compare always use every row.">Replay detail <select id="lpHDetail">' + LP_H_DETAIL.map(d => '<option value="' + d[0] + '">' + d[1] + '</option>').join("") + '</select></label>' +
       '<button type="button" id="lpHReload" class="btn btn-ghost lp-btn" title="Read the run folders and files again">Reload runs</button>' +
       '<span id="lpHStatus" class="lp-hstatus"></span>' +
     '</div>' +
@@ -5891,7 +5930,8 @@ async function lpHistEnter(){
   if (lpHist.bKey && (!lpHist.b || lpHist.b.key !== lpHist.bKey || stale(lpHist.b))) await lpHLoadSlot("b", lpHist.bKey);
 }
 function lpHFillRunSelects(){
-  const a = lpHEl("lpHRunA"), b = lpHEl("lpHRunB");
+  const a = lpHEl("lpHRunA"), b = lpHEl("lpHRunB"), d = lpHEl("lpHDetail");
+  if (d) d.value = String(lpHReplayRows());
   if (a) a.innerHTML = lpHRunOptionsHtml(lpHist.aKey, "");
   if (b) b.innerHTML = lpHRunOptionsHtml(lpHist.bKey, "none");
   if (a && !lpHist.aKey) a.value = "";
@@ -5930,6 +5970,10 @@ function lpHistChange(ev){
   if (t.id === "lpHRunA") lpHSelectRun("a", t.value);
   else if (t.id === "lpHRunB") lpHSelectRun("b", t.value);
   else if (t.id === "lpMkRun"){ lpHist.eKey = t.value; lpHEnsureEconomy(); }
+  else if (t.id === "lpHDetail"){
+    try{ localStorage.setItem(LP_H_DETAIL_KEY, t.value); }catch(_){}
+    if (lpHist.aKey || lpHist.bKey) lpHReloadAll(); // the rows kept are decided while reading, so read the runs again
+  }
   else if (t.id === "lpHTrail"){ lpHist.trail = t.checked; lpMapDraw(); }
 }
 function lpHistInput(ev){
@@ -5951,7 +5995,7 @@ async function lpHLoadSlot(slot, key){
   const keep = (slot === "a" && lpHist.a && lpHist.a.key === key && lpHist.times.length) ? { t: lpHist.times[lpHist.frame], sel: lpState.selected, why: lpHist.why.bot } : null;
   try{
     await lpHLoadAnchors();
-    const run = await lpHLoadRun(dir, msg => { if (token === lpHist.tokens[slot]) lpHSetStatus("Run " + name + ": " + msg, false); });
+    const run = await lpHLoadRun(dir, msg => { if (token === lpHist.tokens[slot]) lpHSetStatus("Run " + name + ": " + msg, false); }, lpHReplayRows());
     if (token !== lpHist.tokens[slot]) return;
     if (!run){
       lpHist[slot] = null; lpHist.info[slot] = "";
@@ -5980,7 +6024,7 @@ function lpHStatusText(){
 function lpHInfoText(run){
   let t = run.bots.size.toLocaleString() + " bots, " + run.rows.toLocaleString() + " sample rows";
   if (run.strideCapped) t += " (the replay hit its thinning limit and no longer thins further: it holds more rows than the budget)";
-  if (run.thin > 1) t += " (the replay keeps about 1 in " + run.thin + " of the " + run.totalRows.toLocaleString() + " rows, plus changes of activity, zone or phase; the rates use every row)";
+  if (run.thin > 1) t += " (the replay keeps about 1 in " + run.thin + " of the " + run.totalRows.toLocaleString() + " rows, plus changes of activity, zone or phase; the rates use every row; Replay detail keeps more)";
   t += ", " + run.decisionsTotal.toLocaleString() + " decisions, " + run.economy.length.toLocaleString() + " economy snapshots.";
   if (!run.hasX) t += " This run has no x/y columns: bots are placed at their zone or town" + (lpHist.anchors ? "." : " (the zone catalog was not found, so most have no position).");
   return t;
@@ -6242,7 +6286,7 @@ async function lpHRenderCompare(){
   const k = Number(metric) || 0;
   el.innerHTML = noRates +
     '<p class="lp-muted">A = ' + escapeHtml(a.key === "current" ? "the current run" : a.key) + ', B = ' + escapeHtml(b.key === "current" ? "the current run" : b.key) + '. ' + C.shared + ' bots are in both runs (matched by name); ' + C.onlyA + ' only in A, ' + C.onlyB +
-      ' only in B. Rates are per hunting sim-hour. The difference is A minus B with a 95% bootstrap interval (' + C.draws + ' draws; per bot the resampling units are ' + C.blocks + ' contiguous time blocks of that bot, per class they are the bots). ' +
+      ' only in B. Rates are per hunting sim-hour. The difference is A minus B with a 95% bootstrap interval (' + C.draws + ' draws; per bot the resampling units are the ' + C.blocks + ' equal time windows of the run, a span counted in the window it ends in; per class they are the bots). ' +
       'If the interval contains 0 the row says "not distinguishable from noise". Per-bot intervals show timing noise within the runs only; a bot in two runs can differ for reasons the intervals do not capture.</p>' +
     '<div class="lp-hrow">' + LP_H_METRICS.map((m, i) => '<label><input type="radio" name="lpHMetric" value="' + i + '"' + (i === k ? " checked" : "") + '> ' + escapeHtml(m) + '</label>').join(" ") + '</div>' +
     '<div class="lp-section"><h4>Per class</h4><div id="lpHCmpClass"></div></div><div class="lp-section"><h4>Per bot</h4><div id="lpHCmpBot"></div></div>';

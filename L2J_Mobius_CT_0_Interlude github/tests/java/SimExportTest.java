@@ -56,7 +56,7 @@ public class SimExportTest
 		eq("\"say \"\"hi\"\"\"", SimExport.csv("say \"hi\""), "quotes inside a field are doubled");
 		eq("", SimExport.csv(null), "null is an empty field");
 
-		final String row = SimExport.sampleRow(bot, "Warlord", 999L, 1_000_000L);
+		final String row = SimExport.sampleRow(bot, "Warlord", 999L, 1_000_000L, 900_000L);
 		eq(SimExport.SAMPLE_HEADER.split(",").length, splitCsv(row).size(), "a sample row has one field per header column, even with a comma in the zone");
 
 		@SuppressWarnings("unchecked")
@@ -147,11 +147,12 @@ public class SimExportTest
 		eq(SimExport.POS_ZONE, SimExport.choosePosition(null, null, zp, tp).kind(), "then a point of its zone");
 		eq(SimExport.POS_TOWN, SimExport.choosePosition(null, null, null, tp).kind(), "then its town");
 		eq(SimExport.POS_NONE, SimExport.choosePosition(null, null, null, null).kind(), "else none");
-		final List<String> withPos = splitCsv(SimExport.sampleRow(bot, "Warlord", 999L, 1_000_000L, SimExport.choosePosition(null, null, zp, tp)));
+		final List<String> withPos = splitCsv(SimExport.sampleRow(bot, "Warlord", 999L, 1_000_000L, SimExport.choosePosition(null, null, zp, tp), 900_000L));
 		eq(SimExport.SAMPLE_HEADER.split(",").length, withPos.size(), "a row with a position has one field per header column");
-		eq("1,2,3,zone", String.join(",", withPos.subList(withPos.size() - 4, withPos.size())), "the last columns are x, y, z, pos_kind");
+		eq("1,2,3,zone", String.join(",", withPos.subList(withPos.size() - 5, withPos.size() - 1)), "the columns before the last are x, y, z, pos_kind");
+		eq("900000", withPos.get(withPos.size() - 1), "the last column is the sample interval in ms (the viewer reads the gap to the next row from it)");
 		final List<String> noPos = splitCsv(row);
-		eq(",,,none", String.join(",", noPos.subList(noPos.size() - 4, noPos.size())), "no position leaves x, y, z empty and says none");
+		eq(",,,none", String.join(",", noPos.subList(noPos.size() - 5, noPos.size() - 1)), "no position leaves x, y, z empty and says none");
 
 		// A planner decision line carries the structured considered options next to the text.
 		final org.l2jmobius.gameserver.livingpop.GoalPlanner.Plan plan = new org.l2jmobius.gameserver.livingpop.GoalPlanner.Plan(

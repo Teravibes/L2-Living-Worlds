@@ -51,7 +51,7 @@ const sandbox = {
 const api = {};
 new Function(...Object.keys(sandbox), "__api", scriptMatch[1] +
   "\n;Object.assign(__api,{lpHRng,LpHReservoir,LpHDecimator,LpHDecisionKeeper,LpHSampleThinner,lpHCsvFields,lpHSampleRow,lpHReadLines,lpHLoadRun,lpHParity,lpHCompare,lpHWhy," +
-  "lpHEconomy,lpHHuntingSpans,lpHBotsAt,lpHFrameTimes,lpHPosition,lpHParseAnchors,lpHThinDecisions,lpHSimLabel,lpHOrderFiles,lpHFiles,lpHLoadEconomy,lpHDecisionsPerBot,lpHSpanTuple,lpHRatesOf,LpHRateAccumulator});"
+  "lpHEconomy,lpHHuntingSpans,lpHBotsAt,lpHFrameTimes,lpHPosition,lpHParseAnchors,lpHThinDecisions,lpHSimLabel,lpHOrderFiles,lpHFiles,lpHLoadEconomy,lpHDecisionsPerBot,lpHSpanTuple,lpHRatesOf,LpHRateAccumulator,lpHSpanOf});"
 )(...Object.values(sandbox), api);
 const A = api;
 
@@ -200,11 +200,11 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   const cmpSame = A.lpHCompare(pFull, pThin, 100, 12, 600);
   check(cmpSame.bots.length > 0 && cmpSame.bots.every(r => r.m && r.m[0][2] === 0) && cmpSame.classes.every(c => !c.m || (c.m[0][2] === 0 && c.m[0][3] <= 0 && c.m[0][4] >= 0)), "Compare of a thinned run against the unthinned one says no difference");
   check(JSON.stringify(A.lpHRatesOf(loadFull.bots).bots.get(0).hot) === JSON.stringify(loadFull.rates.bots.get(0).hot), "rates held in memory agree with the loader's streaming rates");
-  const accSpan = new A.LpHRateAccumulator(10); // a short estimate window: spans seen before the interval is known are kept and counted
+  const accSpan = new A.LpHRateAccumulator(10, { t0: T0, t1: T0 + 299 * 900000 }); // a short estimate window: spans seen before the interval is known are kept and counted
   const sRows = []; for (let k = 0; k < 300; k++) sRows.push({ id: 1, name: "S", clsName: "F", cls: 1, t: T0 + k * 900000, activity: "hunting", zone: "Z", phase: "cold", kills: k, deaths: 0, exp: k * 10, adena: 0, level: 20 });
   sRows.forEach(r => accSpan.add(r));
   const sr = accSpan.finish();
-  check(sr.interval === 900000 && Math.abs(sr.bots.get(1).cold[0] - 299 / 4) < 1e-9 && sr.bots.get(1).micro.length <= 25, "299 quarter-hour spans are all counted, in at most 25 time buckets (" + sr.bots.get(1).micro.length + ")");
+  check(sr.interval === 900000 && Math.abs(sr.bots.get(1).cold[0] - 299 / 4) < 1e-9 && sr.bots.get(1).blocks.length === 12 && Math.abs(sr.bots.get(1).blocks.reduce((t, w) => t + w[0], 0) - 299 / 4) < 1e-9, "299 quarter-hour spans are all counted, in 12 fixed time windows");
 
   // an interval that cannot be measured early (every bot appears once in the window), a changed sample interval, and more bots than rows
   const many = new A.LpHRateAccumulator(100);
@@ -379,6 +379,64 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   const soloRun = few.finish(); soloRun.interval = 900000; soloRun.spanGap = 900000;
   const soloCmp = A.lpHCompare(soloRun, soloRun, 50, 12, 600);
   check(soloCmp.classes.length === 1 && soloCmp.classes[0].m === null && /fewer than 3/.test(soloCmp.classes[0].note) && soloCmp.bots[0].m === null, "a class with under 3 bots, or a bot with under 4 time blocks, says so instead of an interval");
+
+  console.log("recorded interval, fixed time windows, exact Compare");
+  const HEADER_IVL = HEADER_NEW + ",interval_ms";
+  const gen = (seed, killScale) => {
+    const rnd = A.lpHRng(seed), pick = n => Math.floor(rnd() * n);
+    const st = []; for (let b = 0; b < 30; b++) st.push({ exp: 0, kills: 0, deaths: 0, adena: 0, phase: rnd() < 0.5 ? "hot" : "cold", zone: "Z" + pick(3), act: "hunting" });
+    const rows = [];
+    let t = T0;
+    for (let k = 0; k < 520; k++) {
+      const ivl = k < 260 ? 900000 : 1800000; // the setting changed mid-run
+      for (let b = 0; b < 30; b++) {
+        const x = st[b];
+        if (rnd() < 0.04) x.phase = x.phase === "hot" ? "cold" : "hot";
+        if (rnd() < 0.1) x.zone = "Z" + pick(3);
+        const r = rnd(); x.act = r < 0.75 ? "hunting" : r < 0.85 ? "in_town" : r < 0.9 ? "dead" : "hunting";
+        x.exp += pick(500); x.kills += pick(5) * killScale; if (x.act === "dead") x.deaths++; x.adena += pick(100) - 20;
+        if (rnd() < 0.12) continue; // a skipped tick: a longer gap (two skipped ticks are over two intervals and make no span)
+        rows.push({ id: b, name: "G" + b, clsName: b % 3 ? "Fighter" : "Mystic", cls: 10 + b % 3, t, activity: x.act, zone: x.zone, phase: x.phase, kills: Math.round(x.kills * 10) / 10, deaths: x.deaths, exp: x.exp, adena: x.adena, level: 20 + (k >> 7), ivl }); // kills as the CSV holds them: one decimal
+      }
+      t += ivl;
+    }
+    return rows;
+  };
+  const csvOf = (rows, withIvl) => [withIvl ? HEADER_IVL : HEADER_NEW].concat(rows.map(r => [r.t, "x", r.id, r.name, r.cls, r.clsName, r.level, 100, r.exp, r.adena, r.activity, r.zone, "", 1, 0, 0, r.deaths, r.kills.toFixed(1), 0, 0, r.phase, 0, "", "", "", "none"].concat(withIvl ? [r.ivl] : []).join(","))).join("\n") + "\n";
+  // the reference: every span of every bot, summed into the window its end time is in, straight from the rows
+  const reference = rows => {
+    const t0 = rows[0].t, t1 = rows[rows.length - 1].t, K = 12, bots = new Map(), last = new Map();
+    rows.forEach(r => {
+      if (!bots.has(r.id)) bots.set(r.id, { name: r.name, clsName: r.clsName, cls: r.cls, hot: [0, 0, 0, 0, 0], cold: [0, 0, 0, 0, 0], blocks: Array.from({ length: K }, () => [0, 0, 0, 0, 0]) });
+      const p = last.get(r.id); last.set(r.id, r);
+      if (!p || r.t <= p.t) return;
+      const sp = A.lpHSpanOf(p, r);
+      if (!sp || sp.gap > 2 * p.ivl) return;
+      const w = Math.max(0, Math.min(K - 1, Math.floor(K * (r.t - t0) / (t1 - t0))));
+      for (let i = 0; i < 5; i++) { bots.get(r.id)[sp.side][i] += sp.tuple[i]; bots.get(r.id).blocks[w][i] += sp.tuple[i]; }
+    });
+    return { bots, cells: new Map(), blockCount: K, none: false };
+  };
+  const rowsA = gen(5, 1), rowsB = gen(9, 1.15);
+  const cutAt = Math.floor(rowsA.length / 2);
+  const runA = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv.1": csvOf(rowsA.slice(0, cutAt), true), "LivingPopulation-samples.csv": csvOf(rowsA.slice(cutAt), true) }), null, 0);
+  const runB = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv": csvOf(rowsB, true) }), null, 4000); // thinned replay, same rates
+  check(runA.rates.recorded === true && runA.rates.t0 === rowsA[0].t && runA.rates.t1 === rowsA[rowsA.length - 1].t, "the recorded interval is used, and the time range is read from the two ends of the files");
+  const refA = reference(rowsA), refB = reference(rowsB);
+  let bd = 0; runA.rates.bots.forEach((b, id) => { for (let i = 0; i < 5; i++) { bd = Math.max(bd, Math.abs(b.hot[i] - refA.bots.get(id).hot[i]), Math.abs(b.cold[i] - refA.bots.get(id).cold[i])); for (let w = 0; w < 12; w++) bd = Math.max(bd, Math.abs(b.blocks[w][i] - refA.bots.get(id).blocks[w][i])); } });
+  check(runA.rates.bots.size === 30 && bd < 1e-9, "bot totals and every time window equal the brute-force pass over all spans (" + rowsA.length + " rows, max difference " + bd + ")");
+  const viaRef = A.lpHCompare({ rates: refA }, { rates: refB }, 100, 12, 600), viaRun = A.lpHCompare(runA, runB, 100, 12, 600);
+  check(viaRun.bots.length === 30 && JSON.stringify(viaRef) === JSON.stringify(viaRun), "Compare from the accumulator equals Compare computed from all spans (same numbers and intervals)");
+  check(runB.rows < rowsB.length && runB.rates.bots.get(3).hot[0] === refB.bots.get(3).hot[0], "a thinned replay (" + runB.rows + " of " + rowsB.length + " rows) leaves the rates exact");
+  // the same run without the column falls back to the estimate and is the same up to the interval switch lag
+  const runOld = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv": csvOf(rowsA, false) }), null, 0);
+  check(runOld.rates.recorded === false && runOld.rates.interval > 0, "a run without interval_ms falls back to the estimate (" + runOld.rates.interval + ")");
+  // the range comes from the two ends of the files: a cut last line and a header-only newest file do not move it
+  const cutText = csvOf(rowsA.slice(cutAt), true), cutRun = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv.1": csvOf(rowsA.slice(0, cutAt), true), "LivingPopulation-samples.csv": cutText.slice(0, cutText.length - 40) }), null, 0);
+  check(cutRun.rates.t1 === rowsA[rowsA.length - 2].t && cutRun.rates.t0 === rowsA[0].t, "a cut-off last line is not taken as the end of the run");
+  const emptyNewest = await A.lpHLoadRun(memDir({ "LivingPopulation-samples.csv.1": csvOf(rowsA, true), "LivingPopulation-samples.csv": HEADER_IVL + "\n" }), null, 0);
+  check(emptyNewest && emptyNewest.rows === rowsA.length && emptyNewest.rates.bots.get(1).blocks.reduce((t, w) => t + w[0], 0) > 0, "a header-only live file after the chunks still loads the run");
+  check(Math.abs(cutRun.rates.bots.get(2).hot[0] + cutRun.rates.bots.get(2).cold[0] - (refA.bots.get(2).hot[0] + refA.bots.get(2).cold[0])) < 5, "a cut-off last line only loses that row");
 
   console.log("economy history");
   const econ = A.lpHEconomy(loaded.economy);

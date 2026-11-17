@@ -55,7 +55,7 @@ import java.util.logging.Logger;
 public final class SimExport implements DecisionLog.Sink
 {
 	/** The CSV header of the state samples. */
-	public static final String SAMPLE_HEADER = "t,sim,id,name,class,class_name,level,exp_into_level,exp_total,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase,clan_id,x,y,z,pos_kind";
+	public static final String SAMPLE_HEADER = "t,sim,id,name,class,class_name,level,exp_into_level,exp_total,adena,activity,zone,town,gear_tier,soulshots,escapes,deaths,kills,adena_earned,items_worth,phase,clan_id,x,y,z,pos_kind,interval_ms";
 	/** Decisions waiting beyond this many are dropped (nothing is writing them). */
 	public static final int MAX_PENDING = 200_000;
 
@@ -192,7 +192,7 @@ public final class SimExport implements DecisionLog.Sink
 			final StringBuilder sb = new StringBuilder(bots.size() * 120);
 			for (ColdBot bot : bots)
 			{
-				sb.append(sampleRow(bot, className(bot), expTotal(bot), now, position(bot))).append('\n');
+				sb.append(sampleRow(bot, className(bot), expTotal(bot), now, position(bot), _sampleMs)).append('\n');
 			}
 			append(_samples, sb.toString(), SAMPLE_HEADER + "\n");
 			final String economy = economy(now);
@@ -442,21 +442,23 @@ public final class SimExport implements DecisionLog.Sink
 	 * @param className its class's display name
 	 * @param expTotal its total experience
 	 * @param at the sim time
+	 * @param intervalMs the sample interval in sim ms the next sample of this bot is scheduled by
 	 * @return one CSV row matching {@link #SAMPLE_HEADER}
 	 */
-	public static String sampleRow(ColdBot bot, String className, long expTotal, long at)
+	public static String sampleRow(ColdBot bot, String className, long expTotal, long at, long intervalMs)
 	{
-		return sampleRow(bot, className, expTotal, at, Position.NONE);
+		return sampleRow(bot, className, expTotal, at, Position.NONE, intervalMs);
 	}
 
 	/**
 	 * @param position where the bot is
+	 * @param intervalMs the sample interval in sim ms the next sample of this bot is scheduled by (the viewer reads the gap to the next row from it)
 	 * @return one CSV row matching {@link #SAMPLE_HEADER}
-	 * @see #sampleRow(ColdBot, String, long, long)
+	 * @see #sampleRow(ColdBot, String, long, long, long)
 	 */
-	public static String sampleRow(ColdBot bot, String className, long expTotal, long at, Position position)
+	public static String sampleRow(ColdBot bot, String className, long expTotal, long at, Position position, long intervalMs)
 	{
-		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + csv(className) + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + expTotal + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase()) + "," + bot.getClanId() + "," + (position.known() ? (position.x() + "," + position.y() + "," + position.z()) : ",,") + "," + position.kind();
+		return at + "," + SIM_TIME.format(Instant.ofEpochMilli(at)) + "," + bot.getId() + "," + csv(bot.getName()) + "," + bot.getClassId() + "," + csv(className) + "," + bot.getLevel() + "," + bot.getExpIntoLevel() + "," + expTotal + "," + bot.getAdena() + "," + csv(bot.getActivity()) + "," + csv(bot.getZone()) + "," + csv(bot.getTown()) + "," + bot.getGearTier() + "," + bot.getSoulshots() + "," + bot.getEscapes() + "," + bot.getDeaths() + "," + String.format(Locale.US, "%.1f", bot.getKills()) + "," + bot.getAdenaEarned() + "," + bot.getItemsWorth() + "," + csv(bot.getPhase()) + "," + bot.getClanId() + "," + (position.known() ? (position.x() + "," + position.y() + "," + position.z()) : ",,") + "," + position.kind() + "," + intervalMs;
 	}
 
 	/**

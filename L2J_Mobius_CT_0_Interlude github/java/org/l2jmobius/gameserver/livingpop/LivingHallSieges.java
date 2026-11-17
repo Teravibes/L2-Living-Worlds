@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -92,6 +93,8 @@ final class LivingHallSieges
 	private final Map<Long, Long> _retryAt = new HashMap<>(); // hall x clan -> not played again before
 	private final Map<Integer, Integer> _left = new HashMap<>(); // hall -> the siege start it was left alone for
 	private final Map<Integer, Long> _began = new HashMap<>(); // hall -> when a pass first saw its siege running (a hall may wait for night)
+	private static final Map<Integer, Long> _simStartAt = new HashMap<>(); // hall -> the sim time its prepared siege starts (above speed 1, where the cold layer owns the calendar)
+	private static final Map<Integer, Long> _simEndAt = new HashMap<>(); // hall -> the sim time its running siege ends on time (above speed 1)
 	private final Map<Integer, Integer> _said = new HashMap<>(); // hall -> the registration it said real players hold (logged once per siege)
 	private long _nextCheck;
 	private boolean _dirty; // a paper siege began or ended since the last encode
@@ -180,6 +183,116 @@ final class LivingHallSieges
 			LOGGER.info("LivingPopulation: resumed " + sieges + " clan hall siege(s) under way with " + back.size() + " members.");
 		}
 		return back;
+	}
+
+	/**
+	 * A speed change (castle and hall calendars, {@link LivingSieges#calendars}): above speed 1 the stock real timers stand still ({@link ClanHallSiegeEngine}'s
+	 * three tasks) and the sim calendar below ({@link #simTick}) runs the halls; back at speed 1 the stock timer is set again from the state each hall is in.
+	 * @param fast whether the speed is above 1 now
+	 * @param shift the sim clock minus real time at the switch
+	 * @param now the sim clock
+	 */
+	static synchronized void switchClock(boolean fast, long shift, long now)
+	{
+		for (SiegableHall hall : CHSiegeManager.getInstance().getConquerableHalls().values())
+		{
+			final ClanHallSiegeEngine engine = hall.getSiege();
+			if (engine == null)
+			{
+				continue;
+			}
+			final int id = hall.getId();
+			if (fast)
+			{
+				final long left = (engine._siegeTask == null) ? 0L : Math.max(0L, engine._siegeTask.getDelay(TimeUnit.MILLISECONDS));
+				if (hall.isWaitingBattle())
+				{
+					_simStartAt.put(id, now + left);
+				}
+				else if (hall.isInSiege())
+				{
+					_simEndAt.put(id, now + left);
+				}
+				engine.cancelSiegeTask();
+				hall.getSiegeDate().setTimeInMillis(hall.getNextSiegeTime() + shift);
+				hall.updateDb(); // the database holds the sim date while the sim calendar owns it (LivingStockClock.recoverAfterCrash)
+			}
+			else
+			{
+				final Long start = _simStartAt.remove(id);
+				final Long end = _simEndAt.remove(id);
+				if (!hall.isRegistering())
+				{
+					hall.getSiegeDate().setTimeInMillis(hall.getNextSiegeTime() - shift);
+				}
+				engine.rearm(hall.isWaitingBattle() ? ((start == null) ? 0L : (start - now)) : (hall.isInSiege() ? ((end == null) ? 0L : (end - now)) : 0L));
+				hall.updateDb(); // real dates again (a hall waiting for its date got a new one from real time just above)
+			}
+		}
+	}
+
+	/**
+	 * Above speed 1, one step of the clan hall siege calendar on the sim clock, what the stock three tasks do on the real one: the registration ends an hour
+	 * before the siege date ({@link ClanHallSiegeEngine#prepareOwner}), the siege starts an hour later ({@link ClanHallSiegeEngine#startSiege}: cancelled and the next
+	 * date set when nobody registered, as stock) and ends after its length ({@link ClanHallSiegeEngine#endByTime}). A siege a paper fight ends sooner ends through
+	 * {@link ClanHallSiegeEngine#endSiegeBy} as before.
+	 * shortcut: a boss-less stage a hall's own script times by ThreadPool (Bandit Stronghold's and Wild Beast Reserve's final, Rainbow Springs' gourd timers) runs on real time; upgrade by
+	 * putting those on the sim clock when hot bots or players fight them above speed 1.
+	 * @param now the sim clock
+	 */
+	static synchronized void simTick(long now)
+	{
+		for (SiegableHall hall : CHSiegeManager.getInstance().getConquerableHalls().values())
+		{
+			final ClanHallSiegeEngine engine = hall.getSiege();
+			if (engine == null)
+			{
+				continue;
+			}
+			final int id = hall.getId();
+			try
+			{
+				if (hall.isRegistering())
+				{
+					_simStartAt.remove(id);
+					_simEndAt.remove(id);
+					if (now >= (hall.getNextSiegeTime() - 3_600_000L))
+					{
+						engine.prepareOwner();
+						if (hall.isWaitingBattle())
+						{
+							_simStartAt.put(id, now + 3_600_000L);
+						}
+					}
+				}
+				else if (hall.isWaitingBattle())
+				{
+					final long at = _simStartAt.computeIfAbsent(id, k -> now + 3_600_000L);
+					if (now >= at)
+					{
+						_simStartAt.remove(id);
+						engine.startSiege();
+						if (hall.isInSiege())
+						{
+							_simEndAt.put(id, now + hall.getSiegeLength());
+						}
+					}
+				}
+				else if (hall.isInSiege())
+				{
+					final long at = _simEndAt.computeIfAbsent(id, k -> now + hall.getSiegeLength());
+					if (now >= at)
+					{
+						_simEndAt.remove(id);
+						engine.endByTime();
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: the sim calendar for " + hall.getName() + " failed: " + e.getMessage(), e);
+			}
+		}
 	}
 
 	/** @return whether the bot is held at a hall by a paper siege */

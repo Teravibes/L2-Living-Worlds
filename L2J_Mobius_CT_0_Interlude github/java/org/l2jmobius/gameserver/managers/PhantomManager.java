@@ -39,6 +39,8 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -79,8 +81,11 @@ import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
+import org.l2jmobius.gameserver.livingpop.ChestRules;
+import org.l2jmobius.gameserver.livingpop.DimensionalRifts;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
+import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingManor;
 import org.l2jmobius.gameserver.livingpop.ManorPlanner;
@@ -259,17 +264,11 @@ public class PhantomManager implements IXmlReader
 		return helper;
 	}
 
-	private PhantomPvpDriver _phantomPvpDriver; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
+	private final PhantomPvpDriver _phantomPvpDriver = new PhantomPvpDriver(this); // made once: it holds the help calls, war-fight asks and strike asks
 
 	PhantomPvpDriver phantomPvpDriver()
 	{
-		PhantomPvpDriver helper = _phantomPvpDriver;
-		if (helper == null)
-		{
-			helper = new PhantomPvpDriver(this);
-			_phantomPvpDriver = helper;
-		}
-		return helper;
+		return _phantomPvpDriver;
 	}
 
 	private PhantomEventDriver _phantomEventDriver; // made on first use: holds only this manager, so a second copy made by a racing thread is harmless
@@ -1158,7 +1157,7 @@ public class PhantomManager implements IXmlReader
 		// new hunting spot (see setLivingIdle).
 		volatile Location home;
 		final Population population; // null for ad-hoc (admin) spawns
-		final boolean mage; // pure caster: needs the mage combat tick to position/kite it
+		volatile boolean mage; // pure caster: needs the mage combat tick to position/kite it (a Living Population bot's live class switch changes it)
 		final BuddyRole role; // NONE for hunters; otherwise this is an idle support buddy (see PhantomBuddyManager)
 		long deadSince; // 0 while alive
 		volatile boolean dormant; // auto-hunt paused because no real player is near (read by the living sim's watchdog)
@@ -1176,6 +1175,10 @@ public class PhantomManager implements IXmlReader
 		int lastMobY;
 		volatile boolean buddyEngaged; // buddy is partied/claimed by a player: skip the proximity despawn (grace)
 		volatile boolean recruited; // recruited combat party member: PhantomPartyManager owns it; skip ALL hunter logic
+		long nextChestAt; // a living bot: earliest time it looks for a treasure box again
+		long chestUntil; // a living bot walking to a box and opening it: until when the hunt leaves it alone
+		int chestOid; // the box it is walking to open (0 for none)
+		final java.util.Set<Integer> chestsTried = new java.util.HashSet<>(); // the boxes it started opening (one attempt per box), emptied when long
 		volatile boolean autopilot; // a real player's own character on autopilot: hunts like a field phantom, never revived, never starts PvP
 		int friendOwnerId; // objectId of the real player this regular was login-spawned to accompany (0 = not a friend spawn)
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
@@ -1184,6 +1187,13 @@ public class PhantomManager implements IXmlReader
 		int beastX; // where the beast it fed stood, so a grown one that turns on it is told from another
 		int beastY;
 		long beastFedAt; // when it last fed one: a grown beast that turns on it a moment later is the one it raised
+		// Monster train (FlagTrainRules): monsters it did not pull came for this living bot. It runs until trainFleeUntil; trainEscape asks the
+		// module to read a Scroll of Escape once nothing is hitting it (until trainEscapeUntil); livingNote is the line for its decision log.
+		volatile long trainFleeUntil; // non-zero while it runs from a train: the mage and supervise ticks leave it alone
+		long trainFightNoteAt; // the fight line is logged once a minute, not every tick of a long fight
+		final AtomicBoolean trainEscape = new AtomicBoolean();
+		volatile long trainEscapeUntil;
+		final AtomicReference<String> livingNote = new AtomicReference<>();
 		volatile boolean livingBlessed; // its row buys blessed spiritshots: hot stocks, fires and reads back blessed ones (livingUseShot)
 		// Living Population travel or town visit (walking, casting a Scroll of Escape, shopping, AFK): the module drives the
 		// character through the living* methods, so every hunter tick (supervise, assignTargets, mageCombat) stands aside.
@@ -1218,6 +1228,8 @@ public class PhantomManager implements IXmlReader
 		// hunt/deconflict ticks (assignTargets, mageCombat, supervise) to defer to PvP, so these are volatile: the
 		// tasks run on different pool threads and a stale read of pvpTargetOid would let the hunt yank the phantom
 		// off its PvP target.
+		volatile int warClanId; // clan war fight: this phantom's clan (0 = not a war fight)
+		volatile int warEnemyClanId; // clan war fight: the enemy's clan
 		volatile int pvpTargetOid; // objectId of the Player this phantom is currently fighting in PvP (0 = not engaged)
 		volatile boolean freshEngagement; // set when a PvP engagement is claimed; the first playstyle tick clears the PvE pacing so the opener fires at once
 		volatile long pvpUntil; // hard cap on the current PvP engagement, so a phantom never stays locked on a vanished target
@@ -1232,6 +1244,8 @@ public class PhantomManager implements IXmlReader
 		// Phase 2 (react to flagged/PK): earliest time this aggressor phantom next CONSIDERS initiating on a flagged
 		// target. Set after each consideration so reacting is occasional, not a per-tick scan. Non-aggressors never set it.
 		volatile long nextInitiateAt;
+		volatile long nextRevengeAt; // living bot: earliest next scan for a killer it holds a grudge against
+		volatile long lastHelpCallAt; // living bot: when it last shouted for help (0 = never)
 		// Phase 3 duel state (see DUEL_* constants). Armed from the duel answer task and driven by the pvpCombat tick.
 		volatile int duelPhase; // DUEL_NONE unless the current engagement is a formal duel
 		volatile long duelAnsweredAt; // challenger side: when its pending request was first seen answered or expired
@@ -1641,9 +1655,27 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** See {@link PhantomLivingAdapter#spawnLivingPopulationPhantom}. */
-	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
 	{
-		return phantomLivingAdapter().spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
+		return phantomLivingAdapter().spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
+	}
+
+	/** See {@link PhantomLivingAdapter#spawnLivingPopulationPhantom(long, int, String, int, int, long, long, int, List, Map, long, long[], int, long, long, boolean, long, Map, Location, int, int, boolean)}. */
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location, int mainClassId, int subClassId, boolean onSub)
+	{
+		return phantomLivingAdapter().spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, mainClassId, subClassId, onSub);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingEnchantsOf}. */
+	public Map<Integer, Integer> livingEnchantsOf(Player phantom)
+	{
+		return phantomLivingAdapter().livingEnchantsOf(phantom);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingSwitchClass}. */
+	public boolean livingSwitchClass(Player phantom, int mainClassId, int subClassId, boolean onSub, int level, long expIntoLevel, long sp, Map<Integer, Integer> skills, List<Integer> gear, Map<Integer, Integer> enchants)
+	{
+		return phantomLivingAdapter().livingSwitchClass(phantom, mainClassId, subClassId, onSub, level, expIntoLevel, sp, skills, gear, enchants);
 	}
 
 	/** See {@link PhantomLivingAdapter#coolLivingPopulationPhantom}. */
@@ -1665,7 +1697,7 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** See {@link PhantomLivingAdapter#livingCharacterId}. */
-	public int livingCharacterId(String name, int classId)
+	public synchronized int livingCharacterId(String name, int classId)
 	{
 		return phantomLivingAdapter().livingCharacterId(name, classId);
 	}
@@ -1677,6 +1709,7 @@ public class PhantomManager implements IXmlReader
 	 * @param gearLevel the level whose gear to equip, gated to the bot's owned gear tier; 0 or less means the real newbie
 	 *            starter loadout (a brand-new bot that has bought nothing)
 	 * @param gear the exact items it wears, or null to equip by {@code gearLevel}
+	 * @param enchants each worn item's enchant (item id to level), or null
 	 * @param soulshots how many soulshots (or spiritshots) the bot owns
 	 * @param potionId the healing potion it carries (the one a player of its level buys)
 	 * @param potions how many healing potions the bot owns
@@ -1685,7 +1718,7 @@ public class PhantomManager implements IXmlReader
 	 * @param sp its SP (used only when {@code skills} is tracked)
 	 * @param skills the skills it has learned (skill id to level), or null to give it every skill of its level
 	 */
-	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills)
+	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills)
 	{
 	}
 
@@ -1831,6 +1864,12 @@ public class PhantomManager implements IXmlReader
 	public void livingWearGear(Player phantom, List<Integer> gear)
 	{
 		phantomLivingAdapter().livingWearGear(phantom, gear);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingWearGear(Player, List, Map)}. */
+	public void livingWearGear(Player phantom, List<Integer> gear, Map<Integer, Integer> enchants)
+	{
+		phantomLivingAdapter().livingWearGear(phantom, gear, enchants);
 	}
 
 	/** See {@link PhantomLivingAdapter#livingAugment}. */
@@ -1992,9 +2031,9 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** See {@link PhantomLivingAdapter#livingReviewBag}. */
-	public LivingBag livingReviewBag(Player phantom, LivingGear.Items items, IntPredicate wearable, java.util.function.BiFunction<Map<LivingGear.Slot, Integer>, List<LivingGear.Piece>, List<LivingGear.Change>> wearing, boolean sell)
+	public LivingBag livingReviewBag(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingPicker picker, boolean sell, boolean liveEnchants)
 	{
-		return phantomLivingAdapter().livingReviewBag(phantom, items, wearable, wearing, sell);
+		return phantomLivingAdapter().livingReviewBag(phantom, raw, wearable, picker, sell, liveEnchants);
 	}
 
 	/** See {@link PhantomLivingAdapter#setLivingNoPet}. */
@@ -2049,6 +2088,14 @@ public class PhantomManager implements IXmlReader
 		{
 			return true; // Proof of Catching a Fish: never sold, the row holds it for the Fishing Guild's skills (mirrored back by the handoff)
 		}
+		if (id == DimensionalRifts.FRAGMENT)
+		{
+			return true; // never sold: Dimensional Fragments pay the rift entry, as the cold keep rule (the row holds them, mirrored back by the handoff)
+		}
+		if (ChestRules.CARRIED.contains(id) && ChestRules.keeps(id, phantom.getLevel(), phantom.getSkillLevel(ChestRules.UNLOCK_SKILL)))
+		{
+			return true; // never sold while it uses them: the keys that fit the chests of its level, and Thief Keys for Unlock
+		}
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{
 			return true; // Scrolls of Escape, and Scrolls: Recovery for a death penalty (FPC-338)
@@ -2056,6 +2103,10 @@ public class PhantomManager implements IXmlReader
 		if (GeneralConfig.ALLOW_MANOR && ((id == ManorPlanner.HARVESTER) || (CastleManorManager.getInstance().getSeed(id) != null)))
 		{
 			return true; // its Harvester and seeds (bought in town, carried over from its row); the crops it harvests are loot and go to the row's bag
+		}
+		if (id == 4442)
+		{
+			return true; // a gambler bot's lottery ticket (BotLottery): the bag sweep must not sell it for its reference price
 		}
 		if (_livingBuysCrystals)
 		{
@@ -2079,6 +2130,13 @@ public class PhantomManager implements IXmlReader
 		final int shotId = livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
 		final ItemTemplate arrow = (weapon.getItemType() == WeaponType.BOW) ? findArrow(weapon.getCrystalType()) : null;
 		return (id == shotId) || ((arrow != null) && (id == arrow.getId()));
+	}
+
+	/** What a live bot puts on of the pieces in its bag (livingReviewBag): each change keeps the very piece object it was given. */
+	@FunctionalInterface
+	public interface LivingPicker
+	{
+		List<LivingGear.Change> pick(Map<LivingGear.Slot, Integer> gear, List<LivingGear.Piece> found, LivingGear.Items items);
 	}
 
 	/** Keeps supply item IDs after a weapon change; old grades are sold on the next town trip. */
@@ -3194,10 +3252,19 @@ public class PhantomManager implements IXmlReader
 		phantomHunterDriver().noteKillStealLocked(data, monster, now);
 	}
 
+	/**
+	 * @return whether this is a bot-vs-bot spot dispute (SpotDisputes in the module.ini): both are living population bots, not a real player's autopilot or
+	 *         companion (those have no positive bot id), and the other bot is not in a party with a real player
+	 */
+	private boolean botOnBotSpot(Player phantom, Player p)
+	{
+		return LivingPopulationManager.getInstance().spotDisputesOn() && (livingBotIdOf(phantom) > 0) && (livingBotIdOf(p) > 0) && (!phantom.isInParty() || phantom.getParty().getMembers().stream().allMatch(m -> livingBotIdOf(m) > 0)) && (!p.isInParty() || p.getParty().getMembers().stream().allMatch(m -> livingBotIdOf(m) > 0));
+	}
+
 	/** @return whether this real player is out hunting where the hunter could be annoyed by it. */
 	boolean spotOffender(Player phantom, Player p, long now)
 	{
-		if (_phantoms.containsKey(p.getObjectId()) || p.isInOfflineMode() || p.isDead() || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP))
+		if ((_phantoms.containsKey(p.getObjectId()) && !botOnBotSpot(phantom, p)) || p.isInOfflineMode() || p.isDead() || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP))
 		{
 			return false;
 		}
@@ -3217,6 +3284,48 @@ public class PhantomManager implements IXmlReader
 	void spotDefense(Player phantom, PhantomData data, long now)
 	{
 		phantomHunterDriver().spotDefense(phantom, data, now);
+	}
+
+	/** See {@link PhantomPvpDriver#requestLivingWarFight}. */
+	public void requestLivingWarFight(Player phantom, boolean playersAllowed, java.util.function.Consumer<Player> fights)
+	{
+		phantomPvpDriver().requestLivingWarFight(phantom, playersAllowed, fights);
+	}
+
+	/** See {@link PhantomPvpDriver#requestLivingStrike}. */
+	public void requestLivingStrike(Player phantom, boolean againstPlayers, java.util.function.Consumer<Player> attacked)
+	{
+		phantomPvpDriver().requestLivingStrike(phantom, againstPlayers, attacked);
+	}
+
+	/** See {@link PhantomPvpDriver#livingTrainReaction}. */
+	boolean livingTrainReaction(Player phantom, PhantomData data, long now)
+	{
+		return phantomPvpDriver().livingTrainReaction(phantom, data, now);
+	}
+
+	/** See {@link PhantomPvpDriver#takeLivingNote}. */
+	public String takeLivingNote(Player phantom)
+	{
+		return phantomPvpDriver().takeLivingNote(phantom);
+	}
+
+	/** See {@link PhantomPvpDriver#takeLivingTrainEscape}. */
+	public boolean takeLivingTrainEscape(Player phantom)
+	{
+		return phantomPvpDriver().takeLivingTrainEscape(phantom);
+	}
+
+	/** See {@link PhantomPvpDriver#withinDefendRange}. */
+	public boolean withinDefendRange(Player defender, Player victim, long now)
+	{
+		return phantomPvpDriver().withinDefendRange(defender, victim, now);
+	}
+
+	/** See {@link PhantomPvpDriver#isRealPlayer}. */
+	public boolean isRealPlayer(Player p)
+	{
+		return phantomPvpDriver().isRealPlayer(p);
 	}
 
 	/** See {@link PhantomPvpDriver#validPvpOpponent}. */
@@ -3913,6 +4022,12 @@ public class PhantomManager implements IXmlReader
 		return phantomLivingAdapter().livingBuyPetFood(phantom);
 	}
 
+	/** See {@link PhantomLivingAdapter#livingBuyChestKeys}. */
+	public long livingBuyChestKeys(Player phantom, long wanted)
+	{
+		return phantomLivingAdapter().livingBuyChestKeys(phantom, wanted);
+	}
+
 	/** See {@link PhantomLivingAdapter#spicePrice}. */
 	public long spicePrice()
 	{
@@ -4135,9 +4250,9 @@ public class PhantomManager implements IXmlReader
 				// PvP-engaged: the pvpCombat tick owns this phantom's target and movement while it fights or flees a
 				// player. Don't let the rest/roam/idle-clear logic below (whose danger check only sees monsters) sit it
 				// down, clear its target, or wander it off mid-fight.
-				if (data.pvpTargetOid != 0)
+				if ((data.pvpTargetOid != 0) || (data.trainFleeUntil != 0))
 				{
-					continue;
+					continue; // (a train's run is driven by livingTrainReaction)
 				}
 
 				// Resting: when safe and low on HP/MP, sit to regen; stand when recovered or threatened.

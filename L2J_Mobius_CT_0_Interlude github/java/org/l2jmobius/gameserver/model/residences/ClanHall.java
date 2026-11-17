@@ -28,18 +28,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
+import org.l2jmobius.gameserver.livingpop.HallClock;
+import org.l2jmobius.gameserver.livingpop.LivingStockClock;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.Door;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
+import org.l2jmobius.gameserver.model.siege.Siege;
 import org.l2jmobius.gameserver.model.zone.type.ClanHallZone;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowInfoUpdate;
 
@@ -79,6 +83,7 @@ public abstract class ClanHall
 		private volatile ScheduledFuture<?> _task;
 		private volatile boolean _cancelled;
 		public boolean _cwh; // first activating clanhall function is payed from player inventory, any others from clan warehouse
+		private long _simAt = HallClock.NONE; // above speed 1: the sim time the fee is due (the Living Population runs the calendar then, see simStep)
 		
 		public ClanHallFunction(int type, int lvl, int lease, int tempLease, long rate, long time, boolean cwh)
 		{
@@ -149,14 +154,73 @@ public abstract class ClanHall
 				return;
 			}
 			
-			final long currentTime = System.currentTimeMillis();
+			final long currentTime = Siege.stockNow();
 			if (_endDate > currentTime)
 			{
-				_task = ThreadPool.schedule(new FunctionTask(cwh), _endDate - currentTime);
+				arm(cwh, _endDate - currentTime);
 			}
 			else
 			{
-				_task = ThreadPool.schedule(new FunctionTask(cwh), 0);
+				arm(cwh, 0);
+			}
+		}
+		
+		/** Sets the fee timer: a real task at speed 1 (as stock), the sim calendar's due time above it. */
+		private void arm(boolean cwh, long delay)
+		{
+			if (_cancelled)
+			{
+				return; // replaced or removed: never charged again
+			}
+			if (LivingStockClock.owns())
+			{
+				_cwh = cwh; // as the task's constructor sets it
+				_simAt = Siege.stockNow() + delay;
+			}
+			else
+			{
+				_task = ThreadPool.schedule(new FunctionTask(cwh), delay);
+			}
+		}
+		
+		/** Living Population, above speed 1: runs the fee when its sim time has come. */
+		void simStep(long now)
+		{
+			if ((_simAt != HallClock.NONE) && (now >= _simAt) && !_cancelled)
+			{
+				_simAt = HallClock.NONE;
+				step();
+			}
+		}
+		
+		/**
+		 * Living Population, a speed change: the end time and the pending fee move to the other clock, keeping the time left.
+		 * @param toSim whether the sim clock takes over
+		 * @param shift the sim clock minus real time at the switch
+		 * @param simNow the sim clock
+		 */
+		void switchClock(boolean toSim, long shift, long simNow)
+		{
+			_endDate = HallClock.shift(_endDate, toSim ? shift : -shift);
+			if (toSim)
+			{
+				if ((_task != null) && !_task.isDone())
+				{
+					_simAt = simNow + Math.max(0L, _task.getDelay(TimeUnit.MILLISECONDS));
+					_task.cancel(false);
+				}
+			}
+			else if (_simAt != HallClock.NONE)
+			{
+				if (!_cancelled)
+				{
+					_task = ThreadPool.schedule(new FunctionTask(_cwh), Math.max(0L, _simAt - simNow));
+				}
+				_simAt = HallClock.NONE;
+			}
+			if (!_cancelled) // a replaced or removed function is never saved back
+			{
+				dbSave(); // the database follows the clock the date is on (LivingStockClock.recoverAfterCrash)
 			}
 		}
 		
@@ -170,42 +234,51 @@ public abstract class ClanHall
 			@Override
 			public void run()
 			{
-				try
+				if (LivingStockClock.owns())
 				{
-					if (_isFree || _cancelled)
+					return; // above speed 1 the sim calendar runs the fee (simStep)
+				}
+				step();
+			}
+		}
+		
+		private void step()
+		{
+			try
+			{
+				if (_isFree || _cancelled)
+				{
+					return;
+				}
+				
+				if ((ClanTable.getInstance().getClan(getOwnerId()).getWarehouse().getAdena() >= _fee) || !_cwh)
+				{
+					final int fee = _endDate == -1 ? _tempFee : _fee;
+					if (_cancelled) // replaced or removed while this run was waiting: never save it back
 					{
 						return;
 					}
 					
-					if ((ClanTable.getInstance().getClan(getOwnerId()).getWarehouse().getAdena() >= _fee) || !_cwh)
+					setEndTime(Siege.stockNow() + _rate);
+					dbSave();
+					if (_cwh)
 					{
-						final int fee = _endDate == -1 ? _tempFee : _fee;
-						if (_cancelled) // replaced or removed while this run was waiting: never save it back
-						{
-							return;
-						}
-						
-						setEndTime(System.currentTimeMillis() + _rate);
-						dbSave();
-						if (_cwh)
-						{
-							ClanTable.getInstance().getClan(getOwnerId()).getWarehouse().destroyItemByItemId(ItemProcessType.FEE, Inventory.ADENA_ID, fee, null, null);
-						}
-						
-						if (!_cancelled)
-						{
-							_task = ThreadPool.schedule(new FunctionTask(true), _rate);
-						}
+						ClanTable.getInstance().getClan(getOwnerId()).getWarehouse().destroyItemByItemId(ItemProcessType.FEE, Inventory.ADENA_ID, fee, null, null);
 					}
-					else if (_functions.get(_type) == ClanHallFunction.this) // never the function that replaced this one
+					
+					if (!_cancelled)
 					{
-						removeFunction(_type);
+						arm(true, _rate);
 					}
 				}
-				catch (Exception e)
+				else if (_functions.get(_type) == ClanHallFunction.this) // never the function that replaced this one
 				{
-					LOGGER.log(Level.SEVERE, "", e);
+					removeFunction(_type);
 				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.SEVERE, "", e);
 			}
 		}
 		
@@ -363,6 +436,24 @@ public abstract class ClanHall
 	public ClanHallZone getZone()
 	{
 		return _zone;
+	}
+	
+	/** Living Population, above speed 1: runs the functions' fees whose sim time has come. */
+	public void simStep(long now)
+	{
+		for (ClanHallFunction function : _functions.values())
+		{
+			function.simStep(now);
+		}
+	}
+	
+	/** Living Population, a speed change: the functions' dates and timers move to the other clock (see ClanHallFunction.switchClock). */
+	public void switchClock(boolean toSim, long shift, long simNow)
+	{
+		for (ClanHallFunction function : _functions.values())
+		{
+			function.switchClock(toSim, shift, simNow);
+		}
 	}
 	
 	/** Free this clan hall */

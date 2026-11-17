@@ -168,6 +168,7 @@ public class HotColdHandoff
 	static final double ERRAND_SPREAD_MIN = 50.0;
 	static final double ERRAND_SPREAD_MAX = 110.0;
 	static final double ERRAND_SPOT_RANGE = 40.0;
+	private static final double RACE_MANAGER_RANGE = 100.0; // how close to the Race Manager it stands to bet (an NPC is talked to from about 150)
 	// A spot this far above the street at an errand stop is a roof or a wall top: around Talking Island's grocery some
 	// points have no street layer in the geodata at all, only the roof 200 to 300 above it.
 	static final int ROOF_RISE = 120;
@@ -297,7 +298,10 @@ public class HotColdHandoff
 		private long _wyvernSince; // when that stage began
 		long _deadSince; // when the live character died (0 = alive)
 		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
+		private volatile boolean _planNow; // a spot dispute sent it away: it plans even in a fight, once
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
+		private long _flagSince; // wall clock ms it was first seen flagged while waiting out the flag before a town trip (0 = not waiting)
+		private boolean _flagGaveUp; // the wait ran out and it went anyway: logged once
 		// The planned route of the current walk (FPC-278): its waypoints, the next one, and what it leads to.
 		List<Point> _route;
 		int _routeIndex;
@@ -399,6 +403,7 @@ public class HotColdHandoff
 	public HotColdHandoff(ColdBotDao dao)
 	{
 		_dao = dao;
+		ColdLife.setClassLocked(id -> _pilots.contains(id) || _switchFailed.contains(id)); // a real player's character the autopilot drives never changes class or takes a subclass; nor, while live, a bot whose live switch failed
 	}
 
 	/**
@@ -588,7 +593,8 @@ public class HotColdHandoff
 				continue;
 			}
 
-			if (HandoffPolicy.shouldCool(entry._lastNearAt, now, params.cooldownGraceMs()) && !((entry._wyvern == 2) && ((now - entry._wyvernSince) < (WYVERN_FLIGHT_MS + WYVERN_LAND_GRACE_MS)))) // a lord in the air lands first
+			// A flagged bot stays live until the flag wears off (a cold bot has no flag, and would walk into town with it).
+			if (HandoffPolicy.shouldCool(entry._lastNearAt, now, params.cooldownGraceMs()) && !((entry._wyvern == 2) && ((now - entry._wyvernSince) < (WYVERN_FLIGHT_MS + WYVERN_LAND_GRACE_MS))) && !coolHeldByFlag(entry, player)) // a lord in the air lands first
 			{
 				cool(bot, player, now);
 			}
@@ -786,7 +792,7 @@ public class HotColdHandoff
 	}
 
 	/** Activities in which a live bot rightly stands still for a while (resting, crafting, waiting to trade, dead). */
-	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.TRAINER, ColdLife.SIGNS_PRIEST, ColdLife.NEWBIE_GUIDE, ColdLife.FISHING);
+	private static final Set<String> STILL_ACTIVITIES = Set.of(ColdLife.RESTING, ColdLife.CRAFTING, ColdLife.GEAR_CRAFT, ColdLife.GEAR_MEET, ColdLife.AFK, ColdLife.DEAD, ColdLife.IN_TOWN, ColdLife.CLASS_MASTER, ColdLife.VILLAGE_MASTER, ColdLife.TRAINER, ColdLife.SIGNS_PRIEST, ColdLife.NEWBIE_GUIDE, ColdLife.FISHING);
 	private static final int STUCK_MOVE = 100; // units: moving less than this does not count as moving
 
 	/**
@@ -958,7 +964,7 @@ public class HotColdHandoff
 							{
 								continue; // in a stadium: its place and health are the game's, the row is written once it is back
 							}
-							final boolean leveled = player.getLevel() > bot.getLevel();
+							final boolean leveled = onRowClass(bot, player) && (player.getLevel() > bot.getLevel());
 							if (leveled)
 							{
 								bot.getDecisions().add(now, null, "Reached level " + player.getLevel() + " while hot (fighting for real)");
@@ -1120,7 +1126,7 @@ public class HotColdHandoff
 	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
 	private static boolean walksBetweenScans(String activity)
 	{
-		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.MAMMON.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity);
+		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.MAMMON.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.VILLAGE_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity) || ColdLife.RACE_TRACK.equals(activity);
 	}
 
 	/** Shows the live bots to real players in the party matching window (waiting list and rooms). Game thread. */
@@ -1209,6 +1215,51 @@ public class HotColdHandoff
 		}
 	}
 
+	/** @return whether a flagged bot is kept live a while longer instead of cooled (same cap as its trip wait, from the same first-seen stamp) */
+	private boolean coolHeldByFlag(HotEntry entry, Player player)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!settings.waitOutFlag() || (player.getPvpFlag() == 0))
+		{
+			return false;
+		}
+		final long wall = System.currentTimeMillis();
+		if (entry._flagSince == 0L)
+		{
+			entry._flagSince = wall;
+		}
+		return FlagTrainRules.holdTrip(true, entry._flagSince, wall, settings.waitMaxMs());
+	}
+
+	/**
+	 * A flagged (purple) hot bot keeps hunting instead of planning a town trip until the server clears the flag, but never longer than the
+	 * setting (the flag renews while it fights, so a bot in a long fight would never go). Wall clock: the flag is the server's, not the sim's.
+	 * @return whether the trip waits
+	 */
+	private boolean holdsForFlag(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!settings.waitOutFlag() || (player.getPvpFlag() == 0))
+		{
+			entry._flagSince = 0L;
+			entry._flagGaveUp = false;
+			return false;
+		}
+		final long wall = System.currentTimeMillis();
+		if (entry._flagSince == 0L)
+		{
+			entry._flagSince = wall;
+			bot.getDecisions().add(now, null, "Flagged for PvP: keeps hunting and stays out of town until the flag wears off");
+		}
+		final boolean hold = FlagTrainRules.holdTrip(true, entry._flagSince, wall, settings.waitMaxMs());
+		if (!hold && !entry._flagGaveUp)
+		{
+			entry._flagGaveUp = true;
+			bot.getDecisions().add(now, null, "Still flagged after " + (settings.waitMaxMs() / 1000L) + " s: goes to town anyway");
+		}
+		return hold;
+	}
+
 	/**
 	 * Phase 5 for a hot bot: the same decisions a cold bot makes ({@link ColdLife}), acted out by the live character. It
 	 * hunts until it decides to go to town, then casts a Scroll of Escape (or walks), runs its errands at the grocer and
@@ -1255,6 +1306,11 @@ public class HotColdHandoff
 			cool(bot, player, now); // the Merchant does her town business and trips cold, so nobody breaks one
 			return;
 		}
+		if (!_pilots.contains(bot.getId()) && !onRowClass(bot, player))
+		{
+			cool(bot, player, now); // its character plays another class than its row (a live switch that could not be undone): cooled, its next spawn puts it right
+			return;
+		}
 
 		// Hunting, or walking inside the dungeon (to the Blacksmith of Mammon, or to its hunting spot once the gatekeeper has let it in): the same ejection. A TO_ZONE
 		// walker still on its way to a town gatekeeper (_gatekeeperTown set) is rightly outside, its row is already in the dungeon.
@@ -1283,9 +1339,30 @@ public class HotColdHandoff
 			// Never plan a trip in the middle of a fight, nor right after going hot: every bot that went hot in one scan
 			// planned in the same tick, so a whole crowd read its Scroll of Escape together in front of the player. An archer
 			// out of arrows is the exception: it can only cast, so it plans its trip for more even in a fight (FPC-385).
-			if ((!phantoms.isLivingEngaged(player) || PhantomManager.isLivingOutOfArrows(player)) && (now >= entry._planAfter))
+			final String note = phantoms.takeLivingNote(player); // a flag or train decision the live character made
+			if (note != null)
 			{
-				step(entry, player, bot, life, now);
+				bot.getDecisions().add(now, null, note);
+			}
+			if (phantoms.takeLivingTrainEscape(player))
+			{
+				bot.setEmergencyTrip(true); // it ran from a train and has a scroll: the next plan takes it to town whatever it planned
+				entry._planAfter = now;
+			}
+			final boolean emergency = bot.isEmergencyTrip();
+			final boolean hold = !emergency && holdsForFlag(entry, player, bot, now);
+			if ((!phantoms.isLivingEngaged(player) || PhantomManager.isLivingOutOfArrows(player) || emergency || entry._planNow) && (now >= entry._planAfter))
+			{
+				entry._planNow = false;
+				bot.setHoldTrip(hold); // the step still runs (quest rewards, class change, refills it can do), but plans no trip to town
+				try
+				{
+					step(entry, player, bot, life, now);
+				}
+				finally
+				{
+					bot.setHoldTrip(false);
+				}
 			}
 			return;
 		}
@@ -1442,6 +1519,18 @@ public class HotColdHandoff
 				entry._applied = null;
 				break;
 			}
+			case ColdLife.RACE_TRACK:
+			{
+				// shortcut: the hot track walk is almost never seen: the teleport takes the bot from the players near it and the next scan cools it, so the cold trip finishes it. It only plays out when a player stands at the track. Upgrade by keeping a bot hot while it is on a trip.
+				// On the track: walks up to the Race Manager. The bet or the claim is the step's, made by the server's own ticket calls (RaceDesk).
+				final boolean there = walkToward(entry, player, leg.to(), now, RACE_MANAGER_RANGE);
+				// shortcut: buys where it stands after 3 min overtime, upgrade by teleporting to the manager
+				if (leg.done(now) && (there || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
+				{
+					step(entry, player, bot, life, now);
+				}
+				break;
+			}
 			case ColdLife.IN_TOWN:
 			{
 				runErrands(entry, player, bot, life, now);
@@ -1465,6 +1554,7 @@ public class HotColdHandoff
 				break;
 			}
 			case ColdLife.CLASS_MASTER:
+			case ColdLife.VILLAGE_MASTER:
 			case ColdLife.TRAINER:
 			case ColdLife.NEWBIE_GUIDE:
 			case ColdLife.SIGNS_PRIEST:
@@ -1479,7 +1569,7 @@ public class HotColdHandoff
 				if (leg.done(now) && (done || (now > (leg.endAt() + ERRAND_OVERTIME_MS))))
 				{
 					// Out of time before it got there: a class change still happens at the master, never in the street (FPC-387).
-					entry._masterSpot = (!there && ColdLife.CLASS_MASTER.equals(activity)) ? front : null;
+					entry._masterSpot = (!there && (ColdLife.CLASS_MASTER.equals(activity) || ColdLife.VILLAGE_MASTER.equals(activity))) ? front : null; // (and a subclass switch at the village master)
 					if (there && ColdLife.NEWBIE_GUIDE.equals(activity))
 					{
 						final boolean buffed = phantoms.livingNewbieBuffs(player, leg.to().x(), leg.to().y()); // the server casts the real buffs
@@ -1545,6 +1635,49 @@ public class HotColdHandoff
 		}
 	}
 
+	/**
+	 * A live kill of a monster that levels soul crystals: each live bot of the killer's party (or the killer alone) whose crystal takes this monster's souls
+	 * levels it in its row, by the monster's absorb type (LivingPopulationManager.soulChance: last hit, one random member of the party, the whole party).
+	 * Never a real player's character on autopilot (its crystal is the player's own). Game thread.
+	 */
+	public void crystalKill(Player killer, int npcId)
+	{
+		final ColdLife.Context life = _life;
+		if ((life == null) || (killer == null) || !ColdLife.specialAbilities())
+		{
+			return;
+		}
+		final org.l2jmobius.gameserver.model.groups.Party group = killer.getParty(); // read once: it may be disbanded meanwhile
+		final List<Player> party = (group != null) ? List.copyOf(group.getMembers()) : List.of(killer); // a copy: a member leaving between the size and the pick must not throw
+		final Player chosen = party.get(Rnd.get(party.size()));
+		for (HotEntry entry : _hot.values())
+		{
+			final ColdBot bot = entry._bot;
+			final Player member = entry._player;
+			if ((bot == null) || (member == null) || !party.contains(member))
+			{
+				continue;
+			}
+			if (_pilots.contains(bot.getId()))
+			{
+				continue; // a real player's character on autopilot: its crystal is the player's own
+			}
+			synchronized (bot)
+			{
+				if (_hot.get(bot.getId()) == entry)
+				{
+					final boolean isKiller = member == killer;
+					final boolean isChosen = member == chosen;
+					final List<DecisionLog.Event> events = new ArrayList<>();
+					ColdLife.levelCrystal(bot, 1.0, stage -> LivingPopulationManager.soulChance(npcId, stage, isKiller ? 1.0 : 0.0, isChosen ? 1.0 : 0.0), life.random(), events);
+					if (!events.isEmpty())
+					{
+						bot.getDecisions().addTick(LivingClock.now(), events); // (an empty tick would close the bot's open situations in its log)
+					}
+				}
+			}
+		}
+	}
 	/** Gives the live character the experience and SP a quest just gave its row, as a quest script does (Quest.addExpAndSp: the server's rates, levels, skills). */
 	private static void giveQuestReward(Player player, ColdBot bot)
 	{
@@ -1569,6 +1702,12 @@ public class HotColdHandoff
 				continue;
 			}
 			player.getInventory().addItem(ItemProcessType.REWARD, item.getKey(), (int) Math.min(Integer.MAX_VALUE, item.getValue()), player, null); // a pet quest's collar or flute, a side quest's reward items and adena (the next capture puts them in the row)
+		}
+		final int relief = bot.takePkRelief();
+		if (relief > 0)
+		{
+			player.setPkKills(ColdKarma.relieved(player.getPkKills(), relief)); // Q422's Sin Eater level, as the quest script does
+			player.updateUserInfo();
 		}
 		final long[] reward = bot.takeQuestReward();
 		if (reward != null)
@@ -1602,6 +1741,9 @@ public class HotColdHandoff
 		final int classId = bot.getClassId();
 		final String skills = bot.getSkills();
 		final String gear = bot.getGear();
+		final Map<Integer, Integer> enchants = bot.getEnchants(); // its town visit may read enchant scrolls (ColdLife.enchantGear)
+		final boolean onSub = bot.isOnSub();
+		final Map<Integer, Long> crystalsBefore = PhantomManager.livingBuysCrystals() ? crystalsOf(bot) : null;
 		final String hennasBefore = bot.getHennas();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
@@ -1613,6 +1755,24 @@ public class HotColdHandoff
 		if (!manorBought.isEmpty())
 		{
 			phantoms.giveLivingCrystals(player, manorBought); // seeds and a Harvester bought on this town visit (the row paid; the supply sync below takes the adena off the character)
+		}
+		if (crystalsBefore != null)
+		{
+			// Crystals the town visit added to the row (a piece that broke on an enchant scroll) go onto the character too: the capture reads the
+			// character's crystals back as the row's, so crystals only in the row would be lost on the next scan.
+			final Map<Integer, Long> gained = new HashMap<>();
+			crystalsOf(bot).forEach((crystal, count) ->
+			{
+				final long more = count - crystalsBefore.getOrDefault(crystal, 0L);
+				if (more > 0L)
+				{
+					gained.put(crystal, more);
+				}
+			});
+			if (!gained.isEmpty())
+			{
+				PhantomManager.getInstance().giveLivingCrystals(player, gained);
+			}
 		}
 		giveQuestReward(player, bot);
 		mirrorSigns(bot, player); // a registration made at the priestess this step is real at once
@@ -1634,7 +1794,7 @@ public class HotColdHandoff
 			}
 			standUp(player, entry);
 			newVisit(entry, bot, life);
-			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)))
+			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || ColdLife.RACE_TRACK.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
 				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));
@@ -1707,9 +1867,11 @@ public class HotColdHandoff
 					break;
 				}
 				case ColdLife.CLASS_MASTER:
+				case ColdLife.VILLAGE_MASTER:
 				case ColdLife.TRAINER:
 				case ColdLife.NEWBIE_GUIDE:
 				case ColdLife.SIGNS_PRIEST:
+				case ColdLife.RACE_TRACK:
 				case ColdLife.TO_TOWN:
 				{
 					phantoms.setLivingIdle(player, true);
@@ -1775,6 +1937,19 @@ public class HotColdHandoff
 			entry._errandStep = ERRANDS_DONE; // could not afford a way on yet: waits by the gatekeeper
 		}
 
+		// Switched between its main class and its subclass at the village master: the character switches too (stock subclass), at the row's level,
+		// skills and gear for that class. Should the character not switch, the row goes back, so the two never disagree.
+		if (onSub != bot.isOnSub())
+		{
+			if (!switchLive(phantoms, player, bot, life))
+			{
+				bot.switchClass();
+				final boolean back = switchLive(phantoms, player, bot, life); // the character back on the row's class, level, skills and gear, whatever the failed switch left
+				_switchFailed.add(bot.getId()); // no new try while live this run (ColdLife.setClassLocked): it switches once cold
+				LOGGER.warning("LivingPopulation: " + bot.getName() + " could not change class live; " + (back ? ("it stays on its " + (bot.isOnSub() ? "subclass" : "main class") + " and switches once cold") : "its character could not be put back on the row's class either (its captures wait until they agree)") + ".");
+				bot.getDecisions().add(now, null, "Could not change class live; stays on its " + (bot.isOnSub() ? "subclass" : "main class") + " for now");
+			}
+		}
 		// A noble row makes a noble character (the Possessor quests finished cold or live).
 		if (bot.isNoble() && !player.isNoble())
 		{
@@ -1813,9 +1988,9 @@ public class HotColdHandoff
 		final boolean slots = (life.gear() != null) && (bot.getGear() != null);
 		// Also when the row's weapon is the same as before but the live one is gone (a shadow weapon wore out and the same one was swapped for again).
 		final Integer rowWeapon = slots ? LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) : null;
-		if (slots && (!bot.getGear().equals(gear) || ((rowWeapon != null) && !rowWeapon.equals(phantoms.livingGearOf(player).get(LivingGear.Slot.WEAPON)))))
+		if (slots && (!bot.getGear().equals(gear) || !bot.getEnchants().equals(enchants) || ((rowWeapon != null) && !rowWeapon.equals(phantoms.livingGearOf(player).get(LivingGear.Slot.WEAPON))))) // (or read scrolls: re-equipped at the new enchant, a broken piece destroyed)
 		{
-			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())));
+			phantoms.livingWearGear(player, LivingGear.items(LivingGear.decode(bot.getGear())), _pilots.contains(bot.getId()) ? null : bot.getEnchants()); // a player's own enchants are never set from the row
 		}
 		// Augmented at the Blacksmith (or its weapon was swapped for a new copy): the real weapon takes the row's augmentation, the server's own object.
 		if (ColdLife.augmenting() && !_pilots.contains(bot.getId())) // a real player's weapon keeps what the player gave it
@@ -1836,7 +2011,7 @@ public class HotColdHandoff
 		// death penalty buys its Scroll: Recovery with the rest of its shopping (FPC-338), whichever NPCs it walked to on
 		// the way (FPC-349). The row pays for it too, so the next supply sync does not hand the adena back.
 		final Town shopTown = (townBefore == null) ? null : life.catalog().town(townBefore);
-		if ((ColdLife.IN_TOWN.equals(before) || ColdLife.CLASS_MASTER.equals(before) || ColdLife.SIGNS_PRIEST.equals(before)) && (shopTown != null) && shopTown.hasGrocer())
+		if ((ColdLife.IN_TOWN.equals(before) || ColdLife.CLASS_MASTER.equals(before) || ColdLife.VILLAGE_MASTER.equals(before) || ColdLife.SIGNS_PRIEST.equals(before)) && (shopTown != null) && shopTown.hasGrocer())
 		{
 			final long purse = player.getAdena();
 			if (phantoms.livingBuyRecoveryScroll(player))
@@ -1845,6 +2020,8 @@ public class HotColdHandoff
 			}
 			// Its pet's food for an hour of fighting and a revive scroll (bot pets): the row pays what the live purse paid.
 			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuyPetFood(player)));
+			// The Thief Keys its Unlock spends on its zone's chests, as cold shopping buys them (the row pays what the live purse paid).
+			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuyChestKeys(player, LivingPopulationManager.getInstance().chestKeysWanted(bot))));
 			// and the Beast Farm spices when it hunts there and they pay (ColdLife.spicesToBuy, the rule the cold bot follows): the row pays what the purse paid.
 			bot.setAdena(Math.max(0L, bot.getAdena() - phantoms.livingBuySpices(player, ColdLife.spicesToBuy(bot, life, phantoms.spicePrice()))));
 		}
@@ -1920,6 +2097,13 @@ public class HotColdHandoff
 		return false;
 	}
 
+	/** @return the live character of a bot that is hot and spawned, or null (a bot in flight or cold has none) */
+	Player lottoHolder(ColdBot bot)
+	{
+		final HotEntry entry = _hot.get(bot.getId());
+		return (entry == null) ? null : entry._player;
+	}
+
 	/**
 	 * In town: walk to each stop of this visit in turn (the grocer or other shops, masters and trainers, in its own order,
 	 * then the gatekeeper), standing a while at each before the gatekeeper (FPC-349). What it buys and sells is settled at
@@ -1983,7 +2167,7 @@ public class HotColdHandoff
 		{
 			final long base = Math.max(5, org.l2jmobius.gameserver.config.custom.FakePlayersConfig.FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS) * 1000L;
 			final java.util.Random dice = ThreadLocalRandom.current();
-			if (ColdHeroes.shoutDue(System.currentTimeMillis(), base, dice)) // real time, as the ambient shouts are paced; one beat for every hero
+			if (ColdHeroes.shoutDue(LivingClock.now(), base, dice)) // the sim clock (real time at speed 1, where hot bots live), the cold heroes' beat is on it too; one beat for every hero
 			{
 				PhantomManager.getInstance().livingHeroShout(player, ColdHeroes.shoutLine(dice));
 			}
@@ -2490,6 +2674,8 @@ public class HotColdHandoff
 		synchronized (bot) // an offline recommendation write (whileCold) holds this lock: the load reads the character's counts after it
 		{
 			bot.setHotLock(true);
+			bot.setEmergencyTrip(false); // a train's leftovers do not follow it into a live life
+			bot.takeTrained();
 			final ColdLife.Context warm = _life;
 			if (warm != null)
 			{
@@ -2536,12 +2722,16 @@ public class HotColdHandoff
 		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
 		final int augWeapon = bot.getAugWeapon();
 		final int augId = bot.getAugId();
+		final Map<Integer, Integer> enchants = bot.getEnchants(); // the pieces it enchanted cold are worn at their enchant
+		final int mainClass = bot.getMainClass(); // the character's base class; its subclass (index 1) is the row's, played when the row plays it
+		final int subClass = bot.getSubClass();
+		final boolean onSub = bot.isOnSub();
 		final long generation = _generation.get(); // this run's token; a stop bumps it so this callback can detect a restart
 		dispatch(() ->
 		{
 			try
 			{
-				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
+				final Player phantom = PhantomManager.getInstance().spawnLivingPopulationPhantom(id, charId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, mainClass, subClass, onSub);
 				if (phantom == null)
 				{
 					failActivation(generation, bot, "spawn returned null");
@@ -2574,6 +2764,9 @@ public class HotColdHandoff
 							bot.setCharId(phantom.getObjectId());
 							_dao.update(bot);
 						}
+						// Its karma and PK count go with it (a red name stays red), and come back at capture.
+						phantom.setPkKills(bot.getPkKills());
+						phantom.setKarma(bot.getKarma());
 						// Cold sim 4.0: it arrives with the HP and MP it had cold (the fight loop carries them), not a free full heal (3.0).
 						if (_carryHpMp && (bot.getSimHp() > 0))
 						{
@@ -3060,6 +3253,17 @@ public class HotColdHandoff
 		}
 	}
 
+	/** Makes a hot hunter plan on its next life step even in a fight (a spot dispute sent it away); a bot that is not hunting plans when it is done anyway. */
+	public void planNow(long id)
+	{
+		final HotEntry entry = _hot.get(id);
+		if (entry != null)
+		{
+			entry._planNow = true;
+			entry._planAfter = 0L;
+		}
+	}
+
 	public boolean isHot(long id)
 	{
 		return _hot.containsKey(id) || _pending.contains(id);
@@ -3219,6 +3423,8 @@ public class HotColdHandoff
 		if ((bot != null) && _orphans.add(id))
 		{
 			bot.setHotLock(true);
+			bot.setEmergencyTrip(false);
+			bot.takeTrained();
 			bot.setPhase("hot");
 			bot.setUpdatedAt(now);
 			bot.getDecisions().add(now, null, "Found its character still in the world with no owner (left over from a restart or a stop). Taking it back");
@@ -3623,6 +3829,59 @@ public class HotColdHandoff
 			rejected.stream().filter(line -> staged._sell.stream().anyMatch(sold -> sold.itemId() == line.itemId())).forEach(line -> bot.getItems().takeIn(line.itemId(), line.count())); // sell lines it could not list (a buy line has no goods to return)
 			staged._live = true; // from here the close reads the character, not _sell, so the refused lines above are not returned twice
 			LOGGER.info("LivingPopulation: " + bot.getName() + " sits in a private store in " + bot.getTown() + " (" + staged._sell.size() + " sell lines, " + staged._buy.size() + " buy lines, " + staged._craft.size() + " manufacture lines, " + rejected.size() + " refused)");
+		}
+		recordEnchants(bot, player);
+	}
+
+	/**
+	 * The row records the enchants its character wears. Not for a real player's character on autopilot: its row keeps none, so its pick-ups,
+	 * keeps and shopping weigh everything at +0 as on main, and its own enchants are never set from the row (livingWearGear gets null).
+	 */
+	void recordEnchants(ColdBot bot, Player player)
+	{
+		if (!_pilots.contains(bot.getId()) && onRowClass(bot, player)) // another class's enchants are never written into this class's row
+		{
+			bot.setEnchants(PhantomManager.getInstance().livingEnchantsOf(player));
+		}
+	}
+
+	/** @return whether the character plays the class its row plays (class index 1 for the subclass): only then are its level, experience, SP and gear the row's */
+	boolean onRowClass(ColdBot bot, Player player)
+	{
+		if (_pilots.contains(bot.getId()))
+		{
+			return true; // a real player's character on autopilot: read back as on main, whatever class it plays
+		}
+		final boolean same = player.getClassIndex() == (bot.isOnSub() ? 1 : 0);
+		if (!same && _classMismatchLogged.add(bot.getId()))
+		{
+			LOGGER.warning("LivingPopulation: " + bot.getName() + "'s character is on class index " + player.getClassIndex() + " but its row on its " + (bot.isOnSub() ? "subclass" : "main class") + ": its level, experience, SP and gear are not read back until they agree.");
+		}
+		else if (same)
+		{
+			_classMismatchLogged.remove(bot.getId());
+		}
+		return same;
+	}
+
+	/** Bots whose live class switch failed this run: they switch only while cold. */
+	private final Set<Long> _switchFailed = ConcurrentHashMap.newKeySet();
+
+	/** Bots whose character and row disagree on the class (logged once until they agree again). */
+	private final Set<Long> _classMismatchLogged = ConcurrentHashMap.newKeySet();
+
+	/** @return whether the character switched to the row's class with the row's level, skills and gear (false on a failure or an exception) */
+	private static boolean switchLive(PhantomManager phantoms, Player player, ColdBot bot, ColdLife.Context life)
+	{
+		final List<Integer> wear = (life.gear() != null) && (bot.getGear() != null) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
+		try
+		{
+			return phantoms.livingSwitchClass(player, bot.getMainClass(), bot.getSubClass(), bot.isOnSub(), bot.getLevel(), bot.getExpIntoLevel(), bot.getSp(), (life.skills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, wear, bot.getEnchants());
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: class switch of " + bot.getName() + " failed", e);
+			return false;
 		}
 	}
 

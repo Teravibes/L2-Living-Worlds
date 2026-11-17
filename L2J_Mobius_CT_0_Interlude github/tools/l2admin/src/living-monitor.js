@@ -23,12 +23,12 @@ const LP_CATS = {
 // Interlude class names by class id (the PlayerClass enum), so the monitor shows names instead of numbers.
 const LP_CLASS_NAMES = {0:"Fighter", 1:"Warrior", 2:"Gladiator", 3:"Warlord", 4:"Knight", 5:"Paladin", 6:"Dark Avenger", 7:"Rogue", 8:"Treasure Hunter", 9:"Hawkeye", 10:"Mage", 11:"Wizard", 12:"Sorcerer", 13:"Necromancer", 14:"Warlock", 15:"Cleric", 16:"Bishop", 17:"Prophet", 18:"Elven Fighter", 19:"Elven Knight", 20:"Temple Knight", 21:"Swordsinger", 22:"Elven Scout", 23:"Plains Walker", 24:"Silver Ranger", 25:"Elven Mage", 26:"Elven Wizard", 27:"Spellsinger", 28:"Elemental Summoner", 29:"Oracle", 30:"Elder", 31:"Dark Fighter", 32:"Palus Knight", 33:"Shillien Knight", 34:"Bladedancer", 35:"Assassin", 36:"Abyss Walker", 37:"Phantom Ranger", 38:"Dark Mage", 39:"Dark Wizard", 40:"Spellhowler", 41:"Phantom Summoner", 42:"Shillien Oracle", 43:"Shillien Elder", 44:"Orc Fighter", 45:"Orc Raider", 46:"Destroyer", 47:"Orc Monk", 48:"Tyrant", 49:"Orc Mage", 50:"Orc Shaman", 51:"Overlord", 52:"Warcryer", 53:"Dwarven Fighter", 54:"Scavenger", 55:"Bounty Hunter", 56:"Artisan", 57:"Warsmith", 88:"Duelist", 89:"Dreadnought", 90:"Phoenix Knight", 91:"Hell Knight", 92:"Sagittarius", 93:"Adventurer", 94:"Archmage", 95:"Soultaker", 96:"Arcana Lord", 97:"Cardinal", 98:"Hierophant", 99:"Eva Templar", 100:"Sword Muse", 101:"Wind Rider", 102:"Moonlight Sentinel", 103:"Mystic Muse", 104:"Elemental Master", 105:"Eva Saint", 106:"Shillien Templar", 107:"Spectral Dancer", 108:"Ghost Hunter", 109:"Ghost Sentinel", 110:"Storm Screamer", 111:"Spectral Master", 112:"Shillien Saint", 113:"Titan", 114:"Grand Khavatari", 115:"Dominator", 116:"Doomcryer", 117:"Fortune Seeker", 118:"Maestro"};
 function lpClassName(id){ const n = LP_CLASS_NAMES[Number(id)]; return n ? n : "class " + id; }
-const LP_TOWN_ACTIVITIES = ["in_town", "afk", "walking_to_town", "escaping", "to_zone"];
+const LP_TOWN_ACTIVITIES = ["in_town", "afk", "walking_to_town", "escaping", "to_zone", "race_track"];
 // Plain words for the activity codes the module writes.
 const LP_ACTIVITY_WORDS = {
   hunting: "Hunting", resting: "Resting in the field", in_town: "In town", afk: "AFK in town",
   walking_to_town: "Walking to town", escaping: "Casting Scroll of Escape", to_zone: "Heading to a hunting ground",
-  dead: "Recovering from a death", mammon: "Walking to the Blacksmith of Mammon"
+  dead: "Recovering from a death", mammon: "Walking to the Blacksmith of Mammon", race_track: "At the Monster Race Track"
 };
 function lpCat(b){
   if (b.hot) return "hot";

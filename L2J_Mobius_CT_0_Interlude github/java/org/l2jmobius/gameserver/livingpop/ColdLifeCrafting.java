@@ -97,9 +97,13 @@ final class ColdLifeCrafting
 		{
 			return true; // a raid party, a sieging clan, a clan on its quest or a festival party is cold from start to end
 		}
-		if (bot.isOnSub())
+		if (bot.isOnSub() && (bot.getMainClass() == bot.getClassId()))
 		{
-			return true; // shortcut: a bot playing its subclass stays cold (the live character has no subclass set up); upgrade with Player subclass sync
+			if (DAMAGED_CLASS_LOGGED.add(bot.getId()))
+			{
+				java.util.logging.Logger.getLogger(ColdLife.class.getName()).warning("LivingPopulation: " + bot.getName() + " is on its subclass but its main class record is damaged: it does not go live.");
+			}
+			return true; // its main class record is damaged: its character's base class cannot be told, so it does not go live
 		}
 		final ColdQuest.Task hunt = (context == null) ? null : questHunt(bot, context);
 		if ((hunt != null) && isHunting(bot.getActivity()) && questOnSpot(hunt, context.catalog()))
@@ -786,7 +790,7 @@ final class ColdLifeCrafting
 		offers.addAll(duals);
 		final Set<LivingGear.Slot> others = EnumSet.allOf(LivingGear.Slot.class);
 		others.remove(LivingGear.Slot.WEAPON);
-		for (LivingGear.Change change : shopPieces(bot, town, context, new HashMap<>(gear), fit, budget, offers, shop.items(), others))
+		for (LivingGear.Change change : shopPieces(bot, town, context, new HashMap<>(gear), fit, budget, offers, ColdLife.withEnchants(bot, shop.items()), others)) // its +N weapon counts at its enchanted stats
 		{
 			if (change.slot() == LivingGear.Slot.WEAPON)
 			{
@@ -960,7 +964,7 @@ final class ColdLifeCrafting
 		for (LivingGear.Smithing smithing : shop.smithings())
 		{
 			final LivingGear.Piece piece = shop.items().piece(smithing.productId());
-			if ((piece == null) || (LivingGear.target(gear, piece, fit, bot.getLevel(), shop.items()) == null))
+			if ((piece == null) || (LivingGear.target(gear, piece, fit, bot.getLevel(), ColdLife.withEnchants(bot, shop.items())) == null))
 			{
 				continue; // not an upgrade it may wear (a plain C or B dual from level 40 is not: the shadow ones are)
 			}
@@ -1171,6 +1175,6 @@ final class ColdLifeCrafting
 	static boolean smithable(ColdBot bot, GearShop shop, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, LivingGear.Smithing smithing)
 	{
 		final LivingGear.Piece dual = shop.items().piece(smithing.productId());
-		return (dual != null) && mammonOpen(bot, smithing) && (LivingGear.target(gear, dual, fit, bot.getLevel(), shop.items()) != null);
+		return (dual != null) && mammonOpen(bot, smithing) && (LivingGear.target(gear, dual, fit, bot.getLevel(), ColdLife.withEnchants(bot, shop.items())) != null);
 	}
 }

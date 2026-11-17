@@ -40,6 +40,11 @@ launcher/update.ps1
 tools/l2admin/index.html
 tools/l2admin/item-icons.webp
 tools/l2admin/item-icons.js
+# Combined feature branch (public PRs #170, #145, #149, #127, #169): the module files it changes (module.ini, MODULE.md,
+# LivingPopulationModule.java, side_quests.tsv, l2admin) are already listed; these two were not. clans.ini is a config
+# file: the servers install it at their next start and keep the tester's changed settings.
+game/modules/living-population/config/clans.ini
+game/data/living/lines/help.call.txt
 # Datapack files changed by the combined fix branch (public PRs #164 to #168) that were not listed yet. Scripts and data
 # load from the datapack, not the jar, so they ship here.
 game/data/EnchantSkillTreeData.xml

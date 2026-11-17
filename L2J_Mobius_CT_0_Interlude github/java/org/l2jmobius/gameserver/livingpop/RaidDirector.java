@@ -27,6 +27,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.NpcConfig;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
@@ -48,14 +49,16 @@ public final class RaidDirector
 	/**
 	 * What kind of boss: WORLD a raid boss with its own spawn, open to every party; QUEST a world raid boss a player quest needs (QUEST_BOSSES), fought only
 	 * for bots at that quest's raid stop (RaidQuestBosses); ALTAR a boss a quest script summons at its altar (Q604, Q610, Q616, Q625), spawned by the
-	 * director for a bot at that raid stop and removed after; SEPULCHER a Four Sepulchers run for Q620 (the rooms as waves, then the Halisha shadow).
+	 * director for a bot at that raid stop and removed after; SEPULCHER a Four Sepulchers run for Q620 (the rooms as waves, then the Halisha shadow);
+	 * RIFT a Dimensional Rift run of one area (-> {@link DimensionalRifts}): a party of fragment holders fights the rooms of a run as waves, on paper.
 	 */
 	public enum Kind
 	{
 		WORLD,
 		QUEST,
 		ALTAR,
-		SEPULCHER;
+		SEPULCHER,
+		RIFT;
 
 		/** @return whether the director puts this boss in the world itself (Host.summon) */
 		public boolean summoned()
@@ -210,6 +213,16 @@ public final class RaidDirector
 		{
 		}
 
+		/**
+		 * The boss's souls for the soul crystal a member of the winning raid holds (LevelUpCrystalData: the whole killer's party, one random member of it, or
+		 * the last hit, by the boss's absorb type for the crystal's stage).
+		 * @param inKillerParty whether it is in the party that landed the last hit
+		 * @param chosen whether it is the one member of that party the random and last-hit souls go to
+		 */
+		default void raidSouls(ColdBot bot, BossInfo boss, boolean inKillerParty, boolean chosen, List<DecisionLog.Event> events)
+		{
+		}
+
 		/** @return whether the director may put this ALTAR or SEPULCHER boss in the world now (the altar is free, the hall empty of players) */
 		boolean summonable(BossInfo boss);
 
@@ -221,6 +234,18 @@ public final class RaidDirector
 
 		/** Takes the summoned boss out of the world (and puts back what the script would: the altar's totem, the respawn wait after a kill). */
 		void unsummon(BossInfo boss, boolean killed);
+
+		/** @return whether a cold run may go into this RIFT area now: it has a free room and no real player stands in any room of it (none by default: no rift runs) */
+		default boolean riftOpen(BossInfo area)
+		{
+			return false;
+		}
+
+		/** @return the RIFT area's run through these rooms (waves, experience, loot, hold time), or null when its data is missing */
+		default BossInfo riftRun(BossInfo area, List<Integer> rooms)
+		{
+			return null;
+		}
 	}
 
 	private static final double[] PARTY_EXP = { 1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72 };
@@ -276,14 +301,27 @@ public final class RaidDirector
 	private final Map<Integer, String> _grandNote = new HashMap<>(); // grand boss -> the last thing logged about it (logged again only when it changes)
 	private final RaidStats _stats = new RaidStats(20); // how each boss has gone, against what the model said
 	private List<BossInfo> _bosses = List.of();
+	private List<BossInfo> _rifts = List.of(); // the six Dimensional Rift areas (Kind.RIFT), kept apart from the raid bosses
 	private long _nextCheck;
-	private boolean _sepulcherSpeedLogged; // the 'no sepulcher runs at this speed' line is logged once per faster stretch
+	private boolean _sepulcherSpeedLogged; // the 'halls run on the sim clock' line is logged once per faster stretch
 	private volatile boolean _dirty;
 
 	public RaidDirector(Random random, Config config)
 	{
 		_random = random;
 		_config = config;
+	}
+
+	/** @param on module.ini BotDimensionalRift */
+	public static void setRiftRuns(boolean on)
+	{
+		DimensionalRifts.setRuns(on);
+	}
+
+	/** @param areas the Dimensional Rift areas cold parties may run (Kind.RIFT, one per area) */
+	public synchronized void setRifts(List<BossInfo> areas)
+	{
+		_rifts = List.copyOf(areas);
 	}
 
 	/** @param bosses the raid bosses this server has, in the level range (set once the game data is loaded) */
@@ -364,13 +402,12 @@ public final class RaidDirector
 	{
 		for (Raid raid : new ArrayList<>(_raids))
 		{
-			if ((raid.boss().kind() == Kind.SEPULCHER) && (now >= raid.fightAt()) && !_entered.contains(raid) && !Sepulchers.entryOpen(System.currentTimeMillis()))
+			if ((raid.boss().kind() == Kind.SEPULCHER) && (now >= raid.fightAt()) && !_entered.contains(raid) && !Sepulchers.entryOpen(hallClock(now)))
 			{
 				// A late tick reached the entry after the window closed: no pass is spent, the party waits for the next window when its planned fight fits
-				// that window's time (entry at minute 55: the shortest); else it turns back as from a hall that was taken (no loss). A run planned before the
-				// clock was sped up turns back too: its window is sim time and the entry minute wall time, so moving it would chase windows forever.
+				// that window's time (entry at minute 55: the shortest); else it turns back as from a hall that was taken (no loss).
 				_raids.remove(raid);
-				final Raid later = (LivingClock.speed() > 1) ? null : sepulcherLater(raid, now);
+				final Raid later = sepulcherLater(raid, now);
 				if (later != null)
 				{
 					_raids.add(later);
@@ -380,6 +417,10 @@ public final class RaidDirector
 					finish(raid, now, life, host);
 				}
 				continue;
+			}
+			if ((raid.boss().kind() == Kind.RIFT) && (now >= raid.fightAt()) && _entered.add(raid) && host.riftOpen(raid.boss()) && enterRift(raid, host))
+			{
+				_summoned.add(raid.boss().id()); // the run is in: a run turned back at the door (a player in the area, a missing Fragment) is gone at its end
 			}
 			if (raid.boss().kind().summoned() && (now >= raid.fightAt()) && _entered.add(raid))
 			{
@@ -399,15 +440,19 @@ public final class RaidDirector
 				finish(raid, now, life, host);
 			}
 		}
-		if ((now < _nextCheck) || _bosses.isEmpty())
+		if ((now < _nextCheck) || (_bosses.isEmpty() && _rifts.isEmpty()))
 		{
 			return;
 		}
 		_nextCheck = now + _config.checkMs();
-		final boolean fastClock = LivingClock.speed() > 1;
-		if (!fastClock)
+		if (LivingClock.speed() <= 1)
 		{
 			_sepulcherSpeedLogged = false;
+		}
+		else if (!_sepulcherSpeedLogged)
+		{
+			_sepulcherSpeedLogged = true;
+			LOGGER.info("LivingPopulation: the Four Sepulchers halls run on the sim calendar at " + LivingClock.speed() + "x (the entry minute is the sim hour's minute, the stock schedule: entry open from minute " + Sepulchers.ENTRY_TIME + ", rooms at the next hour, put out " + Sepulchers.EVENT_TIME + " minutes after the entry).");
 		}
 		ColdLife.setSepulcherLongestHunt(longestSepulcherHunt(bots, life));
 		_cooldownUntil.values().removeIf(until -> until <= now);
@@ -420,11 +465,15 @@ public final class RaidDirector
 			}
 		}
 		final List<BossInfo> bosses = new ArrayList<>(_bosses);
+		if (DimensionalRifts.runs())
+		{
+			bosses.addAll(_rifts); // a stated choice: rift areas sort in with the world bosses by level (never ahead as a wanted drop), so a rift can take bots before lower-level bosses are considered
+		}
 		// A boss that drops something on the wanted list first (a recipe the server is after), then the best loot.
 		final Map<Integer, Boolean> wants = new HashMap<>();
 		for (BossInfo boss : bosses)
 		{
-			wants.put(boss.id(), dropsWanted(boss, host));
+			wants.put(boss.id(), (boss.kind() != Kind.RIFT) && dropsWanted(boss, host)); // a rift area's Anakazel loot never puts it ahead of the world bosses
 		}
 		bosses.sort((x, y) ->
 		{
@@ -465,16 +514,13 @@ public final class RaidDirector
 		}
 		for (BossInfo boss : bosses)
 		{
-			if ((boss.kind() == Kind.SEPULCHER) && fastClock)
+			if (boss.kind() == Kind.RIFT)
 			{
-				// Sepulcher.window plans the entry in sim time from the script's wall-clock entry minute (FourSepulchers.java L584); above speed 1 the two
-				// drift apart and the late check above moves the party window to window forever. No runs are planned then, as the party code refuses bots
-				// at speed > 1 (LivingPopulationManager.onPartyInvite: "Bots do not join parties while the cold simulation runs at Nx").
-				if (!_sepulcherSpeedLogged)
+				if (LivingClock.speed() > 1)
 				{
-					_sepulcherSpeedLogged = true;
-					LOGGER.info("LivingPopulation: no Four Sepulchers runs are planned while the cold simulation runs at " + LivingClock.speed() + "x (the halls open on the wall clock).");
+					continue; // the rooms' jump timers are wall time (DimensionalRift): no runs are planned while the cold simulation runs faster
 				}
+				startRift(boss, bots, life, host, taken, now);
 				continue;
 			}
 			final boolean summoned = boss.kind().summoned();
@@ -513,7 +559,7 @@ public final class RaidDirector
 					continue;
 				}
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
-				final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, System.currentTimeMillis(), arrive) : null; // the script's entry minute is on the wall clock
+				final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, hallClock(now), arrive) : null; // the script's entry minute is on the wall clock at 1x, the sim hour's minute above it
 				final long entryAt = (window != null) ? window.entryAt() : arrive;
 				final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
 				final RaidPlanner.Params p = (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
@@ -569,6 +615,10 @@ public final class RaidDirector
 	/** @return whether a party may go for the boss now: it is up, nobody is at it and no party of ours is on it */
 	private boolean free(BossInfo boss, long now, Host host)
 	{
+		if (boss.kind() == Kind.RIFT)
+		{
+			return (_retryAt.getOrDefault(boss.id(), 0L) <= now) && _raids.stream().noneMatch(raid -> raid.boss().id() == boss.id()) && host.riftOpen(boss);
+		}
 		if (!_config.botGrandBosses() && GRAND_BOSSES.contains(boss.id()))
 		{
 			return false; // BotGrandBosses off: no bot ever goes for a grand boss
@@ -592,12 +642,12 @@ public final class RaidDirector
 				continue;
 			}
 			// A bot levelling its subclass goes on its main class when that is the one the boss wants (a good raid boss is worth more than its sub's hunt).
-			final boolean onMain = !inRange(boss, bot.getLevel()) && ColdLife.isHunting(bot.getActivity()) && ColdLife.mayRaidOnMain(bot, life) && inRange(boss, bot.getMainLevel()) && bot.switchClass();
+			final boolean onMain = (boss.kind() != Kind.RIFT) && !inRange(boss, bot.getLevel()) && ColdLife.isHunting(bot.getActivity()) && ColdLife.mayRaidOnMain(bot, life) && inRange(boss, bot.getMainLevel()) && bot.switchClass();
 			if (onMain)
 			{
 				switched.add(bot); // in the list at once: settle switches it back whatever happens below
 			}
-			final RaidPlanner.Member member = (ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !inRange(boss, bot.getLevel())) ? null : host.member(bot, boss, life);
+			final RaidPlanner.Member member = (ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
 			if (member == null)
 			{
 				if (onMain)
@@ -864,6 +914,127 @@ public final class RaidDirector
 		return (run.winChance() >= params.minWinChance()) ? run : null;
 	}
 
+	/** @return the server's rift settings as the rules read them */
+	public static DimensionalRifts.Rules riftRules()
+	{
+		return new DimensionalRifts.Rules(GeneralConfig.RIFT_MIN_PARTY_SIZE, GeneralConfig.RIFT_MAX_JUMPS, List.of(GeneralConfig.RIFT_ENTER_COST_RECRUIT, GeneralConfig.RIFT_ENTER_COST_SOLDIER, GeneralConfig.RIFT_ENTER_COST_OFFICER, GeneralConfig.RIFT_ENTER_COST_CAPTAIN, GeneralConfig.RIFT_ENTER_COST_COMMANDER, GeneralConfig.RIFT_ENTER_COST_HERO), GeneralConfig.RIFT_SPAWN_DELAY, GeneralConfig.RIFT_AUTO_JUMPS_TIME_MIN, GeneralConfig.RIFT_AUTO_JUMPS_TIME_MAX, GeneralConfig.RIFT_BOSS_ROOM_TIME_MUTIPLY);
+	}
+
+	/** @return the Dimensional Fragments the bot holds, bag and warehouse as BotItems.remove takes them (none unless something gave it some: no bot source exists on main) */
+	private static long fragments(ColdBot bot)
+	{
+		return bot.getItems().held(DimensionalRifts.FRAGMENT);
+	}
+
+	/** @return whether the bot may go into the area: its level in the band first (no item lookup for the rest), then the entry cost in its items */
+	private static boolean riftReady(DimensionalRifts.Rules rules, int type, ColdBot bot)
+	{
+		return DimensionalRifts.inBand(type, bot.getLevel()) && (fragments(bot) >= DimensionalRifts.cost(rules, type));
+	}
+
+	/**
+	 * A cold party enters a rift area now and then: once enough free fragment holders of the area's level band are about (so with no fragment source, never),
+	 * RUN_CHANCE of the checks it rolls the run's rooms and fights them on paper (RaidPlanner.fightWaves over the real room monsters), and goes when its win chance
+	 * clears the planner's bar. Fragments are paid at entry (enterRift).
+	 * shortcut: only cold bots are sent (hot bots in the rift, with real players, are the server's own); a hot bot never starts a run. Upgrade by a live rift
+	 * runner that walks a hot party to the Dimensional Gate and into DimensionalRiftManager.start.
+	 */
+	private void startRift(BossInfo area, List<ColdBot> bots, ColdLife.Context life, Host host, Set<Long> taken, long now)
+	{
+		final DimensionalRifts.Rules rules = riftRules();
+		final int type = DimensionalRifts.typeOf(area.id());
+		if ((bots.stream().filter(bot -> !taken.contains(bot.getId()) && riftReady(rules, type, bot)).count() < DimensionalRifts.minParty(rules)) || !free(area, now, host) || (_random.nextDouble() >= DimensionalRifts.RUN_CHANCE))
+		{
+			return;
+		}
+		final Map<Long, ColdBot> byId = new HashMap<>();
+		final List<RaidPlanner.Member> candidates = candidates(area, bots, life, host, taken, now, byId, new ArrayList<>()); // no class switch for a rift: onMain skips it
+		final List<RaidPlanner.Member> party = riftParty(candidates);
+		final List<Integer> rooms = DimensionalRifts.pickRooms(rules, _random);
+		final BossInfo run = host.riftRun(area, rooms);
+		if ((run == null) || (party.size() < DimensionalRifts.minParty(rules)))
+		{
+			return;
+		}
+		final int[] levels = party.stream().mapToInt(member -> byId.get(member.id()).getLevel()).toArray();
+		final long[] held = party.stream().mapToLong(member -> fragments(byId.get(member.id()))).toArray();
+		final RaidPlanner.Params p = _config.planner();
+		final RaidPlanner.Params params = new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), DimensionalRifts.fightMs(rules, rooms) / 1000.0), p.skillSeconds(), p.clanWeight());
+		final RaidPlanner.Team team = DimensionalRifts.canEnter(rules, type, levels, held) ? RaidPlanner.fightWaves(run.waves(), party, params) : null;
+		final Town town = (team == null) ? null : life.catalog().nearestShoppingTown(ColdLife.point(byId.get(party.get(0).id())));
+		if ((team == null) || (team.winChance() < params.minWinChance()) || (town == null))
+		{
+			return; // the party cannot clear these rooms in their time: no run this check
+		}
+		LOGGER.info("LivingPopulation: " + party.size() + " bots set off for the Dimensional Rift (" + DimensionalRifts.NAMES.get(type - 1) + "), rooms " + rooms + ", win chance " + Math.round(team.winChance() * 100.0) + "%, " + DimensionalRifts.cost(rules, type) + " fragments each.");
+		// shortcut: the walk or scroll to the rift's Ziggurat is not modeled: the party gathers in the town nearest its first member and goes in from there.
+		final long arrive = now + _config.gatherMs();
+		start(run, team, byId, town.arrival(), now, arrive, arrive, arrive, town, life, taken, host, null);
+	}
+
+	/** @return one party's seats from the candidates, in the planner's order: the sturdiest tank, the best healer, the best buffer, then the strongest dealers */
+	private static List<RaidPlanner.Member> riftParty(List<RaidPlanner.Member> candidates)
+	{
+		final List<RaidPlanner.Member> party = new ArrayList<>();
+		final List<RaidPlanner.Member> rest = new ArrayList<>(candidates);
+		rest.sort((x, y) -> Double.compare(y.dps(), x.dps()));
+		for (RaidPlanner.Seat seat : List.of(RaidPlanner.Seat.TANK, RaidPlanner.Seat.HEALER, RaidPlanner.Seat.BUFFER))
+		{
+			final RaidPlanner.Member best = rest.stream().filter(m -> m.seat() == seat).max((x, y) -> (seat == RaidPlanner.Seat.TANK) ? Double.compare(x.hp(), y.hp()) : (seat == RaidPlanner.Seat.HEALER) ? Double.compare(x.healPerSecond(), y.healPerSecond()) : Double.compare(x.buff(), y.buff())).orElse(null);
+			if (best != null)
+			{
+				party.add(best);
+				rest.remove(best);
+			}
+		}
+		for (RaidPlanner.Member member : rest)
+		{
+			if (party.size() >= DimensionalRifts.PARTY_MAX)
+			{
+				break;
+			}
+			party.add(member);
+		}
+		return party;
+	}
+
+	/**
+	 * The party goes through the door (DimensionalRiftManager.start): every member pays the area's cost, or none does and the run is turned back.
+	 * @return whether the run is in
+	 */
+	private static boolean enterRift(Raid raid, Host host)
+	{
+		final int cost = DimensionalRifts.cost(riftRules(), DimensionalRifts.typeOf(raid.boss().id()));
+		if (raid.members().stream().anyMatch(member -> fragments(member) < cost))
+		{
+			return false;
+		}
+		final List<ColdBot> paid = new ArrayList<>();
+		for (ColdBot member : raid.members())
+		{
+			boolean took;
+			synchronized (member)
+			{
+				took = member.getItems().remove(DimensionalRifts.FRAGMENT, cost);
+			}
+			if (!took)
+			{
+				for (ColdBot back : paid) // one member can no longer pay: the others get theirs back and the party turns back
+				{
+					synchronized (back)
+					{
+						back.getItems().takeIn(DimensionalRifts.FRAGMENT, cost);
+					}
+				}
+				return false;
+			}
+			paid.add(member);
+		}
+		raid.members().forEach(host::save); // the fragments are spent whether the run is won or lost
+		LOGGER.info("LivingPopulation: a party of " + raid.members().size() + " entered the Dimensional Rift (" + raid.boss().name() + "), " + cost + " fragments each.");
+		return true;
+	}
+
 	/**
 	 * Sends the team: it gathers, travels to {@code at}, gets ready (Host.prepMs: a round of buffs, then rest) and fights.
 	 * @param arrive when the party is at the boss
@@ -881,7 +1052,7 @@ public final class RaidDirector
 		// A party whose preparation outlasts that wait starts the rooms late; tick planned it on the time the hall leaves it after that.
 		final long fightAt = (boss.kind() == Kind.SEPULCHER) ? entry : (arrive + prepMs);
 		final long fightStart = (boss.kind() == Kind.SEPULCHER) ? Math.max(rooms, arrive + prepMs) : (arrive + prepMs);
-		final long endAt = fightStart + fightMs(team);
+		final long endAt = fightStart + ((boss.kind() == Kind.RIFT) ? boss.limitMs() : fightMs(team)); // a rift run lasts its jump timers, not its kill time
 		final List<ColdBot> members = new ArrayList<>();
 		for (RaidPlanner.Member member : team.members())
 		{
@@ -1001,13 +1172,22 @@ public final class RaidDirector
 	}
 
 	/**
+	 * @param now the living clock
+	 * @return the clock the hall's entry minute is read on: the script's wall clock at speed 1 (unchanged), the sim clock above it, where the halls follow the stock schedule on the sim hour
+	 */
+	private static long hallClock(long now)
+	{
+		return (LivingClock.speed() > 1) ? now : System.currentTimeMillis();
+	}
+
+	/**
 	 * A sepulcher run whose entry came when the hall's window was shut (Sepulchers.entryOpen on the wall clock): the same party, moved to the next window,
 	 * its members held at the stop until the new end.
 	 * @return the moved run, or null when its planned fight does not fit the next window's time (it was planned for a later minute of the window)
 	 */
 	private static Raid sepulcherLater(Raid raid, long now)
 	{
-		final Sepulchers.Window window = Sepulchers.window(now, System.currentTimeMillis(), now);
+		final Sepulchers.Window window = Sepulchers.window(now, hallClock(now), now);
 		if ((raid.team().killSeconds() * 1000.0) > window.limitMs())
 		{
 			return null;
@@ -1171,13 +1351,14 @@ public final class RaidDirector
 		final BossInfo boss = raid.boss();
 		final boolean summoned = boss.kind().summoned();
 		// Killed by a player meanwhile, or a player is at it; a summoned boss: the altar or hall was taken first, or a player killed it. The party turns back.
-		boolean gone = summoned ? (!_summoned.contains(boss.id()) || !host.summoned(boss)) : (_config.sync() && !host.open(boss));
+		final boolean rift = boss.kind() == Kind.RIFT;
+		boolean gone = rift ? !_summoned.remove(boss.id()) : summoned ? (!_summoned.contains(boss.id()) || !host.summoned(boss)) : (_config.sync() && !host.open(boss));
 		boolean won = !gone && (_random.nextDouble() < raid.team().winChance());
 		if (summoned && _summoned.remove(boss.id()))
 		{
 			host.unsummon(boss, won);
 		}
-		if (won && !summoned && _config.sync() && !host.kill(boss))
+		if (won && !summoned && !rift && _config.sync() && !host.kill(boss))
 		{
 			// The world's boss could not be taken at the last moment (a player came, or it died another way): the party turns back with nothing.
 			won = false;
@@ -1185,12 +1366,16 @@ public final class RaidDirector
 		}
 		// A party that found the boss gone never fought; one that won fought the whole modeled fight; one that wiped fought until its tank fell.
 		final double fightSeconds = gone ? 0.0 : won ? Math.min(raid.team().killSeconds(), 3600.0) : (Math.min(raid.team().killSeconds(), 3600.0) * Math.max(0.1, Math.min(1.0, raid.team().ratio())));
-		if (!won && !gone && !summoned && (raid.attempt() <= _config.retries()) && canEnter(boss, raid.team(), raid.members(), 1)) // a summoned boss is gone after a wipe (the altar's ritual fails, the hall puts the party out)
+		if (!won && !gone && !summoned && !rift && (raid.attempt() <= _config.retries()) && canEnter(boss, raid.team(), raid.members(), 1)) // a summoned boss is gone after a wipe (the altar's ritual fails, the hall puts the party out)
 		{
 			retry(raid, fightSeconds, now, life, host);
 			return;
 		}
-		if (!gone)
+		if (rift)
+		{
+			LOGGER.info("LivingPopulation: the Dimensional Rift (" + boss.name() + ") run of " + raid.members().size() + " bots " + (gone ? "was turned back at the door (no fragments spent)." : won ? "cleared its rooms." : "wiped."));
+		}
+		if (!gone && !rift)
 		{
 			_stats.record(boss.id(), boss.name(), boss.level(), raid.team().winChance(), won, raid.members().size(), raid.team().killSeconds(), raid.team().ratio());
 		}
@@ -1201,7 +1386,7 @@ public final class RaidDirector
 		boolean gotWanted = false;
 		if (won)
 		{
-			final boolean monster = boss.kind() == Kind.SEPULCHER; // the Halisha shadows are Monster npcs: the normal drop rates
+			final boolean monster = (boss.kind() == Kind.SEPULCHER) || rift; // the Halisha shadows and the rift invaders are Monster npcs: the normal drop rates (Anakazel, a RaidBoss, too: shortcut)
 			// The server's level gap check uses the party leader's level; a bot party has no leader, so the highest member stands in (never more loot than the server would give).
 			int top = 0;
 			for (ColdBot member : raid.members())
@@ -1216,7 +1401,7 @@ public final class RaidDirector
 			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
 			ColdLife.fitRaidGear(loot, raid.members(), life);
 			gotWanted = giveWanted(raid, loot);
-			if (!_config.sync() && !summoned) // with sync on the world's boss died above and its own respawn timer runs; a summoned boss's wait is the script's (unsummon)
+			if (!_config.sync() && !summoned && !rift) // with sync on the world's boss died above and its own respawn timer runs; a summoned boss's wait is the script's (unsummon)
 			{
 				_respawnAt.put(boss.id(), now + Math.max(60_000L, boss.delayMs() - boss.randomMs() + (long) (_random.nextDouble() * 2.0 * boss.randomMs())));
 				_dirty = true;
@@ -1256,6 +1441,8 @@ public final class RaidDirector
 		// Sealed Boxes: Sepulchers.BOX_CHANCE of the room kills, each to one member on the quest (all of them are), opened at once at their expected payout.
 		// shortcut: boxes are opened on the spot (no walk to Wigoth) and only a won run pays them (a lost run's cleared rooms are not counted); upgrade with the dungeon runner.
 		final double boxesEach = (won && (boss.kind() == Kind.SEPULCHER)) ? ((Sepulchers.BOX_CHANCE * boss.boxKills()) / size) : 0.0;
+		// The soul crystals' share: one member of the last-hit party, drawn evenly, takes the souls that go to one (RaidBoss.doDie's absorb, stock random member).
+		final int soulTaker = won ? ((lastHit * RaidPlanner.PARTY_SIZE) + _random.nextInt(Math.max(1, Math.min(RaidPlanner.PARTY_SIZE, size - (lastHit * RaidPlanner.PARTY_SIZE))))) : -1;
 		for (int i = 0; i < size; i++)
 		{
 			final ColdBot bot = raid.members().get(i);
@@ -1314,20 +1501,21 @@ public final class RaidDirector
 						}
 					}
 					host.experience(bot, Math.round(expEach), Math.round(spEach), events);
-					if ((i / RaidPlanner.PARTY_SIZE) == lastHit)
+					if (((i / RaidPlanner.PARTY_SIZE) == lastHit) && !rift)
 					{
 						host.raidPoints(bot, boss);
 					}
-					events.add(new DecisionLog.Event(null, "Killed " + boss.name() + " with a party of " + size + ". Its share: " + loot.get(i).size() + " drops"));
+					host.raidSouls(bot, boss, (i / RaidPlanner.PARTY_SIZE) == lastHit, i == soulTaker, events);
+					events.add(new DecisionLog.Event(null, (rift ? "Cleared the rooms of the " : "Killed ") + boss.name() + " with a party of " + size + ". Its share: " + loot.get(i).size() + " drops"));
 					ColdLife.raidKilled(bot, boss.id(), life, events); // a side quest waiting on this boss goes on
-					if ((i == 0) && (boss.kind() != Kind.SEPULCHER))
+					if ((i == 0) && (boss.kind() != Kind.SEPULCHER) && !rift)
 					{
 						bot.getShouts().raidKilled(boss.id(), System.currentTimeMillis()); // the party's first member tells the world (LivingShouts)
 					}
 				}
 				else
 				{
-					events.add(new DecisionLog.Event(null, gone ? ("Found " + boss.name() + " already gone or busy. The party turns back") : ("The party wiped on " + boss.name() + ((raid.attempt() > 1) ? " again" : "") + " and is disbanded. It stays out of raid parties for " + (_config.cooldownMs() / 60_000L) + " minutes")));
+					events.add(new DecisionLog.Event(null, gone ? (rift ? ("The " + boss.name() + " was taken by players or short of fragments. The party turns back") : ("Found " + boss.name() + " already gone or busy. The party turns back")) : ("The party wiped on " + boss.name() + ((raid.attempt() > 1) ? " again" : "") + " and is disbanded. It stays out of raid parties for " + (_config.cooldownMs() / 60_000L) + " minutes")));
 				}
 				if ((town != null) && (_random.nextDouble() < deathChance))
 				{

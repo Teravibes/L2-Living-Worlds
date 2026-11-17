@@ -930,6 +930,7 @@ public class Formulas
 		{
 			damage *= 4; // Interlude: x4 for everyone. Gracia Part 1 cut it to x3 (lineage2wiki.org/gracia1/patch-notes); x2.5 PvP is later still.
 			damage *= attacker.calcStat(Stat.MAGIC_CRIT_DMG, 1, null, null);
+			damage *= Math.max(0, target.calcStat(Stat.DEFENCE_MAGIC_CRITICAL_DAMAGE, 1, attacker, skill)); // Living World: magic critical damage taken (never below 0: no heal)
 			
 			if (attacker.isPlayable())
 			{
@@ -1050,6 +1051,7 @@ public class Formulas
 		else if (mcrit)
 		{
 			damage *= 4; // Interlude x4, as for player spells
+			damage *= Math.max(0, target.calcStat(Stat.DEFENCE_MAGIC_CRITICAL_DAMAGE, 1, owner, skill)); // Living World: magic critical damage taken (a cubic's hit)
 		}
 		
 		damage *= calcAttributeBonus(owner, target, skill);

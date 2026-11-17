@@ -539,7 +539,7 @@ public final class ClanGoals
 					text.append(SHARE).append('|').append(clan.getKey()).append('|').append(objectId).append('\n');
 				}
 			}
-			final long now = System.currentTimeMillis();
+			final long now = LivingClock.now(); // the rests are set on the living clock (ClanGoalDirector)
 			for (Map.Entry<String, Long> rest : _resting.entrySet())
 			{
 				if (rest.getValue() > now) // a rest that is over is not kept

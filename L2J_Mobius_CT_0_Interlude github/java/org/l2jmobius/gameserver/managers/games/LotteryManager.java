@@ -86,7 +86,7 @@ public class LotteryManager
 		return _enddate;
 	}
 	
-	public void increasePrize(long count)
+	public synchronized void increasePrize(long count)
 	{
 		_prize += count;
 		try (Connection con = DatabaseFactory.getConnection();
@@ -230,6 +230,12 @@ public class LotteryManager
 		@Override
 		public void run()
 		{
+			final int jackpot;
+			synchronized (LotteryManager.this)
+			{
+				jackpot = _prize; // read under the lock increasePrize takes, so a ticket sold now is in it or in the next draw
+			}
+			
 			final int[] luckynums = new int[5];
 			int luckynum = 0;
 			for (int i = 0; i < 5; i++)
@@ -335,27 +341,27 @@ public class LotteryManager
 			int prize3 = 0;
 			if (count1 > 0)
 			{
-				prize1 = (int) (((_prize - prize4) * GeneralConfig.ALT_LOTTERY_5_NUMBER_RATE) / count1);
+				prize1 = (int) (((jackpot - prize4) * GeneralConfig.ALT_LOTTERY_5_NUMBER_RATE) / count1);
 			}
 			
 			if (count2 > 0)
 			{
-				prize2 = (int) (((_prize - prize4) * GeneralConfig.ALT_LOTTERY_4_NUMBER_RATE) / count2);
+				prize2 = (int) (((jackpot - prize4) * GeneralConfig.ALT_LOTTERY_4_NUMBER_RATE) / count2);
 			}
 			
 			if (count3 > 0)
 			{
-				prize3 = (int) (((_prize - prize4) * GeneralConfig.ALT_LOTTERY_3_NUMBER_RATE) / count3);
+				prize3 = (int) (((jackpot - prize4) * GeneralConfig.ALT_LOTTERY_3_NUMBER_RATE) / count3);
 			}
 			
-			final int newprize = _prize - (prize1 + prize2 + prize3 + prize4);
+			final int newprize = jackpot - (prize1 + prize2 + prize3 + prize4);
 			SystemMessage sm;
 			if (count1 > 0)
 			{
 				// There are winners.
 				sm = new SystemMessage(SystemMessageId.THE_PRIZE_AMOUNT_FOR_THE_WINNER_OF_LOTTERY_S1_IS_S2_ADENA_WE_HAVE_S3_FIRST_PRIZE_WINNERS);
 				sm.addInt(_number);
-				sm.addInt(_prize);
+				sm.addInt(jackpot);
 				sm.addInt(count1);
 			}
 			else
@@ -363,7 +369,7 @@ public class LotteryManager
 				// There are no winners.
 				sm = new SystemMessage(SystemMessageId.THE_PRIZE_AMOUNT_FOR_LUCKY_LOTTERY_S1_IS_S2_ADENA_THERE_WAS_NO_FIRST_PRIZE_WINNER_IN_THIS_DRAWING_THEREFORE_THE_JACKPOT_WILL_BE_ADDED_TO_THE_NEXT_DRAWING);
 				sm.addInt(_number);
-				sm.addInt(_prize);
+				sm.addInt(jackpot);
 			}
 			
 			Broadcast.toAllOnlinePlayers(sm);
@@ -371,7 +377,7 @@ public class LotteryManager
 			try (Connection con = DatabaseFactory.getConnection();
 				PreparedStatement ps = con.prepareStatement(UPDATE_LOTTERY))
 			{
-				ps.setInt(1, _prize);
+				ps.setInt(1, jackpot);
 				ps.setInt(2, newprize);
 				ps.setInt(3, enchant);
 				ps.setInt(4, type2);
@@ -390,6 +396,28 @@ public class LotteryManager
 			_number++;
 			
 			_isStarted = false;
+		}
+	}
+	
+	/**
+	 * @param id a draw number
+	 * @return whether that draw has been held (its row exists and is finished), so a ticket of it can be checked
+	 */
+	public boolean isDrawn(int id)
+	{
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("SELECT finished FROM lottery WHERE id = 1 AND idnr = ?"))
+		{
+			ps.setInt(1, id);
+			try (ResultSet rs = ps.executeQuery())
+			{
+				return rs.next() && (rs.getInt("finished") == 1);
+			}
+		}
+		catch (SQLException e)
+		{
+			LOGGER.log(Level.WARNING, "Lottery: Could not look up draw #" + id + ": " + e.getMessage(), e);
+			return false;
 		}
 	}
 	

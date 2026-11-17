@@ -360,7 +360,8 @@ final class ColdLifeWorldActivities
 	/** The experience a death costs this bot: the real death rate for its level, never more than it has into the level. */
 	private static long deathExpLoss(ColdBot bot, Context context)
 	{
-		return Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) / 100.0)));
+		final double karmaFactor = (bot.getKarma() > 0) ? ColdKarma.karmaExpLostRate() : 1.0; // Player.calculateDeathExpPenalty: RateKarmaExpLost for a red name
+		return Math.min(bot.getExpIntoLevel(), Math.round(context.expToNext().applyAsLong(bot.getLevel()) * (ColdRisk.expLossPercent(bot.getLevel()) * karmaFactor / 100.0)));
 	}
 
 	/**
@@ -1308,7 +1309,7 @@ final class ColdLifeWorldActivities
 		{
 			return 0;
 		}
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(product));
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(product), withEnchants(bot, shop.items()));
 		return worn.isEmpty() ? 0 : Math.max(0, worn.get(0).gain());
 	}
 
@@ -1762,10 +1763,10 @@ final class ColdLifeWorldActivities
 			return false;
 		}
 		final GearShop shop = context.gear();
-		final LivingGear.Items items = shop.items();
+		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(items.piece(itemId)));
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(shop.items().piece(itemId)), items);
 		if (worn.isEmpty())
 		{
 			return false;

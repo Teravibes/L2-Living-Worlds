@@ -893,7 +893,7 @@ final class ClanGoalDirector
 					if (added > 0)
 					{
 						stillNeeded.computeIfPresent(itemId, (k, v) -> Math.max(0L, v - added));
-						member.getDecisions().add(System.currentTimeMillis(), null, "Put " + added + " " + name(itemId) + " in the clan warehouse for the clan");
+						member.getDecisions().add(LivingClock.now(), null, "Put " + added + " " + name(itemId) + " in the clan warehouse for the clan");
 						changed = true;
 					}
 				}

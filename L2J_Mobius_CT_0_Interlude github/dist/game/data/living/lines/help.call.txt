@@ -1,0 +1,21 @@
+# lines/help.call.txt (a bot shouts to its clan or party that it is losing a fight; blanks: {player} the attacker, {zone} where)
+warm | help!! {player} is all over me in {zone}
+warm | omg {player} jumped me, anyone close?
+warm | getting wrecked by {player} in {zone}, help pls :(
+warm | someone come help, {player} is killing me
+warm | guys i could really use a hand in {zone}
+quiet | help in {zone}
+quiet | {player} is on me
+quiet | need help, {zone}
+quiet | losing this one, anyone near
+quiet | {player} attacking me
+blunt | {player} is jumping me in {zone}, get over here
+blunt | i need backup in {zone} now
+blunt | come help me, {player} wont back off
+blunt | clan, {zone}, now
+blunt | somebody get {player} off me
+polite | could someone help me in {zone}? {player} is attacking me
+polite | sorry to ask but i need a hand against {player}
+polite | anyone nearby, please help, {zone}
+polite | {player} is too strong for me, help please
+polite | would appreciate backup in {zone}

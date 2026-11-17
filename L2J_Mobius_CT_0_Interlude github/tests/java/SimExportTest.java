@@ -139,6 +139,14 @@ public class SimExportTest
 		}
 		truth(!threw, "an unwritable folder never throws out of tick (it logs once and waits a minute)");
 
+		final Path rot = Files.createTempDirectory("simexport-rot").resolve("LivingPopulation-decisions.jsonl");
+		eq(SimExport.chunk(rot, 1), SimExport.rotationTarget(rot, false), "speed 1: a full file goes to .1");
+		Files.writeString(SimExport.chunk(rot, 1), "old");
+		eq(SimExport.chunk(rot, 1), SimExport.rotationTarget(rot, false), "speed 1: the one .1 copy is replaced, as always");
+		eq(SimExport.chunk(rot, 2), SimExport.rotationTarget(rot, true), "above speed 1 a full file never replaces .1: it becomes .2");
+		Files.writeString(SimExport.chunk(rot, 2), "newer");
+		eq(SimExport.chunk(rot, 3), SimExport.rotationTarget(rot, false), "once a fast run left .2, speed 1 carries on numbering instead of replacing the oldest");
+
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
 		if (failures > 0)

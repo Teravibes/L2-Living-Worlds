@@ -19,6 +19,7 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -65,6 +66,9 @@ public class ColdBot
 	private volatile long _lastResolvedAt;
 	private volatile long _nextResolveAt;
 	private volatile boolean _hotLock;
+	private volatile long _trainedMs; // danger towed onto this cold bot by another bot's flight, rolled at its next step; not saved
+	private volatile boolean _holdTrip; // a flagged hot bot: this step plans everything but a trip to town; not saved
+	private volatile boolean _emergencyTrip; // a trained hot bot wants town now (it ran out of fight); the next plan takes it; not saved
 	private long _questExp; // quest reward waiting for the live character of a hot bot (holdQuestReward); not saved
 	private long _questSp;
 	private volatile long _charId;
@@ -73,7 +77,13 @@ public class ColdBot
 	private volatile BotTraits _traits; // its personality, saved in stats_json; rolled from its id the first time it is asked for
 	private final PartyHistory _partners = new PartyHistory(); // who it partied with, saved in stats_json
 	private final ClanLife _clanLife = new ClanLife(); // its time in clans (joined, left, mood), saved in stats_json
+	private volatile long _raceTripAt; // when its last Monster Race trip began (sim time), saved in stats_json with whether the trip did anything
+	private volatile boolean _raceTripDone;
+	private volatile boolean _raceBack; // it has just ridden back from the track (not saved): its town visit skips the gambling rolls once
+	private volatile String _raceTicket; // its Monster Race ticket ("race:lane:priceIndex:boughtAt:itemObjectId") until paid, saved in stats_json
+	private volatile String _lottoTicket; // its lottery ticket ("draw:enchant:type2:boughtAt:itemObjectId") until the draw is over, saved in stats_json
 	private final ShoutLog _shouts = new ShoutLog(); // what it last shouted about and its shout cooldowns, saved in stats_json
+	private final Revenge _revenge = new Revenge(); // who killed it and whom it waits for, saved in stats_json (here, not in a map, so the handoff and a restart carry it)
 	private final Relationships _relationships = new Relationships(); // what it remembers about real players, saved in its own column (relationships)
 	private volatile long _soulshots;
 	private volatile int _arrowItem; // the arrows it carries for its bow (0 = none)
@@ -91,6 +101,10 @@ public class ColdBot
 	private volatile long _itemsWorth; // what its unprotected items fetch at the vendor (worked out when they change); not saved
 	private final Set<String> _soldToTrader = new LinkedHashSet<>(); // town and item of trader stock it added since its row was saved; not saved
 	private volatile int _deaths;
+	private volatile int _hotRuns;
+	private volatile int _karma; // its karma (a red name when above 0), saved in the counters; a hot bot's live character holds the real value and capture reads it back
+	private volatile int _pkKills; // its PK count, saved in the counters
+	private volatile int _pkRelief; // PKs a quest took off a hot bot, waiting for the live character (holdPkRelief); not saved
 	private volatile ColdRisk.State _risk = ColdRisk.State.EMPTY;
 	private volatile ClassPath.Quest _quest;
 	private volatile QuestBook.State _quests = new QuestBook.State();
@@ -101,6 +115,7 @@ public class ColdBot
 	private boolean _onSub; // whether the subclass is its active class
 	private boolean _noble;
 	private String _otherClass; // the class not active now, ClassRecord text (null without a subclass)
+	private volatile String _enchants = ""; // the enchant of the gear it owns, "itemId:level;..." (Enchanting)
 	private volatile long _classSince; // when it last took or switched class (LivingClock, 0 = not known), for the time share between its classes
 	private final DecisionLog _decisions = new DecisionLog(this); // its own: decisions reach the analysis export with the bot
 	// Lifetime hunting counters for the monitor, persisted next to the decision log in stats_json (no schema change).
@@ -157,6 +172,7 @@ public class ColdBot
 	private volatile long _coldDebtMs; // cold sim 4.0: how far its last fight ran past its span (paid from the next span), negative for time a party span left it (credit); not saved
 	private volatile Map<Integer, Double> _crystalNeeds = Map.of(); // crystals an hour it restocks for, by item id (its servitor's upkeep and summons, 3.0); not saved
 	private volatile double _partyPotionShare; // in a party with no healer: its share of the potions it drinks alone (not saved)
+	private volatile long _fragmentRestUntil; // it gave up Q634: it is not drawn to it again before this time (sim time), kept with the counters
 	private volatile long _gearRestUntil; // a Merchant: she takes no gear order before this time (the rest after a craft keeps her hunting)
 	private volatile Set<Integer> _gearRecipes = Set.of(); // a Merchant: the recipe items of the gear she has learned to craft
 	private volatile int _signsCabal; // the side it joined (SevenSignsRules.CABAL_*); 0 with a seal means Dusk (rows from before bots could take Dawn)
@@ -736,9 +752,53 @@ public class ColdBot
 		return reward;
 	}
 
+	/** Adds danger a train towed onto this cold bot, for its next step to roll with its own death odds. */
+	public synchronized void addTrained(long ms)
+	{
+		_trainedMs += ms;
+	}
+
+	/** @return the danger towed onto it since its last step, and forgets it */
+	public synchronized long takeTrained()
+	{
+		final long ms = _trainedMs;
+		_trainedMs = 0L;
+		return ms;
+	}
+
+	public boolean isHoldTrip()
+	{
+		return _holdTrip;
+	}
+
+	public void setHoldTrip(boolean holdTrip)
+	{
+		_holdTrip = holdTrip;
+	}
+
+	public boolean isEmergencyTrip()
+	{
+		return _emergencyTrip;
+	}
+
+	public void setEmergencyTrip(boolean emergencyTrip)
+	{
+		_emergencyTrip = emergencyTrip;
+	}
+
 	public void setHotLock(boolean hotLock)
 	{
+		if (hotLock && !_hotLock)
+		{
+			_hotRuns++;
+		}
 		_hotLock = hotLock;
+	}
+
+	/** @return how many times the bot has turned hot since the server started (not saved): LivingPk skips the experience and deaths of a pass that spanned one */
+	public int getHotRuns()
+	{
+		return _hotRuns;
 	}
 
 	/**
@@ -1397,6 +1457,42 @@ public class ColdBot
 		_deaths = deaths;
 	}
 
+	/** @return its karma: above 0 it is a red name */
+	public int getKarma()
+	{
+		return _karma;
+	}
+
+	public void setKarma(int karma)
+	{
+		_karma = Math.max(0, karma);
+	}
+
+	/** @return how many players it has killed unflagged (the PK count) */
+	public int getPkKills()
+	{
+		return _pkKills;
+	}
+
+	public void setPkKills(int pkKills)
+	{
+		_pkKills = Math.max(0, pkKills);
+	}
+
+	/** Holds the PKs a quest took off a hot bot, for the live character to lose (the row is read back from it at the next capture); not saved. */
+	public synchronized void holdPkRelief(int removed)
+	{
+		_pkRelief += removed;
+	}
+
+	/** @return the held PK relief and forgets it */
+	public synchronized int takePkRelief()
+	{
+		final int removed = _pkRelief;
+		_pkRelief = 0;
+		return removed;
+	}
+
 	/** @return its rest timing, recent deaths and any zone it is avoiding (never null) */
 	public ColdRisk.State getRisk()
 	{
@@ -1632,6 +1728,13 @@ public class ColdBot
 		_noble = noble;
 	}
 
+	/** @return its main class, wherever it is now */
+	public synchronized int getMainClass()
+	{
+		final ClassRecord other = _onSub ? ClassRecord.decode(_otherClass) : null;
+		return (other == null) ? _classId : other.classId();
+	}
+
 	/** @return the class it is not playing now (its main class while on its subclass, and the other way round), or null without a subclass */
 	public synchronized ClassRecord otherClass()
 	{
@@ -1669,13 +1772,14 @@ public class ColdBot
 	 * @param shots its shot stock
 	 * @param arrowItem the arrows it carries (0 = none)
 	 * @param arrows how many
+	 * @param enchants the enchants of the gear it wears ("itemId:level;..."), empty for none
 	 */
-	public record ClassRecord(int classId, int level, long expIntoLevel, long sp, String skills, String gear, int gearTier, int shotItem, long shots, int arrowItem, long arrows)
+	public record ClassRecord(int classId, int level, long expIntoLevel, long sp, String skills, String gear, int gearTier, int shotItem, long shots, int arrowItem, long arrows, String enchants)
 	{
 		/** @return the record as text: fields joined by "/" ("-" for an absent one) */
 		public String encode()
 		{
-			return classId + "/" + level + "/" + expIntoLevel + "/" + sp + "/" + ((skills == null) ? "-" : skills) + "/" + ((gear == null) ? "-" : gear) + "/" + gearTier + "/" + shotItem + "/" + shots + "/" + arrowItem + "/" + arrows;
+			return classId + "/" + level + "/" + expIntoLevel + "/" + sp + "/" + ((skills == null) ? "-" : skills) + "/" + ((gear == null) ? "-" : gear) + "/" + gearTier + "/" + shotItem + "/" + shots + "/" + arrowItem + "/" + arrows + "/" + (((enchants == null) || enchants.isEmpty()) ? "-" : enchants);
 		}
 
 		/** @return the record, or null when the text does not read */
@@ -1686,13 +1790,13 @@ public class ColdBot
 				return null;
 			}
 			final String[] part = text.split("/", -1);
-			if ((part.length != 6) && (part.length != 7) && (part.length != 11))
+			if ((part.length != 6) && (part.length != 7) && (part.length != 11) && (part.length != 12))
 			{
 				return null; // (6 or 7 fields: saved before the gear tier, then its shots and arrows, were kept per class; they read as none)
 			}
 			try
 			{
-				return new ClassRecord(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Long.parseLong(part[2]), Long.parseLong(part[3]), "-".equals(part[4]) ? null : part[4], "-".equals(part[5]) ? null : part[5], (part.length >= 7) ? Integer.parseInt(part[6]) : 0, (part.length == 11) ? Integer.parseInt(part[7]) : 0, (part.length == 11) ? Long.parseLong(part[8]) : 0L, (part.length == 11) ? Integer.parseInt(part[9]) : 0, (part.length == 11) ? Long.parseLong(part[10]) : 0L);
+				return new ClassRecord(Integer.parseInt(part[0]), Integer.parseInt(part[1]), Long.parseLong(part[2]), Long.parseLong(part[3]), "-".equals(part[4]) ? null : part[4], "-".equals(part[5]) ? null : part[5], (part.length >= 7) ? Integer.parseInt(part[6]) : 0, (part.length >= 11) ? Integer.parseInt(part[7]) : 0, (part.length >= 11) ? Long.parseLong(part[8]) : 0L, (part.length >= 11) ? Integer.parseInt(part[9]) : 0, (part.length >= 11) ? Long.parseLong(part[10]) : 0L, ((part.length == 12) && !"-".equals(part[11])) ? part[11] : "");
 			}
 			catch (NumberFormatException e)
 			{
@@ -1713,7 +1817,7 @@ public class ColdBot
 		{
 			return false;
 		}
-		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows).encode();
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows, _enchants).encode();
 		_subClass = subClass;
 		_onSub = true;
 		swapClassExtras(); // its augmentation and hennas stay with its main class; the subclass starts with none
@@ -1731,6 +1835,7 @@ public class ColdBot
 		_soulshots = 0L;
 		_arrowItem = 0;
 		_arrows = 0L;
+		_enchants = ""; // its main class's enchanted gear stays with that class
 		return true;
 	}
 
@@ -1745,7 +1850,7 @@ public class ColdBot
 		{
 			return false;
 		}
-		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows).encode();
+		_otherClass = new ClassRecord(_classId, _level, _expIntoLevel, _sp, _skills, _gear, _gearTier, _shotItem, _soulshots, _arrowItem, _arrows, _enchants).encode();
 		_classId = other.classId();
 		_level = other.level();
 		_expIntoLevel = other.expIntoLevel();
@@ -1757,6 +1862,7 @@ public class ColdBot
 		_soulshots = other.shots();
 		_arrowItem = other.arrowItem();
 		_arrows = other.arrows();
+		_enchants = other.enchants();
 		_onSub = !_onSub;
 		swapClassExtras();
 		return true;
@@ -1814,6 +1920,7 @@ public class ColdBot
 				setAugment(0, 0); // the augmented weapon is gone: the augmentation went with it (shortcut: wearing it again later does not bring it back, as the cold bag holds item ids, not item objects; upgrade with per-item state)
 			}
 		}
+		keepEnchants();
 	}
 
 	/** @return the weapon (item id) its augmentation is on, or 0 */
@@ -1836,6 +1943,96 @@ public class ColdBot
 	{
 		_augWeapon = (augmentId != 0) ? Math.max(0, weapon) : 0;
 		_augId = (_augWeapon != 0) ? augmentId : 0;
+	}
+
+	/**
+	 * @return the enchant of each piece the class it plays wears, by item id (each class keeps its own: ClassRecord); of an item id worn twice (two
+	 *         of one ring) one copy has it and the other is +0 (LivingGear.secondCopy)
+	 */
+	public Map<Integer, Integer> getEnchants()
+	{
+		final Map<Integer, Integer> out = new HashMap<>();
+		for (String part : _enchants.split(";"))
+		{
+			final int colon = part.indexOf(':');
+			if (colon > 0)
+			{
+				try
+				{
+					out.put(Integer.parseInt(part.substring(0, colon)), Integer.parseInt(part.substring(colon + 1)));
+				}
+				catch (NumberFormatException e)
+				{
+					// a damaged entry is dropped
+				}
+			}
+		}
+		return out;
+	}
+
+	/** @return the enchant of an item it owns (0 when not enchanted) */
+	public int getEnchant(int itemId)
+	{
+		return getEnchants().getOrDefault(itemId, 0);
+	}
+
+	/** Sets an item's enchant (0 clears it). */
+	public void setEnchant(int itemId, int level)
+	{
+		final Map<Integer, Integer> enchants = getEnchants();
+		if (level > 0)
+		{
+			enchants.put(itemId, level);
+		}
+		else
+		{
+			enchants.remove(itemId);
+		}
+		_enchants = encodeEnchants(enchants);
+	}
+
+	/** @param enchants every worn item's enchant on the class it plays (what a live character wore) */
+	public void setEnchants(Map<Integer, Integer> enchants)
+	{
+		_enchants = encodeEnchants(enchants);
+		keepEnchants();
+	}
+
+	private static String encodeEnchants(Map<Integer, Integer> enchants)
+	{
+		final StringBuilder sb = new StringBuilder();
+		for (Map.Entry<Integer, Integer> entry : new java.util.TreeMap<>(enchants).entrySet())
+		{
+			if (entry.getValue() > 0)
+			{
+				sb.append((sb.length() == 0) ? "" : ";").append(entry.getKey()).append(':').append(entry.getValue());
+			}
+		}
+		return sb.toString();
+	}
+
+	/**
+	 * Forgets the enchant of items it no longer wears (sold, replaced, broken). The record is per item id and stands for one copy: a second copy
+	 * (bought, or a pair of rings) is +0 beside it, and when one of two copies goes the +0 one goes (the gear planner weighs the second copy at
+	 * +0: LivingGear.secondCopy); a copy that breaks takes the enchant with it (ColdLife.enchantGear).
+	 */
+	private void keepEnchants()
+	{
+		if (_enchants.isEmpty())
+		{
+			return;
+		}
+		final Set<Integer> owned = new java.util.HashSet<>();
+		final Map<LivingGear.Slot, Integer> worn = LivingGear.decode(_gear);
+		if (worn != null)
+		{
+			owned.addAll(worn.values());
+		}
+		final Map<Integer, Integer> enchants = getEnchants();
+		if (enchants.keySet().retainAll(owned))
+		{
+			_enchants = encodeEnchants(enchants);
+		}
 	}
 
 	/** @return the travel or town step in progress (Phase 5), or null while hunting */
@@ -2039,6 +2236,16 @@ public class ColdBot
 		_gearCap = Math.max(0, cap);
 	}
 
+	public long getFragmentRestUntil()
+	{
+		return _fragmentRestUntil;
+	}
+
+	public void setFragmentRestUntil(long until)
+	{
+		_fragmentRestUntil = Math.max(0L, until);
+	}
+
 	public long getGearRestUntil()
 	{
 		return _gearRestUntil;
@@ -2130,13 +2337,29 @@ public class ColdBot
 		{
 			extra.append(",\"clan\":").append(_clanLife.toJson());
 		}
+		if (_lottoTicket != null)
+		{
+			extra.append(",\"lotto\":\"").append(_lottoTicket).append('"');
+		}
+		if (_raceTicket != null)
+		{
+			extra.append(",\"race\":\"").append(_raceTicket).append('"');
+		}
+		if (_raceTripAt > 0L)
+		{
+			extra.append(",\"raceTrip\":\"").append(_raceTripAt).append(_raceTripDone ? ":1" : ":0").append('"');
+		}
 		if (_shouts.isSeen())
 		{
 			extra.append(",\"shouts\":").append(_shouts.toJson());
 		}
-		if ((_subClass != 0) || _noble || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_hallBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_augWeapon != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
+		if (!_revenge.entries(0L, Long.MAX_VALUE).isEmpty())
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_augWeapon != 0) ? (",\"augWeapon\":" + _augWeapon + ",\"augId\":" + _augId) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_hallBuffUntil > 0L) ? (",\"hallUntil\":" + _hallBuffUntil + ",\"hallLevel\":" + _hallBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits)+ ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"" + ((_classSince > 0L) ? (",\"classSince\":" + _classSince) : "") + ((_otherAugWeapon != 0) ? (",\"otherAugWeapon\":" + _otherAugWeapon + ",\"otherAugId\":" + _otherAugId) : "") + (_otherHennas.isEmpty() ? "" : (",\"otherHennas\":\"" + _otherHennas + "\""))) : "") + (_noble ? ",\"noble\":true" : "") + "}");
+			extra.append(",\"revenge\":").append(_revenge.toJson());
+		}
+		if ((_subClass != 0) || _noble || !_enchants.isEmpty() || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_hallBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || (_gearRestUntil > 0L) || (_fragmentRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_karma > 0) || (_pkKills > 0) || (_augWeapon != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
+		{
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_karma > 0) ? (",\"karma\":" + _karma) : "") + ((_pkKills > 0) ? (",\"pk\":" + _pkKills) : "") + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_fragmentRestUntil > 0L) ? (",\"fragmentRest\":" + _fragmentRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_augWeapon != 0) ? (",\"augWeapon\":" + _augWeapon + ",\"augId\":" + _augId) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_hallBuffUntil > 0L) ? (",\"hallUntil\":" + _hallBuffUntil + ",\"hallLevel\":" + _hallBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits)+ ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"" + ((_classSince > 0L) ? (",\"classSince\":" + _classSince) : "") + ((_otherAugWeapon != 0) ? (",\"otherAugWeapon\":" + _otherAugWeapon + ",\"otherAugId\":" + _otherAugId) : "") + (_otherHennas.isEmpty() ? "" : (",\"otherHennas\":\"" + _otherHennas + "\""))) : "") + (_noble ? ",\"noble\":true" : "") + (_enchants.isEmpty() ? "" : (",\"enchants\":\"" + _enchants + "\"")) + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -2180,9 +2403,12 @@ public class ColdBot
 		_recipes = 0;
 		_gearRecipes = Set.of();
 		_gearRestUntil = 0L;
+		_fragmentRestUntil = 0L;
 		_gearStreak = 0;
 		_gearCap = 0;
 		_shotItem = 0;
+		_karma = 0;
+		_pkKills = 0;
 		_augWeapon = 0;
 		_augId = 0;
 		_otherAugWeapon = 0;
@@ -2207,12 +2433,18 @@ public class ColdBot
 		_onSub = false;
 		_noble = false;
 		_otherClass = null;
+		_enchants = "";
 		_classSince = 0L;
 		setCarry(0, 0L, null);
 		_traits = null;
 		_partners.clear();
 		_clanLife.clear();
 		_shouts.loadJson(null);
+		_revenge.clear();
+		_lottoTicket = null;
+		_raceTicket = null;
+		_raceTripAt = 0L;
+		_raceTripDone = false;
 		if ((statsJson == null) || statsJson.isBlank())
 		{
 			return;
@@ -2226,6 +2458,22 @@ public class ColdBot
 				_partners.loadJson(root.get("partners"));
 				_clanLife.loadJson(root.get("clan"));
 				_shouts.loadJson(root.get("shouts"));
+				_revenge.loadJson(root.get("revenge"));
+				_lottoTicket = (root.get("lotto") instanceof String lotto) && (BotLottery.parse(lotto) != null) ? lotto : null;
+				_raceTicket = (root.get("race") instanceof String race) && (BotRace.parse(race) != null) ? race : null;
+				if (root.get("raceTrip") instanceof String trip)
+				{
+					final String[] f = trip.split(":");
+					try
+					{
+						_raceTripAt = (f.length == 2) ? Long.parseLong(f[0]) : 0L;
+						_raceTripDone = (f.length == 2) && "1".equals(f[1]);
+					}
+					catch (NumberFormatException e)
+					{
+						_raceTripAt = 0L; // damaged: no cooldown
+					}
+				}
 			}
 			if ((parsed instanceof Map<?, ?> root) && (root.get("counters") instanceof Map<?, ?> counters))
 			{
@@ -2241,6 +2489,14 @@ public class ColdBot
 				if (counters.get("shoppedAt") instanceof Number shoppedAt)
 				{
 					_shoppedAt = Math.max(0L, shoppedAt.longValue());
+				}
+				if (counters.get("karma") instanceof Number karma)
+				{
+					_karma = Math.max(0, karma.intValue());
+				}
+				if (counters.get("pk") instanceof Number pk)
+				{
+					_pkKills = Math.max(0, pk.intValue());
 				}
 				if (counters.get("shotItem") instanceof Number shotItem)
 				{
@@ -2298,6 +2554,10 @@ public class ColdBot
 				{
 					_gearRestUntil = Math.max(0L, rest.longValue());
 				}
+				if (counters.get("fragmentRest") instanceof Number fragmentRest)
+				{
+					_fragmentRestUntil = Math.max(0L, fragmentRest.longValue());
+				}
 				if (counters.get("gearRecipes") instanceof java.util.List<?> list)
 				{
 					final Set<Integer> learned = new java.util.TreeSet<>();
@@ -2328,6 +2588,10 @@ public class ColdBot
 					_otherHennas = (counters.get("otherHennas") instanceof String otherHennas) ? otherHennas : "";
 				}
 				_noble = Boolean.TRUE.equals(counters.get("noble"));
+				if (counters.get("enchants") instanceof String enchants)
+				{
+					_enchants = enchants;
+				}
 				if (counters.get("petRun") instanceof String petRun)
 				{
 					_petRun = petRun;
@@ -2403,10 +2667,73 @@ public class ColdBot
 		return _partners;
 	}
 
+	/** @return its lottery ticket (see BotLottery.parse), or null when it holds none */
+	public String getLottoTicket()
+	{
+		return _lottoTicket;
+	}
+
+	/** @param ticket its lottery ticket, or null once claimed */
+	public void setLottoTicket(String ticket)
+	{
+		_lottoTicket = ticket;
+	}
+
+	/** @return its Monster Race ticket (see BotRace.parse), or null when it holds none */
+	public String getRaceTicket()
+	{
+		return _raceTicket;
+	}
+
+	/** @param ticket its Monster Race ticket, or null once paid */
+	public void setRaceTicket(String ticket)
+	{
+		_raceTicket = ticket;
+	}
+
+	/** @return when its last Monster Race trip began (sim time), 0 when it never went */
+	public long getRaceTripAt()
+	{
+		return _raceTripAt;
+	}
+
+	/** @return whether that trip paid a ticket or bought one */
+	public boolean isRaceTripDone()
+	{
+		return _raceTripDone;
+	}
+
+	/** @param at when the trip began @param done whether it paid or bought something */
+	public void setRaceTrip(long at, boolean done)
+	{
+		_raceTripAt = at;
+		_raceTripDone = done;
+	}
+
+	/** @param back whether it has just ridden back from the track */
+	public void setRaceBack(boolean back)
+	{
+		_raceBack = back;
+	}
+
+	/** @return whether it has just ridden back from the track; reading clears it, so one town visit skips the gambling */
+	public boolean takeRaceBack()
+	{
+		final boolean back = _raceBack;
+		_raceBack = false;
+		return back;
+	}
+
 	/** @return what it last shouted about and its shout cooldowns, saved with it */
 	public ShoutLog getShouts()
 	{
 		return _shouts;
+	}
+
+	/** @return who killed it and whom it waits for */
+	public Revenge getRevenge()
+	{
+		return _revenge;
 	}
 
 	/** @return what it remembers about the real players it dealt with (FPC-407), saved in its row */

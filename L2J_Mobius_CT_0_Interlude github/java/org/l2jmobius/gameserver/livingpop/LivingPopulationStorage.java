@@ -338,19 +338,48 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		return (_catalog.vendorPrice(itemId) * _host.traders().pricePercent()) / 100L;
 	}
 
-	@Override
-	public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
+	/** @return how many of an item the town trader holds that a bot may buy (what players' requests set aside is never sold to a bot) */
+	private long traderStock(String town, int itemId)
 	{
-		final Map<Integer, Long> reserved = _host.requests().reserved(-1L); // what players' requests set aside is never sold to a bot
+		return Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
+	}
+
+	@Override
+	public long traderSellPrice(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+	}
+
+	@Override
+	public long buyFromTrader(ColdBot bot, String town, int itemId, long count, long maxPrice)
+	{
+		final long price = traderSellPrice(itemId);
+		final long n = ((price <= 0L) || (price > maxPrice)) ? 0L : Math.min(Math.min(count, stocked(town, itemId)), bot.getAdena() / price);
+		if ((n <= 0L) || (_host.townStock().take(town, TownStock.TRADER, itemId, n) == null))
+		{
+			return 0L;
+		}
+		final long paid = n * price;
+		bot.setAdena(bot.getAdena() - paid);
+		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town, paid);
+		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, n, paid);
+		bot.getItems().takeIn(itemId, n);
+		_host.syncShopkeepers();
+		return n;
+	}
+
+	@Override
+	public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
+	{
 		for (int itemId : itemIds)
 		{
-			if ((_host.townStock().count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L)) <= 0L)
+			if (traderStock(town, itemId) <= 0L)
 			{
 				continue;
 			}
-			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-			final long price = Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
-			if ((price <= 0L) || (bot.getAdena() < price) || (_host.townStock().take(town, TownStock.TRADER, itemId, 1) == null))
+			final long price = traderSellPrice(itemId);
+			if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || (_host.townStock().take(town, TownStock.TRADER, itemId, 1) == null))
 			{
 				continue;
 			}
@@ -458,7 +487,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	@Override
 	public long stocked(String town, int itemId)
 	{
-		return ((town == null) || !_host.townStockShops()) ? 0L : Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L));
+		return ((town == null) || !_host.townStockShops()) ? 0L : traderStock(town, itemId);
 	}
 
 	@Override
@@ -504,6 +533,14 @@ final class LivingPopulationStorage implements ColdLife.Storage
 				}
 				final int grade = item.getCrystalType().ordinal(); // D 1 to S 5
 				return ((grade < 1) || (grade > 5)) ? null : new Crystallizer.Yield(grade, item.getCrystalCount());
+			}
+
+			@Override
+			public Crystallizer.Yield failedEnchant(int itemId, int enchant)
+			{
+				final Crystallizer.Yield base = this.yield(itemId);
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				return ((base == null) || (item == null)) ? null : new Crystallizer.Yield(base.grade(), Math.max(0L, item.getCrystalCount(enchant) - ((item.getCrystalCount() + 1) / 2))); // as RequestEnchantItem
 			}
 
 			@Override

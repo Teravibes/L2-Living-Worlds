@@ -17,6 +17,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadRewardRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadCalendar.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/sevensigns/SevenSignsCalendar.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/TownFakeInviteRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerGrudgeRules.java"
@@ -62,6 +64,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadRewardRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/olympiad/OlympiadCalendar.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/sevensigns/SevenSignsCalendar.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/TownFakeInviteRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerGrudgeRules.java"
@@ -126,6 +130,8 @@ jobs:
             "java/org/l2jmobius/gameserver/managers/PhantomPvpManager.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomOlympiadRules.java" \
             "java/org/l2jmobius/gameserver/model/olympiad/OlympiadRewardRules.java" \
+            "java/org/l2jmobius/gameserver/model/olympiad/OlympiadCalendar.java" \
+            "java/org/l2jmobius/gameserver/model/sevensigns/SevenSignsCalendar.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomEncounterRules.java" \
             "java/org/l2jmobius/gameserver/managers/TownFakeInviteRules.java" \
             "java/org/l2jmobius/gameserver/managers/FakePlayerGrudgeRules.java" \
@@ -158,6 +164,8 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/LivingPopulationConfig.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdBot.java" \
             "java/org/l2jmobius/gameserver/livingpop/Subclasses.java" \
+            "java/org/l2jmobius/gameserver/livingpop/Enchanting.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SoulCrystals.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdOlympiad.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdHeroes.java" \
             "java/org/l2jmobius/gameserver/livingpop/HotOlympiad.java" \
@@ -173,6 +181,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/BeastFeeding.java" \
             "java/org/l2jmobius/gameserver/livingpop/ManorPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ChestRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotStores.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearSources.java" \
@@ -200,6 +209,9 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/DropYield.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownStock.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdRisk.java" \
+            "java/org/l2jmobius/gameserver/livingpop/MonsterLedger.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SimGameClock.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdBosses.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClassPath.java" \
             "java/org/l2jmobius/gameserver/livingpop/SkillPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingGear.java" \
@@ -214,16 +226,29 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ClanRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGrudges.java" \
             "java/org/l2jmobius/gameserver/livingpop/PhaseSnapshot.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ClanWarFights.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SpotDisputeRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SpotDisputes.java" \
+            "java/org/l2jmobius/gameserver/livingpop/Revenge.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdRevenge.java" \
+            "java/org/l2jmobius/gameserver/livingpop/PvpReferee.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearCrafting.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearOrders.java" \
             "java/org/l2jmobius/gameserver/livingpop/PlayerRequests.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShotDemand.java" \
             "java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingClock.java" \
+            "java/org/l2jmobius/gameserver/livingpop/MammonRotation.java" \
+            "java/org/l2jmobius/gameserver/livingpop/SiegeCalendar.java" \
+            "java/org/l2jmobius/gameserver/livingpop/HallClock.java" \
             "java/org/l2jmobius/gameserver/livingpop/SimExport.java" \
+            "java/org/l2jmobius/gameserver/livingpop/WriteBehind.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotHennas.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotItems.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotParties.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotDuels.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotLottery.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotRace.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotTraits.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyHistory.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShoutLog.java" \
@@ -233,6 +258,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/RelationRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/RecommendRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/FlagTrainRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChatter.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingLines.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
@@ -261,7 +287,9 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/FishRewards.java" \
             "java/org/l2jmobius/gameserver/livingpop/CarriedState.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdCursed.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdKarma.java" \
             "java/org/l2jmobius/gameserver/livingpop/Sepulchers.java" \
+            "java/org/l2jmobius/gameserver/livingpop/DimensionalRifts.java" \
             "java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java" \
             tests/java/*.java
           java -cp build/test-classes FakePlayerChatParsingTest
@@ -283,6 +311,7 @@ jobs:
           java -cp build/test-classes PhantomPvpManagerTest
           java -cp build/test-classes PhantomOlympiadRulesTest
           java -cp build/test-classes OlympiadRewardRulesTest
+          java -cp build/test-classes SimCalendarTest
           java -cp build/test-classes PhantomEncounterRulesTest
           java -cp build/test-classes PhantomFightRulesTest
           java -cp build/test-classes LootHandoverRulesTest
@@ -307,7 +336,10 @@ jobs:
           java -cp build/test-classes LivingTravelTest
           java -cp build/test-classes EconomyLedgerTest
           java -cp build/test-classes LivingClockTest
+          java -cp build/test-classes MonsterLedgerTest
+          java -cp build/test-classes SiegeCalendarTest
           java -cp build/test-classes SimExportTest
+          java -cp build/test-classes WriteBehindTest
           java -cp build/test-classes BotItemsTest
           java -cp build/test-classes EnchantRatesTest
           java -cp build/test-classes PlayerGearRulesTest
@@ -319,6 +351,7 @@ jobs:
           java -cp build/test-classes RelationRulesTest
           java -cp build/test-classes RecommendRulesTest
           java -cp build/test-classes PartyRoomRulesTest
+          java -cp build/test-classes FlagTrainRulesTest
           java -cp build/test-classes LivingChatterTest
           java -cp build/test-classes LivingLinesTest
           java -cp build/test-classes ClanGrudgesTest

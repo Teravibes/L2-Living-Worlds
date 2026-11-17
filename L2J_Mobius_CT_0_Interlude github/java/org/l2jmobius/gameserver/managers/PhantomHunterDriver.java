@@ -41,11 +41,14 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
+import org.l2jmobius.gameserver.livingpop.ChestRules;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingManor;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.ManorPlanner;
 import org.l2jmobius.gameserver.managers.PhantomManager.*;
 import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.livingpop.FlagTrainRules;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
@@ -583,7 +586,7 @@ final class PhantomHunterDriver
 	{
 		for (PhantomData data : _mgr._phantoms.values())
 		{
-			if (!data.mage || data.olympian || data.role.isBuddy() || data.recruited || data.dormant || data.resting || data.dispersing || data.livingIdle || (data.huntPauseUntil > 0) || (data.pvpTargetOid != 0))
+			if (!data.mage || data.olympian || data.role.isBuddy() || data.recruited || data.dormant || data.resting || data.dispersing || data.livingIdle || (data.huntPauseUntil > 0) || (data.pvpTargetOid != 0) || (data.trainFleeUntil != 0))
 			{
 				continue; // buddies/recruits never auto-hunt; otherwise skip if fanning out, on a breather, resting, asleep, or PvP-engaged
 			}
@@ -865,6 +868,13 @@ final class PhantomHunterDriver
 		mage.setRunning();
 		mage.getAI().setIntention(Intention.MOVE_TO, destination);
 	}
+	private static final String[] SPOT_YIELD_LINES =
+	{
+		"fine, fine, i'll go",
+		"ok ok, it's yours. moving on",
+		"not worth it, i'll find another spot",
+		"alright, leaving"
+	};
 
 	/** @return a currently eligible real player with positive native damage against this monster. */
 	private Player realPlayerOn(Player phantom, Monster monster, long now)
@@ -1068,8 +1078,24 @@ final class PhantomHunterDriver
 		final long cooldownMs = FakePlayersConfig.PHANTOM_PVP_SPOT_COOLDOWN_SECONDS * 1000L;
 		data.spotCooldownUntil = now + cooldownMs;
 		final boolean attackable = worst.isAutoAttackable(phantom);
+		boolean botFights = false;
+		if (_mgr.livingBotIdOf(worst) > 0)
+		{
+			// Another bot: it answers the ultimatum. It leaves (and moves on to another spot), or it fights back (stronger, or either is PvP-minded).
+			final Boolean fights = LivingPopulationManager.getInstance().answerSpotDispute(_mgr.livingBotIdOf(phantom), _mgr.livingBotIdOf(worst));
+			if (fights == null)
+			{
+				return; // disputes are off, or one of the two just went cold: dropped, nothing marked
+			}
+			if (!fights)
+			{
+				sayNearby(worst, SPOT_YIELD_LINES);
+				return;
+			}
+			botFights = true;
+		}
 		// A clean white farmer can be warned and challenged, but never gains a forced PvP exception.
-		final boolean realFight = attackable && PhantomSpotRules.realFight(Rnd.get(100), FakePlayersConfig.PHANTOM_PVP_SPOT_FIGHT_PERCENT);
+		final boolean realFight = attackable && (botFights || PhantomSpotRules.realFight(Rnd.get(100), FakePlayersConfig.PHANTOM_PVP_SPOT_FIGHT_PERCENT));
 		if (!realFight)
 		{
 			if (PhantomPvpManager.duelsEnabled() && phantom.canDuel() && worst.canDuel() && !phantom.isProcessingRequest() && !worst.isProcessingRequest() && armDuel(data, worst, DUEL_APPROACH))
@@ -1077,6 +1103,16 @@ final class PhantomHunterDriver
 				_mgr._duelTargetCooldownUntil.put(worst.getObjectId(), now + DUEL_TARGET_COOLDOWN_MS);
 			}
 			// The selected duel is authoritative. An unavailable challenge never becomes ordinary PvP.
+			return;
+		}
+		// Hitting a player who is neither flagged nor red flags the bot: not beside a town guard. Only this unprovoked start asks (self-defense and
+		// defending clan or party are never held back); it runs once per spot cooldown, so the scan and the note cannot repeat every tick.
+		if (FlagTrainRules.settings().avoidGuards() && !FlagTrainRules.mayFlagHere((worst.getPvpFlag() != 0) || (worst.getKarma() > 0), PhantomPvpDriver.guardNear(phantom)))
+		{
+			if (data.livingBotId != 0)
+			{
+				data.livingNote.set("Would have fought " + worst.getName() + " over the spot but that would flag it beside a guard, so it left it");
+			}
 			return;
 		}
 		_mgr._pvpVictimCooldownUntil.put(worst.getObjectId(), now + cooldownMs);
@@ -1122,6 +1158,12 @@ final class PhantomHunterDriver
 					continue;
 				}
 
+				// A train of monsters it did not pull: it fights if it can win, else runs or escapes.
+				if ((data.livingBotId != 0) && _mgr.livingTrainReaction(phantom, data, now))
+				{
+					continue;
+				}
+
 				// Resting phantom that just came under threat: stand now, don't wait for the 5s supervise tick. A living bot
 				// stands only when something is going for it: a monster merely walking by (any within 700) used to stand it up
 				// again and again, so in a busy spot it never finished resting.
@@ -1136,6 +1178,10 @@ final class PhantomHunterDriver
 					continue;
 				}
 
+				if (chestBusy(phantom, data, now))
+				{
+					continue; // a Living Population hunter opening a treasure box: the hunt must not take the box for a monster
+				}
 				if (tendHunterCubics(phantom, data))
 				{
 					continue; // a Living Population hunter busy summoning a cubic
@@ -1309,6 +1355,10 @@ final class PhantomHunterDriver
 				// winnable at its current HP, so a hurt bot used to judge the mob hitting it a lost fight and stand there until
 				// it died (FPC-405). It fights back whatever those say; only a real player's kill is still left alone.
 				Monster mob = FakePlayersConfig.PHANTOM_HUNTER_RETALIATE ? nearestAttacker(phantom, owner, null, false) : null;
+				if ((mob == null) && tryOpenChest(phantom, data))
+				{
+					continue; // it goes to a treasure box with a key before the next monster
+				}
 				if (mob == null)
 				{
 					mob = nearestFreeMonster(phantom, owner);
@@ -1361,6 +1411,143 @@ final class PhantomHunterDriver
 		}
 		final AggroInfo info = monster.getAggroList().get(hunter);
 		return (info != null) && (info.getDamage() > 0);
+	}
+
+	/** How far a living bot looks for a treasure box, and how often. */
+	private static final int CHEST_REACH = 900;
+	private static final long CHEST_SCAN_MS = 5_000L;
+	private static final long CHEST_OPEN_MS = 12_000L;
+
+	/** @return whether a living bot is still on its way to open the box it picked (the box is untouched and alive), so the hunt leaves it alone */
+	private boolean chestBusy(Player phantom, PhantomData data, long now)
+	{
+		if (data.chestOid == 0)
+		{
+			return false;
+		}
+		final boolean attacked = phantom.isInCombat() || isLivingUnderAttack(phantom);
+		final WorldObject box = World.getInstance().findObject(data.chestOid);
+		if (!attacked && (data.chestUntil > now) && (box instanceof Chest chest) && !chest.isDead() && !chest.isInteracted() && (phantom.getTarget() == chest))
+		{
+			return true;
+		}
+		// Over: it opened (the box died or the server deleted it), ran out of time, or was attacked. An opened box leaves drops: the kill's loot window picks them up.
+		final boolean opened = !attacked && ((box == null) || ((box instanceof Chest chest) && (chest.isDead() || chest.isInteracted())));
+		data.chestOid = 0;
+		data.chestUntil = 0;
+		if (opened)
+		{
+			data.lastMobX = phantom.getX();
+			data.lastMobY = phantom.getY();
+			beginHuntPause(phantom, data, now);
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * A living bot with a key that fits (or Unlock with its Thief Keys) opens the nearest treasure box it sees when the box pays for the key (the cold rule,
+	 * {@link ChestRules#best}), once per box and never one a real player has a hand on: the key item goes through its item handler and Unlock through the
+	 * skill, so the server's own OpenChest effect rolls the chance. It never attacks a box (that makes it explode).
+	 * @return whether it is busy with a box
+	 */
+	private boolean tryOpenChest(Player phantom, PhantomData data)
+	{
+		if ((data.livingBotId == 0) || data.recruited || !ChestRules.enabled())
+		{
+			return false;
+		}
+		final long now = System.currentTimeMillis();
+		if (chestBusy(phantom, data, now))
+		{
+			return true;
+		}
+		if ((now < data.nextChestAt) || phantom.isCastingNow() || phantom.isDead())
+		{
+			return false;
+		}
+		data.nextChestAt = now + CHEST_SCAN_MS;
+		final Map<Integer, Long> held = new HashMap<>();
+		for (int itemId : ChestRules.CARRIED)
+		{
+			final long count = phantom.getInventory().getInventoryItemCount(itemId, -1);
+			if (count > 0)
+			{
+				held.put(itemId, count);
+			}
+		}
+		final int unlock = phantom.getSkillLevel(ChestRules.UNLOCK_SKILL);
+		if (held.isEmpty() || ((unlock <= 0) && held.keySet().stream().noneMatch(ChestRules.KEY_ITEMS::contains)))
+		{
+			return false;
+		}
+		Chest nearest = null;
+		for (Chest chest : World.getInstance().getVisibleObjectsInRange(phantom, Chest.class, CHEST_REACH))
+		{
+			if (chest.isDead() || chest.isInteracted() || !chest.isBox() || data.chestsTried.contains(chest.getObjectId()) || isContestedByPlayer(chest, phantom) || realPlayerOn(chest, phantom))
+			{
+				continue;
+			}
+			if (!GeoEngine.getInstance().canSeeTarget(phantom, chest) || (Math.abs(phantom.getZ() - chest.getZ()) >= 400) || !GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), chest.getX(), chest.getY(), chest.getZ(), phantom.getInstanceId()))
+			{
+				continue;
+			}
+			if ((nearest == null) || (phantom.calculateDistance2D(chest) < phantom.calculateDistance2D(nearest)))
+			{
+				nearest = chest;
+			}
+		}
+		if (nearest == null)
+		{
+			return false;
+		}
+		final ChestRules.Way way = ChestRules.best(held, nearest.getLevel(), unlock, LivingPopulationManager.getInstance().chestValue(nearest.getId(), phantom.getLevel()), LivingPopulationManager::chestKeyPrice);
+		if (way == null)
+		{
+			return false; // looked at and left: weighed again at the next scan (its keys may have changed)
+		}
+		phantom.setTarget(nearest);
+		try
+		{
+			final boolean unlockWay = way.itemId() == ChestRules.THIEF_KEY;
+			final Item key = unlockWay ? null : phantom.getInventory().getItemByItemId(way.itemId());
+			if (!unlockWay && ((key == null) || (key.getEtcItem() == null)))
+			{
+				return false; // the key is gone: no other way in is tried
+			}
+			final boolean used = unlockWay ? phantom.useMagic(phantom.getKnownSkill(ChestRules.UNLOCK_SKILL), false, false) : ItemHandler.getInstance().getHandler(key.getEtcItem()).onItemUse(phantom, key, false);
+			LOGGER.info(PhantomManager.class.getSimpleName() + ": " + phantom.getName() + " " + (used ? "goes to open" : "could not start opening") + " " + nearest.getName() + " (level " + nearest.getLevel() + ") with " + (unlockWay ? ("Unlock (" + way.count() + " Thief Keys)") : key.getName()) + " at " + way.chance() + "%");
+			if (!used)
+			{
+				return false;
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(PhantomManager.class.getSimpleName() + ": Chest opening failed for " + phantom.getName() + ": " + e.getMessage());
+			return false;
+		}
+		if (data.chestsTried.size() >= 32)
+		{
+			data.chestsTried.clear();
+		}
+		data.chestsTried.add(nearest.getObjectId());
+		data.chestOid = nearest.getObjectId();
+		data.chestUntil = now + CHEST_OPEN_MS;
+		return true;
+	}
+
+	/** @return whether a real player (not the hunter or its party) has the box selected: it may be about to open it */
+	private static boolean realPlayerOn(Chest chest, Player hunter)
+	{
+		for (Player player : World.getInstance().getVisibleObjectsInRange(chest, Player.class, 1000))
+		{
+			if (!player.isInOfflineMode() && !isOwnSide(hunter, player) && (player.getTarget() == chest))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

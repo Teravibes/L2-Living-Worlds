@@ -242,6 +242,7 @@ public class GameServer
 		MapRegionData.getInstance();
 		AnnouncementsTable.getInstance();
 		GlobalVariablesManager.getInstance();
+		org.l2jmobius.gameserver.livingpop.LivingStockClock.recoverAfterCrash(); // Living World: before the castles, clan halls and cursed weapons load their dates
 		
 		printSection("Data");
 		CategoryData.getInstance();

@@ -67,6 +67,17 @@ public final class Crystallizer
 		/** @return what one of this item breaks down into, or null when it cannot be crystallized (not gear, no grade) */
 		Yield yield(int itemId);
 
+		/**
+		 * @param enchant its enchant when a scroll failed on it
+		 * @return what a failed normal enchant scroll leaves of it (RequestEnchantItem: its crystals at that enchant less half its base crystals), or
+		 *         null when it cannot be crystallized
+		 */
+		default Yield failedEnchant(int itemId, int enchant)
+		{
+			final Yield base = this.yield(itemId);
+			return (base == null) ? null : new Yield(base.grade(), Math.max(0L, base.crystals() - ((base.crystals() + 1L) / 2L)));
+		}
+
 		/** @return whether this item is on the protected list (a popular set worth more whole) */
 		boolean isProtected(int itemId);
 	}

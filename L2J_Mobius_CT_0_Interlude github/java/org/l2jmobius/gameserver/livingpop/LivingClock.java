@@ -33,7 +33,7 @@ package org.l2jmobius.gameserver.livingpop;
 public final class LivingClock
 {
 	/** The highest speed accepted; each step of speed is that many more resolver ticks per real second. */
-	public static final int MAX_SPEED = 20;
+	public static final int MAX_SPEED = 100;
 
 	private static int _speed = 1;
 	private static long _offset; // speed 1: now = real time + offset

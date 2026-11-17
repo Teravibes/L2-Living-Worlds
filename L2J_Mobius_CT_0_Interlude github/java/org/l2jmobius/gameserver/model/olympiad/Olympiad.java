@@ -163,6 +163,8 @@ public class Olympiad extends ListenersContainer
 	protected ScheduledFuture<?> _scheduledOlympiadEnd;
 	protected ScheduledFuture<?> _scheduledWeeklyTask;
 	protected ScheduledFuture<?> _scheduledValdationTask;
+	/** Living Population: above 1x the cold layer runs the calendar on sim time (LivingOlympiadBridge); the stock timers are held. */
+	private static volatile boolean _simCalendar;
 	
 	Olympiad()
 	{
@@ -567,34 +569,46 @@ public class Olympiad extends ListenersContainer
 		@Override
 		public void run()
 		{
+			if (_simCalendar)
+			{
+				LOGGER.info("Olympiad System: the period end is held while the Living Population runs the calendar on sim time.");
+				return;
+			}
+			
 			final SystemMessage sm = new SystemMessage(SystemMessageId.PERIOD_S1_OF_THE_GRAND_OLYMPIAD_GAMES_HAS_NOW_ENDED);
 			sm.addInt(_currentCycle);
 			
 			Broadcast.toAllOnlinePlayers(sm);
 			Broadcast.toAllOnlinePlayers("Olympiad Validation Period has began");
 			
-			if (_scheduledWeeklyTask != null)
-			{
-				_scheduledWeeklyTask.cancel(true);
-			}
-			
-			saveNobleData();
-			
-			_period = 1;
-			sortHerosToBe();
-			Hero.getInstance().resetData();
-			Hero.getInstance().computeNewHeroes(HEROS_TO_BE);
-			
-			final Calendar validationEnd = Calendar.getInstance();
-			_validationEnd = validationEnd.getTimeInMillis() + VALIDATION_PERIOD;
-			
-			saveOlympiadStatus();
-			updateMonthlyData();
-			
-			loadNoblesRank();
-			storeNoblessePasses();
+			closePeriod();
 			_scheduledValdationTask = ThreadPool.schedule(new ValidationEndTask(), getMillisToValidationEnd());
 		}
+	}
+	
+	/** The period's end: the nobles saved, the heroes chosen and made, the month's data kept, the ranking and the Noblesse Gate Pass rewards worked out (the validation period starts). */
+	private void closePeriod()
+	{
+		if (_scheduledWeeklyTask != null)
+		{
+			_scheduledWeeklyTask.cancel(true);
+		}
+		
+		saveNobleData();
+		
+		_period = 1;
+		sortHerosToBe();
+		Hero.getInstance().resetData();
+		Hero.getInstance().computeNewHeroes(HEROS_TO_BE);
+		
+		final Calendar validationEnd = Calendar.getInstance();
+		_validationEnd = validationEnd.getTimeInMillis() + VALIDATION_PERIOD;
+		
+		saveOlympiadStatus();
+		updateMonthlyData();
+		
+		loadNoblesRank();
+		storeNoblessePasses();
 	}
 	
 	protected class ValidationEndTask implements Runnable
@@ -1024,6 +1038,13 @@ public class Olympiad extends ListenersContainer
 		sm.addInt(_currentCycle);
 		Broadcast.toAllOnlinePlayers(sm);
 		
+		computeOlympiadEnd();
+		scheduleWeeklyChange();
+	}
+	
+	/** The period's end and the first weekly change, from the real clock (the stock stamps, which the database keeps). */
+	private void computeOlympiadEnd()
+	{
 		if (!OlympiadConfig.OLYMPIAD_USE_CUSTOM_PERIOD_SETTINGS)
 		{
 			final Calendar currentTime = Calendar.getInstance();
@@ -1096,8 +1117,85 @@ public class Olympiad extends ListenersContainer
 			
 			_olympiadEnd = currentTime.getTimeInMillis();
 		}
+	}
+	
+	/**
+	 * Living Population, above speed 1: the calendar's state as the stock stands, for the sim calendar to carry on from.
+	 * @return {period, olympiadEnd, validationEnd, nextWeeklyChange, compStart, compEnd, inCompPeriod (1 or 0)}
+	 */
+	synchronized long[] simSnapshot()
+	{
+		return new long[]
+		{
+			_period,
+			_olympiadEnd,
+			_validationEnd,
+			_nextWeeklyChange,
+			(_compStart == null) ? 0L : _compStart.getTimeInMillis(),
+			_compEnd,
+			_inCompPeriod ? 1L : 0L
+		};
+	}
+	
+	/** Living Population, above speed 1: holds every stock timer (nothing happens twice) and closes the competition window; the sim calendar owns the periods. */
+	synchronized void holdForSim()
+	{
+		_simCalendar = true;
+		for (ScheduledFuture<?> task : new ScheduledFuture<?>[] { _scheduledCompStart, _scheduledCompEnd, _scheduledOlympiadEnd, _scheduledWeeklyTask, _scheduledValdationTask })
+		{
+			if (task != null)
+			{
+				task.cancel(false);
+			}
+		}
+		_inCompPeriod = false; // the matcher thread ends with it
+	}
+	
+	/** Living Population, above speed 1: the stock period end (OlympiadEndTask) at a sim period end, without the real-time timer. */
+	synchronized void simPeriodEnd()
+	{
+		closePeriod();
+	}
+	
+	/** Living Population, above speed 1: the stock validation end (ValidationEndTask) at the sim time, without the real-time timers. The stock stamps stay in real time. */
+	synchronized void simValidationEnd()
+	{
+		_period = 0;
+		_currentCycle++;
+		deleteNobles();
+		computeOlympiadEnd();
+	}
+	
+	/**
+	 * Living Population, back at speed 1: the stock schedule resumes from real time, armed as at a server start (load, then init). The period, the cycle
+	 * and the points carry over; a validation period keeps the time it had left; a period end that is not in the future yet is worked out again, as the
+	 * stock does after a restart.
+	 * @param validationLeftMs the time the validation period has left
+	 */
+	synchronized void resumeFromSim(long validationLeftMs)
+	{
+		_simCalendar = false;
+		final long now = System.currentTimeMillis();
+		if (_period == 1)
+		{
+			_validationEnd = now + Math.max(10L, validationLeftMs);
+			_scheduledValdationTask = ThreadPool.schedule(new ValidationEndTask(), getMillisToValidationEnd());
+			return;
+		}
 		
-		scheduleWeeklyChange();
+		if (_nextWeeklyChange <= now)
+		{
+			_nextWeeklyChange = now + WEEKLY_PERIOD; // the sim calendar gave the points already
+		}
+		if ((_olympiadEnd == 0) || (_olympiadEnd < now))
+		{
+			setNewOlympiadEnd();
+		}
+		else
+		{
+			scheduleWeeklyChange();
+		}
+		init();
 	}
 	
 	public boolean inCompPeriod()

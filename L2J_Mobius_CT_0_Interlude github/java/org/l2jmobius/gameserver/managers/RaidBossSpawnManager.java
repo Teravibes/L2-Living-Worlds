@@ -191,6 +191,47 @@ public class RaidBossSpawnManager
 	}
 	
 	/**
+	 * Living Population hook (the cold simulation above speed 1 owns the respawns on its sim clock): stops every pending respawn timer and hands back what was left of each.
+	 * @return the boss id and the milliseconds left to its respawn, for every boss that was waiting for one
+	 */
+	public synchronized Map<Integer, Long> holdRespawns()
+	{
+		final Map<Integer, Long> left = new java.util.HashMap<>();
+		final long now = System.currentTimeMillis();
+		for (Entry<Integer, ScheduledFuture<?>> entry : _schedules.entrySet())
+		{
+			entry.getValue().cancel(false);
+			final StatSet info = _storedInfo.get(entry.getKey());
+			left.put(entry.getKey(), (info == null) ? 0L : Math.max(0L, info.getLong("respawnTime") - now));
+		}
+		_schedules.clear();
+		return left;
+	}
+	
+	/**
+	 * Living Population hook: makes a boss respawn after the given time, in place of any respawn already waiting (the one the boss's death just started, or none).
+	 * @param bossId the boss id
+	 * @param delay the time to its respawn in milliseconds (0 or less: at once)
+	 */
+	public synchronized void resumeRespawn(int bossId, long delay)
+	{
+		final StatSet info = _storedInfo.get(bossId);
+		if ((info == null) || !_spawns.containsKey(bossId))
+		{
+			return;
+		}
+		final ScheduledFuture<?> old = _schedules.remove(bossId);
+		if (old != null)
+		{
+			old.cancel(false);
+		}
+		final long wait = Math.max(0L, delay);
+		info.set("respawnTime", System.currentTimeMillis() + wait);
+		_schedules.put(bossId, ThreadPool.schedule(new SpawnSchedule(bossId), wait));
+		updateDb();
+	}
+	
+	/**
 	 * Adds the new spawn.
 	 * @param spawnDat the spawn dat
 	 * @param respawnTime the respawn time

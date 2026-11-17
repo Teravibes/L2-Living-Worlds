@@ -22,16 +22,26 @@ package org.l2jmobius.gameserver.managers;
 
 import static org.l2jmobius.gameserver.managers.PhantomManager.*;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
+import org.l2jmobius.gameserver.livingpop.BotDuels;
+import org.l2jmobius.gameserver.livingpop.ClanWarFights;
+import org.l2jmobius.gameserver.livingpop.ColdKarma;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.FlagTrainRules;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.livingpop.Revenge;
 import org.l2jmobius.gameserver.managers.PhantomManager.*;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
@@ -46,6 +56,8 @@ import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDa
 import org.l2jmobius.gameserver.model.events.listeners.AbstractEventListener;
 import org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener;
 import org.l2jmobius.gameserver.model.groups.Party;
+import org.l2jmobius.gameserver.model.actor.instance.Guard;
+import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
@@ -58,10 +70,20 @@ import org.l2jmobius.gameserver.network.serverpackets.ExDuelAskStart;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.taskmanagers.AutoPlayTaskManager;
 
-/** Phantom PvP and duels: defense, engagement, kiting, cursed weapon hunts and duel challenges. Bodies moved unchanged from {@link PhantomManager}; state stays in the manager. */
+/** Phantom PvP and duels: defense, engagement, kiting, cursed weapon hunts and duel challenges. Bodies moved from {@link PhantomManager}; it holds the PvP asks and help calls, so the manager makes exactly one. */
 final class PhantomPvpDriver
 {
 	private final PhantomManager _mgr;
+
+	/** Victims (object id) whose call for help is still heard, until when: clanmates and party members come from further away for them. */
+	private final ConcurrentHashMap<Integer, HelpCall> _helpCalls = new ConcurrentHashMap<>();
+
+	/** One call for help: how long it is heard and who has come from beyond the normal radius (at most the setting's helpers). */
+	private record HelpCall(long until, Set<Integer> joined)
+	{
+	}
+	/** A living bot looks for a killer it holds a grudge against this often. */
+	private static final long REVENGE_SCAN_MS = 3000L;
 
 	PhantomPvpDriver(PhantomManager owner)
 	{
@@ -187,6 +209,7 @@ final class PhantomPvpDriver
 				// recruited member / buddy that PhantomPartyManager peeled onto an attacker for party/clan defense.
 				if (data.pvpTargetOid != 0)
 				{
+					maybeCallForHelp(phantom, data, resolvePvpTarget(data), now); // a fight it is losing: it shouts once the odds turn
 					continuePvp(phantom, data, now);
 					continue;
 				}
@@ -201,6 +224,7 @@ final class PhantomPvpDriver
 					final Player attacker = hostilePvpAttacker(phantom, data, now);
 					if (attacker != null)
 					{
+						maybeCallForHelp(phantom, data, attacker, now);
 						beginPvp(phantom, data, attacker, now);
 						continue;
 					}
@@ -213,17 +237,40 @@ final class PhantomPvpDriver
 					final Player defendAgainst = clanDefendTarget(phantom, now);
 					if (defendAgainst != null)
 					{
+						if (data.livingBotId > 0)
+						{
+							LivingPopulationManager.getInstance().noteDecision(data.livingBotId, "Went to help a clanmate against " + defendAgainst.getName());
+						}
 						beginPvp(phantom, data, defendAgainst, now);
 						continue;
 					}
 				}
-				// Phase 2: an idle aggressor may react to a nearby flagged (purple) or red (PK) target. Personality,
-				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
-				// membership all gate it, so reacting is occasional and never touches a friendly target.
+				// A living bot that remembers who killed it goes after that killer when it meets it alone and fairly (only a killer that
+				// started it, for a real player). Same stand-or-flee driver as any other engagement.
+				final Player avenge = revengeTarget(phantom, data, now);
+				if (avenge != null)
+				{
+					stampBotAttack(data, avenge);
+					beginPvp(phantom, data, avenge, now);
+					continue;
+				}
+				servePendingStrike(phantom, data);
+				if (data.pvpTargetOid != 0)
+				{
+					continue; // a player-killer strike began
+				}
 				if (seekCursed(phantom, data, now))
 				{
 					continue; // Zariche/Akamanah nearby: its bearer is fought, a dropped one is taken up
 				}
+				servePendingWarFight(phantom, data);
+				if (data.pvpTargetOid != 0)
+				{
+					continue; // a clan war fight just began
+				}
+				// Phase 2: an idle aggressor may react to a nearby flagged (purple) or red (PK) target. Personality,
+				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
+				// membership all gate it, so reacting is occasional and never touches a friendly target.
 				reactToFlagged(phantom, data, now);
 				if (data.pvpTargetOid == 0)
 				{
@@ -419,6 +466,7 @@ final class PhantomPvpDriver
 		if ((target.getKarma() > 0) ? PhantomPvpManager.rollRedReactEngage() : PhantomPvpManager.rollReactEngage())
 		{
 			_mgr._pvpVictimCooldownUntil.put(target.getObjectId(), now + cooldownMs); // stop other phantoms dogpiling it
+			stampBotAttack(data, target);
 			beginPvp(phantom, data, target, now);
 		}
 	}
@@ -772,7 +820,6 @@ final class PhantomPvpDriver
 	 */
 	private Player clanDefendTarget(Player defender, long now)
 	{
-		final int radius = FakePlayersConfig.PHANTOM_PVP_DEFEND_RADIUS;
 		Player best = null;
 		double bestDistance = Double.MAX_VALUE;
 		for (int victimOid : _mgr._recentPvpVictims.keySet())
@@ -784,7 +831,7 @@ final class PhantomPvpDriver
 			}
 			final Player victim = (Player) victimObject;
 			// A clanmate/allymate being hit, near enough to reach, and not the defender itself.
-			if ((victim == defender) || victim.isDead() || (defender.calculateDistance2D(victim) > radius) || !sameClanOrAlly(defender, victim))
+			if ((victim == defender) || victim.isDead() || !sameClanOrAlly(defender, victim) || !withinDefendRange(defender, victim, now))
 			{
 				continue;
 			}
@@ -834,6 +881,512 @@ final class PhantomPvpDriver
 		drivePvp(phantom, data, attacker, now);
 	}
 
+	private record WarAsk(boolean playersAllowed, long expiresAt, java.util.function.Consumer<Player> fights)
+	{
+	}
+
+	private static final long WAR_ASK_MS = 10_000L; // an ask not served in this long is dropped (the bot was busy)
+
+	private final Map<Integer, WarAsk> _pendingWarFights = new java.util.concurrent.ConcurrentHashMap<>(); // phantom oid -> its ask
+
+	/**
+	 * Asks for a clan war fight on the next phantom tick (pvpCombat), so it starts on the thread that drives PvP. A second ask before then replaces the first;
+	 * an ask not served within {@link #WAR_ASK_MS} is dropped.
+	 * @param phantom the live bot of a clan at war
+	 * @param playersAllowed whether a real player of the enemy clan is a target too (BotWarFightPlayers)
+	 * @param fights told which enemy it fights, if it found one
+	 */
+	void requestLivingWarFight(Player phantom, boolean playersAllowed, java.util.function.Consumer<Player> fights)
+	{
+		final long now = System.currentTimeMillis();
+		_pendingWarFights.values().removeIf(ask -> ask.expiresAt() < now);
+		_pendingWarFights.put(phantom.getObjectId(), new WarAsk(playersAllowed, now + WAR_ASK_MS, fights));
+	}
+
+	/** @return whether both clans have declared war on each other (the server's own mutual war, which ignores academy members) */
+	private static boolean mutualWar(Player a, Player b)
+	{
+		final Clan ca = a.getClan();
+		final Clan cb = b.getClan();
+		return (ca != null) && (cb != null) && (ca != cb) && (a.getPledgeType() != Clan.SUBUNIT_ACADEMY) && (b.getPledgeType() != Clan.SUBUNIT_ACADEMY) && ca.isAtWarWith(cb.getId()) && cb.isAtWarWith(ca.getId());
+	}
+
+	/** @return whether a fighter or target may not be in a war fight right now */
+	private static boolean warBusy(Player p)
+	{
+		return p.isDead() || p.isGM() || p.isInDuel() || p.isInOlympiadMode() || p.isOnEvent() || p.isInSiege() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP);
+	}
+
+	private void servePendingWarFight(Player phantom, PhantomData data)
+	{
+		final WarAsk ask = _pendingWarFights.remove(phantom.getObjectId());
+		if ((ask == null) || (ask.expiresAt() < System.currentTimeMillis()) || data.autopilot || data.dormant || data.dispersing || (phantom.getClan() == null) || data.recruited || data.role.isBuddy() || data.encounterActor || data.teamFighter || data.arenaDuelist || data.resting || phantom.isInParty() || warBusy(phantom))
+		{
+			return;
+		}
+		Player best = null;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
+		{
+			final PhantomData other = _mgr._phantoms.get(p.getObjectId());
+			if (warBusy(p) || p.isInParty() || ((other != null) && (other.dormant || other.dispersing)) || !validPvpOpponent(phantom, p) || !ClanWarFights.mayStart(mutualWar(phantom, p), phantom.getLevel(), p.getLevel(), (other != null) && (other.livingBotId > 0), ask.playersAllowed()))
+			{
+				continue;
+			}
+			if ((best == null) || (phantom.calculateDistance2D(p) < phantom.calculateDistance2D(best)))
+			{
+				best = p;
+			}
+		}
+		if (best == null)
+		{
+			return;
+		}
+		beginPvp(phantom, data, best, System.currentTimeMillis());
+		if (data.pvpTargetOid == best.getObjectId())
+		{
+			data.warClanId = phantom.getClanId();
+			data.warEnemyClanId = best.getClanId();
+			ask.fights().accept(best);
+		}
+	}
+
+	/** @return whether a war fight no longer has its war: not mutual any more or a side left its clan, and the target is not flagged (a flagged target is fought as any PvP) */
+	private static boolean warOver(Player phantom, PhantomData data, Player target)
+	{
+		return (data.warClanId != 0) && (target != null) && (target.getPvpFlag() == 0) && (!mutualWar(phantom, target) || (phantom.getClanId() != data.warClanId) || (target.getClanId() != data.warEnemyClanId));
+	}
+
+	/**
+	 * A PK-prone live bot picks a weaker lone white target in sight and attacks it. Nothing here gives karma: the attack flags the bot and a kill of an
+	 * unflagged player is a PK by the server's own rules (Player.onKillUpdatePvPKarma), karma, red name and drops included. The target fights back through the
+	 * usual self-defense. Needs PvP on (FakePlayers.ini PhantomPvpEnabled) and, for a bot target, PhantomPvpBetweenPhantoms.
+	 * @param phantom the live bot
+	 * @param againstPlayers whether a real player is a target too (module.ini BotPkPlayers)
+	 * @return the target it attacks, or null when it is busy or has none
+	 */
+	private final Map<Integer, Object[]> _pendingStrikes = new java.util.concurrent.ConcurrentHashMap<>(); // phantom oid -> {againstPlayers, Consumer<Player> told who it attacked}
+
+	/**
+	 * Asks for a {@link #livingStrike} on the next phantom tick (pvpCombat), so the fight starts on the thread that drives PvP. A second ask before then replaces the first.
+	 * shortcut: an ask waits until the bot is next idle in pvpCombat (long if it goes to town) and a despawned bot's ask is never removed (one small entry); upgrade by stamping and expiring asks
+	 * @param phantom the live bot
+	 * @param againstPlayers whether a real player is a target too
+	 * @param attacked told which target it attacked, if it found one
+	 */
+	void requestLivingStrike(Player phantom, boolean againstPlayers, java.util.function.Consumer<Player> attacked)
+	{
+		_pendingStrikes.put(phantom.getObjectId(), new Object[]
+		{
+			againstPlayers,
+			attacked
+		});
+	}
+
+	@SuppressWarnings("unchecked")
+	private void servePendingStrike(Player phantom, PhantomData data)
+	{
+		final Object[] ask = _pendingStrikes.remove(phantom.getObjectId());
+		if (ask == null)
+		{
+			return;
+		}
+		final Player target = livingStrike(phantom, (Boolean) ask[0]);
+		if (target != null)
+		{
+			((java.util.function.Consumer<Player>) ask[1]).accept(target);
+		}
+	}
+
+	private Player livingStrike(Player phantom, boolean againstPlayers)
+	{
+		final PhantomData data = _mgr._phantoms.get(phantom.getObjectId());
+		if ((data == null) || !PhantomPvpManager.pvpEnabled() || phantom.isDead() || data.recruited || data.role.isBuddy() || data.olympian || data.encounterActor || data.teamFighter || data.arenaDuelist || data.dormant || data.dispersing || data.resting || (data.pvpTargetOid != 0) || phantom.isInParty() || phantom.isInDuel() || (phantom.getInstanceId() != 0) || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP))
+		{
+			return null;
+		}
+		Player best = null;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
+		{
+			// Only a living-population bot counts as a bot: isPhantom is also true for a real player's own character on autopilot.
+			if (!ColdKarma.mayTarget(_mgr.isLivingPopulation(p), againstPlayers) || ((_mgr.livingBotIdOf(p) > 0) && !LivingPopulationManager.getInstance().pvpFree(_mgr.livingBotIdOf(p))) || p.isDead() || p.isGM() || (p.getPvpFlag() != 0) || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || !validPvpOpponent(phantom, p))
+			{
+				continue;
+			}
+			if (!ColdKarma.mayStrike(phantom.getLevel(), p.getLevel(), p.getKarma(), p.isInParty(), sameClanOrAlly(phantom, p)))
+			{
+				continue;
+			}
+			if ((best == null) || (phantom.calculateDistance2D(p) < phantom.calculateDistance2D(best)))
+			{
+				best = p;
+			}
+		}
+		if (best == null)
+		{
+			return null;
+		}
+		beginPvp(phantom, data, best, System.currentTimeMillis());
+		return (data.pvpTargetOid == best.getObjectId()) ? best : null;
+	}
+
+
+	/**
+	 * @param defender a phantom that may come to help
+	 * @param victim the one being attacked
+	 * @param now the current time
+	 * @return whether the defender is close enough to help: within the defend radius, or, for a victim whose call for help is still heard, within the
+	 *         call's reach (same height band)
+	 */
+	public boolean withinDefendRange(Player defender, Player victim, long now)
+	{
+		final double distance = defender.calculateDistance2D(victim);
+		if (distance <= FakePlayersConfig.PHANTOM_PVP_DEFEND_RADIUS)
+		{
+			return true;
+		}
+		final HelpCall call = _helpCalls.get(victim.getObjectId());
+		if ((call == null) || (now >= call.until()) || !Revenge.inHelpRange(distance, defender.getZ() - victim.getZ(), Revenge.settings().helpRadius()))
+		{
+			return false;
+		}
+		synchronized (call.joined())
+		{
+			return call.joined().contains(defender.getObjectId()) || ((call.joined().size() < Revenge.settings().helpers()) && call.joined().add(defender.getObjectId()));
+		}
+	}
+
+	/**
+	 * A living bot in a fight it is losing shouts in its party chat (or its clan chat) with a short line, and for a while its clanmates and party
+	 * members come from further away (through the clanmate and party defense that already exist). Once a minute at most.
+	 */
+	void maybeCallForHelp(Player phantom, PhantomData data, Player attacker, long now)
+	{
+		final Revenge.Settings settings = Revenge.settings();
+		if ((data.livingBotId <= 0) || (attacker == null) || !settings.callForHelp() || attacker.isDead() //
+			|| !Revenge.shouldCallForHelp(settings, Revenge.fightChance(phantom.getLevel(), attacker.getLevel(), (int) phantom.getCurrentHpPercent()), data.lastHelpCallAt, now))
+		{
+			return;
+		}
+		data.lastHelpCallAt = now;
+		// A real player is called on only when they started it: not one the bot went after, and not one hitting a bot that was already flagged or a player killer.
+		if (isRealPlayer(attacker) && (LivingPopulationManager.getInstance().botStartedIt(data.livingBotId, attacker) || (phantom.getPvpFlag() != 0) || (phantom.getKarma() > 0)))
+		{
+			return;
+		}
+		if (LivingPopulationManager.getInstance().callForHelp(data.livingBotId, phantom, attacker.getName()))
+		{
+			_helpCalls.values().removeIf(call -> now >= call.until()); // old calls go here, so the map never outgrows the calls still heard
+			_helpCalls.put(phantom.getObjectId(), new HelpCall(now + Revenge.HELP_HEARD_MS, new HashSet<>()));
+		}
+	}
+
+	/** A living bot starts a fight with a real player: the player hitting back is not the aggressor. */
+	void stampBotAttack(PhantomData data, Player target)
+	{
+		if ((data.livingBotId > 0) && isRealPlayer(target))
+		{
+			LivingPopulationManager.getInstance().botAttacked(data.livingBotId, target);
+		}
+	}
+
+	/**
+	 * @return the killer this living bot holds a grudge against, when it is in sight, may legally be attacked, has nobody of its side with it, and
+	 *         the bot has a fair chance against it; otherwise {@code null}. A real player matches only a remembered entry for that player (kept
+	 *         only when the player started the fight), a bot only an entry for that bot.
+	 */
+	Player revengeTarget(Player phantom, PhantomData data, long now)
+	{
+		final Revenge.Settings settings = Revenge.settings();
+		if (!settings.revenge() || (data.livingBotId <= 0) || !PhantomPvpManager.pvpEnabled() || (now < data.nextRevengeAt) || !LivingPopulationManager.getInstance().pvpFree(data.livingBotId))
+		{
+			return null;
+		}
+		data.nextRevengeAt = now + REVENGE_SCAN_MS;
+		final List<Revenge.Entry> entries = LivingPopulationManager.getInstance().revengeEntries(data.livingBotId);
+		final long camped = settings.corpseCamping() ? LivingPopulationManager.getInstance().campVictim(data.livingBotId) : 0L;
+		if (entries.isEmpty() && (camped == 0L))
+		{
+			return null;
+		}
+		final Collection<Player> near = World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE);
+		final int hp = (int) phantom.getCurrentHpPercent();
+		Player best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Player p : near)
+		{
+			if (p.isDead() || p.isInsideZone(ZoneId.PEACE) || sameClanOrAlly(phantom, p) || !validPvpOpponent(phantom, p))
+			{
+				continue;
+			}
+			final long botId = _mgr.livingBotIdOf(p);
+			final boolean human = isRealPlayer(p);
+			if (!human && (botId <= 0))
+			{
+				continue; // a field phantom is neither a real player nor a living bot: no score to settle
+			}
+			if (!human && !LivingPopulationManager.getInstance().pvpFree(botId))
+			{
+				continue; // the referee holds it: it fought or was penalised this pass
+			}
+			final long id = human ? p.getObjectId() : botId;
+			Revenge.Entry entry = null;
+			for (Revenge.Entry e : entries)
+			{
+				if ((e.human() == human) && (e.id() == id))
+				{
+					entry = e;
+					break;
+				}
+			}
+			// A camper (bots only, for minutes) also takes on the bot it waits for when it shows up, if that bot is legal to attack; shortcut: it never starts a fight with an unflagged bot.
+			final boolean campTarget = !human && (botId == camped) && p.isAutoAttackable(phantom) && (Revenge.fightChance(phantom.getLevel(), p.getLevel(), hp) >= 0.5);
+			if ((entry == null) && !campTarget)
+			{
+				continue;
+			}
+			int others = 0; // its side in sight: clanmates, allies, party
+			for (Player o : near)
+			{
+				if ((o != p) && !o.isDead() && (sameClanOrAlly(p, o) || ((p.getParty() != null) && (p.getParty() == o.getParty()))))
+				{
+					others++;
+				}
+			}
+			final double distance = phantom.calculateDistance2D(p);
+			if ((distance < bestDistance) && (others == 0) && (campTarget || Revenge.mayAttack(settings, entry.human(), human, entry.lastAt(), now, p.isAutoAttackable(phantom), others, phantom.getLevel(), p.getLevel(), hp)))
+			{
+				bestDistance = distance;
+				best = p;
+			}
+		}
+		if ((best != null) && !LivingPopulationManager.getInstance().pvpTryMark(data.livingBotId, _mgr.livingBotIdOf(best)))
+		{
+			return null; // another feature took one of them since the scan
+		}
+		if (best != null)
+		{
+			LivingPopulationManager.getInstance().noteDecision(data.livingBotId, "Went after " + best.getName() + (((camped != 0L) && (_mgr.livingBotIdOf(best) == camped)) ? ", the bot it waits for" : ", who killed it: revenge"));
+		}
+		return best;
+	}
+
+	/** @return whether a live town guard stands within the setting's range of the character */
+	static boolean guardNear(Player phantom)
+	{
+		for (Guard guard : World.getInstance().getVisibleObjectsInRange(phantom, Guard.class, FlagTrainRules.settings().guardRange()))
+		{
+			if (!guard.isDead())
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A living hunter that monsters it did not pull are going for (at least TrainMinMobs): it fights when it can win, else it runs for
+	 * TrainFleeSeconds, steering away from other players so the train does not land on them, and with a Scroll of Escape in its bag it also asks
+	 * the module to read it once nothing is hitting it. It remembers nobody for it: no per-bot grudge list exists to keep a name in.
+	 * @return whether it is running, so the hunt leaves it alone this tick
+	 */
+	boolean livingTrainReaction(Player phantom, PhantomData data, long now)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!settings.trainReact() || data.autopilot || data.recruited || data.encounterActor || phantom.isDead() || phantom.isInsideZone(ZoneId.PEACE))
+		{
+			return false;
+		}
+		if (data.trainFleeUntil != 0)
+		{
+			if ((now < data.trainFleeUntil) && trainFleeStep(phantom, settings))
+			{
+				return true;
+			}
+			data.trainFleeUntil = 0; // over, or a real player is in the way: back to the hunt
+			_mgr.enableAutoHunt(phantom, data.mage, data); // the run is over: back to hunting (it fights whatever is still on it)
+			return false;
+		}
+		final WorldObject focus = phantom.getTarget();
+		final List<Monster> foreign = new ArrayList<>();
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, LIVING_ATTACKER_RANGE))
+		{
+			if (!monster.isDead() && monster.isInCombat() && (monster.getTarget() == phantom) && (monster != focus) && (monster.getObjectId() != data.claimedOid))
+			{
+				foreign.add(monster);
+			}
+		}
+		if (foreign.size() < Math.max(1, settings.trainMinMobs()))
+		{
+			return false;
+		}
+		final boolean outmatched = outmatchedBy(phantom, foreign.get(0), foreign.subList(1, foreign.size()));
+		final boolean scroll = phantom.getInventory().getInventoryItemCount(LIVING_ESCAPE_ID, -1) > 0;
+		final FlagTrainRules.Reaction reaction = FlagTrainRules.trainReaction(foreign.size(), settings.trainMinMobs(), outmatched, scroll);
+		if (reaction == FlagTrainRules.Reaction.FIGHT)
+		{
+			if (now >= data.trainFightNoteAt)
+			{
+				data.trainFightNoteAt = now + 60_000L;
+				data.livingNote.set(foreign.size() + " monsters it did not pull came for it: it can win, so it fights");
+			}
+			return false;
+		}
+		// Running leads the train wherever it goes: with a real player on every side it does not run (it fights, or only reads its scroll).
+		final boolean mayRun = FlagTrainRules.mayRun(trainHeading(phantom, settings.trainFleeSteer()).clearance());
+		if (!mayRun && (reaction == FlagTrainRules.Reaction.FLEE))
+		{
+			if (now >= data.trainFightNoteAt)
+			{
+				data.trainFightNoteAt = now + 60_000L;
+				data.livingNote.set(foreign.size() + " monsters it did not pull came for it and it would lose, but a player is in every way out: it holds and fights");
+			}
+			return false;
+		}
+		if (now >= data.trainFightNoteAt)
+		{
+			data.trainFightNoteAt = now + 60_000L;
+			data.livingNote.set(foreign.size() + " monsters it did not pull came for it and it would lose: " + (mayRun ? "runs" : "stays put") + ((reaction == FlagTrainRules.Reaction.ESCAPE) ? ", then reads a Scroll of Escape" : ""));
+		}
+		if (reaction == FlagTrainRules.Reaction.ESCAPE)
+		{
+			data.trainEscape.set(true);
+			data.trainEscapeUntil = now + 60_000L;
+		}
+		if (!mayRun)
+		{
+			return false; // the scroll, once nothing is hitting it, is all it does
+		}
+		data.trainFleeUntil = now + settings.trainFleeMs();
+		detachFromHunt(phantom, data);
+		phantom.setTarget(null);
+		trainFleeStep(phantom, settings);
+		return true;
+	}
+
+	/** @return whether this player is a real person: not a phantom or living bot (the one test for "a real player" in the PvP rules) */
+	public boolean isRealPlayer(Player p)
+	{
+		final PhantomData other = (p == null) ? null : _mgr._phantoms.get(p.getObjectId());
+		return (p != null) && ((other == null) || other.autopilot);
+	}
+
+	/**
+	 * The heading of the next run step: straight away from the monsters, turned off other players, scored at one step.
+	 * @return the heading and its clearance to the nearest REAL player (Double.MAX_VALUE when none is near)
+	 */
+	private FlagTrainRules.Heading trainHeading(Player phantom, boolean steer)
+	{
+		double sx = 0;
+		double sy = 0;
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, LIVING_ATTACKER_RANGE))
+		{
+			if (!monster.isDead() && (monster.getTarget() == phantom))
+			{
+				sx += monster.getX() - phantom.getX();
+				sy += monster.getY() - phantom.getY();
+			}
+		}
+		final double away = Math.atan2(-sy, -sx); // straight away from the crowd
+		final List<Player> others = new ArrayList<>();
+		final List<Player> real = new ArrayList<>();
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, LIVING_ATTACKER_RANGE))
+		{
+			if ((p != phantom) && !p.isDead() && ((phantom.getParty() == null) || (phantom.getParty() != p.getParty())))
+			{
+				others.add(p);
+				if (isRealPlayer(p))
+				{
+					real.add(p);
+				}
+			}
+		}
+		final FlagTrainRules.Heading steered = FlagTrainRules.fleeHeading(phantom.getX(), phantom.getY(), away, xs(steer ? others : real), ys(steer ? others : real), PVP_FLEE_STEP);
+		if (!steer)
+		{
+			return steered;
+		}
+		// The chosen heading keeps away from everyone; whether running is safe at all is about real players only.
+		final double endX = phantom.getX() + (Math.cos(steered.angle()) * PVP_FLEE_STEP);
+		final double endY = phantom.getY() + (Math.sin(steered.angle()) * PVP_FLEE_STEP);
+		double clear = Double.MAX_VALUE;
+		for (Player p : real)
+		{
+			clear = Math.min(clear, Math.hypot(p.getX() - endX, p.getY() - endY));
+		}
+		return new FlagTrainRules.Heading(steered.angle(), clear);
+	}
+
+	private static double[] xs(List<Player> players)
+	{
+		final double[] result = new double[players.size()];
+		for (int i = 0; i < result.length; i++)
+		{
+			result[i] = players.get(i).getX();
+		}
+		return result;
+	}
+
+	private static double[] ys(List<Player> players)
+	{
+		final double[] result = new double[players.size()];
+		for (int i = 0; i < result.length; i++)
+		{
+			result[i] = players.get(i).getY();
+		}
+		return result;
+	}
+
+	/**
+	 * One short step of the run, re-issued as each finishes (see fleeFrom).
+	 * @return {@code false} when running would lead the train onto a real player: the run is off
+	 */
+	private boolean trainFleeStep(Player phantom, FlagTrainRules.Settings settings)
+	{
+		final FlagTrainRules.Heading heading = trainHeading(phantom, settings.trainFleeSteer());
+		if (!FlagTrainRules.mayRun(heading.clearance()))
+		{
+			return false;
+		}
+		if (phantom.isCastingNow() || phantom.isMoving())
+		{
+			return true;
+		}
+		final int x = phantom.getX() + (int) (Math.cos(heading.angle()) * PVP_FLEE_STEP);
+		final int y = phantom.getY() + (int) (Math.sin(heading.angle()) * PVP_FLEE_STEP);
+		phantom.setRunning();
+		phantom.getAI().setIntention(Intention.MOVE_TO, GeoEngine.getInstance().getValidLocation(phantom, new Location(x, y, phantom.getZ())));
+		return true;
+	}
+
+	/**
+	 * @param phantom a hot Living Population character
+	 * @return the line for its decision log about a flag or train decision since the last call (one per call), or {@code null}
+	 */
+	public String takeLivingNote(Player phantom)
+	{
+		final PhantomData data = _mgr._phantoms.get(phantom.getObjectId());
+		return (data == null) ? null : data.livingNote.getAndSet(null);
+	}
+
+	/**
+	 * @param phantom a hot Living Population character
+	 * @return whether a trained bot that ran wants to go to town now (it has a scroll and nothing is hitting it); asked once, then forgotten
+	 */
+	public boolean takeLivingTrainEscape(Player phantom)
+	{
+		final PhantomData data = _mgr._phantoms.get(phantom.getObjectId());
+		if ((data == null) || !data.trainEscape.get())
+		{
+			return false;
+		}
+		if (System.currentTimeMillis() >= data.trainEscapeUntil)
+		{
+			data.trainEscape.set(false); // it never got clear of them in time: it fights it out
+			return false;
+		}
+		return !isLivingUnderAttack(phantom) && data.trainEscape.getAndSet(false);
+	}
+
 	/**
 	 * Detaches a field hunter from its hunt for a PvP engagement or a duel. Idempotent, so a duel phase can call it
 	 * every tick. A recruited member or buddy is left alone: PhantomPartyManager defers while pvpTargetOid != 0.
@@ -867,8 +1420,10 @@ final class PhantomPvpDriver
 			return;
 		}
 		final Player target = resolvePvpTarget(data);
-		final boolean gone = (target == null) || target.isDead() || target.isInsideZone(ZoneId.PEACE) || (phantom.calculateDistance2D(target) > PVP_LEASH_RANGE);
-		if ((now >= data.pvpUntil) || gone)
+		// A living bot never turns flagged or a player killer from a fight with a real player or a field phantom: once the player is no longer legal to attack (the flag ran out) it stops.
+		final boolean illegal = (target != null) && PhantomPvpManager.livingFightIllegal(data.livingBotId > 0, _mgr.livingBotIdOf(target) > 0, target.isAutoAttackable(phantom));
+		final boolean gone = (target == null) || illegal || target.isDead() || target.isInsideZone(ZoneId.PEACE) || (phantom.calculateDistance2D(target) > PVP_LEASH_RANGE);
+		if ((now >= data.pvpUntil) || gone || warOver(phantom, data, target))
 		{
 			endPvp(phantom, data, target);
 			return;
@@ -1077,6 +1632,8 @@ final class PhantomPvpDriver
 			data.duelAnsweredAt = 0;
 			data.duelOutcome = DUEL_OUTCOME_NONE;
 			data.pvpTargetOid = 0; // last, under the claim lock (FPC-114)
+			data.warClanId = 0;
+			data.warEnemyClanId = 0;
 		}
 		if (phantom.isDead() || data.dormant || data.dispersing)
 		{
@@ -1205,6 +1762,11 @@ final class PhantomPvpDriver
 		if (data.arenaDuelist || isBoundTo(phantom, data, challenger))
 		{
 			return true; // a duelist is there to be dueled
+		}
+		if (data.livingBotId != 0)
+		{
+			// A Living Population bot answers by its own personality (aggression) and the level gap, not the phantom honor roll.
+			return BotDuels.accepts(LivingPopulationManager.getInstance().traitsOf(data.livingBotId), phantom.getLevel(), challenger.getLevel());
 		}
 		return PhantomPvpManager.shouldAcceptDuel(Rnd.get(100), data.honor, phantom.getLevel(), challenger.getLevel());
 	}
@@ -1470,7 +2032,7 @@ final class PhantomPvpDriver
 			return;
 		}
 		data.nextDuelConsiderAt = now + DUEL_CONSIDER_INTERVAL_MS;
-		if ((data.honor < PhantomPvpManager.DUEL_CHALLENGER_MIN_HONOR) || data.resting || (data.claimedOid != 0) || (data.huntPauseUntil > 0))
+		if (((data.livingBotId != 0) ? !BotDuels.mayChallenge(LivingPopulationManager.getInstance().traitsOf(data.livingBotId)) : (data.honor < PhantomPvpManager.DUEL_CHALLENGER_MIN_HONOR)) || data.resting || (data.claimedOid != 0) || (data.huntPauseUntil > 0))
 		{
 			return; // not the challenging kind, or busy with a monster, a breather, or a rest
 		}
@@ -1502,7 +2064,7 @@ final class PhantomPvpDriver
 			{
 				continue;
 			}
-			if (!PhantomPvpManager.mayIssueDuel(data.honor, phantom.getLevel(), p.getLevel()))
+			if ((data.livingBotId != 0) ? (Math.abs(phantom.getLevel() - p.getLevel()) > BotDuels.MAX_LEVEL_GAP) : !PhantomPvpManager.mayIssueDuel(data.honor, phantom.getLevel(), p.getLevel()))
 			{
 				continue;
 			}

@@ -61,7 +61,7 @@ import org.l2jmobius.gameserver.model.actor.enums.npc.DropType;
  * to, or one within 3,000 of a real player is left alone). The fight is settled from the bot's matchup table with the
  * live monster's own numbers: its joiners (clan help in range, aggressive ones in aggro range) are fought in turn while the
  * rest keep hitting, the death roll reads the fight's spread against the HP the bot starts with, and a survived fight kills
- * every monster in it for real (no reward from the server, its own respawn starts) and rolls their real drops and the
+ * every monster in it for real (no reward from the server, its own respawn starts; above speed 1 the kill is kept in ColdWorld's sim-time ledger instead and the monster is back when the stock server would respawn it) and rolls their real drops and the
  * server's exp. Then the hot bot's after-kill pause, and a rest when it is low. Nothing is played out hit by hit.
  * A rest walks to the spot's rest point first (ColdGround); a pack verdict pulls the free monsters within grab range of the
  * prey and fights them together (ColdMatchup.pack).
@@ -333,6 +333,7 @@ public final class ColdLoop
 	 */
 	public static Result hunt(ColdMatchup base, Start start, long budgetMs, boolean realKills, Random rng, Function<List<Skill>, ColdMatchup> herbed, Unshot unshot)
 	{
+		ColdWorld.sweep(rng); // above speed 1: the monsters whose respawn time has come are back before this bot looks
 		DRY_WHY.remove(); // FPC-470: a reason left by a span nobody read (a clan quest's) never reaches another bot
 		boolean charged = (unshot != null) && (start.shots() > 0); // fighting from a table with shots it may run out of
 		ColdMatchup table = base;
@@ -677,7 +678,7 @@ public final class ColdLoop
 			for (Monster foe : foes)
 			{
 				taken.add(foe.getObjectId());
-				if (!kill(foe))
+				if (!kill(foe, rng))
 				{
 					continue; // a player took it first: no credit for a death the bot did not cause
 				}
@@ -813,7 +814,7 @@ public final class ColdLoop
 		final int[] seen = (tally == null) ? null : new int[PickTally.REASONS];
 		for (Monster m : around)
 		{
-			if (m.isDead() || m.isAlikeDead())
+			if (ColdWorld.dead(m) || m.isAlikeDead())
 			{
 				continue;
 			}
@@ -932,7 +933,7 @@ public final class ColdLoop
 		final double help = target.getTemplate().getClanHelpRange() + target.getTemplate().getCollisionRadius();
 		for (Monster m : around)
 		{
-			if ((m == target) || m.isDead() || !free(m, taken))
+			if ((m == target) || ColdWorld.dead(m) || !free(m, taken))
 			{
 				continue;
 			}
@@ -978,7 +979,7 @@ public final class ColdLoop
 	/** @return why a cold bot may not take the monster (a {@link PickTally} reason), or 0 when it may */
 	private static int blockReason(Monster m, Set<Integer> taken)
 	{
-		if (m.isDead() || taken.contains(m.getObjectId()))
+		if (ColdWorld.dead(m) || taken.contains(m.getObjectId()))
 		{
 			return PickTally.TAKEN;
 		}
@@ -1051,24 +1052,14 @@ public final class ColdLoop
 	}
 
 	/**
-	 * A real death with no reward from the server; its own respawn starts.
+	 * A death with no reward from the server; its own respawn starts. Above speed 1 it is an entry in the sim-time monster ledger ({@link ColdWorld}), not a real death.
+	 * @param monster the monster
+	 * @param rng the host's random
 	 * @return true only when this call killed it: a monster a player killed first (or one whose death failed) pays the bot nothing
 	 */
-	static boolean kill(Monster monster)
+	static boolean kill(Monster monster, Random rng)
 	{
-		if (monster.isDead())
-		{
-			return false;
-		}
-		try
-		{
-			return monster.doDie(null);
-		}
-		catch (Exception e)
-		{
-			LOGGER.warning("ColdLoop: a cold kill of " + monster.getName() + " failed: " + e.getMessage());
-			return false;
-		}
+		return ColdWorld.kill(monster, rng);
 	}
 
 	/** FPC-470: why the first look of a span found nothing to fight, while no kill came yet; read and cleared by {@link #takeDryWhy}. */
@@ -1106,14 +1097,14 @@ public final class ColdLoop
 		final List<Monster> nearby = new ArrayList<>();
 		for (Monster m : around)
 		{
-			if (!m.isDead() && !m.isAlikeDead())
+			if (!ColdWorld.dead(m) && !m.isAlikeDead())
 			{
 				nearby.add(m);
 			}
 		}
 		for (Monster m : around)
 		{
-			if (m.isDead() || m.isAlikeDead())
+			if (ColdWorld.dead(m) || m.isAlikeDead())
 			{
 				dead++;
 			}
@@ -1153,7 +1144,7 @@ public final class ColdLoop
 		return "Found nothing to fight at " + (int) x + ", " + (int) y + ", " + z + ": " + around.size() + " monsters within " + (searchRange() + 1500) + " (" + dead + " dead, " + far + " out of reach, " + floor + " on another floor, " + busy + " busy or near a player, " + forbidden + " left alone, " + unfit + " out of its levels or radius, " + lose + " fights it would lose, " + ok + " fit)";
 	}
 
-	/** The monsters within range of a point, from the world regions around it. */
+	/** The monsters within range of a point, from the world regions around it (above speed 1 from the tick's cached list of each region, without those the sim's world does not list). */
 	static List<Monster> monsters(int x, int y, int z, int range)
 	{
 		final List<Monster> out = new ArrayList<>();
@@ -1162,8 +1153,21 @@ public final class ColdLoop
 		{
 			return out;
 		}
+		final boolean fast = ColdWorld.fast();
+		final long now = fast ? LivingClock.now() : 0L;
 		for (WorldRegion near : region.getSurroundingRegions())
 		{
+			if (fast)
+			{
+				for (Monster m : ColdWorld.monstersIn(near, now))
+				{
+					if ((m.getInstanceId() == 0) && ((((long) (m.getX() - x) * (m.getX() - x)) + ((long) (m.getY() - y) * (m.getY() - y))) <= ((long) range * range)) && ColdWorld.listed(m, now)) // squared distance: the same test as hypot <= range for whole numbers
+					{
+						out.add(m);
+					}
+				}
+				continue;
+			}
 			for (WorldObject o : near.getVisibleObjects())
 			{
 				if ((o instanceof Monster m) && (m.getInstanceId() == 0) && (Math.hypot(m.getX() - x, m.getY() - y) <= range))

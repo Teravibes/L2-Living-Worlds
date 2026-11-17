@@ -71,14 +71,14 @@ final class LivingClanMembership
 			{
 				if (!(_mgr._academyOf.containsKey(bot.getId()) && ClanRules.graduates(1, ClassPath.tier(bot.getClassId()))))
 				{
-					bot.getClanLife().left((int) bot.getClanId(), System.currentTimeMillis()); // it stays away from that clan for the rejoin wait (not a graduate: the server gives it none)
+					bot.getClanLife().left((int) bot.getClanId(), LivingClock.now()); // it stays away from that clan for the rejoin wait (not a graduate: the server gives it none)
 				}
 				bot.setClanId(0L); // dismissed by a real clan's leader, or the clan is gone
 				continue;
 			}
 			if (bot.getClanLife().joinedAt() == 0L)
 			{
-				bot.getClanLife().joined(System.currentTimeMillis()); // in a clan from before its join time was kept: it counts from now
+				bot.getClanLife().joined(LivingClock.now()); // in a clan from before its join time was kept: it counts from now
 			}
 			if (hot == null)
 			{
@@ -267,11 +267,11 @@ final class LivingClanMembership
 		{
 		}
 		final List<Match> matches = new ArrayList<>();
-		final long real = System.currentTimeMillis();
+		final long real = LivingClock.now(); // the bots' own stamps (when each left a clan) are on the living clock
 		for (ColdBot bot : bots)
 		{
 			final long[] row = rows.get(bot.getCharId());
-			if (!usable(bot) || _mgr._inFlight.containsKey(bot.getId()) || (bot.getClanId() != 0L) || ((row != null) && (row[1] > now))) // no join penalty (Clan.java:2266)
+			if (!usable(bot) || _mgr._inFlight.containsKey(bot.getId()) || (bot.getClanId() != 0L) || ((row != null) && (row[1] > 0L) && ((row[1] + OfflineRecommends.stockOffset()) > now))) // no join penalty (Clan.java:2266); the column is real time, read on the sim's clock
 			{
 				continue;
 			}
@@ -335,7 +335,7 @@ final class LivingClanMembership
 	void leave(List<ColdBot> bots, Map<Long, ColdBot> byChar)
 	{
 		final ClanRules.Settings settings = SETTINGS;
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now(); // the bots' join times and rejoin waits are on the living clock
 		final List<ClanView> views = views(now, bots, byChar);
 		final Map<Integer, ClanView> byClan = new HashMap<>();
 		for (ClanView view : views)
@@ -407,8 +407,8 @@ final class LivingClanMembership
 
 	void leaveNow(ColdBot bot, Clan clan, Player player, String why)
 	{
-		final long now = System.currentTimeMillis();
-		clan.removeClanMember((int) bot.getCharId(), now + java.util.concurrent.TimeUnit.DAYS.toMillis(PlayerConfig.ALT_CLAN_JOIN_DAYS)); // also writes the character row
+		final long now = LivingClock.now(); // the bot's join penalty is the living clock's: it lasts its days of sim time at any speed (the row is read back against it in recruit)
+		clan.removeClanMember((int) bot.getCharId(), (now - OfflineRecommends.stockOffset()) + java.util.concurrent.TimeUnit.DAYS.toMillis(PlayerConfig.ALT_CLAN_JOIN_DAYS)); // also writes the character row
 		final SystemMessage left = new SystemMessage(SystemMessageId.S1_HAS_WITHDRAWN_FROM_THE_CLAN);
 		left.addString(bot.getName());
 		clan.broadcastToOnlineMembers(left);
@@ -590,7 +590,7 @@ final class LivingClanMembership
 				continue;
 			}
 			final ClanGrudges.Temper temper = grudgeRules.temper(entry.roll().stance());
-			if (ClanGrudges.refusesHurter(temper, _mgr._book.grudges().towardPlayer(clan.getId(), player.getObjectId(), temper, now), grudgeRules.hurterRefuseAt(), player.getLevel() >= averageLevel(clan)) || (_mgr._book.grudges().lies(clan.getId(), player.getObjectId(), now, (long) (grudgeRules.lieDays() * ClanGrudges.DAY_MS)) >= grudgeRules.liarAt()))
+			if (ClanGrudges.refusesHurter(temper, _mgr._book.grudges().towardPlayer(clan.getId(), player.getObjectId(), temper, LivingClock.now()), grudgeRules.hurterRefuseAt(), player.getLevel() >= averageLevel(clan)) || (_mgr._book.grudges().lies(clan.getId(), player.getObjectId(), LivingClock.now(), (long) (grudgeRules.lieDays() * ClanGrudges.DAY_MS)) >= grudgeRules.liarAt()))
 			{
 				continue;
 			}
@@ -631,12 +631,12 @@ final class LivingClanMembership
 			// What the clan as a whole holds against the player (Phase 6): a player who hurt its members, or lied about it in shout, is turned down.
 			final ClanGrudges.Settings grudgeRules = ClanGrudges.settings();
 			final ClanGrudges.Temper temper = grudgeRules.temper(_mgr.stance(clan.getId()));
-			final double grudge = _mgr._book.grudges().towardPlayer(clan.getId(), player.getObjectId(), temper, now);
+			final double grudge = _mgr._book.grudges().towardPlayer(clan.getId(), player.getObjectId(), temper, LivingClock.now()); // grudges are on the living clock, the rest of a real player's ask is real time
 			if (ClanGrudges.refusesHurter(temper, grudge, grudgeRules.hurterRefuseAt(), player.getLevel() >= averageLevel(clan)))
 			{
 				rule = RelationRules.clanRefusal(leader.getTraits(), _mgr._random);
 			}
-			else if (_mgr._book.grudges().lies(clan.getId(), player.getObjectId(), now, (long) (grudgeRules.lieDays() * ClanGrudges.DAY_MS)) >= grudgeRules.liarAt())
+			else if (_mgr._book.grudges().lies(clan.getId(), player.getObjectId(), LivingClock.now(), (long) (grudgeRules.lieDays() * ClanGrudges.DAY_MS)) >= grudgeRules.liarAt())
 			{
 				rule = "We don't take people who lie about us.";
 			}
@@ -688,7 +688,7 @@ final class LivingClanMembership
 	private void recordFounding(ColdBot leader, Clan clan, String crest, long now)
 	{
 		leader.setClanId(clan.getId());
-		leader.getClanLife().joined(System.currentTimeMillis());
+		leader.getClanLife().joined(LivingClock.now());
 		_mgr._book.put(new ClanRules.Entry(clan.getId(), ClanRules.roll(_mgr._random, FeatureConfig.CLAN_LEVEL_6_REQUIREMENT, FeatureConfig.CLAN_LEVEL_7_REQUIREMENT, FeatureConfig.CLAN_LEVEL_8_REQUIREMENT), crest));
 		_mgr.setCrest(clan, crest);
 		leader.getDecisions().add(now, null, "Founded the clan " + clan.getName());
@@ -740,8 +740,8 @@ final class LivingClanMembership
 			clan.addBotMember(member);
 		}
 		bot.setClanId(clan.getId());
-		bot.getClanLife().joined(System.currentTimeMillis());
-		bot.getDecisions().add(System.currentTimeMillis(), null, "Joined the clan " + clan.getName() + (academy ? " as an academy member" : (pledgeType != ClanRules.MAIN) ? (" in its " + clan.getSubPledge(pledgeType).getName()) : ""));
+		bot.getClanLife().joined(LivingClock.now());
+		bot.getDecisions().add(LivingClock.now(), null, "Joined the clan " + clan.getName() + (academy ? " as an academy member" : (pledgeType != ClanRules.MAIN) ? (" in its " + clan.getSubPledge(pledgeType).getName()) : ""));
 		if (!bot.isHotLock())
 		{
 			_mgr._dao.update(bot);
@@ -846,7 +846,7 @@ final class LivingClanMembership
 		{
 			return (int) bot.getCharId();
 		}
-		final int charId = PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getClassId());
+		final int charId = PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getMainClass());
 		if (charId > 0)
 		{
 			bot.setCharId(charId);

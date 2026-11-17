@@ -350,6 +350,13 @@ else
 		record "js living gear line" 1
 	fi
 	echo
+	echo ">>> JavaScript: Living Population history view (tools/l2admin)"
+	if node tests/js/living_history_test.js; then
+		record "js living history" 0
+	else
+		record "js living history" 1
+	fi
+	echo
 	echo ">>> JavaScript: native file bridge (tools/l2admin desktop app)"
 	if node tests/js/native_bridge_test.js; then
 		record "js native bridge" 0

@@ -541,6 +541,12 @@ its database tables), and shows the trust warning. It reads and writes the same 
 server reads, so the launcher and the server never disagree about what is enabled. This code is written but not yet
 built or run, since the launcher is a .NET application built on Windows.
 
+The panel lists modules in two sections: User modules (the ones a player added to `game/modules`) and Core modules
+(the ones that ship with the server files). The shipped ones are named, one id per line, in
+`game/modules/core-modules.txt`, which travels with the game files and the patch. When a module is added to or
+removed from `dist/game/modules`, update that list too; `tests/test_core_modules_list.py` fails when the two differ.
+An install without the list shows one plain list, as before.
+
 ## 9. Trust model
 
 Modules are trusted, executable Java code. A dynamically compiled module runs with the server process's

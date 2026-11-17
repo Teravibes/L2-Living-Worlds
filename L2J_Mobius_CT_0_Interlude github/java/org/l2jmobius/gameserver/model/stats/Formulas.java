@@ -472,7 +472,7 @@ public class Formulas
 		// If the player isn't found in the festival, leave the regen rate as it is.
 		if (festivalId < 0)
 		{
-			return 0;
+			return 1;
 		}
 		
 		// Retrieve the X and Y coords for the center of the festival arena the player is in.
@@ -488,7 +488,7 @@ public class Formulas
 		// Check the distance between the player and the player spawn point, in the center of the arena.
 		final double distToCenter = player.calculateDistance2D(festivalCenter[0], festivalCenter[1], 0);
 		
-		return 1.0 - (distToCenter * 0.0005); // Maximum Decreased Regen of ~ -65%;
+		return Math.max(0, 1.0 - (distToCenter * 0.0005)); // Maximum Decreased Regen of ~ -65% inside the arena; never negative
 	}
 	
 	public static double calcSiegeRegenModifier(Player player)
@@ -699,7 +699,12 @@ public class Formulas
 		if (isPvP)
 		{
 			defence *= (skill == null) ? target.calcStat(Stat.PVP_PHYSICAL_DEF, 1, null, null) : target.calcStat(Stat.PVP_PHYS_SKILL_DEF, 1, null, null);
-			defence *= ClassBalanceConfig.PVP_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()];
+			defence *= (skill == null) ? ClassBalanceConfig.PVP_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()] : ClassBalanceConfig.PVP_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()];
+		}
+		else if (attacker.isAttackable() && target.isPlayable())
+		{
+			// Class balance: a player (or its summon) defending against a monster.
+			defence *= (skill == null) ? ClassBalanceConfig.PVE_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()] : ClassBalanceConfig.PVE_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[target.asPlayer().getPlayerClass().getId()];
 		}
 		
 		switch (shld)
@@ -764,7 +769,6 @@ public class Formulas
 			damage *= attacker.getRandomDamageMultiplier();
 		}
 		
-		damage *= attacker.getRandomDamageMultiplier();
 		if ((shld > 0) && PlayerConfig.ALT_GAME_SHIELD_BLOCKS)
 		{
 			damage -= target.getShldDef();
@@ -890,9 +894,12 @@ public class Formulas
 		if (PlayerConfig.ALT_GAME_MAGICFAILURES && !calcMagicSuccess(attacker, target, skill))
 		{
 			CombatCapture.resisted();
+			// A resisted spell is weakened whoever cast it (monsters and summons too); only the messages are for players.
+			final boolean halfResisted = calcMagicSuccess(attacker, target, skill) && ((target.getLevel() - attacker.getLevel()) <= 9);
+			damage = halfResisted ? damage / 2 : 1;
 			if (attacker.isPlayer())
 			{
-				if (calcMagicSuccess(attacker, target, skill) && ((target.getLevel() - attacker.getLevel()) <= 9))
+				if (halfResisted)
 				{
 					if (skill.hasEffectType(EffectType.HP_DRAIN))
 					{
@@ -902,8 +909,6 @@ public class Formulas
 					{
 						attacker.sendPacket(SystemMessageId.YOUR_ATTACK_HAS_FAILED);
 					}
-					
-					damage /= 2;
 				}
 				else
 				{
@@ -911,7 +916,6 @@ public class Formulas
 					sm.addString(target.getName());
 					sm.addSkillName(skill);
 					attacker.sendPacket(sm);
-					damage = 1;
 				}
 			}
 			
@@ -924,8 +928,9 @@ public class Formulas
 		}
 		else if (mcrit)
 		{
-			damage *= attacker.isPlayer() && target.isPlayer() ? 2.5 : 3;
+			damage *= 4; // Interlude: x4 for everyone. Gracia Part 1 cut it to x3 (lineage2wiki.org/gracia1/patch-notes); x2.5 PvP is later still.
 			damage *= attacker.calcStat(Stat.MAGIC_CRIT_DMG, 1, null, null);
+			damage *= Math.max(0, target.calcStat(Stat.DEFENCE_MAGIC_CRITICAL_DAMAGE, 1, attacker, skill)); // Living World: magic critical damage taken (never below 0: no heal)
 			
 			if (attacker.isPlayable())
 			{
@@ -1045,7 +1050,8 @@ public class Formulas
 		}
 		else if (mcrit)
 		{
-			damage *= 3;
+			damage *= 4; // Interlude x4, as for player spells
+			damage *= Math.max(0, target.calcStat(Stat.DEFENCE_MAGIC_CRITICAL_DAMAGE, 1, owner, skill)); // Living World: magic critical damage taken (a cubic's hit)
 		}
 		
 		damage *= calcAttributeBonus(owner, target, skill);
@@ -1248,7 +1254,7 @@ public class Formulas
 		}
 		
 		final int degreeside = (int) target.calcStat(Stat.SHIELD_DEFENCE_ANGLE, 0, null, null) + 120;
-		if ((degreeside < 360) && (Math.abs(target.calculateDirectionTo(attacker) - LocationUtil.convertHeadingToDegree(target.getHeading())) > (degreeside / 2)))
+		if ((degreeside < 360) && (LocationUtil.angleDifference(target.calculateDirectionTo(attacker), LocationUtil.convertHeadingToDegree(target.getHeading())) > (degreeside / 2)))
 		{
 			return 0;
 		}
@@ -1262,13 +1268,10 @@ public class Formulas
 			shldRate *= 1.3;
 		}
 		
-		if ((shldRate > 0) && ((100 - PlayerConfig.ALT_PERFECT_SHLD_BLOCK) < Rnd.get(100)))
+		// A perfect block is a share of successful blocks, so it follows the shield rate (it used to be a flat pre-roll that ignored it).
+		if (shldRate > Rnd.get(100))
 		{
-			shldSuccess = SHIELD_DEFENSE_PERFECT_BLOCK;
-		}
-		else if (shldRate > Rnd.get(100))
-		{
-			shldSuccess = SHIELD_DEFENSE_SUCCEED;
+			shldSuccess = (Rnd.get(100) < PlayerConfig.ALT_PERFECT_SHLD_BLOCK) ? SHIELD_DEFENSE_PERFECT_BLOCK : SHIELD_DEFENSE_SUCCEED;
 		}
 		
 		if (sendSysMsg && target.isPlayer())
@@ -1441,21 +1444,17 @@ public class Formulas
 		final double baseMod = ((((((magicLevel - target.getLevel()) + 3) * skill.getLvlBonusRate()) + activateRate) + 30.0) - targetBaseStat);
 		final double elementMod = calcAttributeBonus(attacker, target, skill);
 		final double traitMod = calcGeneralTraitBonus(attacker, target, skill.getTraitType(), false);
-		final double buffDebuffMod = 1 + (target.calcStat(skill.isDebuff() ? Stat.DEBUFF_VULN : Stat.BUFF_VULN, 1, null, null) / 100);
+		// Vulnerability is a percent of the normal land rate (100): "sub 30" gives 70%, "mul 0.9" (Prophecies, Chant of Victory) gives 90%.
+		final double buffDebuffMod = Math.max(0, target.calcStat(skill.isDebuff() ? Stat.DEBUFF_VULN : Stat.BUFF_VULN, 100, null, null) / 100);
 		double mAtkMod = 1;
 		
 		if (skill.isMagic())
 		{
 			final double mAtk = attacker.getMAtk(null, null);
-			double val = 0;
-			if (attacker.isChargedShot(ShotType.BLESSED_SPIRITSHOTS))
-			{
-				val = mAtk * 3.0; // 3.0 is the blessed spiritshot multiplier
-			}
-			
-			val += mAtk;
-			val = (Math.sqrt(val) / target.getMDef(null, null)) * 11.0;
-			mAtkMod = val;
+			// Spiritshots raise the land rate as they raise damage: M.Atk x4 blessed, x2 plain (plain ones gave nothing). L2Reborn's
+			// Interlude FAQ (docs/gameplay/monsters.md): blessed "Higher chance for successful debuff", plain "Bit lower chance for debuff".
+			final double shot = attacker.isChargedShot(ShotType.BLESSED_SPIRITSHOTS) ? 4.0 : attacker.isChargedShot(ShotType.SPIRITSHOTS) ? 2.0 : 1.0;
+			mAtkMod = (Math.sqrt(mAtk * shot) / target.getMDef(null, null)) * 11.0;
 		}
 		
 		final double rate = baseMod * elementMod * traitMod * mAtkMod * buffDebuffMod;
@@ -1579,10 +1578,10 @@ public class Formulas
 		// Failure calculation
 		if (PlayerConfig.ALT_GAME_MAGICFAILURES && !calcMagicSuccess(attacker, target, skill))
 		{
+			damage /= 2; // whoever cast it
 			if (attacker.isPlayer())
 			{
 				attacker.sendMessage("Damage is decreased because " + target.getName() + " resisted " + attacker.getName() + "'s magic.");
-				damage /= 2;
 			}
 			
 			if (target.isPlayer())
@@ -1593,7 +1592,7 @@ public class Formulas
 		
 		if (mcrit)
 		{
-			damage *= 3;
+			damage *= 4; // Interlude x4, as for player spells
 			attacker.sendPacket(SystemMessageId.MAGIC_CRITICAL_HIT);
 		}
 		
@@ -1610,7 +1609,7 @@ public class Formulas
 		double restorePercent = baseRestorePercent * BaseStat.WIT.calcBonus(caster);
 		if ((restorePercent - baseRestorePercent) > 20.0)
 		{
-			restorePercent += 20.0;
+			restorePercent = baseRestorePercent + 20.0; // WIT adds at most 20 points.
 		}
 		
 		restorePercent = Math.max(restorePercent, baseRestorePercent);
@@ -2011,10 +2010,7 @@ public class Formulas
 		if (isSummon)
 		{
 			result = (int) ((((pkCount * 0.375) + 1) * 60) * 4) - 150;
-			if (result > 10800)
-			{
-				return 10800;
-			}
+			return Math.min(result, 10800);
 		}
 		
 		if (pkCount < 99)

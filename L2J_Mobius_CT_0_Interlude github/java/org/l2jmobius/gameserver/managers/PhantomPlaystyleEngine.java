@@ -76,6 +76,7 @@ public class PhantomPlaystyleEngine
 	private static final double DURABLE_SECONDS = 8; // a target the member needs this long to bring down is worth a setup cast
 	private static final int CONTROL_MAX_TARGETS = 24; // control results remembered per member, LRU like the ledger
 	private static final double CONTROL_PRIOR_TRIES = 5; // how many tries the server's own landing chance counts for against what this fight shows
+	private static final double RAID_MIN_LAND = 15; // percent: a control or debuff the server lands on a raid less often than this is not cast there (the raid's DefenceTrait skills, Formulas.calcEffectChance)
 	private static final long CONTROL_SETTLE_MS = 600; // after the cast time, before the effect is read off the target
 	private static final long DURABLE_CACHE_MS = 1000; // how long a kill-time estimate is reused for the same target
 	/** Fallback engagement reach for melee skills that report no cast range, plus slack on all range gates. */
@@ -377,6 +378,12 @@ public class PhantomPlaystyleEngine
 			}
 			// A raid's add (Queen Ant's nurses, a boss's guards) is burned down, not set up: its debuffs are spent on the boss.
 			if ((entry.use == Use.DEBUFF) && (focus instanceof Attackable) && ((Attackable) focus).isRaidMinion())
+			{
+				continue;
+			}
+			// A raid's own resist skills (DefenceTrait: Shock, Hold, Sleep, Boss...) make a stun or debuff all but never land: the cast
+			// costs its time for a hit the weapon rotation beats, so it is not cast there (the server's own chance, not a guess).
+			if (((entry.use == Use.CONTROL) || (entry.use == Use.DEBUFF)) && raidResists(npc, focus, npc.getKnownSkill(entry.skillId)))
 			{
 				continue;
 			}
@@ -723,6 +730,16 @@ public class PhantomPlaystyleEngine
 				tries[1]++;
 			}
 		}
+	}
+
+	/**
+	 * Whether {@code skill} brings an effect (stun, debuff, DoT, root...) that {@code focus}, a raid, resists nearly always: the server's
+	 * landing chance ({@link Formulas#calcEffectChance}, which reads the raid's DefenceTrait skills and debuff immunity) is under
+	 * {@link #RAID_MIN_LAND}. Plain damage skills have no effect to land and are never held back here.
+	 */
+	private static boolean raidResists(Player npc, Creature focus, Skill skill)
+	{
+		return (skill != null) && focus.isRaid() && skill.hasNegativeEffect() && (skill.getAbnormalTime() > 0) && (Formulas.calcEffectChance(npc, focus, skill) < RAID_MIN_LAND);
 	}
 
 	/**
@@ -1083,6 +1100,10 @@ public class PhantomPlaystyleEngine
 			if ((skill.getPower() <= 0) && focus.isAffectedBySkill(id))
 			{
 				continue; // a pure debuff already on the target
+			}
+			if ((skill.getPower() <= 0) && raidResists(npc, focus, skill))
+			{
+				continue; // a raid that shrugs the effect off: only its damage is left, and the rotation does that better
 			}
 			if (PhantomCombatPolicy.walksIntoMelee(caster, skill.getCastRange(), inReach(npc, focus, skill)))
 			{

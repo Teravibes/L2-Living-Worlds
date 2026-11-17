@@ -18,9 +18,9 @@ import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
  * Turns one Mobius template into the chances {@code NpcTemplate.calculateDrops} actually rolls, in the wire's category form.
  * <ul>
  * <li>Spoil and ungrouped drops: every item rolls on its own at {@code chance * rate}. One certain category, {@code item_chance} is that product.</li>
- * <li>Drop groups at rate 1: items roll in authored (low to high) order against the running sum of their chances times the group chance and the first hit ends the group. The running sum means an item's real chance is not {@code group * chance}, so the
+ * <li>Drop groups at rate 1 with DropGroupIndependentRolls off: items roll in authored (low to high) order against the running sum of their chances times the group chance and the first hit ends the group. The running sum means an item's real chance is not {@code group * chance}, so the
  * product of the walk is what gets published.</li>
- * <li>Drop groups at any other rate: every item rolls on its own at {@code chance * group * rate}, the group no longer stops at one.</li>
+ * <li>Drop groups at any other rate, or with DropGroupIndependentRolls on (the default): every item rolls on its own at {@code chance * group * rate}, the group no longer stops at one.</li>
  * <li>Mobius has no multi-roll rate, a rate scales the chance and the amount. {@code rolls} is therefore always 1, or 0 when the occurrence limit disables the drops.</li>
  * </ul>
  * Not published: the level-gap penalty. Not representable in a template: premium, champion and bonus-stat multipliers, and the per-kill {@code DROP_MAX_OCCURRENCES} cap.
@@ -137,11 +137,12 @@ public final class FermataDropTable
 			}
 			
 			final double rate = chanceRate(item, raid);
-			running = rate == 1 ? running + drop.getChance() : drop.getChance();
+			final boolean onePick = (rate == 1) && !RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS; // as NpcTemplate.calculateDrops: DropGroupIndependentRolls rolls every item on its own
+			running = onePick ? running + drop.getChance() : drop.getChance();
 			final double roll = Math.clamp((running * groupChance * rate) / CERTAIN, 0d, 1d);
 			rolled[i] = reach * roll;
 			peak = Math.max(peak, rolled[i]);
-			if (rate == 1)
+			if (onePick)
 			{
 				reach *= 1 - roll;
 			}

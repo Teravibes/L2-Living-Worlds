@@ -38,7 +38,7 @@ import java.util.logging.Logger;
 /**
  * Analysis export (the {@code AnalysisExport} setting): every decision any bot logs, one JSON line each, and a state sample
  * of every bot every few sim minutes, one CSV row each. Both use the simulation's clock, so a faster run ({@code SimSpeed})
- * gives sim-time curves. Files sit next to the snapshot file; each is moved to a {@code .1} copy when it passes the size cap.
+ * gives sim-time curves. Files sit next to the snapshot file; each is moved to a {@code .1} copy when it passes the size cap (a faster run keeps every full file as a numbered copy, see {@link #rotationTarget}).
  * A new run ({@link #newRun}: a fresh or reset population, or the GM command) moves the files of the last run into
  * {@code LivingPopulation-runs/<sim time>/}, so every file pair holds one run.
  * Decisions are queued by whatever thread logs them and written by the resolver thread.
@@ -228,7 +228,15 @@ public final class SimExport implements DecisionLog.Sink
 		{
 			drainDecisions(); // decisions made before the new run belong to the last one
 			Path target = null;
-			for (Path file : List.of(_samples, _decisions, _fights, _samples.resolveSibling(_samples.getFileName() + ".1"), _decisions.resolveSibling(_decisions.getFileName() + ".1"), _fights.resolveSibling(_fights.getFileName() + ".1")))
+			final List<Path> files = new java.util.ArrayList<>(List.of(_samples, _decisions, _fights));
+			for (Path live : List.of(_samples, _decisions, _fights))
+			{
+				for (int i = 1; Files.exists(chunk(live, i)); i++)
+				{
+					files.add(chunk(live, i));
+				}
+			}
+			for (Path file : files)
 			{
 				if (!Files.exists(file))
 				{
@@ -293,6 +301,30 @@ public final class SimExport implements DecisionLog.Sink
 		}
 	}
 
+	/** @return the file's n-th older copy: {@code name.n} */
+	public static Path chunk(Path file, int n)
+	{
+		return file.resolveSibling(file.getFileName() + "." + n);
+	}
+
+	/**
+	 * Where a file that passed the size cap goes. At speed 1 the one {@code .1} copy is replaced, as always. A faster run
+	 * writes hundreds of megabytes an hour, so there (and once it has left numbered copies behind) every full file becomes
+	 * the next {@code .n} and nothing is replaced: the report reads {@code .1, .2 ... } and then the live file, oldest first.
+	 * @param file the full file
+	 * @param fast whether the sim runs above speed 1
+	 * @return the copy to move it to
+	 */
+	public static Path rotationTarget(Path file, boolean fast)
+	{
+		int highest = 0;
+		while (Files.exists(chunk(file, highest + 1)))
+		{
+			highest++;
+		}
+		return (fast || (highest > 1)) ? chunk(file, highest + 1) : chunk(file, 1);
+	}
+
 	private void append(Path file, String text, String header) throws IOException
 	{
 		if (text.isEmpty())
@@ -305,7 +337,7 @@ public final class SimExport implements DecisionLog.Sink
 		}
 		if (Files.exists(file) && (Files.size(file) > _maxBytes))
 		{
-			Files.move(file, file.resolveSibling(file.getFileName() + ".1"), StandardCopyOption.REPLACE_EXISTING);
+			Files.move(file, rotationTarget(file, LivingClock.speed() > 1), StandardCopyOption.REPLACE_EXISTING);
 		}
 		final String body = ((header != null) && !Files.exists(file)) ? (header + text) : text;
 		Files.write(file, body.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);

@@ -1655,6 +1655,18 @@ quest_id	quest_name	quest_run	task	kind	npc_id	npc_name	npc_spawns	spawn_at	give
 633	In the Forgotten Village	yes	2	hunt							21581	7544	200	0.395	1			P:49698,-60886,-2677:404890020:21557=20;21559=11;21560=10;21563=8;21564=21;21565=13;21566=16;21567=13;21572=11;21574=18;21580=10;21581=11;21583=14									65				yes				
 633	In the Forgotten Village	yes	2	hunt							21583	7544	200	0.397	1			P:49698,-60886,-2677:404890020:21557=20;21559=11;21560=10;21563=8;21564=21;21565=13;21566=16;21567=13;21572=11;21574=18;21580=10;21581=11;21583=14									65				yes				
 633	In the Forgotten Village	yes	3	talk	31388	Mina	Rune/RuneNPCs@59626,-41684,-3000			7544:200									done	57:25000	305235	0					65				yes				
+634	In Search of Fragments of Dimension	yes	1	talk	31501	Dimensional Gate Keeper	SevenSigns/CatacombsNPCs@140532,79384,-5424																				45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21208;21209;21232;21233	7079	40	0.08	5			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21210;21211;21234;21235	7079	40	0.08	6			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21212;21213;21214;21236;21237;21238	7079	40	0.08	7			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21215;21216;21217;21239;21240;21241	7079	40	0.08	8			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21218;21219;21242;21243	7079	40	0.08	9			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21220;21221;21222;21244;21245;21246	7079	40	0.08	10			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21223;21224;21225;21247;21248;21249	7079	40	0.08	11			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21226;21227;21250;21251	7079	40	0.08	12			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21228;21229;21230;21252;21253;21254	7079	40	0.08	13			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	2	hunt							21231;21255	7079	40	0.08	14			T:-21387,81972,0:368816:21221=1;21222=1									45	99			yes				
+634	In Search of Fragments of Dimension	yes	3	talk	31501	Dimensional Gate Keeper	SevenSigns/CatacombsNPCs@140532,79384,-5424			7079:-1									done	7079:40	0	0					45	99			yes				
 636	Truth Beyond the Gate	yes	1	talk	31329	Eliyah	Rune/RuneNPCs@36528,-49024,-1104																				73				yes				
 636	Truth Beyond the Gate	yes	2	talk	32010	Flauron	Rune/RuneNPCs@36432,-51296,720												done	8064:1	0	0					73				yes				
 637	Through the Gate Once More	yes	1	talk	32010	Flauron	Rune/RuneNPCs@36432,-51296,720																				73				no	636		other:faded visitor's mark (enter zone 30100 holding the Visitor's Mark from Q636)	

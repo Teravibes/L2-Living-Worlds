@@ -85,6 +85,8 @@ public class Spawn extends Location
 	private boolean _randomWalk = false; // Is random walk
 	private int _spawnTemplateId = 0;
 	private Location _spawnLocation = null;
+	/** Spawn group this spawn is a slot of, null for regular spawns */
+	private SpawnGroup _group = null;
 	
 	/**
 	 * Constructor of Spawn.<br>
@@ -260,6 +262,29 @@ public class Spawn extends Location
 			// Schedule the next respawn.
 			RespawnTaskManager.getInstance().add(oldNpc, System.currentTimeMillis() + (hasRespawnRandom() ? Rnd.get(_respawnMinDelay, _respawnMaxDelay) : _respawnMinDelay));
 		}
+		
+		// Notify the spawn group, it rolls the replacement itself.
+		if (_group != null)
+		{
+			_group.onUnitDeath(this);
+		}
+	}
+	
+	/**
+	 * @return the spawn group this spawn is a slot of, {@code null} for regular spawns
+	 */
+	public SpawnGroup getGroup()
+	{
+		return _group;
+	}
+	
+	/**
+	 * Sets the spawn group this spawn is a slot of.
+	 * @param group the owning spawn group
+	 */
+	public void setGroup(SpawnGroup group)
+	{
+		_group = group;
 	}
 	
 	/**
@@ -270,7 +295,12 @@ public class Spawn extends Location
 	{
 		while (_currentCount < _maximumCount)
 		{
-			doSpawn();
+			final int previousCount = _currentCount;
+			if ((doSpawn() == null) && (_currentCount == previousCount))
+			{
+				// Respawn is disabled or the NPC could not be created, looping again would never end.
+				break;
+			}
 		}
 		
 		_doRespawn = _respawnMinDelay > 0;
@@ -372,6 +402,100 @@ public class Spawn extends Location
 		// Reset decay info
 		npc.setDecayed(false);
 		
+		final Location where = respawnLocation(npc);
+		if (where == null)
+		{
+			return null;
+		}
+		
+		final int newlocx = where.getX();
+		final int newlocy = where.getY();
+		final int newlocz = where.getZ();
+		
+		npc.stopAllEffects();
+		
+		// Set the HP and MP of the Npc to the max
+		npc.setCurrentHpMp(npc.getMaxHp(), npc.getMaxMp());
+		
+		// Clear script variables
+		if (npc.hasVariables())
+		{
+			npc.getVariables().getSet().clear();
+		}
+		
+		// Set is not random walk default value
+		npc.setRandomWalking(_randomWalk);
+		
+		// Set the heading of the Npc (random heading if not defined)
+		if (getHeading() == -1)
+		{
+			npc.setHeading(Rnd.get(61794));
+		}
+		else
+		{
+			npc.setHeading(getHeading());
+		}
+		
+		// Reset summoner
+		npc.setSummoner(null);
+		
+		// Reset summoned list
+		npc.resetSummonedNpcs();
+		
+		// Link the Npc to this Spawn
+		npc.setSpawn(this);
+		
+		// Spawn NPC
+		npc.spawnMe(newlocx, newlocy, newlocz);
+		
+		// Make sure info is broadcasted in instances
+		if (npc.getInstanceId() > 0)
+		{
+			npc.broadcastInfo();
+		}
+		
+		notifyNpcSpawned(npc);
+		
+		// Check for overriden by spawnlist AIData
+		if (_name != null)
+		{
+			NpcPersonalAIData.getInstance().initializeNpcParameters(npc, this, _name);
+		}
+		
+		_spawnedNpcs.add(npc);
+		
+		// Increase the current number of Npcs managed by this Spawn
+		_currentCount++;
+		
+		// Minions
+		if (npc.isMonster() && NpcData.getMasterMonsterIDs().contains(npc.getId()))
+		{
+			npc.asMonster().getMinionList().spawnMinions(npc.getTemplate().getParameters().getMinionList("Privates"));
+		}
+		
+		if (npc.isAttackable())
+		{
+			npc.asAttackable().setChampion(false);
+		}
+		
+		// Set champion on next spawn
+		if (canBeChampion(npc) && (Rnd.get(100) < ChampionMonstersConfig.CHAMPION_FREQUENCY))
+		{
+			npc.asAttackable().setChampion(true);
+		}
+		
+		return npc;
+	}
+	
+	/**
+	 * Where a (re)spawned npc of this spawn stands: its territory's random point or the exact spawn point, shifted by the random spawn setting, at the
+	 * geodata's height. The part of {@link #initializeNpc} that picks the place, so the cold bot sim's monster ledger can give a monster it keeps alive the place a
+	 * real respawn would.
+	 * @param npc the npc
+	 * @return the place, or null when the spawn has none
+	 */
+	public Location respawnLocation(Npc npc)
+	{
 		int newlocx = 0;
 		int newlocy = 0;
 		int newlocz = -10000;
@@ -443,79 +567,18 @@ public class Spawn extends Location
 			}
 		}
 		
-		npc.stopAllEffects();
-		
-		// Set the HP and MP of the Npc to the max
-		npc.setCurrentHpMp(npc.getMaxHp(), npc.getMaxMp());
-		
-		// Clear script variables
-		if (npc.hasVariables())
-		{
-			npc.getVariables().getSet().clear();
-		}
-		
-		// Set is not random walk default value
-		npc.setRandomWalking(_randomWalk);
-		
-		// Set the heading of the Npc (random heading if not defined)
-		if (getHeading() == -1)
-		{
-			npc.setHeading(Rnd.get(61794));
-		}
-		else
-		{
-			npc.setHeading(getHeading());
-		}
-		
-		// Reset summoner
-		npc.setSummoner(null);
-		
-		// Reset summoned list
-		npc.resetSummonedNpcs();
-		
-		// Link the Npc to this Spawn
-		npc.setSpawn(this);
-		
-		// Spawn NPC
-		npc.spawnMe(newlocx, newlocy, newlocz);
-		
-		// Make sure info is broadcasted in instances
-		if (npc.getInstanceId() > 0)
-		{
-			npc.broadcastInfo();
-		}
-		
-		notifyNpcSpawned(npc);
-		
-		// Check for overriden by spawnlist AIData
-		if (_name != null)
-		{
-			NpcPersonalAIData.getInstance().initializeNpcParameters(npc, this, _name);
-		}
-		
-		_spawnedNpcs.add(npc);
-		
-		// Increase the current number of Npcs managed by this Spawn
-		_currentCount++;
-		
-		// Minions
-		if (npc.isMonster() && NpcData.getMasterMonsterIDs().contains(npc.getId()))
-		{
-			npc.asMonster().getMinionList().spawnMinions(npc.getTemplate().getParameters().getMinionList("Privates"));
-		}
-		
-		if (npc.isAttackable())
-		{
-			npc.asAttackable().setChampion(false);
-		}
-		
-		// Set champion on next spawn
-		if (ChampionMonstersConfig.CHAMPION_ENABLE && npc.isMonster() && !npc.isQuestMonster() && !_template.isUndying() && !npc.isRaid() && !npc.isRaidMinion() && (ChampionMonstersConfig.CHAMPION_FREQUENCY > 0) && (npc.getLevel() >= ChampionMonstersConfig.CHAMP_MIN_LEVEL) && (npc.getLevel() <= ChampionMonstersConfig.CHAMP_MAX_LEVEL) && (ChampionMonstersConfig.CHAMPION_ENABLE_IN_INSTANCES || (getInstanceId() == 0)) && (Rnd.get(100) < ChampionMonstersConfig.CHAMPION_FREQUENCY))
-		{
-			npc.asAttackable().setChampion(true);
-		}
-		
-		return npc;
+		return new Location(newlocx, newlocy, newlocz);
+	}
+
+	/**
+	 * Whether a respawn of this npc may roll to be a champion (everything but the roll itself: {@link ChampionMonstersConfig#CHAMPION_FREQUENCY} percent), so the
+	 * cold bot sim's monster ledger can re-roll a monster it keeps alive by the same rule.
+	 * @param npc the npc
+	 * @return true if it may
+	 */
+	public boolean canBeChampion(Npc npc)
+	{
+		return ChampionMonstersConfig.CHAMPION_ENABLE && npc.isMonster() && !npc.isQuestMonster() && !_template.isUndying() && !npc.isRaid() && !npc.isRaidMinion() && (ChampionMonstersConfig.CHAMPION_FREQUENCY > 0) && (npc.getLevel() >= ChampionMonstersConfig.CHAMP_MIN_LEVEL) && (npc.getLevel() <= ChampionMonstersConfig.CHAMP_MAX_LEVEL) && (ChampionMonstersConfig.CHAMPION_ENABLE_IN_INSTANCES || (getInstanceId() == 0));
 	}
 	
 	public static void addSpawnListener(SevenSignsFestival listener)

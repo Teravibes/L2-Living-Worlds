@@ -20,6 +20,8 @@ const NAV_ICONS = {
   map:'<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   live:'<circle cx="12" cy="12" r="3"/><path d="M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>',
   raw:'<path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/>',
+  coin:'<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   chev:'<path d="M6 9l6 6 6-6"/>'
 };
 function navIcon(n){
@@ -36,9 +38,16 @@ function navItems(){
     { group:"Phantoms", items:[cfg("phantoms"), cfg("pvp"), cfg("olympiad"),
       { id:"__ps", nav:"Playstyles", icon:"style", open:() => psRender() },
       { id:"__bc", nav:"Bot Clans", icon:"clan", open:() => bcRender() }] },
-    { group:"World", items:[cfg("raids"), cfg("gameplay"),
-      { id:"__fpc", nav:"Population map", icon:"map", open:() => fpcOpenTab() },
-      { id:"__lp", nav:"Living Population", icon:"live", open:() => lpRender() }] },
+    { group:"World", items:[cfg("raids"), cfg("gameplay"), cfg("combatlimits"),
+      { id:"__fpc", nav:"Population map", icon:"map", open:() => fpcOpenTab() }] },
+    { group:"Living Population", items:[
+      { id:"__lp_ov", nav:"Overview", icon:"live", open:() => lpOpen("__lp_ov") },
+      { id:"__lp", nav:"World map", icon:"map", open:() => lpOpen("__lp") },
+      { id:"__lp_bots", nav:"Bots", icon:"phantom", open:() => lpOpen("__lp_bots") },
+      { id:"__lp_rank", nav:"Rankings", icon:"olymp", open:() => lpOpen("__lp_rank") },
+      { id:"__lp_clans", nav:"Clans", icon:"clan", open:() => lpOpen("__lp_clans") },
+      { id:"__lp_market", nav:"Market", icon:"coin", open:() => lpOpen("__lp_market") },
+      { id:"livingpop", nav:"Settings", icon:"gear" }] },
     { group:"Advanced", items:[{ id:"__raw", nav:"Raw editor", icon:"raw", open:() => rawRefresh() }] },
   ].map(g => ({ group:g.group, items:g.items.filter(Boolean) })).filter(g => g.items.length);
 }
@@ -74,20 +83,14 @@ function lpMissingPanel(){
   const sec = document.createElement("section");
   sec.className = "panel curated";
   sec.dataset.panel = "livingpop";
-  sec.innerHTML = lpSwitchHtml("livingpop") +
-    '<div class="panel-head"><p class="eyebrow">World</p><h2>Living Population</h2>' +
+  sec.innerHTML =
+    '<div class="panel-head"><p class="eyebrow">Living Population</p><h2>Settings</h2>' +
     '<p>Living Population module not installed.</p>' +
     '<span class="file-chip">game/modules/living-population/config/module.ini</span></div>' +
     '<div class="note">This server folder has no Living Population module, so there are no settings to show. ' +
     'Copy the living-population folder into game/modules, then pick the folder again.</div>';
   return sec;
 }
-// Monitor / Settings switch shown on both Living Population pages.
-function lpSwitchHtml(active){
-  const b = (id, label) => '<button type="button" data-seg="' + id + '" aria-pressed="' + (active === id) + '">' + label + '</button>';
-  return '<div class="seg" role="group" aria-label="Living Population view">' + b("__lp", "Monitor") + b("livingpop", "Settings") + '</div>';
-}
-
 /* ---------- settings rows ---------- */
 // The value the file had when it was loaded or last saved, so a row can show it was changed.
 function savedVal(file, key){
@@ -321,7 +324,7 @@ const pal = { sel: 0, items: [] };
 function palIndex(){
   const out = [];
   navItems().forEach(g => g.items.forEach(it => out.push({ go:it.id, label:it.nav, sub:g.group || "", where:"Page", hay:it.nav.toLowerCase(), rank:1 })));
-  if (state.files[LP_MODULE_FILE]) out.push({ go:"livingpop", label:"Living Population settings", sub:"World", where:"Page", hay:"living population settings", rank:1 });
+  if (state.files[LP_MODULE_FILE]) out.push({ go:"livingpop", label:"Living Population settings", sub:"Living Population", where:"Page", hay:"living population settings", rank:1 });
   const known = new Set();
   PANELS.forEach(p => {
     if (!state.files[p.file]) return;
@@ -450,10 +453,10 @@ function wireShell(){
     const b = e.target.closest("[data-undo-key]");
     if (b){ undoKey(b.dataset.undoFile, b.dataset.undoKey); reviewOpen(); }
   };
-  // Overview cards, tool tiles and the Living Population Monitor/Settings switch.
+  // Overview cards, tool tiles and the links between the Living Population pages.
   document.getElementById("panels").addEventListener("click", e => {
-    const b = e.target.closest("[data-go],[data-seg]");
-    if (b) openTab(b.dataset.go || b.dataset.seg);
+    const b = e.target.closest("[data-go]");
+    if (b) openTab(b.dataset.go);
   });
   window.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")){ e.preventDefault(); palOpen(); }
@@ -529,7 +532,7 @@ function renderRawFile(basename, body){
 
 function switchTab(id){
   state.activeTab = id;
-  const navId = id === "livingpop" ? "__lp" : id;   // the settings page lives under the monitor's entry
+  const navId = id === "__lp_bot" ? "__lp_bots" : id;   // a bot's own page lives under the Bots entry
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === navId));
   document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.dataset.panel === id));
   document.body.classList.toggle("fpc-active", id === "__fpc");   // full-bleed map tab: suppress the 100vw h-scrollbar
@@ -553,7 +556,6 @@ function refreshDirtyUI(){
     if (id === "__ps"){ t.classList.toggle("dirty", psd); return; }
     if (id === "__bc"){ t.classList.toggle("dirty", bcd); return; }
     if (id === "__raw"){ t.classList.toggle("dirty", dirty.length > 0); return; }
-    if (id === "__lp"){ const lp = PANELS.find(p => p.id === "livingpop"); t.classList.toggle("dirty", !!(state.files[LP_MODULE_FILE] && panelDirty(lp))); return; }
     const panel = PANELS.find(p => p.id === id);
     t.classList.toggle("dirty", !!(panel && state.files[panel.file] && panelDirty(panel)));
   });

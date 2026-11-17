@@ -27,6 +27,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.Door;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.residences.ClanHall;
+import org.l2jmobius.gameserver.model.siege.Siege;
 import org.l2jmobius.gameserver.model.siege.SiegeClan;
 import org.l2jmobius.gameserver.model.siege.SiegeClanType;
 import org.l2jmobius.gameserver.model.zone.type.SiegableHallZone;
@@ -183,6 +184,7 @@ public class SiegableHall extends ClanHall
 	public void updateNextSiege()
 	{
 		final Calendar callendar = Calendar.getInstance();
+		callendar.setTimeInMillis(Siege.stockNow()); // real time, or the sim clock above speed 1 (the cold layer owns the calendar then)
 		callendar.add(Calendar.DAY_OF_YEAR, _scheduleConfig[0]);
 		callendar.add(Calendar.MONTH, _scheduleConfig[1]);
 		callendar.add(Calendar.YEAR, _scheduleConfig[2]);

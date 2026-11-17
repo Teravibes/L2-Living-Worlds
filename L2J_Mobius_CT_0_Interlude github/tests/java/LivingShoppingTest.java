@@ -1771,11 +1771,51 @@ public class LivingShoppingTest extends LivingTestFixtures
 		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
 		final ColdLife.Context withQuests = new ColdLife.Context(context.catalog(), context.supply(), context.travel(), context.priceBook(), context.occupancy(), context.random(), context.risk(), context.expToNext(), context.classQuestMs(), context.skills(), context.gear(), context.combat(), context.workshop(), context.storage(), sideData, context.maxLevel());
 		final boolean broochKept = ColdLife.keep(broochHolder, withQuests).getOrDefault(7262, 0L) == 1L;
+		final ColdBot pilotBrooch = bot(60, "Near Woods", 0L, 10L, 2L, 5000);
+		pilotBrooch.setId(-broochHolder.getId() - 1L); // a real player's character on autopilot: negative row id
+		pilotBrooch.getItems().takeIn(7262, 1L);
+		check("a real player's character on autopilot keeps the Antique Brooch as on main", broochKept && (ColdLife.keep(pilotBrooch, withQuests).getOrDefault(7262, 0L) == 1L));
 		sideData.disable(Set.of(119));
 		final boolean broochOff = !ColdLife.keep(broochHolder, withQuests).containsKey(7262);
 		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
 		broochHolder.addQuestDone(119);
 		check("Q620's Antique Brooch is kept only while Q119 is walked and not done", broochSold && broochKept && broochOff && !ColdLife.keep(broochHolder, withQuests).containsKey(7262));
+		// Q634 fragments: kept (never sold) in a rift band, sold below it; wanted below two runs of the area's cost, by the minded only
+		final ColdBot fragments = bot(50, "Near Woods", 0L, 10L, 2L, 5000);
+		fragments.getItems().takeIn(7079, 30L);
+		final ColdBot lowFragments = bot(20, "Near Woods", 0L, 10L, 2L, 5000);
+		lowFragments.getItems().takeIn(7079, 30L);
+		check("fragments are kept in a rift band and not below it", (ColdLife.keep(fragments, context).get(7079) == 30L) && !ColdLife.keep(lowFragments, context).containsKey(7079));
+		final org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules fragRules = new org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules(2, 4, List.of(18, 21, 24, 27, 30, 33), 10_000L, 480, 600, 1.5);
+		check("a bot wants fragments in a band below two runs of its area's cost (level 50: area 3, 24 each)", org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 50, 47) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 50, 48) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 20, 0) && !org.l2jmobius.gameserver.livingpop.DimensionalRifts.wantsFragments(fragRules, 90, 0));
+		ColdLife.setRiftRules(new org.l2jmobius.gameserver.livingpop.DimensionalRifts.Rules(2, 4, List.of(18, 21, 24, 27, 30, 33), 10_000L, 480, 600, 1.5));
+		final ColdBot rested = bot(50, "Near Woods", 0L, 10L, 2L, 5000);
+		long mindedId = 1;
+		rested.setId(mindedId);
+		while (!ColdLife.riftMinded(rested))
+		{
+			rested.setId(++mindedId);
+		}
+		final boolean wantsNow = ColdLife.wantsFragments(rested, 0L);
+		rested.setFragmentRestUntil(ColdLife.FRAGMENT_REST_MS);
+		final ColdBot restLoaded = bot(50, "Near Woods", 0L, 10L, 2L, 5000);
+		restLoaded.setId(mindedId);
+		restLoaded.setStatsJson(rested.getStatsJson());
+		check("a rift-minded bot in a band wants fragments, and not during the 6 h rest after it gave up Q634 (kept in the saved counters)", wantsNow && !ColdLife.wantsFragments(rested, ColdLife.FRAGMENT_REST_MS - 1L) && ColdLife.wantsFragments(rested, ColdLife.FRAGMENT_REST_MS) && (restLoaded.getFragmentRestUntil() == ColdLife.FRAGMENT_REST_MS));
+		int minded = 0;
+		int mindedClan = 0;
+		final ColdBot pick = new ColdBot();
+		for (long id = 1; id <= 4000; id++)
+		{
+			pick.setId(id);
+			pick.setClanId(0L);
+			minded += ColdLife.riftMinded(pick) ? 1 : 0;
+			pick.setClanId(7L);
+			mindedClan += ColdLife.riftMinded(pick) ? 1 : 0;
+		}
+		check("about 10% of clanless bots and 30% of clan members go for fragments", (minded > 320) && (minded < 480) && (mindedClan > 1100) && (mindedClan < 1300));
+		ColdLife.setRiftRules(null);
+		check("with no rift rules no bot wants fragments", !ColdLife.wantsFragments(fragments, 0L));
 		check("what it does not keep counts toward its purse", bot.getItemsWorth() == (100L + 2000L + 750L));
 		// Clan reputation quests pay the script's reputation; Q234's weapon is one of the script's list the bot owns.
 		final Random rep = new Random(5);

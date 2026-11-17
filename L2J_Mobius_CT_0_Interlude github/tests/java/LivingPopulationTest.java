@@ -649,6 +649,11 @@ public class LivingPopulationTest
 		check("gear grade follows the tier", json.contains("\"gearLevel\":20,\"gearGrade\":\"D\""));
 		check("a hot bot lists what it wears", json.contains("\"equipment\":[{\"slot\":\"weapon\",\"item\":\"Sword of Revolution +3\"},{\"slot\":\"chest\",\"item\":\"Mithril \\\"Shirt\\\"\"}]"));
 		check("a cold bot lists no worn items", json.indexOf("\"equipment\"") == json.lastIndexOf("\"equipment\""));
+		final java.util.Map<Long, List<String[]>> withIds = new java.util.HashMap<>();
+		withIds.put(2L, java.util.List.<String[]> of(new String[] { "weapon", "Sword of Revolution +3", "D", "129", "3" }, new String[] { "chest", "Leather Shirt", "none", "22", "0" }, new String[] { "other", "Wooden Arrow", "", "17", "0" }));
+		final String idJson = ColdBotStatus.render(java.util.List.of(hot), 0, 1L, 10, withIds, level -> 1000L, 80);
+		check("a worn item carries its id and enchant for the monitor's icons", idJson.contains("{\"slot\":\"weapon\",\"item\":\"Sword of Revolution +3\",\"grade\":\"D\",\"id\":129,\"enchant\":3}"));
+		check("an unenchanted worn item has no enchant, and an item without a grade has no grade", idJson.contains("{\"slot\":\"chest\",\"item\":\"Leather Shirt\",\"grade\":\"none\",\"id\":22}") && idJson.contains("{\"slot\":\"other\",\"item\":\"Wooden Arrow\",\"id\":17}"));
 		check("the short render has starter gear", ColdBotStatus.render(java.util.List.of(cold), 0, 1L).contains("\"gearLevel\":0,\"gearGrade\":\"none\""));
 		// A worn piece with a grade carries it for the panel's gear line; one without (arrows) carries none.
 		final java.util.Map<Long, List<String[]>> graded = new java.util.HashMap<>();
@@ -775,10 +780,12 @@ public class LivingPopulationTest
 		check("zone combat: the class guess applies only without a zone factor", (ColdRisk.danger(risk, 40, 37, 43, 20, 4, 4, 6).deathsPerHour() < ColdRisk.danger(risk, 40, 37, 43, 20, 4, 4, 10).deathsPerHour()) && (Math.abs(ColdRisk.danger(risk, 40, 37, 43, 20, 4, 4, 6, 1.0).deathsPerHour() - ColdRisk.danger(risk, 40, 37, 43, 20, 4, 4, 10, 1.0).deathsPerHour()) < 1e-9));
 		check("zone combat: a zone with no rest rows is not rest-modeled (the fixed rests stay)", !model.restModeled("Nowhere"));
 		check("zone combat: mob level is read from the data", (Math.abs(model.mobLevel("Mid") - 42.0) < 1e-9) && (model.mobLevel("Nowhere") < 0));
-		check("exp gap: a bot 11+ levels over the zone earns nothing", ZoneCombat.outleveled(25, 4.0, 11) && ZoneCombat.outleveled(15, 4.0, 11));
-		check("exp gap: inside the limit earns", !ZoneCombat.outleveled(14, 4.0, 11) && !ZoneCombat.outleveled(42, 42.0, 11));
-		check("exp gap: far below the zone earns nothing too", ZoneCombat.outleveled(20, 42.0, 11) && !ZoneCombat.outleveled(35, 42.0, 11));
-		check("exp gap: unknown zone or no limit never blocks", !ZoneCombat.outleveled(80, -1.0, 11) && !ZoneCombat.outleveled(80, 4.0, 0));
+		check("exp gap: full up to 5 over, then x 5/6 a level (Reborn 83/69/58/48%), no cutoff", (ZoneCombat.levelShare(5) == 1.0) && (ZoneCombat.levelShare(0) == 1.0) && (Math.round(ZoneCombat.levelShare(6) * 100) == 83) && (Math.round(ZoneCombat.levelShare(7) * 100) == 69) && (Math.round(ZoneCombat.levelShare(8) * 100) == 58) && (Math.round(ZoneCombat.levelShare(9) * 100) == 48) && (Math.round(ZoneCombat.levelShare(10) * 100) == 40) && (ZoneCombat.levelShare(21) > 0.0));
+		check("exp gap: a monster above the bot pays it all", ZoneCombat.levelShare(-22) == 1.0);
+		ZoneCombat.setExpGap(true);
+		check("exp gap: on, a zone 6 under the bot pays 83%, an unknown zone all", (Math.round(ZoneCombat.expShare(10, 4.0) * 100) == 83) && (ZoneCombat.expShare(80, -1.0) == 1.0));
+		ZoneCombat.setExpGap(false);
+		check("exp gap: off pays all", ZoneCombat.expShare(80, 4.0) == 1.0);
 		// buffed leveling: a share of the full buffer party, per role
 		final String withBuffs = ZONE_DATA + "\nBUFF\tmelee\t40\t1.25\t1.10\t1.40\nBUFF\tmage\t40\t1.60\t1.10\t1.40";
 		final ZoneCombat buffed;
@@ -841,7 +848,7 @@ public class LivingPopulationTest
 			final ZoneCombat.PartyOutcome healerParty = rot.party("Rot", 97, 40, mage, 1.0, 1.0, false, 3);
 			final ZoneCombat.PartyOutcome tankParty = rot.party("Rot", 90, 40, rot.curveStats(ZoneCombat.Role.TANK, 2, 2), 1.0, 1.0, false, 3);
 			check("party: a healer gets a party outcome", (healerParty != null) && (healerParty.slot() == 3));
-			final double[] serverBonus = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
+			final double[] serverBonus = { 1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72 };
 			final int[] sizes = new int[10];
 			boolean sharesFit = true;
 			for (int v = 0; v < 64; v++)

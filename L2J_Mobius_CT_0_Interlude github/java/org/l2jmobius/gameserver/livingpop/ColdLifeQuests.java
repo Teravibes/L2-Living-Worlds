@@ -260,13 +260,13 @@ final class ColdLifeQuests
 			}
 			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 			// Only the best weapon of the list, and only into the weapon slot: work it out on a copy first.
-			final List<LivingGear.Change> trial = LivingGear.wearDrops(new EnumMap<>(gear), choices, fit, bot.getLevel(), shop.items());
+			final List<LivingGear.Change> trial = LivingGear.wearDrops(new EnumMap<>(gear), choices, fit, bot.getLevel(), withEnchants(bot, shop.items()));
 			if (trial.isEmpty() || (trial.get(0).slot() != LivingGear.Slot.WEAPON))
 			{
 				continue;
 			}
 			final LivingGear.Piece chosen = trial.get(0).piece();
-			final List<LivingGear.Change> changes = LivingGear.wearDrops(gear, List.of(chosen), fit, bot.getLevel(), shop.items());
+			final List<LivingGear.Change> changes = LivingGear.wearDrops(gear, List.of(chosen), fit, bot.getLevel(), withEnchants(bot, shop.items()));
 			if (changes.isEmpty())
 			{
 				continue;
@@ -932,7 +932,32 @@ final class ColdLifeQuests
 	 */
 	private static boolean switchClass(ColdBot bot, long now, Context context)
 	{
-		if (!noGearOrder(bot, context) || !bot.switchClass())
+		if (!noGearOrder(bot, context))
+		{
+			return false;
+		}
+		if (bot.isHotLock() && !VILLAGE_MASTER.equals(bot.getActivity()))
+		{
+			// A live bot changes class in front of a village master, as players do, never in the street (as the class change, FPC-387).
+			final Town town = context.catalog().town(bot.getTown());
+			Point master = null;
+			if (town != null)
+			{
+				for (Point at : town.masters().values())
+				{
+					if ((master == null) || (TravelLeg.walk(point(bot), at, 0L, 1.0).durationMs() < TravelLeg.walk(point(bot), master, 0L, 1.0).durationMs()))
+					{
+						master = at;
+					}
+				}
+			}
+			if (master != null)
+			{
+				walkToMaster(bot, master, VILLAGE_MASTER, now, context);
+				return false; // switched once there (advance)
+			}
+		}
+		if (!bot.switchClass())
 		{
 			return false;
 		}
@@ -1001,9 +1026,9 @@ final class ColdLifeQuests
 	 */
 	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
-		if (bot.isHotLock())
+		if (bot.isHotLock() && _classLocked.test(bot.getId()))
 		{
-			return false; // a live bot changes class only cold, so its character never disagrees with its row
+			return false; // a real player's character the autopilot drives: no subclass, no class switch
 		}
 		if (bot.isOnSub() && !bot.isNoble() && subPathClosed(bot, context))
 		{
@@ -1227,6 +1252,10 @@ final class ColdLifeQuests
 			{
 				return bot.isNoble();
 			}
+			if (gate.startsWith("pk>=") || gate.equals(ColdQuest.SIN_EATER_GATE))
+			{
+				return ColdQuest.pkGate(bot.getPkKills()).test(gate); // its PK count; Q422's Sin Eater level is the quest's run (ColdKarma.reliefRoll)
+			}
 			if (gate.equals("path"))
 			{
 				return false; // a path quest is started by its path, never drawn
@@ -1251,6 +1280,45 @@ final class ColdLifeQuests
 		return _questGates.meets(bot, gate);
 	}
 
+	/** Q422 Repent Your Sins: takes the PK count down. */
+	public static final int REPENT_QUEST = 422;
+
+	/** @return whether the bot is on its Q422 run: its Black Judge visits are not met with guards (shortcut: the guards' attack on the Black Judge's towns is skipped for the run; upgrade with a guard row) */
+	static boolean onRepentRun(ColdBot bot)
+	{
+		final ColdQuest.State run = ColdQuest.State.decode(bot.getSideRun());
+		return (run != null) && run.quests().contains(REPENT_QUEST);
+	}
+
+	/** Starts Q422 for a bot with a lot of PKs when it may take it (its level window, the adena its visits cost). */
+	static boolean startRepent(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final ColdQuest.Side listed = context.quests().sides().get(REPENT_QUEST);
+		// The script has no level cap, but the table gives a side quest without one 10 levels above its minimum (Q422 would end at 51): a repent has no cap here, as in the script.
+		final ColdQuest.Side side = (listed == null) ? null : new ColdQuest.Side(listed.minLevel(), Integer.MAX_VALUE, listed.races(), listed.mage(), listed.repeat(), listed.after(), listed.classes(), listed.gates());
+		if ((side == null) || !side.allows(bot.getLevel(), bot.getRace(), LivingSupplies.isMystic(bot.getClassId()), bot.getClassId(), bot::questDone, REPENT_QUEST, bot.getPkKills()) || (context.quests().totalCost(REPENT_QUEST) > bot.getAdena()))
+		{
+			return false;
+		}
+		final ColdQuest.State state = new ColdQuest.State(List.of(REPENT_QUEST), 0, new HashMap<>());
+		bot.setSideRun(state.encode());
+		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " to work off its " + bot.getPkKills() + " PKs"));
+		return true;
+	}
+
+	/** Q422 done: a Sin Eater level took 1 to 10 PKs off (ColdKarma.reliefRoll). A hot bot's live character loses them at its next quest reward (HotColdHandoff). */
+	static void repented(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final int removed = ColdKarma.reliefRoll(context.random());
+		final int left = ColdKarma.relieved(bot.getPkKills(), removed);
+		if (bot.isHotLock())
+		{
+			bot.holdPkRelief(removed);
+		}
+		bot.setPkKills(left);
+		events.add(new DecisionLog.Event(null, "Repented at the Black Judge: " + removed + " PKs gone, " + left + " left"));
+	}
+
 	/**
 	 * Side quests: a bot with no class change, pet quest or side quest under way takes, at {@link ColdLife#_sideQuestChance} a town visit, one of the side quests it may
 	 * start (ColdQuest.Side: its level window, race, class, fighter or mystic, the quests it needs done, a one-time quest not done yet) and can pay for (the adena
@@ -1269,7 +1337,7 @@ final class ColdLifeQuests
 	/** @param inTown whether it is in town (the noblesse path changes its class only there) */
 	public static void progressSideQuest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
-		if (inTown && !bot.isHotLock() && bot.isOnSub() && !bot.isNoble() && (bot.getQuest() == null) && subPathClosed(bot, context))
+		if (inTown && bot.isOnSub() && !bot.isNoble() && (bot.getQuest() == null) && subPathClosed(bot, context))
 		{
 			// The way to noblesse closed: back to its main class at once, whatever side quest or pet quest it has under way on the subclass.
 			if (bot.getSideRun() != null)
@@ -1299,9 +1367,13 @@ final class ColdLifeQuests
 			}
 			return;
 		}
-		if (noblessePath(bot, now, context, events, inTown))
+		if (noblessePath(bot, now, context, events, inTown) || VILLAGE_MASTER.equals(bot.getActivity()))
 		{
-			return;
+			return; // (a live bot walking to the village master for its switch takes no side quest on the way)
+		}
+		if ((bot.getPkKills() >= ColdKarma.repentPkKills()) && startRepent(bot, context, events))
+		{
+			return; // a bot with this many PKs goes to the Black Judge before anything else
 		}
 		if (context.random().nextDouble() >= _sideQuestChance)
 		{
@@ -1313,10 +1385,16 @@ final class ColdLifeQuests
 		final List<Integer> open = new ArrayList<>();
 		final List<Double> weights = new ArrayList<>();
 		double total = 0.0;
+		boolean wantsFragments = false;
 		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
 		{
 			if ((side.getKey() != Q_FATE) && (side.getKey() != Q_MIMIR) && side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
 			{
+				if (side.getKey() == ColdLife.FRAGMENT_QUEST)
+				{
+					wantsFragments = ColdLife.wantsFragments(bot, now); // not drawn by its pay (it pays nothing but the fragments): taken when the bot wants them
+					continue;
+				}
 				final double ratio = sideWorthRatio(bot, side.getKey(), context);
 				final double weight = Double.isNaN(ratio) ? 1.0 : ratio; // no figures yet (a fresh bot): every quest weighs the same
 				if (weight > 0.0)
@@ -1326,6 +1404,14 @@ final class ColdLifeQuests
 					total += weight;
 				}
 			}
+		}
+		if (wantsFragments)
+		{
+			// shortcut: the forced pick skips sideWorthRatio, questerTrait and the weights (Q634 pays only fragments, which the ratio cannot value); upgrade by pricing a fragment against the rift's loot
+			final ColdQuest.State state = new ColdQuest.State(List.of(ColdLife.FRAGMENT_QUEST), 0, new HashMap<>());
+			bot.setSideRun(state.encode());
+			events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " for fragments to enter the Dimensional Rift"));
+			return;
 		}
 		if (open.isEmpty())
 		{
@@ -1493,7 +1579,7 @@ final class ColdLifeQuests
 		{
 			return Double.NaN;
 		}
-		final double expPerKill = combat.expPerKill(bot.getZone()) * combat.expRate(); // the experience a kill gives at the server's XP rate, the same units as a reward after RateQuestRewardXP
+		final double expPerKill = combat.expPerKill(bot.getZone()) * ZoneCombat.expShare(bot.getLevel(), combat.mobLevel(bot.getZone())) * combat.expRate(); // the experience a kill gives at the server's XP rate and level gap, the same units as a reward after RateQuestRewardXP
 		return (expPerKill <= 0.0) ? Double.NaN : (((bot.getIncomeRate() / (bot.getKillRate() * 60.0)) * POTION_EXP_WEIGHT) / expPerKill);
 	}
 
@@ -1844,6 +1930,10 @@ final class ColdLifeQuests
 		if ((bot.getQuest() == null) && !petInProgress(bot))
 		{
 			bot.setSideRun(null);
+			if (state.quests().get(0) == FRAGMENT_QUEST)
+			{
+				bot.setFragmentRestUntil(now + FRAGMENT_REST_MS);
+			}
 			events.add(new DecisionLog.Event(null, "Gave up the quest " + name + " at step " + (state.task() + 1) + ": still not done after " + minutes(stalled) + " of hunting on it"));
 			return;
 		}
@@ -2181,11 +2271,15 @@ final class ColdLifeQuests
 			{
 				continue;
 			}
-			final long count = ColdQuest.rewardItem(item.getKey(), item.getValue());
+			final long count = (item.getKey() == DimensionalRifts.FRAGMENT) ? item.getValue() : ColdQuest.rewardItem(item.getKey(), item.getValue()); // fragments are drops in the script (no quest reward rate)
 			if (count > 0L)
 			{
 				items.put(item.getKey(), count);
 			}
+		}
+		if (step.done() == REPENT_QUEST)
+		{
+			repented(bot, context, events);
 		}
 		bot.addQuestDone(step.done()); // a repeatable one too: a later quest may need it done (Side.after); Side.allows still lets a repeatable be taken again
 		bot.setSideRun(null);
@@ -2425,6 +2519,49 @@ final class ColdLifeQuests
 		bot.setActivity(NEWBIE_GUIDE);
 		bot.setLeg(new TravelLeg(from, guide, now, now + walk + context.travel().errandStopMs()));
 		return true;
+	}
+
+	/** @return the adena a gambler may stake: what is above its operating reserve */
+	static long gamblingSpare(ColdBot bot, Context context)
+	{
+		return SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), context.supply()));
+	}
+
+	/**
+	 * A gambler with a race to bet on or a finished race's ticket to claim rides the town gatekeeper's free ride to the Monster
+	 * Race Track and walks to the Race Manager ({@link BotRace}); the bet or the claim is made there, see {@link #finishRaceTrack}.
+	 * @return whether it set off
+	 */
+	static boolean raceTrip(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
+	{
+		if (!BotRace.wantsTrip(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events))
+		{
+			return false;
+		}
+		final Point from = BotRace.ARRIVAL;
+		final long walk = TravelLeg.walk(from, BotRace.MANAGER, 0L, context.travel().moveSpeed()).durationMs();
+		moveTo(bot, from);
+		bot.setActivity(RACE_TRACK);
+		bot.setLeg(new TravelLeg(from, BotRace.MANAGER, now, now + walk + context.travel().errandStopMs()));
+		events.add(new DecisionLog.Event(null, "Took the " + town.name() + " gatekeeper (free) to the Monster Race Track"));
+		return true;
+	}
+
+	/** At the Race Manager: claims and bets (see {@link BotRace#atManager}), then rides back to the town it left; its errands run again on arrival. */
+	static void finishRaceTrack(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final Town town = context.catalog().town(bot.getTown());
+		if (town == null)
+		{
+			bot.setLeg(null);
+			bot.setActivity(HUNTING);
+			return;
+		}
+		BotRace.atManager(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events);
+		bot.setRaceBack(true);
+		bot.setActivity(TO_TOWN);
+		bot.setLeg(TravelLeg.stay(point(bot), now, context.travel().escapeCastMs()));
+		events.add(new DecisionLog.Event(null, "Rode back to " + town.name() + " from the Race Manager (free)"));
 	}
 
 	/** At the Newbie Guide: the buffs last an hour, for the level it has now. */

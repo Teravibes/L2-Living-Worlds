@@ -319,7 +319,7 @@ public class PhantomPartyManager
 	static final int RES_SCROLL_CAST_RANGE = 400; // skill 2014's cast range - a scroll-rezzer closes to this first
 	static final int RES_SCROLL_CLAIM_MS = 16000; // hold the corpse claim across the scroll's long (~15s) cast so no second scroll is burned on it
 	// Knight cubics (Temple Knight / Shillien Knight trees). A knight keeps its core cubic (Life / Vampiric) up on its own
-	// and summons the others only when the leader asks. The summoner classes' mass cubics are out of scope.
+	// and summons the others only when the leader asks. The mass cubic summons (Warlock, Elemental and Phantom Summoner) are ordered as "mass storm / aqua / phantom".
 	static final int SUMMON_STORM_CUBIC = 10;
 	static final int SUMMON_VAMPIRIC_CUBIC = 22;
 	static final int SUMMON_PHANTOM_CUBIC = 33;
@@ -329,16 +329,22 @@ public class PhantomPartyManager
 	static final int SUMMON_BINDING_CUBIC = 1279;
 	static final int SUMMON_AQUA_CUBIC = 1280;
 	static final int SUMMON_SPARK_CUBIC = 1281;
-	static final Map<Integer, Integer> CUBIC_BY_SKILL = Map.of( //
-		SUMMON_STORM_CUBIC, Cubic.STORM_CUBIC, //
-		SUMMON_VAMPIRIC_CUBIC, Cubic.VAMPIRIC_CUBIC, //
-		SUMMON_PHANTOM_CUBIC, Cubic.POLTERGEIST_CUBIC, // Phantom Cubic's stock id is POLTERGEIST_CUBIC
-		SUMMON_LIFE_CUBIC, Cubic.LIFE_CUBIC, //
-		SUMMON_VIPER_CUBIC, Cubic.VIPER_CUBIC, //
-		SUMMON_ATTRACTIVE_CUBIC, Cubic.ATTRACT_CUBIC, //
-		SUMMON_BINDING_CUBIC, Cubic.BINDING_CUBIC, //
-		SUMMON_AQUA_CUBIC, Cubic.AQUA_CUBIC, //
-		SUMMON_SPARK_CUBIC, Cubic.SPARK_CUBIC);
+	static final int SUMMON_MASS_STORM_CUBIC = 1328;
+	static final int SUMMON_MASS_AQUA_CUBIC = 1329;
+	static final int SUMMON_MASS_PHANTOM_CUBIC = 1330;
+	static final Map<Integer, Integer> CUBIC_BY_SKILL = Map.ofEntries( //
+		Map.entry(SUMMON_STORM_CUBIC, Cubic.STORM_CUBIC), //
+		Map.entry(SUMMON_VAMPIRIC_CUBIC, Cubic.VAMPIRIC_CUBIC), //
+		Map.entry(SUMMON_PHANTOM_CUBIC, Cubic.POLTERGEIST_CUBIC), // Phantom Cubic's stock id is POLTERGEIST_CUBIC
+		Map.entry(SUMMON_LIFE_CUBIC, Cubic.LIFE_CUBIC), //
+		Map.entry(SUMMON_VIPER_CUBIC, Cubic.VIPER_CUBIC), //
+		Map.entry(SUMMON_ATTRACTIVE_CUBIC, Cubic.ATTRACT_CUBIC), //
+		Map.entry(SUMMON_BINDING_CUBIC, Cubic.BINDING_CUBIC), //
+		Map.entry(SUMMON_AQUA_CUBIC, Cubic.AQUA_CUBIC), //
+		Map.entry(SUMMON_SPARK_CUBIC, Cubic.SPARK_CUBIC), //
+		Map.entry(SUMMON_MASS_STORM_CUBIC, Cubic.STORM_CUBIC), //
+		Map.entry(SUMMON_MASS_AQUA_CUBIC, Cubic.AQUA_CUBIC), //
+		Map.entry(SUMMON_MASS_PHANTOM_CUBIC, Cubic.POLTERGEIST_CUBIC)); // the mass summons give the same cubics to the whole party
 	static final int CUBIC_CRYSTAL_ID = PhantomServitorRules.CUBIC_CRYSTAL_ID; // Crystal: D-Grade, consumed by every cubic summon (3-20 each)
 	static final int CUBIC_CRYSTAL_STOCK = 1000; // top-up when a knight runs short, like the buffers' reagent stock
 	// "drop / no / stop / dismiss the viper cubic": remove a cubic instead of summoning it.
@@ -3409,7 +3415,6 @@ public class PhantomPartyManager
 	private Player defendTarget(Member state, long now, boolean selfOnly)
 	{
 		final Player npc = state.npc;
-		final int radius = FakePlayersConfig.PHANTOM_PVP_DEFEND_RADIUS;
 		final List<Player> protectedList = new ArrayList<>();
 		protectedList.add(npc); // self-defense always applies
 		if (!selfOnly)
@@ -3439,7 +3444,7 @@ public class PhantomPartyManager
 						continue;
 					}
 					final Player mate = (Player) victim;
-					if ((mate != npc) && !mate.isDead() && (npc.calculateDistance2D(mate) <= radius) && PhantomManager.sameClanOrAlly(npc, mate) && !protectedList.contains(mate))
+					if ((mate != npc) && !mate.isDead() && PhantomManager.sameClanOrAlly(npc, mate) && pm.withinDefendRange(npc, mate, now) && !protectedList.contains(mate))
 					{
 						protectedList.add(mate);
 					}
@@ -3451,7 +3456,7 @@ public class PhantomPartyManager
 		final PhantomManager manager = PhantomManager.getInstance();
 		for (Player prot : protectedList)
 		{
-			if ((prot == null) || prot.isDead() || (npc.calculateDistance2D(prot) > radius))
+			if ((prot == null) || prot.isDead() || !manager.withinDefendRange(npc, prot, now))
 			{
 				continue;
 			}

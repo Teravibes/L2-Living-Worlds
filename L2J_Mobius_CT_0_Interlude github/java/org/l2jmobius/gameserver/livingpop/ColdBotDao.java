@@ -18,6 +18,10 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -27,10 +31,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.database.DatabaseFactory;
+import org.l2jmobius.gameserver.managers.GlobalVariablesManager;
 
 /**
  * Persistence for cold bots against the module-owned {@code living_population_bots} table.
@@ -42,6 +50,22 @@ import org.l2jmobius.commons.database.DatabaseFactory;
 public class ColdBotDao
 {
 	private static final Logger LOGGER = Logger.getLogger(ColdBotDao.class.getName());
+
+	/** A faster run (SimSpeed above 1) hands its marked rows to the flusher this often, in real milliseconds (a crash loses at most this much plus the write). */
+	private static final long FLUSH_REAL_MS = 5000L;
+	/** ... or when this much sim time has passed since the last flush, whichever comes first (10 sim minutes). */
+	private static final long FLUSH_SIM_MS = 600_000L;
+	/** After this many writes in a row fail the flush stops: the database is most likely down, and every further row would only wait for its connection. */
+	private static final int FLUSH_MAX_FAILURES = 3;
+	/** Bots whose row is older than their state: written by the next {@link #flush()} (SimSpeed above 1 only). */
+	private final WriteBehind<ColdBot> _dirty = new WriteBehind<>();
+	private final ReentrantLock _flushLock = new ReentrantLock(); // one flush at a time, forced or by the flusher
+	private final Object _flusherLock = new Object(); // guards _flusher's start and end
+	private volatile boolean _writeBehind; // set while the resolver runs; off at stop and shutdown, so a late update writes at once
+	private volatile long _lastFlushAt; // real time
+	private volatile long _lastFlushSim; // sim time
+	private volatile boolean _flushQueued;
+	private volatile ExecutorService _flusher; // the thread the periodic flush runs on, so the resolver tick never waits for the database
 
 	private volatile TownStock _stock; // the town stock, whose trader listings a bot's sale changed are saved with its row; null when the stock is not saved
 
@@ -205,6 +229,141 @@ public class ColdBotDao
 		}
 	}
 
+	/** The global variable that keeps how many lines of the zone renames file are applied on this database. */
+	private static final String ZONE_RENAMES_VAR = "LivingZoneRenames";
+
+	/**
+	 * Moves saved bots out of zones a zones.xml rebuild renamed or removed ({@code data/zone_renames.tsv}: old name, tab, new name;
+	 * append only). Each line is applied exactly once per database: the bots' zone column, the dry zone they remember in their stats
+	 * and the count of lines done are written in one transaction, so a failure or a crash part way leaves all of it as it was and the
+	 * next start tries again, and a line done is never applied twice (run again, a line whose old name is now another area's new name
+	 * would move bots that belong there). The lines past the old count go in one statement, so a new name that is also an old one is
+	 * not moved twice.
+	 * @param file the renames file
+	 */
+	public void renameZones(String file)
+	{
+		final List<String[]> renames = new ArrayList<>();
+		try
+		{
+			for (String line : Files.readAllLines(Path.of(file), StandardCharsets.UTF_8))
+			{
+				final String[] cols = line.split("\t");
+				if (!line.startsWith("#") && (cols.length == 2) && !cols[0].isBlank() && !cols[1].isBlank())
+				{
+					renames.add(cols);
+				}
+			}
+		}
+		catch (IOException e)
+		{
+			LOGGER.warning("LivingPopulation: could not read " + file + ", saved bots keep their zone names: " + e.getMessage());
+			return;
+		}
+		final GlobalVariablesManager variables = GlobalVariablesManager.getInstance();
+		final int done = Math.max(0, variables.getInt(ZONE_RENAMES_VAR, 0));
+		if (done >= renames.size())
+		{
+			return;
+		}
+		final List<String[]> pending = renames.subList(done, renames.size());
+		final StringBuilder sql = new StringBuilder("UPDATE " + TABLE + " SET zone = CASE zone");
+		final StringBuilder in = new StringBuilder();
+		for (int i = 0; i < pending.size(); i++)
+		{
+			sql.append(" WHEN ? THEN ?");
+			in.append((i == 0) ? "?" : ",?");
+		}
+		sql.append(" END WHERE zone IN (").append(in).append(')');
+		final int moved;
+		final int dry;
+		try (Connection con = DatabaseFactory.getConnection())
+		{
+			final boolean autoCommit = con.getAutoCommit();
+			con.setAutoCommit(false);
+			try
+			{
+				try (PreparedStatement ps = con.prepareStatement(sql.toString()))
+				{
+					int p = 1;
+					for (String[] rename : pending)
+					{
+						ps.setString(p++, rename[0]);
+						ps.setString(p++, rename[1]);
+					}
+					for (String[] rename : pending)
+					{
+						ps.setString(p++, rename[0]);
+					}
+					moved = ps.executeUpdate();
+				}
+				dry = renameDryZones(con, pending);
+				try (PreparedStatement ps = con.prepareStatement("REPLACE INTO global_variables (var, value) VALUES (?, ?)"))
+				{
+					ps.setString(1, ZONE_RENAMES_VAR);
+					ps.setString(2, String.valueOf(renames.size()));
+					ps.executeUpdate();
+				}
+				con.commit();
+			}
+			catch (Exception e)
+			{
+				con.rollback();
+				throw e;
+			}
+			finally
+			{
+				con.setAutoCommit(autoCommit);
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not move saved bots out of renamed zones, nothing was changed and the next start tries again: " + e.getMessage(), e);
+			return;
+		}
+		variables.set(ZONE_RENAMES_VAR, renames.size()); // written above with the moves; kept in memory too, so a later storeMe() writes it back
+		LOGGER.info("LivingPopulation: " + pending.size() + " zone renames applied, " + moved + " saved bots moved" + ((dry > 0) ? (", " + dry + " remembered dry zones renamed.") : "."));
+	}
+
+	/**
+	 * The dry zone a bot remembers in its stats (counters "dryZone") follows the same renames as the zone column, in the same transaction: each name is
+	 * looked up in the pending lines and replaced at most once, so a chain (A to B, B to C) moves A only to B.
+	 * @param con the connection the renames run in
+	 * @param pending the rename lines applied now (old name, new name)
+	 * @return how many bots had their remembered dry zone renamed
+	 * @throws java.sql.SQLException when a read or write fails (the caller rolls everything back)
+	 */
+	private int renameDryZones(Connection con, List<String[]> pending) throws java.sql.SQLException
+	{
+		final java.util.Map<String, String> renames = new java.util.HashMap<>();
+		for (String[] rename : pending)
+		{
+			renames.putIfAbsent(rename[0], rename[1]);
+		}
+		final java.util.regex.Pattern dry = java.util.regex.Pattern.compile("\"dryZone\":\"([^\"]*)\"");
+		int renamed = 0;
+		try (PreparedStatement select = con.prepareStatement("SELECT id,stats_json FROM " + TABLE + " WHERE stats_json LIKE ?");
+			PreparedStatement update = con.prepareStatement("UPDATE " + TABLE + " SET stats_json=? WHERE id=?"))
+		{
+			select.setString(1, "%\"dryZone\"%");
+			try (ResultSet rs = select.executeQuery())
+			{
+				while (rs.next())
+				{
+					final String json = rs.getString("stats_json");
+					final java.util.regex.Matcher m = dry.matcher(json);
+					if (m.find() && renames.containsKey(m.group(1)))
+					{
+						update.setString(1, json.substring(0, m.start(1)) + renames.get(m.group(1)) + json.substring(m.end(1)));
+						update.setLong(2, rs.getLong("id"));
+						renamed += update.executeUpdate();
+					}
+				}
+			}
+		}
+		return renamed;
+	}
+
 	/**
 	 * Loads every cold bot row.
 	 * @return the bots (an empty list when the table is empty), or null when the read fails (the failure is logged), so
@@ -212,6 +371,7 @@ public class ColdBotDao
 	 */
 	public List<ColdBot> loadAll()
 	{
+		flush(); // a read of the table sees every update made so far
 		final List<ColdBot> bots = new ArrayList<>();
 		// Use a PreparedStatement, not a plain Statement.executeQuery(String): the latter trips MySQL
 		// Connector/J's "cannot issue statements that do not produce result sets" pre-check when the server
@@ -358,6 +518,7 @@ public class ColdBotDao
 	 */
 	public boolean delete(ColdBot bot)
 	{
+		_dirty.unmark(bot); // no later flush writes a row of a bot that is gone
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("DELETE FROM " + TABLE + " WHERE id=?"))
 		{
@@ -455,19 +616,154 @@ public class ColdBotDao
 	 * Persists the mutable fields of a resolved bot. When it sold items to a town trader since its last save, the trader's
 	 * listings for them are written in the same transaction: the items leave the bot and reach the stock together, or not
 	 * at all.
+	 * <p>Above speed 1 (a SimSpeed run, while the resolver runs) the row is only marked: {@link #flush()} writes the bot's
+	 * state as it is by then, so a bot updated many times costs one write and an older state never lands over a newer one.
+	 * A failed write stays marked and is tried again by the next flush. Callers that need the row on disk before they go
+	 * on read the table through this class ({@link #loadAll()} flushes first) or call {@link #flush()}.
 	 * @param bot the bot to update
-	 * @return true on success
+	 * @return true on success (above speed 1: true once it is marked)
 	 */
 	public boolean update(ColdBot bot)
 	{
-		final TownStock stock = _stock;
-		synchronized ((stock == null) ? this : stock)
+		if (_writeBehind && (LivingClock.speed() > 1))
 		{
-			return updateLocked(bot, stock);
+			_dirty.mark(bot); // no flush from here: the caller may hold the bot's lock, and a flush takes other bots' locks
+			return true;
+		}
+		_dirty.unmark(bot); // speed 1: this write is the newest state
+		return writeRow(bot);
+	}
+
+	private boolean writeRow(ColdBot bot)
+	{
+		return writeRow(bot, null);
+	}
+
+	/**
+	 * Writes one bot's row, read in one piece. The bot's lock comes first, then the stock's: the order a resolver holding the bot (resolveBot) and
+	 * then touching the stock also takes them in. @param firstError when not null, a failure goes in [0] (the first one only) instead of the log
+	 */
+	private boolean writeRow(ColdBot bot, String[] firstError)
+	{
+		final TownStock stock = _stock;
+		synchronized (bot)
+		{
+			synchronized ((stock == null) ? this : stock)
+			{
+				return updateLocked(bot, stock, firstError);
+			}
 		}
 	}
 
-	private boolean updateLocked(ColdBot bot, TownStock stock)
+	/**
+	 * Writes every marked row now, on the calling thread, and returns when all that can be written are. Safe from any thread; waits for a flush
+	 * already running. NEVER call it while holding a bot's lock: the flush needs each marked bot's lock, and the resolver holds one while it resolves
+	 * that bot above speed 1. Call it before reading rows another way, on a speed change, at a snapshot and at stop. A database that is down is logged once.
+	 */
+	public void flush()
+	{
+		_flushLock.lock();
+		try
+		{
+			_lastFlushAt = System.currentTimeMillis();
+			_lastFlushSim = LivingClock.now();
+			if (_dirty.isEmpty())
+			{
+				return;
+			}
+			final String[] first = new String[1];
+			final int[] streak = new int[1];
+			final int failed = _dirty.flush(bot ->
+			{
+				if (streak[0] >= FLUSH_MAX_FAILURES)
+				{
+					return false; // not tried: WriteBehind puts it back, so it stays marked
+				}
+				final boolean ok = writeRow(bot, first);
+				streak[0] = ok ? 0 : (streak[0] + 1);
+				return ok;
+			});
+			if (failed > 0)
+			{
+				LOGGER.warning("LivingPopulation: " + failed + " bot row(s) are not written yet and stay queued for the next flush" + ((streak[0] >= FLUSH_MAX_FAILURES) ? " (the database looks down: rows after the third failure were not tried)" : "") + ": " + first[0]);
+			}
+		}
+		finally
+		{
+			_flushLock.unlock();
+		}
+	}
+
+	/**
+	 * The resolver's tick ended: hands the marked rows to the flusher thread when 5 real seconds or 10 sim minutes have passed since the last flush,
+	 * whichever comes first. Returns at once; the resolver never waits for the database.
+	 */
+	public void tickEnded()
+	{
+		final ExecutorService flusher = _flusher;
+		if ((flusher == null) || _flushQueued || _dirty.isEmpty())
+		{
+			return;
+		}
+		if (((System.currentTimeMillis() - _lastFlushAt) < FLUSH_REAL_MS) && ((LivingClock.now() - _lastFlushSim) < FLUSH_SIM_MS))
+		{
+			return;
+		}
+		_flushQueued = true;
+		try
+		{
+			flusher.execute(() ->
+			{
+				try
+				{
+					flush();
+				}
+				catch (RuntimeException e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: the row flush failed: " + e.getMessage(), e);
+				}
+				finally
+				{
+					_flushQueued = false;
+				}
+			});
+		}
+		catch (RuntimeException e)
+		{
+			_flushQueued = false; // the flusher was shut down: the next forced flush writes them
+		}
+	}
+
+	/** @return whether updates are being held back for a flush now (the resolver runs and the speed is above 1) */
+	public boolean writesBehind()
+	{
+		return _writeBehind && (LivingClock.speed() > 1);
+	}
+
+	/** @param on whether updates above speed 1 are held until a flush; turned off, every update writes at once (and the flusher thread ends) */
+	public void setWriteBehind(boolean on)
+	{
+		_writeBehind = on;
+		synchronized (_flusherLock)
+		{
+			if (on && (_flusher == null))
+			{
+				_flusher = Executors.newSingleThreadExecutor(runnable ->
+				{
+					final Thread thread = new Thread(runnable, "LivingPopulation-RowFlusher");
+					thread.setDaemon(true);
+					return thread;
+				});
+			}
+			else if (!on && (_flusher != null))
+			{
+				_flusher.shutdown();
+				_flusher = null;
+			}
+		}
+	}
+
+	private boolean updateLocked(ColdBot bot, TownStock stock, String[] firstError)
 	{
 		final List<String> sold = (stock == null) ? List.of() : bot.takeSoldToTrader();
 		try (Connection con = DatabaseFactory.getConnection();
@@ -500,7 +796,14 @@ public class ColdBotDao
 		catch (Exception e)
 		{
 			sold.forEach(entry -> bot.soldToTrader(entry.substring(entry.indexOf(':') + 1), Integer.parseInt(entry.substring(0, entry.indexOf(':'))))); // written with the next save
-			LOGGER.log(Level.WARNING, "LivingPopulation: failed to update cold bot id " + bot.getId() + ": " + e.getMessage(), e);
+			if (firstError == null)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: failed to update cold bot id " + bot.getId() + ": " + e.getMessage(), e);
+			}
+			else if (firstError[0] == null)
+			{
+				firstError[0] = "bot id " + bot.getId() + ": " + e;
+			}
 			return false;
 		}
 	}

@@ -208,9 +208,10 @@ public class LivingPopulationManager
 		}
 		return off;
 	}
+	private final List<AbstractEventListener> _crystalKillListeners = new ArrayList<>(); // on the soul-crystal monsters' templates: a live bot's last hit levels its crystal
 	private final List<AbstractEventListener> _questKillListeners = new ArrayList<>(); // on the quest monsters' templates, so a live bot's kill of one rolls its quest drop (item 17C)
 	private volatile ColdQuest.Data _quests; // the class quests the cold quest runner walks (quest_steps.tsv), loaded with the fight tables
-	private volatile boolean _expGap = true; // no hunting experience when outleveled for the zone, like the server
+	private volatile boolean _expGap = true; // hunting pays x 5/6 a level past 5 levels above the zone's monsters, like the server
 	private volatile String _combatFile = "modules/living-population/data/zone_combat.tsv";
 	private volatile long[] _kitPrices; // gear kit price by grade, from the item data (see kitPrices)
 	private final Map<String, DropYield.Yield> _zoneYields = new ConcurrentHashMap<>(); // zone|level|spoiler|gear -> per kill
@@ -236,6 +237,22 @@ public class LivingPopulationManager
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
 	private final Random _random = new Random();
+	private final PvpReferee _referee = new PvpReferee(id -> _handoff.olympiadHeld(id)); // every cold PvP feature goes through it; a bot in the real Olympiad queue is never free
+	private final LivingPk _pk = new LivingPk(_dao, _random, _referee); // player killing, karma and repenting among the bots
+	private final BotDuels _duels = new BotDuels(_random, _dao::update, _referee);
+	private final ColdRevenge _coldRevenge = new ColdRevenge(_random, _dao::update, (victimClan, killerClan) -> LivingClans.clanHit(victimClan, killerClan, ClanGrudges.Hit.MEMBER_KILLED), (clanA, clanB) ->
+	{
+		final Clan clan = ClanTable.getInstance().getClan(clanA);
+		return (clan != null) && clan.isAtWarWith(clanB);
+	}, _referee);
+	private final Map<String, Long> _botStartedAt = new ConcurrentHashMap<>(); // bot id and real player's object id -> when the bot last attacked that player (wall clock)
+
+	/** @return the Living Population's random (seeded by SimSeed), for static helpers that roll for the cold sim */
+	static Random seededRandom()
+	{
+		return getInstance()._random;
+	}
+	private volatile long _simSeed; // SimSeed: 0 = unseeded; else the Random above is reseeded with it at every start
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
 	private volatile boolean _closing;
@@ -286,6 +303,9 @@ public class LivingPopulationManager
 		@Override public void setTargetLevel(int value) { _targetLevel = value; }
 		@Override public LivingPopulationTestGear testGear() { return _testGear; }
 		@Override public void safeTestGearTick() { LivingPopulationManager.this.safeTestGearTick(); }
+		@Override public void simTickWork() { LivingPopulationManager.this.simTickWork(); }
+		@Override public void calendarsTick() { LivingPopulationManager.this.calendarsTick(); }
+		@Override public void releaseCalendars() { LivingPopulationManager.this.releaseCalendars(); }
 		@Override public void closeForShutdown() { LivingPopulationManager.this.closeForShutdown(); }
 		@Override public void stop() { LivingPopulationManager.this.stop(); }
 		@Override public void scheduleResolve(ScheduledExecutorService executor, long delayMs) { LivingPopulationManager.this.scheduleResolve(executor, delayMs); }
@@ -410,6 +430,7 @@ public class LivingPopulationManager
 		@Override public long shotFloor(int itemId) { return LivingPopulationManager.this.shotFloor(itemId); }
 		@Override public void listenForQuestKills(ColdQuest.Data quests) { LivingPopulationManager.this.listenForQuestKills(quests); }
 		@Override public void dropQuestKillListeners() { LivingPopulationManager.this.dropQuestKillListeners(); }
+		@Override public void listenForCrystalKills() { LivingPopulationManager.this.listenForCrystalKills(); }
 		@Override public void seed(long now) { LivingPopulationManager.this.seed(now); }
 		@Override public void renamePlaceholders(List<ColdBot> bots) { LivingPopulationManager.this.renamePlaceholders(bots); }
 		@Override public int dwarfLine(long botId) { return LivingPopulationManager.this.dwarfLine(botId); }
@@ -463,7 +484,7 @@ public class LivingPopulationManager
 	 * @param params the tuning ({@code enabled} false keeps the flat kill and death rates)
 	 * @param dataFile the generated zone_combat.tsv
 	 * @param buffShares per role (tank, melee, bow, mage) the share of the buffer party's buffs the bots have while leveling, 0 to 1 (null or zeros = unbuffed)
-	 * @param expLevelGap whether hunting gives no experience when the bot is {@code MonsterExpMaxLevelDifference} or more levels away from the zone's monsters (uses the same data file)
+	 * @param expLevelGap whether hunting pays x 5/6 a level past 5 levels above the zone's monsters, as the server does (uses the same data file)
 	 */
 	public void setZoneLimits(boolean respawnLimit, double respawnShare, double aggroRisk, boolean zoneExp)
 	{
@@ -564,6 +585,12 @@ public class LivingPopulationManager
 	private volatile Map<String, Integer> _raceShares; // module.ini RaceShare*: each race's share of new bots, null for an even split over the starting classes
 
 	/** @param on whether bot parties play the Festival of Darkness on paper (BotFestival) */
+	/** @param seed SimSeed: 0 leaves the manager's random unseeded; any other value seeds it at every start */
+	public void setSimSeed(long seed)
+	{
+		_simSeed = seed;
+	}
+
 	public void setBotFestival(boolean on)
 	{
 		_festival.setEnabled(on);
@@ -925,6 +952,152 @@ public class LivingPopulationManager
 	}
 
 	/** Once a minute with TestGearBots on: dresses each bot not in its test set yet (new bots, a new grade with AUTO). */
+	private long _simTestGearAt; // resolver thread: sim time of the last test-gear pass above speed 1
+
+	/**
+	 * Above speed 1, once per resolver tick (resolver thread): the passes the snapshot tick (every SnapshotIntervalSeconds of REAL time)
+	 * and the test-gear tick (every minute of real time) make by sim time at speed 1, so they keep pace with the sim clock. The snapshot
+	 * and test-gear ticks skip them meanwhile; at speed 1 nothing changes.
+	 */
+	private boolean _manorOnSim; // resolver thread: the stock manor's periods are held and run on the sim calendar
+	private boolean _fishOnSim; // resolver thread: the same for the Fishing Championship week
+	private boolean _pointsOnSim; // resolver thread: and the raid points' daily reset and Monday pay-out
+
+	/**
+	 * Every resolver tick, at any speed (the module runs, whatever else is switched on): moves the manor's periods and the Fishing Championship week to the sim calendar above
+	 * speed 1 and back at 1x. The stock real schedules are held only while this has taken them over (the flags), and handed back by {@link #releaseCalendars} at stop.
+	 */
+	private void calendarsTick()
+	{
+		final boolean fast = LivingClock.speed() > 1;
+		final long now = LivingClock.now();
+		try // one try for each calendar, and its flag is set only after its switch worked, so a throw is tried again and never skips the others
+		{
+			final org.l2jmobius.gameserver.managers.CastleManorManager manor = org.l2jmobius.gameserver.managers.CastleManorManager.getInstance();
+			if (org.l2jmobius.gameserver.config.GeneralConfig.ALLOW_MANOR && (fast != _manorOnSim))
+			{
+				manor.setSimCalendar(fast, now);
+				_manorOnSim = fast;
+				LOGGER.info(fast ? ("LivingPopulation: the manor periods run on the sim calendar at " + LivingClock.speed() + "x (the stock real schedule is held).") : "LivingPopulation: the manor periods are back on the real schedule.");
+			}
+			if (_manorOnSim)
+			{
+				manor.simTick(now);
+			}
+		}
+		catch (RuntimeException e)
+		{
+			calendarFailed("manor", e);
+		}
+		try
+		{
+			final org.l2jmobius.gameserver.managers.FishingChampionshipManager fishing = org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance();
+			if (org.l2jmobius.gameserver.config.GeneralConfig.ALT_FISH_CHAMPIONSHIP_ENABLED && (fast != _fishOnSim))
+			{
+				fishing.setSimCalendar(fast, now);
+				_fishOnSim = fast;
+			}
+			if (_fishOnSim)
+			{
+				fishing.simTick(now);
+			}
+		}
+		catch (RuntimeException e)
+		{
+			calendarFailed("championship", e);
+		}
+		try
+		{
+			final org.l2jmobius.gameserver.managers.RaidBossPointsManager points = org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance();
+			if (fast != _pointsOnSim)
+			{
+				points.setSimCalendar(fast, now);
+				_pointsOnSim = fast;
+				LOGGER.info(fast ? ("LivingPopulation: the raid points' daily reset and Monday clan pay-out run on the sim calendar at " + LivingClock.speed() + "x (the stock real timer does nothing meanwhile).") : "LivingPopulation: the raid points' reset is back on the real timer.");
+			}
+			if (_pointsOnSim)
+			{
+				points.simTick(now);
+			}
+		}
+		catch (RuntimeException e)
+		{
+			calendarFailed("raid points", e);
+		}
+	}
+
+	private final java.util.Set<String> _calendarFailed = new java.util.HashSet<>();
+
+	/** Logs a sim calendar's failure once (it is tried again every tick). */
+	private void calendarFailed(String calendar, RuntimeException e)
+	{
+		if (_calendarFailed.add(calendar))
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the " + calendar + " sim calendar failed: " + e.getMessage() + "; tried again next tick.", e);
+		}
+	}
+
+	/**
+	 * At stop and shutdown (after the resolver has stopped, before the held rows are flushed): every stock real schedule a sim calendar holds runs
+	 * again (the manor, the championship, the raid points, the boss respawns and altar waits, the Olympiad and Seven Signs, the castle, hall and
+	 * cursed weapon clocks). The one place for it: a sim calendar adds its release here. Each release does nothing when its calendar was not held.
+	 */
+	void releaseCalendars()
+	{
+		try
+		{
+			if (_manorOnSim)
+			{
+				_manorOnSim = false;
+				org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().setSimCalendar(false, LivingClock.now());
+			}
+			if (_fishOnSim)
+			{
+				_fishOnSim = false;
+				org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance().setSimCalendar(false, LivingClock.now());
+			}
+			if (_pointsOnSim)
+			{
+				_pointsOnSim = false;
+				org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance().setSimCalendar(false, LivingClock.now());
+			}
+			_raidRuntime.releaseCalendars();
+			LivingSieges.releaseClocks(); // the castle and hall sieges, the cursed weapons and the clan halls' timers go back to real time with real dates
+		}
+		catch (RuntimeException e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not hand a sim calendar back: " + e.getMessage(), e);
+		}
+		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.release(); // the stock Olympiad and Seven Signs timers run again if the sim calendars held them
+		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.release();
+	}
+
+	private void simTickWork()
+	{
+		// shortcut: these run once per resolve interval (30 s of sim time by default) instead of every SnapshotIntervalSeconds (5 s) at speed 1; lower ColdResolveIntervalSeconds if a threshold shorter than that matters.
+		final long now = LivingClock.now();
+		try
+		{
+			sweepTownStock();
+			overflowTownStock();
+			checkRequests();
+			expireGearOrders();
+			if (_strife.roll(now))
+			{
+				LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(now));
+			}
+			if ((now - _simTestGearAt) >= TEST_GEAR_EVERY_MS)
+			{
+				_simTestGearAt = now;
+				_testGear.safeTestGearTick();
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: sim-time pass failed: " + e.getMessage(), e);
+		}
+	}
+
 	private void safeTestGearTick()
 	{
 		_lifecycle.safeTestGearTick();
@@ -1178,6 +1351,22 @@ public class LivingPopulationManager
 	public boolean isPinned(long botId)
 	{
 		return _handoff.isPinned(botId);
+	}
+
+	/**
+	 * @param botId a bot's row id
+	 * @return its personality, or null when no such bot is loaded
+	 */
+	public BotTraits traitsOf(long botId)
+	{
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getId() == botId)
+			{
+				return bot.getTraits();
+			}
+		}
+		return null;
 	}
 
 	/** @return a class id's display name, or null when it is not a known class */
@@ -1881,6 +2070,7 @@ public class LivingPopulationManager
 		@Override public FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot) { return LivingPopulationManager.this.partyOfferFor(player, bot); }
 		@Override public void requestClanJoin(Player player, String clanName) { LivingPopulationManager.this.requestClanJoin(player, clanName); }
 		@Override public boolean shoutReply(String speakerName, String text, boolean human, int depth) { return LivingPopulationManager.this.shoutReply(speakerName, text, human, depth); }
+		@Override public void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall) { LivingPopulationManager.this.rememberKiller(botId, character, acting, blamedHuman, wall); }
 	});
 	private volatile long _worldLfpAt; // the last looking-for-party shout of any bot (not saved: only spaces lines out)
 	private volatile long _worldLfpBot; // the bot that shouted it: a player's "me" or "inv me" in shout answers it (FPC-436)
@@ -2564,6 +2754,11 @@ public class LivingPopulationManager
 	 */
 	public void start(LivingPopulationConfig config, TravelConfig travel)
 	{
+		if (_simSeed != 0L)
+		{
+			_random.setSeed(_simSeed); // before anything is assembled: a run with the same seed and settings starts from the same random stream
+			LOGGER.info("LivingPopulation: SimSeed " + _simSeed + ": the manager's random is seeded (code that uses the server's Rnd or ThreadLocalRandom is not covered).");
+		}
 		if (!_lifecycle.assemble(config, travel))
 		{
 			return;
@@ -2606,8 +2801,33 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** Listens on the templates of the monsters that level soul crystals, so a live bot's last hit on one levels the crystal in its row (once: a reload drops the old set first). */
+	private void listenForCrystalKills()
+	{
+		synchronized (_crystalKillListeners)
+		{
+			dropCrystalKillListenersLocked();
+			for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(t.getId()) != null))
+			{
+				final int id = template.getId();
+				final Consumer<OnAttackableKill> kill = event -> _handoff.crystalKill(event.getAttacker(), id);
+				_crystalKillListeners.add(template.addListener(new ConsumerEventListener(template, EventType.ON_ATTACKABLE_KILL, kill, this)));
+			}
+		}
+	}
+
+	private void dropCrystalKillListenersLocked()
+	{
+		_crystalKillListeners.forEach(listener -> listener.getContainer().removeListener(listener));
+		_crystalKillListeners.clear();
+	}
+
 	private void dropQuestKillListeners()
 	{
+		synchronized (_crystalKillListeners)
+		{
+			dropCrystalKillListenersLocked(); // dropped with the quest listeners: at a reload and at stop
+		}
 		_questKillListeners.forEach(listener -> listener.getContainer().removeListener(listener));
 		_questKillListeners.clear();
 	}
@@ -2829,6 +3049,8 @@ public class LivingPopulationManager
 			return hot + " bot(s) are live (hot). Move away so they cool back to cold, then try again. Speed stays 1x.";
 		}
 		final int now = LivingClock.setSpeed(speed);
+		_dao.flush(); // rows held back at the old speed are written now
+		saveClock();
 		return "Cold simulation speed: " + now + "x" + ((now > 1) ? " (bots do not go hot; it starts with the next resolver tick)." : ".");
 	}
 
@@ -2907,6 +3129,7 @@ public class LivingPopulationManager
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given) { return LivingPopulationManager.this.coldTable(bot, reagents, given); }
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies) { return LivingPopulationManager.this.coldTable(bot, reagents, partyGiven, bodies); }
 		@Override public void cursedDrop(ColdBot taker, double kills, int x, int y, int z, String by, List<DecisionLog.Event> events) { LivingPopulationManager.this.cursedDrop(taker, kills, x, y, z, by, events); }
+		@Override public void towTrain(ColdBot fallen, ZoneCatalog.Zone zone, long now, List<DecisionLog.Event> events) { LivingPopulationManager.this.towTrain(fallen, zone, now, events); }
 		@Override public java.util.Set<Integer> questPrefer(ColdBot bot) { return LivingPopulationManager.this.questPrefer(bot); }
 		@Override public Map<Integer, Double> reagentProbe(ColdBot bot, ZoneCatalog.Zone zone, double kills, long huntedMs, java.util.Set<Integer> have) { return LivingPopulationManager.this.reagentProbe(bot, zone, kills, huntedMs, have); }
 		@Override public int shotOf(ColdBot bot, int tierStep) { return LivingPopulationManager.this.shotOf(bot, tierStep); }
@@ -2934,6 +3157,8 @@ public class LivingPopulationManager
 		@Override public double capToZone(ZoneCombat combat, ColdBot bot, double rate, Map<String, Integer> occupancy) { return LivingPopulationManager.this.capToZone(combat, bot, rate, occupancy); }
 		@Override public List<ColdBot> coldParty(ColdBot bot) { return LivingPopulationManager.this.coldParty(bot); }
 		@Override public void convertGear(ColdBot bot, List<DecisionLog.Event> events) { LivingPopulationManager.this.convertGear(bot, events); }
+		@Override public void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events) { LivingPopulationManager.this.soulCrystalSpan(bot, kills, events); }
+		@Override public void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, double share, List<DecisionLog.Event> events) { LivingPopulationManager.this.soulCrystalKills(bot, kills, share, events); }
 		@Override public void cursedSpan(ColdBot bot, double kills, long huntedMs, boolean died, ColdLife.Context life, long now, List<DecisionLog.Event> events) { LivingPopulationManager.this.cursedSpan(bot, kills, huntedMs, died, life, now, events); }
 		@Override public boolean fourHunts() { return LivingPopulationManager.this.fourHunts(); }
 		@Override public ZoneCombat.PartyOutcome partyChoice(ZoneCombat combat, ColdBot bot, int level, double perKill, double soloKills, long now, IntToLongFunction expToNextLevel) { return LivingPopulationManager.this.partyChoice(combat, bot, level, perKill, soloKills, now, expToNextLevel); }
@@ -2952,6 +3177,17 @@ public class LivingPopulationManager
 	{
 		_handoff.drainCompletions(); // bots the game thread finished cooling are unlocked here, before any is resolved
 		final long now = LivingClock.now();
+		// First in the tick, so nothing later in it (a feature switched off, a step that throws) can leave the stock timers held with no sim calendar running.
+		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.calendarTick(now, LivingClock.speed()); // above speed 1 the Olympiad's and the Seven Signs' calendars run on sim time
+		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.calendarTick(now, LivingClock.speed());
+		try
+		{
+			LivingSieges.stockClocks(now); // the switch of the stock calendars to and from sim time (castle and hall sieges, cursed weapons, clan hall auctions, rent and fees) and their sim step, before anything below can throw, whether or not clans, raids or combat run
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the stock calendars' sim step failed: " + e.getMessage(), e);
+		}
 		readRequests();
 		removeRequested();
 		if ((now >= _nextBirthAt) && !_resetPending)
@@ -2996,10 +3232,9 @@ public class LivingPopulationManager
 		final PopulationDirector.Params directorParams = _config.directorParams();
 		final ZoneCombat combat = _combatRates ? _combat : ZoneCombat.off(); // rates
 		final ZoneCombat gapData = (_expGap || _zoneExp) ? _combat : ZoneCombat.off(); // zone monster levels and exp
-		final int maxLevelGap = RatesConfig.MONSTER_EXP_MAX_LEVEL_DIFFERENCE;
 		ColdLife.setHero(charId -> (charId > 0) && org.l2jmobius.gameserver.model.olympiad.Hero.getInstance().isHero((int) charId)); // hero weapons stay only on a hero
 		ColdLife.setNewbieGuideOpen(PlayerConfig.ALT_GAME_NEW_CHAR_ALWAYS_IS_NEWBIE); // SupportMagic only buffs newbies
-		ColdLife.setExpGap(_expGap ? maxLevelGap : 0); // a zone whose monsters pay no experience is not worth hunting
+		ColdLife.setExpGap(_expGap); // a kill pays less as the bot outlevels its zone, as on the server
 		final double flatKillsPerMinute = Math.max(0.0, _config.killsPerMinute());
 		final double expPerKillUnitPerRate = Math.max(0.0, _config.expPerMobLevel()) * rate; // times a kill rate: experience per mob level per minute
 
@@ -3041,6 +3276,10 @@ public class LivingPopulationManager
 		_tickOccupancy = occupancy;
 		final ColdLife.Context life = travel ? new ColdLife.Context(_catalog, _travelConfig.supplyParams(_config), _travelConfig.travelParams(), priceBook, occupancy, _random, _travelConfig.riskParams(), expToNextLevel, _travelConfig.classQuestParams(), _travelConfig.skillTraining() ? this::skillTree : null, _gear, combat.enabled() ? combat : null, (_merchant == null) ? null : newWorkshop(_merchant, combat.enabled() ? combat.tierStep() : _config.gearTierLevelStep()), _storage, _quests, maxLevel, (_questBook == null) ? null : new ColdLife.Quests(_questBook, _questMax, _questBonus), _botDyes ? HennaBook.INSTANCE : null) : null;
 		_handoff.setLife(life); // hot bots make the same decisions, acted out by their live characters
+		if ((life != null) && ColdLife.specialAbilities())
+		{
+			ensureSoulRecipes();
+		}
 		final boolean directing = (_raids != null) && (life != null) && (_gear != null) && combat.enabled();
 		if ((_raids != null) && (directing == _raidsIdle))
 		{
@@ -3086,7 +3325,7 @@ public class LivingPopulationManager
 
 		if (life != null)
 		{
-			_festival.tick(now, System.currentTimeMillis(), _bots, _partyMembers, life, _worldActivities.festivalHost());
+			_festival.tick(now, _bots, _partyMembers, life, _worldActivities.festivalHost());
 		}
 
 		final LivingManor stewardOf = _manor;
@@ -3095,6 +3334,14 @@ public class LivingPopulationManager
 			stewardOf.tick(now);
 		}
 
+		try
+		{
+			LivingSieges.siegeClocks(now); // after the sieges' paper results above: a paper siege that is up this tick finishes before the siege's own end
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the siege calendars' sim step failed: " + e.getMessage(), e);
+		}
 		if (_coldOlympiad && (life != null) && combat.enabled())
 		{
 			olympiadTick(life, _raidRuntime.raidHost(combat));
@@ -3108,6 +3355,11 @@ public class LivingPopulationManager
 		{
 			coldHeroShout();
 			olympiadHeroes(life); // also with the cold Olympiad off: a hero weapon still goes when the status does
+		}
+
+		if ((life != null) && !_closing)
+		{
+			_duels.pass(now, _bots);
 		}
 
 		final LivingClans clans = _clans;
@@ -3129,14 +3381,18 @@ public class LivingPopulationManager
 			}
 		}
 
+		spotDisputePass(now, life);
+
 		if (travel && combat.enabled())
 		{
 			crowdTick(now);
 			partyTick(now);
 			fishingTick(now, life);
+			_pk.tick(now, _bots, life);
+			_coldRevenge.pass(now, System.currentTimeMillis(), _bots, life); // cold bots settle scores with the killers they hunt beside (on paper)
 		}
 
-		_coldResolver.resolveBatch(now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life);
+		_coldResolver.resolveBatch(now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life);
 	}
 
 	/**
@@ -3340,12 +3596,171 @@ public class LivingPopulationManager
 		return _raidRuntime.duelist(bot, foe, life, host, bodies);
 	}
 
+	private volatile boolean _soulRecipesLoaded;
+	/** Zone and crystal stage to the chance a kill there raises the stage (soulCrystalSpan). */
+	private final Map<String, Double> _zoneCrystalChance = new ConcurrentHashMap<>();
+
+	/**
+	 * Reads the blacksmiths' special ability recipes (SoulCrystals) from the server's multisell lists once: every entry that takes one weapon, one soul
+	 * crystal, gemstones and adena and makes one weapon.
+	 */
+	private void ensureSoulRecipes()
+	{
+		if (_soulRecipesLoaded)
+		{
+			return;
+		}
+		final java.util.Collection<org.l2jmobius.gameserver.model.multisell.ListContainer> lists = org.l2jmobius.gameserver.data.xml.MultisellData.getInstance().getLists();
+		if (lists.isEmpty())
+		{
+			return; // multisells not read yet: tried again next pass
+		}
+		final List<SoulCrystals.Recipe> recipes = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.multisell.ListContainer list : lists)
+		{
+			for (org.l2jmobius.gameserver.model.multisell.Entry entry : list.getEntries())
+			{
+				if (entry.getProducts().size() != 1)
+				{
+					continue;
+				}
+				final ItemTemplate product = ItemData.getInstance().getTemplate(entry.getProducts().get(0).getItemId());
+				int weapon = 0;
+				int[] crystal = null;
+				int gemId = 0;
+				long gems = 0L;
+				long adena = 0L;
+				boolean other = false;
+				for (org.l2jmobius.gameserver.model.multisell.Ingredient ingredient : entry.getIngredients())
+				{
+					final int id = ingredient.getItemId();
+					final ItemTemplate template = ItemData.getInstance().getTemplate(id);
+					if (id == 57)
+					{
+						adena += ingredient.getItemCount();
+					}
+					else if (SoulCrystals.of(id) != null)
+					{
+						crystal = SoulCrystals.of(id);
+					}
+					else if ((id >= 2130) && (id <= 2134)) // Gemstone D to S
+					{
+						gemId = id;
+						gems += ingredient.getItemCount();
+					}
+					else if ((template instanceof Weapon) && (weapon == 0))
+					{
+						weapon = id;
+					}
+					else
+					{
+						other = true;
+					}
+				}
+				if (!other && (crystal != null) && (weapon != 0) && (product instanceof Weapon) && ((_gear == null) || _gear.wearable(product.getId()))) // a product the gear list keeps off players is not made
+				{
+					final String name = product.getName();
+					final int dash = name.lastIndexOf(" - ");
+					recipes.add(new SoulCrystals.Recipe(weapon, crystal[0], crystal[1], gemId, gems, adena, product.getId(), (dash < 0) ? name : name.substring(dash + 3)));
+				}
+			}
+		}
+		SoulCrystals.setRecipes(recipes); // the regular blacksmiths' C and B abilities and the Blacksmith of Mammon's A and S ones
+		_soulRecipesLoaded = true;
+		LOGGER.info("LivingPopulation: " + recipes.size() + " weapon special ability recipe entries read for the bots.");
+	}
+
+	/**
+	 * @return the chance a kill in a zone raises a soul crystal of this stage: its monsters' LevelUpCrystalData chances (the stock roll is
+	 *         {@code getRandom(100) <= chance}: chance + 1 in 100), by their share of the zone's spawns, every absorb type counted for
+	 *         a bot hunting alone (it is the killer and its own party).
+	 */
+	private double zoneCrystalChance(String zoneName, int stage)
+	{
+		final ZoneCatalog.Zone zone = (zoneName == null) ? null : _catalog.zone(zoneName);
+		if ((zone == null) || zone.monsters().isEmpty())
+		{
+			return 0.0;
+		}
+		return _zoneCrystalChance.computeIfAbsent(zone.name() + '|' + stage, key ->
+		{
+			double total = 0.0;
+			double chance = 0.0;
+			for (ZoneCatalog.Monster monster : zone.monsters())
+			{
+				final int weight = Math.max(0, monster.count());
+				total += weight;
+				chance += weight * soulChance(monster.npcId(), stage, 1.0, 1.0); // a bot hunting alone is the killer, its party's random member and its whole party
+			}
+			return (total > 0.0) ? (chance / total) : 0.0;
+		});
+	}
+
+	/**
+	 * @return the chance one kill of this monster raises a soul crystal of a stage for one member (LevelUpCrystalData; the stock roll is chance + 1 in 100):
+	 *         the last hit souls go to the killer, the random-member ones to the member drawn, the whole-party ones to every member of the killer's party
+	 * @param killer the member's share of the last hits (1 for the killer, 0 for the others; a cold party member its share of the party's kills)
+	 * @param chosen its share of the draws for the random-member souls (likewise)
+	 */
+	static double soulChance(int npcId, int stage, double killer, double chosen)
+	{
+		final Map<Integer, org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo> info = org.l2jmobius.gameserver.data.xml.LevelUpCrystalData.getInstance().getNpcSoulInfo(npcId);
+		final org.l2jmobius.gameserver.data.holders.LevelingSoulCrystalInfo at = (info == null) ? null : info.get(stage);
+		if (at == null)
+		{
+			return 0.0;
+		}
+		final double share = switch (at.getAbsorbCrystalType())
+		{
+			case LAST_HIT -> killer;
+			case PARTY_ONE_RANDOM -> chosen;
+			case PARTY_RANDOM -> 0.33; // each member about a third of the time (Q350: draws while getRandom(100) < 33)
+			case FULL_PARTY -> 1.0;
+		};
+		return share * Math.min(1.0, (at.getChance() + 1) / 100.0);
+	}
+
+	/**
+	 * A Cold Sim 4.0 span's real kills raise the soul crystal the bot holds, at each monster's own chance by its absorb type (soulChance): a party member
+	 * gets its share of the last-hit and random-member souls and every whole-party soul.
+	 * shortcut: the absorb is taken as used on every kill (players cast it on the monster at half HP).
+	 */
+	void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, double share, List<DecisionLog.Event> events)
+	{
+		final int total = kills.values().stream().mapToInt(Integer::intValue).sum();
+		if (total > 0)
+		{
+			levelCrystal(bot, total, stage -> kills.entrySet().stream().mapToDouble(e -> e.getValue() * soulChance(e.getKey(), stage, share, share)).sum() / total, events); // a party member last-hits (and is drawn for) its share of the party's kills; whole-party souls go to each
+		}
+	}
+
+	/**
+	 * A hunting span's kills raise the soul crystal the bot holds (SoulCrystals.levelUp, at its zone's chances) up to the stage its weapon's recipe takes.
+	 * shortcut: the absorb is taken as used on every kill (players cast it on the monster at half HP); alone it takes every absorb type. A live bot's own kills
+	 * level it through crystalKill.
+	 */
+	void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events)
+	{
+		if (!ColdLife.specialAbilities() || (kills <= 0.0))
+		{
+			return;
+		}
+		final String zone = bot.getZone();
+		levelCrystal(bot, kills, st -> zoneCrystalChance(zone, st), events);
+	}
+
+	/** Raises the bot's soul crystal over {@code kills} kills at these chances by stage (ColdLife.levelCrystal). */
+	private void levelCrystal(ColdBot bot, double kills, java.util.function.IntToDoubleFunction chanceAt, List<DecisionLog.Event> events)
+	{
+		ColdLife.levelCrystal(bot, kills, chanceAt, _random, events);
+	}
+
 	/** @return the bot's character id, making the character (not spawned) when it has none yet; 0 when it cannot be made */
 	private int characterOf(ColdBot bot)
 	{
 		if (bot.getCharId() <= 0)
 		{
-			bot.setCharId(PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getClassId()));
+			bot.setCharId(PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getMainClass()));
 		}
 		return (int) bot.getCharId();
 	}
@@ -3797,17 +4212,18 @@ public class LivingPopulationManager
 		return _coldResolver.spRatio(zoneName);
 	}
 
-	/** The server's drop rates and rules from Rates.ini, as the cold income reads them. */
+	/** The server's drop rates and rules from Rates.ini, as the cold income reads them (independent group rolls: no death drop cap, as on the server). */
 	private static DropYield.Rates dropRates()
 	{
 		return LivingPopulationColdResolver.dropRates();
 	}
 
-	/** The server's drop rates for raid and grand bosses: their own chance multiplier and drop cap per kill. */
+	/** The server's drop rates for raid and grand bosses: their own chance multiplier, drop cap per kill and level gap (DropRaid*, items and adena alike). */
 	private static DropYield.Rates raidDropRates()
 	{
 		final DropYield.Rates rates = dropRates();
-		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, rates.adenaGap(), rates.itemGap());
+		final DropYield.Gap raidGap = new DropYield.Gap(RatesConfig.DROP_RAID_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_RAID_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_RAID_MIN_LEVEL_GAP_CHANCE);
+		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? 0 : RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, raidGap, raidGap);
 	}
 
 	/**
@@ -3893,7 +4309,19 @@ public class LivingPopulationManager
 	/** How often the pass over the live bots looks at their parties and puts its listeners on new characters (FPC-407). */
 	private static final long RELATION_TICK_MS = 10_000L;
 
-	/** @return whether this is a real player at a game client (not a bot of any kind) */
+	/** @return whether the referee has the bot free of a fight or penalty (hot PvP asks before it starts one) */
+	public boolean pvpFree(long botId)
+	{
+		return _referee.free(botId, LivingClock.now());
+	}
+
+	/** Claims the bots at once if all are free (ids of zero or less are skipped). @return whether it did */
+	public boolean pvpTryMark(long... botIds)
+	{
+		return _referee.tryMark(LivingClock.now(), botIds);
+	}
+
+	/** @return whether this is a real player at a game client (not a bot of any kind): PhantomManager.isRealPlayer, the one test, and a live client */
 	private static boolean isHuman(Player player)
 	{
 		return LivingPopulationSocial.isHuman(player);
@@ -3929,6 +4357,145 @@ public class LivingPopulationManager
 	private void endPartyMemories(long now)
 	{
 		_social.endPartyMemories(now);
+	}
+
+	/**
+	 * Revenge (hot side): a live bot that a real player or another living bot killed remembers the killer in its own list, which is on its row, so
+	 * the cold side reads the same list. A real player is remembered only when it was the aggressor ({@code blamedHuman} is set only then: the
+	 * bot was not flagged and not a player killer). The killer's clan earns the victim's clan a grudge (ClanGrudges, reused), and the killer's
+	 * own list notes that the score is settled when the killer was the one it hunted. With corpse camping on, a bot that keeps killing the same
+	 * bot waits where it will come back, and the victim gives up the zone after enough deaths.
+	 */
+	private void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall)
+	{
+		final Revenge.Settings settings = Revenge.settings();
+		if (!settings.revenge() || (acting == null) || (acting == character) || acting.isInOlympiadMode() || acting.isInDuel() || character.isInDuel())
+		{
+			return;
+		}
+		final long killerBot = PhantomManager.getInstance().livingBotIdOf(acting);
+		final boolean human = isHuman(acting);
+		if (!Revenge.recordable(human, (blamedHuman != null) && !botStartedIt(botId, acting)) || (!human && (killerBot <= 0L)))
+		{
+			return; // a real player that did not start it, or neither a real player nor a living bot (a plain phantom): nothing to remember
+		}
+		if ((character.getParty() != null) && (character.getParty() == acting.getParty()))
+		{
+			return;
+		}
+		final ColdBot bot = botById(botId);
+		if (bot == null)
+		{
+			return;
+		}
+		final long id = human ? acting.getObjectId() : killerBot;
+		// No bot lock here: this runs on the game thread, the bot is hot (the resolver skips it), and the list and the log take their own monitors.
+		// A hot victim reads the avoid state when it stands up in town and picks its next zone (ColdLife.diedHot keeps it), so it does leave the zone.
+		final int deaths = bot.getRevenge().killedBy(human, id, acting.getName(), wall, settings.ttlMs());
+		bot.getDecisions().add(LivingClock.now(), null, "Was killed by " + acting.getName() + (human ? "" : " (a bot)") + " (" + deaths + "x): remembers it");
+		if (!human && (bot.getZone() != null) && Revenge.shouldGiveUp(settings, deaths, true))
+		{
+			bot.getRevenge().forget(false, id);
+			ColdLife.avoidZone(bot, bot.getZone(), LivingClock.now(), _travelConfig.riskParams().avoidMs());
+			bot.getDecisions().add(LivingClock.now(), null, "Gave up on " + acting.getName() + " after dying to it " + deaths + " times and leaves " + bot.getZone());
+		}
+		if (human)
+		{
+			return;
+		}
+		final ColdBot killer = botById(killerBot);
+		if (killer == null)
+		{
+			return;
+		}
+		killer.getRevenge().forget(false, botId); // the score is settled if it was the one it hunted
+		final Revenge.Entry hunted = bot.getRevenge().find(false, killerBot, wall, settings.ttlMs());
+		if ((hunted != null) && Revenge.shouldCamp(settings, hunted.deaths(), true))
+		{
+			killer.getRevenge().startCamp(botId, wall + settings.campMs());
+			killer.getDecisions().add(LivingClock.now(), null, "Waits here for " + bot.getName() + " to come back (killed it " + hunted.deaths() + "x)");
+		}
+		if ((bot.getClanId() > 0L) && (killer.getClanId() > 0L) && (bot.getClanId() != killer.getClanId()))
+		{
+			LivingClans.clanHit((int) bot.getClanId(), (int) killer.getClanId(), ClanGrudges.Hit.MEMBER_KILLED);
+		}
+	}
+
+	/** A live bot started a fight with a real player (revenge or reacting to a flagged player): the player hitting back is not the aggressor. */
+	public void botAttacked(long botId, Player target)
+	{
+		_botStartedAt.put(botId + ":" + target.getObjectId(), System.currentTimeMillis());
+		if (_botStartedAt.size() > 2000)
+		{
+			final long now = System.currentTimeMillis();
+			_botStartedAt.values().removeIf(at -> (now - at) > Revenge.STARTED_MS);
+		}
+	}
+
+	/** @return whether this live bot attacked that real player lately (so the player did not start the fight) */
+	public boolean botStartedIt(long botId, Player human)
+	{
+		final Long at = _botStartedAt.get(botId + ":" + human.getObjectId());
+		return (at != null) && ((System.currentTimeMillis() - at) <= Revenge.STARTED_MS);
+	}
+
+	/** @return the bot a live camper waits for (0 when it is not camping) */
+	public long campVictim(long botId)
+	{
+		final ColdBot bot = botById(botId);
+		return (bot == null) ? 0L : bot.getRevenge().campVictim(System.currentTimeMillis());
+	}
+
+	/** @return who the live bot remembers killing it (still within the time they are held against), for the hot revenge scan */
+	public java.util.List<Revenge.Entry> revengeEntries(long botId)
+	{
+		final ColdBot bot = botById(botId);
+		return (bot == null) ? java.util.List.of() : bot.getRevenge().entries(System.currentTimeMillis(), Revenge.settings().ttlMs());
+	}
+
+	/** Notes a hot bot's revenge or help given in its decision log. */
+	public void noteDecision(long botId, String text)
+	{
+		final ColdBot bot = botById(botId);
+		if (bot != null)
+		{
+			bot.getDecisions().add(LivingClock.now(), null, text);
+		}
+	}
+
+	/**
+	 * A live bot that is losing a fight shouts for help: in its party chat when it is in a party, else in its clan chat (real clanmates read it;
+	 * the clan's bots come through the server's clanmate defense, PhantomManager.withinDefendRange).
+	 * @return whether there was a party or clan to call
+	 */
+	public boolean callForHelp(long botId, Player live, String attackerName)
+	{
+		final ColdBot bot = botById(botId);
+		if (bot == null)
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.groups.Party party = live.getParty();
+		final Clan clan = (bot.getClanId() > 0L) ? ClanTable.getInstance().getClan((int) bot.getClanId()) : null;
+		if ((party == null) && (clan == null))
+		{
+			return false;
+		}
+		final String line = LivingLines.get().pick("help.call", bot.getTraits(), Map.of("player", attackerName, "zone", (bot.getZone() == null) ? "here" : bot.getZone()), _random, System.currentTimeMillis());
+		if (line != null)
+		{
+			if (party != null)
+			{
+				party.broadcastCreatureSay(new CreatureSay(live, ChatType.PARTY, bot.getName(), line), live);
+			}
+			else
+			{
+				final CreatureSay packet = new CreatureSay(live, ChatType.CLAN, bot.getName(), line);
+				clan.getOnlineMembers(0).stream().filter(LivingPopulationManager::isHuman).forEach(human -> human.sendPacket(packet));
+			}
+		}
+		bot.getDecisions().add(LivingClock.now(), null, "Called for help against " + attackerName + ((party != null) ? " in party chat" : " in clan chat"));
+		return true;
 	}
 
 	/**
@@ -4068,6 +4635,7 @@ public class LivingPopulationManager
 
 	private void writeSnapshot()
 	{
+		_dao.flush(); // rows held back above speed 1 (ColdBotDao.update) are written with every snapshot
 		_snapshot.writeSnapshot();
 	}
 
@@ -4089,8 +4657,7 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * @return whether hunting spans run on 4.0 now: ColdModel 4 at sim speed 1. Above speed 1 the clock runs ahead of the real monsters' respawns, so a
-	 *         4.0 hunter would soon find its spot empty and roam; hunting then runs on 2.0 (raids, sieges and clan quests keep 4.0) until speed 1 again.
+	 * @return whether hunting spans run on 4.0 now: ColdModel 4, at any sim speed (above 1 the kills go in ColdWorld's sim-time monster ledger, not into the real monsters)
 	 */
 	private boolean fourHunts()
 	{
@@ -4269,6 +4836,24 @@ public class LivingPopulationManager
 	private void tendColdPet(ColdBot bot, int[] pet, double ownerShare, double expScale, ColdLoop.Result result, List<DecisionLog.Event> events)
 	{
 		_coldResolver.tendColdPet(bot, pet, ownerShare, expScale, result, events);
+	}
+
+	/** @return what opening a box is worth to a hunter of the level, in adena (see {@link LivingPopulationColdResolver#chestValue}) */
+	public double chestValue(int npcId, int level)
+	{
+		return _coldResolver.chestValue(npcId, level);
+	}
+
+	/** @return what a chest key is worth to a bot that holds it (see {@link LivingPopulationColdResolver#chestKeyPrice}) */
+	public static long chestKeyPrice(int itemId)
+	{
+		return LivingPopulationColdResolver.chestKeyPrice(itemId);
+	}
+
+	/** @return the Thief Keys a bot that knows Unlock wants to carry for the boxes of its zone (see {@link LivingPopulationColdResolver#chestKeysWanted}) */
+	public long chestKeysWanted(ColdBot bot)
+	{
+		return _coldResolver.chestKeysWanted(bot);
 	}
 
 	/** In town after its shopping, a cold bot with a pet buys what its pet eats in an hour of fighting, less what it carries (PhantomManager.livingBuyPetFood's rule). */
@@ -4520,6 +5105,40 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * A cold bot lost its fight on a spot: the monsters that killed it can go on to another solo cold bot hunting the same zone (setting
+	 * ColdTrains, default off). That bot is rolled at its next step for a span of danger with its own death odds, so a train costs what the
+	 * zone's model says a bad span costs, never more.
+	 * shortcut: the trigger is a death (the cold model has no flight), and the other bot cannot flee or lose time, only die; upgrade if the model gains a flight.
+	 */
+	private void towTrain(ColdBot fallen, ZoneCatalog.Zone zone, long now, List<DecisionLog.Event> events)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!settings.coldTrains() || (_random.nextInt(100) >= settings.coldTrainPercent()))
+		{
+			return;
+		}
+		final List<ColdBot> mates = new ArrayList<>();
+		for (ColdBot other : _bots)
+		{
+			if ((other != fallen) && !other.isHotLock() && (other.getParty() == 0L) && ColdLife.isHunting(other.getActivity()) && zone.name().equals(other.getZone()) && _referee.free(other.getId(), now))
+			{
+				mates.add(other);
+			}
+		}
+		if (mates.isEmpty())
+		{
+			return;
+		}
+		final ColdBot victim = mates.get(_random.nextInt(mates.size()));
+		if (!_referee.claim(now, List.of(victim))) // a train is a penalty: one per bot with the fights
+		{
+			return;
+		}
+		victim.addTrained(settings.coldTrainWindowMs());
+		events.add(new DecisionLog.Event(null, "The monsters that killed it went on to " + victim.getName() + " in the same zone"));
+	}
+
+	/**
 	 * What a 4.0 span earned goes where 2.0's span sends it (the purse, the bag or the town's stock, the gear it wears), its deaths are its own, and the
 	 * planning of the life step runs as before. Solo ({@link #resolveFour}) and party ({@link #resolveFourParty}) spans alike.
 	 */
@@ -4552,9 +5171,9 @@ public class LivingPopulationManager
 	 *        hour, reagent needs) are then left as its hunting set them
 	 * @return the adena it earned (drops, and the worth of what it found)
 	 */
-	private long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour)
+	private long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare)
 	{
-		return _coldResolver.creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour);
+		return _coldResolver.creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, crystalShare);
 	}
 
 	/** Adds experience to a bot's row, through its level-ups, never past the max level. */
@@ -4578,6 +5197,129 @@ public class LivingPopulationManager
 	private java.util.Set<Integer> questPrefer(ColdBot bot)
 	{
 		return _coldResolver.questPrefer(bot);
+	}
+
+	/** Bot-vs-bot spot disputes on or off (module.ini SpotDisputes), cold and hot. */
+	public void setSpotDisputes(boolean enabled)
+	{
+		SpotDisputes.setEnabled(enabled);
+	}
+
+	/** @return whether bots dispute hunting spots with other bots (module.ini SpotDisputes) */
+	public boolean spotDisputesOn()
+	{
+		return SpotDisputes.enabled();
+	}
+
+	private final SpotDisputes _spotDisputes = new SpotDisputes(_random, _referee);
+	private long _nextSpotDisputeAt;
+
+	/** Bots against bots over a crowded zone (cold), once per clan pass, also with clans off so clanless solos dispute too. */
+	private void spotDisputePass(long now, ColdLife.Context life)
+	{
+		if ((life == null) || (now < _nextSpotDisputeAt))
+		{
+			return;
+		}
+		_nextSpotDisputeAt = now + LivingClans.PASS_INTERVAL_MS;
+		try
+		{
+			_spotDisputes.pass(now, _bots, life, new SpotDisputes.Env()
+			{
+				@Override
+				public boolean atWar(long clanA, long clanB)
+				{
+					return spotAtWar(clanA, clanB);
+				}
+
+				@Override
+				public boolean allied(long clanA, long clanB)
+				{
+					final Clan a = ClanTable.getInstance().getClan((int) clanA);
+					final Clan b = ClanTable.getInstance().getClan((int) clanB);
+					return (a != null) && (b != null) && (a.getAllyId() != 0) && (a.getAllyId() == b.getAllyId());
+				}
+
+				@Override
+				public boolean onQuest(long botId)
+				{
+					final LivingClans clans = _clans;
+					return (clans != null) && clans.onQuest(botId);
+				}
+
+				@Override
+				public boolean busy(long botId)
+				{
+					return _handoff.isHot(botId) || _handoff.isPartied(botId);
+				}
+
+				@Override
+				public double skirmishPercent()
+				{
+					final ClanGrudges.Settings settings = ClanGrudges.settings();
+					return settings.wars() ? settings.skirmishPercent() : 0.0;
+				}
+
+				@Override
+				public boolean warFight(ColdBot winner, ColdBot loser, String zone, long fightAt)
+				{
+					final LivingClans clans = _clans;
+					return (clans != null) && clans.warSkirmished(winner, loser, zone, fightAt, life);
+				}
+
+				@Override
+				public void save(ColdBot bot)
+				{
+					_dao.update(bot);
+				}
+			});
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the spot dispute pass failed: " + e.getMessage(), e);
+		}
+	}
+
+	private static boolean spotAtWar(long clanA, long clanB)
+	{
+		if ((clanA <= 0) || (clanB <= 0) || (clanA == clanB))
+		{
+			return false;
+		}
+		final Clan a = ClanTable.getInstance().getClan((int) clanA);
+		final Clan b = ClanTable.getInstance().getClan((int) clanB);
+		return (a != null) && (b != null) && a.isAtWarWith((int) clanB) && b.isAtWarWith((int) clanA);
+	}
+
+	/**
+	 * Hot: a hot living bot's ultimatum to another hot living bot over its hunting spot ran out. The other bot answers: it leaves (it avoids the zone and plans
+	 * at once, so it moves to another spot through the hot life step) or fights back.
+	 * @param ownerBotId the bot that defends the spot
+	 * @param intruderBotId the bot on it
+	 * @return {@code true} if the intruder stands and fights, {@code false} if it left, {@code null} if there is no dispute (off, not both hot living bots
+	 *         outside a player's party, not in one zone by their live positions)
+	 */
+	public Boolean answerSpotDispute(long ownerBotId, long intruderBotId)
+	{
+		final ColdBot owner = botById(ownerBotId);
+		final ColdBot intruder = botById(intruderBotId);
+		final ColdLife.Context life = _handoff.life();
+		final Map<Long, Player> live = PhantomManager.getInstance().livingPopulationPhantoms();
+		final Player ownerBody = live.get(ownerBotId);
+		final Player intruderBody = live.get(intruderBotId);
+		if ((owner == null) || (intruder == null) || (life == null) || (life.risk() == null) || (ownerBody == null) || (intruderBody == null) || _handoff.isPartied(ownerBotId) || _handoff.isPartied(intruderBotId))
+		{
+			return null;
+		}
+		// The row's zone is null or stale for a hot bot: the zone is that of the live body.
+		final ZoneCatalog.Zone ownerZone = _catalog.zoneAt(new ZoneCatalog.Point(ownerBody.getX(), ownerBody.getY(), ownerBody.getZ()), 3000);
+		final ZoneCatalog.Zone intruderZone = _catalog.zoneAt(new ZoneCatalog.Point(intruderBody.getX(), intruderBody.getY(), intruderBody.getZ()), 3000);
+		final SpotDisputeRules.Outcome outcome = SpotDisputes.answer(_referee, owner, intruder, (ownerZone == null) ? null : ownerZone.name(), (intruderZone == null) ? null : intruderZone.name(), spotAtWar(owner.getClanId(), intruder.getClanId()), LivingClock.now(), life.risk().avoidMs());
+		if (outcome == SpotDisputeRules.Outcome.INTRUDER_YIELDS)
+		{
+			_handoff.planNow(intruderBotId); // a hunter in a fight does not plan on its own: it plans now and moves on
+		}
+		return (outcome == null) ? null : (outcome == SpotDisputeRules.Outcome.FIGHT);
 	}
 
 	/** @return the bot with this id, or null when it is not in the population (a real player, say) */
@@ -4918,6 +5660,8 @@ public class LivingPopulationManager
 		@Override public AtomicBoolean started() { return _started; }
 
 		@Override public SiegeBodies siegeBodies(RaidHost host) { return _raidRuntime.siegeBodies(host); }
+		@Override public boolean pvpFree(long botId) { return LivingPopulationManager.this.pvpFree(botId); }
+		@Override public boolean pvpTryMark(long... botIds) { return LivingPopulationManager.this.pvpTryMark(botIds); }
 
 		@Override public int characterOf(ColdBot bot) { return LivingPopulationManager.this.characterOf(bot); }
 		@Override public ColdOlympiad.Duelist duelist(ColdBot bot, ColdBot foe, ColdLife.Context life, RaidHost host, SiegeBodies bodies) { return LivingPopulationManager.this.duelist(bot, foe, life, host, bodies); }
@@ -4947,7 +5691,7 @@ public class LivingPopulationManager
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents) { return LivingPopulationManager.this.coldTable(bot, reagents); }
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given) { return LivingPopulationManager.this.coldTable(bot, reagents, given); }
 		@Override public ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies) { return LivingPopulationManager.this.coldTable(bot, reagents, partyGiven, bodies); }
-		@Override public long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour) { return LivingPopulationManager.this.creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour); }
+		@Override public long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare) { return LivingPopulationManager.this.creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, crystalShare); }
 		@Override public void cursedDrop(ColdBot taker, double kills, int x, int y, int z, String by, List<DecisionLog.Event> events) { LivingPopulationManager.this.cursedDrop(taker, kills, x, y, z, by, events); }
 		@Override public void deathPenalty(ColdBot bot, Player body, List<DecisionLog.Event> events) { LivingPopulationManager.this.deathPenalty(bot, body, events); }
 		@Override public boolean holdsCursed(ColdBot bot) { return LivingPopulationManager.this.holdsCursed(bot); }
@@ -5121,7 +5865,7 @@ public class LivingPopulationManager
 	/** @return whether the clan is in a castle siege (attacking or defending) that is on or starts within {@link #SIEGE_LEAD_MS} */
 	private static boolean siegeSoon(int clanId)
 	{
-		final long now = System.currentTimeMillis();
+		final long now = org.l2jmobius.gameserver.model.siege.Siege.stockNow(); // the siege dates' clock: real time at speed 1, the sim calendar above it
 		for (org.l2jmobius.gameserver.model.siege.Castle castle : org.l2jmobius.gameserver.managers.CastleManager.getInstance().getCastles())
 		{
 			final org.l2jmobius.gameserver.model.siege.Siege siege = castle.getSiege();
@@ -5178,7 +5922,7 @@ public class LivingPopulationManager
 			_sieges = null;
 			return;
 		}
-		final LivingClans clans = new LivingClans(_random, _dao);
+		final LivingClans clans = new LivingClans(_random, _dao, _referee);
 		clans.setGround(this::ground);
 		_sieges = sieges;
 		try
@@ -5234,13 +5978,17 @@ public class LivingPopulationManager
 	{
 		try
 		{
-			if ((_clans == null) || !isHuman(victim) || (killer == null))
+			if (!isHuman(victim) || (killer == null))
 			{
 				return;
 			}
 			final long botId = PhantomManager.getInstance().livingBotIdOf(killer);
 			final ColdBot bot = (botId > 0) ? botById(botId) : null;
 			if (bot != null)
+			{
+				bot.getRevenge().forget(true, victim.getObjectId()); // a bot that killed the player it hunted has settled that score
+			}
+			if ((_clans != null) && (bot != null))
 			{
 				LivingClans.playerDeed((int) bot.getClanId(), victim.getObjectId(), victim.getClanId(), null, ClanGrudges.Deed.KILLED_PLAYER);
 			}
@@ -5459,7 +6207,7 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * @return who holds the Seal of Strife for the bots' sieges: in the no-schedule mode the winner of the last contest (the server's own owner never
+	 * @return who the Seal of Strife favours in the bots' sieges (its effects apply only in the Seal Validation period): in the no-schedule mode the winner of the last contest (the server's own owner never
 	 *         changes there), else the server's own owner. {@link SevenSignsRules#CABAL_NULL} for nobody.
 	 */
 	public int strifeHolder()
@@ -5767,7 +6515,9 @@ public class LivingPopulationManager
 				{
 					entry.getKey().label(),
 					(piece == null) ? ("item " + entry.getValue()) : piece.name(),
-					(piece == null) ? "" : ColdBotStatus.gradeName(piece.grade())
+					(piece == null) ? "" : ColdBotStatus.gradeName(piece.grade()),
+					String.valueOf(entry.getValue()),
+					"0"
 				});
 			}
 			equipment.put(bot.getId(), items);
@@ -6271,6 +7021,7 @@ public class LivingPopulationManager
 		if (life.gear() != null)
 		{
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), life.gear());
+			// No enchants recorded: a pilot's row weighs everything at +0 and never sets the player's enchants, as on main (HotColdHandoff.recordEnchants).
 		}
 		// What it carries now, so its first decision is not a restock trip it does not need (and the first supply sync
 		// does not overwrite the character's real stacks with an empty row).

@@ -226,11 +226,11 @@ final class LivingStateCapture
 		}
 	}
 
-	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS) and its Beast Farm spices */
+	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS), its Beast Farm spices, its chest keys (ChestRules.CARRIED) and its Dimensional Fragments (Q634, the rift entry) */
 	static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES, ChestRules.CARRIED, List.of(DimensionalRifts.FRAGMENT)))
 		{
 			for (int id : ids)
 			{
@@ -384,7 +384,7 @@ final class LivingStateCapture
 		});
 	}
 
-	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
+	/** The pet items and chest keys the live character holds replace the row's (the keys it spent opening chests are gone): its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
 	private void capturePetItems(ColdBot bot, Player player)
 	{
 		if ((player.getSummon() != null) && player.getSummon().isPet())
@@ -400,7 +400,7 @@ final class LivingStateCapture
 				}
 			}
 		}
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES, ChestRules.CARRIED, List.of(DimensionalRifts.FRAGMENT)))
 		{
 			for (int id : ids)
 			{
@@ -552,9 +552,15 @@ final class LivingStateCapture
 	/** The capture of a bot that stays hot: a store it sits in stays open (its goods are not loot, see {@code livingReviewBag}). */
 	void captureLive(ColdBot bot, Player player, long now)
 	{
-		final int level = player.getLevel();
-		bot.setLevel(level);
-		bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));
+		bot.setEmergencyTrip(false); // asked and answered in one live() pass; never stale
+		bot.takeTrained(); // a hot bot is not rolled for a cold train
+		final boolean sameClass = _mgr.onRowClass(bot, player);
+		if (sameClass)
+		{
+			final int level = player.getLevel();
+			bot.setLevel(level);
+			bot.setExpIntoLevel(Math.max(0L, player.getExp() - ExperienceData.getInstance().getExpForLevel(level)));
+		}
 		final LivingClans clans = _mgr._clans;
 		if (clans != null)
 		{
@@ -571,16 +577,26 @@ final class LivingStateCapture
 		}
 		EconomyLedger.get().livePlay(bot, bot.getAdena(), player.getAdena(), now); // shortcut: adena from its private store sales is booked as live play income, not as a store sale, until the ledger gets a store flow
 		bot.setAdena(player.getAdena()); // capture the shared purse (hot earnings/spends) back to the row
-		if (bot.getSkills() != null)
+		if (player.getPkKills() > bot.getPkKills())
+		{
+			bot.getDecisions().add(now, null, "Killed a player unflagged: a PK, karma " + player.getKarma() + ", PK count " + player.getPkKills());
+			LOGGER.info("LivingPopulation: " + bot.getName() + " (live) made a PK: karma " + player.getKarma() + ", PK count " + player.getPkKills() + ".");
+		}
+		bot.setKarma(player.getKarma()); // the server's own karma rules ran on the character: the row follows
+		bot.setPkKills(player.getPkKills());
+		if ((bot.getSkills() != null) && sameClass)
 		{
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)
 		}
-		if ((_mgr._life != null) && (_mgr._life.hennas() != null))
+		if ((_mgr._life != null) && (_mgr._life.hennas() != null) && sameClass) // (another class's symbols are never written into this class's row)
 		{
 			bot.setHennas(String.join(",", PhantomManager.getInstance().livingHennasOf(player).stream().map(String::valueOf).toList())); // the live symbols are the truth between ticks
 		}
-		captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
-		captureSupplies(bot, player);
+		if (sameClass)
+		{
+			captureGear(bot, player, now); // upgrades first, then capture supplies matching the resulting weapon
+			captureSupplies(bot, player); // (another class's shots and arrows are never written into this class's row)
+		}
 		if (PhantomManager.livingBuysCrystals())
 		{
 			// The summoning crystals it still holds replace the row's (the live summons and upkeep spent the rest).
@@ -623,7 +639,7 @@ final class LivingStateCapture
 		final long buffLeft = PhantomManager.getInstance().livingNewbieBuffLeft(player);
 		if (buffLeft > 0L)
 		{
-			bot.setNewbieBuff(now + buffLeft, (bot.getNewbieBuffLevel() > 0) ? bot.getNewbieBuffLevel() : level);
+			bot.setNewbieBuff(now + buffLeft, (bot.getNewbieBuffLevel() > 0) ? bot.getNewbieBuffLevel() : bot.getLevel());
 		}
 		else
 		{
@@ -643,7 +659,7 @@ final class LivingStateCapture
 			{
 				// Still walking up to the gatekeeper: the trip begins with the teleport, so it keeps its start and its time.
 			}
-			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()) || ColdLife.NEWBIE_GUIDE.equals(bot.getActivity()) || ColdLife.SIGNS_PRIEST.equals(bot.getActivity()))
+			else if (ColdLife.CLASS_MASTER.equals(bot.getActivity()) || ColdLife.VILLAGE_MASTER.equals(bot.getActivity()) || ColdLife.TRAINER.equals(bot.getActivity()) || ColdLife.NEWBIE_GUIDE.equals(bot.getActivity()) || ColdLife.SIGNS_PRIEST.equals(bot.getActivity()))
 			{
 				// The visit keeps its end time: the bot stands before the NPC, never on it, so a walk re-timed from here to the
 				// NPC would always end a moment from now and the visit (and its overtime) would never be over.
@@ -666,13 +682,13 @@ final class LivingStateCapture
 	{
 		final ColdLife.Context life = _mgr._life;
 		final ColdLife.GearShop shop = (life == null) ? null : life.gear();
-		if ((shop == null) || (bot.getGear() == null) || (World.getInstance().findObject(player.getObjectId()) == null))
+		if ((shop == null) || (bot.getGear() == null) || (World.getInstance().findObject(player.getObjectId()) == null) || !_mgr.onRowClass(bot, player))
 		{
 			return;
 		}
 		final boolean intake = life.storage() != null;
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, intake);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _mgr._pilots.contains(bot.getId()), player.getLevel(), g, f, i), intake, !_mgr._pilots.contains(bot.getId())); // a pilot weighs everything at +0, as on main
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
@@ -684,6 +700,7 @@ final class LivingStateCapture
 		if (!bag.worn().isEmpty())
 		{
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+			_mgr.recordEnchants(bot, player);
 		}
 	}
 
@@ -720,10 +737,11 @@ final class LivingStateCapture
 			// Left the world outside the simulation: only read what it wears, do not touch its bag.
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 			captureAugment(bot, player);
+			_mgr.recordEnchants(bot, player);
 			return;
 		}
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
-		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, fit, shop.items(), shop::wearable, true);
+		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _mgr._pilots.contains(bot.getId()), player.getLevel(), g, f, i), true, !_mgr._pilots.contains(bot.getId())); // a pilot weighs everything at +0, as on main
 		for (LivingGear.Change change : bag.worn())
 		{
 			bot.getDecisions().add(now, null, "Picked up " + LivingGear.describe(change, fit) + " and put it on");
@@ -751,6 +769,7 @@ final class LivingStateCapture
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
 		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+		_mgr.recordEnchants(bot, player);
 		captureAugment(bot, player);
 	}
 

@@ -246,6 +246,10 @@ public class PhantomPvpManagerTest
 		eqBool(true, PhantomPvpManager.opponentKindAllowed(false, true), "real player opponent always allowed (between on)");
 		eqBool(true, PhantomPvpManager.opponentKindAllowed(true, true), "phantom opponent allowed when between-phantoms on");
 		eqBool(false, PhantomPvpManager.opponentKindAllowed(true, false), "phantom opponent blocked when between-phantoms off");
+		eqBool(true, PhantomPvpManager.livingFightIllegal(true, false, false), "a living bot's fight with a real player or field phantom whose flag lapsed must stop");
+		eqBool(false, PhantomPvpManager.livingFightIllegal(true, false, true), "a flagged or red target may still be fought");
+		eqBool(false, PhantomPvpManager.livingFightIllegal(true, true, false), "bots fight each other whatever the flag");
+		eqBool(false, PhantomPvpManager.livingFightIllegal(false, false, false), "the rule is for living bots only");
 	}
 
 	/**

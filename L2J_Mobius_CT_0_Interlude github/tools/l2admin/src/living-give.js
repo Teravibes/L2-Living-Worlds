@@ -21,6 +21,10 @@ const LP_GIVE_ARMOR_NAMES = { HEAVY: "Heavy", LIGHT: "Light", MAGIC: "Robe", NON
 const LP_GIVE_MAX_LIST = 150;
 const lpGive = { cat: null, catStamp: 0, g: null, sent: [], timer: null };
 
+// The bot card's and bot page's "Give item" button (lpOnClick sends data-lp-act="give" here); none while the bot is being removed.
+function lpGiveButtonHtml(b){
+  return lpState.removing.has(String(b.id)) ? '' : '<button type="button" data-lp-act="give" class="btn btn-ghost lp-btn">Give item</button>';
+}
 function lpGiveName(id){
   const it = lpGive.cat && lpGive.cat.byId[id];
   return it ? it.n : (id ? "item " + id : "");

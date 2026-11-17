@@ -100,7 +100,7 @@ public class RequestSetCastleSiegeTime extends ClientPacket
 		for (int hour : FeatureConfig.SIEGE_HOUR_LIST)
 		{
 			cal1.set(Calendar.HOUR_OF_DAY, hour);
-			if (isEqual(cal1, cal2, Calendar.YEAR, Calendar.MONTH, Calendar.DAY_OF_MONTH, Calendar.HOUR, Calendar.MINUTE, Calendar.SECOND))
+			if (isEqual(cal1, cal2, Calendar.YEAR, Calendar.MONTH, Calendar.DAY_OF_MONTH, Calendar.HOUR_OF_DAY, Calendar.MINUTE, Calendar.SECOND))
 			{
 				return true;
 			}

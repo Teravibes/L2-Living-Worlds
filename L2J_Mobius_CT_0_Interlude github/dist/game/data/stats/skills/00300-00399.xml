@@ -2931,7 +2931,7 @@
 		</conditions>
 		<effects>
 			<effect name="Buff">
-				<mul stat="mCritRate">2</mul>
+				<mul stat="mCritRate">3</mul> <!-- Interlude: x3 (Interlude magic crit calculator: Wild Magic 4 x Siren 3 x Prophecy of Water 2 = 24) -->
 			</effect>
 		</effects>
 	</skill>

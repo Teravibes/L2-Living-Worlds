@@ -77,6 +77,12 @@ public class CastleManorManager implements IXmlReader
 	// Temporary date
 	private Calendar _nextModeChange = null;
 	
+	// Living Population: the periods run on the simulation's calendar above speed 1 (setSimCalendar)
+	private volatile boolean _simCalendar = false;
+	private volatile int _scheduleToken = 0;
+	private long _simNow;
+	private long _simNext;
+	
 	// Seeds holder
 	private static final Map<Integer, Seed> _seeds = new HashMap<>();
 	
@@ -95,22 +101,7 @@ public class CastleManorManager implements IXmlReader
 			loadDb();
 			
 			// Set the initial manor mode based on the current time.
-			final Calendar currentTime = Calendar.getInstance();
-			final int hour = currentTime.get(Calendar.HOUR_OF_DAY);
-			final int min = currentTime.get(Calendar.MINUTE);
-			final int maintenanceMin = GeneralConfig.ALT_MANOR_REFRESH_MIN + GeneralConfig.ALT_MANOR_MAINTENANCE_MIN;
-			if (((hour >= GeneralConfig.ALT_MANOR_REFRESH_TIME) && (min >= maintenanceMin)) || (hour < GeneralConfig.ALT_MANOR_APPROVE_TIME) || ((hour == GeneralConfig.ALT_MANOR_APPROVE_TIME) && (min <= GeneralConfig.ALT_MANOR_APPROVE_MIN)))
-			{
-				_mode = ManorMode.MODIFIABLE;
-			}
-			else if ((hour == GeneralConfig.ALT_MANOR_REFRESH_TIME) && (min >= GeneralConfig.ALT_MANOR_REFRESH_MIN) && (min < maintenanceMin))
-			{
-				_mode = ManorMode.MAINTENANCE;
-			}
-			else
-			{
-				_mode = ManorMode.APPROVED;
-			}
+			_mode = modeAt(Calendar.getInstance());
 			
 			// Schedule the mode change task.
 			scheduleModeChange();
@@ -265,62 +256,141 @@ public class CastleManorManager implements IXmlReader
 		}
 	}
 	
-	private void scheduleModeChange()
+	/**
+	 * @param currentTime the time to read
+	 * @return the mode the manor starts in at that time of day (the start-up rule)
+	 */
+	private static ManorMode modeAt(Calendar currentTime)
 	{
-		// Initialize next mode change time to the current date with seconds reset to zero.
-		_nextModeChange = Calendar.getInstance();
-		_nextModeChange.set(Calendar.SECOND, 0);
-		
-		// Determine mode-specific time for the next change.
+		final int hour = currentTime.get(Calendar.HOUR_OF_DAY);
+		final int min = currentTime.get(Calendar.MINUTE);
+		final int maintenanceMin = GeneralConfig.ALT_MANOR_REFRESH_MIN + GeneralConfig.ALT_MANOR_MAINTENANCE_MIN;
+		if (((hour > GeneralConfig.ALT_MANOR_REFRESH_TIME) || ((hour == GeneralConfig.ALT_MANOR_REFRESH_TIME) && (min >= maintenanceMin))) || (hour < GeneralConfig.ALT_MANOR_APPROVE_TIME) || ((hour == GeneralConfig.ALT_MANOR_APPROVE_TIME) && (min < GeneralConfig.ALT_MANOR_APPROVE_MIN)))
+		{
+			return ManorMode.MODIFIABLE;
+		}
+		if ((hour == GeneralConfig.ALT_MANOR_REFRESH_TIME) && (min >= GeneralConfig.ALT_MANOR_REFRESH_MIN) && (min < maintenanceMin))
+		{
+			return ManorMode.MAINTENANCE;
+		}
+		return ManorMode.APPROVED;
+	}
+	
+	/**
+	 * @param from the time to count from
+	 * @return the time of the next mode change after it, by the current mode (the schedule's rule), or null when the manor is disabled
+	 */
+	private Calendar nextChangeAfter(Calendar from)
+	{
+		final Calendar next = (Calendar) from.clone();
+		next.set(Calendar.SECOND, 0);
 		switch (_mode)
 		{
 			case MODIFIABLE:
 			{
-				_nextModeChange.set(Calendar.HOUR_OF_DAY, GeneralConfig.ALT_MANOR_APPROVE_TIME);
-				_nextModeChange.set(Calendar.MINUTE, GeneralConfig.ALT_MANOR_APPROVE_MIN);
-				
-				// If the time has already passed today, schedule for tomorrow.
-				if (_nextModeChange.before(Calendar.getInstance()))
-				{
-					_nextModeChange.add(Calendar.DATE, 1);
-				}
+				next.set(Calendar.HOUR_OF_DAY, GeneralConfig.ALT_MANOR_APPROVE_TIME);
+				next.set(Calendar.MINUTE, GeneralConfig.ALT_MANOR_APPROVE_MIN);
 				break;
 			}
 			case MAINTENANCE:
 			{
-				_nextModeChange.set(Calendar.HOUR_OF_DAY, GeneralConfig.ALT_MANOR_REFRESH_TIME);
-				_nextModeChange.set(Calendar.MINUTE, GeneralConfig.ALT_MANOR_REFRESH_MIN + GeneralConfig.ALT_MANOR_MAINTENANCE_MIN);
-				
-				// If the time has already passed today, schedule for tomorrow.
-				if (_nextModeChange.before(Calendar.getInstance()))
-				{
-					_nextModeChange.add(Calendar.DATE, 1);
-				}
+				next.set(Calendar.HOUR_OF_DAY, GeneralConfig.ALT_MANOR_REFRESH_TIME);
+				next.set(Calendar.MINUTE, GeneralConfig.ALT_MANOR_REFRESH_MIN + GeneralConfig.ALT_MANOR_MAINTENANCE_MIN);
 				break;
 			}
 			case APPROVED:
 			{
-				_nextModeChange.set(Calendar.HOUR_OF_DAY, GeneralConfig.ALT_MANOR_REFRESH_TIME);
-				_nextModeChange.set(Calendar.MINUTE, GeneralConfig.ALT_MANOR_REFRESH_MIN);
-				
-				// If the time has already passed today, schedule for tomorrow.
-				if (_nextModeChange.before(Calendar.getInstance()))
-				{
-					_nextModeChange.add(Calendar.DATE, 1);
-				}
+				next.set(Calendar.HOUR_OF_DAY, GeneralConfig.ALT_MANOR_REFRESH_TIME);
+				next.set(Calendar.MINUTE, GeneralConfig.ALT_MANOR_REFRESH_MIN);
 				break;
-			}
-			case DISABLED:
-			{
-				// If mode is DISABLED, don't schedule.
-				return;
 			}
 			default:
 			{
-				// For any unexpected mode, don't schedule.
-				return;
+				return null;
 			}
 		}
+		if (next.before(from))
+		{
+			next.add(Calendar.DATE, 1); // the time has already passed today: tomorrow
+		}
+		return next;
+	}
+	
+	/**
+	 * Living Population hook: runs the manor's periods on the simulation's calendar (the cold simulation above speed 1) or back on the real clock. On, the real
+	 * schedule is held (its pending timer does nothing and none is made) and the mode is the one the start-up rule gives at the sim time; the simulation then
+	 * calls {@link #simTick} and the periods change by the stock {@link #changeMode} on the stock times of day. Off, the mode is the one the real time of day gives
+	 * and the real schedule starts again.
+	 * @param on whether the simulation's calendar runs the periods
+	 * @param simMs the simulation's time (read when turning on)
+	 */
+	public synchronized void setSimCalendar(boolean on, long simMs)
+	{
+		if ((on == _simCalendar) || (_mode == ManorMode.DISABLED))
+		{
+			return;
+		}
+		_simCalendar = on;
+		_scheduleToken++; // a pending real timer finds itself stale
+		if (on)
+		{
+			final Calendar sim = Calendar.getInstance();
+			sim.setTimeInMillis(simMs);
+			_simNow = simMs;
+			_mode = modeAt(sim);
+			scheduleSimChange();
+		}
+		else
+		{
+			_mode = modeAt(Calendar.getInstance());
+			scheduleModeChange();
+		}
+	}
+	
+	/**
+	 * Living Population hook: moves the manor's periods to the simulation's time while {@link #setSimCalendar} is on.
+	 * @param simMs the simulation's time
+	 */
+	public synchronized void simTick(long simMs)
+	{
+		if (!_simCalendar || (_mode == ManorMode.DISABLED))
+		{
+			return;
+		}
+		_simNow = simMs;
+		for (int guard = 0; (simMs >= _simNext) && (guard < 4); guard++)
+		{
+			changeMode(); // the stock period change, at the stock time of day; it asks the sim for the next one
+		}
+	}
+	
+	private void scheduleSimChange()
+	{
+		final Calendar now = Calendar.getInstance();
+		now.setTimeInMillis(_simNow);
+		final Calendar next = nextChangeAfter(now);
+		if (next == null)
+		{
+			return;
+		}
+		_nextModeChange = next;
+		_simNext = Math.max(next.getTimeInMillis(), _simNow + 1000); // at least a second on, as the real schedule
+	}
+	
+	private void scheduleModeChange()
+	{
+		if (_simCalendar)
+		{
+			scheduleSimChange(); // the real schedule is held while the simulation's calendar runs the periods
+			return;
+		}
+		// The next mode change: the time of day of the current mode's end, today or tomorrow (nothing for a disabled manor).
+		final Calendar next = nextChangeAfter(Calendar.getInstance());
+		if (next == null)
+		{
+			return;
+		}
+		_nextModeChange = next;
 		
 		// Schedule mode change.
 		long delay = _nextModeChange.getTimeInMillis() - System.currentTimeMillis();
@@ -332,10 +402,17 @@ public class CastleManorManager implements IXmlReader
 			_nextModeChange.setTimeInMillis(System.currentTimeMillis() + delay);
 		}
 		
-		ThreadPool.schedule(this::changeMode, delay);
+		final int token = ++_scheduleToken;
+		ThreadPool.schedule(() ->
+		{
+			if ((token == _scheduleToken) && !_simCalendar)
+			{
+				changeMode();
+			}
+		}, delay);
 	}
 	
-	public void changeMode()
+	public synchronized void changeMode()
 	{
 		switch (_mode)
 		{

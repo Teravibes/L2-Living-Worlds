@@ -111,6 +111,15 @@ public class HitConditionBonusData implements IXmlReader
 	 */
 	public double getConditionBonus(Creature attacker, Creature target)
 	{
+		return getConditionBonus(attacker, target, GameTimeTaskManager.getInstance().isNight());
+	}
+	
+	/**
+	 * As {@link #getConditionBonus(Creature, Creature)} with the night given, for the cold bot sim whose game clock is not real time above SimSpeed 1.
+	 * @param night whether it is night
+	 */
+	public double getConditionBonus(Creature attacker, Creature target, boolean night)
+	{
 		double mod = 100;
 		
 		// Get high or low bonus
@@ -124,7 +133,7 @@ public class HitConditionBonusData implements IXmlReader
 		}
 		
 		// Get weather bonus
-		if (GameTimeTaskManager.getInstance().isNight())
+		if (night)
 		{
 			mod += darkBonus;
 			// else if () No rain support yet.

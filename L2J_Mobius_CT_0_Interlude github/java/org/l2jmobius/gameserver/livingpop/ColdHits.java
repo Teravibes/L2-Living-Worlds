@@ -27,6 +27,7 @@ import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.effects.AbstractEffect;
+import org.l2jmobius.gameserver.model.effects.EffectFlag;
 import org.l2jmobius.gameserver.model.skill.EffectScope;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.BaseStat;
@@ -81,7 +82,7 @@ public final class ColdHits
 	public static double hitChance(Creature attacker, Creature target)
 	{
 		double chance = (80 + (2 * (attacker.getAccuracy() - target.getEvasionRate(attacker)))) * 10;
-		chance *= HitConditionBonusData.getInstance().getConditionBonus(attacker, target);
+		chance *= HitConditionBonusData.getInstance().getConditionBonus(attacker, target, ColdWorld.isNight()); // the sim's game clock above speed 1
 		chance = Math.max(200, Math.min(980, (int) chance));
 		return (chance + 1) / 1000.0;
 	}
@@ -159,6 +160,28 @@ public final class ColdHits
 	{
 		final java.util.List<AbstractEffect> effects = skill.getEffects(EffectScope.GENERAL);
 		return (effects == null) ? java.util.List.of() : effects;
+	}
+
+	/**
+	 * @return whether a stun, sleep or paralysis from {@code caster} would hold {@code target}: Skill.applyEffectScope adds an effect only when its
+	 *         canStart agrees, and Stun refuses a raid or grand boss (Sleep and Paralyze have no such rule). True for a skill with no hold effect.
+	 */
+	public static boolean holdCanStart(Skill skill, Creature caster, Creature target)
+	{
+		final int holdMask = EffectFlag.STUNNED.getMask() | EffectFlag.SLEEP.getMask() | EffectFlag.PARALYZED.getMask();
+		boolean any = false;
+		for (AbstractEffect effect : general(skill))
+		{
+			if ((effect.getEffectFlags() & holdMask) != 0)
+			{
+				any = true;
+				if (effect.canStart(caster, target, skill))
+				{
+					return true;
+				}
+			}
+		}
+		return !any;
 	}
 
 	/** @return the damage effect a skill carries (the first of the kinds this class plays), or null */

@@ -159,7 +159,7 @@ public final class ClanRules
 		return new Roll(size, ambition, tithe, Stance.values()[weighted(random, stanceWeights)]);
 	}
 
-	/** @return the smallest size of {@link #SIZES} that is at least {@code size} and holds the members the ambition's clan level needs */
+	/** @return the smallest size of {@link #SIZES} that is at least {@code size} and holds the members the ambition's clan level needs; the members themselves when no size is that large (level 8 needs 120) */
 	public static int fitSize(int size, int ambition, int req6, int req7, int req8)
 	{
 		final int need = Math.max(size, (ambition >= 8) ? req8 : (ambition >= 7) ? req7 : (ambition >= 6) ? req6 : 0);
@@ -170,7 +170,7 @@ public final class ClanRules
 				return candidate;
 			}
 		}
-		return SIZES[SIZES.length - 1];
+		return need;
 	}
 
 	private static int weighted(Random random, int[] weights)
@@ -317,7 +317,7 @@ public final class ClanRules
 	}
 
 	/**
-	 * The clan's reputation for a graduate (Player.java:2390-2403): the most for one that joined at level 16 or below, the least from level 39, and 20 less
+	 * The clan's reputation for a graduate (Player.setPlayerClass, as old L2J): the most for one that joined at level 16 or below, the least from level 39, and 10 less
 	 * for each level between.
 	 * @param lvlJoinedAcademy the level it joined the academy at
 	 * @param min CompleteAcademyMinPoints
@@ -334,7 +334,7 @@ public final class ClanRules
 		{
 			return min;
 		}
-		return max - ((lvlJoinedAcademy - 16) * 20);
+		return max - ((lvlJoinedAcademy - 16) * 10);
 	}
 
 	/** A pledge skill a clan could learn now: the next level of one it has, or level 1 (SkillTreeData.getAvailablePledgeSkills), with the server's cost. */
@@ -511,23 +511,23 @@ public final class ClanRules
 		{
 			case 0:
 			{
-				return new Cost(20_000L, 650_000L, 0);
+				return new Cost(30_000L, 650_000L, 0);
 			}
 			case 1:
 			{
-				return new Cost(100_000L, 2_500_000L, 0);
+				return new Cost(150_000L, 2_500_000L, 0);
 			}
 			case 2:
 			{
-				return new Cost(350_000L, 0L, 1419); // Blood Mark
+				return new Cost(500_000L, 0L, 1419); // Blood Mark
 			}
 			case 3:
 			{
-				return new Cost(1_000_000L, 0L, 3874); // Alliance Manifesto
+				return new Cost(1_400_000L, 0L, 3874); // Alliance Manifesto
 			}
 			case 4:
 			{
-				return new Cost(2_500_000L, 0L, 3870); // Seal of Aspiration
+				return new Cost(3_500_000L, 0L, 3870); // Seal of Aspiration
 			}
 			default:
 			{
@@ -1142,7 +1142,7 @@ public final class ClanRules
 			{
 				final Entry entry = _entries.get(id);
 				return (entry == null) ? null : entry.roll().stance();
-			}, now);
+			}, LivingClock.now()); // grudges, wars and peace are on the living clock; the refusals above are real players' real time
 			return text.toString();
 		}
 

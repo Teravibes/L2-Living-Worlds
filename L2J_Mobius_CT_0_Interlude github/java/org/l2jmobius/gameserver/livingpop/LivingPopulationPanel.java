@@ -62,8 +62,8 @@ public final class LivingPopulationPanel implements IBypassHandler
 	private static final int[] SPEEDS =
 	{
 		1,
-		5,
 		10,
+		50,
 		LivingClock.MAX_SPEED
 	};
 	private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");

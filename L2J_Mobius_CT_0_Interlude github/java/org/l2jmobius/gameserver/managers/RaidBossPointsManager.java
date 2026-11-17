@@ -50,12 +50,22 @@ public class RaidBossPointsManager
 	
 	private final Map<Integer, Map<Integer, Integer>> _list = new ConcurrentHashMap<>();
 	
+	// Living Population: above speed 1 the daily reset and the Monday pay-out run on the simulation's calendar (setSimCalendar); the real timer does nothing meanwhile
+	private volatile boolean _simCalendar = false;
+	private long _simNext = 0;
+	
 	public RaidBossPointsManager()
 	{
 		init();
 		
 		// Start reset task at 00:10 and repeat every 24 hours.
-		ThreadPool.scheduleAtFixedRate(this::resetRaidPoints, TimeUtil.getNextTime(0, 10).getTimeInMillis() - System.currentTimeMillis(), 86400000);
+		ThreadPool.scheduleAtFixedRate(() ->
+		{
+			if (!_simCalendar)
+			{
+				resetRaidPoints(Calendar.getInstance());
+			}
+		}, TimeUtil.getNextTime(0, 10).getTimeInMillis() - System.currentTimeMillis(), 86400000);
 	}
 	
 	private void init()
@@ -87,9 +97,58 @@ public class RaidBossPointsManager
 		}
 	}
 	
-	private void resetRaidPoints()
+	/** @return the first 00:10 after the time (the reset's time of day) */
+	private static long nextReset(long ms)
 	{
-		final Calendar calendar = Calendar.getInstance();
+		final Calendar next = Calendar.getInstance();
+		next.setTimeInMillis(ms);
+		next.set(Calendar.HOUR_OF_DAY, 0);
+		next.set(Calendar.MINUTE, 10);
+		next.set(Calendar.SECOND, 0);
+		next.set(Calendar.MILLISECOND, 0);
+		if (next.getTimeInMillis() <= ms)
+		{
+			next.add(Calendar.DATE, 1);
+		}
+		return next.getTimeInMillis();
+	}
+	
+	/**
+	 * Living Population hook: runs the daily reset (00:10, paying the clans and clearing the points on Mondays) on the simulation's calendar, or gives it back to the
+	 * real timer, which does nothing while the simulation's calendar runs it.
+	 * @param on whether the simulation's calendar runs it
+	 * @param simMs the simulation's time (read when turning on)
+	 */
+	public synchronized void setSimCalendar(boolean on, long simMs)
+	{
+		if (on == _simCalendar)
+		{
+			return;
+		}
+		_simCalendar = on;
+		if (on)
+		{
+			_simNext = nextReset(simMs);
+		}
+	}
+	
+	/**
+	 * Living Population hook: the resets whose sim time has come, each as the real one at its day (the stock routine, with that day's weekday).
+	 * @param simMs the simulation's time
+	 */
+	public synchronized void simTick(long simMs)
+	{
+		for (int guard = 0; _simCalendar && (simMs >= _simNext) && (guard < 8); guard++)
+		{
+			final Calendar day = Calendar.getInstance();
+			day.setTimeInMillis(_simNext);
+			resetRaidPoints(day);
+			_simNext = nextReset(_simNext);
+		}
+	}
+	
+	private void resetRaidPoints(Calendar calendar)
+	{
 		if (calendar.get(Calendar.DAY_OF_WEEK) != Calendar.MONDAY)
 		{
 			return;

@@ -26,6 +26,11 @@ import java.util.Random;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
+import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.PvpReferee;
+import org.l2jmobius.gameserver.livingpop.ColdRevenge;
+import org.l2jmobius.gameserver.livingpop.Revenge;
 import org.l2jmobius.gameserver.livingpop.ClanCastleRules;
 import org.l2jmobius.gameserver.livingpop.ClanGoals;
 import org.l2jmobius.gameserver.livingpop.ClanHalls;
@@ -37,6 +42,7 @@ import org.l2jmobius.gameserver.livingpop.ClanLife;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.DropYield;
 import org.l2jmobius.gameserver.livingpop.LivingChat;
+import org.l2jmobius.gameserver.livingpop.SevenSignsRules;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
@@ -51,6 +57,7 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		testClans();
 		testClanTreasury();
 		testClanMembership();
+		testRevenge();
 		testClanQuests();
 		testClanQuestReplay();
 		testClanQuestRuns();
@@ -95,17 +102,21 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		final int n = 20_000;
 		for (int i = 0; i < n; i++)
 		{
-			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 50, 80);
-			sizes[java.util.Arrays.binarySearch(ClanRules.SIZES, roll.size())]++;
+			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 80, 120);
+			final int sizeIndex = java.util.Arrays.binarySearch(ClanRules.SIZES, roll.size());
+			if (sizeIndex >= 0)
+			{
+				sizes[sizeIndex]++;
+			}
 			final int a = java.util.Arrays.binarySearch(ClanRules.AMBITIONS, roll.ambition());
 			ambitions[a]++;
 			stances[roll.stance().ordinal()]++;
 			final double[] band = ClanRules.TITHE_BANDS[a];
 			inBands &= (roll.tithe() >= band[0]) && (roll.tithe() <= band[1]);
-			sizeFits &= (roll.ambition() < 7) || (roll.size() >= ((roll.ambition() >= 8) ? 80 : 50));
+			sizeFits &= (roll.ambition() < 7) || (roll.size() >= ((roll.ambition() >= 8) ? 120 : 80));
 		}
 		check("rolls: the tithe falls in its ambition's band", inBands);
-		check("rolls: the size is raised to fit the ambition (7 needs 50, so 80; 8 needs 80)", sizeFits && (ClanRules.fitSize(15, 7, 30, 50, 80) == 80) && (ClanRules.fitSize(15, 8, 30, 50, 80) == 80) && (ClanRules.fitSize(15, 5, 30, 50, 80) == 15) && (ClanRules.fitSize(15, 6, 30, 50, 80) == 30));
+		check("rolls: the size is raised to fit the ambition (7 needs 80; 8 needs 120, more than any size, so 120)", sizeFits && (ClanRules.fitSize(15, 7, 30, 80, 120) == 80) && (ClanRules.fitSize(15, 8, 30, 80, 120) == 120) && (ClanRules.fitSize(15, 5, 30, 80, 120) == 15) && (ClanRules.fitSize(15, 6, 30, 80, 120) == 30));
 		check("rolls: ambitions 40/30/20/10 and stances 70/25/5 percent", (Math.abs(ambitions[0] / (double) n - 0.40) < 0.02) && (Math.abs(ambitions[1] / (double) n - 0.30) < 0.02) && (Math.abs(ambitions[2] / (double) n - 0.20) < 0.02) && (Math.abs(ambitions[3] / (double) n - 0.10) < 0.02) && (Math.abs(stances[0] / (double) n - 0.70) < 0.02) && (Math.abs(stances[1] / (double) n - 0.25) < 0.02) && (Math.abs(stances[2] / (double) n - 0.05) < 0.02));
 		check("rolls: every size comes up", (sizes[0] > 0) && (sizes[1] > 0) && (sizes[2] > 0) && (sizes[3] > 0));
 
@@ -257,7 +268,7 @@ public class LivingClanActivityTest extends LivingTestFixtures
 	{
 		check("the academy takes level 40 and below with no 2nd class (Clan.java:2274)", ClanRules.mayJoinAcademy(40, 1) && ClanRules.mayJoinAcademy(1, 0) && !ClanRules.mayJoinAcademy(41, 1) && !ClanRules.mayJoinAcademy(30, 2) && !ClanRules.mayJoinAcademy(30, -1));
 		check("a member graduates at its 2nd class change, only with a join level", ClanRules.graduates(20, 2) && ClanRules.graduates(20, 3) && !ClanRules.graduates(20, 1) && !ClanRules.graduates(0, 2));
-		check("the graduation pays the server's reputation by join level (650 to 16, 190 from 39, 20 less a level between)", (ClanRules.graduationReputation(10, 190, 650) == 650) && (ClanRules.graduationReputation(16, 190, 650) == 650) && (ClanRules.graduationReputation(20, 190, 650) == 570) && (ClanRules.graduationReputation(38, 190, 650) == 210) && (ClanRules.graduationReputation(39, 190, 650) == 190) && (ClanRules.graduationReputation(40, 190, 650) == 190));
+		check("the graduation pays the server's reputation by join level (400 to 16, 170 from 39, 10 less a level between)", (ClanRules.graduationReputation(10, 170, 400) == 400) && (ClanRules.graduationReputation(16, 170, 400) == 400) && (ClanRules.graduationReputation(20, 170, 400) == 360) && (ClanRules.graduationReputation(38, 170, 400) == 180) && (ClanRules.graduationReputation(39, 170, 400) == 170) && (ClanRules.graduationReputation(40, 170, 400) == 170));
 		final java.util.List<ClanRules.SkillOption> skillOptions = java.util.List.of(new ClanRules.SkillOption(370, 1, 500, true), new ClanRules.SkillOption(376, 1, 1000, true), new ClanRules.SkillOption(377, 1, 1000, true), new ClanRules.SkillOption(375, 1, 3900, true), new ClanRules.SkillOption(378, 1, 3900, false));
 		final Set<ClanRules.ClanRole> tankDamage = Set.of(ClanRules.ClanRole.TANK, ClanRules.ClanRole.DAMAGE);
 		check("a clan skill helping the members' roles beats a cheaper one that helps all", ClanRules.pickSkill(skillOptions, tankDamage, 5_000, 0).skillId() == 376);
@@ -548,13 +559,13 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		final ClanQuests.Result resumed = ClanQuests.aspiration(1L, here, crew, recording(live, fight -> (next[0] < restored.size()) ? restored.get(next[0]++) : fight.get()), 60_000L, new Random(11));
 		check("a run saved mid-way goes on after a restart and ends as the run played at once", (resumed.done() == whole.done()) && (resumed.ms() == whole.ms()) && resumed.log().equals(whole.log()) && (next[0] == cut));
 
-		// Clan levels 6 to 8 take reputation and members (Clan.levelUpClan); the defaults of Feature.ini: 5,000/10,000/20,000 and 30/50/80.
-		final int[] costs = { 5_000, 10_000, 20_000 };
-		final int[] members = { 30, 50, 80 };
-		check("a level 5 clan with 5,000 reputation and 30 members goes to 6 for 5,000", ClanRules.reputationCost(5, 8, 5_000, 30, costs, members) == 5_000);
-		check("not one point or one member short", (ClanRules.reputationCost(5, 8, 4_999, 30, costs, members) < 0) && (ClanRules.reputationCost(5, 8, 5_000, 29, costs, members) < 0));
-		check("level 7 to 8 costs 20,000 and 80 members; none past 8, none below 5, none past the ambition",
-			(ClanRules.reputationCost(7, 8, 20_000, 80, costs, members) == 20_000) && (ClanRules.reputationCost(8, 9, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(4, 8, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(5, 5, 99_999, 999, costs, members) < 0));
+		// Clan levels 6 to 8 take reputation and members (Clan.levelUpClan); the defaults of Feature.ini (C5 patch notes, owner decision R8): 10,000/20,000/40,000 and 30/80/120.
+		final int[] costs = { 10_000, 20_000, 40_000 };
+		final int[] members = { 30, 80, 120 };
+		check("a level 5 clan with 10,000 reputation and 30 members goes to 6 for 10,000", ClanRules.reputationCost(5, 8, 10_000, 30, costs, members) == 10_000);
+		check("not one point or one member short", (ClanRules.reputationCost(5, 8, 9_999, 30, costs, members) < 0) && (ClanRules.reputationCost(5, 8, 10_000, 29, costs, members) < 0));
+		check("level 7 to 8 costs 40,000 and 120 members; none past 8, none below 5, none past the ambition",
+			(ClanRules.reputationCost(7, 8, 40_000, 120, costs, members) == 40_000) && (ClanRules.reputationCost(8, 9, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(4, 8, 99_999, 999, costs, members) < 0) && (ClanRules.reputationCost(5, 5, 99_999, 999, costs, members) < 0));
 	}
 
 	static void testClanCastleRules()
@@ -569,6 +580,7 @@ public class LivingClanActivityTest extends LivingTestFixtures
 			mercBought++;
 		}
 		check("castle mercenaries: the buying loop (stop when none more) buys the cap from an empty keep, not fewer", mercBought == ClanCastleRules.MERC_CAP);
+		check("the Seal of Strife has an effect only in the validation period", (SevenSignsRules.strifeInForce(false, SevenSignsRules.CABAL_DAWN) == SevenSignsRules.CABAL_NULL) && (SevenSignsRules.strifeInForce(true, SevenSignsRules.CABAL_DUSK) == SevenSignsRules.CABAL_DUSK));
 		check("castle tax limit follows the Seal of Strife: Dawn 25, Dusk 5, none 15", (ClanCastleRules.taxLimit(true, false) == 25) && (ClanCastleRules.taxLimit(false, true) == 5) && (ClanCastleRules.taxLimit(false, false) == 15));
 		final int greedy = ClanCastleRules.taxPick(new BotTraits(0, 100, 50, 100), 15);
 		final int kind = ClanCastleRules.taxPick(new BotTraits(100, 0, 50, 0), 15);
@@ -624,19 +636,19 @@ public class LivingClanActivityTest extends LivingTestFixtures
 	{
 		final java.util.function.IntPredicate none = item -> false;
 		final java.util.function.IntPredicate all = item -> true;
-		final ClanRules.Cost first = ClanRules.levelUpCost(0, 2, 20_000L, 650_000L, none);
-		final ClanRules.Cost second = ClanRules.levelUpCost(1, 2, 120_000L, 2_500_000L, none);
-		check("a clan with funds and a qualifying leader levels up and pays exactly the server cost (0 to 1: 20,000 SP and 650,000 adena)", (first != null) && (first.sp() == 20_000L) && (first.adena() == 650_000L) && (first.item() == 0));
-		check("1 to 2 costs 100,000 SP and 2,500,000 adena", (second != null) && (second.sp() == 100_000L) && (second.adena() == 2_500_000L));
-		check("a poor clan does not (one adena short), nor a leader short of SP", (ClanRules.levelUpCost(0, 2, 20_000L, 649_999L, none) == null) && (ClanRules.levelUpCost(0, 2, 19_999L, 650_000L, none) == null) && (ClanRules.levelUpCost(1, 2, 100_000L, 2_499_999L, none) == null));
-		check("level 2 to 3 needs the Blood Mark held, level 3 the Manifesto, level 4 the Seal", (ClanRules.levelUpCost(2, 5, 350_000L, 0L, none) == null) && (ClanRules.levelUpCost(2, 5, 350_000L, 0L, all).item() == 1419) && (ClanRules.levelUpCost(3, 5, 1_000_000L, 0L, all).item() == 3874) && (ClanRules.levelUpCost(4, 5, 2_500_000L, 0L, all).item() == 3870));
+		final ClanRules.Cost first = ClanRules.levelUpCost(0, 2, 30_000L, 650_000L, none);
+		final ClanRules.Cost second = ClanRules.levelUpCost(1, 2, 150_000L, 2_500_000L, none);
+		check("a clan with funds and a qualifying leader levels up and pays exactly the server cost (0 to 1: 30,000 SP and 650,000 adena)", (first != null) && (first.sp() == 30_000L) && (first.adena() == 650_000L) && (first.item() == 0));
+		check("1 to 2 costs 150,000 SP and 2,500,000 adena", (second != null) && (second.sp() == 150_000L) && (second.adena() == 2_500_000L));
+		check("a poor clan does not (one adena short), nor a leader short of SP", (ClanRules.levelUpCost(0, 2, 30_000L, 649_999L, none) == null) && (ClanRules.levelUpCost(0, 2, 29_999L, 650_000L, none) == null) && (ClanRules.levelUpCost(1, 2, 150_000L, 2_499_999L, none) == null));
+		check("level 2 to 3 needs the Blood Mark held, level 3 the Manifesto, level 4 the Seal", (ClanRules.levelUpCost(2, 5, 500_000L, 0L, none) == null) && (ClanRules.levelUpCost(2, 5, 500_000L, 0L, all).item() == 1419) && (ClanRules.levelUpCost(3, 5, 1_400_000L, 0L, all).item() == 3874) && (ClanRules.levelUpCost(4, 5, 3_500_000L, 0L, all).item() == 3870));
 		check("the level stops at the ambition", (ClanRules.levelUpCost(2, 2, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(5, 5, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(1, 2, 9_999_999L, 99_999_999L, all) != null));
 		check("level 5 and up need reputation (Phase C3): no cost here, whatever the ambition", (ClanRules.levelCost(5) == null) && (ClanRules.levelUpCost(5, 8, 9_999_999L, 99_999_999L, all) == null) && (ClanRules.levelUpCost(7, 8, 9_999_999L, 99_999_999L, all) == null));
 		boolean inBand = true;
 		final Random dice = new Random(3);
 		for (int i = 0; i < 2000; i++)
 		{
-			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 50, 80);
+			final ClanRules.Roll roll = ClanRules.roll(dice, 30, 80, 120);
 			final long paid = ClanRules.tithe(100_000L, roll.tithe(), Long.MAX_VALUE);
 			final double[] band = ClanRules.TITHE_BANDS[java.util.Arrays.binarySearch(ClanRules.AMBITIONS, roll.ambition())];
 			inBand &= (paid >= Math.floor(100_000L * band[0] / 100.0)) && (paid <= Math.ceil(100_000L * band[1] / 100.0));
@@ -677,7 +689,7 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		final Map<Integer, Long> drained = pending.drain();
 		check("tithes wait and drain whole at the snapshot, then nothing is left to lose", drained.equals(Map.of(7, 150L, 8, 5L)) && pending.drain().isEmpty());
 		check("a real player's clan gets a tithe in the middle band, 3 to 5 percent (MANUAL)", (ClanRules.PLAYER_CLAN_TITHE >= 3.0) && (ClanRules.PLAYER_CLAN_TITHE <= 5.0) && (ClanRules.tithe(100_000L, ClanRules.PLAYER_CLAN_TITHE, Long.MAX_VALUE) == 4_000L));
-		check("a hot leader's cost is judged on its live SP like a cold one's", (ClanRules.levelUpCost(0, 2, 20_000L, 650_000L, item -> false) != null) && (ClanRules.levelUpCost(0, 2, 19_999L, 650_000L, item -> false) == null));
+		check("a hot leader's cost is judged on its live SP like a cold one's", (ClanRules.levelUpCost(0, 2, 30_000L, 650_000L, item -> false) != null) && (ClanRules.levelUpCost(0, 2, 29_999L, 650_000L, item -> false) == null));
 		final int[] cap = {10, 15, 20, 30, 40, 40}; // Clan.getMaxNrOfMembers(0) for levels 0 to 5 (Clan.java:617-654)
 		check("the cap grows with the level, and recruiting follows it up to the target", (ClanRules.room(30, cap[0], 10) == 0) && (ClanRules.room(30, cap[1], 10) == 5) && (ClanRules.room(30, cap[3], 10) == 20) && (ClanRules.room(80, cap[4], 10) == 30));
 	}
@@ -921,4 +933,167 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		check("hall siege save: written again the same", HallSieges.encodeRuns(back).equals(HallSieges.encodeRuns(List.of(new HallSieges.SavedRun(35, "Bandit Stronghold", 123456L, 268, "Oren", run.held()), draw))));
 	}
 
+	private static ColdBot revengeBot(long id, String name, int level, long clan)
+	{
+		final ColdBot b = bot(level, "Near Woods", 1_000L, 10L, 2L, 5000);
+		b.setId(id);
+		b.setName(name);
+		b.setClanId(clan);
+		return b;
+	}
+
+	/** Revenge, calls for help, corpse camping: the pure rules, the list on the row, and the cold paper fight. */
+	private static void testRevenge() throws Exception
+	{
+		final Revenge.Settings on = Revenge.DEFAULTS;
+		final long hour = 3_600_000L;
+		check("any bot is remembered, a real player only when it started the fight", Revenge.recordable(false, false) && Revenge.recordable(true, true) && !Revenge.recordable(true, false));
+		final Revenge list = new Revenge();
+		check("a killer is remembered once and counted", (list.killedBy(false, 7L, "Rex", 1_000L, hour) == 1) && (list.killedBy(false, 7L, "Rex", 2_000L, hour) == 2) && (list.entries(2_000L, hour).size() == 1));
+		check("a real player and a bot with the same id are different killers", (list.killedBy(true, 7L, "Rex", 3_000L, hour) == 1) && (list.entries(3_000L, hour).size() == 2));
+		check("a killer expires by the wall clock", list.entries(3_000L + hour + 1L, hour).isEmpty() && (list.find(false, 7L, 3_000L + hour + 1L, hour) == null));
+		final Revenge many = new Revenge();
+		for (long i = 1; i <= 8; i++)
+		{
+			many.killedBy(false, i, "K" + i, i * 10L, hour);
+		}
+		check("the list is bounded and forgets the oldest killer", (many.entries(100L, hour).size() == Revenge.MAX_ENTRIES) && (many.find(false, 1L, 100L, hour) == null) && (many.find(false, 8L, 100L, hour) != null));
+		final Revenge saved = new Revenge();
+		saved.loadJson(org.l2jmobius.gameserver.modules.Json.parse(many.toJson()));
+		check("the list survives saving", saved.entries(100L, hour).size() == Revenge.MAX_ENTRIES);
+		// Eligibility.
+		check("a fair, legal, lone target is attacked", Revenge.mayAttack(on, false, false, 1_000L, 2_000L, true, 0, 20, 20, 100));
+		check("not when it is not legal to attack, not alone, hurt, too strong, or the wrong kind", !Revenge.mayAttack(on, false, false, 1_000L, 2_000L, false, 0, 20, 20, 100) && !Revenge.mayAttack(on, false, false, 1_000L, 2_000L, true, 1, 20, 20, 100)
+			&& !Revenge.mayAttack(on, false, false, 1_000L, 2_000L, true, 0, 20, 20, 50) && !Revenge.mayAttack(on, false, false, 1_000L, 2_000L, true, 0, 20, 26, 100) && !Revenge.mayAttack(on, false, true, 1_000L, 2_000L, true, 0, 20, 20, 100));
+		check("not after the grudge expired, nor with revenge off", !Revenge.mayAttack(on, false, false, 1_000L, 1_000L + on.ttlMs() + 1L, true, 0, 20, 20, 100) && !Revenge.mayAttack(new Revenge.Settings(false, true, false, hour, hour, 2, 3, 1800, 3), false, false, 1_000L, 2_000L, true, 0, 20, 20, 100));
+		// Help.
+		check("a bot shouts when it expects to lose, not when it expects to win, and not twice in a minute", Revenge.shouldCallForHelp(on, 0.3, 0L, 100_000L) && !Revenge.shouldCallForHelp(on, 0.7, 0L, 100_000L) && !Revenge.shouldCallForHelp(on, 0.3, 90_000L, 100_000L) && Revenge.shouldCallForHelp(on, 0.3, 30_000L, 100_000L));
+		check("a call carries only so far and not to another height", Revenge.inHelpRange(1_700.0, 100, 1800) && !Revenge.inHelpRange(1_900.0, 0, 1800) && !Revenge.inHelpRange(500.0, 900, 1800) && !Revenge.shouldCallForHelp(new Revenge.Settings(true, false, false, hour, hour, 2, 3, 1800, 3), 0.1, 0L, 100_000L));
+		check("helpers change the odds", Revenge.winChance(12, 0, 13, 0) < 0.5 && Revenge.winChance(12, 1, 13, 0) > 0.5);
+		// Camping and giving up: off by default, bots only.
+		final Revenge.Settings camp = new Revenge.Settings(true, true, true, hour, 600_000L, 2, 3, 1800, 3);
+		check("corpse camping is off by default", !Revenge.DEFAULTS.corpseCamping() && !Revenge.shouldCamp(on, 5, true));
+		check("giving up does not depend on the camping switch", Revenge.shouldGiveUp(on, 3, true) && !Revenge.shouldGiveUp(on, 2, true) && !Revenge.shouldGiveUp(new Revenge.Settings(false, true, true, hour, hour, 2, 3, 1800, 3), 9, true));
+		check("a pair fights again only after its cooldown", Revenge.pairReady(0L, 5L, Revenge.PAIR_COOLDOWN_MS) && !Revenge.pairReady(1_000L, 2_000L, Revenge.PAIR_COOLDOWN_MS) && Revenge.pairReady(1_000L, 1_000L + Revenge.PAIR_COOLDOWN_MS, Revenge.PAIR_COOLDOWN_MS));
+		final Revenge counted = new Revenge();
+		counted.killedBy(false, 3L, "Kay", 1_000L, hour);
+		check("a paper death adds a death without renewing the grudge, and adds nothing for a stranger", (counted.addDeath(false, 3L, 2_000L, hour) == 2) && (counted.find(false, 3L, 2_000L, hour).lastAt() == 1_000L) && (counted.addDeath(false, 9L, 2_000L, hour) == 0));
+		check("it camps a bot that keeps coming back, never a real player", Revenge.shouldCamp(camp, 2, true) && !Revenge.shouldCamp(camp, 1, true) && !Revenge.shouldCamp(camp, 5, false));
+		check("a camped bot gives up after the set deaths, and only to a bot", Revenge.shouldGiveUp(camp, 3, true) && !Revenge.shouldGiveUp(camp, 2, true) && !Revenge.shouldGiveUp(camp, 9, false));
+		final Revenge waiting = new Revenge();
+		waiting.startCamp(9L, 5_000L);
+		check("a camp ends by the clock", (waiting.campVictim(4_999L) == 9L) && (waiting.campVictim(5_000L) == 0L));
+
+		// The cold paper fight: Rex (12) killed Max (12) once; Max hunts the same zone, with a clanmate who comes to help.
+		final boolean pvpWas = FakePlayersConfig.PHANTOM_PVP_ENABLED;
+		final boolean betweenWas = FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS;
+		FakePlayersConfig.PHANTOM_PVP_ENABLED = true;
+		FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS = true;
+		final ColdLife.Context life = riskyContext(0.0, 0L);
+		final Random always = new Random()
+		{
+			@Override
+			protected int next(int bits)
+			{
+				return 0; // every roll is 0.0: the fight happens and the first side wins
+			}
+		};
+		final List<Integer> grudges = new ArrayList<>();
+		final ColdRevenge cold = new ColdRevenge(always, row -> { }, (victim, killer) -> grudges.add(victim * 1000 + killer), (x, y) -> false, new PvpReferee());
+		final ColdBot max = revengeBot(1L, "Max", 12, 5L);
+		final ColdBot rex = revengeBot(2L, "Rex", 13, 6L);
+		final ColdBot pal = revengeBot(3L, "Pal", 12, 5L);
+		for (ColdBot b : List.of(max, rex, pal))
+		{
+			b.setExpIntoLevel(50_000L);
+		}
+		final long wall = 10_000_000L;
+		max.getRevenge().killedBy(false, 2L, "Rex", wall - 1_000L, on.ttlMs());
+		check("a bot with a score to settle fights the killer in its zone", cold.pass(60_000L, wall, List.of(max, rex, pal), life) == 1);
+		check("a losing side pulled in its clanmate", max.getDecisions().toJson().contains("Called its clanmates for help against Rex") && pal.getDecisions().toJson().contains("Came to help Max against Rex"));
+		check("the loser paid a death and did not record the winner, the winner forgot the score", (rex.getDeaths() == 1) && (rex.getExpIntoLevel() < 50_000L) && (rex.getRevenge().find(false, 1L, wall, on.ttlMs()) == null) && (max.getRevenge().find(false, 2L, wall, on.ttlMs()) == null));
+		check("the clans' grudge grew (victim clan toward killer clan)", grudges.equals(List.of(6 * 1000 + 5)));
+		check("the revenge list is on the row, so it survives the handoff and a restart", saveAndReload(max).getRevenge().isEmpty() && saveAndReload(prey0(wall, on.ttlMs())).getRevenge().find(false, 2L, wall, on.ttlMs()) != null);
+		check("the pass waits between runs", cold.pass(70_000L, wall + 1_000L, List.of(max, rex, pal), life) == 0);
+		check("nothing happens with revenge off", offPass(life) == 0);
+		// The attacker loses: the pair does not fight again within the cooldown, and the grudge is not renewed by the fight.
+		final double[] dice = {0.0, 0.999, 0.0, 0.0, 0.0, 0.999}; // pass 1: roll, outcome; pass 2: a roll per bot; pass 3: roll, outcome
+		final int[] at = {0};
+		final Random scripted = new Random()
+		{
+			@Override
+			public double nextDouble()
+			{
+				return (at[0] < dice.length) ? dice[at[0]++] : 0.0;
+			}
+		};
+		final ColdRevenge again = new ColdRevenge(scripted, row -> { }, (x, y) -> { }, (x, y) -> false, new PvpReferee());
+		final ColdBot ann = revengeBot(6L, "Ann", 13, 0L);
+		final ColdBot bob = revengeBot(7L, "Bob", 14, 0L);
+		ann.setExpIntoLevel(50_000L);
+		ann.getRevenge().killedBy(false, 7L, "Bob", wall - 1_000L, on.ttlMs());
+		check("a revenger that loses pays the death", (again.pass(60_000L, wall, List.of(ann, bob), life) == 1) && (ann.getDeaths() == 1) && (bob.getDeaths() == 0));
+		check("and the fight did not renew the grudge", (ann.getRevenge().find(false, 7L, wall, on.ttlMs()).lastAt() == wall - 1_000L) && (ann.getRevenge().find(false, 7L, wall, on.ttlMs()).deaths() == 2) && (bob.getRevenge().find(false, 6L, wall, on.ttlMs()) == null));
+		check("the same pair does not fight again within the cooldown", again.pass(120_000L, wall + 60_000L, List.of(ann, bob), life) == 0);
+		check("but may after it", again.pass(400_000L, wall + Revenge.PAIR_COOLDOWN_MS + 60_000L, List.of(ann, bob), life) == 1);
+		// Clans at war are left to ClanWars.
+		final ColdBot cat = revengeBot(8L, "Cat", 13, 11L);
+		final ColdBot dan = revengeBot(9L, "Dan", 13, 12L);
+		cat.getRevenge().killedBy(false, 9L, "Dan", wall - 1_000L, on.ttlMs());
+		check("a pair whose clans are at war is not played here", new ColdRevenge(always, row -> { }, (x, y) -> { }, (x, y) -> true, new PvpReferee()).pass(60_000L, wall, List.of(cat, dan), life) == 0);
+		// The PvP master switch and the bot-versus-bot switch gate it.
+		final boolean savedPvp = FakePlayersConfig.PHANTOM_PVP_ENABLED;
+		FakePlayersConfig.PHANTOM_PVP_ENABLED = false;
+		check("with PvP off nothing is played", new ColdRevenge(always, row -> { }, (x, y) -> { }, (x, y) -> false, new PvpReferee()).pass(60_000L, wall, List.of(cat, dan), life) == 0);
+		FakePlayersConfig.PHANTOM_PVP_ENABLED = savedPvp;
+		// Camping and giving up, switched on.
+		Revenge.setSettings(new Revenge.Settings(true, true, true, hour, 600_000L, 1, 1, 1800, 3));
+		try
+		{
+			final ColdBot hunter = revengeBot(4L, "Hunter", 20, 0L);
+			final ColdBot prey = revengeBot(5L, "Prey", 18, 0L);
+			prey.setExpIntoLevel(50_000L);
+			prey.getRevenge().killedBy(false, 4L, "Hunter", wall - 1_000L, hour); // it has died to Hunter before
+			hunter.getRevenge().killedBy(false, 5L, "Prey", wall - 1_000L, hour); // and Hunter's list names it, so they meet
+			new ColdRevenge(always, row -> { }, (a, b) -> { }, (x, y) -> false, new PvpReferee()).pass(60_000L, wall, List.of(hunter, prey), life);
+			check("the camper waits for the bot that keeps coming back", hunter.getRevenge().campVictim(wall) == 5L);
+			check("the victim gives up the zone and the revenge after enough deaths", prey.getRisk().avoids("Near Woods", 60_000L) && (prey.getRevenge().find(false, 4L, wall, hour) == null));
+		}
+		finally
+		{
+			Revenge.setSettings(null);
+			FakePlayersConfig.PHANTOM_PVP_ENABLED = pvpWas;
+			FakePlayersConfig.PHANTOM_PVP_BETWEEN_PHANTOMS = betweenWas;
+		}
+	}
+
+	private static ColdBot prey0(long wall, long ttl)
+	{
+		final ColdBot b = revengeBot(1L, "Max", 12, 0L);
+		b.getRevenge().killedBy(false, 2L, "Rex", wall, ttl);
+		return b;
+	}
+
+	private static int offPass(ColdLife.Context life) throws Exception
+	{
+		Revenge.setSettings(new Revenge.Settings(false, true, false, 1L, 1L, 2, 3, 1800, 3));
+		try
+		{
+			final ColdBot a = revengeBot(1L, "A", 12, 0L);
+			final ColdBot b = revengeBot(2L, "B", 12, 0L);
+			a.getRevenge().killedBy(false, 2L, "B", 1L, 1_000_000L);
+			return new ColdRevenge(new Random(1), row -> { }, (x, y) -> { }, (x, y) -> false, new PvpReferee()).pass(1L, 1_000_000_000L, List.of(a, b), life);
+		}
+		finally
+		{
+			Revenge.setSettings(null);
+		}
+	}
+
+	private static ColdBot saveAndReload(ColdBot bot)
+	{
+		final ColdBot copy = new ColdBot();
+		copy.setStatsJson(bot.getStatsJson());
+		return copy;
+	}
 }

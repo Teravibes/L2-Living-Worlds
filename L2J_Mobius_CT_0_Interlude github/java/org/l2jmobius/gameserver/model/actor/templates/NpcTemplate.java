@@ -730,8 +730,10 @@ public class NpcTemplate extends CreatureTemplate
 	{
 		// level difference calculations
 		final int levelDifference = victim.getLevel() - killer.getLevel();
-		final double levelGapChanceToDropAdena = MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE, 100d);
-		final double levelGapChanceToDrop = MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE, 100d);
+		// Interlude: a raid boss's drops (items and adena) fall off sooner and faster with the gap (Rates.ini DropRaid*, L2Reborn's boss drop table).
+		final boolean raid = victim.isRaid();
+		final double levelGapChanceToDropAdena = raid ? MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_RAID_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_RAID_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_RAID_MIN_LEVEL_GAP_CHANCE, 100d) : MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE, 100d);
+		final double levelGapChanceToDrop = raid ? levelGapChanceToDropAdena : MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE, 100d);
 		
 		List<ItemHolder> calculatedDrops = null;
 		int dropOccurrenceCounter = victim.isRaid() ? RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS : RatesConfig.DROP_MAX_OCCURRENCES_NORMAL;
@@ -810,8 +812,12 @@ public class NpcTemplate extends CreatureTemplate
 						rateChance *= player.getStat().getBonusDropRateMultiplier(victim);
 					}
 					
+					// Stock Mobius treats an item whose rate is 1 as a one-pick group, but rolls afresh per item against a running total, so rare
+					// groups drop far more often than listed; with DropGroupIndependentRolls every item rolls once on its own, as custom rates already do.
+					final boolean onePick = (rateChance == 1) && !RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS;
+					
 					// only use total chance on x1, custom rates break this logic because total chance is more than 100%
-					if (rateChance == 1)
+					if (onePick)
 					{
 						totalChance += dropItem.getChance();
 					}
@@ -826,7 +832,7 @@ public class NpcTemplate extends CreatureTemplate
 					// items that have 100% drop chance without server rate multipliers drop normally
 					if ((dropOccurrenceCounter == 0) && (groupItemChance < 100) && (randomDrops != null) && (calculatedDrops != null))
 					{
-						if ((rateChance == 1) && !randomDrops.isEmpty()) // custom rates break this logic because total chance is more than 100%
+						if (onePick && !randomDrops.isEmpty()) // custom rates break this logic because total chance is more than 100%
 						{
 							// remove highest chance item (temporarily if no other item replaces it)
 							cachedItem = randomDrops.remove(0);
@@ -867,7 +873,7 @@ public class NpcTemplate extends CreatureTemplate
 						if ((groupItemChance * itemChance) < 100)
 						{
 							dropOccurrenceCounter--;
-							if (rateChance == 1) // custom rates break this logic because total chance is more than 100%
+							if (onePick) // custom rates break this logic because total chance is more than 100%
 							{
 								randomDrops.add(drop);
 							}
@@ -876,7 +882,7 @@ public class NpcTemplate extends CreatureTemplate
 					else if (groupItemChance < 100)
 					{
 						dropOccurrenceCounter--;
-						if (rateChance == 1) // custom rates break this logic because total chance is more than 100%
+						if (onePick) // custom rates break this logic because total chance is more than 100%
 						{
 							randomDrops.add(drop);
 						}
@@ -885,7 +891,7 @@ public class NpcTemplate extends CreatureTemplate
 					calculatedDrops.add(drop);
 					
 					// no more drops from this group, only use on x1, custom rates break this logic because total chance is more than 100%
-					if (rateChance == 1)
+					if (onePick)
 					{
 						break GROUP_DROP;
 					}
@@ -950,8 +956,10 @@ public class NpcTemplate extends CreatureTemplate
 		
 		// level difference calculations
 		final int levelDifference = victim.getLevel() - killer.getLevel();
-		final double levelGapChanceToDropAdena = MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE, 100d);
-		final double levelGapChanceToDrop = MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE, 100d);
+		// Interlude: a raid boss's drops (items and adena) fall off sooner and faster with the gap (Rates.ini DropRaid*, L2Reborn's boss drop table).
+		final boolean raid = victim.isRaid();
+		final double levelGapChanceToDropAdena = raid ? MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_RAID_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_RAID_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_RAID_MIN_LEVEL_GAP_CHANCE, 100d) : MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE, 100d);
+		final double levelGapChanceToDrop = raid ? levelGapChanceToDropAdena : MathUtil.scaleToRange(levelDifference, -RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, -RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE, 100d);
 		
 		int dropOccurrenceCounter = victim.isRaid() ? RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS : RatesConfig.DROP_MAX_OCCURRENCES_NORMAL;
 		List<ItemHolder> calculatedDrops = null;

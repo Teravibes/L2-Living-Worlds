@@ -32,6 +32,7 @@ import org.l2jmobius.gameserver.managers.GrandBossManager;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Creature;
+import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.GrandBoss;
@@ -65,6 +66,8 @@ public class Frintezza extends Script
 	private static final int SCARLET1 = 29046;
 	private static final int SCARLET2 = 29047;
 	private static final int FRINTEZZA = 29045;
+	private static final int DISRUPTING_ARROW = 2234; // Skill of the Breaking Arrow item (8192).
+	private static final int SONG_BREAK_DELAY = 30000; // The pause after an interrupted song: the arrow's reuse (retail value not found; owner's choice).
 	private static final int GUIDE = 32011;
 	private static final int TELEPORT_CUBE = 29061;
 	
@@ -288,6 +291,7 @@ public class Frintezza extends Script
 			29051
 		};
 		addAttackId(mobs);
+		addSkillSeeId(FRINTEZZA);
 		addKillId(mobs);
 		addStartNpc(GUIDE);
 		addTalkId(GUIDE);
@@ -1520,6 +1524,26 @@ public class Frintezza extends Script
 		}
 		
 		return htmltext;
+	}
+	
+	@Override
+	public void onSkillSee(Npc npc, Player caster, Skill skill, List<WorldObject> targets, boolean isSummon)
+	{
+		// Breaking Arrow: "temporarily stop Frintezza's musical performance".
+		if ((skill.getId() != DISRUPTING_ARROW) || (npc != _frintezza) || npc.isDead() || (_onMorph != 0) || !targets.contains(npc) || (getQuestTimer("songs_play", _frintezza, null) == null))
+		{
+			return;
+		}
+		
+		if ((_onSong == 5) && (getQuestTimer("songs_effect", _frintezza, null) != null))
+		{
+			_abnormal = 0; // Hypnotic Mazurka was cut before its effect started (another song leaves Scarlet's float flag alone).
+		}
+		
+		cancelQuestTimers("songs_play");
+		cancelQuestTimers("songs_effect");
+		_zone.broadcastPacket(new MagicSkillCanceled(_frintezza.getObjectId()));
+		startQuestTimer("songs_play", SONG_BREAK_DELAY, _frintezza, null);
 	}
 	
 	@Override

@@ -85,8 +85,10 @@ comes back here.
 - **Phantom Playstyles** - a visual editor for `game/data/PhantomPlaystyles.xml` (see below).
 - **Population map** - the visual map editor for town bot and phantom populations, routes, spawn zones,
   and map overlays (see below).
-- **Living Population** - the read-only monitor of the bot simulation, with a **Monitor / Settings** switch
-  for the module's own settings (`modules/living-population/config/module.ini`, restart to apply).
+- **Living Population** - a section of its own for the bot simulation: **Overview**, **World map**, **Bots** (a
+  sortable table, and a page per bot with its paperdoll, bag and warehouse), **Rankings**, **Clans**, **Market** and
+  **Settings** (`modules/living-population/config/module.ini`, restart to apply). Items show with their game icons
+  from `item-icons.webp` and `item-icons.js` next to this page; without those two files an item shows its first letter.
 
 ## Phantom Playstyles
 
@@ -274,3 +276,8 @@ commit the sources and `index.html` together. `python3 tools/l2admin/build_edito
 they do not match. Each `.js` file in `src/` must parse on its own (the build script checks this when
 node is installed), so do not let a function open in one file and close in another. Also, `tools/gen_ini_defaults.py` writes the shipped defaults into `src/config.js` and
 rebuilds `index.html`. Players still get the single `index.html`; `src/` and the build script are not packed.
+
+The item icons are generated too: `python3 tools/build_item_icons.py --icons <folder>` reads each item's icon name from
+`dist/game/data/stats/items` and packs the matching PNGs from the client's Icon folder (exported to PNG) into
+`item-icons.webp`, with `item-icons.js` saying where each item id's icon sits. Run it again when items or their icons
+change, and commit both files.

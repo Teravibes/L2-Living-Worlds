@@ -108,14 +108,14 @@ public class RequestRefine extends AbstractRefinePacket
 			player.broadcastUserInfo();
 		}
 		
-		// consume the life stone
-		if (!player.destroyItem(ItemProcessType.FEE, refinerItem, 1, null, false))
+		// consume the gemstones first, so a failure here cannot lose the life stone
+		if (!player.destroyItem(ItemProcessType.FEE, gemStoneItem, _gemStoneCount, null, false))
 		{
 			return;
 		}
 		
-		// consume the gemstones
-		if (!player.destroyItem(ItemProcessType.FEE, gemStoneItem, _gemStoneCount, null, false))
+		// consume the life stone
+		if (!player.destroyItem(ItemProcessType.FEE, refinerItem, 1, null, false))
 		{
 			return;
 		}

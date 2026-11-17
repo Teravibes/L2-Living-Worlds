@@ -121,7 +121,7 @@ public class AdminSiege implements IAdminCommandHandler
 								ClanHallTable.getInstance().setOwner(clanhall.getId(), clan);
 								if (ClanHallAuctionManager.getInstance().getAuction(clanhall.getId()) != null)
 								{
-									ClanHallAuctionManager.getInstance().getAuction(clanhall.getId()).deleteAuctionFromDB();
+									ClanHallAuctionManager.getInstance().getAuction(clanhall.getId()).removeAuction(); // refunds its bidders
 								}
 							}
 							else

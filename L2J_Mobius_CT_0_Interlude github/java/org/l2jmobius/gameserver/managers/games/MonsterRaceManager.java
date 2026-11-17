@@ -546,10 +546,14 @@ public class MonsterRaceManager
 	 */
 	public void setBetOnLane(int lane, long amount, boolean saveOnDb)
 	{
-		final long sum = (_betsPerLane.containsKey(lane)) ? _betsPerLane.get(lane) + amount : amount;
+		final long sum;
+		synchronized (this) // the in-memory update only: a bot's bet and a player's click must not lose each other's sum
+		{
+			sum = (_betsPerLane.containsKey(lane)) ? _betsPerLane.get(lane) + amount : amount;
+			_betsPerLane.put(lane, sum);
+		}
 		
-		_betsPerLane.put(lane, sum);
-		
+		// The blocking save is outside the lock. shortcut: two saves racing can store the older sum, which only matters across a restart; upgrade by saving under a lock of its own.
 		if (saveOnDb)
 		{
 			saveBet(lane, sum);

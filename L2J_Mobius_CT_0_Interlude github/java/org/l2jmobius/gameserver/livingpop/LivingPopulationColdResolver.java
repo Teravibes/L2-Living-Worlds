@@ -108,6 +108,7 @@ final class LivingPopulationColdResolver
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given);
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies);
 		void cursedDrop(ColdBot taker, double kills, int x, int y, int z, String by, List<DecisionLog.Event> events);
+		void towTrain(ColdBot fallen, ZoneCatalog.Zone zone, long now, List<DecisionLog.Event> events);
 		java.util.Set<Integer> questPrefer(ColdBot bot);
 		Map<Integer, Double> reagentProbe(ColdBot bot, ZoneCatalog.Zone zone, double kills, long huntedMs, java.util.Set<Integer> have);
 		int shotOf(ColdBot bot, int tierStep);
@@ -136,6 +137,8 @@ final class LivingPopulationColdResolver
 		List<ColdBot> coldParty(ColdBot bot);
 		void convertGear(ColdBot bot, List<DecisionLog.Event> events);
 		void cursedSpan(ColdBot bot, double kills, long huntedMs, boolean died, ColdLife.Context life, long now, List<DecisionLog.Event> events);
+		void soulCrystalSpan(ColdBot bot, double kills, List<DecisionLog.Event> events);
+		void soulCrystalKills(ColdBot bot, Map<Integer, Integer> kills, double share, List<DecisionLog.Event> events);
 		boolean fourHunts();
 		ZoneCombat.PartyOutcome partyChoice(ZoneCombat combat, ColdBot bot, int level, double perKill, double soloKills, long now, IntToLongFunction expToNextLevel);
 		double ratePerMinute(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy);
@@ -149,9 +152,11 @@ final class LivingPopulationColdResolver
 		DropYield.Yield zoneYield(String zoneName, int level, boolean spoiler);
 	}
 	private final Host _host;
+	private final Map<String, DropYield.Yield> _chestYields = new ConcurrentHashMap<>(); // chest npc|level -> adena and loot value of opening it
+	private final Map<String, Map<Integer, Double>> _chestItems = new ConcurrentHashMap<>(); // chest npc|level -> sellable items per opening
 	LivingPopulationColdResolver(Host host) { _host = host; }
 
-	void resolveBot(ColdBot bot, long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, int maxLevelGap, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life, int topLevel)
+	void resolveBot(ColdBot bot, long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life, int topLevel)
 	{
 		final long elapsed = Math.max(0L, now - bot.getLastResolvedAt());
 		// With travel on, experience, adena and soulshot use accrue only while hunting (not while traveling or in town).
@@ -190,14 +195,12 @@ final class LivingPopulationColdResolver
 		// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
 		final java.util.function.IntToDoubleFunction perKillAt = level ->
 		{
-			// Like the server, a kill pays no experience when the bot is too many levels away from the zone's monsters.
-			if (_host.expGap() && ZoneCombat.outleveled(level, gapData.mobLevel(bot.getZone()), maxLevelGap))
-			{
-				return 0.0;
-			}
+			// Like the server, a kill pays less as the bot outlevels the zone's monsters (set by setExpGap); in a real party realParty
+			// moves this to the party's top level.
+			final double share = ZoneCombat.expShare(level, gapData.mobLevel(bot.getZone()));
 			// Experience per kill: the zone's real average (option), else a representative level x ColdExpPerMobLevel.
 			final double zoneExp = _host.zoneExp() ? gapData.expPerKill(bot.getZone()) : -1.0;
-			return (zoneExp > 0.0) ? (zoneExp * rate) : (level * expPerKillUnitPerRate);
+			return share * ((zoneExp > 0.0) ? (zoneExp * rate) : (level * expPerKillUnitPerRate));
 		};
 		final int topLevelNow = topLevel;
 		final IntToLongFunction expPerMinuteForLevel = level ->
@@ -302,6 +305,7 @@ final class LivingPopulationColdResolver
 					bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + lootValue));
 					huntAdena += lootValue;
 				}
+				_host.soulCrystalSpan(bot, kills, events); // its soul crystal absorbs the span's souls
 			}
 			// Gear kept per slot: the weapons and armor its kills dropped are rolled for real; it wears the better ones.
 			if ((_host.gear() != null) && _host.travelConfig().dropIncome() && (huntedMs > 0))
@@ -383,8 +387,9 @@ final class LivingPopulationColdResolver
 	private int _resolveCursor = 0; // round-robin start index for the resolver, so a large population is advanced fairly
 
 	void resetCursor() { _resolveCursor = 0; }
-	void resolveBatch(long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, int maxLevelGap, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life)
+	void resolveBatch(long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life)
 	{
+	ColdWorld.tick(_host.coldModel() == 4, _host.catalog(), _host.random()); // a change of speed (logged once), and the ledger's monsters whose time has come
 	// Resolve up to resolveBatch due bots, starting from a rotating cursor so a population larger than the batch is
 	// advanced fairly round-robin. (Starting from index 0 every tick would let the first resolveBatch bots, which
 	// become due again by the next tick, monopolize the budget and starve every bot beyond them forever.)
@@ -415,7 +420,20 @@ final class LivingPopulationColdResolver
 
 		try
 		{
-			resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+			if (_host.dao().writesBehind())
+			{
+				// Above speed 1 (no hot bots): the row flusher reads a bot under its lock, so it never sees a half-resolved bot. At 1x nothing is
+				// held here, as on main: rows are written at once and hot and pool threads that need the bot never wait for a resolve.
+				// A resolve that started at 1x and ends above it is not locked; its last update() marks the bot again, so the next flush corrects any row read halfway.
+				synchronized (bot)
+				{
+					resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+				}
+			}
+			else
+			{
+				resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+			}
 			resolved++;
 		}
 		catch (RuntimeException e)
@@ -433,7 +451,6 @@ final class LivingPopulationColdResolver
 	_resolveCursor = index; // resume here next tick so the budget rotates across the whole population
 	}
 
-	private volatile boolean _fourPaused;
 	private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(LivingPopulationManager.class.getName());
 	private static final int DEATH_PENALTY_SKILL = LivingPopulationRaidRuntime.DEATH_PENALTY_SKILL;
 	private static final int DEATH_PENALTY_MAX = LivingPopulationRaidRuntime.DEATH_PENALTY_MAX;
@@ -444,29 +461,156 @@ final class LivingPopulationColdResolver
 
 	boolean fourHunts()
 	{
-		if (_host.coldModel() != 4)
-		{
-			return false;
-		}
-		final boolean paused = LivingClock.speed() > 1;
-		if (paused != _fourPaused)
-		{
-			_fourPaused = paused;
-			if (paused)
-			{
-				LOGGER.warning("LivingPopulation: SimSpeed " + LivingClock.speed() + " runs ahead of the real monsters' respawns: cold hunting uses the 2.0 model until the speed is back to 1 (ColdModel 4 stays set).");
-			}
-			else
-			{
-				LOGGER.info("LivingPopulation: SimSpeed is 1 again: cold hunting is back on the 4.0 model.");
-			}
-		}
-		return !paused;
+		return _host.coldModel() == 4; // at any speed: above 1 the kills go in ColdWorld's sim-time monster ledger (the real monsters respawn on the real clock, which the sim outruns)
 	}
 
 	static long[] petState(ColdBot bot)
 	{
 		return LivingPopulationRaidRuntime.petState(bot);
+	}
+
+	/**
+	 * What opening a treasure box gives a hunter of a level, from the box's real drop list (the one a key opening gives: Chest.doItemDrop).
+	 * @param npcId the box
+	 * @param level the hunter's level (drops fall off against chests far below it, as against any monster)
+	 * @return its adena, and what the other drops sell for
+	 */
+	DropYield.Yield chestYield(int npcId, int level)
+	{
+		return _chestYields.computeIfAbsent(npcId + "|" + level, key ->
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
+			// shortcut: weapons and armor in a box's list are left out like a kill's (they are rolled as gear there), upgrade by rolling them with LivingGear.roll.
+			return (template == null) ? DropYield.Yield.NONE : DropYield.perKill(deathDrops(template), List.of(), false, template.getLevel(), level, dropRates(), dropItems(_host.gear()));
+		});
+	}
+
+	/** @return what opening a box is worth to a hunter of the level, in adena (its adena and what its other drops sell for) */
+	double chestValue(int npcId, int level)
+	{
+		final DropYield.Yield yield = chestYield(npcId, level);
+		return yield.adena() + yield.loot();
+	}
+
+	private Map<Integer, Double> chestItems(int npcId, int level)
+	{
+		return _chestItems.computeIfAbsent(npcId + "|" + level, key ->
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
+			return (template == null) ? Map.of() : DropYield.counts(deathDrops(template), List.of(), false, template.getLevel(), level, dropRates(), dropItems(_host.gear()));
+		});
+	}
+
+	/** @return the level of Unlock a bot knows (0 for none) */
+	private static int unlockOf(ColdBot bot)
+	{
+		final Map<Integer, Integer> known = SkillPlanner.decode(bot.getSkills());
+		return (known == null) ? 0 : known.getOrDefault(ChestRules.UNLOCK_SKILL, 0);
+	}
+
+	/** @return what a chest key is worth to a bot that holds it: a key it would sell, the vendor's price; the Thief Key it buys, the shop's */
+	static long chestKeyPrice(int itemId)
+	{
+		return (itemId == ChestRules.THIEF_KEY) ? price(itemId) : (price(itemId) / 2L);
+	}
+
+	/**
+	 * The treasure boxes a cold bot comes across in a hunting span of a zone with boxes: each is opened with the key (or Unlock) that leaves the most
+	 * adena when it pays, at the server's chance (ChestRules.openChance); a box that opens gives its droplist, one that fails is gone with the key
+	 * (the server deletes it), and one no key pays for is left. Loot goes to the bag, adena to the purse.
+	 */
+	void huntChests(ColdBot bot, ZoneCatalog.Zone zone, long huntedMs, long now, ColdLife.Context life, List<DecisionLog.Event> events)
+	{
+		final List<ColdGround.Chests> chests = ChestRules.enabled() ? ColdGround.chestsOf(zone) : List.of();
+		if (chests.isEmpty() || (huntedMs <= 0L) || (life.storage() == null))
+		{
+			return;
+		}
+		final int unlock = unlockOf(bot);
+		final Map<Integer, Long> found = new TreeMap<>();
+		long adena = 0L;
+		int opened = 0;
+		int failed = 0;
+		int passed = 0;
+		for (ColdGround.Chests kind : chests)
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(kind.npcId());
+			final double expected = ChestRules.met(kind.count(), kind.respawnSec(), huntedMs / 3_600_000.0);
+			long met = (long) expected + ((_host.random().nextDouble() < (expected - (long) expected)) ? 1 : 0);
+			for (; (template != null) && (met > 0); met--)
+			{
+				final ChestRules.Way way = ChestRules.best(bot.getItems().carried(), template.getLevel(), unlock, chestValue(kind.npcId(), bot.getLevel()), LivingPopulationColdResolver::chestKeyPrice);
+				if (way == null)
+				{
+					passed++;
+					continue;
+				}
+				bot.getItems().remove(way.itemId(), way.count());
+				if (_host.random().nextInt(100) >= way.chance())
+				{
+					failed++;
+					continue;
+				}
+				opened++;
+				adena += Math.round(chestYield(kind.npcId(), bot.getLevel()).adena());
+				BotItems.roll(chestItems(kind.npcId(), bot.getLevel()), 1.0, _host.random()).forEach((itemId, count) -> found.merge(itemId, count, Long::sum));
+			}
+		}
+		if ((opened + failed + passed) == 0)
+		{
+			return;
+		}
+		ColdLife.pickUp(bot, found, life, events);
+		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + adena));
+		EconomyLedger.get().money(EconomyLedger.Flow.ADENA_DROPS, bot.getLevel(), null, adena, now);
+		// shortcut: the chests' adena is not tithed to its clan and the chests are not shared with other hunters of the zone, upgrade by counting them in huntAdena and the zone's occupancy.
+		events.add(new DecisionLog.Event(null, "Chests in " + zone.name() + ": opened " + opened + " (" + DecisionLog.num(adena) + " adena, " + found.size() + " kinds of items), " + failed + " broke with a wrong key, left " + passed + " that no key it held paid for"));
+	}
+
+	/**
+	 * The Thief Keys a bot that knows Unlock wants to carry for the boxes of its zone: what an hour of the boxes it comes across costs, counting only
+	 * the boxes whose loot pays for the keys.
+	 * @param bot the bot (cold, or the row of a hot one)
+	 * @return the Thief Keys to hold, 0 when it knows no Unlock or no box there pays
+	 */
+	long chestKeysWanted(ColdBot bot)
+	{
+		final ZoneCatalog.Zone zone = (bot.getZone() == null) ? null : _host.catalog().zone(bot.getZone());
+		final int cost = ChestRules.unlockKeys(unlockOf(bot));
+		if (!ChestRules.enabled() || (zone == null) || (cost == 0))
+		{
+			return 0L;
+		}
+		double perHour = 0.0;
+		for (ColdGround.Chests kind : ColdGround.chestsOf(zone))
+		{
+			if (ChestRules.pays(100, chestValue(kind.npcId(), bot.getLevel()), cost * chestKeyPrice(ChestRules.THIEF_KEY)))
+			{
+				perHour += ChestRules.met(kind.count(), kind.respawnSec(), 1.0);
+			}
+		}
+		// shortcut: a flat hour of boxes is bought, not what the bot's next trip will use, upgrade by sizing it to the hunting time until its next town visit.
+		return (long) Math.ceil(perHour) * cost;
+	}
+
+	/** In town after its shopping, a cold bot that knows Unlock buys the Thief Keys its zone's boxes use in an hour, less what it carries. */
+	void buyColdChestKeys(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		final long unit = chestKeyPrice(ChestRules.THIEF_KEY);
+		final long buy = (unit <= 0L) ? 0L : Math.min(Math.max(0L, chestKeysWanted(bot) - bot.getItems().carried().getOrDefault(ChestRules.THIEF_KEY, 0L)), bot.getAdena() / unit);
+		if (buy > 0L)
+		{
+			bot.setAdena(bot.getAdena() - (buy * unit));
+			bot.getItems().takeIn(ChestRules.THIEF_KEY, buy);
+			EconomyLedger.get().money(EconomyLedger.Flow.SUPPLIES, bot, (bot.getTown() == null) ? "" : bot.getTown(), buy * unit);
+			events.add(new DecisionLog.Event(null, "Bought " + buy + " Thief Keys for " + DecisionLog.num(buy * unit) + " adena, for the chests of " + bot.getZone()));
+		}
+	}
+
+	private static long price(int itemId)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		return (template == null) ? 0L : Math.max(0L, template.getReferencePrice());
 	}
 
 	static void buyColdPetFood(ColdBot bot, List<DecisionLog.Event> events)
@@ -815,7 +959,7 @@ final class LivingPopulationColdResolver
 		if (result != null)
 		{
 			kills = result.killCount();
-			huntAdena = creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour);
+			huntAdena = creditFour(bot, result, now, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, party ? (1.0 / Math.max(1, partySize)) : 1.0);
 			events.add(new DecisionLog.Event("hunt4", "Hunted " + DecisionLog.num((long) kills) + " monsters in " + zone.name() + " (" + (result.fightMs() / 1000) + " s fighting, " + (result.restMs() / 1000) + " s resting, " + (result.searchMs() / 1000) + " s searching)"));
 			for (double restored : result.revives())
 			{
@@ -831,6 +975,10 @@ final class LivingPopulationColdResolver
 				deathPenalty(bot, deathBody, events);
 				bot.setCarriedState(CarriedState.NONE.withPenalty(bot.getCarriedState().penalty()));
 				spanDied = ColdLife.died(bot, zone, now, life, events, ""); // false when no town takes it in: then it has not died
+				if (spanDied && !party)
+				{
+					_host.towTrain(bot, zone, now, events);
+				}
 			}
 			else if (result.dry() && (zone.spots().size() > 1))
 			{
@@ -860,6 +1008,11 @@ final class LivingPopulationColdResolver
 				_host.cursedSpan(bot, kills, huntedMs, spanDied, life, now, events);
 			}
 		}
+		// shortcut: a span that ended in a death opens no chests (a flat pass, not when in the span they were met), upgrade by drawing the meetings along the span.
+		if ((result != null) && (life != null) && !spanDied)
+		{
+			huntChests(bot, zone, huntedMs, now, life, events); // the treasure boxes of its ground (cold: the hot character opens the ones it meets)
+		}
 		if ((result != null) && (life != null))
 		{
 			final ColdQuest.Task questFight = ColdLife.questFight(bot, life);
@@ -885,6 +1038,7 @@ final class LivingPopulationColdResolver
 		if (bot.getShoppedAt() != shoppedBefore)
 		{
 			buyColdPetFood(bot, events); // its pet's food with the rest of its town shopping
+			buyColdChestKeys(bot, events); // and the Thief Keys its Unlock spends on its zone's chests
 			buyColdStriderFood(bot, events); // and its strider's
 			buyColdSpices(bot, life, events); // and the Beast Farm spices, when it hunts there and they pay
 		}
@@ -915,7 +1069,7 @@ final class LivingPopulationColdResolver
 		}
 	}
 
-	long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour)
+	long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare)
 	{
 		final double kills = result.killCount();
 		if (zone != null)
@@ -957,6 +1111,7 @@ final class LivingPopulationColdResolver
 		bot.mixShotsPerKill(result.shots() / kills, huntedMs / 3_600_000.0); // a running average, so one short span cannot swing the shot stock
 	}
 			ColdLife.useArrows(bot, kills, result.shots() / kills);
+			_host.soulCrystalKills(bot, result.kills(), crystalShare, events); // its soul crystal absorbs the souls of the monsters it really killed
 		}
 		bot.drinkPotions(result.potions());
 		if (petOut != null)
@@ -1290,7 +1445,16 @@ final class LivingPopulationColdResolver
 		final double deathsPerHour = (soloModel >= 0.0) ? BotParties.deathsPerHour(soloModel, size, healed, params) : -1.0;
 		final double factor = BotParties.deathsPerHour(combat.deathFactor(bot.getZone(), bot.getClassId(), level, stats), size, healed, params);
 		bot.setPartyPotionShare(healed ? 0.0 : (1.0 / size)); // without a healer each member still drinks, its share of the hits
-		return new ZoneCombat.PartyOutcome(BotParties.killsPerMinute(rates), Math.max(1e-6, factor), deathsPerHour, BotParties.expShare(level, levels), 1, null, 1.0 / size, spoils);
+		// The server takes a party kill's level gap at its highest member's level (Attackable.calculateRewards partyLvl), and the
+		// bot's experience per kill came at its own: move it to the top level's share.
+		int top = level;
+		for (int l : levels)
+		{
+			top = Math.max(top, l);
+		}
+		final double mobLevel = combat.mobLevel(bot.getZone());
+		final double gap = ZoneCombat.expShare(top, mobLevel) / ZoneCombat.expShare(level, mobLevel); // never 0: a share has no cutoff
+		return new ZoneCombat.PartyOutcome(BotParties.killsPerMinute(rates), Math.max(1e-6, factor), deathsPerHour, BotParties.expShare(level, levels) * gap, 1, null, 1.0 / size, spoils);
 	}
 
 	static boolean swingsInParty(ColdBot bot)
@@ -1371,10 +1535,10 @@ final class LivingPopulationColdResolver
 		{
 			_host.crowd().share(group);
 		}
-		// The busy hours are the wall clock's. Above speed 1 the sim's days no longer follow it, so nothing is recorded then.
-		if (CrowdRules.useBusyHours(params.busyHours(), LivingClock.speed()))
+		// The busy hours are the sim's hours of the day, recorded and read at any speed (the resolver's clock steps a whole interval per tick above 1x, as the samples do at 1x).
+		if (CrowdRules.useBusyHours(params.busyHours()))
 		{
-			final long wall = System.currentTimeMillis();
+			final long wall = now;
 			for (ZoneCatalog.Zone zone : _host.catalog().zones())
 			{
 				_host.crowd().sample(zone.name(), occupancy.getOrDefault(zone.name(), 0), wall);
@@ -1932,9 +2096,10 @@ final class LivingPopulationColdResolver
 		return ratio;
 	}
 
+	/** The server's drop rates and rules from Rates.ini, as the cold income reads them (independent group rolls: no death drop cap, as on the server). */
 	static DropYield.Rates dropRates()
 	{
-		return new DropYield.Rates(RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, (RatesConfig.RATE_DROP_CHANCE_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_CHANCE_BY_ID, (RatesConfig.RATE_DROP_AMOUNT_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_AMOUNT_BY_ID, RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, new DropYield.Gap(RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE), new DropYield.Gap(RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE));
+		return new DropYield.Rates(RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, (RatesConfig.RATE_DROP_CHANCE_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_CHANCE_BY_ID, (RatesConfig.RATE_DROP_AMOUNT_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_AMOUNT_BY_ID, RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? 0 : RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, new DropYield.Gap(RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE), new DropYield.Gap(RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE));
 	}
 
 	static DropYield.Items dropItems(GearCatalog gear)
@@ -2102,6 +2267,17 @@ final class LivingPopulationColdResolver
 			final ColdMatchup table = _host.coldTable(bot);
 			final ColdJudge.Verdict verdict = (table == null) ? null : ColdJudge.verdict(table, zone, bot.getLevel(), others, lossPerDeath, money);
 			final ColdJudge.Worth worth = (verdict == null) ? null : verdict.worth(); // the zone played its best way (packs or single)
+			// A zone with monsters of which it can fight none (a buffer that wins against nothing at its level) is worth 0, not NaN: NaN reads as "cannot
+			// judge", and with every zone NaN the chooser neither retreats to a zone below that it can fight (retreatIfLosing) nor drops the others.
+			if ((worth == null) && (table != null) && (ColdGround.of(zone).total() > 0))
+			{
+				return new double[]
+				{
+					0,
+					0,
+					0
+				};
+			}
 			return (worth == null) ? new double[]
 			{
 				Double.NaN,

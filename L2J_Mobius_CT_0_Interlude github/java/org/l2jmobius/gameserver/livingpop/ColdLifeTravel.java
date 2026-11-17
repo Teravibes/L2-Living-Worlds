@@ -179,7 +179,9 @@ final class ColdLifeTravel
 			bot.setMoveTarget(null);
 		}
 
-		if (waits && plan.considered().stream().noneMatch(c -> (c.goal() == GoalPlanner.Goal.TOWN) && c.available()))
+		final boolean emergency = bot.isEmergencyTrip(); // a hot bot that ran from a train wants town now, whatever the plan says: no area walk, no wait
+		bot.setEmergencyTrip(false);
+		if (!emergency && waits && plan.considered().stream().noneMatch(c -> (c.goal() == GoalPlanner.Goal.TOWN) && c.available()))
 		{
 			// The cooldown between two areas of one ground holds whichever way the move would go: an area it cannot walk to (too far, another
 			// floor, water) must not send it through town instead, with a scroll and a fee, to the move it was meant to wait out. A town
@@ -187,7 +189,7 @@ final class ColdLifeTravel
 			bot.setMoveTarget(null);
 			return;
 		}
-		if (areaWalk(bot, zone, betterZone, plan, now, context, events, moveReason))
+		if (!emergency && areaWalk(bot, zone, betterZone, plan, now, context, events, moveReason))
 		{
 			bot.setMoveTarget(null); // walked on, or waiting out the cooldown: a wait must not turn into a town trip to the same area that skips it
 			return;
@@ -196,11 +198,15 @@ final class ColdLifeTravel
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
 		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot, now) : 0L; // a cursed weapon's bearer takes no off-hours
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
-		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip) || (town == null))
+		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip && !emergency) || (town == null) || (bot.isHoldTrip() && !emergency)) // a flagged hot bot plans all but the trip
 		{
 			return;
 		}
-		if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
+		if (emergency && (plan.chosen().goal() == GoalPlanner.Goal.HUNT))
+		{
+			events.add(new DecisionLog.Event(null, "Ran from a train of monsters: heads to " + town.name() + " now"));
+		}
+		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
 		{
 			events.add(new DecisionLog.Event(null, "Its off-hours: stops hunting and heads to " + town.name() + " to hang out for about " + minutes(offUntil - now)));
 		}
@@ -209,7 +215,7 @@ final class ColdLifeTravel
 		bot.setTown(town.name());
 		// On foot a bot heads straight for the shops; a scroll lands it at the town's arrival point.
 		final Point shops = shopsOf(town);
-		if (usesEscape(bot, town, context))
+		if ((emergency && (bot.getEscapes() > 0)) || usesEscape(bot, town, context)) // a bot that ran from a train reads its scroll, it does not walk back through it
 		{
 			bot.setEscapes(bot.getEscapes() - 1);
 			bot.setActivity(ESCAPING);
@@ -337,6 +343,14 @@ final class ColdLifeTravel
 		if (escaped)
 		{
 			moveTo(bot, town.arrival()); // a walker is already where its walk ended, at the shops
+		}
+		if (!bot.isHotLock() && (bot.getKarma() > 0) && !ColdLifeQuests.onRepentRun(bot))
+		{
+			// The town guards (type Guard, level 80) attack a red name in sight (AttackableAI); a hot bot's live character meets them for real.
+			// shortcut: every cold red name dies to them whatever its level, and the shops after its recovery are not guarded; upgrade by a guard matchup row
+			events.add(new DecisionLog.Event(null, "Arrived in " + town.name() + " as a red name (karma " + bot.getKarma() + ") and the guards attacked it"));
+			diedInRaid(bot, town, "the town guards", now, context, events);
+			return;
 		}
 		events.add(new DecisionLog.Event(null, "Arrived in " + town.name() + ". Heading to the shops"));
 		startErrands(bot, now, context);
@@ -792,8 +806,8 @@ final class ColdLifeTravel
 		final Map<String, Integer> exact = occupancy;
 		final int capacity = context.travel().zoneCapacity();
 		// Learned crowding: what it believes of each area, its own included, the same measure for all (the exact count still decides which areas are full, in the chooser).
-		// The busy hours are the wall clock's, read once for this choice; above sim speed 1 they are not used.
-		final int hour = (crowd == null) ? -1 : crowd.hourAt(System.currentTimeMillis(), CrowdRules.useBusyHours(crowdParams.busyHours(), LivingClock.speed()));
+		// The busy hours are the sim's hours of the day, read once for this choice at any speed.
+		final int hour = (crowd == null) ? -1 : crowd.hourAt(now, CrowdRules.useBusyHours(crowdParams.busyHours()));
 		final java.util.function.ToIntFunction<String> believed = (crowd == null || !crowdParams.learn()) ? (name -> (exact == null) ? 0 : exact.getOrDefault(name, 0)) : (name ->
 		{
 			final Zone area = context.catalog().zone(name);
@@ -880,13 +894,14 @@ final class ColdLifeTravel
 			};
 				exp = zone ->
 			{
-				if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0) || ZoneCombat.outleveled(level, combat.mobLevel(zone.name()), _expGap))
+				final double share = ZoneCombat.expShare(level, combat.mobLevel(zone.name())); // the server pays less as the bot outlevels the zone
+				if (!combat.knows(zone.name()) || (combat.expPerKill(zone.name()) <= 0.0))
 				{
 					return Double.NaN;
 				}
 				final double rate = combat.deathsPerHour(zone.name(), bot.getClassId(), level, stats);
 				final double deaths = (rate >= 0.0) ? ColdRisk.fromRate(rate, bot.getPotions()).deathsPerHour() : 0.0;
-				return (kills.applyAsDouble(zone) * 60.0 * combat.expPerKill(zone.name())) - (deaths * lossPerDeath);
+				return (kills.applyAsDouble(zone) * 60.0 * combat.expPerKill(zone.name()) * share) - (deaths * lossPerDeath);
 			};
 		}
 		// Saving up for something it cannot afford: when a zone that pays more adena gets it there clearly sooner, it farms there.

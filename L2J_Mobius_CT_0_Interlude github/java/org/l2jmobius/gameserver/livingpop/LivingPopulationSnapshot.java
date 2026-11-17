@@ -52,10 +52,13 @@ final class LivingPopulationSnapshot
 			String json = _host.render();
 			try { _host.writeStatus(json); }
 			catch (IOException e) { LOGGER.warning("LivingPopulation: status file not written (another program may have it open): " + e.getMessage()); }
-			_host.sweepTownStock();
-			_host.overflowTownStock();
-			_host.checkRequests();
-			_host.expireGearOrders();
+			if (LivingClock.speed() <= 1) // above 1 these run by sim time, once per resolver tick (Manager.simTickWork)
+			{
+				_host.sweepTownStock();
+				_host.overflowTownStock();
+				_host.checkRequests();
+				_host.expireGearOrders();
+			}
 			_host.syncShopkeepers();
 			_host.saveTownStock();
 			_host.saveMarket();

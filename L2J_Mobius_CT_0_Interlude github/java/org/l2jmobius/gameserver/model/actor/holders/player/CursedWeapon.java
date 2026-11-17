@@ -32,6 +32,7 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.data.xml.SkillData;
+import org.l2jmobius.gameserver.livingpop.LivingStockClock;
 import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.managers.IdManager;
 import org.l2jmobius.gameserver.model.Location;
@@ -91,6 +92,38 @@ public class CursedWeapon
 		_itemId = itemId;
 		_skillId = skillId;
 		_skillMaxLevel = SkillData.getInstance().getMaxLevel(_skillId);
+	}
+	
+	/**
+	 * @return the clock the weapon's end time is on: real time, which for a real player's weapon at speed 1 is stock; above speed 1 the Living Population's sim
+	 *         clock, so a cold bearer's weapon lasts its duration in sim time (there are no real players then)
+	 */
+	public static long clock()
+	{
+		return LivingStockClock.now();
+	}
+	
+	/**
+	 * Living Population, on a speed change: moves an active weapon's end time to the other clock, keeping its time left.
+	 * @param shiftMs the sim clock minus real time at the switch, added going above speed 1 and taken off coming back
+	 * @param toSim whether the sim clock takes over
+	 */
+	public synchronized void switchClock(long shiftMs, boolean toSim)
+	{
+		if (_isActivated || _isDropped)
+		{
+			_endTime += toSim ? shiftMs : -shiftMs;
+			saveData();
+		}
+	}
+	
+	/** Living Population, above speed 1: ends the weapon when its time is out on the sim clock (the stock check runs a few real minutes apart, too slow there). */
+	public synchronized void endIfDue()
+	{
+		if (_isActivated && (clock() >= _endTime))
+		{
+			endOfLife();
+		}
 	}
 	
 	public void endOfLife()
@@ -205,7 +238,7 @@ public class CursedWeapon
 		@Override
 		public void run()
 		{
-			if (System.currentTimeMillis() >= _endTime)
+			if (clock() >= _endTime)
 			{
 				endOfLife();
 			}
@@ -318,7 +351,7 @@ public class CursedWeapon
 	public void reActivate()
 	{
 		_isActivated = true;
-		if ((_endTime - System.currentTimeMillis()) <= 0)
+		if ((_endTime - clock()) <= 0)
 		{
 			endOfLife();
 		}
@@ -336,7 +369,7 @@ public class CursedWeapon
 			dropIt(attackable, player);
 			
 			// Start the Life Task
-			_endTime = System.currentTimeMillis() + (_duration * 60000);
+			_endTime = clock() + (_duration * 60000);
 			_removeTask = ThreadPool.scheduleAtFixedRate(new RemoveTask(), _durationLost * 12000, _durationLost * 12000);
 			return true;
 		}
@@ -461,7 +494,7 @@ public class CursedWeapon
 		_player = null;
 		_isActivated = true;
 		_nbKills = 0;
-		_endTime = System.currentTimeMillis() + (_duration * 60000L);
+		_endTime = clock() + (_duration * 60000L);
 		saveData();
 		_removeTask = ThreadPool.scheduleAtFixedRate(new RemoveTask(), _durationLost * 12000, _durationLost * 12000);
 		final SystemMessage sm = new SystemMessage(SystemMessageId.THE_OWNER_OF_S2_HAS_APPEARED_IN_THE_S1_REGION);
@@ -802,7 +835,7 @@ public class CursedWeapon
 	
 	public long getTimeLeft()
 	{
-		return _endTime - System.currentTimeMillis();
+		return _endTime - clock();
 	}
 	
 	public void goTo(Player player)

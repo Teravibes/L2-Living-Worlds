@@ -150,6 +150,13 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		}
 
 		@Override
+		public int minStoneLevel(int weaponId)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
+			return (item == null) ? 0 : AbstractRefinePacket.minLifeStonePlayerLevel(item.getCrystalType());
+		}
+
+		@Override
 		public int gemstoneId(int weaponId)
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(weaponId);
@@ -264,6 +271,12 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	public LivingGear.Piece piece(int itemId)
 	{
 		return _pieces.computeIfAbsent(itemId, id -> Optional.ofNullable(build(ItemData.getInstance().getTemplate(id)))).orElse(null);
+	}
+
+	@Override
+	public boolean ability(int itemId)
+	{
+		return SoulCrystals.hasAbility(itemId);
 	}
 
 	@Override

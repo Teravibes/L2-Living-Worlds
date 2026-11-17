@@ -619,7 +619,7 @@
 		<targetType>ONE</targetType>
 		<abnormalLevel>3</abnormalLevel>
 		<abnormalTime>3600</abnormalTime>
-		<abnormalType>PD_UP</abnormalType>
+		<abnormalType>MD_UP</abnormalType>
 		<castRange>400</castRange>
 		<effectPoint>1</effectPoint>
 		<effectRange>900</effectRange>
@@ -783,7 +783,7 @@
 		<mpConsume>2</mpConsume>
 		<effects>
 			<effect name="Buff">
-				<add stat="mCritRate">2</add>
+				<add stat="mCritRate">20</add> <!-- x10: per mille on the Interlude scale -->
 			</effect>
 		</effects>
 	</skill>
@@ -828,7 +828,7 @@
 		<mpInitialConsume>1</mpInitialConsume>
 		<effects>
 			<effect name="Buff">
-				<add stat="mCritRate">2</add>
+				<add stat="mCritRate">20</add> <!-- x10: per mille on the Interlude scale -->
 				<mul stat="regMp">1.2</mul>
 				<mul stat="pAtk">1.1</mul>
 				<mul stat="pDef">1.2</mul>
@@ -863,7 +863,7 @@
 			<effect name="Buff">
 				<mul stat="maxMp">1.2</mul>
 				<mul stat="regHp">1.2</mul>
-				<add stat="mCritRate">2</add>
+				<add stat="mCritRate">20</add> <!-- x10: per mille on the Interlude scale -->
 				<mul stat="critDmg">1.2</mul>
 				<mul stat="pAtk">1.1</mul>
 				<mul stat="pDef">1.2</mul>
@@ -929,7 +929,7 @@
 				<power>20</power>
 				<type>PER</type>
 				<heal>true</heal>
-				<add stat="mCritRate">2</add>
+				<add stat="mCritRate">20</add> <!-- x10: per mille on the Interlude scale -->
 				<mul stat="critDmg">1.2</mul>
 				<mul stat="pAtk">1.1</mul>
 				<mul stat="pDef">1.2</mul>

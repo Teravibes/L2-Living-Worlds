@@ -395,6 +395,12 @@ def load_titles():
     return titles
 
 
+# Monsters a script kills as they spawn: scenery bodies, nothing to hunt (npc id -> why).
+DEAD_ON_SPAWN = {
+    18119: "Corpse of Deadman: data/scripts/ai/others/WastedCorpse.java kills it on spawn (retail wasted_corpse)",
+}
+
+
 def load_spawns(npcs, pattern=os.path.join("**", "*.xml")):
     """Every spawn as (npc id, x, y, z, count). Territory spawns use the territory centroid."""
     out = []
@@ -419,7 +425,7 @@ def load_spawns(npcs, pattern=os.path.join("**", "*.xml")):
                 centroid = (sum(n[0] for n in nodes) // len(nodes), sum(n[1] for n in nodes) // len(nodes), z)
             for npc in spawn.iter("npc"):
                 npc_id = int(npc.get("id"))
-                if npc_id not in npcs:
+                if (npc_id not in npcs) or (npc_id in DEAD_ON_SPAWN):
                     continue
                 count = int(npc.get("count") or 1)
                 if npc.get("x") is not None:

@@ -82,6 +82,7 @@ public enum Stat
 	DEFENCE_CRITICAL_RATE_ADD("defCritRateAdd"),
 	DEFENCE_CRITICAL_DAMAGE("defCritDamage"),
 	DEFENCE_CRITICAL_DAMAGE_ADD("defCritDamageAdd"), // Resistance to critical damage in value (Example: +100 will be 100 more critical damage, NOT 100% more).
+	DEFENCE_MAGIC_CRITICAL_DAMAGE("defMCritDamage"), // Living World: multiplies the damage of a magic critical hit the creature takes (base 1; defCritDamage is physical only)
 	SHIELD_RATE("rShld"),
 	CRITICAL_RATE("critRate"),
 	CRITICAL_RATE_POS("critRatePos"),

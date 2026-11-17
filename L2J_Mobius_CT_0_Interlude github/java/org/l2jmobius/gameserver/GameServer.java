@@ -242,6 +242,7 @@ public class GameServer
 		MapRegionData.getInstance();
 		AnnouncementsTable.getInstance();
 		GlobalVariablesManager.getInstance();
+		org.l2jmobius.gameserver.livingpop.LivingStockClock.recoverAfterCrash(); // Living World: before the castles, clan halls and cursed weapons load their dates
 		
 		printSection("Data");
 		CategoryData.getInstance();
@@ -331,6 +332,7 @@ public class GameServer
 		
 		printSection("Seven Signs");
 		SevenSigns.getInstance();
+		CastleManager.getInstance().validateTaxes(SevenSigns.getInstance().getStrifeEffectOwner()); // a rate stored above the cap (older build, DB edit) is clamped at start, not only at the next period change
 		
 		// Call to load caches
 		printSection("Cache");

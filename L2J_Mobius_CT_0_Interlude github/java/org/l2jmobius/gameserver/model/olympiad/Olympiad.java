@@ -163,6 +163,8 @@ public class Olympiad extends ListenersContainer
 	protected ScheduledFuture<?> _scheduledOlympiadEnd;
 	protected ScheduledFuture<?> _scheduledWeeklyTask;
 	protected ScheduledFuture<?> _scheduledValdationTask;
+	/** Living Population: above 1x the cold layer runs the calendar on sim time (LivingOlympiadBridge); the stock timers are held. */
+	private static volatile boolean _simCalendar;
 	
 	Olympiad()
 	{
@@ -220,6 +222,9 @@ public class Olympiad extends ListenersContainer
 			_nextWeeklyChange = 0;
 		}
 		
+		// The end of the period the saved points were earned in: the switch below may start a new period and move _olympiadEnd.
+		final long loadedEnd = _olympiadEnd;
+		
 		final long currentTime = System.currentTimeMillis();
 		switch (_period)
 		{
@@ -270,7 +275,7 @@ public class Olympiad extends ListenersContainer
 				statData.set(CLASS_ID, rset.getInt(CLASS_ID));
 				statData.set(CHAR_NAME, rset.getString(CHAR_NAME));
 				final int compDone = rset.getInt(COMP_DONE);
-				statData.set(POINTS, MathUtil.clamp(rset.getInt(POINTS), 0, (OlympiadConfig.OLYMPIAD_MAX_POINTS * compDone) + (OlympiadConfig.OLYMPIAD_WEEKLY_POINTS * 4)));
+				statData.set(POINTS, MathUtil.clamp(rset.getInt(POINTS), 0, getMaxLegitPoints(compDone, loadedEnd)));
 				statData.set(COMP_DONE, compDone);
 				statData.set(COMP_WON, rset.getInt(COMP_WON));
 				statData.set(COMP_LOST, rset.getInt(COMP_LOST));
@@ -328,10 +333,10 @@ public class Olympiad extends ListenersContainer
 			milliToEnd = getMillisToWeekChange();
 			final double numSecs2 = (milliToEnd / 1000) % 60;
 			double countDown2 = ((milliToEnd / 1000.) - numSecs2) / 60;
-			final int numMins2 = (int) Math.floor(countDown % 60);
-			countDown2 = (countDown2 - numMins) / 60;
+			final int numMins2 = (int) Math.floor(countDown2 % 60);
+			countDown2 = (countDown2 - numMins2) / 60;
 			final int numHours2 = (int) Math.floor(countDown2 % 24);
-			final int numDays2 = (int) Math.floor((countDown2 - numHours) / 24);
+			final int numDays2 = (int) Math.floor((countDown2 - numHours2) / 24);
 			
 			LOGGER.info("Olympiad System: Next weekly change is in " + numDays2 + " days, " + numHours2 + " hours and " + numMins2 + " mins.");
 		}
@@ -564,34 +569,46 @@ public class Olympiad extends ListenersContainer
 		@Override
 		public void run()
 		{
+			if (_simCalendar)
+			{
+				LOGGER.info("Olympiad System: the period end is held while the Living Population runs the calendar on sim time.");
+				return;
+			}
+			
 			final SystemMessage sm = new SystemMessage(SystemMessageId.PERIOD_S1_OF_THE_GRAND_OLYMPIAD_GAMES_HAS_NOW_ENDED);
 			sm.addInt(_currentCycle);
 			
 			Broadcast.toAllOnlinePlayers(sm);
 			Broadcast.toAllOnlinePlayers("Olympiad Validation Period has began");
 			
-			if (_scheduledWeeklyTask != null)
-			{
-				_scheduledWeeklyTask.cancel(true);
-			}
-			
-			saveNobleData();
-			
-			_period = 1;
-			sortHerosToBe();
-			Hero.getInstance().resetData();
-			Hero.getInstance().computeNewHeroes(HEROS_TO_BE);
-			
-			saveOlympiadStatus();
-			updateMonthlyData();
-			
-			final Calendar validationEnd = Calendar.getInstance();
-			_validationEnd = validationEnd.getTimeInMillis() + VALIDATION_PERIOD;
-			
-			loadNoblesRank();
-			storeNoblessePasses();
+			closePeriod();
 			_scheduledValdationTask = ThreadPool.schedule(new ValidationEndTask(), getMillisToValidationEnd());
 		}
+	}
+	
+	/** The period's end: the nobles saved, the heroes chosen and made, the month's data kept, the ranking and the Noblesse Gate Pass rewards worked out (the validation period starts). */
+	private void closePeriod()
+	{
+		if (_scheduledWeeklyTask != null)
+		{
+			_scheduledWeeklyTask.cancel(true);
+		}
+		
+		saveNobleData();
+		
+		_period = 1;
+		sortHerosToBe();
+		Hero.getInstance().resetData();
+		Hero.getInstance().computeNewHeroes(HEROS_TO_BE);
+		
+		final Calendar validationEnd = Calendar.getInstance();
+		_validationEnd = validationEnd.getTimeInMillis() + VALIDATION_PERIOD;
+		
+		saveOlympiadStatus();
+		updateMonthlyData();
+		
+		loadNoblesRank();
+		storeNoblessePasses();
 	}
 	
 	protected class ValidationEndTask implements Runnable
@@ -1021,6 +1038,13 @@ public class Olympiad extends ListenersContainer
 		sm.addInt(_currentCycle);
 		Broadcast.toAllOnlinePlayers(sm);
 		
+		computeOlympiadEnd();
+		scheduleWeeklyChange();
+	}
+	
+	/** The period's end and the first weekly change, from the real clock (the stock stamps, which the database keeps). */
+	private void computeOlympiadEnd()
+	{
 		if (!OlympiadConfig.OLYMPIAD_USE_CUSTOM_PERIOD_SETTINGS)
 		{
 			final Calendar currentTime = Calendar.getInstance();
@@ -1093,8 +1117,85 @@ public class Olympiad extends ListenersContainer
 			
 			_olympiadEnd = currentTime.getTimeInMillis();
 		}
+	}
+	
+	/**
+	 * Living Population, above speed 1: the calendar's state as the stock stands, for the sim calendar to carry on from.
+	 * @return {period, olympiadEnd, validationEnd, nextWeeklyChange, compStart, compEnd, inCompPeriod (1 or 0)}
+	 */
+	synchronized long[] simSnapshot()
+	{
+		return new long[]
+		{
+			_period,
+			_olympiadEnd,
+			_validationEnd,
+			_nextWeeklyChange,
+			(_compStart == null) ? 0L : _compStart.getTimeInMillis(),
+			_compEnd,
+			_inCompPeriod ? 1L : 0L
+		};
+	}
+	
+	/** Living Population, above speed 1: holds every stock timer (nothing happens twice) and closes the competition window; the sim calendar owns the periods. */
+	synchronized void holdForSim()
+	{
+		_simCalendar = true;
+		for (ScheduledFuture<?> task : new ScheduledFuture<?>[] { _scheduledCompStart, _scheduledCompEnd, _scheduledOlympiadEnd, _scheduledWeeklyTask, _scheduledValdationTask })
+		{
+			if (task != null)
+			{
+				task.cancel(false);
+			}
+		}
+		_inCompPeriod = false; // the matcher thread ends with it
+	}
+	
+	/** Living Population, above speed 1: the stock period end (OlympiadEndTask) at a sim period end, without the real-time timer. */
+	synchronized void simPeriodEnd()
+	{
+		closePeriod();
+	}
+	
+	/** Living Population, above speed 1: the stock validation end (ValidationEndTask) at the sim time, without the real-time timers. The stock stamps stay in real time. */
+	synchronized void simValidationEnd()
+	{
+		_period = 0;
+		_currentCycle++;
+		deleteNobles();
+		computeOlympiadEnd();
+	}
+	
+	/**
+	 * Living Population, back at speed 1: the stock schedule resumes from real time, armed as at a server start (load, then init). The period, the cycle
+	 * and the points carry over; a validation period keeps the time it had left; a period end that is not in the future yet is worked out again, as the
+	 * stock does after a restart.
+	 * @param validationLeftMs the time the validation period has left
+	 */
+	synchronized void resumeFromSim(long validationLeftMs)
+	{
+		_simCalendar = false;
+		final long now = System.currentTimeMillis();
+		if (_period == 1)
+		{
+			_validationEnd = now + Math.max(10L, validationLeftMs);
+			_scheduledValdationTask = ThreadPool.schedule(new ValidationEndTask(), getMillisToValidationEnd());
+			return;
+		}
 		
-		scheduleWeeklyChange();
+		if (_nextWeeklyChange <= now)
+		{
+			_nextWeeklyChange = now + WEEKLY_PERIOD; // the sim calendar gave the points already
+		}
+		if ((_olympiadEnd == 0) || (_olympiadEnd < now))
+		{
+			setNewOlympiadEnd();
+		}
+		else
+		{
+			scheduleWeeklyChange();
+		}
+		init();
 	}
 	
 	public boolean inCompPeriod()
@@ -1211,6 +1312,22 @@ public class Olympiad extends ListenersContainer
 		}, getMillisToWeekChange(), WEEKLY_PERIOD);
 	}
 	
+	/**
+	 * @param compDone matches done this period
+	 * @param periodEnd the end of the period the points were earned in
+	 * @return the most points a noble can legitimately hold then (see {@link OlympiadRewardRules#maxLegitPoints})
+	 */
+	private static int getMaxLegitPoints(int compDone, long periodEnd)
+	{
+		if (periodEnd <= 0)
+		{
+			return Integer.MAX_VALUE; // no period end known: do not cut anything
+		}
+		
+		final long gains = OlympiadRewardRules.maxWeeklyGains(periodEnd, System.currentTimeMillis(), OlympiadConfig.OLYMPIAD_USE_CUSTOM_PERIOD_SETTINGS, OlympiadConfig.OLYMPIAD_PERIOD, OlympiadConfig.OLYMPIAD_PERIOD_MULTIPLIER, WEEKLY_PERIOD);
+		return OlympiadRewardRules.maxLegitPoints(DEFAULT_POINTS, OlympiadConfig.OLYMPIAD_MAX_POINTS, compDone, OlympiadConfig.OLYMPIAD_WEEKLY_POINTS, gains);
+	}
+	
 	protected void addWeeklyPoints()
 	{
 		if (_period == 1)
@@ -1220,7 +1337,7 @@ public class Olympiad extends ListenersContainer
 		
 		for (StatSet nobleInfo : NOBLES.values())
 		{
-			nobleInfo.set(POINTS, MathUtil.clamp(nobleInfo.getInt(POINTS, 0) + WEEKLY_POINTS, 0, (nobleInfo.getInt(COMP_DONE, 0) * OlympiadConfig.OLYMPIAD_MAX_POINTS) + (OlympiadConfig.OLYMPIAD_WEEKLY_POINTS * 4)));
+			nobleInfo.set(POINTS, MathUtil.clamp(nobleInfo.getInt(POINTS, 0) + WEEKLY_POINTS, 0, getMaxLegitPoints(nobleInfo.getInt(COMP_DONE, 0), _olympiadEnd)));
 		}
 	}
 	

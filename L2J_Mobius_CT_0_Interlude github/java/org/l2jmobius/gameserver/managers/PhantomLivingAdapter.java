@@ -33,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.IntPredicate;
 import java.util.logging.Level;
 
@@ -63,8 +64,11 @@ import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotStores;
+import org.l2jmobius.gameserver.livingpop.ChestRules;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
+import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.ManorPlanner;
@@ -160,6 +164,7 @@ final class PhantomLivingAdapter
 	 * @param adena the cold row's adena, which the character's purse is set to (Phase 4 shared economy)
 	 * @param gearLevel the gear level to equip, gated to the bot's owned gear tier; 0 or less renders the newbie starter
 	 * @param gear the exact items it wears (its gear kept per slot), or null to equip by {@code gearLevel}
+	 * @param enchants each worn item's enchant (item id to level; ColdBot.getEnchants)
 	 * @param soulshots the soulshots (or spiritshots) the bot owns, seeded into its inventory
 	 * @param potionId the healing potion a player of its level buys
 	 * @param potions the healing potions the bot owns, seeded into its inventory
@@ -168,7 +173,18 @@ final class PhantomLivingAdapter
 	 * @param location where to drop the character
 	 * @return the spawned player, or {@code null} on failure
 	 */
-	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
+	{
+		return spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, classId, 0, false);
+	}
+
+	/**
+	 * As above, for a row with a subclass: the character gets it (index 1) and plays the class the row plays.
+	 * @param mainClassId the row's main class
+	 * @param subClassId the row's subclass (0 = none)
+	 * @param onSub whether the row plays its subclass ({@code classId} is then the subclass)
+	 */
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location, int mainClassId, int subClassId, boolean onSub)
 	{
 		if (location == null)
 		{
@@ -201,11 +217,11 @@ final class PhantomLivingAdapter
 
 		if (phantom == null)
 		{
-			final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(mainClassId); // made on its main class (its race, its starter items); the subclass is added below
 			final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
 			if (template == null)
 			{
-				LOGGER.warning(_mgr.getClass().getSimpleName() + ": No player template for class id " + classId + " (living-population bot " + livingBotId + ").");
+				LOGGER.warning(_mgr.getClass().getSimpleName() + ": No player template for class id " + mainClassId + " (living-population bot " + livingBotId + ").");
 				return null;
 			}
 			if (name == null)
@@ -252,6 +268,15 @@ final class PhantomLivingAdapter
 			}
 		}
 
+		if (((subClassId > 0) || phantom.isSubClassActive()) && !livingSubclass(phantom, mainClassId, subClassId, onSub))
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": Could not put living-population bot " + livingBotId + " on its " + (onSub ? "subclass" : "main class") + "; stays cold.");
+			if (!loadedRegular)
+			{
+				GameClient.deleteCharByObjId(phantom.getObjectId());
+			}
+			return null;
+		}
 		if (loadedRegular && phantom.isDead())
 		{
 			// Saved while lying dead (it died hot and cooled, or the server stopped, before it stood up in a town). Player.load
@@ -277,7 +302,7 @@ final class PhantomLivingAdapter
 		{
 			// finishSpawn re-levels a loaded character too when we pass the (higher) cold level: outfit() only ever adds
 			// the experience gap, so this brings a behind character up and never demotes one that is somehow ahead.
-			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills);
+			final LivingLoadout loadout = new LivingLoadout(classId, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills);
 			final Player result = _mgr.finishSpawn(phantom, spawnLocation, targetLevel, mage, BuddyRole.NONE, null, loadedRegular, 0, loadout);
 			if (result == null)
 			{
@@ -559,8 +584,10 @@ final class PhantomLivingAdapter
 		final ItemTemplate weapon;
 		if (loadout.gear() != null)
 		{
-			// Gear kept per slot: exactly the pieces the row says it wears, bought or found, nothing made up.
-			livingWearGear(phantom, loadout.gear());
+			// Gear kept per slot: exactly the pieces the row says it wears, bought or found, nothing made up. Enchants come from the record only:
+			// a reloaded character's leftover +N is set to the record's level, never adopted. Deliberate: main never tracked bot enchants, so a
+			// leftover level has no record behind it, and bots start enchant tracking fresh from this PR.
+			livingWearGear(phantom, loadout.gear(), loadout.enchants());
 			weapon = phantom.getActiveWeaponItem();
 		}
 		else if (loadout.gearLevel() <= 0)
@@ -619,8 +646,112 @@ final class PhantomLivingAdapter
 				}
 			}
 		}
-		phantom.setPlayerClass(classId);
-		phantom.setBaseClass(classId);
+		phantom.setPlayerClass(classId); // (on its subclass the stock call changes the subclass's class)
+		if (!phantom.isSubClassActive())
+		{
+			phantom.setBaseClass(classId); // the base class is the main class only: never overwritten from a subclass
+		}
+	}
+
+	/**
+	 * Gives a Living Population character its row's subclass and puts it on the class the row plays (stock addSubClass and setActiveClass, class index 1;
+	 * both store to the database): the base class is the row's main class, index 1 the row's subclass. Before it enters the world, or while it is live.
+	 * @param phantom the character
+	 * @param mainClassId the row's main class
+	 * @param subClassId the row's subclass (0 = none)
+	 * @param onSub whether the row plays its subclass
+	 * @return whether the character is now on the class index the row plays
+	 */
+	public boolean livingSubclass(Player phantom, int mainClassId, int subClassId, boolean onSub)
+	{
+		final org.l2jmobius.gameserver.model.actor.holders.player.SubClassHolder held = phantom.getSubClasses().get(1);
+		final boolean subMatches = (subClassId > 0) && (held != null) && ((held.getId() == subClassId) || isLivingClassAncestor(held.getId(), subClassId));
+		if (phantom.isSubClassActive() && (!onSub || !subMatches || (phantom.getBaseClass() != mainClassId)))
+		{
+			phantom.setActiveClass(0);
+		}
+		if (!phantom.isSubClassActive())
+		{
+			applyLivingClass(phantom, mainClassId); // a character made while its row played the subclass gets the main class as its base
+		}
+		if ((subClassId > 0) && !subMatches)
+		{
+			if (held != null)
+			{
+				phantom.modifySubClass(1, subClassId); // a stale subclass (another bot's pick before the row tracked it): replaced
+			}
+			else
+			{
+				phantom.addSubClass(subClassId, 1);
+			}
+		}
+		if (onSub && (phantom.getSubClasses().get(1) != null) && !phantom.isSubClassActive())
+		{
+			phantom.setActiveClass(1);
+		}
+		return phantom.getClassIndex() == (onSub ? 1 : 0);
+	}
+
+	/**
+	 * A live Living Population bot changed between its main class and its subclass (in town, at the village master): the character switches (livingSubclass)
+	 * and is brought to the row's level, skills and gear for that class.
+	 * @return whether the character is on the row's class now
+	 */
+	public boolean livingSwitchClass(Player phantom, int mainClassId, int subClassId, boolean onSub, int level, long expIntoLevel, long sp, Map<Integer, Integer> skills, List<Integer> gear, Map<Integer, Integer> enchants)
+	{
+		final PhantomData data = _mgr._phantoms.get(phantom.getObjectId());
+		if (data != null)
+		{
+			_mgr.unparkHunterPlaystyle(phantom, data);
+		}
+		final boolean switched = livingSubclass(phantom, mainClassId, subClassId, onSub);
+		if (switched)
+		{
+			final long target = ExperienceData.getInstance().getExpForLevel(Math.max(1, level)) + Math.max(0L, expIntoLevel);
+			if (target > phantom.getExp())
+			{
+				phantom.addExpAndSp(target - phantom.getExp(), 0); // the row played this class cold since the character last did
+				// shortcut: the character's class is only ever brought UP to the row's level when played (stock never lowers a level); upgrade if a row can lose levels
+			}
+			applyLivingClass(phantom, onSub ? subClassId : mainClassId);
+			if (skills != null)
+			{
+				applyLivingSkills(phantom, skills);
+				phantom.setSp(Math.max(0L, sp));
+			}
+			else
+			{
+				_mgr.learnAllSkills(phantom);
+			}
+			if (gear != null)
+			{
+				livingWearGear(phantom, gear, enchants);
+			}
+			phantom.setCurrentHpMp(phantom.getMaxHp(), phantom.getMaxMp());
+			phantom.setCurrentCp(phantom.getMaxCp());
+		}
+		_mgr.registerAutoSkills(phantom);
+		if (data != null)
+		{
+			if (switched && !data.role.isBuddy())
+			{
+				// A subclass may be of another line (a fighter's Prophet): fight as the class it plays now, with that class's own rotation.
+				final PlayerClass now = PlayerClass.getPlayerClass(onSub ? subClassId : mainClassId);
+				data.mage = (now != null) && now.isMage();
+				if (data.mage)
+				{
+					phantom.getAutoUseSettings().getAutoActions().remove(AUTO_ATTACK_ACTION);
+				}
+				else if (!phantom.getAutoUseSettings().getAutoActions().contains(AUTO_ATTACK_ACTION))
+				{
+					phantom.getAutoUseSettings().getAutoActions().add(AUTO_ATTACK_ACTION);
+				}
+				data.play = null; // re-resolved for the new class when parked again
+			}
+			_mgr.parkHunterPlaystyle(phantom, data);
+		}
+		showLivingLook(phantom);
+		return switched;
 	}
 
 	/** @return whether {@code ancestor} is {@code classId} or a class it came from */
@@ -728,7 +859,7 @@ final class PhantomLivingAdapter
 		{
 			final Henna henna = HennaData.getInstance().getHenna(dyeId);
 			// shortcut: a dye its class may not wear, or with no free slot, is skipped with a log line and the next capture overwrites the row; upgrade by refunding the row's adena.
-			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()))
+			if ((henna == null) || !henna.isAllowedClass(phantom.getPlayerClass()) || !phantom.canWearHenna(henna))
 			{
 				LOGGER.warning("LivingPopulation: " + phantom.getName() + " (class " + phantom.getPlayerClass().getId() + ") can not wear the dye " + dyeId + " its row names; skipped.");
 				continue;
@@ -1514,6 +1645,17 @@ final class PhantomLivingAdapter
 	 */
 	public void livingWearGear(Player phantom, List<Integer> gear)
 	{
+		livingWearGear(phantom, gear, null);
+	}
+
+	/**
+	 * As above, each piece at its enchant (item id to level; a piece not in the map is +0), or the enchants left as they are when null. Of an item
+	 * id worn twice (a pair of rings) one copy is at the level and the other at +0, as the bot's row keeps it (ColdBot.keepEnchants): a copy
+	 * already at the level keeps it.
+	 * @param enchants the bot's enchants (ColdBot.getEnchants), or null
+	 */
+	public void livingWearGear(Player phantom, List<Integer> gear, Map<Integer, Integer> enchants)
+	{
 		final Weapon before = phantom.getActiveWeaponItem();
 		final List<Integer> wanted = new ArrayList<>(gear);
 		// A hero weapon is only worn by a hero (the inventory refuses it on anyone else): one asked for before the character is a hero would be made and left in the bag.
@@ -1526,6 +1668,21 @@ final class PhantomLivingAdapter
 			}
 		}
 		wanted.removeIf(CursedWeaponsManager.getInstance()::isCursed); // the real one is equipped on load (equipHeld); one lost while cold must not come back as a copy
+		final Set<Integer> atLevel = new HashSet<>(); // item ids a kept copy already wears at its level: that copy carries it (one copy per item id)
+		if (enchants != null)
+		{
+			final List<Integer> kept = new ArrayList<>(wanted);
+			final Set<Integer> looked = new HashSet<>();
+			for (int slot : LIVING_GEAR_SLOTS)
+			{
+				final Item item = phantom.getInventory().getPaperdollItem(slot);
+				if ((item != null) && looked.add(item.getObjectId()) && kept.remove(Integer.valueOf(item.getId())) && (item.getEnchantLevel() > 0) && (item.getEnchantLevel() == enchants.getOrDefault(item.getId(), 0)))
+				{
+					atLevel.add(item.getId());
+				}
+			}
+		}
+		final Set<Integer> carried = new HashSet<>(); // item ids whose enchanted copy is placed
 		final Set<Integer> seen = new HashSet<>();
 		for (int slot : LIVING_GEAR_SLOTS)
 		{
@@ -1539,13 +1696,26 @@ final class PhantomLivingAdapter
 				phantom.getInventory().unEquipItemInSlot(slot);
 				phantom.getInventory().destroyItem(ItemProcessType.DESTROY, item, phantom, null);
 			}
+			else if ((enchants != null) && !CursedWeaponsManager.getInstance().isCursed(item.getId()))
+			{
+				final int level = enchants.getOrDefault(item.getId(), 0);
+				final int target = ((level > 0) && (!atLevel.contains(item.getId()) || (item.getEnchantLevel() == level)) && carried.add(item.getId())) ? level : 0;
+				if (item.getEnchantLevel() != target)
+				{
+					// Its enchant changed while it was cold: off, enchanted, on again, so the stat bonuses follow (stock equip applies them).
+					phantom.getInventory().unEquipItemInSlot(slot);
+					item.setEnchantLevel(target);
+					phantom.getInventory().equipItem(item);
+				}
+			}
 		}
 		for (int itemId : wanted)
 		{
 			final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
 			if (canEquip(phantom, template) && !(phantom.isCursedWeaponEquipped() && (template instanceof Weapon)))
 			{
-				_mgr.equip(phantom, template);
+				final int level = (enchants == null) ? 0 : enchants.getOrDefault(itemId, 0);
+				_mgr.equip(phantom, template, ((level > 0) && carried.add(itemId)) ? level : 0); // a second copy comes at +0
 			}
 		}
 		_mgr.livingWeaponChanged(phantom, before);
@@ -1956,6 +2126,25 @@ final class PhantomLivingAdapter
 	}
 
 	/**
+	 * @param phantom a Living Population bot
+	 * @return the enchant of each item it wears (item id to level, only those above +0)
+	 */
+	public Map<Integer, Integer> livingEnchantsOf(Player phantom)
+	{
+		final Map<Integer, Integer> enchants = new HashMap<>();
+		for (int slot : LIVING_GEAR_SLOTS)
+		{
+			final Item item = phantom.getInventory().getPaperdollItem(slot);
+			if ((item == null) || !((item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor)) || (item.getEnchantLevel() <= 0))
+			{
+				continue;
+			}
+			enchants.merge(item.getId(), item.getEnchantLevel(), Math::max); // two of one item (a pair of rings): the row keeps one enchant per item id, on one copy, so the higher one
+		}
+		return enchants;
+	}
+
+	/**
 	 * The items a Living Population bot wears, slot by slot.
 	 * @param phantom the bot
 	 * @return its gear
@@ -2239,19 +2428,35 @@ final class PhantomLivingAdapter
 		return back;
 	}
 
+	/** The other earring or ring paperdoll slot, or -1 for any other slot. */
+	private static int livingTwinSlot(int slot)
+	{
+		return switch (slot)
+		{
+			case Inventory.PAPERDOLL_REAR -> Inventory.PAPERDOLL_LEAR;
+			case Inventory.PAPERDOLL_LEAR -> Inventory.PAPERDOLL_REAR;
+			case Inventory.PAPERDOLL_RFINGER -> Inventory.PAPERDOLL_LFINGER;
+			case Inventory.PAPERDOLL_LFINGER -> Inventory.PAPERDOLL_RFINGER;
+			default -> -1;
+		};
+	}
+
 	/**
 	 * Goes through what a hot Living Population bot picked up: it puts on the pieces that are better than what it wears
 	 * and that its class uses (the same rules as a cold bot's drops), and, when {@code sell} is set, turns the rest of its
 	 * loot into sale value and takes it out of the bag, as a cold bot carries its loot's worth to town. Adena, its shots,
 	 * potions, Scrolls of Escape, arrows and quest items stay. Game thread only.
 	 * @param phantom the bot
-	 * @param fit what its class wears
-	 * @param items item facts
+	 * @param raw item facts at +0: worn and bagged copies are weighed at their own live enchant
 	 * @param wearable which items it may wear
-	 * @param sell whether to turn the leftovers into loot value
+	 * @param picker what it puts on of the bagged pieces (ColdLife.wearDrops: the cold rules, the gear rules' chest rank, a cross-type chest and the
+	 *            enchanted chest included)
+	 * @param sell whether to turn the leftovers into loot value (an enchanted piece taken off goes at +0, as cold forgets a replaced piece's +N:
+	 *            ColdBot.keepEnchants)
+	 * @param liveEnchants false for a real player's character on autopilot: worn and bagged pieces are all weighed at +0, as on main
 	 * @return what it put on and what the rest is worth
 	 */
-	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items items, IntPredicate wearable, boolean sell)
+	public LivingBag livingReviewBag(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingPicker picker, boolean sell, boolean liveEnchants)
 	{
 		if (_mgr._livingFishing.containsKey(phantom.getObjectId()) || phantom.isMounted() || _mgr._livingMounts.containsKey(phantom.getObjectId()))
 		{
@@ -2264,31 +2469,35 @@ final class PhantomLivingAdapter
 		{
 			progress = false;
 			final Map<LivingGear.Slot, Integer> gear = livingGearOf(phantom);
+			final Map<Integer, Integer> wornEnchants = liveEnchants ? livingEnchantsOf(phantom) : Map.of();
+			final LivingGear.Items items = ColdLife.withEnchants(wornEnchants, raw); // what it wears, at the live levels (a pair's +N counts once); a pilot's at +0
 			final List<LivingGear.Piece> found = new ArrayList<>();
+			final List<Item> foundItems = new ArrayList<>();
 			for (Item item : phantom.getInventory().getItems())
 			{
 				if (!item.isEquipped() && !inLivingStore(phantom, item.getObjectId()) && wearable.test(item.getId()) && canEquip(phantom, item.getTemplate()) && !(phantom.isCursedWeaponEquipped() && isWeaponOrShield(item.getTemplate())))
 				{
-					final LivingGear.Piece piece = items.piece(item.getId());
+					final LivingGear.Piece piece = Enchanting.boost(raw.piece(item.getId()), LivingGear.bagLevel(liveEnchants, item.getEnchantLevel(), wornEnchants.getOrDefault(item.getId(), 0))); // a bagged copy at the level it would keep (bagLevel), as cold findDrops weighs a find
 					if (piece != null)
 					{
 						found.add(piece);
+						foundItems.add(item);
 					}
 				}
 			}
-			final List<LivingGear.Change> best = LivingGear.wearDrops(gear, found, fit, phantom.getLevel(), items);
+			final List<LivingGear.Change> best = picker.pick(gear, found, items); // the first change is put on; the next pass weighs the live gear again
 			if (best.isEmpty())
 			{
 				break;
 			}
 			final LivingGear.Change change = best.get(0);
-			// The bagged copy: a worn twin of the same id must not be picked, or one item ends up in two slots.
+			// The bagged copy it weighed (never a worn twin of the same id, or one item ends up in two slots).
 			Item item = null;
-			for (Item candidate : phantom.getInventory().getItems())
+			for (int i = 0; i < found.size(); i++)
 			{
-				if ((candidate.getId() == change.piece().itemId()) && !candidate.isEquipped())
+				if (found.get(i) == change.piece())
 				{
-					item = candidate;
+					item = foundItems.get(i);
 					break;
 				}
 			}
@@ -2296,7 +2505,18 @@ final class PhantomLivingAdapter
 			{
 				break;
 			}
-			final int slot = livingPaperdollSlot(change.slot());
+			int slot = livingPaperdollSlot(change.slot());
+			final int twin = livingTwinSlot(slot);
+			if (twin >= 0)
+			{
+				// Two of one ring: stock equip may have put the +N copy in either slot, and the +0 copy is the one that goes.
+				final Item here = phantom.getInventory().getPaperdollItem(slot);
+				final Item there = phantom.getInventory().getPaperdollItem(twin);
+				if ((here != null) && (there != null) && LivingGear.takeTwinOff(liveEnchants, here.getId(), here.getEnchantLevel(), there.getId(), there.getEnchantLevel()))
+				{
+					slot = twin;
+				}
+			}
 			if (slot >= 0)
 			{
 				phantom.getInventory().unEquipItemInSlot(slot);
@@ -2770,6 +2990,30 @@ final class PhantomLivingAdapter
 		}
 		phantom.getInventory().addItem(ItemProcessType.BUY, scrollId, 1, phantom, null);
 		return true;
+	}
+
+	/**
+	 * A living bot buys the Thief Keys its Unlock will spend on its zone's boxes (the cold rule, LivingPopulationManager.chestKeysWanted), at the shop price,
+	 * less what it carries. Game thread only.
+	 * @param wanted the Thief Keys it wants to carry
+	 * @return the adena it spent
+	 */
+	public long livingBuyChestKeys(Player phantom, long wanted)
+	{
+		final long unit = LivingPopulationManager.chestKeyPrice(ChestRules.THIEF_KEY);
+		if ((phantom == null) || phantom.isDead() || (phantom.getKarma() > 0) || (wanted <= 0) || (unit <= 0) || !phantom.isInsideZone(ZoneId.PEACE))
+		{
+			return 0; // only in town, where the shop is
+		}
+		// shortcut: the purchase is not written to the EconomyLedger (as pet food), upgrade by adding a SUPPLIES entry here and in the cold buy.
+		final long buy = Math.min(Math.min(Math.max(0, wanted - phantom.getInventory().getInventoryItemCount(ChestRules.THIEF_KEY, -1)), phantom.getAdena() / unit), Integer.MAX_VALUE);
+		final long cost = buy * unit; // long math: at most the purse, which is an int's worth of adena
+		if ((buy > 0) && (cost <= Integer.MAX_VALUE) && phantom.reduceAdena(ItemProcessType.BUY, (int) cost, null, false))
+		{
+			phantom.getInventory().addItem(ItemProcessType.BUY, ChestRules.THIEF_KEY, (int) buy, phantom, null);
+			return cost;
+		}
+		return 0;
 	}
 
 	/**

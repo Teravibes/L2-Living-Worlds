@@ -261,12 +261,21 @@ public class SimExportTest
 		truth((ecoRun2 != null) && Files.exists(ecoRun2.resolve("LivingPopulation-economy.jsonl")) && Files.exists(ecoRun2.resolve("LivingPopulation-economy.jsonl.1")) && Files.exists(ecoRun2.resolve("LivingPopulation-economy.jsonl.2")), "a new run moves the economy file with every numbered chunk");
 
 		final Path rot = Files.createTempDirectory("simexport-rot").resolve("LivingPopulation-decisions.jsonl");
-		eq(SimExport.chunk(rot, 1), SimExport.rotationTarget(rot, false), "speed 1: a full file goes to .1");
-		Files.writeString(SimExport.chunk(rot, 1), "old");
-		eq(SimExport.chunk(rot, 1), SimExport.rotationTarget(rot, false), "speed 1: the one .1 copy is replaced, as always");
-		eq(SimExport.chunk(rot, 2), SimExport.rotationTarget(rot, true), "above speed 1 a full file never replaces .1: it becomes .2");
+		eq(SimExport.chunk(rot, 1), SimExport.rotationTarget(rot), "a full file goes to .1");
+		Files.writeString(SimExport.chunk(rot, 1), "fast chunk");
+		eq(SimExport.chunk(rot, 2), SimExport.rotationTarget(rot), "a .1 that is there (a fast run that rotated once) is never replaced: the next full file is .2");
 		Files.writeString(SimExport.chunk(rot, 2), "newer");
-		eq(SimExport.chunk(rot, 3), SimExport.rotationTarget(rot, false), "once a fast run left .2, speed 1 carries on numbering instead of replacing the oldest");
+		eq(SimExport.chunk(rot, 3), SimExport.rotationTarget(rot), "and numbering carries on");
+		// through the writer: a fast run left one .1 behind; at speed 1 the next rotation keeps it
+		final Path rotFolder = Files.createTempDirectory("simexport-rot1x");
+		final Path rotFile = rotFolder.resolve("LivingPopulation-decisions.jsonl");
+		Files.writeString(SimExport.chunk(rotFile, 1), "fast chunk\n");
+		Files.writeString(rotFile, "x".repeat(1_000_001) + "\n"); // past the smallest cap (1 MB)
+		final SimExport small = new SimExport(rotFolder, 600_000L, 1L, null, null, who -> SimExport.Position.NONE, null);
+		small.decision(bot, 6L, null, "after the fast run", null);
+		small.tick(List.of(bot), 7L);
+		eq("fast chunk\n", Files.readString(SimExport.chunk(rotFile, 1)), "at speed 1 a rotation after a fast run keeps the fast .1");
+		truth(Files.exists(SimExport.chunk(rotFile, 2)) && Files.readString(SimExport.chunk(rotFile, 2)).startsWith("xxx"), "and the full file becomes .2");
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");

@@ -22,7 +22,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -44,7 +43,7 @@ import java.util.logging.Logger;
 /**
  * Analysis export (the {@code AnalysisExport} setting): every decision any bot logs, one JSON line each, and a state sample
  * of every bot every few sim minutes, one CSV row each. Both use the simulation's clock, so a faster run ({@code SimSpeed})
- * gives sim-time curves. Files sit next to the snapshot file; each is moved to a {@code .1} copy when it passes the size cap (a faster run keeps every full file as a numbered copy, see {@link #rotationTarget}).
+ * gives sim-time curves. Files sit next to the snapshot file; each full file (past the size cap) becomes the next numbered copy {@code .1}, {@code .2} ... (see {@link #rotationTarget}).
  * A new run ({@link #newRun}: a fresh or reset population, or the GM command) moves the files of the last run into
  * {@code LivingPopulation-runs/<sim time>/}, so every file pair holds one run.
  * Decisions are queued by whatever thread logs them and written by the resolver thread.
@@ -375,21 +374,20 @@ public final class SimExport implements DecisionLog.Sink
 	}
 
 	/**
-	 * Where a file that passed the size cap goes. At speed 1 the one {@code .1} copy is replaced, as always. A faster run
-	 * writes hundreds of megabytes an hour, so there (and once it has left numbered copies behind) every full file becomes
-	 * the next {@code .n} and nothing is replaced: the report reads {@code .1, .2 ... } and then the live file, oldest first.
+	 * Where a file that passed the size cap goes: the next free {@code .n}, at any speed. An existing copy is never
+	 * replaced: a {@code .1} left by a faster run would otherwise be lost to the next rotation at speed 1. The report
+	 * and the History page read {@code .1, .2 ... } and then the live file, oldest first.
 	 * @param file the full file
-	 * @param fast whether the sim runs above speed 1
 	 * @return the copy to move it to
 	 */
-	public static Path rotationTarget(Path file, boolean fast)
+	public static Path rotationTarget(Path file)
 	{
 		int highest = 0;
 		while (Files.exists(chunk(file, highest + 1)))
 		{
 			highest++;
 		}
-		return (fast || (highest > 1)) ? chunk(file, highest + 1) : chunk(file, 1);
+		return chunk(file, highest + 1);
 	}
 
 	private void append(Path file, String text, String header) throws IOException
@@ -404,7 +402,7 @@ public final class SimExport implements DecisionLog.Sink
 		}
 		if (Files.exists(file) && (Files.size(file) > _maxBytes))
 		{
-			Files.move(file, rotationTarget(file, LivingClock.speed() > 1), StandardCopyOption.REPLACE_EXISTING);
+			Files.move(file, rotationTarget(file)); // never REPLACE_EXISTING: a copy that is there is kept
 		}
 		final String body = ((header != null) && !Files.exists(file)) ? (header + text) : text;
 		Files.write(file, body.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);

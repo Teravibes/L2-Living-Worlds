@@ -236,7 +236,7 @@ analysis export.
 
 **History** (`AnalysisExport = True` in `module.ini`, test servers) reads the files next to the snapshot (`game/log`) from the
 folder you already picked: `LivingPopulation-samples.csv`, `-decisions.jsonl` and `-economy.jsonl`. When a file passed the
-size cap its older copies are `.1`, `.2` ... (a run above 1x keeps every full file as the next number); they are read oldest
+size cap its older copies are `.1`, `.2` ... (every full file becomes the next number; nothing is replaced); they are read oldest
 first and the live file last. **Run** picks the current run or one archived in `LivingPopulation-runs/<stamp>/` (when the
 current run has no samples, the newest archived run is opened); **Compare with** picks a second run. The current run is read
 again when you come back to the page after a minute; **Reload runs** reads everything again. Nothing is written and nothing

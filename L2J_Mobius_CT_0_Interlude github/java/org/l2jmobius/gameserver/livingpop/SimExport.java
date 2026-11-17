@@ -557,6 +557,30 @@ public final class SimExport implements DecisionLog.Sink
 	}
 
 	/**
+	 * One line of LivingPopulation-economy.jsonl with the ledger's adena flows over the last sample interval (at least one
+	 * bucket, at most the hour the ledger keeps in five minute buckets). The ledger sums whole buckets from the one after
+	 * the bucket the span reaches back into, up to the current one, which is only partly elapsed: so the span written is
+	 * the one those buckets cover up to now, not the span asked for, or the rate drawn from it reads low by up to half.
+	 * @param at the sim time
+	 * @param coldBots how many cold bots the adena total covers
+	 * @param coldAdena the adena they hold
+	 * @param ledger the economy ledger
+	 * @param sampleMs the sample interval
+	 * @param stock each town's items and how many it holds ({@link TownStock#totals})
+	 * @param price an item's reference price (0: unknown)
+	 * @param shots the shot demand of the towns' hunters (null: not tracked)
+	 * @param demandHours how many hours the shot demand is averaged over
+	 * @return one JSON line
+	 */
+	public static String economyLineFor(long at, int coldBots, long coldAdena, EconomyLedger ledger, long sampleMs, Map<String, Map<Integer, Long>> stock, IntToLongFunction price, ShotDemand shots, int demandHours)
+	{
+		final long bucket = EconomyLedger.bucketMs();
+		final long span = Math.max(bucket, Math.min(3_600_000L, sampleMs));
+		final long from = (Math.floorDiv(at - span, bucket) + 1) * bucket;
+		return economyLine(at, coldBots, coldAdena, ledger.money(null, span, at), at - from, stock, price, shots, demandHours);
+	}
+
+	/**
 	 * One line of LivingPopulation-economy.jsonl. Anything the code does not track is null.
 	 * @param at the sim time
 	 * @param coldBots how many cold bots the adena total covers

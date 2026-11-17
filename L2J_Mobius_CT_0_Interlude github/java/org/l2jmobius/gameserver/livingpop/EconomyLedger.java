@@ -191,6 +191,12 @@ public final class EconomyLedger
 		return GLOBAL;
 	}
 
+	/** @return how long one five minute bucket is: a span's sums ({@link #money(String, long, long)}) run from the start of the bucket after the one the span reaches back into, to now */
+	public static long bucketMs()
+	{
+		return BUCKET_MS;
+	}
+
 	/** @return the band index of a level */
 	public static int band(int level)
 	{

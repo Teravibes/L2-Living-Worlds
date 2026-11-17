@@ -29,6 +29,7 @@ import java.util.Map;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
+import org.l2jmobius.gameserver.livingpop.EconomyLedger;
 import org.l2jmobius.gameserver.livingpop.SimExport;
 import org.l2jmobius.gameserver.modules.Json;
 
@@ -225,6 +226,24 @@ public class SimExportTest
 		@SuppressWarnings("unchecked")
 		final Map<String, Object> blind = (Map<String, Object>) Json.parse(SimExport.economyLine(1L, 0, 0L, null, 0L, stock.totals(), id -> 0L, null, 6));
 		truth(blind.containsKey("adena_created") && (blind.get("adena_created") == null) && (((Map<?, ?>) ((List<?>) blind.get("towns")).get(0)).get("shots") == null), "what is not tracked is null");
+
+		// The created rate drawn from the line (adena_created per window_ms) is the true rate wherever the sample falls in a ledger bucket:
+		// the ledger sums whole five minute buckets up to the current, partly elapsed one, so window_ms must be the span those cover.
+		final EconomyLedger rateLedger = new EconomyLedger();
+		final long bucketStart = 100L * 24L * 3_600_000L; // a bucket boundary
+		final long[] sampleAt = { bucketStart, bucketStart + 60_000L, bucketStart + 150_000L, bucketStart + 240_000L, bucketStart + 299_000L };
+		long drop = bucketStart - 1_200_000L + 30L; // 1 adena every 60 ms (1000 a sim minute), half a step off the bucket edges
+		for (long sample : sampleAt)
+		{
+			for (; drop <= sample; drop += 60L)
+			{
+				rateLedger.money(EconomyLedger.Flow.ADENA_DROPS, 20, null, 1L, drop);
+			}
+			@SuppressWarnings("unchecked")
+			final Map<String, Object> rateLine = (Map<String, Object>) Json.parse(SimExport.economyLineFor(sample, 0, 0L, rateLedger, 600_000L, stock.totals(), id -> 0L, null, 6));
+			final double perHour = (((Number) rateLine.get("adena_created")).doubleValue() * 3_600_000.0) / ((Number) rateLine.get("window_ms")).doubleValue();
+			truth(Math.abs(perHour - 60_000.0) <= 60.0, "10 minute samples " + ((sample - bucketStart) / 1000L) + " s into a ledger bucket give the true 60,000 adena per sim hour (got " + Math.round(perHour) + "; within 0.1%, one 60 ms drop)");
+		}
 
 		final Path ecoFolder = Files.createTempDirectory("simexport-eco");
 		final SimExport withEco = new SimExport(ecoFolder, 600_000L, 50_000_000L, null, null, who -> SimExport.Position.NONE, at -> "{\"t\":" + at + "}");

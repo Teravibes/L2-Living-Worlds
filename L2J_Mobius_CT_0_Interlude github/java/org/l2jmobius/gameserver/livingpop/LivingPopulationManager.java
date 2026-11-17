@@ -757,7 +757,7 @@ public class LivingPopulationManager
 		return new SimExport.Position(bot.getX(), bot.getY(), bot.getZ(), SimExport.POS_TRAVEL); // not hunting and no town known: where its legs and activities last left it
 	}
 
-	/** The economy snapshot line for the analysis export (see {@link SimExport#economyLine}). */
+	/** The economy snapshot line for the analysis export (see {@link SimExport#economyLineFor}). */
 	private String exportEconomy(long now)
 	{
 		int coldBots = 0;
@@ -770,8 +770,7 @@ public class LivingPopulationManager
 				coldAdena += bot.getAdena();
 			}
 		}
-		final long window = Math.max(300_000L, Math.min(3_600_000L, _exportSampleMs)); // the ledger counts in five minute buckets, an hour deep at this resolution
-		return SimExport.economyLine(now, coldBots, coldAdena, EconomyLedger.get().money(null, window, now), window, _townStock.totals(), itemId ->
+		return SimExport.economyLineFor(now, coldBots, coldAdena, EconomyLedger.get(), _exportSampleMs, _townStock.totals(), itemId ->
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 			return (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L); // the market view's price

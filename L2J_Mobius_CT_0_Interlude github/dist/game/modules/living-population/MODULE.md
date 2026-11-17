@@ -661,9 +661,12 @@ the reset of the same file, and their errors never stop those. A request id seen
 again. Answers go to `LivingPopulation-give-results.json` (the last 400, two full files: `id`, `status` ok or
 refused, `message`, `at`).
 
-- **Simulated bots** are changed in their rows (gear, supplies, adena, recipes) on the resolver thread. A bag gift is
-  refused (a simulated bot has no bag). Adena stops at the purse limit (2,147,483,647), and potions (per kind), Scrolls
-  of Escape, shots and arrows at one stack (2,147,483,647, what its live character can hold); the answer gives the
+- **Simulated bots** are changed in their rows (gear, supplies, adena, recipes, bag) on the resolver thread. A bag gift
+  goes into its bag (BotItems, as its live character's pick-ups go in; refused when the server keeps no simulated items),
+  marked as a gift (never sold), with the live bag's refusals (a cursed weapon never, a hero weapon only for a hero with
+  show everything, at most 20 of an item that does not stack); gear it puts on at a town visit's look at its bag when it
+  beats what it wears (wearSaved). Adena stops at the purse limit (2,147,483,647), and potions (per kind), Scrolls
+  of Escape, shots, arrows and stackable bag items at one stack (2,147,483,647, what its live character can hold); the answer gives the
   amount that went in. A piece a gift replaces (with a two-handed weapon the shield, with a full-body chest the legs)
   goes to the bot's bag and keeps its enchant and augmentation there (BotSpares), as the bots' own swaps do.
 - **Gear put on a slot is a gift** (live and simulated), marked as a real player's (ColdBot gifts, FPC-520): it stays on

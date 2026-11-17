@@ -2779,6 +2779,7 @@ public class LivingPopulationManager
 		@Override public Crafters.Trade tradeOf(ColdBot bot) { return LivingPopulationManager.this.tradeOf(bot); }
 		@Override public List<GearCrafting.Recipe> gearRecipeList() { return LivingPopulationManager.this.gearRecipeList(); }
 		@Override public LivingPopulationConfig config() { return _config; }
+		@Override public ColdLife.Storage storage() { return _storage; }
 	});
 
 	/** @param enabled whether the Give item tool answers (module.ini GiveItems) */

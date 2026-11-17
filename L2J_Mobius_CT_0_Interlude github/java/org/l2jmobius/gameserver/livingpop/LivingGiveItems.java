@@ -75,6 +75,9 @@ final class LivingGiveItems
 		Crafters.Trade tradeOf(ColdBot bot);
 		List<GearCrafting.Recipe> gearRecipeList();
 		LivingPopulationConfig config();
+
+		/** @return the simulated bots' item storage (BotItems), or null when they keep no items */
+		ColdLife.Storage storage();
 	}
 
 	private static final Logger LOGGER = Logger.getLogger(LivingGiveItems.class.getName());
@@ -526,9 +529,44 @@ final class LivingGiveItems
 				});
 				return GiveItems.Verdict.yes(text);
 			}
+			case BAG:
+			{
+				final ItemTemplate template = ItemData.getInstance().getTemplate(request.itemId());
+				if (template == null)
+				{
+					return GiveItems.Verdict.no("no item " + request.itemId());
+				}
+				if (request.itemId() == ADENA_ITEM)
+				{
+					return GiveItems.Verdict.no("use the Adena slot");
+				}
+				if (_host.storage() == null)
+				{
+					return GiveItems.Verdict.no("the simulated bots keep no items here (BotItems is off); make it live (.livingpop hot " + who + ") to fill its bag");
+				}
+				final boolean hero = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.heroState((int) bot.getCharId()) == ColdHeroes.HERO;
+				final String refused = GiveItems.bagRefusal(template.getName(), CursedWeaponsManager.getInstance().isCursed(request.itemId()), ColdHeroes.isWeapon(request.itemId()), hero, request.force());
+				final String tooMany = GiveItems.bagCount(request.count(), template.isStackable(), true, 0L); // at most 20 of an item that does not stack; a stack stops at one stack below
+				if ((refused != null) || (tooMany != null))
+				{
+					return GiveItems.Verdict.no((refused != null) ? refused : tooMany);
+				}
+				final long count = GiveItems.bagCold(bot, request.itemId(), request.count(), template.isStackable());
+				if (count <= 0L)
+				{
+					return GiveItems.Verdict.no(who + " carries as many " + template.getName() + " as one stack holds (" + DecisionLog.num(Integer.MAX_VALUE) + ")");
+				}
+				afterGift(bot, () ->
+				{
+					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + template.getName() + " by a GM (a gift: never sold)");
+					bookItems(bot, request.itemId(), count);
+					_host.dao().update(bot);
+				});
+				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + template.getName() + " in " + who + "'s bag as a gift (never sold)" + ((count < request.count()) ? " (as many as one stack holds now)" : ""));
+			}
 			default:
 			{
-				return GiveItems.Verdict.no("a simulated bot holds only gear, potions, shots, Scrolls of Escape, arrows, adena and recipes (a live bot takes anything in its bag)");
+				return GiveItems.Verdict.no("unknown request");
 			}
 		}
 	}
@@ -874,6 +912,7 @@ final class LivingGiveItems
 			final boolean bow = (weapon != null) && "BOW".equals(weapon.type());
 			sb.append("},\"supplies\":");
 			ids(sb, (player != null) ? GiveItems.legalSupplies(bot.getClassId(), bot.getLevel(), weaponGrade, bow) : GiveItems.legalColdSupplies(bot.getClassId(), bot.getLevel(), bot.getShotItem(), bot.getSoulshots(), bot.getArrowItem(), bot.getArrows(), weaponGrade, bow));
+			sb.append(((player != null) || (_host.storage() != null)) ? ",\"bag\":1" : ""); // the Bag slot: a live bot's inventory, a simulated bot's BotItems
 			sb.append(",\"shotItem\":").append(bot.getShotItem()).append(",\"shots\":").append(bot.getSoulshots());
 			final Set<Integer> known = new java.util.TreeSet<>();
 			final List<Integer> recipeLegal = new ArrayList<>();

@@ -69,8 +69,11 @@ const slot = (b, k) => lpGiveSlots(b).find(s => s.key === k);
 const ids = (l) => l.map(e => e.i).join(",");
 
 console.log(">>> slots");
-check(slot(bot(false), "bag").off === true, "a simulated bot cannot take bag items");
+check(slot(bot(false), "bag").off === true, "a simulated bot without the server's bag flag cannot take bag items");
 check(slot(bot(true), "bag").off === false, "a live bot can");
+const coldBag = Object.assign(bot(false), {}); coldBag.give = Object.assign({}, coldBag.give, { bag: 1 });
+check(slot(coldBag, "bag").off === false, "a simulated bot can when the server keeps its items (give.bag)");
+check(/^Puts 1 Long Sword in Tester's bag as a gift: it never sells it, and wears it from its next town visit if it beats what it wears\.$/.test(lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[0], 1)), "a simulated bot's sentence says its own bag look weighs gear");
 check(slot(bot(false), "WEAPON").now === "Long Sword", "the slot shows what the bot holds");
 
 console.log(">>> default lists show what the server says the bot may take");

@@ -2,7 +2,7 @@
  * Living Population monitor: "Give item" (GM tool)
  * ------------------------------------------------------------
  * Opens from a bot's detail panel. Slot first: weapon, armor pieces, jewelry, supplies, adena, recipes (teaches them) or,
- * for a live bot, its bag. Then grade > type > item, a search box and an item id box, a count, and a plain sentence that
+ * its bag. Then grade > type > item, a search box and an item id box, a count, and a plain sentence that
  * says what will happen. The default lists show what the server says the bot may take (the "legal" lists of its "give" object in
  * the snapshot, which the server writes only for bots the monitor asks about: opening the picker asks, in the "describe" list of
  * the request file); "Show everything" lifts that. The request goes into the "give" list of
@@ -47,14 +47,15 @@ function lpGiveCurrent(b, slot){
   if (slot.kind === "recipe") return (give.recipes ? give.recipes.length : 0) + " known";
   return Array.isArray(b.carried) ? b.carried.length + " kinds carried" : "";
 }
-// The slots to offer for a bot, with what it has there. Bag is for live bots only (a simulated bot holds nothing else).
+// The slots to offer for a bot, with what it has there. Bag when the server says the bot keeps items ("bag" in its give object: a live bot,
+// or a simulated one while the server keeps simulated bots' items).
 function lpGiveSlots(b){
   const slots = [];
   LP_GIVE_GEAR.forEach(s => slots.push({ key: s[0], label: s[1], kind: "equip", gk: s[2] }));
   LP_GIVE_SUPPLIES.forEach(s => slots.push({ key: s[0], label: s[1], kind: "supply" }));
   slots.push({ key: "adena", label: "Adena", kind: "adena" });
   slots.push({ key: "recipe", label: "Recipes (teach)", kind: "recipe" });
-  slots.push({ key: "bag", label: "Bag", kind: "bag", off: !b.hot, offWhy: "A simulated bot holds only gear, supplies, adena and recipes. Make it live (.livingpop hot <name>) to fill its bag." });
+  slots.push({ key: "bag", label: "Bag", kind: "bag", off: !(b.hot || (b.give && b.give.bag)), offWhy: "This server keeps no items for simulated bots. Make it live (.livingpop hot <name>) to fill its bag." });
   slots.forEach(s => { s.now = lpGiveCurrent(b, s); });
   return slots;
 }
@@ -131,7 +132,9 @@ function lpGiveSentence(b, slot, item, count){
     return "Teaches " + b.name + " " + item.n + (item.pn ? " (makes " + item.pn + ")" : "") + " " + how + "." + known;
   }
   // A bag gift is a gift as a player's (the server's rule: GiveItems.markGift, LivingGifts.given).
-  return "Puts " + n + " " + item.n + " in " + b.name + "'s bag as a gift: it never sells it" + (item.c === "g" ? ", and wears it if its class uses it and it is not much weaker than what it wears" : "") + ".";
+  // Gear: a live bot weighs it at once by the player-gift rule (LivingGear.giftTarget); a simulated one at its next town visit by its own bag look (wearSaved).
+  const wear = b.hot ? ", and wears it if its class uses it and it is not much weaker than what it wears" : ", and wears it from its next town visit if it beats what it wears";
+  return "Puts " + n + " " + item.n + " in " + b.name + "'s bag as a gift: it never sells it" + (item.c === "g" ? wear : "") + ".";
 }
 function lpGiveEntry(b, slot, item, count, force){
   if (!slot || (slot.kind !== "adena" && !item)) return null;
@@ -301,7 +304,7 @@ function lpGiveRender(g){
   if (!body) return;
   const b = g.b, slot = lpGiveSlot(g);
   const { cands } = lpGiveList(g);
-  const slotOpts = lpGiveSlots(b).map(s => ({ value: s.key, label: s.label, sub: s.off ? "live bots only" : s.now, off: s.off }));
+  const slotOpts = lpGiveSlots(b).map(s => ({ value: s.key, label: s.label, sub: s.off ? "no items kept" : s.now, off: s.off }));
   const grades = [{ value: "", label: "Any grade" }].concat(lpGiveGradesOf(cands).map(x => ({ value: x, label: LP_GIVE_GRADES[x] || String(x) })));
   const typeSet = new Set();
   cands.forEach(e => (lpGiveTypes(slot, e) || []).forEach(t => typeSet.add(t)));

@@ -62,7 +62,7 @@ public final class GiveItems
 		SUPPLY,
 		/** Adena. */
 		ADENA,
-		/** Anything else, into a live bot's bag. */
+		/** Anything else, into the bot's bag (a simulated bot's BotItems), as a gift. */
 		BAG,
 		/** Teaches a recipe. */
 		RECIPE
@@ -453,6 +453,28 @@ public final class GiveItems
 	}
 
 	/**
+	 * The Bag slot for a simulated bot: the item goes into its bag (BotItems) the way its live character's pick-ups go in (takeIn: never
+	 * refused for room, its next town visit sorts the bag and keeps the gift in its warehouse) and is marked as a gift ({@link #markGift}):
+	 * never sold; gear it puts on at a town visit's look at its bag when it beats what it wears (ColdLife wearSaved). A stackable item
+	 * stops at one stack ({@link #stackRoom}), as its live character holds it.
+	 * @param bot the bot (the caller holds its lock)
+	 * @param itemId the item
+	 * @param count how many the GM gives
+	 * @param stackable whether the item stacks
+	 * @return how many went in (0 when its stack is full)
+	 */
+	public static long bagCold(ColdBot bot, int itemId, long count, boolean stackable)
+	{
+		final long room = stackable ? stackRoom(bot.getItems().held(itemId), count) : count;
+		if (room > 0L)
+		{
+			bot.getItems().takeIn(itemId, room);
+			markGift(bot, itemId);
+		}
+		return room;
+	}
+
+	/**
 	 * Marks what the Give item tool gave a bot (the Bag slot, or gear put on a slot) as a gift, the way main marks a real player's
 	 * (ColdBot gifts, FPC-520): it is never sold (ColdLife.keep), cold or live, whatever it is (crafting materials and recipe items
 	 * too, not only gear), and worn gear stays on until a higher grade opens.
@@ -691,7 +713,7 @@ public final class GiveItems
 			}
 			default:
 			{
-				return new SupplyPlan("a simulated bot holds only potions, shots, Scrolls of Escape, arrows and adena (a live bot takes anything in its bag)", kind, false);
+				return new SupplyPlan("it is not a supply; use the Bag slot", kind, false);
 			}
 		}
 	}

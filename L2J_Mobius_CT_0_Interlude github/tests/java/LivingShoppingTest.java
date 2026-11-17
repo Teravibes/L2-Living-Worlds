@@ -2065,14 +2065,13 @@ public class LivingShoppingTest extends LivingTestFixtures
 
 	static void testGiveBagGifts() throws Exception
 	{
-		// The l2admin Give item tool's Bag slot (owner's call, Nov 17): what it puts in a bag is a gift, marked as a player's (FPC-520),
+		// The l2admin Give item tool's Bag slot (owner's calls, Nov 17), simulated bots too: what it puts in a bag is a gift, marked as a player's (FPC-520),
 		// never sold, crafting materials too. A bot that found the same ore sells it on its next town visit.
 		final ColdLife.Context context = storageContext(20, null);
 		final ColdBot given = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
 		final ColdBot found = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
-		given.getItems().takeIn(IRON_ORE, 30L);
+		check("the Bag slot puts a simulated bot's gift in its bag (BotItems)", (GiveItems.bagCold(given, IRON_ORE, 30L, true) == 30L) && (given.getItems().held(IRON_ORE) == 30L) && given.isGift(IRON_ORE));
 		found.getItems().takeIn(IRON_ORE, 30L);
-		GiveItems.markGift(given, IRON_ORE);
 		check("a bag gift of crafting material is kept, a found one is not", (ColdLife.keep(given, context).getOrDefault(IRON_ORE, 0L) == 30L) && !ColdLife.keep(found, context).containsKey(IRON_ORE));
 		final BotItems.Visit kept = given.getItems().visit(ColdLife.keep(given, context), 10, context.storage().catalog());
 		final BotItems.Visit sold = found.getItems().visit(ColdLife.keep(found, context), 10, context.storage().catalog());
@@ -2080,6 +2079,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final ColdBot reloaded = new ColdBot();
 		reloaded.setStatsJson(given.getStatsJson());
 		check("the mark survives a save, so a restart or a switch to live does not sell it either", reloaded.isGift(IRON_ORE));
+		check("a stack stops at one stack, as its live character holds it", (GiveItems.bagCold(given, IRON_ORE, Integer.MAX_VALUE, true) == (Integer.MAX_VALUE - 30L)) && (GiveItems.bagCold(given, IRON_ORE, 5L, true) == 0L));
 	}
 
 	static void testHeldGearKept() throws Exception

@@ -135,6 +135,7 @@ public class ColdBot
 	private volatile long _party; // the real party of living bots it hunts in, 0 for none
 	private volatile long _partyLeaveAt; // when it leaves that party by its rolled time
 	private volatile int _partyDeathsAtJoin; // its deaths when it joined
+	private volatile String _giveJson; // the monitor's Give item data for this bot, built at each snapshot, not saved
 	private volatile String _craftTrade; // what it crafts (shots, gear, both), null when it does not; set by the manager for the monitor, not saved
 	private volatile String _saving; // what it saves up for (a piece of gear, its next grade), null for nothing; worked out again on each look, not saved
 	private volatile long _savingGap; // the adena it still lacks for it
@@ -960,6 +961,18 @@ public class ColdBot
 	public void setCraftTrade(String trade)
 	{
 		_craftTrade = trade;
+	}
+
+	/** @return the "give" object the monitor's Give item picker reads (see LivingGiveItems), or null; set by the manager at each snapshot, not saved */
+	public String getGiveJson()
+	{
+		return _giveJson;
+	}
+
+	/** @param json the monitor's "give" object for this bot, or null */
+	public void setGiveJson(String json)
+	{
+		_giveJson = json;
 	}
 
 	/** @return what it saves up for, or null */

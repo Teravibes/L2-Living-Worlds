@@ -636,6 +636,39 @@ and name both match, and only characters on the `living_population` account are 
 the target for this run so waves do not refill the gap; l2admin also writes it to `PopulationSize` so a restart
 keeps it.
 
+## Giving items to bots (`GiveItems`, GM tool)
+
+The same requests file takes a `give` list, and the l2admin Living Population tab writes it ("Give item" in a bot's
+detail panel):
+
+```json
+{"give":[{"id":"gk3x9a1","bot":12,"name":"Aerin","kind":"EQUIP","slot":"WEAPON","item":68,"count":1,"force":false}]}
+```
+
+`kind` is `EQUIP` (with `slot`: `WEAPON SHIELD HEAD CHEST LEGS GLOVES FEET NECK EAR1 EAR2 RING1 RING2`), `SUPPLY`
+(potions, shots, Scrolls of Escape, arrows), `ADENA`, `RECIPE` or `BAG` (live bots only). The id and name must match a
+bot, the item must exist, and the count must be 1 to 1,000,000 (adena up to 2,000,000,000, unstackable bag items up to
+20); anything malformed is answered "refused" and never throws. Unless `force` is set, the item must be one the bot
+can use (class armor and weapon type, grade for its level, legal shots and arrows); a two-handed weapon removes the
+shield and a full-body chest removes the legs piece, and a shield under a two-hander is refused even when forced.
+Requests wait in the file while the server is off. Answers go to `LivingPopulation-give-results.json` (the last 100:
+`id`, `status` ok or refused, `message`, `at`).
+
+- **Simulated bots** are changed in their rows (gear, supplies, adena, recipes) on the resolver thread. A bag gift is
+  refused (a simulated bot has no bag). Gifts are not booked in the economy ledger (it has no gift flow).
+- **Live bots** are changed on their character: gear goes through the same wear path as the test gear (an unwanted
+  piece is destroyed; if the character refuses the piece the old gear comes back and the piece goes to the bag), supplies
+  and bag items go to the inventory, adena through the ledger's live payment path.
+- **Recipes** teach: a live bot learns through the stock recipe book (dwarven or common skill level, book size,
+  already known are refused as the game would); a simulated bot gets it in the crafting model, which knows the shot
+  recipes and the wearable D+ gear recipes only, other recipes are refused with the reason. A recipe a live bot learns
+  is copied into its simulated row so it keeps it when it cools.
+- **Snapshot and catalog:** each bot in `LivingPopulation.json` gets a `give` object (grade limit, armor and weapon
+  fit, legal supplies, worn piece per slot, shot item, craft levels, known recipe item ids). At start the module writes
+  `LivingPopulation-itemcatalog.json` (every item with grade, kind, and for recipes what they make, dwarven or
+  common, level, success rate).
+- `GiveItems` in `module.ini` (default `True`) turns the whole tool off; requests are then answered "refused".
+
 ## Test gear for everyone (`TestGearAll`, testing only)
 
 Off, Auto or a grade. Every living bot wears a held test

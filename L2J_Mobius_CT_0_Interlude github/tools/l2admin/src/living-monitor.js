@@ -180,6 +180,7 @@ async function lpRenderFromHandle(fh){
     lpSetStatus("Snapshot could not be read or parsed.", true);
   }
   await lpLoadMarket();
+  lpCheckGive();
 }
 function lpSetStatus(msg, warn){
   const el = document.getElementById("lpStatus");
@@ -310,6 +311,7 @@ function lpRenderSide(){
     if (t.closest("#lpPickShown")){ (lpState.cluster || lpFiltered().map(b => String(b.id))).forEach(id => lpState.picked.add(String(id))); lpRenderSide(); return; }
     if (t.closest("#lpClearPicked")){ lpState.picked.clear(); lpRenderSide(); return; }
     if (t.closest("#lpDeletePicked")){ lpConfirmRemove([...lpState.picked].map(id => byId[id]).filter(Boolean)); return; }
+    if (t.closest("#lpGiveItem")){ lpOpenGive(byId[String(lpState.selected)]); return; }
     if (t.closest("#lpDeleteBot")){ const b = byId[String(lpState.selected)]; if (b) lpConfirmRemove([b]); return; }
     if (t.closest("#lpReduceGo")){ lpConfirmReduce(); return; }
     if (t.closest("#lpResetGo")){ lpConfirmReset(); return; }
@@ -670,6 +672,7 @@ async function lpWriteRequest(bots, populationSize, reset){
     if (Array.isArray(old.remove)) req.remove = old.remove;
     if (old.populationSize != null) req.populationSize = old.populationSize;
     if (old.resetPopulation === true) req.resetPopulation = true;
+    if (Array.isArray(old.give)) req.give = old.give; // gifts still waiting for the server
   }catch(_){ /* no request waiting */ }
   const have = new Set(req.remove.map(r => String(r.id)));
   bots.forEach(b => { if (!have.has(String(b.id))) req.remove.push({ id: Number(b.id), name: String(b.name) }); });
@@ -795,6 +798,7 @@ function lpDetailHtml(b){
     '</div>' +
     '<div class="lp-card-actions"><button id="lpShowOnMap" class="btn btn-ghost lp-btn">Show on map</button>' +
       (lpState.cluster || lpFiltered().length ? '<button id="lpBackToRoster" class="btn btn-ghost lp-btn">Back to roster</button>' : '') +
+      (lpState.removing.has(String(b.id)) ? '' : '<button id="lpGiveItem" class="btn btn-ghost lp-btn">Give item</button>') +
       (lpState.removing.has(String(b.id)) ? '<span class="lp-removing">Being removed</span>' : '<button id="lpDeleteBot" class="btn btn-ghost lp-btn lp-danger">Delete bot</button>') + '</div>' +
     '<div class="lp-tiles">' +
       tile("Adena", lpNum(b.adena)) + tile("Kills", lpNum(b.kills)) + tile("Deaths", lpNum(b.deaths)) +

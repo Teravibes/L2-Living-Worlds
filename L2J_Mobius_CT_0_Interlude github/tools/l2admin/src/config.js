@@ -2123,6 +2123,7 @@ const state = {
 "GearTrade":"True",
 "GearTradeCraftable":"True",
 "GearUpgradeCost":"50000",
+"GiveItems":"True",
 "GradeSaveLevels":"3",
 "HallSieges":"True",
 "HandoffActivationRadius":"3000",

@@ -226,6 +226,24 @@ per mode, so NPC and Phantom lists stay in their own files. After an import, cli
 Raid-boss strength is **not** here: because it scales `game/config/NPC.ini`, it lives in the **Raid Bosses**
 config panel above, next to the other `.ini` editors.
 
+## Living Population: Give item
+
+Open a bot in the Living Population tab and press **Give item** to hand it something, simulated or live. The picker goes
+slot first: weapon, shield, helmet, chest, legs, gloves, boots, necklace, earrings, rings; supplies (potions, shots,
+Scrolls of Escape, arrows); adena; Recipes; and Bag (live bots only). Each slot shows what the bot holds now. Then narrow
+by grade, then type (weapon type, armor kind, or the dwarven/common book), then pick from the list, or type in the search
+box or the item id box. Equipment and supplies default to what the bot can legally use; **Show everything** lifts that
+(the server still refuses a piece it cannot place). A sentence under the list says exactly what Give will do, for
+example "Equips X on Bot (replaces Y)". **Recipes** teach: a live bot learns it through the game's own recipe book
+(same checks as using the item), a simulated bot gets it in its crafting model (shot recipes and wearable D+ gear
+recipes only; others are refused with the reason). Recipe items can also go into a live bot's bag.
+
+It needs the game folder opened (the monitor writes next to the snapshot) and `GiveItems = True` in the module's
+settings. The request goes into the `give` list of `LivingPopulation-requests.json`; the server answers in
+`LivingPopulation-give-results.json` and the monitor shows the answer when it appears. While the server is off,
+requests wait in the file and apply at the next start. The item list comes from
+`LivingPopulation-itemcatalog.json`, written by the module at start from the server's own item data (custom items included).
+
 ## Safety
 
 For `.ini` files, saving only rewrites the **value** of keys that already exist, preserving every

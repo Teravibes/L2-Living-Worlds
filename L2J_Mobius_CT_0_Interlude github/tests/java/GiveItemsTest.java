@@ -1,0 +1,186 @@
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.l2jmobius.gameserver.livingpop.Crafters;
+import org.l2jmobius.gameserver.livingpop.GearCrafting;
+import org.l2jmobius.gameserver.livingpop.GiveItems;
+import org.l2jmobius.gameserver.livingpop.LivingGear;
+import org.l2jmobius.gameserver.livingpop.ShotCrafting;
+import org.l2jmobius.gameserver.modules.Json;
+
+/** The Give item tool: request parsing and validation, and what a cold bot's model takes (gear, supplies, adena, recipes). */
+public class GiveItemsTest
+{
+	private static int checks = 0;
+	private static int failures = 0;
+
+	private static final LivingGear.Piece SWORD = new LivingGear.Piece(10, "Sword", LivingGear.Kind.WEAPON, 1, "SWORD", false, false, false, 100, 0, 0, 0, 0);
+	private static final LivingGear.Piece S_SWORD = new LivingGear.Piece(11, "S Sword", LivingGear.Kind.WEAPON, 5, "SWORD", false, false, false, 400, 0, 0, 0, 0);
+	private static final LivingGear.Piece STAFF = new LivingGear.Piece(12, "Staff", LivingGear.Kind.WEAPON, 1, "BLUNT", true, false, false, 0, 90, 0, 0, 0);
+	private static final LivingGear.Piece TWO_HANDER = new LivingGear.Piece(13, "Big Sword", LivingGear.Kind.WEAPON, 1, "SWORD", false, true, false, 150, 0, 0, 0, 0);
+	private static final LivingGear.Piece SHIELD = new LivingGear.Piece(20, "Shield", LivingGear.Kind.SHIELD, 1, "SHIELD", false, false, false, 0, 0, 50, 0, 0);
+	private static final LivingGear.Piece CHEST = new LivingGear.Piece(30, "Heavy Chest", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, false, 0, 0, 100, 0, 0);
+	private static final LivingGear.Piece FULL = new LivingGear.Piece(31, "Full Armor", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, true, 0, 0, 150, 0, 0);
+	private static final LivingGear.Piece LEGS = new LivingGear.Piece(32, "Heavy Legs", LivingGear.Kind.LEGS, 1, "HEAVY", false, false, false, 0, 0, 60, 0, 0);
+	private static final LivingGear.Piece ROBE = new LivingGear.Piece(33, "Robe Chest", LivingGear.Kind.CHEST, 1, "MAGIC", false, false, false, 0, 0, 40, 0, 0);
+	private static final Map<Integer, LivingGear.Piece> PIECES = Map.of(10, SWORD, 11, S_SWORD, 12, STAFF, 13, TWO_HANDER, 20, SHIELD, 30, CHEST, 31, FULL, 32, LEGS, 33, ROBE);
+	private static final LivingGear.Items ITEMS = PIECES::get;
+	private static final LivingGear.Fit WARRIOR = new LivingGear.Fit("HEAVY", Set.of("SWORD", "BLUNT"), false, true, 0);
+
+	public static void main(String[] args) throws Exception
+	{
+		parsing();
+		gear();
+		supplies();
+		recipes();
+		results();
+		System.out.println();
+		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
+		if (failures > 0)
+		{
+			System.exit(1);
+		}
+		System.out.println("OK");
+	}
+
+	private static GiveItems.Parsed parse(String json) throws Exception
+	{
+		return GiveItems.parse(Json.parse(json));
+	}
+
+	private static void parsing() throws Exception
+	{
+		final GiveItems.Parsed ok = parse("{\"id\":\"g-1\",\"bot\":12,\"name\":\"Ann\",\"kind\":\"EQUIP\",\"slot\":\"weapon\",\"item\":10,\"count\":1,\"force\":true}");
+		truth((ok.request() != null) && (ok.request().slot() == LivingGear.Slot.WEAPON) && ok.request().force() && (ok.request().botId() == 12L), "a whole equip request reads");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"adena\",\"count\":500}").request().count() == 500L, "adena needs no item and reads its count");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"supply\",\"item\":1060}").request().count() == 1L, "the count defaults to 1");
+		truth(parse("{\"bot\":1,\"name\":\"Ann\",\"kind\":\"ADENA\"}").id() == null, "no id: refused and cannot be answered");
+		truth(parse("{\"id\":\"../x\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"ADENA\"}").request() == null, "an id with a path in it is refused");
+		truth(parse("{\"id\":\"a\",\"bot\":0,\"name\":\"Ann\",\"kind\":\"ADENA\"}").request() == null, "bot id must be positive");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"STEAL\"}").error() != null, "unknown kind is refused");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"EQUIP\",\"slot\":\"HAT\",\"item\":5}").error() != null, "unknown slot is refused");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"BAG\",\"item\":0}").request() == null, "a bag item needs an item id");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"EQUIP\",\"slot\":\"WEAPON\",\"item\":5,\"count\":2}").request() == null, "gear is one at a time");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"RECIPE\",\"item\":1804,\"count\":3}").request() == null, "a recipe is taught once");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"ADENA\",\"count\":2000000001}").request() == null, "adena above the purse limit is refused");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"BAG\",\"item\":5,\"count\":-4}").request() == null, "a negative count is refused");
+		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"BAG\",\"item\":5,\"count\":1.5}").request() == null, "a fractional count is refused");
+		truth(GiveItems.parse("not an object").error() != null, "a non-object entry is refused");
+		truth(GiveItems.bagCount(21, false) != null && GiveItems.bagCount(21, true) == null, "an unstackable item is capped, a stackable one is not");
+	}
+
+	private static Map<LivingGear.Slot, Integer> worn(Object... pairs)
+	{
+		final Map<LivingGear.Slot, Integer> gear = new EnumMap<>(LivingGear.Slot.class);
+		for (int i = 0; i < pairs.length; i += 2)
+		{
+			gear.put((LivingGear.Slot) pairs[i], (Integer) pairs[i + 1]);
+		}
+		return gear;
+	}
+
+	private static void gear()
+	{
+		final Map<LivingGear.Slot, Integer> have = worn(LivingGear.Slot.WEAPON, 10, LivingGear.Slot.SHIELD, 20, LivingGear.Slot.CHEST, 30, LivingGear.Slot.LEGS, 32);
+		GiveItems.Equip equip = GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, ITEMS);
+		truth((equip.refusal() == null) && (equip.after().get(LivingGear.Slot.WEAPON) == 11) && equip.replaced().equals(List.of(10)), "a legal weapon replaces the old one and names it");
+		eq(10L, have.get(LivingGear.Slot.WEAPON), "the bot's own gear map is not touched");
+		truth(GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 30, false, have, ITEMS).refusal() != null, "a grade the level may not wear is refused");
+		truth(GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 30, true, have, ITEMS).refusal() == null, "show everything lifts the grade limit");
+		truth(GiveItems.equipCold(STAFF, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, ITEMS).refusal() != null, "a caster's weapon is refused for a fighter class");
+		truth(GiveItems.equipCold(STAFF, LivingGear.Slot.WEAPON, WARRIOR, 80, true, have, ITEMS).refusal() == null, "show everything lifts the class limit");
+		truth(GiveItems.equipCold(ROBE, LivingGear.Slot.CHEST, WARRIOR, 80, false, have, ITEMS).refusal() != null, "a robe is refused for a heavy class");
+		truth(GiveItems.equipCold(SWORD, LivingGear.Slot.CHEST, WARRIOR, 80, true, have, ITEMS).refusal() != null, "a weapon into the chest slot is refused even when forced");
+		truth(GiveItems.equipCold(null, LivingGear.Slot.WEAPON, WARRIOR, 80, true, have, ITEMS).refusal() != null, "an item that is not gear is refused");
+		equip = GiveItems.equipCold(TWO_HANDER, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, ITEMS);
+		truth((equip.refusal() == null) && !equip.after().containsKey(LivingGear.Slot.SHIELD) && equip.replaced().contains(20), "a two-handed weapon takes the shield off");
+		final Map<LivingGear.Slot, Integer> twoHanded = worn(LivingGear.Slot.WEAPON, 13);
+		truth(GiveItems.equipCold(SHIELD, LivingGear.Slot.SHIELD, WARRIOR, 80, true, twoHanded, ITEMS).refusal() != null, "no shield under a two-handed weapon, even forced");
+		equip = GiveItems.equipCold(FULL, LivingGear.Slot.CHEST, WARRIOR, 80, false, have, ITEMS);
+		truth((equip.refusal() == null) && !equip.after().containsKey(LivingGear.Slot.LEGS), "a full-body chest takes the legs off");
+		truth(GiveItems.equipCold(LEGS, LivingGear.Slot.LEGS, WARRIOR, 80, true, worn(LivingGear.Slot.CHEST, 31), ITEMS).refusal() != null, "no legs under a full-body chest");
+		equip = GiveItems.equipCold(CHEST, LivingGear.Slot.CHEST, WARRIOR, 80, false, worn(), ITEMS);
+		truth((equip.refusal() == null) && equip.replaced().isEmpty(), "an empty slot replaces nothing");
+	}
+
+	private static void supplies()
+	{
+		final int fighter = 0;
+		final int mystic = 10;
+		truth(GiveItems.coldSupply(1060, fighter, 30, false, 0, 0, 0, 0, 0, false).refusal() == null, "potions go in");
+		truth(GiveItems.coldSupply(736, fighter, 30, false, 0, 0, 0, 0, 0, false).kind() == GiveItems.Supply.ESCAPE, "a Scroll of Escape is escapes");
+		final int dSoulshot = 1463;
+		final int dSpirit = 2510;
+		truth(GiveItems.coldSupply(dSoulshot, fighter, 30, false, 0, 0, 0, 0, 0, false).refusal() == null, "a fighter takes soulshots of its grade");
+		truth(GiveItems.coldSupply(dSpirit, fighter, 30, false, 0, 0, 0, 0, 0, false).refusal() != null, "a fighter does not take spiritshots");
+		truth(GiveItems.coldSupply(dSpirit, mystic, 30, false, 0, 0, 0, 0, 0, false).refusal() == null, "a mystic takes spiritshots");
+		truth(GiveItems.coldSupply(1467, fighter, 30, false, 0, 0, 0, 0, 0, false).refusal() != null, "S grade shots are too much for level 30");
+		truth(GiveItems.coldSupply(1467, fighter, 30, true, 0, 0, 0, 0, 0, false).refusal() == null, "show everything lifts that");
+		truth(GiveItems.coldSupply(dSoulshot, fighter, 30, false, 1835, 500, 0, 0, 0, false).refusal() != null, "other shots in stock block a different shot item");
+		truth(GiveItems.coldSupply(dSoulshot, fighter, 30, true, 1835, 500, 0, 0, 0, false).replace(), "show everything replaces them");
+		truth(GiveItems.coldSupply(dSoulshot, fighter, 30, false, 1835, 0, 0, 0, 0, false).refusal() == null, "an empty stock of another shot is fine");
+		truth(GiveItems.coldSupply(1341, fighter, 30, false, 0, 0, 0, 0, 1, false).refusal() != null, "arrows need a bow");
+		truth(GiveItems.coldSupply(1341, fighter, 30, false, 0, 0, 0, 0, 1, true).refusal() == null, "arrows of the bow's grade go in");
+		truth(GiveItems.coldSupply(1342, fighter, 30, false, 0, 0, 0, 0, 1, true).refusal() != null, "arrows of another grade do not");
+		truth(GiveItems.coldSupply(6577, fighter, 80, true, 0, 0, 0, 0, 0, false).refusal() != null, "a bag item is refused for a simulated bot even when forced");
+		truth(GiveItems.shotGrade(1463) == 1 && GiveItems.shotGrade(3952) == 5 && GiveItems.shotGrade(57) == -1, "shot grades are read from the supply tables");
+		truth(GiveItems.legalSupplies(fighter, 30, 1, true).contains(1341) && !GiveItems.legalSupplies(fighter, 30, 1, false).contains(1341), "legal supplies list arrows only for a bow");
+		truth(GiveItems.legalSupplies(mystic, 30, 1, false).contains(dSpirit) && !GiveItems.legalSupplies(mystic, 30, 1, false).contains(dSoulshot), "a mystic's legal shots are spiritshots");
+	}
+
+	private static void recipes()
+	{
+		final List<GearCrafting.Recipe> gearList = List.of(new GearCrafting.Recipe(9000, 100, 1, Map.of(1, 1), 1, 2));
+		final int soulshotD = 1804;
+		GiveItems.RecipePlan plan = GiveItems.coldRecipe(soulshotD, gearList, 25, Crafters.Trade.BOTH, 0, Set.of(), false);
+		truth((plan.refusal() == null) && (plan.shot() != null) && (plan.gear() == null) && (plan.note() == null), "a shot recipe goes to a crafter of the right level");
+		truth(GiveItems.coldRecipe(soulshotD, gearList, 10, Crafters.Trade.BOTH, 0, Set.of(), false).refusal() != null, "too low a level for the shot recipe is refused");
+		plan = GiveItems.coldRecipe(soulshotD, gearList, 10, Crafters.Trade.BOTH, 0, Set.of(), true);
+		truth((plan.refusal() == null) && (plan.note() != null), "show everything stores it and says it will not be used yet");
+		truth(GiveItems.coldRecipe(soulshotD, gearList, 25, Crafters.Trade.GEAR, 0, Set.of(), false).refusal() != null, "a gear-only crafter refuses a shot recipe");
+		truth(GiveItems.coldRecipe(soulshotD, gearList, 25, null, 0, Set.of(), false).refusal() != null, "a bot that is not a crafter refuses it");
+		truth(GiveItems.coldRecipe(soulshotD, gearList, 25, null, 0, Set.of(), true).refusal() == null, "show everything stores it anyway");
+		truth(GiveItems.coldRecipe(soulshotD, gearList, 25, Crafters.Trade.BOTH, ShotCrafting.bit(ShotCrafting.RECIPES.get(0)), Set.of(), false).refusal() != null, "a known shot recipe is refused");
+		plan = GiveItems.coldRecipe(9000, gearList, 30, Crafters.Trade.GEAR, 0, Set.of(), false);
+		truth((plan.refusal() == null) && (plan.gear() != null), "a gear recipe goes to a gear crafter with the craft level");
+		truth(GiveItems.coldRecipe(9000, gearList, 10, Crafters.Trade.GEAR, 0, Set.of(), false).refusal() != null, "a Create Item level that is too low is refused");
+		truth(GiveItems.coldRecipe(9000, gearList, 30, Crafters.Trade.SHOTS, 0, Set.of(), false).refusal() != null, "a shots-only crafter refuses a gear recipe");
+		truth(GiveItems.coldRecipe(9000, gearList, 30, Crafters.Trade.GEAR, 0, Set.of(9000), true).refusal() != null, "a known gear recipe is refused even when forced");
+		truth(GiveItems.coldRecipe(12345, gearList, 80, Crafters.Trade.BOTH, 0, Set.of(), true).refusal() != null, "a recipe the cold crafters have no model for is refused even when forced");
+		truth(GiveItems.hotRecipeRefusal(false, true, 3, 2, 10, 20, true) == null, "a live bot with the skill, the level and room learns it");
+		truth(GiveItems.hotRecipeRefusal(true, true, 3, 2, 10, 20, true) != null, "a recipe it has is refused");
+		truth(GiveItems.hotRecipeRefusal(false, true, 0, 2, 0, 20, true) != null, "no Create Item skill is refused");
+		truth(GiveItems.hotRecipeRefusal(false, false, 1, 2, 0, 20, true) != null, "a Create Item level below the recipe's is refused");
+		truth(GiveItems.hotRecipeRefusal(false, true, 3, 2, 20, 20, true) != null, "a full book is refused");
+		truth(GiveItems.hotRecipeRefusal(false, true, 3, 2, 0, 20, false) != null, "crafting off on the server is refused");
+	}
+
+	private static void results() throws Exception
+	{
+		final String json = GiveItems.resultJson("g-1", GiveItems.Verdict.no("it said \"no\"\n"), 5L);
+		final Map<?, ?> map = (Map<?, ?>) Json.parse(json);
+		truth("refused".equals(map.get("status")) && "g-1".equals(map.get("id")) && "it said \"no\"\n".equals(map.get("message")), "a result is valid JSON with the reason, quotes and line breaks escaped");
+		truth("ok".equals(((Map<?, ?>) Json.parse(GiveItems.resultJson("g-2", GiveItems.Verdict.yes("fine"), 5L))).get("status")), "an ok result says ok");
+	}
+
+	private static void eq(long expected, long actual, String what)
+	{
+		truth(expected == actual, what + " (expected " + expected + ", got " + actual + ")");
+	}
+
+	private static void truth(boolean condition, String what)
+	{
+		checks++;
+		if (condition)
+		{
+			System.out.println("  ok   " + what);
+		}
+		else
+		{
+			failures++;
+			System.out.println("  FAIL " + what);
+		}
+	}
+}

@@ -57,6 +57,7 @@ final class LivingPopulationStateFiles
 
 		LivingPopulationOrders orders();
 		LivingPopulationTestGear testGear();
+		void give(List<?> entries);
 
 		ShotDemand shotDemand();
 		CrowdRules.Memory crowd();
@@ -761,6 +762,10 @@ final class LivingPopulationStateFiles
 				_host.setResetPending(true);
 				saveResetMarker();
 				LOGGER.info("LivingPopulation: population reset requested from the monitor; " + _host.bots().size() + " bot(s) marked for removal, the market is wiped once they are gone.");
+			}
+			if (root.get("give") instanceof List<?> gifts)
+			{
+				_host.give(gifts); // the monitor's Give item tool: each entry is answered in LivingPopulation-give-results.json
 			}
 			if (root.get("remove") instanceof List<?> list)
 			{

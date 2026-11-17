@@ -112,7 +112,8 @@ function bnavRemove(parent, node){
   else parent.children.splice(i, 1);
 }
 
-function bnavInt(v){ return /^-?\d+$/.test(String(v).trim()); }
+// Untrimmed is refused: the server's Integer.parseInt does not trim, and " 123" would fail the whole file.
+function bnavInt(v){ return /^-?\d+$/.test(String(v)); }
 function bnavSpawns(zone){ return bnavEls(zone, "monster").reduce((s, m) => s + Math.max(1, parseInt(bnavGet(m, "count"), 10) || 1), 0); }
 function bnavPoint(n){ return { x: +bnavGet(n, "x"), y: +bnavGet(n, "y"), z: +bnavGet(n, "z") }; }
 // The zone review page's id for an area (tools/zone_review/build_zone_review.py area_id, same rule).
@@ -564,7 +565,7 @@ function bnavMount(api){
     select({ kind: "zone", node: z, sub: null });
   }
 
-  $("bnavForm").addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.bnav; if (k) applyField(k, e.target.value); });
+  $("bnavForm").addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.bnav; if (k) applyField(k, e.target.value.trim()); });
   $("bnavForm").addEventListener("click", e => {
     const t = e.target;
     if (t.dataset.act){ act(t.dataset.act); }

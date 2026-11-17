@@ -76,6 +76,9 @@ check(nav.bnavValidate(docs).some(e => /minLevel is above maxLevel/.test(e)), "m
 nav.bnavSet(cruma, "minLevel", 35);
 nav.bnavSet(spot, "z", "abc");
 check(nav.bnavValidate(docs).some(e => /z must be a whole number/.test(e)), "a spot without a whole-number z is refused");
+nav.bnavSet(spot, "z", " -3531");
+check(nav.bnavValidate(docs).some(e => /z must be a whole number/.test(e)), "a spot z with a space is refused (Integer.parseInt does not trim)");
+nav.bnavSet(spot, "z", "-3531");
 let refused = false;
 try { nav.bnavParse('<a>\n\t<b x="1" /><c />\n</a>\n'); } catch (_){ refused = true; }
 check(refused, "a file with two tags on one line is refused, not guessed at");

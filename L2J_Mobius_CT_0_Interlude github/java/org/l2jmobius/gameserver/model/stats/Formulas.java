@@ -926,7 +926,7 @@ public class Formulas
 		{
 			damage *= attacker.isPlayer() && target.isPlayer() ? 2.5 : 3;
 			damage *= attacker.calcStat(Stat.MAGIC_CRIT_DMG, 1, null, null);
-			damage *= target.calcStat(Stat.DEFENCE_MAGIC_CRITICAL_DAMAGE, 1, attacker, skill); // Living World: magic critical damage taken
+			damage *= Math.max(0, target.calcStat(Stat.DEFENCE_MAGIC_CRITICAL_DAMAGE, 1, attacker, skill)); // Living World: magic critical damage taken (never below 0: no heal)
 			
 			if (attacker.isPlayable())
 			{
@@ -1047,7 +1047,7 @@ public class Formulas
 		else if (mcrit)
 		{
 			damage *= 3;
-			damage *= target.calcStat(Stat.DEFENCE_MAGIC_CRITICAL_DAMAGE, 1, owner, skill); // Living World: magic critical damage taken (a cubic's hit)
+			damage *= Math.max(0, target.calcStat(Stat.DEFENCE_MAGIC_CRITICAL_DAMAGE, 1, owner, skill)); // Living World: magic critical damage taken (a cubic's hit)
 		}
 		
 		damage *= calcAttributeBonus(owner, target, skill);

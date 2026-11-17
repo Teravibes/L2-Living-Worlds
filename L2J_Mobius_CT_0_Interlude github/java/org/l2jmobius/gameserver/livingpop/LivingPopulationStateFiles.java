@@ -728,19 +728,32 @@ final class LivingPopulationStateFiles
 	void readRequests()
 	{
 		final Path file = requestFile();
-		if (!Files.exists(file))
+		final Path taken = file.resolveSibling(file.getFileName() + ".processing");
+		if (!Files.exists(taken)) // one left by a stop between taking and reading it is read first; the new file waits for the next tick
 		{
-			return;
+			if (!Files.exists(file))
+			{
+				return;
+			}
+			try
+			{
+				Files.move(file, taken, java.nio.file.StandardCopyOption.ATOMIC_MOVE); // taken whole: the monitor writing a new file at the same time starts a new one
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not take " + file + " (tried again next tick): " + e.getMessage(), e);
+				return;
+			}
 		}
 		String text;
 		try
 		{
-			text = Files.readString(file, StandardCharsets.UTF_8);
-			Files.delete(file);
+			text = Files.readString(taken, StandardCharsets.UTF_8);
+			Files.delete(taken);
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + file + ": " + e.getMessage(), e);
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + taken + ": " + e.getMessage(), e);
 			return;
 		}
 		try
@@ -753,6 +766,17 @@ final class LivingPopulationStateFiles
 			{
 				_host.setPopulationTarget(Math.max(0, size.intValue()));
 				LOGGER.info("LivingPopulation: population size set to " + _host.populationTarget() + " from the monitor.");
+			}
+			// Custom bot requests before a reset in the same file: the reset then switches every design off, as it always does.
+			if (root.get("custom") instanceof List<?> ops)
+			{
+				for (Object op : ops)
+				{
+					if (op instanceof Map<?, ?> request)
+					{
+						_host.customRequest(request);
+					}
+				}
 			}
 			if (Boolean.TRUE.equals(root.get("resetPopulation")))
 			{
@@ -769,16 +793,6 @@ final class LivingPopulationStateFiles
 				saveResetMarker();
 				LOGGER.info("LivingPopulation: population reset requested from the monitor; " + _host.bots().size() + " bot(s) marked for removal, the market is wiped once they are gone.");
 			}
-			if (root.get("custom") instanceof List<?> ops)
-			{
-				for (Object op : ops)
-				{
-					if (op instanceof Map<?, ?> request)
-					{
-						_host.customRequest(request);
-					}
-				}
-			}
 			if (root.get("remove") instanceof List<?> list)
 			{
 				final Map<Long, ColdBot> byId = new HashMap<>();
@@ -793,10 +807,10 @@ final class LivingPopulationStateFiles
 					{
 						final ColdBot bot = byId.get(id.longValue());
 						if ((bot != null) && _host.isCustomBot(bot.getId()))
-					{
-						LOGGER.info("LivingPopulation: " + bot.getName() + " is a custom bot and is not removed from the bot list: switch its design off in Custom bots instead.");
-					}
-					else if ((bot != null) && bot.getName().equals(request.get("name")) && _host.removals().add(bot.getId()))
+						{
+							LOGGER.info("LivingPopulation: " + bot.getName() + " is a custom bot and is not removed from the bot list: switch its design off in Custom bots instead.");
+						}
+						else if ((bot != null) && bot.getName().equals(request.get("name")) && _host.removals().add(bot.getId()))
 						{
 							bot.getDecisions().add(LivingClock.now(), null, "Marked for removal from the monitor");
 							marked++;

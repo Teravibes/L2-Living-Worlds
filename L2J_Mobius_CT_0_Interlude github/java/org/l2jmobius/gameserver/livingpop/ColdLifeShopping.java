@@ -1511,7 +1511,7 @@ final class ColdLifeShopping
 			return;
 		}
 		final long budget = Math.max(0L, upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve());
-		for (BotHennas.Dye dye : BotHennas.pick(hennaRole(bot, context), worn, book.allowed(bot.getClassId()), slots, budget))
+		for (BotHennas.Dye dye : BotHennas.pick(hennaRole(bot, context), worn, book.allowed(bot.getClassId()), slots, budget, book.base(bot.getClassId())))
 		{
 			worn.add(dye);
 			bot.setAdena(Math.max(0L, bot.getAdena() - dye.cost()));

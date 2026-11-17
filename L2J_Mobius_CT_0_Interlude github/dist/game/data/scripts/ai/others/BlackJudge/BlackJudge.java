@@ -20,8 +20,6 @@ import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.script.Script;
-import org.l2jmobius.gameserver.network.SystemMessageId;
-import org.l2jmobius.gameserver.network.serverpackets.EtcStatusUpdate;
 
 /**
  * Black Judge AI.
@@ -67,9 +65,7 @@ public class BlackJudge extends Script
 					if (player.getAdena() >= cost)
 					{
 						takeItems(player, Inventory.ADENA_ID, cost);
-						player.setDeathPenaltyBuffLevel(player.getDeathPenaltyBuffLevel() - 1);
-						player.sendPacket(SystemMessageId.YOUR_DEATH_PENALTY_HAS_BEEN_LIFTED);
-						player.sendPacket(new EtcStatusUpdate(player));
+						player.reduceDeathPenaltyBuffLevel();
 					}
 					else
 					{

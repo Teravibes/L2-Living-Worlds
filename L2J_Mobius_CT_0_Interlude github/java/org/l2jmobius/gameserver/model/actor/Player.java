@@ -184,6 +184,7 @@ import org.l2jmobius.gameserver.model.events.EventDispatcher;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.holders.actor.playable.OnPlayableExpChanged;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerFameChanged;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerHennaAdd;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerHennaRemove;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerItemEquip;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerKarmaChanged;
@@ -2455,7 +2456,7 @@ public class Player extends Playable
 				}
 				else
 				{
-					_clan.addReputationScore(FeatureConfig.JOIN_ACADEMY_MAX_REP_SCORE - ((_lvlJoinedAcademy - 16) * 20));
+					_clan.addReputationScore(FeatureConfig.JOIN_ACADEMY_MAX_REP_SCORE - ((_lvlJoinedAcademy - 16) * 10));
 				}
 				
 				setLvlJoinedAcademy(0);
@@ -2498,6 +2499,9 @@ public class Player extends Playable
 					removeHenna(slot);
 				}
 			}
+			
+			recalcHennaStats(); // the new class's base stats move the floor of the dyes it keeps
+			sendPacket(new HennaInfo(this));
 			
 			// Update class icon in party and clan
 			if (isInParty())
@@ -5182,6 +5186,11 @@ public class Player extends Playable
 	@Override
 	public boolean doDie(Creature killer)
 	{
+		// Playable.doDie clears the charm, so read it before.
+		final boolean charmedInSiege = hasCharmOfCourage() && isInSiege(); // exactly when Playable.doDie uses the charm up
+		// Playable.doDie also removes the Resurrection Special effect (Salvation, Soul of the Phoenix), so read it before.
+		final boolean resurrectSpecial = isResurrectSpecialAffected();
+		
 		// Kill the Player
 		if (!super.doDie(killer))
 		{
@@ -5203,6 +5212,9 @@ public class Player extends Playable
 			stopFakeDeath(true);
 		}
 		// }
+		
+		// Clear resurrect xp calculation
+		setExpBeforeDeath(0);
 		
 		if (killer != null)
 		{
@@ -5278,9 +5290,6 @@ public class Player extends Playable
 			
 			broadcastStatusUpdate();
 			
-			// Clear resurrect xp calculation
-			setExpBeforeDeath(0);
-			
 			// Issues drop of Cursed Weapon.
 			if (isCursedWeaponEquipped())
 			{
@@ -5293,11 +5302,14 @@ public class Player extends Playable
 				if ((pk == null) || !pk.isCursedWeaponEquipped())
 				{
 					onDieDropItem(killer); // Check if any item should be dropped
-					if (!insidePvpZone && !insideSiegeZone)
+					// Owner decision R8 (old L2J): war kills count outside a PvP zone that is no siege zone, and siege kills between opposing sides of the same siege.
+					if (!insidePvpZone || insideSiegeZone)
 					{
 						if ((pk != null) && (pk.getClan() != null) && (getClan() != null) && !isAcademyMember() && !(pk.isAcademyMember()))
 						{
-							if ((_clan.isAtWarWith(pk.getClanId()) && pk.getClan().isAtWarWith(_clan.getId())) || (isInSiege() && pk.isInSiege()))
+							final Siege siege = insideSiegeZone ? SiegeManager.getInstance().getSiege(this) : null;
+							final boolean siegeKill = (siege != null) && (siege == SiegeManager.getInstance().getSiege(pk)) && ((siege.checkIsAttacker(_clan) && siege.checkIsDefender(pk.getClan())) || (siege.checkIsDefender(_clan) && siege.checkIsAttacker(pk.getClan())));
+							if ((_clan.isAtWarWith(pk.getClanId()) && pk.getClan().isAtWarWith(_clan.getId())) || siegeKill)
 							{
 								if (AntiFeedManager.getInstance().check(killer, this))
 								{
@@ -5318,9 +5330,12 @@ public class Player extends Playable
 					}
 					
 					// Should not penalize player when lucky, in a non siege PvP zone or is in an event.
-					if (PlayerConfig.PLAYER_DELEVEL && !isLucky() && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
+					// Charm of Courage prevents the exp loss when killed during a siege.
+					if (PlayerConfig.PLAYER_DELEVEL && !isLucky() && !charmedInSiege && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
 					{
-						calculateDeathExpPenalty(killer, isAtWarWith(pk));
+						// C5 patch notes: the war discount is for a mutual war, and academy members still take the full penalty.
+						final boolean mutualWar = (pk != null) && (pk.getClan() != null) && (getClan() != null) && !isAcademyMember() && !pk.isAcademyMember() && pk.getClan().isAtWarWith(_clanId) && getClan().isAtWarWith(pk.getClanId());
+						calculateDeathExpPenalty(killer, mutualWar);
 					}
 				}
 			}
@@ -5354,7 +5369,7 @@ public class Player extends Playable
 		}
 		
 		// calculate death penalty buff
-		calculateDeathPenaltyBuffLevel(killer);
+		calculateDeathPenaltyBuffLevel(killer, resurrectSpecial);
 		
 		if (hasSummon())
 		{
@@ -5371,8 +5386,8 @@ public class Player extends Playable
 		
 		AntiFeedManager.getInstance().setLastDeathTime(getObjectId());
 		
-		// FIXME: Karma reduction tempfix.
-		if (getKarma() > 0) // && (killer instanceof GuardInstance))
+		// Karma reduction tempfix: like the exp penalty, not in a non siege PvP zone or in an event.
+		if ((getKarma() > 0) && (isInsideZone(ZoneId.SIEGE) || !isInsideZone(ZoneId.PVP)) && !isOnEvent())
 		{
 			setKarma(getKarma() < 200 ? 0 : (int) (getKarma() - (getKarma() / 4)));
 		}
@@ -5445,7 +5460,7 @@ public class Player extends Playable
 						itemDrop.isTimeLimitedItem() || // do not drop Time Limited Items
 						!itemDrop.isDropable() || (itemDrop.getId() == Inventory.ADENA_ID) || // Adena
 						(itemDrop.getTemplate().getType2() == ItemTemplate.TYPE2_QUEST) || // Quest Items
-						(hasSummon() && (_summon.getControlObjectId() == itemDrop.getId())) || // Control Item of active pet
+						(hasSummon() && (_summon.getControlObjectId() == itemDrop.getObjectId())) || // Control Item of active pet
 						(Arrays.binarySearch(PvpConfig.KARMA_LIST_NONDROPPABLE_ITEMS, itemDrop.getId()) >= 0) || // Item listed in the non droppable item list
 						(Arrays.binarySearch(PvpConfig.KARMA_LIST_NONDROPPABLE_PET_ITEMS, itemDrop.getId()) >= 0 // Item listed in the non droppable pet item list
 						))
@@ -5745,7 +5760,7 @@ public class Player extends Playable
 		if (_expBeforeDeath > 0)
 		{
 			// Restore the specified % of lost experience.
-			getStat().addExp(Math.round(((_expBeforeDeath - getExp()) * restorePercent) / 100));
+			getStat().addExp(Math.round(((_expBeforeDeath - getExp()) * restorePercent) / 100), false);
 			setExpBeforeDeath(0);
 			
 			updateUserInfo();
@@ -8483,9 +8498,9 @@ public class Player extends Playable
 				updateUserInfo();
 				
 				// Notify to scripts
-				if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_HENNA_REMOVE, this))
+				if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_HENNA_ADD, this))
 				{
-					EventDispatcher.getInstance().notifyEventAsync(new OnPlayerHennaRemove(this, henna), this);
+					EventDispatcher.getInstance().notifyEventAsync(new OnPlayerHennaAdd(this, henna), this);
 				}
 				
 				return true;
@@ -8513,13 +8528,53 @@ public class Player extends Playable
 				continue;
 			}
 			
-			_hennaINT += ((_hennaINT + h.getStatINT()) > 5) ? 5 - _hennaINT : h.getStatINT();
-			_hennaSTR += ((_hennaSTR + h.getStatSTR()) > 5) ? 5 - _hennaSTR : h.getStatSTR();
-			_hennaMEN += ((_hennaMEN + h.getStatMEN()) > 5) ? 5 - _hennaMEN : h.getStatMEN();
-			_hennaCON += ((_hennaCON + h.getStatCON()) > 5) ? 5 - _hennaCON : h.getStatCON();
-			_hennaWIT += ((_hennaWIT + h.getStatWIT()) > 5) ? 5 - _hennaWIT : h.getStatWIT();
-			_hennaDEX += ((_hennaDEX + h.getStatDEX()) > 5) ? 5 - _hennaDEX : h.getStatDEX();
+			_hennaINT += h.getStatINT();
+			_hennaSTR += h.getStatSTR();
+			_hennaMEN += h.getStatMEN();
+			_hennaCON += h.getStatCON();
+			_hennaWIT += h.getStatWIT();
+			_hennaDEX += h.getStatDEX();
 		}
+		
+		// The +5 cap applies to the sum of all dyes, so the order of the slots does not matter. Owner decision R11: a stat is never reduced to 0 (base + henna >= 1);
+		// the base is the class template's, so this also holds after a class change or a subclass switch.
+		final PlayerTemplate base = getTemplate();
+		_hennaINT = Math.max(Math.min(_hennaINT, 5), 1 - base.getBaseINT());
+		_hennaSTR = Math.max(Math.min(_hennaSTR, 5), 1 - base.getBaseSTR());
+		_hennaMEN = Math.max(Math.min(_hennaMEN, 5), 1 - base.getBaseMEN());
+		_hennaCON = Math.max(Math.min(_hennaCON, 5), 1 - base.getBaseCON());
+		_hennaWIT = Math.max(Math.min(_hennaWIT, 5), 1 - base.getBaseWIT());
+		_hennaDEX = Math.max(Math.min(_hennaDEX, 5), 1 - base.getBaseDEX());
+	}
+	
+	/**
+	 * Owner decision R11 (Reborn docs/gameplay/dyes.md): a dye may reduce a stat as far as it likes, but never all the way to zero.
+	 * @param henna the henna to draw
+	 * @return {@code false} when, with the hennas already worn, it would leave a stat of this class at 0 or less
+	 */
+	public boolean canWearHenna(Henna henna)
+	{
+		int str = henna.getStatSTR();
+		int con = henna.getStatCON();
+		int dex = henna.getStatDEX();
+		int int_ = henna.getStatINT();
+		int men = henna.getStatMEN();
+		int wit = henna.getStatWIT();
+		for (Henna worn : _henna)
+		{
+			if (worn != null)
+			{
+				str += worn.getStatSTR();
+				con += worn.getStatCON();
+				dex += worn.getStatDEX();
+				int_ += worn.getStatINT();
+				men += worn.getStatMEN();
+				wit += worn.getStatWIT();
+			}
+		}
+		final PlayerTemplate base = getTemplate();
+		// Only a stat this dye lowers can refuse it: a stat already floored (an older save, a class change) does not block an unrelated dye.
+		return ((henna.getStatSTR() >= 0) || ((base.getBaseSTR() + str) > 0)) && ((henna.getStatCON() >= 0) || ((base.getBaseCON() + con) > 0)) && ((henna.getStatDEX() >= 0) || ((base.getBaseDEX() + dex) > 0)) && ((henna.getStatINT() >= 0) || ((base.getBaseINT() + int_) > 0)) && ((henna.getStatMEN() >= 0) || ((base.getBaseMEN() + men) > 0)) && ((henna.getStatWIT() >= 0) || ((base.getBaseWIT() + wit) > 0));
 	}
 	
 	/**
@@ -10926,6 +10981,10 @@ public class Player extends Playable
 				setCurrentCp(getMaxCp());
 			}
 			
+			// The skill wipe above removed the weight penalty skill (4270); forget the level so refreshOverloaded adds it back.
+			_curWeightPenalty = 0;
+			_expertiseWeaponPenalty = 0; // the switch removed skill 4267 too: let refreshExpertisePenalty add it back
+			_expertiseArmorPenalty = 0;
 			refreshOverloaded();
 			refreshExpertisePenalty();
 			broadcastUserInfo();
@@ -12844,7 +12903,7 @@ public class Player extends Playable
 		_deathPenaltyBuffLevel = level;
 	}
 	
-	public void calculateDeathPenaltyBuffLevel(Creature killer)
+	public void calculateDeathPenaltyBuffLevel(Creature killer, boolean resurrectSpecial)
 	{
 		if (killer == null)
 		{
@@ -12852,7 +12911,7 @@ public class Player extends Playable
 			return;
 		}
 		
-		if (isResurrectSpecialAffected() || isLucky() || isOnEvent() || isInsideZone(ZoneId.PVP) || isInsideZone(ZoneId.SIEGE) || isGM())
+		if (resurrectSpecial || isLucky() || isOnEvent() || isInsideZone(ZoneId.PVP) || isInsideZone(ZoneId.SIEGE) || isGM())
 		{
 			return;
 		}
@@ -12866,12 +12925,9 @@ public class Player extends Playable
 		{
 			percent *= calcStat(Stat.REDUCE_DEATH_PENALTY_BY_MOB, 1);
 		}
-		else if (killer.isPlayable())
-		{
-			percent *= calcStat(Stat.REDUCE_DEATH_PENALTY_BY_PVP, 1);
-		}
 		
-		if ((Rnd.get(1, 100) <= ((PlayerConfig.DEATH_PENALTY_CHANCE) * percent)) && (!killer.isPlayable() || (getKarma() > 0)))
+		// Owner decision R5: only a non-player killer (not a player, nor a player's summon or pet) can give the penalty, whatever the karma.
+		if (!killer.isPlayable() && (Rnd.get(1, 100) <= (PlayerConfig.DEATH_PENALTY_CHANCE * percent)))
 		{
 			increaseDeathPenaltyBuffLevel();
 		}
@@ -14429,6 +14485,18 @@ public class Player extends Playable
 	
 	public void sendInventoryUpdate(InventoryUpdate iu)
 	{
+		// Living World: a clientless player (hot bot) never writes the shared packet, so its entries would never be cleared.
+		// A client that attaches later gets a full ItemList in EnterWorld.
+		if (_client == null)
+		{
+			// Also drop entries left by a client that disconnected before its pending send: a reattached client would get them stale.
+			synchronized (_inventoryUpdate.getItemEntries())
+			{
+				_inventoryUpdate.getItemEntries().clear();
+			}
+			return;
+		}
+		
 		if (_inventoryUpdateTask != null)
 		{
 			_inventoryUpdateTask.cancel(false);
@@ -14458,6 +14526,11 @@ public class Player extends Playable
 	
 	public void sendItemList(boolean open)
 	{
+		if (_client == null) // no one to receive it (hot bot); a client that attaches gets a full ItemList in EnterWorld
+		{
+			return;
+		}
+		
 		if (_itemListTask != null)
 		{
 			_itemListTask.cancel(false);

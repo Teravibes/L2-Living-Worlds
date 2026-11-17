@@ -1,5 +1,6 @@
 package org.l2jmobius.gameserver.model.olympiad;
 
+import java.util.Calendar;
 import java.util.function.IntConsumer;
 
 /**
@@ -26,6 +27,61 @@ public final class OlympiadRewardRules
 
 	private OlympiadRewardRules()
 	{
+	}
+
+	/**
+	 * The most weekly point gains a noble can have had in a period: the weekly changes since it began, plus one for a timer that fires a moment off.
+	 * The period began no later than its end less its length (the inverse of Olympiad.setNewOlympiadEnd), so the start used is never too late and the count never too low.
+	 * The first weekly change comes a week after the period begins (half a week for the short custom periods), then every week.
+	 * @param periodEnd the end of the period the points were earned in
+	 * @param now the time now
+	 * @param custom OlympiadUseCustomPeriodSettings
+	 * @param unit OlympiadPeriod (DAY, WEEK or MONTH), used when custom
+	 * @param multiplier OlympiadPeriodMultiplier, used when custom
+	 * @param week OlympiadWPeriod, in milliseconds
+	 * @return the weekly gains so far, at most
+	 */
+	public static long maxWeeklyGains(long periodEnd, long now, boolean custom, String unit, int multiplier, long week)
+	{
+		final Calendar start = Calendar.getInstance();
+		start.setTimeInMillis(periodEnd);
+		long first = week;
+		if (!custom)
+		{
+			start.add(Calendar.MONTH, -1);
+		}
+		else if ("DAY".equals(unit))
+		{
+			start.add(Calendar.DAY_OF_MONTH, -multiplier);
+			first = (multiplier >= 14) ? week : (week / 2);
+		}
+		else if ("WEEK".equals(unit))
+		{
+			start.add(Calendar.WEEK_OF_MONTH, -multiplier);
+			first = (multiplier > 1) ? week : (week / 2);
+		}
+		else if ("MONTH".equals(unit))
+		{
+			start.add(Calendar.MONTH, -multiplier);
+		}
+		
+		final long elapsed = Math.max(0, Math.min(now, periodEnd) - start.getTimeInMillis());
+		final long step = Math.max(1, week);
+		return (elapsed < first) ? 1 : (2 + ((elapsed - first) / step));
+	}
+
+	/**
+	 * @param startPoints OlympiadStartPoints
+	 * @param maxPerMatch OlympiadMaxPoints
+	 * @param compDone matches done this period
+	 * @param weeklyPoints OlympiadWeeklyPoints
+	 * @param weeklyGains {@link #maxWeeklyGains}
+	 * @return the most points a noble can hold: it only guards against corrupt values, so it never cuts points a noble really has
+	 */
+	public static int maxLegitPoints(int startPoints, int maxPerMatch, int compDone, int weeklyPoints, long weeklyGains)
+	{
+		final long total = (long) startPoints + ((long) maxPerMatch * Math.max(0, compDone)) + (weeklyPoints * weeklyGains);
+		return (int) Math.min(Integer.MAX_VALUE, Math.max(0, total));
 	}
 
 	/**

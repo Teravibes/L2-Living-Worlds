@@ -1889,6 +1889,12 @@ public class SevenSigns
 	
 	public void giveCPMult(int strifeOwner)
 	{
+		// No owner of the Seal of Strife: nobody won or lost, so nobody gets either skill (EnterWorld does the same).
+		if (strifeOwner == CABAL_NULL)
+		{
+			return;
+		}
+		
 		for (Player player : World.getInstance().getPlayers())
 		{
 			// Gives "Victor of War" passive skill to all online characters with Cabal, which controls Seal of Strife

@@ -3939,6 +3939,13 @@ public abstract class Creature extends WorldObject
 			if (isPlayer())
 			{
 				final Player player = asPlayer();
+				
+				// A weight buff landing or wearing off changes the weight penalty level.
+				if (stats.contains(Stat.WEIGHT_LIMIT) || stats.contains(Stat.WEIGHT_PENALTY) || stats.contains(Stat.STAT_CON))
+				{
+					player.refreshOverloaded();
+				}
+				
 				if (broadcastFull)
 				{
 					player.broadcastUserInfo();

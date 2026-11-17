@@ -799,7 +799,7 @@ public final class ColdRotation
 							skill.applyEffects(body, mob);
 							heldOnMob.put(skill, t + held);
 							final AbnormalType type = skill.getAbnormalType();
-							if (holds(type))
+							if (holds(type) && ColdHits.holdCanStart(skill, body, mob)) // a raid or grand boss is immune to Stun, as on the server
 							{
 								mobDisabledUntil = Math.max(mobDisabledUntil, t + held);
 								sleepBreaks = (type == AbnormalType.SLEEP) && skill.isRemovedOnDamage();

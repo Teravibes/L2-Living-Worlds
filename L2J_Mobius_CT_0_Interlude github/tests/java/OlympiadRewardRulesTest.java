@@ -78,6 +78,21 @@ public class OlympiadRewardRulesTest
 		check(OlympiadRewardRules.parseStored(null) == 0, "a missing stored value reads as 0");
 		check(OlympiadRewardRules.parseStored("-3") == 0, "a negative stored value reads as 0");
 
+		// The point bound never cuts a legitimate noble: 18 start points and no match stay 18 on the first weekly change of a month period.
+		final long week = 604_800_000L;
+		final java.util.Calendar end = java.util.Calendar.getInstance();
+		end.clear();
+		end.set(2026, java.util.Calendar.DECEMBER, 1, 12, 0, 0);
+		final long periodEnd = end.getTimeInMillis();
+		final long firstChange = periodEnd - (30L * 86_400_000L) + week + 1000L; // a week into a 30-day period
+		final long gains = OlympiadRewardRules.maxWeeklyGains(periodEnd, firstChange, false, "", 0, week);
+		check(gains >= 2, "a week into a month period there is at least the first weekly gain: " + gains);
+		check(OlympiadRewardRules.maxLegitPoints(18, 10, 0, 3, gains) >= 21, "18 start + 1 weekly gain with no match is not cut");
+		check(OlympiadRewardRules.maxLegitPoints(18, 10, 3, 3, 1) == 51, "start + per-match gains + weekly gains");
+		check(OlympiadRewardRules.maxWeeklyGains(periodEnd, periodEnd + (400L * 86_400_000L), false, "", 0, week) <= 6, "after the end the count stops at the period's own weeks (the restart across the end case)");
+		check(OlympiadRewardRules.maxWeeklyGains(periodEnd, periodEnd, true, "WEEK", 1, 1) > 0, "a tiny weekly period does not overflow");
+		check(OlympiadRewardRules.maxLegitPoints(Integer.MAX_VALUE, Integer.MAX_VALUE, 5, 3, Long.MAX_VALUE / 8) == Integer.MAX_VALUE, "the bound is capped at the int limit");
+
 		// Failure injection: the reward write fails at validation start.
 		final int noble = 1;
 		final int hero = 2;

@@ -95,7 +95,7 @@ public final class ColdLoop
 		private static final String[] WORDS =
 		{
 			null,
-			"taken by other bots",
+			"already fought or given up on by it",
 			"raid or group monsters",
 			"already fighting",
 			"scripted on death",

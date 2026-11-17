@@ -647,6 +647,7 @@ final class LivingPopulationLifecycle
 		_host.loadRaidTimers();
 		_host.loadRaidStats();
 		_host.dao().ensureColumns(); // add columns a newer module version needs to an older table (no manual migration)
+		_host.dao().renameZones("modules/living-population/data/zone_renames.tsv"); // once per line: saved bots in zones a zones.xml rebuild renamed move to the new names
 		final long now = LivingClock.now();
 		final List<ColdBot> loaded = _host.dao().loadAll();
 		if (loaded == null)

@@ -281,7 +281,7 @@ final class ClanHallPass
 		});
 	}
 
-	/** Forgets the bids of auctions that ended (the key is clan:auction:end). shortcut: a clan never bids again in an auction it was outbid in, upgrade by re-bidding once outbid (the server charges the full new bid again). */
+	/** Forgets the bids of auctions that ended (the key is clan:auction:end). shortcut: a clan never bids again in an auction it was outbid in, upgrade by re-bidding once outbid. */
 	private void pruneBids()
 	{
 		final Set<String> live = new HashSet<>();

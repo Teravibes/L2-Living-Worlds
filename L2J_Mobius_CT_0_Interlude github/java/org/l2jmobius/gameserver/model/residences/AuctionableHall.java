@@ -52,6 +52,8 @@ public class AuctionableHall extends ClanHall
 	private final int _grade;
 	protected boolean _paid;
 	final int _lease;
+	/** The FeeTask that may run: an older one (the previous owner's chain) stops. */
+	private volatile FeeTask _currentFee;
 	
 	public AuctionableHall(StatSet set)
 	{
@@ -113,6 +115,29 @@ public class AuctionableHall extends ClanHall
 		initialyzeTask(true);
 	}
 	
+	/** One rent chain per hall: the next FeeTask replaces the one waiting (a change of owner would otherwise leave two chains charging). */
+	/** Stops the stock timer and its chain (the sim calendar takes the rent over). */
+	private synchronized void stopFeeTask()
+	{
+		if (_feeTask != null)
+		{
+			_feeTask.cancel(false);
+		}
+		_currentFee = null; // a run already started stops at its chain check
+	}
+	
+	private synchronized void scheduleFee(long delay)
+	{
+		if (_feeTask != null)
+		{
+			_feeTask.cancel(false);
+		}
+		
+		final FeeTask task = new FeeTask();
+		_currentFee = task; // set before it can run
+		_feeTask = ThreadPool.schedule(task, delay);
+	}
+	
 	/**
 	 * Initialize Fee Task
 	 * @param forced
@@ -128,7 +153,7 @@ public class AuctionableHall extends ClanHall
 		{
 			if ((Siege.stockNow() + (3600000 * 24)) <= (_paidUntil + CH_RATE))
 			{
-				arm(Siege.stockNow() + (3600000 * 24));
+				arm(3600000 * 24);
 			}
 			else
 			{
@@ -146,11 +171,12 @@ public class AuctionableHall extends ClanHall
 	{
 		if (LivingStockClock.owns())
 		{
+			stopFeeTask(); // a stock timer still waiting must not charge too
 			_simFeeAt = Siege.stockNow() + delay;
 		}
 		else
 		{
-			_feeTask = ThreadPool.schedule(new FeeTask(), delay);
+			scheduleFee(delay);
 		}
 	}
 	
@@ -177,12 +203,12 @@ public class AuctionableHall extends ClanHall
 			if ((_feeTask != null) && !_feeTask.isDone())
 			{
 				_simFeeAt = simNow + Math.max(0L, _feeTask.getDelay(TimeUnit.MILLISECONDS));
-				_feeTask.cancel(false);
+				stopFeeTask();
 			}
 		}
 		else if (_simFeeAt != HallClock.NONE)
 		{
-			_feeTask = ThreadPool.schedule(new FeeTask(), Math.max(0L, _simFeeAt - simNow));
+			scheduleFee(Math.max(0L, _simFeeAt - simNow));
 			_simFeeAt = HallClock.NONE;
 		}
 		if (getOwnerId() > 0)
@@ -199,6 +225,10 @@ public class AuctionableHall extends ClanHall
 		@Override
 		public void run()
 		{
+			if (_currentFee != this)
+			{
+				return; // replaced by a newer chain (new owner), or the sim calendar took the rent over: no charge, no new schedule
+			}
 			if (LivingStockClock.owns())
 			{
 				return; // above speed 1 the sim calendar runs the rent (simStep)
@@ -259,7 +289,7 @@ public class AuctionableHall extends ClanHall
 					clan.broadcastToOnlineMembers(sm);
 					if ((_time + (3600000 * 24)) <= (_paidUntil + CH_RATE))
 					{
-						arm(_time + (3600000 * 24));
+						arm(3600000 * 24);
 					}
 					else
 					{

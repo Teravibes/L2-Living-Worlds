@@ -123,11 +123,38 @@ public class RequestAcquireSkill extends ClientPacket
 				}
 				
 				final Clan clan = player.getClan();
+				
+				// Only a skill the clan can learn now: clan level reached and previous level owned.
+				boolean learnable = false;
+				for (SkillLearn available : SkillTreeData.getInstance().getAvailablePledgeSkills(clan))
+				{
+					if ((available.getSkillId() == _id) && (available.getSkillLevel() == _level))
+					{
+						learnable = true;
+						break;
+					}
+				}
+				if (!learnable)
+				{
+					return;
+				}
+				
 				final int repCost = s.getLevelUpSp();
 				if (clan.getReputationScore() >= repCost)
 				{
 					if (PlayerConfig.LIFE_CRYSTAL_NEEDED)
 					{
+						// Check every item before destroying any.
+						for (ItemHolder item : s.getRequiredItems())
+						{
+							if (player.getInventory().getInventoryItemCount(item.getId(), -1) < item.getCount())
+							{
+								player.sendPacket(SystemMessageId.YOU_DO_NOT_HAVE_THE_NECESSARY_MATERIALS_OR_PREREQUISITES_TO_LEARN_THIS_SKILL);
+								VillageMaster.showPledgeSkillList(player);
+								return;
+							}
+						}
+						
 						for (ItemHolder item : s.getRequiredItems())
 						{
 							if (!player.destroyItemByItemId(null, item.getId(), item.getCount(), trainer, false))

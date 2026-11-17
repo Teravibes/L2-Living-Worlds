@@ -91,7 +91,11 @@ public class MonumentOfHeroes extends Script
 			}
 			case "HeroReceive":
 			{
-				Hero.getInstance().claimHero(player);
+				// The window stays open after the click, so a repeat click must not claim (and pay the clan reputation) again.
+				if (Hero.getInstance().isUnclaimedHero(player.getObjectId()))
+				{
+					Hero.getInstance().claimHero(player);
+				}
 				return null;
 			}
 			case "HeroWeapon":
@@ -125,7 +129,7 @@ public class MonumentOfHeroes extends Script
 			default:
 			{
 				final int weaponId = Integer.parseInt(event);
-				if (ArrayUtil.contains(WEAPONS, weaponId))
+				if (ArrayUtil.contains(WEAPONS, weaponId) && player.isHero() && !hasAtLeastOneQuestItem(player, WEAPONS))
 				{
 					giveItems(player, weaponId, 1);
 				}

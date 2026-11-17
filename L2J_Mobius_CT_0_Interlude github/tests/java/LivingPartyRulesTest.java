@@ -63,10 +63,17 @@ public class LivingPartyRulesTest extends LivingTestFixtures
 		final BotParties.Params params = BotParties.Params.defaults();
 		// Experience as the server shares it: the bonus for the member count, split by level squared.
 		check("a bot alone keeps all its experience", BotParties.expShare(30, new int[] { 30 }) == 1.0);
-		check("two of one level get 1.10 over two each", Math.abs(BotParties.expShare(30, new int[] { 30, 30 }) - 0.55) < 1e-9);
+		check("two of one level get 1.30 over two each", Math.abs(BotParties.expShare(30, new int[] { 30, 30 }) - 0.65) < 1e-9);
+		final double[] retailBonus = { 1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72, 1.72 };
+		boolean retailOk = true;
+		for (int n = 1; n <= 10; n++)
+		{
+			retailOk &= BotParties.expBonus(n) == retailBonus[n - 1];
+		}
+		check("party exp bonus is the retail table: 1.00, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72 (capped at nine)", retailOk);
 		final int[] mixed = { 40, 36, 38 };
 		final double total = BotParties.expShare(40, mixed) + BotParties.expShare(36, mixed) + BotParties.expShare(38, mixed);
-		check("the shares of three add up to the 1.20 bonus", Math.abs(total - 1.20) < 1e-9);
+		check("the shares of three add up to the 1.39 bonus", Math.abs(total - 1.39) < 1e-9);
 		check("the higher level gets the bigger share", BotParties.expShare(40, mixed) > BotParties.expShare(36, mixed));
 		check("kills are the members' damage added up", Math.abs(BotParties.killsPerMinute(new double[] { 2.0, 1.5, 0.5 }) - 4.0) < 1e-9);
 		check("deaths spread over the members", Math.abs(BotParties.deathsPerHour(0.6, 3, false, params) - 0.2) < 1e-9);

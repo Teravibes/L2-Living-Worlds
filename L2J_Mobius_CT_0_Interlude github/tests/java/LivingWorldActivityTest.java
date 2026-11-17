@@ -455,6 +455,7 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		check("raid loot caps a chance item inside a sure group", mixedMost == 2);
 		// The server's level gap check: full drops up to 5 levels above (items) or 8 (adena), the minimum chance at 10 and 15.
 		check("raid loot level gap chance follows the server's scale", (RaidLoot.levelGapChance(40, 45, 5, 10, 10.0) == 100.0) && (RaidLoot.levelGapChance(40, 50, 5, 10, 10.0) == 10.0) && (Math.abs(RaidLoot.levelGapChance(40, 48, 5, 10, 10.0) - 46.0) < 1e-9) && (RaidLoot.levelGapChance(40, 30, 5, 10, 10.0) == 100.0));
+		check("raid boss drop gap matches L2Reborn's boss column (2..8 to 10%)", (RaidLoot.levelGapChance(40, 42, 2, 8, 10.0) == 100.0) && (Math.abs(RaidLoot.levelGapChance(40, 43, 2, 8, 10.0) - 85.0) < 1e-9) && (Math.abs(RaidLoot.levelGapChance(40, 44, 2, 8, 10.0) - 70.0) < 1e-9) && (Math.abs(RaidLoot.levelGapChance(40, 45, 2, 8, 10.0) - 55.0) < 1e-9) && (Math.abs(RaidLoot.levelGapChance(40, 46, 2, 8, 10.0) - 40.0) < 1e-9) && (Math.abs(RaidLoot.levelGapChance(40, 47, 2, 8, 10.0) - 25.0) < 1e-9) && (RaidLoot.levelGapChance(40, 48, 2, 8, 10.0) == 10.0) && (RaidLoot.levelGapChance(40, 55, 2, 8, 10.0) == 10.0));
 		int gapped = 0;
 		for (int seed = 0; seed < 200; seed++)
 		{
@@ -465,6 +466,21 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		final List<RaidLoot.Group> sure = List.of(new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7000, 100.0, 1L, 1L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7001, 100.0, 2L, 2L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(7002, 100.0, 1L, 1L))));
 		final List<RaidLoot.Drop> ruled = RaidLoot.roll(sure, 1.0, 10.0, 7, 100.0, 100.0, id -> id == 7002, id -> id == 7000, new java.util.Random(3));
 		check("raid loot follows the never drop list and drops one copy of a single item (" + ruled + ")", (ruled.size() == 2) && ruled.contains(new RaidLoot.Drop(7000, 1L)) && ruled.contains(new RaidLoot.Drop(7001, 20L)));
+		// Independent rolls (DropGroupIndependentRolls): a 50% group of two 50% items drops each about 25% of kills, both at once sometimes, no cap.
+		final List<RaidLoot.Group> halves = List.of(new RaidLoot.Group(50.0, List.of(new RaidLoot.Entry(7100, 50.0, 1L, 1L), new RaidLoot.Entry(7101, 50.0, 1L, 1L))));
+		final java.util.Random indDice = new java.util.Random(11);
+		int first = 0;
+		int both = 0;
+		for (int i = 0; i < 20000; i++)
+		{
+			final List<RaidLoot.Drop> got = RaidLoot.rollIndependent(halves, 1.0, 1.0, 7, 100.0, 100.0, null, null, indDice);
+			first += got.contains(new RaidLoot.Drop(7100, 1L)) ? 1 : 0;
+			both += (got.size() == 2) ? 1 : 0;
+		}
+		check("independent raid loot drops each item at group x item chance (" + first + "/20000)", Math.abs(first - 5000) < 300);
+		check("independent raid loot can drop two items of one group (" + both + "/20000)", Math.abs(both - 1250) < 200);
+		check("independent raid loot follows the never drop list", RaidLoot.rollIndependent(sure, 1.0, 1.0, 7, 100.0, 100.0, id -> id == 7002, null, new java.util.Random(3)).size() == 2);
+		check("independent raid loot drops nothing with a cap of 0, as the server", RaidLoot.rollIndependent(sure, 1.0, 1.0, 0, 100.0, 100.0, null, null, new java.util.Random(3)).isEmpty());
 		final DropYield.Items ruledItems = new DropYield.Items()
 		{
 			@Override
@@ -776,6 +792,8 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		// One fish of each level and group: 20 s to the first bite with a 10 s start, a 30 s fight (45 s a cast).
 		final ColdFishing.Table table = (level, group) -> List.of(new ColdFishing.Fish(6400 + level, 10, 30));
 		check("Fishing Expertise follows the skill tree (1 at level 1, 14 at 40, 27 at 79 and up)", (ColdFishing.expertise(1) == 1) && (ColdFishing.expertise(40) == 14) && (ColdFishing.expertise(80) == 27));
+		final long h = 3_600_000L;
+		check("fishing: game night (the first real hour of every four from midnight) catches nothing with the bots' lure", (ColdFishing.dayMs(0L, h, 0L) == 0L) && (ColdFishing.dayMs(h, 3 * h, 0L) == (3 * h)) && (ColdFishing.dayMs(h / 2, h, 0L) == (h / 2)) && (ColdFishing.dayMs(0L, 8 * h, 0L) == (6 * h)) && (ColdFishing.dayMs((4 * h) - 60_000L, 2 * h, 0L) == h) && (ColdFishing.dayMs(-(h / 2), h, 0L) == (h / 2)));
 		final ColdFishing.Trip hour = ColdFishing.trip(40, 3_600_000L, 1000, table, new Random(1));
 		check("an hour of fishing is 80 casts of 45 s (" + hour.casts() + "), the last ending past the hour, and lands about three in four that are not a monster (" + hour.catches() + ")", (hour.casts() == 80) && (hour.ms() >= 3_600_000L) && (hour.catches() > 40) && (hour.catches() < 70));
 		final ColdFishing.Trip few = ColdFishing.trip(40, 3_600_000L, 5, table, new Random(1));
@@ -1047,11 +1065,16 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		final BotHennas.Dye conStr = dye(4, 1000L, -3, 2, 0, 0, 0, 0);
 		final BotHennas.Dye intBig = dye(5, 5000L, 0, 0, 0, 3, -1, 0);
 		final List<BotHennas.Dye> all = List.of(strCon, strDex, intMen, conStr, intBig);
-		check("a fighter takes the dye that adds the most power", BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 10_000L).get(0).id() == 1);
-		check("a mage takes the INT dye, the dearer one that adds more when it can pay", (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 10_000L).get(0).id() == 5) && (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 2000L).get(0).id() == 3));
-		check("no dye that adds less than the minimum is drawn", BotHennas.pick(GearRules.Role.HEAVY, List.of(), List.of(strDex, conStr), 2, 10_000L).isEmpty());
-		check("it fills only the free slots and never past its budget", (BotHennas.pick(GearRules.Role.HEAVY, List.of(strCon), List.of(strCon), 2, 10_000L).size() == 1) && BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 999L).isEmpty());
-		check("a stat's gain stops at +5", BotHennas.total(List.of(intBig, intBig))[3] == 5);
+		check("a fighter takes the dye that adds the most power", BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 10_000L, BASE).get(0).id() == 1);
+		check("a mage takes the INT dye, the dearer one that adds more when it can pay", (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 10_000L, BASE).get(0).id() == 5) && (BotHennas.pick(GearRules.Role.MAGE, List.of(), all, 2, 2000L, BASE).get(0).id() == 3));
+		check("no dye that adds less than the minimum is drawn", BotHennas.pick(GearRules.Role.HEAVY, List.of(), List.of(strDex, conStr), 2, 10_000L, BASE).isEmpty());
+		check("it fills only the free slots and never past its budget", (BotHennas.pick(GearRules.Role.HEAVY, List.of(strCon), List.of(strCon), 2, 10_000L, BASE).size() == 1) && BotHennas.pick(GearRules.Role.HEAVY, List.of(), all, 2, 999L, BASE).isEmpty());
+		check("a stat's gain stops at +5", BotHennas.total(List.of(intBig, intBig), BASE)[3] == 5);
+		check("the +5 cap is on the sum, whatever the slot order", (BotHennas.total(List.of(dye(6, 1L, 0, 0, 0, 4, 0, 0), dye(7, 1L, 0, 0, 0, 4, 0, 0), dye(8, 1L, 0, 0, 0, -3, 0, 0)), BASE)[3] == 5) && (BotHennas.total(List.of(dye(8, 1L, 0, 0, 0, -3, 0, 0), dye(6, 1L, 0, 0, 0, 4, 0, 0), dye(7, 1L, 0, 0, 0, 4, 0, 0)), BASE)[3] == 5));
+		// Owner decision R11: no stat is reduced to 0 (base + dyes >= 1): the total is floored and a dye that would do it is not drawn.
+		final int[] low = {40, 40, 40, 40, 5, 40};
+		final BotHennas.Dye menBig = dye(9, 1000L, 0, 0, 0, 3, -5, 0);
+		check("a dye may not reduce a stat to zero, a bot does not draw it and the total is floored at base 1", !BotHennas.fits(List.of(), menBig, low) && BotHennas.fits(List.of(), dye(10, 1000L, 0, 0, 0, 3, -3, 0), low) && !BotHennas.fits(List.of(dye(10, 1000L, 0, 0, 0, 3, -3, 0)), dye(11, 1000L, 0, 0, 0, 0, -2, 0), low) && (BotHennas.total(List.of(menBig), low)[4] == -4) && (BotHennas.total(List.of(menBig, menBig), low)[4] == -4) && BotHennas.pick(GearRules.Role.MAGE, List.of(), List.of(menBig), 2, 10_000L, low).isEmpty());
 		check("a dye is described by its stats", "STR+1 CON-1".equals(BotHennas.describe(strCon)) && "1,3".equals(BotHennas.encode(List.of(strCon, intMen))));
 
 		// The errand: a knight (class 19, first class) in a Symbol Maker town draws one dye; its second class cannot keep it.
@@ -1081,6 +1104,12 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 			public boolean symbolMaker(String town)
 			{
 				return "Alpha".equals(town);
+			}
+
+			@Override
+			public int[] base(int classId)
+			{
+				return BASE;
 			}
 		};
 		final ColdLife.Context base = context(0);
@@ -1192,6 +1221,12 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 			}
 
 			@Override
+			public int minStoneLevel(int weaponId)
+			{
+				return (weaponId == 101) ? 76 : 0; // the S weapon takes the level 76 stone only
+			}
+
+			@Override
 			public int gemstoneId(int weaponId)
 			{
 				return (weaponId == 101) ? 2131 : 2130;
@@ -1227,8 +1262,11 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 				return "pAtk +10.0";
 			}
 		};
-		check("the best usable Life Stone is the highest id its level can use", Augments.usableStone(Map.of(8723, 1L, 8733, 1L, 8762, 1L), 60, rules) == 8733);
-		check("no stone it can use gives none", (Augments.usableStone(Map.of(8762, 1L), 60, rules) == 0) && (Augments.usableStone(Map.of(8733, 0L), 60, rules) == 0));
+		check("the best usable Life Stone is the highest id its level can use", Augments.usableStone(Map.of(8723, 1L, 8733, 1L, 8762, 1L), 60, 100, rules) == 8733);
+		check("no stone it can use gives none", (Augments.usableStone(Map.of(8762, 1L), 60, 100, rules) == 0) && (Augments.usableStone(Map.of(8733, 0L), 60, 100, rules) == 0));
+		// Owner decision R12: the stone must fit the weapon's grade.
+		check("life stone level by weapon grade: C and below any, B 52, A 61, S 76", (Augments.minStonePlayerLevel("NONE") == 0) && (Augments.minStonePlayerLevel("D") == 0) && (Augments.minStonePlayerLevel("C") == 0) && (Augments.minStonePlayerLevel("B") == 52) && (Augments.minStonePlayerLevel("A") == 61) && (Augments.minStonePlayerLevel("S") == 76));
+		check("an S weapon takes only the level 76 stone, never a lower one", (Augments.usableStone(Map.of(8723, 1L, 8733, 1L), 80, 101, rules) == 0) && (Augments.usableStone(Map.of(8723, 1L, 8762, 1L), 80, 101, rules) == 8762) && (Augments.plan(101, false, Map.of(8723, 1L), 80, rules) == null));
 		check("a weapon of its grade with a far grade is kept, one a grade behind or about to be replaced is not", Augments.keeps(2, 2, 46, 52, 5, false) && !Augments.keeps(1, 2, 46, 52, 5, false) && !Augments.keeps(2, 2, 50, 52, 5, false) && !Augments.keeps(2, 2, 46, 52, 5, true) && Augments.keeps(5, 5, 80, 0, 5, false));
 		check("it plans the stone and the fee, none for a weapon that cannot be augmented or already is", (Augments.plan(100, false, Map.of(8723, 1L), 46, rules).equals(new Augments.Plan(8723, 2130, 20))) && (Augments.plan(102, false, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, true, Map.of(8723, 1L), 46, rules) == null) && (Augments.plan(100, false, Map.of(), 46, rules) == null));
 		check("it keeps one stone and the fee's gemstones (no more), nothing for a weapon that cannot take them or has one", Augments.keep(100, false, Map.of(8723, 3L, 8762, 1L, 2130, 27L), 46, rules, 50L, 0L).equals(Map.of(8723, 1L, 2130, 20L)) && Augments.keep(102, false, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty() && Augments.keep(100, true, Map.of(8723, 1L), 46, rules, 50L, 9999L).isEmpty());
@@ -1734,6 +1772,9 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		check("festival: the arena's monsters cap the kills (2 first-spawn spots, 17 monsters each; none from the second)", FestivalRules.offerings(1000.0, 31, 0, 2, 0, 18 * min, 2 * min, 9 * min) == 34);
 		check("festival: a party that kills nothing collects nothing", FestivalRules.offerings(0.0, 31, 0, 30, 20, 18 * min, 2 * min, 9 * min) == 0);
 		check("festival: an offering is worth 5 points", FestivalRules.score(160) == 800);
+		final java.util.Set<String> bonusPaid = new java.util.HashSet<>();
+		check("festival bonus: a party of 4 over 1000 pays 250, then 333 to the next, then 500, then 1000 (the pool left is shared by those not yet paid)", (FestivalRules.bonusShare(1000, "A,B,C,D", "A", bonusPaid) == 250) && bonusPaid.add("A") && (FestivalRules.bonusShare(750, "A,B,C,D", "B", bonusPaid) == 250) && bonusPaid.add("B") && (FestivalRules.bonusShare(500, "A,B,C,D", "C", bonusPaid) == 250) && bonusPaid.add("C") && (FestivalRules.bonusShare(250, "A,B,C,D", "D", bonusPaid) == 250));
+		check("festival bonus: a member already paid gets nothing on a repeat claim", FestivalRules.bonusShare(750, "A,B,C,D", "A", bonusPaid) == 0);
 		check("festival: the saved party matches whole names only", FestivalRules.lists("Kaito,Mira", "Kaito") && !FestivalRules.lists("Kaito,Mira", "Kai") && !FestivalRules.lists("Kaito,Mira", "ira") && !FestivalRules.lists("", "Kai"));
 		check("festival: a cycle needs the next period change to be a cycle away on a schedule", FestivalRules.cycleFits(false, 2_280_000L, 2_280_000L) && !FestivalRules.cycleFits(false, 2_279_999L, 2_280_000L) && !FestivalRules.cycleFits(false, -5L, 2_280_000L));
 		check("festival: without a schedule the cycle always fits", FestivalRules.cycleFits(true, -5L, 2_280_000L) && FestivalRules.cycleFits(true, 0L, 2_280_000L));

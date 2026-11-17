@@ -1199,7 +1199,7 @@ public class Npc extends Creature
 			{
 				if (FakePlayersConfig.FAKE_PLAYER_KILL_KARMA)
 				{
-					player.setKarma(player.getKarma() + Formulas.calculateKarmaGain(player.getPkKills(), killer.isSummon()));
+					player.setKarma(player.getKarma() + Formulas.calculateKarmaGain(player.getPkKills(), false));
 					player.setPkKills(player.getPkKills() + 1);
 					player.broadcastUserInfo();
 					player.checkItemRestriction();

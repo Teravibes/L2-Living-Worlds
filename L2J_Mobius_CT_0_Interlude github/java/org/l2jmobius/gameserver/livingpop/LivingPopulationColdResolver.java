@@ -154,7 +154,7 @@ final class LivingPopulationColdResolver
 	private final Map<String, Map<Integer, Double>> _chestItems = new ConcurrentHashMap<>(); // chest npc|level -> sellable items per opening
 	LivingPopulationColdResolver(Host host) { _host = host; }
 
-	void resolveBot(ColdBot bot, long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, int maxLevelGap, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life, int topLevel)
+	void resolveBot(ColdBot bot, long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life, int topLevel)
 	{
 		final long elapsed = Math.max(0L, now - bot.getLastResolvedAt());
 		// With travel on, experience, adena and soulshot use accrue only while hunting (not while traveling or in town).
@@ -193,14 +193,12 @@ final class LivingPopulationColdResolver
 		// This bot's own kill rate: its stats against the average monster of the zone it hunts (the flat rate when the model is off).
 		final java.util.function.IntToDoubleFunction perKillAt = level ->
 		{
-			// Like the server, a kill pays no experience when the bot is too many levels away from the zone's monsters.
-			if (_host.expGap() && ZoneCombat.outleveled(level, gapData.mobLevel(bot.getZone()), maxLevelGap))
-			{
-				return 0.0;
-			}
+			// Like the server, a kill pays less as the bot outlevels the zone's monsters (set by setExpGap); in a real party realParty
+			// moves this to the party's top level.
+			final double share = ZoneCombat.expShare(level, gapData.mobLevel(bot.getZone()));
 			// Experience per kill: the zone's real average (option), else a representative level x ColdExpPerMobLevel.
 			final double zoneExp = _host.zoneExp() ? gapData.expPerKill(bot.getZone()) : -1.0;
-			return (zoneExp > 0.0) ? (zoneExp * rate) : (level * expPerKillUnitPerRate);
+			return share * ((zoneExp > 0.0) ? (zoneExp * rate) : (level * expPerKillUnitPerRate));
 		};
 		final int topLevelNow = topLevel;
 		final IntToLongFunction expPerMinuteForLevel = level ->
@@ -386,7 +384,7 @@ final class LivingPopulationColdResolver
 	private int _resolveCursor = 0; // round-robin start index for the resolver, so a large population is advanced fairly
 
 	void resetCursor() { _resolveCursor = 0; }
-	void resolveBatch(long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, int maxLevelGap, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life)
+	void resolveBatch(long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life)
 	{
 	ColdWorld.tick(_host.coldModel() == 4, _host.catalog(), _host.random()); // a change of speed (logged once), and the ledger's monsters whose time has come
 	// Resolve up to resolveBatch due bots, starting from a rotating cursor so a population larger than the batch is
@@ -426,12 +424,12 @@ final class LivingPopulationColdResolver
 				// A resolve that started at 1x and ends above it is not locked; its last update() marks the bot again, so the next flush corrects any row read halfway.
 				synchronized (bot)
 				{
-					resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+					resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
 				}
 			}
 			else
 			{
-				resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+				resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
 			}
 			resolved++;
 		}
@@ -1443,7 +1441,16 @@ final class LivingPopulationColdResolver
 		final double deathsPerHour = (soloModel >= 0.0) ? BotParties.deathsPerHour(soloModel, size, healed, params) : -1.0;
 		final double factor = BotParties.deathsPerHour(combat.deathFactor(bot.getZone(), bot.getClassId(), level, stats), size, healed, params);
 		bot.setPartyPotionShare(healed ? 0.0 : (1.0 / size)); // without a healer each member still drinks, its share of the hits
-		return new ZoneCombat.PartyOutcome(BotParties.killsPerMinute(rates), Math.max(1e-6, factor), deathsPerHour, BotParties.expShare(level, levels), 1, null, 1.0 / size, spoils);
+		// The server takes a party kill's level gap at its highest member's level (Attackable.calculateRewards partyLvl), and the
+		// bot's experience per kill came at its own: move it to the top level's share.
+		int top = level;
+		for (int l : levels)
+		{
+			top = Math.max(top, l);
+		}
+		final double mobLevel = combat.mobLevel(bot.getZone());
+		final double gap = ZoneCombat.expShare(top, mobLevel) / ZoneCombat.expShare(level, mobLevel); // never 0: a share has no cutoff
+		return new ZoneCombat.PartyOutcome(BotParties.killsPerMinute(rates), Math.max(1e-6, factor), deathsPerHour, BotParties.expShare(level, levels) * gap, 1, null, 1.0 / size, spoils);
 	}
 
 	static boolean swingsInParty(ColdBot bot)
@@ -2085,9 +2092,10 @@ final class LivingPopulationColdResolver
 		return ratio;
 	}
 
+	/** The server's drop rates and rules from Rates.ini, as the cold income reads them (independent group rolls: no death drop cap, as on the server). */
 	static DropYield.Rates dropRates()
 	{
-		return new DropYield.Rates(RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, (RatesConfig.RATE_DROP_CHANCE_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_CHANCE_BY_ID, (RatesConfig.RATE_DROP_AMOUNT_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_AMOUNT_BY_ID, RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, new DropYield.Gap(RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE), new DropYield.Gap(RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE));
+		return new DropYield.Rates(RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, (RatesConfig.RATE_DROP_CHANCE_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_CHANCE_BY_ID, (RatesConfig.RATE_DROP_AMOUNT_BY_ID == null) ? Map.of() : RatesConfig.RATE_DROP_AMOUNT_BY_ID, RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? 0 : RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, new DropYield.Gap(RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE), new DropYield.Gap(RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE));
 	}
 
 	static DropYield.Items dropItems(GearCatalog gear)
@@ -2255,6 +2263,17 @@ final class LivingPopulationColdResolver
 			final ColdMatchup table = _host.coldTable(bot);
 			final ColdJudge.Verdict verdict = (table == null) ? null : ColdJudge.verdict(table, zone, bot.getLevel(), others, lossPerDeath, money);
 			final ColdJudge.Worth worth = (verdict == null) ? null : verdict.worth(); // the zone played its best way (packs or single)
+			// A zone with monsters of which it can fight none (a buffer that wins against nothing at its level) is worth 0, not NaN: NaN reads as "cannot
+			// judge", and with every zone NaN the chooser neither retreats to a zone below that it can fight (retreatIfLosing) nor drops the others.
+			if ((worth == null) && (table != null) && (ColdGround.of(zone).total() > 0))
+			{
+				return new double[]
+				{
+					0,
+					0,
+					0
+				};
+			}
 			return (worth == null) ? new double[]
 			{
 				Double.NaN,

@@ -29,7 +29,7 @@ import org.l2jmobius.gameserver.livingpop.GearRules.Role;
  * <p>
  * A bot's hennas are kept as dye ids ({@link #encode}). The rules mirror the server's: {@code Player.getHennaEmptySlots}
  * (two slots at the first class, three after), {@code RequestHennaEquip} (a class wears only the dyes its list names) and
- * {@code Player.recalcHennaStats} (a stat's positive total stops at +5).
+ * {@code Player.recalcHennaStats} (a stat's positive total stops at +5, and no stat is reduced to 0: owner decision R12).
  */
 public final class BotHennas
 {
@@ -105,6 +105,12 @@ public final class BotHennas
 		 * @return whether it has a Symbol Maker
 		 */
 		boolean symbolMaker(String town);
+
+		/**
+		 * @param classId a class
+		 * @return its base STR, CON, DEX, INT, MEN and WIT (the class template's, as the server floors the dyes against)
+		 */
+		int[] base(int classId);
 	}
 
 	private BotHennas()
@@ -123,19 +129,43 @@ public final class BotHennas
 
 	/**
 	 * @param worn the dyes on
-	 * @return the total change to STR, CON, DEX, INT, MEN and WIT, each positive total capped at +5 as the server does
+	 * @param base the class's base STR, CON, DEX, INT, MEN and WIT
+	 * @return the total change to STR, CON, DEX, INT, MEN and WIT, each positive total capped at +5 and no stat taken below 1 as the server does
 	 */
-	public static int[] total(List<Dye> worn)
+	public static int[] total(List<Dye> worn, int[] base)
 	{
 		final int[] total = new int[STATS.length];
 		for (Dye dye : worn)
 		{
 			for (int i = 0; i < total.length; i++)
 			{
-				total[i] += ((total[i] + dye.stats()[i]) > STAT_CAP) ? (STAT_CAP - total[i]) : dye.stats()[i];
+				total[i] += dye.stats()[i];
 			}
 		}
+		
+		for (int i = 0; i < total.length; i++)
+		{
+			total[i] = Math.max(Math.min(total[i], STAT_CAP), 1 - base[i]); // the cap and the floor are on the sum of all dyes, as in Player.recalcHennaStats
+		}
 		return total;
+	}
+
+	/** @return whether the dyes on, with this one, leave every stat above 0 (the server's RequestHennaEquip refuses a dye that would not) */
+	public static boolean fits(List<Dye> worn, Dye dye, int[] base)
+	{
+		for (int i = 0; i < STATS.length; i++)
+		{
+			int sum = base[i] + dye.stats()[i];
+			for (Dye other : worn)
+			{
+				sum += other.stats()[i];
+			}
+			if ((dye.stats()[i] < 0) && (sum <= 0)) // only a stat this dye lowers refuses it, as the server's Player.canWearHenna
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** @return what a total change is worth to the role */
@@ -158,9 +188,10 @@ public final class BotHennas
 	 * @param options the dyes its class may wear
 	 * @param slots how many symbols its class holds
 	 * @param budget what it may spend
+	 * @param base the class's base stats (a dye that would leave a stat at 0 is not drawn)
 	 * @return the dyes to draw, in order (empty when none is worth it)
 	 */
-	public static List<Dye> pick(Role role, List<Dye> worn, List<Dye> options, int slots, long budget)
+	public static List<Dye> pick(Role role, List<Dye> worn, List<Dye> options, int slots, long budget, int[] base)
 	{
 		// shortcut: a greedy fill, one best dye at a time, not the best set of dyes; upgrade if pairs of dyes should be scored together.
 		final List<Dye> have = new ArrayList<>(worn);
@@ -168,17 +199,17 @@ public final class BotHennas
 		long left = budget;
 		while (have.size() < slots)
 		{
-			final int now = score(role, total(have));
+			final int now = score(role, total(have, base));
 			Dye best = null;
 			int bestGain = MIN_GAIN - 1;
 			for (Dye dye : options)
 			{
-				if (dye.cost() > left)
+				if ((dye.cost() > left) || !fits(have, dye, base))
 				{
 					continue;
 				}
 				have.add(dye);
-				final int gain = score(role, total(have)) - now;
+				final int gain = score(role, total(have, base)) - now;
 				have.remove(have.size() - 1);
 				if ((gain > bestGain) || ((gain == bestGain) && (best != null) && (dye.cost() < best.cost())))
 				{

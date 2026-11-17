@@ -1579,7 +1579,7 @@ final class ColdLifeQuests
 		{
 			return Double.NaN;
 		}
-		final double expPerKill = combat.expPerKill(bot.getZone()) * combat.expRate(); // the experience a kill gives at the server's XP rate, the same units as a reward after RateQuestRewardXP
+		final double expPerKill = combat.expPerKill(bot.getZone()) * ZoneCombat.expShare(bot.getLevel(), combat.mobLevel(bot.getZone())) * combat.expRate(); // the experience a kill gives at the server's XP rate and level gap, the same units as a reward after RateQuestRewardXP
 		return (expPerKill <= 0.0) ? Double.NaN : (((bot.getIncomeRate() / (bot.getKillRate() * 60.0)) * POTION_EXP_WEIGHT) / expPerKill);
 	}
 

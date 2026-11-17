@@ -49,7 +49,7 @@ A solo bot dies when a fight's damage is more than the HP it started it with. It
 A monster hits with `80% + 2 x (accuracy - evasion)`, clamped to 20-98% (the server's formula). Monster accuracy = 6 x sqrt(30) + monster level + its template bonus (`accuracy` in the ZONE rows); bot evasion = level + 6 x sqrt(DEX) with a typical DEX per role (bow 40, melee 33, tank 30, mage 25). Only the physical part of the death rate is scaled, in calibration and per bot, so archers die less than mages in the same zone. Gear and skill evasion bonuses are not counted.
 
 ## Experience
-`exp/min = exp per kill x kills/min x RateXp x population pressure`. Exp per kill is the zone's real average (`ZoneExp`, default) or `level x ColdExpPerMobLevel`. With `ExpLevelGap`, a bot earns nothing when the zone's average monster is `MonsterExpMaxLevelDifference` (11) or more levels from it (the server rule). There is no reduction for smaller gaps.
+`exp/min = exp per kill x kills/min x RateXp x population pressure`. Exp per kill is the zone's real average (`ZoneExp`, default) or `level x ColdExpPerMobLevel`. With `ExpLevelGap`, the server rule applies: x(5/6) for each level the bot is more than 5 above the zone's average monster, with no cutoff (in a real party, at the top member's level). A zone above the bot pays in full.
 
 ### Experience lost on death
 A cold death costs the server's own penalty: the percentage in `experienceLoss.xml` (10% at level 1, about 7.6% at 20, 5.1% at 40, 4% at 52-61, 2.5% at 76, 1% at 80) of the experience span of the bot's level, capped at 10% of it, and never below the start of its level. The table is read from the server's `ExperienceLossData` at the first tick (`ColdRisk.setExpLossTable`); without it a straight-line estimate (6.5% minus 0.07% per level) is used. The 20% chance of the temporary Death Penalty debuff and the server's loss-reduction stats are not modeled. Deaths come from the death rate above, so the net experience of a zone is its gain minus deaths per hour times this loss.
@@ -108,7 +108,7 @@ Healers cannot level alone (their rotation is weak), and at the highest levels a
 - Rotation damage starts from a full MP pool; the sustained skill share (above) cuts it to what the bot's MP can keep up. A bot is scaled by its weapon only, and skipped skills are estimated by share, not re-simulated.
 - Early shared classes take the first line (alphabetical) that grows from them. Self buffs are scaled by the share of skills bought, not simulated per bot.
 - **Late-level deaths.** Solo bots at about level 76-80 still die more than they earn (see the last section). The virtual party is what closes the gap; the late-level numbers are predictions, not validated against hot bots.
-- Zone averages hide spread (named or champion monsters); there is no experience reduction for hunting well below the bot's level.
+- Zone averages hide spread (named or champion monsters): the level gap rule is taken against the zone's average monster, not each kill's.
 
 ## Spoiling
 - **Which mob.** No random mob is picked per kill. A zone's drops and spoil are spawn-weighted expected values per kill (cached per zone, level and spoiler flag), so the long-run income matches the zone's real mix without noise. Gear drops (weapons and armor) are rolled for real with the zone's per-item chances, because a single piece changes what the bot wears.
@@ -159,7 +159,7 @@ These are the smaller choices, written down so the reason survives. Almost all a
 **Party**
 - *Random damage dealer from every damage line.* Picking from all of them averages out the strengths and weaknesses of any one class.
 - *No gear penalty.* The 15% cut that stood in for real members' worse gear was removed: simulated parties already looked weak, and it was a flat guess.
-- *The server's bonus by size over the size.* The server's party bonus table (1.30 for four members up to 2.20 for nine, `Party.BONUS_EXP_SP`) divided by the member count; members are assumed to be the bot's level, so the level split is even.
+- *The server's bonus by size over the size.* The server's party bonus table (1.50 for four members up to 1.72 for nine, `Party.BONUS_EXP_SP`) divided by the member count; members are assumed to be the bot's level, so the level split is even.
 - *Loot split by party size.* Cold bots are not actually grouped, but they can level in groups, so drops come out even across the board: 1 / size of the adena and of the chance at each item. Shots and potions stay at the bot's own rate, since it attacks the whole time.
 - *Healer's mage uses the healer's equipped gear.* The healer's stats and gear are the only real data the cold bot has, so the party's mage is built from them, with all skills assumed (1.0).
 - *Bots only take a party when it nets more experience* (after the death loss) than going alone, except healers, who always party because they cannot level alone.

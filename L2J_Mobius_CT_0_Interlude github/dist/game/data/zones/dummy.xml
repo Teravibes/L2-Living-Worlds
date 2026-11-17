@@ -202,18 +202,9 @@
 		<node X="74683" Y="-150017" />
 		<node X="73858" Y="-151680" />
 	</zone>
-	<zone name="allow_s_disrupting_arrow" id="2234" type="ScriptZone" shape="NPoly" minZ="-9239" maxZ="-8739">
-		<node X="-86067" Y="-152626" />
-		<node X="-86292" Y="-152322" />
-		<node X="-87125" Y="-151593" />
-		<node X="-88505" Y="-151586" />
-		<node X="-89313" Y="-152278" />
-		<node X="-89503" Y="-152648" />
-		<node X="-89500" Y="-153806" />
-		<node X="-89429" Y="-154257" />
-		<node X="-88538" Y="-155006" />
-		<node X="-87030" Y="-155003" />
-		<node X="-86063" Y="-154215" />
+	<zone name="allow_s_disrupting_arrow" id="2234" type="ScriptZone" shape="Cuboid" minZ="-5140" maxZ="-4000"> <!-- Frintezza's lair, same area as the Frintezza Boss zone. -->
+		<node X="172176" Y="-74106" />
+		<node X="176284" Y="-90033" />
 	</zone>
 	<zone name="allow_s_item_scroll_of_stone" id="2239" type="ScriptZone" shape="NPoly" minZ="-5064" maxZ="-64">
 		<node X="99294" Y="-130555" />

@@ -188,7 +188,7 @@ public final class ColdCubics
 				}
 				final double land = (double) landed / SAMPLES;
 				final AbnormalType type = skill.getAbnormalType();
-				if ((type == AbnormalType.STUN) || (type == AbnormalType.PARALYZE))
+				if (((type == AbnormalType.STUN) || (type == AbnormalType.PARALYZE)) && ColdHits.holdCanStart(skill, body, mob))
 				{
 					holdMs += land * skill.getAbnormalTime() * 1000.0;
 				}

@@ -38,7 +38,7 @@ function navItems(){
     { group:"Phantoms", items:[cfg("phantoms"), cfg("pvp"), cfg("olympiad"),
       { id:"__ps", nav:"Playstyles", icon:"style", open:() => psRender() },
       { id:"__bc", nav:"Bot Clans", icon:"clan", open:() => bcRender() }] },
-    { group:"World", items:[cfg("raids"), cfg("gameplay"),
+    { group:"World", items:[cfg("raids"), cfg("gameplay"), cfg("combatlimits"),
       { id:"__fpc", nav:"Population map", icon:"map", open:() => fpcOpenTab() }] },
     { group:"Living Population", items:[
       { id:"__lp_ov", nav:"Overview", icon:"live", open:() => lpOpen("__lp_ov") },

@@ -39,10 +39,12 @@ public class PetStat extends SummonStat
 		super(activeChar);
 	}
 	
-	public boolean addExp(int value)
+	@Override
+	public boolean addExp(long value)
 	{
+		// The uncontrollable check stays in addExpAndSp (the gain path): death penalty, restore and loading exp still apply to a starving pet.
 		final Pet pet = getActiveChar();
-		if (pet.isUncontrollable() || !super.addExp(value))
+		if (!super.addExp(value))
 		{
 			return false;
 		}
@@ -66,8 +68,7 @@ public class PetStat extends SummonStat
 		
 		final SystemMessage sm = new SystemMessage(SystemMessageId.YOUR_PET_GAINED_S1_EXPERIENCE_POINTS);
 		sm.addLong(finalExp);
-		pet.updateAndBroadcastStatus(1);
-		pet.sendPacket(sm);
+		pet.sendPacket(sm); // addExp already broadcast the status
 		return true;
 	}
 	
@@ -188,7 +189,13 @@ public class PetStat extends SummonStat
 	@Override
 	public double getMDef(Creature target, Skill skill)
 	{
-		return calcStat(Stat.MAGIC_DEFENCE, getActiveChar().getPetLevelData().getPetMDef(), target, skill);
+		double defence = getActiveChar().getPetLevelData().getPetMDef();
+		// Class balance: the owner's class, when a monster's skill hits the pet (as CreatureStat.getMDef does for servitors).
+		if ((skill != null) && (target != null) && !target.isPlayable())
+		{
+			defence *= skill.isMagic() ? ClassBalanceConfig.PVE_MAGICAL_SKILL_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()] : ClassBalanceConfig.PVE_PHYSICAL_SKILL_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()];
+		}
+		return calcStat(Stat.MAGIC_DEFENCE, defence, target, skill);
 	}
 	
 	@Override
@@ -200,16 +207,7 @@ public class PetStat extends SummonStat
 	@Override
 	public double getPDef(Creature target)
 	{
-		if (target != null)
-		{
-			if (target.isPlayable())
-			{
-				return ClassBalanceConfig.PVP_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()] * calcStat(Stat.POWER_DEFENCE, getActiveChar().getPetLevelData().getPetPDef(), target, null);
-			}
-			
-			return ClassBalanceConfig.PVE_PHYSICAL_ATTACK_DEFENCE_MULTIPLIERS[getActiveChar().asPlayer().getPlayerClass().getId()] * calcStat(Stat.POWER_DEFENCE, getActiveChar().getPetLevelData().getPetPDef(), target, null);
-		}
-		
+		// Class balance defence multipliers are applied by each damage formula, not here.
 		return calcStat(Stat.POWER_DEFENCE, getActiveChar().getPetLevelData().getPetPDef(), target, null);
 	}
 	

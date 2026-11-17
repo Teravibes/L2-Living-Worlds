@@ -1207,7 +1207,7 @@
 	<skill id="5164" levels="10" name="Wild Magic">
 		<!-- Active: Increases critical attack rate of magic attacks temporarily. -->
 		<table name="#magicLevel">46 49 52 55 58 61 64 67 70 75</table>
-		<table name="#mCritRate">1 1 1 2 2 2 3 3 3 4</table>
+		<table name="#mCritRate">10 10 10 20 20 20 30 30 30 40</table> <!-- x10: per mille on the Interlude scale -->
 		<icon>icon.skill3080</icon>
 		<operateType>A2</operateType>
 		<targetType>SELF</targetType>

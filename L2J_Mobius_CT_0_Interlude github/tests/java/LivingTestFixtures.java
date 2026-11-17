@@ -955,6 +955,8 @@ class LivingTestFixtures
 		return new ColdLife.Context(ZoneCatalog.parse(GUIDE_XML), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7));
 	}
 
+	static final int[] BASE = {40, 40, 40, 40, 40, 40}; // a class's base stats, far from the floor
+
 	static BotHennas.Dye dye(int id, long cost, int... stats)
 	{
 		return new BotHennas.Dye(id, 4000 + id, stats, 10, cost - 100L, 10L, 50L);

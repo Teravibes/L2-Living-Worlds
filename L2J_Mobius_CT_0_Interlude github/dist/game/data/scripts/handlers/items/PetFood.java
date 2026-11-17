@@ -89,7 +89,7 @@ public class PetFood implements IItemHandler
 					if (foodIds.contains(item.getId()) && player.destroyItem(ItemProcessType.NONE, item.getObjectId(), 1, null, false))
 					{
 						player.broadcastSkillPacket(new MagicSkillUse(player, player, skillId, skillLevel, 0, 0), player);
-						player.setCurrentFeed(player.getCurrentFeed() + skill.getFeed());
+						player.setCurrentFeed(player.getCurrentFeed() + (skill.getFeed() * RatesConfig.PET_FOOD_RATE));
 						return true;
 					}
 				}

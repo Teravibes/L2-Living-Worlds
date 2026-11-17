@@ -80,8 +80,9 @@ public abstract class ClanHall
 		final long _rate;
 		long _endDate;
 		protected boolean _inDebt;
+		private volatile ScheduledFuture<?> _task;
+		private volatile boolean _cancelled;
 		public boolean _cwh; // first activating clanhall function is payed from player inventory, any others from clan warehouse
-		private ScheduledFuture<?> _task; // the latest stock timer (real time, speed 1)
 		private long _simAt = HallClock.NONE; // above speed 1: the sim time the fee is due (the Living Population runs the calendar then, see simStep)
 		
 		public ClanHallFunction(int type, int lvl, int lease, int tempLease, long rate, long time, boolean cwh)
@@ -93,6 +94,17 @@ public abstract class ClanHall
 			_rate = rate;
 			_endDate = time;
 			initializeTask(cwh);
+		}
+		
+		/** Cancels the pending fee task, so a replaced or removed function stops being charged. */
+		public void cancelTask()
+		{
+			_cancelled = true;
+			final ScheduledFuture<?> task = _task;
+			if (task != null)
+			{
+				task.cancel(false);
+			}
 		}
 		
 		public int getType()
@@ -156,6 +168,10 @@ public abstract class ClanHall
 		/** Sets the fee timer: a real task at speed 1 (as stock), the sim calendar's due time above it. */
 		private void arm(boolean cwh, long delay)
 		{
+			if (_cancelled)
+			{
+				return; // replaced or removed: never charged again
+			}
 			if (LivingStockClock.owns())
 			{
 				_cwh = cwh; // as the task's constructor sets it
@@ -170,7 +186,7 @@ public abstract class ClanHall
 		/** Living Population, above speed 1: runs the fee when its sim time has come. */
 		void simStep(long now)
 		{
-			if ((_simAt != HallClock.NONE) && (now >= _simAt))
+			if ((_simAt != HallClock.NONE) && (now >= _simAt) && !_cancelled)
 			{
 				_simAt = HallClock.NONE;
 				step();
@@ -196,10 +212,16 @@ public abstract class ClanHall
 			}
 			else if (_simAt != HallClock.NONE)
 			{
-				_task = ThreadPool.schedule(new FunctionTask(_cwh), Math.max(0L, _simAt - simNow));
+				if (!_cancelled)
+				{
+					_task = ThreadPool.schedule(new FunctionTask(_cwh), Math.max(0L, _simAt - simNow));
+				}
 				_simAt = HallClock.NONE;
 			}
-			dbSave(); // the database follows the clock the date is on (LivingStockClock.recoverAfterCrash)
+			if (!_cancelled) // a replaced or removed function is never saved back
+			{
+				dbSave(); // the database follows the clock the date is on (LivingStockClock.recoverAfterCrash)
+			}
 		}
 		
 		private class FunctionTask implements Runnable
@@ -224,7 +246,7 @@ public abstract class ClanHall
 		{
 			try
 			{
-				if (_isFree)
+				if (_isFree || _cancelled)
 				{
 					return;
 				}
@@ -232,6 +254,11 @@ public abstract class ClanHall
 				if ((ClanTable.getInstance().getClan(getOwnerId()).getWarehouse().getAdena() >= _fee) || !_cwh)
 				{
 					final int fee = _endDate == -1 ? _tempFee : _fee;
+					if (_cancelled) // replaced or removed while this run was waiting: never save it back
+					{
+						return;
+					}
+					
 					setEndTime(Siege.stockNow() + _rate);
 					dbSave();
 					if (_cwh)
@@ -239,9 +266,12 @@ public abstract class ClanHall
 						ClanTable.getInstance().getClan(getOwnerId()).getWarehouse().destroyItemByItemId(ItemProcessType.FEE, Inventory.ADENA_ID, fee, null, null);
 					}
 					
-					arm(true, _rate);
+					if (!_cancelled)
+					{
+						arm(true, _rate);
+					}
 				}
-				else
+				else if (_functions.get(_type) == ClanHallFunction.this) // never the function that replaced this one
 				{
 					removeFunction(_type);
 				}
@@ -561,7 +591,12 @@ public abstract class ClanHall
 	 */
 	public void removeFunction(int functionType)
 	{
-		_functions.remove(functionType);
+		final ClanHallFunction removed = _functions.remove(functionType);
+		if (removed != null)
+		{
+			removed.cancelTask();
+		}
+		
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("DELETE FROM clanhall_functions WHERE hall_id=? AND type=?"))
 		{
@@ -608,7 +643,11 @@ public abstract class ClanHall
 		final ClanHallFunction function = _functions.get(type); // may be gone meanwhile (the fee task removed it): then it is added anew
 		if (addNew || ((function == null) && ((level != 0) || (lease != 0))))
 		{
-			_functions.put(type, new ClanHallFunction(type, level, lease, 0, rate, 0, false));
+			final ClanHallFunction replaced = _functions.put(type, new ClanHallFunction(type, level, lease, 0, rate, 0, false));
+			if (replaced != null)
+			{
+				replaced.cancelTask();
+			}
 		}
 		else if ((level == 0) && (lease == 0))
 		{
@@ -616,8 +655,11 @@ public abstract class ClanHall
 		}
 		else if ((lease - function.getLease()) > 0)
 		{
-			_functions.remove(type);
-			_functions.put(type, new ClanHallFunction(type, level, lease, 0, rate, -1, false));
+			final ClanHallFunction replaced = _functions.put(type, new ClanHallFunction(type, level, lease, 0, rate, -1, false));
+			if (replaced != null)
+			{
+				replaced.cancelTask();
+			}
 		}
 		else
 		{

@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -99,6 +100,8 @@ public class Castle extends AbstractResidence
 		long _endDate;
 		protected boolean _inDebt;
 		public boolean _cwh;
+		private volatile ScheduledFuture<?> _task;
+		private volatile boolean _cancelled;
 		
 		public CastleFunction(int type, int lvl, int lease, int tempLease, long rate, long time, boolean cwh)
 		{
@@ -109,6 +112,17 @@ public class Castle extends AbstractResidence
 			_rate = rate;
 			_endDate = time;
 			initializeTask(cwh);
+		}
+		
+		/** Cancels the pending fee task, so a replaced or removed function stops being charged. */
+		public void cancelTask()
+		{
+			_cancelled = true;
+			final ScheduledFuture<?> task = _task;
+			if (task != null)
+			{
+				task.cancel(false);
+			}
 		}
 		
 		public int getType()
@@ -161,11 +175,11 @@ public class Castle extends AbstractResidence
 			final long currentTime = System.currentTimeMillis();
 			if (_endDate > currentTime)
 			{
-				ThreadPool.schedule(new FunctionTask(cwh), _endDate - currentTime);
+				_task = ThreadPool.schedule(new FunctionTask(cwh), _endDate - currentTime);
 			}
 			else
 			{
-				ThreadPool.schedule(new FunctionTask(cwh), 0);
+				_task = ThreadPool.schedule(new FunctionTask(cwh), 0);
 			}
 		}
 		
@@ -181,7 +195,7 @@ public class Castle extends AbstractResidence
 			{
 				try
 				{
-					if (_ownerId <= 0)
+					if ((_ownerId <= 0) || _cancelled)
 					{
 						return;
 					}
@@ -194,6 +208,11 @@ public class Castle extends AbstractResidence
 							fee = _tempFee;
 						}
 						
+						if (_cancelled) // replaced or removed while this run was waiting: never save it back
+						{
+							return;
+						}
+						
 						setEndTime(System.currentTimeMillis() + _rate);
 						dbSave();
 						if (_cwh)
@@ -201,9 +220,12 @@ public class Castle extends AbstractResidence
 							ClanTable.getInstance().getClan(getOwnerId()).getWarehouse().destroyItemByItemId(ItemProcessType.FEE, Inventory.ADENA_ID, fee, null, null);
 						}
 						
-						ThreadPool.schedule(new FunctionTask(true), _rate);
+						if (!_cancelled)
+						{
+							_task = ThreadPool.schedule(new FunctionTask(true), _rate);
+						}
 					}
-					else
+					else if (_function.get(_type) == CastleFunction.this) // never the function that replaced this one
 					{
 						removeFunction(_type);
 					}
@@ -703,7 +725,12 @@ public class Castle extends AbstractResidence
 	 */
 	public void removeFunction(int functionType)
 	{
-		_function.remove(functionType);
+		final CastleFunction removed = _function.remove(functionType);
+		if (removed != null)
+		{
+			removed.cancelTask();
+		}
+		
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("DELETE FROM castle_functions WHERE castle_id=? AND type=?"))
 		{
@@ -731,7 +758,11 @@ public class Castle extends AbstractResidence
 		
 		if (addNew)
 		{
-			_function.put(type, new CastleFunction(type, lvl, lease, 0, rate, 0, false));
+			final CastleFunction replaced = _function.put(type, new CastleFunction(type, lvl, lease, 0, rate, 0, false));
+			if (replaced != null)
+			{
+				replaced.cancelTask();
+			}
 		}
 		else if ((lvl == 0) && (lease == 0))
 		{
@@ -742,8 +773,11 @@ public class Castle extends AbstractResidence
 			final int diffLease = lease - _function.get(type).getLease();
 			if (diffLease > 0)
 			{
-				_function.remove(type);
-				_function.put(type, new CastleFunction(type, lvl, lease, 0, rate, -1, false));
+				final CastleFunction replaced = _function.put(type, new CastleFunction(type, lvl, lease, 0, rate, -1, false));
+				if (replaced != null)
+				{
+					replaced.cancelTask();
+				}
 			}
 			else
 			{
@@ -1009,6 +1043,15 @@ public class Castle extends AbstractResidence
 			owner.addReputationScore(FeatureConfig.TAKE_CASTLE_POINTS);
 			owner.broadcastToOnlineMembers(new SystemMessage(SystemMessageId.SINCE_YOUR_CLAN_EMERGED_VICTORIOUS_FROM_THE_SIEGE_S1_POINTS_HAVE_BEEN_ADDED_TO_YOUR_CLAN_S_REPUTATION_SCORE).addInt(FeatureConfig.TAKE_CASTLE_POINTS));
 		}
+		
+		// The siege is settled: the next one starts without a former owner.
+		_formerOwner = null;
+	}
+	
+	/** Forgets the former owner recorded by an owner change outside a siege (admin set/remove), so the next siege starts clean. */
+	public void clearFormerOwner()
+	{
+		_formerOwner = null;
 	}
 	
 	public void updateShowNpcCrest()

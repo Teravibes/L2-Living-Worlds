@@ -219,7 +219,7 @@ final class ClanCastleDirector
 		{
 			return;
 		}
-		final int owner = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
+		final int owner = SevenSigns.getInstance().getStrifeEffectOwner();
 		final int limit = ClanCastleRules.taxLimit(owner == SevenSigns.CABAL_DAWN, owner == SevenSigns.CABAL_DUSK);
 		final int target = ClanCastleRules.taxPick(leader.getTraits(), limit);
 		final long real = now; // the rest between two changes is in cold time: it is the cold layer's own, not a stock timestamp
@@ -305,7 +305,7 @@ final class ClanCastleDirector
 		final int[] all = tickets.getItemIds();
 		final int perCastle = MercTicketManager.GUARDIAN_TYPES_COUNT;
 		final int[] ids = java.util.Arrays.copyOfRange(all, (castle.getResidenceId() - 1) * perCastle, castle.getResidenceId() * perCastle);
-		final int seal = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
+		final int seal = SevenSigns.getInstance().getStrifeEffectOwner(); // the same rule the mercenary manager sells and MercTicket places by (R9)
 		final int ticket = ClanCastleRules.cheapestTicket(ids, id -> (seal == SevenSigns.CABAL_DAWN) || ((seal == SevenSigns.CABAL_DUSK) ? SevenSigns.getInstance().checkIsRookiePostingTicket(id) : !SevenSigns.getInstance().checkIsDawnPostingTicket(id)), ClanCastleDirector::ticketPrice);
 		if (ticket == 0)
 		{
@@ -438,7 +438,7 @@ final class ClanCastleDirector
 				break;
 			}
 		}
-		final int owner = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
+		final int owner = SevenSigns.getInstance().getStrifeEffectOwner();
 		return ClanCastleRules.sealPrice(price, owner == SevenSigns.CABAL_DAWN, owner == SevenSigns.CABAL_DUSK);
 	}
 

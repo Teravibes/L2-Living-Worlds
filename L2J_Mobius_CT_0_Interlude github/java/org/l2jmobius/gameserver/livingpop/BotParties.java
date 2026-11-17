@@ -42,7 +42,7 @@ import java.util.TreeMap;
 public final class BotParties
 {
 	/** The server's party experience bonus by member count (Party.BONUS_EXP_SP, one member first). */
-	private static final double[] EXP_BONUS = { 1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20 };
+	private static final double[] EXP_BONUS = { 1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72 };
 	/** Classes of the Warcryer line, the only supports that swing in the hot party AI (Warcryer, Doomcryer). */
 	private static final Set<Integer> SWINGING_SUPPORTS = Set.of(52, 116);
 

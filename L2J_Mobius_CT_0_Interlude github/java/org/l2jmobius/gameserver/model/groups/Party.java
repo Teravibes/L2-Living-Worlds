@@ -88,7 +88,7 @@ public class Party extends AbstractPlayerGroup
 	// @formatter:off
 	private static final double[] BONUS_EXP_SP =
 	{
-		1.0, 1.10, 1.20, 1.30, 1.40, 1.50, 2.0, 2.10, 2.20
+		1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72
 	};
 	// @formatter:on
 	
@@ -284,6 +284,27 @@ public class Party extends AbstractPlayerGroup
 				member.sendPacket(PartySmallWindowDeleteAll.STATIC_PACKET);
 				member.sendPacket(new PartySmallWindowAll(member, this));
 				member.broadcastUserInfo();
+			}
+		}
+		
+		refreshPartyEffectIcons();
+	}
+	
+	/**
+	 * Resends the party buff icons of all members and their summons, cleared on the client by PartySmallWindowDeleteAll.
+	 */
+	public void refreshPartyEffectIcons()
+	{
+		for (Player member : _members)
+		{
+			if (member != null)
+			{
+				member.updateEffectIcons(true);
+				final Summon summon = member.getSummon();
+				if (summon != null)
+				{
+					summon.updateEffectIcons();
+				}
 			}
 		}
 	}
@@ -1138,15 +1159,9 @@ public class Party extends AbstractPlayerGroup
 					sqLevelSum += (member.getLevel() * member.getLevel());
 				}
 				
-				int i = members.size() - 1;
-				if (i < 1)
+				if (members.size() < 2)
 				{
 					return members;
-				}
-				
-				if (i >= BONUS_EXP_SP.length)
-				{
-					i = BONUS_EXP_SP.length - 1;
 				}
 				
 				for (Player member : members)

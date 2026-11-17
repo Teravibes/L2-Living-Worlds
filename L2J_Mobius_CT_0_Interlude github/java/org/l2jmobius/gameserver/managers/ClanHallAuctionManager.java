@@ -23,8 +23,8 @@ package org.l2jmobius.gameserver.managers;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -34,7 +34,7 @@ import org.l2jmobius.gameserver.model.residences.ClanHallAuction;
 public class ClanHallAuctionManager
 {
 	protected static final Logger LOGGER = Logger.getLogger(ClanHallAuctionManager.class.getName());
-	private final List<ClanHallAuction> _auctions = new ArrayList<>();
+	private final List<ClanHallAuction> _auctions = new CopyOnWriteArrayList<>(); // changed by the pool threads (end, cancel) while the Auctioneer lists it
 	
 	private static final String[] ITEM_INIT_DATA =
 	{
@@ -93,6 +93,11 @@ public class ClanHallAuctionManager
 	
 	public void reload()
 	{
+		for (ClanHallAuction auction : _auctions)
+		{
+			auction.close(); // the old objects must not end their auctions beside the reloaded ones
+		}
+		
 		_auctions.clear();
 		load();
 	}
@@ -105,7 +110,9 @@ public class ClanHallAuctionManager
 		{
 			while (rs.next())
 			{
-				_auctions.add(new ClanHallAuction(rs.getInt("id")));
+				final ClanHallAuction auction = new ClanHallAuction(rs.getInt("id"));
+				_auctions.add(auction);
+				auction.startEndTask(); // listed first: an overdue auction ends at once and finds itself in the list
 			}
 			
 			LOGGER.info(getClass().getSimpleName() + ": Loaded " + _auctions.size() + " auction(s)");
@@ -118,28 +125,15 @@ public class ClanHallAuctionManager
 	
 	public ClanHallAuction getAuction(int auctionId)
 	{
-		final int index = getAuctionIndex(auctionId);
-		if (index >= 0)
+		for (ClanHallAuction auction : _auctions)
 		{
-			return _auctions.get(index);
-		}
-		
-		return null;
-	}
-	
-	public int getAuctionIndex(int auctionId)
-	{
-		ClanHallAuction auction;
-		for (int i = 0; i < _auctions.size(); i++)
-		{
-			auction = _auctions.get(i);
-			if ((auction != null) && (auction.getId() == auctionId))
+			if (auction.getId() == auctionId)
 			{
-				return i;
+				return auction;
 			}
 		}
 		
-		return -1;
+		return null;
 	}
 	
 	public List<ClanHallAuction> getAuctions()
@@ -172,7 +166,9 @@ public class ClanHallAuctionManager
 			Statement s = con.createStatement())
 		{
 			s.executeUpdate("INSERT INTO `auction` VALUES " + ITEM_INIT_DATA[i]);
-			_auctions.add(new ClanHallAuction(id));
+			final ClanHallAuction auction = new ClanHallAuction(id);
+			_auctions.add(auction);
+			auction.startEndTask();
 			LOGGER.info(getClass().getSimpleName() + ": Created auction for ClanHall: " + id);
 		}
 		catch (Exception e)

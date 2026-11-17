@@ -1723,6 +1723,93 @@ final class PhantomLivingAdapter
 	}
 
 	/**
+	 * Puts one new piece on a live Living Population bot for the l2admin Give item tool, by the game's own equip. Nothing is destroyed
+	 * before the game has put the new piece on: the piece in the chosen earring or ring slot is taken off first (the game fills the left
+	 * one first otherwise), the game itself takes off what the new piece displaces (the old piece, a shield under a two-handed weapon, the
+	 * legs under a full-body chest), and only once the new piece is worn are the displaced pieces destroyed, as the bot's own gear changes
+	 * destroy what they replace. When the game does not put it on, the new piece is destroyed and the old pieces go back on: the same
+	 * items, so their enchants and augmentations stay. Game thread only, under the bot's lock.
+	 * @param phantom the bot
+	 * @param itemId the piece
+	 * @param slot the slot the GM chose
+	 * @return null when it is worn, else why not (then nothing changed)
+	 */
+	public String livingGiveGear(Player phantom, int itemId, LivingGear.Slot slot)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		if (!canEquip(phantom, template))
+		{
+			return "the game's own equip rules refuse it (race, class, level or a condition of the item)";
+		}
+		if (ColdHeroes.isWeapon(itemId) && !phantom.isHero())
+		{
+			return "only a hero wears a hero weapon";
+		}
+		if (CursedWeaponsManager.getInstance().isCursed(itemId) || (phantom.isCursedWeaponEquipped() && (template instanceof Weapon)))
+		{
+			return "a cursed weapon is in play (the item, or the one it bears)";
+		}
+		if (phantom.isInStoreMode())
+		{
+			return "it has a private store open, and the game equips nothing then; give again once it has closed it";
+		}
+		final Inventory inventory = phantom.getInventory();
+		final Weapon before = phantom.getActiveWeaponItem();
+		final List<Item> old = new ArrayList<>();
+		final Set<Integer> seen = new HashSet<>();
+		for (int paperdoll : LIVING_GEAR_SLOTS)
+		{
+			final Item item = inventory.getPaperdollItem(paperdoll);
+			if ((item != null) && ((item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor)) && seen.add(item.getObjectId()))
+			{
+				old.add(item);
+			}
+		}
+		final int chosen = switch (slot)
+		{
+			case EAR1 -> Inventory.PAPERDOLL_REAR;
+			case EAR2 -> Inventory.PAPERDOLL_LEAR;
+			case RING1 -> Inventory.PAPERDOLL_RFINGER;
+			case RING2 -> Inventory.PAPERDOLL_LFINGER;
+			default -> -1;
+		};
+		if ((chosen >= 0) && (inventory.getPaperdollItem(chosen) != null))
+		{
+			inventory.unEquipItemInSlot(chosen);
+		}
+		final Item given = inventory.addItem(ItemProcessType.REWARD, itemId, 1, phantom, null);
+		if (given != null)
+		{
+			inventory.equipItem(given);
+		}
+		if ((given == null) || !given.isEquipped())
+		{
+			if (given != null)
+			{
+				inventory.destroyItem(ItemProcessType.DESTROY, given, phantom, null);
+			}
+			for (Item item : old)
+			{
+				if (!item.isEquipped() && (inventory.getItemByObjectId(item.getObjectId()) != null))
+				{
+					inventory.equipItem(item);
+				}
+			}
+			return "the game did not put it on";
+		}
+		for (Item item : old)
+		{
+			if (!item.isEquipped() && !CursedWeaponsManager.getInstance().isCursed(item.getId()))
+			{
+				inventory.destroyItem(ItemProcessType.DESTROY, item, phantom, null);
+			}
+		}
+		_mgr.livingWeaponChanged(phantom, before);
+		showLivingLook(phantom);
+		return null;
+	}
+
+	/**
 	 * Puts the augmentation its row records on the weapon a live Living Population bot wears, as the server's refine does
 	 * (the bonuses apply at once, as on an equip). Does nothing when the live weapon is not that weapon or is augmented
 	 * already, so it can run every step. Game thread only.

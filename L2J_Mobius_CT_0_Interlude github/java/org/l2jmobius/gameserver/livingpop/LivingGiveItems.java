@@ -444,33 +444,44 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(plan.refusal());
 				}
-				final long count = request.count();
+				final int id = request.itemId();
+				final long held = switch (plan.kind())
+				{
+					case POTION -> bot.getPotionCount(id);
+					case ESCAPE -> bot.getEscapes();
+					case SHOT -> (bot.getShotItem() == id) ? bot.getSoulshots() : 0L; // another shot item is only here when it held none, or the GM chose to replace it
+					default -> (bot.getArrowItem() == id) ? bot.getArrows() : 0L;
+				};
+				final long count = GiveItems.stackRoom(held, request.count()); // a live character holds one stack of it, so the row never holds more
+				if (count <= 0L)
+				{
+					return GiveItems.Verdict.no(who + " carries as many " + itemName(id) + " as one stack holds (" + DecisionLog.num(Integer.MAX_VALUE) + ")");
+				}
 				switch (plan.kind())
 				{
 					case POTION:
 					{
-						bot.addPotions(request.itemId(), count);
+						bot.addPotions(id, count);
 						break;
 					}
 					case ESCAPE:
 					{
-						bot.setEscapes(bot.getEscapes() + count);
+						bot.setEscapes(held + count);
 						break;
 					}
 					case SHOT:
 					{
-						final long held = (bot.getShotItem() == request.itemId()) ? bot.getSoulshots() : 0L; // another shot item is only here when it held none, or the GM chose to replace it
-						bot.setShotItem(request.itemId());
+						bot.setShotItem(id);
 						bot.setSoulshots(held + count);
 						break;
 					}
 					default:
 					{
-						bot.setArrows(request.itemId(), ((bot.getArrowItem() == request.itemId()) ? bot.getArrows() : 0L) + count);
+						bot.setArrows(id, held + count);
 						break;
 					}
 				}
-				final String text = "Gives " + who + " " + DecisionLog.num(count) + " " + itemName(request.itemId());
+				final String text = "Gives " + who + " " + DecisionLog.num(count) + " " + itemName(id) + ((count < request.count()) ? " (as many as one stack holds now)" : "");
 				afterGift(bot, () ->
 				{
 					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + itemName(request.itemId()) + " by a GM");

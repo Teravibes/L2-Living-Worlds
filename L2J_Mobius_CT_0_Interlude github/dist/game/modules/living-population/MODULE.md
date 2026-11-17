@@ -662,7 +662,9 @@ again. Answers go to `LivingPopulation-give-results.json` (the last 400, two ful
 refused, `message`, `at`).
 
 - **Simulated bots** are changed in their rows (gear, supplies, adena, recipes) on the resolver thread. A bag gift is
-  refused (a simulated bot has no bag). Adena stops at the purse limit (2,147,483,647).
+  refused (a simulated bot has no bag). Adena stops at the purse limit (2,147,483,647), and potions (per kind), Scrolls
+  of Escape, shots and arrows at one stack (2,147,483,647, what its live character can hold); the answer gives the
+  amount that went in.
 - **Live bots** are changed on their character, on the handoff's game-thread executor (where the bot's own gear changes
   run, under the same bot lock; a shutdown waits for it). Gear goes on by the game's own equip after its equip rules are
   checked: nothing is taken off before that, the piece in the chosen earring or ring slot is taken off first (the game

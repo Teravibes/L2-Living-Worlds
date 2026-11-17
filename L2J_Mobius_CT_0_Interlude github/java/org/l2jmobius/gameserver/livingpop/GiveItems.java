@@ -202,6 +202,18 @@ public final class GiveItems
 	}
 
 	/**
+	 * How many of a supply a simulated bot's row takes: a live character holds it as one stack of at most {@link Integer#MAX_VALUE}
+	 * (the handoff clamps there), so the row never holds more.
+	 * @param held how many it holds
+	 * @param count how many the GM gives
+	 * @return how many go in (0 when the stack is full)
+	 */
+	public static long stackRoom(long held, long count)
+	{
+		return Math.max(0L, Math.min(Math.max(0L, count), Integer.MAX_VALUE - Math.max(0L, held)));
+	}
+
+	/**
 	 * What the Bag slot never takes, by the same rules as the equip path: a cursed weapon never (only the game's own cursed weapon events
 	 * hand one out, show everything or not); a hero weapon only for a hero, and then only with show everything.
 	 * @param name the item's name

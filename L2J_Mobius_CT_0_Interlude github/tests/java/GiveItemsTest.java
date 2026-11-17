@@ -235,6 +235,10 @@ public class GiveItemsTest
 		truth(GiveItems.coldSupply(1341, fighter, 30, false, 0, 0, 0, 0, 1, true).refusal() == null, "arrows of the bow's grade go in");
 		truth(GiveItems.coldSupply(1342, fighter, 30, false, 0, 0, 0, 0, 1, true).refusal() != null, "arrows of another grade do not");
 		truth(GiveItems.coldSupply(6577, fighter, 80, true, 0, 0, 0, 0, 0, false).refusal() != null, "a bag item is refused for a simulated bot even when forced");
+		eq(1_000_000L, GiveItems.stackRoom(5L, 1_000_000L), "a supply gift with room goes in whole");
+		eq(5L, GiveItems.stackRoom(Integer.MAX_VALUE - 5L, 1_000_000L), "near a full stack only what fits goes in (the real amount is reported)");
+		eq(0L, GiveItems.stackRoom(Integer.MAX_VALUE, 10L), "a full stack takes none (refused)");
+		eq(0L, GiveItems.stackRoom(Long.MAX_VALUE - 1L, 1_000_000L), "a row above one stack takes none and never overflows");
 		truth(GiveItems.shotGrade(1463) == 1 && GiveItems.shotGrade(3952) == 5 && GiveItems.shotGrade(57) == -1, "shot grades are read from the supply tables");
 		truth(GiveItems.legalSupplies(fighter, 30, 1, true).contains(1341) && !GiveItems.legalSupplies(fighter, 30, 1, false).contains(1341), "legal supplies list arrows only for a bow");
 		truth(GiveItems.legalSupplies(mystic, 30, 1, false).contains(dSpirit) && !GiveItems.legalSupplies(mystic, 30, 1, false).contains(dSoulshot), "a mystic's legal shots are spiritshots");

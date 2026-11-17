@@ -2276,6 +2276,10 @@ public final class LivingClans
 					sb.append(",\"text\":").append(ColdBotStatus.quote(ClanGoalDirector.describe(goal, mates, _raids)));
 					sb.append(",\"forBot\":").append(goal.forBot()).append(",\"setAt\":").append(goal.setAt());
 					sb.append(",\"progress\":").append(goal.progress()).append(",\"need\":").append(goal.need()).append(",\"budget\":").append(goal.allowance()).append(",\"spent\":").append(goal.spent());
+					if (goal.item() != 0)
+					{
+						sb.append(",\"item\":").append(goal.item()); // the item the goal is after, for its icon in the monitor
+					}
 					// What the goal waits on and whether it buys with its budget at all (FPC-439): a level paid in SP and adena, and a raid, buy nothing.
 					final ClanRules.Cost cost = (goal.kind() == ClanGoals.Kind.LEVEL) ? ClanRules.levelCost(clan.getLevel()) : null;
 					sb.append(",\"spends\":").append((goal.kind() == ClanGoals.Kind.GEAR) || (goal.kind() == ClanGoals.Kind.CRAFT) || ((cost != null) && (cost.item() != 0)));

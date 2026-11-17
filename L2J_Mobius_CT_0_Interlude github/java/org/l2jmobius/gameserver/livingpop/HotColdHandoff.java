@@ -471,7 +471,7 @@ public class HotColdHandoff
 	/**
 	 * What each hot bot's live character is wearing, for the monitoring snapshot. Read-only; a bot whose character is
 	 * still spawning is left out.
-	 * @return by bot id, the equipped items as {slot, item name with enchant, grade}; items that are not gear have no grade
+	 * @return by bot id, the equipped items as {slot, item name with enchant, grade, item id, enchant}; items that are not gear have an empty grade
 	 */
 	public Map<Long, List<String[]>> hotEquipment()
 	{
@@ -489,15 +489,13 @@ public class HotColdHandoff
 				final String name = item.getTemplate().getName() + ((item.getEnchantLevel() > 0) ? (" +" + item.getEnchantLevel()) : "");
 				// Weapons, armor and jewelry carry their grade for the gear line; arrows and the like carry none.
 				final boolean gear = (item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor);
-				items.add(gear ? new String[]
+				items.add(new String[]
 				{
 					slotName(item.getTemplate().getBodyPart()),
 					name,
-					ColdBotStatus.gradeName(item.getTemplate().getCrystalType().ordinal())
-				} : new String[]
-				{
-					slotName(item.getTemplate().getBodyPart()),
-					name
+					gear ? ColdBotStatus.gradeName(item.getTemplate().getCrystalType().ordinal()) : "",
+					String.valueOf(item.getId()),
+					String.valueOf(item.getEnchantLevel())
 				});
 			}
 			result.put(entry.getKey(), items);

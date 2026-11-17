@@ -649,6 +649,11 @@ public class LivingPopulationTest
 		check("gear grade follows the tier", json.contains("\"gearLevel\":20,\"gearGrade\":\"D\""));
 		check("a hot bot lists what it wears", json.contains("\"equipment\":[{\"slot\":\"weapon\",\"item\":\"Sword of Revolution +3\"},{\"slot\":\"chest\",\"item\":\"Mithril \\\"Shirt\\\"\"}]"));
 		check("a cold bot lists no worn items", json.indexOf("\"equipment\"") == json.lastIndexOf("\"equipment\""));
+		final java.util.Map<Long, List<String[]>> withIds = new java.util.HashMap<>();
+		withIds.put(2L, java.util.List.<String[]> of(new String[] { "weapon", "Sword of Revolution +3", "D", "129", "3" }, new String[] { "chest", "Leather Shirt", "none", "22", "0" }, new String[] { "other", "Wooden Arrow", "", "17", "0" }));
+		final String idJson = ColdBotStatus.render(java.util.List.of(hot), 0, 1L, 10, withIds, level -> 1000L, 80);
+		check("a worn item carries its id and enchant for the monitor's icons", idJson.contains("{\"slot\":\"weapon\",\"item\":\"Sword of Revolution +3\",\"grade\":\"D\",\"id\":129,\"enchant\":3}"));
+		check("an unenchanted worn item has no enchant, and an item without a grade has no grade", idJson.contains("{\"slot\":\"chest\",\"item\":\"Leather Shirt\",\"grade\":\"none\",\"id\":22}") && idJson.contains("{\"slot\":\"other\",\"item\":\"Wooden Arrow\",\"id\":17}"));
 		check("the short render has starter gear", ColdBotStatus.render(java.util.List.of(cold), 0, 1L).contains("\"gearLevel\":0,\"gearGrade\":\"none\""));
 		// A worn piece with a grade carries it for the panel's gear line; one without (arrows) carries none.
 		final java.util.Map<Long, List<String[]>> graded = new java.util.HashMap<>();

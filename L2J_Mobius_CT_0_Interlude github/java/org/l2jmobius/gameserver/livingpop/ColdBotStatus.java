@@ -217,6 +217,15 @@ public final class ColdBotStatus
 					{
 						sb.append(",\"grade\":").append(quote(piece[2]));
 					}
+					// The item id lets the monitor show the item's icon; the enchant shows on it as +N.
+					if ((piece.length > 3) && (piece[3] != null) && piece[3].matches("\\d+"))
+					{
+						sb.append(",\"id\":").append(piece[3]);
+					}
+					if ((piece.length > 4) && (piece[4] != null) && piece[4].matches("[1-9]\\d*"))
+					{
+						sb.append(",\"enchant\":").append(piece[4]);
+					}
 					sb.append('}');
 				}
 				sb.append("],");

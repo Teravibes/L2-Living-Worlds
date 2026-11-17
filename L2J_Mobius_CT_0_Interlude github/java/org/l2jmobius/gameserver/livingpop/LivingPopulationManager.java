@@ -5745,7 +5745,9 @@ public class LivingPopulationManager
 				{
 					entry.getKey().label(),
 					(piece == null) ? ("item " + entry.getValue()) : piece.name(),
-					(piece == null) ? "" : ColdBotStatus.gradeName(piece.grade())
+					(piece == null) ? "" : ColdBotStatus.gradeName(piece.grade()),
+					String.valueOf(entry.getValue()),
+					"0"
 				});
 			}
 			equipment.put(bot.getId(), items);

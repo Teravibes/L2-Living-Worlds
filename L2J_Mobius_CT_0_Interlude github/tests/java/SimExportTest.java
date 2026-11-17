@@ -243,6 +243,11 @@ public class SimExportTest
 			final Map<String, Object> rateLine = (Map<String, Object>) Json.parse(SimExport.economyLineFor(sample, 0, 0L, rateLedger, 600_000L, stock.totals(), id -> 0L, null, 6));
 			final double perHour = (((Number) rateLine.get("adena_created")).doubleValue() * 3_600_000.0) / ((Number) rateLine.get("window_ms")).doubleValue();
 			truth(Math.abs(perHour - 60_000.0) <= 60.0, "10 minute samples " + ((sample - bucketStart) / 1000L) + " s into a ledger bucket give the true 60,000 adena per sim hour (got " + Math.round(perHour) + "; within 0.1%, one 60 ms drop)");
+			@SuppressWarnings("unchecked")
+			final Map<String, Object> shortLine = (Map<String, Object>) Json.parse(SimExport.economyLineFor(sample, 0, 0L, rateLedger, 300_000L, stock.totals(), id -> 0L, null, 6));
+			final long shortWindow = ((Number) shortLine.get("window_ms")).longValue();
+			final double shortPerHour = (shortWindow <= 0L) ? 0.0 : ((((Number) shortLine.get("adena_created")).doubleValue() * 3_600_000.0) / shortWindow);
+			truth((shortWindow >= EconomyLedger.bucketMs()) && (Math.abs(shortPerHour - 60_000.0) <= 60.0), "5 minute samples " + ((sample - bucketStart) / 1000L) + " s into a ledger bucket cover a whole bucket and give the true rate (window " + shortWindow + " ms, got " + Math.round(shortPerHour) + ")");
 		}
 
 		final Path ecoFolder = Files.createTempDirectory("simexport-eco");

@@ -573,8 +573,13 @@ public final class SimExport implements DecisionLog.Sink
 	public static String economyLineFor(long at, int coldBots, long coldAdena, EconomyLedger ledger, long sampleMs, Map<String, Map<Integer, Long>> stock, IntToLongFunction price, ShotDemand shots, int demandHours)
 	{
 		final long bucket = EconomyLedger.bucketMs();
-		final long span = Math.max(bucket, Math.min(3_600_000L, sampleMs));
-		final long from = (Math.floorDiv(at - span, bucket) + 1) * bucket;
+		long span = Math.max(bucket, Math.min(3_600_000L, sampleMs));
+		long from = (Math.floorDiv(at - span, bucket) + 1) * bucket;
+		if ((at - from) < bucket) // a short sample near a bucket edge would cover almost nothing (none at all exactly on it): take in the bucket before too
+		{
+			span += bucket;
+			from -= bucket;
+		}
 		return economyLine(at, coldBots, coldAdena, ledger.money(null, span, at), at - from, stock, price, shots, demandHours);
 	}
 

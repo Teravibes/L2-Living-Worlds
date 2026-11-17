@@ -57,7 +57,7 @@ final class LivingPopulationStateFiles
 
 		LivingPopulationOrders orders();
 		LivingPopulationTestGear testGear();
-		void give(List<?> entries);
+		void give(Map<?, ?> root);
 
 		ShotDemand shotDemand();
 		CrowdRules.Memory crowd();
@@ -776,10 +776,6 @@ final class LivingPopulationStateFiles
 				saveResetMarker();
 				LOGGER.info("LivingPopulation: population reset requested from the monitor; " + _host.bots().size() + " bot(s) marked for removal, the market is wiped once they are gone.");
 			}
-			if (root.get("give") instanceof List<?> gifts)
-			{
-				_host.give(gifts); // the monitor's Give item tool: each entry is answered in LivingPopulation-give-results.json
-			}
 			if (root.get("remove") instanceof List<?> list)
 			{
 				final Map<Long, ColdBot> byId = new HashMap<>();
@@ -804,6 +800,14 @@ final class LivingPopulationStateFiles
 				{
 					LOGGER.info("LivingPopulation: " + marked + " bot(s) marked for removal from the monitor.");
 				}
+			}
+			try
+			{
+				_host.give(root); // the monitor's Give item tool, last: it can never stop a removal or reset in the same file
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: the Give item requests in " + file + " failed: " + e.getMessage(), e);
 			}
 		}
 		catch (Json.JsonException e)

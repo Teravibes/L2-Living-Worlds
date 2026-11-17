@@ -1,0 +1,35 @@
+{
+  "about": "Give item cross-check: GiveItemsTest (Java) checks GiveItems.legalGear gives 'legal' for this bot and catalog; living_give_item_test.js checks the picker lists exactly 'legal'. Change both sides together.",
+  "level": 45,
+  "fit": { "armor": "HEAVY", "weapons": ["SWORD", "BLUNT"], "mage": false, "shield": true, "hands": 0 },
+  "worn": { "WEAPON": 13, "CHEST": 31 },
+  "pieces": [
+    { "i": 10, "n": "Sword", "k": "WEAPON", "g": 1, "t": "SWORD" },
+    { "i": 11, "n": "S Sword", "k": "WEAPON", "g": 5, "t": "SWORD" },
+    { "i": 12, "n": "Staff", "k": "WEAPON", "g": 1, "t": "BLUNT", "m": 1 },
+    { "i": 13, "n": "Big Sword", "k": "WEAPON", "g": 2, "t": "SWORD", "h": 1 },
+    { "i": 14, "n": "Bow", "k": "WEAPON", "g": 1, "t": "BOW" },
+    { "i": 15, "n": "Cursed Sword", "k": "WEAPON", "g": 1, "t": "SWORD", "cursed": 1 },
+    { "i": 16, "n": "Odd Sword", "k": "WEAPON", "g": 1, "t": "SWORD", "nowear": 1 },
+    { "i": 6611, "n": "Infinity Blade", "k": "WEAPON", "g": 2, "t": "SWORD" },
+    { "i": 20, "n": "Shield", "k": "SHIELD", "g": 1, "t": "SHIELD" },
+    { "i": 30, "n": "Heavy Chest", "k": "CHEST", "g": 2, "t": "HEAVY" },
+    { "i": 31, "n": "Full Armor", "k": "CHEST", "g": 2, "t": "HEAVY", "f": 1 },
+    { "i": 33, "n": "Robe Chest", "k": "CHEST", "g": 1, "t": "MAGIC" },
+    { "i": 32, "n": "Heavy Legs", "k": "LEGS", "g": 1, "t": "HEAVY" },
+    { "i": 50, "n": "Helmet", "k": "HEAD", "g": 2, "t": "HEAVY|LIGHT" },
+    { "i": 51, "n": "Circlet", "k": "HEAD", "g": 1, "t": "MAGIC" },
+    { "i": 60, "n": "Necklace", "k": "NECK", "g": 2, "t": "NONE" },
+    { "i": 61, "n": "Earring", "k": "EAR", "g": 1, "t": "NONE" },
+    { "i": 62, "n": "Ring", "k": "RING", "g": 3, "t": "NONE" },
+    { "i": 63, "n": "Ring C", "k": "RING", "g": 2, "t": "NONE" }
+  ],
+  "legal": {
+    "WEAPON": [10, 13],
+    "CHEST": [30, 31],
+    "HEAD": [50],
+    "NECK": [60],
+    "EAR": [61],
+    "RING": [63]
+  }
+}

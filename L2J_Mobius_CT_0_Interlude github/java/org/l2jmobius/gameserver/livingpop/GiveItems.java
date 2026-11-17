@@ -42,6 +42,12 @@ public final class GiveItems
 	public static final long MAX_UNSTACKED = 20L;
 	/** The most requests one file may carry; the rest are refused. */
 	public static final int MAX_PER_FILE = 200;
+	/** The answers the results file keeps: two files' worth, so a full file's answers never push each other out before the monitor reads them. */
+	public static final int RESULTS_KEPT = 2 * MAX_PER_FILE;
+	/** The most bots the snapshot describes for the picker at once (the ones the monitor asked about most recently). */
+	public static final int MAX_DESCRIBED = 20;
+	/** How long the snapshot keeps describing a bot after the monitor last asked about it or gave it something (real time). */
+	public static final long DESCRIBE_MS = 15L * 60_000L;
 
 	private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 	private static final int PROBE_MYSTIC = 10; // class ids that tell the shot kinds apart (see shotGrade)
@@ -174,11 +180,25 @@ public final class GiveItems
 	/**
 	 * @param count how many a request gives
 	 * @param stackable whether the item stacks
+	 * @param multiple whether the server makes one item per unit of an unstackable item (GeneralConfig.MULTIPLE_ITEM_DROP; off: one item, whatever the count)
+	 * @param held how many of a stackable item the character holds already
 	 * @return null when the count is fine for the item, else why not
 	 */
-	public static String bagCount(long count, boolean stackable)
+	public static String bagCount(long count, boolean stackable, boolean multiple, long held)
 	{
-		return (!stackable && (count > MAX_UNSTACKED)) ? ("at most " + MAX_UNSTACKED + " of an item that does not stack") : null;
+		if (!stackable && (count > MAX_UNSTACKED))
+		{
+			return "at most " + MAX_UNSTACKED + " of an item that does not stack";
+		}
+		if (!stackable && !multiple && (count > 1L))
+		{
+			return "this server makes one item per give for items that do not stack (MultipleItemDrop is off); give 1 at a time";
+		}
+		if (stackable && ((held + count) > Integer.MAX_VALUE))
+		{
+			return "it holds " + held + " already; a stack holds at most " + Integer.MAX_VALUE;
+		}
+		return null;
 	}
 
 	/** @return the text in JSON quotes, escaped */
@@ -215,6 +235,49 @@ public final class GiveItems
 		return "{\"id\":" + quote(id) + ",\"status\":\"" + (verdict.ok() ? "ok" : "refused") + "\",\"message\":" + quote(verdict.message()) + ",\"at\":" + realNow + "}";
 	}
 
+	/**
+	 * The bots the snapshot describes for the picker: those the monitor asked about (its "describe" list) or gave something, for
+	 * {@link #DESCRIBE_MS} after the last time, at most {@link #MAX_DESCRIBED} (the oldest ask goes first). Real time: it follows the GM at the
+	 * monitor, not the bots. Thread safe.
+	 */
+	public static final class Described
+	{
+		private final Map<Long, Long> _until = new java.util.HashMap<>();
+
+		/**
+		 * @param botId a bot the monitor asked about
+		 * @param now the wall clock
+		 */
+		public synchronized void ask(long botId, long now)
+		{
+			_until.values().removeIf(until -> until <= now);
+			_until.put(botId, now + DESCRIBE_MS);
+			while (_until.size() > MAX_DESCRIBED)
+			{
+				Long oldest = null;
+				for (Map.Entry<Long, Long> entry : _until.entrySet())
+				{
+					if ((oldest == null) || (entry.getValue() < _until.get(oldest)))
+					{
+						oldest = entry.getKey();
+					}
+				}
+				_until.remove(oldest);
+			}
+		}
+
+		/**
+		 * @param botId a bot
+		 * @param now the wall clock
+		 * @return whether the snapshot describes it now
+		 */
+		public synchronized boolean wanted(long botId, long now)
+		{
+			final Long until = _until.get(botId);
+			return (until != null) && (now < until);
+		}
+	}
+
 	// ----- gear -----
 
 	/**
@@ -238,9 +301,10 @@ public final class GiveItems
 	 * @param force whether the class and grade limits are lifted
 	 * @param worn what it wears
 	 * @param items item facts (for the worn weapon and chest)
+	 * @param facts what the server's data says about the piece and the bot (render safety, cursed weapons)
 	 * @return the result
 	 */
-	public static Equip equipCold(LivingGear.Piece piece, LivingGear.Slot slot, LivingGear.Fit fit, int level, boolean force, Map<LivingGear.Slot, Integer> worn, LivingGear.Items items)
+	public static Equip equipCold(LivingGear.Piece piece, LivingGear.Slot slot, LivingGear.Fit fit, int level, boolean force, Map<LivingGear.Slot, Integer> worn, LivingGear.Items items, Facts facts)
 	{
 		if (piece == null)
 		{
@@ -249,6 +313,18 @@ public final class GiveItems
 		if (piece.kind() != slot.kind())
 		{
 			return new Equip(piece.name() + " is a " + piece.kind().name().toLowerCase() + ", not a " + slot.label() + " slot item", worn, List.of());
+		}
+		if (facts.cursed())
+		{
+			return new Equip(piece.name() + " is a cursed weapon; it only comes through the game's own cursed weapon events", worn, List.of());
+		}
+		if (!facts.wearable())
+		{
+			return new Equip(piece.name() + " is not gear the bots wear (it does not show right on every race, or players never get it); show everything does not lift this", worn, List.of());
+		}
+		if ((piece.kind() == LivingGear.Kind.WEAPON) && facts.bearsCursed())
+		{
+			return new Equip("it bears a cursed weapon, which stays in its hands until the weapon's time ends", worn, List.of());
 		}
 		if (!force)
 		{
@@ -259,6 +335,14 @@ public final class GiveItems
 			if (piece.grade() > LivingGear.allowedGrade(level))
 			{
 				return new Equip(piece.name() + " is " + LivingGear.gradeName(piece.grade()) + " grade; a level " + level + " bot may wear up to " + LivingGear.gradeName(LivingGear.allowedGrade(level)) + " (show everything lifts this)", worn, List.of());
+			}
+			if (ColdHeroes.isWeapon(piece.itemId()))
+			{
+				return new Equip(piece.name() + " is a hero weapon; a bot takes one at the Monument of Heroes when it is a hero (show everything lifts this)", worn, List.of());
+			}
+			if ((slot == LivingGear.Slot.WEAPON) && ColdHeroes.isWeapon(worn.get(LivingGear.Slot.WEAPON)))
+			{
+				return new Equip("it is a hero and keeps its hero weapon until its period ends (show everything lifts this)", worn, List.of());
 			}
 		}
 		final Map<LivingGear.Slot, Integer> after = new EnumMap<>(LivingGear.Slot.class);
@@ -290,6 +374,60 @@ public final class GiveItems
 			replaced.add(worn.get(LivingGear.Slot.LEGS));
 		}
 		return new Equip(null, after, replaced);
+	}
+
+	/**
+	 * What the server's data says about a piece and the bot, beyond its class and level. Neither show everything nor the bot's class lifts these.
+	 * @param wearable whether the piece is gear the bots wear (GearCatalog.wearable: player gear that shows right on every race)
+	 * @param cursed whether the piece is a cursed weapon
+	 * @param bearsCursed whether the bot bears a cursed weapon (its hands are taken)
+	 */
+	public record Facts(boolean wearable, boolean cursed, boolean bearsCursed)
+	{
+		/** Plain player gear on a bot without a cursed weapon. */
+		public static final Facts PLAIN = new Facts(true, false, false);
+	}
+
+	/** The slot the legal lists test a kind in: the first slot of that kind (the two earring and ring slots follow the same rules). */
+	static LivingGear.Slot slotOf(LivingGear.Kind kind)
+	{
+		for (LivingGear.Slot slot : LivingGear.Slot.values())
+		{
+			if (slot.kind() == kind)
+			{
+				return slot;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The gear the picker lists by default for a bot: every piece {@link #equipCold} takes without show everything, per kind. The server's
+	 * verdict, so the picker keeps no rules of its own.
+	 * @param pieces every gear piece the server knows
+	 * @param fit what the bot wears (ColdLife.fitOf)
+	 * @param level its level
+	 * @param worn what it wears
+	 * @param items item facts
+	 * @param facts the server's facts for a piece
+	 * @return item ids per kind, ascending
+	 */
+	public static Map<LivingGear.Kind, List<Integer>> legalGear(Iterable<LivingGear.Piece> pieces, LivingGear.Fit fit, int level, Map<LivingGear.Slot, Integer> worn, LivingGear.Items items, java.util.function.Function<LivingGear.Piece, Facts> facts)
+	{
+		final Map<LivingGear.Kind, List<Integer>> legal = new EnumMap<>(LivingGear.Kind.class);
+		for (LivingGear.Kind kind : LivingGear.Kind.values())
+		{
+			legal.put(kind, new ArrayList<>());
+		}
+		for (LivingGear.Piece piece : pieces)
+		{
+			if (equipCold(piece, slotOf(piece.kind()), fit, level, false, worn, items, facts.apply(piece)).refusal() == null)
+			{
+				legal.get(piece.kind()).add(piece.itemId());
+			}
+		}
+		legal.values().forEach(ids -> ids.sort(null));
+		return legal;
 	}
 
 	// ----- supplies -----
@@ -457,7 +595,44 @@ public final class GiveItems
 		}
 	}
 
+	/**
+	 * The supplies the picker lists by default for a simulated bot: those {@link #coldSupply} takes without show everything.
+	 * @return item ids
+	 */
+	public static List<Integer> legalColdSupplies(int classId, int level, int shotItem, long shots, int arrowItem, long arrows, int weaponGrade, boolean bow)
+	{
+		final List<Integer> ids = new ArrayList<>();
+		for (int id : legalSupplies(classId, level, weaponGrade, bow))
+		{
+			if (coldSupply(id, classId, level, false, shotItem, shots, arrowItem, arrows, weaponGrade, bow).refusal() == null)
+			{
+				ids.add(id);
+			}
+		}
+		return ids;
+	}
+
 	// ----- recipes -----
+
+	/**
+	 * The recipe items the picker lists by default for a simulated bot: the cold crafters' recipes {@link #coldRecipe} takes without show
+	 * everything.
+	 * @return recipe item ids, ascending
+	 */
+	public static List<Integer> legalColdRecipes(List<GearCrafting.Recipe> gearList, int level, Crafters.Trade trade, int shotBits, Set<Integer> gearKnown)
+	{
+		final java.util.TreeSet<Integer> ids = new java.util.TreeSet<>();
+		for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
+		{
+			ids.add(recipe.recipeItemId());
+		}
+		for (GearCrafting.Recipe recipe : gearList)
+		{
+			ids.add(recipe.recipeItemId());
+		}
+		ids.removeIf(id -> coldRecipe(id, gearList, level, trade, shotBits, gearKnown, false).refusal() != null);
+		return new ArrayList<>(ids);
+	}
 
 	/**
 	 * What teaching a recipe to a cold bot comes to.

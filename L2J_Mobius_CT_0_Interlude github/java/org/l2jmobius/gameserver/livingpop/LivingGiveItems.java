@@ -25,20 +25,26 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.threads.ThreadPool;
+import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.RecipeData;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
+import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -50,9 +56,12 @@ import org.l2jmobius.gameserver.model.item.recipe.RecipeList;
 /**
  * The server half of the l2admin "Give item" action. The monitor adds a "give" list to {@code LivingPopulation-requests.json}
  * (read by the resolver tick like the remove requests); each entry is applied here, cold bots on the resolver thread through
- * the model's own setters, live bots on a game thread through the character's real inventory and recipe book, and the answer
- * goes to {@code LivingPopulation-give-results.json} next to the snapshot. The snapshot carries what the picker needs for each
- * bot (its "give" object) and the item catalog is written once at start. Behind the module's {@code GiveItems} setting.
+ * the model's own setters, live bots on the handoff's game-thread executor (where the bot's own gear changes run, counted so a
+ * shutdown waits for them) through the character's real inventory and recipe book, and the answer goes to
+ * {@code LivingPopulation-give-results.json} next to the snapshot. The snapshot carries what the picker needs (a "give" object
+ * with the server's own legal lists) only for the bots the monitor asked about (its "describe" list) or gave something; the item
+ * catalog is written once at start. Every gift is booked in the EconomyLedger (ADMIN_GRANTS, ADMIN_ITEMS). Behind the module's
+ * {@code GiveItems} setting.
  */
 final class LivingGiveItems
 {
@@ -69,14 +78,21 @@ final class LivingGiveItems
 	}
 
 	private static final Logger LOGGER = Logger.getLogger(LivingGiveItems.class.getName());
-	private static final int RESULTS_KEPT = 100;
 	private static final int ADENA_ITEM = 57;
+	/** How many seconds a gift waits for a bot switching between live and simulated before it is refused. */
+	private static final int SETTLE_TRIES = 30;
 
 	private final Host _host;
 	private volatile boolean _enabled = true;
 	private volatile GearCatalog _kit; // item data only, when bots keep no gear per slot
-	private final ArrayDeque<String[]> _results = new ArrayDeque<>(); // id, result json; oldest first
-	private final Set<String> _seen = new HashSet<>(); // request ids answered this run: a request file read twice is applied once
+	private volatile List<LivingGear.Piece> _pieces; // every gear piece of the item data, for the legal lists; built once
+	private final GiveItems.Described _described = new GiveItems.Described();
+	// The answers, oldest first (id, result json), and the request ids of this run: answered, or still open on a game thread. All under _results.
+	private final ArrayDeque<String[]> _results = new ArrayDeque<>();
+	private final Set<String> _seen = new HashSet<>();
+	private final Set<String> _open = new HashSet<>();
+	private int _holdWrites; // > 0 while a request file is read: its answers are written once at the end
+	private boolean _unwritten;
 
 	LivingGiveItems(Host host)
 	{
@@ -91,6 +107,15 @@ final class LivingGiveItems
 	boolean enabled()
 	{
 		return _enabled;
+	}
+
+	/**
+	 * @param bot a bot
+	 * @return whether the snapshot carries its "give" object now (the monitor asked about it, or gave it something, lately)
+	 */
+	boolean described(ColdBot bot)
+	{
+		return _enabled && _described.wanted(bot.getId(), System.currentTimeMillis());
 	}
 
 	private Path sibling(String name)
@@ -117,10 +142,50 @@ final class LivingGiveItems
 	// ----- requests -----
 
 	/**
-	 * Applies the give list of a request file. Resolver thread.
-	 * @param entries the list as the JSON parser gave it
+	 * Reads the monitor's part of a request file: "describe" (the bots it wants give data for) and "give" (the gifts). Resolver thread.
+	 * @param root the request file as the JSON parser gave it
 	 */
-	void accept(List<?> entries)
+	void accept(Map<?, ?> root)
+	{
+		if (root.get("describe") instanceof List<?> asked)
+		{
+			for (Object entry : asked)
+			{
+				if ((entry instanceof Map<?, ?> map) && (map.get("id") instanceof Long id) && (map.get("name") instanceof String name))
+				{
+					final ColdBot bot = botById(id);
+					if ((bot != null) && bot.getName().equals(name))
+					{
+						_described.ask(id, System.currentTimeMillis());
+					}
+				}
+			}
+		}
+		if (!(root.get("give") instanceof List<?> entries))
+		{
+			return;
+		}
+		synchronized (_results)
+		{
+			_holdWrites++;
+		}
+		try
+		{
+			give(entries);
+		}
+		finally
+		{
+			synchronized (_results)
+			{
+				if ((--_holdWrites == 0) && _unwritten)
+				{
+					writeResults();
+				}
+			}
+		}
+	}
+
+	private void give(List<?> entries)
 	{
 		if (!_enabled)
 		{
@@ -155,20 +220,14 @@ final class LivingGiveItems
 				}
 				continue;
 			}
-			synchronized (_seen)
+			if (!firstTime(parsed.id()))
 			{
-				if (_seen.size() > 10_000)
-				{
-					_seen.clear();
-				}
-				if (!_seen.add(parsed.id()))
-				{
-					continue;
-				}
+				continue; // read before (the request file was written back with it): applied once, answered again by firstTime
 			}
+			_described.ask(parsed.request().botId(), System.currentTimeMillis()); // its picker shows what the gift changed
 			try
 			{
-				dispatch(parsed.request(), true);
+				dispatch(parsed.request(), 0);
 			}
 			catch (RuntimeException e)
 			{
@@ -178,66 +237,137 @@ final class LivingGiveItems
 		}
 	}
 
-	private void dispatch(GiveItems.Request request, boolean mayRetry)
+	/**
+	 * Notes a request id. A duplicate is never applied again, but it is answered: with its first answer while that is kept, nothing while
+	 * that answer is still to come (a gift on a game thread), else a plain note.
+	 * @return true the first time this run sees the id
+	 */
+	private boolean firstTime(String id)
 	{
-		ColdBot bot = null;
-		for (ColdBot candidate : _host.bots())
+		synchronized (_results)
 		{
-			if (candidate.getId() == request.botId())
+			if (_seen.size() > 10_000)
 			{
-				bot = candidate;
-				break;
+				_seen.retainAll(_open); // the oldest answers are long read; requests still being applied stay known
+			}
+			if (_seen.add(id))
+			{
+				_open.add(id);
+				return true;
+			}
+			if (_open.contains(id))
+			{
+				return false;
+			}
+			for (Iterator<String[]> it = _results.iterator(); it.hasNext();)
+			{
+				final String[] kept = it.next();
+				if (kept[0].equals(id))
+				{
+					it.remove();
+					_results.addLast(kept); // answered again: newest, so it is not the next to go
+					results();
+					return false;
+				}
 			}
 		}
+		answer(id, GiveItems.Verdict.no("already handled earlier in this run (it came twice; its first answer is no longer kept); check the bot before giving again"));
+		return false;
+	}
+
+	private ColdBot botById(long id)
+	{
+		for (ColdBot candidate : _host.bots())
+		{
+			if (candidate.getId() == id)
+			{
+				return candidate;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Applies a gift where the bot's truth is: the row of a simulated bot (resolver thread), the character of a live one (a game thread). A bot
+	 * switching between the two (hot-locked but not yet, or no longer, tracked as a live character) gets the gift once it has settled: the
+	 * row is written over by the character while it is live, and the character is gone once it has cooled, so neither may take it meanwhile.
+	 * @param request the gift
+	 * @param waited how many times it has waited for the bot to settle
+	 */
+	private void dispatch(GiveItems.Request request, int waited)
+	{
+		final ColdBot bot = botById(request.botId());
 		if ((bot == null) || !bot.getName().equals(request.botName()))
 		{
 			answer(request.id(), GiveItems.Verdict.no("no bot " + request.botName() + " with that id (removed, or the list is out of date)"));
 			return;
 		}
 		final Player player = livePlayer(bot);
-		if (bot.isHotLock() && (player == null))
-		{
-			answer(request.id(), GiveItems.Verdict.no(bot.getName() + " is switching between live and simulated; give again in a moment"));
-			return;
-		}
 		if (player == null)
 		{
-			final ColdBot cold = bot;
-			synchronized (cold)
+			synchronized (bot)
 			{
-				answer(request.id(), applyCold(cold, request));
+				if (!bot.isHotLock())
+				{
+					answer(request.id(), applyCold(bot, request));
+					return;
+				}
 			}
+			later(bot, request, waited); // going live, or cooling: its character is not the one to give to
 			return;
 		}
-		final ColdBot hot = bot;
-		ThreadPool.execute(() ->
+		// The live character's inventory changes on the handoff's game-thread executor, where the bot's own gear changes run under the same
+		// lock (refreshHotRows), and counted in its in-flight work, so a shutdown waits for the gift before its last capture.
+		_host.handoff().dispatch(() ->
 		{
 			try
 			{
-				synchronized (hot)
+				synchronized (bot)
 				{
-					if (!hot.isHotLock() || (livePlayer(hot) != player))
+					if (bot.isHotLock() && _host.handoff().tracks(bot.getId(), player) && (World.getInstance().getPlayer(player.getObjectId()) == player))
 					{
-						final ScheduledExecutorService executor = _host.executor();
-						if (mayRetry && (executor != null))
-						{
-							executor.execute(() -> dispatch(request, false)); // it cooled meanwhile: the resolver thread applies it to the row
-						}
-						else
-						{
-							answer(request.id(), GiveItems.Verdict.no(hot.getName() + " changed between live and simulated; give again"));
-						}
+						answer(request.id(), applyHot(bot, player, request)); // a cool that starts now captures it: its capture waits for this lock
 						return;
 					}
-					answer(request.id(), applyHot(hot, player, request));
 				}
+				later(bot, request, waited); // it began to cool meanwhile
 			}
 			catch (RuntimeException e)
 			{
-				LOGGER.log(Level.WARNING, "LivingPopulation: giving an item to " + hot.getName() + " failed: " + e.getMessage(), e);
+				LOGGER.log(Level.WARNING, "LivingPopulation: giving an item to " + bot.getName() + " failed: " + e.getMessage(), e);
 				answer(request.id(), GiveItems.Verdict.no("failed on the server: " + e));
 			}
 		});
+	}
+
+	/** Tries a gift again a second later on the resolver thread, while the bot switches between live and simulated (at most {@link #SETTLE_TRIES} times). */
+	private void later(ColdBot bot, GiveItems.Request request, int waited)
+	{
+		final ScheduledExecutorService executor = _host.executor();
+		if ((waited >= SETTLE_TRIES) || (executor == null) || executor.isShutdown())
+		{
+			answer(request.id(), GiveItems.Verdict.no(bot.getName() + " is still switching between live and simulated; give again in a moment"));
+			return;
+		}
+		try
+		{
+			executor.schedule(() ->
+			{
+				try
+				{
+					dispatch(request, waited + 1);
+				}
+				catch (RuntimeException e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: giving an item to " + bot.getName() + " failed: " + e.getMessage(), e);
+					answer(request.id(), GiveItems.Verdict.no("failed on the server: " + e));
+				}
+			}, 1L, TimeUnit.SECONDS);
+		}
+		catch (RejectedExecutionException e)
+		{
+			answer(request.id(), GiveItems.Verdict.no(bot.getName() + " is switching between live and simulated and the server is stopping; give again after the start"));
+		}
 	}
 
 	private Player livePlayer(ColdBot bot)
@@ -253,6 +383,24 @@ final class LivingGiveItems
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 		return (item == null) ? ("item " + itemId) : item.getName();
+	}
+
+	/** @return what an NPC vendor pays for one (the Market's value of an item), 0 when vendors do not buy it */
+	private static long valueOf(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return ((item == null) || !item.isSellable()) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
+	}
+
+	/** Books given items in the Market view (EconomyLedger ADMIN_ITEMS), at their value. */
+	private static void bookItems(ColdBot bot, int itemId, long count)
+	{
+		EconomyLedger.get().move(EconomyLedger.Move.ADMIN_ITEMS, bot.getTown(), itemId, count, valueOf(itemId) * count);
+	}
+
+	private static GiveItems.Facts facts(GearCatalog gear, int itemId, boolean bearsCursed)
+	{
+		return new GiveItems.Facts(gear.wearable(itemId), CursedWeaponsManager.getInstance().isCursed(itemId), bearsCursed);
 	}
 
 	// ----- cold bots: only what the cold model holds -----
@@ -271,8 +419,7 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no("the simulated bots keep no gear per slot here (travel and gear slots are off, or it has not been converted yet)");
 				}
-				final LivingGear.Fit fit = ColdLife.classFit(gear, bot.getClassId(), bot.getId(), bot.getLevel());
-				final GiveItems.Equip equip = GiveItems.equipCold(gear.piece(request.itemId()), request.slot(), fit, bot.getLevel(), request.force(), worn, gear.items());
+				final GiveItems.Equip equip = GiveItems.equipCold(gear.piece(request.itemId()), request.slot(), ColdLife.fitOf(bot, gear), bot.getLevel(), request.force(), worn, gear.items(), facts(gear, request.itemId(), ColdLife._cursedBearer.test(bot)));
 				if (equip.refusal() != null)
 				{
 					return GiveItems.Verdict.no(equip.refusal());
@@ -280,6 +427,7 @@ final class LivingGiveItems
 				ColdLife.setGear(bot, equip.after(), gear); // the gear tier follows the weapon, as for any gear the bot buys
 				final String text = "Equips " + itemName(request.itemId()) + " on " + who + replaces(equip.replaced());
 				bot.getDecisions().add(now, null, "Given " + itemName(request.itemId()) + " by a GM (" + text + ")");
+				bookItems(bot, request.itemId(), 1L);
 				_host.dao().update(bot);
 				return GiveItems.Verdict.yes(text);
 			}
@@ -321,15 +469,23 @@ final class LivingGiveItems
 				}
 				final String text = "Gives " + who + " " + DecisionLog.num(count) + " " + itemName(request.itemId());
 				bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + itemName(request.itemId()) + " by a GM");
+				bookItems(bot, request.itemId(), count);
 				_host.dao().update(bot);
 				return GiveItems.Verdict.yes(text);
 			}
 			case ADENA:
 			{
-				bot.setAdena(bot.getAdena() + request.count()); // shortcut: not booked in the EconomyLedger (it has no GM or gift flow; a flow would show up as income in its reports), when a flow is wanted add one there
-				bot.getDecisions().add(now, null, "Given " + DecisionLog.num(request.count()) + " adena by a GM");
+				final long before = bot.getAdena();
+				final long added = Math.min(ColdEconomy.MAX_ADENA, before + request.count()) - before; // the purse holds what a character's does
+				if (added <= 0L)
+				{
+					return GiveItems.Verdict.no(who + "'s purse is full (" + DecisionLog.num(ColdEconomy.MAX_ADENA) + " adena)");
+				}
+				bot.setAdena(before + added);
+				EconomyLedger.get().money(EconomyLedger.Flow.ADMIN_GRANTS, bot, null, added);
+				bot.getDecisions().add(now, null, "Given " + DecisionLog.num(added) + " adena by a GM");
 				_host.dao().update(bot);
-				return GiveItems.Verdict.yes("Gives " + who + " " + DecisionLog.num(request.count()) + " adena");
+				return GiveItems.Verdict.yes("Gives " + who + " " + DecisionLog.num(added) + " adena" + ((added < request.count()) ? " (its purse is full now)" : ""));
 			}
 			case RECIPE:
 			{
@@ -341,6 +497,7 @@ final class LivingGiveItems
 				learnCold(bot, plan);
 				final String text = "Teaches " + who + " " + itemName(request.itemId()) + ((plan.note() == null) ? "" : (" (" + plan.note() + ")"));
 				bot.getDecisions().add(now, null, "Taught " + itemName(request.itemId()) + " by a GM");
+				bookItems(bot, request.itemId(), 1L);
 				_host.dao().update(bot);
 				return GiveItems.Verdict.yes(text);
 			}
@@ -393,25 +550,20 @@ final class LivingGiveItems
 			{
 				final GearCatalog gear = shop();
 				final Map<LivingGear.Slot, Integer> worn = PhantomManager.getInstance().livingGearOf(player);
-				final LivingGear.Fit fit = ColdLife.classFit(gear, bot.getClassId(), bot.getId(), bot.getLevel());
-				final GiveItems.Equip equip = GiveItems.equipCold(gear.piece(request.itemId()), request.slot(), fit, bot.getLevel(), request.force(), worn, gear.items());
+				final GiveItems.Equip equip = GiveItems.equipCold(gear.piece(request.itemId()), request.slot(), ColdLife.fitOf(bot, gear), bot.getLevel(), request.force(), worn, gear.items(), facts(gear, request.itemId(), player.isCursedWeaponEquipped()));
 				if (equip.refusal() != null)
 				{
 					return GiveItems.Verdict.no(equip.refusal());
 				}
-				PhantomManager.getInstance().livingWearGear(player, LivingGear.items(equip.after())); // the replaced pieces are taken off and destroyed, as for the bot's own gear changes
-				final Map<LivingGear.Slot, Integer> on = PhantomManager.getInstance().livingGearOf(player);
-				if (java.util.Objects.equals(on.get(request.slot()), request.itemId()))
+				final String refused = PhantomManager.getInstance().livingGiveGear(player, request.itemId(), request.slot()); // checks the game's rules before anything is taken off
+				if (refused != null)
 				{
-					mirrorGear(bot, on);
-					bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (equipped)");
-					return GiveItems.Verdict.yes("Equips " + template.getName() + " on " + who + replaces(equip.replaced()));
+					return GiveItems.Verdict.no(who + ": " + refused + "; nothing was changed");
 				}
-				PhantomManager.getInstance().livingWearGear(player, LivingGear.items(worn)); // the character refused it: its old pieces come back
-				player.getInventory().addItem(ItemProcessType.REWARD, request.itemId(), 1, player, null);
-				mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player));
-				bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (the character could not wear it: in its bag)");
-				return GiveItems.Verdict.yes(who + " could not wear " + template.getName() + " (the game's own equip rules); it is in its bag and nothing was replaced");
+				mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player)); // as worn: an earring or ring may sit in the other slot of its pair
+				bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (equipped)");
+				bookItems(bot, request.itemId(), 1L);
+				return GiveItems.Verdict.yes("Equips " + template.getName() + " on " + who + replaces(equip.replaced()));
 			}
 			case SUPPLY:
 			{
@@ -434,21 +586,21 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no("use the Adena slot");
 				}
-				final String tooMany = GiveItems.bagCount(request.count(), template.isStackable());
-				if (tooMany != null)
-				{
-					return GiveItems.Verdict.no(tooMany);
-				}
 				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + template.getName() + " in " + who + "'s bag");
 			}
 			case ADENA:
 			{
-				if (!_host.handoff().payHot(bot.getId(), request.count())) // also notes it so the purse capture does not count it as live play
+				final long before = player.getAdena();
+				player.addAdena(ItemProcessType.REWARD, (int) Math.min(Integer.MAX_VALUE, request.count()), null, false); // the game clamps at its MaxAdena
+				final long added = player.getAdena() - before;
+				if (added <= 0L)
 				{
-					return GiveItems.Verdict.no(who + "'s character is not in the world any more; give again");
+					return GiveItems.Verdict.no(who + "'s purse is full (" + DecisionLog.num(PlayerConfig.MAX_ADENA) + " adena, the server's MaxAdena)");
 				}
-				bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " adena by a GM");
-				return GiveItems.Verdict.yes("Gives " + who + " " + DecisionLog.num(Math.min(request.count(), Integer.MAX_VALUE)) + " adena");
+				EconomyLedger.get().hotAdjust(bot.getId(), added); // booked here: the purse capture when it cools does not count it as live play
+				EconomyLedger.get().money(EconomyLedger.Flow.ADMIN_GRANTS, bot, null, added);
+				bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(added) + " adena by a GM");
+				return GiveItems.Verdict.yes("Gives " + who + " " + DecisionLog.num(added) + " adena" + ((added < request.count()) ? " (its purse is full now)" : ""));
 			}
 			case RECIPE:
 			{
@@ -463,7 +615,8 @@ final class LivingGiveItems
 
 	private GiveItems.Verdict addToBag(ColdBot bot, Player player, GiveItems.Request request, ItemTemplate template, String text)
 	{
-		final String tooMany = GiveItems.bagCount(request.count(), template.isStackable());
+		final long held = template.isStackable() ? player.getInventory().getInventoryItemCount(request.itemId(), -1) : 0L;
+		final String tooMany = GiveItems.bagCount(request.count(), template.isStackable(), GeneralConfig.MULTIPLE_ITEM_DROP, held);
 		if (tooMany != null)
 		{
 			return GiveItems.Verdict.no(tooMany);
@@ -473,6 +626,7 @@ final class LivingGiveItems
 			return GiveItems.Verdict.no("the character could not take it");
 		}
 		bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM");
+		bookItems(bot, request.itemId(), request.count());
 		return GiveItems.Verdict.yes(text);
 	}
 
@@ -484,8 +638,7 @@ final class LivingGiveItems
 		{
 			return GiveItems.Verdict.no(template.getName() + " is not a recipe");
 		}
-		final boolean dwarven = recipe.isDwarvenRecipe();
-		final String refusal = GiveItems.hotRecipeRefusal(player.hasRecipeList(recipe.getId()), dwarven, dwarven ? player.getDwarvenCraft() : player.getCommonCraft(), recipe.getLevel(), dwarven ? player.getDwarvenRecipeBook().size() : player.getCommonRecipeBook().size(), dwarven ? player.getDwarfRecipeLimit() : player.getCommonRecipeLimit(), PlayerConfig.IS_CRAFTING_ENABLED);
+		final String refusal = hotRecipeRefusal(player, recipe);
 		if (refusal != null)
 		{
 			return GiveItems.Verdict.no(bot.getName() + ": " + refusal + " (a live bot learns by the game's own rules; show everything does not lift them)");
@@ -506,7 +659,14 @@ final class LivingGiveItems
 			learnCold(bot, plan); // a crafter that cools afterwards makes it too
 		}
 		bot.getDecisions().add(LivingClock.now(), null, "Taught " + template.getName() + " by a GM");
-		return GiveItems.Verdict.yes("Teaches " + bot.getName() + " " + template.getName() + " (" + (dwarven ? "dwarven" : "common") + " recipe book)");
+		bookItems(bot, request.itemId(), 1L);
+		return GiveItems.Verdict.yes("Teaches " + bot.getName() + " " + template.getName() + " (" + (recipe.isDwarvenRecipe() ? "dwarven" : "common") + " recipe book)");
+	}
+
+	private static String hotRecipeRefusal(Player player, RecipeList recipe)
+	{
+		final boolean dwarven = recipe.isDwarvenRecipe();
+		return GiveItems.hotRecipeRefusal(player.hasRecipeList(recipe.getId()), dwarven, dwarven ? player.getDwarvenCraft() : player.getCommonCraft(), recipe.getLevel(), dwarven ? player.getDwarvenRecipeBook().size() : player.getCommonRecipeBook().size(), dwarven ? player.getDwarfRecipeLimit() : player.getCommonRecipeLimit(), PlayerConfig.IS_CRAFTING_ENABLED);
 	}
 
 	private void mirrorGear(ColdBot bot, Map<LivingGear.Slot, Integer> on)
@@ -525,25 +685,45 @@ final class LivingGiveItems
 		final String json = GiveItems.resultJson(id, verdict, System.currentTimeMillis());
 		synchronized (_results)
 		{
+			_open.remove(id);
+			_results.removeIf(kept -> kept[0].equals(id));
 			_results.addLast(new String[]
 			{
 				id,
 				json
 			});
-			while (_results.size() > RESULTS_KEPT)
+			while (_results.size() > GiveItems.RESULTS_KEPT)
 			{
 				_results.removeFirst();
 			}
-			final StringBuilder sb = new StringBuilder("{\"results\":[");
-			boolean first = true;
-			for (String[] result : _results)
-			{
-				sb.append(first ? "" : ",").append(result[1]);
-				first = false;
-			}
-			write(sibling("LivingPopulation-give-results.json"), sb.append("]}").toString());
+			results();
 		}
 		LOGGER.info("LivingPopulation: give " + id + ": " + verdict.message());
+	}
+
+	/** Writes the answers now, or once the request file being read is done. Caller holds {@code _results}. */
+	private void results()
+	{
+		if (_holdWrites > 0)
+		{
+			_unwritten = true;
+			return;
+		}
+		writeResults();
+	}
+
+	/** Caller holds {@code _results}. */
+	private void writeResults()
+	{
+		_unwritten = false;
+		final StringBuilder sb = new StringBuilder("{\"results\":[");
+		boolean first = true;
+		for (String[] result : _results)
+		{
+			sb.append(first ? "" : ",").append(result[1]);
+			first = false;
+		}
+		write(sibling("LivingPopulation-give-results.json"), sb.append("]}").toString());
 	}
 
 	private static void write(Path file, String text)
@@ -562,8 +742,31 @@ final class LivingGiveItems
 
 	// ----- what the picker reads -----
 
+	/** @return every gear piece of the server's item data (built once) */
+	private List<LivingGear.Piece> pieces(GearCatalog gear)
+	{
+		List<LivingGear.Piece> pieces = _pieces;
+		if (pieces == null)
+		{
+			pieces = new ArrayList<>();
+			for (ItemTemplate item : ItemData.getInstance().getAllItems())
+			{
+				final LivingGear.Piece piece = (item == null) ? null : gear.piece(item.getId());
+				if (piece != null)
+				{
+					pieces.add(piece);
+				}
+			}
+			pieces = Collections.unmodifiableList(pieces);
+			_pieces = pieces;
+		}
+		return pieces;
+	}
+
 	/**
-	 * The snapshot's "give" object for a bot: what it wears, what it may be given by default, its crafting and recipes.
+	 * The snapshot's "give" object for a bot: what it wears, its known recipes and shot stock, and the server's own verdict on what it may
+	 * be given by default ("legal": gear ids per kind; "supplies"; "recipeLegal"), so the picker keeps no rules of its own. Only for the
+	 * bots {@link #described} names.
 	 * @param bot the bot
 	 * @return the JSON object text, or null when it could not be built
 	 */
@@ -574,19 +777,8 @@ final class LivingGiveItems
 			final GearCatalog gear = shop();
 			final Player player = livePlayer(bot);
 			final Map<LivingGear.Slot, Integer> worn = (player != null) ? PhantomManager.getInstance().livingGearOf(player) : LivingGear.decode(bot.getGear());
-			final LivingGear.Fit fit = ColdLife.classFit(gear, bot.getClassId(), bot.getId(), bot.getLevel());
-			final StringBuilder sb = new StringBuilder("{\"maxGrade\":").append(LivingGear.allowedGrade(bot.getLevel()));
-			sb.append(",\"armor\":").append(GiveItems.quote(fit.armor()));
-			sb.append(",\"weapons\":[");
+			final StringBuilder sb = new StringBuilder("{\"gear\":{");
 			boolean first = true;
-			for (String type : new java.util.TreeSet<>(fit.weapons()))
-			{
-				sb.append(first ? "" : ",").append(GiveItems.quote(type));
-				first = false;
-			}
-			sb.append("],\"mage\":").append(fit.mage()).append(",\"shield\":").append(fit.shield()).append(",\"hands\":").append(fit.hands());
-			sb.append(",\"gear\":{");
-			first = true;
 			if (worn != null)
 			{
 				for (Map.Entry<LivingGear.Slot, Integer> entry : worn.entrySet())
@@ -595,24 +787,39 @@ final class LivingGiveItems
 					first = false;
 				}
 			}
-			final LivingGear.Piece weapon = ((worn == null) || (worn.get(LivingGear.Slot.WEAPON) == null)) ? null : gear.piece(worn.get(LivingGear.Slot.WEAPON));
-			sb.append("},\"supplies\":[");
-			first = true;
-			for (int id : GiveItems.legalSupplies(bot.getClassId(), bot.getLevel(), (weapon == null) ? 0 : weapon.grade(), (weapon != null) && "BOW".equals(weapon.type())))
+			sb.append("},\"legal\":{");
+			if ((worn != null) && ((player != null) || (_host.gear() != null))) // a simulated bot without gear slots takes no gear
 			{
-				sb.append(first ? "" : ",").append(id);
-				first = false;
+				final boolean bearsCursed = (player != null) ? player.isCursedWeaponEquipped() : ColdLife._cursedBearer.test(bot);
+				final Map<LivingGear.Kind, List<Integer>> legal = GiveItems.legalGear(pieces(gear), ColdLife.fitOf(bot, gear), bot.getLevel(), worn, gear.items(), piece -> facts(gear, piece.itemId(), bearsCursed));
+				first = true;
+				for (Map.Entry<LivingGear.Kind, List<Integer>> entry : legal.entrySet())
+				{
+					sb.append(first ? "" : ",").append(GiveItems.quote(entry.getKey().name())).append(':');
+					ids(sb, entry.getValue());
+					first = false;
+				}
 			}
-			sb.append("],\"shotItem\":").append(bot.getShotItem()).append(",\"shots\":").append(bot.getSoulshots());
-			final Crafters.Trade trade = _host.tradeOf(bot);
-			final int dwarven = (player != null) ? player.getDwarvenCraft() : ((trade != null) ? GearCrafting.craftLevelFor(bot.getLevel()) : 0);
-			final int common = (player != null) ? player.getCommonCraft() : 0;
-			sb.append(",\"craft\":{\"dwarven\":").append(dwarven).append(",\"common\":").append(common).append(",\"trade\":").append(GiveItems.quote((trade == null) ? "" : trade.name().toLowerCase())).append("},\"recipes\":[");
+			final LivingGear.Piece weapon = ((worn == null) || (worn.get(LivingGear.Slot.WEAPON) == null)) ? null : gear.piece(worn.get(LivingGear.Slot.WEAPON));
+			final int weaponGrade = (weapon == null) ? 0 : weapon.grade();
+			final boolean bow = (weapon != null) && "BOW".equals(weapon.type());
+			sb.append("},\"supplies\":");
+			ids(sb, (player != null) ? GiveItems.legalSupplies(bot.getClassId(), bot.getLevel(), weaponGrade, bow) : GiveItems.legalColdSupplies(bot.getClassId(), bot.getLevel(), bot.getShotItem(), bot.getSoulshots(), bot.getArrowItem(), bot.getArrows(), weaponGrade, bow));
+			sb.append(",\"shotItem\":").append(bot.getShotItem()).append(",\"shots\":").append(bot.getSoulshots());
 			final Set<Integer> known = new java.util.TreeSet<>();
+			final List<Integer> recipeLegal = new ArrayList<>();
 			if (player != null)
 			{
 				player.getDwarvenRecipeBook().forEach(recipe -> known.add(recipe.getRecipeId()));
 				player.getCommonRecipeBook().forEach(recipe -> known.add(recipe.getRecipeId()));
+				for (RecipeList recipe : RecipeData.getInstance().getAllRecipes())
+				{
+					if (hotRecipeRefusal(player, recipe) == null)
+					{
+						recipeLegal.add(recipe.getRecipeId());
+					}
+				}
+				recipeLegal.sort(null);
 			}
 			else
 			{
@@ -624,20 +831,31 @@ final class LivingGiveItems
 						known.add(recipe.recipeItemId());
 					}
 				}
+				recipeLegal.addAll(GiveItems.legalColdRecipes(_host.gearRecipeList(), bot.getLevel(), _host.tradeOf(bot), bot.getRecipes(), bot.getGearRecipes()));
 			}
-			first = true;
-			for (int id : known)
-			{
-				sb.append(first ? "" : ",").append(id);
-				first = false;
-			}
-			return sb.append("]}").toString();
+			sb.append(",\"recipes\":");
+			ids(sb, known);
+			sb.append(",\"recipeLegal\":");
+			ids(sb, recipeLegal);
+			return sb.append('}').toString();
 		}
 		catch (RuntimeException e)
 		{
 			LOGGER.log(Level.FINE, "LivingPopulation: no give data for " + bot.getName() + ": " + e.getMessage(), e);
 			return null;
 		}
+	}
+
+	private static void ids(StringBuilder sb, Iterable<Integer> ids)
+	{
+		sb.append('[');
+		boolean first = true;
+		for (int id : ids)
+		{
+			sb.append(first ? "" : ",").append(id);
+			first = false;
+		}
+		sb.append(']');
 	}
 
 	/** Writes the item catalog the picker reads, on a pool thread (it reads every item), once at start. */

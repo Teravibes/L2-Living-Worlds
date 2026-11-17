@@ -4568,7 +4568,7 @@ public class LivingPopulationManager
 			{
 				final Crafters.Trade trade = tradeOf(bot);
 				bot.setCraftTrade((trade == null) ? null : trade.name().toLowerCase());
-				bot.setGiveJson(_give.enabled() ? _give.describe(bot) : null);
+				bot.setGiveJson(_give.described(bot) ? _give.describe(bot) : null); // only the bots the monitor asked about: the snapshot stays small
 			}
 			String json = ColdBotStatus.render(_bots, _targetLevel, LivingClock.now(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
 			{
@@ -5775,7 +5775,7 @@ public class LivingPopulationManager
 		@Override public int strifeDays() { return _strifeDays; }
 		@Override public StrifeContest.Scoring strifeScoring() { return _strifeScoring; }
 
-		@Override public void give(List<?> entries) { _give.accept(entries); }
+		@Override public void give(Map<?, ?> root) { _give.accept(root); }
 		@Override public LivingPopulationOrders orders() { return _orders; }
 		@Override public LivingPopulationTestGear testGear() { return _testGear; }
 

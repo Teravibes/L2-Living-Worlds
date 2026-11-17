@@ -1,4 +1,9 @@
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +38,10 @@ public class GiveItemsTest
 	{
 		parsing();
 		gear();
+		serverFacts();
+		legalLists();
+		described();
+		crossCheck();
 		supplies();
 		recipes();
 		results();
@@ -68,7 +77,10 @@ public class GiveItemsTest
 		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"BAG\",\"item\":5,\"count\":-4}").request() == null, "a negative count is refused");
 		truth(parse("{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",\"kind\":\"BAG\",\"item\":5,\"count\":1.5}").request() == null, "a fractional count is refused");
 		truth(GiveItems.parse("not an object").error() != null, "a non-object entry is refused");
-		truth(GiveItems.bagCount(21, false) != null && GiveItems.bagCount(21, true) == null, "an unstackable item is capped, a stackable one is not");
+		truth(GiveItems.bagCount(21, false, true, 0) != null && GiveItems.bagCount(21, true, true, 0) == null, "an unstackable item is capped, a stackable one is not");
+		truth(GiveItems.bagCount(2, false, false, 0) != null && GiveItems.bagCount(1, false, false, 0) == null && GiveItems.bagCount(2, false, true, 0) == null, "with MultipleItemDrop off the server makes one unstackable item, so only 1 is taken");
+		truth(GiveItems.bagCount(10, true, true, Integer.MAX_VALUE - 5L) != null && GiveItems.bagCount(5, true, true, Integer.MAX_VALUE - 5L) == null, "a stack never grows past what an int holds");
+		truth(GiveItems.RESULTS_KEPT >= GiveItems.MAX_PER_FILE, "the results file keeps at least a full request file's answers");
 	}
 
 	private static Map<LivingGear.Slot, Integer> worn(Object... pairs)
@@ -84,25 +96,111 @@ public class GiveItemsTest
 	private static void gear()
 	{
 		final Map<LivingGear.Slot, Integer> have = worn(LivingGear.Slot.WEAPON, 10, LivingGear.Slot.SHIELD, 20, LivingGear.Slot.CHEST, 30, LivingGear.Slot.LEGS, 32);
-		GiveItems.Equip equip = GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, ITEMS);
+		GiveItems.Equip equip = GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, ITEMS, GiveItems.Facts.PLAIN);
 		truth((equip.refusal() == null) && (equip.after().get(LivingGear.Slot.WEAPON) == 11) && equip.replaced().equals(List.of(10)), "a legal weapon replaces the old one and names it");
 		eq(10L, have.get(LivingGear.Slot.WEAPON), "the bot's own gear map is not touched");
-		truth(GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 30, false, have, ITEMS).refusal() != null, "a grade the level may not wear is refused");
-		truth(GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 30, true, have, ITEMS).refusal() == null, "show everything lifts the grade limit");
-		truth(GiveItems.equipCold(STAFF, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, ITEMS).refusal() != null, "a caster's weapon is refused for a fighter class");
-		truth(GiveItems.equipCold(STAFF, LivingGear.Slot.WEAPON, WARRIOR, 80, true, have, ITEMS).refusal() == null, "show everything lifts the class limit");
-		truth(GiveItems.equipCold(ROBE, LivingGear.Slot.CHEST, WARRIOR, 80, false, have, ITEMS).refusal() != null, "a robe is refused for a heavy class");
-		truth(GiveItems.equipCold(SWORD, LivingGear.Slot.CHEST, WARRIOR, 80, true, have, ITEMS).refusal() != null, "a weapon into the chest slot is refused even when forced");
-		truth(GiveItems.equipCold(null, LivingGear.Slot.WEAPON, WARRIOR, 80, true, have, ITEMS).refusal() != null, "an item that is not gear is refused");
-		equip = GiveItems.equipCold(TWO_HANDER, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, ITEMS);
+		truth(GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 30, false, have, ITEMS, GiveItems.Facts.PLAIN).refusal() != null, "a grade the level may not wear is refused");
+		truth(GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 30, true, have, ITEMS, GiveItems.Facts.PLAIN).refusal() == null, "show everything lifts the grade limit");
+		truth(GiveItems.equipCold(STAFF, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, ITEMS, GiveItems.Facts.PLAIN).refusal() != null, "a caster's weapon is refused for a fighter class");
+		truth(GiveItems.equipCold(STAFF, LivingGear.Slot.WEAPON, WARRIOR, 80, true, have, ITEMS, GiveItems.Facts.PLAIN).refusal() == null, "show everything lifts the class limit");
+		truth(GiveItems.equipCold(ROBE, LivingGear.Slot.CHEST, WARRIOR, 80, false, have, ITEMS, GiveItems.Facts.PLAIN).refusal() != null, "a robe is refused for a heavy class");
+		truth(GiveItems.equipCold(SWORD, LivingGear.Slot.CHEST, WARRIOR, 80, true, have, ITEMS, GiveItems.Facts.PLAIN).refusal() != null, "a weapon into the chest slot is refused even when forced");
+		truth(GiveItems.equipCold(null, LivingGear.Slot.WEAPON, WARRIOR, 80, true, have, ITEMS, GiveItems.Facts.PLAIN).refusal() != null, "an item that is not gear is refused");
+		equip = GiveItems.equipCold(TWO_HANDER, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, ITEMS, GiveItems.Facts.PLAIN);
 		truth((equip.refusal() == null) && !equip.after().containsKey(LivingGear.Slot.SHIELD) && equip.replaced().contains(20), "a two-handed weapon takes the shield off");
 		final Map<LivingGear.Slot, Integer> twoHanded = worn(LivingGear.Slot.WEAPON, 13);
-		truth(GiveItems.equipCold(SHIELD, LivingGear.Slot.SHIELD, WARRIOR, 80, true, twoHanded, ITEMS).refusal() != null, "no shield under a two-handed weapon, even forced");
-		equip = GiveItems.equipCold(FULL, LivingGear.Slot.CHEST, WARRIOR, 80, false, have, ITEMS);
+		truth(GiveItems.equipCold(SHIELD, LivingGear.Slot.SHIELD, WARRIOR, 80, true, twoHanded, ITEMS, GiveItems.Facts.PLAIN).refusal() != null, "no shield under a two-handed weapon, even forced");
+		equip = GiveItems.equipCold(FULL, LivingGear.Slot.CHEST, WARRIOR, 80, false, have, ITEMS, GiveItems.Facts.PLAIN);
 		truth((equip.refusal() == null) && !equip.after().containsKey(LivingGear.Slot.LEGS), "a full-body chest takes the legs off");
-		truth(GiveItems.equipCold(LEGS, LivingGear.Slot.LEGS, WARRIOR, 80, true, worn(LivingGear.Slot.CHEST, 31), ITEMS).refusal() != null, "no legs under a full-body chest");
-		equip = GiveItems.equipCold(CHEST, LivingGear.Slot.CHEST, WARRIOR, 80, false, worn(), ITEMS);
+		truth(GiveItems.equipCold(LEGS, LivingGear.Slot.LEGS, WARRIOR, 80, true, worn(LivingGear.Slot.CHEST, 31), ITEMS, GiveItems.Facts.PLAIN).refusal() != null, "no legs under a full-body chest");
+		equip = GiveItems.equipCold(CHEST, LivingGear.Slot.CHEST, WARRIOR, 80, false, worn(), ITEMS, GiveItems.Facts.PLAIN);
 		truth((equip.refusal() == null) && equip.replaced().isEmpty(), "an empty slot replaces nothing");
+	}
+
+	private static void serverFacts()
+	{
+		final Map<LivingGear.Slot, Integer> have = worn(LivingGear.Slot.WEAPON, 10);
+		truth(GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, true, have, ITEMS, new GiveItems.Facts(true, true, false)).refusal() != null, "a cursed weapon is refused even with show everything");
+		truth(GiveItems.equipCold(CHEST, LivingGear.Slot.CHEST, WARRIOR, 80, true, have, ITEMS, new GiveItems.Facts(false, false, false)).refusal() != null, "gear that does not show right on every race is refused even with show everything");
+		truth(GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, true, have, ITEMS, new GiveItems.Facts(true, false, true)).refusal() != null, "a bot bearing a cursed weapon takes no other weapon");
+		truth(GiveItems.equipCold(CHEST, LivingGear.Slot.CHEST, WARRIOR, 80, false, have, ITEMS, new GiveItems.Facts(true, false, true)).refusal() == null, "but it still takes armor");
+		final LivingGear.Piece hero = new LivingGear.Piece(6611, "Infinity Blade", LivingGear.Kind.WEAPON, 5, "SWORD", false, false, false, 500, 0, 0, 0, 0);
+		final LivingGear.Items withHero = id -> (id == 6611) ? hero : PIECES.get(id);
+		truth(GiveItems.equipCold(hero, LivingGear.Slot.WEAPON, WARRIOR, 80, false, have, withHero, GiveItems.Facts.PLAIN).refusal() != null, "a hero weapon is refused without show everything (a hero takes it at the Monument)");
+		truth(GiveItems.equipCold(hero, LivingGear.Slot.WEAPON, WARRIOR, 80, true, have, withHero, GiveItems.Facts.PLAIN).refusal() == null, "show everything lifts the hero weapon rule");
+		truth(GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, false, worn(LivingGear.Slot.WEAPON, 6611), withHero, GiveItems.Facts.PLAIN).refusal() != null, "a hero keeps its hero weapon without show everything");
+	}
+
+	private static void legalLists()
+	{
+		final LivingGear.Piece ring = new LivingGear.Piece(40, "Ring", LivingGear.Kind.RING, 1, "NONE", false, false, false, 0, 0, 0, 10, 0);
+		final LivingGear.Piece earring = new LivingGear.Piece(41, "Earring", LivingGear.Kind.EAR, 5, "NONE", false, false, false, 0, 0, 0, 30, 0);
+		final List<LivingGear.Piece> all = new ArrayList<>(PIECES.values());
+		all.add(ring);
+		all.add(earring);
+		final Map<LivingGear.Kind, List<Integer>> legal = GiveItems.legalGear(all, WARRIOR, 30, worn(LivingGear.Slot.WEAPON, 10), id -> (id == 40) ? ring : (id == 41) ? earring : PIECES.get(id), piece -> (piece.itemId() == 32) ? new GiveItems.Facts(false, false, false) : GiveItems.Facts.PLAIN);
+		truth(legal.get(LivingGear.Kind.WEAPON).equals(List.of(10, 13)), "the legal weapons are the class's at its grade, sorted: " + legal.get(LivingGear.Kind.WEAPON));
+		truth(legal.get(LivingGear.Kind.CHEST).equals(List.of(30, 31)) && legal.get(LivingGear.Kind.LEGS).isEmpty(), "a robe is not legal for a heavy class, nor gear the server's facts refuse");
+		truth(legal.get(LivingGear.Kind.RING).equals(List.of(40)) && legal.get(LivingGear.Kind.EAR).isEmpty(), "jewelry is listed per kind (both slots of a pair), at the level's grade");
+		final int fighter = 0;
+		truth(!GiveItems.legalColdSupplies(fighter, 30, 1835, 500, 0, 0, 1, false).contains(1463), "a simulated bot holding other shots is not offered a second shot item");
+		truth(GiveItems.legalColdSupplies(fighter, 30, 1463, 500, 0, 0, 1, false).contains(1463), "more of the shots it holds is offered");
+		final List<GearCrafting.Recipe> gearList = List.of(new GearCrafting.Recipe(9000, 100, 1, Map.of(1, 1), 1, 2));
+		truth(GiveItems.legalColdRecipes(gearList, 30, Crafters.Trade.GEAR, 0, Set.of()).equals(List.of(9000)), "a gear crafter is offered the gear recipes it can use");
+		truth(GiveItems.legalColdRecipes(gearList, 30, Crafters.Trade.GEAR, 0, Set.of(9000)).isEmpty(), "not one it knows");
+		truth(GiveItems.legalColdRecipes(gearList, 30, null, 0, Set.of()).isEmpty(), "a bot that does not craft is offered none");
+	}
+
+	private static void described()
+	{
+		final GiveItems.Described described = new GiveItems.Described();
+		final long t = 1_000_000L;
+		truth(!described.wanted(1L, t), "no bot is described before the monitor asks");
+		described.ask(1L, t);
+		truth(described.wanted(1L, t + GiveItems.DESCRIBE_MS - 1L) && !described.wanted(1L, t + GiveItems.DESCRIBE_MS), "an asked bot is described for a while, then no more");
+		for (long id = 2; id <= GiveItems.MAX_DESCRIBED + 1; id++)
+		{
+			described.ask(id, t + id);
+		}
+		truth(!described.wanted(1L, t + 100L) && described.wanted(GiveItems.MAX_DESCRIBED + 1L, t + 100L), "at most " + GiveItems.MAX_DESCRIBED + " bots: the oldest ask goes first");
+		described.ask(2L, t + 200L);
+		described.ask(999L, t + 201L);
+		truth(described.wanted(2L, t + 300L) && !described.wanted(3L, t + 300L), "asking again keeps a bot in");
+	}
+
+	/**
+	 * The picker lists exactly the server's legal ids: tests/js/fixtures/give_legal.json holds a catalog, a bot and the legal lists. This test
+	 * checks GiveItems.legalGear gives those lists; tests/js/living_give_item_test.js checks the picker shows exactly them for that catalog.
+	 */
+	private static void crossCheck() throws Exception
+	{
+		final Map<?, ?> fixture = (Map<?, ?>) Json.parse(Files.readString(Path.of("tests", "js", "fixtures", "give_legal.json"), StandardCharsets.UTF_8));
+		final Map<Integer, LivingGear.Piece> pieces = new HashMap<>();
+		final Map<Integer, GiveItems.Facts> facts = new HashMap<>();
+		for (Object entry : (List<?>) fixture.get("pieces"))
+		{
+			final Map<?, ?> p = (Map<?, ?>) entry;
+			final int id = ((Long) p.get("i")).intValue();
+			pieces.put(id, new LivingGear.Piece(id, (String) p.get("n"), LivingGear.Kind.valueOf((String) p.get("k")), ((Long) p.get("g")).intValue(), (String) p.get("t"), p.containsKey("m"), p.containsKey("h"), p.containsKey("f"), 1, 1, 1, 1, 0));
+			facts.put(id, new GiveItems.Facts(!p.containsKey("nowear"), p.containsKey("cursed"), false));
+		}
+		final Map<?, ?> fit = (Map<?, ?>) fixture.get("fit");
+		final List<String> weapons = new ArrayList<>();
+		((List<?>) fit.get("weapons")).forEach(w -> weapons.add((String) w));
+		final LivingGear.Fit botFit = new LivingGear.Fit((String) fit.get("armor"), Set.copyOf(weapons), Boolean.TRUE.equals(fit.get("mage")), Boolean.TRUE.equals(fit.get("shield")), ((Long) fit.get("hands")).intValue());
+		final Map<LivingGear.Slot, Integer> gear = new EnumMap<>(LivingGear.Slot.class);
+		((Map<?, ?>) fixture.get("worn")).forEach((slot, id) -> gear.put(LivingGear.Slot.valueOf((String) slot), ((Long) id).intValue()));
+		final Map<LivingGear.Kind, List<Integer>> legal = GiveItems.legalGear(pieces.values(), botFit, ((Long) fixture.get("level")).intValue(), gear, pieces::get, piece -> facts.get(piece.itemId()));
+		final Map<?, ?> expected = (Map<?, ?>) fixture.get("legal");
+		for (LivingGear.Kind kind : LivingGear.Kind.values())
+		{
+			final List<Integer> want = new ArrayList<>();
+			if (expected.get(kind.name()) instanceof List<?> ids)
+			{
+				ids.forEach(id -> want.add(((Long) id).intValue()));
+			}
+			truth(legal.get(kind).equals(want), "cross-check fixture: the server's legal " + kind + " list is " + want + " (got " + legal.get(kind) + ")");
+		}
 	}
 
 	private static void supplies()

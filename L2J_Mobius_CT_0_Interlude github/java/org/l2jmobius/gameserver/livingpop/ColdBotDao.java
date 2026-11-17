@@ -284,7 +284,53 @@ public class ColdBotDao
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not move saved bots out of renamed zones, they keep their old zone names: " + e.getMessage(), e);
 			return;
 		}
-		LOGGER.info("LivingPopulation: " + pending.size() + " zone renames applied, " + moved + " saved bots moved.");
+		final int dry = renameDryZones(pending);
+		LOGGER.info("LivingPopulation: " + pending.size() + " zone renames applied, " + moved + " saved bots moved" + ((dry > 0) ? (", " + dry + " remembered dry zones renamed.") : "."));
+	}
+
+	/**
+	 * The dry zone a bot remembers in its stats (counters "dryZone") follows the same renames, once, as the zone column does: each name is looked up in the
+	 * pending lines and replaced at most once, so a chain (A to B, B to C) moves A only to B. A failure is logged and leaves the old name, which only means the
+	 * memory never matches and expires on its own.
+	 * @param pending the rename lines applied now (old name, new name)
+	 * @return how many bots had their remembered dry zone renamed
+	 */
+	private int renameDryZones(List<String[]> pending)
+	{
+		final java.util.Map<String, String> renames = new java.util.HashMap<>();
+		for (String[] rename : pending)
+		{
+			renames.putIfAbsent(rename[0], rename[1]);
+		}
+		final java.util.regex.Pattern dry = java.util.regex.Pattern.compile("\"dryZone\":\"([^\"]*)\"");
+		int renamed = 0;
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement select = con.prepareStatement("SELECT id,stats_json FROM " + TABLE + " WHERE stats_json LIKE ?");
+			PreparedStatement update = con.prepareStatement("UPDATE " + TABLE + " SET stats_json=? WHERE id=? AND stats_json=?"))
+		{
+			select.setString(1, "%\"dryZone\"%");
+			try (ResultSet rs = select.executeQuery())
+			{
+				while (rs.next())
+				{
+					final String json = rs.getString("stats_json");
+					final java.util.regex.Matcher m = dry.matcher(json);
+					if (m.find() && renames.containsKey(m.group(1)))
+					{
+						final String changed = json.substring(0, m.start(1)) + renames.get(m.group(1)) + json.substring(m.end(1));
+						update.setString(1, changed);
+						update.setLong(2, rs.getLong("id"));
+						update.setString(3, json);
+						renamed += update.executeUpdate();
+					}
+				}
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not rename the remembered dry zones, those bots keep the old names until the memory expires: " + e.getMessage(), e);
+		}
+		return renamed;
 	}
 
 	/**

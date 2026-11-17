@@ -733,15 +733,6 @@ public class PhantomPlaystyleEngine
 	}
 
 	/**
-	 * Whether another attempt at a control skill against a player is worth it. Only for controls that last: Trick, Switch
-	 * and Provoke change the target's aggro instantly, have no duration to weigh, and keep their own conditions. A landed control saves the damage the
-	 * enemy would deal during it, and a try gives up the member's own damage for the cast (less what the skill itself
-	 * hits for), so a try pays when {@code landRate x duration x enemyDps > cast x ownDps}. The land rate starts at the
-	 * server's own chance for this skill against this target and moves toward what the fight shows (a miss lowers it,
-	 * a landing raises it), so a resistant target is given up on. A target that dies before the cast finishes is not
-	 * worth controlling at all.
-	 */
-	/**
 	 * Whether {@code skill} brings an effect (stun, debuff, DoT, root...) that {@code focus}, a raid, resists nearly always: the server's
 	 * landing chance ({@link Formulas#calcEffectChance}, which reads the raid's DefenceTrait skills and debuff immunity) is under
 	 * {@link #RAID_MIN_LAND}. Plain damage skills have no effect to land and are never held back here.
@@ -751,6 +742,15 @@ public class PhantomPlaystyleEngine
 		return (skill != null) && focus.isRaid() && skill.hasNegativeEffect() && (skill.getAbnormalTime() > 0) && (Formulas.calcEffectChance(npc, focus, skill) < RAID_MIN_LAND);
 	}
 
+	/**
+	 * Whether another attempt at a control skill against a player is worth it. Only for controls that last: Trick, Switch
+	 * and Provoke change the target's aggro instantly, have no duration to weigh, and keep their own conditions. A landed control saves the damage the
+	 * enemy would deal during it, and a try gives up the member's own damage for the cast (less what the skill itself
+	 * hits for), so a try pays when {@code landRate x duration x enemyDps > cast x ownDps}. The land rate starts at the
+	 * server's own chance for this skill against this target and moves toward what the fight shows (a miss lowers it,
+	 * a landing raises it), so a resistant target is given up on. A target that dies before the cast finishes is not
+	 * worth controlling at all.
+	 */
 	private static boolean controlWorthIt(Player npc, Player enemy, PlayState state, Skill skill)
 	{
 		final int[] tries = state.controlTries.get(controlKey(enemy.getObjectId(), skill.getId()));

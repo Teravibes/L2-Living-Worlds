@@ -81,8 +81,8 @@ public class MercTicket implements IItemHandler
 			return false;
 		}
 		
-		// Checking the Seal of Strife status
-		switch (SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE))
+		// Checking the Seal of Strife status: its effects apply only in the Seal Validation period (R9), as the mercenary manager sells by.
+		switch (SevenSigns.getInstance().getStrifeEffectOwner())
 		{
 			case SevenSigns.CABAL_NULL:
 			{

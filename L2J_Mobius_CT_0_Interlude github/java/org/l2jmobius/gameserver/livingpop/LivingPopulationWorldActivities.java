@@ -1187,7 +1187,11 @@ final class LivingPopulationWorldActivities
 
 	int strifeHolder()
 	{
-		return SevenSignsRules.strifeInForce(SevenSigns.getInstance().isSealValidationPeriod(), org.l2jmobius.gameserver.model.sevensigns.SevenSignsAutoClose.manualCycle() ? _host.strife().holder() : SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE)); // owner decision R9: Strife's effects apply only in the Seal Validation period; with the day timers the server's own cycle decides Strife, for live and paper sieges alike
+		if (org.l2jmobius.gameserver.model.sevensigns.SevenSignsAutoClose.manualCycle())
+		{
+			return _host.strife().holder(); // no day timers: the server may never reach a validation period, so the bots' own contest stands in for the seal and its winner holds Strife for the whole contest
+		}
+		return SevenSigns.getInstance().getStrifeEffectOwner(); // owner decision R9: with the day timers the server's own cycle decides Strife, whose effects apply only in the Seal Validation period, for live and paper sieges alike
 	}
 
 	void onStonesExchanged(Player player, int value)

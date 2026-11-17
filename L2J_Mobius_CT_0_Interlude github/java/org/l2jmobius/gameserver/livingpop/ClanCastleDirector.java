@@ -303,7 +303,7 @@ final class ClanCastleDirector
 		final int[] all = tickets.getItemIds();
 		final int perCastle = MercTicketManager.GUARDIAN_TYPES_COUNT;
 		final int[] ids = java.util.Arrays.copyOfRange(all, (castle.getResidenceId() - 1) * perCastle, castle.getResidenceId() * perCastle);
-		final int seal = SevenSigns.getInstance().getSealOwner(SevenSigns.SEAL_STRIFE);
+		final int seal = SevenSigns.getInstance().getStrifeEffectOwner(); // the same rule the mercenary manager sells and MercTicket places by (R9)
 		final int ticket = ClanCastleRules.cheapestTicket(ids, id -> (seal == SevenSigns.CABAL_DAWN) || ((seal == SevenSigns.CABAL_DUSK) ? SevenSigns.getInstance().checkIsRookiePostingTicket(id) : !SevenSigns.getInstance().checkIsDawnPostingTicket(id)), ClanCastleDirector::ticketPrice);
 		if (ticket == 0)
 		{

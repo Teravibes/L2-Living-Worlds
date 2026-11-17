@@ -73,6 +73,7 @@ game/data/xsd/skills.xsd
 game/data/xsd/spawns.xsd
 game/data/zones/dummy.xml
 game/modules/living-population/ZONE_COMBAT.md
+game/data/scripts/handlers/items/MercTicket.java
 #
 # ---- current release: v0.4.5 ----------------------------------------------
 # Castles, clan halls, Olympiad and noblesse for living bots, progression items (dyes, augments, fishing rewards),

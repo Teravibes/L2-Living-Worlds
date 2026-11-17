@@ -70,6 +70,11 @@ final class PhantomPartyMembership
 		{
 			return;
 		}
+		if (!recruitPlaceAllowed(leader))
+		{
+			leader.sendPacket(new CreatureSay(leader, ChatType.WHISPER, "Party", TOWN_ONLY_REFUSAL));
+			return;
+		}
 		int slots = freeSlots(leader);
 		if (slots <= 0)
 		{
@@ -97,6 +102,18 @@ final class PhantomPartyMembership
 			ThreadPool.schedule(() -> spawnAndApproach(leader, wanted, memberLevel, summonedWhileDead), 400L + (order * SPAWN_STAGGER) + Rnd.get(300));
 			spawned++;
 		}
+	}
+
+	/** What a player hears when FakePlayerRecruitTownOnly turns down a party call made outside a town. */
+	static final String TOWN_ONLY_REFUSAL = "Nobody answers out here. Look for a party in a town.";
+
+	/**
+	 * Whether the player may call phantoms to their party where they stand. With FakePlayerRecruitTownOnly on, only
+	 * inside a town or village (FPC-521), so a party is gathered in town and walks out to hunt, as in retail.
+	 */
+	static boolean recruitPlaceAllowed(Player player)
+	{
+		return !FakePlayersConfig.FAKE_PLAYER_RECRUIT_TOWN_ONLY || player.isInsideZone(ZoneId.TOWN);
 	}
 
 	/** Open party slots a recruiter can still fill, minus members already on the way to them. */
@@ -346,6 +363,10 @@ final class PhantomPartyMembership
 		if (refusal != null)
 		{
 			return refusal;
+		}
+		if (!recruitPlaceAllowed(owner))
+		{
+			return TOWN_ONLY_REFUSAL;
 		}
 		final AlliedGroup group = openAlliedGroup(owner, false);
 		if (group == null)

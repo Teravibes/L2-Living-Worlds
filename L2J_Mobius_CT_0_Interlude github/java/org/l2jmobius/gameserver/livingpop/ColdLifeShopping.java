@@ -21,6 +21,7 @@ package org.l2jmobius.gameserver.livingpop;
 import static org.l2jmobius.gameserver.livingpop.ColdLife.*;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -591,7 +592,8 @@ final class ColdLifeShopping
 		// Gear alone is not worth a trip right after one: it hunts a while first, like a player who just shopped. (Any
 		// other errand still takes it to town, and it buys the gear then.)
 		final long since = now - bot.getShoppedAt();
-		if ((errand[0] != null) && (errand[1] == null) && (bot.getShoppedAt() > 0) && (since >= 0) && (since < GEAR_TRIP_GAP_MS))
+		// A bot wearing no weapon (a shadow weapon wore out) does not wait: it cannot hunt well without one (FPC-509).
+		if ((errand[0] != null) && (errand[1] == null) && ((errand[2] == null) || !errand[2].startsWith(GoalPlanner.WEAPON_KEY)) && (bot.getShoppedAt() > 0) && (since >= 0) && (since < GEAR_TRIP_GAP_MS))
 		{
 			errand[1] = "it shopped " + minutes(since) + " ago and hunts " + minutes(GEAR_TRIP_GAP_MS) + " between gear trips";
 		}
@@ -696,9 +698,10 @@ final class ColdLifeShopping
 		// A few levels before its next grade it holds back the price of that grade's piece: no gear bought now eats it.
 		final LivingGear.Change ahead = nextGradeWish(bot, shop, wishes);
 		bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
+		// Below its grade's weapon, armor and jewelry wait until it can buy that weapon (FPC-512).
 		final long budget = Math.max(0L, full - bot.getGradeReserve());
 		final GearPlanner.Valuation value = gearValue(bot, context);
-		final List<LivingGear.Change> affordable = shopPieces(bot, town, context, gearOf(bot), fit, budget, offers, withEnchants(bot, shop.items()), Set.of());
+		final List<LivingGear.Change> affordable = shopPieces(bot, town, context, gearOf(bot), fit, afterWeaponReserve(budget, weaponReserve(bot, town, context, gearOf(bot), fit, wishes)), offers, withEnchants(bot, shop.items()), Set.of());
 		// Filling an empty slot is always an upgrade, so on its own it is only worth the trip for a piece that costs more
 		// than the trip itself (a cheap no-grade ring waits for a visit made for something else).
 		final long tripCost = EMPTY_SLOT_TRIP_MIN + (usesEscape(bot, town, context) ? prices.escape() : 0L) + feeBack(bot, town, context);
@@ -723,7 +726,7 @@ final class ColdLifeShopping
 			{
 				"Wears no weapon: can afford " + bridge.piece().name() + " for " + DecisionLog.num(bridge.price()) + " adena until its wished weapon is within reach",
 				null,
-				"gear-" + bridge.piece().itemId()
+				GoalPlanner.WEAPON_KEY + bridge.piece().itemId()
 			};
 		}
 		if (!affordable.isEmpty())
@@ -747,6 +750,55 @@ final class ColdLifeShopping
 			"it costs " + DecisionLog.num(wish.price()) + " and it can spend " + DecisionLog.num(budget),
 			"gear-" + wish.piece().itemId()
 		};
+	}
+
+	/**
+	 * What it holds back from armor and jewelry for a weapon of its grade (FPC-512): when it wears a weapon below the grade its level
+	 * allows, its coupons do not cover the weapon and nothing near its next grade is held already, the price of the cheapest weapon of its
+	 * grade that is a good upgrade. Without it every visit spent the money on cheaper armor and rings, and a level 30 mystic wore D armor
+	 * with its starter rod, saving for a 409,000 staff it never reached.
+	 * @param offers what it can buy (or wish for)
+	 * @return the adena to hold back, or 0
+	 */
+	static long weaponReserve(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, List<LivingGear.Offer> offers)
+	{
+		final GearShop shop = context.gear();
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		if ((shop == null) || (allowed <= 0) || (fit == LivingGear.HELD) || isMerchant(bot) || (bot.getGradeReserve() > 0L))
+		{
+			return 0L;
+		}
+		final Integer worn = gear.get(LivingGear.Slot.WEAPON);
+		final LivingGear.Piece wornPiece = (worn == null) ? null : shop.items().piece(worn);
+		if (((wornPiece != null) && (wornPiece.grade() >= allowed)) || (weaponCover(bot, town, context, gear, fit) != GearRules.Cover.NONE))
+		{
+			return 0L;
+		}
+		final LivingGear.Items items = withEnchants(bot, shop.items());
+		final Set<LivingGear.Slot> others = EnumSet.complementOf(EnumSet.of(LivingGear.Slot.WEAPON));
+		final List<LivingGear.Offer> weapons = new ArrayList<>();
+		for (LivingGear.Offer offer : offers)
+		{
+			if ((offer.piece().kind() == LivingGear.Kind.WEAPON) && (offer.piece().grade() >= allowed) && !offer.piece().shadow() && (offer.price() > 0L))
+			{
+				weapons.add(offer);
+			}
+		}
+		weapons.sort(Comparator.comparingLong(LivingGear.Offer::price));
+		for (LivingGear.Offer offer : weapons)
+		{
+			if (!LivingGear.shop(new HashMap<>(gear), fit, bot.getLevel(), offer.price(), List.of(offer), items, others).isEmpty())
+			{
+				return offer.price();
+			}
+		}
+		return 0L;
+	}
+
+	/** @return the budget left for armor and jewelry when a weapon reserve is held: the whole budget once the weapon itself is affordable */
+	static long afterWeaponReserve(long budget, long reserve)
+	{
+		return ((reserve <= 0L) || (budget >= reserve)) ? budget : 0L;
 	}
 
 	/**
@@ -1174,6 +1226,7 @@ final class ColdLifeShopping
 		final List<String> old = new ArrayList<>();
 		final List<String> broke = new ArrayList<>();
 		final List<String> shared = new ArrayList<>();
+		final List<String> gifts = new ArrayList<>();
 		long sold = 0;
 		long traded = 0; // of what it sold, what the town trader paid
 		final Integer held = gear.get(LivingGear.Slot.WEAPON);
@@ -1192,6 +1245,7 @@ final class ColdLifeShopping
 		}
 		// A slot filled on this visit is not shopped again, so it never buys a piece and sells it a round later.
 		final Set<LivingGear.Slot> locked = EnumSet.noneOf(LivingGear.Slot.class);
+		locked.addAll(LivingGear.giftLocked(bot.getGifts(), gear, bot.getLevel(), shop.items())); // a gift a real player gave it is not replaced before a higher grade opens (FPC-520)
 		if (smithed)
 		{
 			locked.add(LivingGear.Slot.WEAPON); // its new dual: the weapon slot is done for this visit
@@ -1236,7 +1290,9 @@ final class ColdLifeShopping
 			// Worked out again here, at the level it has now: on reaching the grade the reserve is free to spend on it.
 			final LivingGear.Change ahead = nextGradeWish(bot, shop, isMerchant(bot) ? offers : withSmithing(withCrafted(withUsed(wearable(shop, shop.wishable(town, bot.getId())), town, context, shop), bot, workshop, town, shop), bot, town, context, fit, false));
 			bot.setGradeReserve((ahead == null) ? 0L : ahead.price());
-			final long budget = Math.max(0L, (paying ? rawUpgradeBudget(bot, cash, context) : upgradeBudget(bot, cash, context)) - bot.getGradeReserve());
+			// Below its grade's weapon, armor and jewelry wait until it can buy that weapon (FPC-512); a piece it ordered and pays for here is not held up.
+			final long open = Math.max(0L, (paying ? rawUpgradeBudget(bot, cash, context) : upgradeBudget(bot, cash, context)) - bot.getGradeReserve());
+			final long budget = paying ? open : afterWeaponReserve(open, weaponReserve(bot, town, context, gear, fit, offers));
 			final List<LivingGear.Change> bought = shopPieces(bot, town, context, gear, fit, budget, offers, withEnchants(bot, shop.items()), locked);
 			if (bought.isEmpty())
 			{
@@ -1278,7 +1334,12 @@ final class ColdLifeShopping
 				for (int itemId : change.removed())
 				{
 					final LivingGear.Piece piece = shop.items().piece(itemId);
-					if ((piece != null) && ClanHooks.giveOutgrown(bot, itemId, context))
+					if ((piece != null) && bot.isGift(itemId) && (context.storage() != null))
+					{
+						bot.getItems().takeIn(itemId, 1L); // a gift is never sold: it goes to its bag (FPC-520)
+						gifts.add(piece.name());
+					}
+					else if ((piece != null) && ClanHooks.giveOutgrown(bot, itemId, context))
 					{
 						shared.add(piece.name()); // a clanmate would wear it: it goes to the clan warehouse instead of the vendor
 					}
@@ -1302,6 +1363,10 @@ final class ColdLifeShopping
 		if (!bridgeOnly)
 		{
 			wishFor(bot, town, context, gear, fit, now);
+		}
+		if (!gifts.isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Put its old " + String.join(", ", gifts) + " in its bag: a gift from a player, never sold"));
 		}
 		if (!broke.isEmpty())
 		{
@@ -1332,7 +1397,10 @@ final class ColdLifeShopping
 		return withUsed(offersIn(shop, town, bot.getId()), town, context, shop);
 	}
 
-	/** @return the money a bot can put toward a bridge weapon: its cash less what it owes the Merchant for a gear order and what is held for a paid quest stop */
+	/**
+	 * @return the money a bot can put toward a bridge weapon: its cash less what it owes the Merchant for a gear order. What it holds for a
+	 *         paid quest stop is not kept from it: it never hunts unarmed to save for a quest (FPC-511)
+	 */
 	private static long bridgeCash(ColdBot bot, long cash, Context context)
 	{
 		long owed = 0L;
@@ -1345,7 +1413,7 @@ final class ColdLifeShopping
 				owed = order.due(); // as upgradeBudget: spoken for
 			}
 		}
-		return Math.max(0L, cash - owed - questCost(bot, context));
+		return Math.max(0L, cash - owed);
 	}
 
 	/**
@@ -1688,6 +1756,20 @@ final class ColdLifeShopping
 	{
 		final GearRules.Params rules = _gearRules;
 		final LivingGear.Fit classFit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		final Map<LivingGear.Slot, Integer> wornGifts = LivingGear.wornGifts(bot.getGifts(), gear, shop.items());
+		if (!wornGifts.isEmpty())
+		{
+			// A gift a real player gave it stays on until a piece of a higher grade comes along (FPC-520).
+			final List<LivingGear.Piece> open = new ArrayList<>();
+			for (LivingGear.Piece piece : pieces)
+			{
+				if ((piece != null) && !LivingGear.giftBlocks(piece, wornGifts))
+				{
+					open.add(piece);
+				}
+			}
+			pieces = open;
+		}
 		List<LivingGear.Piece> allowed = pieces;
 		if (rules != null)
 		{
@@ -1903,6 +1985,14 @@ final class ColdLifeShopping
 				{
 					keep.put(weapon, count);
 				}
+			}
+		}
+		for (int gift : bot.getGifts())
+		{
+			final long count = held.getOrDefault(gift, 0L);
+			if (count > 0L)
+			{
+				keep.put(gift, count); // gear a real player gave it is never sold (FPC-520)
 			}
 		}
 		if (held.containsKey(FishRewards.PROOF))
@@ -2435,10 +2525,11 @@ final class ColdLifeShopping
 		final boolean onFate = (fate != null) && !fate.finished() && fate.quests().contains(234); // Q234's weapon waits in the bag for Reorin, never put on
 		for (Map.Entry<Integer, Long> entry : bot.getItems().held().entrySet())
 		{
-			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? shop.items().piece(entry.getKey()) : null; // a bag copy is +0
-			for (long copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
+			final LivingGear.Piece piece = (shop.wearable(entry.getKey()) && !(onFate && FATE_WEAPONS.contains(entry.getKey()))) ? shop.items().piece(entry.getKey()) : null; // a plain bag copy is +0
+			final List<BotSpares.Spare> spares = (piece == null) ? List.of() : bot.getSpares().of(entry.getKey()); // a copy it took off keeps its +N (FPC-484), the best first
+			for (int copy = 0; (piece != null) && (copy < Math.min(2L, entry.getValue())); copy++)
 			{
-				pieces.add(piece);
+				pieces.add((copy < spares.size()) ? Enchanting.boost(piece, spares.get(copy).enchant()) : piece);
 			}
 		}
 		if (pieces.isEmpty())

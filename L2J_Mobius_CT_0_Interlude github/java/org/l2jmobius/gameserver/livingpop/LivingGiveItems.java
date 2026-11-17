@@ -426,9 +426,12 @@ final class LivingGiveItems
 				}
 				ColdLife.setGear(bot, equip.after(), gear); // the gear tier follows the weapon, as for any gear the bot buys
 				final String text = "Equips " + itemName(request.itemId()) + " on " + who + replaces(equip.replaced());
-				bot.getDecisions().add(now, null, "Given " + itemName(request.itemId()) + " by a GM (" + text + ")");
-				bookItems(bot, request.itemId(), 1L);
-				_host.dao().update(bot);
+				afterGift(bot, () ->
+				{
+					bot.getDecisions().add(now, null, "Given " + itemName(request.itemId()) + " by a GM (" + text + ")");
+					bookItems(bot, request.itemId(), 1L);
+					_host.dao().update(bot);
+				});
 				return GiveItems.Verdict.yes(text);
 			}
 			case SUPPLY:
@@ -468,9 +471,12 @@ final class LivingGiveItems
 					}
 				}
 				final String text = "Gives " + who + " " + DecisionLog.num(count) + " " + itemName(request.itemId());
-				bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + itemName(request.itemId()) + " by a GM");
-				bookItems(bot, request.itemId(), count);
-				_host.dao().update(bot);
+				afterGift(bot, () ->
+				{
+					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + itemName(request.itemId()) + " by a GM");
+					bookItems(bot, request.itemId(), count);
+					_host.dao().update(bot);
+				});
 				return GiveItems.Verdict.yes(text);
 			}
 			case ADENA:
@@ -482,9 +488,12 @@ final class LivingGiveItems
 					return GiveItems.Verdict.no(who + "'s purse is full (" + DecisionLog.num(ColdEconomy.MAX_ADENA) + " adena)");
 				}
 				bot.setAdena(before + added);
-				EconomyLedger.get().money(EconomyLedger.Flow.ADMIN_GRANTS, bot, null, added);
-				bot.getDecisions().add(now, null, "Given " + DecisionLog.num(added) + " adena by a GM");
-				_host.dao().update(bot);
+				afterGift(bot, () ->
+				{
+					EconomyLedger.get().money(EconomyLedger.Flow.ADMIN_GRANTS, bot, null, added);
+					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(added) + " adena by a GM");
+					_host.dao().update(bot);
+				});
 				return GiveItems.Verdict.yes("Gives " + who + " " + DecisionLog.num(added) + " adena" + ((added < request.count()) ? " (its purse is full now)" : ""));
 			}
 			case RECIPE:
@@ -496,9 +505,12 @@ final class LivingGiveItems
 				}
 				learnCold(bot, plan);
 				final String text = "Teaches " + who + " " + itemName(request.itemId()) + ((plan.note() == null) ? "" : (" (" + plan.note() + ")"));
-				bot.getDecisions().add(now, null, "Taught " + itemName(request.itemId()) + " by a GM");
-				bookItems(bot, request.itemId(), 1L);
-				_host.dao().update(bot);
+				afterGift(bot, () ->
+				{
+					bot.getDecisions().add(now, null, "Taught " + itemName(request.itemId()) + " by a GM");
+					bookItems(bot, request.itemId(), 1L);
+					_host.dao().update(bot);
+				});
 				return GiveItems.Verdict.yes(text);
 			}
 			default:
@@ -560,9 +572,12 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(who + ": " + refused + "; nothing was changed");
 				}
-				mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player)); // as worn: an earring or ring may sit in the other slot of its pair
-				bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (equipped)");
-				bookItems(bot, request.itemId(), 1L);
+				afterGift(bot, () ->
+				{
+					mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player)); // as worn: an earring or ring may sit in the other slot of its pair
+					bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (equipped)");
+					bookItems(bot, request.itemId(), 1L);
+				});
 				return GiveItems.Verdict.yes("Equips " + template.getName() + " on " + who + replaces(equip.replaced()));
 			}
 			case SUPPLY:
@@ -602,8 +617,11 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(who + "'s purse is full (" + DecisionLog.num(PlayerConfig.MAX_ADENA) + " adena, the server's MaxAdena)");
 				}
-				GiveItems.hotAdena(bot, added, EconomyLedger.get(), LivingClock.now()); // the row's purse too: no clan tithe or live play on it at the next capture
-				bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(added) + " adena by a GM");
+				afterGift(bot, () ->
+				{
+					GiveItems.hotAdena(bot, added, EconomyLedger.get(), LivingClock.now()); // the row's purse too (raised first): no clan tithe or live play on it at the next capture
+					bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(added) + " adena by a GM");
+				});
 				return GiveItems.Verdict.yes("Gives " + who + " " + DecisionLog.num(added) + " adena" + ((added < request.count()) ? " (its purse is full now)" : ""));
 			}
 			case RECIPE:
@@ -629,8 +647,11 @@ final class LivingGiveItems
 		{
 			return GiveItems.Verdict.no("the character could not take it");
 		}
-		bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM");
-		bookItems(bot, request.itemId(), request.count());
+		afterGift(bot, () ->
+		{
+			bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM");
+			bookItems(bot, request.itemId(), request.count());
+		});
 		return GiveItems.Verdict.yes(text);
 	}
 
@@ -657,13 +678,16 @@ final class LivingGiveItems
 			}
 			return GiveItems.Verdict.no("the game's recipe handler refused it for " + bot.getName());
 		}
-		final GiveItems.RecipePlan plan = GiveItems.coldRecipe(request.itemId(), _host.gearRecipeList(), bot.getLevel(), _host.tradeOf(bot), bot.getRecipes(), bot.getGearRecipes(), true);
-		if (plan.refusal() == null)
+		afterGift(bot, () ->
 		{
-			learnCold(bot, plan); // a crafter that cools afterwards makes it too
-		}
-		bot.getDecisions().add(LivingClock.now(), null, "Taught " + template.getName() + " by a GM");
-		bookItems(bot, request.itemId(), 1L);
+			final GiveItems.RecipePlan plan = GiveItems.coldRecipe(request.itemId(), _host.gearRecipeList(), bot.getLevel(), _host.tradeOf(bot), bot.getRecipes(), bot.getGearRecipes(), true);
+			if (plan.refusal() == null)
+			{
+				learnCold(bot, plan); // a crafter that cools afterwards makes it too
+			}
+			bot.getDecisions().add(LivingClock.now(), null, "Taught " + template.getName() + " by a GM");
+			bookItems(bot, request.itemId(), 1L);
+		});
 		return GiveItems.Verdict.yes("Teaches " + bot.getName() + " " + template.getName() + " (" + (recipe.isDwarvenRecipe() ? "dwarven" : "common") + " recipe book)");
 	}
 
@@ -671,6 +695,22 @@ final class LivingGiveItems
 	{
 		final boolean dwarven = recipe.isDwarvenRecipe();
 		return GiveItems.hotRecipeRefusal(player.hasRecipeList(recipe.getId()), dwarven, dwarven ? player.getDwarvenCraft() : player.getCommonCraft(), recipe.getLevel(), dwarven ? player.getDwarvenRecipeBook().size() : player.getCommonRecipeBook().size(), dwarven ? player.getDwarfRecipeLimit() : player.getCommonRecipeLimit(), PlayerConfig.IS_CRAFTING_ENABLED);
+	}
+
+	/**
+	 * Runs what follows a gift that is applied already (decision log, ledger, the row's mirror of a live character, the row's save). A
+	 * failure there is logged and the gift is still answered done: answered "failed", the GM would give it again and the bot get it twice.
+	 */
+	private static void afterGift(ColdBot bot, Runnable bookkeeping)
+	{
+		try
+		{
+			bookkeeping.run();
+		}
+		catch (RuntimeException e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: a gift to " + bot.getName() + " was applied, but its bookkeeping failed: " + e.getMessage(), e);
+		}
 	}
 
 	private void mirrorGear(ColdBot bot, Map<LivingGear.Slot, Integer> on)

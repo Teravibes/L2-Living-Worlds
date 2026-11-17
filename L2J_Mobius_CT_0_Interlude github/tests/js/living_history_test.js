@@ -221,6 +221,33 @@ const steadyHours = (run, steady) => { let h = 0; run.bots.forEach((rows, id) =>
   for (let k = 0; k < 3; k++) for (let b = 0; b < 10; b++) tiny.add({ id: b, name: "B" + b, t: T0 + k * 900000, activity: "hunting", zone: "Z", phase: "cold", hasX: false });
   check(tiny.finish().bots.size === 10, "more bots than allowed rows does not hang the thinner");
 
+  // a randomized run over the estimate window (settle() runs at 20,000 rows and 1,000 gaps): the streaming totals equal a brute-force pass
+  const rnd = A.lpHRng(77), pick = n => Math.floor(rnd() * n);
+  const rrows = [], perBotRows = new Map();
+  const st = []; for (let b = 0; b < 40; b++) st.push({ exp: 0, kills: 0, deaths: 0, adena: 0, phase: rnd() < 0.5 ? "hot" : "cold", zone: "Z" + pick(3), act: "hunting" });
+  for (let k = 0; k < 700; k++) for (let b = 0; b < 40; b++) {
+    const x = st[b];
+    if (rnd() < 0.04) x.phase = x.phase === "hot" ? "cold" : "hot";
+    if (rnd() < 0.1) x.zone = "Z" + pick(3);
+    const r = rnd(); x.act = r < 0.75 ? "hunting" : r < 0.85 ? "in_town" : r < 0.9 ? "dead" : "hunting";
+    x.exp += pick(500); x.kills += pick(5); if (x.act === "dead") x.deaths++; x.adena += pick(100) - 20;
+    if (rnd() < 0.12) continue; // a skipped tick: a longer gap
+    const row = { id: b, name: "R" + b, clsName: "F", cls: 1, t: T0 + k * 900000, activity: x.act, zone: x.zone, phase: x.phase, kills: x.kills, deaths: x.deaths, exp: x.exp, adena: x.adena, level: 20 + (k >> 8) };
+    rrows.push(row); if (!perBotRows.has(b)) perBotRows.set(b, []); perBotRows.get(b).push(row);
+  }
+  const racc = new A.LpHRateAccumulator(); rrows.forEach(r => racc.add(r));
+  const rres = racc.finish();
+  const brute = side => { const out = new Map(); perBotRows.forEach((rows, id) => { const tot = [0, 0, 0, 0, 0]; A.lpHHuntingSpans(rows, 900000).forEach(sp => { if ((sp[0].phase === "hot" ? "hot" : "cold") === side) { const tt = A.lpHSpanTuple(sp[0], sp[1], sp[2]); for (let i = 0; i < 5; i++) tot[i] += tt[i]; } }); out.set(id, tot); }); return out; };
+  const bh = brute("hot"), bc = brute("cold");
+  let rdiff = 0; rres.bots.forEach((b, id) => { for (let i = 0; i < 5; i++) rdiff = Math.max(rdiff, Math.abs(b.hot[i] - bh.get(id)[i]), Math.abs(b.cold[i] - bc.get(id)[i])); });
+  check(rrows.length > 20000 && rres.interval === 900000 && rdiff < 1e-6, "a randomized run over the estimate window matches the brute-force totals (" + rrows.length + " rows, max difference " + rdiff + ")");
+
+  // thinner limits: a bot's last held row stays through compaction, the stride is capped, nothing is infinite
+  const lim = new A.LpHSampleThinner(50);
+  for (let k = 0; k < 400; k++) lim.add({ id: 1, name: "L", t: T0 + k * 900000, activity: k % 5 ? "hunting" : "in_town", zone: "Z", phase: "cold", hasX: false });
+  const lr = lim.finish();
+  check(lr.bots.get(1)[lr.bots.get(1).length - 1].t === T0 + 399 * 900000 && lr.rows <= 50 + 2 && Number.isFinite(lr.spanGap) && lr.strideCapped === false, "after many compactions the last row is held and the span gap is finite (stride " + lr.thin + ", " + lr.rows + " rows)");
+
   console.log("deaths inside a hunting span");
   const dead = (t, act, deaths, exp) => ({ t, activity: act, zone: act === "hunting" ? "Z" : "", phase: "cold", kills: 0, deaths, exp, adena: 0, level: 20 });
   const dsp = A.lpHHuntingSpans([dead(0, "hunting", 0, 0), dead(900000, "hunting", 0, 100), dead(1800000, "dead", 1, 50), dead(2700000, "hunting", 1, 60)], 900000);

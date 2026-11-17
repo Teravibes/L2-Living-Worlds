@@ -158,11 +158,12 @@ function lpHSampleRow(f, ix){
 // changes (flagged `ch`). When more than maxRows are held the stride doubles and the held rows are thinned to match: regular
 // rows to every new-stride-th row, change rows to every other one. So change rows are thinned like the rest, evenly over the
 // whole run (a late part of a big run keeps its change rows), and a bot's last row is always kept.
+const LP_H_MAX_STRIDE = 1 << 30; // the stride never grows past this (it would take 2^30 rows of one bot)
 class LpHSampleThinner {
   constructor(maxRows){
     this.maxRows = maxRows;
     this.stride = 1;
-    this.held = 0; this.total = 0; this.dropParity = 0; this.limit = maxRows;
+    this.held = 0; this.total = 0; this.dropParity = 0; this.limit = maxRows; this.capped = false;
     this.bots = new Map(); this.seen = new Map(); this.lastState = new Map(); this.skipped = new Map(); this.lastT = new Map(); this.gaps = new Map();
     this.hasX = false; this.hasPhase = false;
   }
@@ -188,16 +189,21 @@ class LpHSampleThinner {
     list.push(row);
     this.held++;
     if (this.maxRows && this.held > this.limit){
-      const before = this.held;
+      // thin to 3/4 of the budget, not just under it, so the next compaction is a while away; go on only while a pass made real progress
+      let before = this.held;
       this.compact();
-      if (this.held >= before) this.limit = this.held * 2; // nothing left to drop (more bots than rows allowed: each keeps its first row): wait for the rows to double
+      while (this.held > this.maxRows * 0.75 && this.held <= before * 0.75){ before = this.held; this.compact(); }
+      // what cannot be dropped (each bot keeps its first and last row) makes the budget unreachable: wait for the rows to grow by half
+      this.limit = this.held > this.maxRows * 0.9 ? Math.floor(this.held * 1.5) : this.maxRows;
+      this.capped = this.stride >= LP_H_MAX_STRIDE;
     }
   }
   compact(){
-    this.stride *= 2;
+    this.stride = Math.min(this.stride * 2, LP_H_MAX_STRIDE);
     let held = 0;
     this.bots.forEach((list, key) => {
-      const kept = list.filter(r => {
+      const kept = list.filter((r, idx) => {
+        if (idx === list.length - 1) return true; // a bot's last held row stays
         if (r.first || r.n % this.stride === 0){ r.ch = false; return true; }
         if (!r.ch) return false;
         this.dropParity ^= 1; // every other change row stays
@@ -220,7 +226,7 @@ class LpHSampleThinner {
       const gaps = Array.from(this.gaps.keys()).sort((a, b) => a - b);
       for (let i = 0; i < gaps.length; i++){ counted += this.gaps.get(gaps[i]); if (counted > half){ interval = gaps[i]; break; } }
     }
-    return { bots: this.bots, interval, spanGap: interval * this.stride, thin: this.stride, rows, totalRows: this.total, hasX: this.hasX, hasPhase: this.hasPhase };
+    return { bots: this.bots, interval, spanGap: Math.min(interval * this.stride, 1e15), thin: this.stride, strideCapped: this.capped, rows, totalRows: this.total, hasX: this.hasX, hasPhase: this.hasPhase };
   }
 }
 
@@ -264,15 +270,15 @@ function lpHTooSmall(total, bots){
 // Assumes each bot's rows arrive in time order (the export writes them so, and the numbered copies are read oldest first); a row not
 // later than its bot's previous one makes no span.
 // The sampling interval, which the "two intervals apart" rule needs, is the median gap of the first rows: it settles once at least
-// LP_H_ESTIMATE rows were read AND LP_H_MIN_GAPS gaps were tallied (spans seen before that wait in a list, at most a few thousand
-// more than that). Afterwards every LP_H_RECHECK gaps are checked and the interval follows a change of AnalysisSampleMinutes (a median
-// more than 1.5 times off). With no bot having two rows there is no gap and no span: `rates.none` is set.
+// LP_H_ESTIMATE rows were read AND LP_H_MIN_GAPS gaps were tallied (spans seen before that wait in a list, at most one per row read until it settles). Afterwards every LP_H_RECHECK gaps are checked and the interval follows a change of AnalysisSampleMinutes (a median
+// more than 1.5 times off, and two batches in a row agreeing; only spans after the switch use the new interval, so up to about a thousand gaps
+// are still judged by the old one). With no bot having two rows there is no gap and no span: `rates.none` is set.
 const LP_H_MICRO = 24, LP_H_ESTIMATE = 20000, LP_H_MIN_GAPS = 1000, LP_H_RECHECK = 500;
 class LpHRateAccumulator {
   constructor(estimateRows){
     this.estimateRows = estimateRows || LP_H_ESTIMATE;
     this.prev = new Map(); this.bots = new Map(); this.cells = new Map(); this.pending = [];
-    this.gapCounts = new Map(); this.gapTotal = 0; this.interval = null; this.rows = 0; this.batch = [];
+    this.gapCounts = new Map(); this.gapTotal = 0; this.interval = null; this.rows = 0; this.batch = []; this.candidate = null;
   }
   add(row){
     this.rows++;
@@ -296,7 +302,11 @@ class LpHRateAccumulator {
     if (this.batch.length < LP_H_RECHECK) return;
     this.batch.sort((a, c) => a - c);
     const med = this.batch[this.batch.length >> 1];
-    if (this.interval > 0 && (med > 1.5 * this.interval || med < this.interval / 1.5)) this.interval = med;
+    const off = m => this.interval > 0 && (m > 1.5 * this.interval || m < this.interval / 1.5);
+    // switch only when two batches in a row agree on the new value (a noisy stretch does not flip it back and forth)
+    if (!off(med)) this.candidate = null;
+    else if (this.candidate && !(med > 1.5 * this.candidate || med < this.candidate / 1.5)){ this.interval = med; this.candidate = null; }
+    else this.candidate = med;
     this.batch = [];
   }
   settle(){
@@ -908,6 +918,7 @@ function lpHStatusText(){
 }
 function lpHInfoText(run){
   let t = run.bots.size.toLocaleString() + " bots, " + run.rows.toLocaleString() + " sample rows";
+  if (run.strideCapped) t += " (the replay hit its thinning limit and no longer thins further: it holds more rows than the budget)";
   if (run.thin > 1) t += " (the replay keeps about 1 in " + run.thin + " of the " + run.totalRows.toLocaleString() + " rows, plus changes of activity, zone or phase; the rates use every row)";
   t += ", " + run.decisionsTotal.toLocaleString() + " decisions, " + run.economy.length.toLocaleString() + " economy snapshots.";
   if (!run.hasX) t += " This run has no x/y columns: bots are placed at their zone or town" + (lpHist.anchors ? "." : " (the zone catalog was not found, so most have no position).");
@@ -1165,9 +1176,10 @@ async function lpHRenderCompare(){
     if (lpHist.sub !== "compare" || lpHist.a !== a || lpHist.b !== b) return;
   }
   const C = cmp.result;
+  const noRates = ((a.rates && a.rates.none) || (b.rates && b.rates.none)) ? '<p class="lp-hwarn">No bot has two samples in one of the runs, so there are no rates to measure there.</p>' : '';
   const metric = (document.querySelector('input[name="lpHMetric"]:checked') || { value: "0" }).value;
   const k = Number(metric) || 0;
-  el.innerHTML =
+  el.innerHTML = noRates +
     '<p class="lp-muted">A = ' + escapeHtml(a.key === "current" ? "the current run" : a.key) + ', B = ' + escapeHtml(b.key === "current" ? "the current run" : b.key) + '. ' + C.shared + ' bots are in both runs (matched by name); ' + C.onlyA + ' only in A, ' + C.onlyB +
       ' only in B. Rates are per hunting sim-hour. The difference is A minus B with a 95% bootstrap interval (' + C.draws + ' draws; per bot the resampling units are ' + C.blocks + ' contiguous time blocks of that bot, per class they are the bots). ' +
       'If the interval contains 0 the row says "not distinguishable from noise". Per-bot intervals show timing noise within the runs only; a bot in two runs can differ for reasons the intervals do not capture.</p>' +

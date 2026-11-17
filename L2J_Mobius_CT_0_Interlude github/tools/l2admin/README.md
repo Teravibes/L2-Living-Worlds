@@ -265,7 +265,7 @@ it streams, so thinning never changes the totals: hunting-span sums per bot, per
 Compare's per-bot time blocks are built from up to 24 time-ordered buckets of a bot's spans, so they follow the spans only to that
 granularity (the pooled rates and the class rows are exact). A bot's rows are assumed to arrive in time order. The sampling interval
 for the "two intervals apart" rule is the median gap of the first 20,000 raw rows once at least 1,000 gaps were seen, and it follows
-a later change of `AnalysisSampleMinutes` (checked every 500 gaps). The **replay** keeps at most 300,000 rows (about 100 MB per run,
+a later change of `AnalysisSampleMinutes` (checked every 500 gaps; it switches when two batches in a row agree, and only the spans after the switch use the new interval). The **replay** keeps at most 300,000 rows (about 100 MB per run,
 so two runs for Compare stay near 200 MB): every n-th row of a bot, plus the rows where its activity, zone or phase changes, and
 each bot's first and last row. Whenever the budget is passed the stride doubles and the held rows are thinned to match, so change
 rows are thinned evenly over the whole run. Per bot at most max(10, 2 x 40,000 / bots) decisions (up to 2,000) are kept while

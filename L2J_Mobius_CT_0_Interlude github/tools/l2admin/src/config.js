@@ -1514,6 +1514,7 @@ const state = {
 "DanceCancelBuff":"False",
 "DanceConsumeAdditionalMP":"True",
 "DaysBeforeAcceptNewClanWhenDismissed":"1",
+"DaysBeforeAcceptNewMemberWhenDismissed":"-1",
 "DaysBeforeCreateAClan":"10",
 "DaysBeforeCreateNewAllyWhenDissolved":"10",
 "DaysBeforeJoinAClan":"1",

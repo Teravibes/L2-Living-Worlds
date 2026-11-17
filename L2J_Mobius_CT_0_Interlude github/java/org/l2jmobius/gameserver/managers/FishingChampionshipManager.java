@@ -71,6 +71,12 @@ public class FishingChampionshipManager
 	protected double _minFishLength = 0;
 	protected boolean _needRefresh = true;
 	
+	// Living Population: above speed 1 the week runs on the simulation's calendar (setSimCalendar); the real end above is held meanwhile
+	private volatile boolean _simCalendar = false;
+	private volatile int _weekToken = 0;
+	private volatile long _simEnd = 0;
+	private volatile long _simNow = 0;
+	
 	private FishingChampionshipManager()
 	{
 		restoreData();
@@ -84,20 +90,97 @@ public class FishingChampionshipManager
 		}
 		else
 		{
-			ThreadPool.schedule(new finishChamp(), _enddate - System.currentTimeMillis());
+			scheduleFinish(_enddate - System.currentTimeMillis());
 		}
+	}
+	
+	/** Schedules the real end of the week; a timer made before the simulation's calendar took over (or before it gave it back) finds itself stale and does nothing. */
+	private void scheduleFinish(long delay)
+	{
+		final int token = ++_weekToken;
+		ThreadPool.schedule(() ->
+		{
+			if ((token == _weekToken) && !_simCalendar)
+			{
+				new finishChamp().run();
+			}
+		}, delay);
 	}
 	
 	protected void setEndOfChamp()
 	{
+		_enddate = endAfter(_enddate);
+	}
+	
+	/** @return the end of the week that follows an end at this time: the stock rule (six days on, the Tuesday of that week, 19:00) */
+	private static long endAfter(long end)
+	{
 		final Calendar finishtime = Calendar.getInstance();
-		finishtime.setTimeInMillis(_enddate);
+		finishtime.setTimeInMillis(end);
 		finishtime.set(Calendar.MINUTE, 0);
 		finishtime.set(Calendar.SECOND, 0);
 		finishtime.add(Calendar.DAY_OF_MONTH, 6);
 		finishtime.set(Calendar.DAY_OF_WEEK, 3);
 		finishtime.set(Calendar.HOUR_OF_DAY, 19);
-		_enddate = finishtime.getTimeInMillis();
+		return finishtime.getTimeInMillis();
+	}
+	
+	/**
+	 * Living Population hook: runs the championship week on the simulation's calendar (the cold simulation above speed 1) or back on the real clock. On, the real
+	 * end is held, and the sim week ends on the stock weekday and hour (Tuesday 19:00 of the sim clock; the week in progress is not carried over: the first sim
+	 * week ends at the next such time). Off, the real end is the sim week's remaining time from now and the real timer starts again.
+	 * @param on whether the simulation's calendar runs the week
+	 * @param simMs the simulation's time
+	 */
+	public synchronized void setSimCalendar(boolean on, long simMs)
+	{
+		if (on == _simCalendar)
+		{
+			return;
+		}
+		_weekToken++; // a pending real timer finds itself stale
+		_simCalendar = on;
+		if (on)
+		{
+			final Calendar end = Calendar.getInstance();
+			end.setTimeInMillis(simMs);
+			end.set(Calendar.MINUTE, 0);
+			end.set(Calendar.SECOND, 0);
+			end.set(Calendar.MILLISECOND, 0);
+			end.set(Calendar.HOUR_OF_DAY, 19);
+			while ((end.get(Calendar.DAY_OF_WEEK) != Calendar.TUESDAY) || (end.getTimeInMillis() <= simMs))
+			{
+				end.add(Calendar.DAY_OF_MONTH, 1);
+			}
+			_simEnd = end.getTimeInMillis();
+			_simNow = simMs;
+			LOGGER.info("FishingChampionshipManager : the week runs on the sim calendar (the real end is held).");
+		}
+		else
+		{
+			_enddate = System.currentTimeMillis() + Math.max(0L, _simEnd - _simNow);
+			scheduleFinish(_enddate - System.currentTimeMillis());
+			LOGGER.info("FishingChampionshipManager : the week is back on the real clock.");
+		}
+	}
+	
+	/**
+	 * Living Population hook: ends the sim week when its time has come, as the real end does (the ranking becomes the winners, to be claimed as the stock routine
+	 * pays them), while {@link #setSimCalendar} is on.
+	 * @param simMs the simulation's time
+	 */
+	public synchronized void simTick(long simMs)
+	{
+		if (!_simCalendar)
+		{
+			return;
+		}
+		_simNow = simMs;
+		for (int guard = 0; (simMs >= _simEnd) && (guard < 4); guard++)
+		{
+			finishWeek();
+			_simEnd = endAfter(_simEnd);
+		}
 	}
 	
 	private void restoreData()
@@ -245,7 +328,7 @@ public class FishingChampionshipManager
 	
 	public long getTimeRemaining()
 	{
-		return (_enddate - System.currentTimeMillis()) / 60000;
+		return _simCalendar ? ((_simEnd - _simNow) / 60000) : ((_enddate - System.currentTimeMillis()) / 60000);
 	}
 	
 	public String getWinnerName(int par)
@@ -502,6 +585,26 @@ public class FishingChampionshipManager
 		}
 	}
 	
+	/** The week ends: the ranking becomes the winners (to be rewarded), the new ranking starts empty, and the results are saved. */
+	private synchronized void finishWeek()
+	{
+		_winPlayers.clear();
+		for (Fisher fisher : _tmpPlayers)
+		{
+			fisher.setRewardType(1);
+			_winPlayers.add(fisher);
+		}
+		
+		_tmpPlayers.clear();
+		
+		refreshWinResult();
+		if (_simCalendar)
+		{
+			shutdown(); // the sim week saves its rows as the real end does (the real end date written is the held one)
+			LOGGER.info("FishingChampionshipManager : new event period start (sim calendar).");
+		}
+	}
+	
 	private class finishChamp implements Runnable
 	{
 		protected finishChamp()
@@ -512,21 +615,12 @@ public class FishingChampionshipManager
 		@Override
 		public void run()
 		{
-			_winPlayers.clear();
-			for (Fisher fisher : _tmpPlayers)
-			{
-				fisher.setRewardType(1);
-				_winPlayers.add(fisher);
-			}
-			
-			_tmpPlayers.clear();
-			
-			refreshWinResult();
+			finishWeek();
 			setEndOfChamp();
 			shutdown();
 			
 			LOGGER.info("FishingChampionshipManager : new event period start.");
-			ThreadPool.schedule(new finishChamp(), _enddate - System.currentTimeMillis());
+			scheduleFinish(_enddate - System.currentTimeMillis());
 		}
 	}
 	

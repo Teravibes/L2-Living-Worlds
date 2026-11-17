@@ -37,6 +37,8 @@ import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.data.sql.ClanHallTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
+import org.l2jmobius.gameserver.livingpop.HallClock;
+import org.l2jmobius.gameserver.livingpop.LivingStockClock;
 import org.l2jmobius.gameserver.managers.ClanHallAuctionManager;
 import org.l2jmobius.gameserver.managers.GlobalVariablesManager;
 import org.l2jmobius.gameserver.managers.IdManager;
@@ -45,6 +47,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
+import org.l2jmobius.gameserver.model.siege.Siege;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 
 public class ClanHallAuction
@@ -133,6 +136,10 @@ public class ClanHallAuction
 		@Override
 		public void run()
 		{
+			if (LivingStockClock.owns())
+			{
+				return; // above speed 1 the sim calendar ends the auction (simStep)
+			}
 			try
 			{
 				endAuction();
@@ -158,7 +165,7 @@ public class ClanHallAuction
 	{
 		_id = itemId;
 		_duration = delay;
-		_endDate = System.currentTimeMillis() + delay;
+		_endDate = Siege.stockNow() + delay;
 		_itemId = itemId;
 		_itemName = name;
 		_itemType = "ClanHall";
@@ -240,7 +247,7 @@ public class ClanHallAuction
 			_endTask.cancel(false);
 		}
 		
-		final long currentTime = System.currentTimeMillis();
+		final long currentTime = Siege.stockNow();
 		long taskDelay = 0;
 		if (_endDate <= currentTime)
 		{
@@ -255,7 +262,42 @@ public class ClanHallAuction
 			taskDelay = _endDate - currentTime;
 		}
 		
+		if (LivingStockClock.owns())
+		{
+			return; // the sim calendar ends the auction at its end date (simStep)
+		}
 		_endTask = ThreadPool.schedule(new AutoEndTask(), taskDelay);
+	}
+	
+	/** Living Population, above speed 1: ends the auction when its end date has come on the sim clock, as the stock timer does on the real one. */
+	public void simStep(long now)
+	{
+		if (now >= _endDate)
+		{
+			endAuction();
+		}
+	}
+	
+	/**
+	 * Living Population, a speed change: the end date moves to the other clock keeping the time left, and the stock timer is stopped or set again.
+	 * @param toSim whether the sim clock takes over
+	 * @param shift the sim clock minus real time at the switch
+	 */
+	public void switchClock(boolean toSim, long shift)
+	{
+		_endDate = HallClock.shift(_endDate, toSim ? shift : -shift);
+		if (toSim)
+		{
+			if (_endTask != null)
+			{
+				_endTask.cancel(false);
+			}
+		}
+		else if (!_closed) // a closed auction ends no more (close)
+		{
+			_endTask = ThreadPool.schedule(new AutoEndTask(), Math.max(0L, _endDate - System.currentTimeMillis()));
+		}
+		saveAuctionDate();
 	}
 	
 	/** Stops the auction for good: its end task is cancelled and no end, bid or cancel runs on it afterwards. */
@@ -438,7 +480,7 @@ public class ClanHallAuction
 					ps.setInt(1, clan.getId());
 					ps.setString(2, clan.getLeaderName());
 					ps.setInt(3, bid);
-					ps.setLong(4, System.currentTimeMillis());
+					ps.setLong(4, Siege.stockNow());
 					ps.setInt(5, _id);
 					ps.setInt(6, clan.getId());
 					ps.execute();
@@ -454,7 +496,7 @@ public class ClanHallAuction
 					ps.setString(4, bidderName);
 					ps.setInt(5, bid);
 					ps.setString(6, clan.getName());
-					ps.setLong(7, System.currentTimeMillis());
+					ps.setLong(7, Siege.stockNow());
 					ps.execute();
 				}
 				
@@ -464,7 +506,7 @@ public class ClanHallAuction
 				}
 			}
 			
-			final long currentTime = System.currentTimeMillis();
+			final long currentTime = Siege.stockNow();
 			_highestBidderId = clan.getId();
 			_highestBidderMaxBid = bid;
 			_highestBidderName = clan.getLeaderName();
@@ -688,7 +730,7 @@ public class ClanHallAuction
 			return false;
 		}
 		
-		_endDate = System.currentTimeMillis() + _duration; // the days count from the confirmation, not from the "auction" page
+		_endDate = Siege.stockNow() + _duration; // the days count from the confirmation, not from the "auction" page
 		
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("INSERT INTO auction (id, sellerId, sellerName, sellerClanName, itemType, itemId, itemObjectId, itemName, itemQuantity, startingBid, currentBid, endDate) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"))

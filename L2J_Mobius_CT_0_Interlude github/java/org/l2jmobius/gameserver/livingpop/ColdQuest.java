@@ -314,6 +314,15 @@ public final class ColdQuest
 		}
 
 		/**
+		 * @param pkKills the bot's PK count (the {@code pk>=N} gate)
+		 * @see #allows(int, String, boolean, int, IntPredicate, int, java.util.function.Predicate)
+		 */
+		public boolean allows(int level, String race, boolean mystic, int classId, IntPredicate done, int quest, int pkKills)
+		{
+			return allows(level, race, mystic, classId, done, quest, pkGate(pkKills));
+		}
+
+		/**
 		 * @param gate whether the bot meets one gate
 		 * @return whether it meets every side gate ({@code other:} gates, prose for the hand-folded cases, never)
 		 */
@@ -321,7 +330,7 @@ public final class ColdQuest
 		{
 			for (String g : gates)
 			{
-				if (g.startsWith("other:") || !gate.test(g))
+				if ((g.startsWith("other:") && !SIN_EATER_GATE.equals(g)) || !gate.test(g))
 				{
 					return false;
 				}
@@ -334,6 +343,28 @@ public final class ColdQuest
 		{
 			return gatesOpen(gate -> false);
 		}
+
+		/**
+		 * @param pkKills the bot's PK count
+		 * @return whether the bot meets the side gates it can: {@code pk>=N} from its PK count, and Q422's Sin Eater gate counted as met. The other gates stay closed.
+		 *         shortcut: a bot has no Sin Eater to level, so the quest's run stands for one Sin Eater level (ColdKarma.reliefRoll); upgrade when bot pets level on hunts
+		 */
+		public boolean gatesOpen(int pkKills)
+		{
+			return gatesOpen(pkGate(pkKills));
+		}
+	}
+
+	/** Q422's side_gate text for the Sin Eater (side_quests.tsv). */
+	public static final String SIN_EATER_GATE = "other:Sin Eater pet gains a level before the final hand-in";
+
+	/**
+	 * @param pkKills the bot's PK count
+	 * @return the gates a PK count meets: {@code pk>=N}, and Q422's Sin Eater gate (counted as met)
+	 */
+	public static java.util.function.Predicate<String> pkGate(int pkKills)
+	{
+		return gate -> SIN_EATER_GATE.equals(gate) || (gate.startsWith("pk>=") && (pkKills >= Integer.parseInt(gate.substring(4).trim())));
 	}
 
 	/** Levels above a side quest's lowest start level a bot still takes it, when the script sets no cap (it does not go back to quests far below it). */

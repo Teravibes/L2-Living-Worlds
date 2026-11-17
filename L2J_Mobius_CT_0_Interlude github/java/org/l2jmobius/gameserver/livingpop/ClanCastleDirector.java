@@ -46,6 +46,7 @@ import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.siege.Castle;
+import org.l2jmobius.gameserver.model.siege.Siege;
 import org.l2jmobius.gameserver.model.siege.manor.CropProcure;
 import org.l2jmobius.gameserver.model.siege.manor.Seed;
 import org.l2jmobius.gameserver.model.siege.manor.SeedProduction;
@@ -102,8 +103,9 @@ final class ClanCastleDirector
 
 	private final LivingClans _clans;
 	private final ColdBotDao _dao;
-	// Everything below is timed on the real clock (System.currentTimeMillis), never the sim clock the pass gets as now: the siege date, the manor
-	// window and the tax rest are the server's real calendar time, and the sim clock (LivingClock) can run faster.
+	// The siege date and the manor window are the server's calendar time: the siege date is compared with Siege.stockNow() (real time at speed 1, the sim
+	// calendar above it, where the cold layer owns the castle sieges' dates), never the cold clock the pass gets as now, which is ahead of real time after a
+	// faster run. The tax rest is the cold layer's own time (its pass clock).
 	private final Map<Integer, Long> _taxAt = new ConcurrentHashMap<>();
 	private final Map<Integer, String> _planned = new ConcurrentHashMap<>();
 	private final Map<Integer, Integer> _owner = new ConcurrentHashMap<>();
@@ -220,7 +222,7 @@ final class ClanCastleDirector
 		final int owner = SevenSigns.getInstance().getStrifeEffectOwner();
 		final int limit = ClanCastleRules.taxLimit(owner == SevenSigns.CABAL_DAWN, owner == SevenSigns.CABAL_DUSK);
 		final int target = ClanCastleRules.taxPick(leader.getTraits(), limit);
-		final long real = System.currentTimeMillis();
+		final long real = now; // the rest between two changes is in cold time: it is the cold layer's own, not a stock timestamp
 		final Long last = _taxAt.get(castle.getResidenceId());
 		if ((last == null) && (castle.getTaxPercent() > 0) && (castle.getTaxPercent() <= limit))
 		{
@@ -241,7 +243,7 @@ final class ClanCastleDirector
 	private void defend(Clan clan, Castle castle, ColdBot leader, Player live, long now)
 	{
 		final long start = castle.getSiege().getSiegeDate().getTimeInMillis();
-		if (((live != null) && !live.hasAccess(ClanAccess.CASTLE_MANAGE_FUNCTIONS)) || (start < System.currentTimeMillis()) || (start > (System.currentTimeMillis() + ClanCastleRules.DEFENSE_LEAD_MS)))
+		if (((live != null) && !live.hasAccess(ClanAccess.CASTLE_MANAGE_FUNCTIONS)) || (start < Siege.stockNow()) || (start > (Siege.stockNow() + ClanCastleRules.DEFENSE_LEAD_MS)))
 		{
 			return;
 		}
@@ -295,7 +297,7 @@ final class ClanCastleDirector
 	private void mercenaries(Clan clan, Castle castle, ColdBot leader, Player live, long now)
 	{
 		final long start = castle.getSiege().getSiegeDate().getTimeInMillis();
-		if (((live != null) && (!live.hasAccess(ClanAccess.CASTLE_MERCENARIES) || !live.isCastleLord(castle.getResidenceId()))) || (start < System.currentTimeMillis()) || (start > (System.currentTimeMillis() + ClanCastleRules.DEFENSE_LEAD_MS)) || (SevenSigns.getInstance().getCurrentPeriod() != SevenSigns.PERIOD_SEAL_VALIDATION))
+		if (((live != null) && (!live.hasAccess(ClanAccess.CASTLE_MERCENARIES) || !live.isCastleLord(castle.getResidenceId()))) || (start < Siege.stockNow()) || (start > (Siege.stockNow() + ClanCastleRules.DEFENSE_LEAD_MS)) || (SevenSigns.getInstance().getCurrentPeriod() != SevenSigns.PERIOD_SEAL_VALIDATION))
 		{
 			return;
 		}
@@ -608,7 +610,7 @@ final class ClanCastleDirector
 	private void note(Clan clan, ColdBot leader, long now, String text)
 	{
 		_clans.book().ledger().log(clan.getId(), now, text);
-		leader.getDecisions().add(System.currentTimeMillis(), null, text);
+		leader.getDecisions().add(now, null, text);
 		_dao.update(leader);
 		LOGGER.info("LivingPopulation: clan " + clan.getName() + ": " + text + ".");
 	}

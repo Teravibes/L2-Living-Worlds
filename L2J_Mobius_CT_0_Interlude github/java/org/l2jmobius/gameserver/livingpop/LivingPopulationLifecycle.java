@@ -145,6 +145,9 @@ final class LivingPopulationLifecycle
 		void setTargetLevel(int value);
 		LivingPopulationTestGear testGear();
 		void safeTestGearTick();
+		void simTickWork();
+		void calendarsTick();
+		void releaseCalendars();
 		void closeForShutdown();
 		void stop();
 		void scheduleResolve(ScheduledExecutorService executor, long delayMs);
@@ -269,6 +272,7 @@ final class LivingPopulationLifecycle
 		long shotFloor(int itemId);
 		void listenForQuestKills(ColdQuest.Data quests);
 		void dropQuestKillListeners();
+		void listenForCrystalKills();
 		void seed(long now);
 		void renamePlaceholders(List<ColdBot> bots);
 		int dwarfLine(long botId);
@@ -498,6 +502,7 @@ final class LivingPopulationLifecycle
 
 		// The class quest runner (item 17B): the quests it walks step by step, and the live kills that roll their drops (item 17C).
 		_host.dropQuestKillListeners();
+		_host.listenForCrystalKills(); // a live bot's last hits level its soul crystal
 		_host.setQuests(null);
 		try
 		{
@@ -603,6 +608,8 @@ final class LivingPopulationLifecycle
 		{
 			LOGGER.info("LivingPopulation: analysis export on: decisions and a state sample every " + (_host.exportSampleMs() / 60_000L) + " sim minute(s) go to " + exportFolder + ".");
 		}
+		BotLottery.install(new LotteryDesk(_host.handoff(), _host.dao())); // the gamblers among the bots buy and claim tickets at the server's lottery
+		BotRace.install(new RaceDesk(_host.handoff(), _host.dao())); // and bet on the Monster Race at the track
 		_host.handoff().setFishDone((bot, at) -> _host.endFishing(bot, at, null, Math.max(1L, _host.price(ColdFishing.LURE_ID)))); // a trip that ends while the bot is hot
 		_host.townStock().clear(); // a restart of the module reloads the saved stock instead of adding it twice
 		_host.setLastStockSweep(LivingClock.now()); // downtime does not clear stock
@@ -753,6 +760,7 @@ final class LivingPopulationLifecycle
 			_host.setResolverThread(thread);
 			return thread;
 		}));
+		_host.dao().setWriteBehind(true); // above speed 1 a bot's row is written by the dao's flush (ColdBotDao.update)
 		_host.setSpeedWindowAt(System.currentTimeMillis());
 		_host.setSpeedWindowSim(LivingClock.now());
 		_host.setSpeedWindowSpeed(LivingClock.speed());
@@ -838,6 +846,10 @@ final class LivingPopulationLifecycle
 
 	void safeTestGearTick()
 	{
+		if (LivingClock.speed() > 1)
+		{
+			return; // above speed 1 the resolver tick runs it by sim time (simTickWork)
+		}
 		_host.testGear().safeTestGearTick();
 	
 	}
@@ -845,10 +857,16 @@ final class LivingPopulationLifecycle
 	void closeForShutdown()
 	{
 		_host.setClosing(true);
+		_host.dao().setWriteBehind(false); // from here every update writes at once
 		final ScheduledExecutorService executor = _host.executor();
 		if (executor != null)
 		{
-			final ResolverShutdown.Outcome outcome = ResolverShutdown.close(executor, _host::writeSnapshot, _host.SHUTDOWN_WAIT_MS(), _host.SHUTDOWN_TERMINATE_MS());
+			final ResolverShutdown.Outcome outcome = ResolverShutdown.close(executor, () ->
+			{
+				_host.releaseCalendars(); // on the resolver, after its tick: the calendars go back, the held rows are written, then the last snapshot
+				_host.dao().flush();
+				_host.writeSnapshot();
+			}, _host.SHUTDOWN_WAIT_MS(), _host.SHUTDOWN_TERMINATE_MS());
 			switch (outcome)
 			{
 				case CLEAN -> LOGGER.info("LivingPopulation: resolver stopped for shutdown, last snapshot saved.");
@@ -856,6 +874,7 @@ final class LivingPopulationLifecycle
 				case STILL_RUNNING -> LOGGER.severe("LivingPopulation: the resolver did not stop within " + ((_host.SHUTDOWN_WAIT_MS() + _host.SHUTDOWN_TERMINATE_MS()) / 1000L) + "s of the shutdown; anything it writes after the database closes is lost.");
 			}
 		}
+		_host.dao().flush(); // rows held back above speed 1, before the database closes
 		_host.stopRaidMeasurer();
 		_host.endPartyMemories(System.currentTimeMillis()); // before the hot bots' rows are saved below
 		_host.handoff().quiesceForShutdown(_host.SHUTDOWN_HANDOFF_MS());
@@ -867,6 +886,7 @@ final class LivingPopulationLifecycle
 		// Stop the resolver thread FIRST so it cannot race the handoff's shutdown row writes (a concurrent tick could
 		// otherwise observe a freshly unlocked bot and re-simulate its hot span). Then cool every hot bot back to cold,
 		// which stores each character row and clears the world so nothing is left orphaned.
+		_host.dao().setWriteBehind(false); // from here every update writes at once
 		if (_host.executor() != null)
 		{
 			_host.executor().shutdownNow();
@@ -884,6 +904,9 @@ final class LivingPopulationLifecycle
 			}
 			_host.setExecutor(null);
 		}
+		// Order: the resolver is stopped (above), then every sim calendar is handed back, then the held rows are written.
+		_host.releaseCalendars();
+		_host.dao().flush(); // rows held back above speed 1, before anything below reads or deletes them
 		_host.stopRaidMeasurer();
 		_host.raidRuntime().clearResources();
 		DecisionLog.setSink(null); // nothing writes the export once the resolver is stopped
@@ -949,6 +972,13 @@ final class LivingPopulationLifecycle
 	
 	}
 
+	/** Resolver thread only: the tick times of the current speed-log window (real ms), and when the clock file was last written. */
+	private long _tickMsTotal;
+	private long _tickMsWorst;
+	private int _ticksInWindow;
+	private long _clockSavedAt;
+	private static final long CLOCK_SAVE_MS = 1000L;
+
 	void resolveLoop(ScheduledExecutorService executor)
 	{
 		if (_host.closing())
@@ -959,7 +989,12 @@ final class LivingPopulationLifecycle
 		final long interval = _host.config().resolveIntervalMs();
 		final int speed = LivingClock.speed();
 		LivingClock.step(interval);
+		_host.calendarsTick(); // the calendars follow the speed, whatever else is switched on, and before the tick reads them (a week or period the speed change moved)
 		safeResolveTick();
+		if (speed > 1)
+		{
+			_host.simTickWork(); // what the snapshot and test-gear ticks do by sim time runs here, once per sim interval
+		}
 		final SimExport export = _host.export();
 		if (export != null)
 		{
@@ -967,27 +1002,45 @@ final class LivingPopulationLifecycle
 		}
 		if (speed > 1)
 		{
-			_host.saveClock(); // every tick: the module has no shutdown hook, so a restart reads what the last tick left
+			_host.dao().tickEnded(); // rows held back are handed to the flusher every few real seconds
 		}
 		final long real = System.currentTimeMillis();
+		if ((speed > 1) && ((real - _clockSavedAt) >= CLOCK_SAVE_MS))
+		{
+			_host.saveClock(); // the module has no shutdown hook, so a restart reads what a recent tick left (the snapshot tick saves it too)
+			_clockSavedAt = real;
+		}
+		final long tickMs = real - started;
+		_tickMsTotal += tickMs;
+		_tickMsWorst = Math.max(_tickMsWorst, tickMs);
+		_ticksInWindow++;
 		if (speed != _host.speedWindowSpeed())
 		{
 			_host.setSpeedWindowAt(real); // a new speed starts a new window
 			_host.setSpeedWindowSim(LivingClock.now());
 			_host.setSpeedWindowSpeed(speed);
+			_tickMsTotal = 0L;
+			_tickMsWorst = 0L;
+			_ticksInWindow = 0;
 		}
 		else if ((real - _host.speedWindowAt()) >= _host.SPEED_LOG_MS())
 		{
 			final long sim = LivingClock.now();
 			if (speed > 1)
 			{
-				LOGGER.info(String.format(java.util.Locale.US, "LivingPopulation: sim clock ran at %.1fx over the last minute (SimSpeed %d).", (sim - _host.speedWindowSim()) / (double) Math.max(1L, real - _host.speedWindowAt()), speed));
+				final long budget = Math.round(interval / (double) speed);
+				final long average = _tickMsTotal / Math.max(1, _ticksInWindow);
+				LOGGER.info(String.format(java.util.Locale.US, "LivingPopulation: sim clock ran at %.1fx over the last minute (SimSpeed %d); a tick took %d ms on average and %d ms at worst (real time; the speed is kept while the average stays under %d ms).", (sim - _host.speedWindowSim()) / (double) Math.max(1L, real - _host.speedWindowAt()), speed, average, _tickMsWorst, budget));
 			}
 			_host.setSpeedWindowAt(real);
 			_host.setSpeedWindowSim(sim);
+			_tickMsTotal = 0L;
+			_tickMsWorst = 0L;
+			_ticksInWindow = 0;
 		}
-		scheduleResolve(executor, (speed > 1) ? ((interval / speed) - (real - started)) : interval);
-	
+		// The next tick is due interval / speed after THIS tick started, so a long tick eats into the gap and a tick longer than
+		// the gap is followed at once; the speed stays exact until the tick itself is the limit.
+		scheduleResolve(executor, (speed > 1) ? (Math.round(interval / (double) speed) - (real - started)) : interval);
 	}
 
 	void safeResolveTick()

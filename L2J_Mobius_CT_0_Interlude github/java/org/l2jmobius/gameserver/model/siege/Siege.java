@@ -40,6 +40,8 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.SiegeScheduleData;
+import org.l2jmobius.gameserver.livingpop.LivingStockClock;
+import org.l2jmobius.gameserver.livingpop.SiegeCalendar;
 import org.l2jmobius.gameserver.managers.CastleManager;
 import org.l2jmobius.gameserver.managers.MercTicketManager;
 import org.l2jmobius.gameserver.managers.SiegeGuardManager;
@@ -91,6 +93,7 @@ public class Siege implements Siegable
 	private boolean _isNormalSide = true; // true = Atk is Atk, false = Atk is Def
 	protected boolean _isRegistrationOver = false;
 	protected Calendar _siegeEndDate;
+	private int _endGeneration; // bumped when the end timer chain is set again after a speed switch
 	private SiegeGuardManager _siegeGuardManager;
 	protected ScheduledFuture<?> _scheduledStartSiegeTask = null;
 	protected int _firstOwnerClanId = -1;
@@ -109,6 +112,7 @@ public class Siege implements Siegable
 	public class ScheduleEndSiegeTask implements Runnable
 	{
 		private final Castle _castleInst;
+		private final int _generation = _endGeneration; // a timer chain that was replaced (a speed switch re-armed it) stops
 		
 		public ScheduleEndSiegeTask(Castle pCastle)
 		{
@@ -118,7 +122,7 @@ public class Siege implements Siegable
 		@Override
 		public void run()
 		{
-			if (!_isInProgress)
+			if (!_isInProgress || heldForSim() || (_generation != _endGeneration))
 			{
 				return;
 			}
@@ -186,7 +190,7 @@ public class Siege implements Siegable
 		public void run()
 		{
 			_scheduledStartSiegeTask.cancel(false);
-			if (_isInProgress)
+			if (_isInProgress || heldForSim())
 			{
 				return;
 			}
@@ -525,6 +529,7 @@ public class Siege implements Siegable
 			
 			// Schedule a task to prepare auto siege end
 			_siegeEndDate = Calendar.getInstance();
+			_siegeEndDate.setTimeInMillis(stockNow());
 			_siegeEndDate.add(Calendar.MINUTE, SiegeManager.getInstance().getSiegeLength());
 			ThreadPool.schedule(new ScheduleEndSiegeTask(_castle), 1000); // Prepare auto end task
 			
@@ -1037,6 +1042,133 @@ public class Siege implements Siegable
 	}
 	
 	/**
+	 * @return the clock the siege calendar runs on: real time, or above speed 1 the Living Population's sim clock (the cold layer then owns the castle
+	 *         calendar, {@link #simTick})
+	 */
+	public static long stockNow()
+	{
+		return LivingStockClock.now();
+	}
+	
+	/** @return whether the stock real-time start and end tasks stand still: above speed 1 the sim calendar ({@link #simTick}) starts and ends the siege */
+	private static boolean heldForSim()
+	{
+		return LivingStockClock.owns();
+	}
+	
+	/**
+	 * Living Population, above speed 1: one step of the siege calendar on the sim clock, what the two stock tasks do on the real one (the registration time
+	 * and the registration end 24 hours before the siege, the start, the end), with no scheduling and no messages for waiting players (there are none above
+	 * speed 1). The start and the end are the stock ones: {@link #startSiege} (a siege nobody registered for is cancelled and the next date set, as stock) and
+	 * {@link #endSiege}.
+	 */
+	public void simTick()
+	{
+		final long now = stockNow();
+		if (_isInProgress)
+		{
+			if ((_siegeEndDate != null) && (now >= _siegeEndDate.getTimeInMillis()))
+			{
+				endSiege();
+			}
+			return;
+		}
+		
+		if (!isTimeRegistrationOver())
+		{
+			if (now < getTimeRegistrationOverDate().getTimeInMillis())
+			{
+				return;
+			}
+			endTimeRegistration(true);
+		}
+		
+		if (!_isRegistrationOver && SiegeCalendar.registrationEnds(getSiegeDate().getTimeInMillis(), now))
+		{
+			_isRegistrationOver = true;
+			clearSiegeWaitingClan();
+		}
+		
+		if (now >= getSiegeDate().getTimeInMillis())
+		{
+			startSiege();
+		}
+	}
+	
+	/**
+	 * Living Population, speed 1 to above: the stock real dates move to the sim clock, which is {@code shiftMs} ahead of real time (the remaining time
+	 * stays), and the start task stops. The end task stops by itself ({@link #heldForSim}).
+	 * @param shiftMs sim clock minus real time at the switch
+	 */
+	public void toSimClock(long shiftMs)
+	{
+		if (_scheduledStartSiegeTask != null)
+		{
+			_scheduledStartSiegeTask.cancel(false);
+		}
+		getSiegeDate().setTimeInMillis(getSiegeDate().getTimeInMillis() + shiftMs);
+		CastleManager.getInstance().registerSiegeDate(_castle.getResidenceId(), getSiegeDate().getTimeInMillis()); // the concurrent-siege count follows the date
+		getTimeRegistrationOverDate().setTimeInMillis(getTimeRegistrationOverDate().getTimeInMillis() + shiftMs);
+		if (_siegeEndDate != null)
+		{
+			_siegeEndDate.setTimeInMillis(_siegeEndDate.getTimeInMillis() + shiftMs);
+		}
+		storeSiegeDates(); // the database holds sim dates while the sim calendar owns them (LivingStockClock.recoverAfterCrash)
+	}
+	
+	/** Stores the siege date and the registration end as {@link #saveSiegeDate} does, without setting the start task again (a speed switch holds or re-arms it). */
+	private void storeSiegeDates()
+	{
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("UPDATE castle SET siegeDate = ?, regTimeEnd = ?, regTimeOver = ?  WHERE id = ?"))
+		{
+			ps.setLong(1, getSiegeDate().getTimeInMillis());
+			ps.setLong(2, getTimeRegistrationOverDate().getTimeInMillis());
+			ps.setString(3, String.valueOf(isTimeRegistrationOver()));
+			ps.setInt(4, getCastle().getResidenceId());
+			ps.execute();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "Exception: storeSiegeDates(): " + e.getMessage(), e);
+		}
+	}
+	
+	/**
+	 * Living Population, above speed 1 back to 1: a siege under way keeps its time left on the real clock and its end task is set again; a castle waiting
+	 * for its siege gets its next date by the stock rule from real time (as {@link #correctSiegeDateTime} does after a server was down; the registrations stay)
+	 * and its start task is set again.
+	 * @param shiftMs sim clock minus real time at the switch
+	 */
+	public void toRealClock(long shiftMs)
+	{
+		if (_isInProgress)
+		{
+			getSiegeDate().setTimeInMillis(getSiegeDate().getTimeInMillis() - shiftMs);
+			CastleManager.getInstance().registerSiegeDate(_castle.getResidenceId(), getSiegeDate().getTimeInMillis());
+			if (_siegeEndDate != null)
+			{
+				_siegeEndDate.setTimeInMillis(_siegeEndDate.getTimeInMillis() - shiftMs);
+				_endGeneration++; // a still pending old end timer stops, the new one goes on
+				ThreadPool.schedule(new ScheduleEndSiegeTask(_castle), 1000);
+			}
+			getTimeRegistrationOverDate().setTimeInMillis(getTimeRegistrationOverDate().getTimeInMillis() - shiftMs);
+			storeSiegeDates(); // real dates again (a castle waiting for its siege stores its new date below, correctSiegeDateTime)
+			return;
+		}
+		
+		// Clearly in the past (a second), so the rule sets the next date from now and the stock start task does not start this siege at once.
+		final long past = System.currentTimeMillis() - 1000L;
+		getSiegeDate().setTimeInMillis(Math.min(getSiegeDate().getTimeInMillis(), past));
+		getTimeRegistrationOverDate().setTimeInMillis(Math.min(getTimeRegistrationOverDate().getTimeInMillis(), past));
+		final SiegeScheduleDate schedule = SiegeScheduleData.getInstance().getScheduleDateForCastleId(_castle.getResidenceId());
+		if ((schedule != null) && schedule.siegeEnabled())
+		{
+			startAutoTask(); // correctSiegeDateTime (the next date), loadSiegeClan, the start task
+		}
+	}
+	
+	/**
 	 * Start the auto tasks.
 	 */
 	public void startAutoTask()
@@ -1279,7 +1411,7 @@ public class Siege implements Siegable
 	public void correctSiegeDateTime()
 	{
 		boolean corrected = false;
-		if (getCastle().getSiegeDate().getTimeInMillis() < System.currentTimeMillis())
+		if (getCastle().getSiegeDate().getTimeInMillis() < stockNow())
 		{
 			// Since siege has past reschedule it to the next one
 			// This is usually caused by server being down
@@ -1392,7 +1524,7 @@ public class Siege implements Siegable
 		setNextSiegeDate(); // Set the next set date for 2 weeks from now
 		
 		// Schedule Time registration end
-		getTimeRegistrationOverDate().setTimeInMillis(System.currentTimeMillis());
+		getTimeRegistrationOverDate().setTimeInMillis(stockNow());
 		getTimeRegistrationOverDate().add(Calendar.DAY_OF_MONTH, 1);
 		getCastle().setTimeRegistrationOver(false);
 		
@@ -1501,20 +1633,7 @@ public class Siege implements Siegable
 		}
 		
 		final Calendar calendar = _castle.getSiegeDate();
-		if (calendar.getTimeInMillis() < System.currentTimeMillis())
-		{
-			calendar.setTimeInMillis(System.currentTimeMillis());
-		}
-		
-		calendar.set(Calendar.DAY_OF_WEEK, holder.getDay());
-		calendar.set(Calendar.HOUR_OF_DAY, holder.getHour());
-		calendar.set(Calendar.MINUTE, 0);
-		calendar.set(Calendar.SECOND, 0);
-		
-		if (calendar.before(Calendar.getInstance()))
-		{
-			calendar.add(Calendar.WEEK_OF_YEAR, SiegeManager.getInstance().getSiegeCycle());
-		}
+		SiegeCalendar.advance(calendar, stockNow(), holder.getDay(), holder.getHour(), SiegeManager.getInstance().getSiegeCycle()); // the rule is in a pure class (unit tested)
 		
 		if (CastleManager.getInstance().getSiegeDates(calendar.getTimeInMillis()) < holder.getMaxConcurrent())
 		{

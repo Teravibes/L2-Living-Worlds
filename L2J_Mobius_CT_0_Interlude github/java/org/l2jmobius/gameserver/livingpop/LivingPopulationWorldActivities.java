@@ -60,6 +60,8 @@ final class LivingPopulationWorldActivities
 		AtomicBoolean started();
 
 		SiegeBodies siegeBodies(RaidHost host);
+		boolean pvpFree(long botId);
+		boolean pvpTryMark(long... botIds);
 
 		int characterOf(ColdBot bot);
 		ColdOlympiad.Duelist duelist(ColdBot bot, ColdBot foe, ColdLife.Context life, RaidHost host, SiegeBodies bodies);
@@ -89,7 +91,7 @@ final class LivingPopulationWorldActivities
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents);
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given);
 		ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies);
-		long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour);
+		long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare);
 		void cursedDrop(ColdBot taker, double kills, int x, int y, int z, String by, List<DecisionLog.Event> events);
 		void deathPenalty(ColdBot bot, Player body, List<DecisionLog.Event> events);
 		boolean holdsCursed(ColdBot bot);
@@ -239,7 +241,7 @@ final class LivingPopulationWorldActivities
 			synchronized (bot)
 			{
 				final List<DecisionLog.Event> events = new ArrayList<>();
-				final long earned = _host.creditFour(bot, result, _now, spentMs(result), _life, _economy, _expToNext, _maxLevel, _targetLevel, _director, _host.topLevel(), events, null, (side == null) ? null : side.pet(), (side == null) ? 1 : side.petOwnerShare(), (side == null) ? 0 : side.summonCrystal(), (side == null) ? 0 : side.summonUpkeepPerHour());
+				final long earned = _host.creditFour(bot, result, _now, spentMs(result), _life, _economy, _expToNext, _maxLevel, _targetLevel, _director, _host.topLevel(), events, null, (side == null) ? null : side.pet(), (side == null) ? 1 : side.petOwnerShare(), (side == null) ? 0 : side.summonCrystal(), (side == null) ? 0 : side.summonUpkeepPerHour(), 1.0);
 				events.add(new DecisionLog.Event("hunt4", "Hunted " + DecisionLog.num(result.killCount()) + " monsters on its clan quest (" + (result.fightMs() / 1000) + " s fighting, " + (result.restMs() / 1000) + " s resting, " + (result.searchMs() / 1000) + " s searching)"));
 				for (double restored : result.revives())
 				{
@@ -643,7 +645,7 @@ final class LivingPopulationWorldActivities
 				{
 					for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getSpawnedNpcs())
 					{
-						if ((npc != null) && !npc.isDead() && (npc.getInstanceId() == 0) && ((nearest == null) || (Math.hypot(npc.getX() - centre.x(), npc.getY() - centre.y()) < Math.hypot(nearest.getX() - centre.x(), nearest.getY() - centre.y()))))
+						if ((npc != null) && ColdWorld.alive(npc) && (npc.getInstanceId() == 0) && ((nearest == null) || (Math.hypot(npc.getX() - centre.x(), npc.getY() - centre.y()) < Math.hypot(nearest.getX() - centre.x(), nearest.getY() - centre.y()))))
 						{
 							nearest = npc;
 						}
@@ -757,7 +759,10 @@ final class LivingPopulationWorldActivities
 	void fishingTick(long now, ColdLife.Context life)
 	{
 		final org.l2jmobius.gameserver.managers.FishingChampionshipManager champ = org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance();
-		final long week = System.currentTimeMillis() + (champ.getTimeRemaining() * 60_000L); // real time (the championship runs on the real clock); getTimeRemaining is in minutes
+		// Above 1x the championship week runs on the sim calendar (driven every tick by the manager's calendarsTick); at 1x it is the real clock's.
+		// getTimeRemaining is in minutes, in whichever calendar runs.
+		final boolean fast = LivingClock.speed() > 1;
+		final long week = (fast ? now : System.currentTimeMillis()) + (champ.getTimeRemaining() * 60_000L);
 		if (Math.abs(week - _fishWeek) > 3_600_000L)
 		{
 			_fishWeek = week; // a new championship week: the counts start again
@@ -947,8 +952,8 @@ final class LivingPopulationWorldActivities
 
 	void olympiadHotTick()
 	{
-		final long real = System.currentTimeMillis();
-		if (((real - _olympiadHotAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod())
+		final long real = LivingClock.now(); // sim time: above speed 1 the round beat and the window are the sim calendar's
+		if (((real - _olympiadHotAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod(real))
 		{
 			return;
 		}
@@ -967,8 +972,8 @@ final class LivingPopulationWorldActivities
 
 	void olympiadTick(ColdLife.Context life, RaidHost host)
 	{
-		final long real = System.currentTimeMillis();
-		if (((real - _olympiadRoundAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod())
+		final long real = LivingClock.now(); // sim time, as above
+		if (((real - _olympiadRoundAt) < ColdOlympiad.ROUND_MS) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.inCompPeriod(real))
 		{
 			return;
 		}
@@ -979,7 +984,7 @@ final class LivingPopulationWorldActivities
 		final List<ColdOlympiad.Entrant> entrants = new ArrayList<>();
 		for (ColdBot bot : _host.bots())
 		{
-			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || _host.handoff().olympiadHeld(bot.getId()) || (hotCycle && _olympiadHotIds.contains(bot.getId())) || !ColdLife.isHunting(bot.getActivity()) || (_host.random().nextDouble() >= ColdOlympiad.interest(bot.getId())))
+			if (!bot.isNoble() || bot.isOnSub() || bot.isHotLock() || _host.handoff().olympiadHeld(bot.getId()) || !_host.pvpFree(bot.getId()) || (hotCycle && _olympiadHotIds.contains(bot.getId())) || !ColdLife.isHunting(bot.getActivity()) || (_host.random().nextDouble() >= ColdOlympiad.interest(bot.getId())))
 			{
 				continue;
 			}
@@ -1025,7 +1030,7 @@ final class LivingPopulationWorldActivities
 			final ColdBot winner = (result < 0) ? b : a;
 			final ColdBot loser = (result < 0) ? a : b;
 			final int diff = ColdOlympiad.pointDiff(match.a().points(), match.b().points(), match.classed(), org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.maxPoints());
-			if (!org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.record((int) winner.getCharId(), (int) loser.getCharId(), diff, result == 0))
+			if (!_host.pvpTryMark(a.getId(), b.getId()) || !org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.record((int) winner.getCharId(), (int) loser.getCharId(), diff, result == 0))
 			{
 				continue;
 			}
@@ -1070,7 +1075,7 @@ final class LivingPopulationWorldActivities
 
 	void olympiadClaims()
 	{
-		final long real = System.currentTimeMillis();
+		final long real = LivingClock.now();
 		if ((real - _olympiadClaimAt) < OLYMPIAD_CLAIM_MS)
 		{
 			return;
@@ -1099,7 +1104,7 @@ final class LivingPopulationWorldActivities
 			return;
 		}
 		final long base = Math.max(5, org.l2jmobius.gameserver.config.custom.FakePlayersConfig.FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS) * 1000L;
-		if (!ColdHeroes.shoutDue(System.currentTimeMillis(), base, _host.random()))
+		if (!ColdHeroes.shoutDue(LivingClock.now(), base, _host.random()))
 		{
 			return;
 		}
@@ -1119,7 +1124,7 @@ final class LivingPopulationWorldActivities
 
 	void olympiadHeroes(ColdLife.Context life)
 	{
-		final long real = System.currentTimeMillis();
+		final long real = LivingClock.now();
 		if ((real - _olympiadHeroAt) < OLYMPIAD_CLAIM_MS)
 		{
 			return;
@@ -1170,8 +1175,16 @@ final class LivingPopulationWorldActivities
 		}
 	}
 
+	/** Above SimSpeed 1: each rotating auto-spawn's place on the sim clock (spawn instance object id), see {@link MammonRotation}. */
+	private static final Map<Integer, MammonRotation.State> MAMMON_SIM = new java.util.concurrent.ConcurrentHashMap<>();
+
 	static ZoneCatalog.Point mammonAt(int npcId)
 	{
+		if (LivingClock.speed() > 1)
+		{
+			return mammonSimAt(npcId);
+		}
+		MAMMON_SIM.clear(); // back at 1x the stock rotation is the truth again
 		for (org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.AutoSpawnInstance spawn : org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.getInstance().getAutoSpawnInstances(npcId))
 		{
 			for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getNpcList())
@@ -1183,6 +1196,73 @@ final class LivingPopulationWorldActivities
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Above SimSpeed 1 the stock AutoSpawnHandler still moves the Mammon merchants every real respawn delay, which is N
+	 * times longer in sim time. The bots read where the rotation would have them on the sim clock instead
+	 * ({@link MammonRotation}: same delays, same random or in-order pick). A spawn that does not rotate (no despawn
+	 * delay) stands where the stock one stands.
+	 * shortcut: the sim rotation starts at the switch from where the real one stands then, with a full respawn delay to
+	 * go (the stock task's phase is not read); every later move follows the stock rule
+	 */
+	private static ZoneCatalog.Point mammonSimAt(int npcId)
+	{
+		final long now = LivingClock.now();
+		for (org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.AutoSpawnInstance spawn : org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.getInstance().getAutoSpawnInstances(npcId))
+		{
+			final List<org.l2jmobius.gameserver.model.Location> places = spawn.getLocationList();
+			if (!spawn.isSpawnActive() || places.isEmpty())
+			{
+				continue;
+			}
+			if (spawn.getDespawnDelay() <= 0)
+			{
+				for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getNpcList())
+				{
+					if (npc.isSpawned() && !npc.isDecayed())
+					{
+						return new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ());
+					}
+				}
+				continue;
+			}
+			final MammonRotation.State state = MAMMON_SIM.compute(spawn.getObjectId(), (id, was) ->
+			{
+				final MammonRotation.State from = (was != null) ? was : new MammonRotation.State(nearest(places, spawn), now, now + spawn.getRespawnDelay());
+				return MammonRotation.step(from, now, spawn.getRespawnDelay(), places.size(), spawn.isRandomSpawn(), LivingPopulationManager.seededRandom());
+			});
+			if (MammonRotation.shown(state, now, spawn.getDespawnDelay()))
+			{
+				final org.l2jmobius.gameserver.model.Location at = places.get(state.index());
+				return new ZoneCatalog.Point(at.getX(), at.getY(), at.getZ());
+			}
+		}
+		return null;
+	}
+
+	/** @return the index of the location the spawn's NPC stands nearest to now (its last index when it stands nowhere) */
+	private static int nearest(List<org.l2jmobius.gameserver.model.Location> places, org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler.AutoSpawnInstance spawn)
+	{
+		for (org.l2jmobius.gameserver.model.actor.Npc npc : spawn.getNpcList())
+		{
+			if (npc.isSpawned() && !npc.isDecayed())
+			{
+				int best = 0;
+				double bestDistance = Double.MAX_VALUE;
+				for (int i = 0; i < places.size(); i++)
+				{
+					final double distance = npc.calculateDistance2D(places.get(i));
+					if (distance < bestDistance)
+					{
+						best = i;
+						bestDistance = distance;
+					}
+				}
+				return best;
+			}
+		}
+		return 0;
 	}
 
 	int strifeHolder()

@@ -1142,7 +1142,7 @@ public final class ClanRules
 			{
 				final Entry entry = _entries.get(id);
 				return (entry == null) ? null : entry.roll().stance();
-			}, now);
+			}, LivingClock.now()); // grudges, wars and peace are on the living clock; the refusals above are real players' real time
 			return text.toString();
 		}
 

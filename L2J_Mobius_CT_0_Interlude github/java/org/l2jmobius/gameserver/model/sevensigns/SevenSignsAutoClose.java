@@ -34,9 +34,7 @@ public final class SevenSignsAutoClose
 	private static final Logger LOGGER = Logger.getLogger(SevenSignsAutoClose.class.getName());
 	private static final String PERIOD_START = "SevenSignsNoSchedulePeriodStart";
 	private static final String PLAYER_FESTIVAL_CYCLE = "SevenSignsPlayerFestivalCycle";
-	private static final long DAY_MS = 86_400_000L;
-	private static final long CHECK_MS = 60_000L;
-	private static final long STUCK_MS = 10 * 60_000L; // a recruiting or results period this old is a transition that broke off
+	private static final long CHECK_MS = SevenSignsCalendar.CHECK_MS;
 	
 	private SevenSignsAutoClose()
 	{
@@ -71,8 +69,20 @@ public final class SevenSignsAutoClose
 	/** Every period change, by a player, an admin or this timer, restarts the count. */
 	public static void periodStarted()
 	{
-		GlobalVariablesManager.getInstance().set(PERIOD_START, System.currentTimeMillis());
+		periodStarted(System.currentTimeMillis());
+	}
+	
+	/** @param at when the period began (Living Population: back from the sim calendar, the real time the running period's age points to) */
+	public static void periodStarted(long at)
+	{
+		GlobalVariablesManager.getInstance().set(PERIOD_START, at);
 		GlobalVariablesManager.getInstance().storeMe();
+	}
+	
+	/** @return when the period began, in real time (0 if never) */
+	public static long periodStart()
+	{
+		return GlobalVariablesManager.getInstance().getLong(PERIOD_START, 0L);
 	}
 	
 	/** A player party registered a festival score this cycle: that counts as taking part. */
@@ -106,17 +116,6 @@ public final class SevenSignsAutoClose
 		return false;
 	}
 	
-	/**
-	 * @param periodStart when the period began
-	 * @param days the period's length setting (0 or less: never by itself)
-	 * @param now the time
-	 * @return whether the period has run its length
-	 */
-	static boolean due(long periodStart, int days, long now)
-	{
-		return (days > 0) && (periodStart > 0L) && ((now - periodStart) >= (days * DAY_MS));
-	}
-	
 	/** @return the time left before the timer moves the period on, or Long.MAX_VALUE when it never does in this period */
 	public static long msToPeriodChange()
 	{
@@ -127,49 +126,68 @@ public final class SevenSignsAutoClose
 		{
 			return Long.MAX_VALUE;
 		}
-		return Math.max(0L, (start + (days * DAY_MS)) - System.currentTimeMillis());
+		return Math.max(0L, (start + (days * SevenSignsCalendar.DAY_MS)) - System.currentTimeMillis());
 	}
 	
 	private static void check()
 	{
+		if (SevenSigns.simOwned())
+		{
+			return; // Living Population: above 1x the cold layer runs the day timers on the sim calendar (LivingSevenSignsBridge)
+		}
 		try
 		{
-			final SevenSigns signs = SevenSigns.getInstance();
-			final long start = GlobalVariablesManager.getInstance().getLong(PERIOD_START, 0L);
-			final long now = System.currentTimeMillis();
-			final int period = signs.getCurrentPeriod();
-			if (((period == SevenSigns.PERIOD_COMP_RECRUITING) || (period == SevenSigns.PERIOD_COMP_RESULTS)) && (start > 0L) && ((now - start) >= STUCK_MS))
-			{
-				// Recruiting and results only last a moment without a schedule (the priest and //signs go through them in one go): one left standing is a
-				// transition that broke off or a single admin step, so carry it on to the next lasting period.
-				LOGGER.info("SevenSigns: the " + signs.getCurrentPeriodName() + " period has stood for " + ((now - start) / 60_000L) + " minutes, moving on.");
-				if (period == SevenSigns.PERIOD_COMP_RECRUITING)
-				{
-					signs.forcePeriodChange();
-				}
-				else
-				{
-					signs.forceSealValidation();
-				}
-			}
-			else if (SevenSignsFestival.getInstance().isFestivalInProgress())
-			{
-				return; // never in the middle of a festival run: it closes at the next check after the run (no new cycle starts when the close is near, cycleFits)
-			}
-			else if (signs.isCompetitionPeriod() && due(start, FeatureConfig.SSQ_NO_SCHEDULE_COMPETITION_DAYS, now))
-			{
-				LOGGER.info("SevenSigns: the competition ran " + FeatureConfig.SSQ_NO_SCHEDULE_COMPETITION_DAYS + " days with nobody closing it, closing it now.");
-				signs.forceSealValidation();
-			}
-			else if (signs.isSealValidationPeriod() && due(start, FeatureConfig.SSQ_NO_SCHEDULE_VALIDATION_DAYS, now))
-			{
-				LOGGER.info("SevenSigns: the seal validation period ran " + FeatureConfig.SSQ_NO_SCHEDULE_VALIDATION_DAYS + " days with nobody starting a new cycle, starting one now.");
-				signs.forceNewCycle();
-			}
+			checkAt(periodStart(), System.currentTimeMillis());
 		}
 		catch (RuntimeException e)
 		{
 			LOGGER.warning("SevenSigns: the no-schedule timer failed: " + e.getMessage());
+		}
+	}
+	
+	/**
+	 * One look of the day timer.
+	 * @param start when the period began
+	 * @param now the time (the sim clock above 1x)
+	 * @return whether it moved the period on
+	 */
+	static boolean checkAt(long start, long now)
+	{
+		final SevenSigns signs = SevenSigns.getInstance();
+		final int period = signs.getCurrentPeriod();
+		switch (SevenSignsCalendar.noScheduleAction(period, start, now, SevenSignsFestival.getInstance().isFestivalInProgress(), FeatureConfig.SSQ_NO_SCHEDULE_COMPETITION_DAYS, FeatureConfig.SSQ_NO_SCHEDULE_VALIDATION_DAYS))
+		{
+			case PERIOD_CHANGE:
+			{
+				// Recruiting and results only last a moment without a schedule (the priest and //signs go through them in one go): one left standing is a
+				// transition that broke off or a single admin step, so carry it on to the next lasting period.
+				LOGGER.info("SevenSigns: the " + signs.getCurrentPeriodName() + " period has stood for " + ((now - start) / 60_000L) + " minutes, moving on.");
+				signs.forcePeriodChange();
+				return true;
+			}
+			case SEAL_VALIDATION:
+			{
+				if (signs.isCompetitionPeriod())
+				{
+					LOGGER.info("SevenSigns: the competition ran " + FeatureConfig.SSQ_NO_SCHEDULE_COMPETITION_DAYS + " days with nobody closing it, closing it now.");
+				}
+				else
+				{
+					LOGGER.info("SevenSigns: the " + signs.getCurrentPeriodName() + " period has stood for " + ((now - start) / 60_000L) + " minutes, moving on.");
+				}
+				signs.forceSealValidation();
+				return true;
+			}
+			case NEW_CYCLE:
+			{
+				LOGGER.info("SevenSigns: the seal validation period ran " + FeatureConfig.SSQ_NO_SCHEDULE_VALIDATION_DAYS + " days with nobody starting a new cycle, starting one now.");
+				signs.forceNewCycle();
+				return true;
+			}
+			default:
+			{
+				return false;
+			}
 		}
 	}
 }

@@ -172,6 +172,7 @@ public final class ColdParty
 	 */
 	public static ColdLoop.Result[] hunt(List<Member> members, long budgetMs, Random rng)
 	{
+		ColdWorld.sweep(rng); // above speed 1: the monsters whose respawn time has come are back before the party looks
 		final List<Sit> sits = new ArrayList<>();
 		for (Member member : members)
 		{
@@ -569,7 +570,7 @@ public final class ColdParty
 			for (Monster foe : foes)
 			{
 				taken.add(foe.getObjectId());
-				if (!ColdLoop.kill(foe))
+				if (!ColdLoop.kill(foe, rng))
 				{
 					continue; // a player took it first: no credit for a death the party did not cause (ColdLoop)
 				}

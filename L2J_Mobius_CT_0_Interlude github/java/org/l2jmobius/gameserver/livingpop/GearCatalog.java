@@ -274,6 +274,12 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	@Override
+	public boolean ability(int itemId)
+	{
+		return SoulCrystals.hasAbility(itemId);
+	}
+
+	@Override
 	public boolean inSet(int chestId, int pieceId)
 	{
 		final ArmorSet set = ArmorSetData.getInstance().isArmorSet(chestId) ? ArmorSetData.getInstance().getSet(chestId) : null;

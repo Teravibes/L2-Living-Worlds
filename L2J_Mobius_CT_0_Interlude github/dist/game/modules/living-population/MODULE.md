@@ -669,8 +669,10 @@ refused, `message`, `at`).
   fills the left one first otherwise, so the piece may sit in the other slot of the pair, which counts as worn), and
   what the new piece displaced is destroyed only once it is worn, as the bot's own gear changes do. If the game still
   does not put it on, the new piece is destroyed and the same old pieces go back on, enchants and augmentations intact.
-  The row mirrors what the character wears. Supplies and bag items go to the inventory; adena is what the character's
-  purse took (`MaxAdena`).
+  The row mirrors what the character wears. Gear is refused while the bot is fishing or riding (its weapon and shield
+  are in the bag then and come back on when it stops); give again in a moment. Supplies and bag items go to the
+  inventory; the bag never takes a cursed weapon, and a hero weapon only for a hero with show everything. Adena is what
+  the character's purse took (`MaxAdena`).
 - **A bot switching** between live and simulated (going live, or cooling) gets the gift once it has settled: it waits
   up to 30 seconds and then goes to the row or the character, whichever is the bot's truth by then (a cooldown that
   fails keeps the character live, and a row gift would be written over by it), else it is answered "give again in a

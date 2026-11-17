@@ -82,6 +82,10 @@ public class GiveItemsTest
 		truth(GiveItems.parse("not an object").error() != null, "a non-object entry is refused");
 		truth(GiveItems.bagCount(21, false, true, 0) != null && GiveItems.bagCount(21, true, true, 0) == null, "an unstackable item is capped, a stackable one is not");
 		truth(GiveItems.bagCount(2, false, false, 0) != null && GiveItems.bagCount(1, false, false, 0) == null && GiveItems.bagCount(2, false, true, 0) == null, "with MultipleItemDrop off the server makes one unstackable item, so only 1 is taken");
+		truth(GiveItems.bagRefusal("Zariche", true, false, true, true) != null, "the bag never takes a cursed weapon, not even with show everything for a hero");
+		truth(GiveItems.bagRefusal("Infinity Blade", false, true, false, true) != null, "nor a hero weapon for a bot that is not a hero, show everything or not");
+		truth(GiveItems.bagRefusal("Infinity Blade", false, true, true, false) != null, "a hero takes one only with show everything, as on the equip path");
+		truth(GiveItems.bagRefusal("Infinity Blade", false, true, true, true) == null && GiveItems.bagRefusal("Sword", false, false, false, false) == null, "a forced hero weapon for a hero, and plain items, go in");
 		truth(GiveItems.bagCount(10, true, true, Integer.MAX_VALUE - 5L) != null && GiveItems.bagCount(5, true, true, Integer.MAX_VALUE - 5L) == null, "a stack never grows past what an int holds");
 		truth(GiveItems.RESULTS_KEPT >= GiveItems.MAX_PER_FILE, "the results file keeps at least a full request file's answers");
 	}

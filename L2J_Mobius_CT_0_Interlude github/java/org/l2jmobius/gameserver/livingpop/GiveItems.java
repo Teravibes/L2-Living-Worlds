@@ -202,6 +202,33 @@ public final class GiveItems
 	}
 
 	/**
+	 * What the Bag slot never takes, by the same rules as the equip path: a cursed weapon never (only the game's own cursed weapon events
+	 * hand one out, show everything or not); a hero weapon only for a hero, and then only with show everything.
+	 * @param name the item's name
+	 * @param cursed whether it is a cursed weapon
+	 * @param heroWeapon whether it is a hero weapon
+	 * @param hero whether the bot is a hero
+	 * @param force show everything
+	 * @return null when the bag may take it, else why not
+	 */
+	public static String bagRefusal(String name, boolean cursed, boolean heroWeapon, boolean hero, boolean force)
+	{
+		if (cursed)
+		{
+			return name + " is a cursed weapon; it only comes through the game's own cursed weapon events (show everything does not lift this)";
+		}
+		if (heroWeapon && !hero)
+		{
+			return name + " is a hero weapon and only a hero holds one (show everything does not lift this)";
+		}
+		if (heroWeapon && !force)
+		{
+			return name + " is a hero weapon; a bot takes one at the Monument of Heroes when it is a hero (show everything lifts this)";
+		}
+		return null;
+	}
+
+	/**
 	 * Books an adena gift a live character took: the row's purse is raised by the same amount (caller holds the bot's monitor, as the
 	 * captures do), so neither the purse refresh, the clan tithe nor the live play booking at the next capture sees it as a surplus;
 	 * it is booked once, as ADMIN_GRANTS. The row is raised first, so a failing ledger never leaves the gift unseen.

@@ -586,6 +586,11 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no("use the Adena slot");
 				}
+				final String refused = GiveItems.bagRefusal(template.getName(), CursedWeaponsManager.getInstance().isCursed(request.itemId()), ColdHeroes.isWeapon(request.itemId()), player.isHero(), request.force());
+				if (refused != null)
+				{
+					return GiveItems.Verdict.no(refused);
+				}
 				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + template.getName() + " in " + who + "'s bag");
 			}
 			case ADENA:

@@ -7840,6 +7840,8 @@ if (!FS_OK){
  * ======================================================================== */
 const BNAV_FILES = { zones: "zones.xml", walks: "town_walks.xml", places: "quest_places.xml" };
 const BNAV_RENAMES = "zone_renames.tsv";
+// The cold-combat table (tools/combat_sim/build_zone_combat.py) names zones in column 2 of these rows.
+const BNAV_COMBAT = "zone_combat.tsv", BNAV_COMBAT_ROWS = new Set(["ZONE", "REST", "ZUNDEAD"]);
 // The zone review page's flags, same thresholds: THIN in tools/zone_review/build_zone_review.py and LONG_WALK in
 // tools/build_living_zones.py. Its other flags (wide level spread, split only by distance) need parts.json, not shown here.
 const BNAV_THIN = 10, BNAV_LONG_WALK = 25000;
@@ -8008,6 +8010,23 @@ function bnavRenameZone(docs, zone, to){
   return hunts;
 }
 
+// zone_combat.tsv with the zones renamed ([[old, new], ...]): column 2 of ZONE/REST/ZUNDEAD rows, every other line byte for byte.
+function bnavRenameCombat(text, renames){
+  const to = new Map(renames);
+  return String(text).split("\n").map(line => {
+    const c = line.split("\t");
+    if (c.length < 2 || !BNAV_COMBAT_ROWS.has(c[0]) || !to.has(c[1])) return line;
+    c[1] = to.get(c[1]);
+    return c.join("\t");
+  }).join("\n");
+}
+// The zone names zone_combat.tsv has rows for.
+function bnavCombatZones(text){
+  const out = new Set();
+  for (const line of String(text).split("\n")){ const c = line.split("\t"); if (c[0] === "ZONE" && c.length > 1) out.add(c[1]); }
+  return out;
+}
+
 // "npcId count" lines <-> monster/hunt elements. Returns null when a line is not two whole numbers.
 function bnavParsePairs(text){
   const out = [];
@@ -8023,13 +8042,13 @@ function bnavParsePairs(text){
 
 if (typeof module !== "undefined" && module.exports){
   module.exports = { bnavParse, bnavSerialize, bnavRoot, bnavEls, bnavGet, bnavSet, bnavAdd, bnavRemove, bnavFlags, bnavValidate,
-    bnavRenameZone, bnavParsePairs, bnavSlug, bnavSpawns, BNAV_FILES };
+    bnavRenameZone, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSlug, bnavSpawns, BNAV_FILES };
 }
 
 /* ---------- the map side: mounted by the Population tab (fpcMount) ---------- */
 function bnavMount(api){
   const $ = api.$;
-  const st = { dir: null, docs: {}, dirty: {}, renames: [], sel: null, drag: null, addMode: false, error: "" };
+  const st = { dir: null, docs: {}, dirty: {}, renames: [], combat: null, sel: null, drag: null, addMode: false, error: "" };
   const shown = () => ({ zones: $("bnavZones").checked, subzones: $("bnavSub").checked, walks: $("bnavWalks").checked, places: $("bnavPlaces").checked });
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const PALETTE = ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#e69f00", "#56b4e9", "#8c564b", "#b3a100", "#6a3d9a", "#1b9e77", "#e7298a"];
@@ -8047,12 +8066,13 @@ function bnavMount(api){
   }
   async function load(){
     st.dir = await dataDir();
-    st.docs = {}; st.dirty = {}; st.renames = []; st.sel = null; st.error = "";
+    st.docs = {}; st.dirty = {}; st.renames = []; st.combat = null; st.sel = null; st.error = "";
     if (!st.dir){ st.error = "Open the server's game folder in the control panel to edit bot navigation (modules/living-population/data)."; return render(); }
     for (const [kind, file] of Object.entries(BNAV_FILES)){
       try { st.docs[kind] = bnavParse(await (await (await st.dir.getFileHandle(file)).getFile()).text()); }
       catch (err){ st.error += file + ": " + (err.name === "NotFoundError" ? "not found" : err.message) + ". "; }
     }
+    try { st.combat = bnavCombatZones(await (await (await st.dir.getFileHandle(BNAV_COMBAT)).getFile()).text()); } catch (_){ /* no cold-combat table: no note */ }
     render(); api.draw();
     if (window.__bnavPendingZone){ const z = window.__bnavPendingZone; window.__bnavPendingZone = null; jump(z); }
   }
@@ -8066,6 +8086,10 @@ function bnavMount(api){
         const w = await (await st.dir.getFileHandle(BNAV_FILES[kind])).createWritable(); await w.write(text); await w.close();
         st.docs[kind] = bnavParse(text);
         saved.push(BNAV_FILES[kind]);
+      }
+      if (st.renames.length && st.combat){
+        const fh = await st.dir.getFileHandle(BNAV_COMBAT), old = await (await fh.getFile()).text(), text = bnavRenameCombat(old, st.renames);
+        if (text !== old){ const w = await fh.createWritable(); await w.write(text); await w.close(); saved.push(BNAV_COMBAT); }
       }
       if (st.renames.length){
         const fh = await st.dir.getFileHandle(BNAV_RENAMES, { create: true });
@@ -8231,6 +8255,7 @@ function bnavMount(api){
       const z = s.node, ground = bnavGet(z, "ground"), sibs = areasOf(ground);
       const flags = bnavFlags(z, sibs.length);
       html += "<b>" + esc(bnavGet(z, "name")) + "</b> <span class=\"muted\">" + bnavSpawns(z) + " spawns, " + bnavEls(z, "spot").length + " spots</span>";
+      if (st.combat && !st.combat.has(bnavGet(z, "name"))) html += '<div class="muted">No row in zone_combat.tsv: cold bots use the flat model here until the zone combat builder (tools/combat_sim/build_zone_combat.py) is rerun.</div>';
       if (flags.length) html += '<div>' + flags.map(f => '<span class="chip" style="border-color:var(--danger)">' + esc(f) + "</span>").join(" ") + "</div>";
       html += '<div class="row">' + input("a:name", "name", bnavGet(z, "name"), true) + input("a:ground", "ground", ground, true) + "</div>";
       html += '<div class="row">' + ["minLevel", "maxLevel", "mobLevel"].map(k => input("a:" + k, k, bnavGet(z, k))).join("") + "</div>";
@@ -8291,6 +8316,7 @@ function bnavMount(api){
         if (r) r[1] = value; else st.renames.push([from, value]);
         st.renames = st.renames.filter(x => x[0] !== x[1]);
         if (hunts > 0) touch("places");
+        if (st.combat && st.combat.delete(from)) st.combat.add(value);
       }
     } else bnavSet(node, name, value, s.kind === "zone" && !BNAV_ZONE_REQUIRED.includes(name) && scope === "a");
     touch(kind); render(); api.draw();

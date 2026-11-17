@@ -47,6 +47,18 @@ const placesText = nav.bnavSerialize(docs.places);
 check((placesText.match(/zone="Kirunak&apos;s Hill: Top"/g) || []).length === hunts, "every hunt there now names the new zone");
 check(/<hunt zone="Kirunak&apos;s Hill: Top" npc="20033" count="18" \/><!-- Shade Horror -->/.test(placesText), "a renamed hunt keeps its monster comment");
 
+// 3b. Rename carries to zone_combat.tsv: column 2 of ZONE/REST/ZUNDEAD rows, every other line byte for byte (also CRLF).
+const combat = read("zone_combat.tsv");
+const oldRows = combat.split("\n").filter(l => /^(ZONE|REST|ZUNDEAD)\tKirunak's Hill: Area 4\t/.test(l));
+check(oldRows.length > 0, "zone_combat.tsv has rows for Kirunak's Hill: Area 4");
+const combat2 = nav.bnavRenameCombat(combat, [["Kirunak's Hill: Area 4", "Kirunak's Hill: Top"]]);
+check(diffLines(combat, combat2) === oldRows.length, "the rename rewrites exactly those " + oldRows.length + " rows");
+check(oldRows.every(l => combat2.includes(l.replace("Kirunak's Hill: Area 4", "Kirunak's Hill: Top"))), "each row keeps its numbers under the new name");
+check(nav.bnavCombatZones(combat2).has("Kirunak's Hill: Top") && !nav.bnavCombatZones(combat2).has("Kirunak's Hill: Area 4"), "the combat table now knows the zone by its new name");
+const crlfCombat = combat.replace(/\n/g, "\r\n");
+check(nav.bnavRenameCombat(crlfCombat, [["Kirunak's Hill: Area 4", "Kirunak's Hill: Top"]]) === combat2.replace(/\n/g, "\r\n"), "same with CRLF line ends");
+check(nav.bnavRenameCombat(combat, []) === combat, "no rename leaves the file byte-identical");
+
 // 4. Add and delete: a new zone gets the file's layout; deleting it gives the old file back.
 const before = nav.bnavSerialize(docs.zones);
 const root = nav.bnavRoot(docs.zones);

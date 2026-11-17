@@ -48,6 +48,7 @@ import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.residences.AuctionableHall;
 import org.l2jmobius.gameserver.model.residences.ClanHall;
 import org.l2jmobius.gameserver.model.residences.ClanHallAuction;
+import org.l2jmobius.gameserver.model.siege.Siege;
 
 /**
  * The living clans and their clan halls, run in the clan pass (see {@link ClanHalls} for the rules). A clan that can spare the money bids in the
@@ -99,7 +100,8 @@ final class ClanHallPass
 		{
 			return;
 		}
-		final long now = System.currentTimeMillis(); // the auction ends and the clan penalties are wall-clock times, not the simulation's
+		final long now = Siege.stockNow(); // the auction end dates are on the siege clock: real time at speed 1, the sim calendar above it (not the cold clock, ahead of real time after a faster run)
+		final long real = System.currentTimeMillis(); // a clan's penalty expiry is stamped by the server in real time
 		pruneBids();
 		for (ClanRules.Entry entry : new ArrayList<>(clans.book().entries()))
 		{
@@ -112,7 +114,7 @@ final class ClanHallPass
 					continue;
 				}
 				watch(clan);
-				if ((now < clan.getDissolvingExpiryTime()) || _busy.contains(clan.getId()))
+				if ((real < clan.getDissolvingExpiryTime()) || _busy.contains(clan.getId()))
 				{
 					continue;
 				}

@@ -67,7 +67,7 @@ final class OfflineRecommends
 		{
 			return;
 		}
-		final long now = System.currentTimeMillis();
+		final long now = LivingClock.now(); // the daily reset at 13:00 and the day of partying are the simulation's, at any speed
 		for (ColdBot bot : bots)
 		{
 			if (bot.isHotLock() || (bot.getCharId() <= 0) || (bot.getLevel() < RecommendRules.MIN_LEVEL) || bot.getPartners().isEmpty())
@@ -97,7 +97,7 @@ final class OfflineRecommends
 			if ((other != null) && (other != bot) && (other.getCharId() > 0))
 			{
 				partners.add(other);
-				candidates.add(new RecommendRules.Candidate(false, partner.lastAt() - LivingClock.offset(), true, 0)); // the history stamps are LivingClock time; the counts are checked in the database
+				candidates.add(new RecommendRules.Candidate(false, partner.lastAt(), true, 0)); // the history stamps and now are both LivingClock time; the counts are checked in the database
 			}
 		}
 		final int pick = RecommendRules.pick(candidates, now, bot.getLevel(), 1, ThreadLocalRandom.current());
@@ -141,6 +141,16 @@ final class OfflineRecommends
 		}
 	}
 
+	/**
+	 * @return how far the sim clock is ahead of real time for the stock-read database columns: the saved offset at speed 1 (constant, so a stamp converts both ways),
+	 *         none above it (nothing reads them then, and the offset moves with every step)
+	 * shortcut: a stamp written above 1x stays on the sim clock, so at 1x the stock code and this read see it the offset later; upgrade by converting at the switch back to 1x
+	 */
+	static long stockOffset()
+	{
+		return (LivingClock.speed() == 1) ? LivingClock.offset() : 0L;
+	}
+
 	private static boolean write(Connection con, ColdBot giver, ColdBot target, long now) throws Exception
 	{
 		final int giverId = (int) giver.getCharId();
@@ -159,7 +169,7 @@ final class OfflineRecommends
 				}
 				have = rs.getInt(1);
 				left = rs.getInt(2);
-				last = rs.getLong(3);
+				last = (rs.getLong(3) > 0L) ? (rs.getLong(3) + stockOffset()) : 0L; // the stock column is real time: the sim reads it on its clock
 			}
 		}
 		int targetHave;
@@ -205,7 +215,7 @@ final class OfflineRecommends
 		{
 			ps.setInt(1, credits.have());
 			ps.setInt(2, credits.left() - (give ? 1 : 0));
-			ps.setLong(3, credits.lastUpdate());
+			ps.setLong(3, credits.lastUpdate() - stockOffset()); // and writes it back in real time, for the stock code that checks a bot gone hot
 			ps.setInt(4, giverId);
 			ps.execute(); // a reset is saved even when nothing is given, as the server saves it on load
 		}

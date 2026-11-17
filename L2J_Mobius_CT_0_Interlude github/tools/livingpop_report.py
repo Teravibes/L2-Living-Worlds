@@ -29,8 +29,9 @@ HOUR = 3_600_000
 
 
 def files(folder, name):
-    """The .1 copy (older) first, then the current file."""
-    return [p for p in (folder / (name + ".1"), folder / name) if p.exists()]
+    """The numbered copies (.1 is the oldest; a fast run keeps every full file as the next number), then the current file."""
+    copies = sorted((p for p in folder.glob(name + ".*") if p.suffix[1:].isdigit()), key=lambda p: int(p.suffix[1:]))
+    return copies + [p for p in (folder / name,) if p.exists()]
 
 
 def load_samples(folder):

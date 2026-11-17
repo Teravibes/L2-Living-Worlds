@@ -29,6 +29,7 @@ import java.sql.ResultSet;
 import java.util.Calendar;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledFuture;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -36,6 +37,8 @@ import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.data.sql.ClanHallTable;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
+import org.l2jmobius.gameserver.livingpop.HallClock;
+import org.l2jmobius.gameserver.livingpop.LivingStockClock;
 import org.l2jmobius.gameserver.managers.ClanHallAuctionManager;
 import org.l2jmobius.gameserver.managers.IdManager;
 import org.l2jmobius.gameserver.model.World;
@@ -43,6 +46,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
+import org.l2jmobius.gameserver.model.siege.Siege;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 
 public class ClanHallAuction
@@ -64,6 +68,7 @@ public class ClanHallAuction
 	private int _currentBid = 0;
 	private int _startingBid = 0;
 	
+	private ScheduledFuture<?> _endTask; // the latest stock timer (real time, speed 1)
 	private final Map<Integer, Bidder> _bidders = new ConcurrentHashMap<>();
 	
 	private static final String[] ItemTypeName =
@@ -124,6 +129,10 @@ public class ClanHallAuction
 		@Override
 		public void run()
 		{
+			if (LivingStockClock.owns())
+			{
+				return; // above speed 1 the sim calendar ends the auction (simStep)
+			}
 			try
 			{
 				endAuction();
@@ -149,7 +158,7 @@ public class ClanHallAuction
 	public ClanHallAuction(int itemId, Clan clan, long delay, int bid, String name)
 	{
 		_id = itemId;
-		_endDate = System.currentTimeMillis() + delay;
+		_endDate = Siege.stockNow() + delay;
 		_itemId = itemId;
 		_itemName = name;
 		_itemType = "ClanHall";
@@ -226,7 +235,7 @@ public class ClanHallAuction
 	/** Task Manage */
 	private void startAutoTask()
 	{
-		final long currentTime = System.currentTimeMillis();
+		final long currentTime = Siege.stockNow();
 		long taskDelay = 0;
 		if (_endDate <= currentTime)
 		{
@@ -238,7 +247,42 @@ public class ClanHallAuction
 			taskDelay = _endDate - currentTime;
 		}
 		
-		ThreadPool.schedule(new AutoEndTask(), taskDelay);
+		if (LivingStockClock.owns())
+		{
+			return; // the sim calendar ends the auction at its end date (simStep)
+		}
+		_endTask = ThreadPool.schedule(new AutoEndTask(), taskDelay);
+	}
+	
+	/** Living Population, above speed 1: ends the auction when its end date has come on the sim clock, as the stock timer does on the real one. */
+	public void simStep(long now)
+	{
+		if (now >= _endDate)
+		{
+			endAuction();
+		}
+	}
+	
+	/**
+	 * Living Population, a speed change: the end date moves to the other clock keeping the time left, and the stock timer is stopped or set again.
+	 * @param toSim whether the sim clock takes over
+	 * @param shift the sim clock minus real time at the switch
+	 */
+	public void switchClock(boolean toSim, long shift)
+	{
+		_endDate = HallClock.shift(_endDate, toSim ? shift : -shift);
+		if (toSim)
+		{
+			if (_endTask != null)
+			{
+				_endTask.cancel(false);
+			}
+		}
+		else
+		{
+			_endTask = ThreadPool.schedule(new AutoEndTask(), Math.max(0L, _endDate - System.currentTimeMillis()));
+		}
+		saveAuctionDate();
 	}
 	
 	public static String getItemTypeName(AuctionItemType value)
@@ -390,7 +434,7 @@ public class ClanHallAuction
 					ps.setInt(1, clan.getId());
 					ps.setString(2, clan.getLeaderName());
 					ps.setInt(3, bid);
-					ps.setLong(4, System.currentTimeMillis());
+					ps.setLong(4, Siege.stockNow());
 					ps.setInt(5, _id);
 					ps.setInt(6, clan.getId());
 					ps.execute();
@@ -406,7 +450,7 @@ public class ClanHallAuction
 					ps.setString(4, bidderName);
 					ps.setInt(5, bid);
 					ps.setString(6, clan.getName());
-					ps.setLong(7, System.currentTimeMillis());
+					ps.setLong(7, Siege.stockNow());
 					ps.execute();
 				}
 				
@@ -416,7 +460,7 @@ public class ClanHallAuction
 				}
 			}
 			
-			final long currentTime = System.currentTimeMillis();
+			final long currentTime = Siege.stockNow();
 			_highestBidderId = clan.getId();
 			_highestBidderMaxBid = bid;
 			_highestBidderName = clan.getLeaderName();
@@ -523,7 +567,7 @@ public class ClanHallAuction
 		else
 		{
 			/** Task waiting ClanHallManager is loaded every 3s */
-			ThreadPool.schedule(new AutoEndTask(), 3000);
+			_endTask = ThreadPool.schedule(new AutoEndTask(), 3000);
 		}
 	}
 	

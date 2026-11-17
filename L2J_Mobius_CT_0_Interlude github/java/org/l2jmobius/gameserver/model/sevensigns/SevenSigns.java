@@ -26,6 +26,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.concurrent.ScheduledFuture;
+import java.util.function.LongSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -117,6 +119,11 @@ public class SevenSigns
 	
 	private final Calendar _nextPeriodChange = Calendar.getInstance();
 	
+	/** Living Population: above 1x the cold layer runs the period schedule on the sim calendar (LivingSevenSignsBridge); the stock real-time schedule is held. */
+	private static volatile boolean _simCalendar;
+	private volatile LongSupplier _simMsToChange;
+	private ScheduledFuture<?> _scheduledChange;
+	
 	protected int _activePeriod;
 	protected int _currentCycle;
 	protected double _dawnStoneScore;
@@ -198,7 +205,7 @@ public class SevenSigns
 		}
 
 		// Schedule a time for the next period change.
-		ThreadPool.schedule(new SevenSignsPeriodChange(), milliToChange);
+		_scheduledChange = ThreadPool.schedule(new SevenSignsPeriodChange(), milliToChange);
 		LOGGER.info("SevenSigns: Next period begins in " + TimeUtil.formatDuration(milliToChange));
 	}
 	
@@ -757,6 +764,11 @@ public class SevenSigns
 	 */
 	public long msToNextPeriodChange()
 	{
+		final LongSupplier sim = _simMsToChange;
+		if (sim != null)
+		{
+			return sim.getAsLong(); // Living Population: the sim calendar's
+		}
 		return FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE ? SevenSignsAutoClose.msToPeriodChange() : getMilliToPeriodChange();
 	}
 	
@@ -1739,6 +1751,15 @@ public class SevenSigns
 			
 			LOGGER.info("SevenSigns: The " + getCurrentPeriodName() + " period has begun!");
 
+			if (_simCalendar)
+			{
+				if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE)
+				{
+					SevenSignsAutoClose.periodStarted(); // the period start in real time (the sim clock's change is now), so a restart at 1x counts the running period's age right
+				}
+				return; // Living Population: the sim calendar arms and times the next change, not the real clock
+			}
+			
 			// In no-schedule mode the next change is never armed - transitions are driven
 			// manually - so the cycle simply stops here until the next manual trigger.
 			if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE)
@@ -1750,10 +1771,45 @@ public class SevenSigns
 			setCalendarForNextPeriodChange();
 
 			final SevenSignsPeriodChange sspc = new SevenSignsPeriodChange();
-			ThreadPool.schedule(sspc, getMilliToPeriodChange());
+			_scheduledChange = ThreadPool.schedule(sspc, getMilliToPeriodChange());
 		}
 	}
 
+	/** @return whether the cold layer runs the period schedule on the sim calendar (the stock timers are held) */
+	static boolean simOwned()
+	{
+		return _simCalendar;
+	}
+	
+	/**
+	 * Living Population, above speed 1: holds the stock real-time schedule (the weekly change, and the no-schedule day timers) and reads the time to the
+	 * next change from the sim calendar. The period changes themselves still run through the stock code ({@link #forcePeriodChange}).
+	 * @param msToChange the sim calendar's time to the next change (see {@link #msToNextPeriodChange})
+	 */
+	public synchronized void holdSchedule(LongSupplier msToChange)
+	{
+		_simMsToChange = msToChange;
+		_simCalendar = true;
+		if (_scheduledChange != null)
+		{
+			_scheduledChange.cancel(false);
+		}
+	}
+	
+	/** Living Population, back at speed 1: the stock schedule resumes from real time, armed as at a server start (the next Monday 18:00, or 15 minutes). */
+	public synchronized void releaseSchedule()
+	{
+		_simMsToChange = null;
+		_simCalendar = false;
+		if (FeatureConfig.ALT_SEVENSIGNS_NO_SCHEDULE)
+		{
+			return; // the day timers read the real period start again (SevenSignsAutoClose)
+		}
+		_nextPeriodChange.setTimeInMillis(System.currentTimeMillis());
+		setCalendarForNextPeriodChange();
+		_scheduledChange = ThreadPool.schedule(new SevenSignsPeriodChange(), getMilliToPeriodChange());
+	}
+	
 	/**
 	 * Manually advances the Seven Signs cycle by a single period, executing the same
 	 * transition logic as the scheduled task. Intended for no-schedule (solo) mode, where

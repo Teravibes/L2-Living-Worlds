@@ -388,6 +388,7 @@ final class LivingPopulationColdResolver
 	void resetCursor() { _resolveCursor = 0; }
 	void resolveBatch(long now, ExperienceData experience, double rate, int maxLevel, IntToLongFunction expToNextLevel, int targetLevel, PopulationDirector.Params directorParams, ZoneCombat combat, ZoneCombat gapData, int maxLevelGap, double flatKillsPerMinute, double expPerKillUnitPerRate, boolean economy, ColdEconomy.Params economyParams, boolean travel, Map<String, Integer> occupancy, ColdLife.Context life)
 	{
+	ColdWorld.tick(_host.coldModel() == 4, _host.catalog(), _host.random()); // a change of speed (logged once), and the ledger's monsters whose time has come
 	// Resolve up to resolveBatch due bots, starting from a rotating cursor so a population larger than the batch is
 	// advanced fairly round-robin. (Starting from index 0 every tick would let the first resolveBatch bots, which
 	// become due again by the next tick, monopolize the budget and starve every bot beyond them forever.)
@@ -418,7 +419,20 @@ final class LivingPopulationColdResolver
 
 		try
 		{
-			resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+			if (_host.dao().writesBehind())
+			{
+				// Above speed 1 (no hot bots): the row flusher reads a bot under its lock, so it never sees a half-resolved bot. At 1x nothing is
+				// held here, as on main: rows are written at once and hot and pool threads that need the bot never wait for a resolve.
+				// A resolve that started at 1x and ends above it is not locked; its last update() marks the bot again, so the next flush corrects any row read halfway.
+				synchronized (bot)
+				{
+					resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+				}
+			}
+			else
+			{
+				resolveBot(bot, now, experience, rate, maxLevel, expToNextLevel, targetLevel, directorParams, combat, gapData, maxLevelGap, flatKillsPerMinute, expPerKillUnitPerRate, economy, economyParams, travel, occupancy, life, topLevel);
+			}
 			resolved++;
 		}
 		catch (RuntimeException e)
@@ -436,7 +450,6 @@ final class LivingPopulationColdResolver
 	_resolveCursor = index; // resume here next tick so the budget rotates across the whole population
 	}
 
-	private volatile boolean _fourPaused;
 	private static final java.util.logging.Logger LOGGER = java.util.logging.Logger.getLogger(LivingPopulationManager.class.getName());
 	private static final int DEATH_PENALTY_SKILL = LivingPopulationRaidRuntime.DEATH_PENALTY_SKILL;
 	private static final int DEATH_PENALTY_MAX = LivingPopulationRaidRuntime.DEATH_PENALTY_MAX;
@@ -447,24 +460,7 @@ final class LivingPopulationColdResolver
 
 	boolean fourHunts()
 	{
-		if (_host.coldModel() != 4)
-		{
-			return false;
-		}
-		final boolean paused = LivingClock.speed() > 1;
-		if (paused != _fourPaused)
-		{
-			_fourPaused = paused;
-			if (paused)
-			{
-				LOGGER.warning("LivingPopulation: SimSpeed " + LivingClock.speed() + " runs ahead of the real monsters' respawns: cold hunting uses the 2.0 model until the speed is back to 1 (ColdModel 4 stays set).");
-			}
-			else
-			{
-				LOGGER.info("LivingPopulation: SimSpeed is 1 again: cold hunting is back on the 4.0 model.");
-			}
-		}
-		return !paused;
+		return _host.coldModel() == 4; // at any speed: above 1 the kills go in ColdWorld's sim-time monster ledger (the real monsters respawn on the real clock, which the sim outruns)
 	}
 
 	static long[] petState(ColdBot bot)
@@ -1528,10 +1524,10 @@ final class LivingPopulationColdResolver
 		{
 			_host.crowd().share(group);
 		}
-		// The busy hours are the wall clock's. Above speed 1 the sim's days no longer follow it, so nothing is recorded then.
-		if (CrowdRules.useBusyHours(params.busyHours(), LivingClock.speed()))
+		// The busy hours are the sim's hours of the day, recorded and read at any speed (the resolver's clock steps a whole interval per tick above 1x, as the samples do at 1x).
+		if (CrowdRules.useBusyHours(params.busyHours()))
 		{
-			final long wall = System.currentTimeMillis();
+			final long wall = now;
 			for (ZoneCatalog.Zone zone : _host.catalog().zones())
 			{
 				_host.crowd().sample(zone.name(), occupancy.getOrDefault(zone.name(), 0), wall);

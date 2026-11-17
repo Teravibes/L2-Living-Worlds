@@ -2254,6 +2254,9 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final long late = hour + 3_600_000L + (2L * 60_000L); // the entry tick came at wall minute 2 of the next hour
 		final org.l2jmobius.gameserver.livingpop.Sepulchers.Window again = org.l2jmobius.gameserver.livingpop.Sepulchers.window(sim, late, sim);
 		check("a late entry tick (wall minute 2) finds the window shut and waits 53 minutes for the next one", !org.l2jmobius.gameserver.livingpop.Sepulchers.entryOpen(late) && (again.entryAt() == (sim + (53L * 60_000L))) && (again.limitMs() == (45L * 60_000L)));
+		// Above speed 1 the halls follow the stock schedule on the sim clock itself: the entry minute is the sim hour's minute (RaidDirector.hallClock passes the sim now as the wall).
+		final org.l2jmobius.gameserver.livingpop.Sepulchers.Window onSim = org.l2jmobius.gameserver.livingpop.Sepulchers.window(sim, sim, sim + (10L * 60_000L));
+		check("on the sim clock: ready at sim minute 43, entry at sim minute 55, rooms at the sim hour, 45 minutes of hall", (onSim.entryAt() == (sim + (22L * 60_000L))) && (onSim.roomsAt() == (sim + (27L * 60_000L))) && (onSim.limitMs() == (45L * 60_000L)) && org.l2jmobius.gameserver.livingpop.Sepulchers.entryOpen(onSim.entryAt()));
 		final Map<Integer, Integer> pass = Map.of(7075, 2, 7260, 1);
 		check("a party needs 4 members, each with an Entrance Pass", !org.l2jmobius.gameserver.livingpop.Sepulchers.canEnter(List.of(pass, pass, pass)) && org.l2jmobius.gameserver.livingpop.Sepulchers.canEnter(List.of(pass, pass, pass, pass)) && !org.l2jmobius.gameserver.livingpop.Sepulchers.canEnter(List.of(pass, pass, pass, Map.of(7260, 1))));
 		final Map<Integer, Integer> after = org.l2jmobius.gameserver.livingpop.Sepulchers.enter(pass);

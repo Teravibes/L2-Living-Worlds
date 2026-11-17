@@ -245,6 +245,13 @@ public class LivingPopulationManager
 		return (clan != null) && clan.isAtWarWith(clanB);
 	}, _referee);
 	private final Map<String, Long> _botStartedAt = new ConcurrentHashMap<>(); // bot id and real player's object id -> when the bot last attacked that player (wall clock)
+
+	/** @return the Living Population's random (seeded by SimSeed), for static helpers that roll for the cold sim */
+	static Random seededRandom()
+	{
+		return getInstance()._random;
+	}
+	private volatile long _simSeed; // SimSeed: 0 = unseeded; else the Random above is reseeded with it at every start
 	private volatile ScheduledExecutorService _executor; // read by game threads (GM command, invites)
 	/** Set once the server shuts down (closeForShutdown): every resolver task that starts after it returns at once and a tick in progress stops after its current bot, so none writes a row once the database is closed. */
 	private volatile boolean _closing;
@@ -295,6 +302,9 @@ public class LivingPopulationManager
 		@Override public void setTargetLevel(int value) { _targetLevel = value; }
 		@Override public LivingPopulationTestGear testGear() { return _testGear; }
 		@Override public void safeTestGearTick() { LivingPopulationManager.this.safeTestGearTick(); }
+		@Override public void simTickWork() { LivingPopulationManager.this.simTickWork(); }
+		@Override public void calendarsTick() { LivingPopulationManager.this.calendarsTick(); }
+		@Override public void releaseCalendars() { LivingPopulationManager.this.releaseCalendars(); }
 		@Override public void closeForShutdown() { LivingPopulationManager.this.closeForShutdown(); }
 		@Override public void stop() { LivingPopulationManager.this.stop(); }
 		@Override public void scheduleResolve(ScheduledExecutorService executor, long delayMs) { LivingPopulationManager.this.scheduleResolve(executor, delayMs); }
@@ -573,6 +583,12 @@ public class LivingPopulationManager
 	private volatile Map<String, Integer> _raceShares; // module.ini RaceShare*: each race's share of new bots, null for an even split over the starting classes
 
 	/** @param on whether bot parties play the Festival of Darkness on paper (BotFestival) */
+	/** @param seed SimSeed: 0 leaves the manager's random unseeded; any other value seeds it at every start */
+	public void setSimSeed(long seed)
+	{
+		_simSeed = seed;
+	}
+
 	public void setBotFestival(boolean on)
 	{
 		_festival.setEnabled(on);
@@ -934,6 +950,152 @@ public class LivingPopulationManager
 	}
 
 	/** Once a minute with TestGearBots on: dresses each bot not in its test set yet (new bots, a new grade with AUTO). */
+	private long _simTestGearAt; // resolver thread: sim time of the last test-gear pass above speed 1
+
+	/**
+	 * Above speed 1, once per resolver tick (resolver thread): the passes the snapshot tick (every SnapshotIntervalSeconds of REAL time)
+	 * and the test-gear tick (every minute of real time) make by sim time at speed 1, so they keep pace with the sim clock. The snapshot
+	 * and test-gear ticks skip them meanwhile; at speed 1 nothing changes.
+	 */
+	private boolean _manorOnSim; // resolver thread: the stock manor's periods are held and run on the sim calendar
+	private boolean _fishOnSim; // resolver thread: the same for the Fishing Championship week
+	private boolean _pointsOnSim; // resolver thread: and the raid points' daily reset and Monday pay-out
+
+	/**
+	 * Every resolver tick, at any speed (the module runs, whatever else is switched on): moves the manor's periods and the Fishing Championship week to the sim calendar above
+	 * speed 1 and back at 1x. The stock real schedules are held only while this has taken them over (the flags), and handed back by {@link #releaseCalendars} at stop.
+	 */
+	private void calendarsTick()
+	{
+		final boolean fast = LivingClock.speed() > 1;
+		final long now = LivingClock.now();
+		try // one try for each calendar, and its flag is set only after its switch worked, so a throw is tried again and never skips the others
+		{
+			final org.l2jmobius.gameserver.managers.CastleManorManager manor = org.l2jmobius.gameserver.managers.CastleManorManager.getInstance();
+			if (org.l2jmobius.gameserver.config.GeneralConfig.ALLOW_MANOR && (fast != _manorOnSim))
+			{
+				manor.setSimCalendar(fast, now);
+				_manorOnSim = fast;
+				LOGGER.info(fast ? ("LivingPopulation: the manor periods run on the sim calendar at " + LivingClock.speed() + "x (the stock real schedule is held).") : "LivingPopulation: the manor periods are back on the real schedule.");
+			}
+			if (_manorOnSim)
+			{
+				manor.simTick(now);
+			}
+		}
+		catch (RuntimeException e)
+		{
+			calendarFailed("manor", e);
+		}
+		try
+		{
+			final org.l2jmobius.gameserver.managers.FishingChampionshipManager fishing = org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance();
+			if (org.l2jmobius.gameserver.config.GeneralConfig.ALT_FISH_CHAMPIONSHIP_ENABLED && (fast != _fishOnSim))
+			{
+				fishing.setSimCalendar(fast, now);
+				_fishOnSim = fast;
+			}
+			if (_fishOnSim)
+			{
+				fishing.simTick(now);
+			}
+		}
+		catch (RuntimeException e)
+		{
+			calendarFailed("championship", e);
+		}
+		try
+		{
+			final org.l2jmobius.gameserver.managers.RaidBossPointsManager points = org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance();
+			if (fast != _pointsOnSim)
+			{
+				points.setSimCalendar(fast, now);
+				_pointsOnSim = fast;
+				LOGGER.info(fast ? ("LivingPopulation: the raid points' daily reset and Monday clan pay-out run on the sim calendar at " + LivingClock.speed() + "x (the stock real timer does nothing meanwhile).") : "LivingPopulation: the raid points' reset is back on the real timer.");
+			}
+			if (_pointsOnSim)
+			{
+				points.simTick(now);
+			}
+		}
+		catch (RuntimeException e)
+		{
+			calendarFailed("raid points", e);
+		}
+	}
+
+	private final java.util.Set<String> _calendarFailed = new java.util.HashSet<>();
+
+	/** Logs a sim calendar's failure once (it is tried again every tick). */
+	private void calendarFailed(String calendar, RuntimeException e)
+	{
+		if (_calendarFailed.add(calendar))
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the " + calendar + " sim calendar failed: " + e.getMessage() + "; tried again next tick.", e);
+		}
+	}
+
+	/**
+	 * At stop and shutdown (after the resolver has stopped, before the held rows are flushed): every stock real schedule a sim calendar holds runs
+	 * again (the manor, the championship, the raid points, the boss respawns and altar waits, the Olympiad and Seven Signs, the castle, hall and
+	 * cursed weapon clocks). The one place for it: a sim calendar adds its release here. Each release does nothing when its calendar was not held.
+	 */
+	void releaseCalendars()
+	{
+		try
+		{
+			if (_manorOnSim)
+			{
+				_manorOnSim = false;
+				org.l2jmobius.gameserver.managers.CastleManorManager.getInstance().setSimCalendar(false, LivingClock.now());
+			}
+			if (_fishOnSim)
+			{
+				_fishOnSim = false;
+				org.l2jmobius.gameserver.managers.FishingChampionshipManager.getInstance().setSimCalendar(false, LivingClock.now());
+			}
+			if (_pointsOnSim)
+			{
+				_pointsOnSim = false;
+				org.l2jmobius.gameserver.managers.RaidBossPointsManager.getInstance().setSimCalendar(false, LivingClock.now());
+			}
+			_raidRuntime.releaseCalendars();
+			LivingSieges.releaseClocks(); // the castle and hall sieges, the cursed weapons and the clan halls' timers go back to real time with real dates
+		}
+		catch (RuntimeException e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not hand a sim calendar back: " + e.getMessage(), e);
+		}
+		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.release(); // the stock Olympiad and Seven Signs timers run again if the sim calendars held them
+		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.release();
+	}
+
+	private void simTickWork()
+	{
+		// shortcut: these run once per resolve interval (30 s of sim time by default) instead of every SnapshotIntervalSeconds (5 s) at speed 1; lower ColdResolveIntervalSeconds if a threshold shorter than that matters.
+		final long now = LivingClock.now();
+		try
+		{
+			sweepTownStock();
+			overflowTownStock();
+			checkRequests();
+			expireGearOrders();
+			if (_strife.roll(now))
+			{
+				LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(now));
+			}
+			if ((now - _simTestGearAt) >= TEST_GEAR_EVERY_MS)
+			{
+				_simTestGearAt = now;
+				_testGear.safeTestGearTick();
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: sim-time pass failed: " + e.getMessage(), e);
+		}
+	}
+
 	private void safeTestGearTick()
 	{
 		_lifecycle.safeTestGearTick();
@@ -2590,6 +2752,11 @@ public class LivingPopulationManager
 	 */
 	public void start(LivingPopulationConfig config, TravelConfig travel)
 	{
+		if (_simSeed != 0L)
+		{
+			_random.setSeed(_simSeed); // before anything is assembled: a run with the same seed and settings starts from the same random stream
+			LOGGER.info("LivingPopulation: SimSeed " + _simSeed + ": the manager's random is seeded (code that uses the server's Rnd or ThreadLocalRandom is not covered).");
+		}
 		if (!_lifecycle.assemble(config, travel))
 		{
 			return;
@@ -2835,6 +3002,8 @@ public class LivingPopulationManager
 			return hot + " bot(s) are live (hot). Move away so they cool back to cold, then try again. Speed stays 1x.";
 		}
 		final int now = LivingClock.setSpeed(speed);
+		_dao.flush(); // rows held back at the old speed are written now
+		saveClock();
 		return "Cold simulation speed: " + now + "x" + ((now > 1) ? " (bots do not go hot; it starts with the next resolver tick)." : ".");
 	}
 
@@ -2959,6 +3128,17 @@ public class LivingPopulationManager
 	{
 		_handoff.drainCompletions(); // bots the game thread finished cooling are unlocked here, before any is resolved
 		final long now = LivingClock.now();
+		// First in the tick, so nothing later in it (a feature switched off, a step that throws) can leave the stock timers held with no sim calendar running.
+		org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.calendarTick(now, LivingClock.speed()); // above speed 1 the Olympiad's and the Seven Signs' calendars run on sim time
+		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.calendarTick(now, LivingClock.speed());
+		try
+		{
+			LivingSieges.stockClocks(now); // the switch of the stock calendars to and from sim time (castle and hall sieges, cursed weapons, clan hall auctions, rent and fees) and their sim step, before anything below can throw, whether or not clans, raids or combat run
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the stock calendars' sim step failed: " + e.getMessage(), e);
+		}
 		readRequests();
 		removeRequested();
 		if ((now >= _nextBirthAt) && !_resetPending)
@@ -3093,7 +3273,7 @@ public class LivingPopulationManager
 
 		if (life != null)
 		{
-			_festival.tick(now, System.currentTimeMillis(), _bots, _partyMembers, life, _worldActivities.festivalHost());
+			_festival.tick(now, _bots, _partyMembers, life, _worldActivities.festivalHost());
 		}
 
 		final LivingManor stewardOf = _manor;
@@ -3102,6 +3282,14 @@ public class LivingPopulationManager
 			stewardOf.tick(now);
 		}
 
+		try
+		{
+			LivingSieges.siegeClocks(now); // after the sieges' paper results above: a paper siege that is up this tick finishes before the siege's own end
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the siege calendars' sim step failed: " + e.getMessage(), e);
+		}
 		if (_coldOlympiad && (life != null) && combat.enabled())
 		{
 			olympiadTick(life, _raidRuntime.raidHost(combat));
@@ -4234,6 +4422,7 @@ public class LivingPopulationManager
 
 	private void writeSnapshot()
 	{
+		_dao.flush(); // rows held back above speed 1 (ColdBotDao.update) are written with every snapshot
 		_snapshot.writeSnapshot();
 	}
 
@@ -4255,8 +4444,7 @@ public class LivingPopulationManager
 	}
 
 	/**
-	 * @return whether hunting spans run on 4.0 now: ColdModel 4 at sim speed 1. Above speed 1 the clock runs ahead of the real monsters' respawns, so a
-	 *         4.0 hunter would soon find its spot empty and roam; hunting then runs on 2.0 (raids, sieges and clan quests keep 4.0) until speed 1 again.
+	 * @return whether hunting spans run on 4.0 now: ColdModel 4, at any sim speed (above 1 the kills go in ColdWorld's sim-time monster ledger, not into the real monsters)
 	 */
 	private boolean fourHunts()
 	{
@@ -5463,7 +5651,7 @@ public class LivingPopulationManager
 	/** @return whether the clan is in a castle siege (attacking or defending) that is on or starts within {@link #SIEGE_LEAD_MS} */
 	private static boolean siegeSoon(int clanId)
 	{
-		final long now = System.currentTimeMillis();
+		final long now = org.l2jmobius.gameserver.model.siege.Siege.stockNow(); // the siege dates' clock: real time at speed 1, the sim calendar above it
 		for (org.l2jmobius.gameserver.model.siege.Castle castle : org.l2jmobius.gameserver.managers.CastleManager.getInstance().getCastles())
 		{
 			final org.l2jmobius.gameserver.model.siege.Siege siege = castle.getSiege();

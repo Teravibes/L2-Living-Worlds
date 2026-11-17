@@ -127,6 +127,14 @@ public class GameTimeTaskManager extends Thread
 		}
 	}
 	
+	/**
+	 * @return the midnight (server time zone) the game clock counts from: game time is (time - this) in ticks, so a clock that is not real time (the cold bot sim's) can apply the same formula
+	 */
+	public long getReferenceTime()
+	{
+		return _referenceTime;
+	}
+	
 	public boolean isNight()
 	{
 		return _isNight;

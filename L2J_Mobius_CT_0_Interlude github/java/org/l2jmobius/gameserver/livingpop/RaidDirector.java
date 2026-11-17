@@ -293,7 +293,7 @@ public final class RaidDirector
 	private List<BossInfo> _bosses = List.of();
 	private List<BossInfo> _rifts = List.of(); // the six Dimensional Rift areas (Kind.RIFT), kept apart from the raid bosses
 	private long _nextCheck;
-	private boolean _sepulcherSpeedLogged; // the 'no sepulcher runs at this speed' line is logged once per faster stretch
+	private boolean _sepulcherSpeedLogged; // the 'halls run on the sim clock' line is logged once per faster stretch
 	private volatile boolean _dirty;
 
 	public RaidDirector(Random random, Config config)
@@ -392,13 +392,12 @@ public final class RaidDirector
 	{
 		for (Raid raid : new ArrayList<>(_raids))
 		{
-			if ((raid.boss().kind() == Kind.SEPULCHER) && (now >= raid.fightAt()) && !_entered.contains(raid) && !Sepulchers.entryOpen(System.currentTimeMillis()))
+			if ((raid.boss().kind() == Kind.SEPULCHER) && (now >= raid.fightAt()) && !_entered.contains(raid) && !Sepulchers.entryOpen(hallClock(now)))
 			{
 				// A late tick reached the entry after the window closed: no pass is spent, the party waits for the next window when its planned fight fits
-				// that window's time (entry at minute 55: the shortest); else it turns back as from a hall that was taken (no loss). A run planned before the
-				// clock was sped up turns back too: its window is sim time and the entry minute wall time, so moving it would chase windows forever.
+				// that window's time (entry at minute 55: the shortest); else it turns back as from a hall that was taken (no loss).
 				_raids.remove(raid);
-				final Raid later = (LivingClock.speed() > 1) ? null : sepulcherLater(raid, now);
+				final Raid later = sepulcherLater(raid, now);
 				if (later != null)
 				{
 					_raids.add(later);
@@ -436,10 +435,14 @@ public final class RaidDirector
 			return;
 		}
 		_nextCheck = now + _config.checkMs();
-		final boolean fastClock = LivingClock.speed() > 1;
-		if (!fastClock)
+		if (LivingClock.speed() <= 1)
 		{
 			_sepulcherSpeedLogged = false;
+		}
+		else if (!_sepulcherSpeedLogged)
+		{
+			_sepulcherSpeedLogged = true;
+			LOGGER.info("LivingPopulation: the Four Sepulchers halls run on the sim calendar at " + LivingClock.speed() + "x (the entry minute is the sim hour's minute, the stock schedule: entry open from minute " + Sepulchers.ENTRY_TIME + ", rooms at the next hour, put out " + Sepulchers.EVENT_TIME + " minutes after the entry).");
 		}
 		ColdLife.setSepulcherLongestHunt(longestSepulcherHunt(bots, life));
 		_cooldownUntil.values().removeIf(until -> until <= now);
@@ -503,23 +506,11 @@ public final class RaidDirector
 		{
 			if (boss.kind() == Kind.RIFT)
 			{
-				if (fastClock)
+				if (LivingClock.speed() > 1)
 				{
 					continue; // the rooms' jump timers are wall time (DimensionalRift): no runs are planned while the cold simulation runs faster
 				}
 				startRift(boss, bots, life, host, taken, now);
-				continue;
-			}
-			if ((boss.kind() == Kind.SEPULCHER) && fastClock)
-			{
-				// Sepulcher.window plans the entry in sim time from the script's wall-clock entry minute (FourSepulchers.java L584); above speed 1 the two
-				// drift apart and the late check above moves the party window to window forever. No runs are planned then, as the party code refuses bots
-				// at speed > 1 (LivingPopulationManager.onPartyInvite: "Bots do not join parties while the cold simulation runs at Nx").
-				if (!_sepulcherSpeedLogged)
-				{
-					_sepulcherSpeedLogged = true;
-					LOGGER.info("LivingPopulation: no Four Sepulchers runs are planned while the cold simulation runs at " + LivingClock.speed() + "x (the halls open on the wall clock).");
-				}
 				continue;
 			}
 			final boolean summoned = boss.kind().summoned();
@@ -558,7 +549,7 @@ public final class RaidDirector
 					continue;
 				}
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
-				final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, System.currentTimeMillis(), arrive) : null; // the script's entry minute is on the wall clock
+				final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, hallClock(now), arrive) : null; // the script's entry minute is on the wall clock at 1x, the sim hour's minute above it
 				final long entryAt = (window != null) ? window.entryAt() : arrive;
 				final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
 				final RaidPlanner.Params p = (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
@@ -1171,13 +1162,22 @@ public final class RaidDirector
 	}
 
 	/**
+	 * @param now the living clock
+	 * @return the clock the hall's entry minute is read on: the script's wall clock at speed 1 (unchanged), the sim clock above it, where the halls follow the stock schedule on the sim hour
+	 */
+	private static long hallClock(long now)
+	{
+		return (LivingClock.speed() > 1) ? now : System.currentTimeMillis();
+	}
+
+	/**
 	 * A sepulcher run whose entry came when the hall's window was shut (Sepulchers.entryOpen on the wall clock): the same party, moved to the next window,
 	 * its members held at the stop until the new end.
 	 * @return the moved run, or null when its planned fight does not fit the next window's time (it was planned for a later minute of the window)
 	 */
 	private static Raid sepulcherLater(Raid raid, long now)
 	{
-		final Sepulchers.Window window = Sepulchers.window(now, System.currentTimeMillis(), now);
+		final Sepulchers.Window window = Sepulchers.window(now, hallClock(now), now);
 		if ((raid.team().killSeconds() * 1000.0) > window.limitMs())
 		{
 			return null;

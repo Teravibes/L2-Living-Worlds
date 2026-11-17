@@ -81,7 +81,7 @@ public final class FestivalDirector
 		void save(ColdBot bot);
 	}
 
-	private record Run(int oracle, int bracket, List<ColdBot> members, long endWall, long offerings, String town)
+	private record Run(int oracle, int bracket, List<ColdBot> members, long endAt, long offerings, String town)
 	{
 	}
 
@@ -133,17 +133,16 @@ public final class FestivalDirector
 	/**
 	 * One step: ends the festivals whose time is up, then (while the server's festival is open) enters the parties that may.
 	 * @param now the living clock
-	 * @param wall the wall clock (the server's festival runs on it)
 	 * @param bots all bots
 	 * @param parties the real parties of living bots by id
 	 * @param life the shared context
 	 * @param host the server
 	 */
-	public synchronized void tick(long now, long wall, List<ColdBot> bots, Map<Long, List<ColdBot>> parties, ColdLife.Context life, Host host)
+	public synchronized void tick(long now, List<ColdBot> bots, Map<Long, List<ColdBot>> parties, ColdLife.Context life, Host host)
 	{
 		for (Run run : new ArrayList<>(_runs))
 		{
-			if ((wall >= run.endWall()) && !host.running())
+			if ((now >= run.endAt()) && !host.running())
 			{
 				_runs.remove(run);
 				finish(run, now, life, host);
@@ -171,7 +170,7 @@ public final class FestivalDirector
 			{
 				continue;
 			}
-			start(party, now, wall, life, host, timing);
+			start(party, now, life, host, timing);
 		}
 	}
 
@@ -198,7 +197,7 @@ public final class FestivalDirector
 		return members;
 	}
 
-	private void start(List<ColdBot> party, long now, long wall, ColdLife.Context life, Host host, long[] timing)
+	private void start(List<ColdBot> party, long now, ColdLife.Context life, Host host, long[] timing)
 	{
 		final FestivalRules.Entry entry = FestivalRules.entry(membersOf(party), host.minSize());
 		if (entry == null)
@@ -235,9 +234,9 @@ public final class FestivalDirector
 		}
 		host.paid(entry.bracket(), entry.stone(), entry.count());
 		final Point at = town.arrival();
-		final long ms = Math.max(1L, timing[0] * Math.max(1, LivingClock.speed())); // the bots' legs run on the living clock
+		final long ms = Math.max(1L, timing[0]); // the legs and the end both run on the living clock, so a festival lasts its length in sim time at any speed
 		final List<ColdBot> members = new ArrayList<>(party);
-		_runs.add(new Run(entry.oracle(), entry.bracket(), members, wall + timing[0], offerings, town.name()));
+		_runs.add(new Run(entry.oracle(), entry.bracket(), members, now + ms, offerings, town.name()));
 		final String side = (entry.oracle() == SevenSignsRules.CABAL_DAWN) ? "Dawn" : "Dusk";
 		for (int i = 0; i < party.size(); i++)
 		{

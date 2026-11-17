@@ -23,6 +23,8 @@ package org.l2jmobius.gameserver.model.olympiad;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Set;
+import java.util.TimeZone;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -44,6 +46,133 @@ public final class LivingOlympiadBridge
 
 	private LivingOlympiadBridge()
 	{
+	}
+
+	/** The sim calendar above speed 1 (null at speed 1, where the stock calendar runs on real time). Changed on the resolver thread only. */
+	private static volatile OlympiadCalendar _sim;
+	private static long _lastNow;
+	private static long _retryAt; // real time
+	private static final long RETRY_MS = 30_000L;
+
+	private static final OlympiadCalendar.Listener STOCK = new OlympiadCalendar.Listener()
+	{
+		@Override
+		public void weekly(long at)
+		{
+			Olympiad.getInstance().addWeeklyPoints();
+			LOGGER.info("LivingPopulation: Olympiad weekly points added on the sim calendar.");
+		}
+
+		@Override
+		public void compEnd(long at)
+		{
+			Olympiad.getInstance().saveOlympiadStatus();
+		}
+
+		@Override
+		public void periodEnd(long at)
+		{
+			Olympiad.getInstance().simPeriodEnd(); // heroes, the month's data, the ranking and the Gate Pass rewards, as the stock end of period does them
+			LOGGER.info("LivingPopulation: Olympiad period " + Olympiad.getInstance().getCurrentCycle() + " ended on the sim calendar: heroes chosen, validation period begins.");
+		}
+
+		@Override
+		public void validationEnd(long at)
+		{
+			Olympiad.getInstance().simValidationEnd(); // the nobles are deleted, the next cycle begins
+			LOGGER.info("LivingPopulation: Olympiad validation period ended on the sim calendar: cycle " + Olympiad.getInstance().getCurrentCycle() + " begins.");
+		}
+	};
+
+	/**
+	 * The Olympiad's calendar, once per resolver tick. At speed 1 nothing is done here (the stock timers run on real time). Above 1 the competition window,
+	 * the weekly points and the period and validation ends run on sim time, by the stock rules and settings (Olympiad.ini, {@link OlympiadCalendar}), and
+	 * make the stock state changes through the stock code; the stock real-time timers are held, and armed again from real time when the speed is back to 1.
+	 * @param now the sim time
+	 * @param speed the sim speed
+	 */
+	public static synchronized void calendarTick(long now, int speed)
+	{
+		if (System.currentTimeMillis() < _retryAt)
+		{
+			return; // a failed tick: no retry (and no new warning) for a while
+		}
+		if (!OlympiadConfig.OLYMPIAD_ENABLED)
+		{
+			return;
+		}
+		try
+		{
+			_lastNow = now;
+			if (speed > 1)
+			{
+				if (_sim == null)
+				{
+					enterSim(now, speed);
+				}
+				_sim.advance(now, STOCK);
+			}
+			else if (_sim != null)
+			{
+				leaveSim(now);
+			}
+		}
+		catch (RuntimeException e)
+		{
+			_retryAt = System.currentTimeMillis() + RETRY_MS;
+			LOGGER.log(Level.WARNING, "LivingPopulation: the Olympiad sim calendar failed (trying again in " + (RETRY_MS / 1000L) + " s): " + e.getMessage(), e);
+		}
+	}
+
+	/** The stock timers resume (the population stopped while the sim calendar ran). */
+	public static synchronized void release()
+	{
+		if (_sim != null)
+		{
+			try
+			{
+				leaveSim(_lastNow);
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not hand the Olympiad timers back: " + e.getMessage(), e);
+			}
+		}
+	}
+
+	private static void enterSim(long now, int speed)
+	{
+		final Olympiad olympiad = Olympiad.getInstance();
+		final long shift = now - System.currentTimeMillis();
+		final long[] s = olympiad.simSnapshot();
+		final OlympiadCalendar.Config config = new OlympiadCalendar.Config(OlympiadConfig.OLYMPIAD_START_TIME, OlympiadConfig.OLYMPIAD_MIN, OlympiadConfig.OLYMPIAD_CPERIOD, OlympiadConfig.OLYMPIAD_WPERIOD, OlympiadConfig.OLYMPIAD_VPERIOD, OlympiadConfig.OLYMPIAD_USE_CUSTOM_PERIOD_SETTINGS, OlympiadConfig.OLYMPIAD_PERIOD, OlympiadConfig.OLYMPIAD_PERIOD_MULTIPLIER, Set.copyOf(OlympiadConfig.OLYMPIAD_COMPETITION_DAYS));
+		olympiad.holdForSim();
+		_sim = OlympiadCalendar.fromStock(config, TimeZone.getDefault(), shift, now, (int) s[0], s[1], s[2], s[3], s[4], s[5], s[6] != 0);
+		LOGGER.info("LivingPopulation: the Olympiad runs on the sim calendar at " + speed + "x (the stock timers are held).");
+		if (shift != 0)
+		{
+			// shortcut: the period end and the weekly change are the stock stamps moved by the clock offset, so with the sim clock ahead of real time the first of them is off the stock noon grid (the competition windows and every later period follow the rules exactly); upgrade by working the first period end out from the sim time
+			LOGGER.info("LivingPopulation: the first Olympiad period end at " + speed + "x is approximate (the stock stamp moved by the sim clock's offset from real time).");
+		}
+	}
+
+	private static void leaveSim(long now)
+	{
+		final OlympiadCalendar sim = _sim;
+		_sim = null;
+		Olympiad.getInstance().resumeFromSim((sim.period() == 1) ? Math.max(0L, sim.validationEnd() - now) : 0L);
+		// shortcut: back at 1x the stock schedule is armed from real time as after a server restart (a period end not yet in real time's future is worked out again from the real date); the period, the cycle, the points and the heroes carry over; upgrade by carrying the sim calendar's period end over
+		LOGGER.info("LivingPopulation: the Olympiad is back on the stock timers at 1x (armed from real time as at a server start, so the period end is approximate).");
+	}
+
+	/**
+	 * @param now the sim time
+	 * @return {@link #inCompPeriod()} on real time at speed 1, the sim calendar's window above it
+	 */
+	public static boolean inCompPeriod(long now)
+	{
+		final OlympiadCalendar sim = _sim;
+		return (sim != null) ? sim.open(now) : inCompPeriod();
 	}
 
 	/** @return whether the Olympiad is running its competition period (matches may be played) */

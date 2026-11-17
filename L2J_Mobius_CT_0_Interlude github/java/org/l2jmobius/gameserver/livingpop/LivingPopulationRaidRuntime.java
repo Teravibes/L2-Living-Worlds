@@ -645,6 +645,8 @@ final class LivingPopulationRaidRuntime
 	{
 		if (_raidBossesLoaded)
 		{
+			bossCalendar(); // the speed crossing 1x is noticed every tick, whether or not a cold raid asks about a boss
+			altarCalendar();
 			return;
 		}
 		final RaidDirector.Config config = _host.raidConfig();
@@ -654,6 +656,7 @@ final class LivingPopulationRaidRuntime
 			return; // the world has not loaded its bosses yet; look again next tick
 		}
 		_raidBossesLoaded = true;
+		_bossReleased = false; // loaded anew: the calendar may take the bosses over again
 		final List<RaidDirector.BossInfo> bosses = new ArrayList<>();
 		for (NpcTemplate template : NpcData.getInstance().getTemplates(t -> (t.isType("RaidBoss") || (config.sync() && config.botGrandBosses() && RaidDirector.GRAND_BOSSES.contains(t.getId()))) && (foughtLevel(t) >= config.minLevel()) && (foughtLevel(t) <= config.maxLevel()) && !config.excluded().contains(t.getId()) && (config.questBosses() || !RaidDirector.QUEST_BOSSES.contains(t.getId()))))
 		{
@@ -794,6 +797,110 @@ final class LivingPopulationRaidRuntime
 
 
 	private final Map<Integer, Npc> _summons = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private final Map<String, Long> _altarWaitSim = new HashMap<>(); // above speed 1: altar respawn variable -> the sim time its wait ends (the stock variable and timer are held)
+	private boolean _altarsOnSim; // whether the altars' waits run on the sim calendar (speed above 1)
+
+	/** The altar's stock wait variable: a real time the script wrote. */
+	private static long altarStockUntil(Altar altar)
+	{
+		return org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().getLong(altar.respawnVar(), 0);
+	}
+
+	/**
+	 * Switches the quest altars' respawn waits (12-36 hours after a kill, Q604/Q610/Q616/Q625) between the stock real clock and the sim calendar when the
+	 * speed crosses 1x. Above 1x the cold layer owns them: the waits are kept here in sim time and the stock variable and the totem's timer are left alone
+	 * (nothing is written twice); back at 1x what is left of each wait is written to the stock variable and timer once, in real time.
+	 */
+	private void altarCalendar()
+	{
+		altarCalendar(false);
+	}
+
+	private synchronized void altarCalendar(boolean released)
+	{
+		final boolean fast = !released && (LivingClock.speed() > 1);
+		if (fast == _altarsOnSim)
+		{
+			return;
+		}
+		_altarsOnSim = fast;
+		final long wall = System.currentTimeMillis();
+		final long sim = LivingClock.now();
+		for (Altar altar : ALTARS.values())
+		{
+			final org.l2jmobius.gameserver.model.script.Quest script = org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getQuest(altar.quest());
+			if (fast)
+			{
+				final long until = altarStockUntil(altar);
+				if (until > wall)
+				{
+					_altarWaitSim.put(altar.respawnVar(), sim + (until - wall)); // what is left of a real wait is left in sim time
+					if ((altar.totem() != 0) && (script != null))
+					{
+						script.cancelQuestTimer("spawn_npc", null, null); // the stock timer would bring the totem back in real time
+					}
+				}
+			}
+			else
+			{
+				final Long until = _altarWaitSim.remove(altar.respawnVar());
+				if (until == null)
+				{
+					continue;
+				}
+				if (until > sim)
+				{
+					final long left = until - sim;
+					if (altar.totem() == 0)
+					{
+						org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().set(altar.respawnVar(), wall + left);
+					}
+					else
+					{
+						org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().set(altar.respawnVar(), String.valueOf(wall + left)); // as the script writes it
+					}
+					if ((altar.totem() != 0) && (script != null))
+					{
+						script.startQuestTimer("spawn_npc", left, null, null);
+					}
+				}
+				else
+				{
+					respawnTotem(altar);
+				}
+			}
+		}
+		_altarWaitSim.clear();
+		LOGGER.info(fast ? ("LivingPopulation: the quest altars' respawn waits run on the sim calendar at " + LivingClock.speed() + "x (the stock real timers are held).") : "LivingPopulation: the quest altars' respawn waits are back on real time.");
+	}
+
+	/** The totem comes back after the wait, as the script's spawn_npc does (Q610/Q616); nothing for an altar with no totem or one that stands. */
+	private static void respawnTotem(Altar altar)
+	{
+		if ((altar.totem() != 0) && !standing(altar.totem()))
+		{
+			org.l2jmobius.gameserver.model.script.Quest.addSpawn(altar.totem(), altar.totemAt().getX(), altar.totemAt().getY(), altar.totemAt().getZ(), altar.totemAt().getHeading(), false, 0, true);
+		}
+	}
+
+	/** @return whether the altar's wait after its last kill is over: the stock variable on the real clock at 1x, the cold layer's wait on the sim calendar above it */
+	private synchronized boolean altarWaitOver(Altar altar)
+	{
+		altarCalendar();
+		if (!_altarsOnSim)
+		{
+			return System.currentTimeMillis() > altarStockUntil(altar);
+		}
+		final Long until = _altarWaitSim.get(altar.respawnVar());
+		final boolean over = (until == null) || (LivingClock.now() > until);
+		if (over && (until != null))
+		{
+			_altarWaitSim.remove(altar.respawnVar());
+			respawnTotem(altar); // the script's timer would have brought it back
+		}
+		return over;
+	}
 
 
 	List<RaidDirector.BossInfo> sepulcherBosses(RaidDirector.Config config)
@@ -958,6 +1065,236 @@ final class LivingPopulationRaidRuntime
 		return new RaidDirector.BossInfo(area.id(), "Dimensional Rift (" + DimensionalRifts.NAMES.get(type - 1) + ")", area.level(), area.hp(), area.pDef(), area.mDef(), area.pAtk(), area.mAtk(), area.atkSpeed(), area.at(), 0L, 0L, loot, 0.0, 0.0, area.strikes(), RaidDirector.Kind.RIFT, hold, waves, exp, 0);
 	}
 
+	private final Map<Integer, Long> _bossUntil = new java.util.concurrent.ConcurrentHashMap<>(); // above 1x: boss id -> the sim time it is back (the real boss was not killed)
+	private final java.util.Set<Integer> _bossHeld = java.util.concurrent.ConcurrentHashMap.newKeySet(); // the ones taken over already dead from the stock server's own timers
+	private boolean _bossesOnSim;
+
+	/** @return the grand boss script's interval and random hours (GrandBossConfig) */
+	private static int[] grandHours(int bossId)
+	{
+		return switch (bossId)
+		{
+			case 29001 -> new int[] { org.l2jmobius.gameserver.config.GrandBossConfig.QUEEN_ANT_SPAWN_INTERVAL, org.l2jmobius.gameserver.config.GrandBossConfig.QUEEN_ANT_SPAWN_RANDOM };
+			case 29006 -> new int[] { org.l2jmobius.gameserver.config.GrandBossConfig.CORE_SPAWN_INTERVAL, org.l2jmobius.gameserver.config.GrandBossConfig.CORE_SPAWN_RANDOM };
+			case 29014 -> new int[] { org.l2jmobius.gameserver.config.GrandBossConfig.ORFEN_SPAWN_INTERVAL, org.l2jmobius.gameserver.config.GrandBossConfig.ORFEN_SPAWN_RANDOM };
+			case 29022 -> new int[] { org.l2jmobius.gameserver.config.GrandBossConfig.ZAKEN_SPAWN_INTERVAL, org.l2jmobius.gameserver.config.GrandBossConfig.ZAKEN_SPAWN_RANDOM };
+			case 29019 -> new int[] { org.l2jmobius.gameserver.config.GrandBossConfig.ANTHARAS_SPAWN_INTERVAL, org.l2jmobius.gameserver.config.GrandBossConfig.ANTHARAS_SPAWN_RANDOM };
+			case 29028 -> new int[] { org.l2jmobius.gameserver.config.GrandBossConfig.VALAKAS_SPAWN_INTERVAL, org.l2jmobius.gameserver.config.GrandBossConfig.VALAKAS_SPAWN_RANDOM };
+			case 29020 -> new int[] { org.l2jmobius.gameserver.config.GrandBossConfig.BAIUM_SPAWN_INTERVAL, org.l2jmobius.gameserver.config.GrandBossConfig.BAIUM_SPAWN_RANDOM };
+			default -> new int[] { org.l2jmobius.gameserver.config.GrandBossConfig.FRINTEZZA_SPAWN_INTERVAL, org.l2jmobius.gameserver.config.GrandBossConfig.FRINTEZZA_SPAWN_RANDOM };
+		};
+	}
+
+	/**
+	 * Hands the world bosses' respawns (the raid bosses' and, with BotGrandBosses, the grand bosses') between the stock server's real timers and the cold layer's
+	 * sim-time ledger when the speed crosses 1x, with RaidWorldSync on (the director owns the kills then). Above 1x a cold kill does not touch the real boss: it is
+	 * dead in {@link #_bossUntil} until the sim time the stock rules give, and the real timers are held (what was waiting is taken over with its time left). Back at
+	 * 1x every boss the ledger holds dead is made dead in the real server with the time left, one that is back stays as it is; logged once each way.
+	 * shortcut: Antharas's script keeps its own copy of the respawn time, which is not retimed at the hand-back (its unlock timer and the boss manager's respawn_time are); upgrade with a script hook.
+	 */
+	private void bossCalendar()
+	{
+		bossCalendar(false);
+	}
+
+	private boolean _bossReleased; // set by a release: no take-over again until the bosses are loaded anew
+
+	/** One boss handed back at 1x: its ledger time left, and whether it was taken over already dead (then there is no real kill to make). */
+	private record HandBack(int id, long left, boolean held)
+	{
+	}
+
+	private void bossCalendar(boolean released)
+	{
+		final long wall = System.currentTimeMillis();
+		final long sim = LivingClock.now();
+		final List<HandBack> back = new ArrayList<>();
+		synchronized (this)
+		{
+			if (released)
+			{
+				_bossReleased = true;
+			}
+			final RaidDirector.Config config = _host.raidConfig();
+			final boolean fast = !_bossReleased && (config != null) && config.sync() && ColdWorld.fast();
+			if ((fast == _bossesOnSim) || (fast && !_raidBossesLoaded)) // only taking over waits for the bosses to be loaded; handing back always runs
+			{
+				return;
+			}
+			if (fast)
+			{
+				takeOverBosses(config, sim, wall);
+				_bossesOnSim = true;
+				return;
+			}
+			for (Map.Entry<Integer, Long> entry : _bossUntil.entrySet())
+			{
+				back.add(new HandBack(entry.getKey(), entry.getValue() - sim, _bossHeld.contains(entry.getKey())));
+			}
+			_bossUntil.clear();
+			_bossHeld.clear();
+			_bossesOnSim = false;
+		}
+		// Outside the lock: the grand bosses' real kills wait for a game thread, whose work reads this runtime's state (bossReady) and must find the monitor free.
+		int dead = 0;
+		for (HandBack one : back)
+		{
+			try
+			{
+				dead += handBack(one, wall) ? 1 : 0;
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: could not hand boss " + one.id() + " back to the stock server: " + e.getMessage(), e);
+			}
+		}
+		LOGGER.info("LivingPopulation: raid and grand boss respawns are back on the stock server (" + dead + " bosses made dead there with their time left).");
+	}
+
+	/** Above 1x: holds the stock respawn timers and takes over the bosses that were waiting on them, with their time left. */
+	private void takeOverBosses(RaidDirector.Config config, long sim, long wall)
+	{
+		final org.l2jmobius.gameserver.managers.GrandBossManager grand = org.l2jmobius.gameserver.managers.GrandBossManager.getInstance();
+		for (Map.Entry<Integer, Long> waiting : org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().holdRespawns().entrySet())
+		{
+			_bossUntil.put(waiting.getKey(), sim + waiting.getValue());
+			_bossHeld.add(waiting.getKey());
+		}
+		if (config.botGrandBosses())
+		{
+			for (int id : RaidDirector.GRAND_BOSSES)
+			{
+				final org.l2jmobius.gameserver.model.StatSet info = grand.getStatSet(id);
+				final long until = (info == null) ? 0L : info.getLong("respawn_time", 0L);
+				if ((ColdBosses.unlockEvent(id) != null) && (until > wall) && (grand.getStatus(id) != GrandBossEntry.IDLE))
+				{
+					_bossUntil.put(id, sim + (until - wall));
+					_bossHeld.add(id);
+					final org.l2jmobius.gameserver.model.script.Quest script = org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getScript(ColdBosses.script(id));
+					if (script != null)
+					{
+						script.cancelQuestTimers(ColdBosses.unlockEvent(id)); // the script's real timer would unlock it on the real clock
+					}
+				}
+			}
+		}
+		LOGGER.info("LivingPopulation: raid and grand boss respawns run on the sim calendar at " + LivingClock.speed() + "x (" + _bossUntil.size() + " already dead, taken over with their time left; the real bosses are not killed above 1x).");
+	}
+
+	/** @return whether the boss was made dead in the real server with its time left */
+	private boolean handBack(HandBack one, long wall)
+	{
+		final int id = one.id();
+		final long left = one.left();
+		final org.l2jmobius.gameserver.managers.RaidBossSpawnManager raids = org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance();
+		if (!RaidDirector.GRAND_BOSSES.contains(id))
+		{
+			if (left > 0)
+			{
+				final org.l2jmobius.gameserver.model.actor.instance.RaidBoss boss = raids.getBosses().get(id);
+				if (!one.held() && (boss != null) && !boss.isDead())
+				{
+					boss.doDie(null); // as a cold raid kills it at 1x: no drops, the stock respawn starts
+				}
+				raids.resumeRespawn(id, left); // with the time the ledger had left, in place of the stock random wait
+				return true;
+			}
+			if (one.held())
+			{
+				raids.resumeRespawn(id, 0L);
+			}
+			return false;
+		}
+		final String script = ColdBosses.script(id);
+		final org.l2jmobius.gameserver.model.script.Quest quest = (script == null) ? null : org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getScript(script);
+		if (left > 0)
+		{
+			if (!one.held())
+			{
+				handBackKill(id);
+			}
+			final org.l2jmobius.gameserver.managers.GrandBossManager grand = org.l2jmobius.gameserver.managers.GrandBossManager.getInstance();
+			final org.l2jmobius.gameserver.model.StatSet info = grand.getStatSet(id);
+			if (info != null)
+			{
+				info.set("respawn_time", wall + left);
+				grand.setStatSet(id, info);
+			}
+			if (quest != null)
+			{
+				quest.cancelQuestTimers(ColdBosses.unlockEvent(id));
+				quest.startQuestTimer(ColdBosses.unlockEvent(id), left, null, null);
+			}
+			return true;
+		}
+		if (one.held() && (quest != null))
+		{
+			quest.startQuestTimer(ColdBosses.unlockEvent(id), 1000L, null, null); // its time passed: the script unlocks it
+		}
+		return false;
+	}
+
+	/** Back at 1x: kills a grand boss the ledger held dead the way a cold raid does at 1x (the stock script then sets it DEAD and starts its own wait, which the caller retimes). */
+	private void handBackKill(int id)
+	{
+		for (RaidDirector.BossInfo boss : _host.raids().bosses())
+		{
+			if (boss.id() == id)
+			{
+				final RaidHost host = new RaidHost(null);
+				final GrandBossEntry.Rule entry = GrandBossEntry.of(id);
+				if (entry != null)
+				{
+					RaidHost.onGameThread(() -> entry.inWorld() ? host.killInWorld(boss) : host.killLair(boss));
+				}
+				return;
+			}
+		}
+	}
+
+	/**
+	 * @return whether the boss is back in the cold sim's world above 1x: not in the ledger, or its sim time has come (a boss taken over dead from the stock timers is then
+	 *         respawned in the real server too, so the real boss stands again; the call that finds it due still answers false)
+	 */
+	private synchronized boolean bossReady(int bossId)
+	{
+		bossCalendar();
+		final Long until = _bossUntil.get(bossId);
+		if (until == null)
+		{
+			return true;
+		}
+		if (LivingClock.now() < until)
+		{
+			return false;
+		}
+		_bossUntil.remove(bossId);
+		if (!_bossHeld.remove(bossId))
+		{
+			return true; // the real boss was never killed
+		}
+		if (RaidDirector.GRAND_BOSSES.contains(bossId))
+		{
+			final org.l2jmobius.gameserver.model.script.Quest quest = org.l2jmobius.gameserver.managers.ScriptManager.getInstance().getScript(ColdBosses.script(bossId));
+			if (quest != null)
+			{
+				quest.startQuestTimer(ColdBosses.unlockEvent(bossId), 1000L, null, null);
+			}
+		}
+		else
+		{
+			org.l2jmobius.gameserver.managers.RaidBossSpawnManager.getInstance().resumeRespawn(bossId, 0L);
+		}
+		return false;
+	}
+
+	/** At stop: the altars' waits and the world bosses' respawns go back to the stock server with their time left (see {@link #altarCalendar}, {@link #bossCalendar}). */
+	void releaseCalendars()
+	{
+		altarCalendar(true);
+		bossCalendar(true);
+	}
+
 	void removeSummons()
 	{
 		for (int boss : List.copyOf(_summons.keySet()))
@@ -981,7 +1318,7 @@ final class LivingPopulationRaidRuntime
 		if (altar != null)
 		{
 			// the script's own test (Q604 L297-305, Q625 L329-337; Q610/Q616: the totem stands only while no boss is summoned or waiting to respawn)
-			return (System.currentTimeMillis() > org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().getLong(altar.respawnVar(), 0)) && ((altar.totem() == 0) || standing(altar.totem()));
+			return altarWaitOver(altar) && ((altar.totem() == 0) || standing(altar.totem()));
 		}
 		final int sepulcher = Sepulchers.sepulcherOf(boss.id());
 		if (sepulcher > 0)
@@ -1070,8 +1407,18 @@ final class LivingPopulationRaidRuntime
 		if (killed)
 		{
 			// what the script's onKill does (Q604 L274-277, Q610/Q616 L162-167, Q625 L312-315): the altar waits 12-36 hours (times the respawn multipliers)
-			final long delay = org.l2jmobius.commons.util.Rnd.get((long) (43_200_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MIN_RESPAWN_MULTIPLIER), (long) (129_600_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MAX_RESPAWN_MULTIPLIER));
-			if (altar.totem() == 0)
+			final long minDelay = (long) (43_200_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MIN_RESPAWN_MULTIPLIER);
+			final long maxDelay = (long) (129_600_000L * org.l2jmobius.gameserver.config.NpcConfig.RAID_MAX_RESPAWN_MULTIPLIER);
+			final long delay = minDelay + (long) (_host.random().nextDouble() * (Math.max(minDelay, maxDelay) - minDelay + 1)); // the host's seeded dice
+			altarCalendar();
+			if (_altarsOnSim)
+			{
+				synchronized (this)
+				{
+					_altarWaitSim.put(altar.respawnVar(), LivingClock.now() + delay); // the cold layer owns the wait above 1x: no stock variable, no stock timer
+				}
+			}
+			else if (altar.totem() == 0)
 			{
 				org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().set(altar.respawnVar(), System.currentTimeMillis() + delay);
 			}
@@ -1084,7 +1431,7 @@ final class LivingPopulationRaidRuntime
 				}
 			}
 		}
-		else if ((altar.totem() != 0) && !standing(altar.totem()) && (System.currentTimeMillis() > org.l2jmobius.gameserver.managers.GlobalVariablesManager.getInstance().getLong(altar.respawnVar(), 0)))
+		else if ((altar.totem() != 0) && !standing(altar.totem()) && altarWaitOver(altar))
 		{
 			// the ritual failed (the boss taken out alive, no wait running): the totem stands again at once (Q610/Q616 despawn_*, L144-148)
 			org.l2jmobius.gameserver.model.script.Quest.addSpawn(altar.totem(), altar.totemAt().getX(), altar.totemAt().getY(), altar.totemAt().getZ(), altar.totemAt().getHeading(), false, 0, true);
@@ -1460,9 +1807,16 @@ final class LivingPopulationRaidRuntime
 			{
 				_raidGainsQueued++;
 			}
+			if (LivingClock.speed() > 1)
+			{
+				// Above 1x the wait for a measure is not real time: the job runs here and then, so the bots that wait on it find it at their next check, as at 1x
+				// where it is done within a tick's real seconds; a server too slow for the speed runs behind it (the clock steps per tick), never with longer waits.
+				measureJob(holder, into, body, played, key, failKey, measure, false);
+				return;
+			}
 			try
 			{
-				raidMeasurer().execute(() -> measureJob(holder, into, body, played, key, failKey, measure));
+				raidMeasurer().execute(() -> measureJob(holder, into, body, played, key, failKey, measure, true));
 			}
 			catch (java.util.concurrent.RejectedExecutionException e)
 			{
@@ -1476,7 +1830,7 @@ final class LivingPopulationRaidRuntime
 			}
 		}
 
-		private void measureJob(RaidMeasures holder, Map<String, Object> into, Player body, Player played, String key, String failKey, java.util.function.Supplier<Object> measure)
+		private void measureJob(RaidMeasures holder, Map<String, Object> into, Player body, Player played, String key, String failKey, java.util.function.Supplier<Object> measure, boolean pace)
 		{
 			final long took;
 			synchronized (ColdBody.class)
@@ -1514,6 +1868,10 @@ final class LivingPopulationRaidRuntime
 					LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: raid measure failed for body/boss " + failKey + " (" + fail[0] + " of " + RAID_FAIL_LIMIT + ((fail[0] >= RAID_FAIL_LIMIT) ? "; left out of raids for " + (raidFailBoundMs() / 60000L) + " min" : "; the body is rebuilt") + ").", e);
 				}
 				took = System.nanoTime() - began;
+			}
+			if (!pace)
+			{
+				return; // run inline on the resolver: nothing else waits for the lock
 			}
 			try
 			{
@@ -1885,6 +2243,10 @@ final class LivingPopulationRaidRuntime
 			{
 				return lairWhy(boss, entry) == null;
 			}
+			if (ColdWorld.fast() && !bossReady(boss.id()))
+			{
+				return false; // killed by a cold raid above 1x: dead until its sim-time respawn
+			}
 			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
 			if ((npc == null) || npc.isDead() || npc.isInCombat() || ((npc instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss raid) && (raid.getRaidStatus() != org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE)))
 			{
@@ -1904,6 +2266,10 @@ final class LivingPopulationRaidRuntime
 		public boolean kill(RaidDirector.BossInfo boss)
 		{
 			final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
+			if (ColdWorld.fast() && _host.raidConfig().sync())
+			{
+				return killOnLedger(boss, entry); // above 1x the cold layer owns the respawn: the real boss is not touched
+			}
 			if (entry != null)
 			{
 				// A grand boss's state is written on a game thread (where its script runs), never on the director's thread, and only while the switch is on.
@@ -1929,7 +2295,7 @@ final class LivingPopulationRaidRuntime
 				}
 				try
 				{
-					return task.get(); // it is running: its answer is the truth
+					return task.get(10, java.util.concurrent.TimeUnit.SECONDS); // it is running: its answer is the truth (not waited on forever)
 				}
 				catch (Exception running)
 				{
@@ -1948,6 +2314,38 @@ final class LivingPopulationRaidRuntime
 				LOGGER.warning("LivingPopulation: a grand boss write failed: " + e);
 				return false;
 			}
+		}
+
+		/**
+		 * Above 1x: the boss is beaten on paper and dead in the sim-time ledger until the stock rules would bring it back (the raid boss manager's random wait from its spawn's
+		 * delays, or the grand boss script's interval plus or minus its random hours), on the host's seeded random. No real death, no script event, no timer: nothing is
+		 * written to the stock server twice (it gets the state back at 1x, {@link #bossCalendar}).
+		 */
+		private boolean killOnLedger(RaidDirector.BossInfo boss, GrandBossEntry.Rule entry)
+		{
+			final long delay;
+			if (entry != null)
+			{
+				if (!_host.raidConfig().botGrandBosses() || (lairWhy(boss, entry) != null))
+				{
+					return false; // closed (a player, dead, switched off)
+				}
+				final int[] hours = grandHours(boss.id());
+				final long wait = ColdBosses.grandDelay(hours[0], hours[1], _host.random());
+				delay = entry.inWorld() ? wait : Math.max(60_000L, wait); // Baium's and Frintezza's scripts keep at least a minute
+			}
+			else
+			{
+				final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+				if ((npc == null) || (npc.getSpawn() == null) || !open(boss))
+				{
+					return false;
+				}
+				delay = ColdBosses.raidDelay(npc.getSpawn().getRespawnMinDelay(), npc.getSpawn().getRespawnMaxDelay(), org.l2jmobius.gameserver.config.NpcConfig.RAID_MIN_RESPAWN_MULTIPLIER, org.l2jmobius.gameserver.config.NpcConfig.RAID_MAX_RESPAWN_MULTIPLIER, _host.random());
+			}
+			_bossUntil.put(boss.id(), LivingClock.now() + delay);
+			LOGGER.info("LivingPopulation: " + boss.name() + " was beaten by a cold raid; it comes back in " + (delay / 3_600_000L) + " h (sim time).");
+			return true;
 		}
 
 		private boolean killInWorld(RaidDirector.BossInfo boss)
@@ -1990,6 +2388,13 @@ final class LivingPopulationRaidRuntime
 			final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());
 			final org.l2jmobius.gameserver.model.actor.Attackable npc = ((entry != null) && !entry.inWorld()) ? null : bossInWorld(boss);
 			return ((npc == null) || npc.isDead()) ? boss.at() : new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ());
+		}
+
+		/** @return whether it is game night: the stock game clock at 1x, the sim's game clock above it (Zaken's door) */
+		private static boolean nightNow()
+		{
+			final org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager clock = org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager.getInstance();
+			return ColdWorld.fast() ? SimGameClock.isNight(LivingClock.now(), clock.getReferenceTime()) : clock.isNight();
 		}
 
 		/** The last reason logged for each grand boss's lair, so a reason is logged when it changes and not at every look. */
@@ -2042,6 +2447,10 @@ final class LivingPopulationRaidRuntime
 			{
 				why = "has no grand boss row";
 			}
+			else if (ColdWorld.fast() && !bossReady(boss.id()))
+			{
+				why = "is dead until its sim-time respawn"; // beaten by a cold raid above 1x (or taken over dead from the stock timers)
+			}
 			else
 			{
 				final org.l2jmobius.gameserver.model.actor.Attackable npc = entry.inWorld() ? bossInWorld(boss) : null;
@@ -2052,7 +2461,7 @@ final class LivingPopulationRaidRuntime
 				else
 				{
 					// shortcut: night is checked when the party is picked and when it arrives, not against the modeled fight's length; a fight that runs past dawn still wins, compare the kill time with the game time to dawn when that matters
-					why = GrandBossEntry.why(true, entry, manager.getStatus(boss.id()), org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager.getInstance().isNight(), playerAtLair(boss, where(boss), npc));
+					why = GrandBossEntry.why(true, entry, manager.getStatus(boss.id()), nightNow(), playerAtLair(boss, where(boss), npc));
 				}
 			}
 			final String text = (why == null) ? "is open to cold raids" : ("is left alone by cold raids: " + why);

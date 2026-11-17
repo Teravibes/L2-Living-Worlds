@@ -21,6 +21,7 @@
 
 
 import org.l2jmobius.gameserver.livingpop.LivingClock;
+import org.l2jmobius.gameserver.livingpop.MammonRotation;
 
 /**
  * The Living Population sim clock: real time at speed 1, stepped above it, never backwards across a speed change or a
@@ -34,6 +35,7 @@ public class LivingClockTest
 
 	public static void main(String[] args)
 	{
+		mammonRotation();
 		final long t0 = LivingClock.now();
 		near(System.currentTimeMillis(), t0, "speed 1 starts at real time");
 		LivingClock.step(60_000L);
@@ -60,6 +62,8 @@ public class LivingClockTest
 		LivingClock.restore(600_000L);
 		near(System.currentTimeMillis() + 600_000L, LivingClock.now(), "a restart restores a larger saved offset");
 
+		eq(100, LivingClock.MAX_SPEED, "the highest speed is 100");
+		eq(100, LivingClock.setSpeed(100), "100x is taken");
 		eq(LivingClock.MAX_SPEED, LivingClock.setSpeed(500), "speed is capped");
 		LivingClock.restore(900_000L);
 		near(System.currentTimeMillis() + 900_000L, LivingClock.now(), "a saved offset is restored above speed 1 too");
@@ -108,5 +112,19 @@ public class LivingClockTest
 			failures++;
 			System.out.println("  FAIL " + what);
 		}
+	}
+
+	/** The Mammon rotation on the sim clock follows the stock auto-spawn rule: a move every respawn delay, gone 1 s before the despawn delay. */
+	private static void mammonRotation()
+	{
+		final java.util.Random rng = new java.util.Random(1);
+		final MammonRotation.State start = new MammonRotation.State(0, 0L, 3_600_000L);
+		final MammonRotation.State in = MammonRotation.step(start, 3_599_999L, 3_600_000L, 4, false, rng);
+		truth(in == start, "no move before the respawn delay has passed");
+		final MammonRotation.State after = MammonRotation.step(start, 7_200_000L, 3_600_000L, 4, false, rng);
+		truth((after.index() == 2) && (after.shownAt() == 7_200_000L) && (after.nextAt() == 10_800_000L), "two delays passed: two moves in order, shown since the last one");
+		truth(MammonRotation.shown(after, 7_200_000L + 1_000_000L, 1_800_000L), "shown within the despawn delay");
+		truth(!MammonRotation.shown(after, 7_200_000L + 1_799_000L, 1_800_000L), "gone 1 s before the despawn delay, as the stock despawner");
+		truth(MammonRotation.step(new MammonRotation.State(3, 0L, 3_600_000L), 3_600_000L, 3_600_000L, 4, false, rng).index() == 0, "in order, it wraps to the first location");
 	}
 }

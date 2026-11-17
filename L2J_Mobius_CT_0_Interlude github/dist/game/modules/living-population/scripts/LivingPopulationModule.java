@@ -542,7 +542,7 @@ public class LivingPopulationModule implements GameModule
 			final List<String> classes = new ArrayList<>();
 			for (int id = 0; id <= 118; id++)
 			{
-				if (ClassPath.tier(id) >= 0)
+				if (ClassPath.tier(id) == CustomBots.FINAL_TIER) // a path ends at a third class
 				{
 					classes.add(ClassPath.name(id).replace(' ', '_'));
 				}

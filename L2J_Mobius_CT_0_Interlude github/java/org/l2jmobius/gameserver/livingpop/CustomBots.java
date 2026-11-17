@@ -45,6 +45,8 @@ public final class CustomBots
 	public static final int MAX_HAIR_COLOR = 3;
 	public static final int MAX_START_LEVEL = 80;
 	public static final int DEFAULT_GREED = 50;
+	/** A design's class path ends at a third class (ClassPath tier 3): every Interlude line has one. */
+	public static final int FINAL_TIER = 3;
 	/** Who made a design from the GM command or the control panel (no per-account limit); a board design carries the player's account. */
 	public static final String ADMIN = "";
 	// shortcut: a bot born above level 1 gets a fixed 2000 adena a level (the phase example's figure); upgrade to a module.ini key if it needs tuning.
@@ -69,8 +71,10 @@ public final class CustomBots
 	 * @param botId its living bot's id, 0 before birth
 	 * @param since when it was last switched on (its place in the line for a slot)
 	 * @param pending an edit made after birth waits to be applied to the bot (while the bot is live it waits until it cools)
+	 * @param rehome a home town edit made after birth waits for the bot to move there (set when it is cold; it goes on its next town trip)
+	 * @param deleted deleted, kept as a marker until its bot is really gone (a restart in between still removes the bot)
 	 */
-	public record Design(int id, String name, String race, boolean female, int face, int hairStyle, int hairColor, int classId, int greed, String town, int startLevel, boolean enabled, String account, long botId, long since, boolean pending)
+	public record Design(int id, String name, String race, boolean female, int face, int hairStyle, int hairColor, int classId, int greed, String town, int startLevel, boolean enabled, String account, long botId, long since, boolean pending, boolean rehome, boolean deleted)
 	{
 		public Design
 		{
@@ -78,24 +82,41 @@ public final class CustomBots
 			account = (account == null) ? ADMIN : account;
 		}
 
+		/** A design with no home move waiting and not deleted. */
+		public Design(int id, String name, String race, boolean female, int face, int hairStyle, int hairColor, int classId, int greed, String town, int startLevel, boolean enabled, String account, long botId, long since, boolean pending)
+		{
+			this(id, name, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, enabled, account, botId, since, pending, false, false);
+		}
+
 		public Design withBot(long value)
 		{
-			return new Design(id, name, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, enabled, account, value, since, pending);
+			return new Design(id, name, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, enabled, account, value, since, pending, rehome, deleted);
 		}
 
 		public Design withEnabled(boolean value, long now)
 		{
-			return new Design(id, name, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, value, account, botId, value ? now : since, pending);
+			return new Design(id, name, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, value, account, botId, value ? now : since, pending, rehome, deleted);
 		}
 
 		public Design withName(String value)
 		{
-			return new Design(id, value, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, enabled, account, botId, since, pending);
+			return new Design(id, value, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, enabled, account, botId, since, pending, rehome, deleted);
 		}
 
 		public Design withPending(boolean value)
 		{
-			return new Design(id, name, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, enabled, account, botId, since, value);
+			return new Design(id, name, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, enabled, account, botId, since, value, rehome, deleted);
+		}
+
+		public Design withRehome(boolean value)
+		{
+			return new Design(id, name, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, enabled, account, botId, since, pending, value, deleted);
+		}
+
+		/** @return the design deleted: switched off and kept as a marker until its bot is gone */
+		public Design asDeleted()
+		{
+			return new Design(id, name, race, female, face, hairStyle, hairColor, classId, greed, town, startLevel, false, account, botId, since, false, false, true);
 		}
 
 		/** @return the base class its path starts from */
@@ -131,6 +152,21 @@ public final class CustomBots
 	public synchronized Design named(String name)
 	{
 		return (name == null) ? null : _designs.stream().filter(design -> design.name().equalsIgnoreCase(name.trim())).findFirst().orElse(null);
+	}
+
+	/** @return the design with this id, or null */
+	public synchronized Design byId(int id)
+	{
+		return _designs.stream().filter(design -> design.id() == id).findFirst().orElse(null);
+	}
+
+	/**
+	 * Removes a design only when it is still exactly this one (an edit from another thread in between keeps it).
+	 * @return whether it was removed
+	 */
+	public synchronized boolean removeSame(Design design)
+	{
+		return _designs.remove(design);
 	}
 
 	/** @return the design whose bot has this id, or null */
@@ -193,7 +229,7 @@ public final class CustomBots
 	/** @return how many designs this account made */
 	public synchronized int countOf(String account)
 	{
-		return (int) _designs.stream().filter(design -> design.account().equalsIgnoreCase(account)).count();
+		return (int) _designs.stream().filter(design -> !design.deleted() && design.account().equalsIgnoreCase(account)).count();
 	}
 
 	/**
@@ -208,8 +244,9 @@ public final class CustomBots
 		{
 			final Design design = _designs.get(i);
 			was += design.enabled() ? 1 : 0;
-			_designs.set(i, design.withEnabled(false, design.since()).withBot(0L).withPending(false));
+			_designs.set(i, design.withEnabled(false, design.since()).withBot(0L).withPending(false).withRehome(false));
 		}
+		_designs.removeIf(Design::deleted); // the reset deletes their bots too
 		return was;
 	}
 
@@ -238,11 +275,12 @@ public final class CustomBots
 	 * @param design the design
 	 * @param old the design before the edit, or null for a new one
 	 * @param nameTaken whether a character, a bot or another design already has the name (any case)
+	 * @param nameRefused whether the server's character name rules refuse the name (CharacterCreate: forbidden names, fake player names, the name template)
 	 * @param townKnown whether a home town name is a town
 	 * @param maxLevel the highest level a bot may have
 	 * @return null when it is good, else what is wrong in plain words
 	 */
-	public static String validate(Design design, Design old, Predicate<String> nameTaken, Predicate<String> townKnown, int maxLevel)
+	public static String validate(Design design, Design old, Predicate<String> nameTaken, Predicate<String> nameRefused, Predicate<String> townKnown, int maxLevel)
 	{
 		final String name = design.name();
 		if ((name == null) || !name.matches("[A-Za-z0-9]{1,16}"))
@@ -252,6 +290,10 @@ public final class CustomBots
 		if (reserved(name))
 		{
 			return "The name " + name + " is kept for the server's own bots.";
+		}
+		if (nameRefused.test(name))
+		{
+			return "The name " + name + " is not allowed by the server's character name rules.";
 		}
 		if (((old == null) || !old.name().equalsIgnoreCase(name)) && nameTaken.test(name))
 		{
@@ -264,6 +306,11 @@ public final class CustomBots
 		if (ClassPath.tier(design.classId()) < 0)
 		{
 			return "Unknown class " + design.classId() + ".";
+		}
+		if (ClassPath.tier(design.classId()) != FINAL_TIER)
+		{
+			// A path that ends before the third class leaves the bot due for a class change it never takes (ClassPath.due), so it would wait on it forever.
+			return "The class path must end at a third class (for example Duelist, not " + ClassPath.name(design.classId()) + ").";
 		}
 		if (!design.race().equals(ColdSeedPlan.raceOf(design.baseClass())))
 		{
@@ -329,6 +376,28 @@ public final class CustomBots
 	}
 
 	/**
+	 * The server's character name rules, as CharacterCreate checks them for a player: no forbidden word in it (ForbiddenNames, any
+	 * case), not a fake player's name, and the name template (CnameTemplate). Its 1-16 letters or digits are {@link #validate}'s first check.
+	 * @param name the name
+	 * @param forbidden the forbidden words (an empty entry is skipped: it would refuse every name)
+	 * @param template the name template
+	 * @param fakePlayer whether a fake player has the name
+	 * @return whether the rules refuse it
+	 */
+	public static boolean refusedName(String name, String[] forbidden, java.util.regex.Pattern template, Predicate<String> fakePlayer)
+	{
+		final String lower = name.toLowerCase(Locale.ROOT);
+		for (String word : (forbidden == null) ? new String[0] : forbidden)
+		{
+			if ((word != null) && !word.trim().isEmpty() && lower.contains(word.trim().toLowerCase(Locale.ROOT)))
+			{
+				return true;
+			}
+		}
+		return fakePlayer.test(name) || ((template != null) && !template.matcher(name).matches());
+	}
+
+	/**
 	 * Plans the custom bots of one seeding. Custom bots count toward the population size: each switched-on design takes the place of a
 	 * random bot (random bots are removed to make room), never on top of the size; when there are more switched-on designs than the size
 	 * leaves room for, the extras wait in line (first switched on, first born) and are born as slots open. A custom bot is never removed
@@ -342,7 +411,19 @@ public final class CustomBots
 	 */
 	public static Plan plan(List<Design> designs, Set<Long> alive, int target, int fixed, int random)
 	{
+		return plan(designs, alive, target, fixed, random, Set.of());
+	}
+
+	/**
+	 * As {@link #plan(List, Set, int, int, int)}, with designs that cannot be born now (their name is taken): they wait without holding a
+	 * slot, so the next design in line is born in their place.
+	 * @param blocked the ids of the designs that cannot be born now
+	 * @return the plan
+	 */
+	public static Plan plan(List<Design> designs, Set<Long> alive, int target, int fixed, int random, Set<Integer> blocked)
+	{
 		final List<Design> queue = new ArrayList<>();
+		final List<Design> held = new ArrayList<>();
 		final List<Long> removals = new ArrayList<>();
 		int living = 0;
 		int leaving = 0; // bots of switched-off designs: they hold their slots until they are gone
@@ -361,6 +442,10 @@ public final class CustomBots
 			{
 				living++;
 			}
+			else if (blocked.contains(design.id()))
+			{
+				held.add(design);
+			}
 			else
 			{
 				queue.add(design);
@@ -374,18 +459,80 @@ public final class CustomBots
 		final int free = Math.max(0, target - fixed - random - living - leaving);
 		final int now = Math.min(toBirth, free);
 		final int evict = Math.min(random, Math.max(0, toBirth - now - leaving)); // only for a design that waits for a slot no leaving bot frees: a lowered size alone removes nobody, as before
-		return new Plan(List.copyOf(queue.subList(0, now)), List.copyOf(queue.subList(now, queue.size())), evict, randomRoom, removals);
+		final List<Design> waiting = new ArrayList<>(queue.subList(now, queue.size()));
+		waiting.addAll(held);
+		return new Plan(List.copyOf(queue.subList(0, now)), List.copyOf(waiting), evict, randomRoom, removals);
+	}
+
+	/** What a resolver tick does with one design (the manager's customTick). */
+	public enum Step
+	{
+		NONE,
+		/** a deleted design whose bot is gone: the marker goes */
+		DROP,
+		/** a switched-off design whose bot is gone: unborn again (race, sex and class free to edit) */
+		FORGET,
+		/** an edit waits and its bot is cold: apply it */
+		EDIT
+	}
+
+	/**
+	 * @param design the design
+	 * @param botAlive whether its bot lives
+	 * @param botCold whether that bot is cold (not live, not taken by the handoff)
+	 * @return what the tick does with it
+	 */
+	public static Step step(Design design, boolean botAlive, boolean botCold)
+	{
+		if (design.deleted())
+		{
+			return botAlive ? Step.NONE : Step.DROP;
+		}
+		if (!design.enabled())
+		{
+			return ((design.botId() != 0L) && !botAlive) ? Step.FORGET : Step.NONE;
+		}
+		return (design.pending() && botAlive && botCold) ? Step.EDIT : Step.NONE;
+	}
+
+	/** @return whether a home town edit is handed to the bot now (switched on, its bot lives and is cold; while it is live the move waits) */
+	public static boolean movesHome(Design design, boolean botAlive, boolean botCold)
+	{
+		return design.rehome() && design.enabled() && !design.deleted() && botAlive && botCold;
+	}
+
+	/**
+	 * @param old the switched-off design
+	 * @param botAlive whether its old bot still lives (switched back on before it was gone)
+	 * @param now the time
+	 * @return the design switched on: a kept bot keeps its waiting edits; otherwise it is born anew
+	 */
+	public static Design switchedOn(Design old, boolean botAlive, long now)
+	{
+		final Design on = old.withEnabled(true, now);
+		return botAlive ? on : on.withBot(0L).withPending(false).withRehome(false);
+	}
+
+	/**
+	 * @param old the design
+	 * @param botAlive whether its bot lives
+	 * @return the marker kept until the bot is really removed, or null when the design can go now
+	 */
+	public static Design deletedOf(Design old, boolean botAlive)
+	{
+		return botAlive ? old.asDeleted() : null;
 	}
 
 	/**
 	 * What a bot of a starting level becomes at birth: the level, the class its design's path reaches by then, the gear grade that level
 	 * may wear ({@link LivingGear#allowedGrade}) and its adena. Applied with {@link PhaseSnapshots#apply}.
 	 * @param design the design
+	 * @param maxLevel the highest level a bot may have now (the server's cap may have dropped since the design was saved)
 	 * @return the start, or null for level 1 (born as any new bot)
 	 */
-	public static PhaseSnapshot.Result startOf(Design design)
+	public static PhaseSnapshot.Result startOf(Design design, int maxLevel)
 	{
-		final int level = design.startLevel();
+		final int level = Math.min(design.startLevel(), Math.max(1, maxLevel));
 		if (level <= 1)
 		{
 			return null;
@@ -483,14 +630,15 @@ public final class CustomBots
 		{
 			throw new IllegalArgumentException("Give the class path's final class, for example class=88 or class=Duelist.");
 		}
-		final String race = values.containsKey("race") ? raceLabel(values.get("race")) : ((old == null) ? ColdSeedPlan.raceOf(rootOf(classId)) : old.race());
+		// No race sent: before birth it follows the class (a class of another race on an edit moves the design with it); a born bot keeps its race.
+		final String race = values.containsKey("race") ? raceLabel(values.get("race")) : (((old == null) || (old.botId() == 0L)) ? ColdSeedPlan.raceOf(rootOf(classId)) : old.race());
 		final String sex = values.getOrDefault("sex", "");
 		final boolean female = sex.isEmpty() ? ((old != null) && old.female()) : sex.toLowerCase(Locale.ROOT).startsWith("f");
 		if (!sex.isEmpty() && !sex.toLowerCase(Locale.ROOT).matches("m|f|male|female"))
 		{
 			throw new IllegalArgumentException("Sex must be m or f.");
 		}
-		return new Design((old == null) ? id : old.id(), name, (race == null) ? "" : race, female, number(values, "face", (old == null) ? 0 : old.face()), number(values, "hair", (old == null) ? 0 : old.hairStyle()), number(values, "color", (old == null) ? 0 : old.hairColor()), classId, number(values, "greed", (old == null) ? DEFAULT_GREED : old.greed()), townOf(values.getOrDefault("town", (old == null) ? "" : old.town())), number(values, "level", (old == null) ? 1 : old.startLevel()), (old != null) && old.enabled(), (old == null) ? account : old.account(), (old == null) ? 0L : old.botId(), (old == null) ? 0L : old.since(), (old != null) && old.pending());
+		return new Design((old == null) ? id : old.id(), name, (race == null) ? "" : race, female, number(values, "face", (old == null) ? 0 : old.face()), number(values, "hair", (old == null) ? 0 : old.hairStyle()), number(values, "color", (old == null) ? 0 : old.hairColor()), classId, number(values, "greed", (old == null) ? DEFAULT_GREED : old.greed()), townOf(values.getOrDefault("town", (old == null) ? "" : old.town())), number(values, "level", (old == null) ? 1 : old.startLevel()), (old != null) && old.enabled(), (old == null) ? account : old.account(), (old == null) ? 0L : old.botId(), (old == null) ? 0L : old.since(), (old != null) && old.pending(), (old != null) && old.rehome(), false);
 	}
 
 	/** "Starting village" (the board's and the GM command's word for it) is the empty home town: the race's starting village. */
@@ -531,16 +679,17 @@ public final class CustomBots
 	}
 
 	/**
-	 * The file: a first line "# custom bots 1", then one design a line, tab separated: id, name, race, sex (m/f), face, hair style,
-	 * hair color, class, greed, starting level, on (1/0), bot id, since, pending (1/0), account, home town.
+	 * The file: a first line "# custom bots 1", a line "# next N" (the next design id, so a deleted design's id is never reused), then
+	 * one design a line, tab separated: id, name, race, sex (m/f), face, hair style, hair color, class, greed, starting level, on (1/0),
+	 * bot id, since, pending (1/0), account, home town, home move waiting (1/0), deleted (1/0). The last two may be missing (older files).
 	 * @return the text
 	 */
 	public synchronized String encode()
 	{
-		final StringBuilder sb = new StringBuilder("# custom bots 1\n");
+		final StringBuilder sb = new StringBuilder("# custom bots 1\n# next ").append(_nextId).append('\n');
 		for (Design d : _designs)
 		{
-			sb.append(d.id()).append('\t').append(d.name()).append('\t').append(d.race()).append('\t').append(d.female() ? 'f' : 'm').append('\t').append(d.face()).append('\t').append(d.hairStyle()).append('\t').append(d.hairColor()).append('\t').append(d.classId()).append('\t').append(d.greed()).append('\t').append(d.startLevel()).append('\t').append(d.enabled() ? 1 : 0).append('\t').append(d.botId()).append('\t').append(d.since()).append('\t').append(d.pending() ? 1 : 0).append('\t').append(d.account()).append('\t').append(d.town()).append('\n');
+			sb.append(d.id()).append('\t').append(d.name()).append('\t').append(d.race()).append('\t').append(d.female() ? 'f' : 'm').append('\t').append(d.face()).append('\t').append(d.hairStyle()).append('\t').append(d.hairColor()).append('\t').append(d.classId()).append('\t').append(d.greed()).append('\t').append(d.startLevel()).append('\t').append(d.enabled() ? 1 : 0).append('\t').append(d.botId()).append('\t').append(d.since()).append('\t').append(d.pending() ? 1 : 0).append('\t').append(d.account()).append('\t').append(d.town()).append('\t').append(d.rehome() ? 1 : 0).append('\t').append(d.deleted() ? 1 : 0).append('\n');
 		}
 		return sb.toString();
 	}
@@ -553,9 +702,23 @@ public final class CustomBots
 	public synchronized int decode(String text)
 	{
 		_designs.clear();
+		_nextId = 1;
+		int next = 1;
 		int skipped = 0;
 		for (String line : text.split("\n"))
 		{
+			if (line.startsWith("# next "))
+			{
+				try
+				{
+					next = Integer.parseInt(line.substring(7).trim());
+				}
+				catch (NumberFormatException e)
+				{
+					skipped++;
+				}
+				continue;
+			}
 			if (line.isBlank() || line.startsWith("#"))
 			{
 				continue;
@@ -563,32 +726,33 @@ public final class CustomBots
 			final String[] part = line.split("\t", -1);
 			try
 			{
-				put(new Design(Integer.parseInt(part[0]), part[1], part[2], "f".equals(part[3]), Integer.parseInt(part[4]), Integer.parseInt(part[5]), Integer.parseInt(part[6]), Integer.parseInt(part[7]), Integer.parseInt(part[8]), part[15], Integer.parseInt(part[9]), "1".equals(part[10]), part[14], Long.parseLong(part[11]), Long.parseLong(part[12]), "1".equals(part[13])));
+				put(new Design(Integer.parseInt(part[0]), part[1], part[2], "f".equals(part[3]), Integer.parseInt(part[4]), Integer.parseInt(part[5]), Integer.parseInt(part[6]), Integer.parseInt(part[7]), Integer.parseInt(part[8]), part[15], Integer.parseInt(part[9]), "1".equals(part[10]), part[14], Long.parseLong(part[11]), Long.parseLong(part[12]), "1".equals(part[13]), (part.length > 16) && "1".equals(part[16]), (part.length > 17) && "1".equals(part[17])));
 			}
 			catch (RuntimeException e)
 			{
 				skipped++;
 			}
 		}
+		_nextId = Math.max(_nextId, next);
 		return skipped;
 	}
 
 	/**
 	 * @param alive whether a bot id lives
 	 * @param removing whether a bot id is being removed
-	 * @param waiting the ids of the designs waiting for a slot
+	 * @param waiting the designs waiting to be born by id: "" for a slot, else why they cannot be born now (see {@link #stateOf})
 	 * @param towns the home towns a design may pick
 	 * @return the designs as JSON for the snapshot file (the control panel's Custom bots page)
 	 */
-	public synchronized String statusJson(Predicate<Long> alive, Predicate<Long> removing, Set<Integer> waiting, List<String> towns)
+	public synchronized String statusJson(Predicate<Long> alive, Predicate<Long> removing, Map<Integer, String> waiting, List<String> towns)
 	{
 		final StringBuilder sb = new StringBuilder("{\"designs\":[");
 		boolean first = true;
 		for (Design d : _designs)
 		{
 			final boolean lives = (d.botId() != 0L) && alive.test(d.botId());
-			final String state = !d.enabled() ? (lives ? "being removed" : "off") : (lives ? (removing.test(d.botId()) ? "being removed" : "alive") : (waiting.contains(d.id()) ? "waiting for a slot" : "to be born"));
-			sb.append(first ? "" : ",").append("{\"id\":").append(d.id()).append(",\"name\":").append(quote(d.name())).append(",\"race\":").append(quote(d.race())).append(",\"sex\":\"").append(d.female() ? 'f' : 'm').append("\",\"face\":").append(d.face()).append(",\"hairStyle\":").append(d.hairStyle()).append(",\"hairColor\":").append(d.hairColor()).append(",\"classId\":").append(d.classId()).append(",\"className\":").append(quote(ClassPath.name(d.classId()))).append(",\"greed\":").append(d.greed()).append(",\"town\":").append(quote(d.town())).append(",\"startLevel\":").append(d.startLevel()).append(",\"enabled\":").append(d.enabled()).append(",\"account\":").append(quote(d.account())).append(",\"botId\":").append(lives ? d.botId() : 0L).append(",\"born\":").append(d.botId() != 0L).append(",\"pending\":").append(d.pending()).append(",\"state\":").append(quote(state)).append('}');
+			final String state = stateOf(d, lives, lives && removing.test(d.botId()), waiting.get(d.id()));
+			sb.append(first ? "" : ",").append("{\"id\":").append(d.id()).append(",\"name\":").append(quote(d.name())).append(",\"race\":").append(quote(d.race())).append(",\"sex\":\"").append(d.female() ? 'f' : 'm').append("\",\"face\":").append(d.face()).append(",\"hairStyle\":").append(d.hairStyle()).append(",\"hairColor\":").append(d.hairColor()).append(",\"classId\":").append(d.classId()).append(",\"className\":").append(quote(ClassPath.name(d.classId()))).append(",\"greed\":").append(d.greed()).append(",\"town\":").append(quote(d.town())).append(",\"startLevel\":").append(d.startLevel()).append(",\"enabled\":").append(d.enabled()).append(",\"account\":").append(quote(d.account())).append(",\"botId\":").append(lives ? d.botId() : 0L).append(",\"born\":").append(d.botId() != 0L).append(",\"pending\":").append(d.pending()).append(",\"rehome\":").append(d.rehome()).append(",\"deleted\":").append(d.deleted()).append(",\"state\":").append(quote(state)).append('}');
 			first = false;
 		}
 		sb.append("],\"towns\":[");
@@ -602,6 +766,30 @@ public final class CustomBots
 			sb.append((i == 0) ? "" : ",").append(quote(_log.get(i)));
 		}
 		return sb.append("]}").toString();
+	}
+
+	/**
+	 * @param d the design
+	 * @param lives whether its bot lives
+	 * @param removing whether that bot is being removed
+	 * @param waiting null when it does not wait to be born, "" when it waits for a slot, else why it cannot be born now
+	 * @return its state in plain words (the control panel and the board)
+	 */
+	public static String stateOf(Design d, boolean lives, boolean removing, String waiting)
+	{
+		if (d.deleted())
+		{
+			return "being deleted";
+		}
+		if (!d.enabled())
+		{
+			return lives ? "being removed" : "off";
+		}
+		if (lives)
+		{
+			return removing ? "being removed" : (d.rehome() ? "alive, moving home" : "alive");
+		}
+		return (waiting == null) ? "to be born" : (waiting.isEmpty() ? "waiting for a slot" : ("waiting: " + waiting));
 	}
 
 	private static String quote(String text)

@@ -48,6 +48,7 @@ public class CustomBotsTest
 		locked();
 		slots();
 		reset();
+		life();
 		start();
 		path();
 		file();
@@ -68,7 +69,7 @@ public class CustomBotsTest
 
 	private static String check(Design design, Design old)
 	{
-		return CustomBots.validate(design, old, name -> name.equalsIgnoreCase("Taken"), town -> town.equals("Giran"), 80);
+		return CustomBots.validate(design, old, name -> name.equalsIgnoreCase("Taken"), name -> name.equalsIgnoreCase("Refused"), town -> town.equals("Giran"), 80);
 	}
 
 	private static void validation()
@@ -77,6 +78,19 @@ public class CustomBotsTest
 		truth(check(duelist(1, "Hal vard"), null) != null, "a name with a space is refused (the Friends form's rule: 1-16 letters or digits)");
 		truth(check(duelist(1, "A2345678901234567"), null) != null, "17 characters are refused");
 		truth(check(duelist(1, "Taken"), null) != null, "a taken name is refused");
+		truth(check(duelist(1, "Refused"), null) != null, "a name the server's character name rules refuse is refused");
+		// The path must end at a third class: a design ending at a first or second class left its bot due for a class change forever.
+		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 1, 50, "", 1, false, "", 0L, 0L, false), null) != null, "a path ending at Warrior (second class) is refused");
+		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 0, 50, "", 1, false, "", 0L, 0L, false), null) != null, "a path ending at the Fighter (base class) is refused");
+		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 2, 50, "", 1, false, "", 0L, 0L, false), null) != null, "a path ending at Gladiator is refused");
+		truth(check(new Design(1, "Halvard", "Dwarf", false, 0, 0, 0, 118, 50, "", 1, false, "", 0L, 0L, false), null) == null, "Maestro (a third class) is fine");
+		// the server's character name rules, as CharacterCreate checks them
+		final java.util.regex.Pattern template = java.util.regex.Pattern.compile("[A-Z][a-z0-9]*");
+		truth(CustomBots.refusedName("Annoucer", new String[] { "annou", "amou" }, null, n -> false), "a forbidden word inside the name, any case");
+		truth(!CustomBots.refusedName("Halvard", new String[] { "annou", "" }, null, n -> false), "an empty forbidden entry refuses nothing");
+		truth(CustomBots.refusedName("halvard", new String[0], template, n -> false), "the name template");
+		truth(!CustomBots.refusedName("Halvard", new String[0], template, n -> false), "a name the template takes");
+		truth(CustomBots.refusedName("Halvard", new String[0], null, n -> n.equals("Halvard")), "a fake player's name");
 		truth(check(duelist(1, "Sateya"), null) != null, "the Merchant's name is kept");
 		truth(check(duelist(1, "aiTeras"), null) != null, "a named bot's name is kept");
 		truth(check(duelist(1, "Human000"), null) != null, "a placeholder-looking name is refused (it would be renamed at start)");
@@ -90,7 +104,7 @@ public class CustomBotsTest
 		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "Giran", 80, false, "", 0L, 0L, false), null) == null, "Giran and level 80 are fine");
 		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 81, false, "", 0L, 0L, false), null) != null, "level 81 is refused");
 		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 0, false, "", 0L, 0L, false), null) != null, "level 0 is refused");
-		truth(CustomBots.validate(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 79, false, "", 0L, 0L, false), null, n -> false, t -> false, 78) != null, "the server's level cap wins over 80");
+		truth(CustomBots.validate(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 79, false, "", 0L, 0L, false), null, n -> false, n -> false, t -> false, 78) != null, "the server's level cap wins over 80");
 		final Design born = duelist(1, "Halvard").withBot(42L);
 		truth(check(born.withName("halvard"), born) == null, "a case change of its own name is not 'taken'");
 	}
@@ -164,19 +178,59 @@ public class CustomBotsTest
 		eq(0, CustomBots.plan(store.designs(), Set.of(), 10, 0, 0).births().size(), "a switched-off design is not reborn");
 	}
 
+	/** What a tick does with a design (the manager's customTick), switching on again, deleting, and a design that cannot be born. */
+	private static void life()
+	{
+		final Design on = duelist(1, "Halvard").withEnabled(true, 5L).withBot(42L);
+		eq(CustomBots.Step.NONE, CustomBots.step(on, true, true), "a living design with nothing waiting");
+		eq(CustomBots.Step.EDIT, CustomBots.step(on.withPending(true), true, true), "an edit reaches its cold bot");
+		eq(CustomBots.Step.NONE, CustomBots.step(on.withPending(true), true, false), "never while it is live");
+		eq(CustomBots.Step.FORGET, CustomBots.step(on.withEnabled(false, 6L), false, false), "a switched-off design whose bot is gone is unborn again");
+		eq(CustomBots.Step.NONE, CustomBots.step(on.asDeleted(), true, true), "a deleted design waits for its bot to go");
+		eq(CustomBots.Step.DROP, CustomBots.step(on.asDeleted(), false, false), "then its marker goes");
+		truth(CustomBots.movesHome(on.withRehome(true), true, true), "a home town edit moves the cold bot");
+		truth(!CustomBots.movesHome(on.withRehome(true), true, false), "a live bot keeps the move waiting");
+		truth(!CustomBots.movesHome(on.withRehome(true).withEnabled(false, 6L), true, true), "a switched-off design's bot does not move");
+		// switched back on before its bot was gone: it keeps it and its waiting edits; after: born anew
+		final Design off = on.withPending(true).withRehome(true).withEnabled(false, 6L);
+		final Design kept = CustomBots.switchedOn(off, true, 9L);
+		truth(kept.enabled() && (kept.botId() == 42L) && kept.pending() && kept.rehome() && (kept.since() == 9L), "a kept bot keeps its waiting edits");
+		final Design anew = CustomBots.switchedOn(off, false, 9L);
+		truth(anew.enabled() && (anew.botId() == 0L) && !anew.pending() && !anew.rehome(), "a design whose bot is gone is born anew");
+		truth(CustomBots.deletedOf(duelist(2, "Brannoc"), false) == null, "an unborn design is deleted at once");
+		final Design marker = CustomBots.deletedOf(on, true);
+		truth((marker != null) && marker.deleted() && !marker.enabled() && (marker.botId() == 42L), "a design whose bot lives is kept as a marker until the bot is gone");
+		eq(List.of(42L), CustomBots.plan(List.of(marker), Set.of(42L), 10, 0, 0).removals(), "and that bot is removed");
+		final CustomBots store = new CustomBots();
+		store.put(marker);
+		store.put(duelist(2, "Brannoc").withEnabled(true, 3L));
+		eq(1, store.resetAll(), "a reset counts the switched-on designs");
+		truth((store.byId(1) == null) && (store.byId(2) != null), "a reset drops deleted markers (the reset removes their bots) and keeps the rest");
+		truth(store.removeSame(store.byId(2)) && (store.byId(2) == null), "a design is removed only as it is");
+		// a design that cannot be born (a character has its name) waits without holding a slot: the next in line is born
+		final Design first = duelist(3, "Aaa").withEnabled(true, 10L);
+		final Design second = duelist(4, "Bbb").withEnabled(true, 20L);
+		CustomBots.Plan plan = CustomBots.plan(List.of(first, second), Set.of(), 1, 0, 0, Set.of(3));
+		eq(1, plan.births().size(), "one slot");
+		eq("Bbb", plan.births().get(0).name(), "goes to the next design in line");
+		eq("Aaa", plan.waiting().get(0).name(), "the blocked design waits");
+		eq(0, CustomBots.plan(List.of(first), Set.of(), 2, 0, 2, Set.of(3)).evict(), "no random bot is removed for a blocked design");
+	}
+
 	private static void start()
 	{
-		truth(CustomBots.startOf(duelist(1, "Halvard")) == null, "level 1 is born as any new bot");
-		final PhaseSnapshot.Result forty = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 40, false, "", 0L, 0L, false));
+		truth(CustomBots.startOf(duelist(1, "Halvard"), 80) == null, "level 1 is born as any new bot");
+		final PhaseSnapshot.Result forty = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 40, false, "", 0L, 0L, false), 80);
 		eq(2, forty.classId(), "level 40 on the Duelist path is a Gladiator (Warrior at 20, Gladiator at 40)");
 		eq(LivingGear.allowedGrade(40), forty.band().grade(), "its gear is the grade level 40 may wear");
 		eq(80_000L, forty.adena(), "2000 adena a level");
-		final PhaseSnapshot.Result eighty = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 80, false, "", 0L, 0L, false));
+		final PhaseSnapshot.Result eighty = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 80, false, "", 0L, 0L, false), 80);
 		eq(88, eighty.classId(), "level 80 reaches the Duelist");
 		eq(5, eighty.band().grade(), "in S grade");
-		final PhaseSnapshot.Result mystic = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 97, 50, "", 25, false, "", 0L, 0L, false));
+		final PhaseSnapshot.Result mystic = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 97, 50, "", 25, false, "", 0L, 0L, false), 80);
 		eq(15, mystic.classId(), "a level 25 on the Cardinal path is a Cleric, not a Wizard");
-		eq(LivingGear.allowedGrade(19), CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 19, false, "", 0L, 0L, false)).band().grade(), "level 19 wears no grade");
+		eq(LivingGear.allowedGrade(19), CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 19, false, "", 0L, 0L, false), 80).band().grade(), "level 19 wears no grade");
+		eq(60, CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 80, false, "", 0L, 0L, false), 60).level(), "a server cap lowered since the design was saved wins");
 	}
 
 	private static void path()
@@ -211,8 +265,24 @@ public class CustomBotsTest
 		eq(1, read.decode(store.encode() + "garbage line\n"), "a bad line is skipped");
 		eq(store.designs(), read.designs(), "the file reads back the same designs");
 		eq(6, read.nextId(), "new ids continue after the highest");
-		final String json = read.statusJson(id -> id == 42L, id -> false, Set.of(), List.of("Town of Giran"));
+		final String json = read.statusJson(id -> id == 42L, id -> false, Map.of(), List.of("Town of Giran"));
 		truth(json.contains("\"state\":\"alive\"") && json.contains("\"state\":\"off\"") && json.contains("\"towns\":[\"Town of Giran\"]"), "the snapshot shows each design's state and the towns");
+		// a home town move waiting and a deleted design survive a restart, and a deleted design's id is never given again
+		final CustomBots marks = new CustomBots();
+		marks.put(duelist(7, "Moving").withEnabled(true, 1L).withBot(70L).withRehome(true));
+		marks.put(duelist(8, "Gone").withBot(80L).asDeleted());
+		marks.put(duelist(9, "Last"));
+		marks.remove(9);
+		final CustomBots back = new CustomBots();
+		back.decode(marks.encode());
+		truth(back.named("Moving").rehome(), "the waiting home town move is kept");
+		truth(back.named("Gone").deleted() && !back.named("Gone").enabled() && (back.named("Gone").botId() == 80L), "the deleted design's marker is kept with its bot");
+		eq(10, back.nextId(), "the id of a design deleted before the save is not given again");
+		// a file from before the move and delete columns still reads
+		eq(0, back.decode("# custom bots 1\n3\tHalvard\tHuman\tm\t0\t0\t0\t88\t50\t1\t1\t42\t5\t0\t\t\n"), "an older line (no move or delete column) reads");
+		truth(!back.named("Halvard").rehome() && !back.named("Halvard").deleted(), "with nothing waiting");
+		final String waits = back.statusJson(id -> false, id -> false, Map.of(3, "a character has the name Halvard; rename the design"), List.of());
+		truth(waits.contains("waiting: a character has the name Halvard"), "a design that cannot be born says why");
 	}
 
 	private static void words()

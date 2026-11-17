@@ -630,7 +630,10 @@ snapshot (`log/` by default):
 {"remove":[{"id":12,"name":"Aerin"}],"populationSize":40}
 ```
 
-The module reads and deletes the file at start and on every resolver tick. A bot near a player is cooled first; then
+The module reads and deletes the file at start and on every resolver tick: it first moves it to
+`LivingPopulation-requests.json.processing` in one step and reads that, so a request the monitor writes meanwhile goes to a
+new file and is read on the next tick (a `.processing` file left by a stop is read first, at start too). The monitor never
+writes over a request file it cannot read; it says so and sends nothing. A bot near a player is cooled first; then
 its row, its character and everything the character owns are deleted for good. A bot is only removed when its id
 and name both match, and only characters on the `living_population` account are deleted. `populationSize` lowers
 the target for this run so waves do not refill the gap; l2admin also writes it to `PopulationSize` so a restart
@@ -643,9 +646,10 @@ The same file carries the control panel's custom bot requests (`"custom":[{"op":
 ## Custom bots
 
 Living Population bots designed by hand: a GM, the control panel's **Custom bots** page, or (when the host allows it) a player on
-the Community Board. A design is: name (1-16 letters or digits, the Friends form's rule; unique against every character, bot and
+the Community Board. A design is: name (1-16 letters or digits, the Friends form's rule, and the server's character name rules
+as character creation checks them: `ForbiddenNames`, fake player names, `CnameTemplate`; unique against every character, bot and
 design; the server's own bot names are kept), race, sex, look (face 0-2, hair style 0-2, hair color 0-3: the Friends form's
-ranges), class path (its final class, which must be on its race's line; the base class is the root of that class), playstyle
+ranges), class path (its final class, a third class on its race's line; the base class is the root of that class), playstyle
 (the bot's greed, 0-100: how much it weighs adena against experience when it picks a zone; default 50), home town (where it is
 born; empty is its race's starting village) and starting level (1-80, default 1). The designs are kept in one file the module
 owns, `LivingPopulation-custombots.txt` next to the snapshot file (`game/log/` by default), tab separated, one design a line.
@@ -661,7 +665,8 @@ Every place a design is made goes through the same code (`LivingPopulationManage
   each switched-on design takes the place of a random bot (the lowest level cold random bot outside clans and raids is removed to
   make room), never on top of the size. When more designs are on than the size leaves room for (after the Merchant and the named
   bots), the extras wait in line, first switched on first born, and are born as slots open. A lowered size removes no bot, as
-  before. Above level 1 the bot is phased to its starting level by the phase snapshot step (all or nothing): its class on its own
+  before. A design whose name a character took meanwhile waits ("waiting: a character has the name", shown in the panel) without
+  holding a slot, so the next design in line is born; it is tried again once the name is free or the design is renamed. Above level 1 the bot is phased to its starting level by the phase snapshot step (all or nothing): its class on its own
   path for that level, the skills of that level, a set of the grade `LivingGear.allowedGrade` gives that level, supplies, a zone
   picked from its home town, and 2000 adena a level, all booked in the ledger as admin grants. The `PhaseFile` population works
   exactly as before and never phases a custom bot.
@@ -671,14 +676,23 @@ Every place a design is made goes through the same code (`LivingPopulationManage
 - **Edits.** Name, look, playstyle and home town can change any time. A name, look or playstyle edit to a born bot waits until the
   bot is cold (never while it is live), then the row and its character are renamed together, the character's face and hair are
   written, and its greed is set. A player who takes the new name first keeps it, and the design goes back to the bot's name.
+  A home town edit to a born bot moves it: once it is cold and hunting alone or resting (not in a raid, siege, party or trip) it
+  takes the gatekeeper's way to the new town at no cost, does its errands there and picks its next zone from there, as after any
+  town visit. A live bot keeps the move waiting until it cools, so it comes back live in its new town. The panel shows "alive,
+  moving home" until then. The waiting edit and move are kept in the file, so a restart does not lose them.
   Race, sex and class path lock once the bot is born. The starting level only counts at birth: an edit keeps the living bot's
   level (the panel and board say so).
 - **Off, delete, reset.** Switching a design off, or deleting it, removes its bot (row, character and everything it owns); switched
-  on again, it is born anew at its starting level. A population reset switches every design off (kept) until someone switches each
-  back on.
-- Shortcuts: the home town is only where the bot is born (and the town its first zone is picked from); bots have no home town
-  after that, so a later home town edit counts at the next birth. 2000 adena a starting level is fixed (the phase example's
-  figure). A bot born above level 75 gets no class quest progress, as the phase snapshot step.
+  on again, it is born anew at its starting level. A deleted design stays in the file as "being deleted" until its bot is gone, so a
+  restart in between still removes the bot. A population reset switches every design off (kept) until someone switches each
+  back on; custom bot requests in the same request file as a reset are applied first, so the reset wins.
+- **Restart.** A design whose file was not saved after its bot was born (the server stopped in between) takes back the bot of its
+  name, race and base class at the next tick. A file line that cannot be read is skipped and the file as it was is kept as
+  `LivingPopulation-custombots.txt.bad`; if the file cannot be read at all, nothing is saved over it and designs cannot be changed
+  until it can.
+- Limits: bots have no home town that pulls them back after the move: like every bot it then goes where its zone choice takes it.
+  2000 adena a starting level is fixed (the phase example's figure). A bot born above level 75 gets no class quest progress, as the
+  phase snapshot step.
 
 ## Test gear for everyone (`TestGearAll`, testing only)
 

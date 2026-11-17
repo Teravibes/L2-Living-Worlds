@@ -87,6 +87,7 @@ import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
+import org.l2jmobius.gameserver.livingpop.LivingGifts;
 import org.l2jmobius.gameserver.livingpop.LivingManor;
 import org.l2jmobius.gameserver.livingpop.ManorPlanner;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -2008,6 +2009,31 @@ public class PhantomManager implements IXmlReader
 	 */
 	public record LivingBag(List<LivingGear.Change> worn, long loot, int sold, Map<Integer, Long> items)
 	{
+	}
+
+	/**
+	 * Gear a real player gave a hot Living Population bot, and what it did with it (FPC-520).
+	 * @param itemId the item
+	 * @param name its name
+	 * @param giver the drop that made it a gift
+	 * @param fit where it went on, or why it stays in the bag
+	 * @param worn whether it is on the bot now
+	 */
+	public record LivingGift(int itemId, String name, LivingGifts.Drop giver, LivingGear.GiftFit fit, boolean worn)
+	{
+	}
+
+	/** Weighs one gift for a hot living bot: see LivingGear.giftTarget. */
+	@FunctionalInterface
+	public interface LivingGiftJudge
+	{
+		LivingGear.GiftFit judge(Map<LivingGear.Slot, Integer> gear, LivingGear.Piece piece, LivingGear.Items items);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingWearGifts}. */
+	public List<LivingGift> livingWearGifts(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingGiftJudge judge)
+	{
+		return phantomLivingAdapter().livingWearGifts(phantom, raw, wearable, judge);
 	}
 
 	/** See {@link PhantomLivingAdapter#livingOpenStore}. */

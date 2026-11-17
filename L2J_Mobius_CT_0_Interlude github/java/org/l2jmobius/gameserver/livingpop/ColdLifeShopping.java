@@ -1226,6 +1226,7 @@ final class ColdLifeShopping
 		final List<String> old = new ArrayList<>();
 		final List<String> broke = new ArrayList<>();
 		final List<String> shared = new ArrayList<>();
+		final List<String> gifts = new ArrayList<>();
 		long sold = 0;
 		long traded = 0; // of what it sold, what the town trader paid
 		final Integer held = gear.get(LivingGear.Slot.WEAPON);
@@ -1244,6 +1245,7 @@ final class ColdLifeShopping
 		}
 		// A slot filled on this visit is not shopped again, so it never buys a piece and sells it a round later.
 		final Set<LivingGear.Slot> locked = EnumSet.noneOf(LivingGear.Slot.class);
+		locked.addAll(LivingGear.giftLocked(bot.getGifts(), gear, bot.getLevel(), shop.items())); // a gift a real player gave it is not replaced before a higher grade opens (FPC-520)
 		if (smithed)
 		{
 			locked.add(LivingGear.Slot.WEAPON); // its new dual: the weapon slot is done for this visit
@@ -1332,7 +1334,12 @@ final class ColdLifeShopping
 				for (int itemId : change.removed())
 				{
 					final LivingGear.Piece piece = shop.items().piece(itemId);
-					if ((piece != null) && ClanHooks.giveOutgrown(bot, itemId, context))
+					if ((piece != null) && bot.isGift(itemId) && (context.storage() != null))
+					{
+						bot.getItems().takeIn(itemId, 1L); // a gift is never sold: it goes to its bag (FPC-520)
+						gifts.add(piece.name());
+					}
+					else if ((piece != null) && ClanHooks.giveOutgrown(bot, itemId, context))
 					{
 						shared.add(piece.name()); // a clanmate would wear it: it goes to the clan warehouse instead of the vendor
 					}
@@ -1356,6 +1363,10 @@ final class ColdLifeShopping
 		if (!bridgeOnly)
 		{
 			wishFor(bot, town, context, gear, fit, now);
+		}
+		if (!gifts.isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Put its old " + String.join(", ", gifts) + " in its bag: a gift from a player, never sold"));
 		}
 		if (!broke.isEmpty())
 		{
@@ -1745,6 +1756,20 @@ final class ColdLifeShopping
 	{
 		final GearRules.Params rules = _gearRules;
 		final LivingGear.Fit classFit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		final Map<LivingGear.Slot, Integer> wornGifts = LivingGear.wornGifts(bot.getGifts(), gear, shop.items());
+		if (!wornGifts.isEmpty())
+		{
+			// A gift a real player gave it stays on until a piece of a higher grade comes along (FPC-520).
+			final List<LivingGear.Piece> open = new ArrayList<>();
+			for (LivingGear.Piece piece : pieces)
+			{
+				if ((piece != null) && !LivingGear.giftBlocks(piece, wornGifts))
+				{
+					open.add(piece);
+				}
+			}
+			pieces = open;
+		}
 		List<LivingGear.Piece> allowed = pieces;
 		if (rules != null)
 		{
@@ -1960,6 +1985,14 @@ final class ColdLifeShopping
 				{
 					keep.put(weapon, count);
 				}
+			}
+		}
+		for (int gift : bot.getGifts())
+		{
+			final long count = held.getOrDefault(gift, 0L);
+			if (count > 0L)
+			{
+				keep.put(gift, count); // gear a real player gave it is never sold (FPC-520)
 			}
 		}
 		if (held.containsKey(FishRewards.PROOF))

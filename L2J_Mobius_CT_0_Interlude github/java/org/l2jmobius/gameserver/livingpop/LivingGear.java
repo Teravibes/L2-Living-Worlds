@@ -19,8 +19,11 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -506,6 +509,221 @@ public final class LivingGear
 			return null;
 		}
 		return (gain(gear, slot, piece, fit, items) > 0) ? slot : null;
+	}
+
+	/** A gift (LivingGifts) goes on unless it is below this share of what the slot's worn piece counts for (in percent). */
+	public static final int GIFT_WORSE_PERCENT = 80;
+
+	/**
+	 * What a bot does with gear a real player gave it.
+	 * @param slot the slot it goes into, or null when it stays in the bag
+	 * @param why why it stays in the bag, in the bot's own words (null when it goes on)
+	 */
+	public record GiftFit(Slot slot, String why)
+	{
+	}
+
+	/**
+	 * Gear a real player gave a bot (FPC-520): it goes on when the class uses it and it is not clearly worse than the worn
+	 * piece. Looser than {@link #target}: the set rules are left out (a helmet, gloves or boots of any set, or none), the
+	 * shadow weapon rule too, and a piece a little weaker than the worn one still goes on. The grade the bot's level allows,
+	 * the class's weapon types, caster or fighter weapon, hands, shield and chest and legs armor type still hold.
+	 * @param gear what it wears
+	 * @param piece the gift
+	 * @param fit what the class wears
+	 * @param level the bot's level
+	 * @param items item facts (the worn pieces at their enchant)
+	 * @return the slot, or why not
+	 */
+	public static GiftFit giftTarget(Map<Slot, Integer> gear, Piece piece, Fit fit, int level, Items items)
+	{
+		if (fit == HELD)
+		{
+			return new GiftFit(null, "my gear is held as it is for now");
+		}
+		if (piece.grade() > allowedGrade(level))
+		{
+			return new GiftFit(null, gradeName(piece.grade()) + " grade is above what I can wear at my level");
+		}
+		switch (piece.kind())
+		{
+			case WEAPON:
+			{
+				if (fit.mage() != piece.magic())
+				{
+					return new GiftFit(null, fit.mage() ? "I'm a caster and it's a fighter's weapon" : "it's a caster's weapon and I fight with physical attacks");
+				}
+				if (!fit.weapons().isEmpty() && !fit.weapons().contains(piece.type()))
+				{
+					final List<String> mine = new ArrayList<>();
+					for (String type : new java.util.TreeSet<>(fit.weapons()))
+					{
+						mine.add(weaponWords(type));
+					}
+					return new GiftFit(null, "I fight with " + String.join(" or ", mine) + ", not " + weaponWords(piece.type()));
+				}
+				if ((fit.hands() != 0) && ((fit.hands() == 2) != piece.twoHanded()))
+				{
+					return new GiftFit(null, (fit.hands() == 2) ? "I fight with two-handed weapons" : "I fight with a one-handed weapon");
+				}
+				if (ColdHeroes.isWeapon(gear.get(Slot.WEAPON)))
+				{
+					return new GiftFit(null, "I keep my hero weapon until my hero time ends");
+				}
+				break;
+			}
+			case SHIELD:
+			{
+				if (!fit.shield())
+				{
+					return new GiftFit(null, "I don't fight with a shield");
+				}
+				break;
+			}
+			case CHEST:
+			case LEGS:
+			{
+				if (!fit.armor().equals(piece.type()))
+				{
+					return new GiftFit(null, "I wear " + armorWords(fit.armor()) + ", not " + armorWords(piece.type()));
+				}
+				break;
+			}
+			default:
+			{
+				break; // a helmet, gloves, boots or jewelry: any set (or none) goes on
+			}
+		}
+		final Slot slot = slotFor(gear, piece, fit, items);
+		if (slot == null)
+		{
+			return new GiftFit(null, (piece.kind() == Kind.SHIELD) ? "my weapon takes both hands" : "my armor already covers the legs");
+		}
+		final Integer wornId = gear.get(slot);
+		if ((wornId != null) && (wornId == piece.itemId()))
+		{
+			return new GiftFit(null, "I already wear one");
+		}
+		final int before = (slot == Slot.CHEST) ? (worth(gear.get(Slot.CHEST), fit, items) + worth(gear.get(Slot.LEGS), fit, items)) : worth(gear, slot, fit, items);
+		final int after = (slot == Slot.CHEST) ? (score(piece, fit) + (piece.fullBody() ? 0 : worth(gear.get(Slot.LEGS), fit, items))) : score(piece, fit);
+		if ((before > 0) && ((after * 100L) < (before * (long) GIFT_WORSE_PERCENT)))
+		{
+			final Piece worn = (wornId == null) ? null : items.piece(wornId);
+			return new GiftFit(null, "it's a lot weaker than my " + ((worn == null) ? slot.label() : worn.name()));
+		}
+		return new GiftFit(slot, null);
+	}
+
+	/**
+	 * The worn gifts (FPC-520): the slots that hold gear a real player gave the bot, with the gift's grade.
+	 * @param gifts the item ids real players gave it
+	 * @param gear what it wears
+	 * @param items item facts
+	 * @return slot to the grade of the gift in it (empty when it wears no gift)
+	 */
+	public static Map<Slot, Integer> wornGifts(Collection<Integer> gifts, Map<Slot, Integer> gear, Items items)
+	{
+		final Map<Slot, Integer> worn = new EnumMap<>(Slot.class);
+		if (gifts.isEmpty())
+		{
+			return worn;
+		}
+		for (Map.Entry<Slot, Integer> entry : gear.entrySet())
+		{
+			final Piece piece = ((entry.getValue() == null) || !gifts.contains(entry.getValue())) ? null : items.piece(entry.getValue());
+			if (piece != null)
+			{
+				worn.put(entry.getKey(), piece.grade());
+			}
+		}
+		return worn;
+	}
+
+	/**
+	 * The slots a shopping trip leaves alone because they hold a gift (FPC-520): while the bot's level allows no higher grade
+	 * than the gift's, nothing it could buy would be of a higher grade. From the next grade on it shops for the slot again.
+	 * @param gifts the item ids real players gave it
+	 * @param gear what it wears
+	 * @param level its level
+	 * @param items item facts
+	 * @return the locked slots
+	 */
+	public static Set<Slot> giftLocked(Collection<Integer> gifts, Map<Slot, Integer> gear, int level, Items items)
+	{
+		final Set<Slot> locked = EnumSet.noneOf(Slot.class);
+		final int allowed = allowedGrade(level);
+		for (Map.Entry<Slot, Integer> entry : wornGifts(gifts, gear, items).entrySet())
+		{
+			if (allowed <= entry.getValue())
+			{
+				locked.add(entry.getKey());
+			}
+		}
+		return locked;
+	}
+
+	/**
+	 * Whether a find or a saved piece may not replace a worn gift (FPC-520): only a piece of a higher grade than the gift takes
+	 * its place. An earring or a ring is blocked only when both of its slots hold a gift it may not replace.
+	 * @param piece a piece
+	 * @param gifts the worn gifts ({@link #wornGifts})
+	 * @return whether every slot the piece could go into keeps its gift
+	 */
+	public static boolean giftBlocks(Piece piece, Map<Slot, Integer> gifts)
+	{
+		if (gifts.isEmpty())
+		{
+			return false;
+		}
+		return switch (piece.kind())
+		{
+			case EAR -> keepsGift(piece, gifts, Slot.EAR1) && keepsGift(piece, gifts, Slot.EAR2);
+			case RING -> keepsGift(piece, gifts, Slot.RING1) && keepsGift(piece, gifts, Slot.RING2);
+			default -> keepsGift(piece, gifts, Slot.valueOf(piece.kind().name()));
+		};
+	}
+
+	private static boolean keepsGift(Piece piece, Map<Slot, Integer> gifts, Slot slot)
+	{
+		final Integer grade = gifts.get(slot);
+		return (grade != null) && (piece.grade() <= grade);
+	}
+
+	/** @return a weapon type in plain words, such as "polearms" */
+	static String weaponWords(String type)
+	{
+		if (type == null)
+		{
+			return "other weapons";
+		}
+		return switch (type)
+		{
+			case "SWORD" -> "swords";
+			case "BLUNT" -> "blunt weapons";
+			case "DAGGER" -> "daggers";
+			case "BOW" -> "bows";
+			case "POLE" -> "polearms";
+			case "DUAL" -> "dual swords";
+			case "FIST", "DUALFIST" -> "fist weapons";
+			case "ETC" -> "other weapons";
+			default -> type.toLowerCase(Locale.ROOT);
+		};
+	}
+
+	/** @return an armor type in plain words, such as "robes" */
+	static String armorWords(String type)
+	{
+		if (type == null)
+		{
+			return "other armor";
+		}
+		return switch (type)
+		{
+			case "HEAVY" -> "heavy armor";
+			case "LIGHT" -> "light armor";
+			case "MAGIC" -> "robes";
+			default -> type.toLowerCase(Locale.ROOT) + " armor";
+		};
 	}
 
 	/**

@@ -92,6 +92,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testManorPlanner();
 		testGearGuardrails();
 		testDropUnwearable();
+		testGifts();
 		System.out.println("LivingShoppingTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -1983,6 +1984,83 @@ public class LivingShoppingTest extends LivingTestFixtures
 	}
 
 	/** A bot whose gear is held for a test (the test-gear module) changes none of it: no dropped chest, no town visit. */
+	static void testGifts()
+	{
+		// Gear a real player gives a bot (FPC-520): what its class uses goes on, set rules left out; the rest stays in its bag with a reason.
+		final Map<Integer, LivingGear.Piece> g = new HashMap<>();
+		g.put(1, new LivingGear.Piece(1, "Brigandine", LivingGear.Kind.CHEST, 1, "HEAVY", false, false, false, 0, 0, 100, 0, 5000L));
+		g.put(2, new LivingGear.Piece(2, "Brigandine Boots", LivingGear.Kind.FEET, 1, "HEAVY", false, false, false, 0, 0, 20, 0, 1000L));
+		g.put(3, new LivingGear.Piece(3, "Manticore Skin Boots", LivingGear.Kind.FEET, 1, "LIGHT", false, false, false, 0, 0, 19, 0, 1000L));
+		g.put(4, new LivingGear.Piece(4, "Mithril Gloves", LivingGear.Kind.GLOVES, 1, "MAGIC", false, false, false, 0, 0, 12, 0, 1000L));
+		g.put(5, new LivingGear.Piece(5, "Winged Spear", LivingGear.Kind.WEAPON, 1, "POLE", false, true, false, 120, 60, 0, 0, 5000L));
+		g.put(6, new LivingGear.Piece(6, "Sword", LivingGear.Kind.WEAPON, 1, "SWORD", false, false, false, 100, 50, 0, 0, 5000L));
+		g.put(7, new LivingGear.Piece(7, "Old Sword", LivingGear.Kind.WEAPON, 0, "SWORD", false, false, false, 20, 10, 0, 0, 50L));
+		g.put(8, new LivingGear.Piece(8, "Two-hander", LivingGear.Kind.WEAPON, 1, "SWORD", false, true, false, 130, 60, 0, 0, 5000L));
+		g.put(9, new LivingGear.Piece(9, "Shield", LivingGear.Kind.SHIELD, 1, "SHIELD", false, false, false, 0, 0, 80, 0, 1000L));
+		g.put(10, new LivingGear.Piece(10, "Tunic", LivingGear.Kind.CHEST, 1, "MAGIC", false, false, false, 0, 0, 60, 0, 1000L));
+		g.put(11, new LivingGear.Piece(11, "C Sword", LivingGear.Kind.WEAPON, 2, "SWORD", false, false, false, 150, 70, 0, 0, 9000L));
+		g.put(12, new LivingGear.Piece(12, "Plain Boots", LivingGear.Kind.FEET, 0, "NONE", false, false, false, 0, 0, 5, 0, 100L));
+		final LivingGear.Items items = new LivingGear.Items()
+		{
+			@Override
+			public LivingGear.Piece piece(int itemId)
+			{
+				return g.get(itemId);
+			}
+
+			@Override
+			public boolean inSet(int chestId, int pieceId)
+			{
+				return (chestId == 1) && (pieceId == 2);
+			}
+		};
+		final Map<LivingGear.Slot, Integer> gear = new HashMap<>();
+		gear.put(LivingGear.Slot.WEAPON, 6);
+		gear.put(LivingGear.Slot.CHEST, 1);
+		gear.put(LivingGear.Slot.FEET, 2);
+		check("boots of a light set replace its heavy set boots (set rules left out)", LivingGear.giftTarget(gear, g.get(3), WARRIOR, 25, items).slot() == LivingGear.Slot.FEET);
+		check("as do gloves of a robe set", LivingGear.giftTarget(gear, g.get(4), WARRIOR, 25, items).slot() == LivingGear.Slot.GLOVES);
+		final LivingGear.GiftFit spear = LivingGear.giftTarget(gear, g.get(5), WARRIOR, 25, items);
+		check("a polearm stays in the bag of a sword fighter, and it says why", (spear.slot() == null) && spear.why().contains("polearms"));
+		final LivingGear.GiftFit tunic = LivingGear.giftTarget(gear, g.get(10), WARRIOR, 25, items);
+		check("a robe stays in the bag of a heavy armor wearer", (tunic.slot() == null) && tunic.why().contains("robes"));
+		final LivingGear.GiftFit old = LivingGear.giftTarget(gear, g.get(7), WARRIOR, 25, items);
+		check("a weapon far weaker than its own stays in the bag", (old.slot() == null) && old.why().contains("weaker"));
+		final LivingGear.GiftFit high = LivingGear.giftTarget(gear, g.get(11), WARRIOR, 25, items);
+		check("a grade above its level stays in the bag", (high.slot() == null) && high.why().contains("C grade"));
+		check("a slightly weaker piece still goes on", LivingGear.giftTarget(gear, g.get(12), WARRIOR, 25, Map.<Integer, LivingGear.Piece> of(12, g.get(12), 2, new LivingGear.Piece(2, "Boots", LivingGear.Kind.FEET, 0, "NONE", false, false, false, 0, 0, 6, 0, 100L))::get).slot() == LivingGear.Slot.FEET);
+		final Map<LivingGear.Slot, Integer> twoHanded = new HashMap<>(gear);
+		twoHanded.put(LivingGear.Slot.WEAPON, 8);
+		final LivingGear.GiftFit shield = LivingGear.giftTarget(twoHanded, g.get(9), WARRIOR, 25, items);
+		check("a shield waits while it holds a two-handed weapon", (shield.slot() == null) && shield.why().contains("both hands"));
+		check("a shield goes on next to a one-handed weapon", LivingGear.giftTarget(gear, g.get(9), WARRIOR, 25, items).slot() == LivingGear.Slot.SHIELD);
+
+		// A worn gift is kept on: only a piece of a higher grade replaces it, and shopping leaves the slot alone until that grade opens.
+		final Map<LivingGear.Slot, Integer> wearing = new HashMap<>(gear);
+		wearing.put(LivingGear.Slot.FEET, 3);
+		final Map<LivingGear.Slot, Integer> gifts = LivingGear.wornGifts(List.of(3), wearing, items);
+		check("the worn gift is found with its grade", Integer.valueOf(1).equals(gifts.get(LivingGear.Slot.FEET)) && (gifts.size() == 1));
+		check("its own set boots do not replace the gift", LivingGear.giftBlocks(g.get(2), gifts));
+		check("a weapon is not held up by it", !LivingGear.giftBlocks(g.get(6), gifts));
+		check("shopping leaves the slot alone at D grade", LivingGear.giftLocked(List.of(3), wearing, 25, items).contains(LivingGear.Slot.FEET));
+		check("and shops for it again once C grade opens", LivingGear.giftLocked(List.of(3), wearing, 45, items).isEmpty());
+
+		// The gifts are saved with the row, so they are never sold after a restart either.
+		final ColdBot bot = new ColdBot();
+		bot.addGift(3);
+		bot.addGift(4);
+		bot.addGift(3);
+		check("a gift is remembered once, newest last", List.of(4, 3).equals(bot.getGifts()) && bot.isGift(4) && !bot.isGift(5));
+		final ColdBot reloaded = new ColdBot();
+		reloaded.setStatsJson(bot.getStatsJson());
+		check("the gifts survive a save and load", List.of(4, 3).equals(reloaded.getGifts()));
+		for (int i = 100; i < (100 + ColdBot.MAX_GIFTS + 2); i++)
+		{
+			bot.addGift(i);
+		}
+		check("past the cap the oldest gift is forgotten", (bot.getGifts().size() == ColdBot.MAX_GIFTS) && !bot.isGift(4));
+	}
+
 	static void testHeldGearKept() throws Exception
 	{
 		// A dropped D light chest the armor table ranks above its heavy one for its role (the cross-type path of the drops).

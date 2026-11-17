@@ -352,7 +352,7 @@ final class LivingPopulationRaidRuntime
 
 	static String coldKey(ColdBot bot, List<Integer> gear, ColdRotation.Shots shots, Map<Integer, Long> reagents, int[] newbie, int[] pet)
 	{
-		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/h" + java.util.Arrays.stream(bot.getHennas().split(",")).sorted().toList() + "/" + new java.util.TreeSet<>(gear) + ((bot.getAugId() == 0) ? "" : ("/aug" + bot.getAugWeapon() + ":" + bot.getAugId())) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1]));
+		return bot.getClassId() + "/" + bot.getLevel() + "/" + bot.getSkills() + "/h" + java.util.Arrays.stream(bot.getHennas().split(",")).sorted().toList() + "/" + new java.util.TreeSet<>(gear) + ((bot.getAugId() == 0) ? "" : ("/aug" + bot.getAugWeapon() + ":" + bot.getAugId())) + "/" + shots + "/" + reagents.keySet() + "/p" + bot.getCarriedState().penalty() + "/n" + java.util.Arrays.toString(newbie) + ((pet == null) ? "" : ("/pet" + pet[0] + ":" + pet[1])) + (bot.getEnchants().isEmpty() ? "" : ("/e" + new java.util.TreeMap<>(bot.getEnchants())));
 	}
 
 	static int[] newbieBuffsOn(ColdBot bot)
@@ -566,7 +566,7 @@ final class LivingPopulationRaidRuntime
 		}
 		if (body == null)
 		{
-			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear, BotHennas.decode(bot.getHennas(), HennaBook.INSTANCE).stream().map(BotHennas.Dye::id).toList(), ColdLife.augmenting() ? bot.getAugWeapon() : 0, ColdLife.augmenting() ? bot.getAugId() : 0);
+			body = ColdBody.bot(bot.getClassId(), bot.getLevel(), (bot.getSkills() != null) ? SkillPlanner.decode(bot.getSkills()) : null, gear, BotHennas.decode(bot.getHennas(), HennaBook.INSTANCE).stream().map(BotHennas.Dye::id).toList(), ColdLife.augmenting() ? bot.getAugWeapon() : 0, ColdLife.augmenting() ? bot.getAugId() : 0, bot.getEnchants());
 			if (body == null)
 			{
 				return null;

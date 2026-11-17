@@ -1156,7 +1156,7 @@ public class PhantomManager implements IXmlReader
 		// new hunting spot (see setLivingIdle).
 		volatile Location home;
 		final Population population; // null for ad-hoc (admin) spawns
-		final boolean mage; // pure caster: needs the mage combat tick to position/kite it
+		volatile boolean mage; // pure caster: needs the mage combat tick to position/kite it (a Living Population bot's live class switch changes it)
 		final BuddyRole role; // NONE for hunters; otherwise this is an idle support buddy (see PhantomBuddyManager)
 		long deadSince; // 0 while alive
 		volatile boolean dormant; // auto-hunt paused because no real player is near (read by the living sim's watchdog)
@@ -1654,9 +1654,27 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** See {@link PhantomLivingAdapter#spawnLivingPopulationPhantom}. */
-	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location)
 	{
-		return phantomLivingAdapter().spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
+		return phantomLivingAdapter().spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location);
+	}
+
+	/** See {@link PhantomLivingAdapter#spawnLivingPopulationPhantom(long, int, String, int, int, long, long, int, List, Map, long, long[], int, long, long, boolean, long, Map, Location, int, int, boolean)}. */
+	public Player spawnLivingPopulationPhantom(long livingBotId, int existingCharId, String name, int classId, int level, long expIntoLevel, long adena, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills, Location location, int mainClassId, int subClassId, boolean onSub)
+	{
+		return phantomLivingAdapter().spawnLivingPopulationPhantom(livingBotId, existingCharId, name, classId, level, expIntoLevel, adena, gearLevel, gear, enchants, soulshots, potions, arrowId, arrows, escapes, idle, sp, skills, location, mainClassId, subClassId, onSub);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingEnchantsOf}. */
+	public Map<Integer, Integer> livingEnchantsOf(Player phantom)
+	{
+		return phantomLivingAdapter().livingEnchantsOf(phantom);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingSwitchClass}. */
+	public boolean livingSwitchClass(Player phantom, int mainClassId, int subClassId, boolean onSub, int level, long expIntoLevel, long sp, Map<Integer, Integer> skills, List<Integer> gear, Map<Integer, Integer> enchants)
+	{
+		return phantomLivingAdapter().livingSwitchClass(phantom, mainClassId, subClassId, onSub, level, expIntoLevel, sp, skills, gear, enchants);
 	}
 
 	/** See {@link PhantomLivingAdapter#coolLivingPopulationPhantom}. */
@@ -1690,6 +1708,7 @@ public class PhantomManager implements IXmlReader
 	 * @param gearLevel the level whose gear to equip, gated to the bot's owned gear tier; 0 or less means the real newbie
 	 *            starter loadout (a brand-new bot that has bought nothing)
 	 * @param gear the exact items it wears, or null to equip by {@code gearLevel}
+	 * @param enchants each worn item's enchant (item id to level), or null
 	 * @param soulshots how many soulshots (or spiritshots) the bot owns
 	 * @param potionId the healing potion it carries (the one a player of its level buys)
 	 * @param potions how many healing potions the bot owns
@@ -1698,7 +1717,7 @@ public class PhantomManager implements IXmlReader
 	 * @param sp its SP (used only when {@code skills} is tracked)
 	 * @param skills the skills it has learned (skill id to level), or null to give it every skill of its level
 	 */
-	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills)
+	public record LivingLoadout(int classId, int gearLevel, List<Integer> gear, Map<Integer, Integer> enchants, long soulshots, long[] potions, int arrowId, long arrows, long escapes, boolean idle, long sp, Map<Integer, Integer> skills)
 	{
 	}
 
@@ -1844,6 +1863,12 @@ public class PhantomManager implements IXmlReader
 	public void livingWearGear(Player phantom, List<Integer> gear)
 	{
 		phantomLivingAdapter().livingWearGear(phantom, gear);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingWearGear(Player, List, Map)}. */
+	public void livingWearGear(Player phantom, List<Integer> gear, Map<Integer, Integer> enchants)
+	{
+		phantomLivingAdapter().livingWearGear(phantom, gear, enchants);
 	}
 
 	/** See {@link PhantomLivingAdapter#livingAugment}. */
@@ -2005,9 +2030,9 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** See {@link PhantomLivingAdapter#livingReviewBag}. */
-	public LivingBag livingReviewBag(Player phantom, LivingGear.Fit fit, LivingGear.Items items, IntPredicate wearable, boolean sell)
+	public LivingBag livingReviewBag(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingPicker picker, boolean sell, boolean liveEnchants)
 	{
-		return phantomLivingAdapter().livingReviewBag(phantom, fit, items, wearable, sell);
+		return phantomLivingAdapter().livingReviewBag(phantom, raw, wearable, picker, sell, liveEnchants);
 	}
 
 	/** See {@link PhantomLivingAdapter#setLivingNoPet}. */
@@ -2104,6 +2129,13 @@ public class PhantomManager implements IXmlReader
 		final int shotId = livingShotIdFor(phantom, weapon.getCrystalType(), weapon.isMagicWeapon());
 		final ItemTemplate arrow = (weapon.getItemType() == WeaponType.BOW) ? findArrow(weapon.getCrystalType()) : null;
 		return (id == shotId) || ((arrow != null) && (id == arrow.getId()));
+	}
+
+	/** What a live bot puts on of the pieces in its bag (livingReviewBag): each change keeps the very piece object it was given. */
+	@FunctionalInterface
+	public interface LivingPicker
+	{
+		List<LivingGear.Change> pick(Map<LivingGear.Slot, Integer> gear, List<LivingGear.Piece> found, LivingGear.Items items);
 	}
 
 	/** Keeps supply item IDs after a weapon change; old grades are sold on the next town trip. */

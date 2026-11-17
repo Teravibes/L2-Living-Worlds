@@ -1771,6 +1771,10 @@ public class LivingShoppingTest extends LivingTestFixtures
 		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
 		final ColdLife.Context withQuests = new ColdLife.Context(context.catalog(), context.supply(), context.travel(), context.priceBook(), context.occupancy(), context.random(), context.risk(), context.expToNext(), context.classQuestMs(), context.skills(), context.gear(), context.combat(), context.workshop(), context.storage(), sideData, context.maxLevel());
 		final boolean broochKept = ColdLife.keep(broochHolder, withQuests).getOrDefault(7262, 0L) == 1L;
+		final ColdBot pilotBrooch = bot(60, "Near Woods", 0L, 10L, 2L, 5000);
+		pilotBrooch.setId(-broochHolder.getId() - 1L); // a real player's character on autopilot: negative row id
+		pilotBrooch.getItems().takeIn(7262, 1L);
+		check("a real player's character on autopilot keeps no Antique Brooch: it sells as on main", broochKept && !ColdLife.keep(pilotBrooch, withQuests).containsKey(7262));
 		sideData.disable(Set.of(119));
 		final boolean broochOff = !ColdLife.keep(broochHolder, withQuests).containsKey(7262);
 		ColdQuest.loadPlans(sideData, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);

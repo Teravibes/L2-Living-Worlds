@@ -3361,7 +3361,7 @@ public class LivingPopulationManager
 	{
 		if (bot.getCharId() <= 0)
 		{
-			bot.setCharId(PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getClassId()));
+			bot.setCharId(PhantomManager.getInstance().livingCharacterId(bot.getName(), bot.getMainClass()));
 		}
 		return (int) bot.getCharId();
 	}
@@ -6619,6 +6619,7 @@ public class LivingPopulationManager
 		if (life.gear() != null)
 		{
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), life.gear());
+			// No enchants recorded: a pilot's row weighs everything at +0 and never sets the player's enchants, as on main (HotColdHandoff.recordEnchants).
 		}
 		// What it carries now, so its first decision is not a restock trip it does not need (and the first supply sync
 		// does not overwrite the character's real stacks with an empty row).

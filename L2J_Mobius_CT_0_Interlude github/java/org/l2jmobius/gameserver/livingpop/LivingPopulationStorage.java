@@ -339,18 +339,29 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	}
 
 	@Override
-	public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds)
+	public long traderStock(String town, int itemId)
 	{
-		final Map<Integer, Long> reserved = _host.requests().reserved(-1L); // what players' requests set aside is never sold to a bot
+		return Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
+	}
+
+	@Override
+	public long traderSellPrice(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+	}
+
+	@Override
+	public int buyFromTrader(ColdBot bot, String town, List<Integer> itemIds, long maxPrice)
+	{
 		for (int itemId : itemIds)
 		{
-			if ((_host.townStock().count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L)) <= 0L)
+			if (traderStock(town, itemId) <= 0L)
 			{
 				continue;
 			}
-			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-			final long price = Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
-			if ((price <= 0L) || (bot.getAdena() < price) || (_host.townStock().take(town, TownStock.TRADER, itemId, 1) == null))
+			final long price = traderSellPrice(itemId);
+			if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || (_host.townStock().take(town, TownStock.TRADER, itemId, 1) == null))
 			{
 				continue;
 			}
@@ -504,6 +515,14 @@ final class LivingPopulationStorage implements ColdLife.Storage
 				}
 				final int grade = item.getCrystalType().ordinal(); // D 1 to S 5
 				return ((grade < 1) || (grade > 5)) ? null : new Crystallizer.Yield(grade, item.getCrystalCount());
+			}
+
+			@Override
+			public Crystallizer.Yield failedEnchant(int itemId, int enchant)
+			{
+				final Crystallizer.Yield base = this.yield(itemId);
+				final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+				return ((base == null) || (item == null)) ? null : new Crystallizer.Yield(base.grade(), Math.max(0L, item.getCrystalCount(enchant) - ((item.getCrystalCount() + 1) / 2))); // as RequestEnchantItem
 			}
 
 			@Override

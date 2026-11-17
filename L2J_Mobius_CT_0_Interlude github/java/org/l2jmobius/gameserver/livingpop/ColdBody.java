@@ -75,6 +75,12 @@ public final class ColdBody
 		return bot(classId, level, skills, gear, List.of(), 0, 0);
 	}
 
+	/** As above, its gear at these enchants (item id to level: the stock FuncEnchant bonuses then count in its stats). */
+	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, Map<Integer, Integer> enchants)
+	{
+		return bot(classId, level, skills, gear, List.of(), 0, 0, enchants);
+	}
+
 	/**
 	 * @param hennas the symbols it wears (the henna list's dye ids), whose stats the server's formulas then count
 	 * @see #bot(int, int, Map, Iterable)
@@ -91,6 +97,12 @@ public final class ColdBody
 	 * @param augId the augmentation id
 	 */
 	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, List<Integer> hennas, int augWeapon, int augId)
+	{
+		return bot(classId, level, skills, gear, hennas, augWeapon, augId, Map.of());
+	}
+
+	/** As above, its gear at these enchants (item id to level: the stock FuncEnchant bonuses then count in its stats). */
+	public static Player bot(int classId, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, List<Integer> hennas, int augWeapon, int augId, Map<Integer, Integer> enchants)
 	{
 		final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
 		final PlayerTemplate template = (playerClass == null) ? null : PlayerTemplateData.getInstance().getTemplate(playerClass);
@@ -111,7 +123,7 @@ public final class ColdBody
 				}
 			}
 			body.setDetachedHennas(worn);
-			return dress(body, playerClass, level, skills, gear, augWeapon, augId);
+			return dress(body, playerClass, level, skills, gear, augWeapon, augId, enchants);
 		}
 		catch (RuntimeException e)
 		{
@@ -130,7 +142,7 @@ public final class ColdBody
 		return !body.isDead() && (body.getLevel() == Math.min(Math.max(1, level), ExperienceData.getInstance().getMaxLevel() - 1));
 	}
 
-	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, int augWeapon, int augId)
+	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, int augWeapon, int augId, Map<Integer, Integer> enchants)
 	{
 		body.setBaseClass(playerClass);
 		body.getStat().setLevel((byte) Math.max(1, level));
@@ -146,6 +158,7 @@ public final class ColdBody
 				body.addSkill(skill, false);
 			}
 		}
+		final java.util.Set<Integer> enchanted = new java.util.HashSet<>(); // of two of one ring one copy carries the enchant (ColdBot.keepEnchants)
 		for (int itemId : gear)
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
@@ -156,6 +169,7 @@ public final class ColdBody
 				{
 					worn.setAugmentationUnsaved(new org.l2jmobius.gameserver.model.options.Augmentation(augId));
 				}
+				worn.setEnchantLevel(enchanted.add(itemId) ? enchants.getOrDefault(itemId, 0) : 0);
 				body.getInventory().equipItem(worn);
 			}
 		}

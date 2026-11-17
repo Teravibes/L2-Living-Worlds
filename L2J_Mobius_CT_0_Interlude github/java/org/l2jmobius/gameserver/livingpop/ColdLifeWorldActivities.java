@@ -1309,7 +1309,7 @@ final class ColdLifeWorldActivities
 		{
 			return 0;
 		}
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(product));
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(product), withEnchants(bot, shop.items()));
 		return worn.isEmpty() ? 0 : Math.max(0, worn.get(0).gain());
 	}
 
@@ -1763,10 +1763,10 @@ final class ColdLifeWorldActivities
 			return false;
 		}
 		final GearShop shop = context.gear();
-		final LivingGear.Items items = shop.items();
+		final LivingGear.Items items = withEnchants(bot, shop.items()); // its +N pieces count, as findDrops weighs them
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(items.piece(itemId)));
+		final List<LivingGear.Change> worn = wearDrops(bot, shop, gear, List.of(shop.items().piece(itemId)), items);
 		if (worn.isEmpty())
 		{
 			return false;

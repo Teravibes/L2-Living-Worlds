@@ -260,13 +260,13 @@ final class ColdLifeQuests
 			}
 			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 			// Only the best weapon of the list, and only into the weapon slot: work it out on a copy first.
-			final List<LivingGear.Change> trial = LivingGear.wearDrops(new EnumMap<>(gear), choices, fit, bot.getLevel(), shop.items());
+			final List<LivingGear.Change> trial = LivingGear.wearDrops(new EnumMap<>(gear), choices, fit, bot.getLevel(), withEnchants(bot, shop.items()));
 			if (trial.isEmpty() || (trial.get(0).slot() != LivingGear.Slot.WEAPON))
 			{
 				continue;
 			}
 			final LivingGear.Piece chosen = trial.get(0).piece();
-			final List<LivingGear.Change> changes = LivingGear.wearDrops(gear, List.of(chosen), fit, bot.getLevel(), shop.items());
+			final List<LivingGear.Change> changes = LivingGear.wearDrops(gear, List.of(chosen), fit, bot.getLevel(), withEnchants(bot, shop.items()));
 			if (changes.isEmpty())
 			{
 				continue;
@@ -932,7 +932,32 @@ final class ColdLifeQuests
 	 */
 	private static boolean switchClass(ColdBot bot, long now, Context context)
 	{
-		if (!noGearOrder(bot, context) || !bot.switchClass())
+		if (!noGearOrder(bot, context))
+		{
+			return false;
+		}
+		if (bot.isHotLock() && !VILLAGE_MASTER.equals(bot.getActivity()))
+		{
+			// A live bot changes class in front of a village master, as players do, never in the street (as the class change, FPC-387).
+			final Town town = context.catalog().town(bot.getTown());
+			Point master = null;
+			if (town != null)
+			{
+				for (Point at : town.masters().values())
+				{
+					if ((master == null) || (TravelLeg.walk(point(bot), at, 0L, 1.0).durationMs() < TravelLeg.walk(point(bot), master, 0L, 1.0).durationMs()))
+					{
+						master = at;
+					}
+				}
+			}
+			if (master != null)
+			{
+				walkToMaster(bot, master, VILLAGE_MASTER, now, context);
+				return false; // switched once there (advance)
+			}
+		}
+		if (!bot.switchClass())
 		{
 			return false;
 		}
@@ -1001,9 +1026,9 @@ final class ColdLifeQuests
 	 */
 	public static boolean noblessePath(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
-		if (bot.isHotLock())
+		if (bot.isHotLock() && _classLocked.test(bot.getId()))
 		{
-			return false; // a live bot changes class only cold, so its character never disagrees with its row
+			return false; // a real player's character the autopilot drives: no subclass, no class switch
 		}
 		if (bot.isOnSub() && !bot.isNoble() && subPathClosed(bot, context))
 		{
@@ -1312,7 +1337,7 @@ final class ColdLifeQuests
 	/** @param inTown whether it is in town (the noblesse path changes its class only there) */
 	public static void progressSideQuest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
-		if (inTown && !bot.isHotLock() && bot.isOnSub() && !bot.isNoble() && (bot.getQuest() == null) && subPathClosed(bot, context))
+		if (inTown && bot.isOnSub() && !bot.isNoble() && (bot.getQuest() == null) && subPathClosed(bot, context))
 		{
 			// The way to noblesse closed: back to its main class at once, whatever side quest or pet quest it has under way on the subclass.
 			if (bot.getSideRun() != null)
@@ -1342,9 +1367,9 @@ final class ColdLifeQuests
 			}
 			return;
 		}
-		if (noblessePath(bot, now, context, events, inTown))
+		if (noblessePath(bot, now, context, events, inTown) || VILLAGE_MASTER.equals(bot.getActivity()))
 		{
-			return;
+			return; // (a live bot walking to the village master for its switch takes no side quest on the way)
 		}
 		if ((bot.getPkKills() >= ColdKarma.repentPkKills()) && startRepent(bot, context, events))
 		{

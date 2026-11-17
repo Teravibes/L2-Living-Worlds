@@ -2040,6 +2040,7 @@ const state = {
 "BotDuels":"True",
 "BotDimensionalRift":"True",
 "BotDyes":"True",
+"BotEnchanting":"True",
 "BotFestival":"True",
 "BotFestivalCountsForScore":"False",
 "BotFishingChampionshipCatches":"20",

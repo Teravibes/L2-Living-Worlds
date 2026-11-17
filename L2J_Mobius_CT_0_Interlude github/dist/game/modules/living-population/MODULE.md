@@ -675,8 +675,47 @@ other quest under way:
   `MaxSubclass = 0` no bot takes one (nor its quests). A bot on its subclass whose way is closed (`NoblessePath` off, a
   Possessor quest off in `quests.ini`, a raid stop no party goes for) goes back to its main class and stays there.
   `quests.ini` taking out Q373 also takes out the path's two Q373 parts.
-- **shortcut:** a bot playing its subclass stays cold (the live character has no subclass set up); a live noble is made
-  noble. Upgrade with a Player subclass sync on the handoff.
+- **Live**: a bot on its subclass goes live like any other. Its character gets the row's subclass (stock subclass, class
+  index 1; the base class is the main class) and plays the class the row plays, at the row's level, skills and gear; a
+  switch in town while live switches the character too, in front of the town's nearest village master as players do
+  (should it fail, the row switches back and the bot switches only while cold; a character left on another class is
+  cooled and put right at its next spawn). The character fights as the class it now plays (caster or not, its rotation). A live noble is made noble.
+  shortcut: the character's other class is brought up to the row's level only when it is played (stock never demotes).
+
+## Enchanting (`BotEnchanting`)
+
+On a town visit, after buying gear (a piece that breaks is bought again on the same visit), a cold bot reads the enchant scrolls it found (drops, spoils) or bought on what it wears, by the
+server's own rules (`Enchanting`: EnchantItemData, EnchantItemGroups, FuncEnchant):
+- A weapon scroll goes on the weapon, an armor scroll on the least enchanted armor or jewelry piece of the scroll's grade.
+- Every bot takes the scrolls it finds to the safe level (+3, +4 for a full-body armor), where it cannot fail. A scroll
+  costs a lot for what a level adds, so gear comes first: it buys normal scrolls from the town trader's stock (what players
+  and bots sold it) only with nothing else to save for (no gear wish, no money held back for its next grade), out of what
+  it may spend on gear, and only all the scrolls a piece takes to its safe level at once (never a piece to +1 or +2 alone).
+- Past it: with blessed scrolls up to +6 (a failure sets the piece back to +0); with normal scrolls only gamblers (about one
+  bot in twenty, fixed per bot: a broken weapon is a heavy loss on a low rate server), only on the weapon, up to +5, and only with a weapon to fall back on: the same weapon on
+  sale in town now within what its gear shopping may spend. A
+  failed normal scroll (66% to succeed past the safe level) breaks the piece into the crystals the stock failure leaves.
+- It keeps scrolls a piece it wears still wants (of any grade, also while it still wears lower-grade gear), and those of its
+  next grade when that grade is near; others sell.
+- The enchant counts: the 2.0 gear stats and the 4.0 bodies add the stock bonuses (a shield's enchant counts too), the gear
+  planner weighs a new piece against the enchanted one (also when it decides which drops to keep), and a bot going live
+  wears its pieces at their enchant (and keeps any change it brings back). Each class keeps its own enchants. A live bot does
+  the same on its town visit: its character is re-equipped at the new enchant, and a broken piece is destroyed and bought
+  again. With the gear rules on, their wish, goal and worn-fit planning count the enchants too.
+- An enchanted chest stays until a chest of a higher grade comes: within a grade the armor table only orders +0 chests.
+- Two of one item worn (two equal rings): one copy keeps the enchant, the other is +0. A second copy put on never erases the
+  first copy's enchant; a live bot weighs a picked-up copy at +0 when a copy of that item is already worn at its level or
+  higher (the level it would keep), and takes off the +0 copy, not the enchanted one.
+- A real player's character on autopilot picks up loot exactly as on main: everything weighed at +0, no gear rules' chest
+  filter. Its row records no enchants, so its keeps and shopping weigh at +0 too; it never reads or buys enchant scrolls, its
+  town sale holds back none of the items newer rules keep (enchant scrolls, the noblesse path's items, the Antique Brooch,
+  Q234's weapons), and the autopilot never sets a player's enchants from the row.
+- Bots start enchant tracking fresh from this PR: main never tracked bot enchants, so a character's leftover +N from before
+  is set to its record's level (+0) on its next spawn, never adopted.
+
+Shortcuts: a bot reads no scroll on its shield (a shield enchanted otherwise still counts); blessed scrolls come only from
+drops and spoils; of a pair only one copy is ever enchanted (enchants are kept per
+item id, on one copy).
 
 ## Grand Olympiad for noble bots (`ColdOlympiad`)
 

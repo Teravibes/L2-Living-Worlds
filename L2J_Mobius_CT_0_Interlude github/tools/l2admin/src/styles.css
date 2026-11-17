@@ -833,11 +833,12 @@ body.show-keys .row-key{display:block}
   .lp-give-row label.lp-give-check{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px}
   .lp-give-list{max-height:230px;overflow:auto;border:1px solid var(--line-solid);border-radius:6px;background:var(--panel-2)}
   .lp-give-list p{margin:8px;color:var(--stone);font-size:13px}
-  .lp-give-it{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:5px 9px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);cursor:pointer;font:inherit;font-size:13px}
+  .lp-give-it{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:5px 9px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);cursor:pointer;font:inherit;font-size:13px}
   .lp-give-it:hover{background:var(--panel)}
   .lp-give-it.sel{background:var(--panel);color:var(--gold)}
   .lp-give-it b{width:54px;color:var(--stone);font-weight:600}
   .lp-give-it span{flex:1}
+  .lp-give-it .lp-ico{flex:none}
   .lp-give-it em{color:var(--stone);font-style:normal}
   .lp-give-it small,.lp-dd small{color:var(--stone)}
   .lp-give-sentence{margin:10px 0 4px;min-height:1.3em;color:var(--gold)}

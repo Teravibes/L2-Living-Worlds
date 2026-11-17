@@ -44,9 +44,9 @@ const sandbox = {
 };
 const api = {};
 new Function(...Object.keys(sandbox), "__api", scriptMatch[1] +
-  "\n;Object.assign(__api,{lpGiveSlots,lpGiveCandidates,lpGiveFilter,lpGiveGradesOf,lpGiveSentence,lpGiveEntry,lpGiveMaxCount,lpGive});"
+  "\n;Object.assign(__api,{lpGiveSlots,lpGiveCandidates,lpGiveFilter,lpGiveGradesOf,lpGiveSentence,lpGiveEntry,lpGiveMaxCount,lpGive,lpReadRequestFile,lpGiveTimedOut,lpState,LP_GIVE_GEAR});"
 )(...Object.values(sandbox), api);
-const { lpGiveSlots, lpGiveCandidates, lpGiveFilter, lpGiveGradesOf, lpGiveSentence, lpGiveEntry, lpGiveMaxCount, lpGive } = api;
+const { lpGiveSlots, lpGiveCandidates, lpGiveFilter, lpGiveGradesOf, lpGiveSentence, lpGiveEntry, lpGiveMaxCount, lpGive, lpReadRequestFile, lpGiveTimedOut, lpState, LP_GIVE_GEAR } = api;
 
 
 const cat = [
@@ -61,9 +61,10 @@ const cat = [
   { i: 9, n: "Recipe: Known", c: "r", p: 98, pn: "Known", pg: 1, d: 0, l: 1, r: 100, u: 1 }
 ];
 lpGive.cat = { items: cat, byId: Object.fromEntries(cat.map(e => [e.i, e])) };
+// The server's "give" object: what the bot wears and knows, and its verdict on what it may take (legal per gear kind, supplies, recipes).
 const bot = (hot) => ({ id: 7, name: "Tester", level: 30, hot, adena: 5000, give: {
-  maxGrade: 1, armor: "HEAVY", weapons: ["SWORD"], mage: false, shield: true, hands: 1, supplies: [6],
-  gear: { WEAPON: 1 }, craft: { dwarven: 0, common: 3 }, recipes: [9] } });
+  legal: { WEAPON: [1], CHEST: [4] }, supplies: [6], recipeLegal: hot ? [7, 8] : [7],
+  gear: { WEAPON: 1 }, recipes: [9] } });
 const slot = (b, k) => lpGiveSlots(b).find(s => s.key === k);
 const ids = (l) => l.map(e => e.i).join(",");
 
@@ -72,13 +73,28 @@ check(slot(bot(false), "bag").off === true, "a simulated bot cannot take bag ite
 check(slot(bot(true), "bag").off === false, "a live bot can");
 check(slot(bot(false), "WEAPON").now === "Long Sword", "the slot shows what the bot holds");
 
-console.log(">>> default lists show what the bot may use");
-check(ids(lpGiveCandidates(bot(true), slot(bot(true), "WEAPON"), false)) === "1", "weapon: its own type and grade only");
+console.log(">>> default lists show what the server says the bot may take");
+check(ids(lpGiveCandidates(bot(true), slot(bot(true), "WEAPON"), false)) === "1", "weapon: the server's legal ids");
 check(ids(lpGiveCandidates(bot(true), slot(bot(true), "WEAPON"), true)) === "1,2,3", "show everything lifts the filter");
-check(ids(lpGiveCandidates(bot(true), slot(bot(true), "CHEST"), false)) === "4", "chest: its armor kind");
+check(ids(lpGiveCandidates(bot(true), slot(bot(true), "CHEST"), false)) === "4", "chest: the server's legal ids");
+check(ids(lpGiveCandidates(bot(true), slot(bot(true), "LEGS"), false)) === "", "a kind the server lists nothing for shows nothing");
 check(ids(lpGiveCandidates(bot(true), slot(bot(true), "potion"), false)) === "6", "supplies: the legal ones");
-check(ids(lpGiveCandidates(bot(true), slot(bot(true), "recipe"), false)) === "7", "recipes: learnable (craft level, not known, dwarven book needs dwarven skill)");
-check(ids(lpGiveCandidates(bot(false), slot(bot(false), "recipe"), false)) === "7", "cold bot: only recipes the crafting model can use");
+check(ids(lpGiveCandidates(bot(true), slot(bot(true), "recipe"), false)) === "7,8", "live bot: the recipes the server says it can learn");
+check(ids(lpGiveCandidates(bot(false), slot(bot(false), "recipe"), false)) === "7", "cold bot: its own list");
+check(ids(lpGiveCandidates(bot(true), slot(bot(true), "bag"), false)).split(",").length === cat.length, "the bag takes anything");
+
+console.log(">>> cross-check with the server (tests/js/fixtures/give_legal.json, also read by GiveItemsTest)");
+const fx = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "js", "fixtures", "give_legal.json"), "utf8"));
+const fxCat = fx.pieces.map(p => Object.assign({ c: "g" }, p));
+lpGive.cat = { items: fxCat, byId: Object.fromEntries(fxCat.map(e => [e.i, e])) };
+const fxBot = { id: 1, name: "Fx", level: fx.level, hot: false, give: { legal: fx.legal, gear: fx.worn, supplies: [], recipeLegal: [], recipes: [] } };
+LP_GIVE_GEAR.forEach(g => {
+  const sl = slot(fxBot, g[0]);
+  const want = (fx.legal[g[2]] || []).slice().sort((x, y) => x - y).join(",");
+  check(lpGiveCandidates(fxBot, sl, false).map(e => e.i).sort((x, y) => x - y).join(",") === want, g[0] + ": the picker lists exactly the server's legal ids (" + want + ")");
+  check(lpGiveCandidates(fxBot, sl, true).length === fxCat.filter(e => e.k === g[2]).length, g[0] + ": show everything lists the whole kind");
+});
+lpGive.cat = { items: cat, byId: Object.fromEntries(cat.map(e => [e.i, e])) };
 
 console.log(">>> narrowing");
 const w = slot(bot(true), "WEAPON");
@@ -99,5 +115,29 @@ check(a.kind === "ADENA" && a.count === 1000 && a.item === undefined, "adena ent
 check(lpGiveEntry(bot(true), w, null, 1, false) === null, "no item, no entry");
 check(lpGiveMaxCount(slot(bot(true), "adena")) === 2000000000, "adena cap matches the server");
 
-if (failures){ console.log("\n" + failures + " FAILED"); process.exit(1); }
-console.log("\nall ok");
+console.log(">>> giving up on an unanswered request");
+const realNow = Date.now;
+let clock = 1000000;
+Date.now = () => clock;
+lpState.data = { generatedAt: 500 };
+check(!lpGiveTimedOut(500), "no newer snapshot: it waits (the server may be off; it applies it at its next start)");
+lpState.data = { generatedAt: 800 };
+check(!lpGiveTimedOut(500), "a newer snapshot: it waits a minute more");
+clock += 59000;
+check(!lpGiveTimedOut(500), "still within the minute");
+clock += 2000;
+check(lpGiveTimedOut(500), "a minute after the snapshot moved on it gives up");
+Date.now = realNow;
+
+(async () => {
+  console.log(">>> the request file");
+  const dirWith = (text, err) => ({ getFileHandle: async () => { if (err) { const e = new Error(err); e.name = err; throw e; } return { getFile: async () => ({ text: async () => text }) }; } });
+  check(JSON.stringify(await lpReadRequestFile(dirWith(null, "NotFoundError"))) === "{}", "no file: an empty request");
+  check(JSON.stringify(await lpReadRequestFile(dirWith("  "))) === "{}", "an empty file: an empty request");
+  check((await lpReadRequestFile(dirWith('{"remove":[{"id":1}]}'))).remove.length === 1, "a waiting request is read");
+  check(await lpReadRequestFile(dirWith('{"remove":[{"id"')) === null, "a file it cannot parse is refused, never overwritten as empty");
+  check(await lpReadRequestFile(dirWith("[1]")) === null, "a file that is not a request object is refused");
+  check(await lpReadRequestFile(dirWith(null, "NotReadableError")) === null, "a file it cannot read is refused");
+  if (failures){ console.log("\n" + failures + " FAILED"); process.exit(1); }
+  console.log("\nall ok");
+})();

@@ -845,11 +845,12 @@ body.show-keys .row-key{display:block}
   .lp-give-row label.lp-give-check{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:13px}
   .lp-give-list{max-height:230px;overflow:auto;border:1px solid var(--line-solid);border-radius:6px;background:var(--panel-2)}
   .lp-give-list p{margin:8px;color:var(--stone);font-size:13px}
-  .lp-give-it{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:5px 9px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);cursor:pointer;font:inherit;font-size:13px}
+  .lp-give-it{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:5px 9px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);cursor:pointer;font:inherit;font-size:13px}
   .lp-give-it:hover{background:var(--panel)}
   .lp-give-it.sel{background:var(--panel);color:var(--gold)}
   .lp-give-it b{width:54px;color:var(--stone);font-weight:600}
   .lp-give-it span{flex:1}
+  .lp-give-it .lp-ico{flex:none}
   .lp-give-it em{color:var(--stone);font-style:normal}
   .lp-give-it small,.lp-dd small{color:var(--stone)}
   .lp-give-sentence{margin:10px 0 4px;min-height:1.3em;color:var(--gold)}
@@ -4529,17 +4530,32 @@ function lpTargetSize(){
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? n : null;
 }
+// The request waiting for the server: {} when there is none, or null (after a toast) when the file is there but cannot be read.
+// Such a file is left alone, never overwritten as if it were empty: the server takes it whole on its next tick.
+async function lpReadRequestFile(dir){
+  let text;
+  try{ text = await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text(); }
+  catch(err){
+    if (err && err.name === "NotFoundError") return {};
+    toast("Could not read " + LP_REQ_FILE + " (" + (err && err.message) + "); nothing was written. Try again in a moment.", true);
+    return null;
+  }
+  if (!text.trim()) return {};
+  try{ const req = JSON.parse(text); if (req && typeof req === "object" && !Array.isArray(req)) return req; }catch(_){ /* below */ }
+  toast(LP_REQ_FILE + " holds something this page cannot read, so it was left as it is. Wait for the server to take it (or delete it), then try again.", true);
+  return null;
+}
 async function lpWriteRequest(bots, populationSize, reset){
   const dir = lpState.logDir;
   if (!dir){ toast("Open your game folder first (top of the page), so the monitor can reach the server's log folder.", true); return false; }
+  const old = await lpReadRequestFile(dir);
+  if (!old) return false;
   const req = { remove: [] };
-  try{
-    const old = JSON.parse(await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text());
-    if (Array.isArray(old.remove)) req.remove = old.remove;
-    if (old.populationSize != null) req.populationSize = old.populationSize;
-    if (old.resetPopulation === true) req.resetPopulation = true;
-    if (Array.isArray(old.give)) req.give = old.give; // gifts still waiting for the server
-  }catch(_){ /* no request waiting */ }
+  if (Array.isArray(old.remove)) req.remove = old.remove;
+  if (old.populationSize != null) req.populationSize = old.populationSize;
+  if (old.resetPopulation === true) req.resetPopulation = true;
+  if (Array.isArray(old.give)) req.give = old.give; // gifts still waiting for the server
+  if (Array.isArray(old.describe)) req.describe = old.describe; // and the bots a Give item picker asked about
   const have = new Set(req.remove.map(r => String(r.id)));
   bots.forEach(b => { if (!have.has(String(b.id))) req.remove.push({ id: Number(b.id), name: String(b.name) }); });
   if (populationSize != null) req.populationSize = populationSize;
@@ -5050,23 +5066,27 @@ function makeControl(file, fd, cur){
  * ------------------------------------------------------------
  * Opens from a bot's detail panel. Slot first: weapon, armor pieces, jewelry, supplies, adena, recipes (teaches them) or,
  * for a live bot, its bag. Then grade > type > item, a search box and an item id box, a count, and a plain sentence that
- * says what will happen. The default lists show what the bot may legally use (its "give" object in the snapshot: max grade,
- * weapon types, armor kind, craft levels); "Show everything" lifts that. The request goes into the "give" list of
+ * says what will happen. The default lists show what the server says the bot may take (the "legal" lists of its "give" object in
+ * the snapshot, which the server writes only for bots the monitor asks about: opening the picker asks, in the "describe" list of
+ * the request file); "Show everything" lifts that. The request goes into the "give" list of
  * LivingPopulation-requests.json; the server answers in LivingPopulation-give-results.json. Items come from
  * LivingPopulation-itemcatalog.json, which the module writes from the server's own item data, custom items included.
  * ============================================================ */
 const LP_GIVE_RESULTS = "LivingPopulation-give-results.json";
 const LP_GIVE_CATALOG = "LivingPopulation-itemcatalog.json";
+// EAR1/RING1 are the right-hand paperdoll slots, EAR2/RING2 the left (PhantomLivingAdapter.livingGearOf). The game puts a new earring or
+// ring in the left slot first when both are free, so a gift may land in the other slot of its pair; the bot's gear shows where it went.
 const LP_GIVE_GEAR = [
   ["WEAPON", "Weapon", "WEAPON"], ["SHIELD", "Shield", "SHIELD"], ["HEAD", "Helmet", "HEAD"], ["CHEST", "Chest", "CHEST"],
   ["LEGS", "Legs", "LEGS"], ["GLOVES", "Gloves", "GLOVES"], ["FEET", "Boots", "FEET"], ["NECK", "Necklace", "NECK"],
-  ["EAR1", "Earring (left)", "EAR"], ["EAR2", "Earring (right)", "EAR"], ["RING1", "Ring (left)", "RING"], ["RING2", "Ring (right)", "RING"]
+  ["EAR1", "Earring (right)", "EAR"], ["EAR2", "Earring (left)", "EAR"], ["RING1", "Ring (right)", "RING"], ["RING2", "Ring (left)", "RING"]
 ];
 const LP_GIVE_SUPPLIES = [["potion", "Potions"], ["shot", "Shots"], ["escape", "Scrolls of Escape"], ["arrow", "Arrows"]];
 const LP_GIVE_GRADES = ["No grade", "D", "C", "B", "A", "S"];
 const LP_GIVE_ARMOR_NAMES = { HEAVY: "Heavy", LIGHT: "Light", MAGIC: "Robe", NONE: "Any set" };
 const LP_GIVE_MAX_LIST = 150;
-const lpGive = { cat: null, catStamp: 0, g: null, sent: [], timer: null };
+const LP_GIVE_WAIT_MS = 60000; // how long after the snapshot moved on an unanswered request is given up
+const lpGive = { cat: null, catStamp: 0, g: null, sent: [], timer: null, asking: null };
 
 // The bot card's and bot page's "Give item" button (lpOnClick sends data-lp-act="give" here); none while the bot is being removed.
 function lpGiveButtonHtml(b){
@@ -5118,45 +5138,18 @@ function lpGiveTypeLabel(slot, t){
   if (slot.kind === "equip") return t.charAt(0) + t.slice(1).toLowerCase();
   return t;
 }
-function lpGiveFits(give, slot, e){
-  if (slot.gk === "WEAPON"){
-    if (!!give.mage !== !!e.m) return false;
-    if (give.weapons && give.weapons.length && give.weapons.indexOf(e.t) < 0) return false;
-    return !give.hands || ((give.hands === 2) === !!e.h);
-  }
-  if (slot.gk === "SHIELD") return !!give.shield;
-  if (slot.gk === "CHEST" || slot.gk === "LEGS") return e.t === give.armor;
-  if (slot.gk === "HEAD" || slot.gk === "GLOVES" || slot.gk === "FEET"){
-    const t = String(e.t || "NONE");
-    return t === "NONE" || t.split("|").indexOf(give.armor) >= 0;
-  }
-  return true;
-}
-// Every catalog item that could go in the slot: legal for this bot by default, everything of that kind with showAll.
+// Every catalog item that could go in the slot: by default only what the server says this bot may take (the "legal" lists of its "give"
+// object, worked out by the same rules that apply the gift), everything of that kind with showAll. The picker keeps no rules of its own.
 function lpGiveCandidates(b, slot, showAll){
   if (!lpGive.cat) return [];
   const give = b.give || {};
-  const all = lpGive.cat.items;
-  const known = new Set(give.recipes || []);
-  const legalSupplies = new Set(give.supplies || []);
-  return all.filter(e => {
-    if (slot.kind === "equip"){
-      if (e.c !== "g" || e.k !== slot.gk) return false;
-      return showAll || (e.g <= Number(give.maxGrade) && lpGiveFits(give, slot, e));
-    }
-    if (slot.kind === "supply"){
-      if (e.c !== "s" || e.y !== slot.key) return false;
-      return showAll || legalSupplies.has(e.i);
-    }
-    if (slot.kind === "recipe"){
-      if (e.c !== "r") return false;
-      if (showAll) return true;
-      if (known.has(e.i)) return false;
-      const craft = give.craft || {};
-      if (!b.hot && !e.u) return false; // the simulated crafters use only shot and gear recipes
-      return Number(e.l) <= Number(e.d ? craft.dwarven : craft.common) && (b.hot || Number(e.pg) <= Number(give.maxGrade));
-    }
-    return slot.kind === "bag";
+  const legal = new Set(slot.kind === "equip" ? ((give.legal || {})[slot.gk] || []) : slot.kind === "supply" ? (give.supplies || []) : slot.kind === "recipe" ? (give.recipeLegal || []) : []);
+  return lpGive.cat.items.filter(e => {
+    if (slot.kind === "equip"){ if (e.c !== "g" || e.k !== slot.gk) return false; }
+    else if (slot.kind === "supply"){ if (e.c !== "s" || e.y !== slot.key) return false; }
+    else if (slot.kind === "recipe"){ if (e.c !== "r") return false; }
+    else return slot.kind === "bag";
+    return showAll || legal.has(e.i);
   });
 }
 function lpGiveGradesOf(list){
@@ -5231,36 +5224,92 @@ async function lpGiveLoadCatalog(){
     return (err && err.name === "NotFoundError") ? "No item catalog yet. The module writes it at start (GiveItems in its settings); start the server once with this version." : "The item catalog could not be read.";
   }
 }
+// The newest snapshot's stamp, and since when (on this page's clock) it has been the newest.
+function lpGiveSnapNow(){
+  const gen = Number(lpState.data && lpState.data.generatedAt) || 0;
+  if (gen !== lpGive.snapGen){ lpGive.snapGen = gen; lpGive.snapSeen = Date.now(); }
+  return gen;
+}
+// True once the server has written a newer snapshot than the one `since` was taken at, and that was a minute ago (so it has read the
+// request file meanwhile). A server that is off writes none, so a request waits for its next start.
+function lpGiveTimedOut(since){
+  const gen = lpGiveSnapNow();
+  if (!(gen > since)) return false;
+  if (!lpGive.moved) lpGive.moved = {};
+  const key = String(since);
+  if (!lpGive.moved[key]) lpGive.moved[key] = lpGive.snapSeen;
+  return Date.now() - lpGive.moved[key] >= LP_GIVE_WAIT_MS;
+}
+// After each snapshot (and every 1.5 s while the picker is open): answers to gifts, the give data a picker waits for, and give-ups.
 async function lpCheckGive(){
+  lpGiveSnapNow();
+  const ask = lpGive.asking;
+  if (ask){
+    const b = lpBotById(ask.id);
+    if (b && b.give && b.name === ask.name){ lpGive.asking = null; lpOpenGive(b); }
+    else if (lpGiveTimedOut(ask.snap)){
+      lpGive.asking = null;
+      toast("The server did not send give data for " + ask.name + " a minute after it read newer data. Is GiveItems on in the module settings, and is the module up to date?", true);
+    }
+  }
+  const g = lpGive.g;
+  if (g && g.mask && g.mask.isConnected){
+    const fresh = lpBotById(g.b.id);
+    if (fresh && fresh !== g.b && fresh.give && fresh.name === g.b.name){
+      const seen = b => JSON.stringify([b.give, b.adena, b.potions, b.escapes, b.arrows, b.arrowItem, b.hot]);
+      const changed = seen(fresh) !== seen(g.b);
+      g.b = fresh;
+      if (changed) lpGiveRender(g); // what a gift changed; an unchanged bot keeps the picker as it is (and the search box its focus)
+    }
+  }
   const waiting = lpGive.sent.filter(s => s.state === "waiting");
   const dir = lpState.logDir;
   if (!waiting.length || !dir) return;
-  let results;
-  try{ results = JSON.parse(await (await (await dir.getFileHandle(LP_GIVE_RESULTS)).getFile()).text()).results || []; }catch(_){ return; }
+  let results = null;
+  try{ results = JSON.parse(await (await (await dir.getFileHandle(LP_GIVE_RESULTS)).getFile()).text()).results || []; }catch(_){ results = []; }
   const byId = {};
   results.forEach(r => { byId[r.id] = r; });
   let changed = false;
   waiting.forEach(s => {
     const r = byId[s.id];
-    if (!r) return;
-    s.state = r.status === "ok" ? "ok" : "refused";
-    s.message = r.message;
-    changed = true;
-    toast(r.message, r.status !== "ok");
+    if (r){
+      s.state = r.status === "ok" ? "ok" : "refused";
+      s.message = r.message;
+      toast(r.message, r.status !== "ok");
+      changed = true;
+    } else if (lpGiveTimedOut(s.snap)){
+      s.state = "refused";
+      s.message = "No answer from the server a minute after it read newer data; the request was lost. Check the bot before giving again.";
+      toast(s.message, true);
+      changed = true;
+    }
   });
   if (changed && lpGive.g && lpGive.g.render) lpGive.g.render();
 }
-// Adds the request to the file the server reads, keeping whatever remove or size request is waiting in it.
-async function lpPutGive(entry){
+// Adds to the request file the server reads, keeping whatever else waits in it. False (after a toast) when it cannot.
+async function lpAddRequest(add){
   const dir = lpState.logDir;
   if (!dir){ toast("Open your game folder first (top of the page), so the monitor can reach the server's log folder.", true); return false; }
-  let req = {};
-  try{ req = JSON.parse(await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text()) || {}; }catch(_){ /* no request waiting */ }
-  req.give = (Array.isArray(req.give) ? req.give : []).concat([entry]);
+  const req = await lpReadRequestFile(dir);
+  if (!req) return false;
+  add(req);
   const w = await (await dir.getFileHandle(LP_REQ_FILE, { create: true })).createWritable();
   await w.write(JSON.stringify(req));
   await w.close();
   return true;
+}
+function lpPutGive(entry){
+  return lpAddRequest(req => { req.give = (Array.isArray(req.give) ? req.give : []).concat([entry]); });
+}
+// Asks the server to put the bot's give data in the next snapshots; the picker opens when it is there (lpCheckGive).
+async function lpAskGive(b){
+  if (lpGive.asking && lpGive.asking.id === String(b.id)){ toast("Still waiting for the server's give data for " + b.name + ".", false); return; }
+  let ok = false;
+  try{ ok = await lpAddRequest(req => { req.describe = (Array.isArray(req.describe) ? req.describe : []).filter(d => String(d.id) !== String(b.id)).concat([{ id: Number(b.id), name: String(b.name) }]); }); }
+  catch(err){ toast("Could not write the request: " + err.message, true); return; }
+  if (!ok) return;
+  lpGive.asking = { id: String(b.id), name: String(b.name), snap: lpGiveSnapNow() };
+  toast("Asked the server for what " + b.name + " may be given; the picker opens with the next snapshot.", false);
 }
 
 // ---- the picker ----
@@ -5273,7 +5322,8 @@ function lpDd(name, options, value, open, disabled){
 }
 function lpOpenGive(b){
   if (!b) return;
-  if (!b.give){ toast("This snapshot has no give data for " + b.name + ". Update the module and enable GiveItems in its settings.", true); return; }
+  if (!b.give){ lpAskGive(b); return; } // the server describes only the bots the monitor asks about
+  if (lpGive.g && lpGive.g.mask && lpGive.g.mask.isConnected) return; // one picker at a time
   const g = { b, slotKey: "WEAPON", grade: "", type: "", search: "", item: null, count: 1, showAll: false, open: null };
   lpGive.g = g;
   lpGiveLoadCatalog().then(problem => {
@@ -5333,7 +5383,7 @@ function lpGiveRenderList(g){
   if (list){
     const { cands, shown } = lpGiveList(g);
     list.innerHTML = shown.length ? shown.slice(0, LP_GIVE_MAX_LIST).map(e =>
-      '<button type="button" class="lp-give-it' + (g.item && g.item.i === e.i ? ' sel' : '') + '" data-give-item="' + e.i + '"><b>' + escapeHtml(LP_GIVE_GRADES[e.c === "r" ? e.pg : e.g] || "") + '</b><span>' + escapeHtml(e.n) + (e.pn ? ' <small>makes ' + escapeHtml(e.pn) + ', level ' + e.l + (e.r ? ', ' + e.r + '%' : '') + '</small>' : '') + '</span><em>#' + e.i + '</em></button>').join('') +
+      '<button type="button" class="lp-give-it' + (g.item && g.item.i === e.i ? ' sel' : '') + '" data-give-item="' + e.i + '">' + lpIconHtml(e.i, e.n, 24) + '<b>' + escapeHtml(LP_GIVE_GRADES[e.c === "r" ? e.pg : e.g] || "") + '</b><span>' + escapeHtml(e.n) + (e.pn ? ' <small>makes ' + escapeHtml(e.pn) + ', level ' + e.l + (e.r ? ', ' + e.r + '%' : '') + '</small>' : '') + '</span><em>#' + e.i + '</em></button>').join('') +
       (shown.length > LP_GIVE_MAX_LIST ? '<p class="lp-muted">' + (shown.length - LP_GIVE_MAX_LIST) + ' more. Type in the search box to narrow it.</p>' : '')
       : '<p class="lp-muted">' + (cands.length ? 'Nothing matches.' : (lpGive.cat ? 'Nothing here for this bot. Show everything lifts the filters.' : 'No item catalog loaded.')) + '</p>';
   }
@@ -5382,7 +5432,7 @@ async function lpGiveSend(g){
   try{
     if (!(await lpPutGive(entry))) return;
   }catch(err){ toast("Could not write the request: " + err.message, true); return; }
-  lpGive.sent.unshift({ id: entry.id, state: "waiting", text: lpGiveSentence(g.b, slot, g.item, g.count) });
+  lpGive.sent.unshift({ id: entry.id, state: "waiting", text: lpGiveSentence(g.b, slot, g.item, g.count), snap: lpGiveSnapNow() });
   lpGive.sent.length = Math.min(lpGive.sent.length, 20);
   lpGiveRenderList(g);
 }

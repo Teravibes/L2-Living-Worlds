@@ -836,17 +836,32 @@ function lpTargetSize(){
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? n : null;
 }
+// The request waiting for the server: {} when there is none, or null (after a toast) when the file is there but cannot be read.
+// Such a file is left alone, never overwritten as if it were empty: the server takes it whole on its next tick.
+async function lpReadRequestFile(dir){
+  let text;
+  try{ text = await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text(); }
+  catch(err){
+    if (err && err.name === "NotFoundError") return {};
+    toast("Could not read " + LP_REQ_FILE + " (" + (err && err.message) + "); nothing was written. Try again in a moment.", true);
+    return null;
+  }
+  if (!text.trim()) return {};
+  try{ const req = JSON.parse(text); if (req && typeof req === "object" && !Array.isArray(req)) return req; }catch(_){ /* below */ }
+  toast(LP_REQ_FILE + " holds something this page cannot read, so it was left as it is. Wait for the server to take it (or delete it), then try again.", true);
+  return null;
+}
 async function lpWriteRequest(bots, populationSize, reset){
   const dir = lpState.logDir;
   if (!dir){ toast("Open your game folder first (top of the page), so the monitor can reach the server's log folder.", true); return false; }
+  const old = await lpReadRequestFile(dir);
+  if (!old) return false;
   const req = { remove: [] };
-  try{
-    const old = JSON.parse(await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text());
-    if (Array.isArray(old.remove)) req.remove = old.remove;
-    if (old.populationSize != null) req.populationSize = old.populationSize;
-    if (old.resetPopulation === true) req.resetPopulation = true;
-    if (Array.isArray(old.give)) req.give = old.give; // gifts still waiting for the server
-  }catch(_){ /* no request waiting */ }
+  if (Array.isArray(old.remove)) req.remove = old.remove;
+  if (old.populationSize != null) req.populationSize = old.populationSize;
+  if (old.resetPopulation === true) req.resetPopulation = true;
+  if (Array.isArray(old.give)) req.give = old.give; // gifts still waiting for the server
+  if (Array.isArray(old.describe)) req.describe = old.describe; // and the bots a Give item picker asked about
   const have = new Set(req.remove.map(r => String(r.id)));
   bots.forEach(b => { if (!have.has(String(b.id))) req.remove.push({ id: Number(b.id), name: String(b.name) }); });
   if (populationSize != null) req.populationSize = populationSize;

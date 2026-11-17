@@ -234,16 +234,20 @@ Open a bot in the Living Population tab and press **Give item** to hand it somet
 slot first: weapon, shield, helmet, chest, legs, gloves, boots, necklace, earrings, rings; supplies (potions, shots,
 Scrolls of Escape, arrows); adena; Recipes; and Bag (live bots only). Each slot shows what the bot holds now. Then narrow
 by grade, then type (weapon type, armor kind, or the dwarven/common book), then pick from the list, or type in the search
-box or the item id box. Equipment and supplies default to what the bot can legally use; **Show everything** lifts that
-(the server still refuses a piece it cannot place). A sentence under the list says exactly what Give will do, for
+box or the item id box. Equipment, supplies and recipes default to what the server says the bot may take (its own
+rules, sent with the bot's data); **Show everything** lifts that (the server still refuses a piece it cannot place,
+cursed weapons and gear that does not show right on every race). Items show with their client icons. A sentence under the list says exactly what Give will do, for
 example "Equips X on Bot (replaces Y)". **Recipes** teach: a live bot learns it through the game's own recipe book
 (same checks as using the item), a simulated bot gets it in its crafting model (shot recipes and wearable D+ gear
 recipes only; others are refused with the reason). Recipe items can also go into a live bot's bag.
 
 It needs the game folder opened (the monitor writes next to the snapshot) and `GiveItems = True` in the module's
-settings. The request goes into the `give` list of `LivingPopulation-requests.json`; the server answers in
-`LivingPopulation-give-results.json` and the monitor shows the answer when it appears. While the server is off,
-requests wait in the file and apply at the next start. The item list comes from
+settings. The server sends give data only for bots the monitor asks about, so the first press asks (the `describe`
+list of `LivingPopulation-requests.json`) and the picker opens with the next snapshot. The gift goes into the `give`
+list of the same file; the server answers in `LivingPopulation-give-results.json` and the monitor shows the answer when
+it appears. While the server is off, requests wait in the file and apply at the next start; once the server has written
+a newer snapshot, a request with no answer a minute later is shown as lost. The monitor never overwrites a requests file
+it cannot read (it says so instead). The item list comes from
 `LivingPopulation-itemcatalog.json`, written by the module at start from the server's own item data (custom items included).
 
 ## Safety

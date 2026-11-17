@@ -1736,6 +1736,16 @@ final class PhantomLivingAdapter
 	 */
 	public String livingGiveGear(Player phantom, int itemId, LivingGear.Slot slot)
 	{
+		// Fishing or riding, its real weapon (and shield) are in the bag and come back on when it stops (livingStopFishing, livingDismount),
+		// pushing the gift off again, and the rod in its hands would be taken for the worn weapon and destroyed.
+		if (isLivingFishing(phantom))
+		{
+			return "it is fishing right now; give again in a moment";
+		}
+		if (isLivingMounted(phantom))
+		{
+			return "it is riding right now; give again in a moment";
+		}
 		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
 		if (!canEquip(phantom, template))
 		{

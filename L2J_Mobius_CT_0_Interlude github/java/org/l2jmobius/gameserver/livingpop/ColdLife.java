@@ -66,6 +66,8 @@ public final class ColdLife
 	public static final String SIGNS_PRIEST = "signs_priest";
 	/** A bot walking inside a Catacomb to the Blacksmith of Mammon, to unseal a piece of gear. */
 	public static final String MAMMON = "mammon";
+	/** A gambler bot at the Monster Race Track, walking to the Race Manager to bet or claim (BotRace). */
+	public static final String RACE_TRACK = "race_track";
 	/** A Merchant sitting on Devil's Isle while its materials turn into shots. */
 	public static final String CRAFTING = "crafting";
 	/** A Merchant reading a Scroll of Escape to leave the isle. */
@@ -1218,6 +1220,11 @@ public final class ColdLife
 				enterDungeon(bot, now, context, events);
 				break;
 			}
+			case RACE_TRACK:
+			{
+				finishRaceTrack(bot, now, context, events);
+				break;
+			}
 			case RAIDING:
 			{
 				break; // the raid director ends the raid and sends the party home
@@ -1582,6 +1589,7 @@ public final class ColdLife
 			return;
 		}
 
+		final boolean justBack = bot.takeRaceBack();
 		// Whatever brought it to town (a hunting trip, a death, a raid whose experience made levels), it looks at its class
 		// change again before anything else: the quest may have fallen due while it was away from hunting.
 		progressClassQuest(bot, now, context, events);
@@ -1655,6 +1663,17 @@ public final class ColdLife
 		// without a bow and bought none, so it left town unable to shoot (FPC-385).
 		buyArrows(bot, town, context, events, 0L);
 		bot.setShoppedAt(now);
+		// A bot with a gambling streak buys a lottery ticket now and then, and claims a drawn one, with what is spare after its shopping.
+		// Not on the visit that follows a ride back from the track: that one is the same visit run again.
+		if (!justBack)
+		{
+			BotLottery.visit(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events);
+			// The same gamblers ride to the Monster Race Track now and then to bet or to claim a finished race's ticket.
+			if (raceTrip(bot, town, now, context, events))
+			{
+				return;
+			}
+		}
 
 		// Gear the Merchant has crafted is on sale in Gludio and Giran: a hunter that can still afford a better piece of hers goes there.
 		if (shopForCraftedGear(bot, town, now, context, events))
@@ -2285,6 +2304,39 @@ public final class ColdLife
 		ColdLifeQuests.progressSideQuest(bot, now, context, events, inTown);
 	}
 
+	/** Q634 In Search of Fragments of Dimension: the side quest whose fragments pay the Dimensional Rift entry (DimensionalRifts.FRAGMENT). */
+	public static final int FRAGMENT_QUEST = 634;
+	/** How long a bot that gave up Q634 (stalled) is not drawn to it again: it would burn the stall time (3 h) on every cycle. */
+	public static final long FRAGMENT_REST_MS = 6L * 60 * 60 * 1000;
+	/** The share of clan members, and of the others, that go for rift fragments (a stable pick per bot). */
+	public static final double RIFT_SHARE_CLAN = 0.30;
+	public static final double RIFT_SHARE_ALONE = 0.10;
+	private static volatile DimensionalRifts.Rules _riftRules; // null: no rift runs, so no bot wants fragments
+
+	/** @param rules the server's rift settings, as the raid director runs them (null: bots collect no fragments) */
+	public static void setRiftRules(DimensionalRifts.Rules rules)
+	{
+		_riftRules = rules;
+	}
+
+	/**
+	 * Whether a bot is one of those who go for rift fragments: a stable pick per bot (its id mixed into a number from 0 to 1, bits apart from the quester
+	 * trait), {@link #RIFT_SHARE_CLAN} of clan members and {@link #RIFT_SHARE_ALONE} of the rest.
+	 * shortcut: bots have no party-minded trait, so the pick stands in for it; upgrade by reading one once it exists.
+	 */
+	public static boolean riftMinded(ColdBot bot)
+	{
+		final double u = (((bot.getId() + 1) * 0x9E3779B97F4A7C15L) >>> 11) * 0x1.0p-53;
+		return u < ((bot.getClanId() != 0L) ? RIFT_SHARE_CLAN : RIFT_SHARE_ALONE);
+	}
+
+	/** @return whether the bot should take Q634 now: it is rift minded, in a rift level band and holds fewer fragments than DimensionalRifts.KEEP_RUNS runs of its area cost */
+	public static boolean wantsFragments(ColdBot bot, long now)
+	{
+		final DimensionalRifts.Rules rules = _riftRules;
+		return (rules != null) && DimensionalRifts.runs() && (now >= bot.getFragmentRestUntil()) && riftMinded(bot) && DimensionalRifts.wantsFragments(rules, bot.getLevel(), bot.getItems().held(DimensionalRifts.FRAGMENT));
+	}
+
 	/** The lowest and highest quester trait (questerTrait): how much less (or more) than hunting a side quest may pay a bot an hour and still be taken. */
 	public static final double QUESTER_MIN = 0.5;
 	public static final double QUESTER_MAX = 2.0;
@@ -2773,6 +2825,24 @@ public final class ColdLife
 	static void finishNewbieGuide(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{
 		ColdLifeQuests.finishNewbieGuide(bot, now, context, events);
+	}
+
+	/** See {@link ColdLifeQuests#gamblingSpare}. */
+	private static long gamblingSpare(ColdBot bot, Context context)
+	{
+		return ColdLifeQuests.gamblingSpare(bot, context);
+	}
+
+	/** See {@link ColdLifeQuests#raceTrip}. */
+	private static boolean raceTrip(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
+	{
+		return ColdLifeQuests.raceTrip(bot, town, now, context, events);
+	}
+
+	/** See {@link ColdLifeQuests#finishRaceTrack}. */
+	private static void finishRaceTrack(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		ColdLifeQuests.finishRaceTrack(bot, now, context, events);
 	}
 
 	static volatile java.util.function.Supplier<SevenSignsRules.State> _signs;

@@ -244,6 +244,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setCrowd(new CrowdRules.Params(context.config().getBoolean("CrowdLearning", true), context.config().getBoolean("CrowdShareFirst", true), context.config().getBoolean("CrowdStickiness", true), context.config().getBoolean("CrowdBusyHours", true), Math.max(0L, context.config().getLong("CrowdMinStayMinutes", 30L)) * 60_000L));
 		LivingPopulationManager.getInstance().setRangedWalk(context.config().getDouble("ZoneRangedWalk", 0.5));
 		LivingPopulationManager.getInstance().setHpDeaths(context.config().getBoolean("ZoneHpDeaths", true), context.config().getDouble("ZoneFightRisk", 0.002));
+		org.l2jmobius.gameserver.livingpop.ChestRules.setEnabled(context.config().getBoolean("BotTreasureChests", true));
 		LivingPopulationManager.getInstance().setExtraMonsters(chancesOf(context.config().getString("ZoneExtraMonsterChances", "0.15,0.075,0.04,0.02,0.01")));
 		LivingPopulationManager.getInstance().setRotationWindow(context.config().getInt("ZoneRotationWindowSeconds", 60));
 		LivingPopulationManager.getInstance().setShotModel(context.config().getBoolean("ShotsFromHits", true), context.config().getDouble("MeleeAttackSeconds", 1.4), context.config().getDouble("BowAttackSeconds", 2.4), context.config().getDouble("CastSeconds", 2.2));
@@ -271,6 +272,8 @@ public class LivingPopulationModule implements GameModule
 		org.l2jmobius.gameserver.livingpop.LivingClans.setCastleMercenaries(context.config().getBoolean("CastleMercenaries", true));
 		org.l2jmobius.gameserver.livingpop.LivingClans.setClanSkills(context.config().getBoolean("ClanSkills", true), context.config().getBoolean("AcademyGraduates", true));
 		LivingPopulationManager.getInstance().setClans(context.config().getBoolean("LivingClans", true));
+		org.l2jmobius.gameserver.livingpop.BotLottery.setEnabled(context.config().getBoolean("BotLottery", true));
+		org.l2jmobius.gameserver.livingpop.BotRace.setEnabled(context.config().getBoolean("BotRace", true));
 		org.l2jmobius.gameserver.livingpop.LivingClans.setClanHalls(context.config().getBoolean("ClanHalls", true));
 		org.l2jmobius.gameserver.livingpop.LivingSieges.setHallSieges(context.config().getBoolean("HallSieges", true));
 		// Living bot shouts (FPC-406): real events, fixed lines, inside the world public chat budget.
@@ -385,6 +388,7 @@ public class LivingPopulationModule implements GameModule
 				new RaidPlanner.Params(Math.max(2, context.config().getInt("RaidMinParty", 6)), Math.min(200, Math.max(2, context.config().getInt("RaidMaxParty", 45))), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidMinWinChance", 0.8))), 70.0, Math.max(0.1, context.config().getDouble("RaidBossBurst", 1.0)), 1.8, 240.0, Math.max(60.0, context.config().getDouble("RaidMaxFightMinutes", 30.0) * 60.0), Math.max(1.0, context.config().getDouble("RaidBossSkillSeconds", 15.0)), Math.max(1.0, context.config().getDouble("RaidClanWeight", 3.0))), context.config().getBoolean("RaidWorldSync", true), idsOf(context.config().getString("RaidExcludeBosses", "")), context.config().getBoolean("RaidQuestBosses", true), context.config().getBoolean("BotGrandBosses", true))
 			: null);
 		LivingPopulationManager.getInstance().setSelfHeal(context.config().getBoolean("SelfHeal", true));
+		RaidDirector.setRiftRuns(context.config().getBoolean("BotDimensionalRift", true));
 		LivingPopulationManager.getInstance().setStartingBuffs(context.config().getBoolean("StartingBuffs", true));
 		LivingPopulationManager.getInstance().setRestAndEvasion(context.config().getBoolean("ZoneRest", true), context.config().getBoolean("ZoneEvasion", true));
 		LivingPopulationManager.getInstance().setRotationTtk(context.config().getBoolean("ZoneRotationTtk", true));

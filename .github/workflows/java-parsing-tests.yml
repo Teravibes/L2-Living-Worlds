@@ -173,6 +173,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/BeastFeeding.java" \
             "java/org/l2jmobius/gameserver/livingpop/ManorPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ChestRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotStores.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearSources.java" \
@@ -230,6 +231,8 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/BotItems.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotParties.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotDuels.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotLottery.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotRace.java" \
             "java/org/l2jmobius/gameserver/livingpop/BotTraits.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyHistory.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShoutLog.java" \
@@ -270,6 +273,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ColdCursed.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdKarma.java" \
             "java/org/l2jmobius/gameserver/livingpop/Sepulchers.java" \
+            "java/org/l2jmobius/gameserver/livingpop/DimensionalRifts.java" \
             "java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java" \
             tests/java/*.java
           java -cp build/test-classes FakePlayerChatParsingTest

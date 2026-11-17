@@ -691,18 +691,18 @@ final class LivingPopulationRaidRuntime
 			bosses.addAll(sepulcherBosses(config));
 		}
 		_host.raids().setBosses(bosses);
+		_host.raids().setRifts(riftAreas(config));
+		ColdLife.setRiftRules(RaidDirector.riftRules()); // bots go for rift fragments (Q634) when the rift can run
 		LOGGER.info("LivingPopulation: " + bosses.size() + " raid bosses of level " + config.minLevel() + " to " + config.maxLevel() + " are open to cold raid parties.");
 	}
 
-	RaidDirector.BossInfo bossInfo(NpcTemplate template, ZoneCatalog.Point at, long delayMs, long randomMs, RaidDirector.Kind kind, long limitMs, List<RaidPlanner.Boss> waves, double waveExp, int boxKills, RaidDirector.Config config)
+	/** @return the template's drop lists as loot groups, the way a raid boss's are rolled */
+	static List<RaidLoot.Group> lootGroups(NpcTemplate template)
 	{
-		// A lair boss may be fought as another npc (Frintezza as the strong Scarlet): its numbers, minions, drops and experience are that npc's.
-		final GrandBossEntry.Rule rule = GrandBossEntry.of(template.getId());
-		final NpcTemplate fought = ((rule == null) || (NpcData.getInstance().getTemplate(rule.foughtAs()) == null)) ? template : NpcData.getInstance().getTemplate(rule.foughtAs());
 		final List<RaidLoot.Group> groups = new ArrayList<>();
-		if (fought.getDropGroups() != null)
+		if (template.getDropGroups() != null)
 		{
-			for (DropGroupHolder group : fought.getDropGroups())
+			for (DropGroupHolder group : template.getDropGroups())
 			{
 				final List<RaidLoot.Entry> entries = new ArrayList<>();
 				for (DropHolder drop : group.getDropList())
@@ -716,9 +716,9 @@ final class LivingPopulationRaidRuntime
 				groups.add(new RaidLoot.Group(group.getChance(), entries));
 			}
 		}
-		if (fought.getDropList() != null)
+		if (template.getDropList() != null)
 		{
-			for (DropHolder drop : fought.getDropList())
+			for (DropHolder drop : template.getDropList())
 			{
 				if (drop.isDisplayOnly())
 				{
@@ -727,6 +727,15 @@ final class LivingPopulationRaidRuntime
 				groups.add(new RaidLoot.Group(drop.getChance(), List.of(new RaidLoot.Entry(drop.getItemId(), 100.0, drop.getMin(), drop.getMax()))));
 			}
 		}
+		return groups;
+	}
+
+	RaidDirector.BossInfo bossInfo(NpcTemplate template, ZoneCatalog.Point at, long delayMs, long randomMs, RaidDirector.Kind kind, long limitMs, List<RaidPlanner.Boss> waves, double waveExp, int boxKills, RaidDirector.Config config)
+	{
+		// A lair boss may be fought as another npc (Frintezza as the strong Scarlet): its numbers, minions, drops and experience are that npc's.
+		final GrandBossEntry.Rule rule = GrandBossEntry.of(template.getId());
+		final NpcTemplate fought = ((rule == null) || (NpcData.getInstance().getTemplate(rule.foughtAs()) == null)) ? template : NpcData.getInstance().getTemplate(rule.foughtAs());
+		final List<RaidLoot.Group> groups = lootGroups(fought);
 		return new RaidDirector.BossInfo(template.getId(), template.getName(), fought.getLevel(), fought.getBaseHpMax(), fought.getBasePDef(), fought.getBaseMDef(), fought.getBasePAtk(), fought.getBaseMAtk(), fought.getBasePAtkSpd(), at, delayMs, randomMs, groups, fought.getExp(), fought.getSP(), strikes(fought, config.planner().skillSeconds()), kind, limitMs, waves, waveExp, boxKills);
 	}
 
@@ -829,35 +838,21 @@ final class LivingPopulationRaidRuntime
 				}
 				final Map<Integer, Integer> counts = new java.util.TreeMap<>();
 				wave.getValue().forEach(spawn -> counts.merge(spawn[0], 1, Integer::sum));
-				NpcTemplate sturdiest = null;
-				for (int npc : counts.keySet())
-				{
-					final NpcTemplate t = NpcData.getInstance().getTemplate(npc);
-					if ((t != null) && ((sturdiest == null) || (t.getBaseHpMax() > sturdiest.getBaseHpMax())))
-					{
-						sturdiest = t;
-					}
-				}
-				if (sturdiest == null)
+				final RaidPlanner.Boss room = roomWave(counts);
+				if (room == null)
 				{
 					continue;
 				}
-				final List<RaidPlanner.Strike> others = new ArrayList<>();
 				for (Map.Entry<Integer, Integer> c : counts.entrySet())
 				{
 					final NpcTemplate t = NpcData.getInstance().getTemplate(c.getKey());
-					final int n = c.getValue() - ((t == sturdiest) ? 1 : 0);
-					if ((t != null) && (n > 0))
-					{
-						others.add(new RaidPlanner.Strike(t.getBasePAtk(), n * Math.max(0.1, t.getBasePAtkSpd() / 500.0), false, n * t.getBaseHpMax()));
-					}
 					if (t != null)
 					{
 						waveExp += c.getValue() * (double) t.getExp();
 					}
 					boxKills += ((c.getKey() >= Sepulchers.BOX_MONSTER_MIN) && (c.getKey() <= Sepulchers.BOX_MONSTER_MAX)) ? c.getValue() : 0;
 				}
-				fought.add(new RaidPlanner.Boss(sturdiest.getId(), sturdiest.getBaseHpMax(), sturdiest.getBasePAtk(), Math.max(0.1, sturdiest.getBasePAtkSpd() / 500.0), others));
+				fought.add(room);
 			}
 			if (at != null)
 			{
@@ -866,6 +861,101 @@ final class LivingPopulationRaidRuntime
 			}
 		}
 		return out;
+	}
+
+	/**
+	 * A room of monsters as one raid fight: its sturdiest monster the boss, the others as its minions (held by the tank, killed first), as RaidPlanner fights a boss with minions.
+	 * @param counts the room's monsters by npc id, with how many of each
+	 * @return the wave, or null when no monster of the room has a template
+	 */
+	static RaidPlanner.Boss roomWave(Map<Integer, Integer> counts)
+	{
+		NpcTemplate sturdiest = null;
+		for (int npc : counts.keySet())
+		{
+			final NpcTemplate t = NpcData.getInstance().getTemplate(npc);
+			if ((t != null) && ((sturdiest == null) || (t.getBaseHpMax() > sturdiest.getBaseHpMax())))
+			{
+				sturdiest = t;
+			}
+		}
+		if (sturdiest == null)
+		{
+			return null;
+		}
+		final List<RaidPlanner.Strike> others = new ArrayList<>();
+		for (Map.Entry<Integer, Integer> c : counts.entrySet())
+		{
+			final NpcTemplate t = NpcData.getInstance().getTemplate(c.getKey());
+			final int n = c.getValue() - ((t == sturdiest) ? 1 : 0);
+			if ((t != null) && (n > 0))
+			{
+				others.add(new RaidPlanner.Strike(t.getBasePAtk(), n * Math.max(0.1, t.getBasePAtkSpd() / 500.0), false, n * t.getBaseHpMax()));
+			}
+		}
+		return new RaidPlanner.Boss(sturdiest.getId(), sturdiest.getBaseHpMax(), sturdiest.getBasePAtk(), Math.max(0.1, sturdiest.getBasePAtkSpd() / 500.0), others);
+	}
+
+	/**
+	 * The six Dimensional Rift areas as RIFT bosses for the director: each is the area's Anakazel (the body a member's damage is measured against, as the
+	 * Halisha shadow is for a sepulcher), with no waves yet; a run's rooms come from {@link #riftRunOf}.
+	 */
+	private List<RaidDirector.BossInfo> riftAreas(RaidDirector.Config config)
+	{
+		final List<RaidDirector.BossInfo> out = new ArrayList<>();
+		for (int type = 1; type <= DimensionalRifts.TYPES; type++)
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(DimensionalRifts.BOSSES.get(type - 1));
+			if (template != null)
+			{
+				out.add(bossInfo(template, new ZoneCatalog.Point(0, 0, 0), 0L, 0L, RaidDirector.Kind.RIFT, 0L, List.of(), 0.0, 0, config));
+			}
+		}
+		return out;
+	}
+
+	/**
+	 * A run of a rift area through these rooms: each room's monsters (the area's spawns of DimensionalRift.xml, as DimensionalRiftManager loaded them) a wave,
+	 * their template experience as the run's wave experience, each monster's drop lists (rolled once per monster) as its loot, held for the run's jump timers.
+	 * shortcut: a monster killed once per spawn (no respawns inside the window), the invaders' skills and the chests (rooms 5 and 7) are not modeled; the boss
+	 * room's Anakazel drops at the monster rates.
+	 * @return the run, or null when a room has no spawns (the rift data did not load)
+	 */
+	private RaidDirector.BossInfo riftRunOf(RaidDirector.BossInfo area, List<Integer> rooms)
+	{
+		final byte type = (byte) DimensionalRifts.typeOf(area.id());
+		final List<RaidPlanner.Boss> waves = new ArrayList<>();
+		final List<RaidLoot.Group> loot = new ArrayList<>();
+		double exp = 0.0;
+		for (int room : rooms)
+		{
+			final org.l2jmobius.gameserver.model.sevensigns.DimensionalRiftRoom riftRoom = org.l2jmobius.gameserver.managers.DimensionalRiftManager.getInstance().getRoom(type, (byte) room);
+			final Map<Integer, Integer> counts = new java.util.TreeMap<>();
+			if (riftRoom != null)
+			{
+				riftRoom.getSpawns().forEach(spawn -> counts.merge(spawn.getId(), 1, Integer::sum));
+			}
+			final RaidPlanner.Boss wave = roomWave(counts);
+			if (wave == null)
+			{
+				return null;
+			}
+			waves.add(wave);
+			for (Map.Entry<Integer, Integer> c : counts.entrySet())
+			{
+				final NpcTemplate t = NpcData.getInstance().getTemplate(c.getKey());
+				if (t != null)
+				{
+					exp += c.getValue() * (double) t.getExp();
+					for (int n = 0; n < c.getValue(); n++)
+					{
+						loot.addAll(lootGroups(t));
+					}
+				}
+			}
+		}
+		final long hold = DimensionalRifts.holdMs(RaidDirector.riftRules(), rooms);
+		return new RaidDirector.BossInfo(area.id(), "Dimensional Rift (" + DimensionalRifts.NAMES.get(type - 1) + ")", area.level(), area.hp(), area.pDef(), area.mDef(), area.pAtk(), area.mAtk(), area.atkSpeed(), area.at(), 0L, 0L, loot, 0.0, 0.0, area.strikes(), RaidDirector.Kind.RIFT, hold, waves, exp, 0);
 	}
 
 	void removeSummons()
@@ -2050,6 +2140,35 @@ final class LivingPopulationRaidRuntime
 		public void unsummon(RaidDirector.BossInfo boss, boolean killed)
 		{
 			LivingPopulationRaidRuntime.this.unsummon(boss.id(), killed);
+		}
+
+		@Override
+		public boolean riftOpen(RaidDirector.BossInfo area)
+		{
+			try
+			{
+				final byte type = (byte) DimensionalRifts.typeOf(area.id());
+				final org.l2jmobius.gameserver.managers.DimensionalRiftManager rift = org.l2jmobius.gameserver.managers.DimensionalRiftManager.getInstance();
+				return rift.isAllowedEnter(type) && !rift.hasPlayerInside(type); // a free room (the server's own limit) and no real player in the area
+			}
+			catch (RuntimeException e)
+			{
+				return false; // the rift's rooms did not load: no cold runs
+			}
+		}
+
+		@Override
+		public RaidDirector.BossInfo riftRun(RaidDirector.BossInfo area, List<Integer> rooms)
+		{
+			try
+			{
+				return riftRunOf(area, rooms);
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not build a Dimensional Rift run: " + e.getMessage(), e);
+				return null;
+			}
 		}
 
 		@Override

@@ -226,11 +226,11 @@ final class LivingStateCapture
 		}
 	}
 
-	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS) and its Beast Farm spices */
+	/** @return the pet items a bot holds in its row, bag and warehouse (a town visit stores kept items; the cold pet reads both), by item id (ColdLife.PET_KEPT, PET_FOODS, PET_REVIVE_ITEMS), its Beast Farm spices, its chest keys (ChestRules.CARRIED) and its Dimensional Fragments (Q634, the rift entry) */
 	static Map<Integer, Long> petItemsOf(ColdBot bot)
 	{
 		final Map<Integer, Long> out = new HashMap<>();
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES, ChestRules.CARRIED, List.of(DimensionalRifts.FRAGMENT)))
 		{
 			for (int id : ids)
 			{
@@ -384,7 +384,7 @@ final class LivingStateCapture
 		});
 	}
 
-	/** The pet items the live character holds replace the row's: its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
+	/** The pet items and chest keys the live character holds replace the row's (the keys it spent opening chests are gone): its pet ate food and used scrolls, and it bought more (PhantomManager.livingBuyPetFood). */
 	private void capturePetItems(ColdBot bot, Player player)
 	{
 		if ((player.getSummon() != null) && player.getSummon().isPet())
@@ -400,7 +400,7 @@ final class LivingStateCapture
 				}
 			}
 		}
-		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES))
+		for (List<Integer> ids : List.of(ColdLife.PET_KEPT, ColdLife.PET_FOODS, ColdLife.PET_REVIVE_ITEMS, BeastFeeding.SPICES, ChestRules.CARRIED, List.of(DimensionalRifts.FRAGMENT)))
 		{
 			for (int id : ids)
 			{

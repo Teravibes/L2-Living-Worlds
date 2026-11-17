@@ -1877,6 +1877,11 @@ final class ColdLifeShopping
 		{
 			keep.put(FishRewards.PROOF, held.get(FishRewards.PROOF)); // no shop buys a Proof of Catching a Fish: kept for the guild's skills
 		}
+		final long fragments = held.getOrDefault(DimensionalRifts.FRAGMENT, 0L);
+		if ((fragments > 0L) && DimensionalRifts.runs() && DimensionalRifts.keepsFragments(bot.getLevel()))
+		{
+			keep.put(DimensionalRifts.FRAGMENT, fragments); // never sold: they pay the Dimensional Rift entry
+		}
 		for (int coupon : new int[]
 		{
 			COUPON_D,
@@ -2040,6 +2045,17 @@ final class ColdLifeShopping
 		if (forDual > 0L)
 		{
 			keep.merge(SevenSignsRules.ANCIENT_ADENA, forDual, Long::sum);
+		}
+		// Its chest keys stay with it while it uses them (a key that fits the chests of its level, and Thief Keys for Unlock): only the others sell.
+		final Map<Integer, Integer> known = SkillPlanner.decode(bot.getSkills());
+		final int unlock = (known == null) ? 0 : known.getOrDefault(ChestRules.UNLOCK_SKILL, 0);
+		for (int keyItem : ChestRules.CARRIED)
+		{
+			final long keys = held.getOrDefault(keyItem, 0L);
+			if ((keys > 0L) && ChestRules.keeps(keyItem, bot.getLevel(), unlock))
+			{
+				keep.merge(keyItem, keys, Long::sum);
+			}
 		}
 		// A crafter keeps the crystals it can use in its own crafts, up to its reserve: only the spare ones sell.
 		final int grade = Crystallizer.grade(bot.getClassId(), bot.getLevel());

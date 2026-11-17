@@ -1360,10 +1360,16 @@ final class ColdLifeQuests
 		final List<Integer> open = new ArrayList<>();
 		final List<Double> weights = new ArrayList<>();
 		double total = 0.0;
+		boolean wantsFragments = false;
 		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
 		{
 			if ((side.getKey() != Q_FATE) && (side.getKey() != Q_MIMIR) && side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
 			{
+				if (side.getKey() == ColdLife.FRAGMENT_QUEST)
+				{
+					wantsFragments = ColdLife.wantsFragments(bot, now); // not drawn by its pay (it pays nothing but the fragments): taken when the bot wants them
+					continue;
+				}
 				final double ratio = sideWorthRatio(bot, side.getKey(), context);
 				final double weight = Double.isNaN(ratio) ? 1.0 : ratio; // no figures yet (a fresh bot): every quest weighs the same
 				if (weight > 0.0)
@@ -1373,6 +1379,14 @@ final class ColdLifeQuests
 					total += weight;
 				}
 			}
+		}
+		if (wantsFragments)
+		{
+			// shortcut: the forced pick skips sideWorthRatio, questerTrait and the weights (Q634 pays only fragments, which the ratio cannot value); upgrade by pricing a fragment against the rift's loot
+			final ColdQuest.State state = new ColdQuest.State(List.of(ColdLife.FRAGMENT_QUEST), 0, new HashMap<>());
+			bot.setSideRun(state.encode());
+			events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " for fragments to enter the Dimensional Rift"));
+			return;
 		}
 		if (open.isEmpty())
 		{
@@ -1891,6 +1905,10 @@ final class ColdLifeQuests
 		if ((bot.getQuest() == null) && !petInProgress(bot))
 		{
 			bot.setSideRun(null);
+			if (state.quests().get(0) == FRAGMENT_QUEST)
+			{
+				bot.setFragmentRestUntil(now + FRAGMENT_REST_MS);
+			}
 			events.add(new DecisionLog.Event(null, "Gave up the quest " + name + " at step " + (state.task() + 1) + ": still not done after " + minutes(stalled) + " of hunting on it"));
 			return;
 		}
@@ -2228,7 +2246,7 @@ final class ColdLifeQuests
 			{
 				continue;
 			}
-			final long count = ColdQuest.rewardItem(item.getKey(), item.getValue());
+			final long count = (item.getKey() == DimensionalRifts.FRAGMENT) ? item.getValue() : ColdQuest.rewardItem(item.getKey(), item.getValue()); // fragments are drops in the script (no quest reward rate)
 			if (count > 0L)
 			{
 				items.put(item.getKey(), count);
@@ -2476,6 +2494,49 @@ final class ColdLifeQuests
 		bot.setActivity(NEWBIE_GUIDE);
 		bot.setLeg(new TravelLeg(from, guide, now, now + walk + context.travel().errandStopMs()));
 		return true;
+	}
+
+	/** @return the adena a gambler may stake: what is above its operating reserve */
+	static long gamblingSpare(ColdBot bot, Context context)
+	{
+		return SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), context.supply()));
+	}
+
+	/**
+	 * A gambler with a race to bet on or a finished race's ticket to claim rides the town gatekeeper's free ride to the Monster
+	 * Race Track and walks to the Race Manager ({@link BotRace}); the bet or the claim is made there, see {@link #finishRaceTrack}.
+	 * @return whether it set off
+	 */
+	static boolean raceTrip(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
+	{
+		if (!BotRace.wantsTrip(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events))
+		{
+			return false;
+		}
+		final Point from = BotRace.ARRIVAL;
+		final long walk = TravelLeg.walk(from, BotRace.MANAGER, 0L, context.travel().moveSpeed()).durationMs();
+		moveTo(bot, from);
+		bot.setActivity(RACE_TRACK);
+		bot.setLeg(new TravelLeg(from, BotRace.MANAGER, now, now + walk + context.travel().errandStopMs()));
+		events.add(new DecisionLog.Event(null, "Took the " + town.name() + " gatekeeper (free) to the Monster Race Track"));
+		return true;
+	}
+
+	/** At the Race Manager: claims and bets (see {@link BotRace#atManager}), then rides back to the town it left; its errands run again on arrival. */
+	static void finishRaceTrack(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final Town town = context.catalog().town(bot.getTown());
+		if (town == null)
+		{
+			bot.setLeg(null);
+			bot.setActivity(HUNTING);
+			return;
+		}
+		BotRace.atManager(bot, town.name(), gamblingSpare(bot, context), now, context.random(), events);
+		bot.setRaceBack(true);
+		bot.setActivity(TO_TOWN);
+		bot.setLeg(TravelLeg.stay(point(bot), now, context.travel().escapeCastMs()));
+		events.add(new DecisionLog.Event(null, "Rode back to " + town.name() + " from the Race Manager (free)"));
 	}
 
 	/** At the Newbie Guide: the buffs last an hour, for the level it has now. */

@@ -63,6 +63,7 @@ import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotStores;
+import org.l2jmobius.gameserver.livingpop.ChestRules;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
@@ -2770,6 +2771,30 @@ final class PhantomLivingAdapter
 		}
 		phantom.getInventory().addItem(ItemProcessType.BUY, scrollId, 1, phantom, null);
 		return true;
+	}
+
+	/**
+	 * A living bot buys the Thief Keys its Unlock will spend on its zone's boxes (the cold rule, LivingPopulationManager.chestKeysWanted), at the shop price,
+	 * less what it carries. Game thread only.
+	 * @param wanted the Thief Keys it wants to carry
+	 * @return the adena it spent
+	 */
+	public long livingBuyChestKeys(Player phantom, long wanted)
+	{
+		final long unit = LivingPopulationManager.chestKeyPrice(ChestRules.THIEF_KEY);
+		if ((phantom == null) || phantom.isDead() || (phantom.getKarma() > 0) || (wanted <= 0) || (unit <= 0) || !phantom.isInsideZone(ZoneId.PEACE))
+		{
+			return 0; // only in town, where the shop is
+		}
+		// shortcut: the purchase is not written to the EconomyLedger (as pet food), upgrade by adding a SUPPLIES entry here and in the cold buy.
+		final long buy = Math.min(Math.min(Math.max(0, wanted - phantom.getInventory().getInventoryItemCount(ChestRules.THIEF_KEY, -1)), phantom.getAdena() / unit), Integer.MAX_VALUE);
+		final long cost = buy * unit; // long math: at most the purse, which is an int's worth of adena
+		if ((buy > 0) && (cost <= Integer.MAX_VALUE) && phantom.reduceAdena(ItemProcessType.BUY, (int) cost, null, false))
+		{
+			phantom.getInventory().addItem(ItemProcessType.BUY, ChestRules.THIEF_KEY, (int) buy, phantom, null);
+			return cost;
+		}
+		return 0;
 	}
 
 	/**

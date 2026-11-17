@@ -41,6 +41,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
+import org.l2jmobius.gameserver.livingpop.ChestRules;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.LivingManor;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -1177,6 +1178,10 @@ final class PhantomHunterDriver
 					continue;
 				}
 
+				if (chestBusy(phantom, data, now))
+				{
+					continue; // a Living Population hunter opening a treasure box: the hunt must not take the box for a monster
+				}
 				if (tendHunterCubics(phantom, data))
 				{
 					continue; // a Living Population hunter busy summoning a cubic
@@ -1350,6 +1355,10 @@ final class PhantomHunterDriver
 				// winnable at its current HP, so a hurt bot used to judge the mob hitting it a lost fight and stand there until
 				// it died (FPC-405). It fights back whatever those say; only a real player's kill is still left alone.
 				Monster mob = FakePlayersConfig.PHANTOM_HUNTER_RETALIATE ? nearestAttacker(phantom, owner, null, false) : null;
+				if ((mob == null) && tryOpenChest(phantom, data))
+				{
+					continue; // it goes to a treasure box with a key before the next monster
+				}
 				if (mob == null)
 				{
 					mob = nearestFreeMonster(phantom, owner);
@@ -1402,6 +1411,143 @@ final class PhantomHunterDriver
 		}
 		final AggroInfo info = monster.getAggroList().get(hunter);
 		return (info != null) && (info.getDamage() > 0);
+	}
+
+	/** How far a living bot looks for a treasure box, and how often. */
+	private static final int CHEST_REACH = 900;
+	private static final long CHEST_SCAN_MS = 5_000L;
+	private static final long CHEST_OPEN_MS = 12_000L;
+
+	/** @return whether a living bot is still on its way to open the box it picked (the box is untouched and alive), so the hunt leaves it alone */
+	private boolean chestBusy(Player phantom, PhantomData data, long now)
+	{
+		if (data.chestOid == 0)
+		{
+			return false;
+		}
+		final boolean attacked = phantom.isInCombat() || isLivingUnderAttack(phantom);
+		final WorldObject box = World.getInstance().findObject(data.chestOid);
+		if (!attacked && (data.chestUntil > now) && (box instanceof Chest chest) && !chest.isDead() && !chest.isInteracted() && (phantom.getTarget() == chest))
+		{
+			return true;
+		}
+		// Over: it opened (the box died or the server deleted it), ran out of time, or was attacked. An opened box leaves drops: the kill's loot window picks them up.
+		final boolean opened = !attacked && ((box == null) || ((box instanceof Chest chest) && (chest.isDead() || chest.isInteracted())));
+		data.chestOid = 0;
+		data.chestUntil = 0;
+		if (opened)
+		{
+			data.lastMobX = phantom.getX();
+			data.lastMobY = phantom.getY();
+			beginHuntPause(phantom, data, now);
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * A living bot with a key that fits (or Unlock with its Thief Keys) opens the nearest treasure box it sees when the box pays for the key (the cold rule,
+	 * {@link ChestRules#best}), once per box and never one a real player has a hand on: the key item goes through its item handler and Unlock through the
+	 * skill, so the server's own OpenChest effect rolls the chance. It never attacks a box (that makes it explode).
+	 * @return whether it is busy with a box
+	 */
+	private boolean tryOpenChest(Player phantom, PhantomData data)
+	{
+		if ((data.livingBotId == 0) || data.recruited || !ChestRules.enabled())
+		{
+			return false;
+		}
+		final long now = System.currentTimeMillis();
+		if (chestBusy(phantom, data, now))
+		{
+			return true;
+		}
+		if ((now < data.nextChestAt) || phantom.isCastingNow() || phantom.isDead())
+		{
+			return false;
+		}
+		data.nextChestAt = now + CHEST_SCAN_MS;
+		final Map<Integer, Long> held = new HashMap<>();
+		for (int itemId : ChestRules.CARRIED)
+		{
+			final long count = phantom.getInventory().getInventoryItemCount(itemId, -1);
+			if (count > 0)
+			{
+				held.put(itemId, count);
+			}
+		}
+		final int unlock = phantom.getSkillLevel(ChestRules.UNLOCK_SKILL);
+		if (held.isEmpty() || ((unlock <= 0) && held.keySet().stream().noneMatch(ChestRules.KEY_ITEMS::contains)))
+		{
+			return false;
+		}
+		Chest nearest = null;
+		for (Chest chest : World.getInstance().getVisibleObjectsInRange(phantom, Chest.class, CHEST_REACH))
+		{
+			if (chest.isDead() || chest.isInteracted() || !chest.isBox() || data.chestsTried.contains(chest.getObjectId()) || isContestedByPlayer(chest, phantom) || realPlayerOn(chest, phantom))
+			{
+				continue;
+			}
+			if (!GeoEngine.getInstance().canSeeTarget(phantom, chest) || (Math.abs(phantom.getZ() - chest.getZ()) >= 400) || !GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), chest.getX(), chest.getY(), chest.getZ(), phantom.getInstanceId()))
+			{
+				continue;
+			}
+			if ((nearest == null) || (phantom.calculateDistance2D(chest) < phantom.calculateDistance2D(nearest)))
+			{
+				nearest = chest;
+			}
+		}
+		if (nearest == null)
+		{
+			return false;
+		}
+		final ChestRules.Way way = ChestRules.best(held, nearest.getLevel(), unlock, LivingPopulationManager.getInstance().chestValue(nearest.getId(), phantom.getLevel()), LivingPopulationManager::chestKeyPrice);
+		if (way == null)
+		{
+			return false; // looked at and left: weighed again at the next scan (its keys may have changed)
+		}
+		phantom.setTarget(nearest);
+		try
+		{
+			final boolean unlockWay = way.itemId() == ChestRules.THIEF_KEY;
+			final Item key = unlockWay ? null : phantom.getInventory().getItemByItemId(way.itemId());
+			if (!unlockWay && ((key == null) || (key.getEtcItem() == null)))
+			{
+				return false; // the key is gone: no other way in is tried
+			}
+			final boolean used = unlockWay ? phantom.useMagic(phantom.getKnownSkill(ChestRules.UNLOCK_SKILL), false, false) : ItemHandler.getInstance().getHandler(key.getEtcItem()).onItemUse(phantom, key, false);
+			LOGGER.info(PhantomManager.class.getSimpleName() + ": " + phantom.getName() + " " + (used ? "goes to open" : "could not start opening") + " " + nearest.getName() + " (level " + nearest.getLevel() + ") with " + (unlockWay ? ("Unlock (" + way.count() + " Thief Keys)") : key.getName()) + " at " + way.chance() + "%");
+			if (!used)
+			{
+				return false;
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning(PhantomManager.class.getSimpleName() + ": Chest opening failed for " + phantom.getName() + ": " + e.getMessage());
+			return false;
+		}
+		if (data.chestsTried.size() >= 32)
+		{
+			data.chestsTried.clear();
+		}
+		data.chestsTried.add(nearest.getObjectId());
+		data.chestOid = nearest.getObjectId();
+		data.chestUntil = now + CHEST_OPEN_MS;
+		return true;
+	}
+
+	/** @return whether a real player (not the hunter or its party) has the box selected: it may be about to open it */
+	private static boolean realPlayerOn(Chest chest, Player hunter)
+	{
+		for (Player player : World.getInstance().getVisibleObjectsInRange(chest, Player.class, 1000))
+		{
+			if (!player.isInOfflineMode() && !isOwnSide(hunter, player) && (player.getTarget() == chest))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

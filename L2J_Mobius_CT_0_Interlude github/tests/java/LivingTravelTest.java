@@ -34,6 +34,7 @@ import org.l2jmobius.gameserver.livingpop.ColdRevenge;
 import org.l2jmobius.gameserver.livingpop.PvpReferee;
 import org.l2jmobius.gameserver.livingpop.SpotDisputeRules;
 import org.l2jmobius.gameserver.livingpop.SpotDisputes;
+import org.l2jmobius.gameserver.livingpop.ChestRules;
 import org.l2jmobius.gameserver.livingpop.BotItems;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.ClanHooks;
@@ -1804,6 +1805,20 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("it buys nothing away from the farm or with no kills known", (BeastFeeding.toBuy(false, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L) && (BeastFeeding.toBuy(true, 0.0, 1000.0, 50L, 100.0, 0L, 100000L) == 0L));
 		check("it buys an hour of spices when the buffs pay, none when kills are worth too little", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 100000L) == 90L) && (BeastFeeding.toBuy(true, 3.0, 10.0, 50L, 100.0, 0L, 100000L) == 0L));
 		check("the budget, the purse and the stock it holds cut the buy", (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 40.0, 0L, 100000L) == 40L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 0L, 1000L) == 20L) && (BeastFeeding.toBuy(true, 3.0, 1000.0, 50L, 100.0, 85L, 100000L) == 5L));
+
+		// Treasure chests: the server's open chance, what Unlock costs, and whether a key pays.
+		check("only the box ids are boxes, a mimic is not", ChestRules.isBox(18265) && ChestRules.isBox(18298) && !ChestRules.isBox(21801) && !ChestRules.isBox(18299));
+		check("a deluxe key opens its own grade at 100% and loses 40 a grade off", (ChestRules.openChance(2229, 3, 35) == 100) && (ChestRules.openChance(2229, 3, 25) == 60) && (ChestRules.openChance(2229, 3, 15) == 20) && (ChestRules.openChance(2229, 3, 5) == 0));
+		check("a box key opens its own grade at 60% and never goes below 0", (ChestRules.openChance(2065, 3, 35) == 60) && (ChestRules.openChance(2065, 3, 25) == 20) && (ChestRules.openChance(2065, 3, 15) == 0));
+		check("Unlock always opens a box; the key items give their skill and level", (ChestRules.openChance(27, 5, 80) == 100) && (ChestRules.openChanceOf(6667, 35) == 100) && (ChestRules.openChanceOf(5199, 25) == 20) && (ChestRules.openChanceOf(1060, 35) == 0));
+		check("Unlock spends the Thief Keys of its level", (ChestRules.unlockKeys(1) == 2) && (ChestRules.unlockKeys(14) == 17) && (ChestRules.unlockKeys(0) == 0) && (ChestRules.unlockKeys(15) == 0));
+		check("a key pays when its chance of the loot beats its price, not when equal", ChestRules.pays(100, 500.0, 400L) && !ChestRules.pays(60, 500.0, 400L) && !ChestRules.pays(100, 400.0, 400L));
+		final java.util.function.IntToLongFunction keyPrice = id -> (id == ChestRules.THIEF_KEY) ? 1000L : 100L;
+		check("a bot with a fitting key opens with it", (ChestRules.best(Map.of(6667, 1L), 35, 0, 1000.0, keyPrice) != null) && (ChestRules.best(Map.of(6667, 1L), 35, 0, 1000.0, keyPrice).itemId() == 6667));
+		check("a key too many grades off gives no way in", ChestRules.best(Map.of(6665, 1L), 55, 0, 1000.0, keyPrice) == null);
+		check("Unlock opens when its Thief Keys are paid by the loot and held, not otherwise", (ChestRules.best(Map.of(ChestRules.THIEF_KEY, 5L), 35, 1, 5000.0, keyPrice).count() == 2) && (ChestRules.best(Map.of(ChestRules.THIEF_KEY, 5L), 35, 1, 1500.0, keyPrice) == null) && (ChestRules.best(Map.of(ChestRules.THIEF_KEY, 1L), 35, 1, 5000.0, keyPrice) == null));
+		check("a bot keeps the keys of its level and Thief Keys only with Unlock", ChestRules.keeps(6667, 35, 0) && !ChestRules.keeps(6667, 65, 0) && ChestRules.keeps(ChestRules.THIEF_KEY, 50, 3) && !ChestRules.keeps(ChestRules.THIEF_KEY, 50, 0));
+		check("a chest is met once a respawn, at most 6 an hour", (ChestRules.met(1, 3600L, 1.0) == 1.0) && (ChestRules.met(2, 7200L, 2.0) == 2.0) && (ChestRules.met(100, 3600L, 1.0) == 6.0) && (ChestRules.met(0, 3600L, 1.0) == 0.0));
 
 		// Which potion to drink: the cheapest per HP that keeps up with the need (prices as in the item data: 90 / 330 / 900).
 		final java.util.function.IntToLongFunction shopPrice = id -> (id == 1060) ? 90L : (id == 1061) ? 330L : (id == 1539) ? 900L : 0L;

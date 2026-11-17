@@ -4437,6 +4437,24 @@ public class LivingPopulationManager
 		_coldResolver.tendColdPet(bot, pet, ownerShare, expScale, result, events);
 	}
 
+	/** @return what opening a box is worth to a hunter of the level, in adena (see {@link LivingPopulationColdResolver#chestValue}) */
+	public double chestValue(int npcId, int level)
+	{
+		return _coldResolver.chestValue(npcId, level);
+	}
+
+	/** @return what a chest key is worth to a bot that holds it (see {@link LivingPopulationColdResolver#chestKeyPrice}) */
+	public static long chestKeyPrice(int itemId)
+	{
+		return LivingPopulationColdResolver.chestKeyPrice(itemId);
+	}
+
+	/** @return the Thief Keys a bot that knows Unlock wants to carry for the boxes of its zone (see {@link LivingPopulationColdResolver#chestKeysWanted}) */
+	public long chestKeysWanted(ColdBot bot)
+	{
+		return _coldResolver.chestKeysWanted(bot);
+	}
+
 	/** In town after its shopping, a cold bot with a pet buys what its pet eats in an hour of fighting, less what it carries (PhantomManager.livingBuyPetFood's rule). */
 	private static void buyColdPetFood(ColdBot bot, List<DecisionLog.Event> events)
 	{

@@ -81,6 +81,8 @@ import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
+import org.l2jmobius.gameserver.livingpop.ChestRules;
+import org.l2jmobius.gameserver.livingpop.DimensionalRifts;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
@@ -1172,6 +1174,10 @@ public class PhantomManager implements IXmlReader
 		int lastMobY;
 		volatile boolean buddyEngaged; // buddy is partied/claimed by a player: skip the proximity despawn (grace)
 		volatile boolean recruited; // recruited combat party member: PhantomPartyManager owns it; skip ALL hunter logic
+		long nextChestAt; // a living bot: earliest time it looks for a treasure box again
+		long chestUntil; // a living bot walking to a box and opening it: until when the hunt leaves it alone
+		int chestOid; // the box it is walking to open (0 for none)
+		final java.util.Set<Integer> chestsTried = new java.util.HashSet<>(); // the boxes it started opening (one attempt per box), emptied when long
 		volatile boolean autopilot; // a real player's own character on autopilot: hunts like a field phantom, never revived, never starts PvP
 		int friendOwnerId; // objectId of the real player this regular was login-spawned to accompany (0 = not a friend spawn)
 		volatile long livingBotId; // id of the Living Population cold row this phantom materializes (0 = not a living-population bot)
@@ -1672,7 +1678,7 @@ public class PhantomManager implements IXmlReader
 	}
 
 	/** See {@link PhantomLivingAdapter#livingCharacterId}. */
-	public int livingCharacterId(String name, int classId)
+	public synchronized int livingCharacterId(String name, int classId)
 	{
 		return phantomLivingAdapter().livingCharacterId(name, classId);
 	}
@@ -2056,6 +2062,14 @@ public class PhantomManager implements IXmlReader
 		{
 			return true; // Proof of Catching a Fish: never sold, the row holds it for the Fishing Guild's skills (mirrored back by the handoff)
 		}
+		if (id == DimensionalRifts.FRAGMENT)
+		{
+			return true; // never sold: Dimensional Fragments pay the rift entry, as the cold keep rule (the row holds them, mirrored back by the handoff)
+		}
+		if (ChestRules.CARRIED.contains(id) && ChestRules.keeps(id, phantom.getLevel(), phantom.getSkillLevel(ChestRules.UNLOCK_SKILL)))
+		{
+			return true; // never sold while it uses them: the keys that fit the chests of its level, and Thief Keys for Unlock
+		}
 		if ((id == LIVING_ESCAPE_ID) || ((id >= 8594) && (id <= 8599)))
 		{
 			return true; // Scrolls of Escape, and Scrolls: Recovery for a death penalty (FPC-338)
@@ -2063,6 +2077,10 @@ public class PhantomManager implements IXmlReader
 		if (GeneralConfig.ALLOW_MANOR && ((id == ManorPlanner.HARVESTER) || (CastleManorManager.getInstance().getSeed(id) != null)))
 		{
 			return true; // its Harvester and seeds (bought in town, carried over from its row); the crops it harvests are loot and go to the row's bag
+		}
+		if (id == 4442)
+		{
+			return true; // a gambler bot's lottery ticket (BotLottery): the bag sweep must not sell it for its reference price
 		}
 		if (_livingBuysCrystals)
 		{
@@ -3969,6 +3987,12 @@ public class PhantomManager implements IXmlReader
 	public long livingBuyPetFood(Player phantom)
 	{
 		return phantomLivingAdapter().livingBuyPetFood(phantom);
+	}
+
+	/** See {@link PhantomLivingAdapter#livingBuyChestKeys}. */
+	public long livingBuyChestKeys(Player phantom, long wanted)
+	{
+		return phantomLivingAdapter().livingBuyChestKeys(phantom, wanted);
 	}
 
 	/** See {@link PhantomLivingAdapter#spicePrice}. */

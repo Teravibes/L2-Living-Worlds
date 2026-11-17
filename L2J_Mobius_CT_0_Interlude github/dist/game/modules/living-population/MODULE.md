@@ -851,6 +851,13 @@ Town stock (`TownStock`, table `living_town_listings`): the sellable items bots 
 
 The zone combat model (`ZoneCombat`, rotations, zone supply, deaths, experience) is explained in detail in `ZONE_COMBAT.md`.
 
+## Treasure chests (BotTreasureChests)
+A hunter whose zone has treasure boxes (ids 18265 to 18298) opens the ones it meets, by the server's rules copied in `ChestRules` (Chest, the OpenChest effect): a Chest Key or Deluxe Chest Key of a grade near its level, or the dwarven Unlock skill spending Thief Keys. It picks the way that leaves the most adena when it pays at all; a box no key pays for is left.
+- **Cold.** Each hunting span, `LivingPopulationColdResolver.huntChests` draws how many boxes it met from the zone's box count and respawn time, opens them at the server's chance (a failure costs the key and the box), and puts the box's real drop list (its adena and loot) in the bag and purse. A bot that knows Unlock buys Thief Keys with its shopping.
+- **Hot.** `PhantomHunterDriver.tryOpenChest`: the live character walks to the nearest box in range (not one a player is on or contests) and uses the key item or casts Unlock, so the box opens through the server's own handlers. Keys ride with the character both ways, and the Thief Keys are bought at the shop.
+- **Switch.** `BotTreasureChests` in `config/module.ini` (default `True`); off, no box is opened and no Thief Keys are bought or kept (keys sell like other loot).
+- **Shortcuts.** No walkability check to each cold box; weapons and armor in a box's list are left out like a kill's; the boxes' adena is not tithed to the clan and the boxes are not shared with other hunters of the zone. A mimic cannot be opened and is not modeled.
+
 ## Beast Farm (feeding wild beasts)
 A bot that hunts the ground "Wild Beast Pastures" (its spots lie in the Beast Farm, Rune; any area of that ground counts, found by the zone's `ground`)
 buys Golden Spice (the Feed Seller's price) on a town visit when a tamed beast's buffs pay for it, the same weighing as potions, and keeps the spices
@@ -918,6 +925,14 @@ A bot setting off from a town to hunt goes fishing instead, `BotFishingPercent` 
 - Fishing Championship: only the first `BotFishingChampionshipCatches` catches of a week enter it under the bot's name, so bots do not fill the ranking; a bot among the week's winners takes its prize.
 - When the trip ends (or the server restarts mid-trip) the bot walks back to its town, where the fish are sold or stored on the usual town visit. A bot invited into a player's party stops fishing and hunts with them.
 - The town traders do not buy fish: bots sell them to the NPC vendor, so fish never fill the town stock. A store shows at most one kind of fish (for fish already in a town's stock).
+
+## Gamblers: lottery and Monster Race
+
+About 8 in 100 bots have a gambling streak (`BotLottery.isGambler`, the same bots for both games). On a town visit a gambler may buy a lottery ticket (a ticket seller town) and may ride to the Monster Race Track (`BotRace`). Both keep the ticket as a real item (lottery 4442, race 4443) on the bot's character, live when hot and a stored row when cold, so the server's own draw or race result sees it and it survives the hot and cold handoff. A claim deletes the item before it pays, so a ticket cannot pay twice. Stakes are at most 2% of the bot's spare adena; the chance per visit is 20%; `BotLottery` and `BotRace` in `config/module.ini` (default `True`) switch each game off (the race also follows the server's `AllowRace`). Off, the lottery buys no ticket but still pays one it holds; the race trip is not made at all, so a race ticket it holds waits until the switch is on again.
+
+The race trip: from a town whose gatekeeper goes to the track (all but the Elven, Dark Elf, Dwarven and Orc villages and Talking Island) the bot takes the free ride, walks to the Race Manager, claims a ticket whose race is over by the result the server recorded (`MonsterRaceManager` history, `RaceManager.payout`), and bets on a random lane with a stake from the Race Manager's table while the server takes bets, then rides back. A trip that paid and bought nothing is not repeated for 30 sim minutes. The visit after a ride back skips the gambling rolls. A ticket older than 14 sim days is paid if its result is still in the server's history, else dropped.
+
+Shortcut: the hot walk to the Race Manager is almost never played. The teleport takes the bot away from the players near it and the next scan cools it, so the cold trip finishes it; it only plays out when a player stands at the track. A hot bot that overruns its walk by 3 minutes bets where it stands.
 
 ## Fishing rewards (BotFishingRewards)
 Fishing (`BotFishingPercent`) catches fish and treasure chests; what they are worth is read from the data (`FishRewards`): they open by double click into oil, scales, gems or bones, the Fishing Guild member exchanges those for Proofs of Catching a Fish (multisell 009), and the proofs buy Expand Inventory and Expand Storage (+6 bag or warehouse slots a level, `fishingSkillTree.xml`).
@@ -989,6 +1004,12 @@ Sateya also crafts armor and weapons, on order. It runs after the shots: when th
 
 - **Staying cold.** Sateya is a live character only while she hunts or walks to her zone: her town business and trips run cold, so a player walking up to her cannot break one. If she is live when she leaves the hunt, she cools.
 
+## Lottery (BotLottery)
+About 8 in 100 bots have a gambling streak (`BotLottery.isGambler`).
+- **Cold and hot.** On a town visit (a ticket seller town) a gambler with no ticket rolls 20 in 100, and buys one ticket of at most 2 in 100 of its spare adena at the server's price, with five picked numbers. The ticket is a real Lottery Ticket item (a stored row of the bot's own character when cold, an item on the live character when hot), so the server's draw counts it and the price joins the jackpot; a prize is paid by the server's `checkTicket` rules once the draw is over. One ticket at a time. A ticket from a reset lottery, gone from the bag, or older than 14 days is dropped unpaid. The bag sweep keeps a gambler's ticket.
+- **Switch.** `BotLottery` in `config/module.ini` (default `True`); off, no gambler buys a ticket, and one it holds is still checked and paid.
+- **Shortcuts.** Blocking database calls on the cold tick (about 3 queries per gambler visit); a ticket of the first version without an item id is dropped.
+
 ## Raid parties
 
 Raid bosses are hunted by the cold bots themselves, no bot decides it. Every `RaidCheckMinutes` the module looks at each raid boss of `RaidMinLevel` to `RaidMaxLevel` that is up, highest level first. It builds a team from the cold bots that are hunting, have a Scroll of Escape and are `RaidLevelsBelow` below to `RaidLevelsAbove` (8) above the boss's level (never more than 8 while the server gives the raid curse, which strikes 9 or more levels above a boss): the sturdiest tank, the best healer and buffer, then the strongest damage dealers, the smallest party of `RaidMinParty` to `RaidMaxParty` that clears `RaidMinWinChance`. If none does, the boss waits.
@@ -1010,6 +1031,14 @@ Raid bosses are hunted by the cold bots themselves, no bot decides it. Every `Ra
 - **Grand bosses** (`BotGrandBosses`, True by default): with it off, no bot ever gathers for, buys the entry item of, enters or kills a grand boss, cold or hot, so the solo player gets to them first. With it and `RaidWorldSync` on, all eight are taken while they stand idle (status 0) with no real player in or within 3000 units of the lair: Queen Ant, Core, Orfen, Zaken (at night only: his door is shut by day), Antharas (a Portal Stone for every bot, up to 200 bots), Valakas (a Floating Stone each, up to 200), Baium (a Blooded Fabric each, up to 200) and Frintezza (a command channel of 4 to 5 parties, 28 to 45 bots of level 74 or more, one Magic Force Field Removal Scroll for the leader). A bot without the entry item buys it for 10000 adena (`GrandBossEntry.ITEM_PRICE`) when the party goes in. A win hands the kill to the boss's own `ai.bosses` script so it marks the boss dead and starts its respawn (Baium and Frintezza, not in the world while they wait, get what their script does on the kill). Every write to a grand boss's state (status, respawn) runs on the game thread under the boss manager's lock, and is refused when a real player is in the boss's zone or lair, or has it engaged, at that moment. Antharas, Valakas, Baium and Frintezza still need a team the paper fight says can win, which the bots' levels may not allow. Needs a live test. Queen Ant's nurses come back 10 s after they die and heal her while up, her royals after about 5 minutes, and the minions Core's and Orfen's scripts spawn come back as the scripts bring them back.
 - **Minions come back**: in every raid a killed minion returns as the server brings it back (NPC.ini `CustomMinionsRespawnTime`, else `RaidMinionRespawnTime`), so the party re-kills it during a long fight; minions that heal their boss add their healing.
 - **Experience in a command channel** goes to each party by its share of the damage, then is split with that party's bonus.
+
+### Dimensional Rift runs (`BotDimensionalRift`)
+
+Switch: `BotDimensionalRift` (True). Off: no party plans a rift run, no bot takes Q634 for fragments and fragments are no longer kept from the trader; a run already under way finishes.
+- Cold: now and then (`DimensionalRifts.RUN_CHANCE` of the raid director's checks) a party of enough free Dimensional Fragment holders of one area's level band pays the area's entry cost (the server's `General.ini` costs and minimum party), is checked on paper against the real room monsters (`RaidPlanner.fightWaves`) and, when its win chance clears the raid bar, fights the rooms for their jump timers. Fragments are paid at entry, or refunded when the entry fails. With no fragment source, no bot ever qualifies, so the feature stays dormant. No runs at a fast sim clock (the jump timers are wall time).
+- Fragments: a rift-minded bot (30% of clan members, 10% of the rest) in a rift level band that holds fewer fragments than a few runs cost takes Q634 as a repeatable hunt, cold or live (the same `ColdLife` quest planning runs both); its fragments are kept from the trader (`keep`). A bot that gave up Q634 rests 6 hours from it. Fragments are drops in the script, so the quest reward rate does not scale them.
+- Hot: a live bot never starts a run and is not drawn into one; Real players and phantoms in the rift are the server's own.
+- Shortcuts: only cold bots are sent, nothing walks to the Ziggurat, and room chests, invader skills and respawns inside a room are not modeled; upgrade with a live runner into `DimensionalRiftManager.start`.
 
 ### Needs a live test
 

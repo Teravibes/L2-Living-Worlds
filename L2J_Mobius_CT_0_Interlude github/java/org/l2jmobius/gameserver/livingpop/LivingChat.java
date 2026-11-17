@@ -94,6 +94,8 @@ public final class LivingChat
 				return "learning new skills at the trainer" + inTown;
 			case ColdLife.NEWBIE_GUIDE:
 				return "getting the Newbie Helper's buffs" + inTown;
+			case ColdLife.RACE_TRACK:
+				return "at the Monster Race Track";
 			case ColdLife.CRAFTING:
 				return "sitting on Devil's Isle crafting shots";
 			case ColdLife.CRAFT_RETURN:

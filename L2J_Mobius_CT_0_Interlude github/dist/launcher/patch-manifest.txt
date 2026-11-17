@@ -23,6 +23,12 @@
 #   - The build FAILS if a listed file is missing from the pack, so a typo or a
 #     stale path can't ship a broken patch.
 #
+# ---- next release (not released yet) ---------------------------------------
+# The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that
+# ship with the server files; the new LivingWorld.exe (a release asset, not in the patch) reads it. Without it the
+# panel shows one list as before.
+game/modules/core-modules.txt
+#
 # ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
 # say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the

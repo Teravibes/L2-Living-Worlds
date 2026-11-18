@@ -212,7 +212,7 @@ final class LivingPopulationColdResolver
 			}
 			final double soloRate = _host.ratePerMinute(combat, bot, level, flatKillsPerMinute, huntedMs, economyParams, occupancy);
 			final ZoneCombat.PartyOutcome party = _host.partyChoice(combat, bot, level, perKill, soloRate, now, expToNextLevel);
-			final double kills = (party == null) ? soloRate : _host.capToZone(combat, bot, party.killsPerMinute(), occupancy);
+			final double kills = (party == null) ? soloRate : ColdKillOverride.or(_host.capToZone(combat, bot, party.killsPerMinute(), occupancy));
 			final double base = Math.max(0.0, perKill * kills * ((party == null) ? 1.0 : party.expShare()));
 			return (long) Math.max(0.0, base * PopulationDirector.pressure(level, targetLevel, directorParams) * ColdSeedPlan.expBonus(bot.getName(), level, topLevelNow));
 		};
@@ -229,7 +229,7 @@ final class LivingPopulationColdResolver
 		final boolean spoils = (partyNow != null) ? partyNow.spoils() : LivingSupplies.isSpoiler(bot.getClassId());
 		// In a party the kills are the party's, and each drop is split four ways: the bot gets a quarter of the adena and a quarter of the chance at each item.
 		// Shots and potions stay at the bot's own rate (it attacks the whole time).
-		final double lootScale = (partyNow == null) ? 1.0 : (_host.capToZone(combat, bot, partyNow.killsPerMinute(), occupancy) * partyNow.lootShare() / Math.max(1e-9, botKillsPerMinute));
+		final double lootScale = (partyNow == null) ? 1.0 : (ColdKillOverride.or(_host.capToZone(combat, bot, partyNow.killsPerMinute(), occupancy)) * partyNow.lootShare() / Math.max(1e-9, botKillsPerMinute));
 		final long huntExp = (experience.getExpForLevel(progress.level()) + progress.expIntoLevel()) - (experience.getExpForLevel(bot.getLevel()) + bot.getExpIntoLevel());
 		long huntAdena = 0L;
 		final List<DecisionLog.Event> events = new ArrayList<>();
@@ -717,7 +717,7 @@ final class LivingPopulationColdResolver
 							return (plain == null) ? null : _host.coldHerbTable(bot, plain, herbs);
 						}));
 						ColdLoop.startTally();
-						result = ColdLoop.hunt(table, coldStart(bot, table.body(), zone, side, bot.getPackSize()), budget, true, _host.random(), herbs -> _host.coldHerbTable(bot, table, herbs), dry);
+						result = overrideKills(ColdLoop.hunt(table, coldStart(bot, table.body(), zone, side, bot.getPackSize()), budget, true, _host.random(), herbs -> _host.coldHerbTable(bot, table, herbs), dry));
 						final String dryWhy = ColdLoop.takeDryWhy(result);
 						if (dryWhy != null)
 						{
@@ -742,6 +742,22 @@ final class LivingPopulationColdResolver
 			}
 		}
 		applyFour(bot, result, now, elapsed, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel, events, zone, deathBody, petOut, petOwnerShare, summonCrystal, summonUpkeepPerHour, null, false, 1);
+	}
+
+	/**
+	 * ColdKillsPerMinuteOverride (test tool): the span's kills set to the override's rate over the time it spent, in the model's monster mix; experience, SP,
+	 * drops (adena too) and shots scale with them. Deaths, potions, HP/MP, reagents and times stay as the model fought them. Off, or a span that killed nothing
+	 * (no mix to stretch), returns it unchanged.
+	 */
+	ColdLoop.Result overrideKills(ColdLoop.Result r)
+	{
+		if (!ColdKillOverride.on() || (r == null) || (r.killCount() <= 0))
+		{
+			return r;
+		}
+		final int total = ColdKillOverride.kills(r.fightMs() + r.restMs() + r.walkMs() + r.searchMs(), _host.random());
+		final double f = total / (double) r.killCount();
+		return new ColdLoop.Result(ColdKillOverride.spread(r.kills(), total), r.exp() * f, r.sp() * f, ColdKillOverride.scale(r.drops(), f, _host.random()), r.died(), r.potions(), Math.round(r.shots() * f), r.hp(), r.mp(), r.x(), r.y(), r.z(), r.fightMs(), r.restMs(), r.walkMs(), r.searchMs(), r.dry(), r.crystalItem(), r.crystals(), r.potionsWanted(), r.items(), r.state(), r.revives());
 	}
 
 	static ColdSide coldSide(ColdBot bot, Player body)
@@ -833,6 +849,10 @@ final class LivingPopulationColdResolver
 					{
 						ColdLoop.startTally();
 						results = ColdParty.hunt(going, budget, _host.random());
+						for (int i = 0; (results != null) && (i < results.length); i++)
+						{
+							results[i] = overrideKills(results[i]);
+						}
 					}
 					catch (Exception e)
 					{
@@ -1746,6 +1766,10 @@ final class LivingPopulationColdResolver
 
 	double ratePerMinute(ZoneCombat combat, ColdBot bot, int level, double flat, long huntedMs, ColdEconomy.Params economyParams, Map<String, Integer> occupancy)
 	{
+		if (ColdKillOverride.on())
+		{
+			return ColdKillOverride.or(0.0); // test tool (ColdKillsPerMinuteOverride): the set rate replaces the model and the flat rate, manor time included
+		}
 		final double rate = unsownRate(combat, bot, level, flat, huntedMs, economyParams, occupancy);
 		return rate * ColdLife.manorTimeShare(bot, rate, huntedMs / 60_000.0); // the seconds its sowing and harvesting take (1 without manor work)
 	}

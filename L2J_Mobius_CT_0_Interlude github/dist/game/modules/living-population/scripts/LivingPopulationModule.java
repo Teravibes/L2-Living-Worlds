@@ -49,6 +49,7 @@ import org.l2jmobius.gameserver.livingpop.RaidPlanner;
 import org.l2jmobius.gameserver.livingpop.BotParties;
 import org.l2jmobius.gameserver.livingpop.ColdKarma;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.ColdKillOverride;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.Subclasses;
 import org.l2jmobius.gameserver.livingpop.LivingClans;
@@ -415,6 +416,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setBotFestivalCountsForScore(context.config().getBoolean("BotFestivalCountsForScore", false));
 		LivingPopulationManager.getInstance().setSimSeed(context.config().getLong("SimSeed", 0L));
 		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
+		ColdKillOverride.set(context.config().getDouble("ColdKillsPerMinuteOverride", 0.0)); // test tool, 0 = off
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
 		context.handlers().registerVoicedCommand(new ClanJoinCommand());

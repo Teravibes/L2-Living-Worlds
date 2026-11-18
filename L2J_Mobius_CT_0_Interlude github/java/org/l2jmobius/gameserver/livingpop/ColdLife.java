@@ -2117,6 +2117,12 @@ public final class ColdLife
 			return;
 		}
 
+		// Shadow Item Exchange Coupons of its grade and no exchange here: it goes to a town that swaps them (FPC-529).
+		if (ColdLifeShopping.swapCouponsElsewhere(bot, town, now, context, events))
+		{
+			return;
+		}
+
 		// Business with a class master or its trainer comes before any break.
 		if (visitClassMaster(bot, town, now, context, events) || visitTrainer(bot, town, now, context, events))
 		{

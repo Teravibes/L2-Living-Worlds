@@ -47,7 +47,7 @@ th{color:var(--mute);font-weight:600}td.n,th.n{text-align:right;white-space:nowr
 
 
 def area_id(name):
-    """The page's id for an area; the control panel's Population map links here with the same rule (bnavSlug in tools/l2admin/src/navlayers.js)."""
+    """The page's id for an area."""
     return "z-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 

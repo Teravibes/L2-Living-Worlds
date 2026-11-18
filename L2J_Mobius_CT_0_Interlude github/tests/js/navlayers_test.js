@@ -100,78 +100,6 @@ check(refused, "a file with two tags on one line is refused, not guessed at");
 check(nav.bnavFlags(cruma, 5).some(f => /^thin: 2 spawns/.test(f)), "a 2-spawn area of a split ground is flagged thin");
 check(!nav.bnavFlags(cruma, 1).some(f => /^thin/.test(f)), "a whole ground is never thin");
 
-// 7. The map's jump ids are the zone review page's ids.
-const names = zones.map(x => nav.bnavGet(x, "name"));
-const py = childProcess.spawnSync("python3", ["-c", "import sys,json;sys.path.insert(0,sys.argv[1]);from build_zone_review import area_id;print(json.dumps([area_id(n) for n in json.load(sys.stdin)]))",
-  path.join(ROOT, "tools", "zone_review")], { input: JSON.stringify(names), encoding: "utf8" });
-if (py.status === 0) check(JSON.stringify(names.map(nav.bnavSlug)) === JSON.stringify(JSON.parse(py.stdout)), "bnavSlug matches area_id of build_zone_review.py for all " + names.length + " zones");
-else console.log("  skip  python3 not found: slug check");
-
-// 8. Map edits survive a rebuild: the map also writes map_edits.json, and the builders' last layer (apply_map_edits /
-// apply_place_edits in tools/build_living_zones.py) applied to the generated files gives what the map saved.
-// The shipped files stand in for the builders' output.
-{
-  const canon = (text, sorted) => {
-    const out = [];
-    for (const line of text.split("\n")){
-      const t = line.replace(/<!--.*?-->/g, "").trim();
-      if (!t || t.startsWith("<?") || t.startsWith("</")) continue;
-      const m = /^<([\w.-]+)/.exec(t);
-      if (m) out.push(JSON.stringify([m[1], [...t.matchAll(/([\w:.-]+)="([^"]*)"/g)].map(a => [a[1], a[2].replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")])]));
-    }
-    return (sorted ? out.sort() : out).join("\n");
-  };
-  const rebuild = (edits, zonesText, placesText) => {
-    const r = childProcess.spawnSync("python3", ["-c", "import sys,json;sys.path.insert(0,sys.argv[1]);import build_living_zones as b;d=json.load(sys.stdin);z=b.apply_map_edits(d['z'],d['e']);" +
-      "print(json.dumps({'z':z,'twice':b.apply_map_edits(z,d['e']),'p':b.apply_place_edits(d['p'],d['e'])}))", path.join(ROOT, "tools")],
-      { input: JSON.stringify({ z: zonesText, p: placesText, e: edits }), encoding: "utf8", maxBuffer: 1 << 26 });
-    if (r.status !== 0) throw new Error(r.stderr);
-    return JSON.parse(r.stdout);
-  };
-  const genZones = read("zones.xml"), genPlaces = read("quest_places.xml");
-  const d = { zones: nav.bnavParse(genZones), places: nav.bnavParse(genPlaces) };
-  const snap = nav.bnavSnapshot(d), zl = () => nav.bnavEls(nav.bnavRoot(d.zones), "zone"), byName = n => zl().find(z => nav.bnavGet(z, "name") === n);
-  const proot = nav.bnavRoot(d.places), hunt = (zone, npc, count) => nav.bnavAdd(proot, "hunt", { zone, npc, count }, true);
-  nav.bnavSet(nav.bnavEls(byName("Cruma Tower: Area 1"), "spot")[0], "x", 17000);               // move a spot
-  nav.bnavSet(byName("Cruma Tower: Area 2"), "minLevel", 37);                                    // a field
-  nav.bnavSet(byName("Cruma Tower: Area 2"), "description", "by the gate", true);                // a new optional field
-  nav.bnavRenameZone(d, byName("Kirunak's Hill: Area 4"), "Kirunak's Hill: Top");               // a rename (hunts follow)
-  const mz = byName("Cruma Tower: Area 3"); nav.bnavEls(mz, "monster").slice(1).forEach(m => nav.bnavRemove(mz, m));
-  nav.bnavSet(nav.bnavEls(mz, "monster")[0], "count", 9);                                         // monsters
-  const like = byName("Cruma Tower: Area 1"), area = nav.bnavNewArea(nav.bnavRoot(d.zones), like, "Cruma Tower: New area 1", byName("Cruma Tower: Area 3"));
-  nav.bnavAdd(area, "spot", { x: 1, y: 2, z: 3 }, true); nav.bnavAdd(area, "monster", { npcId: 20101, count: 4 }, true);   // a new area of a ground
-  const fresh = nav.bnavAdd(nav.bnavRoot(d.zones), "zone", { name: "New ground: New area 1", minLevel: 1, maxLevel: 10, mobLevel: "5.0", ground: "New ground" }, false, null);
-  nav.bnavAdd(fresh, "spot", { x: 5, y: 6, z: 7 }, true);                                         // a new ground
-  const gone = "Singing Waterfall: Area 2";
-  nav.bnavRemove(nav.bnavRoot(d.zones), byName(gone));
-  nav.bnavEls(proot, "hunt").filter(h => nav.bnavGet(h, "zone") === gone).forEach(h => nav.bnavRemove(proot, h));   // a delete (hunts go too)
-  hunt("Cruma Tower: Area 2", 20999, 3);                                                          // a quest hunt
-  const givers = nav.bnavEls(proot, "giver");
-  nav.bnavSet(givers[0], "x", -71000); nav.bnavRemove(proot, givers[1]);
-  nav.bnavAdd(proot, "giver", { quest: 999, town: "Gludio", npc: 30001, x: 1, y: 2 }, true);       // giver edit, delete, add
-  const saved1 = { z: nav.bnavSerialize(d.zones), p: nav.bnavSerialize(d.places) };
-  const edits1 = nav.bnavMergeEdits({}, snap, d);
-  const r1 = rebuild(edits1, genZones, genPlaces);
-  check(canon(genZones) !== canon(saved1.z) && canon(genPlaces, true) !== canon(saved1.p, true), "the edits really change both files (the checks below mean something)");
-  check(canon(r1.z) === canon(saved1.z), "rebuild + map_edits.json gives the zones.xml the map saved (" + Object.keys(edits1.zones).length + " zone edits, " + Object.keys(edits1.added).length + " added, " + edits1.deleted.length + " deleted, " + edits1.renames.length + " rename)");
-  check(r1.twice === r1.z, "applying the edits twice gives the same file as once");
-  check(canon(r1.p, true) === canon(saved1.p, true), "rebuild + map_edits.json gives the quest_places.xml the map saved");
-  check(rebuild({}, genZones, genPlaces).z === genZones, "no edits: the builder's output is left as it is");
-
-  // A later session on the saved files: rename the renamed zone again, rename the added area, move a spot of it.
-  const d2 = { zones: nav.bnavParse(saved1.z), places: nav.bnavParse(saved1.p) };
-  const snap2 = nav.bnavSnapshot(d2), by2 = n => nav.bnavEls(nav.bnavRoot(d2.zones), "zone").find(z => nav.bnavGet(z, "name") === n);
-  nav.bnavRenameZone(d2, by2("Kirunak's Hill: Top"), "Kirunak's Hill: Summit");
-  const a2 = by2("Cruma Tower: New area 1"); nav.bnavRenameZone(d2, a2, "Cruma Tower: Annex"); nav.bnavSet(nav.bnavEls(a2, "spot")[0], "y", 22);
-  nav.bnavSet(by2("Cruma Tower: Area 2"), "minLevel", 38);
-  const edits2 = nav.bnavMergeEdits(edits1, snap2, d2);
-  check(JSON.stringify(edits2.renames) === JSON.stringify([["Kirunak's Hill: Area 4", "Kirunak's Hill: Summit"]]), "a second rename folds into one (generated name -> latest)");
-  const r2 = rebuild(edits2, genZones, genPlaces);
-  check(canon(r2.z) === canon(nav.bnavSerialize(d2.zones)), "after a second session the rebuild still gives what the map saved");
-  check(canon(r2.p, true) === canon(nav.bnavSerialize(d2.places), true), "same for quest_places.xml");
-  check(JSON.stringify(nav.bnavMergeEdits(edits2, nav.bnavSnapshot(d2), d2)) === JSON.stringify(edits2), "a save with no edit leaves map_edits.json as it was");
-}
-
 // 8. Map edits survive a rebuild: the map also writes map_edits.json, and the builders' last layer (apply_map_edits /
 // apply_place_edits in tools/build_living_zones.py) applied to the generated files gives what the map saved.
 // The shipped files stand in for the builders' output.
@@ -270,6 +198,17 @@ else console.log("  skip  python3 not found: slug check");
   fs.rmSync(tmp, { recursive: true, force: true });
   const empty = nav.bnavParse('<zones>\n\t<zone name="X" minLevel="1" maxLevel="2">\n\t\t<spot x="0" y="0" z="0" />\n\t</zone>\n</zones>');
   check(nav.bnavZoneRows(nav.bnavEls(nav.bnavRoot(empty), "zone")[0], data) === null, "a zone with no known monster gets no row (the builder skips it too)");
+}
+
+// 10. Zone review inside the panel (the generated review page is not shipped with the launcher): the ground's areas side by side.
+{
+  const all = nav.bnavEls(nav.bnavRoot(nav.bnavParse(read("zones.xml"))), "zone"), sibs = all.filter(z => nav.bnavGet(z, "ground") === "Cruma Tower");
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const npcs = new Map(nav.bnavEls(sibs[0], "monster").map(m => [+nav.bnavGet(m, "npcId"), { name: "Mob" + nav.bnavGet(m, "npcId"), level: 33 }]));
+  const html = nav.bnavReviewHtml(sibs[0], sibs, { npcs }, esc);
+  check((html.match(/<tr/g) || []).length === sibs.length + 1, "the review lists every area of the ground (" + sibs.length + ")");
+  check(html.includes("Mob" + nav.bnavGet(nav.bnavEls(sibs[0], "monster")[0], "npcId") + " 33 ×") && html.includes('style="font-weight:bold"'), "it names the monsters with their level and marks the selected area");
+  check(nav.bnavReviewHtml(sibs[0], sibs, null, esc).includes("#"), "without game data it shows monster ids");
 }
 
 console.log(failures ? failures + " FAILED" : "all navigation layer checks passed");

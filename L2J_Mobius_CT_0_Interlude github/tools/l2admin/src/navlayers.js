@@ -119,8 +119,6 @@ function bnavRemove(parent, node){
 function bnavInt(v){ return /^-?\d+$/.test(String(v)); }
 function bnavSpawns(zone){ return bnavEls(zone, "monster").reduce((s, m) => s + Math.max(1, parseInt(bnavGet(m, "count"), 10) || 1), 0); }
 function bnavPoint(n){ return { x: +bnavGet(n, "x"), y: +bnavGet(n, "y"), z: +bnavGet(n, "z") }; }
-// The zone review page's id for an area (tools/zone_review/build_zone_review.py area_id, same rule).
-function bnavSlug(name){ return "z-" + String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
 
 // The flags the zone review page shows that zones.xml alone can tell, plus what would make the server skip the zone.
 function bnavFlags(zone, areasOfGround){
@@ -224,6 +222,23 @@ function bnavParsePairs(text){
     out.push([m[1], m[2]]);
   }
   return out;
+}
+
+// The zone review in the panel (the generated tools/zone_review page is not shipped): every area of the zone's ground side by side, with
+// its levels, spawns, spots, walk-in from the landing, flags and monster mix. data: bnavCombatData (names and levels), or null for ids only.
+function bnavReviewHtml(z, sibs, data, esc){
+  const rows = sibs.map(a => {
+    const tp = bnavEls(a, "teleport")[0], sp = bnavEls(a, "spot")[0];
+    const walk = tp && sp ? Math.round(Math.hypot(+bnavGet(tp, "x") - +bnavGet(sp, "x"), +bnavGet(tp, "y") - +bnavGet(sp, "y"))) : "";
+    const mons = bnavEls(a, "monster").map(m => [bnavGet(m, "npcId"), +bnavGet(m, "count")]).sort((x, y) => y[1] - x[1]).map(([id, c]) => {
+      const n = data && data.npcs.get(+id);
+      return esc(n ? n.name + " " + n.level : "#" + id) + " ×" + c;
+    }).join(", ");
+    const flags = bnavFlags(a, sibs.length).map(f => '<span class="chip" style="border-color:var(--danger)">' + esc(f) + "</span>").join(" ");
+    return "<tr" + (a === z ? ' style="font-weight:bold"' : "") + "><td>" + esc(bnavGet(a, "name").split(": ").pop()) + "</td><td>" + esc(bnavGet(a, "minLevel") + "-" + bnavGet(a, "maxLevel")) +
+      "</td><td>" + esc(bnavGet(a, "mobLevel")) + "</td><td>" + bnavSpawns(a) + "</td><td>" + bnavEls(a, "spot").length + "</td><td>" + walk + "</td><td>" + mons + (flags ? "<br>" + flags : "") + "</td></tr>";
+  }).join("");
+  return '<div style="margin-top:6px;overflow-x:auto"><b>' + esc(bnavGet(z, "ground")) + "</b>: " + sibs.length + ' area(s)<table style="font-size:12px;width:100%"><tr><th>area</th><th>levels</th><th>mob lvl</th><th>spawns</th><th>spots</th><th>walk-in</th><th>monsters</th></tr>' + rows + "</table></div>";
 }
 
 // ---- the edits file (map_edits.json): what the map changed, for the builders to apply after a rebuild ----
@@ -403,13 +418,13 @@ function bnavAddCombatRows(text, rows){
 
 if (typeof module !== "undefined" && module.exports){
   module.exports = { bnavParse, bnavSerialize, bnavRoot, bnavEls, bnavGet, bnavSet, bnavAdd, bnavRemove, bnavFlags, bnavValidate,
-    bnavRenameZone, bnavNewArea, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSlug, bnavSpawns, bnavSnapshot, bnavMergeEdits, bnavCombatData, bnavZoneRows, bnavAddCombatRows, BNAV_FILES, BNAV_EDITS };
+    bnavRenameZone, bnavNewArea, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSpawns, bnavReviewHtml, bnavSnapshot, bnavMergeEdits, bnavCombatData, bnavZoneRows, bnavAddCombatRows, BNAV_FILES, BNAV_EDITS };
 }
 
 /* ---------- the map side: mounted by the Population tab (fpcMount) ---------- */
 function bnavMount(api){
   const $ = api.$;
-  const st = { dir: null, docs: {}, dirty: {}, renames: [], combat: null, snap: null, edits: {}, gameData: null, sel: null, drag: null, addMode: false, error: "" };
+  const st = { dir: null, docs: {}, dirty: {}, renames: [], combat: null, snap: null, edits: {}, gameData: null, review: null, sel: null, drag: null, addMode: false, error: "" };
   const shown = () => ({ zones: $("bnavZones").checked, subzones: $("bnavSub").checked, walks: $("bnavWalks").checked, places: $("bnavPlaces").checked });
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const PALETTE = ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#e69f00", "#56b4e9", "#8c564b", "#b3a100", "#6a3d9a", "#1b9e77", "#e7298a"];
@@ -605,7 +620,14 @@ function bnavMount(api){
     if (on.places && st.docs.places) bnavEls(bnavRoot(st.docs.places), "giver").forEach(g => push("giver", g, null, g));
     return out;
   }
-  function select(sel){ st.sel = sel; st.addMode = false; render(); api.draw(); }
+  function select(sel){ st.sel = sel; st.addMode = false; if (st.review && (!sel || st.review.node !== sel.node)) st.review = null; render(); api.draw(); }
+  async function showReview(z){
+    if (st.review && st.review.node === z){ st.review = null; render(); return; }
+    let data = null;
+    try { data = await combatData(); } catch (_){ /* ids only */ }
+    st.review = { node: z, html: bnavReviewHtml(z, areasOf(bnavGet(z, "ground")), data, esc) };
+    if (st.sel && st.sel.node === z) render();
+  }
   function mousedown(mx, my, wx, wy){
     if (st.addMode && st.sel){
       const s = st.sel, tag = s.kind === "zone" ? "spot" : "point", list = bnavEls(s.node, tag);
@@ -672,7 +694,8 @@ function bnavMount(api){
       html += '<label>monsters (npcId count, one per line)</label><textarea data-bnav="monsters" rows="4" style="width:100%">' + esc(pairs(bnavEls(z, "monster"), "npcId", "count")) + "</textarea>";
       if (st.docs.places) html += '<label>quest hunts here (quest_places.xml: npc count)</label><textarea data-bnav="hunts" rows="2" style="width:100%">' + esc(pairs(bnavEls(bnavRoot(st.docs.places), "hunt").filter(h => bnavGet(h, "zone") === bnavGet(z, "name")), "npc", "count")) + "</textarea>";
       if (sibs.length > 1) html += '<div class="muted" style="margin-top:6px">Areas of ' + esc(ground) + ": " + sibs.map((a, i) => a === z ? "<b>" + (i + 1) + "</b>" : '<a href="#" data-area="' + i + '">' + esc(bnavGet(a, "name").split(": ").pop()) + "</a>").join(" · ") + "</div>";
-      html += '<div class="row" style="margin-top:6px"><button class="sec" data-act="review">Open in zone review</button><button class="sec" data-act="newarea">+ Area of this ground</button><button data-act="delete">Delete zone</button></div>';
+      if (st.review && st.review.node === z) html += st.review.html;
+      html += '<div class="row" style="margin-top:6px"><button class="sec" data-act="review">' + (st.review && st.review.node === z ? "Hide zone review" : "Zone review") + '</button><button class="sec" data-act="newarea">+ Area of this ground</button><button data-act="delete">Delete zone</button></div>';
     } else if (s.kind === "walk"){
       html += "<b>" + esc(bnavGet(s.parent, "name")) + " walk</b> <span class=\"muted\">" + bnavEls(s.node, "point").length + " points</span>";
       html += input("a:npcs", "npcs (the walk leads to these NPC ids)", bnavGet(s.node, "npcs"));
@@ -745,8 +768,7 @@ function bnavMount(api){
       } else if (s.kind === "walk") bnavRemove(s.parent, s.node);
       else bnavRemove(bnavRoot(st.docs.places), s.node);
       st.sel = null;
-    } else if (what === "review"){
-      window.open("../zone_review/index.html#" + bnavSlug(bnavGet(s.node, "name")), "_blank"); return;
+    } else if (what === "review"){ showReview(s.node); return;
     } else if (what === "newarea"){ addZone(s.node); return; }
     touch(kind); render(); api.draw();
   }

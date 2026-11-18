@@ -132,12 +132,12 @@ final class ColdLifeQuests
 		if (quest == null)
 		{
 			// On its way to a pet quest NPC it finishes that stop first: a class change set now would be taken at that NPC's town.
-			if (bot.isOnSub() || !ClassPath.due(bot.getClassId(), bot.getLevel()) || CLASS_MASTER.equals(bot.getActivity())) // a subclass takes no class change
+			if (bot.isOnSub() || CLASS_MASTER.equals(bot.getActivity()) || !(ClassPath.due(bot.getClassId(), bot.getLevel()) || ((ClassPath.tier(bot.getClassId()) == 1) && (bot.getLevel() >= EARLIEST_CLASS_QUEST)))) // a subclass takes no class change
 			{
 				return;
 			}
 			final int target = ClassPath.next(bot.getClassId(), bot.getId(), bot.getName());
-			if ((target < 0) || (ClassPath.master(bot.getClassId(), target) == null))
+			if ((target < 0) || (ClassPath.master(bot.getClassId(), target) == null) || !classQuestsOpen(bot.getClassId(), bot.getLevel(), target, context.quests()))
 			{
 				return;
 			}
@@ -589,7 +589,7 @@ final class ColdLifeQuests
 		return new String[]
 		{
 			reason,
-			masterBlocker(ClassPath.master(bot.getClassId(), quest.target()), "class master", bot, town, context)
+			changeWaits(bot, quest) ? ("changes class at level " + changeLevel(bot)) : masterBlocker(ClassPath.master(bot.getClassId(), quest.target()), "class master", bot, town, context)
 		};
 	}
 
@@ -610,6 +610,19 @@ final class ColdLifeQuests
 			reason,
 			((town != null) && (town.trainer(bot.getClassId()) != null)) ? null : masterBlocker(ClassPath.trainer(bot.getClassId()), "trainer", bot, town, context)
 		};
+	}
+
+	/** @return whether the bot has done its class quests (FPC-532: taken early) but is below the level the class change itself needs */
+	static boolean changeWaits(ColdBot bot, ClassPath.Quest quest)
+	{
+		return (quest != null) && (quest.stage() == ClassPath.Stage.RETURN) && !ClassPath.due(bot.getClassId(), bot.getLevel());
+	}
+
+	/** @return the level the bot's next class change needs */
+	private static int changeLevel(ColdBot bot)
+	{
+		final int tier = ClassPath.tier(bot.getClassId());
+		return ((tier >= 0) && (tier < ClassPath.CHANGE_LEVELS.length)) ? ClassPath.CHANGE_LEVELS[tier] : 0;
 	}
 
 	/** @return whether a bot too poor for the gatekeepers runs to this master: its class change is worth the walk, a few skills are not */
@@ -737,7 +750,7 @@ final class ColdLifeQuests
 			return (questCost(bot, context) <= bot.getAdena()) && visitQuestNpc(bot, town, step, now, context, events); // it waits until it can pay what the NPC is handed
 		}
 		final ClassPath.Quest quest = bot.getQuest();
-		if ((context.classQuestMs() == null) || (quest == null) || !quest.needsMaster())
+		if ((context.classQuestMs() == null) || (quest == null) || !quest.needsMaster() || changeWaits(bot, quest))
 		{
 			return false;
 		}
@@ -1714,6 +1727,10 @@ final class ColdLifeQuests
 	/** @return the stop the bot is on when it is a visit (talk, hand in), else null */
 	private static ColdQuest.Task questVisit(ColdBot bot, Context context)
 	{
+		if (classQuestWaits(bot, context.quests()))
+		{
+			return null; // its next class quest opens at a higher level (FPC-532)
+		}
 		final ColdQuest.Task task = ColdQuest.current(context.quests(), questState(bot, context));
 		return ((task != null) && !task.hunt() && !task.raid()) ? task : null; // a raid stop waits on the raid party (raidKilled), it is no visit
 	}
@@ -1729,8 +1746,87 @@ final class ColdLifeQuests
 		{
 			return null; // a stalled quest it no longer walks: it hunts where it fits until the timer ends it (FPC-434)
 		}
+		if (classQuestWaits(bot, context.quests()))
+		{
+			return null; // its next class quest opens at a higher level (FPC-532)
+		}
 		final ColdQuest.Task task = ColdQuest.current(context.quests(), questState(bot, context));
 		return ((task != null) && task.hunt()) ? task : null;
+	}
+
+	/**
+	 * @param bot the bot
+	 * @param context the world
+	 * @return whether the bot's walked quest has an NPC to see next (FPC-530: such stops are walked back to back in one turn)
+	 */
+	static boolean onQuestStop(ColdBot bot, Context context)
+	{
+		return (context.quests() != null) && (questVisit(bot, context) != null);
+	}
+
+	/**
+	 * The level each second class quest opens at (FPC-532), from the quest scripts: the Trials at 35, the Testimonies at 37, the Tests at 39. A bot
+	 * takes its second class quests at the first one's level and starts each next one when it reaches that one's level, as players do them in
+	 * doses; it still changes class at level 40.
+	 * shortcut: the level is the highest any step of the script checks (Trials 36, Testimonies 38), so no step is walked below its check; upgrade by
+	 * gating each step at its own level.
+	 */
+	static final Map<Integer, Integer> CLASS_QUEST_LEVELS = classQuestLevels();
+
+	/** The lowest level in CLASS_QUEST_LEVELS: below it no second class quest opens. */
+	static final int EARLIEST_CLASS_QUEST = 36;
+
+	private static Map<Integer, Integer> classQuestLevels()
+	{
+		final Map<Integer, Integer> levels = new HashMap<>();
+		for (int quest = 211; quest <= 233; quest++)
+		{
+			levels.put(quest, (quest <= 216) ? 36 : (quest <= 221) ? 38 : 39);
+		}
+		return levels;
+	}
+
+	/** @return the level the quest opens at (its CLASS_QUEST_LEVELS entry), 0 for a quest with no such gate */
+	static int classQuestLevel(int quest)
+	{
+		return CLASS_QUEST_LEVELS.getOrDefault(quest, 0);
+	}
+
+	/**
+	 * @param bot the bot
+	 * @param quests the quest tables
+	 * @return whether the bot is on its class quests but the next one has not started and opens above its level (FPC-532): it hunts until then
+	 */
+	static boolean classQuestWaits(ColdBot bot, ColdQuest.Data quests)
+	{
+		final ClassPath.Quest quest = bot.getQuest();
+		if ((quest == null) || !quest.runs() || (quests == null))
+		{
+			return false;
+		}
+		final ColdQuest.State state = ColdQuest.State.decode(bot.getQuestRun());
+		return (state != null) && !state.finished() && (state.task() == 0) && (bot.getLevel() < classQuestLevel(state.quests().get(0)));
+	}
+
+	/**
+	 * @param classId the bot's class
+	 * @param level its level
+	 * @param target the class it changes into
+	 * @param quests the quest tables
+	 * @return whether it takes its class quests now: at the change level, or for a second class change at the level its first quest opens (FPC-532)
+	 */
+	static boolean classQuestsOpen(int classId, int level, int target, ColdQuest.Data quests)
+	{
+		if (ClassPath.due(classId, level))
+		{
+			return true;
+		}
+		if ((quests == null) || (ClassPath.tier(classId) != 1) || (quests.timerReason(classId, target) != null))
+		{
+			return false;
+		}
+		final List<Integer> list = quests.quests(classId, target);
+		return (list != null) && !list.isEmpty() && (classQuestLevel(list.get(0)) > 0) && (level >= classQuestLevel(list.get(0)));
 	}
 
 	/**
@@ -1786,7 +1882,7 @@ final class ColdLifeQuests
 	 */
 	public static ZoneCatalog.Point questHome(ColdBot bot, Zone zone, ColdQuest.Data quests, ZoneCatalog catalog)
 	{
-		if ((zone == null) || (quests == null) || (bot.getQuestSkipAt() > 0L))
+		if ((zone == null) || (quests == null) || (bot.getQuestSkipAt() > 0L) || classQuestWaits(bot, quests))
 		{
 			return null;
 		}
@@ -1904,7 +2000,7 @@ final class ColdLifeQuests
 			}
 			return;
 		}
-		final ColdQuest.Task task = ColdQuest.current(context.quests(), state);
+		final ColdQuest.Task task = classQuestWaits(bot, context.quests()) ? null : ColdQuest.current(context.quests(), state); // FPC-532: waiting for a level is no stall
 		if ((task == null) || !task.hunt() || (_questStallMs <= 0L))
 		{
 			if (bot.getQuestStall() != null)
@@ -2414,6 +2510,11 @@ final class ColdLifeQuests
 				events.add(new DecisionLog.Event(null, "Took the quest for " + ClassPath.name(quest.target()) + " from the class master in " + where + ". Hunts for it for about " + minutes(huntMs)));
 				return;
 			}
+		}
+		if (changeWaits(bot, quest))
+		{
+			events.add(new DecisionLog.Event(null, "Has the quests for " + ClassPath.name(quest.target()) + " done but changes class at level " + changeLevel(bot)));
+			return;
 		}
 		final int tierBefore = ClassPath.tier(bot.getClassId());
 		bot.setClassId(quest.target());

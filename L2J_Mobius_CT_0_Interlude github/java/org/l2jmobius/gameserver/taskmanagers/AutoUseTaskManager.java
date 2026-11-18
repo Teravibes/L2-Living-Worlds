@@ -28,6 +28,7 @@ import org.l2jmobius.gameserver.config.custom.AutoPlayConfig;
 import org.l2jmobius.gameserver.data.xml.PetSkillData;
 import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
+import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Playable;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -141,7 +142,9 @@ public class AutoUseTaskManager
 					}
 				}
 				
-				if (AutoPlayConfig.ENABLE_AUTO_POTION && !isInPeaceZone && (player.getCurrentHpPercent() < player.getAutoPlaySettings().getAutoPotionPercent()))
+				// Project hook (FPC-527): a phantom or living bot does not drink in a duel. The duel puts its HP back when it ends, so every
+				// potion it drank was lost, and two low level bots healing each other through a slow duel used up their whole stack.
+				if (AutoPlayConfig.ENABLE_AUTO_POTION && !isInPeaceZone && (player.getCurrentHpPercent() < player.getAutoPlaySettings().getAutoPotionPercent()) && !(player.isInDuel() && PhantomManager.getInstance().isPhantom(player)))
 				{
 					final int itemId = player.getAutoUseSettings().getAutoPotionItem();
 					if (itemId > 0)

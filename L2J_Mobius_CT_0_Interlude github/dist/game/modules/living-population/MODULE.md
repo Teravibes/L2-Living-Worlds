@@ -669,7 +669,7 @@ Every place a design is made goes through the same code (`LivingPopulationManage
   holding a slot, so the next design in line is born; it is tried again once the name is free or the design is renamed. A level 1
   bot with a home town arrives in that town, does its errands and picks its first zone from there (with no home town it starts in
   its race's newbie grounds, as any newborn). Above level 1 the bot is phased to its starting level by the phase snapshot step (all or nothing): its class on its own
-  path for that level, its class change quests recorded as done, the skills of that level and the SP for the skills it learns next, a set of the grade `LivingGear.allowedGrade` gives that level, supplies, a zone
+  path for that level, its class change quests recorded as done, the skills of that level and the SP for the skills it learns next, the best gear of the grade `LivingGear.allowedGrade` gives that level (the gear rules' top pick for every slot its class and role wear, with an open purse: the weapon that fits its class, the armor table's first set for its role and the best jewelry, as a phase band's set), supplies, a zone
   picked from its home town, and `CustomBotStartAdena` adena (default 10,000,000, the same at every starting level), all booked in the ledger as admin grants. The `PhaseFile` population works
   exactly as before and never phases a custom bot.
 - **Life.** It dies and comes back like any bot and never retires. Its class changes follow its design's path, cold and hot

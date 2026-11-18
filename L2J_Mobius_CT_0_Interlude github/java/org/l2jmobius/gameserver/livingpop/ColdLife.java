@@ -1005,8 +1005,47 @@ public final class ColdLife
 	public static void advance(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
 		tendStore(bot, now, context, events);
-		advanceLife(bot, now, elapsedMs, context, events);
+		if (questErrands(bot, now, context))
+		{
+			// FPC-530: a bot on its quest's NPC stops walks them back to back. Each step is played at the time its leg ended, so the next
+			// leg starts there and not at this turn's time: a turn spaced minutes from the last (3,300 bots at 128 a 30 s tick is ~13 min)
+			// covers every stop that fits into it, as a hunting turn fills its span with kills, instead of one stop and the rest idle.
+			for (int step = 0; (step < QUEST_CHAIN_STEPS) && questErrands(bot, now, context); step++)
+			{
+				final long endAt = bot.getLeg().endAt();
+				advanceLife(bot, endAt, 0L, context, events);
+				if ((bot.getLeg() == null) || (bot.getLeg().endAt() <= endAt))
+				{
+					break; // no new leg, or one that does not move the clock: the next turn goes on from here
+				}
+			}
+		}
+		else
+		{
+			advanceLife(bot, now, elapsedMs, context, events);
+		}
 		tendStore(bot, now, context, events); // the step may have ended the break
+	}
+
+	/** At most this many quest stops are walked in one turn (a guard; a 13 minute turn holds about ten). */
+	static final int QUEST_CHAIN_STEPS = 24;
+
+	/** The town and travel steps a quest's NPC stops are made of (FPC-530); hunting, breaks and the rest keep one step a turn. */
+	private static final Set<String> QUEST_CHAIN_ACTIVITIES = Set.of(CLASS_MASTER, TO_TOWN, IN_TOWN, ESCAPING, WALKING_TO_TOWN);
+
+	/**
+	 * @return whether the bot is between two stops of a walked quest (an NPC to see or a class master to hand in to) and the leg it is on ended before
+	 *         {@code now}: such a step is played at the leg's end (FPC-530)
+	 */
+	static boolean questErrands(ColdBot bot, long now, Context context)
+	{
+		final TravelLeg leg = bot.getLeg();
+		if ((leg == null) || !leg.done(now) || (context == null) || !QUEST_CHAIN_ACTIVITIES.contains(bot.getActivity()))
+		{
+			return false;
+		}
+		final ClassPath.Quest quest = bot.getQuest();
+		return ColdLifeQuests.onQuestStop(bot, context) || ((quest != null) && quest.needsMaster() && (context.classQuestMs() != null));
 	}
 
 	/** When an idle bot with nothing to list looks again (bot id to LivingClock time). */
@@ -3100,6 +3139,30 @@ public final class ColdLife
 	public static ColdQuest.Task questFight(ColdBot bot, Context context)
 	{
 		return ColdLifeQuests.questFight(bot, context);
+	}
+
+	/** See {@link ColdLifeQuests#classQuestLevel}. */
+	public static int classQuestLevel(int quest)
+	{
+		return ColdLifeQuests.classQuestLevel(quest);
+	}
+
+	/** See {@link ColdLifeQuests#classQuestsOpen}. */
+	public static boolean classQuestsOpen(int classId, int level, int target, ColdQuest.Data quests)
+	{
+		return ColdLifeQuests.classQuestsOpen(classId, level, target, quests);
+	}
+
+	/** See {@link ColdLifeQuests#classQuestWaits}. */
+	public static boolean classQuestWaits(ColdBot bot, ColdQuest.Data quests)
+	{
+		return ColdLifeQuests.classQuestWaits(bot, quests);
+	}
+
+	/** See {@link ColdLifeQuests#changeWaits}. */
+	public static boolean changeWaits(ColdBot bot, ClassPath.Quest quest)
+	{
+		return ColdLifeQuests.changeWaits(bot, quest);
 	}
 
 	/** See {@link ColdLifeQuests#questOutOfReach}. */

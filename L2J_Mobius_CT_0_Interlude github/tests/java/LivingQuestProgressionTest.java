@@ -509,6 +509,28 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("it ends as the new class with the script's experience and SP and no quest place left", (bot.getClassId() == target) && (bot.getQuest() == null) && (bot.getQuestRun() == null) && (bot.getExpIntoLevel() == 1000L) && (bot.getSp() == 200L));
 		check("and it never ran the flat timer", texts.stream().noneMatch(t -> t.contains("Hunts for it for about")));
 
+		// FPC-530: a turn that comes long after its leg ended walks every quest stop that fits, not one (3,300 bots: a turn every ~13 minutes).
+		final ColdBot chained = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		chained.setClassId(18);
+		chained.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, target, 0L));
+		chained.setQuestRun(new ColdQuest.State(List.of(9001), 0, new HashMap<>()).encode());
+		chained.setTown("Alpha");
+		chained.setActivity(ColdLife.IN_TOWN);
+		chained.setLeg(new TravelLeg(new Point(0, 0, 0), new Point(0, 0, 0), 0L, 1_000L));
+		final List<DecisionLog.Event> chainLog = new ArrayList<>();
+		ColdLife.advance(chained, 900_000L, 900_000L, context, chainLog);
+		check("a late turn sets off for the quest NPC and sees it in the same turn", chainLog.stream().anyMatch(e -> e.text().startsWith("Heads to Quest Giver")) && chainLog.stream().anyMatch(e -> e.text().equals("Saw Quest Giver for the class change quest Test Quest")));
+		final ColdBot onTime = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+		onTime.setClassId(18);
+		onTime.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, target, 0L));
+		onTime.setQuestRun(new ColdQuest.State(List.of(9001), 0, new HashMap<>()).encode());
+		onTime.setTown("Alpha");
+		onTime.setActivity(ColdLife.IN_TOWN);
+		onTime.setLeg(new TravelLeg(new Point(0, 0, 0), new Point(0, 0, 0), 0L, 1_000L));
+		final List<DecisionLog.Event> onTimeLog = new ArrayList<>();
+		ColdLife.advance(onTime, 1_000L, 1_000L, context, onTimeLog);
+		check("a turn right at its leg's end still takes one step (the walk to the NPC is not over yet)", onTimeLog.stream().anyMatch(e -> e.text().startsWith("Heads to Quest Giver")) && onTimeLog.stream().noneMatch(e -> e.text().startsWith("Saw Quest Giver")));
+
 		// The place is kept in the stats counters of its row, with no new column.
 		final ColdBot mid = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
 		mid.setClassId(18);
@@ -587,6 +609,27 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		// FPC-419: a hunt mapped to a zone above the bot's reach (Tanor Canyon, monsters 46 to 51, for a level 40 second-class quest) is drawn where it hunts.
 		final ZoneCatalog.Zone tanor = shipped.zone("Tanor Canyon");
 		check("Tanor Canyon is out of a level 40 bot's reach for a quest hunt, within a level 43 bot's, and a zone with no monster level never is", (tanor != null) && ColdLife.questOutOfReach(40, tanor) && !ColdLife.questOutOfReach(43, tanor) && !ColdLife.questOutOfReach(1, null));
+		// FPC-531: a hunt in a zone the bot has far outgrown (Death Pass, monsters 36, for a level 66 bot) is drawn where it levels too.
+		final ZoneCatalog.Zone deathPass = shipped.zone("Death Pass: Area 1");
+		check("Death Pass: Area 1 is walked for a quest hunt up to level 46 and drawn from level 47 (a level 66 bot no longer goes there)", (deathPass != null) && !ColdLife.questOutOfReach(36, deathPass) && !ColdLife.questOutOfReach(46, deathPass) && ColdLife.questOutOfReach(47, deathPass) && ColdLife.questOutOfReach(66, deathPass));
+		// FPC-532: the second class quests open at their scripts' levels and are taken in doses.
+		check("the Trials open at 36, the Testimonies at 38, the Tests at 39, other quests have no gate", (ColdLife.classQuestLevel(211) == 36) && (ColdLife.classQuestLevel(216) == 36) && (ColdLife.classQuestLevel(217) == 38) && (ColdLife.classQuestLevel(222) == 39) && (ColdLife.classQuestLevel(233) == 39) && (ColdLife.classQuestLevel(401) == 0));
+		check("a Warrior takes the Gladiator quests at 36, not at 35; a Human Fighter still waits for 20", !ColdLife.classQuestsOpen(1, 35, 2, actual) && ColdLife.classQuestsOpen(1, 36, 2, actual) && !ColdLife.classQuestsOpen(0, 19, 1, actual) && ColdLife.classQuestsOpen(0, 20, 1, actual));
+		final ColdBot dosed = bot(37, "Near Woods", 20_000L, 10L, 2L, 5000);
+		dosed.setClassId(1);
+		dosed.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 2, 0L));
+		dosed.setQuestRun(new ColdQuest.State(List.of(217, 222), 0, new HashMap<>(Map.of(2627, 1))).encode());
+		final boolean waitsAt37 = ColdLife.classQuestWaits(dosed, actual);
+		dosed.setLevel(38);
+		final boolean waitsAt38 = ColdLife.classQuestWaits(dosed, actual);
+		dosed.setQuestRun(new ColdQuest.State(List.of(217, 222), 1, new HashMap<>()).encode());
+		dosed.setLevel(37);
+		check("Testimony of Trust waits for level 38 before it starts, and a quest under way is never held back", waitsAt37 && !waitsAt38 && !ColdLife.classQuestWaits(dosed, actual));
+		dosed.setQuest(new ClassPath.Quest(ClassPath.Stage.RETURN, 2, 0L));
+		dosed.setLevel(39);
+		final boolean changeAt39 = ColdLife.changeWaits(dosed, dosed.getQuest());
+		dosed.setLevel(40);
+		check("with its quests done at 39 it changes class only at 40", changeAt39 && !ColdLife.changeWaits(dosed, dosed.getQuest()));
 		// FPC-438: a zone takes one bot per two monsters it spawns at most, and a bot that finds nothing to fight leaves it.
 		final ZoneCatalog.Zone plateau = shipped.zone("The Immortal Plateau");
 		check("The Immortal Plateau (11 monsters) takes 6 bots, a zone of 32 monsters or more keeps the full ZoneCapacity, and 0 stays unlimited", (plateau != null) && (ZoneChooser.capacityOf(plateau, 16) == 6) && shipped.zones().stream().anyMatch(z -> ZoneChooser.capacityOf(z, 16) == 16) && (ZoneChooser.capacityOf(plateau, 0) == 0));

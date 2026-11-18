@@ -95,6 +95,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testDropUnwearable();
 		testGifts();
 		testGiveBagGifts();
+		testGiveBagGearCheck();
 		testAdminGiftList();
 		System.out.println("LivingShoppingTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
@@ -2071,16 +2072,34 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final ColdLife.Context context = storageContext(20, null);
 		final ColdBot given = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
 		final ColdBot found = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
-		check("the Bag slot puts a simulated bot's material in its bag (BotItems), not marked as a gift", (GiveItems.bagCold(given, IRON_ORE, 30L, true, false) == 30L) && (given.getItems().held(IRON_ORE) == 30L) && !given.isGift(IRON_ORE));
+		check("the Bag slot puts a simulated bot's material in its bag (BotItems), not marked as a gift", (GiveItems.bagCold(given, IRON_ORE, 30L, true, false, context, new ArrayList<>()) == 30L) && (given.getItems().held(IRON_ORE) == 30L) && !given.isGift(IRON_ORE));
 		found.getItems().takeIn(IRON_ORE, 30L);
 		check("a given material is kept no more than a found one", ColdLife.keep(given, context).getOrDefault(IRON_ORE, 0L).equals(ColdLife.keep(found, context).getOrDefault(IRON_ORE, 0L)));
 		final BotItems.Visit sold = given.getItems().visit(ColdLife.keep(given, context), 10, context.storage().catalog());
 		check("a town visit sells the given ore as it would a found one", (sold.sold().getOrDefault(IRON_ORE, 0L) == 30L) && (given.getItems().held(IRON_ORE) == 0L));
-		check("gear in the Bag slot is a gift, never sold", (GiveItems.bagCold(given, 13, 1L, false, true) == 1L) && given.isGift(13) && (ColdLife.keep(given, context).getOrDefault(13, 0L) == 1L));
+		check("gear in the Bag slot is a gift, never sold", (GiveItems.bagCold(given, 13, 1L, false, true, context, new ArrayList<>()) == 1L) && given.isGift(13) && (ColdLife.keep(given, context).getOrDefault(13, 0L) == 1L));
 		final ColdBot reloaded = new ColdBot();
 		reloaded.setStatsJson(given.getStatsJson());
 		check("the mark survives a save, so a restart or a switch to live does not sell it either", reloaded.isGift(13) && !reloaded.isGift(IRON_ORE));
-		check("a stack stops at one stack, as its live character holds it", (GiveItems.bagCold(given, IRON_ORE, Integer.MAX_VALUE, true, false) == Integer.MAX_VALUE) && (GiveItems.bagCold(given, IRON_ORE, 5L, true, false) == 0L));
+		check("a stack stops at one stack, as its live character holds it", (GiveItems.bagCold(given, IRON_ORE, Integer.MAX_VALUE, true, false, context, new ArrayList<>()) == Integer.MAX_VALUE) && (GiveItems.bagCold(given, IRON_ORE, 5L, true, false, context, new ArrayList<>()) == 0L));
+	}
+
+	static void testGiveBagGearCheck() throws Exception
+	{
+		// Owner's call (Nov 17): gear given through a simulated bot's Bag slot is weighed at once by its own town-visit gear check
+		// (ColdLife.wearSaved), as a live bot weighs a Bag gift at once: a better sword goes on now, not at the next town visit.
+		final ColdLife.Context context = storageContext(20, null);
+		final ColdBot bot = bot(20, "Near Woods", 0L, 10L, 2L, 5000);
+		bot.setGear("weapon:11,chest:22");
+		final String before = bot.getGear();
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		GiveItems.bagCold(bot, 13, 1L, false, true, context, events);
+		check("the given D sword is worn at once (was " + before + ", now " + bot.getGear() + ")", Integer.valueOf(13).equals(LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON)) && (bot.getItems().held(13) == 0L));
+		check("the sword it wore goes to its bag, and the change is logged", (bot.getItems().held(11) == 1L) && events.stream().anyMatch(e -> e.text().startsWith("Put on Sword of D")));
+		final ColdBot plain = bot(20, "Near Woods", 0L, 10L, 2L, 5000);
+		plain.setGear(before);
+		GiveItems.bagCold(plain, IRON_ORE, 5L, true, false, context, new ArrayList<>());
+		check("a material changes nothing it wears", before.equals(plain.getGear()));
 	}
 
 	static void testAdminGiftList() throws Exception
@@ -2091,7 +2110,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final ColdBot bot = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
 		for (int kind = 0; kind < 20; kind++)
 		{
-			GiveItems.bagCold(bot, 5000 + kind, 3L, true, true);
+			GiveItems.bagCold(bot, 5000 + kind, 3L, true, true, context, new ArrayList<>());
 		}
 		final Map<Integer, Long> kept = ColdLife.keep(bot, context);
 		boolean all = true;

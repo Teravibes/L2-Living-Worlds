@@ -456,15 +456,19 @@ public final class GiveItems
 	 * The Bag slot for a simulated bot: the item goes into its bag (BotItems) the way its live character's pick-ups go in (takeIn: never
 	 * refused for room, its next town visit sorts the bag). Only gear (weapons, armor, jewels) is marked as a gift ({@link #markGift}):
 	 * never sold, kept in its warehouse; materials, recipes and other items are plain bag items it sells or uses as usual (owner's call,
-	 * Nov 17). A stackable item stops at one stack ({@link #stackRoom}), as its live character holds it.
+	 * Nov 17). Gear is weighed at once by the bot's own look at its bag, the one its town visits run (ColdLife wearSaved: it goes on
+	 * when it beats what it wears), as a live bot weighs a Bag gift at once. A stackable item stops at one stack ({@link #stackRoom}), as
+	 * its live character holds it.
 	 * @param bot the bot (the caller holds its lock)
 	 * @param itemId the item
 	 * @param count how many the GM gives
 	 * @param stackable whether the item stacks
 	 * @param gear whether it is gear the bots wear (GearCatalog.piece)
+	 * @param context the bots' model for the gear check (null when travel is off: no gear check, as no town visit makes one)
+	 * @param events gets the gear check's "Put on ..." lines
 	 * @return how many went in (0 when its stack is full)
 	 */
-	public static long bagCold(ColdBot bot, int itemId, long count, boolean stackable, boolean gear)
+	public static long bagCold(ColdBot bot, int itemId, long count, boolean stackable, boolean gear, ColdLife.Context context, List<DecisionLog.Event> events)
 	{
 		final long room = stackable ? stackRoom(bot.getItems().held(itemId), count) : count;
 		if (room > 0L)
@@ -473,6 +477,10 @@ public final class GiveItems
 			if (gear)
 			{
 				markGift(bot, itemId);
+				if (context != null)
+				{
+					ColdLife.wearSaved(bot, context, events);
+				}
 			}
 		}
 		return room;

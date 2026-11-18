@@ -552,7 +552,10 @@ final class LivingGiveItems
 					return GiveItems.Verdict.no((refused != null) ? refused : tooMany);
 				}
 				final boolean gift = shop().piece(request.itemId()) != null; // only gear is a gift, never sold; other items are the bot's to sell or use
-				final long count = GiveItems.bagCold(bot, request.itemId(), request.count(), template.isStackable(), gift);
+				final List<DecisionLog.Event> worn = new ArrayList<>();
+				final long count = GiveItems.bagCold(bot, request.itemId(), request.count(), template.isStackable(), gift, _host.handoff().life(), worn); // gear: its town visit's gear check runs now
+				final StringBuilder wore = new StringBuilder();
+				worn.forEach(event -> wore.append("; ").append(event.text()));
 				if (count <= 0L)
 				{
 					return GiveItems.Verdict.no(who + " carries as many " + template.getName() + " as one stack holds (" + DecisionLog.num(Integer.MAX_VALUE) + ")");
@@ -560,10 +563,11 @@ final class LivingGiveItems
 				afterGift(bot, () ->
 				{
 					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + template.getName() + " by a GM" + (gift ? " (a gift: never sold)" : ""));
+					worn.forEach(event -> bot.getDecisions().add(now, event.key(), event.text()));
 					bookItems(bot, request.itemId(), count);
 					_host.dao().update(bot);
 				});
-				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + template.getName() + " in " + who + "'s bag" + (gift ? " as a gift (never sold)" : "") + ((count < request.count()) ? " (as many as one stack holds now)" : ""));
+				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + template.getName() + " in " + who + "'s bag" + (gift ? " as a gift (never sold)" : "") + ((count < request.count()) ? " (as many as one stack holds now)" : "") + wore);
 			}
 			default:
 			{

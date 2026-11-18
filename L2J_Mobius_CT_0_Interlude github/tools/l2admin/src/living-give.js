@@ -132,9 +132,9 @@ function lpGiveSentence(b, slot, item, count){
     return "Teaches " + b.name + " " + item.n + (item.pn ? " (makes " + item.pn + ")" : "") + " " + how + "." + known;
   }
   // Only gear in the bag is a gift as a player's (the server's rule: GiveItems.markGift, LivingGifts.given); other items are the bot's to sell or use.
-  // Gear: a live bot weighs it at once by the player-gift rule (LivingGear.giftTarget); a simulated one at its next town visit by its own bag look (wearSaved).
+  // Gear: a live bot weighs it at once by the player-gift rule (LivingGear.giftTarget); a simulated one at once by its town visit's own bag look (wearSaved).
   if (item.c !== "g") return "Puts " + n + " " + item.n + " in " + b.name + "'s bag.";
-  const wear = b.hot ? ", and wears it if its class uses it and it is not much weaker than what it wears" : ", and wears it from its next town visit if it beats what it wears";
+  const wear = b.hot ? ", and wears it if its class uses it and it is not much weaker than what it wears" : ", and wears it at once if it beats what it wears";
   return "Puts " + n + " " + item.n + " in " + b.name + "'s bag as a gift: it never sells it" + wear + ".";
 }
 function lpGiveEntry(b, slot, item, count, force){

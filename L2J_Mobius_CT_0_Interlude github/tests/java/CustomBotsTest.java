@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.l2jmobius.gameserver.livingpop.ClassPath;
+import org.l2jmobius.gameserver.livingpop.ColdBot;
+import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.CustomBots;
 import org.l2jmobius.gameserver.livingpop.CustomBots.Design;
@@ -31,6 +33,7 @@ import org.l2jmobius.gameserver.livingpop.EconomyLedger;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.PhaseSnapshot;
 import org.l2jmobius.gameserver.livingpop.SkillPlanner;
+import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 
 /**
  * Custom bots: design validation, locked fields after birth, the slot plan (custom bots replace random bots, extras wait in line, a
@@ -55,6 +58,7 @@ public class CustomBotsTest
 		startQuests();
 		startSp();
 		path();
+		homeTown();
 		file();
 		words();
 		ledger();
@@ -274,6 +278,43 @@ public class CustomBotsTest
 		final Map<Integer, Integer> top = new java.util.TreeMap<>();
 		SkillPlanner.grantAll(tree, top, 28);
 		eq(0L, SkillPlanner.spForNext(tree, top, 30), "nothing left above its level: no SP");
+	}
+
+	/** A custom bot's town visit goes home when it can pay the gatekeepers from the nearest town (Giran -> Gludio 1000); else the nearest town. */
+	private static void homeTown()
+	{
+		final ZoneCatalog catalog;
+		try
+		{
+			catalog = ZoneCatalog.parse(LivingTestFixtures.MERCHANT_XML);
+		}
+		catch (Exception e)
+		{
+			throw new IllegalStateException(e);
+		}
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0);
+		final ColdLife.Context context = new ColdLife.Context(catalog, LivingTestFixtures.supply(), travel, (level, tier) -> LivingTestFixtures.prices(), new java.util.HashMap<>(), new java.util.Random(7));
+		final ZoneCatalog.Town giran = catalog.town("Giran");
+		ColdLife.setHomeTowns(botId -> (botId == 1L) ? "Gludio" : null);
+		try
+		{
+			final ColdBot bot = LivingTestFixtures.bot(30, "Hunt", 1_600L, 10L, 2L, 5200); // 1,100 above its 500 reserve
+			final ZoneCatalog.Route home = ColdLife.homeVisit(bot, giran, context);
+			eq("Gludio", (home == null) ? null : home.last().name(), "a scroll to Giran, then the gatekeeper home");
+			eq(1000L, (home == null) ? -1L : home.fee(), "for the gatekeeper's fee");
+			bot.setAdena(1_400L);
+			eq(null, ColdLife.homeVisit(bot, giran, context), "the fee beyond what it may spend: the nearest town");
+			bot.setAdena(1_600L);
+			bot.setEscapes(0L);
+			eq(null, ColdLife.homeVisit(bot, giran, context), "no scroll and too far to walk: the nearest town");
+			bot.setEscapes(2L);
+			bot.setId(2L);
+			eq(null, ColdLife.homeVisit(bot, giran, context), "a bot that is not a custom one: unchanged");
+		}
+		finally
+		{
+			ColdLife.setHomeTowns(null);
+		}
 	}
 
 	private static void path()

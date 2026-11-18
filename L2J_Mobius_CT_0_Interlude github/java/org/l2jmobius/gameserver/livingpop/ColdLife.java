@@ -1463,6 +1463,18 @@ public final class ColdLife
 		return ColdLifeTravel.migrateZones(bot, catalog);
 	}
 
+	/** See {@link ColdLifeTravel#setHomeTowns}. */
+	public static void setHomeTowns(java.util.function.LongFunction<String> homes)
+	{
+		ColdLifeTravel.setHomeTowns(homes);
+	}
+
+	/** See {@link ColdLifeTravel#homeVisit}. */
+	public static ZoneCatalog.Route homeVisit(ColdBot bot, Town near, Context context)
+	{
+		return ColdLifeTravel.homeVisit(bot, near, context);
+	}
+
 	/** See {@link ColdLifeTravel#plan}. */
 	static void plan(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{

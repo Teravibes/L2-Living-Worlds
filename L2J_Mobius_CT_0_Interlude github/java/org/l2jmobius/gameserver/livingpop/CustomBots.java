@@ -182,6 +182,13 @@ public final class CustomBots
 		return (design == null) ? -1 : design.classId();
 	}
 
+	/** @return the home town of the bot with this id when its design names one (not its race's starting village), or null */
+	public String homeOf(long botId)
+	{
+		final Design design = ofBot(botId);
+		return ((design == null) || design.town().isEmpty()) ? null : design.town();
+	}
+
 	/** Replaces the design with the same id (or adds it). */
 	public synchronized void put(Design design)
 	{

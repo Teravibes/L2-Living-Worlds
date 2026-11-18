@@ -692,7 +692,11 @@ Every place a design is made goes through the same code (`LivingPopulationManage
   name, race and base class at the next tick. A file line that cannot be read is skipped and the file as it was is kept as
   `LivingPopulation-custombots.txt.bad`; if the file cannot be read at all, nothing is saved over it and designs cannot be changed
   until it can.
-- Limits: bots have no home town that pulls them back after the move: like every bot it then goes where its zone choice takes it.
+- **Home town pull.** A bot whose design names a home town (not the starting village) goes home for its town visits (shopping,
+  resting, selling, its class master if the town has one) when it can afford the way from where it stands: a walk when home is that
+  close on the same land, or a Scroll of Escape to the nearest town and the gatekeepers from there (the fee out of the adena it holds
+  above its reserve, booked as a teleport). Otherwise, and after a death, it goes to the nearest town as every bot does. Its next zone
+  is picked from the town it is in (`ColdLife.homeVisit`, cold and hot).
 
 ## Test gear for everyone (`TestGearAll`, testing only)
 

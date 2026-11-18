@@ -3045,6 +3045,7 @@ public class LivingPopulationManager
 				{
 					skipped = _customBots.decode(text);
 					ClassPath.setCustomPath(_customBots::finalClassOf); // a custom bot's class changes follow its design's path, cold and hot
+					ColdLife.setHomeTowns(_customBots::homeOf); // and its town visits go home when it can afford the way, cold and hot
 					_customLoaded = true;
 				}
 			}

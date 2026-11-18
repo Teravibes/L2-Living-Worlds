@@ -202,31 +202,38 @@ final class ColdLifeTravel
 		{
 			return;
 		}
+		final ZoneCatalog.Route home = homeVisit(bot, town, context); // a custom bot's home town, when it can afford the way there
+		final Town visit = (home == null) ? town : home.last();
 		if (emergency && (plan.chosen().goal() == GoalPlanner.Goal.HUNT))
 		{
-			events.add(new DecisionLog.Event(null, "Ran from a train of monsters: heads to " + town.name() + " now"));
+			events.add(new DecisionLog.Event(null, "Ran from a train of monsters: heads to " + visit.name() + " now"));
 		}
 		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
 		{
-			events.add(new DecisionLog.Event(null, "Its off-hours: stops hunting and heads to " + town.name() + " to hang out for about " + minutes(offUntil - now)));
+			events.add(new DecisionLog.Event(null, "Its off-hours: stops hunting and heads to " + visit.name() + " to hang out for about " + minutes(offUntil - now)));
 		}
 
 		final Point from = point(bot);
-		bot.setTown(town.name());
+		bot.setTown(visit.name());
 		// On foot a bot heads straight for the shops; a scroll lands it at the town's arrival point.
-		final Point shops = shopsOf(town);
-		if ((emergency && (bot.getEscapes() > 0)) || usesEscape(bot, town, context)) // a bot that ran from a train reads its scroll, it does not walk back through it
+		final Point shops = shopsOf(visit);
+		final boolean viaGatekeeper = (home != null) && usesEscape(bot, visit, context); // not the walk home (a town that close is reached on foot)
+		if ((emergency && (bot.getEscapes() > 0)) || usesEscape(bot, visit, context)) // a bot that ran from a train reads its scroll, it does not walk back through it
 		{
 			bot.setEscapes(bot.getEscapes() - 1);
 			bot.setActivity(ESCAPING);
 			// The bot stands still while the scroll is cast, then appears at the town's arrival point (arriveInTown).
 			bot.setLeg(TravelLeg.stay(from, now, context.travel().escapeCastMs()));
-			events.add(new DecisionLog.Event(null, "Used a Scroll of Escape to " + town.name() + " (" + DecisionLog.num(bot.getEscapes()) + " left)"));
+			final long homeFee = viaGatekeeper ? home.fee() : 0L; // the scroll takes it to the nearest town, the gatekeepers on home
+			bot.setAdena(bot.getAdena() - homeFee);
+			EconomyLedger.get().money(EconomyLedger.Flow.TELEPORTS, bot, visit.name(), homeFee);
+			events.add(new DecisionLog.Event(null, "Used a Scroll of Escape to " + (!viaGatekeeper ? visit.name() : (town.name() + ", then the gatekeeper home to " + visit.name() + ((homeFee > 0) ? (" for " + DecisionLog.num(homeFee) + " adena") : ""))) + " (" + DecisionLog.num(bot.getEscapes()) + " left)"));
 		}
 		else if (!catalog.sameLand(from, shops))
 		{
 			// No scroll, and water between it and the town (an island without a town): it cannot walk, so it goes back
 			// the way it came, paying what the gatekeeper's way here cost (FPC-277).
+			// Never a home visit (homeVisit wants a scroll or a walk), so visit is the nearest town here.
 			final ZoneCatalog.Teleport link = (zone == null) ? null : zone.teleportFrom(town.name());
 			final long fee = ((link == null) || freeTeleport(bot, context)) ? 0L : Math.min(Math.max(0L, bot.getAdena()), link.fee());
 			bot.setAdena(bot.getAdena() - fee);
@@ -240,7 +247,7 @@ final class ColdLifeTravel
 			final TravelLeg walk = TravelLeg.walk(from, shops, now, travelSpeed(bot, context.travel().moveSpeed()));
 			bot.setActivity(WALKING_TO_TOWN);
 			bot.setLeg(walk);
-			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (town.name() + " is close, so " + (rides(bot, context.travel().moveSpeed()) ? "rides its strider there" : "walks there")) : ("Has no Scroll of Escape, so walks to " + town.name())) + " (about " + minutes(walk.durationMs()) + ")"));
+			events.add(new DecisionLog.Event(null, ((bot.getEscapes() > 0) ? (visit.name() + " is close, so " + (rides(bot, context.travel().moveSpeed()) ? "rides its strider there" : "walks there")) : ("Has no Scroll of Escape, so walks to " + visit.name())) + " (about " + minutes(walk.durationMs()) + ")"));
 		}
 	}
 
@@ -1090,6 +1097,48 @@ final class ColdLifeTravel
 			}
 		}
 		return (best != null) ? best : town;
+	}
+
+	/** A custom bot's home town by bot id (its design's town), or null for any other bot and a design without one; set by the manager. */
+	private static volatile java.util.function.LongFunction<String> _homeTowns = botId -> null;
+
+	/** @param homes the home town of the custom bot with this id, or null; null resets */
+	static void setHomeTowns(java.util.function.LongFunction<String> homes)
+	{
+		_homeTowns = (homes == null) ? (botId -> null) : homes;
+	}
+
+	/**
+	 * Where a custom bot with a home town goes on a town visit (shops, rest, selling, its class master if the town has one) instead of
+	 * the nearest town: home, when it can afford the way from where it stands. Close enough to walk on the same land is free; otherwise
+	 * a Scroll of Escape to the nearest town, then the gatekeepers from there, with the fees out of the adena it holds above its reserve.
+	 * @param near the nearest town ({@link #townFor})
+	 * @return the way home (last = home, fee = the gatekeepers' fees beyond the nearest town, 0 on foot), or null for the nearest town as before
+	 */
+	static ZoneCatalog.Route homeVisit(ColdBot bot, Town near, Context context)
+	{
+		final String name = (near == null) ? null : _homeTowns.apply(bot.getId());
+		final Town home = (name == null) ? null : context.catalog().town(name);
+		if ((home == null) || home.name().equals(near.name()) || !home.hasGrocer())
+		{
+			return null;
+		}
+		final Point here = point(bot);
+		if (context.catalog().sameLand(here, shopsOf(home)) && (distanceToTown(here, home) <= context.travel().escapeMinDistance()))
+		{
+			return new ZoneCatalog.Route(home, home, 0L); // close: walks there, as to any town that near (usesEscape says no)
+		}
+		if (bot.getEscapes() <= 0)
+		{
+			return null; // far and no scroll: the nearest town, where it buys one
+		}
+		final ZoneCatalog.Route way = context.catalog().townRoute(home, near);
+		if (way == null)
+		{
+			return null;
+		}
+		final long fee = freeTeleport(bot, context) ? 0L : way.fee();
+		return (fee <= SupplyPlanner.spendable(bot.getAdena(), context.supply().reserveFloor())) ? new ZoneCatalog.Route(way.first(), home, fee) : null;
 	}
 
 	static Point point(ColdBot bot)

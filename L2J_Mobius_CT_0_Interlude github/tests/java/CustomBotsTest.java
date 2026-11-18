@@ -30,6 +30,7 @@ import org.l2jmobius.gameserver.livingpop.CustomBots.Design;
 import org.l2jmobius.gameserver.livingpop.EconomyLedger;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.PhaseSnapshot;
+import org.l2jmobius.gameserver.livingpop.SkillPlanner;
 
 /**
  * Custom bots: design validation, locked fields after birth, the slot plan (custom bots replace random bots, extras wait in line, a
@@ -52,6 +53,7 @@ public class CustomBotsTest
 		life();
 		start();
 		startQuests();
+		startSp();
 		path();
 		file();
 		words();
@@ -256,6 +258,22 @@ public class CustomBotsTest
 		eq(List.of(), PhaseSnapshot.classQuests(quests, 10, 88), "a class off its line gives none");
 		eq(List.of(), PhaseSnapshot.classQuests(null, 0, 88), "none without the tables");
 		truth(!PhaseSnapshot.classQuests(quests, 0, 88).contains(234) && !PhaseSnapshot.classQuests(quests, 0, 88).contains(235), "Fate's Whisper and Mimir's Elixir (Noblesse, subclasses) stay not done");
+	}
+
+	/** A starting level's SP buys the skills its trainer teaches next (it already knows every skill of its level). */
+	private static void startSp()
+	{
+		final List<SkillPlanner.Entry> tree = List.of(new SkillPlanner.Entry(1, 1, 20, 1000, 0, 0, false), new SkillPlanner.Entry(1, 2, 24, 3000, 0, 0, false), new SkillPlanner.Entry(2, 1, 24, 2000, 0, 0, false), new SkillPlanner.Entry(3, 1, 24, 0, 0, 0, true), new SkillPlanner.Entry(4, 1, 24, 500, 99, 0, false), new SkillPlanner.Entry(2, 2, 28, 9000, 0, 0, false));
+		final Map<Integer, Integer> known = new java.util.TreeMap<>();
+		SkillPlanner.grantAll(tree, known, 22);
+		eq(5000L, SkillPlanner.spForNext(tree, known, 22), "level 22: the level 24 skills (3000 + 2000; the free one costs nothing, the unsold book waits)");
+		final Map<Integer, Integer> taught = new java.util.TreeMap<>(known);
+		final SkillPlanner.Lesson lesson = SkillPlanner.learn(tree, taught, 24, 5000L, 0L);
+		truth((lesson.learned().size() == 3) && (lesson.sp() == 5000L) && (lesson.shortSp() == 0), "and its trainer teaches all three at level 24 for exactly that SP");
+		eq(Map.of(1, 1), known, "the skills it knows are not changed");
+		final Map<Integer, Integer> top = new java.util.TreeMap<>();
+		SkillPlanner.grantAll(tree, top, 28);
+		eq(0L, SkillPlanner.spForNext(tree, top, 30), "nothing left above its level: no SP");
 	}
 
 	private static void path()

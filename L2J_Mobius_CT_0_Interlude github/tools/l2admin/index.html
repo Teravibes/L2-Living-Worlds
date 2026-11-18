@@ -4446,7 +4446,7 @@ function lpMarketHtml(m){
     '</div>' +
     '<p class="lp-muted">Written ' + escapeHtml(new Date(now).toLocaleTimeString()) + '. Counting since ' + escapeHtml(new Date(since).toLocaleString()) +
       (now - since < (span === "hour" ? 3600000 : 86400000) ? ' (' + lpAge(now - since) + ' ago, so the ' + spanWords + ' is not full yet)' : '') +
-      '. The counters start again when the server restarts.' +
+      '. The counters are saved and carry on after a restart.' +
       (lpState.mTown ? ' Money a bot gets or spends outside a town, like adena from monsters, shows only for the whole server.' : '') + '</p>';
   const stock = scope.stock || {};
   const tiles = '<div class="lp-tiles lp-mk-tiles">' +
@@ -4484,10 +4484,13 @@ function lpMarketHtml(m){
   if (!lpState.mTown){
     const bands = Array.isArray(m.server.bands) ? m.server.bands : [];
     extra += '<div class="lp-section"><h4>Bots by level band</h4><table class="lp-mk-table"><thead><tr><th>Levels</th><th class="n">Bots</th><th class="n">Adena held</th><th class="n">Per bot</th>' +
-      '<th class="n">In, ' + spanWords + '</th><th class="n">Out, ' + spanWords + '</th></tr></thead><tbody>' +
+      '<th class="n">In, ' + spanWords + '</th><th class="n">Out, ' + spanWords + '</th>' +
+      '<th class="n" title="Bots whose weapon is below the grade their level allows, or who have none">Weapon below grade</th><th class="n" title="Bots whose chest armor is below the grade their level allows, or who have none">Chest below grade</th></tr></thead><tbody>' +
       bands.map(b => { const w = b[span] || {}; return '<tr><td>' + escapeHtml(String(b.band)) + '</td><td class="n">' + lpNum(b.bots || 0) + '</td><td class="n">' + lpAdena(b.adena) + '</td>' +
-        '<td class="n">' + (b.bots ? lpAdena((b.adena || 0) / b.bots) : "-") + '</td><td class="n">' + lpAdena(w.in) + '</td><td class="n">' + lpAdena(w.out) + '</td></tr>'; }).join('') +
+        '<td class="n">' + (b.bots ? lpAdena((b.adena || 0) / b.bots) : "-") + '</td><td class="n">' + lpAdena(w.in) + '</td><td class="n">' + lpAdena(w.out) + '</td>' +
+        '<td class="n">' + lpBehind(b.weaponBehind, b.bots) + '</td><td class="n">' + lpBehind(b.armorBehind, b.bots) + '</td></tr>'; }).join('') +
       '</tbody></table></div>';
+    extra += lpBaseline(m, span, spanWords);
     extra += '<div class="lp-section"><h4>Towns</h4>' + (towns.length ? '<table class="lp-mk-table"><thead><tr><th>Town</th><th class="n">Items in stock</th><th class="n">Stock value</th>' +
       '<th class="n">Sold to players</th><th class="n">Money in</th><th class="n">Money out</th></tr></thead><tbody>' +
       towns.map(t => { const w = t[span] || {}; const sold = ((t.market || {})[span] || {}).SOLD_TO_PLAYER || {}; const st = t.stock || {};
@@ -4503,6 +4506,29 @@ function lpMarketHtml(m){
         '</tbody></table></div><p class="lp-muted">Longest waiting first. Value is what an NPC vendor would pay.</p>' : '<p class="lp-muted">Nothing on offer.</p>') + '</div>';
   }
   return head + tiles + '<div class="lp-mk-grid">' + flowTable(true) + flowTable(false) + '</div>' + extra + '<div class="lp-mk-grid">' + moveTable + topTable + '</div>';
+}
+// A count of bots out of a band, with its share ("12 (30%)"), or "-" for an empty band.
+function lpBehind(count, bots){
+  if (!bots) return "-";
+  const n = Number(count) || 0;
+  return lpNum(n) + ' (' + Math.round(100 * n / bots) + '%)';
+}
+// The shop economy baseline (FPC-536): adena bots paid that nobody received, and the hourly trend of what the bots hold
+// and how many wear gear below their grade. Later phases are measured against it.
+function lpBaseline(m, span, spanWords){
+  const kinds = Array.isArray(m.vanishKinds) ? m.vanishKinds : [];
+  const vanished = ((m.server || {}).vanished || {})[span] || {};
+  const trend = (Array.isArray((m.server || {}).trend) ? m.server.trend : []).slice(-24).reverse();
+  let html = '<div class="lp-section"><h4>Shop economy baseline</h4>' +
+    '<table class="lp-mk-table"><thead><tr><th>Paid by bots, received by nobody</th><th class="n">Adena, ' + spanWords + '</th></tr></thead><tbody>' +
+    kinds.map(k => '<tr><td>' + escapeHtml(k.label) + '</td><td class="n">' + lpAdena(Number(vanished[k.key]) || 0) + '</td></tr>').join('') +
+    '</tbody></table><p class="lp-muted">This adena is already in the money out table (Gear). It is shown here because the shop economy work turns these payments into trades between bots.</p>';
+  html += trend.length ? '<table class="lp-mk-table"><thead><tr><th>Hour</th><th class="n">Bots</th><th class="n">Adena held</th><th class="n">Change</th><th class="n">Weapon below grade</th><th class="n">Chest below grade</th></tr></thead><tbody>' +
+    trend.map((p, i) => { const prev = trend[i + 1]; return '<tr><td>' + escapeHtml(new Date(Number(p.at)).toLocaleString()) + '</td><td class="n">' + lpNum(p.bots || 0) + '</td><td class="n">' + lpAdena(p.adena) + '</td>' +
+      '<td class="n">' + (prev ? lpSigned((Number(p.adena) || 0) - (Number(prev.adena) || 0)) : "-") + '</td><td class="n">' + lpBehind(p.weaponBehind, p.bots) + '</td><td class="n">' + lpBehind(p.armorBehind, p.bots) + '</td></tr>'; }).join('') +
+    '</tbody></table><p class="lp-muted">One line per hour, newest first, the last 24 of the week kept. Change is what all bots hold now against the hour before: money made minus money gone, wherever it went.</p>'
+    : '<p class="lp-muted">No hourly points yet: the first one is taken within a minute of the server starting.</p>';
+  return html + '</div>';
 }
 // ---- removing bots ----
 // The monitor cannot reach the server: it writes a request file next to the snapshot, which the module reads on its

@@ -1083,6 +1083,10 @@ final class ColdLifeCrafting
 		{
 			bot.setAdena(bot.getAdena() - offer.price());
 			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), offer.price());
+			if (!offer.shop())
+			{
+				EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_TRADE, town.name(), offer.price()); // GearTrade: nobody sold it (FPC-536)
+			}
 			bot.getItems().takeIn(offer.piece().itemId(), 1L);
 		}
 		for (Map.Entry<Integer, Long> item : plan.stock().entrySet())

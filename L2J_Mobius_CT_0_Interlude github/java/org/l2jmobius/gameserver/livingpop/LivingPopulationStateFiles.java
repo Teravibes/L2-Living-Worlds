@@ -64,6 +64,8 @@ final class LivingPopulationStateFiles
 		boolean busyLoaded();
 		void busyLoaded(boolean value);
 		List<ColdBot> bots();
+		/** @return the gear catalog, or null when gear is not kept per slot */
+		GearCatalog gear();
 		HotColdHandoff handoff();
 		TownStock townStock();
 		ColdLife.Storage storage();
@@ -267,6 +269,13 @@ final class LivingPopulationStateFiles
 		}
 	}
 
+	/** @return whether a worn piece is below the grade a bot's level allows, or missing (shop economy baseline, FPC-536) */
+	private static boolean behind(LivingGear.Items items, Integer itemId, int want)
+	{
+		final LivingGear.Piece piece = (itemId == null) ? null : items.piece(itemId);
+		return (piece == null) || (piece.grade() < want);
+	}
+
 	void saveMarket() throws java.io.IOException
 	{
 		final long now = LivingClock.now();
@@ -276,12 +285,22 @@ final class LivingPopulationStateFiles
 		}
 		_marketSavedAt = now;
 		final Map<Integer, EconomyLedger.Holding> holdings = new HashMap<>();
+		final GearCatalog catalog = _host.gear();
+		final LivingGear.Items items = (catalog == null) ? null : catalog.items();
+		EconomyLedger.Holding all = new EconomyLedger.Holding(0, 0L);
 		for (ColdBot bot : _host.bots())
 		{
 			final long hot = _host.handoff().hotAdena(bot.getId());
 			final long adena = (hot >= 0L) ? hot : bot.getAdena();
-			holdings.merge(EconomyLedger.band(bot.getLevel()), new EconomyLedger.Holding(1, adena), (a, b) -> new EconomyLedger.Holding(a.bots() + b.bots(), a.adena() + b.adena()));
+			final int want = LivingGear.allowedGrade(bot.getLevel());
+			final Map<LivingGear.Slot, Integer> worn = ((items == null) || (want <= 0)) ? Map.of() : ColdLife.gearOf(bot);
+			final int weaponBehind = ((items != null) && (want > 0) && behind(items, worn.get(LivingGear.Slot.WEAPON), want)) ? 1 : 0;
+			final int armorBehind = ((items != null) && (want > 0) && behind(items, worn.get(LivingGear.Slot.CHEST), want)) ? 1 : 0;
+			final EconomyLedger.Holding one = new EconomyLedger.Holding(1, adena, weaponBehind, armorBehind);
+			holdings.merge(EconomyLedger.band(bot.getLevel()), one, EconomyLedger.Holding::plus);
+			all = all.plus(one);
 		}
+		EconomyLedger.get().trend(all.bots(), all.adena(), all.weaponBehind(), all.armorBehind(), now); // the shop economy baseline (FPC-536)
 		final String json = EconomyLedger.get().render(_host.townStock().totals(), holdings, itemId ->
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);

@@ -1429,6 +1429,10 @@ final class ColdLifeShopping
 					{
 						workshop.gearTrade(bot.getId(), town.name(), change.piece().itemId(), change.price()); // her piece for this hunter: it changes hands and she is paid what it owed
 					}
+					if (!change.shop())
+					{
+						EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_TRADE, town.name(), change.price()); // GearTrade: nobody sold it (FPC-536)
+					}
 					events.add(new DecisionLog.Event(null, "Bought " + LivingGear.describe(change, fit) + (change.shop() ? (" in " + town.name()) : " from another player") + " for " + DecisionLog.num(change.price()) + " adena"));
 				}
 				for (int itemId : change.removed())

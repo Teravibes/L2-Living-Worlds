@@ -4629,6 +4629,10 @@ public class LivingPopulationManager
 	{
 		if ((adena <= 0L) || (id == TownStock.TRADER))
 		{
+			if ((id == TownStock.TRADER) && (flow == EconomyLedger.Flow.BOT_TRADE_IN))
+			{
+				EconomyLedger.get().vanished(EconomyLedger.Vanish.TRADER_STOCK, town, adena); // a bot bought trader stock: counted for the baseline (FPC-536)
+			}
 			return; // the trader paid for its stock once: what a buyer pays for it leaves the bot economy
 		}
 		EconomyLedger.get().money(flow, botById(id), town, adena);
@@ -5738,6 +5742,7 @@ public class LivingPopulationManager
 	{
 		@Override public int populationTarget() { return _populationTarget; }
 		@Override public void setPopulationTarget(int value) { _populationTarget = value; }
+		@Override public GearCatalog gear() { return _gear; }
 		@Override public Set<Long> removals() { return _removals; }
 		@Override public boolean resetPending() { return _resetPending; }
 		@Override public void setResetPending(boolean value) { _resetPending = value; }

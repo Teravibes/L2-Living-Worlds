@@ -234,7 +234,8 @@ click a zone or point to see its fields, drag points, add or delete zones, spots
 zone renames its quest hunts and appends the rename to `zone_renames.tsv`, so saved bots follow. The zone panel shows the
 zone review page's flags it can tell from zones.xml (thin area, long walk-in) and **Open in zone review** jumps to the
 area on `tools/zone_review/index.html`, whose **map** links come back here. `zones.xml` and `quest_places.xml` are generated:
-re-running their generators overwrites edits made here. Geodata stays view only.
+Save also writes the edits to `map_edits.json` next to them, which `tools/build_living_zones.py` and
+`build_living_quests.py` apply as their last step on every run (after OVERRIDES), so a rebuild keeps them. Geodata stays view only.
 
 Raid-boss strength is **not** here: because it scales `game/config/NPC.ini`, it lives in the **Raid Bosses**
 config panel above, next to the other `.ini` editors.

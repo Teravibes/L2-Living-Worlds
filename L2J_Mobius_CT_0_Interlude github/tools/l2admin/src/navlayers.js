@@ -12,6 +12,9 @@
  * ======================================================================== */
 const BNAV_FILES = { zones: "zones.xml", walks: "town_walks.xml", places: "quest_places.xml" };
 const BNAV_RENAMES = "zone_renames.tsv";
+// The map's edits, also saved here: tools/build_living_zones.py and build_living_quests.py apply them on every run (after
+// OVERRIDES), so a rebuild of the generated files keeps them. town_walks.xml is hand-written (no builder), it needs no edits file.
+const BNAV_EDITS = "map_edits.json", BNAV_KIDS = ["entrance", "teleport", "spot", "monster"];
 // The cold-combat table (tools/combat_sim/build_zone_combat.py) names zones in column 2 of these rows.
 const BNAV_COMBAT = "zone_combat.tsv", BNAV_COMBAT_ROWS = new Set(["ZONE", "REST", "ZUNDEAD"]);
 // The zone review page's flags, same thresholds: THIN in tools/zone_review/build_zone_review.py and LONG_WALK in
@@ -223,15 +226,89 @@ function bnavParsePairs(text){
   return out;
 }
 
+// ---- the edits file (map_edits.json): what the map changed, for the builders to apply after a rebuild ----
+function bnavPairsOf(n){ return n.attrs.map(([k, v]) => [k, bnavDecode(v)]); }
+function bnavSnapZone(z){ const kids = {}; for (const t of BNAV_KIDS) kids[t] = bnavEls(z, t).map(bnavPairsOf); return { name: bnavGet(z, "name"), attrs: bnavPairsOf(z), kids }; }
+// Each zone's quest hunts as sorted "npc count" pairs (order in the file does not matter to the server).
+function bnavHuntsByZone(docs){
+  const out = new Map();
+  if (docs.places) for (const h of bnavEls(bnavRoot(docs.places), "hunt")){
+    const z = bnavGet(h, "zone");
+    if (!out.has(z)) out.set(z, []);
+    out.get(z).push([bnavGet(h, "npc"), bnavGet(h, "count")]);
+  }
+  out.forEach(list => list.sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+  return out;
+}
+// The state as loaded, to tell later what the map changed: each zone and giver node, and the hunts.
+function bnavSnapshot(docs){
+  const nodes = new Map();
+  if (docs.zones) bnavEls(bnavRoot(docs.zones), "zone").forEach(z => nodes.set(z, bnavSnapZone(z)));
+  if (docs.places) bnavEls(bnavRoot(docs.places), "giver").forEach(g => nodes.set(g, { quest: bnavGet(g, "quest"), attrs: bnavPairsOf(g) }));
+  return { nodes, hunts: bnavHuntsByZone(docs) };
+}
+// The edits file after this session: prev (the file as read, or {}) plus what changed between snap and docs.
+function bnavMergeEdits(prev, snap, docs){
+  const e = JSON.parse(JSON.stringify(prev || {}));
+  e.renames = e.renames || []; e.deleted = e.deleted || []; e.zones = e.zones || {}; e.added = e.added || {}; e.hunts = e.hunts || {}; e.givers = e.givers || {};
+  const move = (obj, a, b) => { if (a in obj){ obj[b] = obj[a]; delete obj[a]; } };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const huntsNow = bnavHuntsByZone(docs);
+  if (docs.zones){
+    const list = bnavEls(bnavRoot(docs.zones), "zone"), seen = new Set();
+    list.forEach((z, i) => {
+      const s = snap.nodes.get(z), cur = bnavSnapZone(z), name = cur.name, after = i ? bnavGet(list[i - 1], "name") : null;
+      if (s) seen.add(z);
+      if (s && s.name !== name){
+        if (s.name in e.added) move(e.added, s.name, name);
+        else {
+          const r = e.renames.find(x => x[1] === s.name);
+          if (r) r[1] = name; else e.renames.push([s.name, name]);
+          e.renames = e.renames.filter(x => x[0] !== x[1]);
+          move(e.zones, s.name, name);
+        }
+        move(e.hunts, s.name, name);
+      }
+      if (!s || name in e.added) e.added[name] = { after, attrs: cur.attrs, kids: cur.kids };
+      else {
+        const was = Object.fromEntries(s.attrs), now = Object.fromEntries(cur.attrs), ch = e.zones[name] || { attrs: {}, kids: {} };
+        for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (k !== "name" && was[k] !== now[k]) ch.attrs[k] = k in now ? now[k] : null;
+        for (const t of BNAV_KIDS) if (!same(s.kids[t], cur.kids[t])) ch.kids[t] = cur.kids[t];
+        if (Object.keys(ch.attrs).length || Object.keys(ch.kids).length) e.zones[name] = ch;
+      }
+      const had = s ? snap.hunts.get(s.name) || [] : [], has = huntsNow.get(name) || [];
+      if (!same(had, has)) e.hunts[name] = has;
+    });
+    for (const [node, s] of snap.nodes){
+      if (node.tag !== "zone" || seen.has(node)) continue;
+      if (s.name in e.added) delete e.added[s.name];
+      else if (!e.deleted.includes(s.name)) e.deleted.push(s.name);
+      delete e.zones[s.name]; delete e.hunts[s.name];
+    }
+  }
+  if (docs.places){
+    // Givers are keyed by the quest id the builder gives them (an earlier edit may have changed the quest attribute since).
+    const keyOf = quest => Object.keys(e.givers).find(k => e.givers[k] && Object.fromEntries(e.givers[k].attrs).quest === quest) || quest;
+    const now = bnavEls(bnavRoot(docs.places), "giver"), seen = new Set(now);
+    for (const g of now){
+      const s = snap.nodes.get(g), attrs = bnavPairsOf(g);
+      if (!s) e.givers[bnavGet(g, "quest")] = { attrs };
+      else if (!same(s.attrs, attrs)) e.givers[keyOf(s.quest)] = { attrs };
+    }
+    for (const [node, s] of snap.nodes) if (node.tag === "giver" && !seen.has(node)) e.givers[keyOf(s.quest)] = null;
+  }
+  return e;
+}
+
 if (typeof module !== "undefined" && module.exports){
   module.exports = { bnavParse, bnavSerialize, bnavRoot, bnavEls, bnavGet, bnavSet, bnavAdd, bnavRemove, bnavFlags, bnavValidate,
-    bnavRenameZone, bnavNewArea, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSlug, bnavSpawns, BNAV_FILES };
+    bnavRenameZone, bnavNewArea, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSlug, bnavSpawns, bnavSnapshot, bnavMergeEdits, BNAV_FILES, BNAV_EDITS };
 }
 
 /* ---------- the map side: mounted by the Population tab (fpcMount) ---------- */
 function bnavMount(api){
   const $ = api.$;
-  const st = { dir: null, docs: {}, dirty: {}, renames: [], combat: null, sel: null, drag: null, addMode: false, error: "" };
+  const st = { dir: null, docs: {}, dirty: {}, renames: [], combat: null, snap: null, edits: {}, sel: null, drag: null, addMode: false, error: "" };
   const shown = () => ({ zones: $("bnavZones").checked, subzones: $("bnavSub").checked, walks: $("bnavWalks").checked, places: $("bnavPlaces").checked });
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const PALETTE = ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#e69f00", "#56b4e9", "#8c564b", "#b3a100", "#6a3d9a", "#1b9e77", "#e7298a"];
@@ -256,6 +333,10 @@ function bnavMount(api){
       catch (err){ st.error += file + ": " + (err.name === "NotFoundError" ? "not found" : err.message) + ". "; }
     }
     try { st.combat = bnavCombatZones(await (await (await st.dir.getFileHandle(BNAV_COMBAT)).getFile()).text()); } catch (_){ /* no cold-combat table: no note */ }
+    st.edits = {};
+    try { st.edits = JSON.parse(await (await (await st.dir.getFileHandle(BNAV_EDITS)).getFile()).text()); }
+    catch (err){ if (err.name !== "NotFoundError") st.error += BNAV_EDITS + ": " + err.message + ". "; }
+    st.snap = bnavSnapshot(st.docs);
     render(); api.draw();
     if (window.__bnavPendingZone){ const z = window.__bnavPendingZone; window.__bnavPendingZone = null; jump(z); }
   }
@@ -264,6 +345,12 @@ function bnavMount(api){
     if (errs.length){ api.toast("Not saved: " + esc(errs.slice(0, 3).join("; ")) + (errs.length > 3 ? " (+" + (errs.length - 3) + " more)" : ""), true); return; }
     const saved = [];
     try {
+      // The edits file first: if a later write fails, a rebuild still reproduces what was saved before it.
+      const edits = bnavMergeEdits(st.edits, st.snap, st.docs);
+      if (JSON.stringify(edits) !== JSON.stringify(st.edits)){
+        const w = await (await st.dir.getFileHandle(BNAV_EDITS, { create: true })).createWritable(); await w.write(JSON.stringify(edits, null, 1) + "\n"); await w.close();
+        st.edits = edits; saved.push(BNAV_EDITS);
+      }
       for (const kind of Object.keys(st.dirty)){
         const text = bnavSerialize(st.docs[kind]);
         const w = await (await st.dir.getFileHandle(BNAV_FILES[kind])).createWritable(); await w.write(text); await w.close();
@@ -283,7 +370,7 @@ function bnavMount(api){
         saved.push(BNAV_RENAMES + " (+" + st.renames.length + ")");
       }
     } catch (err){ api.toast("Save failed: " + esc(err.message), true); return; }
-    st.dirty = {}; st.renames = []; st.sel = null;
+    st.dirty = {}; st.renames = []; st.sel = null; st.snap = bnavSnapshot(st.docs);
     render(); api.draw();
     api.toast(saved.length ? "✓ Saved " + saved.join(" · ") + ". Restart the server to apply." : "Nothing changed.");
   }

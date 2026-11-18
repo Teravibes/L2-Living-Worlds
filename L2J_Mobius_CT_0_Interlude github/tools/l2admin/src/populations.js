@@ -193,7 +193,7 @@ const FPC_APP_HTML = `<div id="app">
 		<!-- ====== BOT NAVIGATION (living bots: modules/living-population/data) ====== -->
 		<details class="section" id="bnavSection">
 		<summary>Bot navigation (Living Population)</summary>
-		<div class="muted" style="margin-bottom:6px">The living bots' hunting zones (<code>zones.xml</code>, one zone per area of a ground), town walks (<code>town_walks.xml</code>) and quest places (<code>quest_places.xml</code>). Drag a point to move it. zones.xml and quest_places.xml are generated: re-running <code>tools/build_living_zones.py</code> or <code>build_living_quests.py</code> overwrites edits made here. Restart the server to apply.</div>
+		<div class="muted" style="margin-bottom:6px">The living bots' hunting zones (<code>zones.xml</code>, one zone per area of a ground), town walks (<code>town_walks.xml</code>) and quest places (<code>quest_places.xml</code>). Drag a point to move it. zones.xml and quest_places.xml are generated; edits made here are also saved to <code>map_edits.json</code>, which <code>tools/build_living_zones.py</code> and <code>build_living_quests.py</code> apply on every run, so a rebuild keeps them. Restart the server to apply.</div>
 		<div class="quickbar">
 			<label><input id="bnavZones" type="checkbox" style="width:auto" /> hunting zones</label>
 			<label><input id="bnavSub" type="checkbox" style="width:auto" /> grounds (sub-zones)</label>

@@ -171,8 +171,9 @@ def main():
             lines.append('\t<hunt zone="%s" npc="%d" count="%d" /><!-- %s -->' % (zone.replace("'", "&apos;"), npc_id, hunts[npc_id]["count"], npcs[npc_id][2]))
     lines.append("</places>")
 
+    text = zones_tool.apply_place_edits("\n".join(lines) + "\n", zones_tool.load_map_edits())  # the Population map's edits, the last layer
     with open(OUT, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("\n".join(lines) + "\n")
+        handle.write(text)
     print("Wrote %s: %d quests, %d quest monsters added to zones." % (os.path.relpath(OUT, ROOT), sum(1 for l in lines if l.startswith("\t<giver ")), len(hunts)))
     for problem in problems:
         print("  problem: " + problem)

@@ -374,6 +374,70 @@ UNDERGROUNDS = [
 ]
 
 
+# A hunting spot more than GEO_LIMIT off the only ground the server's geodata has at its x/y takes that ground as its z: some
+# datapack spawn rows are typos (Windmill Hill's Vuku Orc Fighter at z -35924 on ground -3600) or sit under the ground, where no
+# bot can stand. On a single-layer cell GeoEngine.getHeight answers that layer (for any z on a flat or complex block). A stacked
+# cell (cave under a field, mine floors) keeps the spawn's z: it may be a wall point between floors, the nearest layer another floor.
+GEO_LIMIT = 500
+_geo_regions = {}
+
+
+def geo_layers(x, y):
+    """(block type, ground heights) the server's geodata (data/geodata/<rx>_<ry>.l2j, read as GeoEngine's Region and *Block
+    classes) has at x/y; None where it has no file. Refuses a file that is not L2J geodata, never guesses."""
+    gx, gy = (x + 655360) // 16, (y + 589824) // 16  # GeoEngine.WORLD_MIN_X / WORLD_MIN_Y, 16 world units a cell
+    key = (gx // 2048, gy // 2048)
+    if key not in _geo_regions:
+        path = os.path.join(DATA, "geodata", "%d_%d.l2j" % key)
+        _geo_regions[key] = None
+        if os.path.isfile(path):
+            data, blocks, pos = open(path, "rb").read(), [], 0
+            for _ in range(65536):  # 256 x 256 blocks: type 0 flat, 1 complex (64 cells), 2 multilayer (64 cells of 1..125 layers)
+                if pos >= len(data) or data[pos] > 2:
+                    raise ValueError("%s: not L2J geodata at byte %d" % (path, pos))
+                blocks.append((data[pos], pos + 1))
+                pos += 1
+                if data[pos - 1] == 0:
+                    pos += 2
+                elif data[pos - 1] == 1:
+                    pos += 128
+                else:
+                    for _cell in range(64):
+                        if pos >= len(data) or not 1 <= data[pos] <= 125:
+                            raise ValueError("%s: bad layer count at byte %d" % (path, pos))
+                        pos += 1 + 2 * data[pos]
+            if pos != len(data):
+                raise ValueError("%s: size does not match its blocks" % path)
+            _geo_regions[key] = (data, blocks)
+    if _geo_regions[key] is None:
+        return None
+    data, blocks = _geo_regions[key]
+    kind, pos = blocks[((gx // 8) % 256) * 256 + (gy // 8) % 256]
+    cell = (gx % 8) * 8 + gy % 8
+    height = lambda p: (int.from_bytes(data[p:p + 2], "little", signed=True) & ~0xF) >> 1  # (short) (data & 0x0FFF0) >> 1
+    if kind == 0:
+        return kind, [int.from_bytes(data[pos:pos + 2], "little", signed=True)]
+    if kind == 1:
+        return kind, [height(pos + 2 * cell)]
+    for _ in range(cell):
+        pos += 1 + 2 * data[pos]
+    return kind, [height(p) for p in range(pos + 1, pos + 1 + 2 * data[pos], 2)]
+
+
+def on_ground(x, y, z):
+    """A spot's z: the geodata ground when that is the cell's only layer and z is more than GEO_LIMIT off it. Not inside the
+    UNDERGROUNDS: their wall points have only the surface above in the geodata."""
+    if any(a <= x <= b and c <= y <= d and lo <= z <= hi for _n, a, b, c, d, lo, hi in UNDERGROUNDS):
+        return z
+    found = geo_layers(x, y)
+    if found is None or len(found[1]) != 1:
+        return z
+    kind, (ground,) = found
+    if kind == 2 and ground - z > 1000:
+        return z  # GeoEngine.getHeight keeps z under a lone layer over 1000 above it: a dungeon's wall point (Antharas' Lair)
+    return ground if abs(ground - z) > GEO_LIMIT else z
+
+
 def load_npcs():
     """npc id -> (level, type, name)"""
     npcs = {}
@@ -1439,7 +1503,7 @@ def main():
         mob_level = sum(npcs[npc_id][0] * count for npc_id, count in counts.items()) / max(1, sum(counts.values()))
         lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" starterRace="%s" ground="%s">' % (name, lo, hi, mob_level, race, name))  # shortcut: newbie grounds are not split into parts, a new bot starts on its race's one ground; split them when the owner reviews them
         for x, y, z in spots:
-            lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
+            lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, on_ground(x, y, z)))
         lines.extend(monster_lines(counts))
         lines.append("\t</zone>")
 
@@ -1493,7 +1557,7 @@ def main():
             for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3]):
                 lines.append('\t\t<teleport town="%s" x="%d" y="%d" z="%d" fee="%d" />' % (town, x, y, z, fee))
             for x, y, z in spots:
-                lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
+                lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, on_ground(x, y, z)))
             lines.extend(monster_lines(counts))
             lines.append("\t</zone>")
             record["parts"].append({

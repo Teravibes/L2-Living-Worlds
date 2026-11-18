@@ -238,7 +238,10 @@ inside the panel, so it works in the launcher; the generated `tools/zone_review/
 **map** links back here. A zone added here gets its `zone_combat.tsv` cold-combat row on save, computed from its monsters
 the way `tools/combat_sim/build_zone_combat.py --update-zones` does. `zones.xml` and `quest_places.xml` are generated:
 Save also writes the edits to `map_edits.json` next to them, which `tools/build_living_zones.py` and
-`build_living_quests.py` apply as their last step on every run (after OVERRIDES), so a rebuild keeps them. Geodata stays view only.
+`build_living_quests.py` apply as their last step on every run (after OVERRIDES), so a rebuild keeps them. Save refuses a zone bots cannot get into
+(no gatekeeper teleport, no dungeon entrance, and no town on its land to walk from, as `ZoneChooser` routes them). New or moved
+spots, landings and walk points take z from the game's `data/geodata` (`.l2j`, the layer nearest the nearest point's z, as
+`GeoEngine.getHeight`); where that can't be read, z is copied from the nearest point and the panel says so.
 
 Raid-boss strength is **not** here: because it scales `game/config/NPC.ini`, it lives in the **Raid Bosses**
 config panel above, next to the other `.ini` editors.

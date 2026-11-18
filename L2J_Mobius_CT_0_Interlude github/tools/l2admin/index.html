@@ -7964,6 +7964,23 @@ function bnavFlags(zone, areasOfGround){
   return flags;
 }
 
+// How bots get into a zone, as ZoneChooser.cheapest routes them: a gatekeeper teleport, a dungeon entrance, or on foot from a town on the
+// same land (ZoneCatalog.sameLand: the first island box holding the point, else the mainland). Newbie grounds walk from any such town;
+// other zones need one within ZoneChooser.WALK_RANGE (planar) and must not be a catacomb or necropolis (only their gatekeeper gets in).
+// Returns why there is no way in, or null.
+const BNAV_WALK_RANGE = 15000;
+function bnavNoWayIn(root, zone){
+  const spot = bnavEls(zone, "spot")[0];
+  if (!spot || bnavEls(zone, "teleport").length || bnavEls(zone, "entrance").length) return null; // no spot is refused on its own
+  const num = (n, k, d) => bnavGet(n, k) === "" ? d : +bnavGet(n, k);
+  const islands = bnavEls(root, "island").map(i => ({ minX: +bnavGet(i, "minX"), maxX: +bnavGet(i, "maxX"), minY: +bnavGet(i, "minY"), maxY: +bnavGet(i, "maxY"), minZ: num(i, "minZ", -Infinity), maxZ: num(i, "maxZ", Infinity) }));
+  const land = p => islands.find(i => p.x >= i.minX && p.x <= i.maxX && p.y >= i.minY && p.y <= i.maxY && p.z >= i.minZ && p.z <= i.maxZ) || null;
+  const c = bnavPoint(spot), mine = land(c), towns = bnavEls(root, "town").map(bnavPoint).filter(t => land(t) === mine);
+  if (bnavGet(zone, "starterRace") !== "") return towns.length ? null : "newbie grounds with no town on their land to walk from";
+  if (bnavGet(zone, "signs") !== "") return "a catacomb or necropolis needs a teleport or an entrance";
+  return towns.some(t => Math.hypot(t.x - c.x, t.y - c.y) <= BNAV_WALK_RANGE) ? null : "no gatekeeper teleport, no dungeon entrance, and no town on its land within " + BNAV_WALK_RANGE + " of its first spot";
+}
+
 // Problems that would make the server fail or skip data; empty when the files can be saved.
 function bnavValidate(docs){
   const errs = [];
@@ -7979,6 +7996,8 @@ function bnavValidate(docs){
       if (bnavInt(bnavGet(z, "minLevel")) && bnavInt(bnavGet(z, "maxLevel")) && +bnavGet(z, "minLevel") > +bnavGet(z, "maxLevel")) errs.push(what + ": minLevel is above maxLevel");
       if (bnavGet(z, "mobLevel") !== "" && isNaN(+bnavGet(z, "mobLevel"))) errs.push(what + ": mobLevel must be a number");
       if (!bnavEls(z, "spot").length) errs.push(what + ": needs at least one spot (the server skips a zone without)");
+      const noWay = bnavNoWayIn(bnavRoot(docs.zones), z);
+      if (noWay) errs.push(what + ": bots have no way in (" + noWay + ")");
       bnavEls(z, "spot").forEach(s => pointOk(s, what + " spot"));
       bnavEls(z, "teleport").forEach(t => { pointOk(t, what + " teleport"); if (!bnavInt(bnavGet(t, "fee"))) errs.push(what + " teleport: fee must be a whole number"); });
       bnavEls(z, "monster").forEach(m => { if (!bnavInt(bnavGet(m, "npcId")) || !bnavInt(bnavGet(m, "count"))) errs.push(what + ": monster npcId and count must be whole numbers"); });
@@ -8244,15 +8263,58 @@ function bnavAddCombatRows(text, rows){
   return lines.join(eol);
 }
 
+// ---- heights from the server's geodata: data/geodata/<rx>_<ry>.l2j read as GeoEngine, Region and the Flat/Complex/MultilayerBlock classes
+// read it (little-endian; 256x256 blocks of 8x8 cells, 16 world units a cell). ----
+const BNAV_GEO_MIN_X = -655360, BNAV_GEO_MIN_Y = -589824;
+function bnavGeoXY(x, y){ return [Math.trunc((x - BNAV_GEO_MIN_X) / 16), Math.trunc((y - BNAV_GEO_MIN_Y) / 16)]; }
+// The file holding a world point.
+function bnavGeoFile(x, y){ const [gx, gy] = bnavGeoXY(x, y); return Math.floor(gx / 2048) + "_" + Math.floor(gy / 2048) + ".l2j"; }
+// A region file's block offsets. Refuses what Region.load refuses (an unknown block type, a bad layer count) and a file whose size is
+// not its blocks'.
+function bnavGeoRegion(buf){
+  const b = new Uint8Array(buf), offs = new Int32Array(65536);
+  let p = 0;
+  for (let i = 0; i < 65536; i++){
+    if (p >= b.length) throw new Error("ends before block " + i + " of 65536, not L2J geodata");
+    offs[i] = p;
+    const type = b[p++];
+    if (type === 0) p += 2;
+    else if (type === 1) p += 128;
+    else if (type === 2){
+      for (let c = 0; c < 64; c++){ const n = b[p]; if (p >= b.length || n === 0 || n > 125) throw new Error("bad layer count " + n + " in block " + i + ", not L2J geodata"); p += 1 + 2 * n; }
+    } else throw new Error("block type " + type + " in block " + i + ", not L2J geodata");
+  }
+  if (p !== b.length) throw new Error((p > b.length ? "ends inside the last block" : "has bytes after the last block") + ", not L2J geodata");
+  return { b, offs };
+}
+// GeoEngine.getHeight(x, y, z): the cell's height (one layer) or its layer nearest z; a nearest layer over 1000 above z gives the next lower one.
+function bnavGeoHeight(region, x, y, z){
+  const [gx, gy] = bnavGeoXY(x, y), b = region.b;
+  let p = region.offs[((gx >> 3) % 256) * 256 + ((gy >> 3) % 256)];
+  const type = b[p++], s16 = q => ((b[q] | (b[q + 1] << 8)) << 16) >> 16, h = d => (((d & 0xfff0) << 16) >> 16) >> 1, cell = (gx % 8) * 8 + (gy % 8);
+  if (type === 0) return s16(p);
+  if (type === 1) return h(s16(p + 2 * cell));
+  for (let c = 0; c < cell; c++) p += 1 + 2 * b[p];
+  let near = null, lower = null;
+  for (let k = 0; k < b[p]; k++){
+    const lz = h(s16(p + 1 + 2 * k));
+    if (lz === z) return lz;
+    if (near === null || Math.abs(lz - z) < Math.abs(near - z)) near = lz;
+    if (lz < z && (lower === null || lz > lower)) lower = lz;
+  }
+  return near - z > 1000 ? (lower === null ? z : lower) : near;
+}
+
 if (typeof module !== "undefined" && module.exports){
-  module.exports = { bnavParse, bnavSerialize, bnavRoot, bnavEls, bnavGet, bnavSet, bnavAdd, bnavRemove, bnavFlags, bnavValidate,
+  module.exports = { bnavParse, bnavSerialize, bnavRoot, bnavEls, bnavGet, bnavSet, bnavAdd, bnavRemove, bnavFlags, bnavValidate, bnavNoWayIn, bnavGeoFile, bnavGeoRegion, bnavGeoHeight,
     bnavRenameZone, bnavNewArea, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSpawns, bnavReviewHtml, bnavSnapshot, bnavMergeEdits, bnavCombatData, bnavZoneRows, bnavAddCombatRows, BNAV_FILES, BNAV_EDITS };
 }
 
 /* ---------- the map side: mounted by the Population tab (fpcMount) ---------- */
 function bnavMount(api){
   const $ = api.$;
-  const st = { dir: null, docs: {}, dirty: {}, renames: [], combat: null, snap: null, edits: {}, gameData: null, review: null, sel: null, drag: null, addMode: false, error: "" };
+  const st = { dir: null, docs: {}, dirty: {}, renames: [], combat: null, snap: null, edits: {}, gameData: null, review: null, sel: null, drag: null, addMode: false, error: "",
+    geo: {}, geoDir: undefined, pending: Promise.resolve(), zNote: null, geoWarned: false };
   const shown = () => ({ zones: $("bnavZones").checked, subzones: $("bnavSub").checked, walks: $("bnavWalks").checked, places: $("bnavPlaces").checked });
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const PALETTE = ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#e69f00", "#56b4e9", "#8c564b", "#b3a100", "#6a3d9a", "#1b9e77", "#e7298a"];
@@ -8292,8 +8354,58 @@ function bnavMount(api){
       await texts(await stats.getDirectoryHandle("npcs"), false), await texts(await d.getDirectoryHandle("spawns"), true));
     return st.gameData;
   }
+  // The region file of data/geodata holding (x, y), parsed once (or the Error that says why it can't be read).
+  async function geoRegion(x, y){
+    const name = bnavGeoFile(x, y);
+    if (!(name in st.geo)){
+      try {
+        if (st.geoDir === undefined){
+          st.geoDir = null;
+          for (const hop of [["data", "geodata"], ["game", "data", "geodata"]]){
+            try { let d = api.gameDir(); for (const q of hop) d = await d.getDirectoryHandle(q); st.geoDir = d; break; } catch (_){ /* next */ }
+          }
+        }
+        if (!st.geoDir) throw new Error("the game's data/geodata folder was not found");
+        let fh;
+        try { fh = await st.geoDir.getFileHandle(name); }
+        catch (err){
+          if (err.name !== "NotFoundError") throw err;
+          const other = [];
+          for await (const h of st.geoDir.values()) if (h.kind === "file" && !h.name.endsWith(".l2j")) other.push(h.name);
+          throw new Error(name + " is not in data/geodata" + (other.length ? " (it holds " + other.slice(0, 2).join(", ") + "...: only L2J .l2j geodata is read)" : ""));
+        }
+        st.geo[name] = bnavGeoRegion(await (await fh.getFile()).arrayBuffer());
+      } catch (err){ st.geo[name] = new Error(err.message.startsWith(name) ? err.message : name + ": " + err.message); }
+    }
+    if (st.geo[name] instanceof Error) throw st.geo[name];
+    return st.geo[name];
+  }
+  // A new or moved point's z from the geodata, the layer nearest refZ (the nearest existing point's z); when the geodata can't be read, refZ
+  // itself, with a note. Save waits for these.
+  function setHeight(node, refZ, kind){
+    const job = (async () => {
+      const x = +bnavGet(node, "x"), y = +bnavGet(node, "y");
+      let text;
+      try { const z = bnavGeoHeight(await geoRegion(x, y), x, y, +refZ); bnavSet(node, "z", z); text = "z " + z + " from the geodata (layer nearest " + refZ + ")"; }
+      catch (err){
+        bnavSet(node, "z", refZ); text = "z " + refZ + " copied from the nearest point: " + err.message;
+        if (!st.geoWarned){ st.geoWarned = true; api.toast("Heights: " + esc(err.message) + ". z is copied from the nearest point; check it by hand.", true); }
+      }
+      st.zNote = { node, text }; touch(kind); render(); api.draw();
+    })();
+    st.pending = Promise.all([st.pending, job]);
+  }
+  // The z of the existing spot, landing or walk point nearest (x, y), or null.
+  function nearestZ(x, y){
+    let best = null;
+    const look = n => { const d = Math.hypot(+bnavGet(n, "x") - x, +bnavGet(n, "y") - y); if (!best || d < best.d) best = { d, z: bnavGet(n, "z") }; };
+    zones().forEach(z => { bnavEls(z, "spot").forEach(look); bnavEls(z, "teleport").forEach(look); });
+    if (st.docs.walks) bnavEls(bnavRoot(st.docs.walks), "town").forEach(t => bnavEls(t, "walk").forEach(w => bnavEls(w, "point").forEach(look)));
+    return best && best.z;
+  }
   async function load(){
     st.dir = await dataDir();
+    st.geo = {}; st.geoDir = undefined; st.zNote = null; st.geoWarned = false;
     st.docs = {}; st.dirty = {}; st.renames = []; st.combat = null; st.sel = null; st.error = "";
     if (!st.dir){ st.error = "Open the server's game folder in the control panel to edit bot navigation (modules/living-population/data)."; return render(); }
     for (const [kind, file] of Object.entries(BNAV_FILES)){
@@ -8309,6 +8421,7 @@ function bnavMount(api){
     if (window.__bnavPendingZone){ const z = window.__bnavPendingZone; window.__bnavPendingZone = null; jump(z); }
   }
   async function save(){
+    await st.pending;
     const errs = bnavValidate(st.docs);
     if (errs.length){ api.toast("Not saved: " + esc(errs.slice(0, 3).join("; ")) + (errs.length > 3 ? " (+" + (errs.length - 3) + " more)" : ""), true); return; }
     const saved = [];
@@ -8461,9 +8574,9 @@ function bnavMount(api){
       const s = st.sel, tag = s.kind === "zone" ? "spot" : "point", list = bnavEls(s.node, tag);
       const near = list.reduce((b, p) => { const d = Math.hypot(+bnavGet(p, "x") - wx, +bnavGet(p, "y") - wy); return !b || d < b.d ? { p, d } : b; }, null);
       const z = near ? bnavGet(near.p, "z") : (bnavEls(s.node, "teleport")[0] ? bnavGet(bnavEls(s.node, "teleport")[0], "z") : "0");
-      // shortcut: z is copied from the nearest point, the 2D map has no height; fix z by hand where floors differ.
       s.sub = bnavAdd(s.node, tag, { x: Math.round(wx), y: Math.round(wy), z }, true, s.kind === "walk" && s.sub && s.sub.tag === "point" ? s.sub : null);
       touch(s.kind === "zone" ? "zones" : "walks"); render(); api.draw();
+      setHeight(s.sub, z, s.kind === "zone" ? "zones" : "walks");
       return true;
     }
     for (const h of handles()){
@@ -8485,15 +8598,20 @@ function bnavMount(api){
   }
   function dragTo(wx, wy){
     if (!st.drag) return;
-    bnavSet(st.drag.sub, "x", Math.round(wx)); bnavSet(st.drag.sub, "y", Math.round(wy));
+    bnavSet(st.drag.sub, "x", Math.round(wx)); bnavSet(st.drag.sub, "y", Math.round(wy)); st.drag.moved = true;
     touch(st.drag.kind === "zone" ? "zones" : st.drag.kind === "walk" ? "walks" : "places");
     api.draw();
   }
-  function dragEnd(){ if (st.drag){ st.drag = null; render(); } }
+  function dragEnd(){
+    if (!st.drag) return;
+    const d = st.drag; st.drag = null; render();
+    if (d.moved && d.kind !== "giver") setHeight(d.sub, bnavGet(d.sub, "z"), d.kind === "zone" ? "zones" : "walks"); // its own z is the nearest point's
+  }
 
   // ---- the side form ----
   function input(id, label, value, wide){ return '<div' + (wide ? ' style="flex:2"' : "") + '><label>' + esc(label) + '</label><input data-bnav="' + esc(id) + '" value="' + esc(value) + '" /></div>'; }
-  function pointRow(n, what){ return '<div class="row">' + ["x", "y", "z"].map(k => input("p:" + k, what + " " + k, bnavGet(n, k))).join("") + "</div>"; }
+  function pointRow(n, what){ return '<div class="row">' + ["x", "y", "z"].map(k => input("p:" + k, what + " " + k, bnavGet(n, k))).join("") + "</div>" +
+    (st.zNote && st.zNote.node === n ? '<div class="muted">' + esc(st.zNote.text) + "</div>" : ""); }
   function pairs(nodes, a, b){ return nodes.map(n => bnavGet(n, a) + " " + bnavGet(n, b)).join("\n"); }
   function render(){
     const box = $("bnavForm");
@@ -8574,6 +8692,7 @@ function bnavMount(api){
       }
     } else bnavSet(node, name, value, s.kind === "zone" && !BNAV_ZONE_REQUIRED.includes(name) && scope === "a");
     touch(kind); render(); api.draw();
+    if (scope === "p" && (name === "x" || name === "y") && s.kind !== "giver" && bnavInt(value)) setHeight(node, bnavGet(node, "z"), kind);
   }
   function act(what){
     const s = st.sel;
@@ -8612,10 +8731,11 @@ function bnavMount(api){
     let n = 1; while (zones().some(z => bnavGet(z, "name") === ground + ": New area " + n)) n++;
     const z = like ? bnavNewArea(root, like, ground + ": New area " + n, areasOf(ground).pop())
       : bnavAdd(root, "zone", { name: ground + ": New area " + n, minLevel: 1, maxLevel: 10, mobLevel: "5.0", ground }, false, null);
-    const zNear = like && bnavEls(like, "spot")[0] ? bnavGet(bnavEls(like, "spot")[0], "z") : "0";
+    const zNear = like && bnavEls(like, "spot")[0] ? bnavGet(bnavEls(like, "spot")[0], "z") : nearestZ(c.x, c.y) || "0";
     const spot = bnavAdd(z, "spot", { x: c.x, y: c.y, z: zNear }, true);
     touch("zones"); $("bnavZones").checked = true;
     select({ kind: "zone", node: z, sub: spot });
+    setHeight(spot, zNear, "zones");
   }
   function addWalk(){
     if (!st.docs.walks) return;
@@ -8627,6 +8747,7 @@ function bnavMount(api){
     const p = bnavAdd(wk, "point", { x: c.x, y: c.y, z: bnavGet(near.t, "z") }, true);
     touch("walks"); $("bnavWalks").checked = true;
     select({ kind: "walk", node: wk, parent: town, sub: p }); st.addMode = true; render();
+    setHeight(p, bnavGet(near.t, "z"), "walks");
   }
   function addGiver(){
     if (!st.docs.places) return;

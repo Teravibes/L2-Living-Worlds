@@ -211,5 +211,34 @@ check(!nav.bnavFlags(cruma, 1).some(f => /^thin/.test(f)), "a whole ground is ne
   check(nav.bnavReviewHtml(sibs[0], sibs, null, esc).includes("#"), "without game data it shows monster ids");
 }
 
+// 11. A zone bots cannot get into is refused (ZoneChooser's ways in), and new points take their height from the geodata.
+{
+  const d = { zones: nav.bnavParse(read("zones.xml")) }, root = nav.bnavRoot(d.zones);
+  const z = nav.bnavAdd(root, "zone", { name: "Test: Nowhere", minLevel: 20, maxLevel: 30, ground: "Test" }, false, null);
+  nav.bnavAdd(z, "spot", { x: 0, y: -250000, z: 0 }, true);
+  check(nav.bnavValidate(d).some(e => /Test: Nowhere: bots have no way in/.test(e)), "a zone far from every town with no teleport or entrance is refused");
+  nav.bnavAdd(z, "teleport", { town: "Aden", x: 0, y: -250000, z: 0, fee: 1000 }, true);
+  check(nav.bnavValidate(d).length === 0, "a gatekeeper teleport is a way in");
+  const isle = nav.bnavAdd(root, "zone", { name: "Test: Isle", minLevel: 1, maxLevel: 5, ground: "Test", starterRace: "Human" }, false, null);
+  nav.bnavAdd(isle, "spot", { x: 46000, y: 208000, z: -3000 }, true); // Devil's Isle: no town on it
+  check(nav.bnavValidate(d).some(e => /Test: Isle: bots have no way in \(newbie/.test(e)), "newbie grounds on an island without a town are refused");
+
+  const layer = z => (z << 1) & 0xfff0; // a layer's height as the files store it (walk directions 0)
+  const cell = hs => [hs.length, ...hs.flatMap(h => [layer(h) & 255, layer(h) >> 8])];
+  const blocks = [Buffer.from([2, ...cell([-504, 0, 2000]), ...cell([-504, 2000]), ...Array(62).fill(cell([0])).flat()])];
+  for (let i = 1; i < 65536; i++) blocks.push(Buffer.from([0, 77, 0]));
+  const buf = Buffer.concat(blocks), geo = nav.bnavGeoRegion(buf), x0 = -131072, y0 = -262144; // region 16_10, block 0, cell 0
+  check(nav.bnavGeoFile(x0, y0) === "16_10.l2j", "a point maps to its region file");
+  check(nav.bnavGeoHeight(geo, x0, y0, 100) === 0 && nav.bnavGeoHeight(geo, x0, y0, -400) === -504 && nav.bnavGeoHeight(geo, x0, y0, 1500) === 2000,
+    "a stacked cell gives the layer nearest the reference z");
+  check(nav.bnavGeoHeight(geo, x0, y0 + 16, 900) === -504 && nav.bnavGeoHeight(geo, x0, y0 + 16, 1100) === 2000, "a nearest layer over 1000 above drops to the next lower one (GeoEngine)");
+  check(nav.bnavGeoHeight(geo, x0, y0 + 128, 0) === 77, "a flat block gives its height");
+  const refuses = b => { try { nav.bnavGeoRegion(b); return false; } catch (_){ return true; } };
+  check(refuses(Buffer.concat([buf, Buffer.from([0])])) && refuses(buf.subarray(0, buf.length - 1)) && refuses(Buffer.concat([Buffer.from([7]), buf.subarray(1)])),
+    "a file of another format (extra bytes, cut short, unknown block type) is refused");
+  const real = path.join(ROOT, "dist", "game", "data", "geodata", "16_10.l2j");
+  if (fs.existsSync(real)) check(!refuses(fs.readFileSync(real)), "a shipped .l2j file reads whole");
+}
+
 console.log(failures ? failures + " FAILED" : "all navigation layer checks passed");
 process.exit(failures ? 1 : 0);

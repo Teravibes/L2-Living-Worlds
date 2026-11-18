@@ -27,6 +27,7 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -122,7 +123,8 @@ public class FakePlayerStoreFactory
 	private static final EnumMap<CrystalType, List<ItemTemplate>> EQUIP = new EnumMap<>(CrystalType.class);
 	private static final EnumMap<CrystalType, List<ItemTemplate>> BULK = new EnumMap<>(CrystalType.class);
 	private static final EnumMap<CrystalType, List<ItemTemplate>> MATERIALS = new EnumMap<>(CrystalType.class);
-	private static final EnumMap<CrystalType, List<RecipeList>> RECIPES = new EnumMap<>(CrystalType.class);
+	private static volatile Map<CrystalType, List<RecipeList>> _recipes; // see recipes()
+	private static volatile int _recipesVersion;
 
 	private FakePlayerStoreFactory()
 	{
@@ -149,7 +151,6 @@ public class FakePlayerStoreFactory
 				EQUIP.put(grade, new ArrayList<>());
 				BULK.put(grade, new ArrayList<>());
 				MATERIALS.put(grade, new ArrayList<>());
-				RECIPES.put(grade, new ArrayList<>());
 			}
 			for (ItemTemplate item : ItemData.getInstance().getAllItems())
 			{
@@ -203,28 +204,48 @@ public class FakePlayerStoreFactory
 					}
 				}
 			}
-			// Recipes are bucketed by the grade of the item they produce, so crafters honour the same
-			// level-gating and scarcity as sellers.
-			for (RecipeList recipe : RecipeData.getInstance().getAllRecipes())
-			{
-				if (recipe == null)
-				{
-					continue;
-				}
-				final ItemTemplate product = ItemData.getInstance().getTemplate(recipe.getItemId());
-				if ((product == null) || (product.getReferencePrice() <= 0) || !product.isTradeable())
-				{
-					continue;
-				}
-				final String name = product.getName();
-				if ((name == null) || name.isEmpty() || name.equalsIgnoreCase("NULL"))
-				{
-					continue;
-				}
-				RECIPES.get(product.getCrystalType()).add(recipe);
-			}
 			_built = true;
 		}
+	}
+
+	/**
+	 * Recipes bucketed by the grade of the item they produce, so crafters honour the same level-gating and scarcity as
+	 * sellers. Rebuilt when {@link RecipeData#getVersion()} moved (a module added recipes, or one was kept from the bots).
+	 */
+	private static Map<CrystalType, List<RecipeList>> recipes()
+	{
+		final int version = RecipeData.getInstance().getVersion();
+		Map<CrystalType, List<RecipeList>> buckets = _recipes;
+		if ((buckets != null) && (_recipesVersion == version))
+		{
+			return buckets;
+		}
+		buckets = new EnumMap<>(CrystalType.class);
+		for (CrystalType grade : CrystalType.values())
+		{
+			buckets.put(grade, new ArrayList<>());
+		}
+		for (RecipeList recipe : RecipeData.getInstance().getAllRecipes())
+		{
+			if ((recipe == null) || RecipeData.getInstance().isBotExcluded(recipe.getId()))
+			{
+				continue;
+			}
+			final ItemTemplate product = ItemData.getInstance().getTemplate(recipe.getItemId());
+			if ((product == null) || (product.getReferencePrice() <= 0) || !product.isTradeable())
+			{
+				continue;
+			}
+			final String name = product.getName();
+			if ((name == null) || name.isEmpty() || name.equalsIgnoreCase("NULL"))
+			{
+				continue;
+			}
+			buckets.get(product.getCrystalType()).add(recipe);
+		}
+		_recipesVersion = version;
+		_recipes = buckets;
+		return buckets;
 	}
 
 	/** Keeps the bulk pool to consumables/materials players actually stock up on. */
@@ -1145,7 +1166,7 @@ public class FakePlayerStoreFactory
 			}
 			for (int i = chosen; i >= 0; i--)
 			{
-				final List<RecipeList> bucket = RECIPES.get(CrystalType.values()[i]);
+				final List<RecipeList> bucket = recipes().get(CrystalType.values()[i]);
 				if (!bucket.isEmpty())
 				{
 					return bucket.get(Rnd.get(bucket.size()));

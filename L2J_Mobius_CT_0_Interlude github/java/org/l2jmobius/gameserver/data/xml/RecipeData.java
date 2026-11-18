@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.NamedNodeMap;
@@ -42,6 +44,8 @@ import java.util.Collection;
 public class RecipeData implements IXmlReader
 {
 	private final Map<Integer, RecipeList> _recipes = new HashMap<>();
+	private final Set<Integer> _botExcluded = ConcurrentHashMap.newKeySet();
+	private volatile int _version;
 	
 	/**
 	 * Instantiates a new recipe data.
@@ -202,6 +206,43 @@ public class RecipeData implements IXmlReader
 				}
 			}
 		}
+		changed(); // a module's parseFile adds recipes after the bots may have read them
+	}
+
+	/**
+	 * Marks a recipe as one the bots never learn, craft or sell (a players-only recipe, e.g. from a module).
+	 * @param id the recipe list id
+	 * @param excluded true to keep it from the bots
+	 */
+	public void setBotExcluded(int id, boolean excluded)
+	{
+		if (excluded ? _botExcluded.add(id) : _botExcluded.remove(id))
+		{
+			changed();
+		}
+	}
+
+	/**
+	 * @param id the recipe list id
+	 * @return true if the bots must not use this recipe
+	 */
+	public boolean isBotExcluded(int id)
+	{
+		return _botExcluded.contains(id);
+	}
+
+	/**
+	 * @return a counter that moves whenever recipes are added or a bot exclusion changes; bot caches rebuild when it moved
+	 */
+	public int getVersion()
+	{
+		return _version;
+	}
+
+	private synchronized void changed()
+	{
+		_version++;
+		FakePlayerGearFilter.invalidate(); // the bot gear allow-list reads the recipes
 	}
 	
 	/**

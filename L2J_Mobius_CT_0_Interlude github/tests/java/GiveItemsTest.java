@@ -16,6 +16,7 @@ import org.l2jmobius.gameserver.livingpop.EconomyLedger;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GiveItems;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
+import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.modules.Json;
@@ -77,6 +78,7 @@ public class GiveItemsTest
 		gear();
 		replacedToBag();
 		equipGiftStaysOn();
+		bagSupplies();
 		serverFacts();
 		legalLists();
 		described();
@@ -180,6 +182,24 @@ public class GiveItemsTest
 		truth((bot.getItems().held(10) == 1L) && (bot.getItems().held(20) == 1L), "the replaced sword and shield are in its bag, nothing destroyed");
 		truth(bot.getSpares().of(10).equals(List.of(new BotSpares.Spare(10, 5, 4242))) && bot.getSpares().of(20).equals(List.of(new BotSpares.Spare(20, 3, 0))), "they keep their enchant and augmentation there (got " + bot.getSpares().all() + ")");
 		truth((bot.getAugWeapon() == 0) && (bot.getItems().held(13) == 0L), "the augmentation went with the old sword; the gift itself is worn, not in the bag");
+	}
+
+	private static void bagSupplies()
+	{
+		// Owner's call (Nov 17): a potion, shot, arrow or Scroll of Escape given through a simulated bot's Bag slot goes to its supply
+		// counts exactly as the supply slots do (same one-stack cap), not into its bag; other items stay Bag gifts.
+		final int potion = LivingSupplies.POTION_IDS[0];
+		truth(GiveItems.coldKind(GiveItems.Kind.BAG, potion) == GiveItems.Kind.SUPPLY, "a potion in the Bag slot is applied as a supply");
+		truth(GiveItems.coldKind(GiveItems.Kind.BAG, LivingSupplies.SCROLL_OF_ESCAPE) == GiveItems.Kind.SUPPLY, "a Scroll of Escape too");
+		truth(GiveItems.coldKind(GiveItems.Kind.BAG, 1463) == GiveItems.Kind.SUPPLY, "and a soulshot");
+		truth(GiveItems.coldKind(GiveItems.Kind.BAG, 1864) == GiveItems.Kind.BAG, "a material stays a bag item");
+		truth(GiveItems.coldKind(GiveItems.Kind.EQUIP, potion) == GiveItems.Kind.EQUIP, "other slots keep their kind");
+		final ColdBot bot = new ColdBot();
+		bot.setLevel(20);
+		final long before = bot.getPotionCount(potion);
+		truth((GiveItems.supplyCold(bot, potion, GiveItems.Supply.POTION, 50L) == 50L) && (bot.getPotionCount(potion) == (before + 50L)) && (bot.getItems().held(potion) == 0L), "the potions go to its potion count, not its bag");
+		truth((GiveItems.supplyCold(bot, LivingSupplies.SCROLL_OF_ESCAPE, GiveItems.Supply.ESCAPE, 3L) == 3L) && (bot.getEscapes() == 3L), "the scrolls to its escape count");
+		truth((GiveItems.supplyCold(bot, potion, GiveItems.Supply.POTION, Integer.MAX_VALUE) == (Integer.MAX_VALUE - before - 50L)) && (GiveItems.supplyCold(bot, potion, GiveItems.Supply.POTION, 1L) == 0L), "the one-stack cap holds");
 	}
 
 	private static void equipGiftStaysOn()

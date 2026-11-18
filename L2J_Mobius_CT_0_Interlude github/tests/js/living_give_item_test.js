@@ -114,6 +114,7 @@ check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword
 ears.give.gear.EAR2 = 2;
 check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester as a gift (stays on until a higher grade opens); Long Sword goes to its bag.", "with both sides worn the chosen one goes to its bag");
 check(lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[5], 3) === "Puts 3 " + cat[5].n + " in Tester's bag.", "only gear in the bag is a gift; a potion in a live bot's bag is a plain bag item: " + lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[5], 3));
+check(lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[5], 4) === "Gives Tester 4 " + cat[5].n + " (to its supplies, as the supply slots do).", "a potion in a simulated bot's Bag slot goes to its supplies: " + lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[5], 4));
 check(lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[7], 1) === "Puts 1 " + cat[7].n + " in Tester's bag.", "a recipe item in a simulated bot's bag is a plain bag item: " + lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[7], 1));
 check(/^Puts 1 Long Sword in Tester's bag as a gift: it never sells it, and wears it if its class uses it/.test(lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[0], 1)), "gear in the bag may be worn by the player-gift rule");
 check(/^Teaches Tester Recipe: Soulshot D/.test(lpGiveSentence(bot(true), slot(bot(true), "recipe"), cat[6], 1)), "recipe sentence says teach");

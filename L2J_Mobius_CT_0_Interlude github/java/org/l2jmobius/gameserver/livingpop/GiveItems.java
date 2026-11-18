@@ -453,6 +453,55 @@ public final class GiveItems
 	}
 
 	/**
+	 * What a simulated bot's gift is, by its slot and item: a potion, shot, arrow or Scroll of Escape given through the Bag slot goes to
+	 * its supply counts exactly as the supply slots do (owner's call, Nov 17), not into its bag.
+	 * @param kind the slot's kind
+	 * @param itemId the item
+	 * @return the kind to apply it as
+	 */
+	public static Kind coldKind(Kind kind, int itemId)
+	{
+		return ((kind == Kind.BAG) && (supplyOf(itemId) != Supply.NONE)) ? Kind.SUPPLY : kind;
+	}
+
+	/**
+	 * Adds a supply to a simulated bot's counts, up to one stack ({@link #stackRoom}). A shot or arrow item other than the one it holds
+	 * replaces it (the caller's {@link #coldSupply} allowed that).
+	 * @param bot the bot (the caller holds its lock)
+	 * @param id the item
+	 * @param kind its supply kind
+	 * @param count how many the GM gives
+	 * @return how many went in (0 when its stack is full)
+	 */
+	public static long supplyCold(ColdBot bot, int id, Supply kind, long count)
+	{
+		final long held = switch (kind)
+		{
+			case POTION -> bot.getPotionCount(id);
+			case ESCAPE -> bot.getEscapes();
+			case SHOT -> (bot.getShotItem() == id) ? bot.getSoulshots() : 0L; // another shot item is only here when it held none, or the GM chose to replace it
+			default -> (bot.getArrowItem() == id) ? bot.getArrows() : 0L;
+		};
+		final long room = stackRoom(held, count); // a live character holds one stack of it, so the row never holds more
+		if (room <= 0L)
+		{
+			return 0L;
+		}
+		switch (kind)
+		{
+			case POTION -> bot.addPotions(id, room);
+			case ESCAPE -> bot.setEscapes(held + room);
+			case SHOT ->
+			{
+				bot.setShotItem(id);
+				bot.setSoulshots(held + room);
+			}
+			default -> bot.setArrows(id, held + room);
+		}
+		return room;
+	}
+
+	/**
 	 * The Bag slot for a simulated bot: the item goes into its bag (BotItems) the way its live character's pick-ups go in (takeIn: never
 	 * refused for room, its next town visit sorts the bag). Only gear (weapons, armor, jewels) is marked as a gift ({@link #markGift}):
 	 * never sold, kept in its warehouse; materials, recipes and other items are plain bag items it sells or uses as usual (owner's call,

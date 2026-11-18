@@ -65,6 +65,7 @@ import org.l2jmobius.gameserver.livingpop.LivingSupplies;
 import org.l2jmobius.gameserver.livingpop.SupplyPlanner;
 import org.l2jmobius.gameserver.livingpop.TravelConfig;
 import org.l2jmobius.gameserver.livingpop.TravelLeg;
+import org.l2jmobius.gameserver.livingpop.ForgeAreas;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneChooser;
@@ -349,6 +350,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testSmoothedHuntRates();
 		testCatalogParse();
 		testDungeonsUnderTheSurface();
+		testForgeHuntingArea();
 		testGoalPlanner();
 		testRolesAndPrices();
 		testZoneChooser();
@@ -574,6 +576,41 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("nearest shopping town skips towns without a grocer", "Alpha".equals(catalog.nearestShoppingTown(new Point(99000, 0, 0)).name()));
 		check("catalog with a grocer town is usable", catalog.isUsable() && !ZoneCatalog.empty().isUsable());
 		check("zoneAt finds the nearest spot", "Near Woods".equals(catalog.zoneAt(new Point(5100, 0, 0), 1000).name()) && (catalog.zoneAt(new Point(30000, 0, 0), 1000) == null));
+	}
+
+	// A Content Forge area becomes a zone as tools/build_living_zones.py makes one, and its ZONE row is the one
+	// tools/combat_sim/build_zone_monsters.py + build_zone_combat.py --update-zones write for it (expected rows from that code run on this fixture).
+	private static void testForgeHuntingArea() throws Exception
+	{
+		final ZoneCatalog catalog = ZoneCatalog.parse("<zones>" //
+			+ "<town name=\"Alpha\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/><route town=\"Beta\" fee=\"1000\"/></town>" //
+			+ "<town name=\"Beta\" x=\"20000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"3\" x=\"20100\" y=\"0\" z=\"0\"/><grocer npcId=\"4\" x=\"20000\" y=\"100\" z=\"0\"/><route town=\"Alpha\" fee=\"1000\"/></town>" //
+			+ "<zone name=\"Near Woods\" minLevel=\"10\" maxLevel=\"20\"><teleport town=\"Beta\" x=\"6000\" y=\"0\" z=\"0\" fee=\"900\"/><teleport town=\"Alpha\" x=\"6000\" y=\"0\" z=\"0\" fee=\"500\"/><spot x=\"5000\" y=\"0\" z=\"0\"/></zone>" //
+			+ "</zones>");
+		final List<String> warnings = new ArrayList<>();
+		final List<ForgeAreas.Area> areas = ForgeAreas.parse("{\"version\": 1, \"areas\": [" //
+			+ "{\"id\": \"forge_area_9000_0\", \"name\": \"Goblin Hollow\", \"points\": [[8000, -1000], [10000, -1000], [10000, 1000], [8000, 1000]], \"zmin\": -300, \"zmax\": 100," //
+			+ " \"npcs\": [{\"id\": 20001, \"count\": 3, \"respawn\": 60}, {\"id\": 20002, \"count\": 2, \"respawn\": 45}, {\"id\": 20003, \"count\": 1, \"respawn\": 0}, {\"id\": 30001, \"count\": 1, \"respawn\": 60}]}," //
+			+ "{\"id\": \"forge_area_bad\", \"name\": \"No floor\", \"points\": [[0, 0], [10, 0], [10, 10]], \"npcs\": [{\"id\": 20001, \"count\": 1, \"respawn\": 60}]}]}", warnings::add);
+		check("a forge file entry without its floor band is skipped with one warning", (areas.size() == 1) && (warnings.size() == 1) && warnings.get(0).contains("entry 2"));
+		check("an unknown version adds nothing, with one warning", ForgeAreas.parse("{\"version\": 2, \"areas\": []}", warnings::add).isEmpty() && (warnings.size() == 2));
+		final Map<Integer, ForgeAreas.Monster> stats = new HashMap<>(); // npc 30001 is not a monster, so it has no stats
+		stats.put(20001, new ForgeAreas.Monster(40, 2000.0, 300.25, 200.05, 500.15, 250.35, 278.5, 3.995, 0.0125, 4.75, 1000.0, true, false));
+		stats.put(20002, new ForgeAreas.Monster(41, 3000.0, 310.75, 210.45, 520.65, 260.25, 253.0, 4.4, 0.0, 5.0, 2001.0, false, true));
+		stats.put(20003, new ForgeAreas.Monster(41, 1503.0, 100.0, 90.0, 200.0, 100.0, 300.0, 2.0, 0.5, -3.75, 1000.0, true, true));
+		final List<Point> standing = List.of(new Point(9000, 0, -100), new Point(9100, 0, -100), new Point(9800, 500, -100));
+		final ZoneCatalog.Zone zone = ForgeAreas.zone(areas.get(0), stats, standing, (x, y) -> 0, "Goblin Hollow", catalog, warnings::add);
+		check("the area is a zone of its monsters only, by npc id", (zone != null) && zone.monsters().equals(List.of(new ZoneCatalog.Monster(20001, 3), new ZoneCatalog.Monster(20002, 2), new ZoneCatalog.Monster(20003, 1))));
+		check("its band is its monsters' levels, three wide at least, and its own ground", (zone.minLevel() == 39) && (zone.maxLevel() == 41) && (zone.mobLevel() == 40.5) && "Goblin Hollow".equals(zone.ground()) && !zone.isStarter());
+		check("its spots are where its monsters stand, 400 apart, the middle one first", zone.spots().equals(List.of(new Point(9000, 0, -100), new Point(9800, 500, -100))));
+		check("it is entered from the nearest gatekeeper landing on its land, cheapest route first", (zone.teleports().size() == 2) && "Alpha".equals(zone.teleports().get(0).town()) && (zone.teleports().get(0).fee() == 500L) && zone.teleports().get(0).arrival().equals(new Point(6000, 0, 0)));
+		final ZoneCatalog.Zone sampled = ForgeAreas.zone(areas.get(0), stats, List.of(), (x, y) -> -100, "Goblin Hollow", catalog, warnings::add);
+		check("with no monster up its spots are sampled inside the outline at its floor band", (sampled != null) && !sampled.spots().isEmpty() && sampled.spots().stream().allMatch(p -> areas.get(0).inside(p.x(), p.y()) && (p.z() == -100)));
+		check("ground outside its floor band gives no spots", ForgeAreas.zone(areas.get(0), stats, List.of(), (x, y) -> 900, "Goblin Hollow", catalog, warnings::add) == null);
+		final Map<Integer, List<long[]>> respawns = new HashMap<>();
+		respawns.put(20001, List.of(new long[] { 1, 30 }, new long[] { 2, 60 }));
+		respawns.put(20002, List.of(new long[] { 2, 45 }));
+		check("its zone model rows are the tool's, rounding half to even", ForgeAreas.combatRows(zone, stats, respawns).equals(List.of("ZONE\tGoblin Hollow\t39\t41\t40.5\t2250\t270.4\t185.2\t457.0\t228.6\t6.3\t2\t67\t1334\t3.4\t274\t3.8\t0.09", "ZUNDEAD\tGoblin Hollow\t0.500")));
 	}
 
 	// FPC-488: Sunken Hall lies under the sea in the same x/y as the sea floor above it; only Alpha's gatekeeper teleports in.

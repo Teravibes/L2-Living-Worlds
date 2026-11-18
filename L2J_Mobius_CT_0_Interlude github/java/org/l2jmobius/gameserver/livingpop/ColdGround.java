@@ -335,8 +335,7 @@ public final class ColdGround
 	{
 		for (int i = 0; i < zone.spots().size(); i++)
 		{
-			final ZoneCatalog.Point spot = zone.spots().get(i);
-			if ((Math.hypot(spot.x() - x, spot.y() - y) <= SPOT_REACH) && (Math.abs(spot.z() - z) <= HEIGHT_BAND))
+			if (near(zone.spots().get(i), x, y, z))
 			{
 				return i;
 			}
@@ -349,13 +348,45 @@ public final class ColdGround
 	{
 		for (int i = 0; i < zone.spots().size(); i++)
 		{
-			final ZoneCatalog.Point spot = zone.spots().get(i);
-			if ((spot.z() >= (territory.getLowZ() - HEIGHT_BAND)) && (spot.z() <= (territory.getHighZ() + HEIGHT_BAND)) && (distance(territory, spot.x(), spot.y()) <= reach))
+			if (near(zone.spots().get(i), territory, reach))
 			{
 				return i;
 			}
 		}
 		return -1;
+	}
+
+	private static boolean near(ZoneCatalog.Point spot, int x, int y, int z)
+	{
+		return (Math.hypot(spot.x() - x, spot.y() - y) <= SPOT_REACH) && (Math.abs(spot.z() - z) <= HEIGHT_BAND);
+	}
+
+	private static boolean near(ZoneCatalog.Point spot, ZoneForm territory, int reach)
+	{
+		return (spot.z() >= (territory.getLowZ() - HEIGHT_BAND)) && (spot.z() <= (territory.getHighZ() + HEIGHT_BAND)) && (distance(territory, spot.x(), spot.y()) <= reach);
+	}
+
+	/**
+	 * @param spot a hunting spot
+	 * @param spawn a spawn of one of its zone's monsters
+	 * @return whether the spawn counts for the spot: within {@link #SPOT_REACH} and the height band, as a zone's shape counts its monsters
+	 */
+	static boolean holds(ZoneCatalog.Point spot, Spawn spawn)
+	{
+		final ZoneForm territory = (spawn.getSpawnTerritory() == null) ? null : spawn.getSpawnTerritory().getTerritory();
+		if (territory != null)
+		{
+			return near(spot, territory, SPOT_REACH);
+		}
+		return ((spawn.getX() != 0) || (spawn.getY() != 0)) && near(spot, spawn.getX(), spawn.getY(), spawn.getZ());
+	}
+
+	/** Forgets every zone's shape, boxes and the aggressive reach: the spots or the spawns changed (the hunting areas set up at server start). */
+	static void forget()
+	{
+		SHAPES.clear();
+		CHESTS.clear();
+		_danger = null;
 	}
 
 	/** @return whether a walkable path joins the two points (no geodata there: assumed so) */

@@ -123,6 +123,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdEconomy.java"
 	"java/org/l2jmobius/gameserver/livingpop/DecisionLog.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCatalog.java"
+	"java/org/l2jmobius/gameserver/livingpop/ForgeAreas.java"
 	"java/org/l2jmobius/gameserver/livingpop/BeastFeeding.java"
 	"java/org/l2jmobius/gameserver/livingpop/ManorPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java"

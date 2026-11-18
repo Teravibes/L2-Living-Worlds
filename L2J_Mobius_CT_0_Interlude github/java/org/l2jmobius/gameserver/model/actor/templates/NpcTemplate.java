@@ -106,6 +106,7 @@ public class NpcTemplate extends CreatureTemplate
 	private int _spiritShot;
 	private int _soulShotChance;
 	private int _spiritShotChance;
+	private double _accuracy; // the datapack's accuracy bonus, which no formula reads (Living Population's zone model does)
 	private int _minSkillChance;
 	private int _maxSkillChance;
 	private int _baseAttackAngle;
@@ -198,6 +199,7 @@ public class NpcTemplate extends CreatureTemplate
 		_spiritShot = set.getInt("spiritShot", 0);
 		_soulShotChance = set.getInt("soulShotChance", 0);
 		_spiritShotChance = set.getInt("spiritShotChance", 0);
+		_accuracy = set.getDouble("accuracy", 0);
 		_minSkillChance = set.getInt("minSkillChance", 7);
 		_maxSkillChance = set.getInt("maxSkillChance", 15);
 		_baseAttackAngle = set.getInt("width", 120);
@@ -483,6 +485,12 @@ public class NpcTemplate extends CreatureTemplate
 	public int getSpiritShotChance()
 	{
 		return _spiritShotChance;
+	}
+	
+	/** @return the datapack's {@code accuracy} attribute (unused by the stat formulas) */
+	public double getAccuracy()
+	{
+		return _accuracy;
 	}
 	
 	public int getMinSkillChance()

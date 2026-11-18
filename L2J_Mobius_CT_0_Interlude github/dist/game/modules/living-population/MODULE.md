@@ -670,7 +670,7 @@ Every place a design is made goes through the same code (`LivingPopulationManage
   bot with a home town arrives in that town, does its errands and picks its first zone from there (with no home town it starts in
   its race's newbie grounds, as any newborn). Above level 1 the bot is phased to its starting level by the phase snapshot step (all or nothing): its class on its own
   path for that level, the skills of that level, a set of the grade `LivingGear.allowedGrade` gives that level, supplies, a zone
-  picked from its home town, and 2000 adena a level, all booked in the ledger as admin grants. The `PhaseFile` population works
+  picked from its home town, and `CustomBotStartAdena` adena (default 10,000,000, the same at every starting level), all booked in the ledger as admin grants. The `PhaseFile` population works
   exactly as before and never phases a custom bot.
 - **Life.** It dies and comes back like any bot and never retires. Its class changes follow its design's path, cold and hot
   (`ClassPath.setCustomPath`). The 30% catch-up experience bonus stays only with the three named bots.
@@ -693,7 +693,7 @@ Every place a design is made goes through the same code (`LivingPopulationManage
   `LivingPopulation-custombots.txt.bad`; if the file cannot be read at all, nothing is saved over it and designs cannot be changed
   until it can.
 - Limits: bots have no home town that pulls them back after the move: like every bot it then goes where its zone choice takes it.
-  2000 adena a starting level is fixed (the phase example's figure). A bot born above level 75 gets no class quest progress, as the
+  A bot born above level 75 gets no class quest progress, as the
   phase snapshot step.
 
 ## Test gear for everyone (`TestGearAll`, testing only)
@@ -901,6 +901,7 @@ class becomes one exactly as a player does; nothing extra feeds the points.
 | `NamedBots` | Whether aiSateriok, aiSonOfZion and aiTeras are born (titles, fixed class paths, 30% more experience until near the top, kept out of living clans). Off: not born, and any already born live on as ordinary bots. The Merchant is always born. Default True. |
 | `CustomBotsBoard` | A Community Board tab where regular players design their own custom bots (see Custom bots). GMs and the control panel can always make them. Default False. |
 | `CustomBotsPerAccount` | The most custom bot designs one player account may make on the board (GMs and the control panel have no limit). Default 2. |
+| `CustomBotStartAdena` | The adena a custom bot born above level 1 starts with, the same at every starting level (booked as an admin grant). Default 10000000. |
 | `BirthSpreadHours` | Longest the whole population may take to arrive, in hours. When set, a large population gets waves bigger than `BirthBatch` to fit. Default 0 (off: waves are always `BirthBatch`). |
 | `DirectorLevelGoal` | Level the director pulls the population toward; 0 follows the online players. Default 0. |
 | `ColdResolveIntervalSeconds` | How often the resolver advances due bots. |

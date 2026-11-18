@@ -246,6 +246,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setRaceShares(raceShares);
 		ColdSeedPlan.setNamedBots(context.config().getBoolean("NamedBots", true));
 		LivingPopulationManager.getInstance().setPhaseFile(context.config().getString("PhaseFile", ""));
+		LivingPopulationManager.getInstance().setCustomStartAdena(context.config().getLong("CustomBotStartAdena", 10_000_000L));
 		LivingPopulationManager.getInstance().setCrowd(new CrowdRules.Params(context.config().getBoolean("CrowdLearning", true), context.config().getBoolean("CrowdShareFirst", true), context.config().getBoolean("CrowdStickiness", true), context.config().getBoolean("CrowdBusyHours", true), Math.max(0L, context.config().getLong("CrowdMinStayMinutes", 30L)) * 60_000L));
 		LivingPopulationManager.getInstance().setRangedWalk(context.config().getDouble("ZoneRangedWalk", 0.5));
 		LivingPopulationManager.getInstance().setHpDeaths(context.config().getBoolean("ZoneHpDeaths", true), context.config().getDouble("ZoneFightRisk", 0.002));

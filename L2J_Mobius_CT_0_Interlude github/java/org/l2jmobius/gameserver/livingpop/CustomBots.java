@@ -49,8 +49,8 @@ public final class CustomBots
 	public static final int FINAL_TIER = 3;
 	/** Who made a design from the GM command or the control panel (no per-account limit); a board design carries the player's account. */
 	public static final String ADMIN = "";
-	// shortcut: a bot born above level 1 gets a fixed 2000 adena a level (the phase example's figure); upgrade to a module.ini key if it needs tuning.
-	public static final long START_ADENA_PER_LEVEL = 2000L;
+	/** module.ini CustomBotStartAdena's default: the adena a custom bot born above level 1 starts with, whatever its level. */
+	public static final long DEFAULT_START_ADENA = 10_000_000L;
 	private static final int LOG_SIZE = 20;
 
 	/**
@@ -528,9 +528,10 @@ public final class CustomBots
 	 * may wear ({@link LivingGear#allowedGrade}) and its adena. Applied with {@link PhaseSnapshots#apply}.
 	 * @param design the design
 	 * @param maxLevel the highest level a bot may have now (the server's cap may have dropped since the design was saved)
+	 * @param adena module.ini CustomBotStartAdena: what it starts with, the same at every starting level
 	 * @return the start, or null for level 1 (born as any new bot)
 	 */
-	public static PhaseSnapshot.Result startOf(Design design, int maxLevel)
+	public static PhaseSnapshot.Result startOf(Design design, int maxLevel, long adena)
 	{
 		final int level = Math.min(design.startLevel(), Math.max(1, maxLevel));
 		if (level <= 1)
@@ -547,7 +548,7 @@ public final class CustomBots
 			}
 			classId = next;
 		}
-		return new PhaseSnapshot.Result(new PhaseSnapshot.Band(100, level, level, LivingGear.allowedGrade(level)), level, classId, START_ADENA_PER_LEVEL * level);
+		return new PhaseSnapshot.Result(new PhaseSnapshot.Band(100, level, level, LivingGear.allowedGrade(level)), level, classId, Math.max(0L, adena));
 	}
 
 	/**

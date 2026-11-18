@@ -219,18 +219,20 @@ public class CustomBotsTest
 
 	private static void start()
 	{
-		truth(CustomBots.startOf(duelist(1, "Halvard"), 80) == null, "level 1 is born as any new bot");
-		final PhaseSnapshot.Result forty = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 40, false, "", 0L, 0L, false), 80);
+		truth(CustomBots.startOf(duelist(1, "Halvard"), 80, 10_000_000L) == null, "level 1 is born as any new bot");
+		final PhaseSnapshot.Result forty = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 40, false, "", 0L, 0L, false), 80, 10_000_000L);
 		eq(2, forty.classId(), "level 40 on the Duelist path is a Gladiator (Warrior at 20, Gladiator at 40)");
 		eq(LivingGear.allowedGrade(40), forty.band().grade(), "its gear is the grade level 40 may wear");
-		eq(80_000L, forty.adena(), "2000 adena a level");
-		final PhaseSnapshot.Result eighty = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 80, false, "", 0L, 0L, false), 80);
+		eq(10_000_000L, forty.adena(), "the CustomBotStartAdena setting, not adena by level");
+		final PhaseSnapshot.Result eighty = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 80, false, "", 0L, 0L, false), 80, 10_000_000L);
 		eq(88, eighty.classId(), "level 80 reaches the Duelist");
 		eq(5, eighty.band().grade(), "in S grade");
-		final PhaseSnapshot.Result mystic = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 97, 50, "", 25, false, "", 0L, 0L, false), 80);
+		eq(10_000_000L, eighty.adena(), "the same adena at every starting level");
+		eq(0L, CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 40, false, "", 0L, 0L, false), 80, 0L).adena(), "a setting of 0 starts it with none");
+		final PhaseSnapshot.Result mystic = CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 97, 50, "", 25, false, "", 0L, 0L, false), 80, 10_000_000L);
 		eq(15, mystic.classId(), "a level 25 on the Cardinal path is a Cleric, not a Wizard");
-		eq(LivingGear.allowedGrade(19), CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 19, false, "", 0L, 0L, false), 80).band().grade(), "level 19 wears no grade");
-		eq(60, CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 80, false, "", 0L, 0L, false), 60).level(), "a server cap lowered since the design was saved wins");
+		eq(LivingGear.allowedGrade(19), CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 19, false, "", 0L, 0L, false), 80, 10_000_000L).band().grade(), "level 19 wears no grade");
+		eq(60, CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 80, false, "", 0L, 0L, false), 60, 10_000_000L).level(), "a server cap lowered since the design was saved wins");
 	}
 
 	private static void path()

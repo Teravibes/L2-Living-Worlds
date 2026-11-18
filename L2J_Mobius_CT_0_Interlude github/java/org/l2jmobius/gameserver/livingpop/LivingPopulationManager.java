@@ -148,6 +148,7 @@ public class LivingPopulationManager
 	private LivingPopulationConfig _config = LivingPopulationConfig.defaults();
 	private TravelConfig _travelConfig = TravelConfig.defaults();
 	private volatile String _phaseFile = ""; // module.ini PhaseFile
+	private volatile long _customStartAdena = CustomBots.DEFAULT_START_ADENA; // module.ini CustomBotStartAdena
 	private volatile boolean _phaseBorn; // this population began empty in this run and has not reached its target yet: its newborns get a phase (cleared at the target, so later replacements are level 1)
 	private volatile PhaseSnapshot.Plan _phasePlan; // the phase file as read for this seeding; null when off or wrong
 	private volatile boolean _phaseLoaded; // _phasePlan was read (a null plan is not read again until the next seeding)
@@ -625,6 +626,12 @@ public class LivingPopulationManager
 	public void setPhaseFile(String fileName)
 	{
 		_phaseFile = (fileName == null) ? "" : fileName.trim();
+	}
+
+	/** @param adena module.ini CustomBotStartAdena: the adena a custom bot born above level 1 starts with (the same at every starting level) */
+	public void setCustomStartAdena(long adena)
+	{
+		_customStartAdena = Math.max(0L, adena);
 	}
 
 	/** @param on module.ini HotPartyPulls: whether the party pass calls cold bots into parties with a live member (off: such a party is closed to them) */
@@ -3341,7 +3348,7 @@ public class LivingPopulationManager
 		bot.setNextResolveAt(now + _config.resolveIntervalMs());
 		bot.setHotLock(false);
 		bot.getDecisions().add(now, null, "Born a level 1 " + ClassPath.name(baseClass) + " (custom bot, path to " + ClassPath.name(design.classId()) + ") " + ((town != null) ? ("in " + town.name()) : ("at the " + design.race() + " starting point")) + ". Goal: hunt to level up");
-		final PhaseSnapshot.Result result = CustomBots.startOf(design, customMaxLevel());
+		final PhaseSnapshot.Result result = CustomBots.startOf(design, customMaxLevel(), _customStartAdena);
 		if (_travel && (result == null) && (town != null))
 		{
 			// A level 1 bot born in a home town arrives there and picks its first zone from that town after its errands, as after a home

@@ -62,7 +62,7 @@ public final class GiveItems
 		SUPPLY,
 		/** Adena. */
 		ADENA,
-		/** Anything else, into the bot's bag (a simulated bot's BotItems), as a gift. */
+		/** Anything else, into the bot's bag (a simulated bot's BotItems). */
 		BAG,
 		/** Teaches a recipe. */
 		RECIPE
@@ -433,23 +433,20 @@ public final class GiveItems
 	}
 
 	/**
-	 * Puts a gift on a simulated bot's row: what it replaces goes to the bot's bag and keeps its enchant and augmentation there
-	 * (BotSpares, by ColdBot.setGear), as the bots' own swaps do. Nothing is destroyed. The bag first, or the spare is dropped. The gift
-	 * is marked as one ({@link #markGift}), so it stays on until a piece of a higher grade comes along (main's FPC-520 rule:
-	 * LivingGear.giftLocked when shopping, giftBlocks when it looks at its bag), and the piece it replaced does not go back on.
+	 * Puts a given piece on a simulated bot's row: what it replaces goes to the bot's bag and keeps its enchant and augmentation there
+	 * (BotSpares, by ColdBot.setGear), as the bots' own swaps do. Nothing is destroyed. The bag first, or the spare is dropped. It is
+	 * plain gear: the bot's own gear rules may swap it later, as any piece it wears.
 	 * @param bot the bot (the caller holds its lock)
-	 * @param itemId the gift
 	 * @param equip an accepted {@link #equipCold}
 	 * @param shop the gear data (the gear tier follows the weapon)
 	 */
-	public static void wearCold(ColdBot bot, int itemId, Equip equip, ColdLife.GearShop shop)
+	public static void wearCold(ColdBot bot, Equip equip, ColdLife.GearShop shop)
 	{
 		for (int replaced : equip.replaced())
 		{
 			bot.getItems().takeIn(replaced, 1L);
 		}
 		ColdLife.setGear(bot, equip.after(), shop);
-		markGift(bot, itemId);
 	}
 
 	/**
@@ -503,11 +500,9 @@ public final class GiveItems
 
 	/**
 	 * The Bag slot for a simulated bot: the item goes into its bag (BotItems) the way its live character's pick-ups go in (takeIn: never
-	 * refused for room, its next town visit sorts the bag). Only gear (weapons, armor, jewels) is marked as a gift ({@link #markGift}):
-	 * never sold, kept in its warehouse; materials, recipes and other items are plain bag items it sells or uses as usual (owner's call,
-	 * Nov 17). Gear is weighed at once by the bot's own look at its bag, the one its town visits run (ColdLife wearSaved: it goes on
-	 * when it beats what it wears), as a live bot weighs a Bag gift at once. A stackable item stops at one stack ({@link #stackRoom}), as
-	 * its live character holds it.
+	 * refused for room, its next town visit sorts the bag): a plain bag item it sells or uses as usual. Gear is weighed at once by the
+	 * bot's own look at its bag, the one its town visits run (ColdLife wearSaved: it goes on when it beats what it wears). A stackable
+	 * item stops at one stack ({@link #stackRoom}), as its live character holds it.
 	 * @param bot the bot (the caller holds its lock)
 	 * @param itemId the item
 	 * @param count how many the GM gives
@@ -523,29 +518,12 @@ public final class GiveItems
 		if (room > 0L)
 		{
 			bot.getItems().takeIn(itemId, room);
-			if (gear)
+			if (gear && (context != null))
 			{
-				markGift(bot, itemId);
-				if (context != null)
-				{
-					ColdLife.wearSaved(bot, context, events);
-				}
+				ColdLife.wearSaved(bot, context, events);
 			}
 		}
 		return room;
-	}
-
-	/**
-	 * Marks gear the Give item tool gave a bot (the Bag slot, or a piece put on a slot) as a gift, the way main marks a real player's
-	 * (ColdBot gifts, FPC-520): it is never sold (ColdLife.keep), cold or live, and worn gear stays on until a higher grade opens. Only
-	 * gear is marked (owner's call, Nov 17): other items the tool gives are the bot's to sell or use. It goes on the bot's admin gift
-	 * list (64 item ids), not main's 16 of real players' gifts.
-	 * @param bot the bot
-	 * @param itemId what was given
-	 */
-	public static void markGift(ColdBot bot, int itemId)
-	{
-		bot.addAdminGift(itemId); // its own list of ColdBot.MAX_ADMIN_GIFTS, so GM testing with many pieces is not cut short; players' gifts keep main's 16
 	}
 
 	/**

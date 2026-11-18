@@ -662,17 +662,15 @@ again. Answers go to `LivingPopulation-give-results.json` (the last 400, two ful
 refused, `message`, `at`).
 
 - **Simulated bots** are changed in their rows (gear, supplies, adena, recipes, bag) on the resolver thread. A bag gift
-  goes into its bag (BotItems, as its live character's pick-ups go in; refused when the server keeps no simulated items),
-  marked as a gift (never sold), with the live bag's refusals (a cursed weapon never, a hero weapon only for a hero with
-  show everything, at most 20 of an item that does not stack); gear it puts on at a town visit's look at its bag when it
-  beats what it wears (wearSaved). Adena stops at the purse limit (2,147,483,647), and potions (per kind), Scrolls
+  goes into its bag as a plain bag item (BotItems, as its live character's pick-ups go in; refused when the server keeps
+  no simulated items; a potion, shot, arrow or Scroll of Escape goes to its supply counts instead, as the supply slots do), with the live bag's refusals (a cursed weapon never, a hero weapon only for a hero with
+  show everything, at most 20 of an item that does not stack); gear is weighed at once by its town visit's look at its
+  bag (wearSaved): it goes on when it beats what it wears. Adena stops at the purse limit (2,147,483,647), and potions (per kind), Scrolls
   of Escape, shots, arrows and stackable bag items at one stack (2,147,483,647, what its live character can hold); the answer gives the
   amount that went in. A piece a gift replaces (with a two-handed weapon the shield, with a full-body chest the legs)
   goes to the bot's bag and keeps its enchant and augmentation there (BotSpares), as the bots' own swaps do.
-- **Gear put on a slot is a gift** (live and simulated), marked as a real player's (ColdBot gifts, FPC-520): it stays on
-  until a higher grade opens (shopping leaves the slot alone, LivingGear.giftLocked; the bot's look at its bag, cold
-  town visits and live pick-ups alike, puts no piece of the same or a lower grade over it, LivingGear.giftBlocks), so the
-  piece it replaced stays in the bag, and it is never sold.
+- **Gear put on a slot** (live and simulated) is plain gear: the bot's own gear rules (shopping, its look at its bag) may
+  swap it later, as any piece it wears.
 - **Live bots** are changed on their character, on the handoff's game-thread executor (where the bot's own gear changes
   run, under the same bot lock; a shutdown waits for it). Gear goes on by the game's own equip after its equip rules are
   checked: nothing is taken off before that, the piece in the chosen earring or ring slot is taken off first (the game
@@ -683,11 +681,8 @@ refused, `message`, `at`).
   The row mirrors what the character wears. Gear is refused while the bot is fishing or riding (its weapon and shield
   are in the bag then and come back on when it stops); give again in a moment. Supplies and bag items go to the
   inventory; the bag never takes a cursed weapon, and a hero weapon only for a hero with show everything. A bag item is a
-  gift, marked as a real player's gift (ColdBot gifts, FPC-520): the bot never sells it, live or simulated, whatever it is
-  (crafting materials and recipe items too). The Give item tool's gifts (bag and equipped, live and simulated) have their own list on the row, the newest 64 item ids (`adminGifts` in `stats_json`, saved as players' `gifts` are; main's 16 for real players' gifts is unchanged), read by the same keep and stays-on rules, and gear
-  it weighs at its next look at its bag by the player-gift rule (LivingGear.giftTarget: it wears it if its class uses
-  it, its level allows the grade and it is not much weaker than what it wears; a worn gift stays on until a higher grade
-  opens). Adena is what the character's purse took (`MaxAdena`).
+  plain item the bot sells or uses as usual; gear it weighs at its next look at its bag. Adena is what the character's
+  purse took (`MaxAdena`).
 - **A bot switching** between live and simulated (going live, or cooling) gets the gift once it has settled: it waits
   up to 30 seconds and then goes to the row or the character, whichever is the bot's truth by then (a cooldown that
   fails keeps the character live, and a row gift would be written over by it), else it is answered "give again in a

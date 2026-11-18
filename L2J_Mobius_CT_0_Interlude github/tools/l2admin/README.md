@@ -237,9 +237,9 @@ by grade, then type (weapon type, armor kind, or the dwarven/common book), then 
 box or the item id box. Equipment, supplies and recipes default to what the server says the bot may take (its own
 rules, sent with the bot's data); **Show everything** lifts that (the server still refuses a piece it cannot place,
 cursed weapons and gear that does not show right on every race). Items show with their client icons. A sentence under the list says exactly what Give will do, for
-example "Equips X on Bot as a gift (stays on until a higher grade opens); Y goes to its bag" (a replaced piece keeps its enchant and augmentation there; the given piece is marked as a gift, as a player's, so the bot keeps it on until a higher grade opens and never sells it). **Recipes** teach: a live bot learns it through the game's own recipe book
+example "Equips X on Bot; Y goes to its bag" (a replaced piece keeps its enchant and augmentation there; the given piece is plain gear the bot's own gear rules may swap later). **Recipes** teach: a live bot learns it through the game's own recipe book
 (same checks as using the item), a simulated bot gets it in its crafting model (shot recipes and wearable D+ gear
-recipes only; others are refused with the reason). Recipe items can also go into a live bot's bag. What the **Bag** slot gives is a gift, as a player's: the bot never sells it (materials and recipe items too); a live bot wears gear its class uses unless it is much weaker than its own, a simulated bot puts it on at a town visit when it beats what it wears.
+recipes only; others are refused with the reason). Recipe items can also go into a live bot's bag. What the **Bag** slot gives is a plain bag item the bot sells or uses as usual; a simulated bot weighs gear at once (it goes on when it beats what it wears) and puts a potion, shot, arrow or Scroll of Escape into its supply counts, a live bot weighs gear at its next look at its bag.
 
 It needs the game folder opened (the monitor writes next to the snapshot) and `GiveItems = True` in the module's
 settings. The server sends give data only for bots the monitor asks about, so the first press asks (the `describe`

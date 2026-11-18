@@ -73,7 +73,7 @@ check(slot(bot(false), "bag").off === true, "a simulated bot without the server'
 check(slot(bot(true), "bag").off === false, "a live bot can");
 const coldBag = Object.assign(bot(false), {}); coldBag.give = Object.assign({}, coldBag.give, { bag: 1 });
 check(slot(coldBag, "bag").off === false, "a simulated bot can when the server keeps its items (give.bag)");
-check(/^Puts 1 Long Sword in Tester's bag as a gift: it never sells it, and wears it at once if it beats what it wears\.$/.test(lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[0], 1)), "a simulated bot's sentence says its own bag look weighs gear at once");
+check(/^Puts 1 Long Sword in Tester's bag, and wears it at once if it beats what it wears\.$/.test(lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[0], 1)), "a simulated bot's sentence says its own bag look weighs gear at once");
 check(slot(bot(false), "WEAPON").now === "Long Sword", "the slot shows what the bot holds");
 
 console.log(">>> default lists show what the server says the bot may take");
@@ -108,15 +108,14 @@ check(ids(lpGiveFilter(w, cat, "", "", "3")) === "3", "by item id typed in searc
 check(lpGiveGradesOf(cat.filter(e => e.k === "WEAPON")).join() === "5,1", "grades list, best first");
 
 console.log(">>> confirmation and request");
-check(lpGiveSentence(bot(true), w, cat[0], 1) === "Equips Long Sword on Tester as a gift (stays on until a higher grade opens); Long Sword goes to its bag.", "equip sentence says the replaced piece goes to its bag: " + lpGiveSentence(bot(true), w, cat[0], 1));
+check(lpGiveSentence(bot(true), w, cat[0], 1) === "Equips Long Sword on Tester; Long Sword goes to its bag.", "equip sentence says the replaced piece goes to its bag: " + lpGiveSentence(bot(true), w, cat[0], 1));
 const ears = Object.assign(bot(true), { give: { gear: { EAR1: 1 } } });
-check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester as a gift (stays on until a higher grade opens).", "an earring with the other side free goes there and takes nothing off");
+check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester.", "an earring with the other side free goes there and takes nothing off");
 ears.give.gear.EAR2 = 2;
-check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester as a gift (stays on until a higher grade opens); Long Sword goes to its bag.", "with both sides worn the chosen one goes to its bag");
-check(lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[5], 3) === "Puts 3 " + cat[5].n + " in Tester's bag.", "only gear in the bag is a gift; a potion in a live bot's bag is a plain bag item: " + lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[5], 3));
+check(lpGiveSentence(ears, slot(ears, "EAR1"), cat[0], 1) === "Equips Long Sword on Tester; Long Sword goes to its bag.", "with both sides worn the chosen one goes to its bag");
+check(lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[5], 3) === "Puts 3 " + cat[5].n + " in Tester's bag.", "a potion in a live bot's bag is a plain bag item: " + lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[5], 3));
 check(lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[5], 4) === "Gives Tester 4 " + cat[5].n + " (to its supplies, as the supply slots do).", "a potion in a simulated bot's Bag slot goes to its supplies: " + lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[5], 4));
 check(lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[7], 1) === "Puts 1 " + cat[7].n + " in Tester's bag.", "a recipe item in a simulated bot's bag is a plain bag item: " + lpGiveSentence(coldBag, slot(coldBag, "bag"), cat[7], 1));
-check(/^Puts 1 Long Sword in Tester's bag as a gift: it never sells it, and wears it if its class uses it/.test(lpGiveSentence(bot(true), slot(bot(true), "bag"), cat[0], 1)), "gear in the bag may be worn by the player-gift rule");
 check(/^Teaches Tester Recipe: Soulshot D/.test(lpGiveSentence(bot(true), slot(bot(true), "recipe"), cat[6], 1)), "recipe sentence says teach");
 check(lpGiveSentence(bot(true), slot(bot(true), "adena"), null, 1000) === "Gives Tester 1,000 adena (it has 5,000).", "adena sentence");
 const e = lpGiveEntry(bot(true), w, cat[0], 5, false);

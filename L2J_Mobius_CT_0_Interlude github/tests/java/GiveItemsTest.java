@@ -77,7 +77,6 @@ public class GiveItemsTest
 		parsing();
 		gear();
 		replacedToBag();
-		equipGiftStaysOn();
 		bagSupplies();
 		serverFacts();
 		legalLists();
@@ -177,7 +176,7 @@ public class GiveItemsTest
 		bot.setEnchant(20, 3);
 		bot.setAugment(10, 4242);
 		final GiveItems.Equip equip = GiveItems.equipCold(TWO_HANDER, LivingGear.Slot.WEAPON, WARRIOR, 80, false, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN);
-		GiveItems.wearCold(bot, TWO_HANDER.itemId(), equip, SHOP);
+		GiveItems.wearCold(bot, equip, SHOP);
 		truth(Integer.valueOf(13).equals(LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON)) && !LivingGear.decode(bot.getGear()).containsKey(LivingGear.Slot.SHIELD), "the two-handed gift is worn, the shield is off");
 		truth((bot.getItems().held(10) == 1L) && (bot.getItems().held(20) == 1L), "the replaced sword and shield are in its bag, nothing destroyed");
 		truth(bot.getSpares().of(10).equals(List.of(new BotSpares.Spare(10, 5, 4242))) && bot.getSpares().of(20).equals(List.of(new BotSpares.Spare(20, 3, 0))), "they keep their enchant and augmentation there (got " + bot.getSpares().all() + ")");
@@ -187,7 +186,7 @@ public class GiveItemsTest
 	private static void bagSupplies()
 	{
 		// Owner's call (Nov 17): a potion, shot, arrow or Scroll of Escape given through a simulated bot's Bag slot goes to its supply
-		// counts exactly as the supply slots do (same one-stack cap), not into its bag; other items stay Bag gifts.
+		// counts exactly as the supply slots do (same one-stack cap), not into its bag; other items stay bag items.
 		final int potion = LivingSupplies.POTION_IDS[0];
 		truth(GiveItems.coldKind(GiveItems.Kind.BAG, potion) == GiveItems.Kind.SUPPLY, "a potion in the Bag slot is applied as a supply");
 		truth(GiveItems.coldKind(GiveItems.Kind.BAG, LivingSupplies.SCROLL_OF_ESCAPE) == GiveItems.Kind.SUPPLY, "a Scroll of Escape too");
@@ -200,21 +199,6 @@ public class GiveItemsTest
 		truth((GiveItems.supplyCold(bot, potion, GiveItems.Supply.POTION, 50L) == 50L) && (bot.getPotionCount(potion) == (before + 50L)) && (bot.getItems().held(potion) == 0L), "the potions go to its potion count, not its bag");
 		truth((GiveItems.supplyCold(bot, LivingSupplies.SCROLL_OF_ESCAPE, GiveItems.Supply.ESCAPE, 3L) == 3L) && (bot.getEscapes() == 3L), "the scrolls to its escape count");
 		truth((GiveItems.supplyCold(bot, potion, GiveItems.Supply.POTION, Integer.MAX_VALUE) == (Integer.MAX_VALUE - before - 50L)) && (GiveItems.supplyCold(bot, potion, GiveItems.Supply.POTION, 1L) == 0L), "the one-stack cap holds");
-	}
-
-	private static void equipGiftStaysOn()
-	{
-		// Owner's call (Nov 17): gear the GM puts on a slot is a gift, as a player's, so it stays on until a higher grade comes along. A
-		// weaker sword replacing a two-hander: the two-hander goes to the bag, and the bot's look at its bag (ColdLife.wearDrops, what
-		// wearSaved runs at a town visit) does not put it back on over the gift.
-		final ColdBot bot = new ColdBot();
-		bot.setLevel(45);
-		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.WEAPON, 13)));
-		final GiveItems.Equip equip = GiveItems.equipCold(SWORD, LivingGear.Slot.WEAPON, WARRIOR, 45, false, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN);
-		GiveItems.wearCold(bot, SWORD.itemId(), equip, SHOP);
-		truth(bot.isGift(SWORD.itemId()) && (bot.getItems().held(13) == 1L), "the given sword is marked as a gift and the two-hander is in the bag");
-		final List<LivingGear.Change> back = ColdLife.wearDrops(bot, SHOP, LivingGear.decode(bot.getGear()), List.of(TWO_HANDER), ITEMS);
-		truth(back.isEmpty(), "the two-hander of the same grade does not go back on over the gift (got " + back + ")");
 	}
 
 	private static void serverFacts()

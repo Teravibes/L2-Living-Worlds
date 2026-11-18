@@ -300,15 +300,116 @@ function bnavMergeEdits(prev, snap, docs){
   return e;
 }
 
+// ---- a new zone's zone_combat.tsv rows, computed as tools/combat_sim/build_zone_monsters.py and build_zone_combat.py --update-zones do:
+// spawn-weighted averages of its monsters' datapack stats (with the engine's passive, stat-bonus and level multipliers) and the
+// respawn rate of their spawns. No simulation. Python's round() and str() are copied so the row is the builder's, byte for byte.
+const BNAV_PASSIVES = { 4408: "maxHp", 4410: "pAtk", 4411: "mAtk", 4412: "pDef", 4413: "mDef", 4414: "pDef", 4415: "pAtk" };
+function bnavAttrsOf(tag){ return Object.fromEntries([...tag.matchAll(/([\w:.-]+)="([^"]*)"/g)].map(m => [m[1], m[2]])); }
+function bnavFirstTag(block, tag){ const m = new RegExp("<" + tag + "(\\s[^>]*)?>").exec(block); return m ? bnavAttrsOf(m[0]) : null; }
+function bnavPyRound(x, n){
+  n = n || 0;
+  const exact = x.toFixed(Math.min(100, n + 60)), digits = exact.slice(exact.indexOf(".") + 1 + n);
+  let r = +x.toFixed(n);
+  if (/^50*$/.test(digits)){ const f = 10 ** n, lo = Math.floor(x * f + 1e-9); r = (lo % 2 === 0 ? lo : lo + 1) / f; } // an exact tie goes to even, as Python does
+  return r;
+}
+// Python's sum() of floats (3.12+ adds them with Neumaier compensation, so a plain loop can differ in the last bit).
+function bnavPySum(values){
+  let total = 0.0, comp = 0.0;
+  for (const x of values){ const t = total + x; comp += Math.abs(total) >= Math.abs(x) ? (total - t) + x : (x - t) + total; total = t; }
+  return comp && isFinite(comp) ? total + comp : total;
+}
+function bnavPyStr(v, isInt){ return isInt ? String(v) : (Number.isInteger(v) ? v.toFixed(1) : String(v)); }
+// Game data the rows need: statBonus.xml, the passives' skill file, every stats/npcs file and every spawns file (texts).
+function bnavCombatData(statBonusText, skillTexts, npcTexts, spawnTexts){
+  const sb = {};
+  for (const m of statBonusText.matchAll(/<(STR|INT|CON|MEN|DEX|WIT)>([\s\S]*?)<\/\1>/g)){
+    const t = {}; for (const x of m[2].matchAll(/<stat value="(\d+)" bonus="([^"]+)"/g)) t[+x[1]] = +x[2];
+    const keys = Object.keys(t).map(Number); sb[m[1]] = { t, lo: Math.min(...keys), hi: Math.max(...keys) };
+  }
+  const bonus = (stat, value) => { const b = sb[stat]; return b.t[Math.max(b.lo, Math.min(parseInt(value, 10), b.hi))]; };
+  const tables = {};
+  for (const text of skillTexts) for (const m of text.matchAll(/<skill id="(\d+)"[^>]*>([\s\S]*?)<\/skill>/g)){
+    const sid = +m[1]; if (!(sid in BNAV_PASSIVES)) continue;
+    const tb = {}; for (const t of m[2].matchAll(/<table name="([^"]+)">([^<]*)<\/table>/g)) tb[t[1]] = t[2].trim().split(/\s+/);
+    for (const mul of m[2].matchAll(/<mul stat="([^"]+)"[^>]*>([^<]*)<\/mul>/g)) if (mul[1] === BNAV_PASSIVES[sid]) tables[sid] = [mul[2].trim(), tb];
+  }
+  const passive = (skills, stat) => {
+    let out = 1.0;
+    for (const [sid, lvl] of skills) if (sid in tables && BNAV_PASSIVES[sid] === stat){
+      const [ref, tb] = tables[sid], vals = tb[ref];
+      out *= vals && vals.length ? parseFloat(vals[Math.min(lvl, vals.length) - 1]) : parseFloat(ref);
+    }
+    return out;
+  };
+  const npcs = new Map();
+  for (const text of npcTexts) for (const m of text.matchAll(/<npc\s[^>]*?\/>|<npc\s[^>]*>[\s\S]*?<\/npc>/g)){
+    const block = m[0]; if (/^<npc\s[^>]*?\/>$/.test(block)) continue;
+    const head = bnavAttrsOf(/<npc\s[^>]*>/.exec(block)[0]), stm = /<stats(\s[^>]*)?>([\s\S]*?)<\/stats>/.exec(block);
+    if (!stm) continue;
+    const st = bnavAttrsOf("<stats" + (stm[1] || "") + ">"), a = bnavFirstTag(stm[2], "attack"), d = bnavFirstTag(stm[2], "defence"), v = bnavFirstTag(stm[2], "vitals");
+    if (!a || !d || !v) continue;
+    const skills = [...block.matchAll(/<skill\s[^>]*>/g)].map(x => bnavAttrsOf(x[0])).filter(x => x.id && x.level).map(x => [+x.id, +x.level]);
+    const lm = (+head.level + 89) / 100, sbf = nm => bonus(nm, st[nm.toLowerCase()]);
+    const shots = bnavFirstTag(block, "shots"), acq = bnavFirstTag(block, "acquire"), ai = bnavFirstTag(block, "ai"), race = /<race>([^<]*)<\/race>/.exec(block);
+    const soul = shots ? parseInt(shots.soul || 0, 10) || 0 : 0, chance = shots ? parseInt(shots.shotChance || 0, 10) || 0 : 0;
+    npcs.set(+head.id, { name: head.name, level: +head.level, type: head.type,
+      hp: parseFloat(v.hp) * passive(skills, "maxHp") * sbf("CON"),
+      patk: parseFloat(a.physical) * passive(skills, "pAtk") * sbf("STR") * lm, matk: parseFloat(a.magical) * passive(skills, "mAtk") * sbf("INT") ** 2 * lm ** 2,
+      aspd: parseFloat(a.attackSpeed) * sbf("DEX"), crit: parseFloat(a.critical || 0) * sbf("DEX"), shotp: shots && soul > 0 ? Math.min(1.0, (chance + 1) / 100.0) : 0.0,
+      acc: parseFloat(a.accuracy || 0), pdef: parseFloat(d.physical) * passive(skills, "pDef") * lm, mdef: parseFloat(d.magical) * passive(skills, "mDef") * sbf("MEN") * lm,
+      exp: acq ? parseFloat(acq.exp || 0) : 0, race: race ? race[1].trim().toUpperCase() : "",
+      aggro: !!ai && parseFloat(ai.aggroRange || 0) > 0 && ai.isAggressive !== "false" });
+  }
+  const respawn = new Map();
+  for (const text of spawnTexts) for (const m of text.matchAll(/<npc\s[^>]*>/g)){
+    const n = bnavAttrsOf(m[0]), delay = parseFloat(n.respawnDelay || 0) || 0;
+    if (delay > 0){ const id = +n.id; if (!respawn.has(id)) respawn.set(id, []); respawn.get(id).push([parseInt(n.count || "1", 10), delay]); }
+  }
+  return { npcs, respawn };
+}
+// The ZONE row of zone_combat.tsv for a zone element (and its ZUNDEAD row when it has undead), or null when none of its monsters is known.
+function bnavZoneRows(zone, data){
+  const mons = bnavEls(zone, "monster").map(m => [+bnavGet(m, "npcId"), parseInt(bnavGet(m, "count") || "1", 10)]);
+  const known = mons.filter(([i]) => data.npcs.has(i)).map(([i, c]) => [data.npcs.get(i), c]);
+  if (!known.length) return null;
+  const tw = known.reduce((s, [, c]) => s + c, 0), wm = k => bnavPySum(known.map(([m, c]) => m[k] * c)) / tw;
+  let perS = 0.0;
+  for (const [i, c] of mons) if (data.respawn.has(i)){
+    const list = data.respawn.get(i), w = list.reduce((s, [cc]) => s + cc, 0), delay = bnavPySum(list.map(([cc, dd]) => cc * dd)) / w;
+    perS += c / delay;
+  }
+  const share = f => known.reduce((s, [m, c]) => s + (f(m) ? c : 0), 0);
+  const r = (x, n) => bnavPyStr(bnavPyRound(x, n), n === undefined);
+  const cols = [bnavGet(zone, "name"), bnavGet(zone, "minLevel"), bnavGet(zone, "maxLevel"), r(wm("level"), 1), r(wm("hp")), r(wm("pdef"), 1), r(wm("mdef"), 1),
+    r(wm("patk"), 1), r(wm("matk"), 1), r(perS * 60, 1), String(bnavEls(zone, "spot").length), r(100 * share(m => m.aggro) / tw), r(wm("exp")),
+    r(wm("acc"), 1), r(wm("aspd")), r(wm("crit"), 2), r(wm("shotp"), 3)];
+  const undead = bnavPyRound(100 * share(m => m.race === "UNDEAD") / tw);
+  return { zone: cols[0], minLevel: +cols[1], maxLevel: +cols[2], line: "ZONE\t" + cols.join("\t"), undead: undead > 0 ? "ZUNDEAD\t" + cols[0] + "\t" + (undead / 100).toFixed(3) : null };
+}
+// zone_combat.tsv with rows added for zones it lacks, where --update-zones puts them: ZONE rows after the last ZONE row, ZUNDEAD rows
+// after the last ZUNDEAD row, in the builder's order (levels, then name). Every other line byte for byte.
+function bnavAddCombatRows(text, rows){
+  const have = bnavCombatZones(text), add = rows.filter(r => r && !have.has(r.zone));
+  if (!add.length) return text;
+  add.sort((a, b) => a.minLevel - b.minLevel || a.maxLevel - b.maxLevel || (a.zone < b.zone ? -1 : a.zone > b.zone ? 1 : 0));
+  const eol = text.indexOf("\r\n") >= 0 ? "\r\n" : "\n", lines = text.split(eol);
+  const lastOf = kind => lines.reduce((at, l, i) => l.startsWith(kind + "\t") ? i : at, -1);
+  const undead = add.filter(r => r.undead).map(r => r.undead), uAt = lastOf("ZUNDEAD");
+  if (uAt >= 0 && undead.length) lines.splice(uAt + 1, 0, ...undead);
+  lines.splice(lastOf("ZONE") + 1, 0, ...add.map(r => r.line));
+  return lines.join(eol);
+}
+
 if (typeof module !== "undefined" && module.exports){
   module.exports = { bnavParse, bnavSerialize, bnavRoot, bnavEls, bnavGet, bnavSet, bnavAdd, bnavRemove, bnavFlags, bnavValidate,
-    bnavRenameZone, bnavNewArea, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSlug, bnavSpawns, bnavSnapshot, bnavMergeEdits, BNAV_FILES, BNAV_EDITS };
+    bnavRenameZone, bnavNewArea, bnavRenameCombat, bnavCombatZones, bnavParsePairs, bnavSlug, bnavSpawns, bnavSnapshot, bnavMergeEdits, bnavCombatData, bnavZoneRows, bnavAddCombatRows, BNAV_FILES, BNAV_EDITS };
 }
 
 /* ---------- the map side: mounted by the Population tab (fpcMount) ---------- */
 function bnavMount(api){
   const $ = api.$;
-  const st = { dir: null, docs: {}, dirty: {}, renames: [], combat: null, snap: null, edits: {}, sel: null, drag: null, addMode: false, error: "" };
+  const st = { dir: null, docs: {}, dirty: {}, renames: [], combat: null, snap: null, edits: {}, gameData: null, sel: null, drag: null, addMode: false, error: "" };
   const shown = () => ({ zones: $("bnavZones").checked, subzones: $("bnavSub").checked, walks: $("bnavWalks").checked, places: $("bnavPlaces").checked });
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const PALETTE = ["#0072b2", "#d55e00", "#009e73", "#cc79a7", "#e69f00", "#56b4e9", "#8c564b", "#b3a100", "#6a3d9a", "#1b9e77", "#e7298a"];
@@ -323,6 +424,30 @@ function bnavMount(api){
       try { let d = game; for (const p of hop) d = await d.getDirectoryHandle(p); return d; } catch (_){ /* next */ }
     }
     return null;
+  }
+  // The game's own data (data/stats, data/spawns), for new zones' cold-combat rows and the zone review's monster names. Read once.
+  async function combatData(){
+    if (st.gameData) return st.gameData;
+    const game = api.gameDir();
+    let d = null;
+    for (const hop of [["data"], ["game", "data"]]){
+      try { let x = game; for (const p of hop) x = await x.getDirectoryHandle(p); d = x; break; } catch (_){ /* next */ }
+    }
+    if (!d) throw new Error("the game's data folder was not found");
+    const text = async (dir, name) => (await (await dir.getFileHandle(name)).getFile()).text();
+    const texts = async (dir, deep) => {
+      const out = [];
+      for await (const h of dir.values()){
+        if (h.kind === "directory"){ if (deep) out.push(...await texts(h, true)); }
+        else if (h.name.endsWith(".xml")) out.push(await (await h.getFile()).text());
+      }
+      return out;
+    };
+    const stats = await d.getDirectoryHandle("stats");
+    // shortcut: only the stock skill file that holds the monster passives (4408-4415) is read, not all of stats/skills; read them all if a datapack moves those skills.
+    st.gameData = bnavCombatData(await text(stats, "statBonus.xml"), [await text(await stats.getDirectoryHandle("skills"), "04400-04499.xml")],
+      await texts(await stats.getDirectoryHandle("npcs"), false), await texts(await d.getDirectoryHandle("spawns"), true));
+    return st.gameData;
   }
   async function load(){
     st.dir = await dataDir();
@@ -357,9 +482,17 @@ function bnavMount(api){
         st.docs[kind] = bnavParse(text);
         saved.push(BNAV_FILES[kind]);
       }
-      if (st.renames.length && st.combat){
-        const fh = await st.dir.getFileHandle(BNAV_COMBAT), old = await (await fh.getFile()).text(), text = bnavRenameCombat(old, st.renames);
+      if (st.combat){
+        // Renamed zones keep their rows; zones the table lacks (added on the map) get rows the way build_zone_combat.py --update-zones makes them.
+        const fh = await st.dir.getFileHandle(BNAV_COMBAT), old = await (await fh.getFile()).text();
+        let text = st.renames.length ? bnavRenameCombat(old, st.renames) : old;
+        const have = bnavCombatZones(text), missing = zones().filter(z => !have.has(bnavGet(z, "name")));
+        if (missing.length){
+          try { const data = await combatData(); text = bnavAddCombatRows(text, missing.map(z => bnavZoneRows(z, data))); }
+          catch (err){ api.toast("zone_combat.tsv: no rows for the new zones (" + esc(err.message) + ")", true); }
+        }
         if (text !== old){ const w = await fh.createWritable(); await w.write(text); await w.close(); saved.push(BNAV_COMBAT); }
+        st.combat = bnavCombatZones(text);
       }
       if (st.renames.length){
         const fh = await st.dir.getFileHandle(BNAV_RENAMES, { create: true });
@@ -525,7 +658,7 @@ function bnavMount(api){
       const z = s.node, ground = bnavGet(z, "ground"), sibs = areasOf(ground);
       const flags = bnavFlags(z, sibs.length);
       html += "<b>" + esc(bnavGet(z, "name")) + "</b> <span class=\"muted\">" + bnavSpawns(z) + " spawns, " + bnavEls(z, "spot").length + " spots</span>";
-      if (st.combat && !st.combat.has(bnavGet(z, "name"))) html += '<div class="muted">No row in zone_combat.tsv: cold bots use the flat model here until the zone combat builder (tools/combat_sim/build_zone_combat.py) is rerun.</div>';
+      if (st.combat && !st.combat.has(bnavGet(z, "name"))) html += '<div class="muted">No row in zone_combat.tsv yet: Save adds it from the zone\'s monsters (as tools/combat_sim/build_zone_combat.py --update-zones does); a zone with no known monster keeps the flat model.</div>';
       if (flags.length) html += '<div>' + flags.map(f => '<span class="chip" style="border-color:var(--danger)">' + esc(f) + "</span>").join(" ") + "</div>";
       html += '<div class="row">' + input("a:name", "name", bnavGet(z, "name"), true) + input("a:ground", "ground", ground, true) + "</div>";
       html += '<div class="row">' + ["minLevel", "maxLevel", "mobLevel"].map(k => input("a:" + k, k, bnavGet(z, k))).join("") + "</div>";

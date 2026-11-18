@@ -233,7 +233,8 @@ click a zone or point to see its fields, drag points, add or delete zones, spots
 **Save bot navigation** (restart the server to apply). Lines you did not touch are written back byte for byte. Renaming a
 zone renames its quest hunts and appends the rename to `zone_renames.tsv`, so saved bots follow. The zone panel shows the
 zone review page's flags it can tell from zones.xml (thin area, long walk-in) and **Open in zone review** jumps to the
-area on `tools/zone_review/index.html`, whose **map** links come back here. `zones.xml` and `quest_places.xml` are generated:
+area on `tools/zone_review/index.html`, whose **map** links come back here. A zone added here gets its `zone_combat.tsv` cold-combat row on save, computed from its monsters
+the way `tools/combat_sim/build_zone_combat.py --update-zones` does. `zones.xml` and `quest_places.xml` are generated:
 Save also writes the edits to `map_edits.json` next to them, which `tools/build_living_zones.py` and
 `build_living_quests.py` apply as their last step on every run (after OVERRIDES), so a rebuild keeps them. Geodata stays view only.
 

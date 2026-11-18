@@ -1121,6 +1121,58 @@ final class ColdLifeShopping
 	}
 
 	/**
+	 * A bot holding Shadow Item Exchange Coupons of its grade in a town that cannot swap them (the race villages have no exchange)
+	 * takes the gatekeeper to the cheapest town whose exchange gives it a better weapon. Its weapon cover holds back adena for a
+	 * weapon while it holds the coupons, so without this trip a bot that only ever shops in its home village kept its no-grade
+	 * weapon for good (FPC-529). Only when it can pay the fee out of what it may spend on gear.
+	 * @return whether it set off
+	 */
+	static boolean swapCouponsElsewhere(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || isMerchant(bot) || HELD_GEAR.contains(bot.getId()))
+		{
+			return false;
+		}
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		final int coupon = (allowed == 1) ? COUPON_D : ((allowed == 2) ? COUPON_C : 0);
+		if ((coupon == 0) || (bot.getItems().held().getOrDefault(coupon, 0L) <= 0L) || !shop.exchange(town, coupon).isEmpty())
+		{
+			return false; // no coupon of its grade, or this town swaps them (its shopping did, or nothing there beats its weapon)
+		}
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		Town best = null;
+		long bestFee = Long.MAX_VALUE;
+		for (Town candidate : context.catalog().towns())
+		{
+			final long listed = town.feeTo(candidate.name());
+			if ((listed < 0L) || (listed >= bestFee) || candidate.name().equals(town.name()) || shop.exchange(candidate, coupon).isEmpty() || (couponPick(bot, candidate, context, gear, fit) == null))
+			{
+				continue;
+			}
+			best = candidate;
+			bestFee = listed;
+		}
+		if (best == null)
+		{
+			return false;
+		}
+		final long fee = freeTeleport(bot, context) ? 0L : bestFee;
+		if (rawUpgradeBudget(bot, bot.getAdena(), context) < fee)
+		{
+			return false;
+		}
+		bot.setAdena(bot.getAdena() - fee);
+		EconomyLedger.get().money(EconomyLedger.Flow.TELEPORTS, bot, town.name(), fee);
+		bot.setTown(best.name());
+		bot.setActivity(TO_TOWN);
+		bot.setLeg(TravelLeg.stay(best.arrival(), now, context.travel().escapeCastMs()));
+		events.add(new DecisionLog.Event(null, "Goes to " + best.name() + " to swap its Shadow Item Exchange Coupons for a weapon: " + town.name() + " has no exchange (gatekeeper " + DecisionLog.num(fee) + " adena)"));
+		return true;
+	}
+
+	/**
 	 * The shadow weapon a bot swaps one of its coupons for in this town: of those the exchange gives for a coupon it holds (C before D),
 	 * at the grade its level allows, the ones its class wears and that beat what it wears, the one that makes the most by the gear
 	 * valuation (the stat rule without one).

@@ -2997,7 +2997,7 @@ public class LivingPopulationManager
 			}
 			final int tierStep = _config.gearTierLevelStep();
 			final String bornIn = bot.getTown(); // apply ends with the bot placed out of town
-			PhaseSnapshots.apply(bot, result, new PhaseSnapshots.Env(_travel ? _catalog : null, _gear, _travelConfig.skillTraining() ? this::skillTree : null, _travelConfig.supplyParams(_config), _travelConfig.spiritshotsPerKill(), tierStep, b -> shotOf(b, tierStep), zones, _travelConfig.zoneCapacity()), now);
+			PhaseSnapshots.apply(bot, result, new PhaseSnapshots.Env(_travel ? _catalog : null, _gear, _travelConfig.skillTraining() ? this::skillTree : null, _travelConfig.supplyParams(_config), _travelConfig.spiritshotsPerKill(), tierStep, b -> shotOf(b, tierStep), zones, _travelConfig.zoneCapacity(), _quests), now);
 			bookGrants(bot, result.adena(), bornIn);
 			_dao.update(bot);
 		}
@@ -3377,7 +3377,7 @@ public class LivingPopulationManager
 			{
 				final int tierStep = _config.gearTierLevelStep();
 				final String bornIn = design.town().isEmpty() ? bot.getTown() : design.town(); // apply ends with the bot placed out of town
-				PhaseSnapshots.apply(bot, result, new PhaseSnapshots.Env(_travel ? _catalog : null, _gear, _travelConfig.skillTraining() ? this::skillTree : null, _travelConfig.supplyParams(_config), _travelConfig.spiritshotsPerKill(), tierStep, b -> shotOf(b, tierStep), new HashMap<>(zoneOccupancy()), _travelConfig.zoneCapacity()), now);
+				PhaseSnapshots.apply(bot, result, new PhaseSnapshots.Env(_travel ? _catalog : null, _gear, _travelConfig.skillTraining() ? this::skillTree : null, _travelConfig.supplyParams(_config), _travelConfig.spiritshotsPerKill(), tierStep, b -> shotOf(b, tierStep), new HashMap<>(zoneOccupancy()), _travelConfig.zoneCapacity(), _quests), now);
 				bookGrants(bot, result.adena(), bornIn);
 			}
 			catch (Exception e)

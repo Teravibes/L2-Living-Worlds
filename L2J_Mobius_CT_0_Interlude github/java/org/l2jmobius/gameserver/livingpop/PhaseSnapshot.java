@@ -257,6 +257,37 @@ public final class PhaseSnapshot
 		return current;
 	}
 
+	/**
+	 * The class change quests a bot made on its way from one class to another (quest_classes.tsv, the lists the class master's quests
+	 * are walked from), first change first. Noblesse and subclass quests are not class changes, so never in it.
+	 * @param quests the class quest tables, or null
+	 * @param fromClass the class it was born as
+	 * @param toClass the class it has now (on fromClass's line)
+	 * @return the quest ids, empty without the tables or when toClass is not reached from fromClass
+	 */
+	public static List<Integer> classQuests(ColdQuest.Data quests, int fromClass, int toClass)
+	{
+		final List<Integer> done = new ArrayList<>();
+		if (quests == null)
+		{
+			return done;
+		}
+		for (int at = toClass; at != fromClass; at = ClassPath.parent(at))
+		{
+			final int parent = ClassPath.parent(at);
+			if (parent < 0)
+			{
+				return new ArrayList<>(); // toClass is not on fromClass's line
+			}
+			final List<Integer> change = quests.quests(parent, at);
+			if (change != null)
+			{
+				done.addAll(0, change);
+			}
+		}
+		return done;
+	}
+
 	private static long hash(long botId, long seed, int salt)
 	{
 		long value = (botId * 0x9E3779B97F4A7C15L) ^ (seed * 0xC2B2AE3D27D4EB4FL) ^ (salt * 0x165667B19E3779F9L);

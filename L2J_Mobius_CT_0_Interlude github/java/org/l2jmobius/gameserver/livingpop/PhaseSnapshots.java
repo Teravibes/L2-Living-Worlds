@@ -59,8 +59,9 @@ final class PhaseSnapshots
 	 * @param shotOf the shot item a bot fires
 	 * @param occupancy bots per zone (updated as bots are placed)
 	 * @param capacity a zone's capacity
+	 * @param quests the class quest tables (quest_classes.tsv), or null when they are not loaded (no class quest is then recorded)
 	 */
-	record Env(ZoneCatalog catalog, GearCatalog gear, Function<Integer, List<SkillPlanner.Entry>> skillTree, SupplyPlanner.Params supply, double spiritshotsPerKill, int tierStep, ToIntFunction<ColdBot> shotOf, Map<String, Integer> occupancy, int capacity)
+	record Env(ZoneCatalog catalog, GearCatalog gear, Function<Integer, List<SkillPlanner.Entry>> skillTree, SupplyPlanner.Params supply, double spiritshotsPerKill, int tierStep, ToIntFunction<ColdBot> shotOf, Map<String, Integer> occupancy, int capacity, ColdQuest.Data quests)
 	{
 	}
 
@@ -102,7 +103,8 @@ final class PhaseSnapshots
 
 	/**
 	 * Moves a newborn bot (already in the table, so it has its id) to its phase: level, class on its path, skills it would have
-	 * learned, gear of the band's grade for its role, supplies, adena and a zone that fits.
+	 * learned, gear of the band's grade for its role, supplies, adena, a zone that fits and
+	 * its class change quests recorded as done.
 	 * @param bot the bot
 	 * @param result what it becomes
 	 * @param env the manager's data
@@ -135,7 +137,10 @@ final class PhaseSnapshots
 				final String gearNote = dress(bot, result, env);
 				supply(bot, level, env);
 				final String zoneNote = place(bot, level, env);
-				bot.getDecisions().add(now, null, "Phase snapshot: born as a level " + level + " " + ClassPath.name(bot.getClassId()) + " in " + LivingGear.gradeName(result.band().grade()) + " grade gear (band " + result.band().percent() + "% of levels " + result.band().minLevel() + "-" + result.band().maxLevel() + "). " + gearNote + zoneNote);
+				// Last, so nothing after it can fail: the row's quest records are not in Start (a newborn has none).
+				final List<Integer> quests = PhaseSnapshot.classQuests(env.quests(), start.classId(), bot.getClassId());
+				quests.forEach(bot::addQuestDone);
+				bot.getDecisions().add(now, null, "Phase snapshot: born as a level " + level + " " + ClassPath.name(bot.getClassId()) + " in " + LivingGear.gradeName(result.band().grade()) + " grade gear (band " + result.band().percent() + "% of levels " + result.band().minLevel() + "-" + result.band().maxLevel() + "). " + gearNote + zoneNote + (quests.isEmpty() ? "" : (" Its " + quests.size() + " class change quests count as done.")));
 			}
 			catch (RuntimeException e)
 			{
@@ -254,11 +259,11 @@ final class PhaseSnapshots
 			return;
 		}
 		_shortcutsLogged = true;
-		// shortcut: SP starts at 0 (the skills are granted, not bought); upgrade by giving the SP a bot of that level would have earned.
 		// shortcut: the zone comes from the chooser's level-fit rule, not the zone-worth scorer (no hunting span has run for the bot yet); upgrade by building a ColdLife context at birth.
-		// shortcut: no quest progress (class quests, Noblesse, subclasses, pets, hennas) and no clan; upgrade when those have a "state at level" rule.
+		// shortcut: SP starts at 0 (the skills are granted, not bought); upgrade by giving the SP a bot of that level would have earned.
+		// shortcut: no quest progress beyond its class change quests (no Noblesse, subclasses, pets, hennas) and no clan; upgrade when those have a "state at level" rule.
 		// shortcut: a dungeon zone is entered at its hunting spot without the gate walk; upgrade by placing the bot at the entrance.
-		LOGGER.info("LivingPopulation: phase snapshot shortcuts: SP starts at 0 (skills are granted, not bought), the zone is picked by level fit without the zone-worth scorer, no quest progress, subclass or clan is given and a dungeon zone is entered at its hunting spot without the gate walk.");
+		LOGGER.info("LivingPopulation: phase snapshot shortcuts: SP starts at 0 (skills are granted, not bought), the zone is picked by level fit without the zone-worth scorer, no quest progress beyond the class change quests (no Noblesse, subclass, pet or henna) and no clan is given and a dungeon zone is entered at its hunting spot without the gate walk.");
 	}
 
 	/** Logs a failure of the whole step for one bot (the bot is then an ordinary level 1 newborn row). */

@@ -669,7 +669,7 @@ Every place a design is made goes through the same code (`LivingPopulationManage
   holding a slot, so the next design in line is born; it is tried again once the name is free or the design is renamed. A level 1
   bot with a home town arrives in that town, does its errands and picks its first zone from there (with no home town it starts in
   its race's newbie grounds, as any newborn). Above level 1 the bot is phased to its starting level by the phase snapshot step (all or nothing): its class on its own
-  path for that level, the skills of that level, a set of the grade `LivingGear.allowedGrade` gives that level, supplies, a zone
+  path for that level, its class change quests recorded as done, the skills of that level, a set of the grade `LivingGear.allowedGrade` gives that level, supplies, a zone
   picked from its home town, and `CustomBotStartAdena` adena (default 10,000,000, the same at every starting level), all booked in the ledger as admin grants. The `PhaseFile` population works
   exactly as before and never phases a custom bot.
 - **Life.** It dies and comes back like any bot and never retires. Its class changes follow its design's path, cold and hot
@@ -693,8 +693,6 @@ Every place a design is made goes through the same code (`LivingPopulationManage
   `LivingPopulation-custombots.txt.bad`; if the file cannot be read at all, nothing is saved over it and designs cannot be changed
   until it can.
 - Limits: bots have no home town that pulls them back after the move: like every bot it then goes where its zone choice takes it.
-  A bot born above level 75 gets no class quest progress, as the
-  phase snapshot step.
 
 ## Test gear for everyone (`TestGearAll`, testing only)
 
@@ -720,6 +718,7 @@ Only a population that begins empty in this run is phased, never a bot that alre
 Each newborn gets, from the id it is born with and `SimSeed` (0 when it is off), so the same ids and seed always give the same result:
 - a band by the shares, and a level in the band (the exp of that level, nothing into the next);
 - its class advanced along its settled class path to what that level allows (named bots keep their fixed paths);
+- its class change quests (first, second and third class, the lists in quest_classes.tsv) recorded as done, as if it had walked them, so anything that reads its quest history sees them; Noblesse and subclass quests stay not done;
 - the skills of its class a bot of that level could have learned (as the starting skills of a row from before skills were tracked);
 - the gear a bot would want at that grade for its role, picked by the gear rules with an open purse (the armor table's first set for its role, the best weapon, shield and jewelry of that grade), not a GM-shop set;
 - supplies by the supply rules' own stock targets (potions for its class, shots of its weapon's grade and arrows for a bow, Scrolls of Escape), and `adena per level` times its level;
@@ -729,7 +728,7 @@ The step is all or nothing: if any part of it fails (class, skills, gear, suppli
 
 It is all written to the bot's row, so a phased bot that goes hot is the same character: its level, class, skills, gear and supplies come from the row.
 
-Shortcuts (logged once at the first phased bot): SP starts at 0 (the skills are granted, not bought); the zone is picked by level fit, without the zone-worth scorer (no hunting span has run yet); no quest progress (class quests, Noblesse, subclasses, pets, hennas) and no clan, so keep bands at level 75 or lower (third-class bots get no quest rows); dungeon zones are entered at their hunting spot without the gate walk.
+Shortcuts (logged once at the first phased bot): SP starts at 0 (the skills are granted, not bought); the zone is picked by level fit, without the zone-worth scorer (no hunting span has run yet); no quest progress beyond the class change quests (no Noblesse, subclasses, pets, hennas) and no clan; dungeon zones are entered at their hunting spot without the gate walk.
 
 ## Subclasses and noblesse (`NoblessePath`)
 

@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.l2jmobius.gameserver.livingpop.ClassPath;
+import org.l2jmobius.gameserver.livingpop.ColdQuest;
 import org.l2jmobius.gameserver.livingpop.CustomBots;
 import org.l2jmobius.gameserver.livingpop.CustomBots.Design;
 import org.l2jmobius.gameserver.livingpop.EconomyLedger;
@@ -50,6 +51,7 @@ public class CustomBotsTest
 		reset();
 		life();
 		start();
+		startQuests();
 		path();
 		file();
 		words();
@@ -233,6 +235,27 @@ public class CustomBotsTest
 		eq(15, mystic.classId(), "a level 25 on the Cardinal path is a Cleric, not a Wizard");
 		eq(LivingGear.allowedGrade(19), CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 19, false, "", 0L, 0L, false), 80, 10_000_000L).band().grade(), "level 19 wears no grade");
 		eq(60, CustomBots.startOf(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "", 80, false, "", 0L, 0L, false), 60, 10_000_000L).level(), "a server cap lowered since the design was saved wins");
+	}
+
+	/** A starting level records the class change quests of its path as done (quest_classes.tsv), Noblesse and subclasses not. */
+	private static void startQuests()
+	{
+		final ColdQuest.Data quests;
+		try
+		{
+			quests = ColdQuest.load(java.nio.file.Path.of("dist/game/modules/living-population/data/fight"), id -> true);
+		}
+		catch (java.io.IOException e)
+		{
+			truth(false, "the quest tables load: " + e.getMessage());
+			return;
+		}
+		eq(List.of(401, 211, 217, 222, 73), PhaseSnapshot.classQuests(quests, 0, 88), "a Duelist born from a Fighter did the Warrior, Gladiator and Saga quests, first change first");
+		eq(List.of(401), PhaseSnapshot.classQuests(quests, 0, 1), "a Warrior only its first change");
+		eq(List.of(), PhaseSnapshot.classQuests(quests, 0, 0), "a bot still in its first class did none");
+		eq(List.of(), PhaseSnapshot.classQuests(quests, 10, 88), "a class off its line gives none");
+		eq(List.of(), PhaseSnapshot.classQuests(null, 0, 88), "none without the tables");
+		truth(!PhaseSnapshot.classQuests(quests, 0, 88).contains(234) && !PhaseSnapshot.classQuests(quests, 0, 88).contains(235), "Fate's Whisper and Mimir's Elixir (Noblesse, subclasses) stay not done");
 	}
 
 	private static void path()

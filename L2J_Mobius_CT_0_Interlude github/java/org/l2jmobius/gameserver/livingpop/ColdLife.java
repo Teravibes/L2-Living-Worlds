@@ -3165,6 +3165,13 @@ public final class ColdLife
 		return ColdLifeQuests.classQuestWaits(bot, quests);
 	}
 
+	/** See {@link ColdLifeShopping#weaponReserve}, with the bot's own gear and fit. */
+	public static long weaponReserve(ColdBot bot, Town town, Context context, List<LivingGear.Offer> offers)
+	{
+		final GearShop shop = context.gear();
+		return (shop == null) ? 0L : ColdLifeShopping.weaponReserve(bot, town, context, gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), offers);
+	}
+
 	/** See {@link ColdLifeQuests#changeWaits}. */
 	public static boolean changeWaits(ColdBot bot, ClassPath.Quest quest)
 	{

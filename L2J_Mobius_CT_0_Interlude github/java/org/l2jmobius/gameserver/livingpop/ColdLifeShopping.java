@@ -681,7 +681,7 @@ final class ColdLifeShopping
 			{
 				"Can swap a Shadow Item Exchange Coupon for " + swap.piece().name(),
 				null,
-				"gear-" + swap.piece().itemId()
+				(belowGradeWeapon(bot, shop, gearOf(bot)) ? GoalPlanner.GRADE_WEAPON_KEY : "gear-") + swap.piece().itemId()
 			};
 		}
 		final List<LivingGear.Offer> offers = withSmithing(withUsed(offersIn(shop, town, bot.getId()), town, context, shop), bot, town, context, fit, true);
@@ -715,7 +715,7 @@ final class ColdLifeShopping
 				{
 					"Can afford a better " + change.slot().label() + ": " + change.piece().name() + " for " + DecisionLog.num(change.price()) + " adena",
 					null,
-					"gear-" + change.piece().itemId()
+					(((change.slot() == LivingGear.Slot.WEAPON) && belowGradeWeapon(bot, shop, gearOf(bot))) ? GoalPlanner.GRADE_WEAPON_KEY : "gear-") + change.piece().itemId()
 				};
 			}
 		}
@@ -754,7 +754,7 @@ final class ColdLifeShopping
 
 	/**
 	 * What it holds back from armor and jewelry for a weapon of its grade (FPC-512): when it wears a weapon below the grade its level
-	 * allows, its coupons do not cover the weapon and nothing near its next grade is held already, the price of the cheapest weapon of its
+	 * allows, and its coupons do not cover the weapon, the price of the cheapest weapon of its
 	 * grade that is a good upgrade. Without it every visit spent the money on cheaper armor and rings, and a level 30 mystic wore D armor
 	 * with its starter rod, saving for a 409,000 staff it never reached.
 	 * @param offers what it can buy (or wish for)
@@ -764,7 +764,9 @@ final class ColdLifeShopping
 	{
 		final GearShop shop = context.gear();
 		final int allowed = LivingGear.allowedGrade(bot.getLevel());
-		if ((shop == null) || (allowed <= 0) || (fit == LivingGear.HELD) || isMerchant(bot) || (bot.getGradeReserve() > 0L))
+		// It holds this back even while it saves for its next grade (FPC-535): the grade reserve alone left the rest free for armor
+		// and jewelry, and a level 59 Cleric with a no-grade rod spent 3.4 million on B and C jewelry.
+		if ((shop == null) || (allowed <= 0) || (fit == LivingGear.HELD) || isMerchant(bot))
 		{
 			return 0L;
 		}
@@ -1121,7 +1123,7 @@ final class ColdLifeShopping
 	}
 
 	/**
-	 * A bot holding Shadow Item Exchange Coupons of its grade in a town that cannot swap them (the race villages have no exchange)
+	 * A bot holding Shadow Item Exchange Coupons of its grade (or lower ones it would swap, see tripCoupon) in a town that cannot swap them (the race villages have no exchange)
 	 * takes the gatekeeper to the cheapest town whose exchange gives it a better weapon. Its weapon cover holds back adena for a
 	 * weapon while it holds the coupons, so without this trip a bot that only ever shops in its home village kept its no-grade
 	 * weapon for good (FPC-529). Only when it can pay the fee out of what it may spend on gear.
@@ -1134,14 +1136,13 @@ final class ColdLifeShopping
 		{
 			return false;
 		}
-		final int allowed = LivingGear.allowedGrade(bot.getLevel());
-		final int coupon = (allowed == 1) ? COUPON_D : ((allowed == 2) ? COUPON_C : 0);
-		if ((coupon == 0) || (bot.getItems().held().getOrDefault(coupon, 0L) <= 0L) || !shop.exchange(town, coupon).isEmpty())
-		{
-			return false; // no coupon of its grade, or this town swaps them (its shopping did, or nothing there beats its weapon)
-		}
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final int coupon = tripCoupon(bot, shop, gear);
+		if ((coupon == 0) || !shop.exchange(town, coupon).isEmpty())
+		{
+			return false; // no coupon it would swap, or this town swaps them (its shopping did, or nothing there beats its weapon)
+		}
 		Town best = null;
 		long bestFee = Long.MAX_VALUE;
 		for (Town candidate : context.catalog().towns())
@@ -1173,9 +1174,34 @@ final class ColdLifeShopping
 	}
 
 	/**
+	 * The coupon a bot travels to swap: one of its grade, else (FPC-533) a lower grade one while it wears a weapon below that coupon's grade.
+	 * @return the coupon's item id, or 0
+	 */
+	static int tripCoupon(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear)
+	{
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		final int worn = wornWeaponGrade(shop, gear);
+		for (int coupon : new int[]
+		{
+			COUPON_C,
+			COUPON_D
+		})
+		{
+			final int grade = (coupon == COUPON_C) ? 2 : 1;
+			if ((bot.getItems().held().getOrDefault(coupon, 0L) > 0L) && ((grade == allowed) || ((grade < allowed) && (worn < grade))))
+			{
+				return coupon;
+			}
+		}
+		return 0;
+	}
+
+	/**
 	 * The shadow weapon a bot swaps one of its coupons for in this town: of those the exchange gives for a coupon it holds (C before D),
 	 * at the grade its level allows, the ones its class wears and that beat what it wears, the one that makes the most by the gear
-	 * valuation (the stat rule without one).
+	 * valuation (the stat rule without one). A weapon below that grade is taken too while the bot wears a weapon below the weapon's own
+	 * grade (FPC-533): a level 45 bot with only D coupons wore a no-grade stop-gap until it could pay for a C weapon, and 513 bots of
+	 * level 40 and above hunted that way in one tester world.
 	 * @return the weapon and the coupon, or null when it has no coupon, the town has no exchange or nothing is better
 	 */
 	static CouponSwap couponPick(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit)
@@ -1187,6 +1213,8 @@ final class ColdLifeShopping
 		}
 		final GearPlanner.Valuation value = gearValue(bot, context);
 		final double now = (value == null) ? 0.0 : value.perHour(gear);
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		final int worn = wornWeaponGrade(shop, gear);
 		for (int coupon : new int[]
 		{
 			COUPON_C,
@@ -1201,8 +1229,9 @@ final class ColdLifeShopping
 			double bestScore = 0.0;
 			for (LivingGear.Piece piece : shop.exchange(town, coupon))
 			{
-				// Only at the grade its level allows (a bot past D grade buys its own grade instead), and only a weapon that beats its own.
-				if ((piece.grade() < LivingGear.allowedGrade(bot.getLevel())) || (LivingGear.target(gear, piece, fit, bot.getLevel(), withEnchants(bot, shop.items())) != LivingGear.Slot.WEAPON))
+				// At the grade its level allows, or below it while what it wears is lower still (a bot past D grade saves for its own grade
+				// meanwhile, see weaponReserve), and only a weapon that beats its own.
+				if (((piece.grade() < allowed) && (piece.grade() <= worn)) || (LivingGear.target(gear, piece, fit, bot.getLevel(), withEnchants(bot, shop.items())) != LivingGear.Slot.WEAPON))
 				{
 					continue;
 				}
@@ -1226,6 +1255,21 @@ final class ColdLifeShopping
 			}
 		}
 		return null;
+	}
+
+	/** @return the grade of the weapon it wears, or -1 when it wears none */
+	static int wornWeaponGrade(GearShop shop, Map<LivingGear.Slot, Integer> gear)
+	{
+		final Integer worn = gear.get(LivingGear.Slot.WEAPON);
+		final LivingGear.Piece piece = (worn == null) ? null : shop.items().piece(worn);
+		return (piece == null) ? -1 : piece.grade();
+	}
+
+	/** @return whether it wears a weapon below the grade its level allows, or none, once it is past no-grade (FPC-534) */
+	static boolean belowGradeWeapon(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear)
+	{
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		return (allowed > 0) && (wornWeaponGrade(shop, gear) < allowed);
 	}
 
 	/**
@@ -1318,7 +1362,11 @@ final class ColdLifeShopping
 					bot.getItems().takeIn(itemId, 1L); // a bought weapon goes to its bag, to wear again when the shadow one wears out
 				}
 			}
-			locked.add(LivingGear.Slot.WEAPON);
+			// A shadow weapon below its grade is a stop-gap: a weapon of its grade it can pay for on this visit still replaces it (FPC-533).
+			if (swap.piece().grade() >= LivingGear.allowedGrade(bot.getLevel()))
+			{
+				locked.add(LivingGear.Slot.WEAPON);
+			}
 			events.add(new DecisionLog.Event(null, "Swapped a Shadow Item Exchange Coupon for " + swap.piece().name() + " in " + town.name() + " (" + bot.getItems().held().getOrDefault(swap.coupon(), 0L) + " coupons left)"));
 		}
 		// An unarmed bot gets a weapon before armor and jewelry spend the money.

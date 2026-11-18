@@ -3032,7 +3032,26 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		past.getItems().takeIn(ColdLife.COUPON_D, 15L);
 		final List<DecisionLog.Event> pastLog = new ArrayList<>();
 		ColdLife.advance(past, 0L, 0L, context, pastLog);
-		check("a bot past D grade does not spend its coupons on a D weapon", pastLog.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (past.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
+		// FPC-535: a bot below its grade's weapon holds back that weapon's price even while it saves for its next grade.
+		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
+		final ColdBot saver = bot(38, "Near Woods", 30_000L, 10L, 2L, 5000);
+		saver.setGear("weapon:10,chest:20,legs:21");
+		final List<LivingGear.Offer> dSword = List.of(new LivingGear.Offer(LivingTestFixtures.PIECES.get(13), 20_000L, false));
+		check("a below-grade weapon holds back its grade's weapon", ColdLife.weaponReserve(saver, alpha, context, dSword) == 20_000L);
+		saver.setGradeReserve(500_000L);
+		check("and still does while a grade reserve is held", ColdLife.weaponReserve(saver, alpha, context, dSword) == 20_000L);
+		saver.setGear("weapon:13,chest:20,legs:21");
+		check("none once it wears a weapon of its grade", ColdLife.weaponReserve(saver, alpha, context, dSword) == 0L);
+
+		// FPC-533: a bot past D grade still swaps a D coupon while it wears a no-grade weapon, and keeps them once it wears a D one.
+		LivingTravelTest.runUntil(past, 0L, context, pastLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a bot past D grade with a no-grade weapon swaps a D coupon", pastLog.stream().anyMatch(e -> e.text().startsWith("Swapped a Shadow Item Exchange Coupon for Shadow Item: Crimson Sword")) && past.getGear().contains("weapon:16") && (past.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L));
+		final ColdBot pastD = bot(45, "Near Woods", 30_000L, 10L, 2L, 5000);
+		pastD.setGear("weapon:13,chest:20,legs:21");
+		pastD.getItems().takeIn(ColdLife.COUPON_D, 15L);
+		final List<DecisionLog.Event> pastDLog = new ArrayList<>();
+		ColdLife.advance(pastD, 0L, 0L, context, pastDLog);
+		check("a bot past D grade wearing a D weapon does not spend its coupons on a D weapon", pastDLog.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (pastD.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
 	}
 
 	/** The Newbie Helper: the set by level and class, the trip to a guide town at no fee, and the hour. */

@@ -317,6 +317,8 @@ public final class GoalPlanner
 
 	/** The key prefix of the errand for a stop-gap weapon when it wears none: it leaves its party for it (FPC-509). */
 	public static final String WEAPON_KEY = "weapon-";
+	/** The key of a gear errand for a weapon of its grade (or a coupon swap) while it wears a weapon below that grade: not held for a party break (FPC-534). */
+	public static final String GRADE_WEAPON_KEY = "grade-weapon-";
 
 	/** The town errands a bot in a party of living bots leaves it for: running out of supplies, or its class change. */
 	private static final Set<String> URGENT_IN_PARTY = Set.of("potions", "arrows", "class", SHOTS_OUT);
@@ -324,7 +326,7 @@ public final class GoalPlanner
 	/**
 	 * A plan for a bot hunting in a party of living bots: routine town errands (an optional upgrade, skill training, the
 	 * Merchant's business, a full bag, a soulshot top-up) wait for a break, as a player in a party puts them off. Running
-	 * out of potions, arrows or shots, wearing no weapon, its class change, a zone it is too low for and a zone it avoids (after deaths, or finding
+	 * out of potions, arrows or shots, wearing no weapon or one below its grade that it can now replace, its class change, a zone it is too low for and a zone it avoids (after deaths, or finding
 	 * nothing it could fight: an "avoid-" move) still win, and make it leave the party.
 	 * @param plan the plan it would make alone
 	 * @return the plan in the party
@@ -336,7 +338,7 @@ public final class GoalPlanner
 		{
 			// A mid-hunt move waits too: the party picked its zone together. A "spill-" move out of crowded newbie grounds is not held back either (FPC-487).
 			// An "avoid-" move is not held back: the member leaves the party and goes.
-			final boolean routine = (((candidate.goal() == Goal.TOWN) && !URGENT_IN_PARTY.contains(candidate.key()) && !candidate.key().startsWith(WEAPON_KEY)) || candidate.key().startsWith("move-")) && candidate.available();
+			final boolean routine = (((candidate.goal() == Goal.TOWN) && !URGENT_IN_PARTY.contains(candidate.key()) && !candidate.key().startsWith(WEAPON_KEY) && !candidate.key().startsWith(GRADE_WEAPON_KEY)) || candidate.key().startsWith("move-")) && candidate.available();
 			candidates.add(routine ? new Candidate(candidate.goal(), candidate.priority(), candidate.reason(), "it hunts with its party until a break", candidate.key()) : candidate);
 		}
 		Candidate chosen = candidates.get(candidates.size() - 1);

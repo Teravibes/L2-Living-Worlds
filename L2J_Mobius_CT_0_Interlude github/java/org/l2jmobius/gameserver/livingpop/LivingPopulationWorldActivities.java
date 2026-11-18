@@ -292,7 +292,7 @@ final class LivingPopulationWorldActivities
 						return null;
 					}
 					final ColdSide side = _host.coldSide(bot, table.body());
-					final ColdLoop.Result result = ColdLoop.hunt(table, _host.coldStart(bot, table.body(), at, at, null, side, 1, ground.counts().keySet()), LivingClans.QUEST_SPAN_MS, true, _host.random(), null, new ColdLoop.Unshot(() -> _host.unshot(() -> _host.coldTable(bot)), null));
+					final ColdLoop.Result result = LivingPopulationColdResolver.overrideKills(ColdLoop.hunt(table, _host.coldStart(bot, table.body(), at, at, null, side, 1, ground.counts().keySet()), LivingClans.QUEST_SPAN_MS, true, _host.random(), null, new ColdLoop.Unshot(() -> _host.unshot(() -> _host.coldTable(bot)), null)), _host.random()); // the kill/min override, as the other 4.0 hunts
 					credit(bot, result, side, table.body());
 					cursedRoll(List.of(bot), new ColdLoop.Result[] { result }, result.killCount(), "it");
 					return new ClanQuests.Span(spentMs(result), killList(List.of(result)), result.died() ? List.of(bot.getId()) : List.of());
@@ -325,6 +325,10 @@ final class LivingPopulationWorldActivities
 						return null;
 					}
 					final ColdLoop.Result[] results = ColdParty.hunt(going, LivingClans.QUEST_SPAN_MS, _host.random());
+					for (int i = 0; i < results.length; i++)
+					{
+						results[i] = LivingPopulationColdResolver.overrideKills(results[i], _host.random()); // the kill/min override, as the other 4.0 party hunts
+					}
 					for (int i = 0; i < team.size(); i++)
 					{
 						credit(team.get(i), results[i], sides[i], bodies[i]); // each member's own result, as resolveFourParty credits a party span

@@ -351,7 +351,7 @@ final class LivingPopulationColdResolver
 		else if (economy)
 		{
 			final ColdEconomy.State before = new ColdEconomy.State(bot.getAdena(), bot.getSoulshots(), bot.getPotions(), bot.getGearTier(), bot.isRewardClaimed(), bot.getGoal());
-			final ColdEconomy.State after = ColdEconomy.resolve(before, progress.level(), elapsed, economyParams, events, LivingSupplies.isMystic(bot.getClassId()));
+			final ColdEconomy.State after = ColdEconomy.resolve(before, progress.level(), elapsed, ColdKillOverride.on() ? economyParams.withKillsPerMinute(ColdKillOverride.or(economyParams.killsPerMinute())) : economyParams, events, LivingSupplies.isMystic(bot.getClassId()));
 			bot.setAdena(after.adena());
 			bot.setSoulshots(after.soulshots());
 			bot.setPotions(after.potions());
@@ -751,13 +751,19 @@ final class LivingPopulationColdResolver
 	 */
 	ColdLoop.Result overrideKills(ColdLoop.Result r)
 	{
+		return overrideKills(r, _host.random());
+	}
+
+	/** {@link #overrideKills(ColdLoop.Result)} for any 4.0 span (also the clan quest hunts). */
+	static ColdLoop.Result overrideKills(ColdLoop.Result r, java.util.Random rng)
+	{
 		if (!ColdKillOverride.on() || (r == null) || (r.killCount() <= 0))
 		{
 			return r;
 		}
-		final int total = ColdKillOverride.kills(r.fightMs() + r.restMs() + r.walkMs() + r.searchMs(), _host.random());
+		final int total = ColdKillOverride.kills(r.fightMs() + r.restMs() + r.walkMs() + r.searchMs(), rng);
 		final double f = total / (double) r.killCount();
-		return new ColdLoop.Result(ColdKillOverride.spread(r.kills(), total), r.exp() * f, r.sp() * f, ColdKillOverride.scale(r.drops(), f, _host.random()), r.died(), r.potions(), Math.round(r.shots() * f), r.hp(), r.mp(), r.x(), r.y(), r.z(), r.fightMs(), r.restMs(), r.walkMs(), r.searchMs(), r.dry(), r.crystalItem(), r.crystals(), r.potionsWanted(), r.items(), r.state(), r.revives());
+		return new ColdLoop.Result(ColdKillOverride.spread(r.kills(), total), r.exp() * f, r.sp() * f, ColdKillOverride.scale(r.drops(), f, rng), r.died(), r.potions(), Math.round(r.shots() * f), r.hp(), r.mp(), r.x(), r.y(), r.z(), r.fightMs(), r.restMs(), r.walkMs(), r.searchMs(), r.dry(), r.crystalItem(), r.crystals(), r.potionsWanted(), r.items(), r.state(), r.revives());
 	}
 
 	static ColdSide coldSide(ColdBot bot, Player body)

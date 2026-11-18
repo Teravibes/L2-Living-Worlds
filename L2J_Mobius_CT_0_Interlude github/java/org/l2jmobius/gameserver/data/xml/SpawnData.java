@@ -405,6 +405,7 @@ public class SpawnData implements IXmlReader
 									else if (zoneShape.equalsIgnoreCase("Cylinder"))
 									{
 										// A Cylinder zone requires a center point at x,y and a radius.
+										attrs = npctag.getAttributes(); // the radius is on the territory element; the node loop above left attrs on the last <node>
 										final int zoneRad = Integer.parseInt(attrs.getNamedItem("rad").getNodeValue());
 										if ((coords.length == 1) && (zoneRad > 0))
 										{
@@ -506,6 +507,7 @@ public class SpawnData implements IXmlReader
 									else if (zoneShape.equalsIgnoreCase("Cylinder"))
 									{
 										// A Cylinder zone requires a center point at x,y and a radius.
+										attrs = npctag.getAttributes(); // the radius is on the territory element; the node loop above left attrs on the last <node>
 										final int zoneRad = Integer.parseInt(attrs.getNamedItem("rad").getNodeValue());
 										if ((coords.length == 1) && (zoneRad > 0))
 										{

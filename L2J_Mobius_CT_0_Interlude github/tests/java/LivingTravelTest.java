@@ -351,6 +351,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testCatalogParse();
 		testDungeonsUnderTheSurface();
 		testForgeHuntingArea();
+		testSpotsFollowMovedMonsters();
 		testGoalPlanner();
 		testRolesAndPrices();
 		testZoneChooser();
@@ -611,6 +612,60 @@ public class LivingTravelTest extends LivingTestFixtures
 		respawns.put(20001, List.of(new long[] { 1, 30 }, new long[] { 2, 60 }));
 		respawns.put(20002, List.of(new long[] { 2, 45 }));
 		check("its zone model rows are the tool's, rounding half to even", ForgeAreas.combatRows(zone, stats, respawns).equals(List.of("ZONE\tGoblin Hollow\t39\t41\t40.5\t2250\t270.4\t185.2\t457.0\t228.6\t6.3\t2\t67\t1334\t3.4\t274\t3.8\t0.09", "ZUNDEAD\tGoblin Hollow\t0.500")));
+	}
+
+	// A tool moved or deleted a zone's monsters: spots still held stay, a spot whose monsters moved follows them on its ground, one with
+	// nowhere to go is dropped, and a zone with no spot left is out for the run. A fixed spawn holds a spot within 3000 (and 800 in height),
+	// a territory one within 3000 of its edge, as ColdGround.holds counts them.
+	private static void testSpotsFollowMovedMonsters() throws Exception
+	{
+		final ZoneCatalog catalog = ZoneCatalog.parse("<zones>" //
+			+ "<town name=\"Alpha\" x=\"0\" y=\"-20000\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"-20000\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"-19900\" z=\"0\"/></town>" //
+			+ "<zone name=\"Old Wood\" minLevel=\"10\" maxLevel=\"20\"><spot x=\"1000\" y=\"0\" z=\"0\"/><spot x=\"5000\" y=\"0\" z=\"0\"/><spot x=\"1000\" y=\"4000\" z=\"0\"/><monster npcId=\"20100\" count=\"5\"/></zone>" //
+			+ "<zone name=\"Empty Den\" minLevel=\"10\" maxLevel=\"20\"><spot x=\"30000\" y=\"0\" z=\"0\"/><monster npcId=\"20200\" count=\"5\"/></zone>" //
+			+ "<zone name=\"Legacy\" minLevel=\"10\" maxLevel=\"20\"><spot x=\"50000\" y=\"0\" z=\"0\"/></zone>" //
+			+ "</zones>");
+		final ForgeAreas.Site fixed = new ForgeAreas.Site() // a stock spawn left where it was
+		{
+			@Override
+			public boolean holds(Point spot)
+			{
+				return (spot.distance(new Point(1200, 0, 0)) <= 3000) && (Math.abs(spot.z()) <= 800);
+			}
+
+			@Override
+			public List<Point> places()
+			{
+				return List.of(new Point(1200, 0, 0));
+			}
+		};
+		final ForgeAreas.Site territory = new ForgeAreas.Site() // a group moved into the box 9000..10000 x 0..1000, one monster up in it
+		{
+			@Override
+			public boolean holds(Point spot)
+			{
+				return Math.hypot(Math.max(0, Math.max(9000 - spot.x(), spot.x() - 10000)), Math.max(0, Math.max(0 - spot.y(), spot.y() - 1000))) <= 3000;
+			}
+
+			@Override
+			public List<Point> places()
+			{
+				return List.of(new Point(9500, 500, 0));
+			}
+		};
+		final List<String> log = new ArrayList<>();
+		final ForgeAreas.Reconciled result = ForgeAreas.reconcile(catalog, zone -> "Old Wood".equals(zone.name()) ? List.of(fixed, territory) : List.of(), log::add);
+		final ZoneCatalog.Zone wood = result.zones().stream().filter(z -> z.name().equals("Old Wood")).findFirst().orElse(null);
+		check("a held spot stays, a moved one follows its monsters, one with nowhere to go 400 from the others is dropped", (wood != null) && wood.spots().equals(List.of(new Point(1000, 0, 0), new Point(9500, 500, 0))) && (result.movedSpots() == 1) && (result.droppedSpots() == 2));
+		check("the moves are kept by zone, a dropped spot as null", result.moved().get("Old Wood").get(new Point(5000, 0, 0)).equals(new Point(9500, 500, 0)) && result.moved().get("Old Wood").containsKey(new Point(1000, 4000, 0)) && (result.moved().get("Old Wood").get(new Point(1000, 4000, 0)) == null) && !result.moved().get("Old Wood").containsKey(new Point(1000, 0, 0)));
+		check("a zone with no spot left is out for the run, with one log line", result.zones().stream().noneMatch(z -> z.name().equals("Empty Den")) && (log.size() == 1) && log.get(0).contains("Empty Den"));
+		check("a zone listing no monsters is left as it is, and only the zones that lost a spot are named", result.zones().stream().anyMatch(z -> z.name().equals("Legacy") && z.spots().equals(List.of(new Point(50000, 0, 0)))) && result.touched().equals(List.of("Old Wood", "Empty Den")));
+		final List<String> warnings = new ArrayList<>();
+		final List<ForgeAreas.Area> named = ForgeAreas.parse("{\"version\": 1, \"areas\": [" //
+			+ "{\"id\": \"forge_area_1_1\", \"name\": \"Bad\\tname\", \"points\": [[0, 0], [10, 0], [10, 10]], \"zmin\": 0, \"zmax\": 1, \"npcs\": [{\"id\": 1, \"count\": 1, \"respawn\": 1}]}," //
+			+ "{\"id\": \"forge\\narea\", \"name\": \"x\", \"points\": [[0, 0], [10, 0], [10, 10]], \"zmin\": 0, \"zmax\": 1, \"npcs\": [{\"id\": 1, \"count\": 1, \"respawn\": 1}]}," //
+			+ "{\"id\": \"forge_area_2_2\", \"name\": \"Bell\\u0007 Hollow\", \"points\": [[0, 0], [10, 0], [10, 10]], \"zmin\": 0, \"zmax\": 1, \"npcs\": [{\"id\": 1, \"count\": 1, \"respawn\": 1}]}]}", warnings::add);
+		check("a name with a tab falls back to the id, an id with a line break is skipped, other control characters are stripped", (named.size() == 2) && named.get(0).name().equals("forge_area_1_1") && named.get(1).name().equals("Bell Hollow") && (warnings.size() == 2));
 	}
 
 	// FPC-488: Sunken Hall lies under the sea in the same x/y as the sea floor above it; only Alpha's gatekeeper teleports in.

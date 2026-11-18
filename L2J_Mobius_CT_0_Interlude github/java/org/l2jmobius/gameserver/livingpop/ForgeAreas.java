@@ -48,6 +48,10 @@ public final class ForgeAreas
 	static final int MIN_BAND = 3;
 	static final int MAX_SPOTS = 8;
 	static final int SPOT_GAP = 400;
+	/** build_living_zones.py SPOT_RADIUS: how far from its ground a monster spawn still counts as part of it. */
+	static final int GROUND_REACH = 6000;
+	/** The longest id or name kept, in UTF-8 bytes: the bot table's zone column is VARCHAR(64). */
+	static final int MAX_NAME_BYTES = 64;
 	/** Grid cells per side when an area's spots are sampled inside its outline (no monster of it stands in the world yet). */
 	private static final int GRID = 12;
 
@@ -146,7 +150,7 @@ public final class ForgeAreas
 		{
 			try
 			{
-				final Area area = area(areas.get(i));
+				final Area area = area(areas.get(i), warn);
 				if (!seen.add(area.id()))
 				{
 					throw new IllegalArgumentException("id " + area.id() + " is listed twice");
@@ -161,7 +165,7 @@ public final class ForgeAreas
 		return out;
 	}
 
-	private static Area area(Object entry)
+	private static Area area(Object entry, Consumer<String> warn)
 	{
 		if (!(entry instanceof Map<?, ?> map))
 		{
@@ -169,9 +173,10 @@ public final class ForgeAreas
 		}
 		final Object id = map.get("id");
 		final Object name = map.get("name");
-		if (!(id instanceof String ids) || ids.isBlank())
+		final String ids = (id instanceof String text) ? clean(text) : null;
+		if (ids == null)
 		{
-			throw new IllegalArgumentException("no id");
+			throw new IllegalArgumentException("no usable id (blank, a tab or line break, or over " + MAX_NAME_BYTES + " bytes)");
 		}
 		if (!(map.get("points") instanceof List<?> points) || (points.size() < 3))
 		{
@@ -214,8 +219,27 @@ public final class ForgeAreas
 			}
 			list.add(new Npc(npcId, count, respawn));
 		}
-		final String plain = ((name instanceof String s) && !s.isBlank()) ? s.trim() : ids;
-		return new Area(ids, plain, xs, ys, zmin, zmax, List.copyOf(list));
+		final String plain = (name instanceof String text) ? clean(text) : null;
+		if ((plain == null) && (name instanceof String text) && !text.isBlank())
+		{
+			warn.accept("hunting area " + ids + ": its name is not usable (a tab or line break, or over " + MAX_NAME_BYTES + " bytes), so it is named by its id");
+		}
+		return new Area(ids, (plain == null) ? ids : plain, xs, ys, zmin, zmax, List.copyOf(list));
+	}
+
+	/**
+	 * @param text an id or name from the file
+	 * @return it without control characters and trimmed, or null when blank, holding a tab or line break (it would split a zone model row),
+	 *         or longer than {@link #MAX_NAME_BYTES} UTF-8 bytes (the bot table's zone column)
+	 */
+	static String clean(String text)
+	{
+		if ((text.indexOf('\t') >= 0) || (text.indexOf('\n') >= 0) || (text.indexOf('\r') >= 0))
+		{
+			return null;
+		}
+		final String kept = text.codePoints().filter(c -> !Character.isISOControl(c)).collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString().trim();
+		return (kept.isEmpty() || (kept.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_NAME_BYTES)) ? null : kept;
 	}
 
 	private static int integer(Object value, String what)
@@ -367,6 +391,114 @@ public final class ForgeAreas
 		final List<Teleport> found = new ArrayList<>(entries.get(best).values());
 		found.sort(Comparator.comparingLong(Teleport::fee));
 		return List.copyOf(found);
+	}
+
+	/** One spawn of a zone's monsters, as reconciliation sees it. */
+	public interface Site
+	{
+		/** @return whether it counts for the spot (within reach and the height band) */
+		boolean holds(Point spot);
+
+		/** @return where its monsters stand */
+		List<Point> places();
+	}
+
+	/**
+	 * @param zones the catalog's zones, spots moved, zones left with no spot out
+	 * @param moved by zone name, each spot that moved, to where (null: dropped)
+	 * @param movedSpots spots moved
+	 * @param droppedSpots spots dropped
+	 * @param touched the zones that had a spot none of its monsters holds any more
+	 */
+	public record Reconciled(List<Zone> zones, Map<String, Map<Point, Point>> moved, int movedSpots, int droppedSpots, List<String> touched)
+	{
+	}
+
+	/**
+	 * Every zone's spots against where its monsters spawn now: a spot none of them holds follows them to the nearest place of theirs on its ground
+	 * (within {@link #GROUND_REACH} of a spot of the ground, on its land, {@link #SPOT_GAP} from the zone's other spots), or is dropped; the others
+	 * are left as they are. A zone left with no spot is out (one log line). A zone listing no monsters (an older catalog) is left as it is.
+	 * @param catalog the catalog
+	 * @param sites the spawns of a zone's monsters
+	 * @param log gets one line per zone left out
+	 * @return the result
+	 */
+	public static Reconciled reconcile(ZoneCatalog catalog, java.util.function.Function<Zone, List<Site>> sites, Consumer<String> log)
+	{
+		final List<Zone> out = new ArrayList<>();
+		final Map<String, Map<Point, Point>> moved = new java.util.HashMap<>();
+		final List<String> touched = new ArrayList<>();
+		int movedSpots = 0;
+		int droppedSpots = 0;
+		for (Zone zone : catalog.zones())
+		{
+			final List<Site> spawns = zone.monsters().isEmpty() ? List.of() : sites.apply(zone);
+			final List<Point> spots = new ArrayList<>(zone.spots());
+			final boolean[] held = new boolean[spots.size()];
+			boolean all = true;
+			for (int i = 0; i < spots.size(); i++)
+			{
+				final Point spot = spots.get(i);
+				held[i] = zone.monsters().isEmpty() || spawns.stream().anyMatch(site -> site.holds(spot));
+				all &= held[i];
+			}
+			if (all)
+			{
+				out.add(zone);
+				continue;
+			}
+			touched.add(zone.name());
+			final List<Point> ground = new ArrayList<>();
+			catalog.groundOf(zone.ground()).forEach(part -> ground.addAll(part.spots()));
+			final List<Point> places = new ArrayList<>();
+			for (Site site : spawns)
+			{
+				for (Point place : site.places())
+				{
+					if (ground.stream().anyMatch(g -> g.distance(place) <= GROUND_REACH))
+					{
+						places.add(place);
+					}
+				}
+			}
+			final List<Point> kept = new ArrayList<>();
+			for (int i = 0; i < spots.size(); i++)
+			{
+				if (held[i])
+				{
+					kept.add(spots.get(i));
+				}
+			}
+			final Map<Point, Point> mine = moved.computeIfAbsent(zone.name(), k -> new java.util.HashMap<>());
+			for (int i = 0; i < spots.size(); i++)
+			{
+				if (held[i])
+				{
+					continue;
+				}
+				final Point spot = spots.get(i);
+				final Point to = places.stream().filter(p -> catalog.sameLand(spot, p) && kept.stream().allMatch(k -> k.distance(p) >= SPOT_GAP)).min(Comparator.comparingDouble(p -> p.distance(spot))).orElse(null);
+				mine.put(spot, to);
+				spots.set(i, to);
+				if (to == null)
+				{
+					droppedSpots++;
+				}
+				else
+				{
+					kept.add(to);
+					movedSpots++;
+				}
+			}
+			spots.removeIf(java.util.Objects::isNull);
+			if (spots.isEmpty())
+			{
+				log.accept("zone " + zone.name() + " is not hunted this run: none of its monsters spawns on its ground any more");
+				continue;
+			}
+			out.add(new Zone(zone.name(), zone.minLevel(), zone.maxLevel(), zone.starterRace(), zone.teleports(), List.copyOf(spots), zone.monsters(), zone.mobLevel(), zone.ground(), zone.description(), zone.questMin(), zone.questLast(), zone.signs(), zone.entrance()));
+		}
+		return new Reconciled(out, moved, movedSpots, droppedSpots, touched);
 	}
 
 	/** build_living_zones.py pick_from: up to MAX_SPOTS of the points, spread out (farthest-point sampling), the one nearest center first. */

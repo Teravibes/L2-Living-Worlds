@@ -239,6 +239,7 @@ public class LivingPopulationManager
 	private volatile boolean _forgeAreas = true; // module.ini ForgeHuntingAreas: read the content tool's hunting areas at server start
 	private volatile boolean _huntingPending; // the resolver waits until the hunting areas are set up (server start: every spawn is in place)
 	private static volatile boolean _serverUp; // the server has started (ON_SERVER_START was heard)
+	private static final long HUNTING_BACKSTOP_MS = 10 * 60_000L; // the hunting areas are set up by then even without the server start event
 	private static final String HUNTING_AREAS_FILE = "content-forge-state/hunting_areas.json"; // Content Forge writes it in the game folder
 	private final Random _random = new Random();
 	private final PvpReferee _referee = new PvpReferee(id -> _handoff.olympiadHeld(id)); // every cold PvP feature goes through it; a bot in the real Olympiad queue is never free
@@ -2774,6 +2775,18 @@ public class LivingPopulationManager
 			setUpHuntingAreas();
 		}
 		_lifecycle.schedule(config);
+		if (_huntingPending && (_executor != null))
+		{
+			// Backstop: should the server start event never reach this module, bots must not wait for ever.
+			_executor.schedule(() ->
+			{
+				if (_huntingPending)
+				{
+					LOGGER.warning("LivingPopulation: no server start event " + (HUNTING_BACKSTOP_MS / 60_000L) + " minutes after start; the hunting areas are set up now and bots start moving.");
+					setUpHuntingAreas();
+				}
+			}, HUNTING_BACKSTOP_MS, TimeUnit.MILLISECONDS);
+		}
 	}
 
 	/** Content Forge hunting areas on or off (module.ini ForgeHuntingAreas), read at server start. */
@@ -2808,27 +2821,30 @@ public class LivingPopulationManager
 	{
 		try
 		{
-			final HuntingAreaSetup.Result result = HuntingAreaSetup.apply(_catalog, Path.of(HUNTING_AREAS_FILE), _forgeAreas, line -> LOGGER.warning("LivingPopulation: " + line));
+			final HuntingAreaSetup.Result result = HuntingAreaSetup.apply(_catalog, Path.of(HUNTING_AREAS_FILE), _forgeAreas, line -> LOGGER.warning("LivingPopulation: " + line), line -> LOGGER.info("LivingPopulation: " + line));
 			_catalog = result.catalog();
 			ColdGround.forget(); // shapes made before the spawns were in place, or around spots that moved
 			final long now = LivingClock.now();
 			for (ColdBot bot : _bots)
 			{
-				final ZoneCatalog.Point at = new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ());
-				if (result.moved().containsKey(at))
+				// A bot standing on, or walking to, a spot of its zone that moved goes with it; to a dropped one, to the zone's nearest spot left
+				// (with none left the zone is out of the catalog, and the chooser moves the bot on).
+				final Map<ZoneCatalog.Point, ZoneCatalog.Point> moves = (bot.getZone() == null) ? null : result.moved().get(bot.getZone());
+				if (moves != null)
 				{
-					// A bot standing on a spot that moved goes with it; on a dropped one, to its zone's nearest spot left (the chooser moves it on from a zone left out).
-					ZoneCatalog.Point to = result.moved().get(at);
 					final ZoneCatalog.Zone zone = _catalog.zone(bot.getZone());
-					if ((to == null) && (zone != null))
+					final ZoneCatalog.Point at = movedSpot(moves, zone, new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ()));
+					if (at != null)
 					{
-						to = zone.spots().stream().min(java.util.Comparator.comparingDouble(spot -> spot.distance(at))).orElse(null);
+						bot.setX(at.x());
+						bot.setY(at.y());
+						bot.setZ(at.z());
 					}
+					final TravelLeg leg = bot.getLeg();
+					final ZoneCatalog.Point to = (leg == null) ? null : movedSpot(moves, zone, leg.to());
 					if (to != null)
 					{
-						bot.setX(to.x());
-						bot.setY(to.y());
-						bot.setZ(to.z());
+						bot.setLeg(new TravelLeg(leg.from(), to, leg.startAt(), leg.endAt()));
 					}
 				}
 				bot.setLastResolvedAt(now); // as at load: no progress for the time the world took to come up
@@ -2840,7 +2856,7 @@ public class LivingPopulationManager
 			}
 			LOGGER.info("LivingPopulation: Hunting areas: " + result.added() + " added from Content Forge, " + result.movedSpots() + " spots moved, " + result.droppedSpots() + " dropped");
 		}
-		catch (RuntimeException e)
+		catch (RuntimeException | StackOverflowError e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: the hunting areas could not be set up (" + e.getMessage() + "); bots hunt the zones of " + _travelConfig.zonesFile() + " as they are.", e);
 		}
@@ -2848,6 +2864,17 @@ public class LivingPopulationManager
 		{
 			_huntingPending = false;
 		}
+	}
+
+	/** @return where a point on a spot that moved goes: the spot's new place, or for a dropped spot the zone's nearest spot left; null when it stays */
+	private static ZoneCatalog.Point movedSpot(Map<ZoneCatalog.Point, ZoneCatalog.Point> moves, ZoneCatalog.Zone zone, ZoneCatalog.Point at)
+	{
+		if ((at == null) || !moves.containsKey(at))
+		{
+			return null;
+		}
+		final ZoneCatalog.Point to = moves.get(at);
+		return ((to != null) || (zone == null)) ? to : zone.spots().stream().min(java.util.Comparator.comparingDouble(spot -> spot.distance(at))).orElse(null);
 	}
 
 	/** Listens on the templates of the quest monsters, as a quest script's addKillId does, so the game reports their kills without listening to every kill. */

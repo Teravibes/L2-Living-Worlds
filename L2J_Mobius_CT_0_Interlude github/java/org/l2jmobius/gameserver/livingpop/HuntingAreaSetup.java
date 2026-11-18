@@ -25,7 +25,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -51,18 +50,15 @@ import org.l2jmobius.gameserver.model.stats.BaseStat;
  */
 final class HuntingAreaSetup
 {
-	/** build_living_zones.py SPOT_RADIUS: how far from its ground a monster spawn still counts as part of it. */
-	private static final int GROUND_REACH = 6000;
-
 	/**
 	 * @param catalog the catalog with the added areas and the spots moved (zones left with no spot are out of it)
 	 * @param combatRows the zone model rows of the added areas
-	 * @param moved each spot that moved, to where (null: dropped)
+	 * @param moved by zone name, each spot that moved, to where (null: dropped)
 	 * @param added areas added
 	 * @param movedSpots spots moved
 	 * @param droppedSpots spots dropped
 	 */
-	record Result(ZoneCatalog catalog, List<String> combatRows, Map<Point, Point> moved, int added, int movedSpots, int droppedSpots)
+	record Result(ZoneCatalog catalog, List<String> combatRows, Map<String, Map<Point, Point>> moved, int added, int movedSpots, int droppedSpots)
 	{
 	}
 
@@ -75,9 +71,10 @@ final class HuntingAreaSetup
 	 * @param file the content tool's hunting_areas.json
 	 * @param read whether to read it (ForgeHuntingAreas)
 	 * @param log gets each warning and each zone left out
+	 * @param info gets the stock zones whose spots moved or went (so a boot shows whether stock stays as it was)
 	 * @return the result
 	 */
-	static Result apply(ZoneCatalog catalog, Path file, boolean read, Consumer<String> log)
+	static Result apply(ZoneCatalog catalog, Path file, boolean read, Consumer<String> log, Consumer<String> info)
 	{
 		final List<Zone> zones = new ArrayList<>(catalog.zones());
 		final Map<String, Map<Integer, ForgeAreas.Monster>> forged = new HashMap<>();
@@ -127,81 +124,37 @@ final class HuntingAreaSetup
 
 		// Spots: one whose zone's monsters no longer spawn within its reach follows them to the nearest spawn of theirs on its ground, or goes.
 		final ZoneCatalog merged = new ZoneCatalog(catalog.towns(), zones, catalog.islands(), catalog.undergrounds());
-		final List<Zone> out = new ArrayList<>();
-		final Map<Point, Point> moved = new HashMap<>();
-		int movedSpots = 0;
-		int droppedSpots = 0;
-		for (Zone zone : merged.zones())
+		final ForgeAreas.Reconciled reconciled = ForgeAreas.reconcile(merged, zone ->
 		{
-			final List<Spawn> spawns = new ArrayList<>();
+			final List<ForgeAreas.Site> sites = new ArrayList<>();
 			for (int id : merged.monsterIds(zone))
 			{
-				spawns.addAll(SpawnTable.getInstance().getSpawns(id));
-			}
-			final List<Point> spots = new ArrayList<>(zone.spots());
-			final boolean[] held = new boolean[spots.size()];
-			boolean all = true;
-			for (int i = 0; i < spots.size(); i++)
-			{
-				final Point spot = spots.get(i);
-				held[i] = zone.monsters().isEmpty() || spawns.stream().anyMatch(spawn -> ColdGround.holds(spot, spawn)); // an older catalog lists no monsters: nothing to judge by
-				all &= held[i];
-			}
-			if (all)
-			{
-				out.add(zone);
-				continue;
-			}
-			final List<Point> ground = new ArrayList<>();
-			merged.groundOf(zone.ground()).forEach(part -> ground.addAll(part.spots()));
-			final List<Point> places = new ArrayList<>();
-			for (Spawn spawn : spawns)
-			{
-				for (Point place : places(spawn))
+				for (Spawn spawn : SpawnTable.getInstance().getSpawns(id))
 				{
-					if (ground.stream().anyMatch(g -> g.distance(place) <= GROUND_REACH))
+					sites.add(new ForgeAreas.Site()
 					{
-						places.add(place);
-					}
+						@Override
+						public boolean holds(Point spot)
+						{
+							return ColdGround.holds(spot, spawn);
+						}
+
+						@Override
+						public List<Point> places()
+						{
+							return HuntingAreaSetup.places(spawn);
+						}
+					});
 				}
 			}
-			final List<Point> kept = new ArrayList<>();
-			for (int i = 0; i < spots.size(); i++)
-			{
-				if (held[i])
-				{
-					kept.add(spots.get(i));
-				}
-			}
-			for (int i = 0; i < spots.size(); i++)
-			{
-				if (held[i])
-				{
-					continue;
-				}
-				final Point spot = spots.get(i);
-				final Point to = places.stream().filter(p -> merged.sameLand(spot, p) && kept.stream().allMatch(k -> k.distance(p) >= ForgeAreas.SPOT_GAP)).min(Comparator.comparingDouble(p -> p.distance(spot))).orElse(null);
-				moved.put(spot, to);
-				if (to == null)
-				{
-					spots.set(i, null);
-					droppedSpots++;
-				}
-				else
-				{
-					spots.set(i, to);
-					kept.add(to);
-					movedSpots++;
-				}
-			}
-			spots.removeIf(java.util.Objects::isNull);
-			if (spots.isEmpty())
-			{
-				log.accept("zone " + zone.name() + " is not hunted this run: none of its monsters spawns on its ground any more");
-				continue;
-			}
-			out.add(new Zone(zone.name(), zone.minLevel(), zone.maxLevel(), zone.starterRace(), zone.teleports(), List.copyOf(spots), zone.monsters(), zone.mobLevel(), zone.ground(), zone.description(), zone.questMin(), zone.questLast(), zone.signs(), zone.entrance()));
+			return sites;
+		}, log);
+		final List<String> stock = reconciled.touched().stream().filter(name -> !forged.containsKey(name)).toList();
+		if (!stock.isEmpty())
+		{
+			info.accept("zones whose spots' monsters moved or are gone: " + stock);
 		}
+		final List<Zone> out = reconciled.zones();
 
 		final List<String> rows = new ArrayList<>();
 		int added = 0;
@@ -214,7 +167,7 @@ final class HuntingAreaSetup
 				rows.addAll(ForgeAreas.combatRows(zone, stats, respawns(zone)));
 			}
 		}
-		return new Result(new ZoneCatalog(catalog.towns(), out, catalog.islands(), catalog.undergrounds()).withFreeTeleportLevel(catalog.freeTeleportLevel()), rows, moved, added, movedSpots, droppedSpots);
+		return new Result(new ZoneCatalog(catalog.towns(), out, catalog.islands(), catalog.undergrounds()).withFreeTeleportLevel(catalog.freeTeleportLevel()), rows, reconciled.moved(), added, reconciled.movedSpots(), reconciled.droppedSpots());
 	}
 
 	/** @return a monster's stats as build_zone_monsters.py reads them, from the server's template and an unspawned body of it; null for a non-monster */
@@ -261,7 +214,7 @@ final class HuntingAreaSetup
 	}
 
 	/** @return where a spawn's monsters stand: its fixed point, or its live npcs in its territory (the territory's middle when none is up) */
-	private static List<Point> places(Spawn spawn)
+	static List<Point> places(Spawn spawn)
 	{
 		if (spawn.getSpawnTerritory() == null)
 		{

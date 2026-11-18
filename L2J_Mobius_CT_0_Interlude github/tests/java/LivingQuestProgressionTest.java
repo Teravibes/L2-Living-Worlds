@@ -609,9 +609,6 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		// FPC-419: a hunt mapped to a zone above the bot's reach (Tanor Canyon, monsters 46 to 51, for a level 40 second-class quest) is drawn where it hunts.
 		final ZoneCatalog.Zone tanor = shipped.zone("Tanor Canyon");
 		check("Tanor Canyon is out of a level 40 bot's reach for a quest hunt, within a level 43 bot's, and a zone with no monster level never is", (tanor != null) && ColdLife.questOutOfReach(40, tanor) && !ColdLife.questOutOfReach(43, tanor) && !ColdLife.questOutOfReach(1, null));
-		// FPC-531: a hunt in a zone the bot has far outgrown (Death Pass, monsters 36, for a level 66 bot) is drawn where it levels too.
-		final ZoneCatalog.Zone deathPass = shipped.zone("Death Pass: Area 1");
-		check("Death Pass: Area 1 is walked for a quest hunt up to level 46 and drawn from level 47 (a level 66 bot no longer goes there)", (deathPass != null) && !ColdLife.questOutOfReach(36, deathPass) && !ColdLife.questOutOfReach(46, deathPass) && ColdLife.questOutOfReach(47, deathPass) && ColdLife.questOutOfReach(66, deathPass));
 		// FPC-532: the second class quests open at their scripts' levels and are taken in doses.
 		check("the Trials open at 36, the Testimonies at 38, the Tests at 39, other quests have no gate", (ColdLife.classQuestLevel(211) == 36) && (ColdLife.classQuestLevel(216) == 36) && (ColdLife.classQuestLevel(217) == 38) && (ColdLife.classQuestLevel(222) == 39) && (ColdLife.classQuestLevel(233) == 39) && (ColdLife.classQuestLevel(401) == 0));
 		check("a Warrior takes the Gladiator quests at 36, not at 35; a Human Fighter still waits for 20", !ColdLife.classQuestsOpen(1, 35, 2, actual) && ColdLife.classQuestsOpen(1, 36, 2, actual) && !ColdLife.classQuestsOpen(0, 19, 1, actual) && ColdLife.classQuestsOpen(0, 20, 1, actual));

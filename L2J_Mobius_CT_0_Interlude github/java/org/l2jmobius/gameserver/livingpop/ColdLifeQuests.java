@@ -1853,28 +1853,11 @@ final class ColdLifeQuests
 	 * as for a ground no zone reaches (questOnSpot), upgrade by giving those grounds a spot of their own at the spawns.
 	 * @param level the bot's level
 	 * @param zone the zone the hunt maps to
-	 * Also true for a zone the bot has far outgrown (questOutleveled, FPC-531).
-	 * @return whether the bot cannot hunt there yet, or no longer gains from it
+	 * @return whether the bot cannot hunt there yet
 	 */
 	public static boolean questOutOfReach(int level, Zone zone)
 	{
-		return (zone != null) && ((zone.mobLevel() > (level + org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_LEVELS_ABOVE)) || questOutleveled(level, zone));
-	}
-
-	/** How many levels past a zone's last level (its monsters' level + OUTGROWN_GAP) a quest hunt there stops being walked (FPC-531). */
-	static final int QUEST_OUTLEVEL_GAP = 5;
-
-	/**
-	 * Whether a quest hunt's zone is far below the bot (FPC-531): its monsters give it next to no experience (a level 66 bot hunting Death Pass's
-	 * level 36 monsters for Test of the Searcher stopped leveling for days). Such a hunt is not walked to either; its kills are drawn from the
-	 * ground's mix by the kills the bot makes where it levels, as for one out of reach.
-	 * @param level the bot's level
-	 * @param zone the zone the hunt maps to
-	 * @return whether the bot has outgrown it by more than QUEST_OUTLEVEL_GAP levels past its last level
-	 */
-	public static boolean questOutleveled(int level, Zone zone)
-	{
-		return (zone != null) && (zone.mobLevel() > 0) && (level > (zone.lastLevel() + QUEST_OUTLEVEL_GAP));
+		return (zone != null) && (zone.mobLevel() > (level + org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_LEVELS_ABOVE));
 	}
 
 	/**

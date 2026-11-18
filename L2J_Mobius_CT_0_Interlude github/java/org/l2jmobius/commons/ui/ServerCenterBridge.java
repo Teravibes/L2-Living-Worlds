@@ -23,6 +23,7 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
 
 /** Local, bounded log and metric files for the compiled launcher's server center. No network access. */
 public final class ServerCenterBridge
@@ -54,7 +55,8 @@ public final class ServerCenterBridge
 			{
 				attached = true;
 			}
-			if (handler instanceof ConsoleHandler)
+			// The early handler is still here when log.cfg was missing and never reset JUL.
+			if ((handler instanceof ConsoleHandler) || (handler instanceof EarlyHandler))
 			{
 				root.removeHandler(handler);
 			}
@@ -111,6 +113,18 @@ public final class ServerCenterBridge
 			_journal = journal;
 			System.setOut(new PrintStream(new ConsoleOutput(System.out, journal, Level.INFO), true, StandardCharsets.UTF_8));
 			System.setErr(new PrintStream(new ConsoleOutput(System.err, journal, Level.SEVERE), true, StandardCharsets.UTF_8));
+			// Until log.cfg is read, JUL logs through its default console handler, which writes to stderr and would turn
+			// every early INFO line (the config update report after a patch) into an ERROR. Log those records with their
+			// own level instead. Reading log.cfg later removes this handler, and start() attaches the journal for good.
+			final Logger root = Logger.getLogger("");
+			for (Handler handler : root.getHandlers())
+			{
+				if (handler instanceof ConsoleHandler)
+				{
+					root.removeHandler(handler);
+				}
+			}
+			root.addHandler(new EarlyHandler(journal));
 			final Timer timer = new Timer("ServerCenterMetrics", true);
 			timer.scheduleAtFixedRate(new TimerTask()
 			{
@@ -187,6 +201,51 @@ public final class ServerCenterBridge
 			}
 		}
 		return result.toString();
+	}
+
+	/** Forwards records logged before JUL is configured to the journal and the real console, keeping their level. */
+	private static final class EarlyHandler extends Handler
+	{
+		private final Handler _journal;
+		private final Formatter _console = new SimpleFormatter();
+
+		EarlyHandler(Handler journal)
+		{
+			_journal = journal;
+			setLevel(Level.ALL);
+		}
+
+		@Override
+		public void publish(LogRecord record)
+		{
+			if (!isLoggable(record))
+			{
+				return;
+			}
+			_journal.publish(record);
+			try
+			{
+				ORIGINAL_ERR.print(_console.format(record));
+			}
+			catch (RuntimeException e)
+			{
+				// The console copy is best effort; the journal already has the record.
+			}
+		}
+
+		@Override
+		public void flush()
+		{
+			_journal.flush();
+			ORIGINAL_ERR.flush();
+		}
+
+		/** Reading log.cfg closes every root handler; the journal must stay open, so this never closes it. */
+		@Override
+		public void close()
+		{
+			flush();
+		}
 	}
 
 	private static final class ConsoleOutput extends OutputStream

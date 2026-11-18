@@ -11,7 +11,7 @@ from openai import OpenAI
 from . import config
 from . import diagnostics
 
-client = OpenAI(api_key=config._api_key, base_url=config._cfg["base_url"], timeout=config.LLM_TIMEOUT_SECONDS, max_retries=config.LLM_MAX_RETRIES)
+client = OpenAI(api_key=config._api_key, base_url=config.BASE_URL, timeout=config.LLM_TIMEOUT_SECONDS, max_retries=config.LLM_MAX_RETRIES)
 
 def call_llm(system, messages, max_tokens=70, temperature=1.0):
     # timeout is passed explicitly (as well as configured on the client) so the provider attempt is guaranteed to
@@ -47,7 +47,7 @@ OLLAMA_KEEP_WARM_IDLE = "5m"
 def _ollama_refresh_model():
     """Load the model if needed and restart its idle timer. A request with no prompt generates nothing."""
     body = json.dumps({"model": config.MODEL, "keep_alive": OLLAMA_KEEP_WARM_IDLE}).encode("utf-8")
-    url = config._cfg["base_url"].removesuffix("/v1") + "/api/generate"
+    url = config.BASE_URL.removesuffix("/v1") + "/api/generate"
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=OLLAMA_LOAD_TIMEOUT_SECONDS) as resp:
         resp.read()

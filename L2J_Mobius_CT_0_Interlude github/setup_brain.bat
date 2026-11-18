@@ -1,7 +1,8 @@
 @echo off
 REM ===========================================================================
-REM  One-step setup + launch for the FPC brain - a local Ollama model or one of
-REM  several cloud APIs (DeepSeek, OpenAI, Groq, OpenRouter, Mistral), your choice.
+REM  One-step setup + launch for the FPC brain - a local Ollama model, a local
+REM  KoboldCPP server, or one of several cloud APIs (DeepSeek, OpenAI, Groq,
+REM  OpenRouter, Mistral), your choice.
 REM
 REM  What it does:
 REM    1. Asks which AI provider to use from a numbered menu: Ollama (local/offline)
@@ -13,6 +14,9 @@ REM       Ollama chosen: installs Ollama if missing, starts its server, pulls th
 REM       chosen model.
 REM       A cloud provider chosen: asks for (or reuses the saved) API key. Ollama is
 REM       never installed/started/pulled on this path.
+REM       KoboldCPP chosen: asks for its address (default http://localhost:5001) and
+REM       an optional password. KoboldCPP is not installed by this script: you run
+REM       koboldcpp.exe yourself with the model you want, and the brain talks to it.
 REM    3. Creates a Python virtualenv and installs requirements.
 REM    4. Writes the local .env file with the resolved settings (every provider key
 REM       you have entered is kept, so switching back and forth does not lose them).
@@ -142,6 +146,8 @@ set "KEY_OPENAI="
 set "KEY_GROQ="
 set "KEY_OPENROUTER="
 set "KEY_MISTRAL="
+set "KOBOLD_URL="
+set "KOBOLD_KEY="
 if exist .env (
     for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
         if /i "%%A"=="PROVIDER" set "EXIST_PROVIDER=%%B"
@@ -152,6 +158,8 @@ if exist .env (
         if /i "%%A"=="GROQ_API_KEY" set "KEY_GROQ=%%B"
         if /i "%%A"=="OPENROUTER_API_KEY" set "KEY_OPENROUTER=%%B"
         if /i "%%A"=="MISTRAL_API_KEY" set "KEY_MISTRAL=%%B"
+        if /i "%%A"=="KOBOLDCPP_URL" set "KOBOLD_URL=%%B"
+        if /i "%%A"=="KOBOLDCPP_API_KEY" set "KOBOLD_KEY=%%B"
     )
 )
 REM Older .env files only wrote OLLAMA_MODEL; use it as the saved-model default.
@@ -166,13 +174,14 @@ echo   [3] OpenAI     - cloud API, needs an API key
 echo   [4] Groq       - cloud API, needs an API key
 echo   [5] OpenRouter - cloud API, needs an API key
 echo   [6] Mistral    - cloud API, needs an API key
+echo   [7] KoboldCPP  - local model you run yourself in KoboldCPP, free, offline
 echo.
 
 set "PROVIDER_CHOICE="
 if defined EXIST_PROVIDER (
-    set /p "PROVIDER_CHOICE=Pick 1-6 (Enter = keep '!EXIST_PROVIDER!'): "
+    set /p "PROVIDER_CHOICE=Pick 1-7 (Enter = keep '!EXIST_PROVIDER!'): "
 ) else (
-    set /p "PROVIDER_CHOICE=Pick 1-6: "
+    set /p "PROVIDER_CHOICE=Pick 1-7: "
 )
 
 set "PROVIDER="
@@ -192,11 +201,12 @@ if "!PROVIDER_CHOICE!"=="3" set "PROVIDER=openai"
 if "!PROVIDER_CHOICE!"=="4" set "PROVIDER=groq"
 if "!PROVIDER_CHOICE!"=="5" set "PROVIDER=openrouter"
 if "!PROVIDER_CHOICE!"=="6" set "PROVIDER=mistral"
+if "!PROVIDER_CHOICE!"=="7" set "PROVIDER=koboldcpp"
 if /i "!PROVIDER_CHOICE!"=="O" set "PROVIDER=ollama"
 if /i "!PROVIDER_CHOICE!"=="D" set "PROVIDER=deepseek"
 
 if not defined PROVIDER (
-    echo ERROR: Please pick a number 1-6.
+    echo ERROR: Please pick a number 1-7.
     pause
     exit /b 1
 )
@@ -209,7 +219,55 @@ REM old provider's model as the Enter-default in the model menu below.
 if defined EXIST_PROVIDER if /i not "!PROVIDER!"=="!EXIST_PROVIDER!" set "EXIST_MODEL="
 
 if /i "!PROVIDER!"=="ollama" goto setup_ollama
+if /i "!PROVIDER!"=="koboldcpp" goto setup_koboldcpp
 goto setup_cloud
+
+:setup_koboldcpp
+REM --- 2c. KoboldCPP: ask where it runs and its optional password -----------
+REM KoboldCPP serves an OpenAI style API and answers with whatever model it was
+REM started with, so there is nothing to install or pull here and MODEL is only a
+REM label. The address and password go into .env as KOBOLDCPP_URL and
+REM KOBOLDCPP_API_KEY.
+
+echo KoboldCPP is not installed by this setup. Download koboldcpp.exe from
+echo https://github.com/LostRuins/koboldcpp/releases, start it with a GGUF chat
+echo model, and keep it running while you play. The brain only talks to it.
+echo.
+
+set "KOBOLD_DEFAULT=http://localhost:5001"
+if defined KOBOLD_URL if not "!KOBOLD_URL!"=="" set "KOBOLD_DEFAULT=!KOBOLD_URL!"
+set "KOBOLD_INPUT="
+set /p "KOBOLD_INPUT=KoboldCPP address (Enter = '!KOBOLD_DEFAULT!'): "
+if "!KOBOLD_INPUT!"=="" set "KOBOLD_INPUT=!KOBOLD_DEFAULT!"
+if "!KOBOLD_INPUT:~-1!"=="/" set "KOBOLD_INPUT=!KOBOLD_INPUT:~0,-1!"
+set "KOBOLD_URL=!KOBOLD_INPUT!"
+
+set "KOBOLD_PASS="
+set "KEEP_PASS="
+if defined KOBOLD_KEY if not "!KOBOLD_KEY!"=="" (
+    set /p "KEEP_PASS=Keep the saved KoboldCPP password? [Y/n]: "
+    if /i not "!KEEP_PASS:~0,1!"=="N" set "KOBOLD_PASS=!KOBOLD_KEY!"
+)
+if not defined KOBOLD_PASS set /p "KOBOLD_PASS=KoboldCPP password, only if you started it with --password (Enter = none): "
+set "KOBOLD_KEY=!KOBOLD_PASS!"
+
+REM The model name is not used by KoboldCPP; keep a saved label if there is one.
+set "MODEL=koboldcpp"
+if defined EXIST_MODEL if not "!EXIST_MODEL!"=="" set "MODEL=!EXIST_MODEL!"
+
+REM Check whether KoboldCPP answers now. Any HTTP reply counts as up. It is only
+REM a warning: KoboldCPP can be started after the brain.
+set "KOBOLD_CHECK=!KOBOLD_URL!/v1/models"
+if /i "!KOBOLD_URL:~-3!"=="/v1" set "KOBOLD_CHECK=!KOBOLD_URL!/models"
+curl -s -o nul "!KOBOLD_CHECK!" >nul 2>&1
+if errorlevel 1 (
+    echo WARNING: KoboldCPP is not answering at !KOBOLD_URL! right now.
+    echo          Start it before you play, or bot chat falls back to canned lines.
+) else (
+    echo ==^> KoboldCPP is answering at !KOBOLD_URL!.
+)
+echo ==^> KoboldCPP configured.
+goto after_provider_setup
 
 :setup_cloud
 REM --- 2a. Cloud provider: reuse or ask for the API key, then pick a model ---
@@ -510,6 +568,8 @@ echo ==^> Writing .env...
     if defined KEY_GROQ       if not "!KEY_GROQ!"==""       echo GROQ_API_KEY=!KEY_GROQ!
     if defined KEY_OPENROUTER if not "!KEY_OPENROUTER!"=="" echo OPENROUTER_API_KEY=!KEY_OPENROUTER!
     if defined KEY_MISTRAL    if not "!KEY_MISTRAL!"==""    echo MISTRAL_API_KEY=!KEY_MISTRAL!
+    if defined KOBOLD_URL     if not "!KOBOLD_URL!"==""     echo KOBOLDCPP_URL=!KOBOLD_URL!
+    if defined KOBOLD_KEY     if not "!KOBOLD_KEY!"==""     echo KOBOLDCPP_API_KEY=!KOBOLD_KEY!
 ) > .env
 
 REM --- 5. Launch ---------------------------------------------------------------

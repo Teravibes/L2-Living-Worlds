@@ -454,37 +454,41 @@ public final class GiveItems
 
 	/**
 	 * The Bag slot for a simulated bot: the item goes into its bag (BotItems) the way its live character's pick-ups go in (takeIn: never
-	 * refused for room, its next town visit sorts the bag and keeps the gift in its warehouse) and is marked as a gift ({@link #markGift}):
-	 * never sold; gear it puts on at a town visit's look at its bag when it beats what it wears (ColdLife wearSaved). A stackable item
-	 * stops at one stack ({@link #stackRoom}), as its live character holds it.
+	 * refused for room, its next town visit sorts the bag). Only gear (weapons, armor, jewels) is marked as a gift ({@link #markGift}):
+	 * never sold, kept in its warehouse; materials, recipes and other items are plain bag items it sells or uses as usual (owner's call,
+	 * Nov 17). A stackable item stops at one stack ({@link #stackRoom}), as its live character holds it.
 	 * @param bot the bot (the caller holds its lock)
 	 * @param itemId the item
 	 * @param count how many the GM gives
 	 * @param stackable whether the item stacks
+	 * @param gear whether it is gear the bots wear (GearCatalog.piece)
 	 * @return how many went in (0 when its stack is full)
 	 */
-	public static long bagCold(ColdBot bot, int itemId, long count, boolean stackable)
+	public static long bagCold(ColdBot bot, int itemId, long count, boolean stackable, boolean gear)
 	{
 		final long room = stackable ? stackRoom(bot.getItems().held(itemId), count) : count;
 		if (room > 0L)
 		{
 			bot.getItems().takeIn(itemId, room);
-			markGift(bot, itemId);
+			if (gear)
+			{
+				markGift(bot, itemId);
+			}
 		}
 		return room;
 	}
 
 	/**
-	 * Marks what the Give item tool gave a bot (the Bag slot, or gear put on a slot) as a gift, the way main marks a real player's
-	 * (ColdBot gifts, FPC-520): it is never sold (ColdLife.keep), cold or live, whatever it is (crafting materials and recipe items
-	 * too, not only gear), and worn gear stays on until a higher grade opens. It goes on the bot's admin gift list (64 item ids), not
-	 * main's 16 of real players' gifts.
+	 * Marks gear the Give item tool gave a bot (the Bag slot, or a piece put on a slot) as a gift, the way main marks a real player's
+	 * (ColdBot gifts, FPC-520): it is never sold (ColdLife.keep), cold or live, and worn gear stays on until a higher grade opens. Only
+	 * gear is marked (owner's call, Nov 17): other items the tool gives are the bot's to sell or use. It goes on the bot's admin gift
+	 * list (64 item ids), not main's 16 of real players' gifts.
 	 * @param bot the bot
 	 * @param itemId what was given
 	 */
 	public static void markGift(ColdBot bot, int itemId)
 	{
-		bot.addAdminGift(itemId); // its own list of ColdBot.MAX_ADMIN_GIFTS, so GM testing (a crafter's materials) is not cut short; players' gifts keep main's 16
+		bot.addAdminGift(itemId); // its own list of ColdBot.MAX_ADMIN_GIFTS, so GM testing with many pieces is not cut short; players' gifts keep main's 16
 	}
 
 	/**

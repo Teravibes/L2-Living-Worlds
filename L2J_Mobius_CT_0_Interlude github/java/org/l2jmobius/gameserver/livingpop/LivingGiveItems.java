@@ -551,18 +551,19 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no((refused != null) ? refused : tooMany);
 				}
-				final long count = GiveItems.bagCold(bot, request.itemId(), request.count(), template.isStackable());
+				final boolean gift = shop().piece(request.itemId()) != null; // only gear is a gift, never sold; other items are the bot's to sell or use
+				final long count = GiveItems.bagCold(bot, request.itemId(), request.count(), template.isStackable(), gift);
 				if (count <= 0L)
 				{
 					return GiveItems.Verdict.no(who + " carries as many " + template.getName() + " as one stack holds (" + DecisionLog.num(Integer.MAX_VALUE) + ")");
 				}
 				afterGift(bot, () ->
 				{
-					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + template.getName() + " by a GM (a gift: never sold)");
+					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + template.getName() + " by a GM" + (gift ? " (a gift: never sold)" : ""));
 					bookItems(bot, request.itemId(), count);
 					_host.dao().update(bot);
 				});
-				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + template.getName() + " in " + who + "'s bag as a gift (never sold)" + ((count < request.count()) ? " (as many as one stack holds now)" : ""));
+				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + template.getName() + " in " + who + "'s bag" + (gift ? " as a gift (never sold)" : "") + ((count < request.count()) ? " (as many as one stack holds now)" : ""));
 			}
 			default:
 			{
@@ -659,7 +660,7 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(refused);
 				}
-				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + template.getName() + " in " + who + "'s bag as a gift (never sold)");
+				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + template.getName() + " in " + who + "'s bag" + ((shop().piece(request.itemId()) != null) ? " as a gift (never sold)" : ""));
 			}
 			case ADENA:
 			{
@@ -701,7 +702,7 @@ final class LivingGiveItems
 		{
 			return GiveItems.Verdict.no("the character could not take it");
 		}
-		final boolean gift = request.kind() == GiveItems.Kind.BAG;
+		final boolean gift = (request.kind() == GiveItems.Kind.BAG) && (shop().piece(request.itemId()) != null); // only gear given through the Bag slot is a gift (owner's call, Nov 17)
 		if (gift)
 		{
 			LivingGifts.given(added, "a GM"); // gear: at its next look at its bag it puts it on if its class uses it (main's LivingGear.giftTarget), else keeps it
@@ -710,7 +711,7 @@ final class LivingGiveItems
 		{
 			if (gift)
 			{
-				GiveItems.markGift(bot, request.itemId()); // never sold, cold or live (main's player-gift mark)
+				GiveItems.markGift(bot, request.itemId()); // gear: never sold, cold or live (main's player-gift mark)
 			}
 			bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM" + (gift ? " (a gift: never sold)" : ""));
 			bookItems(bot, request.itemId(), request.count());

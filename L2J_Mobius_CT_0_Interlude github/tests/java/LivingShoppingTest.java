@@ -2066,32 +2066,32 @@ public class LivingShoppingTest extends LivingTestFixtures
 
 	static void testGiveBagGifts() throws Exception
 	{
-		// The l2admin Give item tool's Bag slot (owner's calls, Nov 17), simulated bots too: what it puts in a bag is a gift, marked as a player's (FPC-520),
-		// never sold, crafting materials too. A bot that found the same ore sells it on its next town visit.
+		// The l2admin Give item tool's Bag slot, simulated bots too (owner's calls, Nov 17): only GEAR it puts in a bag is a gift, marked as a
+		// player's (FPC-520) and never sold; crafting materials and other items are plain bag items, sold or used as a found copy is.
 		final ColdLife.Context context = storageContext(20, null);
 		final ColdBot given = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
 		final ColdBot found = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
-		check("the Bag slot puts a simulated bot's gift in its bag (BotItems)", (GiveItems.bagCold(given, IRON_ORE, 30L, true) == 30L) && (given.getItems().held(IRON_ORE) == 30L) && given.isGift(IRON_ORE));
+		check("the Bag slot puts a simulated bot's material in its bag (BotItems), not marked as a gift", (GiveItems.bagCold(given, IRON_ORE, 30L, true, false) == 30L) && (given.getItems().held(IRON_ORE) == 30L) && !given.isGift(IRON_ORE));
 		found.getItems().takeIn(IRON_ORE, 30L);
-		check("a bag gift of crafting material is kept, a found one is not", (ColdLife.keep(given, context).getOrDefault(IRON_ORE, 0L) == 30L) && !ColdLife.keep(found, context).containsKey(IRON_ORE));
-		final BotItems.Visit kept = given.getItems().visit(ColdLife.keep(given, context), 10, context.storage().catalog());
-		final BotItems.Visit sold = found.getItems().visit(ColdLife.keep(found, context), 10, context.storage().catalog());
-		check("a town visit sells none of the gift, all of the found ore", !kept.sold().containsKey(IRON_ORE) && (given.getItems().held(IRON_ORE) == 30L) && (sold.sold().getOrDefault(IRON_ORE, 0L) == 30L));
+		check("a given material is kept no more than a found one", ColdLife.keep(given, context).getOrDefault(IRON_ORE, 0L).equals(ColdLife.keep(found, context).getOrDefault(IRON_ORE, 0L)));
+		final BotItems.Visit sold = given.getItems().visit(ColdLife.keep(given, context), 10, context.storage().catalog());
+		check("a town visit sells the given ore as it would a found one", (sold.sold().getOrDefault(IRON_ORE, 0L) == 30L) && (given.getItems().held(IRON_ORE) == 0L));
+		check("gear in the Bag slot is a gift, never sold", (GiveItems.bagCold(given, 13, 1L, false, true) == 1L) && given.isGift(13) && (ColdLife.keep(given, context).getOrDefault(13, 0L) == 1L));
 		final ColdBot reloaded = new ColdBot();
 		reloaded.setStatsJson(given.getStatsJson());
-		check("the mark survives a save, so a restart or a switch to live does not sell it either", reloaded.isGift(IRON_ORE));
-		check("a stack stops at one stack, as its live character holds it", (GiveItems.bagCold(given, IRON_ORE, Integer.MAX_VALUE, true) == (Integer.MAX_VALUE - 30L)) && (GiveItems.bagCold(given, IRON_ORE, 5L, true) == 0L));
+		check("the mark survives a save, so a restart or a switch to live does not sell it either", reloaded.isGift(13) && !reloaded.isGift(IRON_ORE));
+		check("a stack stops at one stack, as its live character holds it", (GiveItems.bagCold(given, IRON_ORE, Integer.MAX_VALUE, true, false) == Integer.MAX_VALUE) && (GiveItems.bagCold(given, IRON_ORE, 5L, true, false) == 0L));
 	}
 
 	static void testAdminGiftList() throws Exception
 	{
-		// Owner's call (Nov 17): the Give item tool's gifts have their own list of 64 item ids, so a GM testing a crafter can give 17+ kinds of
-		// material and none is sold; main's list of real players' gifts stays at 16.
+		// Owner's call (Nov 17): the Give item tool's gear gifts have their own list of 64 item ids, so a GM can give 17+ kinds of gear and
+		// none is sold; main's list of real players' gifts stays at 16.
 		final ColdLife.Context context = storageContext(20, null);
 		final ColdBot bot = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
 		for (int kind = 0; kind < 20; kind++)
 		{
-			GiveItems.bagCold(bot, 5000 + kind, 3L, true);
+			GiveItems.bagCold(bot, 5000 + kind, 3L, true, true);
 		}
 		final Map<Integer, Long> kept = ColdLife.keep(bot, context);
 		boolean all = true;

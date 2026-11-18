@@ -131,11 +131,10 @@ function lpGiveSentence(b, slot, item, count){
     const how = b.hot ? "through the game's own recipe book (same checks as using the item)" : "in the crafting model; it uses it on its next craft decision";
     return "Teaches " + b.name + " " + item.n + (item.pn ? " (makes " + item.pn + ")" : "") + " " + how + "." + known;
   }
-  // Bag items are plain items the bot sells or uses. Gear: a simulated bot weighs it at once by its town visit's own bag look (wearSaved); a live one at its next look at its bag.
+  // Bag items are plain items the bot sells or uses. Gear is weighed at once by the bot's own bag look (simulated: wearSaved; live: wearPickedUp, unless in a fight).
   if (!b.hot && item.c === "s") return "Gives " + b.name + " " + n + " " + item.n + " (to its supplies, as the supply slots do)."; // GiveItems.coldKind: not into its bag
   if (item.c !== "g") return "Puts " + n + " " + item.n + " in " + b.name + "'s bag.";
-  const wear = b.hot ? "; its own gear rules may wear it at its next look at its bag" : ", and wears it at once if it beats what it wears";
-  return "Puts " + n + " " + item.n + " in " + b.name + "'s bag" + wear + ".";
+  return "Puts " + n + " " + item.n + " in " + b.name + "'s bag, and wears it at once if it beats what it wears.";
 }
 function lpGiveEntry(b, slot, item, count, force){
   if (!slot || (slot.kind !== "adena" && !item)) return null;

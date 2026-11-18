@@ -675,6 +675,10 @@ final class LivingGiveItems
 		{
 			bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM");
 			bookItems(bot, request.itemId(), request.count());
+			if ((request.kind() == GiveItems.Kind.BAG) && (shop().piece(request.itemId()) != null) && !player.isDead() && !PhantomManager.getInstance().isLivingEngaged(player))
+			{
+				_host.handoff().wearPickedUp(bot, player, LivingClock.now()); // its own periodic bag look, now (same guards); in a fight the next one weighs it
+			}
 		});
 		return GiveItems.Verdict.yes(text);
 	}

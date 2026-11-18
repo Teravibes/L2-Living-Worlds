@@ -681,7 +681,8 @@ refused, `message`, `at`).
   The row mirrors what the character wears. Gear is refused while the bot is fishing or riding (its weapon and shield
   are in the bag then and come back on when it stops); give again in a moment. Supplies and bag items go to the
   inventory; the bag never takes a cursed weapon, and a hero weapon only for a hero with show everything. A bag item is a
-  plain item the bot sells or uses as usual; gear it weighs at its next look at its bag. Adena is what the character's
+  plain item the bot sells or uses as usual; gear it weighs at once by its own periodic bag look (wearPickedUp; in a fight or
+  dead, at the next one). Adena is what the character's
   purse took (`MaxAdena`).
 - **A bot switching** between live and simulated (going live, or cooling) gets the gift once it has settled: it waits
   up to 30 seconds and then goes to the row or the character, whichever is the bot's truth by then (a cooldown that

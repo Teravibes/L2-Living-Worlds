@@ -239,7 +239,7 @@ rules, sent with the bot's data); **Show everything** lifts that (the server sti
 cursed weapons and gear that does not show right on every race). Items show with their client icons. A sentence under the list says exactly what Give will do, for
 example "Equips X on Bot; Y goes to its bag" (a replaced piece keeps its enchant and augmentation there; the given piece is plain gear the bot's own gear rules may swap later). **Recipes** teach: a live bot learns it through the game's own recipe book
 (same checks as using the item), a simulated bot gets it in its crafting model (shot recipes and wearable D+ gear
-recipes only; others are refused with the reason). Recipe items can also go into a live bot's bag. What the **Bag** slot gives is a plain bag item the bot sells or uses as usual; a simulated bot weighs gear at once (it goes on when it beats what it wears) and puts a potion, shot, arrow or Scroll of Escape into its supply counts, a live bot weighs gear at its next look at its bag.
+recipes only; others are refused with the reason). Recipe items can also go into a live bot's bag. What the **Bag** slot gives is a plain bag item the bot sells or uses as usual; a simulated bot weighs gear at once (it goes on when it beats what it wears) and puts a potion, shot, arrow or Scroll of Escape into its supply counts, a live bot weighs gear at once too (its own bag look; in a fight at the next one).
 
 It needs the game folder opened (the monitor writes next to the snapshot) and `GiveItems = True` in the module's
 settings. The server sends give data only for bots the monitor asks about, so the first press asks (the `describe`

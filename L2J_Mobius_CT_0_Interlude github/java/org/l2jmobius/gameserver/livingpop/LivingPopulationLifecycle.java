@@ -431,6 +431,12 @@ final class LivingPopulationLifecycle
 			{
 				_host.setCatalog(ZoneCatalog.load(Path.of(_host.travelConfig().zonesFile())).withFreeTeleportLevel(_host.travelConfig().freeTeleportLevel())); // gatekeepers charge bots what they charge players (FPC-300); the module's FreeTeleportLevel, by default the server's MaxFreeTeleportLevel
 				_host.setTravel(_host.catalog().isUsable());
+				// A zone whose only monsters are quest monsters (Plague Zombie Grounds) is no hunting ground: bots may not attack them there (FPC-543).
+				ZoneChooser.setQuestMonsters(id ->
+				{
+					final org.l2jmobius.gameserver.model.actor.templates.NpcTemplate npc = org.l2jmobius.gameserver.data.xml.NpcData.getInstance().getTemplate(id);
+					return (npc != null) && npc.isQuestMonster();
+				});
 				if (!_host.travel())
 				{
 					LOGGER.warning("LivingPopulation: travel is on but " + _host.travelConfig().zonesFile() + " is missing or has no towns with a grocer; bots keep restocking in place.");

@@ -553,6 +553,21 @@ public final class ColdLife
 		{
 		}
 
+		/**
+		 * Puts what a hunter brought to town into that town's stock as its own listing, when hunters own their loot
+		 * (FPC-537): it is paid when a player or a bot buys it, or by the trader once it waited long enough unsold. The
+		 * caller has already taken the items out of the bot; the bot's next row save writes the listing with it.
+		 * @param bot the hunter
+		 * @param town the town
+		 * @param itemId the item
+		 * @param count how many
+		 * @return false when hunters sell to the trader instead (nothing was listed)
+		 */
+		default boolean listLoot(ColdBot bot, String town, int itemId, long count)
+		{
+			return false;
+		}
+
 		/** @return how many of an item the town's stock holds that a bot may buy (what players' requests set aside is not) */
 		default long stockFor(String town, int itemId)
 		{

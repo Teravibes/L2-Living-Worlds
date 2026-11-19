@@ -62,6 +62,8 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		long crystalKeep();
 		TravelConfig travelConfig();
 		boolean stockSaving();
+		/** @return whether hunters keep their loot as their own listings in town stock instead of selling it to the trader (FPC-537) */
+		boolean huntersOwnLoot();
 		long traderCap(String town, int itemId, boolean stackable);
 		boolean isFish(int itemId);
 		void syncShopkeepers();
@@ -338,10 +340,33 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		return (_catalog.vendorPrice(itemId) * _host.traders().pricePercent()) / 100L;
 	}
 
-	/** @return how many of an item the town trader holds that a bot may buy (what players' requests set aside is never sold to a bot) */
+	/**
+	 * @return how many of an item a bot may buy in a town: the trader's stock and the hunters' own loot (FPC-537), less what
+	 *         players' requests set aside, which is never sold to a bot
+	 */
 	private long traderStock(String town, int itemId)
 	{
-		return Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
+		return Math.max(0L, _host.townStock().marketCount(town, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
+	}
+
+	/**
+	 * Takes items a bot buys from the open stock and pays their owners: a hunter its share of the price (FPC-537), the
+	 * trader nobody (it paid for its stock once, so that share leaves the bot economy).
+	 * @return whether the town had that many for sale (nothing is taken or paid otherwise)
+	 */
+	private boolean takeMarket(String town, int itemId, long count, long paid)
+	{
+		final List<TownStock.Listing> taken = _host.townStock().takeMarket(town, itemId, count);
+		if (taken == null)
+		{
+			return false;
+		}
+		final List<Long> shares = TownStock.shares(taken, paid);
+		for (int i = 0; i < taken.size(); i++)
+		{
+			_host.payOwner(taken.get(i).owner(), shares.get(i), EconomyLedger.Flow.BOT_TRADE_IN, town);
+		}
+		return true;
 	}
 
 	@Override
@@ -356,11 +381,11 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	{
 		final long price = traderSellPrice(itemId);
 		final long n = ((price <= 0L) || (price > maxPrice)) ? 0L : Math.min(Math.min(count, stocked(town, itemId)), bot.getAdena() / price);
-		if ((n <= 0L) || (_host.townStock().take(town, TownStock.TRADER, itemId, n) == null))
+		final long paid = n * price;
+		if ((n <= 0L) || !takeMarket(town, itemId, n, paid))
 		{
 			return 0L;
 		}
-		final long paid = n * price;
 		bot.setAdena(bot.getAdena() - paid);
 		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town, paid);
 		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, n, paid);
@@ -379,7 +404,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 				continue;
 			}
 			final long price = traderSellPrice(itemId);
-			if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || (_host.townStock().take(town, TownStock.TRADER, itemId, 1) == null))
+			if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || !takeMarket(town, itemId, 1L, price))
 			{
 				continue;
 			}
@@ -403,10 +428,10 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		}
 		final Map<Integer, Long> used = new HashMap<>();
 		final Map<Integer, Long> reserved = _host.requests().reserved(-1L); // what players' requests set aside is never sold to a bot
-		// Only what the trader holds: a crafter's parked piece belongs to the hunter it was made for.
+		// Only what the trader and the hunters hold: a crafter's parked piece belongs to the hunter it was made for.
 		_host.townStock().totals().getOrDefault(town, Map.of()).forEach((itemId, count) ->
 		{
-			final long free = _host.townStock().count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L);
+			final long free = _host.townStock().marketCount(town, itemId) - reserved.getOrDefault(itemId, 0L);
 			if ((free > 0L) && (gear.piece(itemId) != null))
 			{
 				used.put(itemId, free);
@@ -508,8 +533,9 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	@Override
 	public boolean buyUsed(ColdBot bot, String town, int itemId, long price)
 	{
-		// From the trader's own stock only (it paid for it once: the price leaves the bot economy, as for a player buyer), never what a player's request set aside.
-		if (((_host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)) <= 0L) || (_host.townStock().take(town, TownStock.TRADER, itemId, 1) == null))
+		// From the open stock only: a hunter's listing pays the hunter (FPC-537), the trader's pays nobody (it paid for it once: the price
+		// leaves the bot economy, as for a player buyer). Never what a player's request set aside; the caller takes the price from the bot.
+		if ((traderStock(town, itemId) <= 0L) || !takeMarket(town, itemId, 1L, price))
 		{
 			return false;
 		}
@@ -604,13 +630,30 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	@Override
 	public void toTrader(ColdBot bot, String town, int itemId, long count)
 	{
+		toStock(bot, town, TownStock.TRADER, itemId, count);
+	}
+
+	@Override
+	public boolean listLoot(ColdBot bot, String town, int itemId, long count)
+	{
+		if (!_host.huntersOwnLoot())
+		{
+			return false;
+		}
+		toStock(bot, town, TownStock.hunter(bot.getId()), itemId, count);
+		return true;
+	}
+
+	/** Puts what a bot brought into a town's stock under an owner, saved with the bot's row when the stock is saved. */
+	private void toStock(ColdBot bot, String town, long owner, int itemId, long count)
+	{
 		if (_host.stockSaving())
 		{
-			_host.townStock().stageSale(bot.getId(), town, itemId, count);
+			_host.townStock().stageSale(bot.getId(), town, owner, itemId, count);
 		}
 		else
 		{
-			_host.townStock().add(town, TownStock.TRADER, itemId, count);
+			_host.townStock().add(town, owner, itemId, count);
 		}
 		bot.soldToTrader(town, itemId); // its row save writes this listing in the same step
 		for (WantedList.Entry filled : _host.wanted().fill(itemId, count))

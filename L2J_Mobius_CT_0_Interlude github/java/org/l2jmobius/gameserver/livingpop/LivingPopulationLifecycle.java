@@ -611,7 +611,9 @@ final class LivingPopulationLifecycle
 		BotLottery.install(new LotteryDesk(_host.handoff(), _host.dao())); // the gamblers among the bots buy and claim tickets at the server's lottery
 		BotRace.install(new RaceDesk(_host.handoff(), _host.dao())); // and bet on the Monster Race at the track
 		_host.handoff().setFishDone((bot, at) -> _host.endFishing(bot, at, null, Math.max(1L, _host.price(ColdFishing.LURE_ID)))); // a trip that ends while the bot is hot
+		_host.dao().ensureColumns(); // add columns a newer module version needs to an older table (no manual migration), before the stock is read
 		_host.townStock().clear(); // a restart of the module reloads the saved stock instead of adding it twice
+		_host.townStock().setClock(LivingClock::now); // hunter listings age on the living clock (FPC-537)
 		_host.setLastStockSweep(LivingClock.now()); // downtime does not clear stock
 		if (_host.townStockShops())
 		{
@@ -648,7 +650,6 @@ final class LivingPopulationLifecycle
 		}
 		_host.loadRaidTimers();
 		_host.loadRaidStats();
-		_host.dao().ensureColumns(); // add columns a newer module version needs to an older table (no manual migration)
 		_host.dao().renameZones("modules/living-population/data/zone_renames.tsv"); // once per line: saved bots in zones a zones.xml rebuild renamed move to the new names
 		final long now = LivingClock.now();
 		final List<ColdBot> loaded = _host.dao().loadAll();

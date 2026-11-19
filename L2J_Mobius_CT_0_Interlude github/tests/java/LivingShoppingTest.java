@@ -68,6 +68,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testSupplyReserveAndShop();
 		testDropYield();
 		testTownStock();
+		testHunterListings();
 		testMerchant();
 		testGearStreak();
 		testLootSale();
@@ -914,6 +915,55 @@ public class LivingShoppingTest extends LivingTestFixtures
 		saved.add("Giran", 5L, 3, 4);
 		saved.clear();
 		check("clear empties the stock and its changes, so a reload does not add the saved rows twice", (saved.count("Giran", 3) == 0) && !saved.dirty() && saved.listings().isEmpty());
+	}
+
+	static void testHunterListings()
+	{
+		// FPC-537: a hunter's own loot listing, bought by bots before the trader's stock, aged by a count-weighted time and
+		// handed to the trader once it waited long enough.
+		final long[] clock = { 1_000_000L };
+		final TownStock stock = new TownStock();
+		stock.setClock(() -> clock[0]);
+		final long hunter = TownStock.hunter(42L);
+		check("a hunter listing owner is the bot made negative, and pays that bot", (hunter == -42L) && (TownStock.payee(hunter) == 42L) && (TownStock.payee(TownStock.TRADER) == TownStock.TRADER) && (TownStock.payee(7L) == 7L));
+		check("the trader's and the hunters' listings are open to every bot, a crafter's is not", TownStock.market(TownStock.TRADER) && TownStock.market(hunter) && !TownStock.market(7L));
+		stock.add("Giran", TownStock.TRADER, 3, 5);
+		stock.add("Giran", 7L, 3, 4); // a crafter's piece parked for its buyer
+		stock.add("Giran", hunter, 3, 10);
+		clock[0] += 1000L;
+		stock.add("Giran", TownStock.hunter(43L), 3, 2);
+		check("market count is the trader's and the hunters' stock, not a crafter's", stock.marketCount("Giran", 3) == 17);
+		final List<TownStock.Listing> bought = stock.takeMarket("Giran", 3, 13);
+		check("a bot buys the longest waiting hunter listing first, then the next, then the trader's", (bought.size() == 3) && (bought.get(0).owner() == hunter) && (bought.get(0).count() == 10) && (bought.get(1).owner() == -43L) && (bought.get(1).count() == 2) && (bought.get(2).owner() == TownStock.TRADER) && (bought.get(2).count() == 1));
+		check("the crafter's piece stays", (stock.count("Giran", 7L, 3) == 4) && (stock.count("Giran", TownStock.TRADER, 3) == 4));
+		check("more than the open stock holds takes nothing", stock.takeMarket("Giran", 3, 5) == null);
+
+		// A listing that grows ages as the average of what it holds.
+		clock[0] = 0L;
+		final TownStock aging = new TownStock();
+		aging.setClock(() -> clock[0]);
+		clock[0] = 10_000L;
+		aging.add("Dion", hunter, 5, 10);
+		clock[0] = 20_000L;
+		aging.add("Dion", hunter, 5, 10);
+		check("a listing that grows is dated at the average of its items", aging.listedAt("Dion", hunter, 5) == 15_000L);
+		check("only hunter listings carry a date", (aging.listedAt("Dion", TownStock.TRADER, 5) == 0L) && (aging.listedAt("Dion", 7L, 5) == 0L));
+		aging.add("Dion", hunter, 6, 1, 1_000L);
+		check("a loaded listing keeps the time it went up", aging.listedAt("Dion", hunter, 6) == 1_000L);
+		aging.changes();
+		final List<TownStock.Listing> matured = aging.mature(16_000L, 10_000L);
+		check("a listing that waited long enough moves whole to the trader", (matured.size() == 1) && (matured.get(0).itemId() == 6) && (aging.count("Dion", hunter, 6) == 0L) && (aging.count("Dion", TownStock.TRADER, 6) == 1L));
+		check("a younger listing stays the hunter's", (aging.count("Dion", hunter, 5) == 20L) && (aging.count("Dion", TownStock.TRADER, 5) == 0L));
+		check("the move is saved: the hunter's row deleted, the trader's written", aging.changes().stream().anyMatch(l -> (l.owner() == hunter) && (l.itemId() == 6) && (l.count() == 0L)) && aging.changes().isEmpty());
+		check("all of it matures in time", (aging.mature(25_000L, 10_000L).size() == 1) && (aging.count("Dion", TownStock.TRADER, 5) == 20L) && aging.listings().stream().noneMatch(l -> l.owner() < 0L));
+
+		// A sale staged with the hunter's row save: counted against the caps, not for sale until the row is written.
+		final TownStock staged = new TownStock();
+		staged.stageSale(42L, "Giran", hunter, 3, 4);
+		staged.stageSale(42L, "Giran", 3, 1);
+		check("staged listings count against the trader's caps but are not for sale yet", (staged.reservedCount("Giran", 3) == 5) && (staged.marketCount("Giran", 3) == 0) && (staged.pendingSale(42L, "Giran", hunter, 3) == 4) && (staged.pendingSale(42L, "Giran", 3) == 1));
+		staged.commitSales(42L);
+		check("the commit puts each part up under its owner", (staged.count("Giran", hunter, 3) == 4) && (staged.count("Giran", TownStock.TRADER, 3) == 1) && (staged.pendingSale(42L, "Giran", hunter, 3) == 0));
 	}
 
 	static void testDropYield()

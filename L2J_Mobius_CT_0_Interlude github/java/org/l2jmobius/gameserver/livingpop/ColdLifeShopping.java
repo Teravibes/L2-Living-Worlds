@@ -2530,8 +2530,16 @@ final class ColdLifeShopping
 		final BotItems.Catalog catalog = storage.catalog();
 		final BotItems.Visit visit = bot.getItems().visit(keep(bot, context), storage.warehouseLimit(bot), catalog, storage.market(bot, town.name()));
 		long traded = 0;
+		final Map<Integer, Long> listed = new TreeMap<>();
 		for (Map.Entry<Integer, Long> entry : visit.traded().entrySet())
 		{
+			if (storage.listLoot(bot, town.name(), entry.getKey(), entry.getValue()))
+			{
+				// FPC-537: the hunter's own listing, paid when it sells (or by the trader once it waited long enough).
+				listed.put(entry.getKey(), entry.getValue());
+				EconomyLedger.get().move(EconomyLedger.Move.HUNTED, town.name(), entry.getKey(), entry.getValue(), 0L);
+				continue;
+			}
 			// Paid once: the items are the trader's from here on, and what a buyer pays for them later goes to no bot.
 			final long unit = Math.max(0L, storage.traderPrice(entry.getKey()));
 			final long adena = ((unit > 0L) && (entry.getValue() > (ColdEconomy.MAX_ADENA / unit))) ? ColdEconomy.MAX_ADENA : (unit * entry.getValue());
@@ -2544,9 +2552,15 @@ final class ColdLifeShopping
 			EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town.name(), traded);
 			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + traded));
 		}
-		if (!visit.traded().isEmpty())
+		if (!listed.isEmpty())
 		{
-			events.add(new DecisionLog.Event(null, "Sold " + describe(visit.traded(), storage) + " to the trader in " + town.name() + " for " + DecisionLog.num(traded) + " adena"));
+			events.add(new DecisionLog.Event(null, "Put " + describe(listed, storage) + " up for sale in " + town.name() + " (paid when it sells)"));
+		}
+		if (listed.size() < visit.traded().size())
+		{
+			final Map<Integer, Long> sold = new TreeMap<>(visit.traded());
+			sold.keySet().removeAll(listed.keySet());
+			events.add(new DecisionLog.Event(null, "Sold " + describe(sold, storage) + " to the trader in " + town.name() + " for " + DecisionLog.num(traded) + " adena"));
 		}
 		paid += traded;
 		long vendored = 0;

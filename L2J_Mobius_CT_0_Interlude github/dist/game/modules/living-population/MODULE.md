@@ -241,6 +241,14 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
 - **No clearing.** Stock stays until someone buys it. The hourly clearing (`TownStockHalfLifeHours`) runs only while
   `BotItems` is off.
 - **Rune** now has a grocer (Weber, by the lower gatekeeper), so hunters sell there and its SELL vendors get stock.
+- **Hunters own their loot** (`HuntersOwnLoot`, off by default). On, what a hunter would sell to the trader goes up in
+  the town's stock as the hunter's own listing instead (owner id: the bot's id made negative). The hunter is paid when a
+  player buys it from the town stores (the store price) or a bot buys it (the stock price), split by how many each
+  owner had. Bots buy the hunters' listings before the trader's stock, the longest waiting first. A listing unsold for
+  `HunterListingHours` (24, on the living clock) moves to the trader, which pays the hunter `TraderPricePercent` as
+  before. The trader's caps count the listings too. The listing and the hunter's row are written in one transaction,
+  and the time each listing went up is saved (`listed_at`), so a restart does not reset it. Clan purchases still take
+  only the trader's stock. Off, the listings left still sell or mature as above.
 
 ### Giran overflow
 

@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntToLongFunction;
+import java.util.function.LongSupplier;
 import java.util.function.ToLongBiFunction;
 
 /**
@@ -36,13 +37,44 @@ import java.util.function.ToLongBiFunction;
  * ({@link #TRADER}): it paid for it once, so a sale pays no one and the money leaves the bot economy. Other items belong
  * to the bot that put them up (the Merchant's crafts), and what a buyer pays goes to that owner. Items leave through shop
  * sales ({@link #take}), the traders' surplus moving to Giran ({@link #overflow}) and, only while bots keep loot as a
- * value instead of items, the stock clearing ({@link #decay}).
+ * value instead of items, the stock clearing ({@link #decay}). With hunters owning their loot (FPC-537), what a hunter
+ * brings to town stays its own listing ({@link #hunter}) and is paid when it sells, until it has waited long enough
+ * unsold and the trader buys it ({@link #mature}).
  * Pure (no game types), so the standalone test lane covers it.
  */
 public final class TownStock
 {
 	/** The owner id of what the town traders bought: last in id order, so a sale takes the bots' own listings first. */
 	public static final long TRADER = Long.MAX_VALUE;
+
+	/**
+	 * @param botId a hunting bot
+	 * @return the owner id of its own loot listings (FPC-537): its id made negative, so they never mix with what it put up
+	 *         as a crafter or a store, and every bot may buy them like the trader's stock
+	 */
+	public static long hunter(long botId)
+	{
+		return -botId;
+	}
+
+	/**
+	 * @param owner a listing's owner
+	 * @return the bot its sales pay: a hunter listing's bot, or the owner itself
+	 */
+	public static long payee(long owner)
+	{
+		return (owner < 0L) ? -owner : owner;
+	}
+
+	/**
+	 * @param owner a listing's owner
+	 * @return whether every bot may buy its items: the trader's stock and the hunters' own loot (not a crafter's piece or a
+	 *         store's goods, which are kept for their buyer)
+	 */
+	public static boolean market(long owner)
+	{
+		return (owner == TRADER) || (owner < 0L);
+	}
 
 	/**
 	 * @param town the town the items are in
@@ -61,6 +93,14 @@ public final class TownStock
 	private final Map<Key, Long> _listings = new ConcurrentHashMap<>();
 	private final Map<Long, Map<Key, Long>> _pendingSales = new HashMap<>();
 	private final Set<Key> _changed = new HashSet<>(); // FPC-303: listings changed or emptied since the last save
+	private final Map<Key, Long> _listedAt = new HashMap<>(); // FPC-537: when each hunter listing went up, weighted by the counts added
+	private volatile LongSupplier _clock = System::currentTimeMillis;
+
+	/** @param clock the time hunter listings go up by (the living clock in the game, a fixed one in tests) */
+	public void setClock(LongSupplier clock)
+	{
+		_clock = clock;
+	}
 
 	/**
 	 * Adds the items a span of hunting dropped: each item's expected count rounded up or down at random, so small
@@ -101,21 +141,72 @@ public final class TownStock
 	 */
 	public synchronized void add(String town, long owner, int itemId, long count)
 	{
+		add(town, owner, itemId, count, 0L);
+	}
+
+	/**
+	 * {@link #add(String, long, int, long)}, for a hunter listing loaded with the time it went up.
+	 * @param town a town
+	 * @param owner the owner
+	 * @param itemId an item
+	 * @param count how many to add
+	 * @param listedAt when a hunter listing went up, or 0 for now
+	 */
+	public synchronized void add(String town, long owner, int itemId, long count, long listedAt)
+	{
 		final Key key = new Key(town, owner, itemId);
+		final long before = _listings.getOrDefault(key, 0L);
 		_listings.merge(key, count, Long::sum);
 		_changed.add(key);
+		if ((owner < 0L) && (count > 0L))
+		{
+			// A listing that grows ages as the average of what it holds, so a hunter's older items still mature on time.
+			final long at = (listedAt > 0L) ? listedAt : _clock.getAsLong();
+			final Long old = _listedAt.get(key);
+			_listedAt.put(key, ((old == null) || (before <= 0L)) ? at : (old + Math.round((at - old) * ((double) count / (before + count)))));
+		}
+	}
+
+	/** Takes a listing out, with the time it went up. */
+	private void drop(Key key)
+	{
+		_listings.remove(key);
+		_listedAt.remove(key);
+	}
+
+	/**
+	 * @param town a town
+	 * @param owner the owner
+	 * @param itemId an item
+	 * @return when a hunter listing went up (now when it is not up yet), or 0 for any other owner
+	 */
+	public synchronized long listedAt(String town, long owner, int itemId)
+	{
+		return (owner < 0L) ? _listedAt.getOrDefault(new Key(town, owner, itemId), _clock.getAsLong()) : 0L;
 	}
 
 	/** Reserves a deposit without exposing it to buyers or independent stock saves. */
 	public synchronized void stageSale(long botId, String town, int itemId, long count)
 	{
-		_pendingSales.computeIfAbsent(botId, id -> new HashMap<>()).merge(new Key(town, TRADER, itemId), count, Long::sum);
+		stageSale(botId, town, TRADER, itemId, count);
+	}
+
+	/** {@link #stageSale(long, String, int, long)} for an owner: the trader, or the seller's own hunter listing (FPC-537). */
+	public synchronized void stageSale(long botId, String town, long owner, int itemId, long count)
+	{
+		_pendingSales.computeIfAbsent(botId, id -> new HashMap<>()).merge(new Key(town, owner, itemId), count, Long::sum);
 	}
 
 	/** The seller's uncommitted quantity, for its bot-row transaction. */
 	public synchronized long pendingSale(long botId, String town, int itemId)
 	{
-		return _pendingSales.getOrDefault(botId, Map.of()).getOrDefault(new Key(town, TRADER, itemId), 0L);
+		return pendingSale(botId, town, TRADER, itemId);
+	}
+
+	/** {@link #pendingSale(long, String, int)} for an owner. */
+	public synchronized long pendingSale(long botId, String town, long owner, int itemId)
+	{
+		return _pendingSales.getOrDefault(botId, Map.of()).getOrDefault(new Key(town, owner, itemId), 0L);
 	}
 
 	/** Published stock plus every seller's reserved deposits, for trader caps. */
@@ -124,7 +215,13 @@ public final class TownStock
 		long count = count(town, itemId);
 		for (Map<Key, Long> pending : _pendingSales.values())
 		{
-			count += pending.getOrDefault(new Key(town, TRADER, itemId), 0L);
+			for (Map.Entry<Key, Long> entry : pending.entrySet())
+			{
+				if (entry.getKey().town().equals(town) && (entry.getKey().itemId() == itemId))
+				{
+					count += entry.getValue();
+				}
+			}
 		}
 		return count;
 	}
@@ -164,7 +261,7 @@ public final class TownStock
 			final Key key = new Key(town, listing.owner(), itemId);
 			if (part >= listing.count())
 			{
-				_listings.remove(key);
+				drop(key);
 			}
 			else
 			{
@@ -179,6 +276,101 @@ public final class TownStock
 			}
 		}
 		return taken;
+	}
+
+	/**
+	 * @param town a town
+	 * @param itemId an item
+	 * @return how many of it every bot may buy there: the trader's stock and the hunters' own loot
+	 */
+	public long marketCount(String town, int itemId)
+	{
+		long total = 0;
+		for (Map.Entry<Key, Long> entry : _listings.entrySet())
+		{
+			if (market(entry.getKey().owner()) && entry.getKey().town().equals(town) && (entry.getKey().itemId() == itemId))
+			{
+				total += entry.getValue();
+			}
+		}
+		return total;
+	}
+
+	/**
+	 * Takes items every bot may buy out of a town: the hunters' listings first, the longest waiting first, then the
+	 * trader's stock. A crafter's piece or a store's goods are never taken.
+	 * @param town a town
+	 * @param itemId an item
+	 * @param count how many
+	 * @return what was taken, by owner, or null when the town holds fewer than that for sale (nothing is taken then)
+	 */
+	public synchronized List<Listing> takeMarket(String town, int itemId, long count)
+	{
+		if ((count < 1) || (marketCount(town, itemId) < count))
+		{
+			return null;
+		}
+		final List<Listing> open = new ArrayList<>();
+		for (Listing listing : listings())
+		{
+			if (market(listing.owner()) && listing.town().equals(town) && (listing.itemId() == itemId))
+			{
+				open.add(listing);
+			}
+		}
+		open.sort(Comparator.comparingLong((Listing listing) -> (listing.owner() == TRADER) ? Long.MAX_VALUE : _listedAt.getOrDefault(new Key(town, listing.owner(), itemId), 0L)).thenComparingLong(Listing::owner));
+		final List<Listing> taken = new ArrayList<>();
+		long left = count;
+		for (Listing listing : open)
+		{
+			final long part = Math.min(left, listing.count());
+			final Key key = new Key(town, listing.owner(), itemId);
+			if (part >= listing.count())
+			{
+				drop(key);
+			}
+			else
+			{
+				_listings.put(key, listing.count() - part);
+			}
+			_changed.add(key);
+			taken.add(new Listing(town, listing.owner(), itemId, part));
+			left -= part;
+			if (left == 0)
+			{
+				break;
+			}
+		}
+		return taken;
+	}
+
+	/**
+	 * Hands the hunter listings that waited unsold long enough to the trader (FPC-537): each moves whole into the
+	 * trader's stock of its town, and its hunter is paid the trader's price by the caller.
+	 * @param now the time
+	 * @param ageMs how long a listing waits before the trader buys it
+	 * @return the listings that moved, so their hunters can be paid
+	 */
+	public synchronized List<Listing> mature(long now, long ageMs)
+	{
+		final List<Listing> moved = new ArrayList<>();
+		for (Listing listing : listings())
+		{
+			if (listing.owner() >= 0L)
+			{
+				continue;
+			}
+			final Key key = new Key(listing.town(), listing.owner(), listing.itemId());
+			if ((now - _listedAt.getOrDefault(key, now)) < ageMs)
+			{
+				continue;
+			}
+			drop(key);
+			_changed.add(key);
+			add(listing.town(), TRADER, listing.itemId(), listing.count());
+			moved.add(listing);
+		}
+		return moved;
 	}
 
 	/**
@@ -199,7 +391,7 @@ public final class TownStock
 		}
 		if (have == count)
 		{
-			_listings.remove(key);
+			drop(key);
 		}
 		else
 		{
@@ -247,7 +439,7 @@ public final class TownStock
 			final Key key = new Key(listing.town(), listing.owner(), listing.itemId());
 			if (count == listing.count())
 			{
-				_listings.remove(key);
+				drop(key);
 			}
 			else
 			{
@@ -440,6 +632,7 @@ public final class TownStock
 	public synchronized void clear()
 	{
 		_listings.clear();
+		_listedAt.clear();
 		_pendingSales.clear();
 		_changed.clear();
 	}
@@ -449,6 +642,7 @@ public final class TownStock
 	{
 		_changed.addAll(_listings.keySet());
 		_listings.clear();
+		_listedAt.clear();
 	}
 
 	/** @return whether anything changed since the last save */

@@ -2189,6 +2189,8 @@ const state = {
 "HotOlympiad":"True",
 "HotPartyPulls":"True",
 "HotStuckSeconds":"180",
+"HunterListingHours":"24",
+"HuntersOwnLoot":"False",
 "LivingChatBotCooldownMinutes":"60",
 "LivingChatIntervalSeconds":"120",
 "LivingClans":"True",

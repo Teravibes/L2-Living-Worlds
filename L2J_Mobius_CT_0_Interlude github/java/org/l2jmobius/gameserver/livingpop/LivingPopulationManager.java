@@ -231,6 +231,8 @@ public class LivingPopulationManager
 	private volatile boolean _townStockShops = true; // TownStockShops: hunted loot goes into town stock and the SELL vendors sell it
 	private volatile ColdLife.Storage _storage = newStorage(5, 50, 0.8); // BotItems: bots keep their loot as real items by id (null: the old loot value)
 	private volatile boolean _stockSaving; // false when the saved stock could not be read, so a save never overwrites it
+	private volatile boolean _huntersOwnLoot; // FPC-537: hunters list their loot as their own in town stock, paid when it sells
+	private volatile double _hunterListingHours = 24.0; // and the trader buys what waited this long unsold
 	private final Map<String, Map<Integer, Double>> _zoneGear = new ConcurrentHashMap<>(); // zone|level|spoiler -> gear drop chances
 	private volatile GearCatalog _gear; // gear kept per slot (travel and GearSlots on), else null
 	private final Map<Integer, List<SkillPlanner.Entry>> _skillTrees = new ConcurrentHashMap<>(); // class id -> skill tree
@@ -694,6 +696,17 @@ public class LivingPopulationManager
 	public void setTownStockHalfLife(double hours)
 	{
 		_stockHalfLifeHours = Math.max(0.1, hours);
+	}
+
+	/**
+	 * @param on whether hunters keep their loot as their own listings in town stock (paid when a player or a bot buys it)
+	 *            instead of selling it to the trader on the spot (FPC-537)
+	 * @param hours how long a listing waits unsold before the trader buys it at its usual price
+	 */
+	public void setHunterListings(boolean on, double hours)
+	{
+		_huntersOwnLoot = on;
+		_hunterListingHours = Math.max(0.1, hours);
 	}
 
 	/**
@@ -1976,6 +1989,8 @@ public class LivingPopulationManager
 			public TravelConfig travelConfig() { return _travelConfig; }
 			@Override
 			public boolean stockSaving() { return _stockSaving; }
+			@Override
+			public boolean huntersOwnLoot() { return _huntersOwnLoot && _townStockShops; }
 			@Override
 			public long traderCap(String town, int itemId, boolean stackable) { return LivingPopulationManager.this.traderCap(town, itemId, stackable); }
 			@Override
@@ -4625,8 +4640,9 @@ public class LivingPopulationManager
 	 * @param flow what the payment is, for the ledger
 	 * @param town where it happened, or null for the bot's own town
 	 */
-	private void payOwner(long id, long adena, EconomyLedger.Flow flow, String town)
+	private void payOwner(long owner, long adena, EconomyLedger.Flow flow, String town)
 	{
+		final long id = TownStock.payee(owner); // a hunter's own listing pays its hunter (FPC-537)
 		if ((adena <= 0L) || (id == TownStock.TRADER))
 		{
 			if ((id == TownStock.TRADER) && (flow == EconomyLedger.Flow.BOT_TRADE_IN))
@@ -5319,8 +5335,9 @@ public class LivingPopulationManager
 	}
 
 	/** Pays a bot the adena for items of its that sold in a town shop: on its character when it is in the world, else on its row. */
-	private void payOwner(long id, long adena)
+	private void payOwner(long owner, long adena)
 	{
+		final long id = TownStock.payee(owner); // a hunter's own listing pays its hunter (FPC-537)
 		if (id == TownStock.TRADER)
 		{
 			return;
@@ -5377,6 +5394,7 @@ public class LivingPopulationManager
 		}
 		if (_storage != null)
 		{
+			matureHunterListings(now);
 			return; // bots keep real items: town stock stays until someone buys it
 		}
 		final double hours = (now - last) / 3_600_000.0;
@@ -5386,6 +5404,33 @@ public class LivingPopulationManager
 			final long value = gone.count() * ((item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L));
 			payOwner(gone.owner(), value, EconomyLedger.Flow.STOCK_CLEARED, gone.town());
 			EconomyLedger.get().move(EconomyLedger.Move.CLEARED, gone.town(), gone.itemId(), gone.count(), value);
+		}
+	}
+
+	/**
+	 * Hands the hunter listings that waited HunterListingHours unsold to the trader, which pays each hunter its usual price
+	 * for them (FPC-537). Runs while there are hunter listings, so turning the switch off still settles the ones left.
+	 * @param now the living time
+	 */
+	private void matureHunterListings(long now)
+	{
+		final ColdLife.Storage storage = _storage;
+		if ((storage == null) || !_stockSaving)
+		{
+			return;
+		}
+		final Map<Long, Long> paid = new HashMap<>();
+		for (TownStock.Listing listing : _townStock.mature(now, Math.round(_hunterListingHours * 3_600_000.0)))
+		{
+			// Only the owner changes: the items were counted into the stock when the hunter listed them, so no move is booked here.
+			final long unit = Math.max(0L, storage.traderPrice(listing.itemId()));
+			final long adena = ((unit > 0L) && (listing.count() > (ColdEconomy.MAX_ADENA / unit))) ? ColdEconomy.MAX_ADENA : (unit * listing.count());
+			payOwner(listing.owner(), adena, EconomyLedger.Flow.TRADER_SALES, listing.town());
+			paid.merge(TownStock.payee(listing.owner()), adena, Long::sum);
+		}
+		if (!paid.isEmpty())
+		{
+			LOGGER.info("LivingPopulation: the town traders bought " + paid.size() + " hunter(s)' unsold listings for " + paid.values().stream().mapToLong(Long::longValue).sum() + " adena.");
 		}
 	}
 

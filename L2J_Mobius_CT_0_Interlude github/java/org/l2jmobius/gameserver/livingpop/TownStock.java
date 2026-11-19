@@ -209,6 +209,23 @@ public final class TownStock
 		return _pendingSales.getOrDefault(botId, Map.of()).getOrDefault(new Key(town, owner, itemId), 0L);
 	}
 
+	/**
+	 * @return the owners a seller's uncommitted deposits of an item in a town go to (the trader, its own listing, a buyer's
+	 *         order), for its bot-row transaction
+	 */
+	public synchronized Set<Long> pendingOwners(long botId, String town, int itemId)
+	{
+		final Set<Long> owners = new HashSet<>();
+		for (Key key : _pendingSales.getOrDefault(botId, Map.of()).keySet())
+		{
+			if (key.town().equals(town) && (key.itemId() == itemId))
+			{
+				owners.add(key.owner());
+			}
+		}
+		return owners;
+	}
+
 	/** Published stock plus every seller's reserved deposits, for trader caps. */
 	public synchronized long reservedCount(String town, int itemId)
 	{

@@ -66,6 +66,8 @@ final class LivingPopulationStateFiles
 		List<ColdBot> bots();
 		/** @return the gear catalog, or null when gear is not kept per slot */
 		GearCatalog gear();
+		BuyOrders buyOrderBook();
+		String buyOrdersJson();
 		HotColdHandoff handoff();
 		TownStock townStock();
 		ColdLife.Storage storage();
@@ -314,12 +316,56 @@ final class LivingPopulationStateFiles
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 			return (item == null) ? 0L : _host.traderCap(town, itemId, item.isStackable());
 		}, now);
-		Files.write(Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-market.json"), json.getBytes(StandardCharsets.UTF_8));
+		final String market = json.endsWith("}") ? (json.substring(0, json.length() - 1) + ",\"buyOrders\":" + _host.buyOrdersJson() + "}") : json; // FPC-539
+		Files.write(Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-market.json"), market.getBytes(StandardCharsets.UTF_8));
 		saveLedger();
 	}
 	Path gearOrdersFile()
 	{
 		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-gearorders.txt");
+	}
+
+	Path buyOrdersFile()
+	{
+		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-buyorders.txt");
+	}
+
+	/** Reads the bots' buy orders and refining plans (FPC-539); a missing file is an empty book. */
+	void loadBuyOrders()
+	{
+		try
+		{
+			final Path file = buyOrdersFile();
+			_host.buyOrderBook().clear();
+			if (Files.exists(file))
+			{
+				_host.buyOrderBook().decode(Files.readString(file, StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the buy orders file: " + e.getMessage(), e);
+		}
+	}
+
+	/** Writes the buy orders through a temporary file, so a crash mid-write never leaves half a book (and its held adena) behind. */
+	void saveBuyOrders()
+	{
+		try
+		{
+			final Path file = buyOrdersFile();
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.write(temp, _host.buyOrderBook().encode().getBytes(StandardCharsets.UTF_8));
+			Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the buy orders: " + e.getMessage(), e);
+		}
 	}
 
 	void loadGearOrders()

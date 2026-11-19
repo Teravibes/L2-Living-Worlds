@@ -164,6 +164,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/TownCrowd.java"
 	"java/org/l2jmobius/gameserver/livingpop/DropYield.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownStock.java"
+	"java/org/l2jmobius/gameserver/livingpop/BuyOrders.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotHennas.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotItems.java"
 	"java/org/l2jmobius/gameserver/livingpop/BotSpares.java"

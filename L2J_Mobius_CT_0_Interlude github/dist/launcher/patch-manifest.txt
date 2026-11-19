@@ -48,6 +48,10 @@ brain/setup_brain.bat
 # as their own listings in the town stock (FPC-537). module.ini, MODULE.md and LivingPopulationModule.java are already
 # listed below. The new listed_at column of living_town_listings is added at the next start; install.sql is for new
 # installs only.
+# Living Population module.ini: new BuyOrders (default False), BuyOrderHours (24), BuyOrderPricePercent (100) and
+# BuyOrderBudgetPercent (50): crafters post buy orders that hunters sell into, and refine raw loot (FPC-539). module.ini,
+# MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed. The orders are saved to
+# LivingPopulation-buyorders.txt next to the status snapshot, written at the first snapshot.
 #
 # ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must

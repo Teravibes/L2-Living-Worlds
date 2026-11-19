@@ -837,7 +837,9 @@ function lpBehind(count, bots){
 // The shop economy baseline (FPC-536): adena bots paid that nobody received, and the hourly trend of what the bots hold
 // and how many wear gear below their grade. Later phases are measured against it.
 function lpBaseline(m, span, spanWords){
-  const kinds = Array.isArray(m.vanishKinds) ? m.vanishKinds : [];
+  const all = Array.isArray(m.vanishKinds) ? m.vanishKinds : [];
+  const kinds = all.filter(k => k.vanish !== false);
+  const sales = all.filter(k => k.vanish === false);
   const vanished = ((m.server || {}).vanished || {})[span] || {};
   const trend = (Array.isArray((m.server || {}).trend) ? m.server.trend : []).slice(-24).reverse();
   let html = '<div class="lp-section"><h4>Shop economy baseline</h4>' +
@@ -849,6 +851,25 @@ function lpBaseline(m, span, spanWords){
       '<td class="n">' + (prev ? lpSigned((Number(p.adena) || 0) - (Number(prev.adena) || 0)) : "-") + '</td><td class="n">' + lpBehind(p.weaponBehind, p.bots) + '</td><td class="n">' + lpBehind(p.armorBehind, p.bots) + '</td></tr>'; }).join('') +
     '</tbody></table><p class="lp-muted">One line per hour, newest first, the last 24 of the week kept. Change is what all bots hold now against the hour before: money made minus money gone, wherever it went.</p>'
     : '<p class="lp-muted">No hourly points yet: the first one is taken within a minute of the server starting.</p>';
+  if (sales.length){
+    // FPC-539: what hunters' own loot brought them, by who bought it.
+    html += '<table class="lp-mk-table"><thead><tr><th>Hunters\' loot sold</th><th class="n">Adena, ' + spanWords + '</th></tr></thead><tbody>' +
+      sales.map(k => '<tr><td>' + escapeHtml(k.label) + '</td><td class="n">' + lpAdena(Number(vanished[k.key]) || 0) + '</td></tr>').join('') +
+      '</tbody></table><p class="lp-muted">Paid to the hunters whose listings sold. Only with HuntersOwnLoot or BuyOrders on.</p>';
+  }
+  const bo = m.buyOrders;
+  if (bo){
+    const orders = Array.isArray(bo.orders) ? bo.orders : [];
+    const refines = Array.isArray(bo.refines) ? bo.refines : [];
+    html += '<h4>Buy orders' + (bo.on ? '' : ' (off)') + '</h4><p class="lp-muted">' + lpNum(bo.open || 0) + ' open, holding ' + lpAdena(bo.locked) + ' adena.</p>' +
+      (orders.length ? '<table class="lp-mk-table"><thead><tr><th>Item</th><th class="n">Still wanted</th><th class="n">Price each</th><th class="n">Held</th><th>Town</th><th>Buyer</th><th class="n">Runs out in</th></tr></thead><tbody>' +
+        orders.map(o => '<tr><td>' + lpItemCell(o.item, o.name) + '</td><td class="n">' + lpNum(Number(o.count)) + '</td><td class="n">' + lpAdena(o.price) + '</td><td class="n">' + lpAdena(Number(o.count) * Number(o.price)) + '</td>' +
+          '<td>' + escapeHtml(String(o.town)) + '</td><td>' + escapeHtml(String(o.buyer)) + '</td><td class="n">' + lpAge(Math.max(0, Number(o.expires) - Number(m.generatedAt || Date.now()))) + '</td></tr>').join('') +
+        '</tbody></table>' : '') +
+      (refines.length ? '<table class="lp-mk-table"><thead><tr><th>Refining for</th><th class="n">Count</th><th>Town</th><th>Crafter</th></tr></thead><tbody>' +
+        refines.map(r => '<tr><td>' + lpItemCell(r.item, r.name) + '</td><td class="n">' + lpNum(Number(r.count)) + '</td><td>' + escapeHtml(String(r.town)) + '</td><td>' + escapeHtml(String(r.crafter)) + '</td></tr>').join('') +
+        '</tbody></table>' : '');
+  }
   return html + '</div>';
 }
 // ---- removing bots ----

@@ -56,6 +56,7 @@ public final class EconomyLedger
 		QUEST_REWARDS(true, true, "Quest rewards"),
 		REFUNDS(true, false, "Refunds and returned advances"),
 		BOT_TRADE_IN(true, false, "Paid by other bots"),
+		ORDER_REFUNDS(true, false, "Buy order adena given back"),
 		LIVE_PLAY_IN(true, true, "Net gain while live"),
 		LOTTERY_PRIZES(true, true, "Lottery prizes"),
 		RACE_PAYOUTS(true, true, "Monster Race payouts"),
@@ -72,6 +73,7 @@ public final class EconomyLedger
 		RECIPES(false, false, "Recipes from town stock"),
 		CRAFT_MATERIALS(false, true, "Crafting materials from NPC shops"),
 		BOT_TRADE_OUT(false, false, "Paid to other bots"),
+		BUY_ORDERS(false, false, "Adena held for buy orders"),
 		ADVANCES_RETURNED(false, false, "Advances paid back"),
 		LIVE_PLAY_OUT(false, true, "Net spend while live");
 
@@ -110,6 +112,8 @@ public final class EconomyLedger
 		RAID_LOOT(true, "Raid loot into stock"),
 		FISHED(true, "Fishers' catch into stock"),
 		CRAFTED(true, "Crafted and put on sale"),
+		SOLD_TO_ORDERS(true, "Sold into bots' buy orders"),
+		REFINED(true, "Refined by crafters (Coke, Steel, Leather and the like)"),
 		BOUGHT_BACK(true, "Old shots bought back"),
 		RETURNED(true, "Materials returned to stock"),
 		FROM_TOWNS(true, "Surplus received from other towns"),
@@ -121,6 +125,7 @@ public final class EconomyLedger
 		CRYSTALLIZED(false, "Gear crystallized by crafters"),
 		CRYSTALS_MADE(true, "Crystals made by crafters"),
 		CRYSTALS_USED(false, "Crystals used in crafts"),
+		REFINE_USED(false, "Raw materials refined by crafters"),
 		QUEST_ITEMS(true, "Quest items given to bots"),
 		BLACKSMITH_USED(false, "Taken by blacksmiths"),
 		WYVERN_RIDES(false, "Crystals paid for wyvern rides"),
@@ -158,14 +163,27 @@ public final class EconomyLedger
 	 */
 	public enum Vanish
 	{
-		TRADER_STOCK("Town trader stock bought by bots (the trader keeps the money)"),
-		GEAR_TRADE("Gear bought as if from another player (no seller)");
+		TRADER_STOCK(true, "Town trader stock bought by bots (the trader keeps the money)"),
+		GEAR_TRADE(true, "Gear bought as if from another player (no seller)"),
+		// Not vanished: what hunters' own loot brought them, by who bought it (FPC-539). Kept here so it shares the counting.
+		HUNTER_TO_BOT(false, "Hunters' listings bought by bots"),
+		HUNTER_TO_PLAYER(false, "Hunters' listings bought by players"),
+		HUNTER_TO_TRADER(false, "Hunters' listings the trader took after waiting"),
+		HUNTER_TO_ORDER(false, "Hunters' loot sold into buy orders");
 
+		private final boolean _vanish;
 		private final String _label;
 
-		Vanish(String label)
+		Vanish(boolean vanish, String label)
 		{
+			_vanish = vanish;
 			_label = label;
+		}
+
+		/** @return true for adena nobody received, false for a breakdown of what hunters were paid */
+		public boolean vanish()
+		{
+			return _vanish;
 		}
 
 		public String label()
@@ -820,7 +838,7 @@ public final class EconomyLedger
 		first = true;
 		for (Vanish kind : Vanish.values())
 		{
-			sb.append(first ? "" : ",").append("{\"key\":\"").append(kind.name()).append("\",\"label\":\"").append(kind.label()).append("\"}");
+			sb.append(first ? "" : ",").append("{\"key\":\"").append(kind.name()).append("\",\"label\":\"").append(kind.label()).append("\",\"vanish\":").append(kind.vanish()).append('}');
 			first = false;
 		}
 		sb.append("],\"server\":{");

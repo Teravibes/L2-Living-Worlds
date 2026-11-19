@@ -568,6 +568,21 @@ public final class ColdLife
 			return false;
 		}
 
+		/**
+		 * Sells what a hunter brought to town into other bots' buy orders for it, the oldest first (FPC-539). The items go
+		 * into the town stock of each order, under its buyer's name, written with the hunter's next row save; the hunter's
+		 * pay comes out of the adena the orders hold. The caller has already taken the items out of the bot and pays it.
+		 * @param bot the hunter
+		 * @param town the town it is in
+		 * @param itemId the item
+		 * @param count how many it offers
+		 * @return {how many sold, the adena they bring}; nothing when buy orders are off
+		 */
+		default long[] sellToOrders(ColdBot bot, String town, int itemId, long count)
+		{
+			return new long[2];
+		}
+
 		/** @return how many of an item the town's stock holds that a bot may buy (what players' requests set aside is not) */
 		default long stockFor(String town, int itemId)
 		{

@@ -877,8 +877,8 @@ public class ColdBotDao
 	}
 
 	/**
-	 * Writes the listings a bot's sale changed, the trader's and the bot's own hunter listing (FPC-537), with their current
-	 * counts, on the bot's own connection.
+	 * Writes the listings a bot's sale changed, the trader's, the bot's own hunter listing (FPC-537) and a buyer's order
+	 * (FPC-539), with their current counts, on the bot's own connection.
 	 */
 	private static void saveTrader(Connection con, TownStock stock, long botId, List<String> sold) throws Exception
 	{
@@ -889,7 +889,10 @@ public class ColdBotDao
 			{
 				final int itemId = Integer.parseInt(entry.substring(0, entry.indexOf(':')));
 				final String town = entry.substring(entry.indexOf(':') + 1);
-				for (long owner : new long[] { TownStock.TRADER, TownStock.hunter(botId) })
+				final Set<Long> owners = new HashSet<>(stock.pendingOwners(botId, town, itemId)); // a buy order's buyer too (FPC-539)
+				owners.add(TownStock.TRADER);
+				owners.add(TownStock.hunter(botId));
+				for (long owner : owners)
 				{
 					final long count = stock.count(town, owner, itemId) + stock.pendingSale(botId, town, owner, itemId);
 					final PreparedStatement ps = (count > 0) ? replace : delete;

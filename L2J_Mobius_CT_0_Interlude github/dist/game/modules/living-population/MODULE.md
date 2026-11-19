@@ -249,6 +249,23 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   before. The trader's caps count the listings too. The listing and the hunter's row are written in one transaction,
   and the time each listing went up is saved (`listed_at`), so a restart does not reset it. Clan purchases still take
   only the trader's stock. Off, the listings left still sell or mature as above.
+- **Buy orders** (`BuyOrders`, off by default). On, a crafter that wants a material (its wanted list, not recipes)
+  posts a buy order in its town: a count at `BuyOrderPricePercent` (100) of the reference price, and the adena for it
+  leaves the crafter's bag and is held by the order, so it cannot be spent twice. A crafter never puts more than
+  `BuyOrderBudgetPercent` (50) of its adena into orders. Hunters selling that item in any town sell into the orders
+  first, the oldest first, and are paid from the held adena; then they list or sell to the trader as before. Every
+  sweep the orders are also filled from the town stock (hunters' listings first, then the trader). The items go into
+  the town stock under the buyer's own name, where its crafting takes them. An order unfilled after `BuyOrderHours`
+  (24, living clock) runs out and its held adena goes back to the buyer. A bot never sells into its own order.
+- **Refining.** When the wanted material is something a dwarf makes from raw loot (Coke, Steel, Leather, Braided
+  Hemp and the like, read from the dwarven recipes) and the crafter's craft level allows it, the crafter orders the
+  raw materials instead and refines them itself once it holds enough in the town stock. Refining uses up the raw
+  materials and adds the product under the crafter's name.
+- The buy order book and the refining plans are saved with each status snapshot (`LivingPopulation-buyorders.txt`)
+  and read back at start, so orders, held adena and plans survive a restart. A crash between two snapshots can lose
+  the orders posted since the last one together with the adena they held. The Market view shows the open orders, the
+  adena they hold, the refining plans, and the hunters' loot sold by who bought it (bots, players, the trader, buy
+  orders).
 
 ### Giran overflow
 

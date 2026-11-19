@@ -44,6 +44,7 @@ import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GearOrders;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
+import org.l2jmobius.gameserver.livingpop.BuyOrders;
 import org.l2jmobius.gameserver.livingpop.TownStock;
 import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.GearRules;
@@ -69,6 +70,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testDropYield();
 		testTownStock();
 		testHunterListings();
+		testBuyOrders();
 		testMerchant();
 		testGearStreak();
 		testLootSale();
@@ -964,6 +966,41 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("staged listings count against the trader's caps but are not for sale yet", (staged.reservedCount("Giran", 3) == 5) && (staged.marketCount("Giran", 3) == 0) && (staged.pendingSale(42L, "Giran", hunter, 3) == 4) && (staged.pendingSale(42L, "Giran", 3) == 1));
 		staged.commitSales(42L);
 		check("the commit puts each part up under its owner", (staged.count("Giran", hunter, 3) == 4) && (staged.count("Giran", TownStock.TRADER, 3) == 1) && (staged.pendingSale(42L, "Giran", hunter, 3) == 0));
+	}
+
+	static void testBuyOrders()
+	{
+		// FPC-539: orders hold their adena, fill the oldest first and never from the buyer itself, run out with what is left,
+		// and read back whole after a restart.
+		final BuyOrders book = new BuyOrders();
+		check("a zero order is refused", (book.post(5L, "Giran", 1871, 0, 0L, 10L, 0L, 1000L) == null) && (book.post(5L, "Giran", 1871, 0, 3L, 0L, 0L, 1000L) == null));
+		final BuyOrders.Order first = book.post(5L, "Giran", 1871, 1879, 6L, 10L, 0L, 1000L);
+		book.post(6L, "Dion", 1871, 0, 4L, 12L, 10L, 1000L);
+		check("the book holds what its orders want, at their prices", (book.locked() == ((6L * 10L) + (4L * 12L))) && (book.locked(5L) == 60L) && (book.open(5L, 1871) == 6L) && (book.wanted(1871, 0L) == 10L));
+		check("a buyer's own orders are not counted for it as a seller", book.wanted(1871, 5L) == 4L);
+		final List<BuyOrders.Fill> fills = book.fill(1871, 8L, 0L);
+		check("a sale fills the oldest order first, then the next", (fills.size() == 2) && (fills.get(0).order().id() == first.id()) && (fills.get(0).count() == 6L) && (fills.get(0).paid() == 60L) && (fills.get(1).count() == 2L) && (fills.get(1).paid() == 24L));
+		check("a filled order goes, a part filled one keeps the rest", (book.orders().size() == 1) && (book.open(6L, 1871) == 2L) && (book.locked() == 24L));
+		check("a buyer never sells into its own order", book.fill(1871, 5L, 6L).isEmpty() && (book.open(6L, 1871) == 2L));
+		book.undo(fills);
+		check("a sale that could not be delivered puts the orders back", (book.open(5L, 1871) == 6L) && (book.open(6L, 1871) == 4L) && (book.orders().get(0).id() == first.id()));
+		final List<BuyOrders.Order> gone = book.expire(1000L);
+		check("orders run out whole, with the adena they still hold", (gone.size() == 1) && (gone.get(0).buyer() == 5L) && (gone.get(0).locked() == 60L) && (book.orders().size() == 1));
+
+		book.plan(new BuyOrders.Refine(5L, "Giran", 1879, 1, Map.of(1870, 3, 1871, 3), 2L));
+		book.plan(new BuyOrders.Refine(5L, "Giran", 1879, 1, Map.of(1870, 3, 1871, 3), 1L));
+		check("plans for the same product add up", (book.refines().size() == 1) && (book.planned(5L, 1879) == 3L));
+		check("crafts are what the scarcest material allows", (BuyOrders.craftable(Map.of(1870, 3, 1871, 3), Map.of(1870, 10L, 1871, 7L), 5L) == 2L) && (BuyOrders.craftable(Map.of(1870, 3), Map.of(), 5L) == 0L) && (BuyOrders.craftable(Map.of(1870, 3), Map.of(1870, 99L), 2L) == 2L));
+		book.refined(book.refines().get(0), 2L);
+		check("crafts done come off the plan", book.planned(5L, 1879) == 1L);
+
+		final BuyOrders restored = new BuyOrders();
+		check("the book reads back after a restart", restored.decode(book.encode()) == 2);
+		check("orders and plans read back whole", (restored.locked() == book.locked()) && (restored.open(6L, 1871) == 4L) && (restored.planned(5L, 1879) == 1L) && restored.refines().get(0).ingredients().equals(Map.of(1870, 3, 1871, 3)));
+		final BuyOrders.Order next = restored.post(7L, "Hunters Village", 1870, 0, 1L, 5L, 0L, 1L);
+		check("new orders never reuse a number, and a town with a space reads back", (next.id() > book.orders().get(0).id()) && new BuyOrders().decode(restored.encode()) == 3);
+		final List<BuyOrders.Order> cancelled = restored.cancel(5L);
+		check("a buyer that leaves takes its orders and plans with it", cancelled.isEmpty() && restored.refines().isEmpty());
 	}
 
 	static void testDropYield()

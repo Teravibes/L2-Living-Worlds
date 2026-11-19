@@ -2531,21 +2531,47 @@ final class ColdLifeShopping
 		final BotItems.Visit visit = bot.getItems().visit(keep(bot, context), storage.warehouseLimit(bot), catalog, storage.market(bot, town.name()));
 		long traded = 0;
 		final Map<Integer, Long> listed = new TreeMap<>();
+		final Map<Integer, Long> ordered = new TreeMap<>();
+		long orderPay = 0L;
+		final Map<Integer, Long> toTrader = new TreeMap<>();
 		for (Map.Entry<Integer, Long> entry : visit.traded().entrySet())
 		{
-			if (storage.listLoot(bot, town.name(), entry.getKey(), entry.getValue()))
+			// FPC-539: other bots' buy orders for it come first, paid from the adena they hold.
+			final long[] intoOrders = storage.sellToOrders(bot, town.name(), entry.getKey(), entry.getValue());
+			final long left = entry.getValue() - intoOrders[0];
+			if (intoOrders[0] > 0L)
+			{
+				ordered.put(entry.getKey(), intoOrders[0]);
+				orderPay = Math.min(ColdEconomy.MAX_ADENA, orderPay + intoOrders[1]);
+			}
+			if (left < 1L)
+			{
+				continue;
+			}
+			if (storage.listLoot(bot, town.name(), entry.getKey(), left))
 			{
 				// FPC-537: the hunter's own listing, paid when it sells (or by the trader once it waited long enough).
-				listed.put(entry.getKey(), entry.getValue());
-				EconomyLedger.get().move(EconomyLedger.Move.HUNTED, town.name(), entry.getKey(), entry.getValue(), 0L);
+				listed.put(entry.getKey(), left);
+				EconomyLedger.get().move(EconomyLedger.Move.HUNTED, town.name(), entry.getKey(), left, 0L);
 				continue;
 			}
 			// Paid once: the items are the trader's from here on, and what a buyer pays for them later goes to no bot.
+			toTrader.put(entry.getKey(), left);
 			final long unit = Math.max(0L, storage.traderPrice(entry.getKey()));
-			final long adena = ((unit > 0L) && (entry.getValue() > (ColdEconomy.MAX_ADENA / unit))) ? ColdEconomy.MAX_ADENA : (unit * entry.getValue());
+			final long adena = ((unit > 0L) && (left > (ColdEconomy.MAX_ADENA / unit))) ? ColdEconomy.MAX_ADENA : (unit * left);
 			traded = Math.min(ColdEconomy.MAX_ADENA, traded + adena);
-			storage.toTrader(bot, town.name(), entry.getKey(), entry.getValue());
-			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_TRADER, town.name(), entry.getKey(), entry.getValue(), adena);
+			storage.toTrader(bot, town.name(), entry.getKey(), left);
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_TRADER, town.name(), entry.getKey(), left, adena);
+		}
+		if (orderPay > 0L)
+		{
+			EconomyLedger.get().money(EconomyLedger.Flow.BOT_TRADE_IN, bot, town.name(), orderPay);
+			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + orderPay));
+			paid += orderPay;
+		}
+		if (!ordered.isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Sold " + describe(ordered, storage) + " into other bots' buy orders in " + town.name() + " for " + DecisionLog.num(orderPay) + " adena"));
 		}
 		if (traded > 0)
 		{
@@ -2556,11 +2582,9 @@ final class ColdLifeShopping
 		{
 			events.add(new DecisionLog.Event(null, "Put " + describe(listed, storage) + " up for sale in " + town.name() + " (paid when it sells)"));
 		}
-		if (listed.size() < visit.traded().size())
+		if (!toTrader.isEmpty())
 		{
-			final Map<Integer, Long> sold = new TreeMap<>(visit.traded());
-			sold.keySet().removeAll(listed.keySet());
-			events.add(new DecisionLog.Event(null, "Sold " + describe(sold, storage) + " to the trader in " + town.name() + " for " + DecisionLog.num(traded) + " adena"));
+			events.add(new DecisionLog.Event(null, "Sold " + describe(toTrader, storage) + " to the trader in " + town.name() + " for " + DecisionLog.num(traded) + " adena"));
 		}
 		paid += traded;
 		long vendored = 0;

@@ -64,6 +64,8 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		boolean stockSaving();
 		/** @return whether hunters keep their loot as their own listings in town stock instead of selling it to the trader (FPC-537) */
 		boolean huntersOwnLoot();
+		/** @return the bots' buy orders, or null while they are off (FPC-539) */
+		BuyOrders buyOrders();
 		long traderCap(String town, int itemId, boolean stackable);
 		boolean isFish(int itemId);
 		void syncShopkeepers();
@@ -306,7 +308,9 @@ final class LivingPopulationStorage implements ColdLife.Storage
 			public long room(int itemId)
 			{
 				// A wanted item is taken past the usual cap, as many as the crafters still want.
-				return Math.max(Math.max(0L, _host.traderCap(town, itemId, _catalog.stackable(itemId)) - _host.townStock().reservedCount(town, itemId)), _host.wanted().remaining(itemId));
+				final BuyOrders orders = _host.buyOrders(); // and as many as other bots' buy orders still want (FPC-539)
+				final long ordered = (orders == null) ? 0L : orders.wanted(itemId, bot.getId());
+				return Math.max(Math.max(Math.max(0L, _host.traderCap(town, itemId, _catalog.stackable(itemId)) - _host.townStock().reservedCount(town, itemId)), _host.wanted().remaining(itemId)), ordered);
 			}
 
 			@Override
@@ -642,6 +646,32 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		}
 		toStock(bot, town, TownStock.hunter(bot.getId()), itemId, count);
 		return true;
+	}
+
+	@Override
+	public long[] sellToOrders(ColdBot bot, String town, int itemId, long count)
+	{
+		final BuyOrders orders = _host.buyOrders();
+		if ((orders == null) || (count < 1L))
+		{
+			return new long[2];
+		}
+		long sold = 0L;
+		long paid = 0L;
+		for (BuyOrders.Fill fill : orders.fill(itemId, count, bot.getId()))
+		{
+			toStock(bot, fill.order().town(), fill.order().buyer(), itemId, fill.count()); // the buyer's own items in its town, saved with this hunter's row
+			sold += fill.count();
+			paid += fill.paid();
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_ORDERS, fill.order().town(), itemId, fill.count(), fill.paid());
+			EconomyLedger.get().vanished(EconomyLedger.Vanish.HUNTER_TO_ORDER, town, fill.paid());
+			final ColdBot buyer = _host.botById(fill.order().buyer());
+			if (buyer != null)
+			{
+				buyer.getDecisions().add(LivingClock.now(), null, bot.getName() + " sold " + DecisionLog.num(fill.count()) + " of item " + itemId + " into its buy order (delivered to " + fill.order().town() + ")");
+			}
+		}
+		return new long[] { sold, paid };
 	}
 
 	/** Puts what a bot brought into a town's stock under an owner, saved with the bot's row when the stock is saved. */

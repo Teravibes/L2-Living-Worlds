@@ -340,6 +340,16 @@ final class LivingPopulationColdResolver
 			bot.setSoulshots(after.soulshots());
 			bot.setRewardClaimed(after.rewardClaimed());
 			_host.assignWanted(bot, bot.getLevel(), now, events);
+			if (keepRates)
+			{
+				// The town visit in ColdLife.advance shops by these rates (potion stock and shots follow the drink and shot rates):
+				// put the hunting averages back first, or it stocks for a potion rate of 0 and buys nothing (FPC-545).
+				bot.setKillRate(keptKill);
+				bot.setShotsPerKill(keptShots);
+				bot.setPotionRate(keptPotionRate);
+				bot.setPotionUse(keptPotionUse);
+				bot.setIncomeRate(keptIncome);
+			}
 			final int deathsBefore = bot.getDeaths();
 			ColdLife.advance(bot, now, elapsed, life, events);
 			if ((life != null) && (huntedMs > 0))

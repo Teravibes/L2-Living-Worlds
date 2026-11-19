@@ -680,6 +680,22 @@ public class LivingTravelTest extends LivingTestFixtures
 		// FPC-480: one quest monster is no hunting ground.
 		check("a zone of one monster is not huntable", !ZoneChooser.huntable(spill.zone("Lone Spawn")) && ZoneChooser.huntable(spill.zone("Imp Hills")));
 		check("a zone with no monster counts keeps its place", ZoneChooser.huntable(catalog().zone("Far Hills")));
+		// FPC-543: a zone of quest monsters only (Plague Zombie Grounds, nine Plague Zombies) is no hunting ground; mixed with enough others it still is.
+		final ZoneCatalog plague = ZoneCatalog.parse("<zones>" //
+			+ "<zone name=\"Zombie Field\" minLevel=\"13\" maxLevel=\"15\"><spot x=\"0\" y=\"0\" z=\"0\"/><monster npcId=\"27017\" count=\"9\"/></zone>" //
+			+ "<zone name=\"Mixed Field\" minLevel=\"13\" maxLevel=\"15\"><spot x=\"0\" y=\"0\" z=\"0\"/><monster npcId=\"27017\" count=\"5\"/><monster npcId=\"20120\" count=\"3\"/></zone>" //
+			+ "</zones>");
+		check("without npc data quest monsters count like any other", ZoneChooser.huntable(plague.zone("Zombie Field")));
+		ZoneChooser.setQuestMonsters(id -> id == 27017);
+		try
+		{
+			check("a zone of quest monsters only is not huntable", !ZoneChooser.huntable(plague.zone("Zombie Field")));
+			check("a zone with three huntable monsters beside its quest ones still is", ZoneChooser.huntable(plague.zone("Mixed Field")));
+		}
+		finally
+		{
+			ZoneChooser.setQuestMonsters(null);
+		}
 		final ZoneChooser.Choice allFull = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", null, alpha, 100_000L, Map.of("Home Field", 10, "Imp Hills", 20), 4), spill, null);
 		check("with the fields full too it picks the least crowded real field, never the lone spawn", (allFull != null) && "Imp Hills".equals(allFull.zone().name()));
 		final ZoneChooser.Choice stayLone = ZoneChooser.choose(new ZoneChooser.Situation(7, "Elf", spill.zone("Lone Spawn"), alpha, 100_000L, null, 4), spill, null);

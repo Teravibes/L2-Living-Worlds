@@ -1668,13 +1668,18 @@ final class PhantomHunterDriver
 		return best;
 	}
 
-	/** @return the OTHER live aggressive monsters that would join a fight with {@code target}: those whose aggro range covers it */
+	/** A monster this far above or below another is on another floor (the same gap the retaliation and cold searches use, FPC-488). */
+	static final int OTHER_FLOOR_Z = 800;
+
+	/** @return the OTHER live aggressive monsters on its floor that would join a fight with {@code target}: those whose aggro range covers it */
 	public static List<Monster> aggroPulled(Monster target, List<Monster> nearby)
 	{
 		final List<Monster> pulled = new ArrayList<>();
 		for (Monster other : nearby)
 		{
-			if ((other != target) && other.isAggressive() && (other.getAggroRange() > 0) && (other.calculateDistance2D(target) <= other.getAggroRange()))
+			// Not one on another floor: a dungeon under the field (Catacomb of Dark Omens under Dark Forest) cannot join the fight
+			// through the rock, and counting its level 50 to 75 monsters made every field monster above a fight to lose (FPC-544).
+			if ((other != target) && other.isAggressive() && (other.getAggroRange() > 0) && (Math.abs(other.getZ() - target.getZ()) < OTHER_FLOOR_Z) && (other.calculateDistance2D(target) <= other.getAggroRange()))
 			{
 				pulled.add(other);
 			}

@@ -69,6 +69,7 @@ function lpPanel(id, html, cls){
   sec.firstChild.addEventListener("click", lpOnClick);
   sec.firstChild.addEventListener("input", lpOnInput);
   sec.firstChild.addEventListener("change", lpOnChange);
+  sec.firstChild.addEventListener("mouseover", lpShowCutText);
   return sec;
 }
 function lpBuildPanels(){
@@ -274,6 +275,7 @@ function lpRenderView(){
   const body = root.querySelector("[data-lp-body]");
   const keep = body ? body.scrollTop : 0;
   const was = page + ":" + lpState.selected + ":" + lpState.clan;
+  const open = (lpState._pageWas === was) ? lpOpenLists(body) : [];
   if (page === "__lp"){
     const rc = document.getElementById("lpRosterCount");
     if (rc) rc.textContent = lpState.cluster ? String(lpState.cluster.length) : String(lpFiltered().length);
@@ -286,6 +288,7 @@ function lpRenderView(){
   else if (page === "__lp_rank") body.innerHTML = lpRankingsHtml(lpFiltered());
   else if (page === "__lp_clans") body.innerHTML = lpClansPageHtml();
   else if (page === "__lp_market") lpRenderMarket(body);
+  lpReopenLists(body, open);
   if (body && page !== "__lp_market" && lpState._pageWas === was) body.scrollTop = keep;
   lpState._pageWas = was;
 }
@@ -310,9 +313,23 @@ function lpRenderSide(){
   const byId = {};
   lpBots().forEach(b => byId[String(b.id)] = b);
   const keep = el.scrollTop;
+  const same = lpState._sideWas === lpState.side + ":" + lpState.selected;
+  const open = same ? lpOpenLists(el) : [];
   el.innerHTML = lpState.side === "roster" ? lpRosterHtml(byId) : lpSideCardHtml(byId[String(lpState.selected)]);
-  if (lpState._sideWas === lpState.side + ":" + lpState.selected) el.scrollTop = keep;
+  lpReopenLists(el, open);
+  if (same) el.scrollTop = keep;
   lpState._sideWas = lpState.side + ":" + lpState.selected;
+}
+// Text cut short with "..." shows in full when the mouse rests on it.
+function lpShowCutText(ev){
+  const el = ev.target;
+  if (!el || !el.textContent || el.hasAttribute("title") || el.children.length) return;
+  if (el.scrollWidth > el.clientWidth + 1) el.title = el.textContent.trim();
+}
+// Which lists ("Show as a list" and the like) are open, so a refresh draws them open again.
+function lpOpenLists(el){ return el ? Array.from(el.querySelectorAll("details"), d => d.open) : []; }
+function lpReopenLists(el, open){
+  if (el) el.querySelectorAll("details").forEach((d, i) => { if (open[i]) d.open = true; });
 }
 // One click handler for every page of the section.
 function lpOnClick(ev){
@@ -605,7 +622,7 @@ function lpClanGoalsHtml(c){
     const spent = (g.spends !== false && budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
     const waits = g.waits ? String(g.waits) : '';
     const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, waits, since].filter(Boolean).join(' · ');
-    return '<div class="lp-row"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
+    return '<div class="lp-row lp-row-full"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
       (Number(g.item) > 0 ? lpIconHtml(g.item, g.text, 32) : '<span class="lp-goal-kind">' + escapeHtml((kinds[g.kind] || String(g.kind)).charAt(0)) + '</span>') +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(g.text)) + ' <span class="lp-muted">' + escapeHtml(kinds[g.kind] || String(g.kind)) + '</span></div>' +
       '<div class="lp-row-sub">' + escapeHtml(sub) + '</div>' +
@@ -862,10 +879,11 @@ function lpBaseline(m, span, spanWords){
     const orders = Array.isArray(bo.orders) ? bo.orders : [];
     const refines = Array.isArray(bo.refines) ? bo.refines : [];
     html += '<h4>Buy orders' + (bo.on ? '' : ' (off)') + '</h4><p class="lp-muted">' + lpNum(bo.open || 0) + ' open, holding ' + lpAdena(bo.locked) + ' adena.</p>' +
-      (orders.length ? '<table class="lp-mk-table"><thead><tr><th>Item</th><th class="n">Still wanted</th><th class="n">Price each</th><th class="n">Held</th><th>Town</th><th>Buyer</th><th class="n">Runs out in</th></tr></thead><tbody>' +
+      (orders.length < Number(bo.open || 0) ? '<p class="lp-muted">Showing the ' + lpNum(orders.length) + ' that hold the most adena.</p>' : '') +
+      (orders.length ? '<div class="lp-mk-scroll"><table class="lp-mk-table"><thead><tr><th>Item</th><th class="n">Still wanted</th><th class="n">Price each</th><th class="n">Held</th><th>Town</th><th>Buyer</th><th class="n">Runs out in</th></tr></thead><tbody>' +
         orders.map(o => '<tr><td>' + lpItemCell(o.item, o.name) + '</td><td class="n">' + lpNum(Number(o.count)) + '</td><td class="n">' + lpAdena(o.price) + '</td><td class="n">' + lpAdena(Number(o.count) * Number(o.price)) + '</td>' +
           '<td>' + escapeHtml(String(o.town)) + '</td><td>' + escapeHtml(String(o.buyer)) + '</td><td class="n">' + lpAge(Math.max(0, Number(o.expires) - Number(m.generatedAt || Date.now()))) + '</td></tr>').join('') +
-        '</tbody></table>' : '') +
+        '</tbody></table></div>' : '') +
       (refines.length ? '<table class="lp-mk-table"><thead><tr><th>Refining for</th><th class="n">Count</th><th>Town</th><th>Crafter</th></tr></thead><tbody>' +
         refines.map(r => '<tr><td>' + lpItemCell(r.item, r.name) + '</td><td class="n">' + lpNum(Number(r.count)) + '</td><td>' + escapeHtml(String(r.town)) + '</td><td>' + escapeHtml(String(r.crafter)) + '</td></tr>').join('') +
         '</tbody></table>' : '');

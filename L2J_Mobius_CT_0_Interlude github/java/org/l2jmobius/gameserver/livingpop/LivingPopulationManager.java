@@ -5786,7 +5786,7 @@ public class LivingPopulationManager
 		final StringBuilder sb = new StringBuilder();
 		sb.append("{\"on\":").append(_buyOrdersOn).append(",\"open\":").append(open.size()).append(",\"locked\":").append(_buyOrders.locked()).append(",\"orders\":[");
 		open.sort(java.util.Comparator.comparingLong(BuyOrders.Order::locked).reversed());
-		for (int i = 0; i < Math.min(30, open.size()); i++)
+		for (int i = 0; i < Math.min(500, open.size()); i++) // up to 500, the most adena first: the Market view lists them in a scrolling box
 		{
 			final BuyOrders.Order order = open.get(i);
 			final ColdBot buyer = botById(order.buyer());

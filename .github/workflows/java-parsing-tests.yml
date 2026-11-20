@@ -208,6 +208,8 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/TownCrowd.java" \
             "java/org/l2jmobius/gameserver/livingpop/DropYield.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownStock.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BuyOrders.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ZoneYield.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdRisk.java" \
             "java/org/l2jmobius/gameserver/livingpop/MonsterLedger.java" \
             "java/org/l2jmobius/gameserver/livingpop/SimGameClock.java" \

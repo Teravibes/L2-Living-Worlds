@@ -601,7 +601,7 @@ body.lp-active { overflow-x: hidden; }
 .lp-page .lp-list summary { cursor: pointer; color: var(--stone); }
 .lp-page .lp-item-list { display: grid; gap: 3px; margin-top: 6px; }
 .lp-page .lp-item-list div { display: flex; align-items: center; gap: 8px; }
-.lp-page .lp-item-list span { flex: 1; color: var(--ink); }
+.lp-page .lp-item-list span:not(.lp-ico) { flex: 1; color: var(--ink); }
 .lp-page .lp-item-list b { color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
 .lp-page .lp-item-cell { display: inline-flex; align-items: center; gap: 8px; }
 .lp-page .lp-strip { display: inline-flex; gap: 2px; flex-wrap: wrap; }

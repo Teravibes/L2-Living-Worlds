@@ -948,7 +948,7 @@ public final class ColdLife
 			return false;
 		}
 
-		/** @return the fewest crafts that are worth the trip to Devil's Isle for shots; a smaller batch is crafted on the spot and delivered */
+		/** @return the fewest crafts of shots it buys the materials for in Giran (FPC-555: crafted there at once); a smaller batch is crafted wherever it shops */
 		default long isleMinCrafts()
 		{
 			return 0L;

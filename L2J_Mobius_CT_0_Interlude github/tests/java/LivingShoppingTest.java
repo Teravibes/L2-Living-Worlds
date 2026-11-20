@@ -562,15 +562,14 @@ public class LivingShoppingTest extends LivingTestFixtures
 		merchant.setActivity(ColdLife.IN_TOWN);
 		merchant.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
 		final List<DecisionLog.Event> log = new ArrayList<>();
-		long now = LivingTravelTest.runUntil(merchant, 1L, context, log, b -> ColdLife.CRAFTING.equals(b.getActivity()));
+		final long escapesBefore = merchant.getEscapes();
+		long now = LivingTravelTest.runUntil(merchant, 1L, context, log, b -> ColdLife.DELIVERING.equals(b.getActivity()));
 		check("Sateya changes class to Artisan, whatever its id", (ClassPath.next(53, 1L, "Sateya") == 56) && (ClassPath.next(53, 1L, "Other") != -1));
 		check("it learned the recipe from the town's stock", (merchant.getRecipes() & ShotCrafting.bit(ssD)) != 0);
 		check("it carries the shots it will craft to Gludio", (merchant.getCarryItem() == 1463) && (merchant.getCarryCount() == 2028L) && "Gludio".equals(merchant.getCarryTown()));
-		check("it sits on Devil's Isle for the half hour", ColdLife.CRAFTING.equals(merchant.getActivity()) && (merchant.getLeg().durationMs() == 30 * 60_000L) && (merchant.getX() == 43408));
-		check("the gatekeeper to the isle is free at its level", merchant.getAdena() <= (100_000L - 5000L - 18_473L));
-		final long escapes = merchant.getEscapes();
-		now = LivingTravelTest.runUntil(merchant, now, context, log, b -> ColdLife.DELIVERING.equals(b.getActivity()));
-		check("it read a Scroll of Escape to leave", merchant.getEscapes() == (escapes - 1L));
+		// FPC-555: it crafts in Giran at once, as a player crafts where it stands; no trip to Devil's Isle, no scroll back.
+		check("it crafts the batch in Giran at once", log.stream().anyMatch(e -> e.text().startsWith("Crafted 2,028 shots (item 1463) in Giran")) && log.stream().noneMatch(e -> e.text().contains("Devil's Isle")));
+		check("it reads no Scroll of Escape", merchant.getEscapes() == escapesBefore);
 		check("it heads to Gludio to sell", "Gludio".equals(merchant.getTown()) && listed.isEmpty());
 		LivingTravelTest.runUntil(merchant, now, context, log, b -> !ColdLife.DELIVERING.equals(b.getActivity()));
 		check("the shots go on sale in Gludio under its id", listed.equals(List.of("Gludio:1:1463:2028")) && (merchant.getCarryCount() == 0L));
@@ -646,7 +645,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		noScroll.setGearTier(9);
 		final List<DecisionLog.Event> noScrollLog = new ArrayList<>();
 		ColdLife.advance(noScroll, 3_600_000L, 3_600_000L, context, noScrollLog);
-		check("without a Scroll of Escape for the isle the craft errand is blocked (and logged as such)", ColdLife.HUNTING.equals(noScroll.getActivity()) && (noScroll.getTown() == null));
+		check("without a Scroll of Escape she still goes to craft: there is no isle to leave (FPC-555)", noScrollLog.stream().noneMatch(e -> e.text().contains("no way to the isle")) && (noScroll.getTown() != null));
 
 		shotStock.clear();
 		final ColdBot carrying = bot(25, "Hunt", 100_000L, 1_000_000L, 5L, 5200);
@@ -731,8 +730,8 @@ public class LivingShoppingTest extends LivingTestFixtures
 		smith.setTown("Giran");
 		smith.setActivity(ColdLife.IN_TOWN);
 		smith.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
-		LivingTravelTest.runUntil(smith, 1L, context, new ArrayList<>(), b -> ColdLife.CRAFTING.equals(b.getActivity()));
-		check("as a Warsmith the Merchant still goes to craft", ColdLife.CRAFTING.equals(smith.getActivity()) && (smith.getCarryCount() > 0L));
+		LivingTravelTest.runUntil(smith, 1L, context, new ArrayList<>(), b -> ColdLife.DELIVERING.equals(b.getActivity()));
+		check("as a Warsmith the Merchant still crafts", ColdLife.DELIVERING.equals(smith.getActivity()) && (smith.getCarryCount() > 0L));
 
 		// A hunter that fires D shots buys them only from the shop in Gludio: it goes there, and the shots leave the stock.
 		final ColdBot hunter = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
@@ -785,7 +784,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("outgrown D shots go back to the shop", grownLog.stream().anyMatch(e -> e.text().startsWith("Sold its 1,000 old shots (item 1463) back to the shop in Gludio for 14,000 adena")) && (shotStock.getOrDefault("Gludio:1463", 0L) == 1000L) && (grown.getShotItem() == 1464));
 		check("the bot is paid what the shop charges", grown.getAdena() >= 10_000L);
 
-		// Above the free-teleport level the Merchant still pays no fee between towns (alt and warehouse), only the isle.
+		// Above the free-teleport level the Merchant still pays no fee between towns (alt and warehouse), and no isle since FPC-555.
 		shotStock.clear();
 		final ColdBot rich = bot(45, "Hunt", 100_000L, 10L, 2L, 0);
 		rich.setClassId(118);
@@ -796,9 +795,9 @@ public class LivingShoppingTest extends LivingTestFixtures
 		rich.setActivity(ColdLife.IN_TOWN);
 		rich.setLeg(TravelLeg.stay(new Point(100_000, 0, 0), 0L, 0L));
 		final List<DecisionLog.Event> richLog = new ArrayList<>();
-		LivingTravelTest.runUntil(rich, 1L, context, richLog, b -> ColdLife.CRAFTING.equals(b.getActivity()));
+		LivingTravelTest.runUntil(rich, 1L, context, richLog, b -> ColdLife.DELIVERING.equals(b.getActivity()));
 		check("it went to Giran for the materials at no gatekeeper cost", richLog.stream().anyMatch(e -> e.text().contains("Goes to Giran") && e.text().contains("gatekeeper 0 adena")));
-		check("only the gatekeeper to the isle was paid", ColdLife.CRAFTING.equals(rich.getActivity()) && (rich.getAdena() >= (100_000L - 18_473L - 5_700L - 2_000L)));
+		check("and no gatekeeper to an isle was paid", ColdLife.DELIVERING.equals(rich.getActivity()) && richLog.stream().noneMatch(e -> e.text().contains("Devil's Isle")) && (rich.getAdena() >= (100_000L - 18_473L - 2_000L)));
 
 		check("Sateriok goes Fighter, Warrior, Gladiator, Duelist", (ClassPath.next(0, 7L, "aiSateriok") == 1) && (ClassPath.next(1, 7L, "aiSateriok") == 2) && (ClassPath.next(2, 7L, "aiSateriok") == 88));
 		check("SonOfZion's Mystic goes Cleric, Bishop", (ClassPath.next(10, 5L, "aiSonOfZion") == 15) && (ClassPath.next(15, 5L, "aiSonOfZion") == 16));

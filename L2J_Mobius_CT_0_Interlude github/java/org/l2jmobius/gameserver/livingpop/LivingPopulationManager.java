@@ -5553,6 +5553,15 @@ public class LivingPopulationManager
 			}
 			return;
 		}
+		final Set<Long> present = new HashSet<>();
+		_bots.forEach(bot -> present.add(bot.getId()));
+		for (long buyer : _buyOrders.buyers())
+		{
+			if (!present.contains(buyer))
+			{
+				_buyOrders.cancel(buyer); // a bot no longer in the world (removed, or a reset before this was saved): nothing is paid back to it
+			}
+		}
 		for (BuyOrders.Order gone : _buyOrders.expire(now))
 		{
 			payOwner(gone.buyer(), gone.locked(), EconomyLedger.Flow.ORDER_REFUNDS, gone.town());
@@ -6803,6 +6812,7 @@ public class LivingPopulationManager
 			}
 			_bots.remove(bot);
 			_removals.remove(id);
+			_buyOrders.cancel(id); // its buy orders, plans and waiting pieces go with it (the held adena with the bot)
 			removed++;
 			LOGGER.info("LivingPopulation: removed bot '" + bot.getName() + "' (level " + bot.getLevel() + ") and its character.");
 		}
@@ -6901,6 +6911,7 @@ public class LivingPopulationManager
 			_busyLoaded = true; // the record is empty on purpose now: the file is replaced by it
 		}
 		_orders.gearOrders().clear();
+		_buyOrders.clear(); // the bots' buy orders and the adena they held go with their bots
 		_wanted.clear(); // the crafters that posted these are gone
 		_recipeGoalsAt = Long.MIN_VALUE; // the recipe goals are posted again on the next tick
 		saveLedger();
@@ -6908,6 +6919,7 @@ public class LivingPopulationManager
 		saveBusyHours();
 		saveRequests(); // before the orders: what is owed to players is on disk before their orders are gone
 		saveGearOrders();
+		_stateFiles.saveBuyOrders();
 		try
 		{
 			saveTownStock();

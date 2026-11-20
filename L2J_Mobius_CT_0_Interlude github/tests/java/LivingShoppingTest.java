@@ -1033,7 +1033,9 @@ public class LivingShoppingTest extends LivingTestFixtures
 		restored.expire(2000L);
 		check("a miss runs out", !restored.missed(9L, 2400, 2000L) && !restored.encode().contains("M 9 2400"));
 		restored.forgetMiss(9L, 2400);
+		check("the book names every bot it holds something for", restored.buyers().contains(9L));
 		restored.cancel(9L);
+		check("a cancelled buyer is gone from the book", !restored.buyers().contains(9L));
 		check("a buyer that leaves takes its pickups with it", restored.pickups(9L).isEmpty());
 	}
 

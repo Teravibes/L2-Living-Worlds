@@ -344,6 +344,17 @@ public final class BuyOrders
 		return gone;
 	}
 
+	/** @return every bot the book holds something for: open orders, refining plans, pickups and misses */
+	public synchronized java.util.Set<Long> buyers()
+	{
+		final java.util.Set<Long> ids = new java.util.TreeSet<>();
+		_orders.values().forEach(order -> ids.add(order.buyer()));
+		_refines.forEach(refine -> ids.add(refine.crafter()));
+		_pickups.keySet().forEach(key -> ids.add(key.buyer()));
+		ids.addAll(_missed.keySet());
+		return ids;
+	}
+
 	/** @return every open order, oldest first */
 	public synchronized List<Order> orders()
 	{

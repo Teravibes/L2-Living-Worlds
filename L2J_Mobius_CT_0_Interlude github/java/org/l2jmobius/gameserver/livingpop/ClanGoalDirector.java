@@ -332,6 +332,16 @@ final class ClanGoalDirector
 					_ledger.rest(clanId, goal, now + settings.retryMs());
 					return null;
 				}
+				final int inRange = membersInRange(raids, goal.target(), members);
+				if ((inRange >= 0) && (inRange < RAID_MEMBERS))
+				{
+					// The members outgrew the boss (or it left the list): a goal on a boss they can no longer go against would only wait out
+					// its stale time, so the leader looks for another boss at once (FPC-567).
+					raids.cancelClanRaid(clanId);
+					_ledger.log(clanId, now, "Gave up on " + bossName(raids, goal.target()) + ": only " + inRange + " members are still in its level range");
+					_ledger.rest(clanId, goal, now + settings.retryMs());
+					return null;
+				}
 				if (!raids.clanRaidPending(clanId))
 				{
 					raids.requestClanRaid(clanRaid(clanId, members, goal, settings)); // asked again after a restart (the director keeps no requests)
@@ -497,7 +507,7 @@ final class ClanGoalDirector
 					able.add(member);
 				}
 			}
-			if (able.size() < 3)
+			if (able.size() < RAID_MEMBERS)
 			{
 				continue; // a clan raid is the clan's own: a few members at least
 			}
@@ -1062,6 +1072,30 @@ final class ClanGoalDirector
 				return "raid " + bossName(raids, goal.target()) + ((goal.item() == 0) ? " for the loot" : (" for " + name(goal.item()) + who));
 			}
 		}
+	}
+
+	/** How many members a clan raid goal needs in the boss's level range: to take the goal and to keep it (FPC-567). */
+	static final int RAID_MEMBERS = 3;
+
+	/** @return how many members' levels are in the boss's range, or -1 when the boss is not on the list (not loaded yet: the goal is kept) */
+	static int membersInRange(RaidDirector raids, int bossId, List<ColdBot> members)
+	{
+		for (RaidDirector.BossInfo boss : raids.bosses())
+		{
+			if (boss.id() == bossId)
+			{
+				int count = 0;
+				for (ColdBot member : members)
+				{
+					if (raids.inRange(boss, member.getLevel()))
+					{
+						count++;
+					}
+				}
+				return count;
+			}
+		}
+		return -1;
 	}
 
 	static String bossName(RaidDirector raids, int bossId)

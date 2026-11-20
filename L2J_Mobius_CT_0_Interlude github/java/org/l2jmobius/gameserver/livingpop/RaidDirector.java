@@ -286,6 +286,7 @@ public final class RaidDirector
 	}
 
 	private final Map<Integer, ClanRaid> _clanRaids = new HashMap<>(); // clan -> the raid its leader asked for
+	private volatile Set<Integer> _clanBossIds = Set.of(); // the bosses of _clanRaids, read without the lock by the measurer's queue (FPC-568)
 	private final List<ClanResult> _clanResults = new ArrayList<>();
 	private final Map<Integer, String> _clanWhy = new HashMap<>(); // clan -> why its raid did not set off at the last check (FPC-514), not saved: worked out again at each check
 
@@ -513,6 +514,7 @@ public final class RaidDirector
 					continue; // the goal waits (or its team's buffs are still being measured)
 				}
 				_clanRaids.remove(clan.clanId());
+				clanBossesChanged();
 				_clanWhy.remove(clan.clanId());
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
 				final boolean started = start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
@@ -647,6 +649,9 @@ public final class RaidDirector
 	/** The most bosses the survey line names among those whose best team falls short of the win chance. */
 	private static final int SURVEY_NAMED = 5;
 
+	/** How many of the closest bosses get a detail line with their best team's numbers (FPC-566). */
+	private static final int SURVEY_DETAIL = 3;
+
 	/**
 	 * One check's account of why the world raid bosses with bots in their level range got no party (FPC-558). Before this only the grand
 	 * bosses said why they waited; a run where no boss above level 25 was ever raided said nothing about the cause.
@@ -664,6 +669,7 @@ public final class RaidDirector
 		int _weak;
 		private final List<double[]> _short = new ArrayList<>(); // {chance, team size, kill minutes, index into _shortNames}
 		private final List<String> _shortNames = new ArrayList<>();
+		private final List<String> _shortDetail = new ArrayList<>(); // RaidPlanner.explain of each best team (FPC-566)
 
 		Survey(List<ColdBot> bots)
 		{
@@ -720,6 +726,7 @@ public final class RaidDirector
 			if (best != null)
 			{
 				_shortNames.add(boss.name() + " (level " + boss.level() + ")");
+				_shortDetail.add(RaidPlanner.explain(boss.planned(), best, params, buffs));
 				_short.add(new double[]
 				{
 					best.winChance(),
@@ -745,6 +752,12 @@ public final class RaidDirector
 				closest.append((i == 0) ? "" : "; ").append(_shortNames.get((int) row[3])).append(' ').append(Math.round(row[0] * 100.0)).append("% with ").append((int) row[1]).append(" bots, kill ").append(Double.isFinite(row[2]) ? Math.round(row[2]) + " min" : "never");
 			}
 			LOGGER.info("LivingPopulation: raid check, world bosses in the bots' level range: " + _went + " got a party, " + _down + " down (dead, fought or a retry wait), " + _few + " with under " + _config.planner().minSize() + " free bots in range, " + _noTank + " with no tank among them, " + _noHealer + " with no healer, " + _measuring + " waiting on buff measuring, " + _weak + " where the best team stays under the " + Math.round(_config.planner().minWinChance() * 100.0) + "% win chance" + (closest.length() == 0 ? "" : (" (closest: " + closest + ")")) + ".");
+			// The closest bosses' best teams in numbers (FPC-566): what the fight model was given and what it made of it.
+			for (int i = 0; (i < _short.size()) && (i < SURVEY_DETAIL); i++)
+			{
+				final double[] row = _short.get(i);
+				LOGGER.info("LivingPopulation: raid check detail, " + _shortNames.get((int) row[3]) + " at " + Math.round(row[0] * 100.0) + "%: " + _shortDetail.get((int) row[3]) + ".");
+			}
 		}
 	}
 
@@ -989,6 +1002,27 @@ public final class RaidDirector
 	public synchronized void requestClanRaid(ClanRaid raid)
 	{
 		_clanRaids.put(raid.clanId(), raid);
+		clanBossesChanged();
+	}
+
+	/** Takes a new snapshot of the clan raids' bosses. Hold this director's lock. */
+	private void clanBossesChanged()
+	{
+		final Set<Integer> ids = new HashSet<>();
+		for (ClanRaid raid : _clanRaids.values())
+		{
+			ids.add(raid.bossId());
+		}
+		_clanBossIds = Set.copyOf(ids);
+	}
+
+	/**
+	 * @return the bosses clans asked to raid, as of the last change: safe to read without this director's lock (the raid measurer reads it under
+	 *         ColdBody.class to measure their teams first, FPC-568)
+	 */
+	public Set<Integer> clanBossIds()
+	{
+		return _clanBossIds;
 	}
 
 	/** Drops a clan's raid goal that has not set off. */
@@ -996,6 +1030,7 @@ public final class RaidDirector
 	{
 		_clanRaids.remove(clanId);
 		_clanWhy.remove(clanId);
+		clanBossesChanged();
 	}
 
 	/** @return why the clan's raid did not set off at the last check, or null when it was not looked at (FPC-514) */

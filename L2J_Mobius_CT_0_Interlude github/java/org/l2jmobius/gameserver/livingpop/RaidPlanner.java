@@ -766,6 +766,133 @@ public final class RaidPlanner
 		return new Team(List.copyOf(given), kill, ratio, win, tankSpent, othersSpent, (multiples == null) ? null : java.util.Arrays.stream(multiples).boxed().toList(), tank.id());
 	}
 
+	/**
+	 * A one line account of a planned fight, for the log (FPC-566): the tank's HP and P.Def with its party's buffs, the healing a second, the
+	 * others' average HP and defences, the team's damage, the measured buff gains, the boss's load a second on the tank and on each other member
+	 * (its plain hits and skills, minions left out), the kill time and how much of the tank's and the others' HP the fight takes (1 = they fall
+	 * before the boss). It changes nothing.
+	 * @param buffs the host's measure (null: the buffers' multiple on the whole team)
+	 */
+	public static String explain(Boss boss, Team team, Params params, Buffs buffs)
+	{
+		final List<Member> members = forSide(boss, team.members());
+		final int size = members.size();
+		double tankHp = 0.0;
+		double tankPDef = 0.0;
+		double tankMDef = 0.0;
+		double healing = 0.0;
+		double dps = 0.0;
+		double othersHp = 0.0;
+		double othersPDef = 0.0;
+		double othersMDef = 0.0;
+		int others = 0;
+		int healers = 0;
+		int buffers = 0;
+		int tanks = 0;
+		double gainDamage = 0.0;
+		double gainHp = 0.0;
+		double gainPDef = 0.0;
+		int weakGains = 0;
+		final double[] hps = new double[size];
+		final double[] pDefs = new double[size];
+		int tankAt = -1;
+		for (int i = 0; i < size; i++)
+		{
+			final Member member = members.get(i);
+			BuffGain got = BuffGain.NONE;
+			if (buffs != null)
+			{
+				final int start = (i / PARTY_SIZE) * PARTY_SIZE;
+				final BuffGain gain = buffs.gain(members.subList(start, Math.min(size, start + PARTY_SIZE)), member);
+				got = (gain == null) ? BuffGain.NONE : gain;
+			}
+			gainDamage += got.damage();
+			gainHp += got.hp();
+			gainPDef += got.pDef();
+			if ((got.hp() < 0.5) || (got.pDef() < 0.5) || (got.damage() < 0.5))
+			{
+				weakGains++;
+			}
+			hps[i] = member.hp() * Math.max(0.0, got.hp());
+			pDefs[i] = member.pDef() * Math.max(0.0, got.pDef());
+			dps += member.dps() * ((buffs == null) ? 1.0 : Math.max(0.0, got.damage()));
+			switch (member.seat())
+			{
+				case TANK ->
+				{
+					tanks++;
+					// The tank is the sturdiest tank seat, as fight picks it.
+					if ((tankAt < 0) || ((hps[i] * pDefs[i]) > (hps[tankAt] * pDefs[tankAt])))
+					{
+						tankAt = i;
+					}
+				}
+				case HEALER ->
+				{
+					healers++;
+					healing += member.healPerSecond();
+				}
+				case BUFFER -> buffers++;
+				default ->
+				{
+				}
+			}
+		}
+		final boolean tankFound = tankAt >= 0;
+		if (tankFound)
+		{
+			tankHp = hps[tankAt];
+			tankPDef = pDefs[tankAt];
+			tankMDef = members.get(tankAt).mDef();
+		}
+		for (int i = 0; i < size; i++)
+		{
+			if (i != tankAt)
+			{
+				othersHp += hps[i];
+				othersPDef += pDefs[i];
+				othersMDef += members.get(i).mDef();
+				others++;
+			}
+		}
+		double tankPower = boss.hitsPerSecond() * boss.pAtk();
+		double tankMagic = 0.0;
+		double areaPower = 0.0;
+		double areaMagic = 0.0;
+		for (Strike strike : boss.strikes())
+		{
+			if (strike.hp() > 0.0)
+			{
+				continue;
+			}
+			if (strike.area())
+			{
+				areaPower += strike.power() * strike.perSecond();
+				areaMagic += strike.magicPower() * strike.perSecond();
+			}
+			else
+			{
+				tankPower += strike.power() * strike.perSecond();
+				tankMagic += strike.magicPower() * strike.perSecond();
+			}
+		}
+		final double scale = params.hitScale() * params.burst();
+		final double avgPDef = (others > 0) ? (othersPDef / others) : 0.0;
+		final double avgMDef = (others > 0) ? (othersMDef / others) : 0.0;
+		final double tankLoad = scale * (((tankPower + areaPower) / Math.max(1.0, tankPDef)) + ((tankMagic + areaMagic) / Math.max(1.0, tankMDef)));
+		final double areaLoad = (others > 0) ? (scale * ((areaPower / Math.max(1.0, avgPDef)) + (areaMagic / Math.max(1.0, avgMDef)))) : 0.0;
+		final StringBuilder sb = new StringBuilder();
+		sb.append(size).append(" bots (").append(tanks).append(" tank, ").append(healers).append(" healer, ").append(buffers).append(" buffer, ").append(size - tanks - healers - buffers).append(" damage); ");
+		sb.append(tankFound ? ("tank " + Math.round(tankHp) + " HP, P.Def " + Math.round(tankPDef) + ", M.Def " + Math.round(tankMDef)) : "no tank").append("; ");
+		sb.append("healing ").append(Math.round(healing)).append(" HP/s; ");
+		sb.append("others avg ").append((others > 0) ? Math.round(othersHp / others) : 0).append(" HP, P.Def ").append(Math.round(avgPDef)).append(", M.Def ").append(Math.round(avgMDef)).append("; ");
+		sb.append("team damage ").append(Math.round(dps)).append("/s; ");
+		sb.append("buff gains avg damage x").append(String.format(java.util.Locale.US, "%.2f", gainDamage / Math.max(1, size))).append(", HP x").append(String.format(java.util.Locale.US, "%.2f", gainHp / Math.max(1, size))).append(", P.Def x").append(String.format(java.util.Locale.US, "%.2f", gainPDef / Math.max(1, size))).append(" (").append(weakGains).append(" under x0.5); ");
+		sb.append("boss load on the tank ").append(Math.round(tankLoad)).append(" HP/s, area on each other ").append(Math.round(areaLoad)).append(" HP/s; ");
+		sb.append("kill ").append(Double.isFinite(team.killSeconds()) ? (Math.round(team.killSeconds()) + " s") : "never").append(", HP taken: tank ").append(Math.round(team.tankSpent() * 100.0)).append("%, others ").append(Math.round(team.othersSpent() * 100.0)).append('%');
+		return sb.toString();
+	}
+
 	/** @return the team with each member's magic share of damage at the side's magic factor (the team itself when the factor is 1 or nobody casts) */
 	static List<Member> forSide(Boss boss, List<Member> team)
 	{

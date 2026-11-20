@@ -192,6 +192,41 @@ final class LivingPopulationRaidRuntime
 
 	private final Map<Player, RaidMeasures> _raidMeasures = new java.util.IdentityHashMap<>();
 
+	/**
+	 * The raid measures of hunting bodies that fell out of {@link #_coldBodies}, by the body's key (FPC-568). A bot whose body is built again in the
+	 * same state (same level, gear, skills, shots and buffs: the same key) gets its measures back instead of being measured from the start. Before,
+	 * with a few hundred bots the 512 bodies turned over all the time and every body that fell out took its measures with it, so the measurer
+	 * never caught up. Bounded, eldest out; a changed bot has a new key and is measured again, as it must.
+	 */
+	private final Map<String, RaidMeasures> _retiredMeasures = new LinkedHashMap<>(64, 0.75f, true)
+	{
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, RaidMeasures> eldest)
+		{
+			return size() > RETIRED_MEASURES;
+		}
+	};
+
+	private static final int RETIRED_MEASURES = 1024;
+
+	/** Bodies whose measures were kept when they fell out, and bodies that got them back, since the last read (FPC-568 log). Under ColdBody.class. */
+	private int _measuresKept;
+	private int _measuresBack;
+
+	/** @return "kept/back" since the last call, for the measuring log line, and starts the counts again */
+	String takeMeasureReuse()
+	{
+		synchronized (ColdBody.class)
+		{
+			final String out = _measuresKept + " kept, " + _measuresBack + " reused";
+			_measuresKept = 0;
+			_measuresBack = 0;
+			return out;
+		}
+	}
+
 
 	private final Map<Integer, org.l2jmobius.gameserver.model.actor.instance.Monster> _raidBossBodies = new HashMap<>();
 
@@ -295,6 +330,19 @@ final class LivingPopulationRaidRuntime
 	};
 
 
+	/** Keeps a hunting body's finished raid measures under its key as it falls out of the cache (FPC-568). Hold ColdBody.class. */
+	private void retireMeasures(String key, Player body)
+	{
+		final RaidMeasures holder = _raidMeasures.get(body);
+		if ((holder == null) || (holder.done.isEmpty() && holder.gains.isEmpty()))
+		{
+			return;
+		}
+		// Its queued jobs stay counted: each takes its key off pending and the count when it runs, then drops itself (its body is gone).
+		_retiredMeasures.put(key, holder);
+		_measuresKept++;
+	}
+
 	void disposeColdBody(Player body)
 	{
 		_raidMeasures.remove(body);
@@ -342,6 +390,7 @@ final class LivingPopulationRaidRuntime
 		{
 			if (size() > 512)
 			{
+				retireMeasures(eldest.getKey(), eldest.getValue());
 				disposeColdBody(eldest.getValue());
 				return true;
 			}
@@ -595,6 +644,15 @@ final class LivingPopulationRaidRuntime
 				throw e;
 			}
 			bodies.put(key, body);
+			if (bodies == _coldBodies)
+			{
+				final RaidMeasures back = _retiredMeasures.remove(key);
+				if (back != null)
+				{
+					_raidMeasures.put(body, back); // the same state as the body that fell out: its measures stand (FPC-568)
+					_measuresBack++;
+				}
+			}
 		}
 		// The Newbie Helper's buffs it has now (the body is shared by bots with the same set, and kept on it for as long as they last).
 		for (int skillId = 4322; skillId <= 4331; skillId++)
@@ -1958,7 +2016,27 @@ final class LivingPopulationRaidRuntime
 				final long stale = (config == null) ? 0L : (2L * config.checkMs());
 				final long now = LivingClock.now();
 				_raidGainWaiting.values().removeIf(asked -> (now - asked) > stale);
-				final Integer first = _raidGainWaiting.isEmpty() ? null : _raidGainWaiting.keySet().iterator().next();
+				// A boss a clan asked for goes before the open bosses (FPC-568): a clan raid waits on its own team's gains, and the open bosses
+				// in line before it kept it waiting a turn each. Among clan bosses, and among the others, the one that waited longest goes first.
+				final RaidDirector raids = _host.raids();
+				final Set<Integer> clanBosses = (raids == null) ? Set.of() : raids.clanBossIds();
+				Integer first = null;
+				for (Integer waiting : _raidGainWaiting.keySet())
+				{
+					if (clanBosses.contains(waiting))
+					{
+						first = waiting;
+						break;
+					}
+				}
+				if ((first == null) && clanBosses.contains(_boss.id()))
+				{
+					return true; // no clan boss waits before it
+				}
+				if (first == null)
+				{
+					first = _raidGainWaiting.isEmpty() ? null : _raidGainWaiting.keySet().iterator().next();
+				}
 				if ((first == null) || (first == _boss.id()))
 				{
 					return true;
@@ -2876,6 +2954,7 @@ final class LivingPopulationRaidRuntime
 		// Queued measurements were dropped with the thread: forget their keys so a restart measures them again.
 		_raidMeasures.values().forEach(holder -> holder.pending.clear());
 		_raidMeasures.clear();
+		_retiredMeasures.clear();
 		final List<Player> buffed = new ArrayList<>(_raidBuffedBodies.values());
 		_raidBuffedBodies.clear();
 		buffed.addAll(_siegeRunBodies.values());

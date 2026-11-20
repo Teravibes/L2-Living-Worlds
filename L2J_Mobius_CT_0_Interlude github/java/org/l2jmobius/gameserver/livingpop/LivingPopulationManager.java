@@ -3377,7 +3377,8 @@ public class LivingPopulationManager
 			}
 			if (pending != _raidPendingLogged)
 			{
-				LOGGER.info((pending > 0) ? ("LivingPopulation: " + pending + " raid measurements (4.0 damage windows and buff gains) queued; those bots wait for a later raid pass.") : "LivingPopulation: raid measurement backlog cleared.");
+				// With how many bodies' measures were kept as they fell out of the body cache, and reused when built again, since the last line (FPC-568).
+				LOGGER.info((pending > 0) ? ("LivingPopulation: " + pending + " raid measurements (4.0 damage windows and buff gains) queued; those bots wait for a later raid pass (measures " + _raidRuntime.takeMeasureReuse() + ").") : "LivingPopulation: raid measurement backlog cleared.");
 			}
 			_raidPendingLogged = pending;
 			for (String alert : _raids.stats().takeAlerts())

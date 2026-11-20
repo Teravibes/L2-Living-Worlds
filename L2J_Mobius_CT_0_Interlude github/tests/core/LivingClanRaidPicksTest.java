@@ -69,8 +69,9 @@ public class LivingClanRaidPicksTest
 		check("clan raid: never a quest boss (the director refuses it), nor a boss it does not know", !raids.clanMayTake(25146, 1) && !raids.clanMayTake(99999, 1));
 		raids.requestClanRaid(new RaidDirector.ClanRaid(1, Set.of(), 25372, 0, 0L, 50.0));
 		check("clan raid: a boss another clan is after is not taken, the clan's own still is", !raids.clanMayTake(25372, 2) && raids.clanMayTake(25372, 1) && raids.clanMayTake(25375, 2));
+		check("clan raid: its boss goes first in the measuring line (FPC-568)", raids.clanBossIds().equals(Set.of(25372)));
 		raids.cancelClanRaid(1);
-		check("clan raid: free again once that clan drops it", raids.clanMayTake(25372, 2));
+		check("clan raid: free again once that clan drops it", raids.clanMayTake(25372, 2) && raids.clanBossIds().isEmpty());
 	}
 
 	/** FPC-560: a party picks the quest monsters of every member first, not only its leader's. */

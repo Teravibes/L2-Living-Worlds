@@ -201,6 +201,11 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		final RaidPlanner.Buffs drinkerBuffed = (party, m) -> (m.id() == 4) ? new RaidPlanner.BuffGain(1.0, 1_000_000.0, 1_000.0) : RaidPlanner.BuffGain.NONE;
 		check("siege: the saved tank is the one the first wave's fight picked", (RaidPlanner.fightWaves(List.of(boss), two, params, new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, Map.of(), 0.0, RaidPlanner.State.WHOLE, drinkerBuffed)).tankId() == 4L) && (RaidPlanner.fightWaves(List.of(boss), two, params, -1.0, 2).tankId() == 2L));
 		check("potions: on 4.0 a second tank seat's potions do not count, on 2.0 they still do", fourTeam.ratio() < twoTeam.ratio());
+		// FPC-566: the raid check's detail line reads the same team the fight planned, with the sturdiest tank and the measured gains.
+		final RaidPlanner.Buffs halfHp = (party, m) -> (m.id() == 3) ? new RaidPlanner.BuffGain(1.0, 0.4, 1.0) : RaidPlanner.BuffGain.NONE;
+		final String detail = RaidPlanner.explain(area, RaidPlanner.fight(area, two, params, halfHp), params, halfHp);
+		check("raid detail: seats, the sturdiest tank's HP and a weak gain are named", detail.startsWith("3 bots (2 tank, 0 healer, 0 buffer, 1 damage)") && detail.contains("tank 1000000 HP, P.Def 1000") && detail.contains("(1 under x0.5)") && detail.contains("others avg 205 HP"));
+		check("raid detail: the boss's area strikes load each other member", detail.contains("area on each other ") && !detail.contains("area on each other 0 HP/s"));
 	}
 
 	/** RaidPlanner's per-member buff hook (cold sim 4.0 measures each member's gain): the default is the old single multiple, a gain reaches only its own party, and the cap holds. */

@@ -64,7 +64,7 @@ public class PlainsOfDion extends Script
 	{
 		if (npc.isScriptValue(0))
 		{
-			final int i = getRandom(5);
+			final int i = (player.getName() == null) ? (2 + getRandom(3)) : getRandom(5); // a living bot's body can attack with no name: only the shouts without one (FPC-554)
 			if (i < 2)
 			{
 				npc.broadcastSay(ChatType.NPC_GENERAL, MONSTERS_MSG[i].replace("$s1", player.getName()));

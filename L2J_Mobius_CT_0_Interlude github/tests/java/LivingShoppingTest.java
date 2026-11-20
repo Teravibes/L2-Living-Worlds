@@ -771,6 +771,17 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final List<DecisionLog.Event> steadyLog = new ArrayList<>();
 		LivingTravelTest.runUntil(steady, 1L, context, steadyLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
 		check("shots of the grade it fires are kept", steadyLog.stream().noneMatch(e -> e.text().startsWith("Sold its")) && (steady.getSoulshots() >= 3000L));
+		// FPC-570: shots of the kind it fires that sit in its bag and warehouse (picked up or given while it wore another weapon) become its supply.
+		final ColdBot holder = bot(25, "Hunt", 10_000L, 10L, 2L, 0);
+		holder.setSoulshots(0L);
+		holder.setShotItem(1835);
+		holder.getItems().takeIn(1463, 3000L);
+		holder.setTown("Giran");
+		holder.setActivity(ColdLife.IN_TOWN);
+		holder.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> holderLog = new ArrayList<>();
+		LivingTravelTest.runUntil(holder, 1L, context, holderLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("held shots of its kind are loaded, not sold or stored", holderLog.stream().anyMatch(e -> e.text().startsWith("Loaded 3,000 shots (item 1463)")) && (holder.getShotItem() == 1463) && (holder.getSoulshots() >= 3000L) && (holder.getItems().held(1463) == 0L));
 
 		// Outgrown D shots go back onto the shop's shelf and the bot is paid the shop price.
 		shotStock.clear();

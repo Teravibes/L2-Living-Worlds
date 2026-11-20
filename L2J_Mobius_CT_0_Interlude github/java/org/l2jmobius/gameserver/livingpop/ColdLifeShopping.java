@@ -203,6 +203,33 @@ final class ColdLifeShopping
 	}
 
 	/**
+	 * Shots of the kind it fires that sit in its bag or warehouse go to its shot supply (FPC-570). Shots it picked up or was given while
+	 * it wore another weapon went to the bag as loot (a live bot keeps only the shots of its weapon as supply), and stayed there, stored
+	 * or sold, after it changed to the weapon that fires them, while it hunted on without shots. Only when its supply is that kind or
+	 * empty: old shots of another kind are sold first ({@link #sellOldShots}), and it is called again after that.
+	 */
+	static void loadHeldShots(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final int current = shotOf(bot, context);
+		if (current == 0)
+		{
+			return;
+		}
+		if ((bot.getShotItem() != current) && (bot.getSoulshots() > 0L))
+		{
+			return;
+		}
+		final long held = bot.getItems().held(current);
+		if ((held <= 0L) || !bot.getItems().remove(current, held))
+		{
+			return;
+		}
+		bot.setShotItem(current);
+		bot.setSoulshots(bot.getSoulshots() + held);
+		events.add(new DecisionLog.Event(null, "Loaded " + DecisionLog.num(held) + " shots (item " + current + ") from its bag and warehouse, the kind its weapon fires"));
+	}
+
+	/**
 	 * When the shots a bot fires change (it upgraded its weapon, or changed class), the ones it still holds are of no use.
 	 * With town traders, D grade and better shots go to the town's trader at its price while it has room; no grade shots,
 	 * and what the trader has no room for, go to the NPC vendor at half their reference price. Without traders a Merchant

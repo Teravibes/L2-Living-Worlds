@@ -2117,9 +2117,11 @@ public final class ColdLife
 		couponWeapons(bot, town, context, events);
 		lookAtMerchantOfMammon(bot, context, events);
 
-		// Sell the loot gathered while hunting, then shop at the grocer with the proceeds.
+		// Sell the loot gathered while hunting, then shop at the grocer with the proceeds. Shots of its kind in the bag are its supply, not loot (FPC-570).
+		ColdLifeShopping.loadHeldShots(bot, context, events);
 		sellItems(bot, town, context, events);
 		sellOldShots(bot, town, context, events);
+		ColdLifeShopping.loadHeldShots(bot, context, events);
 		sellOldArrows(bot, town, context, events);
 
 		// Its class change comes before any shopping, and what it buys cannot eat the money for the way to the class master:
@@ -2202,6 +2204,7 @@ public final class ColdLife
 			}
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
+		ColdLifeShopping.loadHeldShots(bot, context, events); // and shots it holds of the new kind its supply
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
 		// Arrows for the bow it wears now, also its first bow: with none to sell before, the grocer run above still saw it
 		// without a bow and bought none, so it left town unable to shoot (FPC-385).

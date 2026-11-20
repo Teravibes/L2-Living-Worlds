@@ -815,8 +815,9 @@ final class ColdLifeTravel
 		});
 		// The stay counts from when it began hunting there; on a trip or in town it is not locked (it is deciding where to go) but the trip still counts against a move.
 		final long minStay = crowdParams.minStayMs();
+		// A zone the bots lately found too little to fight in is not chosen (FPC-546); its quest hunts still go there (questWay).
 		final CrowdRules.Stay stay = ((crowd == null) || !crowdParams.sticky() || (bot.getZone() == null)) ? null : new CrowdRules.Stay(isHunting(bot.getActivity()) ? crowd.stayed(bot.getId(), bot.getZone(), now) : minStay, minStay);
-		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, capacity, avoiding ? avoided.get(0) : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, believed, context), stay, avoided, z -> mayEnter(bot, z));
+		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, capacity, avoiding ? avoided.get(0) : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, believed, context), stay, avoided, z -> mayEnter(bot, z) && !ColdLife.zoneYield().dry(z.name(), now));
 	}
 
 	private static java.util.function.ToDoubleFunction<Zone> zoneWorth(ColdBot bot, java.util.function.ToIntFunction<String> crowd, Context context)

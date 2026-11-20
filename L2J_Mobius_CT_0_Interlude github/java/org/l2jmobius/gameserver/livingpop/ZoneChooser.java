@@ -167,7 +167,7 @@ public final class ZoneChooser
 			return (wary != null) && (wary.equals(zone.name()) || wary.equals(zone.ground())); // deaths count per ground
 		}
 
-		/** @return whether the bot may not be in this zone now (a Seven Signs dungeon its side is shut out of) */
+		/** @return whether the bot may not be in this zone now (a Seven Signs dungeon its side is shut out of, or a zone the bots lately found too little to fight in, FPC-546) */
 		boolean shut(Zone zone)
 		{
 			return (canEnter != null) && !canEnter.test(zone);

@@ -1922,6 +1922,10 @@ final class ColdLifeQuests
 	 */
 	public static boolean zoneHunted(ColdBot bot, Zone zone, double kills, long huntedMs, long now, Context context, List<DecisionLog.Event> events)
 	{
+		if ((zone != null) && !zone.isStarter())
+		{
+			ColdLife.zoneYield().record(zone.name(), kills, huntedMs, now); // what every bot learns of the zone (FPC-546)
+		}
 		if ((zone == null) || zone.isStarter() || (kills > 0))
 		{
 			if (bot.getDryZone() != null)

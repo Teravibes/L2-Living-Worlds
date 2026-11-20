@@ -244,6 +244,8 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setRaceShares(raceShares);
 		ColdSeedPlan.setNamedBots(context.config().getBoolean("NamedBots", true));
 		LivingPopulationManager.getInstance().setCrowd(new CrowdRules.Params(context.config().getBoolean("CrowdLearning", true), context.config().getBoolean("CrowdShareFirst", true), context.config().getBoolean("CrowdStickiness", true), context.config().getBoolean("CrowdBusyHours", true), Math.max(0L, context.config().getLong("CrowdMinStayMinutes", 30L)) * 60_000L));
+		// Zones the bots lately found too little to fight in are not chosen until the record fades (FPC-546).
+		org.l2jmobius.gameserver.livingpop.ColdLife.zoneYield().setParams(new org.l2jmobius.gameserver.livingpop.ZoneYield.Params(context.config().getBoolean("ZoneYieldLearning", true), Math.max(0.0, context.config().getDouble("ZoneYieldMinKillsPerMinute", 0.35)), Math.max(1.0, context.config().getDouble("ZoneYieldEvidenceMinutes", 60.0)), (long) (Math.max(0.1, context.config().getDouble("ZoneYieldHalfLifeHours", 3.0)) * 3_600_000L)));
 		LivingPopulationManager.getInstance().setRangedWalk(context.config().getDouble("ZoneRangedWalk", 0.5));
 		LivingPopulationManager.getInstance().setHpDeaths(context.config().getBoolean("ZoneHpDeaths", true), context.config().getDouble("ZoneFightRisk", 0.002));
 		org.l2jmobius.gameserver.livingpop.ChestRules.setEnabled(context.config().getBoolean("BotTreasureChests", true));

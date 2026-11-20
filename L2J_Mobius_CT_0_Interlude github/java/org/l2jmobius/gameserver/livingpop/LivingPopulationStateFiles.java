@@ -171,6 +171,41 @@ final class LivingPopulationStateFiles
 		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-busyhours.txt");
 	}
 
+	/** The shared record of what bots lately got out of each hunting zone (FPC-546), saved and read with the busy hours. */
+	Path zoneYieldFile()
+	{
+		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-zoneyield.txt");
+	}
+
+	private void writeAtomically(Path file, String text, String what)
+	{
+		try
+		{
+			if (text.isEmpty() && !Files.exists(file))
+			{
+				return;
+			}
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.write(temp, text.getBytes(StandardCharsets.UTF_8));
+			try
+			{
+				Files.move(temp, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
+			catch (java.nio.file.AtomicMoveNotSupportedException e)
+			{
+				Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the " + what + ": " + e.getMessage(), e);
+		}
+	}
+
 	void loadBusyHours()
 	{
 		synchronized (_host.busyLock())
@@ -181,6 +216,11 @@ final class LivingPopulationStateFiles
 				if (Files.exists(file))
 				{
 					LOGGER.info("LivingPopulation: restored " + _host.crowd().decode(Files.readString(file, StandardCharsets.UTF_8)) + " busy-hour records.");
+				}
+				final Path yield = zoneYieldFile();
+				if (Files.exists(yield))
+				{
+					LOGGER.info("LivingPopulation: restored " + ColdLife.zoneYield().decode(Files.readString(yield, StandardCharsets.UTF_8)) + " zone yield records.");
 				}
 				_host.busyLoaded(true);
 			}
@@ -200,6 +240,7 @@ final class LivingPopulationStateFiles
 			{
 				return;
 			}
+			writeAtomically(zoneYieldFile(), ColdLife.zoneYield().encode(), "zone yields"); // FPC-546
 			try
 			{
 				final String text = _host.crowd().encode();

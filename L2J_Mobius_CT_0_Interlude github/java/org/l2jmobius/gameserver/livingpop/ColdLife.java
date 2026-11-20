@@ -4372,6 +4372,14 @@ public final class ColdLife
 		return ColdLifeTravel.newbieGrounds(bot, zoneName, context);
 	}
 
+	private static final ZoneYield ZONE_YIELD = new ZoneYield(); // what bots lately got out of each zone, shared by all (FPC-546)
+
+	/** @return what the bots have lately got out of each hunting zone (FPC-546) */
+	public static ZoneYield zoneYield()
+	{
+		return ZONE_YIELD;
+	}
+
 	static volatile CrowdRules.Memory _crowd; // null: bots read the exact live count of every area, as before
 	static volatile CrowdRules.Params _crowdParams = CrowdRules.Params.defaults();
 

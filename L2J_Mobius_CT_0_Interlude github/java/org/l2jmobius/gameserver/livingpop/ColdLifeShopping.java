@@ -2175,6 +2175,37 @@ final class ColdLifeShopping
 	}
 
 	/**
+	 * Its chest keys go with it in the bag, as a player carries them: the hunt opens chests only with what it carries, and the town visit had put
+	 * the kept keys in its warehouse, where they were never used again (FPC-564). Old rows bring theirs out on the next visit.
+	 * @param kept what it keeps (the keys of its level and its Thief Keys for Unlock are among them)
+	 * @param stored what the visit put in the warehouse; the keys taken back out are taken off it
+	 * @return the keys it took out that were stored on earlier visits
+	 */
+	private static Map<Integer, Long> carryChestKeys(ColdBot bot, Map<Integer, Long> kept, Map<Integer, Long> stored)
+	{
+		final Map<Integer, Long> fetched = new TreeMap<>();
+		for (int keyItem : ChestRules.CARRIED)
+		{
+			final long moved = bot.getItems().carryOut(keyItem, kept.getOrDefault(keyItem, 0L));
+			if (moved <= 0L)
+			{
+				continue;
+			}
+			final long justStored = Math.min(moved, stored.getOrDefault(keyItem, 0L));
+			if (justStored > 0L)
+			{
+				stored.merge(keyItem, -justStored, Long::sum);
+				stored.remove(keyItem, 0L);
+			}
+			if (moved > justStored)
+			{
+				fetched.put(keyItem, moved - justStored);
+			}
+		}
+		return fetched;
+	}
+
+	/**
 	 * The items a bot keeps whatever it is offered for them: the gear it will wear within a few levels that beats what it
 	 * wears (the best for each slot), and the materials and recipe of the piece it has asked the Merchant to craft.
 	 * Worked out again each time, so an item is released as soon as its reason is gone.
@@ -2712,7 +2743,10 @@ final class ColdLifeShopping
 		crystallize(bot, town, context, events);
 		fishingGuild(bot, town, context, events);
 		final BotItems.Catalog catalog = storage.catalog();
-		final BotItems.Visit visit = bot.getItems().visit(keep(bot, context), storage.warehouseLimit(bot), catalog, storage.market(bot, town.name()));
+		final Map<Integer, Long> kept = keep(bot, context);
+		final BotItems.Visit visit = bot.getItems().visit(kept, storage.warehouseLimit(bot), catalog, storage.market(bot, town.name()));
+		final Map<Integer, Long> stored = new TreeMap<>(visit.stored());
+		final Map<Integer, Long> fetched = carryChestKeys(bot, kept, stored);
 		long traded = 0;
 		final Map<Integer, Long> listed = new TreeMap<>();
 		final Map<Integer, Long> ordered = new TreeMap<>();
@@ -2798,9 +2832,13 @@ final class ColdLifeShopping
 		{
 			events.add(new DecisionLog.Event(null, "Sold its loot in " + town.name() + " for " + DecisionLog.num(paid - traded) + " adena"));
 		}
-		if (!visit.stored().isEmpty())
+		if (!stored.isEmpty())
 		{
-			events.add(new DecisionLog.Event(null, "Put " + describe(visit.stored(), storage) + " in its warehouse to keep"));
+			events.add(new DecisionLog.Event(null, "Put " + describe(stored, storage) + " in its warehouse to keep"));
+		}
+		if (!fetched.isEmpty())
+		{
+			events.add(new DecisionLog.Event(null, "Took " + describe(fetched, storage) + " out of its warehouse to carry for the chests"));
 		}
 		if (!visit.unsold().isEmpty())
 		{

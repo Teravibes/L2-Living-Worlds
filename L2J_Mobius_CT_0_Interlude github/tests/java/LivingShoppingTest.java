@@ -1799,6 +1799,18 @@ public class LivingShoppingTest extends LivingTestFixtures
 		ColdLife.sellItems(bot, alpha, context, again);
 		check("a full cap pays nothing more and the ore stays put", (bot.getAdena() == before) && stock.get("Alpha").get(IRON_ORE) == 20L && bot.getItems().warehouse().equals(Map.of(IRON_ORE, 10L)) && again.stream().noneMatch(e -> e.text().startsWith("Put ")));
 
+		// FPC-564: chest keys it keeps stay in its bag, where the hunt looks for them, and the ones stored on earlier visits come back out.
+		final ColdBot keys = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		keys.setGear("weapon:11,chest:22");
+		keys.getItems().takeIn(6666, 3L); // Deluxe Chest Key - Grade 2, fits level 25
+		keys.getItems().visit(Map.of(6666, 3L), 100, context.storage().catalog()); // stored on an older visit
+		keys.getItems().takeIn(6666, 2L); // found since
+		check("an old visit had stored the keys", keys.getItems().warehouse().getOrDefault(6666, 0L) == 3L);
+		final List<DecisionLog.Event> keyLog = new ArrayList<>();
+		ColdLife.sellItems(keys, alpha, context, keyLog);
+		check("its chest keys are carried, none left in the warehouse", (keys.getItems().carried().getOrDefault(6666, 0L) == 5L) && !keys.getItems().warehouse().containsKey(6666));
+		check("the keys taken out are logged, none logged as stored", keyLog.stream().anyMatch(e -> e.text().startsWith("Took 3 ") && e.text().endsWith("out of its warehouse to carry for the chests")) && keyLog.stream().noneMatch(e -> e.text().startsWith("Put ")));
+
 		// Once players buy the ore, the kept ore is sold on the next visit.
 		stock.get("Alpha").put(IRON_ORE, 15L);
 		ColdLife.sellItems(bot, alpha, context, new ArrayList<>());

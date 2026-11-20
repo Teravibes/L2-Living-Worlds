@@ -169,7 +169,9 @@ public final class EconomyLedger
 		HUNTER_TO_BOT(false, "Hunters' listings bought by bots"),
 		HUNTER_TO_PLAYER(false, "Hunters' listings bought by players"),
 		HUNTER_TO_TRADER(false, "Hunters' listings the trader took after waiting"),
-		HUNTER_TO_ORDER(false, "Hunters' loot sold into buy orders");
+		HUNTER_TO_ORDER(false, "Hunters' loot sold into buy orders"),
+		// FPC-540: gear bots bought from other bots (their listings and the trader's stock, crafted pieces, gear wish orders), to set beside GEAR_TRADE.
+		GEAR_FROM_BOTS(false, "Gear bought from other bots and town stock (listings, crafts, gear orders)");
 
 		private final boolean _vanish;
 		private final String _label;

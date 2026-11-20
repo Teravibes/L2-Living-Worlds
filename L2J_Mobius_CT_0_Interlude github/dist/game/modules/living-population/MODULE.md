@@ -257,6 +257,18 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   sweep the orders are also filled from the town stock (hunters' listings first, then the trader). The items go into
   the town stock under the buyer's own name, where its crafting takes them. An order unfilled after `BuyOrderHours`
   (24, living clock) runs out and its held adena goes back to the buyer. A bot never sells into its own order.
+- **Gear from bots first** (`GearFromBotsFirst`, off by default; needs the gear rules for the town stock part and
+  `BuyOrders` for the orders). On, a bot shopping for gear buys what other bots sell in that town (hunters' listings,
+  the trader's stock) before anything "from another player": a piece the town's stock holds is not offered from nowhere
+  there as well. A graded piece nobody sells is ordered from the other bots first with a gear wish order, one per gear
+  slot, at `BuyOrderPricePercent` of the reference price with the adena held; the slot keeps its old piece meanwhile and
+  the bot makes no trip for it. The order fills like any buy order (hunters' sales, the stock of any town). The piece
+  waits in the order's town under the buyer's name and goes into its bag on its next town visit, anywhere, where it is
+  worn if it is better. An order unfilled after `GearOrderHours` (6, living clock) gives its adena back, and the bot buys
+  that piece the old way for as long again. No grade gear is never ordered (only the NPC vendor takes it), and an
+  unarmed bot's stop-gap weapon is bought at once as before. `GearTradePricePercent` (100) is what gear "from another
+  player" costs, in percent of its reference price; 150 makes the other bots' gear the cheaper buy. The Market view's
+  "Gear bought from other bots" line sits next to the GearTrade line.
 - **Refining.** When the wanted material is something a dwarf makes from raw loot (Coke, Steel, Leather, Braided
   Hemp and the like, read from the dwarven recipes) and the crafter's craft level allows it, the crafter orders the
   raw materials instead and refines them itself once it holds enough in the town stock. Refining uses up the raw

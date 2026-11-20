@@ -707,6 +707,35 @@ public final class ColdLife
 			return false;
 		}
 
+		/**
+		 * Gear from bots first (FPC-540): a bot about to buy a piece "from another player" (nobody sells it) orders it from
+		 * the other bots instead, one order per gear slot. The order's adena is held in the order book.
+		 * @param slot the gear slot's number
+		 * @param cash what it may spend
+		 * @return the adena now held for a new order (the caller takes it from the purse), 0 when an order for the slot is
+		 *         already open (it buys nothing for the slot now), or -1 when it buys the piece the old way (off, its order
+		 *         for this piece ran out unfilled not long ago, or it cannot pay the order)
+		 */
+		default long orderGear(ColdBot bot, String town, int itemId, int slot, long cash)
+		{
+			return -1L;
+		}
+
+		/** @return whether a bot waits on a gear wish order for a gear slot (FPC-540) */
+		default boolean waitsOnGear(ColdBot bot, int slot)
+		{
+			return false;
+		}
+
+		/**
+		 * Picks up the gear the bot's filled gear wish orders brought (FPC-540), from every town it waits in, into its bag.
+		 * @return item id to how many
+		 */
+		default Map<Integer, Long> collectGear(ColdBot bot)
+		{
+			return Map.of();
+		}
+
 		/** @return how many of an item the town's trader holds that no player's request has set aside (what a bot can buy of it) */
 		default long stocked(String town, int itemId)
 		{

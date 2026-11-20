@@ -30,6 +30,11 @@ import java.util.TreeMap;
  * sells into the oldest open order first and is paid from the held adena; what is left of an order when it runs out
  * goes back to the buyer. Crafters also keep refining plans: the raw materials they ordered become the intermediate
  * material (Coke, Steel, Leather) their gear recipe lacks once all of them have arrived.
+ * <p>
+ * Gear wish orders (FPC-540, shop economy phase 5): a bot that would buy a piece of gear "from another player" (no seller)
+ * orders it from the other bots first. Such an order names the gear slot it is for ({@link #gearProduct}); what fills it
+ * waits for the buyer to pick it up ({@link #pickups}), and one that runs out unfilled leaves a miss ({@link #missed}), so
+ * the buyer falls back to the old way for that piece until the miss runs out too.
  * Pure (no game types), so the standalone test lane covers it.
  */
 public final class BuyOrders
@@ -79,7 +84,119 @@ public final class BuyOrders
 
 	private final Map<Long, Order> _orders = new TreeMap<>(); // by id, so oldest first even after an order is put back
 	private final List<Refine> _refines = new ArrayList<>();
+	private final Map<Pickup, Long> _pickups = new LinkedHashMap<>(); // FPC-540: filled gear orders waiting for their buyer
+	private final Map<Long, Map<Integer, Long>> _missed = new TreeMap<>(); // FPC-540: buyer to piece to until when it buys it the old way
 	private long _nextId = 1L;
+
+	/**
+	 * Gear a filled order brought, waiting in a town's stock under its buyer's name.
+	 * @param buyer the bot
+	 * @param town where it waits
+	 * @param itemId the piece
+	 */
+	public record Pickup(long buyer, String town, int itemId)
+	{
+	}
+
+	/**
+	 * @param slot the gear slot's number (0 and up)
+	 * @return the product id a gear wish order for that slot carries: negative, so it never clashes with a crafter's product
+	 */
+	public static int gearProduct(int slot)
+	{
+		return -1 - Math.max(0, slot);
+	}
+
+	/** @return whether an order is a gear wish order */
+	public static boolean isGear(Order order)
+	{
+		return order.productId() < 0;
+	}
+
+	/** @return how many open gear wish orders a buyer has for a product (a gear slot, see {@link #gearProduct}) */
+	public synchronized long gearOpen(long buyer, int product)
+	{
+		long total = 0L;
+		for (Order order : _orders.values())
+		{
+			if ((order.buyer() == buyer) && (order.productId() == product))
+			{
+				total += order.count();
+			}
+		}
+		return total;
+	}
+
+	/** @return whether a buyer's gear wish order for a piece ran out unfilled not long ago: it buys that piece the old way for now */
+	public synchronized boolean missed(long buyer, int itemId, long now)
+	{
+		final Map<Integer, Long> mine = _missed.get(buyer);
+		final Long until = (mine == null) ? null : mine.get(itemId);
+		return (until != null) && (now < until);
+	}
+
+	/** Forgets a buyer's miss for a piece (it bought it). */
+	public synchronized void forgetMiss(long buyer, int itemId)
+	{
+		final Map<Integer, Long> mine = _missed.get(buyer);
+		if (mine != null)
+		{
+			mine.remove(itemId);
+			if (mine.isEmpty())
+			{
+				_missed.remove(buyer);
+			}
+		}
+	}
+
+	/** @return a buyer's filled gear waiting to be picked up, in every town */
+	public synchronized Map<Pickup, Long> pickups(long buyer)
+	{
+		final Map<Pickup, Long> mine = new LinkedHashMap<>();
+		_pickups.forEach((key, count) ->
+		{
+			if (key.buyer() == buyer)
+			{
+				mine.put(key, count);
+			}
+		});
+		return mine;
+	}
+
+	/** Marks gear picked up (or found gone): the pickup shrinks by the count and goes when none is left. */
+	public synchronized void pickedUp(Pickup pickup, long count)
+	{
+		final Long had = _pickups.get(pickup);
+		if (had == null)
+		{
+			return;
+		}
+		if (had <= count)
+		{
+			_pickups.remove(pickup);
+		}
+		else
+		{
+			_pickups.put(pickup, had - count);
+		}
+	}
+
+	private void addPickup(Order order, long count)
+	{
+		if (isGear(order) && (count != 0L))
+		{
+			final Pickup key = new Pickup(order.buyer(), order.town(), order.itemId());
+			final long now = _pickups.getOrDefault(key, 0L) + count;
+			if (now > 0L)
+			{
+				_pickups.put(key, now);
+			}
+			else
+			{
+				_pickups.remove(key);
+			}
+		}
+	}
 
 	/**
 	 * Posts an order. The caller has already taken {@code count * price} from the buyer.
@@ -147,6 +264,7 @@ public final class BuyOrders
 			}
 			final long part = Math.min(left, order.count());
 			fills.add(new Fill(order, part, part * order.price()));
+			addPickup(order, part);
 			left -= part;
 			if (part >= order.count())
 			{
@@ -171,6 +289,7 @@ public final class BuyOrders
 			final Order now = _orders.get(fill.order().id());
 			final long count = ((now == null) ? 0L : now.count()) + fill.count();
 			final Order base = (now == null) ? fill.order() : now;
+			addPickup(base, -fill.count());
 			_orders.put(base.id(), new Order(base.id(), base.buyer(), base.town(), base.itemId(), base.productId(), count, base.price(), base.posted(), base.expires()));
 		}
 	}
@@ -189,8 +308,18 @@ public final class BuyOrders
 			{
 				_orders.remove(order.id());
 				gone.add(order);
+				if (isGear(order))
+				{
+					// Nobody had it: the buyer buys it the old way for as long again as the order was up.
+					_missed.computeIfAbsent(order.buyer(), k -> new TreeMap<>()).put(order.itemId(), now + Math.max(1L, order.expires() - order.posted()));
+				}
 			}
 		}
+		for (Map<Integer, Long> mine : _missed.values())
+		{
+			mine.values().removeIf(until -> now >= until);
+		}
+		_missed.values().removeIf(Map::isEmpty);
 		return gone;
 	}
 
@@ -210,6 +339,8 @@ public final class BuyOrders
 			}
 		}
 		_refines.removeIf(refine -> refine.crafter() == buyer);
+		_pickups.keySet().removeIf(key -> key.buyer() == buyer);
+		_missed.remove(buyer);
 		return gone;
 	}
 
@@ -336,13 +467,15 @@ public final class BuyOrders
 	{
 		_orders.clear();
 		_refines.clear();
+		_pickups.clear();
+		_missed.clear();
 		_nextId = 1L;
 	}
 
 	/**
 	 * The book as text: "N nextId", one "O id buyer itemId productId count price posted expires town" per order and one
-	 * "R crafter productId perCraft crafts item:count,item:count town" per refining plan. The town is last, so a name with
-	 * spaces reads back whole.
+	 * "R crafter productId perCraft crafts item:count,item:count town" per refining plan, one "P buyer itemId count town" per
+	 * gear pickup and one "M buyer itemId until" per miss. The town is last, so a name with spaces reads back whole.
 	 * @return the text
 	 */
 	public synchronized String encode()
@@ -359,6 +492,8 @@ public final class BuyOrders
 			r.ingredients().forEach((item, count) -> parts.append((parts.length() == 0) ? "" : ",").append(item).append(':').append(count));
 			sb.append("R ").append(r.crafter()).append(' ').append(r.productId()).append(' ').append(r.perCraft()).append(' ').append(r.crafts()).append(' ').append(parts).append(' ').append(r.town()).append('\n');
 		}
+		_pickups.forEach((key, count) -> sb.append("P ").append(key.buyer()).append(' ').append(key.itemId()).append(' ').append(count).append(' ').append(key.town()).append('\n'));
+		_missed.forEach((buyer, mine) -> mine.forEach((itemId, until) -> sb.append("M ").append(buyer).append(' ').append(itemId).append(' ').append(until).append('\n')));
 		return sb.toString();
 	}
 
@@ -397,6 +532,22 @@ public final class BuyOrders
 						ingredients.put(Integer.parseInt(part.substring(0, colon)), Integer.parseInt(part.substring(colon + 1)));
 					}
 					_refines.add(new Refine(Long.parseLong(p[1]), p[6].trim(), Integer.parseInt(p[2]), Integer.parseInt(p[3]), Map.copyOf(ingredients), Long.parseLong(p[4])));
+					read++;
+				}
+				else if (line.startsWith("P "))
+				{
+					final String[] p = line.split(" ", 5);
+					final long count = Long.parseLong(p[3]);
+					if (count > 0L)
+					{
+						_pickups.merge(new Pickup(Long.parseLong(p[1]), p[4].trim(), Integer.parseInt(p[2])), count, Long::sum);
+						read++;
+					}
+				}
+				else if (line.startsWith("M "))
+				{
+					final String[] p = line.trim().split(" ");
+					_missed.computeIfAbsent(Long.parseLong(p[1]), k -> new TreeMap<>()).put(Integer.parseInt(p[2]), Long.parseLong(p[3]));
 					read++;
 				}
 			}

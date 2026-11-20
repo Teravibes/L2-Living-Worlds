@@ -238,6 +238,9 @@ public class LivingPopulationManager
 	private volatile double _buyOrderHours = 24.0; // what is left of an order after this long goes back to its buyer
 	private volatile int _buyOrderPricePercent = 100; // of the reference price, paid per piece
 	private volatile int _buyOrderBudgetPercent = 50; // the most of its adena a crafter puts into new orders at once
+	private volatile boolean _gearFromBots; // FPC-540: GearFromBotsFirst, bots buy gear from other bots before "from another player"
+	private volatile int _gearTradePercent = 100; // FPC-540: GearTradePricePercent, the price of gear bought "from another player"
+	private volatile double _gearOrderHours = 6.0; // FPC-540: GearOrderHours, how long a gear wish order stays up
 	private final Map<String, Map<Integer, Double>> _zoneGear = new ConcurrentHashMap<>(); // zone|level|spoiler -> gear drop chances
 	private volatile GearCatalog _gear; // gear kept per slot (travel and GearSlots on), else null
 	private final Map<Integer, List<SkillPlanner.Entry>> _skillTrees = new ConcurrentHashMap<>(); // class id -> skill tree
@@ -381,6 +384,8 @@ public class LivingPopulationManager
 		@Override public GearCatalog gear() { return _gear; }
 		@Override public void setGear(GearCatalog value) { _gear = value; }
 		@Override public boolean gearTradeCraftable() { return _gearTradeCraftable; }
+		@Override public Set<Integer> stockFirstGear(String town) { return LivingPopulationManager.this.stockFirstGear(town); }
+		@Override public int gearTradePercent() { return _gearTradePercent; }
 		@Override public HotColdHandoff handoff() { return _handoff; }
 		@Override public double[] hpDeaths() { return _hpDeaths; }
 		@Override public long lastStockSweep() { return _lastStockSweep; }
@@ -726,6 +731,39 @@ public class LivingPopulationManager
 		_buyOrderHours = Math.max(0.1, hours);
 		_buyOrderPricePercent = Math.max(1, pricePercent);
 		_buyOrderBudgetPercent = Math.max(0, Math.min(100, budgetPercent));
+	}
+
+	/**
+	 * Gear from bots first (FPC-540, shop economy phase 5).
+	 * @param on whether a bot buys gear that other bots sell in its town before buying it "from another player", and orders
+	 *            a piece nobody sells from the other bots first (a gear wish order; needs BuyOrders)
+	 * @param tradePercent GearTradePricePercent: what gear bought "from another player" costs, in percent of the reference
+	 *            price (100 = as before)
+	 * @param orderHours how long a gear wish order stays up before its adena goes back and the bot buys the piece the old way
+	 */
+	public void setGearFromBots(boolean on, int tradePercent, double orderHours)
+	{
+		_gearFromBots = on;
+		_gearTradePercent = Math.max(1, tradePercent);
+		_gearOrderHours = Math.max(0.1, orderHours);
+		final GearCatalog gear = _gear;
+		if (gear != null)
+		{
+			gear.setTradePricePercent(_gearTradePercent);
+		}
+	}
+
+	/** @return the pieces of gear other bots sell in a town, with gear from bots first on (FPC-540); else none */
+	Set<Integer> stockFirstGear(String town)
+	{
+		final ColdLife.Storage storage = _storage;
+		return (_gearFromBots && (ColdLife._gearRules != null) && (storage != null)) ? storage.usedGear(town).keySet() : Set.of(); // with the gear rules, as the second-hand offers that replace them
+	}
+
+	/** @return GearTradePricePercent */
+	int gearTradePercent()
+	{
+		return _gearTradePercent;
 	}
 
 	/**
@@ -2013,6 +2051,14 @@ public class LivingPopulationManager
 			public boolean huntersOwnLoot() { return _huntersOwnLoot && _townStockShops; }
 			@Override
 			public BuyOrders buyOrders() { return (_buyOrdersOn && _townStockShops && _stockSaving) ? _buyOrders : null; }
+			@Override
+			public BuyOrders orderBook() { return _buyOrders; }
+			@Override
+			public boolean gearFromBots() { return _gearFromBots; }
+			@Override
+			public long gearOrderMs() { return Math.round(_gearOrderHours * 3_600_000.0); }
+			@Override
+			public long orderPrice(int itemId) { return LivingPopulationManager.this.orderPrice(itemId); }
 			@Override
 			public long traderCap(String town, int itemId, boolean stackable) { return LivingPopulationManager.this.traderCap(town, itemId, stackable); }
 			@Override
@@ -5512,7 +5558,7 @@ public class LivingPopulationManager
 			final ColdBot buyer = botById(gone.buyer());
 			if (buyer != null)
 			{
-				buyer.getDecisions().add(now, null, "Its buy order for " + DecisionLog.num(gone.count()) + " " + itemName(gone.itemId()) + " in " + gone.town() + " ran out unfilled: " + DecisionLog.num(gone.locked()) + " adena came back");
+				buyer.getDecisions().add(now, null, "Its buy order for " + DecisionLog.num(gone.count()) + " " + itemName(gone.itemId()) + " in " + gone.town() + " ran out unfilled: " + DecisionLog.num(gone.locked()) + " adena came back" + (BuyOrders.isGear(gone) ? ". Buys it the old way for now" : ""));
 			}
 		}
 		for (BuyOrders.Refine plan : _buyOrders.refines())
@@ -5670,7 +5716,14 @@ public class LivingPopulationManager
 					_townStock.add(fill.order().town(), fill.order().buyer(), itemId, fill.count());
 					EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, fill.count(), fill.paid());
 					EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_ORDERS, fill.order().town(), itemId, fill.count(), fill.paid());
-					_wanted.fill(itemId, fill.count());
+					if (!BuyOrders.isGear(fill.order()))
+					{
+						_wanted.fill(itemId, fill.count()); // a crafter's want, not a gear wish order (FPC-540)
+					}
+					else
+					{
+						EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_FROM_BOTS, fill.order().town(), fill.paid()); // a gear wish order filled (FPC-540)
+					}
 					final ColdBot buyer = botById(fill.order().buyer());
 					if (buyer != null)
 					{

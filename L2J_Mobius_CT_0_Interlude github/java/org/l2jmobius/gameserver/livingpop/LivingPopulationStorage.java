@@ -66,6 +66,14 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		boolean huntersOwnLoot();
 		/** @return the bots' buy orders, or null while they are off (FPC-539) */
 		BuyOrders buyOrders();
+		/** @return the buy order book, on or off (what filled orders brought is picked up either way) */
+		BuyOrders orderBook();
+		/** @return whether gear from bots first is on (FPC-540) */
+		boolean gearFromBots();
+		/** @return how long a gear wish order stays up (FPC-540) */
+		long gearOrderMs();
+		/** @return what a buy order pays for one of an item (BuyOrderPricePercent of its reference price), 0 when it has none */
+		long orderPrice(int itemId);
 		long traderCap(String town, int itemId, boolean stackable);
 		boolean isFish(int itemId);
 		void syncShopkeepers();
@@ -549,6 +557,68 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	}
 
 	@Override
+	public long orderGear(ColdBot bot, String town, int itemId, int slot, long cash)
+	{
+		final BuyOrders orders = _host.buyOrders();
+		if (!_host.gearFromBots() || (orders == null) || (town == null) || bot.isHotLock())
+		{
+			return -1L; // off, or a live character's purse is its own: the old way
+		}
+		final long now = LivingClock.now();
+		if (orders.missed(bot.getId(), itemId, now))
+		{
+			return -1L; // nobody had it when it last asked: the old way for now
+		}
+		final int product = BuyOrders.gearProduct(slot);
+		if (orders.gearOpen(bot.getId(), product) > 0L)
+		{
+			return 0L; // it waits on its order for this slot
+		}
+		final long price = _host.orderPrice(itemId);
+		if ((price <= 0L) || (price > cash) || (orders.post(bot.getId(), town, itemId, product, 1L, price, now, _host.gearOrderMs()) == null))
+		{
+			return -1L;
+		}
+		EconomyLedger.get().money(EconomyLedger.Flow.BUY_ORDERS, bot, town, price);
+		return price;
+	}
+
+	@Override
+	public boolean waitsOnGear(ColdBot bot, int slot)
+	{
+		final BuyOrders orders = _host.buyOrders();
+		return _host.gearFromBots() && (orders != null) && (orders.gearOpen(bot.getId(), BuyOrders.gearProduct(slot)) > 0L);
+	}
+
+	@Override
+	public Map<Integer, Long> collectGear(ColdBot bot)
+	{
+		final BuyOrders book = _host.orderBook();
+		if ((book == null) || bot.isHotLock())
+		{
+			return Map.of();
+		}
+		final Map<Integer, Long> got = new HashMap<>();
+		for (Map.Entry<BuyOrders.Pickup, Long> entry : book.pickups(bot.getId()).entrySet())
+		{
+			final BuyOrders.Pickup pickup = entry.getKey();
+			// What a hunter sold into the order is staged with its row and counts once that is saved: what is not here yet waits.
+			final long here = Math.min(entry.getValue(), _host.townStock().count(pickup.town(), bot.getId(), pickup.itemId()));
+			if ((here > 0L) && (_host.townStock().take(pickup.town(), bot.getId(), pickup.itemId(), here) != null))
+			{
+				book.pickedUp(pickup, here);
+				bot.getItems().takeIn(pickup.itemId(), here);
+				got.merge(pickup.itemId(), here, Long::sum);
+			}
+		}
+		if (!got.isEmpty())
+		{
+			_host.syncShopkeepers();
+		}
+		return got;
+	}
+
+	@Override
 	public Crystallizer.Items crystalItems()
 	{
 		return new Crystallizer.Items()
@@ -665,6 +735,10 @@ final class LivingPopulationStorage implements ColdLife.Storage
 			paid += fill.paid();
 			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_ORDERS, fill.order().town(), itemId, fill.count(), fill.paid());
 			EconomyLedger.get().vanished(EconomyLedger.Vanish.HUNTER_TO_ORDER, town, fill.paid());
+			if (BuyOrders.isGear(fill.order()))
+			{
+				EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_FROM_BOTS, fill.order().town(), fill.paid()); // a gear wish order filled (FPC-540)
+			}
 			final ColdBot buyer = _host.botById(fill.order().buyer());
 			if (buyer != null)
 			{

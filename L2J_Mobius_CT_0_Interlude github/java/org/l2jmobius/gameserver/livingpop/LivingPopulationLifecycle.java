@@ -216,6 +216,10 @@ final class LivingPopulationLifecycle
 		GearCatalog gear();
 		void setGear(GearCatalog value);
 		boolean gearTradeCraftable();
+		/** @return the pieces of gear other bots sell in a town, with gear from bots first on (FPC-540) */
+		Set<Integer> stockFirstGear(String town);
+		/** @return GearTradePricePercent (FPC-540) */
+		int gearTradePercent();
 		HotColdHandoff handoff();
 		double[] hpDeaths();
 		long lastStockSweep();
@@ -474,6 +478,8 @@ final class LivingPopulationLifecycle
 		{
 			_host.gear().setTradeBlocked((id, buyer) -> !_host.gearTradeCraftable() && _host.craftedByOther(id, buyer));
 			_host.gear().setOrderable(_host::orderableBy);
+			_host.gear().setStockFirst(_host::stockFirstGear); // FPC-540: gear other bots sell is not offered "from another player" too
+			_host.gear().setTradePricePercent(_host.gearTradePercent());
 		}
 
 		// Quests: the starter quests bots take (quests.xml) and where they are (quest_places.xml), next to the zones file.

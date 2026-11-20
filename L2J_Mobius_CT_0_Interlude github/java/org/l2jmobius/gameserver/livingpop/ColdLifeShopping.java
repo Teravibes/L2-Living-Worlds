@@ -629,6 +629,32 @@ final class ColdLifeShopping
 	}
 
 	/**
+	 * Picks up the gear its filled gear wish orders brought (FPC-540) into its bag, before the bag is looked at: a better piece
+	 * goes on there (wearSaved), one it outgrew meanwhile is sold like any loot.
+	 */
+	static void collectGear(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final Storage storage = context.storage();
+		final GearShop shop = context.gear();
+		if (storage == null)
+		{
+			return;
+		}
+		final Map<Integer, Long> got = storage.collectGear(bot);
+		if (got.isEmpty())
+		{
+			return;
+		}
+		final List<String> names = new ArrayList<>();
+		got.forEach((itemId, count) ->
+		{
+			final LivingGear.Piece piece = (shop == null) ? null : shop.items().piece(itemId);
+			names.add(((count > 1L) ? (DecisionLog.num(count) + " ") : "") + ((piece == null) ? ("item " + itemId) : piece.name()));
+		});
+		events.add(new DecisionLog.Event(null, "Picked up " + String.join(", ", names) + " that its buy orders brought"));
+	}
+
+	/**
 	 * The town's offers with the second-hand gear in its stock (what other bots sold its trader), at the stores' price, so
 	 * an outgrown piece is a cheaper step for the next bot (gear rules only).
 	 */
@@ -712,6 +738,10 @@ final class ColdLifeShopping
 		final long tripCost = EMPTY_SLOT_TRIP_MIN + (usesEscape(bot, town, context) ? prices.escape() : 0L) + feeBack(bot, town, context);
 		for (LivingGear.Change change : affordable)
 		{
+			if (!change.shop() && (context.storage() != null) && context.storage().waitsOnGear(bot, change.slot().ordinal()))
+			{
+				continue; // FPC-540: it waits on its gear wish order for this slot, no trip for it
+			}
 			if (!change.removed().isEmpty() || (change.price() >= tripCost))
 			{
 				noteDualWish(bot, shop, WISH_SAVE, change);
@@ -1383,6 +1413,7 @@ final class ColdLifeShopping
 		final List<String> gifts = new ArrayList<>();
 		long sold = 0;
 		long traded = 0; // of what it sold, what the town trader paid
+		long ordered = 0; // FPC-540: what its new gear wish orders hold
 		final Integer held = gear.get(LivingGear.Slot.WEAPON);
 		if ((held != null) && (fit != LivingGear.HELD) && shop.notPlayerWeapon(held))
 		{
@@ -1477,15 +1508,33 @@ final class ColdLifeShopping
 						continue;
 					}
 				}
+				if (!secondHandBuy && !change.shop() && (change.piece().grade() > 0) && (context.storage() != null))
+				{
+					// FPC-540: nobody sells it here; it asks the other bots for it first, with a gear wish order (or waits on the one it has).
+					// Graded gear only: no grade gear goes to the NPC vendor, never into a bot's order, so such an order could never fill.
+					final long orderHeld = context.storage().orderGear(bot, town.name(), change.piece().itemId(), change.slot().ordinal(), adena + change.price());
+					if (orderHeld >= 0L)
+					{
+						adena += change.price() - orderHeld;
+						ordered += orderHeld;
+						undo(gear, change, shop.items()); // its old piece stays on, and the slot waits for the order this visit
+						if (orderHeld > 0L)
+						{
+							events.add(new DecisionLog.Event(null, "Posted a buy order in " + town.name() + " for " + change.piece().name() + " at " + DecisionLog.num(orderHeld) + " adena (held): asks the other bots before buying it from nowhere"));
+						}
+						continue;
+					}
+				}
 				if (secondHandBuy)
 				{
+					EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_FROM_BOTS, town.name(), change.price()); // counted, not vanished (FPC-540)
 					events.add(new DecisionLog.Event(null, "Bought " + LivingGear.describe(change, fit) + " second-hand in " + town.name() + " for " + DecisionLog.num(change.price()) + " adena"));
 				}
 				else
 				{
-					if (workshop != null)
+					if ((workshop != null) && workshop.gearTrade(bot.getId(), town.name(), change.piece().itemId(), change.price())) // her piece for this hunter: it changes hands and she is paid what it owed
 					{
-						workshop.gearTrade(bot.getId(), town.name(), change.piece().itemId(), change.price()); // her piece for this hunter: it changes hands and she is paid what it owed
+						EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_FROM_BOTS, town.name(), change.price()); // counted, not vanished (FPC-540)
 					}
 					if (!change.shop())
 					{
@@ -1546,7 +1595,7 @@ final class ColdLifeShopping
 		{
 			events.add(new DecisionLog.Event(null, (sold > 0L) ? ("Sold its old " + String.join(", ", old) + " for " + DecisionLog.num(sold) + " adena") : ("Threw away its old " + String.join(", ", old) + ": no vendor pays for it"))); // starter pieces sell for nothing (FPC-470)
 		}
-		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), bot.getAdena() - adena);
+		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), bot.getAdena() - adena - ordered); // what its gear wish orders hold is booked as BUY_ORDERS
 		EconomyLedger.get().money(EconomyLedger.Flow.VENDOR_SALES, bot, town.name(), sold - traded);
 		EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town.name(), traded);
 		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, Math.max(0L, adena + sold)));
@@ -1671,6 +1720,10 @@ final class ColdLifeShopping
 			}
 		}
 		locked.add(LivingGear.Slot.WEAPON);
+		if (usedStock)
+		{
+			EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_FROM_BOTS, town.name(), change.price()); // counted, not vanished (FPC-540)
+		}
 		final boolean outOfReserve = change.price() > Math.max(0L, upgradeBudget(bot, cash, context) - bot.getGradeReserve() - questCost(bot, context));
 		events.add(new DecisionLog.Event(null, "Wore no weapon: bought " + LivingGear.describe(change, fit) + (usedStock ? " second-hand" : "") + " in " + town.name() + " for " + DecisionLog.num(change.price()) + " adena as a stop-gap" + (outOfReserve ? " (out of its reserve: a bot never hunts unarmed)" : "")));
 		final long[] result = { change.price(), 0L, 0L };
@@ -2577,6 +2630,7 @@ final class ColdLifeShopping
 		}
 		sellCrops(bot, town, context, events);
 		final Storage storage = context.storage();
+		collectGear(bot, context, events);
 		if ((storage == null) || bot.getItems().isEmpty())
 		{
 			if (paid >= LOOT_LOG_MIN)

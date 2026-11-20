@@ -71,6 +71,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testTownStock();
 		testHunterListings();
 		testBuyOrders();
+		testGearWishOrders();
 		testMerchant();
 		testGearStreak();
 		testLootSale();
@@ -1000,6 +1001,40 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("new orders never reuse a number, and a town with a space reads back", (next.id() > book.orders().get(0).id()) && new BuyOrders().decode(restored.encode()) == 3);
 		final List<BuyOrders.Order> cancelled = restored.cancel(5L);
 		check("a buyer that leaves takes its orders and plans with it", cancelled.isEmpty() && restored.refines().isEmpty());
+	}
+
+	static void testGearWishOrders()
+	{
+		// FPC-540: a gear wish order names its slot, a fill leaves the piece to pick up, an order that runs out leaves a miss for
+		// as long again, and pickups and misses read back after a restart.
+		final BuyOrders book = new BuyOrders();
+		final int weapon = BuyOrders.gearProduct(0);
+		check("gear products are negative and differ per slot", (weapon < 0) && (BuyOrders.gearProduct(3) != weapon) && (BuyOrders.gearProduct(3) < 0));
+		final BuyOrders.Order sword = book.post(9L, "Gludio", 128, weapon, 1L, 900L, 0L, 1000L);
+		book.post(9L, "Gludio", 2400, BuyOrders.gearProduct(5), 1L, 500L, 0L, 1000L);
+		check("a gear order is a gear order, a crafter's is not", BuyOrders.isGear(sword) && !BuyOrders.isGear(book.post(4L, "Giran", 1871, 1879, 1L, 10L, 0L, 1000L)));
+		check("the buyer waits on its slot's order", (book.gearOpen(9L, weapon) == 1L) && (book.gearOpen(9L, BuyOrders.gearProduct(1)) == 0L));
+		final List<BuyOrders.Fill> fills = book.fill(128, 1L, 3L);
+		check("a hunter fills it and the piece waits for the buyer", (fills.size() == 1) && (fills.get(0).paid() == 900L) && (book.gearOpen(9L, weapon) == 0L) && book.pickups(9L).equals(Map.of(new BuyOrders.Pickup(9L, "Gludio", 128), 1L)));
+		book.undo(fills);
+		check("an undone fill takes the pickup back and the order returns", book.pickups(9L).isEmpty() && (book.gearOpen(9L, weapon) == 1L));
+		book.fill(128, 1L, 3L);
+		final BuyOrders.Pickup pickup = new BuyOrders.Pickup(9L, "Gludio", 128);
+		book.pickedUp(pickup, 1L);
+		check("a picked up piece leaves the book", book.pickups(9L).isEmpty());
+		check("no miss before an order runs out", !book.missed(9L, 2400, 500L));
+		final List<BuyOrders.Order> gone = book.expire(1000L);
+		check("an unfilled gear order runs out and leaves a miss for as long again", (gone.size() == 2) && book.missed(9L, 2400, 1500L) && !book.missed(9L, 2400, 2000L) && !book.missed(9L, 1871, 1500L) && !book.missed(4L, 1871, 1500L));
+		book.post(9L, "Hunters Village", 129, weapon, 1L, 700L, 1000L, 1000L);
+		book.fill(129, 1L, 3L);
+		final BuyOrders restored = new BuyOrders();
+		restored.decode(book.encode());
+		check("pickups and misses read back after a restart", restored.pickups(9L).equals(Map.of(new BuyOrders.Pickup(9L, "Hunters Village", 129), 1L)) && restored.missed(9L, 2400, 1500L));
+		restored.expire(2000L);
+		check("a miss runs out", !restored.missed(9L, 2400, 2000L) && !restored.encode().contains("M 9 2400"));
+		restored.forgetMiss(9L, 2400);
+		restored.cancel(9L);
+		check("a buyer that leaves takes its pickups with it", restored.pickups(9L).isEmpty());
 	}
 
 	static void testDropYield()

@@ -141,6 +141,22 @@ public class ClanMember
 	}
 
 	/**
+	 * Project hook (living clans): keeps the level and class an offline member shows in the clan list current. A living bot
+	 * levels and changes class while it has no player instance, so the values read when it joined would otherwise stay.
+	 * Does nothing while the member is online (the player instance is read then).
+	 * @param level the member's level now
+	 * @param classId the member's class now
+	 */
+	public void setOfflineLevelAndClass(int level, int classId)
+	{
+		if (_player == null)
+		{
+			_level = level;
+			_classId = classId;
+		}
+	}
+
+	/**
 	 * Sets the player instance.
 	 * @param player the new player instance
 	 */

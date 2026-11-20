@@ -164,6 +164,33 @@ public final class ColdParty
 	}
 
 	/**
+	 * The party's start with the quest monsters of every member first, not only the leader's (FPC-560): the party's targets are picked from the
+	 * leader's start, so a member on a class quest hunt in a party led by a bot that was not on one almost never met its quest monsters (22 of 27
+	 * Palus Knights, 17 of 23 Elven Knights and 14 of 15 Warriors ran out the walked quest's three hours, mostly in parties). A party helps its
+	 * members' quests, as players do.
+	 * @param start the leader's start
+	 * @param members the members
+	 * @return the start the party picks from
+	 */
+	public static ColdLoop.Start questPrefer(ColdLoop.Start start, List<Member> members)
+	{
+		Set<Integer> prefer = null;
+		for (Member member : members)
+		{
+			final Set<Integer> own = member.start().prefer();
+			if (!own.isEmpty() && !start.prefer().containsAll(own))
+			{
+				if (prefer == null)
+				{
+					prefer = new HashSet<>(start.prefer());
+				}
+				prefer.addAll(own);
+			}
+		}
+		return (prefer == null) ? start : new ColdLoop.Start(start.level(), start.x(), start.y(), start.z(), start.homeX(), start.homeY(), start.homeZ(), start.hp(), start.mp(), start.potionItem(), start.potions(), start.shots(), start.spoiler(), start.crystals(), start.noPet(), start.rest(), start.pack(), Set.copyOf(prefer));
+	}
+
+	/**
 	 * Spends a party's span. Resolver thread, holding ColdBody.class; it reads the live world and kills real monsters.
 	 * @param members the members, the leader first (its spot and position are the party's)
 	 * @param budgetMs the span's time
@@ -179,7 +206,7 @@ public final class ColdParty
 			sits.add(new Sit(member));
 		}
 		final Sit leader = sits.get(0);
-		final ColdLoop.Start start = leader.member.start();
+		final ColdLoop.Start start = questPrefer(leader.member.start(), members);
 		final Set<Integer> taken = new HashSet<>();
 		final Map<String, Double> healPerCast = new HashMap<>();
 		double x = start.x();

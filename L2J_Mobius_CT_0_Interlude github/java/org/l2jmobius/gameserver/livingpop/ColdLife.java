@@ -2132,6 +2132,13 @@ public final class ColdLife
 			return;
 		}
 
+		// Shadow Item Exchange Coupons of its grade and no exchange here: it goes to a town that swaps them (FPC-529), before it spends
+		// its gear money here on armor or a stop-gap weapon it would replace minutes later (FPC-549).
+		if (ColdLifeShopping.swapCouponsElsewhere(bot, town, now, context, events))
+		{
+			return;
+		}
+
 		// Its soul crystal goes into its weapon when it is ready; while it saves for the blacksmith (a fee within reach) it buys no gear from the shops.
 		final boolean savingForAbility = specialAbility(bot, town, context, events);
 		// Gear, piece by piece, with what is left after supplies (while it saves for a paid quest stop, only a stop-gap weapon, or none with BridgeWeapon off).
@@ -2182,12 +2189,6 @@ public final class ColdLife
 
 		// Gear the Merchant has crafted is on sale in Gludio and Giran: a hunter that can still afford a better piece of hers goes there.
 		if (shopForCraftedGear(bot, town, now, context, events))
-		{
-			return;
-		}
-
-		// Shadow Item Exchange Coupons of its grade and no exchange here: it goes to a town that swaps them (FPC-529).
-		if (ColdLifeShopping.swapCouponsElsewhere(bot, town, now, context, events))
 		{
 			return;
 		}
@@ -3888,6 +3889,12 @@ public final class ColdLife
 	{
 	}
 
+	/** See {@link ColdLifeShopping#valuationVetoes}. */
+	public static boolean couponValuationVetoes(double score, double now, int pieceGrade, int wornGrade)
+	{
+		return ColdLifeShopping.valuationVetoes(score, now, pieceGrade, wornGrade);
+	}
+
 	/** See {@link ColdLifeShopping#couponPick}. */
 	private static CouponSwap couponPick(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit)
 	{
@@ -4370,6 +4377,17 @@ public final class ColdLife
 	static boolean newbieGrounds(ColdBot bot, String zoneName, Context context)
 	{
 		return ColdLifeTravel.newbieGrounds(bot, zoneName, context);
+	}
+
+	/**
+	 * @param activity a bot's activity
+	 * @return whether the bot counts on its hunting ground when parties form: hunting, or resting in the field, which keeps its party
+	 *         seat (FPC-528). A resting member left out let a seeker join a full party, and the size check put the seeker out about
+	 *         35 seconds later: 1,980 of 4,701 joins in one night (FPC-551)
+	 */
+	public static boolean holdsPartySeat(String activity)
+	{
+		return isHunting(activity) || RESTING.equals(activity);
 	}
 
 	private static final ZoneYield ZONE_YIELD = new ZoneYield(); // what bots lately got out of each zone, shared by all (FPC-546)

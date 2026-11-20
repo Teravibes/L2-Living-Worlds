@@ -3002,6 +3002,37 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("and the coupon count drops by one", bot.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L);
 		check("no weapon was bought with adena", log.stream().noneMatch(e -> e.text().startsWith("Bought Long Sword")));
 		check("the weapon it took off is kept in its bag for when the shadow one wears out", bot.getItems().held().getOrDefault(10, 0L) == 1L);
+		// FPC-549: a bot out of shots buys none at the grocer for the weapon it swaps away on the same visit, so none are sold back at a loss.
+		final ColdBot dry = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		dry.setGear("weapon:10,chest:20,legs:21");
+		dry.setSoulshots(0L);
+		dry.getItems().takeIn(ColdLife.COUPON_D, 15L);
+		final List<DecisionLog.Event> dryLog = new ArrayList<>();
+		ColdLife.advance(dry, 0L, 0L, context, dryLog);
+		LivingTravelTest.runUntil(dry, 0L, context, dryLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a bot out of shots that swaps a coupon buys no shots for its old weapon", dry.getGear().contains("weapon:16") && dryLog.stream().noneMatch(e -> e.text().startsWith("Shopped in") && e.text().contains("shots")));
+		final ColdBot plain = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		plain.setGear("weapon:10,chest:20,legs:21");
+		plain.setSoulshots(0L);
+		final List<DecisionLog.Event> plainLog = new ArrayList<>();
+		ColdLife.advance(plain, 0L, 0L, context, plainLog);
+		LivingTravelTest.runUntil(plain, 0L, context, plainLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("one with no coupons buys its shots as before", plainLog.stream().anyMatch(e -> e.text().startsWith("Shopped in") && e.text().contains("soulshots")));
+		// FPC-549: a coupon holder whose shadow weapon wore out, in a town with no exchange, buys no stop-gap for the way to the town that
+		// swaps it, and keeps the shots it fired instead of selling them to the vendor.
+		final ColdLife.Context betaOnly = couponContext(0L, "Beta");
+		final ColdBot unarmed = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		unarmed.setGear("chest:20,legs:21");
+		unarmed.setShotItem(1463);
+		unarmed.setSoulshots(800L);
+		unarmed.getItems().takeIn(ColdLife.COUPON_D, 5L);
+		final List<DecisionLog.Event> unarmedLog = new ArrayList<>();
+		ColdLife.advance(unarmed, 0L, 0L, betaOnly, unarmedLog);
+		LivingTravelTest.runUntil(unarmed, 0L, betaOnly, unarmedLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("an unarmed coupon holder goes on to the town that swaps", unarmedLog.stream().anyMatch(e -> e.text().startsWith("Goes to Beta to swap")));
+		check("with no stop-gap bought on the way", unarmedLog.stream().noneMatch(e -> e.text().startsWith("Wore no weapon")));
+		check("and swaps there", unarmed.getGear().contains("weapon:16"));
+		check("keeping the shots it fired", unarmedLog.stream().noneMatch(e -> e.text().contains("old shots")) && (unarmed.getShotItem() == 1463) && (unarmed.getSoulshots() == 800L));
 
 		// When the shadow weapon wears out at the next visit, the next coupon replaces it. It goes to town for potions.
 		final ColdBot worn = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
@@ -3052,6 +3083,14 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final List<DecisionLog.Event> pastDLog = new ArrayList<>();
 		ColdLife.advance(pastD, 0L, 0L, context, pastDLog);
 		check("a bot past D grade wearing a D weapon does not spend its coupons on a D weapon", pastDLog.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (pastD.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
+
+		// FPC-548: the earnings estimate caps kills at the zone's respawn share, so armed and unarmed can earn the same (a level 27
+		// mystic in Mithril Mines: 10.8 kills a minute unarmed, 17.9 with the shadow weapon, both over a cap of 6). That tie must not
+		// stop a bot with no weapon, or a lower grade one, from swapping its coupon.
+		check("a capped estimate does not stop an unarmed bot's swap", !ColdLife.couponValuationVetoes(360.0, 360.0, 1, -1));
+		check("nor a no-grade weapon's swap for a D one", !ColdLife.couponValuationVetoes(360.0, 360.0, 1, 0));
+		check("but a same grade weapon that earns no more is still passed over", ColdLife.couponValuationVetoes(360.0, 360.0, 1, 1));
+		check("and a same grade weapon that earns more is taken", !ColdLife.couponValuationVetoes(400.0, 360.0, 1, 1));
 	}
 
 	/** The Newbie Helper: the set by level and class, the trip to a guide town at no fee, and the hour. */

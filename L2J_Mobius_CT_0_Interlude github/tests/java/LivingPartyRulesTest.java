@@ -116,6 +116,22 @@ public class LivingPartyRulesTest extends LivingTestFixtures
 		check("one free live slot and two joiners: only one is pulled", BotParties.capHotJoins(pick, Set.of(200L), Math.min(BotParties.HOT_PULLS_PER_PASS, 1)).size() == 1);
 		check("a bot that cannot go hot takes no seat in a live party", BotParties.form(liveLed, () -> next[0]++, params, Set.of(200L), id -> id != 42L).stream().map(BotParties.Join::id).toList().equals(List.of(43L)));
 		check("joins into cold parties are not capped", BotParties.capHotJoins(pick, Set.of(), 0).size() == 2);
+		// FPC-551: a level 25 party holds 5. With 2 of its 5 resting and left off the ground, a seeker saw 3 and joined, and the size
+		// check put it out again about 35 seconds later, all night long. Resting members hold their seats.
+		final List<BotParties.Member> resting = new ArrayList<>();
+		for (int i = 0; i < 5; i++)
+		{
+			final boolean rests = i >= 3;
+			resting.add(new BotParties.Member(60 + i, 25, ColdLife.holdsPartySeat(rests ? ColdLife.RESTING : "hunting") ? "Woods" : null, 300, false, false, !rests));
+		}
+		resting.add(new BotParties.Member(70, 25, "Woods", 0, false, true, true));
+		final List<BotParties.Join> intoResting = BotParties.form(resting, () -> next[0]++, params);
+		check("a party of 5 at level 25 with 2 resting takes no 6th member", intoResting.stream().noneMatch(j -> j.party() == 300L));
+		check("resting in the field holds a party seat, hunting too", ColdLife.holdsPartySeat(ColdLife.RESTING) && ColdLife.holdsPartySeat("hunting"));
+		check("an errand in town does not", !ColdLife.holdsPartySeat(ColdLife.IN_TOWN));
+		final List<BotParties.Member> before = new ArrayList<>(resting);
+		before.replaceAll(m -> (m.party() == 300L) && (m.id() >= 63) ? new BotParties.Member(m.id(), m.level(), null, m.party(), false, false, false) : m);
+		check("left off the ground, as before the fix, the seeker took the seat", BotParties.form(before, () -> next[0]++, params).stream().anyMatch(j -> (j.id() == 70L) && (j.party() == 300L)));
 		final List<BotParties.Member> full = new ArrayList<>();
 		for (int i = 0; i < 6; i++)
 		{

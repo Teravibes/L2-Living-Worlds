@@ -969,9 +969,9 @@ public final class ColdLoop
 		final double help = target.getTemplate().getClanHelpRange() + target.getTemplate().getCollisionRadius();
 		for (Monster m : around)
 		{
-			if ((m == target) || ColdWorld.dead(m) || !free(m, taken))
+			if ((m == target) || ColdWorld.dead(m) || !free(m, taken) || otherFloor(m, target))
 			{
-				continue;
+				continue; // a monster on the floor above or below (a catacomb under the field) cannot reach the fight (FPC-547)
 			}
 			final double d = m.calculateDistance2D(target);
 			boolean called = false;
@@ -997,13 +997,19 @@ public final class ColdLoop
 		final List<Monster> free = new ArrayList<>();
 		for (Monster m : around)
 		{
-			if ((m != prey) && free(m, taken) && !PhantomManager.isPhantomForbiddenTarget(m) && (m.calculateDistance2D(prey) <= org.l2jmobius.gameserver.managers.PhantomPartyManager.PULL_GRAB_RANGE)) // the hot gatherPack's own filters (no level window there either)
+			if ((m != prey) && free(m, taken) && !otherFloor(m, prey) && !PhantomManager.isPhantomForbiddenTarget(m) && (m.calculateDistance2D(prey) <= org.l2jmobius.gameserver.managers.PhantomPartyManager.PULL_GRAB_RANGE)) // the hot gatherPack's own filters (no level window there either)
 			{
 				free.add(m);
 			}
 		}
 		free.sort(Comparator.comparingDouble(m -> m.calculateDistance2D(prey)));
 		return (free.size() > most) ? new ArrayList<>(free.subList(0, most)) : free;
+	}
+
+	/** @return whether the two monsters stand on different floors ({@link #HEIGHT_LIMIT} or more apart in height), as the target pick counts it */
+	static boolean otherFloor(Monster m, Monster other)
+	{
+		return Math.abs(m.getZ() - other.getZ()) >= HEIGHT_LIMIT;
 	}
 
 	/** 3.0's LiveGround: alive, idle, not a raid or minion group, no script watching its death, no real player near. */

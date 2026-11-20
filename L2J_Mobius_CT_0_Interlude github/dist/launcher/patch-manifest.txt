@@ -52,6 +52,10 @@ brain/setup_brain.bat
 # BuyOrderBudgetPercent (50): crafters post buy orders that hunters sell into, and refine raw loot (FPC-539). module.ini,
 # MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed. The orders are saved to
 # LivingPopulation-buyorders.txt next to the status snapshot, written at the first snapshot.
+# Living Population module.ini: new ZoneYieldLearning (default True), ZoneYieldMinKillsPerMinute (0.35),
+# ZoneYieldEvidenceMinutes (60) and ZoneYieldHalfLifeHours (3): bots share what they lately got out of each zone and skip
+# zones with almost nothing to fight (FPC-546). module.ini, MODULE.md, LivingPopulationModule.java and
+# tools/l2admin/index.html are already listed. The record is saved to LivingPopulation-zoneyield.txt next to the busy hours.
 #
 # ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must

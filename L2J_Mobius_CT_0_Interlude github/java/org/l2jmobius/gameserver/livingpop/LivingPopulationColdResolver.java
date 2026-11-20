@@ -183,6 +183,10 @@ final class LivingPopulationColdResolver
 			_host.resolveFour(bot, now, elapsed, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel);
 			return;
 		}
+		if (ColdLife.isHunting(bot.getActivity()))
+		{
+			bot.addShadowMs(huntedMs); // its shadow weapon is worn only while it hunts, not on the road or in town (FPC-562)
+		}
 
 		// Cold sim 4.0 keeps the supply rates as a running average of its hunting spans: a resolve that is not hunting (travelling, in town) runs the 2.0 model below only for
 		// the economy, and must not overwrite them with 2.0 numbers (or 0), or the shop in town sees other targets than the plan in the field did.
@@ -1086,6 +1090,7 @@ final class LivingPopulationColdResolver
 	long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare)
 	{
 		final double kills = result.killCount();
+		bot.addShadowMs(huntedMs); // its shadow weapon is worn only while it hunts (FPC-562)
 		if (zone != null)
 		{
 			bot.reseedRatesFor(zone.name()); // another zone than the averages came from: they start fresh

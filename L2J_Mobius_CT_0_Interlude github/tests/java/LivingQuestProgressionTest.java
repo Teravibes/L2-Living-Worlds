@@ -3038,13 +3038,58 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final ColdBot worn = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
 		worn.setGear("weapon:16,chest:20,legs:21");
 		worn.getItems().takeIn(ColdLife.COUPON_D, 14L);
-		worn.setShoppedAt(1L);
+		worn.setShadowMs(7_200_000L); // two hours hunted with it, past its 60 minutes
 		final List<DecisionLog.Event> next = new ArrayList<>();
 		final long now = 7_200_000L;
 		ColdLife.advance(worn, now, 0L, context, next);
 		LivingTravelTest.runUntil(worn, now, context, next, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 		check("a worn-out shadow weapon is noticed", next.stream().anyMatch(e -> e.text().endsWith("wore out")));
 		check("and replaced from the next coupon", worn.getGear().contains("weapon:16") && (worn.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 13L));
+		check("the wear counter starts again", worn.getShadowMs() == 0L);
+
+		// FPC-562: only hunting wears it. Time on the road and in town adds nothing, so the same two hours not hunted leave it on.
+		final ColdBot idle = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		idle.setGear("weapon:16,chest:20,legs:21");
+		idle.getItems().takeIn(ColdLife.COUPON_D, 14L);
+		idle.setShoppedAt(1L);
+		final List<DecisionLog.Event> idleLog = new ArrayList<>();
+		ColdLife.advance(idle, now, 0L, context, idleLog);
+		LivingTravelTest.runUntil(idle, now, context, idleLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a shadow weapon not hunted with does not wear out", idleLog.stream().noneMatch(e -> e.text().endsWith("wore out")) && (idle.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L));
+		idle.addShadowMs(90_000L);
+		final ColdBot idleReloaded = bot(20, "Near Woods", 0L, 0L, 0L, 5000);
+		idleReloaded.setStatsJson(idle.getStatsJson());
+		check("the hunted time survives a restart", idleReloaded.getShadowMs() == 90_000L);
+
+		// FPC-561: the wear is checked as the visit begins, so in a town with no exchange it goes on to swap in the same visit, not unarmed to its zone.
+		final ColdBot midVisit = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		midVisit.setGear("weapon:16,chest:20,legs:21");
+		midVisit.setShotItem(1463);
+		midVisit.setSoulshots(800L);
+		midVisit.getItems().takeIn(ColdLife.COUPON_D, 5L);
+		midVisit.setShadowMs(7_200_000L);
+		final List<DecisionLog.Event> midLog = new ArrayList<>();
+		ColdLife.advance(midVisit, now, 0L, betaOnly, midLog);
+		LivingTravelTest.runUntil(midVisit, now, betaOnly, midLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a shadow weapon that wears out in a town with no exchange", midLog.stream().anyMatch(e -> e.text().endsWith("wore out")));
+		check("sends it on to swap in the same visit", midLog.stream().anyMatch(e -> e.text().startsWith("Goes to Beta to swap")) && midVisit.getGear().contains("weapon:16") && (midVisit.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 4L));
+
+		// FPC-563: its old weapon stays in the bag as a spare while it wears a shadow one, and goes on when the shadow one wears out.
+		final ColdBot spare = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		spare.setGear("weapon:16,chest:20,legs:21");
+		spare.getItems().takeIn(11, 1L); // Long Sword
+		spare.getItems().takeIn(10, 1L); // Short Sword, the weaker one
+		final ColdLife.Context stored = storageContext(10, null); // what it keeps is weighed where it can store
+		final Map<Integer, Long> kept = ColdLife.keep(spare, stored);
+		check("the best spare weapon is kept while it wears a shadow one", (kept.getOrDefault(11, 0L) == 1L) && !kept.containsKey(10));
+		final ColdBot noShadow = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		noShadow.setGear("weapon:13,chest:20,legs:21");
+		noShadow.getItems().takeIn(11, 1L);
+		check("no spare is kept next to a normal weapon", !ColdLife.keep(noShadow, stored).containsKey(11));
+		final List<DecisionLog.Event> spareLog = new ArrayList<>();
+		spare.setShadowMs(7_200_000L);
+		ColdLife.wearShadowWeapon(spare, now, context, spareLog);
+		check("the spare goes on when the shadow weapon wears out", spare.getGear().contains("weapon:11") && spareLog.stream().anyMatch(e -> e.text().startsWith("Put on Long Sword")));
 
 		// Without coupons, or when its weapon is already better, nothing is swapped.
 		final ColdBot none = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);

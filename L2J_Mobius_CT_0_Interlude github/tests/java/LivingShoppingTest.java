@@ -2271,6 +2271,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 			final ColdLife.Context coupons = couponContext(0L);
 			shadow.setGear("weapon:16,chest:20,legs:21");
 			shadow.setShoppedAt(1L);
+			shadow.setShadowMs(7_200_000L);
 			ColdLife.holdGear(shadow.getId(), true);
 			final List<DecisionLog.Event> shadowLog = new ArrayList<>();
 			ColdLife.advance(shadow, 7_200_000L, 0L, coupons, shadowLog);

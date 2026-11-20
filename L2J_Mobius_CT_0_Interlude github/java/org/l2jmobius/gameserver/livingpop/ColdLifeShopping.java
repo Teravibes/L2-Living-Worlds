@@ -1364,6 +1364,76 @@ final class ColdLifeShopping
 	 * Buys gear piece by piece on a town visit (see {@link LivingGear#shop}) and sells what it replaces.
 	 * @param bridgeOnly money is held for a paid quest stop: only the stop-gap weapon of an unarmed bot is bought
 	 */
+	/**
+	 * Whether its shadow weapon ran out since the last check. Only the time it hunted or fought with it counts (a player takes a shadow
+	 * weapon off between hunts: its mana runs only while it is worn), so the road and the town do not wear it (FPC-562). Checked as a town
+	 * visit begins, before the coupon trip and the stop-gap weapon are weighed, so an unarmed bot gets a weapon in the same visit (FPC-561).
+	 * A spare weapon in its bag goes on at once (FPC-563). Each check takes the time counted so far, so a visit that is put off rolls nothing twice.
+	 */
+	static void wearShadowWeapon(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final long used = bot.getShadowMs();
+		bot.setShadowMs(0L);
+		final GearShop shop = context.gear();
+		if ((shop == null) || (bot.getGear() == null))
+		{
+			return;
+		}
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
+		// Its gear held for a test: the test kit's weapon neither wears out nor is sold (the rest of the visit already sees HELD).
+		final int minutes = ((weapon == null) || (fit == LivingGear.HELD)) ? 0 : shop.shadowMinutes(weapon);
+		if ((minutes <= 0) || !LivingGear.wornOut(bot.getId(), now, used, minutes))
+		{
+			return;
+		}
+		final LivingGear.Piece worn = shop.items().piece(weapon);
+		gear.remove(LivingGear.Slot.WEAPON);
+		setGear(bot, gear, shop);
+		events.add(new DecisionLog.Event(null, "Its " + ((worn == null) ? "shadow weapon" : worn.name()) + " wore out"));
+		wearSaved(bot, context, events); // the spare weapon it kept in its bag (FPC-563)
+	}
+
+	/**
+	 * @return the best weapon in its bag it can wear (no shadow piece), kept as a spare while it wears a shadow weapon, or 0: a shadow weapon wears
+	 *         out, and with no coupon left or no exchange in town it would otherwise hunt unarmed (FPC-563)
+	 */
+	static int spareWeapon(ColdBot bot, GearShop shop, Map<Integer, Long> held)
+	{
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final Integer worn = gear.get(LivingGear.Slot.WEAPON);
+		final LivingGear.Piece wornPiece = (worn == null) ? null : shop.items().piece(worn);
+		if ((wornPiece == null) || !wornPiece.shadow())
+		{
+			return 0;
+		}
+		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
+		if (fit == LivingGear.HELD)
+		{
+			return 0;
+		}
+		final Map<LivingGear.Slot, Integer> bare = new EnumMap<>(LivingGear.Slot.class);
+		bare.putAll(gear);
+		bare.remove(LivingGear.Slot.WEAPON);
+		LivingGear.Piece best = null;
+		for (Map.Entry<Integer, Long> entry : held.entrySet())
+		{
+			final LivingGear.Piece piece = ((entry.getValue() > 0L) && shop.wearable(entry.getKey())) ? shop.items().piece(entry.getKey()) : null;
+			if ((piece == null) || (piece.kind() != LivingGear.Kind.WEAPON) || piece.shadow() || (LivingGear.target(bare, piece, fit, bot.getLevel(), shop.items()) != LivingGear.Slot.WEAPON))
+			{
+				continue;
+			}
+			final int power = fit.mage() ? piece.mAtk() : piece.pAtk();
+			final int bestPower = (best == null) ? -1 : (fit.mage() ? best.mAtk() : best.pAtk());
+			if ((power > bestPower) || ((power == bestPower) && (piece.itemId() < best.itemId())))
+			{
+				best = piece;
+			}
+		}
+		return (best == null) ? 0 : best.itemId();
+	}
+
 	/** Picks up a Q234 weapon a crafter made for the bot (its order is ready in this town): it pays what it owes and puts the weapon in its bag, not on. */
 	static void takeFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
@@ -1393,17 +1463,7 @@ final class ColdLifeShopping
 		}
 		takeFateWeapon(bot, town, context, events);
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
-		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-		final Integer weapon = gear.get(LivingGear.Slot.WEAPON);
-		// Its gear held for a test: the test kit's weapon neither wears out nor is sold (the rest of the visit already sees HELD).
-		final int minutes = ((weapon == null) || (fit == LivingGear.HELD)) ? 0 : shop.shadowMinutes(weapon);
-		if ((minutes > 0) && (bot.getShoppedAt() > 0) && LivingGear.wornOut(bot.getId(), now, now - bot.getShoppedAt(), minutes))
-		{
-			final LivingGear.Piece worn = shop.items().piece(weapon);
-			gear.remove(LivingGear.Slot.WEAPON);
-			setGear(bot, gear, shop);
-			events.add(new DecisionLog.Event(null, "Its " + ((worn == null) ? "shadow weapon" : worn.name()) + " wore out"));
-		}
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot); // (its shadow weapon's wear was checked as the visit began: wearShadowWeapon)
 		final Workshop workshop = context.workshop();
 		final boolean smithed = smithDual(bot, town, context, gear, fit, dualBudget(bot, town, context), events); // also before its adena is read
 		long adena = bot.getAdena();
@@ -2283,6 +2343,14 @@ final class ColdLifeShopping
 						keep.merge(entry.getValue(), 1L, Long::sum);
 					}
 				}
+			}
+		}
+		if ((shop != null) && (bot.getGear() != null))
+		{
+			final int spare = spareWeapon(bot, shop, held);
+			if (spare != 0)
+			{
+				keep.merge(spare, 1L, Math::max); // one spare weapon while it wears a shadow one (FPC-563)
 			}
 		}
 		final Workshop workshop = context.workshop();

@@ -2653,6 +2653,7 @@ final class LivingPopulationRaidRuntime
 		@Override
 		public void supplies(ColdBot bot, double fightSeconds, boolean tank, List<DecisionLog.Event> events)
 		{
+			bot.addShadowMs(Math.round(Math.max(0.0, fightSeconds) * 1000.0)); // its shadow weapon is worn for the fight (FPC-562)
 			// Shots as in hunting (none before the newbie reward), recorded as demand of the shop the bot buys them in; potions at the bot's hunting rate.
 			long fired = 0L;
 			if (bot.isRewardClaimed())

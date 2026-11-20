@@ -2109,6 +2109,9 @@ public final class ColdLife
 			return; // a live bot walks to the village master for its class switch first; the errands go on there (advance)
 		}
 
+		// Its shadow weapon's wear first: a weapon that ran out is weighed by the coupon trip and the stop-gap below, in this visit (FPC-561).
+		ColdLifeShopping.wearShadowWeapon(bot, now, context, events);
+
 		// Quests given here: hand in what is ready and take new ones, before the shopping (a reward may be potions or shots).
 		townQuests(bot, town, context, events);
 		couponWeapons(bot, town, context, events);
@@ -3934,6 +3937,12 @@ public final class ColdLife
 	static void takeFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		ColdLifeShopping.takeFateWeapon(bot, town, context, events);
+	}
+
+	/** See {@link ColdLifeShopping#wearShadowWeapon}. */
+	public static void wearShadowWeapon(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		ColdLifeShopping.wearShadowWeapon(bot, now, context, events);
 	}
 
 	/** See {@link ColdLifeShopping#shopGear}. */

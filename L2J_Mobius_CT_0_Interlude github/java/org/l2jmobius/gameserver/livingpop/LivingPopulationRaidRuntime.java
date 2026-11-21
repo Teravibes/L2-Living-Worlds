@@ -257,6 +257,23 @@ final class LivingPopulationRaidRuntime
 	/** Each bot's body at its last raid damage measure, for the raid check's dealers line (FPC-571). One short string a bot. */
 	private final Map<Long, String> _raidNotes = new ConcurrentHashMap<>();
 
+	/**
+	 * Each bot's damage a second by the 2.0 formula at 85% against the boss it was last checked for, and whether that number stood in for a measure
+	 * not done yet (FPC-573): the dealers line's cross-check. {formula, 1 when counted in place of the measure}.
+	 */
+	private final Map<Long, double[]> _raidFormula = new ConcurrentHashMap<>();
+
+	/** A healer's heal on its MP terms against the boss it was last checked for (FPC-573): {@link RaidPlanner.Buffs#healMana}. */
+	private final Map<Long, HealHeld> _raidHealMana = new ConcurrentHashMap<>();
+
+	/** A healer's heal on its MP terms and the boss it was measured on. */
+	private record HealHeld(int bossId, RaidPlanner.HealMana mana)
+	{
+	}
+
+	/** The share of the 2.0 formula's damage the fallback counts (L2Solo's raid assessment counts its formula damage at 85%). */
+	private static final double FORMULA_SHARE = 0.85;
+
 
 	private final Map<Long, double[]> _raidPetUpkeep = new ConcurrentHashMap<>();
 
@@ -1684,7 +1701,7 @@ final class LivingPopulationRaidRuntime
 				return null;
 			}
 			final FourRaid four = fourRaid(bot, boss, false); // sieges build their members with member() (everyoneFights false): the same measure
-			if ((four == null) || (four.mp().burstRate() <= 0.0))
+			if ((four == null) || (four == PENDING) || (four.mp().burstRate() <= 0.0))
 			{
 				return null;
 			}
@@ -1703,7 +1720,14 @@ final class LivingPopulationRaidRuntime
 		@Override
 		public String raidNote(long botId)
 		{
-			return _raidNotes.get(botId);
+			final String note = _raidNotes.get(botId);
+			final double[] formula = _raidFormula.get(botId);
+			if (formula == null)
+			{
+				return note;
+			}
+			final String cross = "formula " + Math.round(formula[0]) + "/s" + ((formula[1] > 0.0) ? " (not measured yet: counted at the formula)" : "");
+			return (note == null) ? cross : (note + ", " + cross);
 		}
 
 		@Override
@@ -1735,10 +1759,30 @@ final class LivingPopulationRaidRuntime
 			final int seat = ZoneCombat.seatOf(bot.getClassId());
 			final boolean fights = everyoneFights || (seat == 0) || (seat == 1);
 			// On cold sim 4.0 the damage, shot use and heals come from the bot's own body (its damage window on the boss and its heal); else 2.0's raid math.
-			final FourRaid four = ((_host.coldModel() == 4) && measured) ? fourRaid(bot, boss, everyoneFights) : null;
-			if ((_host.coldModel() == 4) && measured && (four == null))
+			FourRaid four = ((_host.coldModel() == 4) && measured) ? fourRaid(bot, boss, everyoneFights) : null;
+			boolean estimated = false;
+			if (four == PENDING)
 			{
-				return null; // not measured yet (queued), or cannot be: not a candidate this pass
+				// Not measured yet (queued). With RaidFormulaFallback (FPC-573) it counts at the 2.0 formula at 85% until its measure is in; else it waits.
+				final RaidDirector.Config config = _host.raidConfig();
+				if ((config == null) || !config.formulaFallback())
+				{
+					return null;
+				}
+				four = null;
+				estimated = true;
+			}
+			if ((_host.coldModel() == 4) && measured && (four == null) && !estimated)
+			{
+				return null; // cannot be measured: not a candidate this pass
+			}
+			if (four != null)
+			{
+				_raidHealMana.put(bot.getId(), new HealHeld(boss.id(), four.healMana()));
+			}
+			else
+			{
+				_raidHealMana.remove(bot.getId());
 			}
 			if (four != null)
 			{
@@ -1753,8 +1797,14 @@ final class LivingPopulationRaidRuntime
 			final double[] potions = (seat == 0) ? tankPotions(bot, four != null) : new double[2];
 			final double potionHps = potions[0];
 			final double potionSeconds = potions[1];
-			final double plain = !fights ? 0.0 : (four != null) ? four.plainDps() : _model.raidDps(zone, bot.getClassId(), level, stats, skills, 0.0, _host.usesBlessed(bot));
-			final double shot = (!fights || (shotSeconds <= 0.0)) ? plain : (four != null) ? four.shotDps() : _model.raidDps(zone, bot.getClassId(), level, stats, skills, 1.0, _host.usesBlessed(bot));
+			final double share = estimated ? FORMULA_SHARE : 1.0;
+			final double plain = !fights ? 0.0 : (four != null) ? four.plainDps() : (_model.raidDps(zone, bot.getClassId(), level, stats, skills, 0.0, _host.usesBlessed(bot)) * share);
+			final double formulaShot = !fights ? 0.0 : (_model.raidDps(zone, bot.getClassId(), level, stats, skills, 1.0, _host.usesBlessed(bot)) * FORMULA_SHARE);
+			final double shot = (!fights || (shotSeconds <= 0.0)) ? plain : (four != null) ? four.shotDps() : estimated ? formulaShot : _model.raidDps(zone, bot.getClassId(), level, stats, skills, 1.0, _host.usesBlessed(bot));
+			if (fights && (_host.coldModel() == 4))
+			{
+				_raidFormula.put(bot.getId(), new double[] { formulaShot, estimated ? 1.0 : 0.0 }); // the dealers line's cross-check (FPC-573)
+			}
 			final double heal = (seat != 3) ? 0.0 : (four != null) ? four.healPerSecond() : _model.raidHealPerSecond(bot.getClassId(), level, stats.attack());
 			final RaidPlanner.Seat role = (seat == 0) ? RaidPlanner.Seat.TANK : (seat == 3) ? RaidPlanner.Seat.HEALER : (seat == 2) ? RaidPlanner.Seat.BUFFER : RaidPlanner.Seat.DAMAGE;
 			// On 4.0 its HP and P.Def are its body's with the self buffs it keeps up; what its party's buffs add comes through buffs() once the planner knows the party.
@@ -1835,10 +1885,14 @@ final class LivingPopulationRaidRuntime
 		 * @param plainPhase its plain window's
 		 * @param shots its shot window's shots a second as burst and steady phases
 		 * @param mp its shot window's net MP spent a second as burst and steady phases ({@link ColdRotation.Window#mp}; flat 0 for a member that plays no window)
+		 * @param healMana a healer's heal on its MP terms (FPC-573), null for the others
 		 */
-		private record FourRaid(double shotDps, double plainDps, double shotsPerSecond, double healPerSecond, double hp, double pDef, List<Integer> selfBuffs, Map<Integer, Double> partBuffs, RaidPlanner.Phase shotPhase, RaidPlanner.Phase plainPhase, RaidPlanner.Phase shots, RaidPlanner.Phase mp)
+		private record FourRaid(double shotDps, double plainDps, double shotsPerSecond, double healPerSecond, double hp, double pDef, List<Integer> selfBuffs, Map<Integer, Double> partBuffs, RaidPlanner.Phase shotPhase, RaidPlanner.Phase plainPhase, RaidPlanner.Phase shots, RaidPlanner.Phase mp, RaidPlanner.HealMana healMana)
 		{
 		}
+
+		/** What {@link #fourRaid} answers for a bot whose measure is queued and not done yet (FPC-573: the formula fallback may count it meanwhile). */
+		private static final FourRaid PENDING = new FourRaid(0, 0, 0, 0, 0, 0, List.of(), Map.of(), RaidPlanner.Phase.flat(0), RaidPlanner.Phase.flat(0), RaidPlanner.Phase.flat(0), RaidPlanner.Phase.flat(0), null);
 
 		/**
 		 * @return whether its servitor, cubics or pet are out in the window, as ColdLoop has them in a fight: its own pet, or crystals for the servitor or
@@ -2012,14 +2066,24 @@ final class LivingPopulationRaidRuntime
 					done = false;
 				}
 			}
-			if (done)
+			// With RaidFormulaFallback (FPC-573) the team goes now: a gain still in the queue counts as none, as fight counted it (buffs only help).
+			final RaidDirector.Config config = _host.raidConfig();
+			final boolean goes = done || ((config != null) && config.formulaFallback());
+			if (goes)
 			{
 				synchronized (ColdBody.class)
 				{
 					_raidGainWaiting.remove(four._boss.id()); // its team goes: it no longer waits on the queue
 				}
 			}
-			return done;
+			return goes;
+		}
+
+		/** A healer's heal on its MP terms against this boss (FPC-573), or null when not measured on it (the healSeconds rule). */
+		RaidPlanner.HealMana healManaOf(RaidPlanner.Member healer, int bossId)
+		{
+			final HealHeld held = _raidHealMana.get(healer.id());
+			return ((held == null) || (held.bossId() != bossId)) ? null : held.mana();
 		}
 
 		/** One planning pass's 4.0 buff measure for one boss. */
@@ -2077,6 +2141,12 @@ final class LivingPopulationRaidRuntime
 				}
 				waitForGains();
 				return false;
+			}
+
+			@Override
+			public RaidPlanner.HealMana healMana(RaidPlanner.Member healer)
+			{
+				return healManaOf(healer, _boss.id());
 			}
 
 			/** A gain not measured yet counts as none while assemble tries teams; {@link #settled} queues the final team's. */
@@ -2258,8 +2328,8 @@ final class LivingPopulationRaidRuntime
 
 		/**
 		 * @return the bot's 4.0 raid numbers against this boss, or null when it is not a candidate this pass: no body (its class has no template), the boss
-		 *         no template, the pair failed to measure, or its numbers are not measured yet (queued to the measurer; a 2.0 fallback would mix
-		 *         numbers that do not compare in one team)
+		 *         no template, or the pair failed to measure; {@link #PENDING} when its numbers are not measured yet (queued to the measurer; the
+		 *         director counts it at the formula only with RaidFormulaFallback, FPC-573)
 		 */
 		private FourRaid fourRaid(ColdBot bot, RaidDirector.BossInfo boss, boolean everyoneFights)
 		{
@@ -2298,6 +2368,7 @@ final class LivingPopulationRaidRuntime
 					double plainDps = 0;
 					double shotsPerSecond = 0;
 					double heal = 0;
+					RaidPlanner.HealMana healMana = null;
 					List<Integer> selfBuffs = List.of();
 					Map<Integer, Double> partBuffs = Map.of();
 					RaidPlanner.Phase shotPhase = RaidPlanner.Phase.flat(0);
@@ -2341,11 +2412,12 @@ final class LivingPopulationRaidRuntime
 						// shortcut: the patient is the healer's own body, so the received-heal stats are the healer's; upgrade by measuring per (healer, tank)
 						// pair once the team is planned.
 						heal = ColdParty.healPerSecond(body, body, ColdRotation.WINDOW_MS, 1.0 / Math.max(1, body.getMaxHp()));
+						healMana = ColdParty.healMana(body, body, 1.0 / Math.max(1, body.getMaxHp())); // its heal on its MP terms for the raid checks (FPC-573)
 					}
 					final double[] defence = defence(body, selfBuffs, partBuffs);
-					return new FourRaid(shotDps, plainDps, shotsPerSecond, heal, defence[0], defence[1], selfBuffs, partBuffs, shotPhase, plainPhase, shotsPhase, mpPhase);
+					return new FourRaid(shotDps, plainDps, shotsPerSecond, heal, defence[0], defence[1], selfBuffs, partBuffs, shotPhase, plainPhase, shotsPhase, mpPhase, healMana);
 				});
-				return null;
+				return PENDING;
 			}
 		}
 
@@ -2992,6 +3064,8 @@ final class LivingPopulationRaidRuntime
 		_raidMeasures.clear();
 		_retiredMeasures.clear();
 		_raidNotes.clear();
+		_raidFormula.clear();
+		_raidHealMana.clear();
 		final List<Player> buffed = new ArrayList<>(_raidBuffedBodies.values());
 		_raidBuffedBodies.clear();
 		buffed.addAll(_siegeRunBodies.values());

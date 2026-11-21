@@ -1040,6 +1040,22 @@ public final class ColdParty
 		return (casts * per) / seconds;
 	}
 
+	/**
+	 * @return the healer's heal on its MP terms for the raid checks (FPC-573): what one cast gives the patient, the time a cast takes, its MP cost,
+	 *         the healer's max MP and its MP regen a second standing (the numbers {@link #healPerSecond} uses over one window); null without a heal
+	 */
+	static RaidPlanner.HealMana healMana(Player healer, Player patient, double startShare)
+	{
+		final Skill heal = healFor(healer);
+		if (heal == null)
+		{
+			return null;
+		}
+		final long every = Math.max(DECISION_MS, Math.max(ColdRotation.castMs(healer, heal), ColdRotation.reuseMs(healer, heal)));
+		final double regen = org.l2jmobius.gameserver.model.stats.Formulas.calcMpRegen(healer) / ColdLoop.REGEN_TICK_S;
+		return new RaidPlanner.HealMana(perCast(healer, patient, heal, startShare), every / 1000.0, PhantomCombatActions.mpCost(healer, heal), healer.getMaxMp(), regen);
+	}
+
 	/** @return what one cast of the heal gives the patient, read by casting it for real on the patient's body at half its HP */
 	static double perCast(Player healer, Player patient, Skill heal)
 	{

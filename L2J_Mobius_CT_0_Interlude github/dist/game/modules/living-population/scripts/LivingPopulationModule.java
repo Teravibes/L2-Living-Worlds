@@ -392,7 +392,7 @@ public class LivingPopulationModule implements GameModule
 			: null);
 		LivingPopulationManager.getInstance().setRaids(context.config().getBoolean("RaidParties", true)
 			? new RaidDirector.Config(Math.max(1, context.config().getInt("RaidMinLevel", 20)), Math.max(1, context.config().getInt("RaidMaxLevel", 87)), Math.max(0, context.config().getInt("RaidLevelsBelow", 5)), Math.max(0, context.config().getInt("RaidLevelsAbove", 10)), Math.max(1, context.config().getInt("RaidCheckMinutes", 5)) * 60_000L, Math.max(0, context.config().getInt("RaidGatherMinutes", 5)) * 60_000L, Math.max(0, context.config().getInt("RaidCooldownMinutes", 30)) * 60_000L, Math.max(0, context.config().getInt("RaidRetries", 1)),
-				new RaidPlanner.Params(Math.max(2, context.config().getInt("RaidMinParty", 6)), Math.min(200, Math.max(2, context.config().getInt("RaidMaxParty", 45))), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidMinWinChance", 0.8))), 70.0, Math.max(0.1, context.config().getDouble("RaidBossBurst", 1.0)), 1.8, 240.0, Math.max(60.0, context.config().getDouble("RaidMaxFightMinutes", 30.0) * 60.0), Math.max(1.0, context.config().getDouble("RaidBossSkillSeconds", 15.0)), Math.max(1.0, context.config().getDouble("RaidClanWeight", 3.0))), context.config().getBoolean("RaidWorldSync", true), idsOf(context.config().getString("RaidExcludeBosses", "")), context.config().getBoolean("RaidQuestBosses", true), context.config().getBoolean("BotGrandBosses", true))
+				new RaidPlanner.Params(Math.max(2, context.config().getInt("RaidMinParty", 6)), Math.min(200, Math.max(2, context.config().getInt("RaidMaxParty", 45))), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidMinWinChance", 0.8))), 70.0, Math.max(0.1, context.config().getDouble("RaidBossBurst", 1.0)), 1.8, 240.0, Math.max(60.0, context.config().getDouble("RaidMaxFightMinutes", 30.0) * 60.0), Math.max(1.0, context.config().getDouble("RaidBossSkillSeconds", 15.0)), Math.max(1.0, context.config().getDouble("RaidClanWeight", 3.0)), raidChecks(context)), context.config().getBoolean("RaidWorldSync", true), idsOf(context.config().getString("RaidExcludeBosses", "")), context.config().getBoolean("RaidQuestBosses", true), context.config().getBoolean("BotGrandBosses", true), context.config().getBoolean("RaidFormulaFallback", true))
 			: null);
 		LivingPopulationManager.getInstance().setSelfHeal(context.config().getBoolean("SelfHeal", true));
 		RaidDirector.setRiftRuns(context.config().getBoolean("BotDimensionalRift", true));
@@ -454,6 +454,16 @@ public class LivingPopulationModule implements GameModule
 	private static int freeTeleportLevel(int configured)
 	{
 		return (configured < 0) ? PlayerConfig.MAX_FREE_TELEPORT_LEVEL : configured;
+	}
+
+	/** @return the raid checks from module.ini (FPC-573), or null when RaidChecks is off (the win chance from how long the tank lasts, as before) */
+	private static RaidPlanner.Checks raidChecks(ModuleContext context)
+	{
+		if (!context.config().getBoolean("RaidChecks", true))
+		{
+			return null;
+		}
+		return new RaidPlanner.Checks(Math.max(60.0, context.config().getDouble("RaidCheckMaxFightMinutes", 12.0) * 60.0), Math.max(0.0, context.config().getDouble("RaidCheckDamageOverRegen", 1.5)), Math.max(0.0, context.config().getDouble("RaidCheckTankSeconds", 12.0)), Math.max(0.0, context.config().getDouble("RaidCheckHealMargin", 1.25)), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidCheckWinChance", 0.95))));
 	}
 
 	private static java.util.Set<Integer> idsOf(String list)

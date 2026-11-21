@@ -41,6 +41,8 @@ game/config/Custom/CommunityBoard.ini
 # NpcStatMultipliers.ini: raid boss P.Def and M.Def at 75%, and new RaidMinion keys weaken the minions a raid boss brings
 # to 75% (FPC-572).
 game/config/Custom/NpcStatMultipliers.ini
+# module.ini: new RaidChecks, RaidCheck* and RaidFormulaFallback settings (FPC-573). module.ini, LivingPopulationModule.java and
+# tools/l2admin/index.html are already listed.
 # Also changed and already listed below: Player.ini (DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after
 # dismissing a member), living-population clans.ini and MODULE.md (clan goal budgets).
 #

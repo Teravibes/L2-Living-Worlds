@@ -42,8 +42,17 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 public final class RaidDirector
 {
 	/** Tuning, from the module settings. {@code sync}: the world's own boss is the one that is killed (see {@link Host#open}), else the director keeps a respawn clock of its own. {@code excluded}: boss ids parties leave alone. {@code retries}: how many times a party that wiped goes again with the same members before it is disbanded; {@code cooldownMs}: how long each member of a disbanded party stays out of every raid party. {@code botGrandBosses}: bots may take the grand bosses at all (RaidWorldSync also needed; off: no bot ever goes for one). */
-	public record Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded, boolean questBosses, boolean botGrandBosses)
+	public record Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded, boolean questBosses, boolean botGrandBosses, boolean formulaFallback)
 	{
+		/**
+		 * No formula fallback: a bot whose damage on a boss is not measured yet is left out of that boss's check, and a team waits on its buff
+		 * measures. {@code formulaFallback} (RaidFormulaFallback, FPC-573): such a bot counts at the 2.0 formula's damage at 85%, and a team whose buff
+		 * gains are not measured yet goes with none counted.
+		 */
+		public Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded, boolean questBosses, boolean botGrandBosses)
+		{
+			this(minLevel, maxLevel, levelsBelow, levelsAbove, checkMs, gatherMs, cooldownMs, retries, planner, sync, excluded, questBosses, botGrandBosses, false);
+		}
 	}
 
 	/**
@@ -594,7 +603,9 @@ public final class RaidDirector
 				final long entryAt = (window != null) ? window.entryAt() : arrive;
 				final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
 				final RaidPlanner.Params p = (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
-				final RaidPlanner.Params params = (limitMs <= 0L) ? p : new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), limitMs / 1000.0), p.skillSeconds(), p.clanWeight());
+				// The raid checks (FPC-573) are for raid bosses and grand bosses; a sepulcher run (rooms in waves) keeps the win chance.
+				final RaidPlanner.Params limited = (limitMs <= 0L) ? p : p.withMaxFight(Math.min(p.maxFightSeconds(), limitMs / 1000.0));
+				final RaidPlanner.Params params = (boss.kind() == Kind.SEPULCHER) ? new RaidPlanner.Params(limited.minSize(), limited.maxSize(), limited.minWinChance(), limited.hitScale(), limited.burst(), limited.buffCap(), limited.healSeconds(), limited.maxFightSeconds(), limited.skillSeconds(), limited.clanWeight()) : limited;
 				final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
 				// shortcut: a sepulcher run is fought with the buffers' Member.buff on the whole team (RaidPlanner.fightWaves takes no host buff measure), so it waits on no measuring; upgrade with a fightWaves that takes Buffs.
 				final RaidPlanner.Buffs buffs = (candidates.isEmpty() || (boss.kind() == Kind.SEPULCHER)) ? null : host.buffs(boss, byId);
@@ -774,7 +785,7 @@ public final class RaidDirector
 			_weak++;
 			// The best this pass could do: every candidate in (up to the size cap), whatever the chance.
 			final int all = Math.min(params.maxSize(), candidates.size());
-			final RaidPlanner.Team best = RaidPlanner.assemble(boss.planned(), candidates, new RaidPlanner.Params(all, all, 0.0, params.hitScale(), params.burst(), params.buffCap(), params.healSeconds(), params.maxFightSeconds(), params.skillSeconds(), params.clanWeight()), clanOf, buffs);
+			final RaidPlanner.Team best = RaidPlanner.assemble(boss.planned(), candidates, params.withSizes(all, all, 0.0), clanOf, buffs);
 			if (best != null)
 			{
 				_shortNames.add(boss.name() + " (level " + boss.level() + ")");

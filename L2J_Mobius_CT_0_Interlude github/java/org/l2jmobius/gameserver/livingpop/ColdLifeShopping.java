@@ -1732,9 +1732,9 @@ final class ColdLifeShopping
 	private static LivingGear.Change bridgeChange(ColdBot bot, Town town, Context context, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, long cash, List<LivingGear.Offer> offers)
 	{
 		final GearShop shop = context.gear();
-		if (!_bridgeWeapon || (shop == null) || (town == null) || isMerchant(bot) || (gear.get(LivingGear.Slot.WEAPON) != null) || (couponPick(bot, town, context, gear, fit) != null))
+		if (!_bridgeWeapon || (shop == null) || (town == null) || (gear.get(LivingGear.Slot.WEAPON) != null) || (couponPick(bot, town, context, gear, fit) != null))
 		{
-			return null;
+			return null; // (the Merchant gets one too since FPC-574: she hunts between her craft trips, and lost her worn-out shadow weapon for good)
 		}
 		final boolean coupons = weaponCover(bot, town, context, gear, fit) == GearRules.Cover.COUPONS; // it holds coupons and this town cannot swap them
 		if (coupons && (couponTripTown(bot, town, context) != null))
@@ -1749,9 +1749,9 @@ final class ColdLifeShopping
 	static long bridgeHold(ColdBot bot, Town town, Context context)
 	{
 		final GearShop shop = context.gear();
-		if (!_bridgeWeapon || (shop == null) || isMerchant(bot))
+		if (!_bridgeWeapon || (shop == null))
 		{
-			return 0L;
+			return 0L; // (the Merchant too holds its weapon money from the grocer since FPC-574: it hunts as well)
 		}
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());

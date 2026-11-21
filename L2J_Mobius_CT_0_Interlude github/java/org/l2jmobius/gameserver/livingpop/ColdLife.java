@@ -2159,6 +2159,12 @@ public final class ColdLife
 			return;
 		}
 
+		// A crafter with no weapon (its shadow weapon just wore out) buys its stop-gap weapon first: its craft trip below spends the visit's
+		// adena on materials and returns before the gear shopping, so Sateya left town unarmed after crafting 6,100 shots (FPC-574).
+		if (gearOf(bot).get(LivingGear.Slot.WEAPON) == null)
+		{
+			shopGear(bot, town, context, events, now, true);
+		}
 		// A Merchant puts its adena into shots for the hunters' unmet demand before it spends any on its own gear.
 		if (craftTrip(bot, town, now, context, events))
 		{

@@ -577,6 +577,24 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("then it goes back to hunting", ColdLife.TO_ZONE.equals(merchant.getActivity()));
 		check("a recipe in a town's stock is bought, not posted as a want", recipeWants.isEmpty());
 
+		// FPC-574: an unarmed crafter (its shadow weapon wore out) buys its stop-gap weapon before the craft trip spends its adena on materials.
+		shotStock.clear(); // the hunters want shots again
+		final ColdLife.Context armory = new ColdLife.Context(catalog, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, gearContext().gear(), null, workshop);
+		final ColdBot unarmed = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
+		unarmed.setClassId(56);
+		unarmed.setName("Sateya");
+		unarmed.setRecipes(ShotCrafting.bit(ssD));
+		unarmed.setTown("Giran");
+		unarmed.setGear("chest:22,legs:23");
+		unarmed.setActivity(ColdLife.IN_TOWN);
+		unarmed.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> unarmedLog = new ArrayList<>();
+		LivingTravelTest.runUntil(unarmed, 1L, armory, unarmedLog, b -> ColdLife.DELIVERING.equals(b.getActivity()));
+		final int boughtAt = indexOf(unarmedLog, "Wore no weapon: bought");
+		final int craftedAt = indexOf(unarmedLog, "Crafted ");
+		check("an unarmed crafter buys a stop-gap weapon first", unarmed.getGear().contains("weapon:") && (boughtAt >= 0));
+		check("and still crafts with the rest", (craftedAt > boughtAt) && (unarmed.getCarryCount() > 0L));
+
 		// FPC-444: a shot crafter that lacks a recipe no town's stock holds posts it on the wanted list for the hunters.
 		merchant.setRecipes(0);
 		merchant.setTown("Giran");
@@ -2741,4 +2759,16 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("zero party contribution remains a measured rate", bot.getSoloKillRate() == 0);
 	}
 
+	/** @return the index of the first event whose text starts with the prefix, -1 when none */
+	static int indexOf(List<DecisionLog.Event> log, String prefix)
+	{
+		for (int i = 0; i < log.size(); i++)
+		{
+			if (log.get(i).text().startsWith(prefix))
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
 }

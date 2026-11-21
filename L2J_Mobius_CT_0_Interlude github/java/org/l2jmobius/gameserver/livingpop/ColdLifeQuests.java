@@ -2669,6 +2669,19 @@ final class ColdLifeQuests
 		events.add(new DecisionLog.Event(null, "Rode back to " + town.name() + " from the Race Manager (free)"));
 	}
 
+	/**
+	 * A raid member with no Newbie Helper buffs on fetches them before it sets off (FPC-571, owner's call): the raid planned it with them on
+	 * (LivingPopulationRaidRuntime.raidTable). None past the level the guide buffs.
+	 */
+	static void newbieBuffsForRaid(ColdBot bot, long now, List<DecisionLog.Event> events)
+	{
+		if (ColdLife.newbieGuideOpen && (newbieBuffs(bot.getClassId(), bot.getLevel()).length > 0) && (activeNewbieBuffs(bot, now).length == 0))
+		{
+			bot.setNewbieBuff(now + NEWBIE_BUFF_MS, bot.getLevel());
+			events.add(new DecisionLog.Event(null, "Got the Newbie Helper's buffs before the raid"));
+		}
+	}
+
 	/** At the Newbie Guide: the buffs last an hour, for the level it has now. */
 	static void finishNewbieGuide(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{

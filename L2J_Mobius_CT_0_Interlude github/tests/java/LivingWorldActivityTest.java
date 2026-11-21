@@ -206,6 +206,10 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		final String detail = RaidPlanner.explain(area, RaidPlanner.fight(area, two, params, halfHp), params, halfHp);
 		check("raid detail: seats, the sturdiest tank's HP and a weak gain are named", detail.startsWith("3 bots (2 tank, 0 healer, 0 buffer, 1 damage)") && detail.contains("tank 1000000 HP, P.Def 1000") && detail.contains("(1 under x0.5)") && detail.contains("others avg 205 HP"));
 		check("raid detail: the boss's area strikes load each other member", detail.contains("area on each other ") && !detail.contains("area on each other 0 HP/s"));
+		// FPC-571: its minions' HP, load on the tank and respawn are named too.
+		final RaidPlanner.Boss guarded = new RaidPlanner.Boss(1, 100_000.0, 1.0, 0.5, List.of(new RaidPlanner.Strike(1_000.0, 1.0, false, 5_000.0, 360.0, 0.0, 0.0)));
+		final String guardedDetail = RaidPlanner.explain(guarded, RaidPlanner.fight(guarded, two, params, halfHp), params, halfHp);
+		check("raid detail: minions named", guardedDetail.contains("minions 5000 HP in all, on the tank 70 HP/s while they stand, back after 360 s") && !detail.contains("minions"));
 	}
 
 	/** RaidPlanner's per-member buff hook (cold sim 4.0 measures each member's gain): the default is the old single multiple, a gain reaches only its own party, and the cap holds. */

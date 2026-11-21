@@ -859,10 +859,19 @@ public final class RaidPlanner
 		double tankMagic = 0.0;
 		double areaPower = 0.0;
 		double areaMagic = 0.0;
+		double minionPower = 0.0;
+		double minionMagic = 0.0;
+		double minionHp = 0.0;
+		double minionRespawn = 0.0;
 		for (Strike strike : boss.strikes())
 		{
 			if (strike.hp() > 0.0)
 			{
+				// Its minions (FPC-571): their hits while they stand, their HP, their respawn.
+				minionPower += (strike.power() * strike.perSecond()) + strike.areaPower();
+				minionMagic += (strike.magicPower() * strike.perSecond()) + strike.areaMagic();
+				minionHp += strike.hp();
+				minionRespawn = Math.max(minionRespawn, strike.respawnSeconds());
 				continue;
 			}
 			if (strike.area())
@@ -889,6 +898,11 @@ public final class RaidPlanner
 		sb.append("team damage ").append(Math.round(dps)).append("/s; ");
 		sb.append("buff gains avg damage x").append(String.format(java.util.Locale.US, "%.2f", gainDamage / Math.max(1, size))).append(", HP x").append(String.format(java.util.Locale.US, "%.2f", gainHp / Math.max(1, size))).append(", P.Def x").append(String.format(java.util.Locale.US, "%.2f", gainPDef / Math.max(1, size))).append(" (").append(weakGains).append(" under x0.5); ");
 		sb.append("boss load on the tank ").append(Math.round(tankLoad)).append(" HP/s, area on each other ").append(Math.round(areaLoad)).append(" HP/s; ");
+		if (minionHp > 0.0)
+		{
+			final double minionLoad = scale * ((minionPower / Math.max(1.0, tankPDef)) + (minionMagic / Math.max(1.0, tankMDef)));
+			sb.append("minions ").append(Math.round(minionHp)).append(" HP in all, on the tank ").append(Math.round(minionLoad)).append(" HP/s while they stand").append((minionRespawn > 0.0) ? (", back after " + Math.round(minionRespawn) + " s") : "").append("; ");
+		}
 		sb.append("kill ").append(Double.isFinite(team.killSeconds()) ? (Math.round(team.killSeconds()) + " s") : "never").append(", HP taken: tank ").append(Math.round(team.tankSpent() * 100.0)).append("%, others ").append(Math.round(team.othersSpent() * 100.0)).append('%');
 		return sb.toString();
 	}

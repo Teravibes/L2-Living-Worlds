@@ -3409,6 +3409,12 @@ public final class ColdLife
 		return ColdLifeQuests.visitGuide(bot, town, now, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#newbieBuffsForRaid}. */
+	public static void newbieBuffsForRaid(ColdBot bot, long now, List<DecisionLog.Event> events)
+	{
+		ColdLifeQuests.newbieBuffsForRaid(bot, now, events);
+	}
+
 	/** See {@link ColdLifeQuests#finishNewbieGuide}. */
 	static void finishNewbieGuide(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{

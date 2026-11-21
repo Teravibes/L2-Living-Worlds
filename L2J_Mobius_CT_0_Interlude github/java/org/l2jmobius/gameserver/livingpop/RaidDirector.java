@@ -118,6 +118,15 @@ public final class RaidDirector
 		RaidPlanner.Member member(ColdBot bot, BossInfo boss, ColdLife.Context life);
 
 		/**
+		 * @return what the bot's body brought to its last raid damage measure (P.Atk, attack speed, accuracy, the boss's P.Def), for the raid check's
+		 *         detail line (FPC-571), or null when not measured
+		 */
+		default String raidNote(long botId)
+		{
+			return null;
+		}
+
+		/**
 		 * @param boss the boss being planned for
 		 * @param byId the candidates' bots by id
 		 * @return the host's own measure of what a party's buffs give each member, or null for the buffers' {@link RaidPlanner.Member#buff} on the whole team
@@ -623,7 +632,7 @@ public final class RaidDirector
 				final boolean settled = (team != null) && host.settled(buffs, team);
 				if ((survey != null) && (entry == null) && (boss.kind() == Kind.WORLD) && (inLevel > 0))
 				{
-					survey.add(boss, candidates, team, settled, params, clanOf, buffs);
+					survey.add(boss, candidates, team, settled, params, clanOf, buffs, byId, host);
 				}
 				if (!settled)
 				{
@@ -652,6 +661,9 @@ public final class RaidDirector
 	/** How many of the closest bosses get a detail line with their best team's numbers (FPC-566). */
 	private static final int SURVEY_DETAIL = 3;
 
+	/** How many of a team's damage dealers the raid check's dealers line names (FPC-571). */
+	private static final int SURVEY_DEALERS = 8;
+
 	/**
 	 * One check's account of why the world raid bosses with bots in their level range got no party (FPC-558). Before this only the grand
 	 * bosses said why they waited; a run where no boss above level 25 was ever raided said nothing about the cause.
@@ -670,6 +682,46 @@ public final class RaidDirector
 		private final List<double[]> _short = new ArrayList<>(); // {chance, team size, kill minutes, index into _shortNames}
 		private final List<String> _shortNames = new ArrayList<>();
 		private final List<String> _shortDetail = new ArrayList<>(); // RaidPlanner.explain of each best team (FPC-566)
+		private final List<String> _shortDealers = new ArrayList<>(); // each best team's damage dealers one by one (FPC-571)
+
+		/** @return the team's damage dealers, strongest first: level, class, measured damage with and without shots, weapon, shots held, body note */
+		private String dealers(RaidPlanner.Team team, Map<Long, ColdBot> byId, Host host)
+		{
+			final List<RaidPlanner.Member> dealers = new ArrayList<>();
+			for (RaidPlanner.Member member : team.members())
+			{
+				if (member.seat() == RaidPlanner.Seat.DAMAGE)
+				{
+					dealers.add(member);
+				}
+			}
+			dealers.sort((a, b) -> Double.compare(b.dps(), a.dps()));
+			final StringBuilder sb = new StringBuilder();
+			for (int i = 0; (i < dealers.size()) && (i < SURVEY_DEALERS); i++)
+			{
+				final RaidPlanner.Member member = dealers.get(i);
+				final ColdBot bot = byId.get(member.id());
+				sb.append((i == 0) ? "" : "; ");
+				if (bot == null)
+				{
+					sb.append("bot ").append(member.id());
+				}
+				else
+				{
+					final Integer weapon = ColdLife.gearOf(bot).get(LivingGear.Slot.WEAPON);
+					sb.append(bot.getName()).append(" level ").append(bot.getLevel()).append(" class ").append(bot.getClassId());
+					sb.append(" weapon ").append((weapon == null) ? "none" : ClanGoalDirector.name(weapon));
+					sb.append(", shots ").append(bot.getSoulshots());
+				}
+				sb.append(": ").append(Math.round(member.dps())).append("/s, without shots ").append(Math.round(member.plainDps())).append("/s");
+				final String note = host.raidNote(member.id());
+				if (note != null)
+				{
+					sb.append(" (").append(note).append(')');
+				}
+			}
+			return (sb.length() == 0) ? "none" : sb.toString();
+		}
 
 		Survey(List<ColdBot> bots)
 		{
@@ -690,7 +742,7 @@ public final class RaidDirector
 			return (_highest >= (boss.level() - _config.levelsBelow())) && (_lowest <= (boss.level() + levelsAbove()));
 		}
 
-		void add(BossInfo boss, List<RaidPlanner.Member> candidates, RaidPlanner.Team team, boolean settled, RaidPlanner.Params params, java.util.function.LongUnaryOperator clanOf, RaidPlanner.Buffs buffs)
+		void add(BossInfo boss, List<RaidPlanner.Member> candidates, RaidPlanner.Team team, boolean settled, RaidPlanner.Params params, java.util.function.LongUnaryOperator clanOf, RaidPlanner.Buffs buffs, Map<Long, ColdBot> byId, Host host)
 		{
 			if (team != null)
 			{
@@ -727,6 +779,7 @@ public final class RaidDirector
 			{
 				_shortNames.add(boss.name() + " (level " + boss.level() + ")");
 				_shortDetail.add(RaidPlanner.explain(boss.planned(), best, params, buffs));
+				_shortDealers.add(dealers(best, byId, host));
 				_short.add(new double[]
 				{
 					best.winChance(),
@@ -757,6 +810,7 @@ public final class RaidDirector
 			{
 				final double[] row = _short.get(i);
 				LOGGER.info("LivingPopulation: raid check detail, " + _shortNames.get((int) row[3]) + " at " + Math.round(row[0] * 100.0) + "%: " + _shortDetail.get((int) row[3]) + ".");
+				LOGGER.info("LivingPopulation: raid check dealers, " + _shortNames.get((int) row[3]) + ": " + _shortDealers.get((int) row[3]) + ".");
 			}
 		}
 	}
@@ -1349,6 +1403,7 @@ public final class RaidDirector
 				final List<DecisionLog.Event> joined = new ArrayList<>();
 				buyEntry(boss, team, bot, town.name(), joined); // the entry item is paid in full first, before the supplies spend the adena
 				ColdLife.prepareForRaid(bot, life, joined); // consumables first, quickly: the fight uses them
+				ColdLife.newbieBuffsForRaid(bot, now, joined); // planned with them on (FPC-571)
 				ColdLife.moveTo(bot, at);
 				bot.setZone(null);
 				bot.setTown(null);

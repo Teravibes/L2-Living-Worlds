@@ -254,6 +254,9 @@ final class LivingPopulationRaidRuntime
 
 	private final Map<Long, RaidPlanner.Phase> _raidShotRate = new ConcurrentHashMap<>();
 
+	/** Each bot's body at its last raid damage measure, for the raid check's dealers line (FPC-571). One short string a bot. */
+	private final Map<Long, String> _raidNotes = new ConcurrentHashMap<>();
+
 
 	private final Map<Long, double[]> _raidPetUpkeep = new ConcurrentHashMap<>();
 
@@ -595,12 +598,37 @@ final class LivingPopulationRaidRuntime
 		return coldKey(bot, gear, coldShots(bot), reagents, newbie, pet) + (given.isEmpty() ? "" : ("/buffs" + given.stream().map(b -> b.getId() + "-" + b.getLevel()).sorted().toList()));
 	}
 
+	/**
+	 * A raid member's body (FPC-571): as {@link #coldTable(ColdBot)}, but with the Newbie Helper's buffs on whenever its level gets them, as it fetches
+	 * them before it sets off ({@link #raidNewbieBuffs}). Its raid measures then stay the same while its own buffs come and go.
+	 */
+	ColdMatchup raidTable(ColdBot bot)
+	{
+		return coldTable(bot, coldReagents(bot), withBeastBuffs(bot, List.of(), _host.catalog()), _coldBodies, raidNewbieBuffs(bot));
+	}
+
+	/** @return the Newbie Helper's buffs a raid member has: the ones on it now, or with none on, the set its level gets from the guide (none past level 24) */
+	static int[] raidNewbieBuffs(ColdBot bot)
+	{
+		final int[] on = newbieBuffsOn(bot);
+		if ((on.length > 0) || !ColdLife.newbieGuideOpen)
+		{
+			return on;
+		}
+		return java.util.Arrays.stream(ColdLifeQuests.newbieBuffs(bot.getClassId(), bot.getLevel())).filter(id -> id != 4338).sorted().toArray();
+	}
+
 	ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies)
+	{
+		return coldTable(bot, reagents, partyGiven, bodies, newbieBuffsOn(bot));
+	}
+
+	/** @param newbie the Newbie Helper's buffs on the body (read once: the key and the body's buffs must be the same set) */
+	ColdMatchup coldTable(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> partyGiven, Map<String, Player> bodies, int[] newbie)
 	{
 		final List<org.l2jmobius.gameserver.model.skill.Skill> given = withHall(bot, partyGiven);
 		final List<Integer> gear = (bot.getGear() != null) ? LivingGear.items(ColdLife.gearOf(bot)) : List.of();
 		final ColdRotation.Shots shots = coldShots(bot);
-		final int[] newbie = newbieBuffsOn(bot); // read once: the key and the body's buffs must be the same set
 		final int[] pet = coldPet(bot);
 		final String key = coldBodyKey(bot, reagents, given, newbie, pet);
 		Player body = bodies.get(key);
@@ -1619,7 +1647,7 @@ final class LivingPopulationRaidRuntime
 			{
 				for (ColdBot bot : members)
 				{
-					final ColdMatchup table = coldTable(bot);
+					final ColdMatchup table = raidTable(bot);
 					if (table == null)
 					{
 						continue;
@@ -1662,7 +1690,7 @@ final class LivingPopulationRaidRuntime
 			}
 			synchronized (ColdBody.class)
 			{
-				final ColdMatchup table = coldTable(bot);
+				final ColdMatchup table = raidTable(bot);
 				if (table == null)
 				{
 					return null;
@@ -1670,6 +1698,12 @@ final class LivingPopulationRaidRuntime
 				final Player body = table.body();
 				return new RaidPlanner.Mana(four.mp(), body.getMaxMp(), ColdRotation.HUNTER_MP_RESERVE / 100.0);
 			}
+		}
+
+		@Override
+		public String raidNote(long botId)
+		{
+			return _raidNotes.get(botId);
 		}
 
 		@Override
@@ -2080,7 +2114,7 @@ final class LivingPopulationRaidRuntime
 					{
 						return RaidPlanner.BuffGain.NONE;
 					}
-					final ColdMatchup own = coldTable(bot);
+					final ColdMatchup own = raidTable(bot);
 					final Player body = (own == null) ? null : own.body();
 					final RaidMeasures holder = (body == null) ? null : _raidMeasures.get(body);
 					final String plainKey = (body == null) ? null : fourKey(bot, body, _boss, _everyoneFights);
@@ -2231,7 +2265,7 @@ final class LivingPopulationRaidRuntime
 		{
 			synchronized (ColdBody.class)
 			{
-				final ColdMatchup table = coldTable(bot);
+				final ColdMatchup table = raidTable(bot);
 				final String failKey = coldBodyKey(bot, coldReagents(bot), List.of()) + "@" + boss.id();
 				final org.l2jmobius.gameserver.model.actor.instance.Monster mob = ((table == null) || raidFailed(failKey)) ? null : _raidBossBodies.computeIfAbsent(GrandBossEntry.foughtId(boss.id()), RaidHost::bossBody);
 				if (mob == null)
@@ -2284,6 +2318,8 @@ final class LivingPopulationRaidRuntime
 						plainPhase = bare.damage();
 						shotsPhase = shot.shots();
 						mpPhase = shot.mp();
+						// What its body brought to the measure, for the raid check's dealers line (FPC-571): log only.
+						_raidNotes.put(bot.getId(), "P.Atk " + Math.round(body.getPAtk(mob)) + ", attack speed " + Math.round(body.getPAtkSpd()) + ", accuracy " + body.getAccuracy() + ", shots " + String.format(java.util.Locale.US, "%.2f", shot.soulshotsPerSecond() + shot.spiritshotsPerSecond()) + "/s, boss P.Def " + Math.round(mob.getPDef(body)) + ", evasion " + mob.getEvasionRate(body));
 					}
 					else
 					{
@@ -2955,6 +2991,7 @@ final class LivingPopulationRaidRuntime
 		_raidMeasures.values().forEach(holder -> holder.pending.clear());
 		_raidMeasures.clear();
 		_retiredMeasures.clear();
+		_raidNotes.clear();
 		final List<Player> buffed = new ArrayList<>(_raidBuffedBodies.values());
 		_raidBuffedBodies.clear();
 		buffed.addAll(_siegeRunBodies.values());

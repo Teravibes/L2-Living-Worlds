@@ -3210,6 +3210,17 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("buffs are on before a death", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 3);
 		inGuide.setNewbieBuff(0L, 0);
 		check("and gone after one", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 0);
+
+		// FPC-571: a raid member fetches the buffs before it sets off, when its level gets them and none are on.
+		final ColdBot raider = bot(20, "Plain Field", 100_000L, 10L, 2L, 3000);
+		raider.setClassId(18);
+		final List<DecisionLog.Event> raidLog = new ArrayList<>();
+		ColdLife.newbieBuffsForRaid(raider, 1_000L, raidLog);
+		check("a raid member gets the buffs before the raid", (ColdLife.activeNewbieBuffs(raider, 2_000L).length > 0) && raidLog.stream().anyMatch(e -> e.text().equals("Got the Newbie Helper's buffs before the raid")));
+		final List<DecisionLog.Event> againLog = new ArrayList<>();
+		ColdLife.newbieBuffsForRaid(raider, 2_000L, againLog);
+		ColdLife.newbieBuffsForRaid(high, 2_000L, againLog);
+		check("not again while on, and none past the guide's levels", againLog.isEmpty() && (ColdLife.activeNewbieBuffs(high, 3_000L).length == 0));
 	}
 
 }

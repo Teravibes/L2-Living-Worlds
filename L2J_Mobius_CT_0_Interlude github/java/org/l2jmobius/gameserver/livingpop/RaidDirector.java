@@ -892,7 +892,9 @@ public final class RaidDirector
 			{
 				switched.add(bot); // in the list at once: settle switches it back whatever happens below
 			}
-			final RaidPlanner.Member member = (ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
+			// A bot with no weapon (its shadow weapon wore out and it has not rearmed yet) is no member of a raid (FPC-579): Morlin raided Sirocco unarmed.
+			final boolean unarmed = (bot.getGear() != null) && (ColdLife.gearOf(bot).get(LivingGear.Slot.WEAPON) == null);
+			final RaidPlanner.Member member = (unarmed || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
 			if (member == null)
 			{
 				if (onMain)

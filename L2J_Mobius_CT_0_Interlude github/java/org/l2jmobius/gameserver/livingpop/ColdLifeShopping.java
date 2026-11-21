@@ -1522,11 +1522,10 @@ final class ColdLifeShopping
 		{
 			locked.add(LivingGear.Slot.WEAPON); // its new dual: the weapon slot is done for this visit
 		}
-		// A shadow weapon for a coupon comes before any weapon for adena, and the weapon slot is then left alone this visit; not while
-		// a piece it ordered waits for it here (it came for that one).
-		final GearOrders.Order waiting = (workshop == null) ? null : workshop.gearOrder(bot.getId());
-		final boolean orderHere = (waiting != null) && (waiting.state() == GearOrders.State.READY) && town.name().equals(waiting.town());
-		final CouponSwap swap = (orderHere || smithed) ? null : couponPick(bot, town, context, gear, fit);
+		// A shadow weapon for a coupon comes before any weapon for adena, and the weapon slot is then left alone this visit. A piece it
+		// ordered that waits here does not hold the swap back, a weapon included (FPC-578, Nick): Morlin's Leather Boots order in Gludio
+		// kept it from swapping a coupon after its shadow weapon wore out, and it hunted and raided unarmed. An order it does not collect expires.
+		final CouponSwap swap = smithed ? null : couponPick(bot, town, context, gear, fit);
 		if (swap != null)
 		{
 			bot.getItems().remove(swap.coupon(), 1L);

@@ -779,11 +779,49 @@ final class LivingPopulationColdResolver
 			}
 		}
 		final ZoneCatalog.Point questHome = ColdLife.questHome(bot, zone, _host.quests(), _host.catalog()); // a quest hunt starts beside its monsters (FPC-434)
+		final java.util.Set<Integer> prefer = _host.questPrefer(bot);
+		ZoneCatalog.Point start = here;
 		if (questHome != null)
 		{
 			home = questHome;
+			if (!zone.spots().contains(questHome))
+			{
+				// FPC-583: the zone's spots do not reach its quest monsters, so it walks out to the live one nearest their ground and hunts there, at
+				// their height (the span keeps one floor, and the ground's table point has none for a territory).
+				home = questSpawn(prefer, questHome);
+				if (here.distance(home) > (ColdLoop.searchRange() + 1500))
+				{
+					start = new ZoneCatalog.Point(here.x(), here.y(), home.z());
+				}
+			}
 		}
-		return coldStart(bot, body, here, home, ColdGround.of(zone).restOf(zone, home), side, pack, _host.questPrefer(bot));
+		return coldStart(bot, body, start, home, ColdGround.of(zone).restOf(zone, home), side, pack, prefer);
+	}
+
+	/**
+	 * FPC-583: where a quest hunt away from its zone's spots starts: the spawned quest monster nearest the ground's table point, or a fixed spawn of one.
+	 * @param ids the quest monsters
+	 * @param ground the ground's point
+	 * @return that place, or the ground's point when none is known
+	 */
+	static ZoneCatalog.Point questSpawn(java.util.Set<Integer> ids, ZoneCatalog.Point ground)
+	{
+		ZoneCatalog.Point best = ground;
+		double bestFar = Double.MAX_VALUE;
+		for (int id : ids)
+		{
+			for (org.l2jmobius.gameserver.model.spawns.Spawn spawn : org.l2jmobius.gameserver.data.SpawnTable.getInstance().getSpawns(id))
+			{
+				final org.l2jmobius.gameserver.model.actor.Npc npc = spawn.getLastSpawn();
+				final ZoneCatalog.Point at = (npc != null) ? new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ()) : (((spawn.getSpawnTerritory() == null) && ((spawn.getX() != 0) || (spawn.getY() != 0))) ? new ZoneCatalog.Point(spawn.getX(), spawn.getY(), spawn.getZ()) : null);
+				if ((at != null) && (at.distance(ground) < bestFar))
+				{
+					best = at;
+					bestFar = at.distance(ground);
+				}
+			}
+		}
+		return best;
 	}
 
 	static ColdLoop.Start coldStart(ColdBot bot, Player body, ZoneCatalog.Point here, ZoneCatalog.Point home, ZoneCatalog.Point rest, ColdSide side, int pack, java.util.Set<Integer> prefer)

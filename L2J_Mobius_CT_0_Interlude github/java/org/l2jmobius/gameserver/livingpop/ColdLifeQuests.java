@@ -1873,7 +1873,8 @@ final class ColdLifeQuests
 
 	/**
 	 * The spot a cold bot hunts its quest from (FPC-434): its zone's spot nearest the quest monsters' spawns, so they stand within its hunt radius
-	 * (a bot that hunted from the spot nearest where it stood could hunt for hours beside them and never meet one).
+	 * (a bot that hunted from the spot nearest where it stood could hunt for hours beside them and never meet one); when no spot of the zone reaches
+	 * them, the monsters' own ground, which it walks out to (FPC-583).
 	 * @param bot the bot
 	 * @param zone the zone it hunts
 	 * @param quests the quest tables
@@ -1903,6 +1904,13 @@ final class ColdLifeQuests
 			{
 				best = spot;
 			}
+		}
+		if ((best != null) && !questZoneReaches(task, zone))
+		{
+			// FPC-583: the zone's spots do not reach the monsters, so it hunts at their ground: the first spawn, or the middle of their territory
+			// (whose height the table leaves at 0, so it keeps the spot's).
+			final ZoneCatalog.Point at = task.ground().at();
+			return new ZoneCatalog.Point(at.x(), at.y(), (task.ground().kind() == 'P') ? at.z() : best.z());
 		}
 		return best;
 	}
@@ -2046,9 +2054,9 @@ final class ColdLifeQuests
 
 	/**
 	 * Whether a quest hunt's kills are drawn from its ground's mix instead of counted from real kills: the script spawns the monsters at the bot's feet ('H'),
-	 * or the zone nearest their spawns does not reach them (none of them live there, or it holds under half of their spawns and its nearest spot is beyond the hunt
-	 * radius from the ground's point, which is one of the spawns).
-	 * shortcut: the walk out to spawns away from every zone is not modelled, upgrade by giving such hunts a spot of their own at the spawns.
+	 * or no zone on the same land as their spawns is left to walk out from. Spawns that the zone nearest them does not reach (none of them live there, or it holds
+	 * under half of them and its nearest spot is beyond the hunt radius) are walked to from that zone, and the bot hunts at them (questHome, FPC-583): the
+	 * Trial of the Pilgrim's Black Willows stand 14,000 from the nearest zone, and a bot there killed nothing for hours.
 	 * @param task a quest hunt
 	 * @param catalog the zones
 	 * @return whether its kills are drawn
@@ -2061,18 +2069,31 @@ final class ColdLifeQuests
 			return true;
 		}
 		final Zone zone = ColdQuest.zoneOf(catalog, ground);
-		if ((zone == null) || zone.monsters().stream().noneMatch(m -> ground.counts().containsKey(m.npcId())))
+		return (zone == null) || zone.spots().stream().noneMatch(spot -> catalog.sameLand(spot, ground.at())); // across the water the walk is a swim
+	}
+
+	/**
+	 * Whether a quest hunt's zone reaches its monsters from its own spots (FPC-583): it holds at least half of their spawns (the ground's point is one of the
+	 * spawns, not their middle, so such an area reaches them however far that one lies), or a spot stands within the hunt radius of the ground's point.
+	 * Otherwise the bot walks out from the zone and hunts at the spawns.
+	 * @param task a walked quest hunt
+	 * @param zone the zone it maps to
+	 * @return whether the zone's spots reach the monsters
+	 */
+	static boolean questZoneReaches(ColdQuest.Task task, Zone zone)
+	{
+		final ColdQuest.Ground ground = task.ground();
+		if (zone.monsters().stream().noneMatch(m -> ground.counts().containsKey(m.npcId())))
 		{
-			return true;
+			return false;
 		}
-		// The ground's point is one of its spawns, not their middle: an area holding at least half of the spawns reaches them however far that one lies.
 		final int total = ground.counts().values().stream().mapToInt(Integer::intValue).sum();
 		final int held = zone.monsters().stream().filter(m -> ground.counts().containsKey(m.npcId())).mapToInt(m -> Math.max(1, m.count())).sum();
 		if ((total > 0) && ((held * 2) >= total))
 		{
-			return false;
+			return true;
 		}
-		return zone.spots().stream().mapToDouble(spot -> spot.distance(ground.at())).min().orElse(Double.MAX_VALUE) > org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS;
+		return zone.spots().stream().mapToDouble(spot -> spot.distance(ground.at())).min().orElse(Double.MAX_VALUE) <= org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS;
 	}
 
 	/** @return the way to the zone of the bot's quest hunt when it can pay it and does not avoid it after its deaths there, else null (it then hunts where the zone chooser puts it) */

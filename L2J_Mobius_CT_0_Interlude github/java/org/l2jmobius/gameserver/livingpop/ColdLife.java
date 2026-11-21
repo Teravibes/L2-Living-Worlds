@@ -1129,6 +1129,17 @@ public final class ColdLife
 		return ColdLifeWorldActivities.bearsCursed(bot);
 	}
 
+	/**
+	 * A bot on its class change quest (taking it, walking its steps, or heading back to hand it in) takes no off-hours and no
+	 * AFK break in town: it keeps at the quest until the class change is done.
+	 * @param bot the bot
+	 * @return whether its class change quest is running
+	 */
+	static boolean onClassQuest(ColdBot bot)
+	{
+		return bot.getQuest() != null;
+	}
+
 	/** Whether an idle live crafter opens a dwarven manufacture store (module.ini ManufactureStores; PrivateStores must be on too). */
 	static volatile boolean _manufactureStores = true;
 
@@ -1218,6 +1229,13 @@ public final class ColdLife
 		{
 			// It took up a cursed weapon (or was AFK when this rule came in): no more break in town, back to the field.
 			events.add(new DecisionLog.Event(null, "Cuts its break short: it bears a cursed weapon and heads back to the field"));
+			leaveTown(bot, now, context, events);
+			return;
+		}
+		if (AFK.equals(activity) && !leg.done(now) && onClassQuest(bot))
+		{
+			// It is on its class change quest (or was AFK when this rule came in): no break in town, back to the quest.
+			events.add(new DecisionLog.Event(null, "Cuts its break short: it is on its class change quest and heads back out"));
 			leaveTown(bot, now, context, events);
 			return;
 		}
@@ -2242,7 +2260,7 @@ public final class ColdLife
 
 		// Now and then a break before heading out, like a player stepping away from the keyboard. Not every visit.
 		final Params travel = context.travel();
-		if ((travel.afkChancePercent() > 0) && !bearsCursed(bot) && (context.random().nextInt(100) < travel.afkChancePercent()))
+		if ((travel.afkChancePercent() > 0) && !bearsCursed(bot) && !onClassQuest(bot) && (context.random().nextInt(100) < travel.afkChancePercent()))
 		{
 			final long span = Math.max(0L, travel.afkMaxMs() - travel.afkMinMs());
 			final long afk = travel.afkMinMs() + ((span > 0) ? (long) (context.random().nextDouble() * span) : 0L);

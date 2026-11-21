@@ -196,7 +196,7 @@ final class ColdLifeTravel
 		}
 
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
-		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot, now) : 0L; // a cursed weapon's bearer takes no off-hours
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot) && !onClassQuest(bot)) ? offDutyUntil(bot, now) : 0L; // a cursed weapon's bearer, or a bot on its class change quest, takes no off-hours
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
 		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip && !emergency) || (town == null) || (bot.isHoldTrip() && !emergency)) // a flagged hot bot plans all but the trip
 		{
@@ -599,8 +599,8 @@ final class ColdLifeTravel
 			return;
 		}
 		// Its off-hours (DowntimePercent): every way out of town comes through here, so it stays and hangs out until they end.
-		// A cursed weapon's bearer takes none.
-		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot, now) : 0L;
+		// A cursed weapon's bearer, or a bot on its class change quest, takes none.
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot) && !onClassQuest(bot)) ? offDutyUntil(bot, now) : 0L;
 		if (offUntil > now)
 		{
 			bot.setActivity(AFK);

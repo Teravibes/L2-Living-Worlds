@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import org.l2jmobius.gameserver.livingpop.ClanGrudges;
+import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.livingpop.Revenge;
@@ -921,6 +922,25 @@ public class LivingTravelTest extends LivingTestFixtures
 		{
 			ColdLife.setCursedBearer(null);
 		}
+
+		// FPC-582: a bot on its class change quest takes no break in town either, and one already on a break cuts it short.
+		final ColdBot quester = bot(15, "Near Woods", 20_000L, 0L, 1L, 5000);
+		quester.setQuest(new ClassPath.Quest(ClassPath.Stage.HUNT, 0, Long.MAX_VALUE));
+		ColdLife.advance(quester, 0L, 0L, afkContext, new ArrayList<>());
+		ColdLife.advance(quester, 20_000L, 20_000L, afkContext, new ArrayList<>());
+		final long questerErrandsEnd = quester.getLeg().endAt();
+		ColdLife.advance(quester, questerErrandsEnd, questerErrandsEnd - 20_000L, afkContext, new ArrayList<>());
+		check("a bot on its class change quest skips the AFK roll and heads out after its errands", ColdLife.TO_ZONE.equals(quester.getActivity()));
+		final ColdBot breaker = bot(15, "Near Woods", 20_000L, 0L, 1L, 5000);
+		ColdLife.advance(breaker, 0L, 0L, afkContext, new ArrayList<>());
+		ColdLife.advance(breaker, 20_000L, 20_000L, afkContext, new ArrayList<>());
+		final long breakerErrandsEnd = breaker.getLeg().endAt();
+		ColdLife.advance(breaker, breakerErrandsEnd, breakerErrandsEnd - 20_000L, afkContext, new ArrayList<>());
+		check("(the bot without a quest went AFK)", ColdLife.AFK.equals(breaker.getActivity()));
+		breaker.setQuest(new ClassPath.Quest(ClassPath.Stage.HUNT, 0, Long.MAX_VALUE));
+		final List<DecisionLog.Event> breakerEvents = new ArrayList<>();
+		ColdLife.advance(breaker, breakerErrandsEnd + 1_000L, 1_000L, afkContext, breakerEvents);
+		check("a bot on its class change quest cuts its AFK break short", ColdLife.TO_ZONE.equals(breaker.getActivity()) && breakerEvents.stream().anyMatch(e -> e.text().equals("Cuts its break short: it is on its class change quest and heads back out")));
 
 		// Level 25 in a zone it outleveled, and too poor for any fitting zone's fees.
 		final ColdLife.Context context = context(0);

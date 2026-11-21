@@ -735,6 +735,31 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("the Rogue's quest home is that area's spot nearest the bandits' ground", (questHome != null) && camp.spots().stream().allMatch(spot -> spot.distance(bandit) >= questHome.distance(bandit)));
 		runner.setQuestSkipAt(1L);
 		check("and none while the quest runs on the timer", ColdLife.questHome(runner, camp, actual, shipped) == null);
+		// FPC-583: the Trial of the Pilgrim's Black Willows stand 14,000 from the nearest zone, which lists none of them: the hunt is walked out to, at their spawns.
+		final ColdQuest.Plan pilgrim = actual.plan(215);
+		int willows = -1;
+		for (int i = 0; (pilgrim != null) && (i < pilgrim.tasks().size()); i++)
+		{
+			if (pilgrim.tasks().get(i).hunt() && (pilgrim.tasks().get(i).ground() != null) && pilgrim.tasks().get(i).ground().counts().containsKey(27118))
+			{
+				willows = i;
+			}
+		}
+		check("the Pilgrim's Black Willow hunt is found", willows >= 0);
+		if (willows >= 0)
+		{
+			final ColdQuest.Task willowHunt = pilgrim.tasks().get(willows);
+			final ZoneCatalog.Zone neutral = ColdQuest.zoneOf(shipped, willowHunt.ground());
+			check("the Black Willow hunt is walked, not drawn", !ColdLife.questOnSpot(willowHunt, shipped));
+			final ColdBot elder = bot(38, neutral.name(), 20_000L, 10L, 2L, 5000);
+			elder.setClassId(29);
+			elder.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 30, 0L));
+			elder.setQuestRun(new ColdQuest.State(List.of(215), willows, new HashMap<>()).encode());
+			final ZoneCatalog.Point willowHome = ColdLife.questHome(elder, neutral, actual, shipped);
+			final ZoneCatalog.Point willowAt = willowHunt.ground().at();
+			check("a Pilgrim bot hunts at the Black Willows' spawn, not at " + neutral.name() + "'s spot (" + willowHome + ")", (willowHome != null) && (willowHome.distance(willowAt) < 1.0) && neutral.spots().stream().allMatch(spot -> spot.distance(willowAt) > 3000));
+			check("and still at the area's spot nearest the bandits for the Rogue, whose area reaches them", (questHome != null) && camp.spots().contains(questHome));
+		}
 		check("the 28 quests the generator marks run are all walked", (actual.planned().size() == 28) && actual.planned().containsAll(Set.of(401, 402, 211, 212, 217, 218, 222, 228)));
 		check("a first class change on the runner has no timer reason, one on a quest it leaves has", (actual.timerReason(0, 1) == null) && actual.timerReason(44, 45).startsWith("Q414: shortcut: drop chance depends on the items held") && actual.timerReason(53, 54).startsWith("Q417: shortcut:"));
 		final ColdQuest.Plan warrior = actual.plan(401);

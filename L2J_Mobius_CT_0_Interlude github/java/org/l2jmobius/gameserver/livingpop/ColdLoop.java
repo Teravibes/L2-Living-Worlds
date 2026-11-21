@@ -527,12 +527,13 @@ public final class ColdLoop
 			}
 
 			// Pick a real monster the way the hot hunter picks.
-			body.setCurrentHp(hp);
+			bodyHp(body, hp);
 			final List<Monster> around = monsters((int) x, (int) y, z, searchRange() + 1500);
-			final Monster target = pick(body, start, around, x, y, z, taken);
+			final Judge judge = new Judge(table, mp, !start.noPet() && (ownPet || (crystals >= 1)));
+			final Monster target = pick(body, start, around, x, y, z, taken, judge);
 			if ((target == null) && (kills.isEmpty()) && (DRY_WHY.get() == null))
 			{
-				DRY_WHY.set(whyNothing(body, start, around, x, y, z, taken)); // the first empty look of a span with no kill yet (FPC-470)
+				DRY_WHY.set(whyNothing(body, start, around, x, y, z, taken, judge)); // the first empty look of a span with no kill yet (FPC-470)
 			}
 			if (target == null)
 			{
@@ -804,7 +805,7 @@ public final class ColdLoop
 				mp
 			};
 		}
-		body.setCurrentHp(hp);
+		bodyHp(body, hp);
 		body.setCurrentMp(mp);
 		for (SkillHolder holder : herb.getSkills())
 		{
@@ -819,6 +820,20 @@ public final class ColdLoop
 			body.getCurrentHp(),
 			body.getCurrentMp()
 		};
+	}
+
+	/**
+	 * FPC-584: sets the body's HP for the pick's fight check. A body a fight's real hit took to 0 is marked dead (the monster's skills in ColdRotation),
+	 * and a dead body ignores every HP write, so the pick saw 0 HP and judged every fight lost: Aelnor and Quorwen found nothing to fight for whole
+	 * spans. It is set alive first, as each ColdRotation fight does (FPC-417).
+	 */
+	static void bodyHp(Player body, double hp)
+	{
+		if (body.isDead())
+		{
+			body.setDead(false);
+		}
+		body.setCurrentHp(hp);
 	}
 
 	/** @return how far from where it stands the hunter looks for a monster (AutoPlay's long range, as the hot pick) */
@@ -842,6 +857,76 @@ public final class ColdLoop
 	 * of the 8 nearest the one that pulls the fewest aggressive joiners, never one it would lose to.
 	 */
 	static Monster pick(Player body, Start start, List<Monster> around, double x, double y, int z, Set<Integer> taken)
+	{
+		return pick(body, start, around, x, y, z, taken, null);
+	}
+
+	/**
+	 * FPC-584: what a solo hunter's pick judges a fight by. The hot hunter's quick check (PhantomHunterDriver.outmatchedBy) counts plain hits only, no
+	 * skills, no shots and no heals, so a level 36 Elven Wizard on spiritshots judged a Leto Lizardman Warrior (level 38) lost and a level 39 Elven Scout
+	 * every Turak Bugbear Warrior (level 33), and their class quests stalled for hours beside the monsters. The cold fight is settled on the bot's
+	 * matchup table, which has them: the pick judges by it too.
+	 * @param table the bot's matchup table
+	 * @param mp the MP it has
+	 * @param pet whether its servitor fights with it
+	 */
+	record Judge(ColdMatchup table, double mp, boolean pet)
+	{
+		/**
+		 * The fight as the loop settles it: the joiners first, then the target, the ones still standing hitting meanwhile.
+		 * @return the HP it would lose (Double.MAX_VALUE for a fight it cannot finish), or NaN when a monster has no row (the quick check judges then)
+		 */
+		double hpTaken(Monster target, List<Monster> joined)
+		{
+			final List<Monster> foes = new ArrayList<>(joined);
+			foes.add(target);
+			double taken = 0;
+			double mpLeft = mp;
+			for (int i = 0; i < foes.size(); i++)
+			{
+				final ColdMatchup.Row row = table.row(foes.get(i).getId());
+				if (row == null)
+				{
+					return Double.NaN;
+				}
+				final ColdRotation.Fight fight = row.at(mpLeft, pet);
+				if (fight.stalemate())
+				{
+					return Double.MAX_VALUE;
+				}
+				final Monster template = ColdBody.monster(foes.get(i).getId());
+				final double scale = Math.max(0.05, foes.get(i).getCurrentHp() / Math.max(1, (template == null) ? foes.get(i).getMaxHp() : template.getMaxHp()));
+				final double ms = fight.ms() * scale;
+				taken += fight.hpTaken() * scale;
+				mpLeft = Math.max(0, mpLeft - (fight.mpUsed() * scale));
+				for (int j = i + 1; j < foes.size(); j++)
+				{
+					final ColdMatchup.Row other = table.row(foes.get(j).getId());
+					if ((other != null) && (other.full().ms() > 0))
+					{
+						taken += other.full().hpTaken() * (ms / other.full().ms());
+					}
+				}
+			}
+			return taken;
+		}
+	}
+
+	/** @return whether the hunter would lose the fight: by its matchup table when it has one for every monster in it, else by the quick check */
+	static boolean loses(Player body, Monster target, List<Monster> joined, Judge judge)
+	{
+		final double taken = (judge == null) ? Double.NaN : judge.hpTaken(target, joined);
+		if (Double.isNaN(taken))
+		{
+			return PhantomManager.outmatchedBy(body, target, joined);
+		}
+		return taken > (body.getCurrentHp() * PhantomFightRules.HP_BUDGET);
+	}
+
+	/**
+	 * As {@link #pick(Player, Start, List, double, double, int, Set)}, judging each fight by the bot's matchup table when it has one (FPC-584).
+	 */
+	static Monster pick(Player body, Start start, List<Monster> around, double x, double y, int z, Set<Integer> taken, Judge judge)
 	{
 		final List<Monster> nearby = new ArrayList<>();
 		final List<Monster> fits = new ArrayList<>();
@@ -933,7 +1018,7 @@ public final class ColdLoop
 			final Monster candidate = candidates.get(i);
 			final List<Monster> pulled = PhantomManager.aggroPulled(candidate, nearby);
 			body.setXYZInvisible((int) x, (int) y, z); // outmatchedBy reads the body's stats against the live monster
-			if (PhantomManager.outmatchedBy(body, candidate, pulled))
+			if (loses(body, candidate, pulled, judge))
 			{
 				if (seen != null)
 				{
@@ -1160,7 +1245,7 @@ public final class ColdLoop
 	 * minion, a death script, a player near), left alone (quest monster, box), out of its levels or hunting radius, or a fight it
 	 * would lose.
 	 */
-	static String whyNothing(Player body, Start start, List<Monster> around, double x, double y, int z, Set<Integer> taken)
+	static String whyNothing(Player body, Start start, List<Monster> around, double x, double y, int z, Set<Integer> taken, Judge judge)
 	{
 		int dead = 0;
 		int far = 0;
@@ -1229,14 +1314,15 @@ public final class ColdLoop
 			{
 				body.setXYZInvisible((int) x, (int) y, z);
 				final List<Monster> pulled = PhantomManager.aggroPulled(m, nearby);
-				if (PhantomManager.outmatchedBy(body, m, pulled))
+				if (loses(body, m, pulled, judge))
 				{
 					lose++;
 					if ((firstLoss == null) || (questTarget(m, start) && !firstLoss.startsWith("quest ")))
 					{
 						try
 						{
-							firstLoss = lossDetail(body, m, pulled, questTarget(m, start));
+							final double table = (judge == null) ? Double.NaN : judge.hpTaken(m, pulled);
+							firstLoss = lossDetail(body, m, pulled, questTarget(m, start)) + (Double.isNaN(table) ? "" : ("; by its matchup table it takes " + ((table == Double.MAX_VALUE) ? "a fight it cannot finish" : Math.round(table))));
 						}
 						catch (RuntimeException e)
 						{
@@ -1256,9 +1342,8 @@ public final class ColdLoop
 	}
 
 	/**
-	 * FPC-584: the numbers behind a fight the pick judges lost (PhantomHunterDriver.outmatchedBy), so a log shows whether the monster is too strong
-	 * or the hunter's body is off.
-	 * @return the monster, its joiners, the time the hunter needs and the damage it takes against its HP, and the body's stats
+	 * FPC-584: the numbers behind a fight the pick judges lost, so a log shows whether the monster is too strong or the hunter's body is off.
+	 * @return the monster, its joiners, the time the hunter needs and the damage it takes against its HP by the quick check (plain hits), and the body's stats
 	 */
 	static String lossDetail(Player body, Monster target, List<Monster> joined, boolean quest)
 	{

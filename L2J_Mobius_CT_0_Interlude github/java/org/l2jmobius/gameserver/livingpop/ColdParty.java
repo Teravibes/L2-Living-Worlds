@@ -325,9 +325,9 @@ public final class ColdParty
 
 			// The party's first fighter picks a real monster the way the hot hunter picks.
 			final Sit picker = alive.stream().filter(s -> s.swings).findFirst().orElse(alive.get(0));
-			picker.body.setCurrentHp(picker.hp);
+			ColdLoop.bodyHp(picker.body, picker.hp);
 			final List<Monster> around = ColdLoop.monsters((int) x, (int) y, z, ColdLoop.searchRange() + 1500);
-			final Monster target = ColdLoop.pick(picker.body, start, around, x, y, z, taken);
+			final Monster target = ColdLoop.pick(picker.body, start, around, x, y, z, taken, new ColdLoop.Judge(picker.member.table(), picker.mp, false)); // judged by its matchup table, as a solo hunter (FPC-584)
 			if (target == null)
 			{
 				final double angle = rng.nextDouble() * Math.PI * 2;

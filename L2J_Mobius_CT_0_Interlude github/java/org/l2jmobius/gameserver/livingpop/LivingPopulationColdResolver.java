@@ -258,9 +258,11 @@ final class LivingPopulationColdResolver
 		bot.setExpIntoLevel(progress.expIntoLevel());
 		// After the hunt's level and experience are on the row: a finished quest's experience is added to them, not overwritten by them.
 		final ColdQuest.Task questFight = (life == null) ? null : ColdLife.questFight(bot, life);
-		if ((questFight != null) && ColdLife.isHunting(bot.getActivity()) && (huntedMs > 0) && (bot.getParty() == 0L))
+		if ((questFight != null) && ColdLife.isHunting(bot.getActivity()) && (huntedMs > 0))
 		{
 			// shortcut: the 2.0 kill model kills the quest's monsters by their share of the ground, upgrade by ColdModel = 4 (real kills).
+			// A party member counts its own kills too (FPC-577): a party falls back to 2.0 while a member is live, away or in another zone (coldParty),
+			// and its quests stood still for hours.
 			ColdLife.questKills(bot, ColdQuest.sample(questFight, huntKills, _host.random()), life, events);
 		}
 		if ((life != null) && (huntedMs > 0) && ColdLife.isHunting(bot.getActivity()))
@@ -1729,6 +1731,16 @@ final class LivingPopulationColdResolver
 			{
 				_host.inviteRollAt().put(bot.getId(), now + INVITE_WINDOW_MS);
 				ThreadPool.execute(() -> _host.offerPartyToNearbyPlayer(bot));
+			}
+		}
+		// A party formed across two areas of one ground hunts from one area (FPC-576): its cold span runs on 4.0 only with every member in the same zone
+		// (coldParty), and on 2.0 it lost the members' quest kills. The others walk over to the area the party settles on.
+		for (Map.Entry<Long, List<ColdBot>> party : parties.entrySet())
+		{
+			final List<ColdBot> members = party.getValue().stream().filter(m -> m.getParty() == party.getKey()).toList();
+			if ((members.size() >= 2) && BotParties.gather(members, _host.catalog(), _host.quests(), _host.handoff()::isHot, now))
+			{
+				changed.addAll(members);
 			}
 		}
 		final Map<Long, List<ColdBot>> live = new HashMap<>();

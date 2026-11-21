@@ -54,6 +54,7 @@ public class LivingPartyRulesTest extends LivingTestFixtures
 		testTraitsAndPartners();
 		testBotLottery();
 		testBotRace();
+		testPartyGathers();
 		System.out.println("LivingPartyRulesTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -846,4 +847,40 @@ public class LivingPartyRulesTest extends LivingTestFixtures
 		check("a bot without a row id saves no traits yet", !fresh.getStatsJson().contains("traits"));
 	}
 
+
+	/** FPC-576: a cold party spread over two areas of one ground gathers in one zone, so its span runs on 4.0 with its quest kills. */
+	static void testPartyGathers() throws Exception
+	{
+		final ZoneCatalog ruins = ZoneCatalog.parse("<zones>" //
+			+ "<zone name=\"Ruins: Area 2\" minLevel=\"19\" maxLevel=\"21\" ground=\"Ruins\"><spot x=\"1000\" y=\"0\" z=\"5\"/><spot x=\"9000\" y=\"0\" z=\"6\"/><monster npcId=\"20359\" count=\"2\"/></zone>" //
+			+ "<zone name=\"Ruins: Area 3\" minLevel=\"17\" maxLevel=\"19\" ground=\"Ruins\"><spot x=\"5000\" y=\"0\" z=\"0\"/><monster npcId=\"20029\" count=\"1\"/></zone>" //
+			+ "</zones>");
+		final ColdBot a = partyBot(1, "Ruins: Area 2", ColdLife.HUNTING);
+		final ColdBot b = partyBot(2, "Ruins: Area 3", ColdLife.HUNTING);
+		final ColdBot c = partyBot(3, "Ruins: Area 3", ColdLife.RESTING);
+		check("FPC-576: a party spread over two areas gathers", BotParties.gather(List.of(a, b, c), ruins, null, id -> false, 1000L));
+		check("in the area most of it hunts", "Ruins: Area 3".equals(a.getZone()) && "Ruins: Area 3".equals(b.getZone()) && "Ruins: Area 3".equals(c.getZone()));
+		check("at that area's spot nearest where it stood", (a.getX() == 5000) && (a.getZ() == 0));
+		check("a gathered party does not move again", !BotParties.gather(List.of(a, b, c), ruins, null, id -> false, 2000L));
+		final ColdBot d = partyBot(4, "Ruins: Area 2", ColdLife.HUNTING);
+		final ColdBot e = partyBot(5, "Ruins: Area 3", ColdLife.HUNTING);
+		check("on a tie the lowest id's area holds", BotParties.gather(List.of(e, d), ruins, null, id -> false, 1000L) && "Ruins: Area 2".equals(e.getZone()));
+		final ColdBot hot = partyBot(6, "Ruins: Area 2", ColdLife.HUNTING);
+		final ColdBot g = partyBot(7, "Ruins: Area 3", ColdLife.HUNTING);
+		check("a live member is not moved, nor moved to", !BotParties.gather(List.of(hot, g), ruins, null, id -> id == 6, 1000L) && "Ruins: Area 2".equals(hot.getZone()) && "Ruins: Area 3".equals(g.getZone()));
+		final ColdBot away = partyBot(8, "Ruins: Area 2", ColdLife.IN_TOWN);
+		final ColdBot h = partyBot(9, "Ruins: Area 3", ColdLife.HUNTING);
+		check("nor one away on an errand", !BotParties.gather(List.of(away, h), ruins, null, id -> false, 1000L) && "Ruins: Area 2".equals(away.getZone()));
+	}
+
+	private static ColdBot partyBot(long id, String zone, String activity)
+	{
+		final ColdBot bot = new ColdBot();
+		bot.setId(id);
+		bot.setName("Bot" + id);
+		bot.setZone(zone);
+		bot.setActivity(activity);
+		bot.setX(4000);
+		return bot;
+	}
 }

@@ -215,17 +215,33 @@ final class LivingPopulationRaidRuntime
 	private int _measuresKept;
 	private int _measuresBack;
 
+	/**
+	 * Why raid measures do not stick (FPC-575, log only): measure jobs that ran after their body had left the body cache (dropped, nothing
+	 * stored), measures stored, hunting bodies built and bodies pushed out of the cache, since the last read. Under ColdBody.class.
+	 */
+	private int _jobsDropped;
+	private int _jobsStored;
+	private int _bodiesBuilt;
+	private int _bodiesEvicted;
+
 	/** @return "kept/back" since the last call, for the measuring log line, and starts the counts again */
 	String takeMeasureReuse()
 	{
 		synchronized (ColdBody.class)
 		{
-			final String out = _measuresKept + " kept, " + _measuresBack + " reused";
+			final String out = _measuresKept + " kept, " + _measuresBack + " reused; " + _jobsStored + " measures stored, " + _jobsDropped + " dropped because their body had left the cache; body cache " + _coldBodies.size() + " of " + COLD_BODY_CACHE + ", " + _bodiesBuilt + " built and " + _bodiesEvicted + " pushed out";
 			_measuresKept = 0;
 			_measuresBack = 0;
+			_jobsDropped = 0;
+			_jobsStored = 0;
+			_bodiesBuilt = 0;
+			_bodiesEvicted = 0;
 			return out;
 		}
 	}
+
+	/** How many hunting bodies the cache holds. */
+	private static final int COLD_BODY_CACHE = 512;
 
 
 	private final Map<Integer, org.l2jmobius.gameserver.model.actor.instance.Monster> _raidBossBodies = new HashMap<>();
@@ -408,8 +424,9 @@ final class LivingPopulationRaidRuntime
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<String, Player> eldest)
 		{
-			if (size() > 512)
+			if (size() > COLD_BODY_CACHE)
 			{
+				_bodiesEvicted++;
 				retireMeasures(eldest.getKey(), eldest.getValue());
 				disposeColdBody(eldest.getValue());
 				return true;
@@ -691,6 +708,7 @@ final class LivingPopulationRaidRuntime
 			bodies.put(key, body);
 			if (bodies == _coldBodies)
 			{
+				_bodiesBuilt++;
 				final RaidMeasures back = _retiredMeasures.remove(key);
 				if (back != null)
 				{
@@ -1810,8 +1828,11 @@ final class LivingPopulationRaidRuntime
 			// On 4.0 its HP and P.Def are its body's with the self buffs it keeps up; what its party's buffs add comes through buffs() once the planner knows the party.
 			// shortcut: on 4.0 a buffer's Member.buff is still 2.0's raidBuff, used only to rank buffers in assemble (the fight takes the measured gain from buffs());
 			// upgrade by ranking on a measured gain.
-			final double hp = (four != null) ? four.hp() : template.getBaseHpMax(level);
-			final double pDef = (four != null) ? four.pDef() : (stats.pDef() * _model.raidDefence(bot.getClassId(), level));
+			// A bot counted at the formula (FPC-575) takes its HP and P.Def from its own body (its gear, CON and passives; no buffs), already built for the
+			// queued measure: the class's base HP for its level left out all of that (a level 31 tank at 771 HP failed the 12 s tank check).
+			final double[] own = estimated ? bodyDefence(bot) : null;
+			final double hp = (four != null) ? four.hp() : (own != null) ? own[0] : template.getBaseHpMax(level);
+			final double pDef = (four != null) ? four.pDef() : (own != null) ? own[1] : (stats.pDef() * _model.raidDefence(bot.getClassId(), level));
 			final double buff = (seat == 2) ? _model.raidBuff(bot.getClassId(), level) : 1.0;
 			if ((four != null) && fights)
 			{
@@ -1819,6 +1840,21 @@ final class LivingPopulationRaidRuntime
 				return new RaidPlanner.Member(bot.getId(), role, shot, hp, pDef, heal, buff, plain, shotSeconds, potionHps, potionSeconds, four.shotPhase(), four.plainPhase());
 			}
 			return new RaidPlanner.Member(bot.getId(), role, shot, hp, pDef, heal, buff, plain, shotSeconds, potionHps, potionSeconds);
+		}
+
+		/** @return its raid body's max HP and P.Def as it stands (no buffs), or null without a body (FPC-575) */
+		private double[] bodyDefence(ColdBot bot)
+		{
+			synchronized (ColdBody.class)
+			{
+				final ColdMatchup table = raidTable(bot);
+				if (table == null)
+				{
+					return null;
+				}
+				final Player body = table.body();
+				return new double[] { body.getMaxHp(), body.getPDef(null) };
+			}
 		}
 
 		/**
@@ -1992,6 +2028,10 @@ final class LivingPopulationRaidRuntime
 				}
 				if ((_raidMeasures.get(body) != holder) || raidFailed(failKey))
 				{
+					if (_raidMeasures.get(body) != holder)
+					{
+						_jobsDropped++; // its body left the cache before the job's turn: nothing is stored (FPC-575 log)
+					}
 					return;
 				}
 				try
@@ -2000,6 +2040,7 @@ final class LivingPopulationRaidRuntime
 					if (out != null)
 					{
 						into.put(key, out);
+						_jobsStored++;
 					}
 				}
 				catch (Exception e)

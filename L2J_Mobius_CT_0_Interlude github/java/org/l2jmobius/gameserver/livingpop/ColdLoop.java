@@ -1170,6 +1170,11 @@ public final class ColdLoop
 		int unfit = 0;
 		int lose = 0;
 		int ok = 0;
+		int farTaken = 0; // FPC-584: of the monsters beyond its search radius, why the walk out to the nearest (nearestBeyond) passes each over
+		int farLeft = 0;
+		int farUnfit = 0;
+		int farOpen = 0;
+		String firstLoss = null;
 		final List<Monster> nearby = new ArrayList<>();
 		for (Monster m : around)
 		{
@@ -1191,6 +1196,22 @@ public final class ColdLoop
 			else if (Math.hypot(m.getX() - x, m.getY() - y) > searchRange())
 			{
 				far++;
+				if (blockReason(m, taken) != 0)
+				{
+					farTaken++;
+				}
+				else if (PhantomManager.isPhantomForbiddenTarget(m) && !questTarget(m, start))
+				{
+					farLeft++;
+				}
+				else if (PhantomFightRules.livingFit(start.level(), m.getLevel(), Math.hypot(m.getX() - start.homeX(), m.getY() - start.homeY())) == PhantomFightRules.LivingFit.NEVER)
+				{
+					farUnfit++;
+				}
+				else
+				{
+					farOpen++;
+				}
 			}
 			else if (!free(m, taken))
 			{
@@ -1207,9 +1228,21 @@ public final class ColdLoop
 			else
 			{
 				body.setXYZInvisible((int) x, (int) y, z);
-				if (PhantomManager.outmatchedBy(body, m, PhantomManager.aggroPulled(m, nearby)))
+				final List<Monster> pulled = PhantomManager.aggroPulled(m, nearby);
+				if (PhantomManager.outmatchedBy(body, m, pulled))
 				{
 					lose++;
+					if ((firstLoss == null) || (questTarget(m, start) && !firstLoss.startsWith("quest ")))
+					{
+						try
+						{
+							firstLoss = lossDetail(body, m, pulled, questTarget(m, start));
+						}
+						catch (RuntimeException e)
+						{
+							firstLoss = m.getName() + " (its numbers could not be read: " + e + ")";
+						}
+					}
 				}
 				else
 				{
@@ -1217,7 +1250,45 @@ public final class ColdLoop
 				}
 			}
 		}
-		return "Found nothing to fight at " + (int) x + ", " + (int) y + ", " + z + ": " + around.size() + " monsters within " + (searchRange() + 1500) + " (" + dead + " dead, " + far + " beyond its search radius, " + floor + " on another floor, " + busy + " busy or near a player, " + forbidden + " left alone, " + unfit + " out of its levels or radius, " + lose + " fights it would lose, " + ok + " fit)";
+		return "Found nothing to fight at " + (int) x + ", " + (int) y + ", " + z + ": " + around.size() + " monsters within " + (searchRange() + 1500) + " (" + dead + " dead, " + far + " beyond its search radius, " + floor + " on another floor, " + busy + " busy or near a player, " + forbidden + " left alone, " + unfit + " out of its levels or radius, " + lose + " fights it would lose, " + ok + " fit)"
+			+ ((far > 0) ? (". Beyond: " + farOpen + " it could walk to, " + farTaken + " not free, " + farLeft + " left alone, " + farUnfit + " out of its levels or radius") : "")
+			+ ((firstLoss == null) ? "" : (". Lost fight: " + firstLoss));
+	}
+
+	/**
+	 * FPC-584: the numbers behind a fight the pick judges lost (PhantomHunterDriver.outmatchedBy), so a log shows whether the monster is too strong
+	 * or the hunter's body is off.
+	 * @return the monster, its joiners, the time the hunter needs and the damage it takes against its HP, and the body's stats
+	 */
+	static String lossDetail(Player body, Monster target, List<Monster> joined, boolean quest)
+	{
+		final List<Monster> group = new ArrayList<>(joined);
+		group.add(target);
+		final boolean caster = body.getPlayerClass().isMage();
+		double seconds = 0;
+		double taken = 0;
+		final double[] dps = new double[group.size()];
+		final double[] kill = new double[group.size()];
+		for (int i = 0; i < group.size(); i++)
+		{
+			final Monster monster = group.get(i);
+			final double physical = (70 * body.getPAtk(monster) * (body.getPAtkSpd() / 500)) / Math.max(1, monster.getPDef(body));
+			final double magical = caster ? ((91 * Math.sqrt(body.getMAtk(monster, null)) * 50 / 3) / Math.max(1, monster.getMDef(body, null))) : 0;
+			kill[i] = monster.getCurrentHp() / Math.max(0.01, Math.max(physical, magical));
+			dps[i] = (70 * monster.getPAtk(body) * (monster.getPAtkSpd() / 500)) / Math.max(1, body.getPDef(monster));
+		}
+		for (int i = 0; i < group.size(); i++)
+		{
+			for (int j = i; j < group.size(); j++)
+			{
+				taken += dps[j] * kill[i];
+			}
+			seconds += kill[i];
+		}
+		return (quest ? "quest monster " : "") + target.getName() + " (level " + target.getLevel() + ") with " + joined.size() + " joining: " + Math.round(seconds) + " s to kill them all, takes "
+			+ Math.round(taken) + " damage against " + Math.round(body.getCurrentHp()) + " HP (lost above " + Math.round(body.getCurrentHp() * PhantomFightRules.HP_BUDGET) + "); its body: level " + body.getLevel()
+			+ ", max HP " + body.getMaxHp() + ", P.Atk " + body.getPAtk(null) + ", Atk.Spd " + body.getPAtkSpd() + ", M.Atk " + body.getMAtk(null, null) + ", P.Def " + body.getPDef(null) + ", weapon "
+			+ ((body.getActiveWeaponItem() == null) ? "none" : body.getActiveWeaponItem().getName());
 	}
 
 	/** The monsters within range of a point, from the world regions around it (above speed 1 from the tick's cached list of each region, without those the sim's world does not list). */

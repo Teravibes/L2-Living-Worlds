@@ -38,6 +38,9 @@ game/config/Custom/PhantomOlympiad.ini
 # CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
 # (FPC-523).
 game/config/Custom/CommunityBoard.ini
+# NpcStatMultipliers.ini: raid boss P.Def and M.Def at 75%, and new RaidMinion keys weaken the minions a raid boss brings
+# to 75% (FPC-572).
+game/config/Custom/NpcStatMultipliers.ini
 # Also changed and already listed below: Player.ini (DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after
 # dismissing a member), living-population clans.ini and MODULE.md (clan goal budgets).
 #

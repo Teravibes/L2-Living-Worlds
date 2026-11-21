@@ -161,7 +161,7 @@ public final class LivingOlympiadBridge
 		final OlympiadCalendar sim = _sim;
 		_sim = null;
 		Olympiad.getInstance().resumeFromSim((sim.period() == 1) ? Math.max(0L, sim.validationEnd() - now) : 0L);
-		// shortcut: back at 1x the stock schedule is armed from real time as after a server restart (a period end not yet in real time's future is worked out again from the real date); the period, the cycle, the points and the heroes carry over; upgrade by carrying the sim calendar's period end over
+		// shortcut: back at 1x the stock schedule is armed from real time as after a server restart (a period end already passed in real time is closed now, heroes and rewards included, FPC-581); the period, the cycle, the points and the heroes carry over; upgrade by carrying the sim calendar's period end over
 		LOGGER.info("LivingPopulation: the Olympiad is back on the stock timers at 1x (armed from real time as at a server start, so the period end is approximate).");
 	}
 

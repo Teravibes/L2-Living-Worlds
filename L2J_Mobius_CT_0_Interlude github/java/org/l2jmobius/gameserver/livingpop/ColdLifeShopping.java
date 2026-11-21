@@ -1481,6 +1481,51 @@ final class ColdLifeShopping
 		}
 	}
 
+	/**
+	 * A weapon a crafter made for the bot that waits in this town is taken when the bot wears no weapon or only a shadow one, even one it swapped
+	 * a coupon for on an earlier visit: a shadow weapon wears out, the ordered one does not (FPC-580, Nick). It pays what it owes and wears the
+	 * weapon; the shadow weapon it wore is given up. A weapon it cannot pay for yet waits, and a coupon still rearms it meanwhile (FPC-578).
+	 * @return whether it took its weapon
+	 */
+	static boolean takeWeaponOrder(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		final Workshop workshop = context.workshop();
+		final GearOrders.Order order = ((workshop == null) || (shop == null) || (fit == LivingGear.HELD)) ? null : workshop.gearOrder(bot.getId());
+		if ((order == null) || (order.state() != GearOrders.State.READY) || !town.name().equals(order.town()) || (bot.getAdena() < order.due()) || !shop.wearable(order.productId()))
+		{
+			return false;
+		}
+		final LivingGear.Piece piece = shop.items().piece(order.productId());
+		final Integer worn = gear.get(LivingGear.Slot.WEAPON);
+		final LivingGear.Piece wornPiece = (worn == null) ? null : shop.items().piece(worn);
+		if ((piece == null) || (piece.kind() != LivingGear.Kind.WEAPON) || piece.shadow() || ((worn != null) && ((wornPiece == null) || !wornPiece.shadow())))
+		{
+			return false; // not a weapon, or it wears a real weapon: its shopping weighs the order as any offer
+		}
+		final Map<LivingGear.Slot, Integer> bare = new EnumMap<>(LivingGear.Slot.class);
+		bare.putAll(gear);
+		bare.remove(LivingGear.Slot.WEAPON);
+		if ((LivingGear.target(bare, piece, fit, bot.getLevel(), shop.items()) != LivingGear.Slot.WEAPON) || !workshop.gearTrade(bot.getId(), town.name(), order.productId(), order.due()))
+		{
+			return false;
+		}
+		bot.setAdena(bot.getAdena() - order.due());
+		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), order.due());
+		EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_FROM_BOTS, town.name(), order.due()); // counted, not vanished (FPC-540)
+		for (int itemId : LivingGear.put(gear, LivingGear.Slot.WEAPON, piece, shop.items()))
+		{
+			final LivingGear.Piece off = shop.items().piece(itemId);
+			if ((off != null) && !off.shadow() && (off.sellPrice() > 0))
+			{
+				bot.getItems().takeIn(itemId, 1L); // a real weapon it took off (a two-hander's shield, say) goes to its bag
+			}
+		}
+		setGear(bot, gear, shop);
+		events.add(new DecisionLog.Event(null, "Took the " + piece.name() + " " + workshop.crafterName(order.crafter()) + " made for it in " + town.name() + " for " + DecisionLog.num(order.due()) + " adena" + ((wornPiece != null) ? (" and put away its " + wornPiece.name()) : "")));
+		return true;
+	}
+
 	static void shopGear(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long now, boolean bridgeOnly)
 	{
 		final GearShop shop = context.gear();
@@ -1493,6 +1538,7 @@ final class ColdLifeShopping
 		final Map<LivingGear.Slot, Integer> gear = gearOf(bot); // (its shadow weapon's wear was checked as the visit began: wearShadowWeapon)
 		final Workshop workshop = context.workshop();
 		final boolean smithed = smithDual(bot, town, context, gear, fit, dualBudget(bot, town, context), events); // also before its adena is read
+		final boolean collected = !smithed && takeWeaponOrder(bot, town, context, gear, fit, events); // its ordered weapon before any coupon (FPC-580)
 		long adena = bot.getAdena();
 		final List<String> old = new ArrayList<>();
 		final List<String> broke = new ArrayList<>();
@@ -1518,14 +1564,14 @@ final class ColdLifeShopping
 		// A slot filled on this visit is not shopped again, so it never buys a piece and sells it a round later.
 		final Set<LivingGear.Slot> locked = EnumSet.noneOf(LivingGear.Slot.class);
 		locked.addAll(LivingGear.giftLocked(bot.getGifts(), gear, bot.getLevel(), shop.items())); // a gift a real player gave it is not replaced before a higher grade opens (FPC-520)
-		if (smithed)
+		if (smithed || collected)
 		{
-			locked.add(LivingGear.Slot.WEAPON); // its new dual: the weapon slot is done for this visit
+			locked.add(LivingGear.Slot.WEAPON); // its new dual, or the weapon it ordered: the weapon slot is done for this visit
 		}
 		// A shadow weapon for a coupon comes before any weapon for adena, and the weapon slot is then left alone this visit. A piece it
-		// ordered that waits here does not hold the swap back, a weapon included (FPC-578, Nick): Morlin's Leather Boots order in Gludio
-		// kept it from swapping a coupon after its shadow weapon wore out, and it hunted and raided unarmed. An order it does not collect expires.
-		final CouponSwap swap = smithed ? null : couponPick(bot, town, context, gear, fit);
+		// ordered that waits here does not hold the swap back (FPC-578, Nick): Morlin's Leather Boots order in Gludio kept it from swapping a
+		// coupon after its shadow weapon wore out, and it hunted and raided unarmed. A weapon it ordered and can pay for was taken above instead.
+		final CouponSwap swap = (smithed || collected) ? null : couponPick(bot, town, context, gear, fit);
 		if (swap != null)
 		{
 			bot.getItems().remove(swap.coupon(), 1L);

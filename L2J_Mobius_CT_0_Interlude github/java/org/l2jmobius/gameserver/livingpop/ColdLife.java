@@ -3954,6 +3954,13 @@ public final class ColdLife
 		ColdLifeShopping.takeFateWeapon(bot, town, context, events);
 	}
 
+	/** See {@link ColdLifeShopping#takeWeaponOrder}: its gear and fit read from the bot (for the tests). */
+	public static boolean takeWeaponOrder(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		return (shop != null) && ColdLifeShopping.takeWeaponOrder(bot, town, context, gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), events);
+	}
+
 	/** See {@link ColdLifeShopping#wearShadowWeapon}. */
 	public static void wearShadowWeapon(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
 	{

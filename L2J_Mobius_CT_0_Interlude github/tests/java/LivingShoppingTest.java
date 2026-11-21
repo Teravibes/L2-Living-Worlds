@@ -62,6 +62,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 {
 	public static void main(String[] args) throws Exception
 	{
+		testWeaponOrderOverShadow();
 		testSaleReservationsAndAmmo();
 		testGearSources();
 		testSupplies();
@@ -2770,5 +2771,58 @@ public class LivingShoppingTest extends LivingTestFixtures
 			}
 		}
 		return -1;
+	}
+
+	/** FPC-580: a weapon a crafter made for the bot is taken over a shadow weapon (that wears out), and a coupon is not spent while it waits here. */
+	static void testWeaponOrderOverShadow() throws Exception
+	{
+		final ColdLife.Context base = couponContext(0L);
+		final ColdBot hunter = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
+		final ZoneCatalog.Town alpha = base.catalog().town("Alpha");
+		final GearOrders.Order[] order = { new GearOrders.Order(hunter.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L) };
+		final ColdLife.Workshop orders = orderWorkshop(order, new GearCrafting.Recipe(RECIPE, 13, 1, Map.of(IRON_ORE, 30), 1, 20));
+		final boolean[] traded = { false };
+		final ColdLife.Workshop workshop = (ColdLife.Workshop) java.lang.reflect.Proxy.newProxyInstance(ColdLife.Workshop.class.getClassLoader(), new Class<?>[] { ColdLife.Workshop.class }, (proxy, method, args) ->
+		{
+			switch (method.getName())
+			{
+				case "gearTrade":
+				{
+					traded[0] = true;
+					return true;
+				}
+				case "crafterName":
+				{
+					return "Sateya";
+				}
+				default:
+				{
+					return method.invoke(orders, args);
+				}
+			}
+		});
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), workshop, base.storage());
+		hunter.setGear("weapon:16,chest:20,legs:21");
+		hunter.getItems().takeIn(ColdLife.COUPON_D, 5L);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		check("FPC-580: a bot wearing a shadow weapon takes the weapon it ordered", ColdLife.takeWeaponOrder(hunter, alpha, context, log) && traded[0] && hunter.getGear().contains("weapon:13") && !hunter.getGear().contains("weapon:16"));
+		check("and pays what it owes", hunter.getAdena() == 18_000L);
+		check("and says so", log.stream().anyMatch(e -> e.text().startsWith("Took the Sword of D Sateya made for it in Alpha for 12,000 adena and put away its Shadow Item: Crimson Sword")));
+		final ColdBot unarmed = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
+		order[0] = new GearOrders.Order(unarmed.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L);
+		unarmed.setGear("chest:20,legs:21");
+		check("an unarmed bot takes it too", ColdLife.takeWeaponOrder(unarmed, alpha, context, new ArrayList<>()) && unarmed.getGear().contains("weapon:13"));
+		final ColdBot poor = bot(25, "Near Woods", 5_000L, 10L, 2L, 5000);
+		order[0] = new GearOrders.Order(poor.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L);
+		poor.setGear("weapon:16,chest:20,legs:21");
+		check("one that cannot pay yet keeps its shadow weapon", !ColdLife.takeWeaponOrder(poor, alpha, context, new ArrayList<>()) && poor.getGear().contains("weapon:16"));
+		final ColdBot armed = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
+		order[0] = new GearOrders.Order(armed.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L);
+		armed.setGear("weapon:11,chest:20,legs:21");
+		check("one wearing a real weapon leaves it to its shopping", !ColdLife.takeWeaponOrder(armed, alpha, context, new ArrayList<>()));
+		final ColdBot elsewhere = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
+		order[0] = new GearOrders.Order(elsewhere.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Beta", 0L, 0L, 99L);
+		elsewhere.setGear("weapon:16,chest:20,legs:21");
+		check("and none is taken in another town", !ColdLife.takeWeaponOrder(elsewhere, alpha, context, new ArrayList<>()));
 	}
 }

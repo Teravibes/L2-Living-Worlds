@@ -4150,7 +4150,7 @@ public class LivingPopulationManager
 			final List<SkillPlanner.Entry> tree = new ArrayList<>();
 			for (SkillLearn learn : SkillTreeData.getInstance().getCompleteClassSkillTree(playerClass).values())
 			{
-				if ((!learn.isLearnedByNpc() && !learn.isAutoGet()) || learn.isLearnedByFS())
+				if ((!learn.isLearnedByNpc() && !learn.isAutoGet()) || learn.isLearnedByFS() || SkillTreeData.isTrainerOnly(learn.getSkillId()))
 				{
 					continue;
 				}

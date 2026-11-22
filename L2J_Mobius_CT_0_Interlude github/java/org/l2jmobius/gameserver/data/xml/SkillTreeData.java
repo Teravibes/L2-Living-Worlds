@@ -76,6 +76,19 @@ import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
  */
 public class SkillTreeData implements IXmlReader
 {
+	/**
+	 * Skill ids learned only at a trainer by a real player, paying the entry's SP and items: never auto-learned
+	 * ({@link #getAllAvailableSkills}, AutoLearnSkills and the bots' learn-all) and never planned or given to Living Population
+	 * bots. Modules add their own trainer skills here at start (e.g. Interlude+ Class Kits and trainer passives).
+	 */
+	public static final Set<Integer> TRAINER_ONLY = ConcurrentHashMap.newKeySet();
+
+	/** @return true for a skill learned only at a trainer by a real player ({@link #TRAINER_ONLY}) */
+	public static boolean isTrainerOnly(int skillId)
+	{
+		return TRAINER_ONLY.contains(skillId);
+	}
+
 	// ClassId, Map of Skill Hash Code, SkillLearn
 	private final Map<PlayerClass, Map<Integer, SkillLearn>> _classSkillTrees = new ConcurrentHashMap<>();
 	private final Map<PlayerClass, Map<Integer, SkillLearn>> _completeClassSkillTree = new HashMap<>();
@@ -544,6 +557,10 @@ public class SkillTreeData implements IXmlReader
 			
 			for (SkillLearn skillLearn : learnableSkills)
 			{
+				if (isTrainerOnly(skillLearn.getSkillId()))
+				{
+					continue; // learned at a trainer only, never automatically
+				}
 				final Skill skill = SkillData.getInstance().getSkill(skillLearn.getSkillId(), skillLearn.getSkillLevel());
 				result.put(skill.getId(), skill);
 			}

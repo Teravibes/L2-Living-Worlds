@@ -18,8 +18,8 @@ package org.l2jmobius.gameserver.data.xml;
 
 import java.io.File;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 import org.w3c.dom.Document;
@@ -30,6 +30,8 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantScroll;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * Loads item enchant data.
@@ -37,7 +39,8 @@ import org.l2jmobius.gameserver.model.item.instance.Item;
  */
 public class EnchantItemData implements IXmlReader
 {
-	private final Map<Integer, EnchantScroll> _scrolls = new HashMap<>();
+	private final Map<Integer, EnchantScroll> _scrolls = new ConcurrentHashMap<>(); // module folders may load on several threads
+	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // scroll id -> the file it was loaded from
 	
 	/**
 	 * Instantiates a new enchant item data.
@@ -51,7 +54,15 @@ public class EnchantItemData implements IXmlReader
 	public synchronized void load()
 	{
 		_scrolls.clear();
+		_sources.clear();
 		parseDatapackFile("data/EnchantItemData.xml");
+		
+		// Enchant scrolls of enabled modules (any .xml file name), after the stock file: a module scroll replaces the
+		// stock rules of the same scroll id.
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRoots(ModuleResourceType.ENCHANT_SCROLLS))
+		{
+			parseDirectory(moduleRoot, true);
+		}
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _scrolls.size() + " enchant scrolls.");
 	}
 	
@@ -89,6 +100,11 @@ public class EnchantItemData implements IXmlReader
 							}
 							
 							_scrolls.put(item.getId(), item);
+							final File previous = _sources.put(item.getId(), file);
+							if (previous != null)
+							{
+								ModuleResourceRegistry.getInstance().logOverride(LOGGER, "enchant scroll " + item.getId(), previous, file);
+							}
 						}
 						catch (NullPointerException e)
 						{

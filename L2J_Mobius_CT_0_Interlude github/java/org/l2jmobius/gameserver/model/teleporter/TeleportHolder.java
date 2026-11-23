@@ -212,6 +212,13 @@ public class TeleportHolder
 			}
 		}
 		
+		// The place's optional level range: refused before the fee is taken.
+		if (!loc.allowsLevel(player.getLevel()))
+		{
+			player.sendMessage(loc.levelMessage());
+			return;
+		}
+		
 		// A module may refuse the teleport (ON_CREATURE_TELEPORT): ask before the fee is taken.
 		if (player.isTeleportRefused(loc.getX(), loc.getY(), loc.getZ(), loc.getInstanceId()))
 		{

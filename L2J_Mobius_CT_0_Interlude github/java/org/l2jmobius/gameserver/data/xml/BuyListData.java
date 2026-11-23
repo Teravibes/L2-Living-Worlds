@@ -36,6 +36,8 @@ import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.model.buylist.BuyListHolder;
 import org.l2jmobius.gameserver.model.buylist.Product;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 import java.util.Collection;
 
 /**
@@ -47,6 +49,7 @@ public class BuyListData implements IXmlReader
 	private static final Logger LOGGER = Logger.getLogger(BuyListData.class.getName());
 	
 	private final Map<Integer, BuyListHolder> _buyLists = new ConcurrentHashMap<>();
+	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // list id -> the file it was loaded from
 	
 	protected BuyListData()
 	{
@@ -57,10 +60,18 @@ public class BuyListData implements IXmlReader
 	public synchronized void load()
 	{
 		_buyLists.clear();
+		_sources.clear();
 		parseDatapackDirectory("data/buylists", false);
 		if (GeneralConfig.CUSTOM_BUYLIST_LOAD)
 		{
 			parseDatapackDirectory("data/buylists/custom", false);
+		}
+		
+		// Buy lists of enabled modules, after the stock ones (a module list replaces a stock list with the same id) and
+		// before the restock rows below, so module lists keep their limited stock across restarts too.
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRoots(ModuleResourceType.BUYLISTS))
+		{
+			parseDirectory(moduleRoot, false);
 		}
 		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _buyLists.size() + " buyLists.");
@@ -177,6 +188,11 @@ public class BuyListData implements IXmlReader
 					}
 					
 					_buyLists.put(buyList.getListId(), buyList);
+					final File previous = _sources.put(buyList.getListId(), file);
+					if (previous != null)
+					{
+						ModuleResourceRegistry.getInstance().logOverride(LOGGER, "buylist " + buyList.getListId(), previous, file);
+					}
 				}
 			}
 		}

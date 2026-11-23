@@ -30,6 +30,8 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.enums.player.TeleportType;
 import org.l2jmobius.gameserver.model.teleporter.TeleportHolder;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * @author UnAfraid
@@ -39,6 +41,7 @@ public class TeleporterData implements IXmlReader
 	private static final Logger LOGGER = Logger.getLogger(TeleporterData.class.getName());
 	
 	private final Map<Integer, Map<String, TeleportHolder>> _teleporters = new ConcurrentHashMap<>();
+	private final Map<String, File> _sources = new ConcurrentHashMap<>(); // "npcId:listName" -> the file it was loaded from
 	
 	protected TeleporterData()
 	{
@@ -49,7 +52,15 @@ public class TeleporterData implements IXmlReader
 	public void load()
 	{
 		_teleporters.clear();
+		_sources.clear();
 		parseDatapackDirectory("data/teleporters", true);
+		
+		// Teleport lists of enabled modules, after the stock ones: a module list replaces the stock list of the same npc
+		// and list name; the npc's other lists stay.
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRoots(ModuleResourceType.TELEPORTERS))
+		{
+			parseDirectory(moduleRoot, true);
+		}
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _teleporters.size() + " npc teleporters.");
 	}
 	
@@ -90,13 +101,13 @@ public class TeleporterData implements IXmlReader
 						forEach(node, "npc", npcNode ->
 						{
 							final int id = parseInteger(npcNode.getAttributes(), "id");
-							registerTeleportList(id, teleList);
+							registerTeleportList(id, teleList, file);
 						});
 						break;
 					}
 				}
 			});
-			registerTeleportList(npcId, teleList);
+			registerTeleportList(npcId, teleList, file);
 		}));
 	}
 	
@@ -116,9 +127,18 @@ public class TeleporterData implements IXmlReader
 	 * </p>
 	 * @param npcId the template ID of the teleporter NPC
 	 * @param teleList a map of teleport data associated with the NPC
+	 * @param file the file the lists come from, for the module clash log
 	 */
-	private void registerTeleportList(int npcId, Map<String, TeleportHolder> teleList)
+	private void registerTeleportList(int npcId, Map<String, TeleportHolder> teleList, File file)
 	{
+		for (String listName : teleList.keySet())
+		{
+			final File previous = _sources.put(npcId + ":" + listName, file);
+			if ((previous != null) && !previous.equals(file))
+			{
+				ModuleResourceRegistry.getInstance().logOverride(LOGGER, "teleport list '" + listName + "' of npc " + npcId, previous, file);
+			}
+		}
 		_teleporters.computeIfAbsent(npcId, k -> new ConcurrentHashMap<>()).putAll(teleList);
 	}
 	

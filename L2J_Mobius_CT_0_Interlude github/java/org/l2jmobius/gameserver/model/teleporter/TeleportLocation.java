@@ -34,6 +34,8 @@ public class TeleportLocation extends Location
 	private final int _feeId;
 	private final int _feeCount;
 	private final List<Integer> _castleId;
+	private final int _minLevel; // 0 = no lower limit
+	private final int _maxLevel; // 0 = no upper limit
 	
 	public TeleportLocation(int id, StatSet set)
 	{
@@ -42,6 +44,8 @@ public class TeleportLocation extends Location
 		_name = set.getString("name", null);
 		_feeId = set.getInt("feeId", Inventory.ADENA_ID);
 		_feeCount = set.getInt("feeCount", 0);
+		_minLevel = set.getInt("minLevel", 0);
+		_maxLevel = set.getInt("maxLevel", 0);
 		
 		final String castleIds = set.getString("castleId", "");
 		if (castleIds.isEmpty())
@@ -85,5 +89,30 @@ public class TeleportLocation extends Location
 	public List<Integer> getCastleId()
 	{
 		return _castleId;
+	}
+	
+	/**
+	 * @param level a character level
+	 * @return {@code true} when the level is inside this place's optional {@code minLevel}/{@code maxLevel} range
+	 */
+	public boolean allowsLevel(int level)
+	{
+		return ((_minLevel <= 0) || (level >= _minLevel)) && ((_maxLevel <= 0) || (level <= _maxLevel));
+	}
+	
+	/**
+	 * @return the plain message for a character outside this place's level range
+	 */
+	public String levelMessage()
+	{
+		if (_maxLevel <= 0)
+		{
+			return "You must be level " + _minLevel + " or higher to teleport there.";
+		}
+		if (_minLevel <= 0)
+		{
+			return "You must be level " + _maxLevel + " or lower to teleport there.";
+		}
+		return "You must be level " + _minLevel + " to " + _maxLevel + " to teleport there.";
 	}
 }

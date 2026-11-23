@@ -26,8 +26,8 @@ package org.l2jmobius.gameserver.modules;
  * registry.
  * <p>
  * Declaring the full set here is only naming, not a promise that every loader is wired: the framework wires one loader
- * at a time as a real module needs it. Milestone 3 wires {@link #ITEMS}; the others are recognised in a manifest and
- * carried in the registry, but no loader consumes them yet, so declaring one has no effect until its loader is wired.
+ * at a time as a real module needs it. Every type except {@link #HTML} has a loader that reads it; HTML is recognised
+ * in a manifest and carried in the registry, but declaring it has no effect yet.
  */
 public enum ModuleResourceType
 {
@@ -36,7 +36,10 @@ public enum ModuleResourceType
 	NPCS("npcs"),
 	SPAWNS("spawns"),
 	HTML("html"),
-	MULTISELL("multisell");
+	MULTISELL("multisell"),
+	BUYLISTS("buylists"),
+	TELEPORTERS("teleporters"),
+	ENCHANT_SCROLLS("enchantscrolls");
 
 	private final String _key;
 

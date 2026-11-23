@@ -22,8 +22,12 @@
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.modules.Json;
 import org.l2jmobius.gameserver.modules.ModuleDatabaseSpec;
@@ -31,6 +35,7 @@ import org.l2jmobius.gameserver.modules.ModuleException;
 import org.l2jmobius.gameserver.modules.ModuleIdRange;
 import org.l2jmobius.gameserver.modules.ModuleManifest;
 import org.l2jmobius.gameserver.modules.ModuleManifestReader;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
 import org.l2jmobius.gameserver.modules.ModuleResourceType;
 import org.l2jmobius.gameserver.modules.ModuleValidator;
 import org.l2jmobius.gameserver.modules.ModuleValidator.Candidate;
@@ -65,6 +70,7 @@ public class ModuleFrameworkTest
 		testManifestAcceptsValid();
 		testManifestRejectsBadInput();
 		testManifestParsesResources();
+		testResourceOwnerAndOverrideLog();
 		testManifestRejectsBadResources();
 		testManifestParsesGovernance();
 		testManifestRejectsBadGovernance();
@@ -147,6 +153,51 @@ public class ModuleFrameworkTest
 		final ModuleManifest spawns = new ModuleManifestReader().read(writeManifest(base + ", \"resources\": { \"spawns\": [\"data/spawns\"] } }"));
 		check("spawns resource paths parsed", spawns.getResourcePaths(ModuleResourceType.SPAWNS).equals(List.of("data/spawns")));
 		check("spawns is a known resource type", ModuleResourceType.fromKey("spawns") != null);
+
+		final ModuleManifest data = new ModuleManifestReader().read(writeManifest(base + ", \"resources\": { \"buylists\": [\"data/buylists\"], \"teleporters\": [\"data/teleporters\"], \"enchantscrolls\": [\"data/enchant\"] } }"));
+		check("buylists resource paths parsed", data.getResourcePaths(ModuleResourceType.BUYLISTS).equals(List.of("data/buylists")));
+		check("teleporters resource paths parsed", data.getResourcePaths(ModuleResourceType.TELEPORTERS).equals(List.of("data/teleporters")));
+		check("enchantscrolls resource paths parsed", data.getResourcePaths(ModuleResourceType.ENCHANT_SCROLLS).equals(List.of("data/enchant")));
+	}
+
+	private static void testResourceOwnerAndOverrideLog() throws Exception
+	{
+		final Path root = Files.createTempDirectory("modres");
+		final Path moduleRoot = root.resolve("modules/shop/data/buylists");
+		final ModuleResourceRegistry registry = ModuleResourceRegistry.getInstance();
+		registry.register(ModuleResourceType.BUYLISTS, moduleRoot.toFile(), "Shop");
+		final java.io.File stock = root.resolve("data/buylists/1.xml").toFile();
+		final java.io.File module = moduleRoot.resolve("1.xml").toFile();
+		check("module file owned by its module", "Shop".equals(registry.ownerOf(module)));
+		check("stock file has no owner", registry.ownerOf(stock) == null);
+		check("sibling folder with the root as prefix is not owned", registry.ownerOf(root.resolve("modules/shop/data/buylists2/1.xml").toFile()) == null);
+
+		final List<String> logged = new ArrayList<>();
+		final Logger logger = Logger.getAnonymousLogger();
+		logger.setUseParentHandlers(false);
+		logger.addHandler(new Handler()
+		{
+			@Override
+			public void publish(LogRecord record)
+			{
+				logged.add(record.getMessage());
+			}
+
+			@Override
+			public void flush()
+			{
+			}
+
+			@Override
+			public void close()
+			{
+			}
+		});
+		registry.logOverride(logger, "buylist 1", stock, stock);
+		check("stock over stock is silent", logged.isEmpty());
+		registry.logOverride(logger, "buylist 1", stock, module);
+		check("module over stock logs once", logged.size() == 1);
+		check("override log names the module, both files and the id", !logged.isEmpty() && logged.get(0).contains("'Shop'") && logged.get(0).contains(stock.toString()) && logged.get(0).contains(module.toString()) && logged.get(0).contains("buylist 1") && logged.get(0).contains("stock file"));
 	}
 
 	private static void testManifestRejectsBadResources() throws Exception

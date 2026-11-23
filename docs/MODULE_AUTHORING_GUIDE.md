@@ -358,7 +358,7 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
   A module entry with the same key as a stock one (buy list id; npc id plus list name, where the whole list is
   replaced; scroll id) wins, and the server log names both. Between two modules the higher priority wins. A module
   file replaces a list for the npc it names only: other npcs that shared the stock list through `<npcs>` keep the
-  stock one unless the module lists them too (put `<npcs>` after the `<teleport>` elements). Files inside one module
+  stock one unless the module lists them in its own `<npcs>`. Files inside one module
   load in name order. `//reload buylist`, `teleport` and `enchant` re-read module files too.
 - `reserves`: every id range you use. This is what stops collisions.
 - `database`: your install script, your opt-in cleanup script, and the tables you own. Omit if you have none.

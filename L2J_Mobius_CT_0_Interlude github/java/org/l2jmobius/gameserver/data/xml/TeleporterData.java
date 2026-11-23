@@ -17,8 +17,10 @@
 package org.l2jmobius.gameserver.data.xml;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
@@ -78,6 +80,7 @@ public class TeleporterData implements IXmlReader
 		forEach(document, "list", list -> forEach(list, "npc", npc ->
 		{
 			final Map<String, TeleportHolder> teleList = new HashMap<>();
+			final List<Integer> sharedWith = new ArrayList<>(); // <npcs> comes first in the xsd: registered once every list is read
 			
 			// Parse npc node child
 			final int npcId = parseInteger(npc.getAttributes(), "id");
@@ -106,16 +109,16 @@ public class TeleporterData implements IXmlReader
 					}
 					case "npcs":
 					{
-						forEach(node, "npc", npcNode ->
-						{
-							final int id = parseInteger(npcNode.getAttributes(), "id");
-							registerTeleportList(id, teleList, file);
-						});
+						forEach(node, "npc", npcNode -> sharedWith.add(parseInteger(npcNode.getAttributes(), "id")));
 						break;
 					}
 				}
 			});
 			registerTeleportList(npcId, teleList, file);
+			for (int id : sharedWith)
+			{
+				registerTeleportList(id, teleList, file);
+			}
 		}));
 	}
 	

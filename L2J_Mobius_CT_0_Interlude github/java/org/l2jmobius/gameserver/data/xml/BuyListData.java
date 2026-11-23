@@ -71,7 +71,13 @@ public class BuyListData implements IXmlReader
 		// before the restock rows below, so module lists keep their limited stock across restarts too.
 		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.BUYLISTS))
 		{
-			parseDirectory(moduleRoot, false);
+			for (File file : ModuleResourceRegistry.sortedFiles(moduleRoot, false)) // one by one in name order: a duplicate inside a module resolves the same way every start
+			{
+				if (isValidXmlFile(file))
+				{
+					parseFile(file);
+				}
+			}
 		}
 		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _buyLists.size() + " buyLists.");

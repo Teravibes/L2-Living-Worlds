@@ -213,6 +213,18 @@ public class ModuleFrameworkTest
 		logged.clear();
 		registry.logOverride(logger, "teleport list 'NORMAL' of npc 30006", lowRoot.resolve("a.xml").toFile(), highRoot.resolve("a.xml").toFile());
 		check("module over module log says the higher-priority one wins", (logged.size() == 1) && logged.get(0).contains("module 'Low'") && logged.get(0).contains("higher-priority module 'High' wins"));
+
+		// Inside one root: files in name order (subfolders only when recursive), and a duplicate inside a module names both files.
+		Files.writeString(moduleRoot.resolve("0001.xml"), "<list/>");
+		Files.createDirectories(moduleRoot.resolve("sub"));
+		Files.writeString(moduleRoot.resolve("sub/2.xml"), "<list/>");
+		final List<java.io.File> flat = ModuleResourceRegistry.sortedFiles(moduleRoot.toFile(), false);
+		check("flat listing is sorted and skips subfolders", (flat.size() == 2) && flat.get(0).getName().equals("0001.xml") && flat.get(1).getName().equals("1.xml"));
+		check("recursive listing includes subfolders", ModuleResourceRegistry.sortedFiles(moduleRoot.toFile(), true).size() == 3);
+		check("missing root lists nothing", ModuleResourceRegistry.sortedFiles(root.resolve("nowhere").toFile(), true).isEmpty());
+		logged.clear();
+		registry.logOverride(logger, "buylist 1", flat.get(0), flat.get(1));
+		check("duplicate inside one module names both files", (logged.size() == 1) && logged.get(0).contains("defines buylist 1 twice") && logged.get(0).contains(flat.get(0).toString()) && logged.get(0).contains(flat.get(1).toString()));
 	}
 
 	private static void testManifestRejectsBadResources() throws Exception

@@ -59,7 +59,13 @@ public class TeleporterData implements IXmlReader
 		// and list name; the npc's other lists stay.
 		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.TELEPORTERS))
 		{
-			parseDirectory(moduleRoot, true);
+			for (File file : ModuleResourceRegistry.sortedFiles(moduleRoot, true)) // one by one in name order: a duplicate inside a module resolves the same way every start
+			{
+				if (isValidXmlFile(file))
+				{
+					parseFile(file);
+				}
+			}
 		}
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _teleporters.size() + " npc teleporters.");
 	}

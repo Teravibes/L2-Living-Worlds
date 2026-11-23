@@ -22,6 +22,8 @@ package org.l2jmobius.gameserver.modules;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.FileVisitOption;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,6 +32,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The single place the stock data loaders look to find directories contributed by enabled modules. {@link ModuleManager}
@@ -41,6 +45,8 @@ import java.util.logging.Logger;
  */
 public class ModuleResourceRegistry
 {
+	private static final Logger LOGGER = Logger.getLogger(ModuleResourceRegistry.class.getName());
+
 	private final Map<ModuleResourceType, List<File>> _roots = new EnumMap<>(ModuleResourceType.class);
 	private final Map<Path, String> _owners = new HashMap<>(); // resource root -> the module name that contributed it
 
@@ -108,7 +114,11 @@ public class ModuleResourceRegistry
 			return;
 		}
 		final String previousModule = ownerOf(previous);
-		if (previousModule == null)
+		if (module.equals(previousModule))
+		{
+			logger.warning("Module '" + module + "' defines " + what + " twice, in " + previous + " and " + current + "; the file read last (by name), " + current + ", is used.");
+		}
+		else if (previousModule == null)
 		{
 			logger.warning("Module '" + module + "' file " + current + " replaces " + what + " from stock file " + previous + "; the module's entry is used.");
 		}
@@ -139,6 +149,26 @@ public class ModuleResourceRegistry
 		final List<File> roots = getRoots(type);
 		Collections.reverse(roots);
 		return roots;
+	}
+
+	/**
+	 * The files under a module root sorted by path, for the loaders keyed by id: parsed one by one in this order, the
+	 * winner of a duplicate id inside one module does not depend on loading threads.
+	 * @param root a registered root
+	 * @param recursive whether subfolders count
+	 * @return the regular files, sorted; empty (with a warning) when the root cannot be read
+	 */
+	public static List<File> sortedFiles(File root, boolean recursive)
+	{
+		try (Stream<Path> walk = Files.walk(root.toPath(), recursive ? Integer.MAX_VALUE : 1, FileVisitOption.FOLLOW_LINKS))
+		{
+			return walk.filter(Files::isRegularFile).sorted().map(Path::toFile).collect(Collectors.toList());
+		}
+		catch (Exception e)
+		{
+			LOGGER.warning("Cannot read module resource folder " + root + ": " + e.getMessage());
+			return Collections.emptyList();
+		}
 	}
 
 	public static ModuleResourceRegistry getInstance()

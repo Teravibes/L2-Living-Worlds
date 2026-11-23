@@ -69,7 +69,7 @@ public class BuyListData implements IXmlReader
 		
 		// Buy lists of enabled modules, after the stock ones (a module list replaces a stock list with the same id) and
 		// before the restock rows below, so module lists keep their limited stock across restarts too.
-		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRoots(ModuleResourceType.BUYLISTS))
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.BUYLISTS))
 		{
 			parseDirectory(moduleRoot, false);
 		}

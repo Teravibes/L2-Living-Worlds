@@ -59,7 +59,7 @@ public class EnchantItemData implements IXmlReader
 		
 		// Enchant scrolls of enabled modules (any .xml file name), after the stock file: a module scroll replaces the
 		// stock rules of the same scroll id.
-		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRoots(ModuleResourceType.ENCHANT_SCROLLS))
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.ENCHANT_SCROLLS))
 		{
 			parseDirectory(moduleRoot, true);
 		}

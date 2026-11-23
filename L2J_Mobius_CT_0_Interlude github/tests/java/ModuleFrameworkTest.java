@@ -202,6 +202,17 @@ public class ModuleFrameworkTest
 		registry.logOverride(logger, "buylist 1", stock, module);
 		check("module over stock logs once", logged.size() == 1);
 		check("override log names the module, both files and the id", !logged.isEmpty() && logged.get(0).contains("'Shop'") && logged.get(0).contains(stock.toString()) && logged.get(0).contains(module.toString()) && logged.get(0).contains("buylist 1") && logged.get(0).contains("stock file"));
+
+		// Discovery registers the highest priority first; the loaders read lowest first, so the higher-priority module wins.
+		final Path lowRoot = root.resolve("modules/low/data/teleporters");
+		final Path highRoot = root.resolve("modules/high/data/teleporters");
+		registry.register(ModuleResourceType.TELEPORTERS, highRoot.toFile(), "High");
+		registry.register(ModuleResourceType.TELEPORTERS, lowRoot.toFile(), "Low");
+		final List<java.io.File> order = registry.getRootsLowestPriorityFirst(ModuleResourceType.TELEPORTERS);
+		check("lower-priority root is read first", (order.size() == 2) && order.get(0).equals(lowRoot.toFile()) && order.get(1).equals(highRoot.toFile()));
+		logged.clear();
+		registry.logOverride(logger, "teleport list 'NORMAL' of npc 30006", lowRoot.resolve("a.xml").toFile(), highRoot.resolve("a.xml").toFile());
+		check("module over module log says the higher-priority one wins", (logged.size() == 1) && logged.get(0).contains("module 'Low'") && logged.get(0).contains("higher-priority module 'High' wins"));
 	}
 
 	private static void testManifestRejectsBadResources() throws Exception

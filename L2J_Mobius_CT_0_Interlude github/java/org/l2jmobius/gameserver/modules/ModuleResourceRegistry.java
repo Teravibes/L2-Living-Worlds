@@ -92,7 +92,8 @@ public class ModuleResourceRegistry
 
 	/**
 	 * The clash rule of the loaders keyed by id (buylists, teleport lists, enchant scrolls): module data loads after the
-	 * stock data, so a module entry replaces a stock (or earlier module) entry with the same key, and the log names both.
+	 * stock data, so a module entry replaces a stock entry with the same key, and the log names both. Between modules the
+	 * loaders read {@link #getRootsLowestPriorityFirst}, so the higher-priority module wins.
 	 * Silent when the replacing file is stock, so a server without modules logs exactly as before.
 	 * @param logger the loader's logger
 	 * @param what the replaced entry, for example {@code "buylist 1"}
@@ -107,7 +108,14 @@ public class ModuleResourceRegistry
 			return;
 		}
 		final String previousModule = ownerOf(previous);
-		logger.warning("Module '" + module + "' file " + current + " replaces " + what + " from " + ((previousModule == null) ? "stock file " : "module '" + previousModule + "' file ") + previous + "; the module's entry is used.");
+		if (previousModule == null)
+		{
+			logger.warning("Module '" + module + "' file " + current + " replaces " + what + " from stock file " + previous + "; the module's entry is used.");
+		}
+		else
+		{
+			logger.warning("Module '" + module + "' file " + current + " replaces " + what + " from module '" + previousModule + "' file " + previous + "; the higher-priority module '" + module + "' wins.");
+		}
 	}
 
 	/**
@@ -118,6 +126,19 @@ public class ModuleResourceRegistry
 	{
 		final List<File> roots = _roots.get(type);
 		return (roots == null) ? Collections.emptyList() : new ArrayList<>(roots);
+	}
+
+	/**
+	 * The roots for a loader keyed by id, where the entry parsed last wins: lowest priority first, so a higher-priority
+	 * module replaces a lower one (discovery registers highest priority first, ties by lower id).
+	 * @param type a resource type
+	 * @return the roots in reverse registration order; never {@code null}
+	 */
+	public synchronized List<File> getRootsLowestPriorityFirst(ModuleResourceType type)
+	{
+		final List<File> roots = getRoots(type);
+		Collections.reverse(roots);
+		return roots;
 	}
 
 	public static ModuleResourceRegistry getInstance()

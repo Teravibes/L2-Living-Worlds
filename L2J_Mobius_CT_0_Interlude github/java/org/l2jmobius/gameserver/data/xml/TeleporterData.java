@@ -57,7 +57,7 @@ public class TeleporterData implements IXmlReader
 		
 		// Teleport lists of enabled modules, after the stock ones: a module list replaces the stock list of the same npc
 		// and list name; the npc's other lists stay.
-		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRoots(ModuleResourceType.TELEPORTERS))
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.TELEPORTERS))
 		{
 			parseDirectory(moduleRoot, true);
 		}

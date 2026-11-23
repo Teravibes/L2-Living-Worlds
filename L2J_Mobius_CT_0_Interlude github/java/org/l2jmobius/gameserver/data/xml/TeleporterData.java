@@ -40,7 +40,8 @@ public class TeleporterData implements IXmlReader
 {
 	private static final Logger LOGGER = Logger.getLogger(TeleporterData.class.getName());
 	
-	private final Map<Integer, Map<String, TeleportHolder>> _teleporters = new ConcurrentHashMap<>();
+	private volatile Map<Integer, Map<String, TeleportHolder>> _teleporters = new ConcurrentHashMap<>();
+	private Map<Integer, Map<String, TeleportHolder>> _loading; // what a load fills; swapped in whole at its end
 	private final Map<String, File> _sources = new ConcurrentHashMap<>(); // "npcId:listName" -> the file it was loaded from
 	
 	protected TeleporterData()
@@ -49,9 +50,9 @@ public class TeleporterData implements IXmlReader
 	}
 	
 	@Override
-	public void load()
+	public synchronized void load()
 	{
-		_teleporters.clear();
+		_loading = new ConcurrentHashMap<>();
 		_sources.clear();
 		parseDatapackDirectory("data/teleporters", true);
 		
@@ -67,6 +68,7 @@ public class TeleporterData implements IXmlReader
 				}
 			}
 		}
+		_teleporters = _loading;
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _teleporters.size() + " npc teleporters.");
 	}
 	
@@ -145,7 +147,7 @@ public class TeleporterData implements IXmlReader
 				ModuleResourceRegistry.getInstance().logOverride(LOGGER, "teleport list '" + listName + "' of npc " + npcId, previous, file);
 			}
 		}
-		_teleporters.computeIfAbsent(npcId, k -> new ConcurrentHashMap<>()).putAll(teleList);
+		_loading.computeIfAbsent(npcId, k -> new ConcurrentHashMap<>()).putAll(teleList);
 	}
 	
 	/**

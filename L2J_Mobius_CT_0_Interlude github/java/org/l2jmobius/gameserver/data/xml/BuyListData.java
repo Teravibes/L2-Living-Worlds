@@ -48,7 +48,8 @@ public class BuyListData implements IXmlReader
 {
 	private static final Logger LOGGER = Logger.getLogger(BuyListData.class.getName());
 	
-	private final Map<Integer, BuyListHolder> _buyLists = new ConcurrentHashMap<>();
+	private volatile Map<Integer, BuyListHolder> _buyLists = new ConcurrentHashMap<>();
+	private Map<Integer, BuyListHolder> _loading; // what a load fills; swapped in whole at its end, so a reload never shows a half list
 	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // list id -> the file it was loaded from
 	
 	protected BuyListData()
@@ -59,7 +60,7 @@ public class BuyListData implements IXmlReader
 	@Override
 	public synchronized void load()
 	{
-		_buyLists.clear();
+		_loading = new ConcurrentHashMap<>();
 		_sources.clear();
 		parseDatapackDirectory("data/buylists", false);
 		if (GeneralConfig.CUSTOM_BUYLIST_LOAD)
@@ -80,7 +81,7 @@ public class BuyListData implements IXmlReader
 			}
 		}
 		
-		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _buyLists.size() + " buyLists.");
+		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _loading.size() + " buyLists.");
 		
 		try (Connection con = DatabaseFactory.getConnection();
 			Statement statement = con.createStatement();
@@ -92,7 +93,7 @@ public class BuyListData implements IXmlReader
 				final int itemId = rs.getInt("item_id");
 				final int count = rs.getInt("count");
 				final long nextRestockTime = rs.getLong("next_restock_time");
-				final BuyListHolder buyList = getBuyList(buyListId);
+				final BuyListHolder buyList = _loading.get(buyListId);
 				if (buyList == null)
 				{
 					LOGGER.warning("BuyList found in database but not loaded from xml! BuyListId: " + buyListId);
@@ -117,6 +118,8 @@ public class BuyListData implements IXmlReader
 		{
 			LOGGER.log(Level.WARNING, "Failed to load buyList data from database.", e);
 		}
+		
+		_buyLists = _loading;
 		
 		// Project hook: the bot and phantom gear allow-list reads these buy lists.
 		FakePlayerGearFilter.invalidate();
@@ -193,7 +196,7 @@ public class BuyListData implements IXmlReader
 						}
 					}
 					
-					_buyLists.put(buyList.getListId(), buyList);
+					_loading.put(buyList.getListId(), buyList);
 					final File previous = _sources.put(buyList.getListId(), file);
 					if (previous != null)
 					{

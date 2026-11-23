@@ -39,7 +39,8 @@ import org.l2jmobius.gameserver.modules.ModuleResourceType;
  */
 public class EnchantItemData implements IXmlReader
 {
-	private final Map<Integer, EnchantScroll> _scrolls = new ConcurrentHashMap<>(); // module folders may load on several threads
+	private volatile Map<Integer, EnchantScroll> _scrolls = new ConcurrentHashMap<>();
+	private Map<Integer, EnchantScroll> _loading; // what a load fills; swapped in whole at its end, so a reload never loses a scroll
 	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // scroll id -> the file it was loaded from
 	
 	/**
@@ -53,7 +54,7 @@ public class EnchantItemData implements IXmlReader
 	@Override
 	public synchronized void load()
 	{
-		_scrolls.clear();
+		_loading = new ConcurrentHashMap<>();
 		_sources.clear();
 		parseDatapackFile("data/EnchantItemData.xml");
 		
@@ -69,6 +70,7 @@ public class EnchantItemData implements IXmlReader
 				}
 			}
 		}
+		_scrolls = _loading;
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _scrolls.size() + " enchant scrolls.");
 	}
 	
@@ -105,7 +107,7 @@ public class EnchantItemData implements IXmlReader
 								}
 							}
 							
-							_scrolls.put(item.getId(), item);
+							_loading.put(item.getId(), item);
 							final File previous = _sources.put(item.getId(), file);
 							if (previous != null)
 							{

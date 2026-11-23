@@ -164,6 +164,8 @@ public class ModuleFrameworkTest
 	{
 		final Path root = Files.createTempDirectory("modres");
 		final Path moduleRoot = root.resolve("modules/shop/data/buylists");
+		Files.createDirectories(moduleRoot);
+		Files.writeString(moduleRoot.resolve("1.xml"), "<list/>");
 		final ModuleResourceRegistry registry = ModuleResourceRegistry.getInstance();
 		registry.register(ModuleResourceType.BUYLISTS, moduleRoot.toFile(), "Shop");
 		final java.io.File stock = root.resolve("data/buylists/1.xml").toFile();
@@ -171,6 +173,8 @@ public class ModuleFrameworkTest
 		check("module file owned by its module", "Shop".equals(registry.ownerOf(module)));
 		check("stock file has no owner", registry.ownerOf(stock) == null);
 		check("sibling folder with the root as prefix is not owned", registry.ownerOf(root.resolve("modules/shop/data/buylists2/1.xml").toFile()) == null);
+		final Path link = Files.createSymbolicLink(root.resolve("link"), moduleRoot);
+		check("file reached through a symlink is owned by its module", "Shop".equals(registry.ownerOf(link.resolve("1.xml").toFile())));
 
 		final List<String> logged = new ArrayList<>();
 		final Logger logger = Logger.getAnonymousLogger();

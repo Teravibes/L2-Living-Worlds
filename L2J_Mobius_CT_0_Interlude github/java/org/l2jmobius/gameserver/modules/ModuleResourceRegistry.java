@@ -21,8 +21,9 @@
 package org.l2jmobius.gameserver.modules;
 
 import java.io.File;
-import java.util.ArrayList;
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -56,7 +57,20 @@ public class ModuleResourceRegistry
 	public synchronized void register(ModuleResourceType type, File directory, String moduleName)
 	{
 		_roots.computeIfAbsent(type, k -> new ArrayList<>()).add(directory);
-		_owners.put(directory.toPath().toAbsolutePath().normalize(), moduleName);
+		_owners.put(realPath(directory), moduleName);
+	}
+
+	/** The file's real path (symlinks and short names resolved) when it exists, else its normalized absolute path. */
+	private static Path realPath(File file)
+	{
+		try
+		{
+			return file.toPath().toRealPath();
+		}
+		catch (IOException e)
+		{
+			return file.toPath().toAbsolutePath().normalize();
+		}
 	}
 
 	/**
@@ -65,7 +79,7 @@ public class ModuleResourceRegistry
 	 */
 	public synchronized String ownerOf(File file)
 	{
-		final Path path = file.toPath().toAbsolutePath().normalize();
+		final Path path = realPath(file);
 		for (Map.Entry<Path, String> owner : _owners.entrySet())
 		{
 			if (path.startsWith(owner.getKey()))

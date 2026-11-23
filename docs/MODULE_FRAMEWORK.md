@@ -128,9 +128,12 @@ it must be created.
   in its own directory and exposes it through `context.config()`. A module never edits `ConfigLoader` or any
   central config class, and a small module needs no dedicated Java config class.
 - Module resource roots (build). Data loaders must be given the enabled modules' resource roots in addition to
-  the stock datapack roots, so a module's own item, skill, NPC, spawn, and multisell files load. The item, skill,
-  npc, spawn, and multisell loaders are wired: each scans the enabled modules' roots from
-  `ModuleResourceRegistry` alongside its stock folders, and contributes nothing when no module is enabled. HTML is
+  the stock datapack roots, so a module's own item, skill, NPC, spawn, multisell, buy list, teleport list and enchant
+  scroll files load. The item, skill, npc, spawn, multisell, `buylists`, `teleporters` and `enchantscrolls` loaders are
+  wired: each scans the enabled modules' roots from `ModuleResourceRegistry` after its stock folders, and contributes
+  nothing when no module is enabled. For buy lists, teleport lists and enchant scrolls a module entry with the same key
+  as a stock one (buy list id; npc id plus teleport list name; scroll item id) replaces it, and the server log names
+  the module and both files. HTML is
   the exception and is not wired as a module root yet: a module's dialogue should be built as a string in code for
   now (`NpcHtmlMessage.setHtml`), and a clean module HTML root keyed per module is a later step.
 - Script compilation from the modules root (build). The script engine compiles module scripts from
@@ -494,8 +497,8 @@ ranges. The module-against-base-game check is live for items, skills, and npcs: 
 custom ids as a separate base game set, and a module whose reserved range hits one of those ids is refused before its
 code runs. Because that check runs after the loaders have merged module data, a colliding module's data has already
 loaded for that one boot; the refusal stops its code and logs the offending id so the operator fixes the range, and
-the next start is clean. Spawns and multisell have no reserve of their own (a spawn references npc ids; a multisell
-references item ids), so only items, skills, and npcs are reserved and checked.
+the next start is clean. Spawns, multisell, buy lists, teleport lists and enchant scrolls have no reserve of their own
+(they reference npc and item ids), so only items, skills, and npcs are reserved and checked.
 
 ### Reserved range registry
 

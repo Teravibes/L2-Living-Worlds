@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.model.buylist.Product;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
 import org.l2jmobius.gameserver.modules.ModuleResourceType;
+import org.l2jmobius.gameserver.taskmanagers.BuyListTaskManager;
 import java.util.Collection;
 
 /**
@@ -103,6 +104,10 @@ public class BuyListData implements IXmlReader
 				final Product product = buyList.getProductByItemId(itemId);
 				if (product == null)
 				{
+					if (ModuleResourceRegistry.getInstance().ownerOf(_sources.get(buyListId)) != null)
+					{
+						continue; // a module list replaced the stock list and dropped this item: its old row stays for when the module is gone
+					}
 					LOGGER.warning("ItemId found in database but not loaded from xml! BuyListId: " + buyListId + " ItemId: " + itemId);
 					continue;
 				}
@@ -119,7 +124,17 @@ public class BuyListData implements IXmlReader
 			LOGGER.log(Level.WARNING, "Failed to load buyList data from database.", e);
 		}
 		
+		final Map<Integer, BuyListHolder> old = _buyLists;
 		_buyLists = _loading;
+		
+		// The replaced lists' products must not restock later and overwrite the saved rows of the new products.
+		for (BuyListHolder holder : old.values())
+		{
+			for (Product product : holder.getProducts())
+			{
+				BuyListTaskManager.getInstance().remove(product);
+			}
+		}
 		
 		// Project hook: the bot and phantom gear allow-list reads these buy lists.
 		FakePlayerGearFilter.invalidate();

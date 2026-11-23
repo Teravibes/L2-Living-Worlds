@@ -132,6 +132,11 @@ public class TeleportHolder
 		final StringBuilder sbF = new StringBuilder();
 		for (TeleportLocation loc : _teleportData)
 		{
+			if (!loc.allowsLevel(player.getLevel()))
+			{
+				continue; // outside the place's level range: not offered (doTeleport refuses it too)
+			}
+			
 			String finalName = loc.getName();
 			String confirmDesc = loc.getName();
 			if (shouldPayFee(player, loc))

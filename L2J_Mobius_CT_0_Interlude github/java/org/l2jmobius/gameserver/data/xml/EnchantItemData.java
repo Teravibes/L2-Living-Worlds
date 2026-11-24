@@ -58,8 +58,8 @@ public class EnchantItemData implements IXmlReader
 		_sources.clear();
 		parseDatapackFile("data/EnchantItemData.xml");
 		
-		// Enchant scrolls of enabled modules (any .xml file name), after the stock file: a module scroll replaces the
-		// stock rules of the same scroll id.
+		// Enchant scrolls of enabled modules (any .xml file name), after the stock file: a module scroll with a stock
+		// scroll's id is skipped: stock wins.
 		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.ENCHANT_SCROLLS))
 		{
 			for (File file : ModuleResourceRegistry.sortedFiles(moduleRoot, true)) // one by one in name order: a duplicate inside a module resolves the same way every start
@@ -107,11 +107,10 @@ public class EnchantItemData implements IXmlReader
 								}
 							}
 							
-							_loading.put(item.getId(), item);
-							final File previous = _sources.put(item.getId(), file);
-							if (previous != null)
+							if (!ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "enchant scroll " + item.getId(), _sources.get(item.getId()), file))
 							{
-								ModuleResourceRegistry.getInstance().logOverride(LOGGER, "enchant scroll " + item.getId(), previous, file);
+								_loading.put(item.getId(), item);
+								_sources.put(item.getId(), file);
 							}
 						}
 						catch (NullPointerException e)

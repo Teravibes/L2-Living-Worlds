@@ -97,35 +97,44 @@ public class ModuleResourceRegistry
 	}
 
 	/**
-	 * The clash rule of the loaders keyed by id (buylists, teleport lists, enchant scrolls): module data loads after the
-	 * stock data, so a module entry replaces a stock entry with the same key, and the log names both. Between modules the
-	 * loaders read {@link #getRootsLowestPriorityFirst}, so the higher-priority module wins.
-	 * Silent when the replacing file is stock, so a server without modules logs exactly as before.
+	 * The clash rule of the loaders keyed by id (buylists, teleport lists, enchant scrolls), called before an entry is
+	 * stored: an entry of a module never replaces a stock entry with the same key (stock wins, the module entry is
+	 * skipped and the log names both files and the module). Between modules the loaders read
+	 * {@link #getRootsLowestPriorityFirst}, so the higher-priority module replaces the lower one (logged), and a
+	 * duplicate inside one module is won by the file read last (logged). Silent when the new entry is stock, so a
+	 * server without modules logs exactly as before.
 	 * @param logger the loader's logger
-	 * @param what the replaced entry, for example {@code "buylist 1"}
-	 * @param previous the file the replaced entry came from
-	 * @param current the file whose entry replaces it
+	 * @param what the entry, for example {@code "buylist 1"}
+	 * @param previous the file the entry already stored came from, {@code null} if the key is new
+	 * @param current the file whose entry is being stored
+	 * @return {@code true} if the entry must be skipped (a module entry against a stock one)
 	 */
-	public void logOverride(Logger logger, String what, File previous, File current)
+	public boolean skipAgainstStock(Logger logger, String what, File previous, File current)
 	{
+		if (previous == null)
+		{
+			return false;
+		}
 		final String module = ownerOf(current);
 		if (module == null)
 		{
-			return;
+			return false;
 		}
 		final String previousModule = ownerOf(previous);
+		if (previousModule == null)
+		{
+			logger.warning("Module '" + module + "' file " + current + " defines " + what + ", which stock file " + previous + " already has; stock wins, the module's entry is skipped.");
+			return true;
+		}
 		if (module.equals(previousModule))
 		{
 			logger.warning("Module '" + module + "' defines " + what + " twice, in " + previous + " and " + current + "; the file read last (by name), " + current + ", is used.");
-		}
-		else if (previousModule == null)
-		{
-			logger.warning("Module '" + module + "' file " + current + " replaces " + what + " from stock file " + previous + "; the module's entry is used.");
 		}
 		else
 		{
 			logger.warning("Module '" + module + "' file " + current + " replaces " + what + " from module '" + previousModule + "' file " + previous + "; the higher-priority module '" + module + "' wins.");
 		}
+		return false;
 	}
 
 	/**

@@ -58,8 +58,8 @@ public class TeleporterData implements IXmlReader
 		_sources.clear();
 		parseDatapackDirectory("data/teleporters", true);
 		
-		// Teleport lists of enabled modules, after the stock ones: a module list replaces the stock list of the same npc
-		// and list name; the npc's other lists stay.
+		// Teleport lists of enabled modules, after the stock ones: a module list of the same npc and list
+		// name as a stock one is skipped (stock wins); a new list name on a stock npc is added.
 		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.TELEPORTERS))
 		{
 			for (File file : ModuleResourceRegistry.sortedFiles(moduleRoot, true)) // one by one in name order: a duplicate inside a module resolves the same way every start
@@ -142,15 +142,18 @@ public class TeleporterData implements IXmlReader
 	 */
 	private void registerTeleportList(int npcId, Map<String, TeleportHolder> teleList, File file)
 	{
-		for (String listName : teleList.keySet())
+		final Map<String, TeleportHolder> kept = new HashMap<>();
+		for (Map.Entry<String, TeleportHolder> entry : teleList.entrySet())
 		{
-			final File previous = _sources.put(npcId + ":" + listName, file);
-			if ((previous != null) && !previous.equals(file))
+			final String key = npcId + ":" + entry.getKey();
+			final File previous = _sources.get(key);
+			if (((previous == null) || previous.equals(file)) || !ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "teleport list '" + entry.getKey() + "' of npc " + npcId, previous, file))
 			{
-				ModuleResourceRegistry.getInstance().logOverride(LOGGER, "teleport list '" + listName + "' of npc " + npcId, previous, file);
+				_sources.put(key, file);
+				kept.put(entry.getKey(), entry.getValue());
 			}
 		}
-		_loading.computeIfAbsent(npcId, k -> new ConcurrentHashMap<>()).putAll(teleList);
+		_loading.computeIfAbsent(npcId, k -> new ConcurrentHashMap<>()).putAll(kept);
 	}
 	
 	/**

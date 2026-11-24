@@ -69,7 +69,7 @@ public class BuyListData implements IXmlReader
 			parseDatapackDirectory("data/buylists/custom", false);
 		}
 		
-		// Buy lists of enabled modules, after the stock ones (a module list replaces a stock list with the same id) and
+		// Buy lists of enabled modules, after the stock ones (a module list with a stock list's id is skipped: stock wins) and
 		// before the restock rows below, so module lists keep their limited stock across restarts too.
 		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.BUYLISTS))
 		{
@@ -106,7 +106,7 @@ public class BuyListData implements IXmlReader
 				{
 					if (ModuleResourceRegistry.getInstance().ownerOf(_sources.get(buyListId)) != null)
 					{
-						continue; // a module list replaced the stock list and dropped this item: its old row stays for when the module is gone
+						continue; // a module list dropped this item: its old row stays for when the module returns it
 					}
 					LOGGER.warning("ItemId found in database but not loaded from xml! BuyListId: " + buyListId + " ItemId: " + itemId);
 					continue;
@@ -211,12 +211,12 @@ public class BuyListData implements IXmlReader
 						}
 					}
 					
-					_loading.put(buyList.getListId(), buyList);
-					final File previous = _sources.put(buyList.getListId(), file);
-					if (previous != null)
+					if (ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "buylist " + buyList.getListId(), _sources.get(buyList.getListId()), file))
 					{
-						ModuleResourceRegistry.getInstance().logOverride(LOGGER, "buylist " + buyList.getListId(), previous, file);
+						continue;
 					}
+					_loading.put(buyList.getListId(), buyList);
+					_sources.put(buyList.getListId(), file);
 				}
 			}
 		}

@@ -197,11 +197,11 @@ public class ModuleFrameworkTest
 			{
 			}
 		});
-		registry.logOverride(logger, "buylist 1", stock, stock);
-		check("stock over stock is silent", logged.isEmpty());
-		registry.logOverride(logger, "buylist 1", stock, module);
-		check("module over stock logs once", logged.size() == 1);
-		check("override log names the module, both files and the id", !logged.isEmpty() && logged.get(0).contains("'Shop'") && logged.get(0).contains(stock.toString()) && logged.get(0).contains(module.toString()) && logged.get(0).contains("buylist 1") && logged.get(0).contains("stock file"));
+		check("new key is never skipped", !registry.skipAgainstStock(logger, "buylist 1", null, module));
+		check("stock over stock is kept and silent", !registry.skipAgainstStock(logger, "buylist 1", stock, stock) && logged.isEmpty());
+		check("module over stock is skipped (stock wins)", registry.skipAgainstStock(logger, "buylist 1", stock, module));
+		check("one log line", logged.size() == 1);
+		check("stock-wins log names the module, both files and the id", !logged.isEmpty() && logged.get(0).contains("'Shop'") && logged.get(0).contains(stock.toString()) && logged.get(0).contains(module.toString()) && logged.get(0).contains("buylist 1") && logged.get(0).contains("stock wins"));
 
 		// Discovery registers the highest priority first; the loaders read lowest first, so the higher-priority module wins.
 		final Path lowRoot = root.resolve("modules/low/data/teleporters");
@@ -211,7 +211,7 @@ public class ModuleFrameworkTest
 		final List<java.io.File> order = registry.getRootsLowestPriorityFirst(ModuleResourceType.TELEPORTERS);
 		check("lower-priority root is read first", (order.size() == 2) && order.get(0).equals(lowRoot.toFile()) && order.get(1).equals(highRoot.toFile()));
 		logged.clear();
-		registry.logOverride(logger, "teleport list 'NORMAL' of npc 30006", lowRoot.resolve("a.xml").toFile(), highRoot.resolve("a.xml").toFile());
+		check("module over module is kept", !registry.skipAgainstStock(logger, "teleport list 'NORMAL' of npc 30006", lowRoot.resolve("a.xml").toFile(), highRoot.resolve("a.xml").toFile()));
 		check("module over module log says the higher-priority one wins", (logged.size() == 1) && logged.get(0).contains("module 'Low'") && logged.get(0).contains("higher-priority module 'High' wins"));
 
 		// Inside one root: files in name order (subfolders only when recursive), and a duplicate inside a module names both files.
@@ -223,7 +223,7 @@ public class ModuleFrameworkTest
 		check("recursive listing includes subfolders", ModuleResourceRegistry.sortedFiles(moduleRoot.toFile(), true).size() == 3);
 		check("missing root lists nothing", ModuleResourceRegistry.sortedFiles(root.resolve("nowhere").toFile(), true).isEmpty());
 		logged.clear();
-		registry.logOverride(logger, "buylist 1", flat.get(0), flat.get(1));
+		check("duplicate inside one module is kept", !registry.skipAgainstStock(logger, "buylist 1", flat.get(0), flat.get(1)));
 		check("duplicate inside one module names both files", (logged.size() == 1) && logged.get(0).contains("defines buylist 1 twice") && logged.get(0).contains(flat.get(0).toString()) && logged.get(0).contains(flat.get(1).toString()));
 	}
 

@@ -783,16 +783,14 @@ final class LivingPopulationColdResolver
 		ZoneCatalog.Point start = here;
 		if (questHome != null)
 		{
-			home = questHome;
-			if (!zone.spots().contains(questHome))
+			// FPC-583: when the zone's spots do not reach its quest monsters it walks out to them and hunts there, at their height (the span keeps
+			// one floor, and the ground's table point has none for a territory). FPC-586: every quest hunt does so, to the living quest monster
+			// nearest its quest spot, so bots on one quest spread over the monster's spawns instead of waiting on the few at one spot (15 Trial of
+			// the Scholar bots camped the 4 Leto Lizardman Warriors at Plains of the Lizardmen Area 2's spot, while others lived across the plains).
+			home = questSpawn(prefer, questHome);
+			if (here.distance(home) > (ColdLoop.searchRange() + 1500))
 			{
-				// FPC-583: the zone's spots do not reach its quest monsters, so it walks out to the live one nearest their ground and hunts there, at
-				// their height (the span keeps one floor, and the ground's table point has none for a territory).
-				home = questSpawn(prefer, questHome);
-				if (here.distance(home) > (ColdLoop.searchRange() + 1500))
-				{
-					start = new ZoneCatalog.Point(here.x(), here.y(), home.z());
-				}
+				start = new ZoneCatalog.Point(here.x(), here.y(), home.z());
 			}
 		}
 		return coldStart(bot, body, start, home, ColdGround.of(zone).restOf(zone, home), side, pack, prefer);
@@ -808,20 +806,31 @@ final class LivingPopulationColdResolver
 	{
 		ZoneCatalog.Point best = ground;
 		double bestFar = Double.MAX_VALUE;
+		ZoneCatalog.Point alive = null; // FPC-586: a living one first, so bots follow the respawns instead of camping a dead one's spawn
+		double aliveFar = Double.MAX_VALUE;
 		for (int id : ids)
 		{
 			for (org.l2jmobius.gameserver.model.spawns.Spawn spawn : org.l2jmobius.gameserver.data.SpawnTable.getInstance().getSpawns(id))
 			{
 				final org.l2jmobius.gameserver.model.actor.Npc npc = spawn.getLastSpawn();
 				final ZoneCatalog.Point at = (npc != null) ? new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ()) : (((spawn.getSpawnTerritory() == null) && ((spawn.getX() != 0) || (spawn.getY() != 0))) ? new ZoneCatalog.Point(spawn.getX(), spawn.getY(), spawn.getZ()) : null);
-				if ((at != null) && (at.distance(ground) < bestFar))
+				if (at == null)
+				{
+					continue;
+				}
+				if (at.distance(ground) < bestFar)
 				{
 					best = at;
 					bestFar = at.distance(ground);
 				}
+				if ((npc != null) && !npc.isDead() && !ColdWorld.dead(npc) && (npc.getInstanceId() == 0) && (at.distance(ground) < aliveFar))
+				{
+					alive = at;
+					aliveFar = at.distance(ground);
+				}
 			}
 		}
-		return best;
+		return (alive != null) ? alive : best;
 	}
 
 	static ColdLoop.Start coldStart(ColdBot bot, Player body, ZoneCatalog.Point here, ZoneCatalog.Point home, ZoneCatalog.Point rest, ColdSide side, int pack, java.util.Set<Integer> prefer)
@@ -1038,7 +1047,7 @@ final class LivingPopulationColdResolver
 					_host.towTrain(bot, zone, now, events);
 				}
 			}
-			else if (result.dry() && (zone.spots().size() > 1))
+			else if (result.dry() && (zone.spots().size() > 1) && (ColdLife.questHome(bot, zone, _host.quests(), _host.catalog()) == null)) // a quest hunt keeps to its monsters (FPC-586)
 			{
 				// A spot that ran dry (most of the span went on searching): it picks another spot of its zone.
 				final ZoneCatalog.Point next = zone.spots().get(_host.random().nextInt(zone.spots().size()));

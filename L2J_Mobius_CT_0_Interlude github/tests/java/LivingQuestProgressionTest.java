@@ -772,6 +772,37 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 			final ZoneCatalog.Point willowAt = willowHunt.ground().at();
 			check("a Pilgrim bot hunts at the Black Willows' spawn, not at " + neutral.name() + "'s spot (" + willowHome + ")", (willowHome != null) && (willowHome.distance(willowAt) < 1.0) && neutral.spots().stream().allMatch(spot -> spot.distance(willowAt) > 3000));
 			check("and still at the area's spot nearest the bandits for the Rogue, whose area reaches them", (questHome != null) && camp.spots().contains(questHome));
+			// FPC-586: a dry spell in the zone of its walked quest hunt does not send it away; the same spell elsewhere does.
+			final ColdLife.Context questWorld = new ColdLife.Context(shipped, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, null, null, null, null, null, null, actual);
+			final List<DecisionLog.Event> questDry = new ArrayList<>();
+			final boolean leftQuestZone = ColdLife.zoneHunted(elder, neutral, 0, 40L * 60_000L, 1_000L, questWorld, questDry);
+			final ZoneCatalog.Zone otherZone = shipped.zones().stream().filter(z -> !z.isStarter() && !z.name().equals(neutral.name())).findFirst().orElse(null);
+			final boolean leftOther = ColdLife.zoneHunted(elder, otherZone, 0, 40L * 60_000L, 2_000L, questWorld, questDry);
+			check("a bot on its Black Willow hunt keeps to Neutral Zone Area 4 through a dry spell, but leaves another dry zone", !leftQuestZone && !elder.getRisk().avoids(neutral.name(), 3_000L) && leftOther);
+		}
+		// FPC-586: the Trial of the Scholar's Shackle (level 45) is too strong for a level 37 bot whatever its zone's level: the hunt is drawn where it hunts.
+		final ColdQuest.Plan scholar = actual.plan(214);
+		ColdQuest.Task shackles = null;
+		for (int i = 0; (scholar != null) && (i < scholar.tasks().size()); i++)
+		{
+			if (scholar.tasks().get(i).hunt() && (scholar.tasks().get(i).ground() != null) && scholar.tasks().get(i).ground().counts().containsKey(20235))
+			{
+				shackles = scholar.tasks().get(i);
+			}
+		}
+		check("the Scholar's Shackle hunt is found", shackles != null);
+		check("with no monster levels known, no quest hunt is too strong", !ColdLife.questTooStrong(37, shackles));
+		ColdLife.setMonsterLevels(id -> (id == 20235) ? 45 : 30);
+		try
+		{
+			final ColdBot scholarBot = bot(37, "Near Woods", 20_000L, 10L, 2L, 5000);
+			check("a level 45 Shackle is too strong for a level 37 bot, not for a level 40 one", ColdLife.questTooStrong(37, shackles) && !ColdLife.questTooStrong(40, shackles));
+			check("so a level 37 bot's Shackle hunt is drawn", ColdLife.questDrawn(scholarBot, shackles, shipped));
+			check("the Pilgrim's Black Willow hunt (level 30 here) is not", (willows < 0) || !ColdLife.questTooStrong(38, pilgrim.tasks().get(willows)));
+		}
+		finally
+		{
+			ColdLife.setMonsterLevels(null);
 		}
 		check("the 28 quests the generator marks run are all walked", (actual.planned().size() == 28) && actual.planned().containsAll(Set.of(401, 402, 211, 212, 217, 218, 222, 228)));
 		check("a first class change on the runner has no timer reason, one on a quest it leaves has", (actual.timerReason(0, 1) == null) && actual.timerReason(44, 45).startsWith("Q414: shortcut: drop chance depends on the items held") && actual.timerReason(53, 54).startsWith("Q417: shortcut:"));

@@ -3313,6 +3313,18 @@ public final class ColdLife
 		ColdLifeQuests.questHunted(bot, huntedMs, now, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#setMonsterLevels}. */
+	public static void setMonsterLevels(java.util.function.IntUnaryOperator monsterLevel)
+	{
+		ColdLifeQuests.setMonsterLevels(monsterLevel);
+	}
+
+	/** See {@link ColdLifeQuests#questTooStrong}. */
+	public static boolean questTooStrong(int level, ColdQuest.Task task)
+	{
+		return ColdLifeQuests.questTooStrong(level, task);
+	}
+
 	/** See {@link ColdLifeQuests#questOnSpot}. */
 	public static boolean questOnSpot(ColdQuest.Task task, ZoneCatalog catalog)
 	{

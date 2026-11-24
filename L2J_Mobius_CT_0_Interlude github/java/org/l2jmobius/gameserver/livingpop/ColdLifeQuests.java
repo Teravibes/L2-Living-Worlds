@@ -1842,7 +1842,7 @@ final class ColdLifeQuests
 			return null;
 		}
 		final Zone zone = ColdQuest.zoneOf(context.catalog(), task.ground());
-		return ((zone == null) || zone.name().equals(bot.getZone()) || questOutOfReach(bot.getLevel(), zone)) ? task : null;
+		return ((zone == null) || zone.name().equals(bot.getZone()) || questOutOfReach(bot.getLevel(), zone) || questTooStrong(bot.getLevel(), task)) ? task : null;
 	}
 
 	/**
@@ -1860,6 +1860,41 @@ final class ColdLifeQuests
 		return (zone != null) && (zone.mobLevel() > (level + org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_LEVELS_ABOVE));
 	}
 
+	/** The level of a monster type, set from the server's npc data at start; 0 (unknown) until then (FPC-586). */
+	private static volatile java.util.function.IntUnaryOperator _monsterLevel = id -> 0;
+
+	/** @param monsterLevel a monster type's level, or null for none known */
+	public static void setMonsterLevels(java.util.function.IntUnaryOperator monsterLevel)
+	{
+		_monsterLevel = (monsterLevel == null) ? (id -> 0) : monsterLevel;
+	}
+
+	/**
+	 * FPC-586: whether every monster of a quest hunt stands above the levels a living bot takes on, whatever its zone's level: the Trial of the
+	 * Scholar's Shackle is level 45 in Dragon Valley Entrance Area 1 (zone level 34), so a level 37 bot walked there, could fight nothing, and the
+	 * step ran out its three hours. Such a hunt is drawn where the bot hunts, as one in a zone out of its reach (questOutOfReach, FPC-419).
+	 * @param level the bot's level
+	 * @param task its quest hunt
+	 * @return whether it cannot fight any of the hunt's monsters yet (false when their levels are not known)
+	 */
+	public static boolean questTooStrong(int level, ColdQuest.Task task)
+	{
+		if ((task == null) || (task.ground() == null) || task.ground().counts().isEmpty())
+		{
+			return false;
+		}
+		final java.util.function.IntUnaryOperator levels = _monsterLevel;
+		for (int id : task.ground().counts().keySet())
+		{
+			final int monster = levels.applyAsInt(id);
+			if ((monster <= 0) || (monster <= (level + org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_LEVELS_ABOVE)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/**
 	 * @param bot the bot
 	 * @param task its quest hunt
@@ -1868,7 +1903,7 @@ final class ColdLifeQuests
 	 */
 	public static boolean questDrawn(ColdBot bot, ColdQuest.Task task, ZoneCatalog catalog)
 	{
-		return questOnSpot(task, catalog) || questOutOfReach(bot.getLevel(), ColdQuest.zoneOf(catalog, task.ground()));
+		return questOnSpot(task, catalog) || questOutOfReach(bot.getLevel(), ColdQuest.zoneOf(catalog, task.ground())) || questTooStrong(bot.getLevel(), task);
 	}
 
 	/**
@@ -1888,7 +1923,7 @@ final class ColdLifeQuests
 			return null;
 		}
 		final ColdQuest.Task task = ColdQuest.current(quests, questState(bot, quests));
-		if ((task == null) || !task.hunt() || (task.ground() == null) || (task.ground().at() == null) || questOnSpot(task, catalog))
+		if ((task == null) || !task.hunt() || (task.ground() == null) || (task.ground().at() == null) || questOnSpot(task, catalog) || questTooStrong(bot.getLevel(), task))
 		{
 			return null;
 		}
@@ -1936,6 +1971,18 @@ final class ColdLifeQuests
 		}
 		if ((zone == null) || zone.isStarter() || (kills > 0))
 		{
+			if (bot.getDryZone() != null)
+			{
+				bot.setDry(null, 0L);
+			}
+			return false;
+		}
+		final ColdQuest.Task quest = ((context == null) || (context.quests() == null) || (context.catalog() == null)) ? null : questHunt(bot, context);
+		final Zone questZone = (quest == null) ? null : ColdQuest.zoneOf(context.catalog(), quest.ground());
+		if ((questZone != null) && questZone.name().equals(zone.name()) && !questDrawn(bot, quest, context.catalog()))
+		{
+			// FPC-586: the zone of its walked quest hunt is not left for a dry spell: it came for its quest monsters, which the stall net
+			// (QuestStallMinutes) settles if they never come. Leaving sent Halor to other zones from Swampland Area 5 and back for 16 hours.
 			if (bot.getDryZone() != null)
 			{
 				bot.setDry(null, 0L);
@@ -2101,7 +2148,7 @@ final class ColdLifeQuests
 	{
 		final ColdQuest.Task task = questHunt(bot, context);
 		final Zone zone = (task == null) ? null : ColdQuest.zoneOf(context.catalog(), task.ground());
-		if ((zone == null) || bot.getRisk().avoids(zone.name(), zone.ground(), now) || questOutOfReach(bot.getLevel(), zone))
+		if ((zone == null) || bot.getRisk().avoids(zone.name(), zone.ground(), now) || questOutOfReach(bot.getLevel(), zone) || questTooStrong(bot.getLevel(), task))
 		{
 			return null;
 		}

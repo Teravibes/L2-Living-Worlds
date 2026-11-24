@@ -116,7 +116,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 			@Override
 			public LivingGear.Fit fit(int classId)
 			{
-				return new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
+				return ((classId >= 94) && (classId <= 96)) ? new LivingGear.Fit("MAGIC", Set.of(), true, false, 2) : new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
 			}
 
 			@Override
@@ -150,6 +150,19 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 			palusWeapons.addAll(ColdLife.fitOf(fits, 106, id, 30).weapons());
 		}
 		check("the Palus Knight line always keeps the sword for Sting", palusWeapons.equals(Set.of("SWORD")));
+		final Set<Integer> nukerHands = new HashSet<>();
+		boolean nukerShield = true;
+		for (long id = 1; id <= 200; id++)
+		{
+			final LivingGear.Fit nuker = ColdLife.fitOf(fits, 94, id, 30);
+			nukerHands.add(nuker.hands());
+			nukerShield &= nuker.mage() && (nuker.shield() == (nuker.hands() == 1)) && nuker.equals(ColdLife.fitOf(fits, 94, id, 30));
+		}
+		final LivingGear.Piece arcanaMace = new LivingGear.Piece(6579, "Arcana Mace", LivingGear.Kind.WEAPON, 5, "BLUNT", true, false, false, 225, 175, 0, 0, 48800000L);
+		final LivingGear.Piece imperialStaff = new LivingGear.Piece(6366, "Imperial Staff", LivingGear.Kind.WEAPON, 5, "BLUNT", true, true, false, 274, 193, 0, 0, 48800000L);
+		final LivingGear.Fit oneHandNuker = new LivingGear.Fit("MAGIC", Set.of(), true, true, 1);
+		check("a nuker rolls a two-handed caster weapon or a one-handed one with a shield, always the same for the bot (FPC-585)", nukerHands.equals(Set.of(1, 2)) && nukerShield);
+		check("a one-handed nuker wears the Arcana Mace and not the Imperial Staff (FPC-585)", LivingGear.fits(arcanaMace, oneHandNuker) && !LivingGear.fits(imperialStaff, oneHandNuker) && LivingGear.fits(imperialStaff, fits.fit(94)) && !LivingGear.fits(arcanaMace, fits.fit(94)));
 		ColdLife.holdGear(7L, true);
 		final LivingGear.Piece helmet = new LivingGear.Piece(950, "Helmet", LivingGear.Kind.HEAD, 1, "HEAVY", false, false, false, 0, 0, 20, 0, 100L);
 		check("a held bot's gear rules see nothing that fits, not even a helmet", (ColdLife.fitOf(fits, 19, 7L, 30) == LivingGear.HELD) && !LivingGear.fits(helmet, LivingGear.HELD) && LivingGear.fits(helmet, ColdLife.classFit(fits, 19, 7L, 30)));

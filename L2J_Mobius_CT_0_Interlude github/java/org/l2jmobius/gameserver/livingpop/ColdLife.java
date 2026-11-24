@@ -3743,7 +3743,9 @@ public final class ColdLife
 	 * What a bot shops for: the gear of the class its path ends in, and for a tank a stable 50/50 roll between a
 	 * one-handed sword and a one-handed blunt weapon (the Palus Knight line always takes the sword). A bot bound for dual
 	 * swords has none to buy before it learns Dual Weapon Mastery at the second class change, so until then it carries a
-	 * one-handed weapon and a shield: a Human fighter rolls sword or blunt like a tank, a dark elf takes the sword.
+	 * one-handed weapon and a shield: a Human fighter rolls sword or blunt like a tank, a dark elf takes the sword. A nuker
+	 * rolls the same stable 50/50 between a two-handed caster weapon and a one-handed one with a shield, as phantom nukers
+	 * pick an Arcana Mace or an Imperial Staff (FPC-585): scored by M.Atk alone the two-handed one always won.
 	 * @param shop the shop
 	 * @param classId the bot's class
 	 * @param botId the bot's id
@@ -3799,10 +3801,15 @@ public final class ColdLife
 		{
 			fit = new LivingGear.Fit(fit.armor(), Set.of("SWORD"), false, true, 1);
 		}
-		final boolean rolls = ClassPath.tank(gearClass) || (early && (gearClass == ClassPath.DUELIST));
+		final boolean nuker = fit.mage() && (fit.hands() == 2);
+		final boolean rolls = nuker || ClassPath.tank(gearClass) || (early && (gearClass == ClassPath.DUELIST));
 		if (!rolls || ((Long.hashCode(botId * 0x9E3779B97F4A7C15L >>> 17) & 1) == 0))
 		{
 			return fit;
+		}
+		if (nuker)
+		{
+			return new LivingGear.Fit(fit.armor(), fit.weapons(), true, true, 1);
 		}
 		return new LivingGear.Fit(fit.armor(), Set.of("BLUNT"), fit.mage(), fit.shield(), fit.hands());
 	}

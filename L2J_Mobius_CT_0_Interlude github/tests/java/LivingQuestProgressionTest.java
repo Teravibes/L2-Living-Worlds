@@ -2246,9 +2246,8 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		ColdLife.questHunted(stalled, 7_200_000L, 0L, context, stallLog);
 		check("two hours of hunting on a step that does not move is not yet a stall", (stalled.getQuestSkipAt() == 0L) && (stalled.getQuestStallMs() == 7_200_000L) && (ColdLife.questHunt(stalled, context) != null));
 		ColdLife.questHunted(stalled, 3_600_000L, 1_000L, context, stallLog);
-		check("three hours is: it stops walking the quest, which finishes on the timer, and says so", (stalled.getQuestSkipAt() > 1_000L) && (ColdLife.questHunt(stalled, context) == null) && stallLog.stream().anyMatch(e -> e.text().startsWith("Gave up walking the class change quest Big Quest at step 1")));
-		ColdLife.questHunted(stalled, 600_000L, stalled.getQuestSkipAt(), context, stallLog);
-		check("when the timer ends the quest pays its reward as if walked and the class master is next", (stalled.getQuestSkipAt() == 0L) && (stalled.getQuest().stage() == ClassPath.Stage.RETURN) && (stalled.getLevel() == 22) && stallLog.stream().anyMatch(e -> e.text().equals("Finished the class change quest Big Quest on the timer")));
+		check("three hours is: it stops walking the quest and says so", (ColdLife.questHunt(stalled, context) == null) && stallLog.stream().anyMatch(e -> e.text().startsWith("Gave up walking the class change quest Big Quest at step 1") && e.text().endsWith("finishes it now as if walked")));
+		check("FPC-586: no timer on top of the hours hunted: the quest pays its reward as if walked at once and the class master is next", (stalled.getQuestSkipAt() == 0L) && (stalled.getQuest().stage() == ClassPath.Stage.RETURN) && (stalled.getLevel() == 22));
 		final ColdBot moving = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
 		moving.setClassId(200);
 		moving.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
@@ -2259,7 +2258,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		ColdLife.questHunted(moving, 1_800_000L, 0L, context, new ArrayList<>());
 		check("FPC-442: a bag that moves keeps the step's timing (a rare drop trickling in is not a reason to sit on for ever)", (moving.getQuestSkipAt() == 0L) && (moving.getQuestStallMs() == 9_000_000L));
 		ColdLife.questHunted(moving, 1_800_000L, 1_000L, context, new ArrayList<>());
-		check("and three hours on the step is the limit as before", moving.getQuestSkipAt() > 1_000L);
+		check("and three hours on the step is the limit as before", (moving.getQuestStall() == null) && (moving.getQuest().stage() == ClassPath.Stage.RETURN));
 		final ColdBot stepping = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
 		stepping.setClassId(200);
 		stepping.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
@@ -2280,7 +2279,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		{
 			ColdLife.questHunted(off, 3_600_000L, 0L, context, new ArrayList<>());
 		}
-		check("QuestStallMinutes 0 turns the check off", off.getQuestSkipAt() == 0L);
+		check("QuestStallMinutes 0 turns the check off", (off.getQuest().stage() == ClassPath.Stage.RUN) && (off.getQuestStall() == null));
 		ColdLife.setQuestStallMinutes(180L);
 
 		// 2. A far NPC: the nearest town to it is Beta (no grocer), so the bot takes the gatekeeper there and walks the rest.

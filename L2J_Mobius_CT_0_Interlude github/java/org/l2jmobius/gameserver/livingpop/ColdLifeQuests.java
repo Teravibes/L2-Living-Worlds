@@ -2092,11 +2092,10 @@ final class ColdLifeQuests
 			events.add(new DecisionLog.Event(null, "Gave up the quest " + name + " at step " + (state.task() + 1) + ": still not done after " + minutes(stalled) + " of hunting on it"));
 			return;
 		}
-		final long[] questMs = context.classQuestMs();
-		final int tier = (bot.getQuest() == null) ? 0 : ClassPath.tier(bot.getClassId());
-		final long timerMs = ((questMs == null) || (questMs.length == 0)) ? 3_600_000L : Math.max(60_000L, questMs[Math.max(0, Math.min(questMs.length - 1, tier))]);
-		bot.setQuestSkipAt(now + timerMs);
-		events.add(new DecisionLog.Event(null, "Gave up walking the " + questKind(bot) + " " + name + " at step " + (state.task() + 1) + " (still not done after " + minutes(stalled) + " of hunting on it): finishes it on the timer in about " + minutes(timerMs) + ", hunting where it fits meanwhile"));
+		// FPC-586 (Nick): the hours already hunted on the step are its wait. It used to wait the whole flat quest timer (ClassQuestMinutes) on top, so a
+		// second class quest that gave up after 3 hours of hunting took 6.
+		events.add(new DecisionLog.Event(null, "Gave up walking the " + questKind(bot) + " " + name + " at step " + (state.task() + 1) + " (still not done after " + minutes(stalled) + " of hunting on it): finishes it now as if walked"));
+		questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context)), context, events);
 	}
 
 	/**

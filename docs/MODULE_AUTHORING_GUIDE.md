@@ -369,7 +369,7 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
   relative to the file. For a file directly in `modules/<id>/data/<folder>/` that is
   `xsi:noNamespaceSchemaLocation="../../../../data/xsd/buylist.xsd"` (`teleporterData.xsd`, `enchantItemData.xsd`
   for the others), with one more `../` per subfolder.
-  Stock always wins: a module entry with the same key as a stock one (buy list id; npc id plus list name; scroll id; the
+  Stock always wins: a module entry with the same key as a stock one (multisell list id; buy list id; npc id plus list name; scroll id; the
   keys of the types above)
   is skipped, and the server log names both files and the module. Pick free ids and new list names. A new list name
   on a stock npc is added next to its stock lists. Between two modules the higher priority wins. Files inside one module

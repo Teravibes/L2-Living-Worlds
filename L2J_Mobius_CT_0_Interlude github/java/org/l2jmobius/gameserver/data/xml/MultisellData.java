@@ -55,6 +55,7 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 public class MultisellData implements IXmlReader
 {
 	private final Map<Integer, ListContainer> _entries = new ConcurrentHashMap<>();
+	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // list id -> the file it was loaded from
 	
 	public static final int PAGE_SIZE = 40;
 	
@@ -72,17 +73,24 @@ public class MultisellData implements IXmlReader
 	public void load()
 	{
 		_entries.clear();
+		_sources.clear();
 		parseDatapackDirectory("data/multisell", false);
 		if (GeneralConfig.CUSTOM_MULTISELL_LOAD)
 		{
 			parseDatapackDirectory("data/multisell/custom", false);
 		}
 
-		// Multisell directories contributed by enabled modules. Empty when no module is installed or enabled, so stock
-		// behavior is unchanged.
-		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRoots(ModuleResourceType.MULTISELL))
+		// Multisell directories contributed by enabled modules, lowest priority first, files in name order. Empty when no
+		// module is installed or enabled, so stock behavior is unchanged. A module list with a stock list's id is skipped.
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.MULTISELL))
 		{
-			parseDirectory(moduleRoot, false);
+			for (File file : ModuleResourceRegistry.sortedFiles(moduleRoot, false))
+			{
+				if (isValidXmlFile(file))
+				{
+					parseFile(file);
+				}
+			}
 		}
 
 		verify();
@@ -157,7 +165,11 @@ public class MultisellData implements IXmlReader
 				}
 			}
 			
-			_entries.put(id, list);
+			if (!ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "multisell list " + id, _sources.get(id), file))
+			{
+				_entries.put(id, list);
+				_sources.put(id, file);
+			}
 		}
 		catch (Exception e)
 		{

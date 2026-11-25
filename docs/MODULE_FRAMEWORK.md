@@ -131,8 +131,8 @@ it must be created.
   the stock datapack roots, so a module's own item, skill, NPC, spawn, multisell, buy list, teleport list and enchant
   scroll files load. The item, skill, npc, spawn, multisell, `buylists`, `teleporters` and `enchantscrolls` loaders are
   wired: each scans the enabled modules' roots from `ModuleResourceRegistry` after its stock folders, and contributes
-  nothing when no module is enabled. For buy lists, teleport lists and enchant scrolls a module entry with the same key
-  as a stock one (buy list id; npc id plus teleport list name; scroll item id) is skipped (stock always wins), and the
+  nothing when no module is enabled. For multisell lists, buy lists, teleport lists and enchant scrolls a module entry with the same key
+  as a stock one (multisell list id; buy list id; npc id plus teleport list name; scroll item id) is skipped (stock always wins), and the
   server log names the module and both files. Between modules the higher priority wins (module roots are read lowest priority first,
   each root's files in name order). HTML is
   the exception and is not wired as a module root yet: a module's dialogue should be built as a string in code for

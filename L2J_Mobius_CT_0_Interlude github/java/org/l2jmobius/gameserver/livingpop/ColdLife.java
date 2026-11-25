@@ -910,6 +910,12 @@ public final class ColdLife
 			return gearMarket(share);
 		}
 
+		/** @return as {@link #gearMarket(double, long)} for one crafter: what is held for it alone counts too (FPC-592) */
+		default GearCrafting.Market gearMarket(double share, long forBot, long crafter)
+		{
+			return gearMarket(share, forBot);
+		}
+
 		/** @return whether a real player has a request or an order going with her (the hunters' wishes wait meanwhile) */
 		default boolean gearPlayerBusy()
 		{

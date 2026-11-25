@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntToLongFunction;
+import java.util.function.LongPredicate;
 import java.util.function.LongSupplier;
 import java.util.function.ToLongBiFunction;
 
@@ -649,7 +650,6 @@ public final class TownStock
 		return all;
 	}
 
-	/** @return each town's items and how many it holds in all, towns and items in order */
 	/** Counts a sale that did not go through the stock (a hunter selling straight into a buy order), for the market prices (FPC-589). */
 	public void noteSale(int itemId, long count)
 	{
@@ -688,6 +688,49 @@ public final class TownStock
 		return items;
 	}
 
+	/**
+	 * @param botId a bot
+	 * @return item to how many is held for that bot alone ({@link #held}), in all towns together
+	 */
+	public Map<Integer, Long> heldBy(long botId)
+	{
+		final long owner = held(botId);
+		final Map<Integer, Long> items = new TreeMap<>();
+		_listings.forEach((key, count) ->
+		{
+			if (key.owner() == owner)
+			{
+				items.merge(key.itemId(), count, Long::sum);
+			}
+		});
+		return items;
+	}
+
+	/**
+	 * Hands what is held for bots that are gone (removed, or lost in a reset) to the town's trader, where every buyer may take it
+	 * as before the stock was held (FPC-592). Nothing is paid: the bot and its adena are gone.
+	 * @param gone whether a bot id no longer exists
+	 * @return what moved
+	 */
+	public synchronized List<Listing> releaseHeld(LongPredicate gone)
+	{
+		final List<Listing> moved = new ArrayList<>();
+		for (Listing listing : listings())
+		{
+			if (!isHeld(listing.owner()) || !gone.test(payee(listing.owner())))
+			{
+				continue;
+			}
+			final Key key = new Key(listing.town(), listing.owner(), listing.itemId());
+			drop(key);
+			_changed.add(key);
+			add(listing.town(), TRADER, listing.itemId(), listing.count());
+			moved.add(listing);
+		}
+		return moved;
+	}
+
+	/** @return each town's items and how many it holds in all, towns and items in order */
 	public Map<String, Map<Integer, Long>> totals()
 	{
 		final Map<String, Map<Integer, Long>> totals = new TreeMap<>();

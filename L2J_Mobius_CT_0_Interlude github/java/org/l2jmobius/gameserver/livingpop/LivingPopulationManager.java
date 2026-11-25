@@ -2325,6 +2325,7 @@ public class LivingPopulationManager
 			@Override public void payOwner(long id, long adena, EconomyLedger.Flow flow, String town) { LivingPopulationManager.this.payOwner(id, adena, flow, town); }
 			@Override public GearCrafting.Market snapshotMarket(double share) { return LivingPopulationManager.this.snapshotMarket(share); }
 			@Override public GearCrafting.Market snapshotMarket(double share, long forPlayer) { return LivingPopulationManager.this.snapshotMarket(share, forPlayer); }
+			@Override public GearCrafting.Market snapshotMarket(double share, long forPlayer, long crafter) { return LivingPopulationManager.this.snapshotMarket(share, forPlayer, crafter); }
 			@Override public List<GearCrafting.Recipe> gearRecipeList() { return LivingPopulationManager.this.gearRecipeList(); }
 			@Override public GearCrafting.Recipe gearRecipeOf(int productId) { return LivingPopulationManager.this.gearRecipeOf(productId); }
 			@Override public boolean anyCrafterCan(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market) { return LivingPopulationManager.this.anyCrafterCan(recipe, wisher, market); }
@@ -2353,7 +2354,7 @@ public class LivingPopulationManager
 		for (ColdBot crafter : _bots)
 		{
 			final Crafters.Trade trade = tradeOf(crafter);
-			if ((trade != null) && trade.gear() && (crafter.getId() != wisher) && (isBotId(wisher) || ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())) && GearCrafting.craftable(recipe, crafter.getLevel(), crafter.getGearRecipes(), market))
+			if ((trade != null) && trade.gear() && (crafter.getId() != wisher) && (isBotId(wisher) || ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())) && GearCrafting.craftable(recipe, crafter.getLevel(), crafter.getGearRecipes(), withHeld(market, crafter.getId())))
 			{
 				return true; // a player's request is only for the Merchant
 			}
@@ -2375,6 +2376,42 @@ public class LivingPopulationManager
 	}
 
 	/** @return what the towns hold and charge now, read once so a decision sees one consistent world */
+	/** @return the market as one crafter sees it: what is held for it alone counts as in stock as well (FPC-592) */
+	private GearCrafting.Market withHeld(GearCrafting.Market market, long crafter)
+	{
+		final Map<Integer, Long> own = (market == null) ? Map.of() : _townStock.heldBy(crafter);
+		if (own.isEmpty())
+		{
+			return market;
+		}
+		return new GearCrafting.Market()
+		{
+			@Override
+			public double stockShare()
+			{
+				return market.stockShare();
+			}
+
+			@Override
+			public long inStock(int itemId)
+			{
+				return market.inStock(itemId) + own.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public long referencePrice(int itemId)
+			{
+				return market.referencePrice(itemId);
+			}
+
+			@Override
+			public long vendorPrice(int itemId)
+			{
+				return market.vendorPrice(itemId);
+			}
+		};
+	}
+
 	private GearCrafting.Market snapshotMarket(double share)
 	{
 		return snapshotMarket(share, -1L);
@@ -2386,12 +2423,25 @@ public class LivingPopulationManager
 	 */
 	private GearCrafting.Market snapshotMarket(double share, long forPlayer)
 	{
+		return snapshotMarket(share, forPlayer, 0L);
+	}
+
+	/**
+	 * @param crafter the crafter this look is for: what is held for it alone counts too (FPC-592); 0 for no crafter
+	 * @return as {@link #snapshotMarket(double, long)}
+	 */
+	private GearCrafting.Market snapshotMarket(double share, long forPlayer, long crafter)
+	{
 		final Map<Integer, Long> held = new HashMap<>();
-		for (Map<Integer, Long> town : _townStock.totals().values())
+		for (Map<Integer, Long> town : _townStock.forSale().values()) // never what is held for one bot (FPC-592)
 		{
 			town.forEach((item, count) -> held.merge(item, count, Long::sum));
 		}
 		_orders.requests().reserved(forPlayer).forEach((item, count) -> held.computeIfPresent(item, (k, v) -> Math.max(0L, v - count))); // set aside for a player's request
+		if (crafter > 0L)
+		{
+			_townStock.heldBy(crafter).forEach((item, count) -> held.merge(item, count, Long::sum)); // its own, after the requests: never set aside for one
+		}
 		final GearCatalog gear = _gear;
 		return new GearCrafting.Market()
 		{
@@ -5624,6 +5674,11 @@ public class LivingPopulationManager
 				_buyOrders.cancel(buyer); // a bot no longer in the world (removed, or a reset before this was saved): nothing is paid back to it
 			}
 		}
+		final List<TownStock.Listing> released = _townStock.releaseHeld(id -> !present.contains(id)); // what was held for them goes to the trader (FPC-592)
+		if (!released.isEmpty())
+		{
+			LOGGER.info("LivingPopulation: " + released.size() + " stock line(s) held for bots that are gone went to the town traders.");
+		}
 		for (BuyOrders.Order gone : _buyOrders.expire(now))
 		{
 			payOwner(gone.buyer(), gone.locked(), EconomyLedger.Flow.ORDER_REFUNDS, gone.town());
@@ -5637,7 +5692,7 @@ public class LivingPopulationManager
 		{
 			// A plan whose orders all ran out and whose materials are not all here is dropped (what did arrive stays the crafter's).
 			final boolean ordering = _buyOrders.orders().stream().anyMatch(order -> (order.buyer() == plan.crafter()) && plan.ingredients().containsKey(order.itemId()));
-			if (!ordering && (BuyOrders.craftable(plan.ingredients(), ownStock(plan.town(), plan.crafter(), plan.ingredients()), plan.crafts()) < 1L))
+			if (!ordering && (BuyOrders.craftable(plan.ingredients(), ownStock(plan.town(), TownStock.held(plan.crafter()), plan.ingredients()), plan.crafts()) < 1L)) // what its orders brought is held for it (FPC-592)
 			{
 				_buyOrders.refined(plan, plan.crafts());
 			}
@@ -6992,6 +7047,7 @@ public class LivingPopulationManager
 			_bots.remove(bot);
 			_removals.remove(id);
 			_buyOrders.cancel(id); // its buy orders, plans and waiting pieces go with it (the held adena with the bot)
+			_townStock.releaseHeld(gone -> gone == id); // what was held for it goes to the town's trader (FPC-592)
 			removed++;
 			LOGGER.info("LivingPopulation: removed bot '" + bot.getName() + "' (level " + bot.getLevel() + ") and its character.");
 		}

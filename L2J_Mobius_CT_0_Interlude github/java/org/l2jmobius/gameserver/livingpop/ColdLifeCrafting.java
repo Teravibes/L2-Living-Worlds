@@ -350,7 +350,7 @@ final class ColdLifeCrafting
 				break;
 			}
 		}
-		final GearCrafting.Market market = (recipe == null) ? null : shop.gearMarket(share, wish.botId());
+		final GearCrafting.Market market = (recipe == null) ? null : shop.gearMarket(share, wish.botId(), bot.getId()); // its own held materials count for it (FPC-592)
 		if (market == null)
 		{
 			return null;

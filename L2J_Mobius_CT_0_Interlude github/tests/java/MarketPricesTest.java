@@ -19,6 +19,7 @@
  * IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 
+import java.util.List;
 import java.util.Set;
 
 import org.l2jmobius.gameserver.livingpop.MarketPrices;
@@ -44,6 +45,7 @@ public class MarketPricesTest
 		testHeldStock();
 		testRestoreKeepsAge();
 		testWantsFilledForTheirBot();
+		testHeldForGoneBots();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -140,6 +142,26 @@ public class MarketPricesTest
 	}
 
 	/** FPC-588: what is held for one bot is never for sale to anybody else, players included. */
+	private static void testHeldForGoneBots()
+	{
+		final TownStock stock = new TownStock();
+		stock.add("Giran", TownStock.held(5L), 20, 3L);
+		stock.add("Dion", TownStock.held(5L), 21, 2L);
+		stock.add("Giran", TownStock.held(6L), 20, 4L);
+		eq(3L, stock.heldBy(5L).get(20), "a crafter sees what is held for it");
+		eq(2L, stock.heldBy(5L).get(21), "in every town");
+		truth(!stock.heldBy(6L).containsKey(21), "and never another bot's");
+		eq(0L, stock.count("Giran", 20), "held stock is not for sale");
+		final List<TownStock.Listing> moved = stock.releaseHeld(id -> id == 5L);
+		eq(2L, (long) moved.size(), "a gone bot's held lines are released");
+		eq(3L, stock.count("Giran", TownStock.TRADER, 20), "to the town's trader");
+		eq(2L, stock.count("Dion", TownStock.TRADER, 21), "in the town it was in");
+		eq(3L, stock.count("Giran", 20), "where buyers can take it");
+		truth(stock.heldBy(5L).isEmpty(), "nothing is held for the gone bot any more");
+		eq(4L, stock.heldBy(6L).get(20), "a bot still here keeps its own");
+		truth(stock.releaseHeld(id -> id == 5L).isEmpty(), "releasing again moves nothing");
+	}
+
 	private static void testHeldStock()
 	{
 		final TownStock stock = new TownStock();

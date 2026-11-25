@@ -5799,14 +5799,15 @@ public class LivingPopulationManager
 		{
 			return;
 		}
+		// Supply is what every bot may buy (the trader's stock and the hunters' listings), never a crafter's own or a held piece (FPC-589).
 		final Set<Integer> stocked = new HashSet<>();
-		_townStock.totals().values().forEach(items -> items.forEach((itemId, count) ->
+		_townStock.marketItems().forEach((itemId, count) ->
 		{
 			if (count > 0L)
 			{
 				stocked.add(itemId);
 			}
-		}));
+		});
 		final Set<Integer> wanted = new HashSet<>();
 		_buyOrders.orders().forEach(order -> wanted.add(order.itemId()));
 		final int moves = _market.review(stocked, wanted, _marketStep, itemId ->
@@ -5875,12 +5876,12 @@ public class LivingPopulationManager
 							payOwner(owner, shares.get(i), EconomyLedger.Flow.BOT_TRADE_IN, town);
 						}
 					}
-					_townStock.add(fill.order().town(), fill.order().buyer(), itemId, fill.count());
+					_townStock.add(fill.order().town(), TownStock.held(fill.order().buyer()), itemId, fill.count()); // held for the buyer alone (FPC-588)
 					EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, fill.count(), fill.paid());
 					EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_ORDERS, fill.order().town(), itemId, fill.count(), fill.paid());
 					if (!BuyOrders.isGear(fill.order()))
 					{
-						_wanted.fill(itemId, fill.count()); // a crafter's want, not a gear wish order (FPC-540)
+						_wanted.fillFor(fill.order().buyer(), itemId, fill.count()); // the buyer's own want, not a gear wish order (FPC-540, FPC-590)
 					}
 					else
 					{
@@ -5905,7 +5906,7 @@ public class LivingPopulationManager
 	{
 		for (BuyOrders.Refine plan : _buyOrders.refines())
 		{
-			final long crafts = BuyOrders.craftable(plan.ingredients(), ownStock(plan.town(), plan.crafter(), plan.ingredients()), plan.crafts());
+			final long crafts = BuyOrders.craftable(plan.ingredients(), ownStock(plan.town(), TownStock.held(plan.crafter()), plan.ingredients()), plan.crafts());
 			if (crafts < 1L)
 			{
 				continue;
@@ -5914,7 +5915,7 @@ public class LivingPopulationManager
 			boolean ok = true;
 			for (Map.Entry<Integer, Integer> part : plan.ingredients().entrySet())
 			{
-				final List<TownStock.Listing> taken = _townStock.take(plan.town(), plan.crafter(), part.getKey(), part.getValue() * crafts);
+				final List<TownStock.Listing> taken = _townStock.take(plan.town(), TownStock.held(plan.crafter()), part.getKey(), part.getValue() * crafts);
 				if (taken == null)
 				{
 					ok = false;
@@ -5928,9 +5929,9 @@ public class LivingPopulationManager
 				continue;
 			}
 			final long made = crafts * plan.perCraft();
-			_townStock.add(plan.town(), plan.crafter(), plan.productId(), made);
+			_townStock.add(plan.town(), TownStock.held(plan.crafter()), plan.productId(), made); // held for the crafter, like what its orders brought (FPC-588)
 			_buyOrders.refined(plan, crafts);
-			_wanted.fill(plan.productId(), made);
+			_wanted.fillFor(plan.crafter(), plan.productId(), made); // FPC-590
 			used.forEach(part -> EconomyLedger.get().move(EconomyLedger.Move.REFINE_USED, part.town(), part.itemId(), part.count(), 0L));
 			EconomyLedger.get().move(EconomyLedger.Move.REFINED, plan.town(), plan.productId(), made, 0L);
 			final ColdBot crafter = botById(plan.crafter());

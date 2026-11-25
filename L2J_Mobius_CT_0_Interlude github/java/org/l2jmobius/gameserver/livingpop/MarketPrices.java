@@ -206,7 +206,12 @@ public final class MarketPrices
 					case "R" -> _reviewedAt = Long.parseLong(part[1]);
 					case "F" ->
 					{
-						_factor.put(Integer.parseInt(part[1]), Double.parseDouble(part[2]));
+						final double factor = Double.parseDouble(part[2]);
+						if (!Double.isFinite(factor) || (factor <= 0.0))
+						{
+							continue; // a damaged price (NaN, infinite, zero or less) is skipped (FPC-589)
+						}
+						_factor.put(Integer.parseInt(part[1]), factor);
 						final int moved = (part.length > 3) ? Integer.parseInt(part[3]) : 0;
 						if (moved != 0)
 						{

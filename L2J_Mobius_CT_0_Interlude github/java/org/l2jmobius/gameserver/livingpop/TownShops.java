@@ -115,7 +115,7 @@ public final class TownShops implements FakePlayerStoreSupply
 	public List<Offer> offers(Location where)
 	{
 		final String town = nearest(where.getX(), where.getY());
-		final Map<Integer, Long> items = (town == null) ? null : _stock.totals().get(town);
+		final Map<Integer, Long> items = (town == null) ? null : _stock.forSale().get(town); // never what is held for one bot (FPC-588)
 		final List<Offer> offers = new ArrayList<>();
 		if (items != null)
 		{

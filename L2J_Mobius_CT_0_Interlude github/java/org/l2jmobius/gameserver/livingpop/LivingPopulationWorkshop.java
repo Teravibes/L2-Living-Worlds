@@ -527,7 +527,22 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 			final GearCrafting.Cost cost = GearCrafting.cost(need.getKey(), need.getValue(), market);
 			boolean ok = cost != null;
 			long left = ok ? cost.fromStock() : 0L;
+			// What its own buy orders brought it goes in first (held for it alone, FPC-588); it pays itself for it as before.
 			for (Map.Entry<String, Map<Integer, Long>> town : ok ? _host.townStock().totals().entrySet() : Map.<String, Map<Integer, Long>>of().entrySet())
+			{
+				final long mine = Math.min(left, _host.townStock().count(town.getKey(), TownStock.held(crafter.getId()), need.getKey()));
+				final List<TownStock.Listing> taken = (mine < 1L) ? null : _host.townStock().take(town.getKey(), TownStock.held(crafter.getId()), need.getKey(), mine);
+				if (taken != null)
+				{
+					receipts.addAll(taken);
+					left -= mine;
+					if (!towns.contains(town.getKey()))
+					{
+						towns.add(town.getKey());
+					}
+				}
+			}
+			for (Map.Entry<String, Map<Integer, Long>> town : ok ? _host.townStock().forSale().entrySet() : Map.<String, Map<Integer, Long>>of().entrySet())
 			{
 				final long here = Math.min(left, town.getValue().getOrDefault(need.getKey(), 0L));
 				if (here < 1L)

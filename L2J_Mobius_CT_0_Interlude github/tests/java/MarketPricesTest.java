@@ -23,6 +23,7 @@ import java.util.Set;
 
 import org.l2jmobius.gameserver.livingpop.MarketPrices;
 import org.l2jmobius.gameserver.livingpop.TownStock;
+import org.l2jmobius.gameserver.livingpop.WantedList;
 
 /** Shop economy phase 3 (FPC-538): market prices of the town stock. */
 public class MarketPricesTest
@@ -40,6 +41,9 @@ public class MarketPricesTest
 		testPrice();
 		testRestart();
 		testSaleListener();
+		testHeldStock();
+		testRestoreKeepsAge();
+		testWantsFilledForTheirBot();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -114,8 +118,9 @@ public class MarketPricesTest
 		eq(3 * HOUR, back.reviewedAt(), "the review clock reads back");
 		back.review(Set.of(1), Set.of(), 0.05, id -> WIDE, 4 * HOUR);
 		eq(market.factor(1), back.factor(1), "sales since the review read back (item 1 sold, so it holds)");
-		back.decode("F x y\nR 5\nF 3 1.1 1\n");
+		back.decode("F x y\nR 5\nF 3 1.1 1\nF 4 NaN 1\nF 5 Infinity 1\nF 6 0 1\n");
 		eq(1.1, back.factor(3), "a damaged line is skipped");
+		truth((back.factor(4) == 1.0) && (back.factor(5) == 1.0) && (back.factor(6) == 1.0) && (back.factors().size() == 1), "a price that is not a finite positive number is skipped (FPC-589)");
 		market.clear();
 		truth(market.factors().isEmpty() && (market.reviewedAt() == 0L), "a reset clears the market");
 	}
@@ -132,6 +137,70 @@ public class MarketPricesTest
 		stock.take("Giran", 42L, 11, 1L); // an owner taking its own piece back is no sale
 		market.review(Set.of(), Set.of(), 0.05, id -> WIDE, HOUR);
 		eq(1.05, market.factor(11), "sales through the stock reach the market (sold, then gone from the list)");
+	}
+
+	/** FPC-588: what is held for one bot is never for sale to anybody else, players included. */
+	private static void testHeldStock()
+	{
+		final TownStock stock = new TownStock();
+		final MarketPrices market = new MarketPrices();
+		stock.setSaleListener(market::noteSold);
+		final long buyer = 77L;
+		stock.add("Giran", TownStock.held(buyer), 20, 3L);
+		stock.add("Giran", TownStock.TRADER, 20, 1L);
+		eq(1L, stock.count("Giran", 20), "a held piece is not counted for sale");
+		eq(1L, stock.forSale().get("Giran").get(20), "nor offered in the stores");
+		eq(4L, stock.totals().get("Giran").get(20), "though it is still in the town's stock");
+		truth(stock.take("Giran", 20, 2L) == null, "a buyer cannot take more than what is for sale");
+		truth((stock.take("Giran", 20, 1L) != null) && (stock.count("Giran", TownStock.held(buyer), 20) == 3L), "and the sale leaves the held pieces alone");
+		truth((stock.take("Giran", TownStock.held(buyer), 20, 3L) != null) && (stock.totals().getOrDefault("Giran", java.util.Map.of()).getOrDefault(20, 0L) == 0L), "the bot it is held for takes it");
+		eq(buyer, TownStock.payee(TownStock.held(buyer)), "a held piece belongs to its bot");
+		truth(TownStock.isHeld(TownStock.held(buyer)) && !TownStock.isHeld(TownStock.TRADER) && !TownStock.isHeld(buyer) && !TownStock.isHeld(TownStock.hunter(buyer)), "only held ids are held");
+		stock.add("Dion", TownStock.held(buyer), 30, 5L);
+		stock.add("Dion", 55L, 30, 5L); // a crafter's own goods
+		stock.add("Dion", TownStock.hunter(9L), 31, 2L);
+		truth(!stock.marketItems().containsKey(30) && (stock.marketItems().get(31) == 2L), "market supply is what every bot may buy, never a crafter's or a held piece (FPC-589)");
+		stock.noteSale(40, 3L);
+		market.review(java.util.Set.of(), java.util.Set.of(), 0.05, id -> WIDE, HOUR);
+		eq(1.05, market.factor(40), "a sale straight into a buy order counts for the market (FPC-589)");
+	}
+
+	/** FPC-589: a sale that is undone puts the hunter's listing back with its age. */
+	private static void testRestoreKeepsAge()
+	{
+		final long[] clock = { 1_000L };
+		final TownStock stock = new TownStock();
+		stock.setClock(() -> clock[0]);
+		stock.add("Giran", TownStock.hunter(5L), 50, 2L);
+		clock[0] = 9_000L;
+		final java.util.List<TownStock.Listing> taken = stock.takeMarket("Giran", 50, 2L);
+		truth((taken != null) && stock.totals().isEmpty(), "the listing is taken whole");
+		stock.restore(taken);
+		eq(1_000L, stock.listedAt("Giran", TownStock.hunter(5L), 50), "and restored with the time it first went up");
+	}
+
+	/** FPC-590: items held for one bot fill that bot's wants only. */
+	private static void testWantsFilledForTheirBot()
+	{
+		final WantedList wanted = new WantedList();
+		wanted.want("Giran", 60, 900, 1L, 10L, 0L);
+		wanted.want("Giran", 60, 901, 2L, 10L, 1L);
+		wanted.fillFor(2L, 60, 10L);
+		long first = -1L;
+		long second = -1L;
+		for (WantedList.Entry entry : wanted.entries())
+		{
+			if (entry.wantedBy() == 1L)
+			{
+				first = entry.remaining();
+			}
+			if (entry.wantedBy() == 2L)
+			{
+				second = entry.remaining();
+			}
+		}
+		eq(10L, first, "the older want of another crafter is left open");
+		truth(second <= 0L, "the bot the items went to has its want filled");
 	}
 
 	private static void eq(double expected, double actual, String what)

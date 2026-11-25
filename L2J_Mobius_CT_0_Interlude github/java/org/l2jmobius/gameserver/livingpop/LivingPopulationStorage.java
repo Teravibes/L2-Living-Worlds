@@ -538,6 +538,11 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	@Override
 	public long usedPrice(int itemId)
 	{
+		return _host.marketPrice(itemId, staticUsedPrice(itemId)); // moved by the market like every other stock price (FPC-589)
+	}
+
+	private long staticUsedPrice(int itemId)
+	{
 		// What the town's SELL stores ask, at the middle of their range, never below what the trader paid.
 		final GearCatalog gear = _host.gear();
 		final long shop = (gear == null) ? 0L : gear.vendorPrice(itemId);
@@ -611,12 +616,17 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		{
 			final BuyOrders.Pickup pickup = entry.getKey();
 			// What a hunter sold into the order is staged with its row and counts once that is saved: what is not here yet waits.
-			final long here = Math.min(entry.getValue(), _host.townStock().count(pickup.town(), bot.getId(), pickup.itemId()));
-			if ((here > 0L) && (_host.townStock().take(pickup.town(), bot.getId(), pickup.itemId(), here) != null))
+			// It is held for this bot (FPC-588); a piece saved before that sits under its plain id.
+			for (long owner : new long[] { TownStock.held(bot.getId()), bot.getId() })
 			{
-				book.pickedUp(pickup, here);
-				bot.getItems().takeIn(pickup.itemId(), here);
-				got.merge(pickup.itemId(), here, Long::sum);
+				final long left = book.pickups(bot.getId()).getOrDefault(pickup, 0L);
+				final long here = Math.min(left, _host.townStock().count(pickup.town(), owner, pickup.itemId()));
+				if ((here > 0L) && (_host.townStock().take(pickup.town(), owner, pickup.itemId(), here) != null))
+				{
+					book.pickedUp(pickup, here);
+					bot.getItems().takeIn(pickup.itemId(), here);
+					got.merge(pickup.itemId(), here, Long::sum);
+				}
 			}
 		}
 		if (!got.isEmpty())
@@ -738,10 +748,11 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		long paid = 0L;
 		for (BuyOrders.Fill fill : orders.fill(itemId, count, bot.getId()))
 		{
-			toStock(bot, fill.order().town(), fill.order().buyer(), itemId, fill.count()); // the buyer's own items in its town, saved with this hunter's row
+			toStock(bot, fill.order().town(), TownStock.held(fill.order().buyer()), itemId, fill.count()); // held for the buyer alone in its town (FPC-588), saved with this hunter's row
 			sold += fill.count();
 			paid += fill.paid();
 			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_ORDERS, fill.order().town(), itemId, fill.count(), fill.paid());
+			_host.townStock().noteSale(itemId, fill.count()); // a sale for the market prices too (FPC-589)
 			EconomyLedger.get().vanished(EconomyLedger.Vanish.HUNTER_TO_ORDER, town, fill.paid());
 			if (BuyOrders.isGear(fill.order()))
 			{
@@ -768,7 +779,8 @@ final class LivingPopulationStorage implements ColdLife.Storage
 			_host.townStock().add(town, owner, itemId, count);
 		}
 		bot.soldToTrader(town, itemId); // its row save writes this listing in the same step
-		for (WantedList.Entry filled : _host.wanted().fill(itemId, count))
+		// Held for one buyer, it fills that buyer's wants only; in open stock, anyone's (FPC-590).
+		for (WantedList.Entry filled : TownStock.isHeld(owner) ? _host.wanted().fillFor(TownStock.payee(owner), itemId, count) : _host.wanted().fill(itemId, count))
 		{
 			final ColdBot crafter = _host.botById(filled.wantedBy());
 			if (crafter != null)

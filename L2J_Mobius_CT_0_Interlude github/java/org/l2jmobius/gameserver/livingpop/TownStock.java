@@ -63,7 +63,25 @@ public final class TownStock
 	 */
 	public static long payee(long owner)
 	{
-		return (owner < 0L) ? -owner : owner;
+		return (owner < 0L) ? -owner : isHeld(owner) ? (owner - HELD_BASE) : owner;
+	}
+
+	private static final long HELD_BASE = 1L << 48;
+
+	/**
+	 * @param botId a bot
+	 * @return the owner id of what is held in a town for that bot alone (FPC-588): what its buy orders brought (materials, gear
+	 *         waiting to be picked up) and what it refined. Nobody else buys it, players included.
+	 */
+	public static long held(long botId)
+	{
+		return HELD_BASE + botId;
+	}
+
+	/** @return whether an owner id holds items for one bot alone ({@link #held}) */
+	public static boolean isHeld(long owner)
+	{
+		return (owner >= HELD_BASE) && (owner != TRADER);
 	}
 
 	/**
@@ -82,8 +100,13 @@ public final class TownStock
 	 * @param itemId the item
 	 * @param count how many
 	 */
-	public record Listing(String town, long owner, int itemId, long count)
+	public record Listing(String town, long owner, int itemId, long count, long listedAt)
 	{
+		/** A listing without its listing time (0: a restore lists it as new). */
+		public Listing(String town, long owner, int itemId, long count)
+		{
+			this(town, owner, itemId, count, 0L);
+		}
 	}
 
 	private record Key(String town, long owner, int itemId)
@@ -294,12 +317,13 @@ public final class TownStock
 		long left = count;
 		for (Listing listing : listings())
 		{
-			if (!listing.town().equals(town) || (listing.itemId() != itemId))
+			if (!listing.town().equals(town) || (listing.itemId() != itemId) || isHeld(listing.owner()))
 			{
-				continue;
+				continue; // what is held for one bot is not for sale (FPC-588)
 			}
 			final long part = Math.min(left, listing.count());
 			final Key key = new Key(town, listing.owner(), itemId);
+			final long at = _listedAt.getOrDefault(key, 0L); // kept, so a restore keeps the listing's age (FPC-589)
 			if (part >= listing.count())
 			{
 				drop(key);
@@ -309,7 +333,7 @@ public final class TownStock
 				_listings.put(key, listing.count() - part);
 			}
 			_changed.add(key);
-			taken.add(new Listing(town, listing.owner(), itemId, part));
+			taken.add(new Listing(town, listing.owner(), itemId, part, at));
 			left -= part;
 			if (left == 0)
 			{
@@ -366,6 +390,7 @@ public final class TownStock
 		{
 			final long part = Math.min(left, listing.count());
 			final Key key = new Key(town, listing.owner(), itemId);
+			final long at = _listedAt.getOrDefault(key, 0L); // kept, so a restore keeps the listing's age (FPC-589)
 			if (part >= listing.count())
 			{
 				drop(key);
@@ -375,7 +400,7 @@ public final class TownStock
 				_listings.put(key, listing.count() - part);
 			}
 			_changed.add(key);
-			taken.add(new Listing(town, listing.owner(), itemId, part));
+			taken.add(new Listing(town, listing.owner(), itemId, part, at));
 			left -= part;
 			if (left == 0)
 			{
@@ -582,7 +607,7 @@ public final class TownStock
 	{
 		for (Listing listing : taken)
 		{
-			add(listing.town(), listing.owner(), listing.itemId(), listing.count());
+			add(listing.town(), listing.owner(), listing.itemId(), listing.count(), listing.listedAt()); // with its age, if it had one
 		}
 	}
 
@@ -596,7 +621,7 @@ public final class TownStock
 		long total = 0;
 		for (Map.Entry<Key, Long> entry : _listings.entrySet())
 		{
-			if (entry.getKey().town().equals(town) && (entry.getKey().itemId() == itemId))
+			if (entry.getKey().town().equals(town) && (entry.getKey().itemId() == itemId) && !isHeld(entry.getKey().owner()))
 			{
 				total += entry.getValue();
 			}
@@ -625,6 +650,44 @@ public final class TownStock
 	}
 
 	/** @return each town's items and how many it holds in all, towns and items in order */
+	/** Counts a sale that did not go through the stock (a hunter selling straight into a buy order), for the market prices (FPC-589). */
+	public void noteSale(int itemId, long count)
+	{
+		final SaleListener listener = _saleListener;
+		if ((listener != null) && (count > 0L))
+		{
+			listener.sold(itemId, count);
+		}
+	}
+
+	/** @return {@link #totals()} without what is held for one bot ({@link #held}): what buyers may take (FPC-588) */
+	public Map<String, Map<Integer, Long>> forSale()
+	{
+		final Map<String, Map<Integer, Long>> totals = new TreeMap<>();
+		_listings.forEach((key, count) ->
+		{
+			if (!isHeld(key.owner()))
+			{
+				totals.computeIfAbsent(key.town(), town -> new TreeMap<>()).merge(key.itemId(), count, Long::sum);
+			}
+		});
+		return totals;
+	}
+
+	/** @return item to how many every bot may buy, in all towns together: the trader's stock and the hunters' listings (FPC-589) */
+	public Map<Integer, Long> marketItems()
+	{
+		final Map<Integer, Long> items = new TreeMap<>();
+		_listings.forEach((key, count) ->
+		{
+			if (market(key.owner()))
+			{
+				items.merge(key.itemId(), count, Long::sum);
+			}
+		});
+		return items;
+	}
+
 	public Map<String, Map<Integer, Long>> totals()
 	{
 		final Map<String, Map<Integer, Long>> totals = new TreeMap<>();

@@ -535,7 +535,41 @@ final class ColdLifeShopping
 			return NO_GROCER_SHOTS;
 		}
 		final long batch = Math.max(1L, SupplyPlanner.soulshotMinPurchase(bot.isRewardClaimed(), supplyFor(bot, context)));
-		return (shop.onSale(recipe.saleTown(), shot) >= batch) ? Math.max(1L, shop.shotPrice(recipe.saleTown(), shot)) : NO_GROCER_SHOTS;
+		if (shop.onSale(recipe.saleTown(), shot) >= batch)
+		{
+			return Math.max(1L, shop.shotPrice(recipe.saleTown(), shot));
+		}
+		// FPC-541: with the shot stalls on, a short shelf no longer means no shots, only dearer ones.
+		final long stall = shop.stallTowns(shot).isEmpty() ? -1L : shop.stallPrice(shot);
+		return (stall > 0L) ? stall : NO_GROCER_SHOTS;
+	}
+
+	/** What one town sells a bot of a shot (FPC-541): the crafters' shelf (in the sale town only) at its price, then a shot stall for the rest. */
+	private record ShotOffer(String town, long shelf, long shelfPrice, long stallPrice)
+	{
+		boolean sells()
+		{
+			return (shelf > 0L) || (stallPrice > 0L);
+		}
+
+		/** @return how many it takes from the shelf and from the stall for {@code wanted} shots with {@code budget} adena */
+		long[] split(long wanted, long budget)
+		{
+			final long fromShelf = Math.max(0L, Math.min(wanted, Math.min(shelf, budget / shelfPrice)));
+			final long fromStall = (stallPrice > 0L) ? Math.max(0L, Math.min(wanted - fromShelf, (budget - (fromShelf * shelfPrice)) / stallPrice)) : 0L;
+			return new long[]
+			{
+				fromShelf,
+				fromStall
+			};
+		}
+	}
+
+	private static ShotOffer offerIn(Workshop shop, ShotCrafting.Recipe recipe, int shot, String town)
+	{
+		final long shelf = recipe.saleTown().equals(town) ? shop.onSale(town, shot) : 0L;
+		final long stall = shop.stallTowns(shot).contains(town) ? shop.stallPrice(shot) : -1L;
+		return new ShotOffer(town, shelf, Math.max(1L, shop.shotPrice(recipe.saleTown(), shot)), stall);
 	}
 
 	/** @return the grocer's prices with the shot price the bot plans with ({@link #plannedShotPrice}) */
@@ -573,34 +607,74 @@ final class ColdLifeShopping
 		}
 		final long budget = SupplyPlanner.spendable(bot.getAdena(), SupplyPlanner.reserve(bot.getLevel(), bot.getAdena(), supply));
 		final String saleTown = recipe.saleTown();
-		final long price = Math.max(1L, shop.shotPrice(saleTown, shot));
-		final long available = shop.onSale(saleTown, shot);
-		if (saleTown.equals(town.name()))
+		final ShotOffer here = offerIn(shop, recipe, shot, town.name());
+		if (here.sells() || saleTown.equals(town.name()))
 		{
-			final long count = Math.min(wanted, Math.min(available, budget / price));
-			if ((count < minimum) || !shop.buyShots(saleTown, shot, count, price))
+			final long[] split = here.split(wanted, budget);
+			if (((split[0] + split[1]) < minimum) || ((split[0] > 0L) && !shop.buyShots(saleTown, shot, split[0], here.shelfPrice())))
 			{
-				if (available < minimum)
+				if ((here.shelf() < minimum) && (here.stallPrice() <= 0L))
 				{
 					events.add(new DecisionLog.Event("noshots-" + saleTown, "The shot shop in " + saleTown + " has none to sell. Hunts without shots"));
 				}
 				return false;
 			}
-			bot.setAdena(bot.getAdena() - (count * price));
-			EconomyLedger.get().money(EconomyLedger.Flow.SHOP_SHOTS, bot, saleTown, count * price);
-			bot.setSoulshots(bot.getSoulshots() + count);
-			events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(count) + " shots from the shop in " + saleTown + " for " + DecisionLog.num(count * price) + " adena (" + DecisionLog.num(price) + " each)"));
+			if (split[0] > 0L)
+			{
+				final long paid = split[0] * here.shelfPrice();
+				bot.setAdena(bot.getAdena() - paid);
+				EconomyLedger.get().money(EconomyLedger.Flow.SHOP_SHOTS, bot, saleTown, paid);
+				bot.setSoulshots(bot.getSoulshots() + split[0]);
+				events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(split[0]) + " shots from the shop in " + saleTown + " for " + DecisionLog.num(paid) + " adena (" + DecisionLog.num(here.shelfPrice()) + " each)"));
+			}
+			if (split[1] > 0L)
+			{
+				final long paid = split[1] * here.stallPrice();
+				bot.setAdena(bot.getAdena() - paid);
+				EconomyLedger.get().money(EconomyLedger.Flow.SHOT_STALLS, bot, town.name(), paid);
+				bot.setSoulshots(bot.getSoulshots() + split[1]);
+				events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(split[1]) + " shots from the shot stall in " + town.name() + " for " + DecisionLog.num(paid) + " adena (" + DecisionLog.num(here.stallPrice()) + " each), as the crafters' shelf was short"));
+			}
 			return false;
 		}
-		final Town dest = context.catalog().town(saleTown);
-		final long listedFee = (dest == null) ? -1L : town.feeTo(saleTown);
-		if (listedFee < 0L)
+		// It travels to the town that serves it: one whose crafters' shelf covers its batch first, so the crafters sell before the stalls;
+		// else the cheapest stall to reach (FPC-541). Without stalls that is the sale town alone, as before.
+		final List<String> towns = new ArrayList<>();
+		towns.add(saleTown);
+		for (String stallTown : shop.stallTowns(shot))
 		{
-			return false;
+			if (!towns.contains(stallTown))
+			{
+				towns.add(stallTown);
+			}
 		}
-		final long fee = freeTeleport(bot, context) ? 0L : listedFee;
-		final long count = Math.min(wanted, Math.min(available, Math.max(0L, budget - fee) / price));
-		if (count < minimum)
+		Town dest = null;
+		long fee = 0L;
+		boolean destShelf = false;
+		for (String name : towns)
+		{
+			final Town candidate = context.catalog().town(name);
+			final long listedFee = (candidate == null) ? -1L : town.feeTo(name);
+			if (listedFee < 0L)
+			{
+				continue;
+			}
+			final long cost = freeTeleport(bot, context) ? 0L : listedFee;
+			final ShotOffer there = offerIn(shop, recipe, shot, name);
+			final long[] split = there.split(wanted, Math.max(0L, budget - cost));
+			if ((split[0] + split[1]) < minimum)
+			{
+				continue;
+			}
+			final boolean shelf = split[0] >= minimum;
+			if ((dest == null) || (shelf && !destShelf) || ((shelf == destShelf) && (cost < fee)))
+			{
+				dest = candidate;
+				fee = cost;
+				destShelf = shelf;
+			}
+		}
+		if (dest == null)
 		{
 			return false;
 		}

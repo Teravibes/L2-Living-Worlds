@@ -2346,6 +2346,8 @@ const state = {
 "RestSeconds":"60",
 "RetrySeconds":"300",
 "SelfHeal":"True",
+"ShotShopPricePercent":"150",
+"ShotShops":"False",
 "ShotsFromHits":"True",
 "ShotsMatter":"True",
 "SideQuestChance":"10",

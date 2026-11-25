@@ -73,6 +73,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testHunterListings();
 		testBuyOrders();
 		testGearWishOrders();
+		testShotStalls();
 		testMerchant();
 		testGearStreak();
 		testLootSale();
@@ -1031,6 +1032,171 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("new orders never reuse a number, and a town with a space reads back", (next.id() > book.orders().get(0).id()) && new BuyOrders().decode(restored.encode()) == 3);
 		final List<BuyOrders.Order> cancelled = restored.cancel(5L);
 		check("a buyer that leaves takes its orders and plans with it", cancelled.isEmpty() && restored.refines().isEmpty());
+	}
+
+	/** FPC-541: shot stalls sell what the crafters' shelf lacks, the shelf sells first, and D shots are sold in Dion too. */
+	static void testShotStalls() throws Exception
+	{
+		final String xml = "<zones>" //
+			+ "<town name=\"Giran\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/><route town=\"Gludio\" fee=\"1000\"/><route town=\"Dion\" fee=\"500\"/></town>" //
+			+ "<town name=\"Gludio\" x=\"100000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"3\" x=\"100100\" y=\"0\" z=\"0\"/><grocer npcId=\"4\" x=\"100000\" y=\"100\" z=\"0\"/><route town=\"Giran\" fee=\"1000\"/></town>" //
+			+ "<town name=\"Dion\" x=\"50000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"5\" x=\"50100\" y=\"0\" z=\"0\"/><grocer npcId=\"6\" x=\"50000\" y=\"100\" z=\"0\"/><route town=\"Giran\" fee=\"500\"/></town>" //
+			+ "<zone name=\"Hunt\" minLevel=\"15\" maxLevel=\"50\"><teleport town=\"Giran\" x=\"5000\" y=\"0\" z=\"0\" fee=\"500\"/><teleport town=\"Gludio\" x=\"105000\" y=\"0\" z=\"0\" fee=\"500\"/><teleport town=\"Dion\" x=\"55000\" y=\"0\" z=\"0\" fee=\"500\"/><spot x=\"5200\" y=\"0\" z=\"0\"/></zone>" //
+			+ "</zones>";
+		final Map<String, Long> shelf = new HashMap<>();
+		final List<String> sold = new ArrayList<>();
+		final boolean[] stalls = {true};
+		final ColdLife.Workshop workshop = new ColdLife.Workshop()
+		{
+			@Override
+			public ShotCrafting.Prices prices()
+			{
+				return ShotCrafting.Prices.standard();
+			}
+
+			@Override
+			public Map<Integer, Double> wanted()
+			{
+				return Map.of();
+			}
+
+			@Override
+			public long onSale(String town, int shotItemId)
+			{
+				return shelf.getOrDefault(town + ":" + shotItemId, 0L);
+			}
+
+			@Override
+			public int shotFor(ColdBot bot)
+			{
+				return 1463;
+			}
+
+			@Override
+			public long buyBack(int shotItemId, long count)
+			{
+				return -1L;
+			}
+
+			@Override
+			public long shotPrice(String town, int shotItemId)
+			{
+				return 14L;
+			}
+
+			@Override
+			public boolean buyShots(String town, int shotItemId, long count, long unitPrice)
+			{
+				final long held = shelf.getOrDefault(town + ":" + shotItemId, 0L);
+				if (held < count)
+				{
+					return false;
+				}
+				shelf.put(town + ":" + shotItemId, held - count);
+				sold.add(town + ":" + count + ":" + unitPrice);
+				return true;
+			}
+
+			@Override
+			public List<String> stallTowns(int shotItemId)
+			{
+				return stalls[0] ? List.of("Gludio", "Dion") : List.of();
+			}
+
+			@Override
+			public long stallPrice(int shotItemId)
+			{
+				return stalls[0] ? 21L : -1L;
+			}
+
+			@Override
+			public String recipeTown(int recipeItemId, String preferred)
+			{
+				return null;
+			}
+
+			@Override
+			public long recipePrice(int recipeItemId)
+			{
+				return 5000L;
+			}
+
+			@Override
+			public boolean buyRecipe(String town, int recipeItemId, long price)
+			{
+				return false;
+			}
+
+			@Override
+			public void list(String town, long owner, int shotItemId, long count)
+			{
+			}
+
+			@Override
+			public long craftMs()
+			{
+				return 30 * 60_000L;
+			}
+
+			@Override
+			public double hoursOfStock()
+			{
+				return 2.0;
+			}
+
+			@Override
+			public long maxCrafts()
+			{
+				return 100L;
+			}
+		};
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0, 6.0, 40);
+		final ColdLife.Context context = new ColdLife.Context(ZoneCatalog.parse(xml), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, null, null, workshop);
+
+		// The shelf is empty: the bot in Giran goes to the nearest stall (Dion, 500 adena) and buys there at the stall price. (Level 45: past
+		// the free teleports, so the fees count.)
+		final ColdBot hunter = bot(45, "Hunt", 100_000L, 10L, 2L, 0);
+		hunter.setSoulshots(0L);
+		hunter.setTown("Giran");
+		hunter.setActivity(ColdLife.IN_TOWN);
+		hunter.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		LivingTravelTest.runUntil(hunter, 1L, context, log, b -> b.getSoulshots() > 0L);
+		check("with an empty shelf it goes to the stall in Dion and buys its shots there", log.stream().anyMatch(e -> e.text().startsWith("Goes to Dion for shots")) && (hunter.getSoulshots() > 0L) && sold.isEmpty() && log.stream().anyMatch(e -> e.text().startsWith("Bought ") && e.text().contains("shot stall in Dion") && e.text().contains("(21 each)")));
+
+		// The Gludio shelf covers its batch: it goes there although Dion is cheaper to reach, and buys the crafters' shots.
+		shelf.put("Gludio:1463", 50_000L);
+		final ColdBot buyer = bot(45, "Hunt", 100_000L, 10L, 2L, 0);
+		buyer.setSoulshots(0L);
+		buyer.setTown("Giran");
+		buyer.setActivity(ColdLife.IN_TOWN);
+		buyer.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> buyerLog = new ArrayList<>();
+		LivingTravelTest.runUntil(buyer, 1L, context, buyerLog, b -> b.getSoulshots() > 0L);
+		check("a shelf that covers the batch wins over a nearer stall", buyerLog.stream().anyMatch(e -> e.text().startsWith("Goes to Gludio for shots")) && (sold.size() == 1) && sold.get(0).endsWith(":14") && buyerLog.stream().noneMatch(e -> e.text().contains("shot stall")));
+
+		// A short shelf in Gludio: it buys what the shelf holds first, the rest from the stall.
+		shelf.put("Gludio:1463", 50L);
+		sold.clear();
+		final ColdBot mixed = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
+		mixed.setSoulshots(0L);
+		mixed.setTown("Gludio");
+		mixed.setActivity(ColdLife.IN_TOWN);
+		mixed.setLeg(TravelLeg.stay(new Point(100000, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> mixedLog = new ArrayList<>();
+		LivingTravelTest.runUntil(mixed, 1L, context, mixedLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("a short shelf sells out first and the stall sells the rest", (sold.size() == 1) && sold.get(0).equals("Gludio:50:14") && (shelf.get("Gludio:1463") == 0L) && (mixed.getSoulshots() > 50L) && mixedLog.stream().anyMatch(e -> e.text().contains("shot stall in Gludio")));
+
+		// With the stalls off an empty shelf means no shots and no trip, as before.
+		stalls[0] = false;
+		sold.clear();
+		final ColdBot plain = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
+		plain.setSoulshots(0L);
+		plain.setTown("Giran");
+		plain.setActivity(ColdLife.IN_TOWN);
+		plain.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		LivingTravelTest.runUntil(plain, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("with the stalls off an empty shelf means no trip and no shots", ColdLife.TO_ZONE.equals(plain.getActivity()) && (plain.getSoulshots() == 0L) && sold.isEmpty());
 	}
 
 	static void testGearWishOrders()

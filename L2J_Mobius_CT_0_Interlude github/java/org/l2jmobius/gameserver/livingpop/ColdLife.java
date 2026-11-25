@@ -859,6 +859,22 @@ public final class ColdLife
 		/** Takes shots out of a town's shops for a buyer and pays their owner what the buyer pays. @return whether that many were there */
 		boolean buyShots(String town, int shotItemId, long count, long unitPrice);
 
+		/**
+		 * The shot stalls (ShotShops, FPC-541): when the crafters' shelf runs short, a bot buys the rest of its batch here. They never run
+		 * out, and the adena paid leaves the world.
+		 * @return the towns with a stall for this shot (empty when the stalls are off)
+		 */
+		default List<String> stallTowns(int shotItemId)
+		{
+			return List.of();
+		}
+
+		/** @return what one shot costs at a shot stall, or -1 when there is none */
+		default long stallPrice(int shotItemId)
+		{
+			return -1L;
+		}
+
 		/** @return how she runs the gear trade, or null when she does not craft gear */
 		default GearCrafting.Params gearParams()
 		{

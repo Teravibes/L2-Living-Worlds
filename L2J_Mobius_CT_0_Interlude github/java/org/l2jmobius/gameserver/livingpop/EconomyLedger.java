@@ -64,6 +64,7 @@ public final class EconomyLedger
 		LOTTERY_TICKETS(false, true, "Lottery tickets"),
 		RACE_BETS(false, true, "Monster Race bets"),
 		SHOP_SHOTS(false, false, "Shots from the Merchant's shops"),
+		SHOT_STALLS(false, true, "Shots from the shot stalls when the crafters ran short"),
 		GEAR(false, true, "Gear"),
 		TELEPORTS(false, true, "Teleports"),
 		SIGNS_FEES(false, true, "Seven Signs: the Dawn joining fee"),

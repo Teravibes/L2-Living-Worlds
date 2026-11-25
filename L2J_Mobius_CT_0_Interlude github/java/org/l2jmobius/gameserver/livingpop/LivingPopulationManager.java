@@ -240,6 +240,9 @@ public class LivingPopulationManager
 	private volatile int _buyOrderBudgetPercent = 50; // the most of its adena a crafter puts into new orders at once
 	private volatile boolean _gearFromBots; // FPC-540: GearFromBotsFirst, bots buy gear from other bots before "from another player"
 	private volatile int _gearTradePercent = 100; // FPC-540: GearTradePricePercent, the price of gear bought "from another player"
+	private volatile boolean _shotShops; // FPC-541: ShotShops, stalls that sell what the crafters' shelf lacks
+	private volatile int _shotShopPercent = 150; // FPC-541: ShotShopPricePercent
+	private static final String SHOT_STALL_D_TOWN = "Dion";
 	private volatile double _gearOrderHours = 6.0; // FPC-540: GearOrderHours, how long a gear wish order stays up
 	private final Map<String, Map<Integer, Double>> _zoneGear = new ConcurrentHashMap<>(); // zone|level|spoiler -> gear drop chances
 	private volatile GearCatalog _gear; // gear kept per slot (travel and GearSlots on), else null
@@ -2295,6 +2298,8 @@ public class LivingPopulationManager
 			@Override public ColdLife.Storage storage() { return _storage; }
 			@Override public int shotOf(ColdBot bot, int tierStep) { return LivingPopulationManager.this.shotOf(bot, tierStep); }
 			@Override public long shotFloor(int itemId) { return LivingPopulationManager.this.shotFloor(itemId); }
+			@Override public List<String> stallTowns(int itemId) { return LivingPopulationManager.this.stallTowns(itemId); }
+			@Override public long stallPrice(int itemId) { return LivingPopulationManager.this.stallPrice(itemId); }
 			@Override public Crafters.Trade tradeOf(ColdBot bot) { return LivingPopulationManager.this.tradeOf(bot); }
 			@Override public ColdBot botById(long id) { return LivingPopulationManager.this.botById(id); }
 			@Override public void syncShopkeepers() { LivingPopulationManager.this.syncShopkeepers(); }
@@ -2774,7 +2779,45 @@ public class LivingPopulationManager
 			return 0L;
 		}
 		final double wanted = _shotDemand.perHour(recipe.saleTown(), itemId, merchant.demandHours(), LivingClock.now()).wanted();
-		return MerchantPlanner.price(ShotCrafting.floorPrice(recipe, merchant.prices()), _townStock.count(recipe.saleTown(), itemId), wanted * merchant.hoursOfStock(), merchant.maxMarkup());
+		final long price = MerchantPlanner.price(ShotCrafting.floorPrice(recipe, merchant.prices()), _townStock.count(recipe.saleTown(), itemId), wanted * merchant.hoursOfStock(), merchant.maxMarkup());
+		final long stall = stallPrice(itemId);
+		return (stall > 0L) ? Math.min(price, stall) : price; // the stall's price is the ceiling: the crafters' shots never cost more (FPC-541)
+	}
+
+	/** @return the towns with a shot stall for this shot (FPC-541): its sale town, and Dion too for D shots; empty while ShotShops is off */
+	private List<String> stallTowns(int itemId)
+	{
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(itemId);
+		if (!_shotShops || (recipe == null) || (_merchant == null))
+		{
+			return List.of();
+		}
+		return (recipe.grade() == 1) ? List.of(recipe.saleTown(), SHOT_STALL_D_TOWN) : List.of(recipe.saleTown());
+	}
+
+	/** @return what one shot costs at a shot stall: ShotShopPricePercent of the crafters' plain price, never below it; -1 while the stalls are off */
+	private long stallPrice(int itemId)
+	{
+		final MerchantConfig merchant = _merchant;
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(itemId);
+		if (!_shotShops || (merchant == null) || (recipe == null))
+		{
+			return -1L;
+		}
+		final long floor = ShotCrafting.floorPrice(recipe, merchant.prices());
+		return Math.max(floor, (long) Math.ceil((floor * _shotShopPercent) / 100.0));
+	}
+
+	/**
+	 * Shot stalls (FPC-541): when the crafters' shelf cannot cover a bot's batch, it buys the rest at a stall in the same town (and D shots in
+	 * Dion too). Stalls never run out; what they cost caps the crafters' price.
+	 * @param on ShotShops
+	 * @param pricePercent ShotShopPricePercent: the stall price in percent of the crafters' plain price
+	 */
+	public void setShotShops(boolean on, int pricePercent)
+	{
+		_shotShops = on;
+		_shotShopPercent = Math.max(100, pricePercent);
 	}
 
 	public void setBlessedSpiritshots(double damage, double share)

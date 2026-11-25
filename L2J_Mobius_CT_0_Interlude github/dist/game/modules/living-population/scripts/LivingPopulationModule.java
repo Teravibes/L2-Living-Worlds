@@ -269,6 +269,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 1.0));
 		LivingPopulationManager.getInstance().setHunterListings(context.config().getBoolean("HuntersOwnLoot", false), context.config().getDouble("HunterListingHours", 24.0));
 		LivingPopulationManager.getInstance().setBuyOrders(context.config().getBoolean("BuyOrders", false), context.config().getDouble("BuyOrderHours", 24.0), context.config().getInt("BuyOrderPricePercent", 100), context.config().getInt("BuyOrderBudgetPercent", 50));
+		LivingPopulationManager.getInstance().setShotShops(context.config().getBoolean("ShotShops", false), context.config().getInt("ShotShopPricePercent", 150));
 		LivingPopulationManager.getInstance().setGearFromBots(context.config().getBoolean("GearFromBotsFirst", false), context.config().getInt("GearTradePricePercent", 100), context.config().getDouble("GearOrderHours", 6.0));
 		LivingPopulationManager.getInstance().setTraders(new LivingPopulationManager.TraderConfig(Math.max(100, context.config().getInt("TraderPricePercent", 120)), Math.max(0L, context.config().getLong("TraderCap", 5L)), Math.max(0L, context.config().getLong("TraderStackCap", 250L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("TraderCaps", ""))));
 		final String overflowTown = context.config().getString("OverflowTown", "Giran").trim();

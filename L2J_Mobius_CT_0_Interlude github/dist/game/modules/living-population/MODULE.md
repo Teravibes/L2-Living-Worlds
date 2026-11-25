@@ -269,6 +269,14 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   unarmed bot's stop-gap weapon is bought at once as before. `GearTradePricePercent` (100) is what gear "from another
   player" costs, in percent of its reference price; 150 makes the other bots' gear the cheaper buy. The Market view's
   "Gear bought from other bots" line sits next to the GearTrade line.
+- **Shot stalls** (`ShotShops`, off by default). D and better shots come from the crafters' shelf in their sale town
+  (Gludio for D, Giran for C and better). On, a bot whose batch the shelf cannot cover buys the rest at a shot stall in
+  the same town, and D shots at a stall in Dion as well. The shelf always sells first, and a bot travelling for shots
+  goes to a town whose shelf covers its batch before the nearest stall. A stall never runs out; it charges
+  `ShotShopPricePercent` (150) of the crafters' plain price (production cost plus 1), which is also the most the
+  crafters' shelf ever asks. The adena paid to a stall leaves the world (the Market view's "Shots from the shot stalls"
+  line). Bots plan their shot trips at the stall price when the shelf is short, so a trip always brings shots back if
+  they can pay. Bots only: players see the crafted stock alone.
 - **Refining.** When the wanted material is something a dwarf makes from raw loot (Coke, Steel, Leather, Braided
   Hemp and the like, read from the dwarven recipes) and the crafter's craft level allows it, the crafter orders the
   raw materials instead and refines them itself once it holds enough in the town stock. Refining uses up the raw

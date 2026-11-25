@@ -46,6 +46,8 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 		ColdLife.Storage storage();
 		int shotOf(ColdBot bot, int tierStep);
 		long shotFloor(int itemId);
+		List<String> stallTowns(int itemId);
+		long stallPrice(int itemId);
 		Crafters.Trade tradeOf(ColdBot bot);
 		ColdBot botById(long id);
 		void syncShopkeepers();
@@ -84,6 +86,18 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 	public long shotPrice(String town, int shotItemId)
 	{
 		return _host.shotFloor(shotItemId);
+	}
+
+	@Override
+	public List<String> stallTowns(int shotItemId)
+	{
+		return _host.stallTowns(shotItemId);
+	}
+
+	@Override
+	public long stallPrice(int shotItemId)
+	{
+		return _host.stallPrice(shotItemId);
 	}
 
 	@Override

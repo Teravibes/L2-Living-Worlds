@@ -246,7 +246,7 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   player buys it from the town stores (the store price) or a bot buys it (the stock price), split by how many each
   owner had. Bots buy the hunters' listings before the trader's stock, the longest waiting first. A listing unsold for
   `HunterListingHours` (24, on the living clock) moves to the trader, which pays the hunter `TraderPricePercent` as
-  before. The trader's caps count the listings too. The listing and the hunter's row are written in one transaction,
+  before, or `UnsoldListingPricePercent` of the NPC vendor price when that is above 0 (a smaller faucet). The trader's caps count the listings too. The listing and the hunter's row are written in one transaction,
   and the time each listing went up is saved (`listed_at`), so a restart does not reset it. Clan purchases still take
   only the trader's stock. Off, the listings left still sell or mature as above.
 - **Buy orders** (`BuyOrders`, off by default). On, a crafter that wants a material (its wanted list, not recipes)

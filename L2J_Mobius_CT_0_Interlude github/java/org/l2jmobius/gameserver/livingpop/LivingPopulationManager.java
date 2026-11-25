@@ -240,6 +240,7 @@ public class LivingPopulationManager
 	private volatile int _buyOrderBudgetPercent = 50; // the most of its adena a crafter puts into new orders at once
 	private volatile boolean _gearFromBots; // FPC-540: GearFromBotsFirst, bots buy gear from other bots before "from another player"
 	private volatile int _gearTradePercent = 100; // FPC-540: GearTradePricePercent, the price of gear bought "from another player"
+	private volatile int _unsoldListingPercent; // FPC-542: UnsoldListingPricePercent, 0 = the trader's usual price
 	private volatile boolean _shotShops; // FPC-541: ShotShops, stalls that sell what the crafters' shelf lacks
 	private volatile int _shotShopPercent = 150; // FPC-541: ShotShopPricePercent
 	private static final String SHOT_STALL_D_TOWN = "Dion";
@@ -720,6 +721,15 @@ public class LivingPopulationManager
 	{
 		_huntersOwnLoot = on;
 		_hunterListingHours = Math.max(0.1, hours);
+	}
+
+	/**
+	 * @param percent UnsoldListingPricePercent (FPC-542): what the trader pays for a hunter listing nobody bought in HunterListingHours,
+	 *            in percent of the NPC vendor price; 0 = the trader's usual price (TraderPricePercent), as before
+	 */
+	public void setUnsoldListingPrice(int percent)
+	{
+		_unsoldListingPercent = Math.max(0, percent);
 	}
 
 	/**
@@ -5884,7 +5894,8 @@ public class LivingPopulationManager
 		for (TownStock.Listing listing : _townStock.mature(now, Math.round(_hunterListingHours * 3_600_000.0)))
 		{
 			// Only the owner changes: the items were counted into the stock when the hunter listed them, so no move is booked here.
-			final long unit = Math.max(0L, storage.traderPrice(listing.itemId()));
+			final int unsold = _unsoldListingPercent;
+			final long unit = Math.max(0L, (unsold > 0) ? ((storage.vendorPrice(listing.itemId()) * unsold) / 100L) : storage.traderPrice(listing.itemId()));
 			final long adena = ((unit > 0L) && (listing.count() > (ColdEconomy.MAX_ADENA / unit))) ? ColdEconomy.MAX_ADENA : (unit * listing.count());
 			payOwner(listing.owner(), adena, EconomyLedger.Flow.TRADER_SALES, listing.town());
 			paid.merge(TownStock.payee(listing.owner()), adena, Long::sum);

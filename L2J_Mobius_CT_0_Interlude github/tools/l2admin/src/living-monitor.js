@@ -828,6 +828,7 @@ function lpMarketHtml(m){
         '<td class="n">' + (b.bots ? lpAdena((b.adena || 0) / b.bots) : "-") + '</td><td class="n">' + lpAdena(w.in) + '</td><td class="n">' + lpAdena(w.out) + '</td>' +
         '<td class="n">' + lpBehind(b.weaponBehind, b.bots) + '</td><td class="n">' + lpBehind(b.armorBehind, b.bots) + '</td></tr>'; }).join('') +
       '</tbody></table></div>';
+    extra += lpHealth(m, flows, money, span, spanWords);
     extra += lpBaseline(m, span, spanWords);
     extra += '<div class="lp-section"><h4>Towns</h4>' + (towns.length ? '<table class="lp-mk-table"><thead><tr><th>Town</th><th class="n">Items in stock</th><th class="n">Stock value</th>' +
       '<th class="n">Sold to players</th><th class="n">Money in</th><th class="n">Money out</th></tr></thead><tbody>' +
@@ -850,6 +851,45 @@ function lpBehind(count, bots){
   if (!bots) return "-";
   const n = Number(count) || 0;
   return lpNum(n) + ' (' + Math.round(100 * n / bots) + '%)';
+}
+// Economy health (FPC-542): is adena piling up? Bots of the same levels should hold about the same adena per bot from one
+// day to the next; a band that keeps getting richer means more comes in from the game than leaves. The level band names
+// follow EconomyLedger.BAND_NAMES.
+const LP_BAND_NAMES = ["1-19 (no grade)", "20-39 (D)", "40-51 (C)", "52-60 (B)", "61-75 (A)", "76+ (S)"];
+function lpHealth(m, flows, money, span, spanWords){
+  const trend = Array.isArray((m.server || {}).trend) ? m.server.trend.filter(p => Array.isArray(p.bands) && p.bands.length) : [];
+  const moneyFlows = money.flows || {};
+  const ext = (income) => flows.filter(f => f.external && !!f.income === income).map(f => ({ f, v: Number(moneyFlows[f.key]) || 0 })).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
+  const ins = ext(true), outs = ext(false);
+  const totalIn = ins.reduce((t, r) => t + r.v, 0), totalOut = outs.reduce((t, r) => t + r.v, 0);
+  const now = Number(m.generatedAt) || Date.now(), since = Number(m.countingSince) || now;
+  const hours = Math.max(1 / 60, Math.min(span === "hour" ? 1 : 24, (now - since) / 3600000));
+  const all = Array.isArray((m.server || {}).trend) ? m.server.trend : [];
+  const bots = all.length ? Number(all[all.length - 1].bots) || 0 : 0;
+  const perBotHour = bots ? (totalIn - totalOut) / bots / hours : 0;
+  const top = (rows, total) => rows.slice(0, 3).map(r => escapeHtml(r.f.label) + ' ' + Math.round(100 * r.v / Math.max(1, total)) + '%').join(', ') || 'none';
+  let html = '<div class="lp-section"><h4>Economy health</h4>' +
+    '<div class="lp-tiles lp-mk-tiles">' +
+      '<div class="lp-tile" title="Adena the game paid the bots: drops, sales to NPCs and traders, quest rewards"><span>From the game, ' + spanWords + '</span><b>' + lpAdena(totalIn) + '</b></div>' +
+      '<div class="lp-tile" title="Adena the bots paid the game: NPC shops, teleports, gear from nowhere, shot stalls"><span>Back to the game, ' + spanWords + '</span><b>' + lpAdena(totalOut) + '</b></div>' +
+      '<div class="lp-tile"><span>Net per bot per hour</span><b>' + lpSigned(Math.round(perBotHour)) + '</b></div>' +
+    '</div>' +
+    '<p class="lp-muted">Biggest faucets: ' + top(ins, totalIn) + '. Biggest drains: ' + top(outs, totalOut) + '.</p>';
+  if (trend.length){
+    const last = trend[trend.length - 1];
+    const back = (hoursBack) => { let found = null; for (const p of trend) { if (Number(p.at) <= Number(last.at) - hoursBack * 3600000) found = p; } return found; };
+    const p6 = back(6), p24 = back(24);
+    const per = (p, i) => { const b = p && p.bands[i]; return (b && Number(b.bots)) ? Number(b.adena) / Number(b.bots) : null; };
+    const cell = (v) => v === null ? "-" : lpAdena(Math.round(v));
+    const change = (a, b) => (a === null || b === null || !b) ? "-" : ((a >= b ? "+" : "") + Math.round(100 * (a - b) / b) + '%');
+    html += '<table class="lp-mk-table"><thead><tr><th>Levels</th><th class="n">Bots</th><th class="n">Adena per bot now</th><th class="n">6 hours ago</th><th class="n">24 hours ago</th><th class="n">Change in 24 hours</th></tr></thead><tbody>' +
+      last.bands.map((b, i) => Number(b.bots) ? '<tr><td>' + escapeHtml(LP_BAND_NAMES[i] || String(i)) + '</td><td class="n">' + lpNum(Number(b.bots)) + '</td><td class="n">' + cell(per(last, i)) + '</td><td class="n">' + cell(per(p6, i)) + '</td><td class="n">' + cell(per(p24, i)) + '</td><td class="n">' + change(per(last, i), per(p24, i)) + '</td></tr>' : '').join('') +
+      '</tbody></table>' +
+      '<p class="lp-muted">Bots of the same levels should hold about the same adena from one day to the next. A band that keeps getting richer day after day means more adena comes in from the game than leaves: lower the biggest faucet (the adena drop rate, TraderPricePercent, UnsoldListingPricePercent). A band that keeps getting poorer means the drains are too big. Bots moving up into a band bring their adena with them, so read it over a few days.</p>';
+  } else {
+    html += '<p class="lp-muted">Adena per level band shows after the first hourly point with bands is taken (within a minute of the server starting on this version).</p>';
+  }
+  return html + '</div>';
 }
 // The shop economy baseline (FPC-536): adena bots paid that nobody received, and the hourly trend of what the bots hold
 // and how many wear gear below their grade. Later phases are measured against it.

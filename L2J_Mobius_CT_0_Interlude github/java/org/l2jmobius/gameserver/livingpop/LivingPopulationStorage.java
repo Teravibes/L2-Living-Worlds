@@ -347,6 +347,12 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	}
 
 	@Override
+	public long vendorPrice(int itemId)
+	{
+		return _catalog.vendorPrice(itemId);
+	}
+
+	@Override
 	public long traderPrice(int itemId)
 	{
 		return (_catalog.vendorPrice(itemId) * _host.traders().pricePercent()) / 100L;

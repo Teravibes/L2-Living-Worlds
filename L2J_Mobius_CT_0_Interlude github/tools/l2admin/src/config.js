@@ -2391,6 +2391,7 @@ const state = {
 "TravelEnabled":"True",
 "TrustClanBonusPercent":"20",
 "TrustOfferWeight":"2.0",
+"UnsoldListingPricePercent":"0",
 "WalkToTownWithin":"5000",
 "WantedList":"True",
 "WantedMaxChasers":"5",

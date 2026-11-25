@@ -204,6 +204,19 @@ public class EconomyLedgerTest
 		eq(900L, after.trend().get(0).adena(), "with its adena");
 		truth(json.equals(after.render(Map.of(), holdings, itemId -> 4L, itemId -> "x", NOW)), "the view is the same after a restart");
 		eq(3, new EconomyLedger.Holding(1, 2L, 1, 0).plus(new EconomyLedger.Holding(2, 3L, 0, 1)).bots(), "holdings add up");
+		// FPC-542: the trend keeps each level band's bots and adena, and reads back; old lines without bands still read.
+		final EconomyLedger banded = new EconomyLedger();
+		banded.trend(7, 1_700L, 0, 0, Map.of(1, new EconomyLedger.Holding(4, 1_200L), 0, new EconomyLedger.Holding(3, 500L)), NOW);
+		final EconomyLedger.Point point = banded.trend().get(0);
+		truth((point.bandBots().length == EconomyLedger.BAND_STARTS.length) && (point.bandBots()[1] == 4) && (point.bandAdena()[1] == 1_200L) && (point.bandAdena()[0] == 500L) && (point.bandBots()[5] == 0), "the point keeps every band");
+		truth(banded.render(Map.of(), Map.of(), itemId -> 4L, itemId -> "x", NOW).contains("\"bands\":[{\"bots\":3,\"adena\":500},{\"bots\":4,\"adena\":1200}"), "the view has the bands of the trend");
+		final EconomyLedger reread = new EconomyLedger();
+		reread.decode(banded.encode(), NOW);
+		final EconomyLedger.Point back = reread.trend().get(0);
+		truth((back.bandBots().length == EconomyLedger.BAND_STARTS.length) && (back.bandBots()[1] == 4) && (back.bandAdena()[1] == 1_200L) && (back.bandBots()[0] == 3), "the bands read back after a restart");
+		final EconomyLedger old = new EconomyLedger();
+		old.decode("T " + NOW + " 5 900 1 2\n", NOW);
+		truth((old.trend().size() == 1) && (old.trend().get(0).bandBots().length == 0) && (old.trend().get(0).armorBehind() == 2), "a point saved before the bands still reads");
 	}
 
 	private static void testRender()

@@ -211,9 +211,17 @@ public final class EconomyLedger
 	private static final String NO_TOWN = "";
 	private static final int TREND_HOURS = 7 * 24; // the trend keeps a week of hourly points
 
-	/** One hour of the trend: the bots, their adena together, and how many wear a weapon or chest piece below their level's grade. */
-	public record Point(long at, int bots, long adena, int weaponBehind, int armorBehind)
+	/**
+	 * One hour of the trend: the bots, their adena together, and how many wear a weapon or chest piece below their level's grade;
+	 * since FPC-542 also the bots and their adena in each level band ({@link #BAND_STARTS}), so the health readout can tell whether
+	 * bots of the same levels grow richer hour by hour. Points saved before carry no bands (empty arrays).
+	 */
+	public record Point(long at, int bots, long adena, int weaponBehind, int armorBehind, int[] bandBots, long[] bandAdena)
 	{
+		public Point(long at, int bots, long adena, int weaponBehind, int armorBehind)
+		{
+			this(at, bots, adena, weaponBehind, armorBehind, new int[0], new long[0]);
+		}
 	}
 
 	private static final EconomyLedger GLOBAL = new EconomyLedger();
@@ -383,8 +391,27 @@ public final class EconomyLedger
 	 */
 	public synchronized void trend(int bots, long adena, int weaponBehind, int armorBehind, long now)
 	{
+		trend(bots, adena, weaponBehind, armorBehind, Map.of(), now);
+	}
+
+	/**
+	 * {@link #trend(int, long, int, int, long)} with the bots and adena of each level band (FPC-542).
+	 * @param bands band index to the bots of that band and their adena
+	 */
+	public synchronized void trend(int bots, long adena, int weaponBehind, int armorBehind, Map<Integer, Holding> bands, long now)
+	{
 		final long hour = Math.floorDiv(now, HOUR_MS);
-		_trend.put(hour, new Point(hour * HOUR_MS, Math.max(0, bots), Math.max(0L, adena), Math.max(0, weaponBehind), Math.max(0, armorBehind)));
+		final int[] bandBots = new int[bands.isEmpty() ? 0 : BAND_STARTS.length];
+		final long[] bandAdena = new long[bandBots.length];
+		bands.forEach((band, holding) ->
+		{
+			if ((band != null) && (band >= 0) && (band < bandBots.length) && (holding != null))
+			{
+				bandBots[band] = Math.max(0, holding.bots());
+				bandAdena[band] = Math.max(0L, holding.adena());
+			}
+		});
+		_trend.put(hour, new Point(hour * HOUR_MS, Math.max(0, bots), Math.max(0L, adena), Math.max(0, weaponBehind), Math.max(0, armorBehind), bandBots, bandAdena));
 		while (!_trend.isEmpty() && (_trend.firstKey() <= (hour - TREND_HOURS)))
 		{
 			_trend.pollFirstEntry();
@@ -447,7 +474,15 @@ public final class EconomyLedger
 		}
 		encode(sb, "m", _buckets);
 		encode(sb, "h", _hours);
-		_trend.values().forEach(point -> sb.append("T ").append(point.at()).append(' ').append(point.bots()).append(' ').append(point.adena()).append(' ').append(point.weaponBehind()).append(' ').append(point.armorBehind()).append('\n'));
+		_trend.values().forEach(point ->
+		{
+			sb.append("T ").append(point.at()).append(' ').append(point.bots()).append(' ').append(point.adena()).append(' ').append(point.weaponBehind()).append(' ').append(point.armorBehind());
+			for (int band = 0; band < point.bandBots().length; band++) // FPC-542: "bots:adena" per level band, older files have none
+			{
+				sb.append(band == 0 ? ' ' : ',').append(point.bandBots()[band]).append(':').append(point.bandAdena()[band]);
+			}
+			sb.append('\n');
+		});
 		_waitingSince.forEach((town, items) -> items.forEach((itemId, since) -> sb.append("W ").append(itemId).append(' ').append(since).append(' ').append(town).append('\n')));
 		return sb.toString();
 	}
@@ -492,7 +527,16 @@ public final class EconomyLedger
 					case "T" ->
 					{
 						final long at = Long.parseLong(part[1]);
-						_trend.put(Math.floorDiv(at, HOUR_MS), new Point(at, Integer.parseInt(part[2]), Long.parseLong(part[3]), Integer.parseInt(part[4]), Integer.parseInt(part[5].trim())));
+						final String[] cells = (part.length > 6) ? part[6].trim().split(",") : new String[0];
+						final int[] bandBots = new int[cells.length];
+						final long[] bandAdena = new long[cells.length];
+						for (int band = 0; band < cells.length; band++)
+						{
+							final int colon = cells[band].indexOf(':');
+							bandBots[band] = Integer.parseInt(cells[band].substring(0, colon));
+							bandAdena[band] = Long.parseLong(cells[band].substring(colon + 1));
+						}
+						_trend.put(Math.floorDiv(at, HOUR_MS), new Point(at, Integer.parseInt(part[2]), Long.parseLong(part[3]), Integer.parseInt(part[4]), Integer.parseInt(part[5].trim()), bandBots, bandAdena));
 					}
 					case "M", "V", "X" ->
 					{
@@ -868,7 +912,13 @@ public final class EconomyLedger
 		for (int i = 0; i < trend.size(); i++)
 		{
 			final Point point = trend.get(i);
-			sb.append((i == 0) ? "" : ",").append("{\"at\":").append(point.at()).append(",\"bots\":").append(point.bots()).append(",\"adena\":").append(point.adena()).append(",\"weaponBehind\":").append(point.weaponBehind()).append(",\"armorBehind\":").append(point.armorBehind()).append('}');
+			sb.append((i == 0) ? "" : ",").append("{\"at\":").append(point.at()).append(",\"bots\":").append(point.bots()).append(",\"adena\":").append(point.adena()).append(",\"weaponBehind\":").append(point.weaponBehind()).append(",\"armorBehind\":").append(point.armorBehind());
+			sb.append(",\"bands\":[");
+			for (int band = 0; band < point.bandBots().length; band++)
+			{
+				sb.append(band == 0 ? "" : ",").append("{\"bots\":").append(point.bandBots()[band]).append(",\"adena\":").append(point.bandAdena()[band]).append('}');
+			}
+			sb.append("]}");
 		}
 		sb.append(']');
 		sb.append("},\"towns\":[");

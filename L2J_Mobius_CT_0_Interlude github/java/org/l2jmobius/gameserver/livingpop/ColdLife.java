@@ -535,6 +535,12 @@ public final class ColdLife
 			return null;
 		}
 
+		/** @return what an NPC vendor pays for one of an item (FPC-542: the unsold listings price is set against it) */
+		default long vendorPrice(int itemId)
+		{
+			return 0L;
+		}
+
 		/** @return what the town trader pays for one of an item */
 		default long traderPrice(int itemId)
 		{

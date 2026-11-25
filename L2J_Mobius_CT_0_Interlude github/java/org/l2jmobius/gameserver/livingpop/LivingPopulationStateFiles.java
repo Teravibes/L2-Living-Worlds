@@ -343,7 +343,7 @@ final class LivingPopulationStateFiles
 			holdings.merge(EconomyLedger.band(bot.getLevel()), one, EconomyLedger.Holding::plus);
 			all = all.plus(one);
 		}
-		EconomyLedger.get().trend(all.bots(), all.adena(), all.weaponBehind(), all.armorBehind(), now); // the shop economy baseline (FPC-536)
+		EconomyLedger.get().trend(all.bots(), all.adena(), all.weaponBehind(), all.armorBehind(), holdings, now); // the shop economy baseline (FPC-536)
 		final String json = EconomyLedger.get().render(_host.townStock().totals(), holdings, itemId ->
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);

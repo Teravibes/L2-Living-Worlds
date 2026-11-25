@@ -71,6 +71,7 @@ public class ModuleFrameworkTest
 		testManifestRejectsBadInput();
 		testManifestParsesResources();
 		testResourceOwnerAndOverrideLog();
+		testHennaPetZoneRouteTypes();
 		testManifestRejectsBadResources();
 		testManifestParsesGovernance();
 		testManifestRejectsBadGovernance();
@@ -158,6 +159,12 @@ public class ModuleFrameworkTest
 		check("buylists resource paths parsed", data.getResourcePaths(ModuleResourceType.BUYLISTS).equals(List.of("data/buylists")));
 		check("teleporters resource paths parsed", data.getResourcePaths(ModuleResourceType.TELEPORTERS).equals(List.of("data/teleporters")));
 		check("enchantscrolls resource paths parsed", data.getResourcePaths(ModuleResourceType.ENCHANT_SCROLLS).equals(List.of("data/enchant")));
+
+		final ModuleManifest more = new ModuleManifestReader().read(writeManifest(base + ", \"resources\": { \"hennas\": [\"data/hennas\"], \"pets\": [\"data/pets\"], \"zones\": [\"data/zones\"], \"routes\": [\"data/routes\"] } }"));
+		check("hennas resource paths parsed", more.getResourcePaths(ModuleResourceType.HENNAS).equals(List.of("data/hennas")));
+		check("pets resource paths parsed", more.getResourcePaths(ModuleResourceType.PETS).equals(List.of("data/pets")));
+		check("zones resource paths parsed", more.getResourcePaths(ModuleResourceType.ZONES).equals(List.of("data/zones")));
+		check("routes resource paths parsed", more.getResourcePaths(ModuleResourceType.ROUTES).equals(List.of("data/routes")));
 	}
 
 	private static void testResourceOwnerAndOverrideLog() throws Exception
@@ -225,6 +232,35 @@ public class ModuleFrameworkTest
 		logged.clear();
 		check("duplicate inside one module is kept", !registry.skipAgainstStock(logger, "buylist 1", flat.get(0), flat.get(1)));
 		check("duplicate inside one module names both files", (logged.size() == 1) && logged.get(0).contains("defines buylist 1 twice") && logged.get(0).contains(flat.get(0).toString()) && logged.get(0).contains(flat.get(1).toString()));
+	}
+
+	/** The clash rule and file order the hennas, pets, zones and routes loaders rely on, for each type: stock wins, a new key is added, the higher-priority module wins between modules. */
+	private static void testHennaPetZoneRouteTypes() throws Exception
+	{
+		final Path root = Files.createTempDirectory("modres2");
+		final ModuleResourceRegistry registry = ModuleResourceRegistry.getInstance();
+		final Logger logger = Logger.getAnonymousLogger();
+		logger.setUseParentHandlers(false);
+		final java.io.File stock = root.resolve("data/stock.xml").toFile();
+		for (ModuleResourceType type : new ModuleResourceType[] {ModuleResourceType.HENNAS, ModuleResourceType.PETS, ModuleResourceType.ZONES, ModuleResourceType.ROUTES})
+		{
+			final String key = type.getKey();
+			final Path low = root.resolve("modules/low/data/" + key);
+			final Path high = root.resolve("modules/high/data/" + key);
+			Files.createDirectories(low);
+			Files.createDirectories(high);
+			Files.writeString(low.resolve("b.xml"), "<list/>");
+			Files.writeString(low.resolve("a.xml"), "<list/>");
+			Files.writeString(high.resolve("a.xml"), "<list/>");
+			registry.register(type, high.toFile(), "High"); // discovery registers the highest priority first
+			registry.register(type, low.toFile(), "Low");
+			final List<java.io.File> files = registry.moduleFiles(type, false);
+			check(key + ": module files lowest priority first, each root by name", (files.size() == 3) && files.get(0).equals(low.resolve("a.xml").toFile()) && files.get(1).equals(low.resolve("b.xml").toFile()) && files.get(2).equals(high.resolve("a.xml").toFile()));
+			check(key + ": module entry with a stock key is skipped", registry.skipAgainstStock(logger, key + " 1", stock, low.resolve("a.xml").toFile()));
+			check(key + ": module entry with a new key is added", !registry.skipAgainstStock(logger, key + " 2", null, low.resolve("a.xml").toFile()));
+			check(key + ": higher-priority module replaces the lower one", !registry.skipAgainstStock(logger, key + " 3", low.resolve("a.xml").toFile(), high.resolve("a.xml").toFile()));
+			check(key + ": stock entry is never skipped", !registry.skipAgainstStock(logger, key + " 4", stock, stock));
+		}
 	}
 
 	private static void testManifestRejectsBadResources() throws Exception

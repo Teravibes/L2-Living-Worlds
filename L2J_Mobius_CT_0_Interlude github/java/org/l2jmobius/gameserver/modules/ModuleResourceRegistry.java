@@ -161,6 +161,23 @@ public class ModuleResourceRegistry
 	}
 
 	/**
+	 * Every file of the enabled modules for a loader keyed by id: lowest-priority module first, each root's files in name
+	 * order, so the entry parsed last wins between modules and a duplicate inside a module resolves the same way every start.
+	 * @param type a resource type
+	 * @param recursive whether subfolders count
+	 * @return the files; empty when no module contributes the type
+	 */
+	public List<File> moduleFiles(ModuleResourceType type, boolean recursive)
+	{
+		final List<File> files = new ArrayList<>();
+		for (File root : getRootsLowestPriorityFirst(type))
+		{
+			files.addAll(sortedFiles(root, recursive));
+		}
+		return files;
+	}
+
+	/**
 	 * The files under a module root sorted by path, for the loaders keyed by id: parsed one by one in this order, the
 	 * winner of a duplicate id inside one module does not depend on loading threads.
 	 * @param root a registered root

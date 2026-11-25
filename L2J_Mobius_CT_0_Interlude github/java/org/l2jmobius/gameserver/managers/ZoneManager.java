@@ -81,6 +81,8 @@ import org.l2jmobius.gameserver.model.zone.type.SiegeZone;
 import org.l2jmobius.gameserver.model.zone.type.SwampZone;
 import org.l2jmobius.gameserver.model.zone.type.TownZone;
 import org.l2jmobius.gameserver.model.zone.type.WaterZone;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * This class manages the zones.
@@ -98,6 +100,8 @@ public class ZoneManager implements IXmlReader
 	
 	private final Map<Class<? extends ZoneType>, ConcurrentHashMap<Integer, ? extends ZoneType>> _classZones = new ConcurrentHashMap<>();
 	private final Map<String, NpcSpawnTerritory> _spawnTerritories = new ConcurrentHashMap<>();
+	private final Map<Integer, File> _zoneSources = new ConcurrentHashMap<>(); // zone id -> the file it was loaded from (stock files parse in parallel)
+	private final Map<String, File> _territorySources = new ConcurrentHashMap<>(); // spawn territory name -> the file it was loaded from
 	private final AtomicInteger _lastDynamicId = new AtomicInteger(300000);
 	private List<Item> _debugItems;
 	
@@ -229,6 +233,12 @@ public class ZoneManager implements IXmlReader
 							zoneName = null;
 						}
 						
+						// A module zone never replaces a stock zone with the same id (stock wins); a higher-priority module replaces a lower one.
+						if ((attrs.getNamedItem("id") != null) && !zoneType.equalsIgnoreCase("NpcSpawnTerritory") && ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "zone " + zoneId, _zoneSources.get(zoneId), file))
+						{
+							continue;
+						}
+						
 						// Check zone name for NpcSpawnTerritory. Must exist and to be unique
 						if (zoneType.equalsIgnoreCase("NpcSpawnTerritory"))
 						{
@@ -237,7 +247,7 @@ public class ZoneManager implements IXmlReader
 								LOGGER.warning("ZoneData: Missing name for NpcSpawnTerritory in file: " + file.getName() + ", skipping zone");
 								continue;
 							}
-							else if (_spawnTerritories.containsKey(zoneName))
+							else if (_spawnTerritories.containsKey(zoneName) && ((ModuleResourceRegistry.getInstance().ownerOf(file) == null) || ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "spawn territory " + zoneName, _territorySources.get(zoneName), file)))
 							{
 								LOGGER.warning("ZoneData: Name " + zoneName + " already used for another zone, check file: " + file.getName() + ". Skipping zone");
 								continue;
@@ -339,6 +349,7 @@ public class ZoneManager implements IXmlReader
 						// No further parameters needed, if NpcSpawnTerritory is loading
 						if (zoneType.equalsIgnoreCase("NpcSpawnTerritory"))
 						{
+							_territorySources.put(zoneName, file);
 							_spawnTerritories.put(zoneName, new NpcSpawnTerritory(zoneName, zoneForm));
 							continue;
 						}
@@ -396,6 +407,14 @@ public class ZoneManager implements IXmlReader
 						if ((zoneName != null) && !zoneName.isEmpty())
 						{
 							temp.setName(zoneName);
+						}
+						
+						if ((_zoneSources.put(zoneId, file) != null) && (ModuleResourceRegistry.getInstance().ownerOf(file) != null))
+						{
+							for (Map<Integer, ? extends ZoneType> map : _classZones.values())
+							{
+								map.remove(zoneId); // the replaced zone may be of another class
+							}
 						}
 						
 						addZone(zoneId, temp);
@@ -456,7 +475,20 @@ public class ZoneManager implements IXmlReader
 		_classZones.put(TownZone.class, new ConcurrentHashMap<>());
 		_classZones.put(WaterZone.class, new ConcurrentHashMap<>());
 		_spawnTerritories.clear();
+		_zoneSources.clear();
+		_territorySources.clear();
 		parseDatapackDirectory("data/zones", false);
+		
+		// Zones and spawn territories of enabled modules, after the stock folder: a module zone with a stock zone's id,
+		// or a module territory with a stock territory's name, is skipped (stock wins).
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.ZONES, false))
+		{
+			if (isValidXmlFile(file))
+			{
+				parseFile(file);
+			}
+		}
+		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _classZones.size() + " zone classes and " + getSize() + " zones.");
 		final OptionalInt maxId = _classZones.values().stream().flatMap(map -> map.keySet().stream()).mapToInt(Integer.class::cast).filter(value -> value < 300000).max();
 		LOGGER.info(getClass().getSimpleName() + ": Last static id " + maxId.getAsInt() + ".");

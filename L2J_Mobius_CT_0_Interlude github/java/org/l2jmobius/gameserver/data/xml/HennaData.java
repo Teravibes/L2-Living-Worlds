@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.NamedNodeMap;
@@ -34,6 +35,8 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.item.Henna;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * This class holds the henna related information.<br>
@@ -45,6 +48,7 @@ import org.l2jmobius.gameserver.model.item.Henna;
 public class HennaData implements IXmlReader
 {
 	private final Map<Integer, Henna> _hennaList = new HashMap<>();
+	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // dye id -> the file it was loaded from
 	
 	/**
 	 * Instantiates a new henna data.
@@ -58,7 +62,15 @@ public class HennaData implements IXmlReader
 	public void load()
 	{
 		_hennaList.clear();
+		_sources.clear();
 		parseDatapackFile("data/stats/hennaList.xml");
+		
+		// Hennas of enabled modules (any .xml name), after the stock file: a module dye with a stock dye's id is skipped.
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.HENNAS, true))
+		{
+			parseFile(file);
+		}
+		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _hennaList.size() + " henna data.");
 	}
 	
@@ -73,7 +85,7 @@ public class HennaData implements IXmlReader
 				{
 					if ("henna".equals(d.getNodeName()))
 					{
-						parseHenna(d);
+						parseHenna(d, file);
 					}
 				}
 			}
@@ -83,8 +95,9 @@ public class HennaData implements IXmlReader
 	/**
 	 * Parses the henna.
 	 * @param d the d
+	 * @param file the file the henna comes from, for the module clash log
 	 */
-	private void parseHenna(Node d)
+	private void parseHenna(Node d, File file)
 	{
 		final StatSet set = new StatSet();
 		final List<PlayerClass> wearClassIds = new ArrayList<>();
@@ -137,6 +150,12 @@ public class HennaData implements IXmlReader
 		
 		final Henna henna = new Henna(set);
 		henna.setWearClassIds(wearClassIds);
+		if (ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "henna dye " + henna.getDyeId(), _sources.get(henna.getDyeId()), file))
+		{
+			return;
+		}
+		
+		_sources.put(henna.getDyeId(), file);
 		_hennaList.put(henna.getDyeId(), henna);
 	}
 	

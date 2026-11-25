@@ -39,7 +39,11 @@ public enum ModuleResourceType
 	MULTISELL("multisell"),
 	BUYLISTS("buylists"),
 	TELEPORTERS("teleporters"),
-	ENCHANT_SCROLLS("enchantscrolls");
+	ENCHANT_SCROLLS("enchantscrolls"),
+	HENNAS("hennas"),
+	PETS("pets"),
+	ZONES("zones"),
+	ROUTES("routes");
 
 	private final String _key;
 

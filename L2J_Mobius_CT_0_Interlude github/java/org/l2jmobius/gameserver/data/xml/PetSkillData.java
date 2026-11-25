@@ -35,6 +35,8 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.model.actor.Summon;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * @author Mobius
@@ -43,6 +45,7 @@ public class PetSkillData implements IXmlReader
 {
 	private static final Logger LOGGER = Logger.getLogger(PetSkillData.class.getName());
 	private final Map<Integer, Map<Long, SkillHolder>> _skillTrees = new HashMap<>();
+	private final Map<String, File> _sources = new HashMap<>(); // "npcId:skillId:level" -> the file it was loaded from
 	
 	protected PetSkillData()
 	{
@@ -53,7 +56,19 @@ public class PetSkillData implements IXmlReader
 	public void load()
 	{
 		_skillTrees.clear();
+		_sources.clear();
 		parseDatapackFile("data/PetSkillData.xml");
+		
+		// Pet skills of enabled modules, from the same folder as the module pets (that folder also holds pet files, which
+		// have no <list> root and are ignored here): a module row for a stock npc, skill and level is skipped.
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.PETS, false))
+		{
+			if (isValidXmlFile(file))
+			{
+				parseFile(file);
+			}
+		}
+		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _skillTrees.size() + " skills.");
 	}
 	
@@ -72,6 +87,12 @@ public class PetSkillData implements IXmlReader
 						final int npcId = parseInteger(attrs, "npcId");
 						final int skillId = parseInteger(attrs, "skillId");
 						final int skillLevel = parseInteger(attrs, "skillLevel");
+						final String key = npcId + ":" + skillId + ":" + skillLevel;
+						if (ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "pet skill " + key, _sources.get(key), file))
+						{
+							continue;
+						}
+						
 						Map<Long, SkillHolder> skillTree = _skillTrees.get(npcId);
 						if (skillTree == null)
 						{
@@ -82,6 +103,7 @@ public class PetSkillData implements IXmlReader
 						if (SkillData.getInstance().getSkill(skillId, skillLevel == 0 ? 1 : skillLevel) != null)
 						{
 							skillTree.put((long) SkillData.getSkillHashCode(skillId, skillLevel + 1), new SkillHolder(skillId, skillLevel));
+							_sources.put(key, file);
 						}
 						else
 						{

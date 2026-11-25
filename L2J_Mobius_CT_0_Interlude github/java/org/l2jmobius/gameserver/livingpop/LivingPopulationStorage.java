@@ -74,6 +74,8 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		long gearOrderMs();
 		/** @return what a buy order pays for one of an item (BuyOrderPricePercent of its reference price), 0 when it has none */
 		long orderPrice(int itemId);
+		/** @return the price the market asks for one of an item that costs {@code base} without it (FPC-538) */
+		long marketPrice(int itemId, long base);
 		long traderCap(String town, int itemId, boolean stackable);
 		boolean isFish(int itemId);
 		void syncShopkeepers();
@@ -391,7 +393,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	public long traderSellPrice(int itemId)
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+		return _host.marketPrice(itemId, Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice())); // no NPC shop sells it: the stores' lowest price, moved by the market (FPC-538)
 	}
 
 	@Override
@@ -680,7 +682,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	public long stockPrice(int itemId)
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+		return _host.marketPrice(itemId, Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice())); // no NPC shop sells it: the stores' lowest price, moved by the market (FPC-538)
 	}
 
 	@Override

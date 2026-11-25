@@ -66,6 +66,10 @@ brain/setup_brain.bat
 # Living Population module.ini: new UnsoldListingPricePercent (default 0 = as before): what the trader pays for an unsold
 # hunter listing (FPC-542). The l2admin Market view gains an "Economy health" block. module.ini, MODULE.md,
 # LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new MarketPrices (default False), MarketReviewHours (6), MarketStepPercent (5) and
+# MarketMaxPercent (200): town stock prices move with what sells (FPC-538). Saved to LivingPopulation-marketprices.txt
+# next to the status snapshot. module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are
+# already listed.
 # The Plains of Dion lizardmen no longer crash on a living bot with no name (FPC-554). Scripts load from the datapack.
 game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
 # Living Population module.ini: new ZoneYieldLearning (default True), ZoneYieldMinKillsPerMinute (0.35),

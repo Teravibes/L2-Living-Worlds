@@ -67,7 +67,11 @@ final class LivingPopulationStateFiles
 		/** @return the gear catalog, or null when gear is not kept per slot */
 		GearCatalog gear();
 		BuyOrders buyOrderBook();
+		/** @return the market prices (FPC-538), saved with the buy orders */
+		MarketPrices marketPrices();
 		String buyOrdersJson();
+		/** @return the market prices for the Market view (FPC-538) */
+		String marketPricesJson();
 		HotColdHandoff handoff();
 		TownStock townStock();
 		ColdLife.Storage storage();
@@ -357,7 +361,7 @@ final class LivingPopulationStateFiles
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 			return (item == null) ? 0L : _host.traderCap(town, itemId, item.isStackable());
 		}, now);
-		final String market = json.endsWith("}") ? (json.substring(0, json.length() - 1) + ",\"buyOrders\":" + _host.buyOrdersJson() + "}") : json; // FPC-539
+		final String market = json.endsWith("}") ? (json.substring(0, json.length() - 1) + ",\"buyOrders\":" + _host.buyOrdersJson() + ",\"marketPrices\":" + _host.marketPricesJson() + "}") : json; // FPC-539
 		Files.write(Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-market.json"), market.getBytes(StandardCharsets.UTF_8));
 		saveLedger();
 	}
@@ -369,6 +373,49 @@ final class LivingPopulationStateFiles
 	Path buyOrdersFile()
 	{
 		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-buyorders.txt");
+	}
+
+	Path marketPricesFile()
+	{
+		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-marketprices.txt");
+	}
+
+	/** Reads the market prices (FPC-538); a missing file is a market that never moved. */
+	void loadMarketPrices()
+	{
+		try
+		{
+			final Path file = marketPricesFile();
+			_host.marketPrices().clear();
+			if (Files.exists(file))
+			{
+				_host.marketPrices().decode(Files.readString(file, StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the market prices file: " + e.getMessage(), e);
+		}
+	}
+
+	/** Writes the market prices through a temporary file. */
+	void saveMarketPrices()
+	{
+		try
+		{
+			final Path file = marketPricesFile();
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.write(temp, _host.marketPrices().encode().getBytes(StandardCharsets.UTF_8));
+			Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the market prices: " + e.getMessage(), e);
+		}
 	}
 
 	/** Reads the bots' buy orders and refining plans (FPC-539); a missing file is an empty book. */

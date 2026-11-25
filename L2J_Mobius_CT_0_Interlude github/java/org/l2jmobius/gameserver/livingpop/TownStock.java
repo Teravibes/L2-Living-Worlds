@@ -260,6 +260,30 @@ public final class TownStock
 	 * @param count how many
 	 * @return what was taken, by owner, or null when the town holds fewer than that (nothing is taken then)
 	 */
+	/** Told of every item a buyer takes out of the stock (FPC-538: the market prices count sales). */
+	public interface SaleListener
+	{
+		void sold(int itemId, long count);
+	}
+
+	private volatile SaleListener _saleListener;
+
+	/** @param listener told of every sale ({@link #take(String, int, long)} and {@link #takeMarket}), or null */
+	public void setSaleListener(SaleListener listener)
+	{
+		_saleListener = listener;
+	}
+
+	private List<Listing> sold(List<Listing> taken, int itemId, long count)
+	{
+		final SaleListener listener = _saleListener;
+		if ((taken != null) && (listener != null))
+		{
+			listener.sold(itemId, count);
+		}
+		return taken;
+	}
+
 	public synchronized List<Listing> take(String town, int itemId, long count)
 	{
 		if ((count < 1) || (count(town, itemId) < count))
@@ -292,7 +316,7 @@ public final class TownStock
 				break;
 			}
 		}
-		return taken;
+		return sold(taken, itemId, count);
 	}
 
 	/**
@@ -358,7 +382,7 @@ public final class TownStock
 				break;
 			}
 		}
-		return taken;
+		return sold(taken, itemId, count);
 	}
 
 	/**

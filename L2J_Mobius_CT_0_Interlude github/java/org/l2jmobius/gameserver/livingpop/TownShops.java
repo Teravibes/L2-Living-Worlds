@@ -103,6 +103,14 @@ public final class TownShops implements FakePlayerStoreSupply
 		_fish = fish;
 	}
 
+	private volatile java.util.function.IntToDoubleFunction _market = itemId -> 1.0;
+
+	/** @param market the market factor of each item (FPC-538), applied to the store's own pricing; null for none */
+	public void setMarket(java.util.function.IntToDoubleFunction market)
+	{
+		_market = (market == null) ? (itemId -> 1.0) : market;
+	}
+
 	@Override
 	public List<Offer> offers(Location where)
 	{
@@ -112,7 +120,7 @@ public final class TownShops implements FakePlayerStoreSupply
 		if (items != null)
 		{
 			final List<Offer> fish = new ArrayList<>();
-			items.forEach((itemId, count) -> (_fish.test(itemId) ? fish : offers).add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), town, _floor.applyAsLong(itemId), _price.applyAsLong(itemId))));
+			items.forEach((itemId, count) -> (_fish.test(itemId) ? fish : offers).add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), town, _floor.applyAsLong(itemId), _price.applyAsLong(itemId), _market.applyAsDouble(itemId))));
 			if (!fish.isEmpty())
 			{
 				offers.add(fish.get(ThreadLocalRandom.current().nextInt(fish.size()))); // one kind of fish a shop, not a line for each kind

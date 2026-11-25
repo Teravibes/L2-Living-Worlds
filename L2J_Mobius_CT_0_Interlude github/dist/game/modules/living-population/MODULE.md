@@ -269,6 +269,14 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   unarmed bot's stop-gap weapon is bought at once as before. `GearTradePricePercent` (100) is what gear "from another
   player" costs, in percent of its reference price; 150 makes the other bots' gear the cheaper buy. The Market view's
   "Gear bought from other bots" line sits next to the GearTrade line.
+- **Market prices** (`MarketPrices`, off by default). The town stock's prices move with what sells. Every item starts
+  at today's price. Every `MarketReviewHours` (6, living clock) an item that sat in stock the whole span unsold drops
+  `MarketStepPercent` (5), and one that sold out, or that buy orders wait for while no town holds it, rises as much. A
+  price never drops under what the trader pays and never rises over the NPC shop price, or `MarketMaxPercent` (200) of
+  today's price for an item no NPC shop sells. Bots buying from stock, players at the bot stores (on top of their own
+  pricing) and buy orders all use it, and the owner whose item sells is paid it. Shots keep the Merchant's pricing and
+  the trader's buy price stays fixed. Sales are counted whether it is on or off; the prices are saved in
+  `LivingPopulation-marketprices.txt` and cleared by a population reset. The Market view lists the prices that moved.
 - **Shot stalls** (`ShotShops`, off by default). D and better shots come from the crafters' shelf in their sale town
   (Gludio for D, Giran for C and better). On, a bot whose batch the shelf cannot cover buys the rest at a shot stall in
   the same town, and D shots at a stall in Dion as well. The shelf always sells first, and a bot travelling for shots

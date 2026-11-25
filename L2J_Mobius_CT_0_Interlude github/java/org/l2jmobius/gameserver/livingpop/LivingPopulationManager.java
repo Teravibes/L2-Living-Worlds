@@ -234,6 +234,11 @@ public class LivingPopulationManager
 	private volatile boolean _huntersOwnLoot; // FPC-537: hunters list their loot as their own in town stock, paid when it sells
 	private volatile double _hunterListingHours = 24.0; // and the trader buys what waited this long unsold
 	private final BuyOrders _buyOrders = new BuyOrders(); // FPC-539: bots' buy orders, with the adena they hold
+	private final MarketPrices _market = new MarketPrices(); // FPC-538: market prices of the town stock
+	private volatile boolean _marketPrices; // MarketPrices
+	private volatile double _marketReviewHours = 6.0; // MarketReviewHours
+	private volatile double _marketStep = 0.05; // MarketStepPercent / 100
+	private volatile int _marketMaxPercent = 200; // MarketMaxPercent
 	private volatile boolean _buyOrdersOn;
 	private volatile double _buyOrderHours = 24.0; // what is left of an order after this long goes back to its buyer
 	private volatile int _buyOrderPricePercent = 100; // of the reference price, paid per piece
@@ -441,6 +446,7 @@ public class LivingPopulationManager
 		@Override public String className(int classId) { return LivingPopulationManager.this.className(classId); }
 		@Override public void newAnalysisRun() { LivingPopulationManager.this.newAnalysisRun(); }
 		@Override public long storePrice(int itemId) { return LivingPopulationManager.this.storePrice(itemId); }
+		@Override public double marketFactor(int itemId) { return LivingPopulationManager.this.marketFactor(itemId); }
 		@Override public boolean orderableBy(int itemId, long buyer) { return LivingPopulationManager.this.orderableBy(itemId, buyer); }
 		@Override public boolean craftedByOther(int itemId, long buyer) { return LivingPopulationManager.this.craftedByOther(itemId, buyer); }
 		@Override public long shotFloor(int itemId) { return LivingPopulationManager.this.shotFloor(itemId); }
@@ -1166,6 +1172,7 @@ public class LivingPopulationManager
 			checkRequests();
 			expireGearOrders();
 			runBuyOrders(now);
+			reviewMarket(now);
 			if (_strife.roll(now))
 			{
 				LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(now));
@@ -1688,7 +1695,7 @@ public class LivingPopulationManager
 		}
 		final double share = (_shopPriceMin + (_random.nextDouble() * (_shopPriceMax - _shopPriceMin))) / 100.0;
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return TownStock.shopListPrice(shop, (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L), _traders.pricePercent(), share);
+		return marketPrice(itemId, TownStock.shopListPrice(shop, (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L), _traders.pricePercent(), share)); // moved by the market (FPC-538)
 	}
 
 	/**
@@ -2072,6 +2079,8 @@ public class LivingPopulationManager
 			public long gearOrderMs() { return Math.round(_gearOrderHours * 3_600_000.0); }
 			@Override
 			public long orderPrice(int itemId) { return LivingPopulationManager.this.orderPrice(itemId); }
+			@Override
+			public long marketPrice(int itemId, long base) { return LivingPopulationManager.this.marketPrice(itemId, base); }
 			@Override
 			public long traderCap(String town, int itemId, boolean stackable) { return LivingPopulationManager.this.traderCap(town, itemId, stackable); }
 			@Override
@@ -5727,11 +5736,101 @@ public class LivingPopulationManager
 		}
 	}
 
-	/** @return what a buy order pays for one of an item: OrderPricePercent of its reference price, 0 when it has none */
+	/** @return what a buy order pays for one of an item: OrderPricePercent of its reference price (moved by the market, FPC-538), 0 when it has none */
 	private long orderPrice(int itemId)
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return ((item == null) || (item.getReferencePrice() <= 0)) ? 0L : Math.max(1L, (item.getReferencePrice() * (long) _buyOrderPricePercent) / 100L);
+		return ((item == null) || (item.getReferencePrice() <= 0)) ? 0L : marketPrice(itemId, Math.max(1L, (item.getReferencePrice() * (long) _buyOrderPricePercent) / 100L));
+	}
+
+	/**
+	 * Market prices (FPC-538): moves the price of town stock with what sells and what sits.
+	 * @param on MarketPrices
+	 * @param reviewHours MarketReviewHours: how often prices are reviewed (living clock)
+	 * @param stepPercent MarketStepPercent: how far a price moves in one review
+	 * @param maxPercent MarketMaxPercent: the highest price of an item no NPC shop sells, in percent of today's price
+	 */
+	public void setMarketPrices(boolean on, double reviewHours, int stepPercent, int maxPercent)
+	{
+		_marketPrices = on;
+		_marketReviewHours = Math.max(0.1, reviewHours);
+		_marketStep = Math.max(0, Math.min(50, stepPercent)) / 100.0;
+		_marketMaxPercent = Math.max(100, maxPercent);
+	}
+
+	/**
+	 * @param base what one of the item costs without the market (today's price at this sale)
+	 * @return the price the market asks: base moved by the item's factor, never under what the trader pays and never over the NPC
+	 *         shop price (or MarketMaxPercent of base for an item no shop sells); base itself while the market is off, and for shots
+	 */
+	long marketPrice(int itemId, long base)
+	{
+		if (!_marketPrices || (base <= 0L) || (ShotCrafting.byShot(itemId) != null))
+		{
+			return base;
+		}
+		final double factor = _market.factor(itemId);
+		if (factor == 1.0)
+		{
+			return base;
+		}
+		final ColdLife.Storage storage = _storage;
+		final GearCatalog gear = _gear;
+		final long shop = (gear == null) ? 0L : gear.vendorPrice(itemId);
+		return MarketPrices.price(base, factor, (storage == null) ? 0L : storage.traderPrice(itemId), (shop > 0L) ? shop : ((base * _marketMaxPercent) / 100L));
+	}
+
+	/** @return the market factor of an item for the player stores' own pricing (1.0 while the market is off, and for shots) */
+	double marketFactor(int itemId)
+	{
+		return (!_marketPrices || (ShotCrafting.byShot(itemId) != null)) ? 1.0 : _market.factor(itemId);
+	}
+
+	/** Reviews the market prices every MarketReviewHours (FPC-538): what sat unsold gets cheaper, what sold out or is wanted dearer. */
+	private void reviewMarket(long now)
+	{
+		if (!_marketPrices || !_market.due(now, Math.round(_marketReviewHours * 3_600_000.0)))
+		{
+			return;
+		}
+		final ColdLife.Storage storage = _storage;
+		final GearCatalog gear = _gear;
+		if (storage == null)
+		{
+			return;
+		}
+		final Set<Integer> stocked = new HashSet<>();
+		_townStock.totals().values().forEach(items -> items.forEach((itemId, count) ->
+		{
+			if (count > 0L)
+			{
+				stocked.add(itemId);
+			}
+		}));
+		final Set<Integer> wanted = new HashSet<>();
+		_buyOrders.orders().forEach(order -> wanted.add(order.itemId()));
+		final int moves = _market.review(stocked, wanted, _marketStep, itemId ->
+		{
+			if (ShotCrafting.byShot(itemId) != null)
+			{
+				return null; // shots keep the Merchant's own pricing and the shot stalls
+			}
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			final long base = Math.max(storage.traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice());
+			if (base <= 0L)
+			{
+				return null;
+			}
+			final long shop = (gear == null) ? 0L : gear.vendorPrice(itemId);
+			final long ceiling = (shop > 0L) ? shop : ((base * _marketMaxPercent) / 100L);
+			return new double[]
+			{
+				storage.traderPrice(itemId) / (double) base,
+				ceiling / (double) base
+			};
+		}, now);
+		_stateFiles.saveMarketPrices();
+		LOGGER.info("LivingPopulation: market review moved " + moves + " price(s); " + _market.factors().size() + " item(s) off today's price.");
 	}
 
 	/**
@@ -5862,6 +5961,26 @@ public class LivingPopulationManager
 			final BuyOrders.Refine plan = refines.get(i);
 			final ColdBot crafter = botById(plan.crafter());
 			sb.append((i == 0) ? "" : ",").append("{\"item\":").append(plan.productId()).append(",\"name\":\"").append(jsonText(itemName(plan.productId()))).append("\",\"count\":").append(plan.crafts() * plan.perCraft()).append(",\"town\":\"").append(jsonText(plan.town())).append("\",\"crafter\":\"").append(jsonText((crafter == null) ? String.valueOf(plan.crafter()) : crafter.getName())).append("\"}");
+		}
+		sb.append("]}");
+		return sb.toString();
+	}
+
+	/** @return the market prices for the Market view (FPC-538): the switch, the last review and up to 300 items off today's price, the furthest first */
+	String marketPricesJson()
+	{
+		final ColdLife.Storage storage = _storage;
+		final List<Map.Entry<Integer, Double>> moved = new ArrayList<>(_market.factors().entrySet());
+		moved.sort(java.util.Comparator.comparingDouble((Map.Entry<Integer, Double> entry) -> Math.abs(Math.log(entry.getValue()))).reversed());
+		final StringBuilder sb = new StringBuilder();
+		sb.append("{\"on\":").append(_marketPrices).append(",\"reviewHours\":").append(_marketReviewHours).append(",\"stepPercent\":").append(Math.round(_marketStep * 100.0)).append(",\"reviewedAt\":").append(_market.reviewedAt()).append(",\"moved\":").append(moved.size()).append(",\"items\":[");
+		for (int i = 0; i < Math.min(300, moved.size()); i++)
+		{
+			final int itemId = moved.get(i).getKey();
+			final long now = (storage == null) ? 0L : storage.stockPrice(itemId);
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			final long base = Math.max((storage == null) ? 0L : storage.traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice());
+			sb.append((i == 0) ? "" : ",").append("{\"item\":").append(itemId).append(",\"name\":\"").append(jsonText(itemName(itemId))).append("\",\"factor\":").append(Math.round(moved.get(i).getValue() * 1000.0) / 1000.0).append(",\"moved\":").append(_market.moved(itemId)).append(",\"base\":").append(base).append(",\"price\":").append(now).append('}');
 		}
 		sb.append("]}");
 		return sb.toString();
@@ -6261,7 +6380,9 @@ public class LivingPopulationManager
 		@Override public void setPopulationTarget(int value) { _populationTarget = value; }
 		@Override public GearCatalog gear() { return _gear; }
 		@Override public BuyOrders buyOrderBook() { return _buyOrders; }
+		@Override public MarketPrices marketPrices() { return _market; }
 		@Override public String buyOrdersJson() { return LivingPopulationManager.this.buyOrdersJson(); }
+		@Override public String marketPricesJson() { return LivingPopulationManager.this.marketPricesJson(); }
 		@Override public Set<Long> removals() { return _removals; }
 		@Override public boolean resetPending() { return _resetPending; }
 		@Override public void setResetPending(boolean value) { _resetPending = value; }
@@ -6321,6 +6442,8 @@ public class LivingPopulationManager
 	{
 		_stateFiles.loadGearOrders();
 		_stateFiles.loadBuyOrders();
+		_stateFiles.loadMarketPrices();
+		_townStock.setSaleListener(_market::noteSold); // sales are counted on or off, so turning the market on starts from real numbers
 	}
 
 	private Path requestsFile()
@@ -6342,6 +6465,7 @@ public class LivingPopulationManager
 	{
 		_stateFiles.saveGearOrders();
 		_stateFiles.saveBuyOrders(); // FPC-539: the buy orders and the adena they hold go with them
+		_stateFiles.saveMarketPrices(); // FPC-538
 	}
 
 	private Path clansFile()
@@ -6966,6 +7090,7 @@ public class LivingPopulationManager
 		}
 		_orders.gearOrders().clear();
 		_buyOrders.clear(); // the bots' buy orders and the adena they held go with their bots
+		_market.clear(); // FPC-538: a new market starts from today's prices
 		_wanted.clear(); // the crafters that posted these are gone
 		_recipeGoalsAt = Long.MIN_VALUE; // the recipe goals are posted again on the next tick
 		saveLedger();
@@ -6974,6 +7099,7 @@ public class LivingPopulationManager
 		saveRequests(); // before the orders: what is owed to players is on disk before their orders are gone
 		saveGearOrders();
 		_stateFiles.saveBuyOrders();
+		_stateFiles.saveMarketPrices();
 		try
 		{
 			saveTownStock();

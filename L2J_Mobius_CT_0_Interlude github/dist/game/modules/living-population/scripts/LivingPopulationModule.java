@@ -269,6 +269,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 1.0));
 		LivingPopulationManager.getInstance().setHunterListings(context.config().getBoolean("HuntersOwnLoot", false), context.config().getDouble("HunterListingHours", 24.0));
 		LivingPopulationManager.getInstance().setUnsoldListingPrice(context.config().getInt("UnsoldListingPricePercent", 0));
+		LivingPopulationManager.getInstance().setMarketPrices(context.config().getBoolean("MarketPrices", false), context.config().getDouble("MarketReviewHours", 6.0), context.config().getInt("MarketStepPercent", 5), context.config().getInt("MarketMaxPercent", 200));
 		LivingPopulationManager.getInstance().setBuyOrders(context.config().getBoolean("BuyOrders", false), context.config().getDouble("BuyOrderHours", 24.0), context.config().getInt("BuyOrderPricePercent", 100), context.config().getInt("BuyOrderBudgetPercent", 50));
 		LivingPopulationManager.getInstance().setShotShops(context.config().getBoolean("ShotShops", false), context.config().getInt("ShotShopPricePercent", 150));
 		LivingPopulationManager.getInstance().setGearFromBots(context.config().getBoolean("GearFromBotsFirst", false), context.config().getInt("GearTradePricePercent", 100), context.config().getDouble("GearOrderHours", 6.0));

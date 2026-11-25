@@ -274,6 +274,8 @@ final class LivingPopulationLifecycle
 		boolean orderableBy(int itemId, long buyer);
 		boolean craftedByOther(int itemId, long buyer);
 		long shotFloor(int itemId);
+		/** @return the market factor of an item (FPC-538), 1.0 while the market is off */
+		double marketFactor(int itemId);
 		void listenForQuestKills(ColdQuest.Data quests);
 		void dropQuestKillListeners();
 		void listenForCrystalKills();
@@ -637,7 +639,9 @@ final class LivingPopulationLifecycle
 			_host.setStockSaving(_host.townStockDao().load(_host.townStock()));
 			_host.dao().setTownStock(_host.stockSaving() ? _host.townStock() : null); // a bot's trader sale is saved with its row
 			_host.handoff().setTownStock(_host.townStock());
-			FakePlayerStoreFactory.setSupply(new TownShops(_host.townStock(), () -> (_host.catalog() == null) ? List.of() : _host.catalog().towns(), (id, adena) -> _host.payOwner(id, adena, EconomyLedger.Flow.STORE_SALES, null), _host::shotFloor, _host::storePrice, _host::isFish));
+			final TownShops shops = new TownShops(_host.townStock(), () -> (_host.catalog() == null) ? List.of() : _host.catalog().towns(), (id, adena) -> _host.payOwner(id, adena, EconomyLedger.Flow.STORE_SALES, null), _host::shotFloor, _host::storePrice, _host::isFish);
+			shops.setMarket(_host::marketFactor); // FPC-538: the market moves the store's own pricing too
+			FakePlayerStoreFactory.setSupply(shops);
 		}
 		else
 		{

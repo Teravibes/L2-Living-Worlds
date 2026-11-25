@@ -914,6 +914,18 @@ function lpBaseline(m, span, spanWords){
       sales.map(k => '<tr><td>' + escapeHtml(k.label) + '</td><td class="n">' + lpAdena(Number(vanished[k.key]) || 0) + '</td></tr>').join('') +
       '</tbody></table><p class="lp-muted">Paid to the hunters whose listings sold. Only with HuntersOwnLoot or BuyOrders on.</p>';
   }
+  const mp = m.marketPrices;
+  if (mp){
+    // FPC-538: the prices the market moved off today's price, the furthest first.
+    const items = Array.isArray(mp.items) ? mp.items : [];
+    const next = Number(mp.reviewedAt) ? Number(mp.reviewedAt) + Number(mp.reviewHours || 6) * 3600000 : 0;
+    html += '<h4>Market prices' + (mp.on ? '' : ' (off)') + '</h4><p class="lp-muted">' + lpNum(mp.moved || 0) + ' item(s) off today\'s price, ' + lpNum(mp.stepPercent || 0) + '% a step every ' + lpNum(mp.reviewHours || 0) + ' living hours.' +
+      (next ? ' Next review in about ' + lpAge(Math.max(0, next - Number(m.generatedAt || Date.now()))) + ' of living time.' : '') + '</p>' +
+      (items.length ? '<div class="lp-mk-scroll"><table class="lp-mk-table"><thead><tr><th>Item</th><th class="n">Today\'s price</th><th class="n">Market price</th><th class="n">Change</th><th>Last move</th></tr></thead><tbody>' +
+        items.map(r => '<tr><td>' + lpItemCell(r.item, r.name) + '</td><td class="n">' + lpAdena(r.base) + '</td><td class="n">' + lpAdena(r.price) + '</td><td class="n">' + ((Number(r.factor) >= 1 ? '+' : '') + Math.round(100 * (Number(r.factor) - 1)) + '%') + '</td><td>' + (Number(r.moved) > 0 ? '&#9650; up' : Number(r.moved) < 0 ? '&#9660; down' : '-') + '</td></tr>').join('') +
+        '</tbody></table></div><p class="lp-muted">Prices bots pay for town stock. Player stores move by the same change on top of their own pricing.</p>'
+        : '<p class="lp-muted">No price has moved yet.</p>');
+  }
   const bo = m.buyOrders;
   if (bo){
     const orders = Array.isArray(bo.orders) ? bo.orders : [];

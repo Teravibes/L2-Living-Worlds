@@ -91,4 +91,27 @@ public interface FakePlayerStoreSupply
 	 * @param receipt the receipt from {@link #withdraw}
 	 */
 	void restore(Object receipt);
+
+	/**
+	 * A BUY store line's demand (a bot stall's buy order, FPC-593).
+	 * @param source the line's source
+	 * @param itemId the item
+	 * @return how many of it are still wanted; 0 when the source is not a demand this supply knows
+	 */
+	default int wants(Object source, int itemId)
+	{
+		return 0;
+	}
+
+	/**
+	 * A player sold items into a BUY store line that has a source: the supply takes them and pays for them.
+	 * @param source the line's source
+	 * @param itemId the item
+	 * @param count how many the player gave up
+	 * @return the adena the player gets, or -1 when the demand is gone (the player gets the items back)
+	 */
+	default long delivered(Object source, int itemId, int count)
+	{
+		return -1L;
+	}
 }

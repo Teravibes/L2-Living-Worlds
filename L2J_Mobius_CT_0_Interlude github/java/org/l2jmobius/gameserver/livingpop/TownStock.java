@@ -689,6 +689,38 @@ public final class TownStock
 	}
 
 	/**
+	 * @param town a town
+	 * @param owner an owner id
+	 * @return item to how many that owner has in that town (a bot stall's goods, FPC-593)
+	 */
+	public Map<Integer, Long> ownerItems(String town, long owner)
+	{
+		final Map<Integer, Long> items = new TreeMap<>();
+		_listings.forEach((key, count) ->
+		{
+			if ((key.owner() == owner) && key.town().equals(town) && (count > 0L))
+			{
+				items.merge(key.itemId(), count, Long::sum);
+			}
+		});
+		return items;
+	}
+
+	/** @return every owner with stock in a town, held stock left out */
+	public Map<String, Set<Long>> owners()
+	{
+		final Map<String, Set<Long>> owners = new TreeMap<>();
+		_listings.forEach((key, count) ->
+		{
+			if ((count > 0L) && !isHeld(key.owner()))
+			{
+				owners.computeIfAbsent(key.town(), town -> new java.util.TreeSet<>()).add(key.owner());
+			}
+		});
+		return owners;
+	}
+
+	/**
 	 * @param botId a bot
 	 * @return item to how many is held for that bot alone ({@link #held}), in all towns together
 	 */

@@ -549,6 +549,34 @@ public class ColdBotDao
 	}
 
 	/**
+	 * @param charId a bot's character
+	 * @return {sex, face, hairStyle, hairColor} of the character (its bot stall's look, FPC-593), or null when it cannot be read
+	 */
+	public int[] looks(long charId)
+	{
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("SELECT sex, face, hairStyle, hairColor FROM characters WHERE charId=?"))
+		{
+			ps.setLong(1, charId);
+			try (ResultSet rs = ps.executeQuery())
+			{
+				return rs.next() ? new int[]
+				{
+					rs.getInt(1),
+					rs.getInt(2),
+					rs.getInt(3),
+					rs.getInt(4)
+				} : null;
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the look of character " + charId + ": " + e.getMessage(), e);
+			return null;
+		}
+	}
+
+	/**
 	 * @param charId a character id
 	 * @return whether that character exists and belongs to the Living Population account (only those may be deleted
 	 *         with their bot)

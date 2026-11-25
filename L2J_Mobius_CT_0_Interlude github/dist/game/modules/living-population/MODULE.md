@@ -285,6 +285,17 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   crafters' shelf ever asks. The adena paid to a stall leaves the world (the Market view's "Shots from the shot stalls"
   line). Bots plan their shot trips at the stall price when the shelf is short, so a trip always brings shots back if
   they can pay. Bots only: players see the crafted stock alone.
+- **Bot stalls** (`BotStalls`, off by default, FPC-593). Living bots keep a store in town while they hunt, like an offline
+  shop: a figure with the bot's name, class, race, face, hair and worn gear, titled `[Offline]`. The bot goes on hunting and
+  may be seen live elsewhere at the same time; whispers to that name reach the bot. A SELL stall sells the bot's own goods in
+  that town (its loot listings and its own stock, never what is held for it) at the town stock prices, and the bot is paid. A
+  BUY stall shows the bot's biggest open buy orders there: a player who sells into one is paid from the adena the order holds,
+  and the items wait in the town for the bot alone, like a hunter's delivery (gear wishes included). The town trader's own
+  stock sells from "Town trader" stalls. `BotStallTowns` caps each town as town:sell:buy:trader (Giran 80, 40 and 30 by
+  default); the bots with the most goods or orders get most spots, a fifth by chance, and the spots are dealt again every
+  `BotStallRotateHours` (3). While it is on, the town crowd's SELL and BUY vendors are taken out; `FakePlayerTownCrowd = False`
+  in FakePlayers.ini takes out the rest of the crowd. Stalls hold nothing of their own: they are rebuilt from the saved
+  stock and orders. The Market view lists the standing stalls per town.
 - **Refining.** When the wanted material is something a dwarf makes from raw loot (Coke, Steel, Leather, Braided
   Hemp and the like, read from the dwarven recipes) and the crafter's craft level allows it, the crafter orders the
   raw materials instead and refines them itself once it holds enough in the town stock. Refining uses up the raw

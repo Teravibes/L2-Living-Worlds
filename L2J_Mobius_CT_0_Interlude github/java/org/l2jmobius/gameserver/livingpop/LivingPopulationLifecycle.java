@@ -276,6 +276,9 @@ final class LivingPopulationLifecycle
 		long shotFloor(int itemId);
 		/** @return the market factor of an item (FPC-538), 1.0 while the market is off */
 		double marketFactor(int itemId);
+
+		/** @return the bot stalls' buy orders, for the BUY stall lines (FPC-593) */
+		TownShops.OrderDesk stallDesk();
 		void listenForQuestKills(ColdQuest.Data quests);
 		void dropQuestKillListeners();
 		void listenForCrystalKills();
@@ -641,6 +644,7 @@ final class LivingPopulationLifecycle
 			_host.handoff().setTownStock(_host.townStock());
 			final TownShops shops = new TownShops(_host.townStock(), () -> (_host.catalog() == null) ? List.of() : _host.catalog().towns(), (id, adena) -> _host.payOwner(id, adena, EconomyLedger.Flow.STORE_SALES, null), _host::shotFloor, _host::storePrice, _host::isFish);
 			shops.setMarket(_host::marketFactor); // FPC-538: the market moves the store's own pricing too
+			shops.setOrders(_host.stallDesk()); // FPC-593: players sell into the bots' buy orders at their stalls
 			FakePlayerStoreFactory.setSupply(shops);
 		}
 		else

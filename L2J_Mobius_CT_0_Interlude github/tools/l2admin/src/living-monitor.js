@@ -926,6 +926,17 @@ function lpBaseline(m, span, spanWords){
         '</tbody></table></div><p class="lp-muted">Prices bots pay for town stock. Player stores move by the same change on top of their own pricing.</p>'
         : '<p class="lp-muted">No price has moved yet.</p>');
   }
+  const st = m.stalls;
+  if (st && (st.on || (Array.isArray(st.towns) && st.towns.length))){
+    // FPC-593: the bot stalls standing in each town, against the town's caps.
+    const towns = Array.isArray(st.towns) ? st.towns : [];
+    const total = towns.reduce((n, t) => n + (Number(t.sell) || 0) + (Number(t.buy) || 0) + (Number(t.trader) || 0), 0);
+    html += '<h4>Bot stalls' + (st.on ? '' : ' (off)') + '</h4><p class="lp-muted">' + lpNum(total) + ' stall(s) standing.</p>' +
+      (towns.length ? '<table class="lp-mk-table"><thead><tr><th>Town</th><th class="n">Selling</th><th class="n">Buying</th><th class="n">Town trader</th></tr></thead><tbody>' +
+        towns.map(t => '<tr><td>' + escapeHtml(String(t.town)) + '</td><td class="n">' + lpNum(Number(t.sell) || 0) + ' / ' + lpNum(Number(t.capSell) || 0) + '</td><td class="n">' + lpNum(Number(t.buy) || 0) + ' / ' + lpNum(Number(t.capBuy) || 0) + '</td><td class="n">' + lpNum(Number(t.trader) || 0) + ' / ' + lpNum(Number(t.capTrader) || 0) + '</td></tr>').join('') +
+        '</tbody></table><p class="lp-muted">Standing against the most allowed (BotStallTowns). A town shows only as many as it has bots with goods or buy orders there.</p>'
+        : '<p class="lp-muted">No stall is standing yet: they go up within a minute of the stock or the orders changing.</p>');
+  }
   const bo = m.buyOrders;
   if (bo){
     const orders = Array.isArray(bo.orders) ? bo.orders : [];

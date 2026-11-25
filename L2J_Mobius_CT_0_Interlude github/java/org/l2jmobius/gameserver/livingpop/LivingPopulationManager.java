@@ -447,6 +447,7 @@ public class LivingPopulationManager
 		@Override public void newAnalysisRun() { LivingPopulationManager.this.newAnalysisRun(); }
 		@Override public long storePrice(int itemId) { return LivingPopulationManager.this.storePrice(itemId); }
 		@Override public double marketFactor(int itemId) { return LivingPopulationManager.this.marketFactor(itemId); }
+		@Override public TownShops.OrderDesk stallDesk() { return _stalls; }
 		@Override public boolean orderableBy(int itemId, long buyer) { return LivingPopulationManager.this.orderableBy(itemId, buyer); }
 		@Override public boolean craftedByOther(int itemId, long buyer) { return LivingPopulationManager.this.craftedByOther(itemId, buyer); }
 		@Override public long shotFloor(int itemId) { return LivingPopulationManager.this.shotFloor(itemId); }
@@ -2239,6 +2240,7 @@ public class LivingPopulationManager
 	 */
 	synchronized void syncShopkeepers()
 	{
+		_stalls.sync(false); // the bot stalls follow the same stock, at most once a minute (FPC-593)
 		final ZoneCatalog catalog = _catalog;
 		if ((catalog == null) || (FakePlayerStoreFactory.supply() == null))
 		{
@@ -2883,6 +2885,35 @@ public class LivingPopulationManager
 	 * @param on ShotShops
 	 * @param pricePercent ShotShopPricePercent: the stall price in percent of the crafters' plain price
 	 */
+	/** The bot stalls (FPC-593): living bots keep a store in town, titled [Offline], while they hunt. */
+	private final LivingPopulationStalls _stalls = new LivingPopulationStalls(new LivingPopulationStalls.Host()
+	{
+		@Override public TownStock townStock() { return _townStock; }
+		@Override public BuyOrders buyOrders() { return _buyOrders; }
+		@Override public ColdBot botById(long id) { return LivingPopulationManager.this.botById(id); }
+		@Override public ColdBotDao dao() { return _dao; }
+		@Override public ZoneCatalog catalog() { return _catalog; }
+		@Override public WantedList wanted() { return _wanted; }
+		@Override public Set<Integer> shopkeeperItems() { return LivingPopulationManager.this.shopkeeperItems(); }
+		@Override public boolean isBotId(long id) { return LivingPopulationManager.this.isBotId(id); }
+	});
+
+	/**
+	 * @param on BotStalls
+	 * @param towns BotStallTowns: town:sell:buy:trader caps
+	 * @param rotateHours BotStallRotateHours
+	 */
+	public void setBotStalls(boolean on, String towns, double rotateHours)
+	{
+		_stalls.configure(on, towns, rotateHours);
+	}
+
+	/** @return the bot stalls for the Market view (FPC-593) */
+	String stallsJson()
+	{
+		return _stalls.json();
+	}
+
 	public void setShotShops(boolean on, int pricePercent)
 	{
 		_shotShops = on;
@@ -6439,6 +6470,7 @@ public class LivingPopulationManager
 		@Override public MarketPrices marketPrices() { return _market; }
 		@Override public String buyOrdersJson() { return LivingPopulationManager.this.buyOrdersJson(); }
 		@Override public String marketPricesJson() { return LivingPopulationManager.this.marketPricesJson(); }
+		@Override public String stallsJson() { return LivingPopulationManager.this.stallsJson(); }
 		@Override public Set<Long> removals() { return _removals; }
 		@Override public boolean resetPending() { return _resetPending; }
 		@Override public void setResetPending(boolean value) { _resetPending = value; }

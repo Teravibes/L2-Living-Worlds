@@ -478,7 +478,7 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		}
 
 		int deployed = 0;
-		if (_populations.isEmpty())
+		if (_populations.isEmpty() && FakePlayersConfig.FAKE_PLAYER_TOWN_CROWD)
 		{
 			final Population fallback = new Population();
 			fallback.name = "default";
@@ -500,6 +500,10 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		{
 			for (Population population : _populations)
 			{
+				if (!FakePlayersConfig.FAKE_PLAYER_TOWN_CROWD || ((population.storeType != null) && _storeKindsOff.contains(population.storeType)))
+				{
+					continue; // no town crowd, or bot stalls stand in for these vendors (FPC-593)
+				}
 				int groupDeployed = 0;
 				for (int i = 0; i < population.count; i++)
 				{
@@ -691,6 +695,17 @@ public class FakePlayerBehaviorManager implements IXmlReader
 	 */
 	public void restockShopkeeper(Npc npc, List<FakePlayerStoreItem> stock)
 	{
+		restockShopkeeper(npc, stock, false);
+	}
+
+	/**
+	 * As {@link #restockShopkeeper(Npc, List)}, for a SELL or a BUY store (a bot stall, FPC-593).
+	 * @param npc the vendor
+	 * @param stock what it sells, or what it buys
+	 * @param buying whether it is a BUY store
+	 */
+	public void restockShopkeeper(Npc npc, List<FakePlayerStoreItem> stock, boolean buying)
+	{
 		final FakePlayerAppearance look = npc.getFakePlayerAppearance();
 		if (look == null)
 		{
@@ -700,8 +715,8 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		synchronized (look.storeLock())
 		{
 			final List<FakePlayerStoreItem> lines = FakePlayerStoreFactory.carryOver(look.getStoreItems(), stock);
-			final int storeType = lines.isEmpty() ? 0 : PrivateStoreType.SELL.getId();
-			final String title = lines.isEmpty() ? "" : FakePlayerStoreFactory.title("SELL", lines);
+			final int storeType = lines.isEmpty() ? 0 : (buying ? PrivateStoreType.BUY : PrivateStoreType.SELL).getId();
+			final String title = lines.isEmpty() ? "" : FakePlayerStoreFactory.title(buying ? "BUY" : "SELL", lines);
 			changed = (look.getPrivateStoreType() != storeType) || !title.equals(look.getStoreMessage());
 			look.setStoreItems(lines);
 			look.setStore(storeType, title);
@@ -709,6 +724,88 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		if (changed)
 		{
 			refreshFakePlayerVisual(npc);
+		}
+	}
+
+	/**
+	 * Places a vendor with a given look (a bot stall, FPC-593): it takes no part in the town crowd's behavior, and its store
+	 * opens at its first restock.
+	 * @param where where it sits
+	 * @param look its name, title and look
+	 * @return the vendor, or {@code null} when it could not be placed
+	 */
+	public Npc placeStall(Location where, FakePlayerAppearance look)
+	{
+		final int groundZ = GeoEngine.getInstance().getHeight(where.getX(), where.getY(), where.getZ());
+		final Npc npc = placeBot(new Location(where.getX(), where.getY(), groundZ), Rnd.get(65536), look, null);
+		if (npc != null)
+		{
+			_shopkeepers.add(npc.getObjectId());
+		}
+		return npc;
+	}
+
+	/**
+	 * A spot for a store in the town crowd's store areas (FakePlayerBehavior.xml) near a point, the street level kept.
+	 * @param buying a BUY store's area, else a SELL store's
+	 * @param x near this point
+	 * @param y near this point
+	 * @param range how far the area's center may be
+	 * @return the spot, or null when no store area of that kind is in range (or the file was not read)
+	 */
+	public Location storeSpot(boolean buying, int x, int y, int range)
+	{
+		final List<Population> areas = new ArrayList<>();
+		for (Population population : _populations)
+		{
+			final String kind = population.storeType;
+			if ((kind == null) || (buying ? !kind.equals("BUY") : !(kind.equals("SELL") || kind.equals("PACKAGE"))))
+			{
+				continue;
+			}
+			final long dx = population.center.getX() - x;
+			final long dy = population.center.getY() - y;
+			if (((dx * dx) + (dy * dy)) <= ((long) range * range))
+			{
+				areas.add(population);
+			}
+		}
+		return areas.isEmpty() ? null : randomSpawnPoint(areas.get(Rnd.get(areas.size())));
+	}
+
+	private volatile Set<String> _storeKindsOff = Set.of();
+
+	/**
+	 * Takes the town crowd's store vendors of some kinds out of the world, and keeps them out of later deploys (the Living
+	 * Population's bot stalls stand in their place, FPC-593).
+	 * @param kinds store kinds (SELL, PACKAGE, BUY, CRAFT); empty to place them again from the next deploy
+	 */
+	public void setStoreKindsOff(Set<String> kinds)
+	{
+		_storeKindsOff = Set.copyOf(kinds);
+		if (kinds.isEmpty())
+		{
+			return;
+		}
+		int removed = 0;
+		for (Map.Entry<Integer, BotState> entry : _bots.entrySet())
+		{
+			final Population population = entry.getValue().population;
+			if ((population == null) || (population.storeType == null) || !kinds.contains(population.storeType))
+			{
+				continue;
+			}
+			final WorldObject object = World.getInstance().findObject(entry.getKey());
+			_bots.remove(entry.getKey());
+			if ((object != null) && object.isNpc())
+			{
+				object.asNpc().deleteMe();
+				removed++;
+			}
+		}
+		if (removed > 0)
+		{
+			LOGGER.info(getClass().getSimpleName() + ": Took " + removed + " town crowd store vendor(s) out: bot stalls stand in their place.");
 		}
 	}
 

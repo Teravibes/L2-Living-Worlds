@@ -72,6 +72,9 @@ final class LivingPopulationStateFiles
 		String buyOrdersJson();
 		/** @return the market prices for the Market view (FPC-538) */
 		String marketPricesJson();
+
+		/** @return the bot stalls for the Market view (FPC-593) */
+		String stallsJson();
 		HotColdHandoff handoff();
 		TownStock townStock();
 		ColdLife.Storage storage();
@@ -361,7 +364,7 @@ final class LivingPopulationStateFiles
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 			return (item == null) ? 0L : _host.traderCap(town, itemId, item.isStackable());
 		}, now);
-		final String market = json.endsWith("}") ? (json.substring(0, json.length() - 1) + ",\"buyOrders\":" + _host.buyOrdersJson() + ",\"marketPrices\":" + _host.marketPricesJson() + "}") : json; // FPC-539
+		final String market = json.endsWith("}") ? (json.substring(0, json.length() - 1) + ",\"buyOrders\":" + _host.buyOrdersJson() + ",\"marketPrices\":" + _host.marketPricesJson() + ",\"stalls\":" + _host.stallsJson() + "}") : json; // FPC-539
 		Files.write(Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-market.json"), market.getBytes(StandardCharsets.UTF_8));
 		saveLedger();
 	}

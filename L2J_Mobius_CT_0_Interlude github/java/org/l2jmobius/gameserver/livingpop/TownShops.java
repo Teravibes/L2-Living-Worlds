@@ -45,6 +45,73 @@ public final class TownShops implements FakePlayerStoreSupply
 	private final IntToLongFunction _price;
 	private final IntPredicate _fish;
 
+	/**
+	 * A bot stall's goods (FPC-593): what one owner has in one town. A bot's stall sells its hunter listings and its own stock
+	 * (two owners, one stall); a trader stall sells the trader's stock alone.
+	 * @param town the town
+	 * @param bot the bot, or {@link TownStock#TRADER} for the trader's stock
+	 */
+	public record Stall(String town, long bot)
+	{
+		long[] owners()
+		{
+			return (bot == TownStock.TRADER) ? new long[] { TownStock.TRADER } : new long[] { TownStock.hunter(bot), bot };
+		}
+	}
+
+	/**
+	 * A BUY stall line: one open buy order (FPC-593).
+	 * @param orderId the order
+	 */
+	public record Wants(long orderId)
+	{
+	}
+
+	/** The buy orders a BUY stall line stands for. */
+	public interface OrderDesk
+	{
+		/** @return how many the order still wants, 0 when it is gone */
+		long wants(long orderId);
+
+		/**
+		 * A player sold into the order: the items go to the buyer, and the order's held adena pays the player.
+		 * @return the adena paid, or -1 when the order can not take that many
+		 */
+		long deliver(long orderId, int itemId, long count);
+	}
+
+	private volatile OrderDesk _desk;
+
+	/** @param desk the buy orders behind the BUY stalls, or null */
+	public void setOrders(OrderDesk desk)
+	{
+		_desk = desk;
+	}
+
+	/**
+	 * @param stall a bot or trader stall
+	 * @param skip items it never sells (what a named shopkeeper sells)
+	 * @return what it can sell, priced as the vendors price the town's goods, the most valuable first
+	 */
+	public List<Offer> stallOffers(Stall stall, java.util.Set<Integer> skip)
+	{
+		final Map<Integer, Long> items = new java.util.HashMap<>();
+		for (long owner : stall.owners())
+		{
+			_stock.ownerItems(stall.town(), owner).forEach((itemId, count) -> items.merge(itemId, count, Long::sum));
+		}
+		final List<Offer> offers = new ArrayList<>();
+		items.forEach((itemId, count) ->
+		{
+			if (!skip.contains(itemId) && (count > 0L))
+			{
+				offers.add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), stall, _floor.applyAsLong(itemId), _price.applyAsLong(itemId), _market.applyAsDouble(itemId)));
+			}
+		});
+		offers.sort(java.util.Comparator.comparingLong((Offer offer) -> -Math.max(offer.price(), offer.minPrice()) * (long) offer.count()));
+		return offers;
+	}
+
 	/** Pays a bot: the owner's id and the adena. */
 	@FunctionalInterface
 	public interface PayOwner
@@ -132,13 +199,57 @@ public final class TownShops implements FakePlayerStoreSupply
 	@Override
 	public int available(Object source, int itemId)
 	{
-		return (int) Math.min(Integer.MAX_VALUE, _stock.count((String) source, itemId));
+		if (source instanceof Stall stall)
+		{
+			long count = 0L;
+			for (long owner : stall.owners())
+			{
+				count += _stock.count(stall.town(), owner, itemId);
+			}
+			return (int) Math.min(Integer.MAX_VALUE, count);
+		}
+		return (source instanceof String town) ? (int) Math.min(Integer.MAX_VALUE, _stock.count(town, itemId)) : 0;
 	}
 
 	@Override
 	public Object withdraw(Object source, int itemId, int count)
 	{
-		return _stock.take((String) source, itemId, count);
+		if (source instanceof Stall stall)
+		{
+			final List<TownStock.Listing> taken = new ArrayList<>();
+			long left = count;
+			for (long owner : stall.owners())
+			{
+				final long part = Math.min(left, _stock.count(stall.town(), owner, itemId));
+				final List<TownStock.Listing> got = (part < 1L) ? null : _stock.take(stall.town(), owner, itemId, part);
+				if (got != null)
+				{
+					taken.addAll(got);
+					left -= part;
+				}
+			}
+			if (left > 0L)
+			{
+				_stock.restore(taken); // not that many left: nothing is sold
+				return null;
+			}
+			return taken;
+		}
+		return (source instanceof String town) ? _stock.take(town, itemId, count) : null;
+	}
+
+	@Override
+	public int wants(Object source, int itemId)
+	{
+		final OrderDesk desk = _desk;
+		return ((desk != null) && (source instanceof Wants line)) ? (int) Math.min(Integer.MAX_VALUE, desk.wants(line.orderId())) : 0;
+	}
+
+	@Override
+	public long delivered(Object source, int itemId, int count)
+	{
+		final OrderDesk desk = _desk;
+		return ((desk != null) && (source instanceof Wants line)) ? desk.deliver(line.orderId(), itemId, count) : -1L;
 	}
 
 	@Override

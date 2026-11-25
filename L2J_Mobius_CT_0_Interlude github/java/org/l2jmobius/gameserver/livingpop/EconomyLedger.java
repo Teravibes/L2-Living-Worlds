@@ -171,6 +171,7 @@ public final class EconomyLedger
 		HUNTER_TO_PLAYER(false, "Hunters' listings bought by players"),
 		HUNTER_TO_TRADER(false, "Hunters' listings the trader took after waiting"),
 		HUNTER_TO_ORDER(false, "Hunters' loot sold into buy orders"),
+		PLAYER_TO_ORDER(false, "Players' goods sold into buy orders at the bot stalls (paid from the held adena)"),
 		// FPC-540: gear bots bought from other bots (their listings and the trader's stock, crafted pieces, gear wish orders), to set beside GEAR_TRADE.
 		GEAR_FROM_BOTS(false, "Gear bought from other bots and town stock (listings, crafts, gear orders)");
 

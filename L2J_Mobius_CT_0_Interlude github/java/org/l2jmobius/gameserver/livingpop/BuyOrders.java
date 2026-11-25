@@ -278,6 +278,37 @@ public final class BuyOrders
 		return fills;
 	}
 
+	/** @return the open order with that number, or null when it filled up, ran out or never was */
+	public synchronized Order order(long id)
+	{
+		return _orders.get(id);
+	}
+
+	/**
+	 * Sells items into one order (a player at a bot's buy stall, FPC-593).
+	 * @param id the order
+	 * @param count how many the seller offers
+	 * @return the sale, or null when the order is gone or wants fewer than that
+	 */
+	public synchronized Fill fillOrder(long id, long count)
+	{
+		final Order order = _orders.get(id);
+		if ((order == null) || (count < 1L) || (count > order.count()))
+		{
+			return null;
+		}
+		addPickup(order, count);
+		if (count >= order.count())
+		{
+			_orders.remove(id);
+		}
+		else
+		{
+			_orders.put(id, new Order(order.id(), order.buyer(), order.town(), order.itemId(), order.productId(), order.count() - count, order.price(), order.posted(), order.expires()));
+		}
+		return new Fill(order, count, count * order.price());
+	}
+
 	/**
 	 * Puts sales back that could not be delivered: each order gets its count back (or comes back whole).
 	 * @param fills what {@link #fill} returned

@@ -208,6 +208,10 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/TownCrowd.java" \
             "java/org/l2jmobius/gameserver/livingpop/DropYield.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownStock.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BuyOrders.java" \
+            "java/org/l2jmobius/gameserver/livingpop/MarketPrices.java" \
+            "java/org/l2jmobius/gameserver/livingpop/BotStalls.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ZoneYield.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdRisk.java" \
             "java/org/l2jmobius/gameserver/livingpop/MonsterLedger.java" \
             "java/org/l2jmobius/gameserver/livingpop/SimGameClock.java" \
@@ -335,6 +339,8 @@ jobs:
           java -cp build/test-classes LivingPopulationTest
           java -cp build/test-classes LivingTravelTest
           java -cp build/test-classes EconomyLedgerTest
+          java -cp build/test-classes MarketPricesTest
+          java -cp build/test-classes BotStallsTest
           java -cp build/test-classes LivingClockTest
           java -cp build/test-classes MonsterLedgerTest
           java -cp build/test-classes SiegeCalendarTest

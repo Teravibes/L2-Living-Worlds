@@ -42,8 +42,17 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 public final class RaidDirector
 {
 	/** Tuning, from the module settings. {@code sync}: the world's own boss is the one that is killed (see {@link Host#open}), else the director keeps a respawn clock of its own. {@code excluded}: boss ids parties leave alone. {@code retries}: how many times a party that wiped goes again with the same members before it is disbanded; {@code cooldownMs}: how long each member of a disbanded party stays out of every raid party. {@code botGrandBosses}: bots may take the grand bosses at all (RaidWorldSync also needed; off: no bot ever goes for one). */
-	public record Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded, boolean questBosses, boolean botGrandBosses)
+	public record Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded, boolean questBosses, boolean botGrandBosses, boolean formulaFallback)
 	{
+		/**
+		 * No formula fallback: a bot whose damage on a boss is not measured yet is left out of that boss's check, and a team waits on its buff
+		 * measures. {@code formulaFallback} (RaidFormulaFallback, FPC-573): such a bot counts at the 2.0 formula's damage at 85%, and a team whose buff
+		 * gains are not measured yet goes with none counted.
+		 */
+		public Config(int minLevel, int maxLevel, int levelsBelow, int levelsAbove, long checkMs, long gatherMs, long cooldownMs, int retries, RaidPlanner.Params planner, boolean sync, Set<Integer> excluded, boolean questBosses, boolean botGrandBosses)
+		{
+			this(minLevel, maxLevel, levelsBelow, levelsAbove, checkMs, gatherMs, cooldownMs, retries, planner, sync, excluded, questBosses, botGrandBosses, false);
+		}
 	}
 
 	/**
@@ -116,6 +125,15 @@ public final class RaidDirector
 	{
 		/** @return the bot as a team member against this boss, or null when it cannot go (not free, not strong enough to count) */
 		RaidPlanner.Member member(ColdBot bot, BossInfo boss, ColdLife.Context life);
+
+		/**
+		 * @return what the bot's body brought to its last raid damage measure (P.Atk, attack speed, accuracy, the boss's P.Def), for the raid check's
+		 *         detail line (FPC-571), or null when not measured
+		 */
+		default String raidNote(long botId)
+		{
+			return null;
+		}
 
 		/**
 		 * @param boss the boss being planned for
@@ -286,6 +304,7 @@ public final class RaidDirector
 	}
 
 	private final Map<Integer, ClanRaid> _clanRaids = new HashMap<>(); // clan -> the raid its leader asked for
+	private volatile Set<Integer> _clanBossIds = Set.of(); // the bosses of _clanRaids, read without the lock by the measurer's queue (FPC-568)
 	private final List<ClanResult> _clanResults = new ArrayList<>();
 	private final Map<Integer, String> _clanWhy = new HashMap<>(); // clan -> why its raid did not set off at the last check (FPC-514), not saved: worked out again at each check
 
@@ -304,6 +323,8 @@ public final class RaidDirector
 	private List<BossInfo> _bosses = List.of();
 	private List<BossInfo> _rifts = List.of(); // the six Dimensional Rift areas (Kind.RIFT), kept apart from the raid bosses
 	private long _nextCheck;
+	private final Map<Integer, Boolean> _bossUp = new HashMap<>(); // world boss -> whether it was free at the last check (FPC-556); unknown counts as up
+	private long _nextSurvey; // when the next hourly raid survey line is due (FPC-558)
 	private boolean _sepulcherSpeedLogged; // the 'halls run on the sim clock' line is logged once per faster stretch
 	private volatile boolean _dirty;
 
@@ -465,6 +486,11 @@ public final class RaidDirector
 				taken.add(member.getId());
 			}
 		}
+		final Survey survey = (now >= _nextSurvey) ? new Survey(bots) : null;
+		if (survey != null)
+		{
+			_nextSurvey = now + SURVEY_MS;
+		}
 		final List<BossInfo> bosses = new ArrayList<>(_bosses);
 		if (DimensionalRifts.runs())
 		{
@@ -506,6 +532,7 @@ public final class RaidDirector
 					continue; // the goal waits (or its team's buffs are still being measured)
 				}
 				_clanRaids.remove(clan.clanId());
+				clanBossesChanged();
 				_clanWhy.remove(clan.clanId());
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
 				final boolean started = start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
@@ -528,8 +555,17 @@ public final class RaidDirector
 				continue;
 			}
 			final boolean summoned = boss.kind().summoned();
-			if (!free(boss, now, host))
+			final boolean up = free(boss, now, host);
+			if (boss.kind() == Kind.WORLD)
 			{
+				_bossUp.put(boss.id(), up);
+			}
+			if (!up)
+			{
+				if ((survey != null) && (boss.kind() == Kind.WORLD) && !GRAND_BOSSES.contains(boss.id()) && survey.near(boss))
+				{
+					survey._down++;
+				}
 				continue;
 			}
 			final Map<Long, ColdBot> byId = new HashMap<>();
@@ -567,7 +603,9 @@ public final class RaidDirector
 				final long entryAt = (window != null) ? window.entryAt() : arrive;
 				final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
 				final RaidPlanner.Params p = (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
-				final RaidPlanner.Params params = (limitMs <= 0L) ? p : new RaidPlanner.Params(p.minSize(), p.maxSize(), p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), Math.min(p.maxFightSeconds(), limitMs / 1000.0), p.skillSeconds(), p.clanWeight());
+				// The raid checks (FPC-573) are for raid bosses and grand bosses; a sepulcher run (rooms in waves) keeps the win chance.
+				final RaidPlanner.Params limited = (limitMs <= 0L) ? p : p.withMaxFight(Math.min(p.maxFightSeconds(), limitMs / 1000.0));
+				final RaidPlanner.Params params = (boss.kind() == Kind.SEPULCHER) ? new RaidPlanner.Params(limited.minSize(), limited.maxSize(), limited.minWinChance(), limited.hitScale(), limited.burst(), limited.buffCap(), limited.healSeconds(), limited.maxFightSeconds(), limited.skillSeconds(), limited.clanWeight()) : limited;
 				final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
 				// shortcut: a sepulcher run is fought with the buffers' Member.buff on the whole team (RaidPlanner.fightWaves takes no host buff measure), so it waits on no measuring; upgrade with a fightWaves that takes Buffs.
 				final RaidPlanner.Buffs buffs = (candidates.isEmpty() || (boss.kind() == Kind.SEPULCHER)) ? null : host.buffs(boss, byId);
@@ -602,7 +640,12 @@ public final class RaidDirector
 						}
 					}
 				}
-				if ((team == null) || !host.settled(buffs, team))
+				final boolean settled = (team != null) && host.settled(buffs, team);
+				if ((survey != null) && (entry == null) && (boss.kind() == Kind.WORLD) && (inLevel > 0))
+				{
+					survey.add(boss, candidates, team, settled, params, clanOf, buffs, byId, host);
+				}
+				if (!settled)
 				{
 					continue; // the boss waits (or its team's buffs are still being measured)
 				}
@@ -614,6 +657,204 @@ public final class RaidDirector
 				settle(switched, null, now, life); // the bots that did not go back to their subclass
 			}
 		}
+		if (survey != null)
+		{
+			survey.log();
+		}
+	}
+
+	/** How often the raid survey line is written: once a sim hour (FPC-558). */
+	private static final long SURVEY_MS = 3_600_000L;
+
+	/** The most bosses the survey line names among those whose best team falls short of the win chance. */
+	private static final int SURVEY_NAMED = 5;
+
+	/** How many of the closest bosses get a detail line with their best team's numbers (FPC-566). */
+	private static final int SURVEY_DETAIL = 3;
+
+	/** How many of a team's damage dealers the raid check's dealers line names (FPC-571). */
+	private static final int SURVEY_DEALERS = 8;
+
+	/**
+	 * One check's account of why the world raid bosses with bots in their level range got no party (FPC-558). Before this only the grand
+	 * bosses said why they waited; a run where no boss above level 25 was ever raided said nothing about the cause.
+	 */
+	private final class Survey
+	{
+		private final int _lowest;
+		private final int _highest;
+		int _down;
+		int _went;
+		int _few;
+		int _noTank;
+		int _noHealer;
+		int _measuring;
+		int _weak;
+		private final List<double[]> _short = new ArrayList<>(); // {chance, team size, kill minutes, index into _shortNames}
+		private final List<String> _shortNames = new ArrayList<>();
+		private final List<String> _shortDetail = new ArrayList<>(); // RaidPlanner.explain of each best team (FPC-566)
+		private final List<String> _shortDealers = new ArrayList<>(); // each best team's damage dealers one by one (FPC-571)
+
+		/** @return the team's damage dealers, strongest first: level, class, measured damage with and without shots, weapon, shots held, body note */
+		private String dealers(RaidPlanner.Team team, Map<Long, ColdBot> byId, Host host)
+		{
+			final List<RaidPlanner.Member> dealers = new ArrayList<>();
+			for (RaidPlanner.Member member : team.members())
+			{
+				if (member.seat() == RaidPlanner.Seat.DAMAGE)
+				{
+					dealers.add(member);
+				}
+			}
+			dealers.sort((a, b) -> Double.compare(b.dps(), a.dps()));
+			final StringBuilder sb = new StringBuilder();
+			for (int i = 0; (i < dealers.size()) && (i < SURVEY_DEALERS); i++)
+			{
+				final RaidPlanner.Member member = dealers.get(i);
+				final ColdBot bot = byId.get(member.id());
+				sb.append((i == 0) ? "" : "; ");
+				if (bot == null)
+				{
+					sb.append("bot ").append(member.id());
+				}
+				else
+				{
+					final Integer weapon = ColdLife.gearOf(bot).get(LivingGear.Slot.WEAPON);
+					sb.append(bot.getName()).append(" level ").append(bot.getLevel()).append(" class ").append(bot.getClassId());
+					sb.append(" weapon ").append((weapon == null) ? "none" : ClanGoalDirector.name(weapon));
+					sb.append(", shots ").append(bot.getSoulshots());
+				}
+				sb.append(": ").append(Math.round(member.dps())).append("/s, without shots ").append(Math.round(member.plainDps())).append("/s");
+				final String note = host.raidNote(member.id());
+				if (note != null)
+				{
+					sb.append(" (").append(note).append(')');
+				}
+			}
+			return (sb.length() == 0) ? "none" : sb.toString();
+		}
+
+		Survey(List<ColdBot> bots)
+		{
+			int lowest = Integer.MAX_VALUE;
+			int highest = 0;
+			for (ColdBot bot : bots)
+			{
+				lowest = Math.min(lowest, bot.getLevel());
+				highest = Math.max(highest, bot.getLevel());
+			}
+			_lowest = lowest;
+			_highest = highest;
+		}
+
+		/** @return whether some bot's level could be in the boss's range */
+		boolean near(BossInfo boss)
+		{
+			return (_highest >= (boss.level() - _config.levelsBelow())) && (_lowest <= (boss.level() + levelsAbove()));
+		}
+
+		void add(BossInfo boss, List<RaidPlanner.Member> candidates, RaidPlanner.Team team, boolean settled, RaidPlanner.Params params, java.util.function.LongUnaryOperator clanOf, RaidPlanner.Buffs buffs, Map<Long, ColdBot> byId, Host host)
+		{
+			if (team != null)
+			{
+				if (settled)
+				{
+					_went++;
+				}
+				else
+				{
+					_measuring++;
+				}
+				return;
+			}
+			if (candidates.size() < params.minSize())
+			{
+				_few++;
+				return;
+			}
+			if (candidates.stream().noneMatch(m -> m.seat() == RaidPlanner.Seat.TANK))
+			{
+				_noTank++;
+				return;
+			}
+			if (candidates.stream().noneMatch(m -> m.seat() == RaidPlanner.Seat.HEALER))
+			{
+				_noHealer++;
+				return;
+			}
+			_weak++;
+			// The best this pass could do: every candidate in (up to the size cap), whatever the chance.
+			final int all = Math.min(params.maxSize(), candidates.size());
+			final RaidPlanner.Team best = RaidPlanner.assemble(boss.planned(), candidates, params.withSizes(all, all, 0.0), clanOf, buffs);
+			if (best != null)
+			{
+				_shortNames.add(boss.name() + " (level " + boss.level() + ")");
+				_shortDetail.add(RaidPlanner.explain(boss.planned(), best, params, buffs));
+				_shortDealers.add(dealers(best, byId, host));
+				_short.add(new double[]
+				{
+					best.winChance(),
+					best.members().size(),
+					best.killSeconds() / 60.0,
+					_shortNames.size() - 1
+				});
+			}
+		}
+
+		void log()
+		{
+			final int looked = _down + _went + _few + _noTank + _noHealer + _measuring + _weak;
+			if (looked == 0)
+			{
+				return;
+			}
+			_short.sort((x, y) -> Double.compare(y[0], x[0]));
+			final StringBuilder closest = new StringBuilder();
+			for (int i = 0; (i < _short.size()) && (i < SURVEY_NAMED); i++)
+			{
+				final double[] row = _short.get(i);
+				closest.append((i == 0) ? "" : "; ").append(_shortNames.get((int) row[3])).append(' ').append(Math.round(row[0] * 100.0)).append("% with ").append((int) row[1]).append(" bots, kill ").append(Double.isFinite(row[2]) ? Math.round(row[2]) + " min" : "never");
+			}
+			LOGGER.info("LivingPopulation: raid check, world bosses in the bots' level range: " + _went + " got a party, " + _down + " down (dead, fought or a retry wait), " + _few + " with under " + _config.planner().minSize() + " free bots in range, " + _noTank + " with no tank among them, " + _noHealer + " with no healer, " + _measuring + " waiting on buff measuring, " + _weak + " where the best team stays under the " + Math.round(_config.planner().minWinChance() * 100.0) + "% win chance" + (closest.length() == 0 ? "" : (" (closest: " + closest + ")")) + ".");
+			// The closest bosses' best teams in numbers (FPC-566): what the fight model was given and what it made of it.
+			for (int i = 0; (i < _short.size()) && (i < SURVEY_DETAIL); i++)
+			{
+				final double[] row = _short.get(i);
+				LOGGER.info("LivingPopulation: raid check detail, " + _shortNames.get((int) row[3]) + " at " + Math.round(row[0] * 100.0) + "%: " + _shortDetail.get((int) row[3]) + ".");
+				LOGGER.info("LivingPopulation: raid check dealers, " + _shortNames.get((int) row[3]) + ": " + _shortDealers.get((int) row[3]) + ".");
+			}
+		}
+	}
+
+	/**
+	 * Whether a clan's raid goal may be (or stay) on this boss (FPC-556): a world boss (not a grand boss, a quest boss or a rift) that was up at the
+	 * last check and that no other clan's raid goal or raid is on. Its own raid under way counts as fine.
+	 * @param bossId the boss
+	 * @param clanId the clan
+	 * @return whether the clan may aim at it
+	 */
+	public synchronized boolean clanMayTake(int bossId, int clanId)
+	{
+		final BossInfo boss = boss(bossId);
+		if ((boss == null) || (boss.kind() != Kind.WORLD) || GRAND_BOSSES.contains(bossId))
+		{
+			return false;
+		}
+		for (Raid raid : _raids)
+		{
+			if (raid.boss().id() == bossId)
+			{
+				return (raid.clan() != null) && (raid.clan().clanId() == clanId);
+			}
+		}
+		for (ClanRaid other : _clanRaids.values())
+		{
+			if ((other.clanId() != clanId) && (other.bossId() == bossId))
+			{
+				return false;
+			}
+		}
+		return _bossUp.getOrDefault(bossId, true);
 	}
 
 	/** @return whether a party may go for the boss now: it is up, nobody is at it and no party of ours is on it */
@@ -651,7 +892,9 @@ public final class RaidDirector
 			{
 				switched.add(bot); // in the list at once: settle switches it back whatever happens below
 			}
-			final RaidPlanner.Member member = (ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
+			// A bot with no weapon (its shadow weapon wore out and it has not rearmed yet) is no member of a raid (FPC-579): Morlin raided Sirocco unarmed.
+			final boolean unarmed = (bot.getGear() != null) && (ColdLife.gearOf(bot).get(LivingGear.Slot.WEAPON) == null);
+			final RaidPlanner.Member member = (unarmed || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
 			if (member == null)
 			{
 				if (onMain)
@@ -826,6 +1069,27 @@ public final class RaidDirector
 	public synchronized void requestClanRaid(ClanRaid raid)
 	{
 		_clanRaids.put(raid.clanId(), raid);
+		clanBossesChanged();
+	}
+
+	/** Takes a new snapshot of the clan raids' bosses. Hold this director's lock. */
+	private void clanBossesChanged()
+	{
+		final Set<Integer> ids = new HashSet<>();
+		for (ClanRaid raid : _clanRaids.values())
+		{
+			ids.add(raid.bossId());
+		}
+		_clanBossIds = Set.copyOf(ids);
+	}
+
+	/**
+	 * @return the bosses clans asked to raid, as of the last change: safe to read without this director's lock (the raid measurer reads it under
+	 *         ColdBody.class to measure their teams first, FPC-568)
+	 */
+	public Set<Integer> clanBossIds()
+	{
+		return _clanBossIds;
 	}
 
 	/** Drops a clan's raid goal that has not set off. */
@@ -833,6 +1097,7 @@ public final class RaidDirector
 	{
 		_clanRaids.remove(clanId);
 		_clanWhy.remove(clanId);
+		clanBossesChanged();
 	}
 
 	/** @return why the clan's raid did not set off at the last check, or null when it was not looked at (FPC-514) */
@@ -1151,6 +1416,7 @@ public final class RaidDirector
 				final List<DecisionLog.Event> joined = new ArrayList<>();
 				buyEntry(boss, team, bot, town.name(), joined); // the entry item is paid in full first, before the supplies spend the adena
 				ColdLife.prepareForRaid(bot, life, joined); // consumables first, quickly: the fight uses them
+				ColdLife.newbieBuffsForRaid(bot, now, joined); // planned with them on (FPC-571)
 				ColdLife.moveTo(bot, at);
 				bot.setZone(null);
 				bot.setTown(null);

@@ -91,7 +91,17 @@ final class OfflineRecommends
 			NEXT.put(bot.getId(), now + RecommendRules.nextCheckMs(ThreadLocalRandom.current()));
 			if (due != null)
 			{
-				ThreadPool.execute(() -> recommend(bot, handoff, now)); // the locked database writes stay off the party pass
+				if (LivingClock.speed() > 1)
+				{
+					// FPC-552: above speed 1 the resolver holds the bot it resolves while it reads its party members, so a pool thread holding two bots
+					// (whileCold, lowest id first) could wait on it while it waits on them. On the resolver thread, which runs this pass, no other
+					// resolve is in flight.
+					recommend(bot, handoff, now);
+				}
+				else
+				{
+					ThreadPool.execute(() -> recommend(bot, handoff, now)); // the locked database writes stay off the party pass (at 1x the resolver holds no bot)
+				}
 			}
 		}
 	}

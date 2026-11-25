@@ -97,8 +97,11 @@ public class FakePlayerStoreFactory
 	// How much AA a single vendor offers / wants, so restocked market has believable, finite depth.
 	private static final int ANCIENT_ADENA_SELL_STOCK_MIN = 2000;
 	private static final int ANCIENT_ADENA_SELL_STOCK_MAX = 20000;
-	private static final int ANCIENT_ADENA_BUY_STOCK_MIN = 5000;
-	private static final int ANCIENT_ADENA_BUY_STOCK_MAX = 50000;
+	private static final int ANCIENT_ADENA_BUY_STOCK_MIN = 500_000; // a ton: a player or bot with a big pile of seal stone winnings can sell it all
+	private static final int ANCIENT_ADENA_BUY_STOCK_MAX = 2_000_000;
+	// An AA vendor whose line falls below this share of its minimum is filled again with a fresh roll (it stays open
+	// instead of closing until the next restart).
+	private static final double ANCIENT_ADENA_REFILL_SHARE = 0.25;
 
 	// Small towns keep shots readily available, while full-stock market hubs devote far fewer stalls to them.
 	// Hubs instead reserve a large share for dedicated material sellers, so their much larger populations expose
@@ -802,6 +805,12 @@ public class FakePlayerStoreFactory
 		return (int) Math.max(1L, Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), offer.price())));
 	}
 
+	/** @return the store's own price moved by the supply's market factor (Living Population market prices), clamped to a valid positive int */
+	private static int marketPriced(FakePlayerStoreSupply.Offer offer, int price)
+	{
+		return (offer.factor() == 1.0) ? price : (int) Math.max(1L, Math.min(Integer.MAX_VALUE, Math.round(price * offer.factor())));
+	}
+
 	/** referencePrice * random factor in [lo, hi], clamped to a valid positive int. */
 	private static int priced(int referencePrice, double lo, double hi)
 	{
@@ -876,10 +885,50 @@ public class FakePlayerStoreFactory
 			final ItemTemplate item = items.contains(offer.itemId()) ? ItemData.getInstance().getTemplate(offer.itemId()) : null;
 			if ((item != null) && (offer.count() > 0))
 			{
-				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, (offer.minPrice() > 0) ? offer.minPrice() : priced(effRef(item), 1.0, 1.4)), offer.source()));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, (offer.minPrice() > 0) ? offer.minPrice() : marketPriced(offer, priced(effRef(item), 1.0, 1.4))), offer.source()));
 			}
 		}
 		return stock;
+	}
+
+	/**
+	 * A bot stall's SELL lines (FPC-593): the supply's offers for one stall, priced as the vendors price the town's goods.
+	 * @param offers the stall's offers, the ones to show first first
+	 * @param maxLines the most lines it shows
+	 * @return its lines
+	 */
+	public static List<FakePlayerStoreItem> stallStock(List<FakePlayerStoreSupply.Offer> offers, int maxLines)
+	{
+		final List<FakePlayerStoreItem> stock = new ArrayList<>();
+		for (FakePlayerStoreSupply.Offer offer : offers)
+		{
+			if (stock.size() >= maxLines)
+			{
+				break;
+			}
+			final ItemTemplate item = ItemData.getInstance().getTemplate(offer.itemId());
+			if ((item != null) && (offer.count() > 0))
+			{
+				// Its own pricing is fixed per stall and item (1.0 to 1.4 of reference), so a restock keeps the line and its price.
+				final double markup = 1.0 + (0.4 * (Math.floorMod(java.util.Objects.hash(offer.source(), item.getId()), 1000) / 1000.0));
+				final int own = (int) Math.max(1L, Math.min(Integer.MAX_VALUE, Math.round(effRef(item) * markup)));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), marketPriced(offer, own))), offer.source()));
+			}
+		}
+		return stock;
+	}
+
+	/**
+	 * A bot stall's BUY line (FPC-593).
+	 * @param itemId the item
+	 * @param count how many it wants
+	 * @param price what it pays for one
+	 * @param source the demand behind it (a buy order)
+	 * @return the line
+	 */
+	public static FakePlayerStoreItem demandLine(int itemId, int count, int price, Object source)
+	{
+		return new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), itemId, 0, count, Math.max(1, price), source);
 	}
 
 	/**
@@ -948,7 +997,7 @@ public class FakePlayerStoreFactory
 			final ItemTemplate item = ItemData.getInstance().getTemplate(offer.itemId());
 			if (item != null)
 			{
-				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item), 1.0, 1.4))), offer.source()));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), marketPriced(offer, priced(effRef(item), 1.0, 1.4)))), offer.source()));
 				return true;
 			}
 		}
@@ -1001,7 +1050,7 @@ public class FakePlayerStoreFactory
 			final ItemTemplate item = ItemData.getInstance().getTemplate(offer.itemId());
 			if ((item != null) && (offer.count() > 0))
 			{
-				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), priced(effRef(item), 1.0, 1.4))), offer.source()));
+				stock.add(new FakePlayerStoreItem(STORE_ITEM_OID.getAndIncrement(), item.getId(), 0, offer.count(), (offer.price() > 0) ? supplyPrice(offer) : (int) Math.min(Integer.MAX_VALUE, Math.max(offer.minPrice(), marketPriced(offer, priced(effRef(item), 1.0, 1.4)))), offer.source()));
 			}
 		}
 		if (stock.size() < MIN_SUPPLY_LINES)
@@ -1116,6 +1165,15 @@ public class FakePlayerStoreFactory
 			stock.add(line(item, 0, count, effRef(ANCIENT_ADENA_BUY_UNIT)));
 		}
 		return stock;
+	}
+
+	/**
+	 * @param buying an AA buy vendor (AABUY) rather than a seller (AASELL)
+	 * @return how low its Ancient Adena line may fall before the vendor is filled again
+	 */
+	public static long ancientAdenaRefillBelow(boolean buying)
+	{
+		return (long) ((buying ? ANCIENT_ADENA_BUY_STOCK_MIN : ANCIENT_ADENA_SELL_STOCK_MIN) * ANCIENT_ADENA_REFILL_SHARE);
 	}
 
 	/** Picks one recipe by the same weighted grade roll (capped at {@code maxOrdinal}) used for equipment. */

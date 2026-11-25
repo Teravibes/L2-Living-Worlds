@@ -116,7 +116,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 			@Override
 			public LivingGear.Fit fit(int classId)
 			{
-				return new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
+				return ((classId >= 94) && (classId <= 96)) ? new LivingGear.Fit("MAGIC", Set.of(), true, false, 2) : new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 1);
 			}
 
 			@Override
@@ -150,6 +150,19 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 			palusWeapons.addAll(ColdLife.fitOf(fits, 106, id, 30).weapons());
 		}
 		check("the Palus Knight line always keeps the sword for Sting", palusWeapons.equals(Set.of("SWORD")));
+		final Set<Integer> nukerHands = new HashSet<>();
+		boolean nukerShield = true;
+		for (long id = 1; id <= 200; id++)
+		{
+			final LivingGear.Fit nuker = ColdLife.fitOf(fits, 94, id, 30);
+			nukerHands.add(nuker.hands());
+			nukerShield &= nuker.mage() && (nuker.shield() == (nuker.hands() == 1)) && nuker.equals(ColdLife.fitOf(fits, 94, id, 30));
+		}
+		final LivingGear.Piece arcanaMace = new LivingGear.Piece(6579, "Arcana Mace", LivingGear.Kind.WEAPON, 5, "BLUNT", true, false, false, 225, 175, 0, 0, 48800000L);
+		final LivingGear.Piece imperialStaff = new LivingGear.Piece(6366, "Imperial Staff", LivingGear.Kind.WEAPON, 5, "BLUNT", true, true, false, 274, 193, 0, 0, 48800000L);
+		final LivingGear.Fit oneHandNuker = new LivingGear.Fit("MAGIC", Set.of(), true, true, 1);
+		check("a nuker rolls a two-handed caster weapon or a one-handed one with a shield, always the same for the bot (FPC-585)", nukerHands.equals(Set.of(1, 2)) && nukerShield);
+		check("a one-handed nuker wears the Arcana Mace and not the Imperial Staff (FPC-585)", LivingGear.fits(arcanaMace, oneHandNuker) && !LivingGear.fits(imperialStaff, oneHandNuker) && LivingGear.fits(imperialStaff, fits.fit(94)) && !LivingGear.fits(arcanaMace, fits.fit(94)));
 		ColdLife.holdGear(7L, true);
 		final LivingGear.Piece helmet = new LivingGear.Piece(950, "Helmet", LivingGear.Kind.HEAD, 1, "HEAVY", false, false, false, 0, 0, 20, 0, 100L);
 		check("a held bot's gear rules see nothing that fits, not even a helmet", (ColdLife.fitOf(fits, 19, 7L, 30) == LivingGear.HELD) && !LivingGear.fits(helmet, LivingGear.HELD) && LivingGear.fits(helmet, ColdLife.classFit(fits, 19, 7L, 30)));
@@ -735,6 +748,62 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("the Rogue's quest home is that area's spot nearest the bandits' ground", (questHome != null) && camp.spots().stream().allMatch(spot -> spot.distance(bandit) >= questHome.distance(bandit)));
 		runner.setQuestSkipAt(1L);
 		check("and none while the quest runs on the timer", ColdLife.questHome(runner, camp, actual, shipped) == null);
+		// FPC-583: the Trial of the Pilgrim's Black Willows stand 14,000 from the nearest zone, which lists none of them: the hunt is walked out to, at their spawns.
+		final ColdQuest.Plan pilgrim = actual.plan(215);
+		int willows = -1;
+		for (int i = 0; (pilgrim != null) && (i < pilgrim.tasks().size()); i++)
+		{
+			if (pilgrim.tasks().get(i).hunt() && (pilgrim.tasks().get(i).ground() != null) && pilgrim.tasks().get(i).ground().counts().containsKey(27118))
+			{
+				willows = i;
+			}
+		}
+		check("the Pilgrim's Black Willow hunt is found", willows >= 0);
+		if (willows >= 0)
+		{
+			final ColdQuest.Task willowHunt = pilgrim.tasks().get(willows);
+			final ZoneCatalog.Zone neutral = ColdQuest.zoneOf(shipped, willowHunt.ground());
+			check("the Black Willow hunt is walked, not drawn", !ColdLife.questOnSpot(willowHunt, shipped));
+			final ColdBot elder = bot(38, neutral.name(), 20_000L, 10L, 2L, 5000);
+			elder.setClassId(29);
+			elder.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 30, 0L));
+			elder.setQuestRun(new ColdQuest.State(List.of(215), willows, new HashMap<>()).encode());
+			final ZoneCatalog.Point willowHome = ColdLife.questHome(elder, neutral, actual, shipped);
+			final ZoneCatalog.Point willowAt = willowHunt.ground().at();
+			check("a Pilgrim bot hunts at the Black Willows' spawn, not at " + neutral.name() + "'s spot (" + willowHome + ")", (willowHome != null) && (willowHome.distance(willowAt) < 1.0) && neutral.spots().stream().allMatch(spot -> spot.distance(willowAt) > 3000));
+			check("and still at the area's spot nearest the bandits for the Rogue, whose area reaches them", (questHome != null) && camp.spots().contains(questHome));
+			// FPC-586: a dry spell in the zone of its walked quest hunt does not send it away; the same spell elsewhere does.
+			final ColdLife.Context questWorld = new ColdLife.Context(shipped, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, null, null, null, null, null, null, actual);
+			final List<DecisionLog.Event> questDry = new ArrayList<>();
+			final boolean leftQuestZone = ColdLife.zoneHunted(elder, neutral, 0, 40L * 60_000L, 1_000L, questWorld, questDry);
+			final ZoneCatalog.Zone otherZone = shipped.zones().stream().filter(z -> !z.isStarter() && !z.name().equals(neutral.name())).findFirst().orElse(null);
+			final boolean leftOther = ColdLife.zoneHunted(elder, otherZone, 0, 40L * 60_000L, 2_000L, questWorld, questDry);
+			check("a bot on its Black Willow hunt keeps to Neutral Zone Area 4 through a dry spell, but leaves another dry zone", !leftQuestZone && !elder.getRisk().avoids(neutral.name(), 3_000L) && leftOther);
+		}
+		// FPC-586: the Trial of the Scholar's Shackle (level 45) is too strong for a level 37 bot whatever its zone's level: the hunt is drawn where it hunts.
+		final ColdQuest.Plan scholar = actual.plan(214);
+		ColdQuest.Task shackles = null;
+		for (int i = 0; (scholar != null) && (i < scholar.tasks().size()); i++)
+		{
+			if (scholar.tasks().get(i).hunt() && (scholar.tasks().get(i).ground() != null) && scholar.tasks().get(i).ground().counts().containsKey(20235))
+			{
+				shackles = scholar.tasks().get(i);
+			}
+		}
+		check("the Scholar's Shackle hunt is found", shackles != null);
+		check("with no monster levels known, no quest hunt is too strong", !ColdLife.questTooStrong(37, shackles));
+		ColdLife.setMonsterLevels(id -> (id == 20235) ? 45 : 30);
+		try
+		{
+			final ColdBot scholarBot = bot(37, "Near Woods", 20_000L, 10L, 2L, 5000);
+			check("a level 45 Shackle is too strong for a level 37 bot, not for a level 40 one", ColdLife.questTooStrong(37, shackles) && !ColdLife.questTooStrong(40, shackles));
+			check("so a level 37 bot's Shackle hunt is drawn", ColdLife.questDrawn(scholarBot, shackles, shipped));
+			check("the Pilgrim's Black Willow hunt (level 30 here) is not", (willows < 0) || !ColdLife.questTooStrong(38, pilgrim.tasks().get(willows)));
+		}
+		finally
+		{
+			ColdLife.setMonsterLevels(null);
+		}
 		check("the 28 quests the generator marks run are all walked", (actual.planned().size() == 28) && actual.planned().containsAll(Set.of(401, 402, 211, 212, 217, 218, 222, 228)));
 		check("a first class change on the runner has no timer reason, one on a quest it leaves has", (actual.timerReason(0, 1) == null) && actual.timerReason(44, 45).startsWith("Q414: shortcut: drop chance depends on the items held") && actual.timerReason(53, 54).startsWith("Q417: shortcut:"));
 		final ColdQuest.Plan warrior = actual.plan(401);
@@ -2177,9 +2246,8 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		ColdLife.questHunted(stalled, 7_200_000L, 0L, context, stallLog);
 		check("two hours of hunting on a step that does not move is not yet a stall", (stalled.getQuestSkipAt() == 0L) && (stalled.getQuestStallMs() == 7_200_000L) && (ColdLife.questHunt(stalled, context) != null));
 		ColdLife.questHunted(stalled, 3_600_000L, 1_000L, context, stallLog);
-		check("three hours is: it stops walking the quest, which finishes on the timer, and says so", (stalled.getQuestSkipAt() > 1_000L) && (ColdLife.questHunt(stalled, context) == null) && stallLog.stream().anyMatch(e -> e.text().startsWith("Gave up walking the class change quest Big Quest at step 1")));
-		ColdLife.questHunted(stalled, 600_000L, stalled.getQuestSkipAt(), context, stallLog);
-		check("when the timer ends the quest pays its reward as if walked and the class master is next", (stalled.getQuestSkipAt() == 0L) && (stalled.getQuest().stage() == ClassPath.Stage.RETURN) && (stalled.getLevel() == 22) && stallLog.stream().anyMatch(e -> e.text().equals("Finished the class change quest Big Quest on the timer")));
+		check("three hours is: it stops walking the quest and says so", (ColdLife.questHunt(stalled, context) == null) && stallLog.stream().anyMatch(e -> e.text().startsWith("Gave up walking the class change quest Big Quest at step 1") && e.text().endsWith("finishes it now as if walked")));
+		check("FPC-586: no timer on top of the hours hunted: the quest pays its reward as if walked at once and the class master is next", (stalled.getQuestSkipAt() == 0L) && (stalled.getQuest().stage() == ClassPath.Stage.RETURN) && (stalled.getLevel() == 22));
 		final ColdBot moving = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
 		moving.setClassId(200);
 		moving.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
@@ -2190,7 +2258,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		ColdLife.questHunted(moving, 1_800_000L, 0L, context, new ArrayList<>());
 		check("FPC-442: a bag that moves keeps the step's timing (a rare drop trickling in is not a reason to sit on for ever)", (moving.getQuestSkipAt() == 0L) && (moving.getQuestStallMs() == 9_000_000L));
 		ColdLife.questHunted(moving, 1_800_000L, 1_000L, context, new ArrayList<>());
-		check("and three hours on the step is the limit as before", moving.getQuestSkipAt() > 1_000L);
+		check("and three hours on the step is the limit as before", (moving.getQuestStall() == null) && (moving.getQuest().stage() == ClassPath.Stage.RETURN));
 		final ColdBot stepping = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
 		stepping.setClassId(200);
 		stepping.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
@@ -2211,7 +2279,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		{
 			ColdLife.questHunted(off, 3_600_000L, 0L, context, new ArrayList<>());
 		}
-		check("QuestStallMinutes 0 turns the check off", off.getQuestSkipAt() == 0L);
+		check("QuestStallMinutes 0 turns the check off", (off.getQuest().stage() == ClassPath.Stage.RUN) && (off.getQuestStall() == null));
 		ColdLife.setQuestStallMinutes(180L);
 
 		// 2. A far NPC: the nearest town to it is Beta (no grocer), so the bot takes the gatekeeper there and walks the rest.
@@ -3002,18 +3070,94 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("and the coupon count drops by one", bot.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L);
 		check("no weapon was bought with adena", log.stream().noneMatch(e -> e.text().startsWith("Bought Long Sword")));
 		check("the weapon it took off is kept in its bag for when the shadow one wears out", bot.getItems().held().getOrDefault(10, 0L) == 1L);
+		// FPC-549: a bot out of shots buys none at the grocer for the weapon it swaps away on the same visit, so none are sold back at a loss.
+		final ColdBot dry = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		dry.setGear("weapon:10,chest:20,legs:21");
+		dry.setSoulshots(0L);
+		dry.getItems().takeIn(ColdLife.COUPON_D, 15L);
+		final List<DecisionLog.Event> dryLog = new ArrayList<>();
+		ColdLife.advance(dry, 0L, 0L, context, dryLog);
+		LivingTravelTest.runUntil(dry, 0L, context, dryLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a bot out of shots that swaps a coupon buys no shots for its old weapon", dry.getGear().contains("weapon:16") && dryLog.stream().noneMatch(e -> e.text().startsWith("Shopped in") && e.text().contains("shots")));
+		final ColdBot plain = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		plain.setGear("weapon:10,chest:20,legs:21");
+		plain.setSoulshots(0L);
+		final List<DecisionLog.Event> plainLog = new ArrayList<>();
+		ColdLife.advance(plain, 0L, 0L, context, plainLog);
+		LivingTravelTest.runUntil(plain, 0L, context, plainLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("one with no coupons buys its shots as before", plainLog.stream().anyMatch(e -> e.text().startsWith("Shopped in") && e.text().contains("soulshots")));
+		// FPC-549: a coupon holder whose shadow weapon wore out, in a town with no exchange, buys no stop-gap for the way to the town that
+		// swaps it, and keeps the shots it fired instead of selling them to the vendor.
+		final ColdLife.Context betaOnly = couponContext(0L, "Beta");
+		final ColdBot unarmed = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		unarmed.setGear("chest:20,legs:21");
+		unarmed.setShotItem(1463);
+		unarmed.setSoulshots(800L);
+		unarmed.getItems().takeIn(ColdLife.COUPON_D, 5L);
+		final List<DecisionLog.Event> unarmedLog = new ArrayList<>();
+		ColdLife.advance(unarmed, 0L, 0L, betaOnly, unarmedLog);
+		LivingTravelTest.runUntil(unarmed, 0L, betaOnly, unarmedLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("an unarmed coupon holder goes on to the town that swaps", unarmedLog.stream().anyMatch(e -> e.text().startsWith("Goes to Beta to swap")));
+		check("with no stop-gap bought on the way", unarmedLog.stream().noneMatch(e -> e.text().startsWith("Wore no weapon")));
+		check("and swaps there", unarmed.getGear().contains("weapon:16"));
+		check("keeping the shots it fired", unarmedLog.stream().noneMatch(e -> e.text().contains("old shots")) && (unarmed.getShotItem() == 1463) && (unarmed.getSoulshots() == 800L));
 
 		// When the shadow weapon wears out at the next visit, the next coupon replaces it. It goes to town for potions.
 		final ColdBot worn = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
 		worn.setGear("weapon:16,chest:20,legs:21");
 		worn.getItems().takeIn(ColdLife.COUPON_D, 14L);
-		worn.setShoppedAt(1L);
+		worn.setShadowMs(7_200_000L); // two hours hunted with it, past its 60 minutes
 		final List<DecisionLog.Event> next = new ArrayList<>();
 		final long now = 7_200_000L;
 		ColdLife.advance(worn, now, 0L, context, next);
 		LivingTravelTest.runUntil(worn, now, context, next, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 		check("a worn-out shadow weapon is noticed", next.stream().anyMatch(e -> e.text().endsWith("wore out")));
 		check("and replaced from the next coupon", worn.getGear().contains("weapon:16") && (worn.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 13L));
+		check("the wear counter starts again", worn.getShadowMs() == 0L);
+
+		// FPC-562: only hunting wears it. Time on the road and in town adds nothing, so the same two hours not hunted leave it on.
+		final ColdBot idle = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		idle.setGear("weapon:16,chest:20,legs:21");
+		idle.getItems().takeIn(ColdLife.COUPON_D, 14L);
+		idle.setShoppedAt(1L);
+		final List<DecisionLog.Event> idleLog = new ArrayList<>();
+		ColdLife.advance(idle, now, 0L, context, idleLog);
+		LivingTravelTest.runUntil(idle, now, context, idleLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a shadow weapon not hunted with does not wear out", idleLog.stream().noneMatch(e -> e.text().endsWith("wore out")) && (idle.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L));
+		idle.addShadowMs(90_000L);
+		final ColdBot idleReloaded = bot(20, "Near Woods", 0L, 0L, 0L, 5000);
+		idleReloaded.setStatsJson(idle.getStatsJson());
+		check("the hunted time survives a restart", idleReloaded.getShadowMs() == 90_000L);
+
+		// FPC-561: the wear is checked as the visit begins, so in a town with no exchange it goes on to swap in the same visit, not unarmed to its zone.
+		final ColdBot midVisit = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		midVisit.setGear("weapon:16,chest:20,legs:21");
+		midVisit.setShotItem(1463);
+		midVisit.setSoulshots(800L);
+		midVisit.getItems().takeIn(ColdLife.COUPON_D, 5L);
+		midVisit.setShadowMs(7_200_000L);
+		final List<DecisionLog.Event> midLog = new ArrayList<>();
+		ColdLife.advance(midVisit, now, 0L, betaOnly, midLog);
+		LivingTravelTest.runUntil(midVisit, now, betaOnly, midLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a shadow weapon that wears out in a town with no exchange", midLog.stream().anyMatch(e -> e.text().endsWith("wore out")));
+		check("sends it on to swap in the same visit", midLog.stream().anyMatch(e -> e.text().startsWith("Goes to Beta to swap")) && midVisit.getGear().contains("weapon:16") && (midVisit.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 4L));
+
+		// FPC-563: its old weapon stays in the bag as a spare while it wears a shadow one, and goes on when the shadow one wears out.
+		final ColdBot spare = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		spare.setGear("weapon:16,chest:20,legs:21");
+		spare.getItems().takeIn(11, 1L); // Long Sword
+		spare.getItems().takeIn(10, 1L); // Short Sword, the weaker one
+		final ColdLife.Context stored = storageContext(10, null); // what it keeps is weighed where it can store
+		final Map<Integer, Long> kept = ColdLife.keep(spare, stored);
+		check("the best spare weapon is kept while it wears a shadow one", (kept.getOrDefault(11, 0L) == 1L) && !kept.containsKey(10));
+		final ColdBot noShadow = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
+		noShadow.setGear("weapon:13,chest:20,legs:21");
+		noShadow.getItems().takeIn(11, 1L);
+		check("no spare is kept next to a normal weapon", !ColdLife.keep(noShadow, stored).containsKey(11));
+		final List<DecisionLog.Event> spareLog = new ArrayList<>();
+		spare.setShadowMs(7_200_000L);
+		ColdLife.wearShadowWeapon(spare, now, context, spareLog);
+		check("the spare goes on when the shadow weapon wears out", spare.getGear().contains("weapon:11") && spareLog.stream().anyMatch(e -> e.text().startsWith("Put on Long Sword")));
 
 		// Without coupons, or when its weapon is already better, nothing is swapped.
 		final ColdBot none = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
@@ -3052,6 +3196,14 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final List<DecisionLog.Event> pastDLog = new ArrayList<>();
 		ColdLife.advance(pastD, 0L, 0L, context, pastDLog);
 		check("a bot past D grade wearing a D weapon does not spend its coupons on a D weapon", pastDLog.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (pastD.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
+
+		// FPC-548: the earnings estimate caps kills at the zone's respawn share, so armed and unarmed can earn the same (a level 27
+		// mystic in Mithril Mines: 10.8 kills a minute unarmed, 17.9 with the shadow weapon, both over a cap of 6). That tie must not
+		// stop a bot with no weapon, or a lower grade one, from swapping its coupon.
+		check("a capped estimate does not stop an unarmed bot's swap", !ColdLife.couponValuationVetoes(360.0, 360.0, 1, -1));
+		check("nor a no-grade weapon's swap for a D one", !ColdLife.couponValuationVetoes(360.0, 360.0, 1, 0));
+		check("but a same grade weapon that earns no more is still passed over", ColdLife.couponValuationVetoes(360.0, 360.0, 1, 1));
+		check("and a same grade weapon that earns more is taken", !ColdLife.couponValuationVetoes(400.0, 360.0, 1, 1));
 	}
 
 	/** The Newbie Helper: the set by level and class, the trip to a guide town at no fee, and the hour. */
@@ -3126,6 +3278,17 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("buffs are on before a death", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 3);
 		inGuide.setNewbieBuff(0L, 0);
 		check("and gone after one", ColdLife.activeNewbieBuffs(inGuide, until - 1L).length == 0);
+
+		// FPC-571: a raid member fetches the buffs before it sets off, when its level gets them and none are on.
+		final ColdBot raider = bot(20, "Plain Field", 100_000L, 10L, 2L, 3000);
+		raider.setClassId(18);
+		final List<DecisionLog.Event> raidLog = new ArrayList<>();
+		ColdLife.newbieBuffsForRaid(raider, 1_000L, raidLog);
+		check("a raid member gets the buffs before the raid", (ColdLife.activeNewbieBuffs(raider, 2_000L).length > 0) && raidLog.stream().anyMatch(e -> e.text().equals("Got the Newbie Helper's buffs before the raid")));
+		final List<DecisionLog.Event> againLog = new ArrayList<>();
+		ColdLife.newbieBuffsForRaid(raider, 2_000L, againLog);
+		ColdLife.newbieBuffsForRaid(high, 2_000L, againLog);
+		check("not again while on, and none past the guide's levels", againLog.isEmpty() && (ColdLife.activeNewbieBuffs(high, 3_000L).length == 0));
 	}
 
 }

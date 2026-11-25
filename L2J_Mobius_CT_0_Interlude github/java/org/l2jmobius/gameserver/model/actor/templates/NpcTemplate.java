@@ -130,6 +130,20 @@ public class NpcTemplate extends CreatureTemplate
 		super(set);
 	}
 	
+	/**
+	 * Living World: scales a raid boss's or grand boss's minion by the raid minion multipliers (NpcStatMultipliers.ini, FPC-572). Called once a load by
+	 * NpcData, after every template is read ({@link #set} reads the stock values again on a reload, so it never stacks).
+	 */
+	public void scaleAsRaidMinion()
+	{
+		_baseHpMax *= NpcStatMultipliersConfig.RAID_MINION_HP_MULTIPLIER;
+		_baseMpMax *= NpcStatMultipliersConfig.RAID_MINION_MP_MULTIPLIER;
+		_basePAtk *= NpcStatMultipliersConfig.RAID_MINION_PATK_MULTIPLIER;
+		_baseMAtk *= NpcStatMultipliersConfig.RAID_MINION_MATK_MULTIPLIER;
+		_basePDef *= NpcStatMultipliersConfig.RAID_MINION_PDEF_MULTIPLIER;
+		_baseMDef *= NpcStatMultipliersConfig.RAID_MINION_MDEF_MULTIPLIER;
+	}
+	
 	@Override
 	public void set(StatSet set)
 	{

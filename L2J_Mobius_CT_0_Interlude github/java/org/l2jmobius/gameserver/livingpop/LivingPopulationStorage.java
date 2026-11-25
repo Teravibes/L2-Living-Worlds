@@ -62,6 +62,20 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		long crystalKeep();
 		TravelConfig travelConfig();
 		boolean stockSaving();
+		/** @return whether hunters keep their loot as their own listings in town stock instead of selling it to the trader (FPC-537) */
+		boolean huntersOwnLoot();
+		/** @return the bots' buy orders, or null while they are off (FPC-539) */
+		BuyOrders buyOrders();
+		/** @return the buy order book, on or off (what filled orders brought is picked up either way) */
+		BuyOrders orderBook();
+		/** @return whether gear from bots first is on (FPC-540) */
+		boolean gearFromBots();
+		/** @return how long a gear wish order stays up (FPC-540) */
+		long gearOrderMs();
+		/** @return what a buy order pays for one of an item (BuyOrderPricePercent of its reference price), 0 when it has none */
+		long orderPrice(int itemId);
+		/** @return the price the market asks for one of an item that costs {@code base} without it (FPC-538) */
+		long marketPrice(int itemId, long base);
 		long traderCap(String town, int itemId, boolean stackable);
 		boolean isFish(int itemId);
 		void syncShopkeepers();
@@ -304,7 +318,9 @@ final class LivingPopulationStorage implements ColdLife.Storage
 			public long room(int itemId)
 			{
 				// A wanted item is taken past the usual cap, as many as the crafters still want.
-				return Math.max(Math.max(0L, _host.traderCap(town, itemId, _catalog.stackable(itemId)) - _host.townStock().reservedCount(town, itemId)), _host.wanted().remaining(itemId));
+				final BuyOrders orders = _host.buyOrders(); // and as many as other bots' buy orders still want (FPC-539)
+				final long ordered = (orders == null) ? 0L : orders.wanted(itemId, bot.getId());
+				return Math.max(Math.max(Math.max(0L, _host.traderCap(town, itemId, _catalog.stackable(itemId)) - _host.townStock().reservedCount(town, itemId)), _host.wanted().remaining(itemId)), ordered);
 			}
 
 			@Override
@@ -333,22 +349,51 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	}
 
 	@Override
+	public long vendorPrice(int itemId)
+	{
+		return _catalog.vendorPrice(itemId);
+	}
+
+	@Override
 	public long traderPrice(int itemId)
 	{
 		return (_catalog.vendorPrice(itemId) * _host.traders().pricePercent()) / 100L;
 	}
 
-	/** @return how many of an item the town trader holds that a bot may buy (what players' requests set aside is never sold to a bot) */
+	/**
+	 * @return how many of an item a bot may buy in a town: the trader's stock and the hunters' own loot (FPC-537), less what
+	 *         players' requests set aside, which is never sold to a bot
+	 */
 	private long traderStock(String town, int itemId)
 	{
-		return Math.max(0L, _host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
+		return Math.max(0L, _host.townStock().marketCount(town, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)); // what players' requests set aside is never sold to a bot
+	}
+
+	/**
+	 * Takes items a bot buys from the open stock and pays their owners: a hunter its share of the price (FPC-537), the
+	 * trader nobody (it paid for its stock once, so that share leaves the bot economy).
+	 * @return whether the town had that many for sale (nothing is taken or paid otherwise)
+	 */
+	private boolean takeMarket(String town, int itemId, long count, long paid)
+	{
+		final List<TownStock.Listing> taken = _host.townStock().takeMarket(town, itemId, count);
+		if (taken == null)
+		{
+			return false;
+		}
+		final List<Long> shares = TownStock.shares(taken, paid);
+		for (int i = 0; i < taken.size(); i++)
+		{
+			_host.payOwner(taken.get(i).owner(), shares.get(i), EconomyLedger.Flow.BOT_TRADE_IN, town);
+		}
+		return true;
 	}
 
 	@Override
 	public long traderSellPrice(int itemId)
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+		return _host.marketPrice(itemId, Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice())); // no NPC shop sells it: the stores' lowest price, moved by the market (FPC-538)
 	}
 
 	@Override
@@ -356,11 +401,11 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	{
 		final long price = traderSellPrice(itemId);
 		final long n = ((price <= 0L) || (price > maxPrice)) ? 0L : Math.min(Math.min(count, stocked(town, itemId)), bot.getAdena() / price);
-		if ((n <= 0L) || (_host.townStock().take(town, TownStock.TRADER, itemId, n) == null))
+		final long paid = n * price;
+		if ((n <= 0L) || !takeMarket(town, itemId, n, paid))
 		{
 			return 0L;
 		}
-		final long paid = n * price;
 		bot.setAdena(bot.getAdena() - paid);
 		EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town, paid);
 		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, n, paid);
@@ -379,7 +424,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 				continue;
 			}
 			final long price = traderSellPrice(itemId);
-			if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || (_host.townStock().take(town, TownStock.TRADER, itemId, 1) == null))
+			if ((price <= 0L) || (price > maxPrice) || (bot.getAdena() < price) || !takeMarket(town, itemId, 1L, price))
 			{
 				continue;
 			}
@@ -403,10 +448,10 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		}
 		final Map<Integer, Long> used = new HashMap<>();
 		final Map<Integer, Long> reserved = _host.requests().reserved(-1L); // what players' requests set aside is never sold to a bot
-		// Only what the trader holds: a crafter's parked piece belongs to the hunter it was made for.
+		// Only what the trader and the hunters hold: a crafter's parked piece belongs to the hunter it was made for.
 		_host.townStock().totals().getOrDefault(town, Map.of()).forEach((itemId, count) ->
 		{
-			final long free = _host.townStock().count(town, TownStock.TRADER, itemId) - reserved.getOrDefault(itemId, 0L);
+			final long free = _host.townStock().marketCount(town, itemId) - reserved.getOrDefault(itemId, 0L);
 			if ((free > 0L) && (gear.piece(itemId) != null))
 			{
 				used.put(itemId, free);
@@ -493,6 +538,11 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	@Override
 	public long usedPrice(int itemId)
 	{
+		return _host.marketPrice(itemId, staticUsedPrice(itemId)); // moved by the market like every other stock price (FPC-589)
+	}
+
+	private long staticUsedPrice(int itemId)
+	{
 		// What the town's SELL stores ask, at the middle of their range, never below what the trader paid.
 		final GearCatalog gear = _host.gear();
 		final long shop = (gear == null) ? 0L : gear.vendorPrice(itemId);
@@ -508,14 +558,82 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	@Override
 	public boolean buyUsed(ColdBot bot, String town, int itemId, long price)
 	{
-		// From the trader's own stock only (it paid for it once: the price leaves the bot economy, as for a player buyer), never what a player's request set aside.
-		if (((_host.townStock().count(town, TownStock.TRADER, itemId) - _host.requests().reserved(-1L).getOrDefault(itemId, 0L)) <= 0L) || (_host.townStock().take(town, TownStock.TRADER, itemId, 1) == null))
+		// From the open stock only: a hunter's listing pays the hunter (FPC-537), the trader's pays nobody (it paid for it once: the price
+		// leaves the bot economy, as for a player buyer). Never what a player's request set aside; the caller takes the price from the bot.
+		if ((traderStock(town, itemId) <= 0L) || !takeMarket(town, itemId, 1L, price))
 		{
 			return false;
 		}
 		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, 1L, price);
 		_host.syncShopkeepers();
 		return true;
+	}
+
+	@Override
+	public long orderGear(ColdBot bot, String town, int itemId, int slot, long cash)
+	{
+		final BuyOrders orders = _host.buyOrders();
+		if (!_host.gearFromBots() || (orders == null) || (town == null) || bot.isHotLock())
+		{
+			return -1L; // off, or a live character's purse is its own: the old way
+		}
+		final long now = LivingClock.now();
+		if (orders.missed(bot.getId(), itemId, now))
+		{
+			return -1L; // nobody had it when it last asked: the old way for now
+		}
+		final int product = BuyOrders.gearProduct(slot);
+		if (orders.gearOpen(bot.getId(), product) > 0L)
+		{
+			return 0L; // it waits on its order for this slot
+		}
+		final long price = _host.orderPrice(itemId);
+		if ((price <= 0L) || (price > cash) || (orders.post(bot.getId(), town, itemId, product, 1L, price, now, _host.gearOrderMs()) == null))
+		{
+			return -1L;
+		}
+		EconomyLedger.get().money(EconomyLedger.Flow.BUY_ORDERS, bot, town, price);
+		return price;
+	}
+
+	@Override
+	public boolean waitsOnGear(ColdBot bot, int slot)
+	{
+		final BuyOrders orders = _host.buyOrders();
+		return _host.gearFromBots() && (orders != null) && (orders.gearOpen(bot.getId(), BuyOrders.gearProduct(slot)) > 0L);
+	}
+
+	@Override
+	public Map<Integer, Long> collectGear(ColdBot bot)
+	{
+		final BuyOrders book = _host.orderBook();
+		if ((book == null) || bot.isHotLock())
+		{
+			return Map.of();
+		}
+		final Map<Integer, Long> got = new HashMap<>();
+		for (Map.Entry<BuyOrders.Pickup, Long> entry : book.pickups(bot.getId()).entrySet())
+		{
+			final BuyOrders.Pickup pickup = entry.getKey();
+			// What a hunter sold into the order is staged with its row and counts once that is saved: what is not here yet waits.
+			// It is held for this bot (FPC-588); a piece saved before that sits under its plain id.
+			for (long owner : new long[] { TownStock.held(bot.getId()), bot.getId() })
+			{
+				final long left = book.pickups(bot.getId()).getOrDefault(pickup, 0L);
+				final long here = Math.min(left, _host.townStock().count(pickup.town(), owner, pickup.itemId()));
+				if ((here > 0L) && (_host.townStock().take(pickup.town(), owner, pickup.itemId(), here) != null))
+				{
+					book.pickedUp(pickup, here);
+					bot.getItems().takeIn(pickup.itemId(), here);
+					got.merge(pickup.itemId(), here, Long::sum);
+				}
+			}
+		}
+		if (!got.isEmpty())
+		{
+			_host.syncShopkeepers();
+		}
+		return got;
 	}
 
 	@Override
@@ -574,7 +692,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	public long stockPrice(int itemId)
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice()); // no NPC shop sells it: the stores' lowest price
+		return _host.marketPrice(itemId, Math.max(traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice())); // no NPC shop sells it: the stores' lowest price, moved by the market (FPC-538)
 	}
 
 	@Override
@@ -604,16 +722,65 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	@Override
 	public void toTrader(ColdBot bot, String town, int itemId, long count)
 	{
+		toStock(bot, town, TownStock.TRADER, itemId, count);
+	}
+
+	@Override
+	public boolean listLoot(ColdBot bot, String town, int itemId, long count)
+	{
+		if (!_host.huntersOwnLoot())
+		{
+			return false;
+		}
+		toStock(bot, town, TownStock.hunter(bot.getId()), itemId, count);
+		return true;
+	}
+
+	@Override
+	public long[] sellToOrders(ColdBot bot, String town, int itemId, long count)
+	{
+		final BuyOrders orders = _host.buyOrders();
+		if ((orders == null) || (count < 1L))
+		{
+			return new long[2];
+		}
+		long sold = 0L;
+		long paid = 0L;
+		for (BuyOrders.Fill fill : orders.fill(itemId, count, bot.getId()))
+		{
+			toStock(bot, fill.order().town(), TownStock.held(fill.order().buyer()), itemId, fill.count()); // held for the buyer alone in its town (FPC-588), saved with this hunter's row
+			sold += fill.count();
+			paid += fill.paid();
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_ORDERS, fill.order().town(), itemId, fill.count(), fill.paid());
+			_host.townStock().noteSale(itemId, fill.count()); // a sale for the market prices too (FPC-589)
+			EconomyLedger.get().vanished(EconomyLedger.Vanish.HUNTER_TO_ORDER, town, fill.paid());
+			if (BuyOrders.isGear(fill.order()))
+			{
+				EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_FROM_BOTS, fill.order().town(), fill.paid()); // a gear wish order filled (FPC-540)
+			}
+			final ColdBot buyer = _host.botById(fill.order().buyer());
+			if (buyer != null)
+			{
+				buyer.getDecisions().add(LivingClock.now(), null, bot.getName() + " sold " + DecisionLog.num(fill.count()) + " of item " + itemId + " into its buy order (delivered to " + fill.order().town() + ")");
+			}
+		}
+		return new long[] { sold, paid };
+	}
+
+	/** Puts what a bot brought into a town's stock under an owner, saved with the bot's row when the stock is saved. */
+	private void toStock(ColdBot bot, String town, long owner, int itemId, long count)
+	{
 		if (_host.stockSaving())
 		{
-			_host.townStock().stageSale(bot.getId(), town, itemId, count);
+			_host.townStock().stageSale(bot.getId(), town, owner, itemId, count);
 		}
 		else
 		{
-			_host.townStock().add(town, TownStock.TRADER, itemId, count);
+			_host.townStock().add(town, owner, itemId, count);
 		}
 		bot.soldToTrader(town, itemId); // its row save writes this listing in the same step
-		for (WantedList.Entry filled : _host.wanted().fill(itemId, count))
+		// Held for one buyer, it fills that buyer's wants only; in open stock, anyone's (FPC-590).
+		for (WantedList.Entry filled : TownStock.isHeld(owner) ? _host.wanted().fillFor(TownStock.payee(owner), itemId, count) : _host.wanted().fill(itemId, count))
 		{
 			final ColdBot crafter = _host.botById(filled.wantedBy());
 			if (crafter != null)

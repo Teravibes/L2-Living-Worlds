@@ -196,7 +196,7 @@ final class ColdLifeTravel
 		}
 
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
-		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot, now) : 0L; // a cursed weapon's bearer takes no off-hours
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot) && !onClassQuest(bot)) ? offDutyUntil(bot, now) : 0L; // a cursed weapon's bearer, or a bot on its class change quest, takes no off-hours
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
 		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip && !emergency) || (town == null) || (bot.isHoldTrip() && !emergency)) // a flagged hot bot plans all but the trip
 		{
@@ -599,8 +599,8 @@ final class ColdLifeTravel
 			return;
 		}
 		// Its off-hours (DowntimePercent): every way out of town comes through here, so it stays and hangs out until they end.
-		// A cursed weapon's bearer takes none.
-		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot)) ? offDutyUntil(bot, now) : 0L;
+		// A cursed weapon's bearer, or a bot on its class change quest, takes none.
+		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot) && !onClassQuest(bot)) ? offDutyUntil(bot, now) : 0L;
 		if (offUntil > now)
 		{
 			bot.setActivity(AFK);
@@ -815,8 +815,9 @@ final class ColdLifeTravel
 		});
 		// The stay counts from when it began hunting there; on a trip or in town it is not locked (it is deciding where to go) but the trip still counts against a move.
 		final long minStay = crowdParams.minStayMs();
+		// A zone the bots lately found too little to fight in is not chosen (FPC-546); its quest hunts still go there (questWay).
 		final CrowdRules.Stay stay = ((crowd == null) || !crowdParams.sticky() || (bot.getZone() == null)) ? null : new CrowdRules.Stay(isHunting(bot.getActivity()) ? crowd.stayed(bot.getId(), bot.getZone(), now) : minStay, minStay);
-		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, capacity, avoiding ? avoided.get(0) : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, believed, context), stay, avoided, z -> mayEnter(bot, z));
+		return new ZoneChooser.Situation(level, bot.getRace(), current, town, budget, occupancy, capacity, avoiding ? avoided.get(0) : null, freeTeleport(bot, context), bot.getEscapes() > 0, wary, zoneWorth(bot, believed, context), stay, avoided, z -> mayEnter(bot, z) && !ColdLife.zoneYield().dry(z.name(), now));
 	}
 
 	private static java.util.function.ToDoubleFunction<Zone> zoneWorth(ColdBot bot, java.util.function.ToIntFunction<String> crowd, Context context)

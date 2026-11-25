@@ -136,6 +136,7 @@ public class ColdBot
 	private volatile double _kills;
 	private volatile long _adenaEarned;
 	private volatile long _shoppedAt; // when it last finished its errands in town (0 = never), kept with the counters
+	private volatile long _shadowMs; // hunting time its shadow weapon was used since its last wear check (FPC-562), kept with the counters
 	private volatile int _augWeapon; // the weapon (item id) it augmented (0 = none), kept with the counters: the augmentation belongs to that weapon and goes when it takes another
 	private volatile int _augId; // the augmentation id the server rolled for it (stat12 + (stat34 << 16)), kept with the counters
 	private int _otherAugWeapon; // the class not active now (main or subclass): its augmented weapon and augmentation, kept with the counters
@@ -2437,6 +2438,26 @@ public class ColdBot
 		_shoppedAt = Math.max(0L, shoppedAt);
 	}
 
+	/** @return the hunting and fighting time its shadow weapon was worn since its last wear check (FPC-562) */
+	public long getShadowMs()
+	{
+		return _shadowMs;
+	}
+
+	public void setShadowMs(long ms)
+	{
+		_shadowMs = Math.max(0L, ms);
+	}
+
+	/** Counts time it hunted or fought: a shadow weapon is put on for that only, as a player takes it off between hunts (its mana runs while it is worn). */
+	public synchronized void addShadowMs(long ms)
+	{
+		if (ms > 0L)
+		{
+			_shadowMs = Math.min(Long.MAX_VALUE / 2, _shadowMs + ms);
+		}
+	}
+
 	/**
 	 * @return the {@code stats_json} column value: the bot's decision log, its traits and party history, plus its hunting counters once it
 	 *         has any ({@code {"decisions":[...],"traits":{..},"partners":[..],"counters":{"kills":..,"adena":..}}})
@@ -2486,9 +2507,9 @@ public class ColdBot
 		}
 		final String spareText = _spares.isEmpty() ? "" : _spares.encode(_items.held()); // only the spares it holds are saved; the list itself is not trimmed here (FPC-484)
 		final String spares = spareText.isEmpty() ? "" : (",\"spares\":\"" + spareText + "\"");
-		if ((_subClass != 0) || _noble || !_enchants.isEmpty() || !spares.isEmpty() || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_hallBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || !_gifts.isEmpty() || (_gearRestUntil > 0L) || (_fragmentRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_karma > 0) || (_pkKills > 0) || (_augWeapon != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
+		if ((_subClass != 0) || _noble || !_enchants.isEmpty() || !spares.isEmpty() || (_kills > 0.0) || (_questRun != null) || (_petRun != null) || (_sideRun != null) || (_questStall != null) || (_questSkipAt > 0L) || (_dryZone != null) || !_questsDone.isEmpty() || (_pet != null) || (_newbieBuffUntil > 0L) || (_hallBuffUntil > 0L) || (_adenaEarned > 0L) || (_shoppedAt > 0L) || (_shadowMs > 0L) || (_recipes != 0) || !_gearRecipes.isEmpty() || !_gifts.isEmpty() || (_gearRestUntil > 0L) || (_fragmentRestUntil > 0L) || (_gearStreak > 0) || (_carryCount > 0L) || (_shotItem != 0) || (_karma > 0) || (_pkKills > 0) || (_augWeapon != 0) || (_signsSeal != 0) || (_signsScore > 0) || (_signsOwed > 0L) || (_festivalPaid > 0) || (_incomeRate > 0.0) || !wishedDuals.isEmpty())
 		{
-			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_karma > 0) ? (",\"karma\":" + _karma) : "") + ((_pkKills > 0) ? (",\"pk\":" + _pkKills) : "") + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + (_gifts.isEmpty() ? "" : (",\"gifts\":" + _gifts)) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_fragmentRestUntil > 0L) ? (",\"fragmentRest\":" + _fragmentRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_augWeapon != 0) ? (",\"augWeapon\":" + _augWeapon + ",\"augId\":" + _augId) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_hallBuffUntil > 0L) ? (",\"hallUntil\":" + _hallBuffUntil + ",\"hallLevel\":" + _hallBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits)+ ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"" + ((_classSince > 0L) ? (",\"classSince\":" + _classSince) : "") + ((_otherAugWeapon != 0) ? (",\"otherAugWeapon\":" + _otherAugWeapon + ",\"otherAugId\":" + _otherAugId) : "") + (_otherHennas.isEmpty() ? "" : (",\"otherHennas\":\"" + _otherHennas + "\""))) : "") + (_noble ? ",\"noble\":true" : "") + (_enchants.isEmpty() ? "" : (",\"enchants\":\"" + _enchants + "\"")) + spares + "}");
+			extra.append(",\"counters\":{\"kills\":" + String.format(Locale.US, "%.1f", _kills) + ",\"adena\":" + _adenaEarned + ((_karma > 0) ? (",\"karma\":" + _karma) : "") + ((_pkKills > 0) ? (",\"pk\":" + _pkKills) : "") + ((_shoppedAt > 0L) ? (",\"shoppedAt\":" + _shoppedAt) : "") + ((_shadowMs > 0L) ? (",\"shadowMs\":" + _shadowMs) : "") + ((_recipes != 0) ? (",\"recipes\":" + _recipes) : "") + (_gearRecipes.isEmpty() ? "" : (",\"gearRecipes\":" + new java.util.TreeSet<>(_gearRecipes))) + (_gifts.isEmpty() ? "" : (",\"gifts\":" + _gifts)) + ((_gearRestUntil > 0L) ? (",\"gearRest\":" + _gearRestUntil) : "") + ((_fragmentRestUntil > 0L) ? (",\"fragmentRest\":" + _fragmentRestUntil) : "") + ((_gearStreak > 0) ? (",\"gearStreak\":" + _gearStreak + ",\"gearCap\":" + _gearCap) : "") + ((_shotItem != 0) ? (",\"shotItem\":" + _shotItem) : "") + ((_augWeapon != 0) ? (",\"augWeapon\":" + _augWeapon + ",\"augId\":" + _augId) : "") + ((_newbieBuffUntil > 0L) ? (",\"newbieUntil\":" + _newbieBuffUntil + ",\"newbieLevel\":" + _newbieBuffLevel) : "") + ((_hallBuffUntil > 0L) ? (",\"hallUntil\":" + _hallBuffUntil + ",\"hallLevel\":" + _hallBuffLevel) : "") + ((_carryCount > 0L) ? (",\"carryItem\":" + _carryItem + ",\"carryCount\":" + _carryCount + ",\"carryTown\":\"" + _carryTown + "\"") : "") + ((_questRun != null) ? (",\"questRun\":\"" + _questRun + "\"") : "") + ((_petRun != null) ? (",\"petRun\":\"" + _petRun + "\"") : "") + ((_sideRun != null) ? (",\"sideRun\":\"" + _sideRun + "\"") : "") + ((_questStall != null) ? (",\"questStall\":\"" + _questStall + "\",\"questStallMs\":" + _questStallMs) : "") + ((_questSkipAt > 0L) ? (",\"questSkipAt\":" + _questSkipAt) : "") + ((_dryZone != null) ? (",\"dryZone\":\"" + _dryZone + "\",\"dryMs\":" + _dryMs) : "") + (_questsDone.isEmpty() ? "" : (",\"questsDone\":\"" + _questsDone + "\"")) + ((_pet != null) ? (",\"pet\":\"" + _pet + "\"") : "") + ((_signsSeal != 0) ? (",\"signsSeal\":" + _signsSeal + ",\"signsCycle\":" + _signsCycle + ",\"signsCabal\":" + getSignsCabal() + ",\"signsRound\":" + _signsRound) : "") + (((_signsScore > 0) || (_signsOwed > 0L)) ? (",\"signsScore\":" + _signsScore + ",\"signsOwed\":" + _signsOwed) : "") + ((_festivalPaid > 0) ? (",\"festivalPaid\":" + _festivalPaid) : "") + ((_incomeRate > 0.0) ? (",\"incomeRate\":" + String.format(Locale.US, "%.1f", _incomeRate)) : "") + wishedDualsJson(wishedDuals, dualWaits)+ ((_subClass != 0) ? (",\"subClass\":" + _subClass + ",\"onSub\":" + _onSub + ",\"otherClass\":\"" + _otherClass + "\"" + ((_classSince > 0L) ? (",\"classSince\":" + _classSince) : "") + ((_otherAugWeapon != 0) ? (",\"otherAugWeapon\":" + _otherAugWeapon + ",\"otherAugId\":" + _otherAugId) : "") + (_otherHennas.isEmpty() ? "" : (",\"otherHennas\":\"" + _otherHennas + "\""))) : "") + (_noble ? ",\"noble\":true" : "") + (_enchants.isEmpty() ? "" : (",\"enchants\":\"" + _enchants + "\"")) + spares + "}");
 		}
 		return (extra.length() == 0) ? decisions : (decisions.substring(0, decisions.length() - 1) + extra + "}");
 	}
@@ -2529,6 +2550,7 @@ public class ColdBot
 		_kills = 0.0;
 		_adenaEarned = 0L;
 		_shoppedAt = 0L;
+		_shadowMs = 0L;
 		_recipes = 0;
 		_gearRecipes = Set.of();
 		_gifts = List.of();
@@ -2620,6 +2642,10 @@ public class ColdBot
 				if (counters.get("shoppedAt") instanceof Number shoppedAt)
 				{
 					_shoppedAt = Math.max(0L, shoppedAt.longValue());
+				}
+				if (counters.get("shadowMs") instanceof Number shadowMs)
+				{
+					_shadowMs = Math.max(0L, shadowMs.longValue());
 				}
 				if (counters.get("karma") instanceof Number karma)
 				{

@@ -171,12 +171,8 @@ final class ColdLifeCrafting
 		final Map<Integer, Double> wanted = trade.shots() ? shop.wanted() : Map.of();
 		final ShotCrafting.Recipe learn = MerchantPlanner.recipeToLearn(bot.getRecipes(), bot.getLevel(), wanted);
 		final boolean learnable = (learn != null) && (bot.getAdena() >= (shop.recipePrice(learn.recipeItemId()) + reserve)) && (shop.recipeTown(learn.recipeItemId(), town.name()) != null);
-		final Zone isle = context.catalog().anyOfGround(CRAFT_ZONE);
-		final ZoneCatalog.Teleport way = (isle == null) ? null : isle.teleportFrom(MATERIALS_TOWN);
-		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
-		final long fee = (!canIsle || freeTeleport(bot, context)) ? 0L : way.fee();
 		final Map<Integer, Long> held = heldShots(bot, shop);
-		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve - fee, shop.prices(), ownCrystals(bot, context), shop.crystalFallback());
+		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve, shop.prices(), ownCrystals(bot, context), shop.crystalFallback());
 		final boolean gearWork = !learnable && (plan == null) && trade.gear() && gearWorkPending(bot, shop, now, reserve, context);
 		if (!learnable && (plan == null) && !gearWork)
 		{
@@ -186,10 +182,6 @@ final class ColdLifeCrafting
 		if (bot.getCarryCount() > 0L)
 		{
 			errand[1] = "she is still carrying goods to sell";
-		}
-		else if (!learnable && (plan != null) && (plan.crafts() >= shop.isleMinCrafts()) && !canIsle)
-		{
-			errand[1] = "she has no way to the isle and back (a Scroll of Escape is needed)";
 		}
 		return errand;
 	}
@@ -299,32 +291,16 @@ final class ColdLifeCrafting
 			}
 		}
 
-		final Zone isle = context.catalog().anyOfGround(CRAFT_ZONE);
-		final ZoneCatalog.Teleport way = (isle == null) ? null : isle.teleportFrom(MATERIALS_TOWN);
-		// Without a way to the isle or a scroll to leave it, only a small batch (crafted on the spot) is possible.
-		final boolean canIsle = (way != null) && (bot.getEscapes() >= SupplyPlanner.MIN_ESCAPES);
-		final long fee = (!canIsle || freeTeleport(bot, context)) ? 0L : way.fee();
+		// Shots are crafted in town, at once, as a player crafts where it stands (FPC-555, owner choice 2026-11-20): a big batch is
+		// bought and crafted in Giran, where the materials are sold, a small one wherever it shops. Before, a batch of
+		// MerchantIsleMinCrafts or more took a gatekeeper to Devil's Isle, sat there MerchantCraftMinutes and read a scroll back.
 		final Map<Integer, Long> held = heldShots(bot, shop);
-		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve - fee, shop.prices(), ownCrystals(bot, context), shop.crystalFallback());
+		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve, shop.prices(), ownCrystals(bot, context), shop.crystalFallback());
 		if (plan == null)
 		{
 			return trade.gear() && gearTrip(bot, town, now, context, events, reserve);
 		}
-		if (plan.crafts() < shop.isleMinCrafts())
-		{
-			if (!useOwnCrystals(bot, plan, town.name(), events))
-			{
-				return false;
-			}
-			bot.setAdena(bot.getAdena() - plan.cost());
-			EconomyLedger.get().money(EconomyLedger.Flow.CRAFT_MATERIALS, bot, town.name(), plan.cost());
-			return craftInTown(bot, town, now, context, events, plan.recipe().shotItemId(), plan.shots(), plan.recipe().saleTown(), "shots", plan.cost());
-		}
-		if (!canIsle)
-		{
-			return false;
-		}
-		if (!MATERIALS_TOWN.equals(town.name()))
+		if ((plan.crafts() >= shop.isleMinCrafts()) && !MATERIALS_TOWN.equals(town.name()))
 		{
 			return hop(bot, town, MATERIALS_TOWN, "the materials for " + DecisionLog.num(plan.shots()) + " shots", now, context, events);
 		}
@@ -332,16 +308,9 @@ final class ColdLifeCrafting
 		{
 			return false;
 		}
-		bot.setAdena(bot.getAdena() - plan.cost() - fee);
+		bot.setAdena(bot.getAdena() - plan.cost());
 		EconomyLedger.get().money(EconomyLedger.Flow.CRAFT_MATERIALS, bot, town.name(), plan.cost());
-		EconomyLedger.get().money(EconomyLedger.Flow.TELEPORTS, bot, town.name(), fee);
-		bot.setCarry(plan.recipe().shotItemId(), plan.shots(), plan.recipe().saleTown());
-		moveTo(bot, way.arrival());
-		bot.setTown(null);
-		bot.setActivity(CRAFTING);
-		bot.setLeg(TravelLeg.stay(way.arrival(), now, shop.craftMs()));
-		events.add(new DecisionLog.Event(null, "Bought the materials for " + DecisionLog.num(plan.shots()) + " shots (shot " + plan.recipe().shotItemId() + ") in " + town.name() + " for " + DecisionLog.num(plan.cost()) + " adena. Off to " + CRAFT_ZONE + " to craft them"));
-		return true;
+		return craftInTown(bot, town, now, context, events, plan.recipe().shotItemId(), plan.shots(), plan.recipe().saleTown(), "shots", plan.cost());
 	}
 
 	/**
@@ -381,7 +350,7 @@ final class ColdLifeCrafting
 				break;
 			}
 		}
-		final GearCrafting.Market market = (recipe == null) ? null : shop.gearMarket(share, wish.botId());
+		final GearCrafting.Market market = (recipe == null) ? null : shop.gearMarket(share, wish.botId(), bot.getId()); // its own held materials count for it (FPC-592)
 		if (market == null)
 		{
 			return null;
@@ -593,15 +562,15 @@ final class ColdLifeCrafting
 	}
 
 	/**
-	 * A handful of crafts is not worth the trip to Devil's Isle: the Merchant crafts it on the spot (no time, no fee, no scroll),
-	 * carries it to the town it sells in and puts it on sale, then goes back to hunting.
+	 * The Merchant crafts its shots on the spot (no time, no fee, no scroll; FPC-555), carries them to the town they sell in and
+	 * puts them on sale, then goes back to hunting.
 	 * @param cost the adena already taken for the materials (for the message only)
 	 * @return whether she set off for the sale town (false: she is in it, and the batch is on sale)
 	 */
 	private static boolean craftInTown(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events, int item, long count, String saleTown, String what, long cost)
 	{
 		bot.setCarry(item, count, saleTown);
-		events.add(new DecisionLog.Event(null, "A small batch: crafted " + DecisionLog.num(count) + " " + what + " (item " + item + ") in " + town.name() + " without going to " + CRAFT_ZONE));
+		events.add(new DecisionLog.Event(null, "Crafted " + DecisionLog.num(count) + " " + what + " (item " + item + ") in " + town.name() + " for " + DecisionLog.num(cost) + " adena of materials"));
 		final Town dest = context.catalog().town(saleTown);
 		if ((dest == null) || (dest == town))
 		{
@@ -1083,6 +1052,10 @@ final class ColdLifeCrafting
 		{
 			bot.setAdena(bot.getAdena() - offer.price());
 			EconomyLedger.get().money(EconomyLedger.Flow.GEAR, bot, town.name(), offer.price());
+			if (!offer.shop())
+			{
+				EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_TRADE, town.name(), offer.price()); // GearTrade: nobody sold it (FPC-536)
+			}
 			bot.getItems().takeIn(offer.piece().itemId(), 1L);
 		}
 		for (Map.Entry<Integer, Long> item : plan.stock().entrySet())

@@ -153,6 +153,6 @@ public final class GrandBossEntry
 	/** @return the planner's limits for this lair: the lair's cap and floor over the module's */
 	public static RaidPlanner.Params params(Rule rule, RaidPlanner.Params base)
 	{
-		return new RaidPlanner.Params(Math.max(base.minSize(), rule.minBots()), (rule.maxBots() > 0) ? rule.maxBots() : base.maxSize(), base.minWinChance(), base.hitScale(), base.burst(), base.buffCap(), base.healSeconds(), base.maxFightSeconds(), base.skillSeconds(), base.clanWeight());
+		return new RaidPlanner.Params(Math.max(base.minSize(), rule.minBots()), (rule.maxBots() > 0) ? rule.maxBots() : base.maxSize(), base.minWinChance(), base.hitScale(), base.burst(), base.buffCap(), base.healSeconds(), base.maxFightSeconds(), base.skillSeconds(), base.clanWeight(), base.checks());
 	}
 }

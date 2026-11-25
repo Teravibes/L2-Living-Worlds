@@ -1842,7 +1842,7 @@ final class ColdLifeQuests
 			return null;
 		}
 		final Zone zone = ColdQuest.zoneOf(context.catalog(), task.ground());
-		return ((zone == null) || zone.name().equals(bot.getZone()) || questOutOfReach(bot.getLevel(), zone)) ? task : null;
+		return ((zone == null) || zone.name().equals(bot.getZone()) || questOutOfReach(bot.getLevel(), zone) || questTooStrong(bot.getLevel(), task)) ? task : null;
 	}
 
 	/**
@@ -1860,6 +1860,41 @@ final class ColdLifeQuests
 		return (zone != null) && (zone.mobLevel() > (level + org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_LEVELS_ABOVE));
 	}
 
+	/** The level of a monster type, set from the server's npc data at start; 0 (unknown) until then (FPC-586). */
+	private static volatile java.util.function.IntUnaryOperator _monsterLevel = id -> 0;
+
+	/** @param monsterLevel a monster type's level, or null for none known */
+	public static void setMonsterLevels(java.util.function.IntUnaryOperator monsterLevel)
+	{
+		_monsterLevel = (monsterLevel == null) ? (id -> 0) : monsterLevel;
+	}
+
+	/**
+	 * FPC-586: whether every monster of a quest hunt stands above the levels a living bot takes on, whatever its zone's level: the Trial of the
+	 * Scholar's Shackle is level 45 in Dragon Valley Entrance Area 1 (zone level 34), so a level 37 bot walked there, could fight nothing, and the
+	 * step ran out its three hours. Such a hunt is drawn where the bot hunts, as one in a zone out of its reach (questOutOfReach, FPC-419).
+	 * @param level the bot's level
+	 * @param task its quest hunt
+	 * @return whether it cannot fight any of the hunt's monsters yet (false when their levels are not known)
+	 */
+	public static boolean questTooStrong(int level, ColdQuest.Task task)
+	{
+		if ((task == null) || (task.ground() == null) || task.ground().counts().isEmpty())
+		{
+			return false;
+		}
+		final java.util.function.IntUnaryOperator levels = _monsterLevel;
+		for (int id : task.ground().counts().keySet())
+		{
+			final int monster = levels.applyAsInt(id);
+			if ((monster <= 0) || (monster <= (level + org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_LEVELS_ABOVE)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/**
 	 * @param bot the bot
 	 * @param task its quest hunt
@@ -1868,12 +1903,13 @@ final class ColdLifeQuests
 	 */
 	public static boolean questDrawn(ColdBot bot, ColdQuest.Task task, ZoneCatalog catalog)
 	{
-		return questOnSpot(task, catalog) || questOutOfReach(bot.getLevel(), ColdQuest.zoneOf(catalog, task.ground()));
+		return questOnSpot(task, catalog) || questOutOfReach(bot.getLevel(), ColdQuest.zoneOf(catalog, task.ground())) || questTooStrong(bot.getLevel(), task);
 	}
 
 	/**
 	 * The spot a cold bot hunts its quest from (FPC-434): its zone's spot nearest the quest monsters' spawns, so they stand within its hunt radius
-	 * (a bot that hunted from the spot nearest where it stood could hunt for hours beside them and never meet one).
+	 * (a bot that hunted from the spot nearest where it stood could hunt for hours beside them and never meet one); when no spot of the zone reaches
+	 * them, the monsters' own ground, which it walks out to (FPC-583).
 	 * @param bot the bot
 	 * @param zone the zone it hunts
 	 * @param quests the quest tables
@@ -1887,7 +1923,7 @@ final class ColdLifeQuests
 			return null;
 		}
 		final ColdQuest.Task task = ColdQuest.current(quests, questState(bot, quests));
-		if ((task == null) || !task.hunt() || (task.ground() == null) || (task.ground().at() == null) || questOnSpot(task, catalog))
+		if ((task == null) || !task.hunt() || (task.ground() == null) || (task.ground().at() == null) || questOnSpot(task, catalog) || questTooStrong(bot.getLevel(), task))
 		{
 			return null;
 		}
@@ -1903,6 +1939,13 @@ final class ColdLifeQuests
 			{
 				best = spot;
 			}
+		}
+		if ((best != null) && !questZoneReaches(task, zone))
+		{
+			// FPC-583: the zone's spots do not reach the monsters, so it hunts at their ground: the first spawn, or the middle of their territory
+			// (whose height the table leaves at 0, so it keeps the spot's).
+			final ZoneCatalog.Point at = task.ground().at();
+			return new ZoneCatalog.Point(at.x(), at.y(), (task.ground().kind() == 'P') ? at.z() : best.z());
 		}
 		return best;
 	}
@@ -1922,8 +1965,24 @@ final class ColdLifeQuests
 	 */
 	public static boolean zoneHunted(ColdBot bot, Zone zone, double kills, long huntedMs, long now, Context context, List<DecisionLog.Event> events)
 	{
+		if ((zone != null) && !zone.isStarter())
+		{
+			ColdLife.zoneYield().record(zone.name(), kills, huntedMs, now); // what every bot learns of the zone (FPC-546)
+		}
 		if ((zone == null) || zone.isStarter() || (kills > 0))
 		{
+			if (bot.getDryZone() != null)
+			{
+				bot.setDry(null, 0L);
+			}
+			return false;
+		}
+		final ColdQuest.Task quest = ((context == null) || (context.quests() == null) || (context.catalog() == null)) ? null : questHunt(bot, context);
+		final Zone questZone = (quest == null) ? null : ColdQuest.zoneOf(context.catalog(), quest.ground());
+		if ((questZone != null) && questZone.name().equals(zone.name()) && !questDrawn(bot, quest, context.catalog()))
+		{
+			// FPC-586: the zone of its walked quest hunt is not left for a dry spell: it came for its quest monsters, which the stall net
+			// (QuestStallMinutes) settles if they never come. Leaving sent Halor to other zones from Swampland Area 5 and back for 16 hours.
 			if (bot.getDryZone() != null)
 			{
 				bot.setDry(null, 0L);
@@ -2033,18 +2092,17 @@ final class ColdLifeQuests
 			events.add(new DecisionLog.Event(null, "Gave up the quest " + name + " at step " + (state.task() + 1) + ": still not done after " + minutes(stalled) + " of hunting on it"));
 			return;
 		}
-		final long[] questMs = context.classQuestMs();
-		final int tier = (bot.getQuest() == null) ? 0 : ClassPath.tier(bot.getClassId());
-		final long timerMs = ((questMs == null) || (questMs.length == 0)) ? 3_600_000L : Math.max(60_000L, questMs[Math.max(0, Math.min(questMs.length - 1, tier))]);
-		bot.setQuestSkipAt(now + timerMs);
-		events.add(new DecisionLog.Event(null, "Gave up walking the " + questKind(bot) + " " + name + " at step " + (state.task() + 1) + " (still not done after " + minutes(stalled) + " of hunting on it): finishes it on the timer in about " + minutes(timerMs) + ", hunting where it fits meanwhile"));
+		// FPC-586 (Nick): the hours already hunted on the step are its wait. It used to wait the whole flat quest timer (ClassQuestMinutes) on top, so a
+		// second class quest that gave up after 3 hours of hunting took 6.
+		events.add(new DecisionLog.Event(null, "Gave up walking the " + questKind(bot) + " " + name + " at step " + (state.task() + 1) + " (still not done after " + minutes(stalled) + " of hunting on it): finishes it now as if walked"));
+		questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context)), context, events);
 	}
 
 	/**
 	 * Whether a quest hunt's kills are drawn from its ground's mix instead of counted from real kills: the script spawns the monsters at the bot's feet ('H'),
-	 * or the zone nearest their spawns does not reach them (none of them live there, or it holds under half of their spawns and its nearest spot is beyond the hunt
-	 * radius from the ground's point, which is one of the spawns).
-	 * shortcut: the walk out to spawns away from every zone is not modelled, upgrade by giving such hunts a spot of their own at the spawns.
+	 * or no zone on the same land as their spawns is left to walk out from. Spawns that the zone nearest them does not reach (none of them live there, or it holds
+	 * under half of them and its nearest spot is beyond the hunt radius) are walked to from that zone, and the bot hunts at them (questHome, FPC-583): the
+	 * Trial of the Pilgrim's Black Willows stand 14,000 from the nearest zone, and a bot there killed nothing for hours.
 	 * @param task a quest hunt
 	 * @param catalog the zones
 	 * @return whether its kills are drawn
@@ -2057,18 +2115,31 @@ final class ColdLifeQuests
 			return true;
 		}
 		final Zone zone = ColdQuest.zoneOf(catalog, ground);
-		if ((zone == null) || zone.monsters().stream().noneMatch(m -> ground.counts().containsKey(m.npcId())))
+		return (zone == null) || zone.spots().stream().noneMatch(spot -> catalog.sameLand(spot, ground.at())); // across the water the walk is a swim
+	}
+
+	/**
+	 * Whether a quest hunt's zone reaches its monsters from its own spots (FPC-583): it holds at least half of their spawns (the ground's point is one of the
+	 * spawns, not their middle, so such an area reaches them however far that one lies), or a spot stands within the hunt radius of the ground's point.
+	 * Otherwise the bot walks out from the zone and hunts at the spawns.
+	 * @param task a walked quest hunt
+	 * @param zone the zone it maps to
+	 * @return whether the zone's spots reach the monsters
+	 */
+	static boolean questZoneReaches(ColdQuest.Task task, Zone zone)
+	{
+		final ColdQuest.Ground ground = task.ground();
+		if (zone.monsters().stream().noneMatch(m -> ground.counts().containsKey(m.npcId())))
 		{
-			return true;
+			return false;
 		}
-		// The ground's point is one of its spawns, not their middle: an area holding at least half of the spawns reaches them however far that one lies.
 		final int total = ground.counts().values().stream().mapToInt(Integer::intValue).sum();
 		final int held = zone.monsters().stream().filter(m -> ground.counts().containsKey(m.npcId())).mapToInt(m -> Math.max(1, m.count())).sum();
 		if ((total > 0) && ((held * 2) >= total))
 		{
-			return false;
+			return true;
 		}
-		return zone.spots().stream().mapToDouble(spot -> spot.distance(ground.at())).min().orElse(Double.MAX_VALUE) > org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS;
+		return zone.spots().stream().mapToDouble(spot -> spot.distance(ground.at())).min().orElse(Double.MAX_VALUE) <= org.l2jmobius.gameserver.managers.PhantomFightRules.LIVING_HUNT_RADIUS;
 	}
 
 	/** @return the way to the zone of the bot's quest hunt when it can pay it and does not avoid it after its deaths there, else null (it then hunts where the zone chooser puts it) */
@@ -2076,7 +2147,7 @@ final class ColdLifeQuests
 	{
 		final ColdQuest.Task task = questHunt(bot, context);
 		final Zone zone = (task == null) ? null : ColdQuest.zoneOf(context.catalog(), task.ground());
-		if ((zone == null) || bot.getRisk().avoids(zone.name(), zone.ground(), now) || questOutOfReach(bot.getLevel(), zone))
+		if ((zone == null) || bot.getRisk().avoids(zone.name(), zone.ground(), now) || questOutOfReach(bot.getLevel(), zone) || questTooStrong(bot.getLevel(), task))
 		{
 			return null;
 		}
@@ -2663,6 +2734,19 @@ final class ColdLifeQuests
 		bot.setActivity(TO_TOWN);
 		bot.setLeg(TravelLeg.stay(point(bot), now, context.travel().escapeCastMs()));
 		events.add(new DecisionLog.Event(null, "Rode back to " + town.name() + " from the Race Manager (free)"));
+	}
+
+	/**
+	 * A raid member with no Newbie Helper buffs on fetches them before it sets off (FPC-571, owner's call): the raid planned it with them on
+	 * (LivingPopulationRaidRuntime.raidTable). None past the level the guide buffs.
+	 */
+	static void newbieBuffsForRaid(ColdBot bot, long now, List<DecisionLog.Event> events)
+	{
+		if (ColdLife.newbieGuideOpen && (newbieBuffs(bot.getClassId(), bot.getLevel()).length > 0) && (activeNewbieBuffs(bot, now).length == 0))
+		{
+			bot.setNewbieBuff(now + NEWBIE_BUFF_MS, bot.getLevel());
+			events.add(new DecisionLog.Event(null, "Got the Newbie Helper's buffs before the raid"));
+		}
 	}
 
 	/** At the Newbie Guide: the buffs last an hour, for the level it has now. */

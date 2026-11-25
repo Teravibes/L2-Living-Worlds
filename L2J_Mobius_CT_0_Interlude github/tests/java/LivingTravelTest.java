@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import org.l2jmobius.gameserver.livingpop.ClanGrudges;
+import org.l2jmobius.gameserver.livingpop.ClassPath;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.livingpop.Revenge;
@@ -42,6 +43,7 @@ import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdRisk;
 import org.l2jmobius.gameserver.livingpop.CrowdRules;
+import org.l2jmobius.gameserver.livingpop.ZoneYield;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.TownCrowd;
 import org.l2jmobius.gameserver.livingpop.TownErrands;
@@ -370,6 +372,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testColdRisk();
 		testColdDeathAndRest();
 		testWaryAfterDeath();
+		testDryZonesShared();
 		testLeaveBadZones();
 		testGroundAvoidsAndPlannedAreas();
 		testGoalRoute();
@@ -680,6 +683,22 @@ public class LivingTravelTest extends LivingTestFixtures
 		// FPC-480: one quest monster is no hunting ground.
 		check("a zone of one monster is not huntable", !ZoneChooser.huntable(spill.zone("Lone Spawn")) && ZoneChooser.huntable(spill.zone("Imp Hills")));
 		check("a zone with no monster counts keeps its place", ZoneChooser.huntable(catalog().zone("Far Hills")));
+		// FPC-543: a zone of quest monsters only (Plague Zombie Grounds, nine Plague Zombies) is no hunting ground; mixed with enough others it still is.
+		final ZoneCatalog plague = ZoneCatalog.parse("<zones>" //
+			+ "<zone name=\"Zombie Field\" minLevel=\"13\" maxLevel=\"15\"><spot x=\"0\" y=\"0\" z=\"0\"/><monster npcId=\"27017\" count=\"9\"/></zone>" //
+			+ "<zone name=\"Mixed Field\" minLevel=\"13\" maxLevel=\"15\"><spot x=\"0\" y=\"0\" z=\"0\"/><monster npcId=\"27017\" count=\"5\"/><monster npcId=\"20120\" count=\"3\"/></zone>" //
+			+ "</zones>");
+		check("without npc data quest monsters count like any other", ZoneChooser.huntable(plague.zone("Zombie Field")));
+		ZoneChooser.setQuestMonsters(id -> id == 27017);
+		try
+		{
+			check("a zone of quest monsters only is not huntable", !ZoneChooser.huntable(plague.zone("Zombie Field")));
+			check("a zone with three huntable monsters beside its quest ones still is", ZoneChooser.huntable(plague.zone("Mixed Field")));
+		}
+		finally
+		{
+			ZoneChooser.setQuestMonsters(null);
+		}
 		final ZoneChooser.Choice allFull = ZoneChooser.choose(new ZoneChooser.Situation(6, "Human", null, alpha, 100_000L, Map.of("Home Field", 10, "Imp Hills", 20), 4), spill, null);
 		check("with the fields full too it picks the least crowded real field, never the lone spawn", (allFull != null) && "Imp Hills".equals(allFull.zone().name()));
 		final ZoneChooser.Choice stayLone = ZoneChooser.choose(new ZoneChooser.Situation(7, "Elf", spill.zone("Lone Spawn"), alpha, 100_000L, null, 4), spill, null);
@@ -904,6 +923,25 @@ public class LivingTravelTest extends LivingTestFixtures
 			ColdLife.setCursedBearer(null);
 		}
 
+		// FPC-582: a bot on its class change quest takes no break in town either, and one already on a break cuts it short.
+		final ColdBot quester = bot(15, "Near Woods", 20_000L, 0L, 1L, 5000);
+		quester.setQuest(new ClassPath.Quest(ClassPath.Stage.HUNT, 0, Long.MAX_VALUE));
+		ColdLife.advance(quester, 0L, 0L, afkContext, new ArrayList<>());
+		ColdLife.advance(quester, 20_000L, 20_000L, afkContext, new ArrayList<>());
+		final long questerErrandsEnd = quester.getLeg().endAt();
+		ColdLife.advance(quester, questerErrandsEnd, questerErrandsEnd - 20_000L, afkContext, new ArrayList<>());
+		check("a bot on its class change quest skips the AFK roll and heads out after its errands", ColdLife.TO_ZONE.equals(quester.getActivity()));
+		final ColdBot breaker = bot(15, "Near Woods", 20_000L, 0L, 1L, 5000);
+		ColdLife.advance(breaker, 0L, 0L, afkContext, new ArrayList<>());
+		ColdLife.advance(breaker, 20_000L, 20_000L, afkContext, new ArrayList<>());
+		final long breakerErrandsEnd = breaker.getLeg().endAt();
+		ColdLife.advance(breaker, breakerErrandsEnd, breakerErrandsEnd - 20_000L, afkContext, new ArrayList<>());
+		check("(the bot without a quest went AFK)", ColdLife.AFK.equals(breaker.getActivity()));
+		breaker.setQuest(new ClassPath.Quest(ClassPath.Stage.HUNT, 0, Long.MAX_VALUE));
+		final List<DecisionLog.Event> breakerEvents = new ArrayList<>();
+		ColdLife.advance(breaker, breakerErrandsEnd + 1_000L, 1_000L, afkContext, breakerEvents);
+		check("a bot on its class change quest cuts its AFK break short", ColdLife.TO_ZONE.equals(breaker.getActivity()) && breakerEvents.stream().anyMatch(e -> e.text().equals("Cuts its break short: it is on its class change quest and heads back out")));
+
 		// Level 25 in a zone it outleveled, and too poor for any fitting zone's fees.
 		final ColdLife.Context context = context(0);
 		final ColdBot poor = bot(25, "Near Woods", 600L, 10L, 2L, 0);
@@ -1112,6 +1150,56 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("elsewhere starts a new count", ColdRisk.died(once, "Far Hills", 2_000L, params).zoneDeaths() == 1);
 		check("round trip through the row text", ColdRisk.State.decode(twice.encode()).equals(twice) && ColdRisk.State.decode(once.withHunted(5L).encode()).equals(once.withHunted(5L)));
 		check("bad text gives an empty state", (ColdRisk.State.decode("x|y") == ColdRisk.State.EMPTY) && (ColdRisk.State.decode(null) == ColdRisk.State.EMPTY) && (ColdRisk.State.decode("a|b|c|d|e|f") == ColdRisk.State.EMPTY));
+	}
+
+	static void testDryZonesShared() throws Exception
+	{
+		// FPC-546: the yield record on its own.
+		final ZoneYield yield = new ZoneYield();
+		yield.setParams(new ZoneYield.Params(true, 0.35, 60.0, 3_600_000L));
+		yield.record("Far Hills", 0, 40L * 60_000L, 0L);
+		check("too little hunting on record is no verdict yet", !yield.dry("Far Hills", 0L) && Double.isNaN(yield.killsPerMinute("Far Hills", 0L)));
+		yield.record("Far Hills", 5, 40L * 60_000L, 0L);
+		check("80 minutes for 5 kills is a dry zone", yield.dry("Far Hills", 0L));
+		yield.record("Near Woods", 160, 80L * 60_000L, 0L);
+		check("2 kills a minute is not", !yield.dry("Near Woods", 0L));
+		check("an unknown zone is not", !yield.dry("Nowhere", 0L));
+		yield.record("Far Hills", 0, 600L * 60_000L, 0L);
+		check("the record holds at most four times the evidence", Math.abs(yield.minutes("Far Hills", 0L) - 240.0) < 0.01);
+		check("and fades: after two half-lives of nobody hunting it opens again", yield.dry("Far Hills", 7_000_000L) && !yield.dry("Far Hills", 7_300_000L));
+		yield.record("Far Hills", 200, 60L * 60_000L, 7_300_000L);
+		check("and good hunting there keeps it open", !yield.dry("Far Hills", 7_300_000L));
+		final ZoneYield copy = new ZoneYield();
+		copy.setParams(yield.params());
+		copy.decode(yield.encode() + "broken line\n");
+		check("the record survives a restart", Math.abs(copy.minutes("Near Woods", 7_300_000L) - yield.minutes("Near Woods", 7_300_000L)) < 0.01);
+		yield.setParams(new ZoneYield.Params(false, 0.35, 60.0, 3_600_000L));
+		yield.record("Near Woods", 0, 600L * 60_000L, 7_300_000L);
+		check("with the learning off no zone is dry", !yield.dry("Near Woods", 7_300_000L));
+
+		// In the zone chooser: level 18 fits Near Woods (10 to 20) and Far Hills (15 to 25). With Near Woods dry, a bot leaving town takes Far Hills.
+		final ColdLife.Context context = riskyContext(0.0, 1_000_000_000L);
+		final ZoneYield shared = ColdLife.zoneYield();
+		shared.clear();
+		shared.setParams(ZoneYield.Params.defaults());
+		try
+		{
+			for (int span = 0; span < 4; span++)
+			{
+				ColdLife.zoneHunted(bot(18, "Near Woods", 100_000L, 10L, 2L, 0), context.catalog().zone("Near Woods"), 0, 20L * 60_000L, 0L, context, new ArrayList<>());
+			}
+			check("bots that hunted Near Woods for 80 minutes with no kill make it dry for all", shared.dry("Near Woods", 1L));
+			final ColdBot other = bot(18, "Near Woods", 100_000L, 10L, 2L, 0);
+			other.setTown("Alpha");
+			other.setActivity(ColdLife.IN_TOWN);
+			other.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+			runUntil(other, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+			check("another bot leaving town goes to a zone that fits and is not dry", "Far Hills".equals(other.getZone()));
+		}
+		finally
+		{
+			shared.clear();
+		}
 	}
 
 	static void testWaryAfterDeath() throws Exception

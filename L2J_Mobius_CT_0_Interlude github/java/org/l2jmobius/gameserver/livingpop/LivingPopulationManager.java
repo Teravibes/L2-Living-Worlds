@@ -91,6 +91,7 @@ import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.modules.Json;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
 import org.l2jmobius.gameserver.network.serverpackets.AskJoinParty;
@@ -231,6 +232,25 @@ public class LivingPopulationManager
 	private volatile boolean _townStockShops = true; // TownStockShops: hunted loot goes into town stock and the SELL vendors sell it
 	private volatile ColdLife.Storage _storage = newStorage(5, 50, 0.8); // BotItems: bots keep their loot as real items by id (null: the old loot value)
 	private volatile boolean _stockSaving; // false when the saved stock could not be read, so a save never overwrites it
+	private volatile boolean _huntersOwnLoot; // FPC-537: hunters list their loot as their own in town stock, paid when it sells
+	private volatile double _hunterListingHours = 24.0; // and the trader buys what waited this long unsold
+	private final BuyOrders _buyOrders = new BuyOrders(); // FPC-539: bots' buy orders, with the adena they hold
+	private final MarketPrices _market = new MarketPrices(); // FPC-538: market prices of the town stock
+	private volatile boolean _marketPrices; // MarketPrices
+	private volatile double _marketReviewHours = 6.0; // MarketReviewHours
+	private volatile double _marketStep = 0.05; // MarketStepPercent / 100
+	private volatile int _marketMaxPercent = 200; // MarketMaxPercent
+	private volatile boolean _buyOrdersOn;
+	private volatile double _buyOrderHours = 24.0; // what is left of an order after this long goes back to its buyer
+	private volatile int _buyOrderPricePercent = 100; // of the reference price, paid per piece
+	private volatile int _buyOrderBudgetPercent = 50; // the most of its adena a crafter puts into new orders at once
+	private volatile boolean _gearFromBots; // FPC-540: GearFromBotsFirst, bots buy gear from other bots before "from another player"
+	private volatile int _gearTradePercent = 100; // FPC-540: GearTradePricePercent, the price of gear bought "from another player"
+	private volatile int _unsoldListingPercent; // FPC-542: UnsoldListingPricePercent, 0 = the trader's usual price
+	private volatile boolean _shotShops; // FPC-541: ShotShops, stalls that sell what the crafters' shelf lacks
+	private volatile int _shotShopPercent = 150; // FPC-541: ShotShopPricePercent
+	private static final String SHOT_STALL_D_TOWN = "Dion";
+	private volatile double _gearOrderHours = 6.0; // FPC-540: GearOrderHours, how long a gear wish order stays up
 	private final Map<String, Map<Integer, Double>> _zoneGear = new ConcurrentHashMap<>(); // zone|level|spoiler -> gear drop chances
 	private volatile GearCatalog _gear; // gear kept per slot (travel and GearSlots on), else null
 	private final Map<Integer, List<SkillPlanner.Entry>> _skillTrees = new ConcurrentHashMap<>(); // class id -> skill tree
@@ -374,6 +394,8 @@ public class LivingPopulationManager
 		@Override public GearCatalog gear() { return _gear; }
 		@Override public void setGear(GearCatalog value) { _gear = value; }
 		@Override public boolean gearTradeCraftable() { return _gearTradeCraftable; }
+		@Override public Set<Integer> stockFirstGear(String town) { return LivingPopulationManager.this.stockFirstGear(town); }
+		@Override public int gearTradePercent() { return _gearTradePercent; }
 		@Override public HotColdHandoff handoff() { return _handoff; }
 		@Override public double[] hpDeaths() { return _hpDeaths; }
 		@Override public long lastStockSweep() { return _lastStockSweep; }
@@ -425,6 +447,8 @@ public class LivingPopulationManager
 		@Override public String className(int classId) { return LivingPopulationManager.this.className(classId); }
 		@Override public void newAnalysisRun() { LivingPopulationManager.this.newAnalysisRun(); }
 		@Override public long storePrice(int itemId) { return LivingPopulationManager.this.storePrice(itemId); }
+		@Override public double marketFactor(int itemId) { return LivingPopulationManager.this.marketFactor(itemId); }
+		@Override public TownShops.OrderDesk stallDesk() { return _stalls; }
 		@Override public boolean orderableBy(int itemId, long buyer) { return LivingPopulationManager.this.orderableBy(itemId, buyer); }
 		@Override public boolean craftedByOther(int itemId, long buyer) { return LivingPopulationManager.this.craftedByOther(itemId, buyer); }
 		@Override public long shotFloor(int itemId) { return LivingPopulationManager.this.shotFloor(itemId); }
@@ -694,6 +718,73 @@ public class LivingPopulationManager
 	public void setTownStockHalfLife(double hours)
 	{
 		_stockHalfLifeHours = Math.max(0.1, hours);
+	}
+
+	/**
+	 * @param on whether hunters keep their loot as their own listings in town stock (paid when a player or a bot buys it)
+	 *            instead of selling it to the trader on the spot (FPC-537)
+	 * @param hours how long a listing waits unsold before the trader buys it at its usual price
+	 */
+	public void setHunterListings(boolean on, double hours)
+	{
+		_huntersOwnLoot = on;
+		_hunterListingHours = Math.max(0.1, hours);
+	}
+
+	/**
+	 * @param percent UnsoldListingPricePercent (FPC-542): what the trader pays for a hunter listing nobody bought in HunterListingHours,
+	 *            in percent of the NPC vendor price; 0 = the trader's usual price (TraderPricePercent), as before
+	 */
+	public void setUnsoldListingPrice(int percent)
+	{
+		_unsoldListingPercent = Math.max(0, percent);
+	}
+
+	/**
+	 * @param on whether crafters turn their wants into buy orders with the adena held, and hunters sell into them (FPC-539)
+	 * @param hours how long an order stays up before what is left of it goes back to its buyer
+	 * @param pricePercent what an order pays per piece, in percent of the reference price
+	 * @param budgetPercent the most of its adena a crafter puts into new orders at once
+	 */
+	public void setBuyOrders(boolean on, double hours, int pricePercent, int budgetPercent)
+	{
+		_buyOrdersOn = on;
+		_buyOrderHours = Math.max(0.1, hours);
+		_buyOrderPricePercent = Math.max(1, pricePercent);
+		_buyOrderBudgetPercent = Math.max(0, Math.min(100, budgetPercent));
+	}
+
+	/**
+	 * Gear from bots first (FPC-540, shop economy phase 5).
+	 * @param on whether a bot buys gear that other bots sell in its town before buying it "from another player", and orders
+	 *            a piece nobody sells from the other bots first (a gear wish order; needs BuyOrders)
+	 * @param tradePercent GearTradePricePercent: what gear bought "from another player" costs, in percent of the reference
+	 *            price (100 = as before)
+	 * @param orderHours how long a gear wish order stays up before its adena goes back and the bot buys the piece the old way
+	 */
+	public void setGearFromBots(boolean on, int tradePercent, double orderHours)
+	{
+		_gearFromBots = on;
+		_gearTradePercent = Math.max(1, tradePercent);
+		_gearOrderHours = Math.max(0.1, orderHours);
+		final GearCatalog gear = _gear;
+		if (gear != null)
+		{
+			gear.setTradePricePercent(_gearTradePercent);
+		}
+	}
+
+	/** @return the pieces of gear other bots sell in a town, with gear from bots first on (FPC-540); else none */
+	Set<Integer> stockFirstGear(String town)
+	{
+		final ColdLife.Storage storage = _storage;
+		return (_gearFromBots && (ColdLife._gearRules != null) && (storage != null)) ? storage.usedGear(town).keySet() : Set.of(); // with the gear rules, as the second-hand offers that replace them
+	}
+
+	/** @return GearTradePricePercent */
+	int gearTradePercent()
+	{
+		return _gearTradePercent;
 	}
 
 	/**
@@ -1082,6 +1173,8 @@ public class LivingPopulationManager
 			overflowTownStock();
 			checkRequests();
 			expireGearOrders();
+			runBuyOrders(now);
+			reviewMarket(now);
 			if (_strife.roll(now))
 			{
 				LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(now));
@@ -1604,7 +1697,7 @@ public class LivingPopulationManager
 		}
 		final double share = (_shopPriceMin + (_random.nextDouble() * (_shopPriceMax - _shopPriceMin))) / 100.0;
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return TownStock.shopListPrice(shop, (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L), _traders.pricePercent(), share);
+		return marketPrice(itemId, TownStock.shopListPrice(shop, (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L), _traders.pricePercent(), share)); // moved by the market (FPC-538)
 	}
 
 	/**
@@ -1977,6 +2070,20 @@ public class LivingPopulationManager
 			@Override
 			public boolean stockSaving() { return _stockSaving; }
 			@Override
+			public boolean huntersOwnLoot() { return _huntersOwnLoot && _townStockShops; }
+			@Override
+			public BuyOrders buyOrders() { return (_buyOrdersOn && _townStockShops && _stockSaving) ? _buyOrders : null; }
+			@Override
+			public BuyOrders orderBook() { return _buyOrders; }
+			@Override
+			public boolean gearFromBots() { return _gearFromBots; }
+			@Override
+			public long gearOrderMs() { return Math.round(_gearOrderHours * 3_600_000.0); }
+			@Override
+			public long orderPrice(int itemId) { return LivingPopulationManager.this.orderPrice(itemId); }
+			@Override
+			public long marketPrice(int itemId, long base) { return LivingPopulationManager.this.marketPrice(itemId, base); }
+			@Override
 			public long traderCap(String town, int itemId, boolean stackable) { return LivingPopulationManager.this.traderCap(town, itemId, stackable); }
 			@Override
 			public boolean isFish(int itemId) { return LivingPopulationManager.this.isFish(itemId); }
@@ -2134,6 +2241,7 @@ public class LivingPopulationManager
 	 */
 	synchronized void syncShopkeepers()
 	{
+		_stalls.sync(false); // the bot stalls follow the same stock, at most once a minute (FPC-593)
 		final ZoneCatalog catalog = _catalog;
 		if ((catalog == null) || (FakePlayerStoreFactory.supply() == null))
 		{
@@ -2212,12 +2320,15 @@ public class LivingPopulationManager
 			@Override public ColdLife.Storage storage() { return _storage; }
 			@Override public int shotOf(ColdBot bot, int tierStep) { return LivingPopulationManager.this.shotOf(bot, tierStep); }
 			@Override public long shotFloor(int itemId) { return LivingPopulationManager.this.shotFloor(itemId); }
+			@Override public List<String> stallTowns(int itemId) { return LivingPopulationManager.this.stallTowns(itemId); }
+			@Override public long stallPrice(int itemId) { return LivingPopulationManager.this.stallPrice(itemId); }
 			@Override public Crafters.Trade tradeOf(ColdBot bot) { return LivingPopulationManager.this.tradeOf(bot); }
 			@Override public ColdBot botById(long id) { return LivingPopulationManager.this.botById(id); }
 			@Override public void syncShopkeepers() { LivingPopulationManager.this.syncShopkeepers(); }
 			@Override public void payOwner(long id, long adena, EconomyLedger.Flow flow, String town) { LivingPopulationManager.this.payOwner(id, adena, flow, town); }
 			@Override public GearCrafting.Market snapshotMarket(double share) { return LivingPopulationManager.this.snapshotMarket(share); }
 			@Override public GearCrafting.Market snapshotMarket(double share, long forPlayer) { return LivingPopulationManager.this.snapshotMarket(share, forPlayer); }
+			@Override public GearCrafting.Market snapshotMarket(double share, long forPlayer, long crafter) { return LivingPopulationManager.this.snapshotMarket(share, forPlayer, crafter); }
 			@Override public List<GearCrafting.Recipe> gearRecipeList() { return LivingPopulationManager.this.gearRecipeList(); }
 			@Override public GearCrafting.Recipe gearRecipeOf(int productId) { return LivingPopulationManager.this.gearRecipeOf(productId); }
 			@Override public boolean anyCrafterCan(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market) { return LivingPopulationManager.this.anyCrafterCan(recipe, wisher, market); }
@@ -2246,7 +2357,7 @@ public class LivingPopulationManager
 		for (ColdBot crafter : _bots)
 		{
 			final Crafters.Trade trade = tradeOf(crafter);
-			if ((trade != null) && trade.gear() && (crafter.getId() != wisher) && (isBotId(wisher) || ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())) && GearCrafting.craftable(recipe, crafter.getLevel(), crafter.getGearRecipes(), market))
+			if ((trade != null) && trade.gear() && (crafter.getId() != wisher) && (isBotId(wisher) || ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())) && GearCrafting.craftable(recipe, crafter.getLevel(), crafter.getGearRecipes(), withHeld(market, crafter.getId())))
 			{
 				return true; // a player's request is only for the Merchant
 			}
@@ -2268,6 +2379,42 @@ public class LivingPopulationManager
 	}
 
 	/** @return what the towns hold and charge now, read once so a decision sees one consistent world */
+	/** @return the market as one crafter sees it: what is held for it alone counts as in stock as well (FPC-592) */
+	private GearCrafting.Market withHeld(GearCrafting.Market market, long crafter)
+	{
+		final Map<Integer, Long> own = (market == null) ? Map.of() : _townStock.heldBy(crafter);
+		if (own.isEmpty())
+		{
+			return market;
+		}
+		return new GearCrafting.Market()
+		{
+			@Override
+			public double stockShare()
+			{
+				return market.stockShare();
+			}
+
+			@Override
+			public long inStock(int itemId)
+			{
+				return market.inStock(itemId) + own.getOrDefault(itemId, 0L);
+			}
+
+			@Override
+			public long referencePrice(int itemId)
+			{
+				return market.referencePrice(itemId);
+			}
+
+			@Override
+			public long vendorPrice(int itemId)
+			{
+				return market.vendorPrice(itemId);
+			}
+		};
+	}
+
 	private GearCrafting.Market snapshotMarket(double share)
 	{
 		return snapshotMarket(share, -1L);
@@ -2279,12 +2426,25 @@ public class LivingPopulationManager
 	 */
 	private GearCrafting.Market snapshotMarket(double share, long forPlayer)
 	{
+		return snapshotMarket(share, forPlayer, 0L);
+	}
+
+	/**
+	 * @param crafter the crafter this look is for: what is held for it alone counts too (FPC-592); 0 for no crafter
+	 * @return as {@link #snapshotMarket(double, long)}
+	 */
+	private GearCrafting.Market snapshotMarket(double share, long forPlayer, long crafter)
+	{
 		final Map<Integer, Long> held = new HashMap<>();
-		for (Map<Integer, Long> town : _townStock.totals().values())
+		for (Map<Integer, Long> town : _townStock.forSale().values()) // never what is held for one bot (FPC-592)
 		{
 			town.forEach((item, count) -> held.merge(item, count, Long::sum));
 		}
 		_orders.requests().reserved(forPlayer).forEach((item, count) -> held.computeIfPresent(item, (k, v) -> Math.max(0L, v - count))); // set aside for a player's request
+		if (crafter > 0L)
+		{
+			_townStock.heldBy(crafter).forEach((item, count) -> held.merge(item, count, Long::sum)); // its own, after the requests: never set aside for one
+		}
 		final GearCatalog gear = _gear;
 		return new GearCrafting.Market()
 		{
@@ -2691,7 +2851,196 @@ public class LivingPopulationManager
 			return 0L;
 		}
 		final double wanted = _shotDemand.perHour(recipe.saleTown(), itemId, merchant.demandHours(), LivingClock.now()).wanted();
-		return MerchantPlanner.price(ShotCrafting.floorPrice(recipe, merchant.prices()), _townStock.count(recipe.saleTown(), itemId), wanted * merchant.hoursOfStock(), merchant.maxMarkup());
+		final long price = MerchantPlanner.price(ShotCrafting.floorPrice(recipe, merchant.prices()), _townStock.count(recipe.saleTown(), itemId), wanted * merchant.hoursOfStock(), merchant.maxMarkup());
+		final long stall = stallPrice(itemId);
+		return (stall > 0L) ? Math.min(price, stall) : price; // the stall's price is the ceiling: the crafters' shots never cost more (FPC-541)
+	}
+
+	/** @return the towns with a shot stall for this shot (FPC-541): its sale town, and Dion too for D shots; empty while ShotShops is off */
+	private List<String> stallTowns(int itemId)
+	{
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(itemId);
+		if (!_shotShops || (recipe == null) || (_merchant == null))
+		{
+			return List.of();
+		}
+		return (recipe.grade() == 1) ? List.of(recipe.saleTown(), SHOT_STALL_D_TOWN) : List.of(recipe.saleTown());
+	}
+
+	/** @return what one shot costs at a shot stall: ShotShopPricePercent of the crafters' plain price, never below it; -1 while the stalls are off */
+	private long stallPrice(int itemId)
+	{
+		final MerchantConfig merchant = _merchant;
+		final ShotCrafting.Recipe recipe = ShotCrafting.byShot(itemId);
+		if (!_shotShops || (merchant == null) || (recipe == null))
+		{
+			return -1L;
+		}
+		final long floor = ShotCrafting.floorPrice(recipe, merchant.prices());
+		return Math.max(floor, (long) Math.ceil((floor * _shotShopPercent) / 100.0));
+	}
+
+	/**
+	 * Shot stalls (FPC-541): when the crafters' shelf cannot cover a bot's batch, it buys the rest at a stall in the same town (and D shots in
+	 * Dion too). Stalls never run out; what they cost caps the crafters' price.
+	 * @param on ShotShops
+	 * @param pricePercent ShotShopPricePercent: the stall price in percent of the crafters' plain price
+	 */
+	/** The bot stalls (FPC-593): living bots keep a store in town, titled [Offline], while they hunt. */
+	private final LivingPopulationStalls _stalls = new LivingPopulationStalls(new LivingPopulationStalls.Host()
+	{
+		@Override public TownStock townStock() { return _townStock; }
+		@Override public BuyOrders buyOrders() { return _buyOrders; }
+		@Override public ColdBot botById(long id) { return LivingPopulationManager.this.botById(id); }
+		@Override public ColdBotDao dao() { return _dao; }
+		@Override public ZoneCatalog catalog() { return _catalog; }
+		@Override public WantedList wanted() { return _wanted; }
+		@Override public Set<Integer> shopkeeperItems() { return LivingPopulationManager.this.shopkeeperItems(); }
+		@Override public boolean isBotId(long id) { return LivingPopulationManager.this.isBotId(id); }
+	});
+
+	/**
+	 * @param on BotStalls
+	 * @param towns BotStallTowns: town:sell:buy:trader caps
+	 * @param rotateHours BotStallRotateHours
+	 */
+	public void setBotStalls(boolean on, String towns, double rotateHours)
+	{
+		_stalls.configure(on, towns, rotateHours);
+	}
+
+	/** @return the bot stalls for the Market view (FPC-593) */
+	String stallsJson()
+	{
+		return _stalls.json();
+	}
+
+	/** The Community Board market page (FPC-594): reads the stalls and what Sateya can craft. */
+	private final MarketBoard.Host _marketBoard = new MarketBoard.Host()
+	{
+		@Override
+		public boolean stallsOn()
+		{
+			return _stalls.isOn();
+		}
+
+		@Override
+		public List<LivingPopulationStalls.Line> lines(boolean buying)
+		{
+			return _stalls.lines(buying);
+		}
+
+		@Override
+		public List<String> towns()
+		{
+			final List<String> towns = new ArrayList<>();
+			if (_catalog != null)
+			{
+				for (ZoneCatalog.Town town : _catalog.towns())
+				{
+					towns.add(town.name());
+				}
+			}
+			towns.sort(null);
+			return towns;
+		}
+
+		@Override
+		public List<MarketBoard.Quote> merchantQuotes(long playerId)
+		{
+			final ColdBot merchant = merchantBot();
+			if ((merchant == null) || (_merchant == null) || (_merchant.gear() == null))
+			{
+				return List.of();
+			}
+			final GearCrafting.Market market = snapshotMarket(0.7, playerId);
+			final List<MarketBoard.Quote> quotes = new ArrayList<>();
+			for (GearCrafting.Recipe recipe : gearRecipeList())
+			{
+				final GearCrafting.Quote quote = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX);
+				if (quote != null)
+				{
+					quotes.add(new MarketBoard.Quote(recipe.productId(), quote.price()));
+				}
+			}
+			return quotes;
+		}
+	};
+
+	/**
+	 * The Community Board market page (FPC-594).
+	 * @param player the player looking
+	 * @param args what follows the board command: "show objectId view", "order productId view", or a view
+	 * @return the page to show
+	 */
+	public String marketBoard(Player player, String args)
+	{
+		final String[] parts = (args == null) ? new String[0] : args.trim().split(" ", 3);
+		String notice = null;
+		String rest = (args == null) ? "" : args;
+		if ((parts.length >= 2) && parts[0].equals("show"))
+		{
+			rest = (parts.length > 2) ? parts[2] : "";
+			notice = showStall(player, parts[1]);
+		}
+		else if ((parts.length >= 2) && parts[0].equals("order"))
+		{
+			rest = (parts.length > 2) ? parts[2] : "";
+			notice = boardOrder(player, parts[1]);
+		}
+		return MarketBoard.page(_marketBoard, player.getObjectId(), MarketBoard.parse(rest), notice);
+	}
+
+	/** Marks a bot stall on the player's radar. @return the line the page shows */
+	private String showStall(Player player, String objectId)
+	{
+		final int id;
+		try
+		{
+			id = Integer.parseInt(objectId);
+		}
+		catch (NumberFormatException e)
+		{
+			return null;
+		}
+		final WorldObject stall = _stalls.isStall(id) ? World.getInstance().findObject(id) : null;
+		if (stall == null)
+		{
+			return "That stall has closed.";
+		}
+		player.getRadar().removeAllMarkers();
+		player.getRadar().addMarker(stall.getX(), stall.getY(), stall.getZ());
+		return "The stall is marked on your radar.";
+	}
+
+	/** Sends a player's craft order to Sateya, answered as a whisper on the population thread like one made in chat. @return the line the page shows */
+	private String boardOrder(Player player, String productId)
+	{
+		final ColdBot merchant = merchantBot();
+		final ScheduledExecutorService executor = _executor;
+		if ((merchant == null) || (executor == null) || !productId.matches("\\d{1,9}"))
+		{
+			return "Sateya is not taking orders right now.";
+		}
+		final String name = merchant.getName();
+		executor.execute(() ->
+		{
+			try
+			{
+				whisper(player, name, playerRequest(player, productId, LivingClock.now()));
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: board order from " + player.getName() + " failed: " + e.getMessage(), e);
+			}
+		});
+		return "Your order went to " + name + ". Her answer comes as a whisper.";
+	}
+
+	public void setShotShops(boolean on, int pricePercent)
+	{
+		_shotShops = on;
+		_shotShopPercent = Math.max(100, pricePercent);
 	}
 
 	public void setBlessedSpiritshots(double damage, double share)
@@ -3294,7 +3643,8 @@ public class LivingPopulationManager
 			}
 			if (pending != _raidPendingLogged)
 			{
-				LOGGER.info((pending > 0) ? ("LivingPopulation: " + pending + " raid measurements (4.0 damage windows and buff gains) queued; those bots wait for a later raid pass.") : "LivingPopulation: raid measurement backlog cleared.");
+				// With how many bodies' measures were kept as they fell out of the body cache, and reused when built again, since the last line (FPC-568).
+				LOGGER.info((pending > 0) ? ("LivingPopulation: " + pending + " raid measurements (4.0 damage windows and buff gains) queued; those bots wait for a later raid pass (measures " + _raidRuntime.takeMeasureReuse() + ").") : "LivingPopulation: raid measurement backlog cleared.");
 			}
 			_raidPendingLogged = pending;
 			for (String alert : _raids.stats().takeAlerts())
@@ -4625,10 +4975,21 @@ public class LivingPopulationManager
 	 * @param flow what the payment is, for the ledger
 	 * @param town where it happened, or null for the bot's own town
 	 */
-	private void payOwner(long id, long adena, EconomyLedger.Flow flow, String town)
+	private void payOwner(long owner, long adena, EconomyLedger.Flow flow, String town)
 	{
+		final long id = TownStock.payee(owner); // a hunter's own listing pays its hunter (FPC-537)
+		if ((owner < 0L) && (adena > 0L))
+		{
+			// What hunters' own loot brought them, by who bought it (FPC-539).
+			final EconomyLedger.Vanish sale = (flow == EconomyLedger.Flow.STORE_SALES) ? EconomyLedger.Vanish.HUNTER_TO_PLAYER : (flow == EconomyLedger.Flow.TRADER_SALES) ? EconomyLedger.Vanish.HUNTER_TO_TRADER : (flow == EconomyLedger.Flow.BOT_TRADE_IN) ? EconomyLedger.Vanish.HUNTER_TO_BOT : null;
+			EconomyLedger.get().vanished(sale, town, adena);
+		}
 		if ((adena <= 0L) || (id == TownStock.TRADER))
 		{
+			if ((id == TownStock.TRADER) && (flow == EconomyLedger.Flow.BOT_TRADE_IN))
+			{
+				EconomyLedger.get().vanished(EconomyLedger.Vanish.TRADER_STOCK, town, adena); // a bot bought trader stock: counted for the baseline (FPC-536)
+			}
 			return; // the trader paid for its stock once: what a buyer pays for it leaves the bot economy
 		}
 		EconomyLedger.get().money(flow, botById(id), town, adena);
@@ -5315,8 +5676,9 @@ public class LivingPopulationManager
 	}
 
 	/** Pays a bot the adena for items of its that sold in a town shop: on its character when it is in the world, else on its row. */
-	private void payOwner(long id, long adena)
+	private void payOwner(long owner, long adena)
 	{
+		final long id = TownStock.payee(owner); // a hunter's own listing pays its hunter (FPC-537)
 		if (id == TownStock.TRADER)
 		{
 			return;
@@ -5373,6 +5735,7 @@ public class LivingPopulationManager
 		}
 		if (_storage != null)
 		{
+			matureHunterListings(now);
 			return; // bots keep real items: town stock stays until someone buys it
 		}
 		final double hours = (now - last) / 3_600_000.0;
@@ -5382,6 +5745,493 @@ public class LivingPopulationManager
 			final long value = gone.count() * ((item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L));
 			payOwner(gone.owner(), value, EconomyLedger.Flow.STOCK_CLEARED, gone.town());
 			EconomyLedger.get().move(EconomyLedger.Move.CLEARED, gone.town(), gone.itemId(), gone.count(), value);
+		}
+	}
+
+	/**
+	 * One raw-material recipe a crafter can refine with (Coke from Coal and Charcoal, Steel from Iron Ore and Varnish).
+	 * @param productId the intermediate material
+	 * @param perCraft how many one craft makes
+	 * @param ingredients item id to how many one craft takes
+	 * @param craftLevel the Create Item level it needs
+	 */
+	private record RefineRecipe(int productId, int perCraft, Map<Integer, Integer> ingredients, int craftLevel)
+	{
+	}
+
+	private volatile Map<Integer, RefineRecipe> _refineRecipes;
+
+	/** @return the dwarven recipe that makes a material (not gear) from priced ingredients, the lowest craft level first; null when none does */
+	private RefineRecipe refineRecipe(int productId)
+	{
+		Map<Integer, RefineRecipe> recipes = _refineRecipes;
+		if (recipes == null)
+		{
+			recipes = new HashMap<>();
+			for (org.l2jmobius.gameserver.model.item.recipe.RecipeList recipe : org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getAllRecipes())
+			{
+				final ItemTemplate product = ItemData.getInstance().getTemplate(recipe.getItemId());
+				if (!recipe.isDwarvenRecipe() || (product == null) || product.isEquipable() || (product.getReferencePrice() <= 0))
+				{
+					continue;
+				}
+				final Map<Integer, Integer> ingredients = new java.util.LinkedHashMap<>();
+				boolean priced = true;
+				for (org.l2jmobius.gameserver.data.holders.RecipeHolder part : recipe.getRecipes())
+				{
+					final ItemTemplate item = ItemData.getInstance().getTemplate(part.getItemId());
+					priced &= (item != null) && (item.getReferencePrice() > 0) && (part.getItemId() != product.getId());
+					ingredients.merge(part.getItemId(), part.getQuantity(), Integer::sum);
+				}
+				final RefineRecipe old = recipes.get(product.getId());
+				if (priced && !ingredients.isEmpty() && ((old == null) || (recipe.getLevel() < old.craftLevel())))
+				{
+					recipes.put(product.getId(), new RefineRecipe(product.getId(), Math.max(1, recipe.getCount()), Map.copyOf(ingredients), recipe.getLevel()));
+				}
+			}
+			if (!recipes.isEmpty())
+			{
+				_refineRecipes = recipes;
+			}
+		}
+		return recipes.get(productId);
+	}
+
+	/**
+	 * The bots' buy orders, once per sim tick (FPC-539): orders that ran out give their adena back, crafters turn their
+	 * wants into orders (the raw materials, with a refining plan, when they can make the wanted material themselves), open
+	 * orders buy what the open town stock holds, and refining plans whose materials all arrived are crafted. Runs on the
+	 * population thread, which owns the cold bots' adena.
+	 * @param now the living time
+	 */
+	private void runBuyOrders(long now)
+	{
+		final ScheduledExecutorService executor = _executor;
+		if ((executor != null) && (_resolverThread != null) && (Thread.currentThread() != _resolverThread))
+		{
+			try
+			{
+				executor.execute(() -> runBuyOrders(now));
+			}
+			catch (RejectedExecutionException e)
+			{
+				// stopping: the next start runs it
+			}
+			return;
+		}
+		final Set<Long> present = new HashSet<>();
+		_bots.forEach(bot -> present.add(bot.getId()));
+		for (long buyer : _buyOrders.buyers())
+		{
+			if (!present.contains(buyer))
+			{
+				_buyOrders.cancel(buyer); // a bot no longer in the world (removed, or a reset before this was saved): nothing is paid back to it
+			}
+		}
+		final List<TownStock.Listing> released = _townStock.releaseHeld(id -> !present.contains(id)); // what was held for them goes to the trader (FPC-592)
+		if (!released.isEmpty())
+		{
+			LOGGER.info("LivingPopulation: " + released.size() + " stock line(s) held for bots that are gone went to the town traders.");
+		}
+		for (BuyOrders.Order gone : _buyOrders.expire(now))
+		{
+			payOwner(gone.buyer(), gone.locked(), EconomyLedger.Flow.ORDER_REFUNDS, gone.town());
+			final ColdBot buyer = botById(gone.buyer());
+			if (buyer != null)
+			{
+				buyer.getDecisions().add(now, null, "Its buy order for " + DecisionLog.num(gone.count()) + " " + itemName(gone.itemId()) + " in " + gone.town() + " ran out unfilled: " + DecisionLog.num(gone.locked()) + " adena came back" + (BuyOrders.isGear(gone) ? ". Buys it the old way for now" : ""));
+			}
+		}
+		for (BuyOrders.Refine plan : _buyOrders.refines())
+		{
+			// A plan whose orders all ran out and whose materials are not all here is dropped (what did arrive stays the crafter's).
+			final boolean ordering = _buyOrders.orders().stream().anyMatch(order -> (order.buyer() == plan.crafter()) && plan.ingredients().containsKey(order.itemId()));
+			if (!ordering && (BuyOrders.craftable(plan.ingredients(), ownStock(plan.town(), TownStock.held(plan.crafter()), plan.ingredients()), plan.crafts()) < 1L)) // what its orders brought is held for it (FPC-592)
+			{
+				_buyOrders.refined(plan, plan.crafts());
+			}
+		}
+		if (!_buyOrdersOn || (_storage == null) || !_townStockShops || !_stockSaving)
+		{
+			return; // off: what is open still runs out and pays back above
+		}
+		postBuyOrders(now);
+		fillOrdersFromStock(now);
+		refineMaterials(now);
+	}
+
+	/** @return an item's name, or "item id" when it has none */
+	private static String itemName(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return (item == null) ? ("item " + itemId) : item.getName();
+	}
+
+	/** @return how many of each item an owner holds in a town */
+	private Map<Integer, Long> ownStock(String town, long owner, Map<Integer, Integer> items)
+	{
+		final Map<Integer, Long> have = new HashMap<>();
+		items.keySet().forEach(itemId -> have.put(itemId, _townStock.count(town, owner, itemId)));
+		return have;
+	}
+
+	/** Crafters turn what they want into buy orders, paying the held adena out of their purse now. */
+	private void postBuyOrders(long now)
+	{
+		for (WantedList.Entry want : _wanted.entries())
+		{
+			if (want.recipe() || (want.wantedBy() == SERVER_WANT) || (want.remaining() < 1L))
+			{
+				continue;
+			}
+			final ColdBot crafter = botById(want.wantedBy());
+			if ((crafter == null) || crafter.isHotLock() || (tradeOf(crafter) == null))
+			{
+				continue; // a live crafter's purse is its character's: it orders once it is cold again
+			}
+			final String town = want.town();
+			final Map<Integer, Long> needs = new java.util.LinkedHashMap<>();
+			final long held = _buyOrders.locked(crafter.getId()); // what its orders hold counts against the share it may put in
+			long budget = Math.max(0L, (((crafter.getAdena() + held) * _buyOrderBudgetPercent) / 100L) - held);
+			final RefineRecipe refine = refineRecipe(want.itemId());
+			if ((refine != null) && (refine.craftLevel() <= GearCrafting.craftLevelFor(crafter.getLevel())))
+			{
+				// It can make the wanted material itself: it orders the raw materials for the crafts not planned yet, as many as it can pay for.
+				long crafts = ((want.remaining() + refine.perCraft()) - 1L) / refine.perCraft();
+				crafts -= _buyOrders.planned(crafter.getId(), want.itemId());
+				long perCraft = 0L;
+				for (Map.Entry<Integer, Integer> part : refine.ingredients().entrySet())
+				{
+					perCraft += part.getValue() * orderPrice(part.getKey());
+				}
+				crafts = (perCraft <= 0L) ? 0L : Math.min(crafts, budget / perCraft);
+				if (crafts < 1L)
+				{
+					continue;
+				}
+				for (Map.Entry<Integer, Integer> part : refine.ingredients().entrySet())
+				{
+					needs.merge(part.getKey(), part.getValue() * crafts, Long::sum);
+				}
+				_buyOrders.plan(new BuyOrders.Refine(crafter.getId(), town, refine.productId(), refine.perCraft(), refine.ingredients(), crafts));
+				crafter.getDecisions().add(now, null, "Plans to make " + DecisionLog.num(crafts * refine.perCraft()) + " " + itemName(refine.productId()) + " in " + town + " from raw materials it orders");
+			}
+			else
+			{
+				needs.put(want.itemId(), want.remaining() - _buyOrders.open(crafter.getId(), want.itemId()));
+			}
+			for (Map.Entry<Integer, Long> need : needs.entrySet())
+			{
+				final long price = orderPrice(need.getKey());
+				final long count = (price <= 0L) ? 0L : Math.min(need.getValue(), budget / price);
+				if (count < 1L)
+				{
+					continue;
+				}
+				final long cost = count * price;
+				synchronized (crafter)
+				{
+					if (crafter.getAdena() < cost)
+					{
+						continue;
+					}
+					crafter.setAdena(crafter.getAdena() - cost);
+				}
+				budget -= cost;
+				_buyOrders.post(crafter.getId(), town, need.getKey(), want.productId(), count, price, now, Math.round(_buyOrderHours * 3_600_000.0));
+				EconomyLedger.get().money(EconomyLedger.Flow.BUY_ORDERS, crafter, town, cost);
+				crafter.getDecisions().add(now, null, "Posted a buy order in " + town + " for " + DecisionLog.num(count) + " " + itemName(need.getKey()) + " at " + DecisionLog.num(price) + " each (" + DecisionLog.num(cost) + " adena held)");
+			}
+		}
+	}
+
+	/** @return what a buy order pays for one of an item: OrderPricePercent of its reference price (moved by the market, FPC-538), 0 when it has none */
+	private long orderPrice(int itemId)
+	{
+		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+		return ((item == null) || (item.getReferencePrice() <= 0)) ? 0L : marketPrice(itemId, Math.max(1L, (item.getReferencePrice() * (long) _buyOrderPricePercent) / 100L));
+	}
+
+	/**
+	 * Market prices (FPC-538): moves the price of town stock with what sells and what sits.
+	 * @param on MarketPrices
+	 * @param reviewHours MarketReviewHours: how often prices are reviewed (living clock)
+	 * @param stepPercent MarketStepPercent: how far a price moves in one review
+	 * @param maxPercent MarketMaxPercent: the highest price of an item no NPC shop sells, in percent of today's price
+	 */
+	public void setMarketPrices(boolean on, double reviewHours, int stepPercent, int maxPercent)
+	{
+		_marketPrices = on;
+		_marketReviewHours = Math.max(0.1, reviewHours);
+		_marketStep = Math.max(0, Math.min(50, stepPercent)) / 100.0;
+		_marketMaxPercent = Math.max(100, maxPercent);
+	}
+
+	/**
+	 * @param base what one of the item costs without the market (today's price at this sale)
+	 * @return the price the market asks: base moved by the item's factor, never under what the trader pays and never over the NPC
+	 *         shop price (or MarketMaxPercent of base for an item no shop sells); base itself while the market is off, and for shots
+	 */
+	long marketPrice(int itemId, long base)
+	{
+		if (!_marketPrices || (base <= 0L) || (ShotCrafting.byShot(itemId) != null))
+		{
+			return base;
+		}
+		final double factor = _market.factor(itemId);
+		if (factor == 1.0)
+		{
+			return base;
+		}
+		final ColdLife.Storage storage = _storage;
+		final GearCatalog gear = _gear;
+		final long shop = (gear == null) ? 0L : gear.vendorPrice(itemId);
+		return MarketPrices.price(base, factor, (storage == null) ? 0L : storage.traderPrice(itemId), (shop > 0L) ? shop : ((base * _marketMaxPercent) / 100L));
+	}
+
+	/** @return the market factor of an item for the player stores' own pricing (1.0 while the market is off, and for shots) */
+	double marketFactor(int itemId)
+	{
+		return (!_marketPrices || (ShotCrafting.byShot(itemId) != null)) ? 1.0 : _market.factor(itemId);
+	}
+
+	/** Reviews the market prices every MarketReviewHours (FPC-538): what sat unsold gets cheaper, what sold out or is wanted dearer. */
+	private void reviewMarket(long now)
+	{
+		if (!_marketPrices || !_market.due(now, Math.round(_marketReviewHours * 3_600_000.0)))
+		{
+			return;
+		}
+		final ColdLife.Storage storage = _storage;
+		final GearCatalog gear = _gear;
+		if (storage == null)
+		{
+			return;
+		}
+		// Supply is what every bot may buy (the trader's stock and the hunters' listings), never a crafter's own or a held piece (FPC-589).
+		final Set<Integer> stocked = new HashSet<>();
+		_townStock.marketItems().forEach((itemId, count) ->
+		{
+			if (count > 0L)
+			{
+				stocked.add(itemId);
+			}
+		});
+		final Set<Integer> wanted = new HashSet<>();
+		_buyOrders.orders().forEach(order -> wanted.add(order.itemId()));
+		final int moves = _market.review(stocked, wanted, _marketStep, itemId ->
+		{
+			if (ShotCrafting.byShot(itemId) != null)
+			{
+				return null; // shots keep the Merchant's own pricing and the shot stalls
+			}
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			final long base = Math.max(storage.traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice());
+			if (base <= 0L)
+			{
+				return null;
+			}
+			final long shop = (gear == null) ? 0L : gear.vendorPrice(itemId);
+			final long ceiling = (shop > 0L) ? shop : ((base * _marketMaxPercent) / 100L);
+			return new double[]
+			{
+				storage.traderPrice(itemId) / (double) base,
+				ceiling / (double) base
+			};
+		}, now);
+		_stateFiles.saveMarketPrices();
+		LOGGER.info("LivingPopulation: market review moved " + moves + " price(s); " + _market.factors().size() + " item(s) off today's price.");
+	}
+
+	/**
+	 * Open orders buy what the open town stock holds (the hunters' listings first, then the trader's), in every town. The
+	 * owners are paid from the held adena and the items go into the buyer's town under its name.
+	 */
+	private void fillOrdersFromStock(long now)
+	{
+		final Map<Integer, Long> reserved = _orders.requests().reserved(-1L); // what players' requests set aside is never sold to a bot
+		final Set<Integer> items = new java.util.TreeSet<>();
+		_buyOrders.orders().forEach(order -> items.add(order.itemId()));
+		for (int itemId : items)
+		{
+			for (String town : _townStock.totals().keySet())
+			{
+				final long free = _townStock.marketCount(town, itemId) - reserved.getOrDefault(itemId, 0L);
+				if (free < 1L)
+				{
+					continue;
+				}
+				for (BuyOrders.Fill fill : _buyOrders.fill(itemId, free, 0L))
+				{
+					final List<TownStock.Listing> taken = _townStock.takeMarket(town, itemId, fill.count());
+					if (taken == null)
+					{
+						_buyOrders.undo(List.of(fill));
+						continue;
+					}
+					final List<Long> shares = TownStock.shares(taken, fill.paid());
+					for (int i = 0; i < taken.size(); i++)
+					{
+						final long owner = taken.get(i).owner();
+						if ((owner < 0L) && (shares.get(i) > 0L))
+						{
+							// A hunter's listing sold into an order: paid as other bots pay, counted as an order sale.
+							EconomyLedger.get().vanished(EconomyLedger.Vanish.HUNTER_TO_ORDER, town, shares.get(i));
+							EconomyLedger.get().money(EconomyLedger.Flow.BOT_TRADE_IN, botById(TownStock.payee(owner)), town, shares.get(i));
+							payOwner(owner, shares.get(i));
+						}
+						else
+						{
+							payOwner(owner, shares.get(i), EconomyLedger.Flow.BOT_TRADE_IN, town);
+						}
+					}
+					_townStock.add(fill.order().town(), TownStock.held(fill.order().buyer()), itemId, fill.count()); // held for the buyer alone (FPC-588)
+					EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, itemId, fill.count(), fill.paid());
+					EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_ORDERS, fill.order().town(), itemId, fill.count(), fill.paid());
+					if (!BuyOrders.isGear(fill.order()))
+					{
+						_wanted.fillFor(fill.order().buyer(), itemId, fill.count()); // the buyer's own want, not a gear wish order (FPC-540, FPC-590)
+					}
+					else
+					{
+						EconomyLedger.get().vanished(EconomyLedger.Vanish.GEAR_FROM_BOTS, fill.order().town(), fill.paid()); // a gear wish order filled (FPC-540)
+					}
+					final ColdBot buyer = botById(fill.order().buyer());
+					if (buyer != null)
+					{
+						buyer.getDecisions().add(now, null, "Its buy order took " + DecisionLog.num(fill.count()) + " " + itemName(itemId) + " from the " + town + " stock for " + DecisionLog.num(fill.paid()) + " adena (delivered to " + fill.order().town() + ")");
+					}
+				}
+			}
+		}
+		if (!items.isEmpty())
+		{
+			syncShopkeepers();
+		}
+	}
+
+	/** Crafts the refining plans whose raw materials have all arrived in the crafter's town. */
+	private void refineMaterials(long now)
+	{
+		for (BuyOrders.Refine plan : _buyOrders.refines())
+		{
+			final long crafts = BuyOrders.craftable(plan.ingredients(), ownStock(plan.town(), TownStock.held(plan.crafter()), plan.ingredients()), plan.crafts());
+			if (crafts < 1L)
+			{
+				continue;
+			}
+			final List<TownStock.Listing> used = new ArrayList<>();
+			boolean ok = true;
+			for (Map.Entry<Integer, Integer> part : plan.ingredients().entrySet())
+			{
+				final List<TownStock.Listing> taken = _townStock.take(plan.town(), TownStock.held(plan.crafter()), part.getKey(), part.getValue() * crafts);
+				if (taken == null)
+				{
+					ok = false;
+					break;
+				}
+				used.addAll(taken);
+			}
+			if (!ok)
+			{
+				_townStock.restore(used);
+				continue;
+			}
+			final long made = crafts * plan.perCraft();
+			_townStock.add(plan.town(), TownStock.held(plan.crafter()), plan.productId(), made); // held for the crafter, like what its orders brought (FPC-588)
+			_buyOrders.refined(plan, crafts);
+			_wanted.fillFor(plan.crafter(), plan.productId(), made); // FPC-590
+			used.forEach(part -> EconomyLedger.get().move(EconomyLedger.Move.REFINE_USED, part.town(), part.itemId(), part.count(), 0L));
+			EconomyLedger.get().move(EconomyLedger.Move.REFINED, plan.town(), plan.productId(), made, 0L);
+			final ColdBot crafter = botById(plan.crafter());
+			if (crafter != null)
+			{
+				crafter.getDecisions().add(now, null, "Refined " + DecisionLog.num(made) + " " + itemName(plan.productId()) + " in " + plan.town() + " from the raw materials its buy orders brought");
+			}
+		}
+	}
+
+	/** @return the open buy orders for the Market view: how many, the adena they hold, the biggest of them and the refining plans */
+	String buyOrdersJson()
+	{
+		final List<BuyOrders.Order> open = _buyOrders.orders();
+		final StringBuilder sb = new StringBuilder();
+		sb.append("{\"on\":").append(_buyOrdersOn).append(",\"open\":").append(open.size()).append(",\"locked\":").append(_buyOrders.locked()).append(",\"orders\":[");
+		open.sort(java.util.Comparator.comparingLong(BuyOrders.Order::locked).reversed());
+		for (int i = 0; i < Math.min(500, open.size()); i++) // up to 500, the most adena first: the Market view lists them in a scrolling box
+		{
+			final BuyOrders.Order order = open.get(i);
+			final ColdBot buyer = botById(order.buyer());
+			sb.append((i == 0) ? "" : ",").append("{\"item\":").append(order.itemId()).append(",\"name\":\"").append(jsonText(itemName(order.itemId()))).append("\",\"count\":").append(order.count()).append(",\"price\":").append(order.price()).append(",\"town\":\"").append(jsonText(order.town())).append("\",\"buyer\":\"").append(jsonText((buyer == null) ? String.valueOf(order.buyer()) : buyer.getName())).append("\",\"expires\":").append(order.expires()).append('}');
+		}
+		sb.append("],\"refines\":[");
+		final List<BuyOrders.Refine> refines = _buyOrders.refines();
+		for (int i = 0; i < refines.size(); i++)
+		{
+			final BuyOrders.Refine plan = refines.get(i);
+			final ColdBot crafter = botById(plan.crafter());
+			sb.append((i == 0) ? "" : ",").append("{\"item\":").append(plan.productId()).append(",\"name\":\"").append(jsonText(itemName(plan.productId()))).append("\",\"count\":").append(plan.crafts() * plan.perCraft()).append(",\"town\":\"").append(jsonText(plan.town())).append("\",\"crafter\":\"").append(jsonText((crafter == null) ? String.valueOf(plan.crafter()) : crafter.getName())).append("\"}");
+		}
+		sb.append("]}");
+		return sb.toString();
+	}
+
+	/** @return the market prices for the Market view (FPC-538): the switch, the last review and up to 300 items off today's price, the furthest first */
+	String marketPricesJson()
+	{
+		final ColdLife.Storage storage = _storage;
+		final List<Map.Entry<Integer, Double>> moved = new ArrayList<>(_market.factors().entrySet());
+		moved.sort(java.util.Comparator.comparingDouble((Map.Entry<Integer, Double> entry) -> Math.abs(Math.log(entry.getValue()))).reversed());
+		final StringBuilder sb = new StringBuilder();
+		sb.append("{\"on\":").append(_marketPrices).append(",\"reviewHours\":").append(_marketReviewHours).append(",\"stepPercent\":").append(Math.round(_marketStep * 100.0)).append(",\"reviewedAt\":").append(_market.reviewedAt()).append(",\"moved\":").append(moved.size()).append(",\"items\":[");
+		for (int i = 0; i < Math.min(300, moved.size()); i++)
+		{
+			final int itemId = moved.get(i).getKey();
+			final long now = (storage == null) ? 0L : storage.stockPrice(itemId);
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			final long base = Math.max((storage == null) ? 0L : storage.traderPrice(itemId), (item == null) ? 0L : item.getReferencePrice());
+			sb.append((i == 0) ? "" : ",").append("{\"item\":").append(itemId).append(",\"name\":\"").append(jsonText(itemName(itemId))).append("\",\"factor\":").append(Math.round(moved.get(i).getValue() * 1000.0) / 1000.0).append(",\"moved\":").append(_market.moved(itemId)).append(",\"base\":").append(base).append(",\"price\":").append(now).append('}');
+		}
+		sb.append("]}");
+		return sb.toString();
+	}
+
+	private static String jsonText(String text)
+	{
+		return text.replace("\\", "\\\\").replace("\"", "\\\"");
+	}
+
+	/** @return the bots' buy orders (saved and loaded with the gear orders) */
+	BuyOrders buyOrderBook()
+	{
+		return _buyOrders;
+	}
+
+	/**
+	 * Hands the hunter listings that waited HunterListingHours unsold to the trader, which pays each hunter its usual price
+	 * for them (FPC-537). Runs while there are hunter listings, so turning the switch off still settles the ones left.
+	 * @param now the living time
+	 */
+	private void matureHunterListings(long now)
+	{
+		final ColdLife.Storage storage = _storage;
+		if ((storage == null) || !_stockSaving)
+		{
+			return;
+		}
+		final Map<Long, Long> paid = new HashMap<>();
+		for (TownStock.Listing listing : _townStock.mature(now, Math.round(_hunterListingHours * 3_600_000.0)))
+		{
+			// Only the owner changes: the items were counted into the stock when the hunter listed them, so no move is booked here.
+			final int unsold = _unsoldListingPercent;
+			final long unit = Math.max(0L, (unsold > 0) ? ((storage.vendorPrice(listing.itemId()) * unsold) / 100L) : storage.traderPrice(listing.itemId()));
+			final long adena = ((unit > 0L) && (listing.count() > (ColdEconomy.MAX_ADENA / unit))) ? ColdEconomy.MAX_ADENA : (unit * listing.count());
+			payOwner(listing.owner(), adena, EconomyLedger.Flow.TRADER_SALES, listing.town());
+			paid.merge(TownStock.payee(listing.owner()), adena, Long::sum);
+		}
+		if (!paid.isEmpty())
+		{
+			LOGGER.info("LivingPopulation: the town traders bought " + paid.size() + " hunter(s)' unsold listings for " + paid.values().stream().mapToLong(Long::longValue).sum() + " adena.");
 		}
 	}
 
@@ -5738,6 +6588,12 @@ public class LivingPopulationManager
 	{
 		@Override public int populationTarget() { return _populationTarget; }
 		@Override public void setPopulationTarget(int value) { _populationTarget = value; }
+		@Override public GearCatalog gear() { return _gear; }
+		@Override public BuyOrders buyOrderBook() { return _buyOrders; }
+		@Override public MarketPrices marketPrices() { return _market; }
+		@Override public String buyOrdersJson() { return LivingPopulationManager.this.buyOrdersJson(); }
+		@Override public String marketPricesJson() { return LivingPopulationManager.this.marketPricesJson(); }
+		@Override public String stallsJson() { return LivingPopulationManager.this.stallsJson(); }
 		@Override public Set<Long> removals() { return _removals; }
 		@Override public boolean resetPending() { return _resetPending; }
 		@Override public void setResetPending(boolean value) { _resetPending = value; }
@@ -5796,6 +6652,9 @@ public class LivingPopulationManager
 	private void loadGearOrders()
 	{
 		_stateFiles.loadGearOrders();
+		_stateFiles.loadBuyOrders();
+		_stateFiles.loadMarketPrices();
+		_townStock.setSaleListener(_market::noteSold); // sales are counted on or off, so turning the market on starts from real numbers
 	}
 
 	private Path requestsFile()
@@ -5816,6 +6675,8 @@ public class LivingPopulationManager
 	private void saveGearOrders()
 	{
 		_stateFiles.saveGearOrders();
+		_stateFiles.saveBuyOrders(); // FPC-539: the buy orders and the adena they hold go with them
+		_stateFiles.saveMarketPrices(); // FPC-538
 	}
 
 	private Path clansFile()
@@ -6340,6 +7201,8 @@ public class LivingPopulationManager
 			}
 			_bots.remove(bot);
 			_removals.remove(id);
+			_buyOrders.cancel(id); // its buy orders, plans and waiting pieces go with it (the held adena with the bot)
+			_townStock.releaseHeld(gone -> gone == id); // what was held for it goes to the town's trader (FPC-592)
 			removed++;
 			LOGGER.info("LivingPopulation: removed bot '" + bot.getName() + "' (level " + bot.getLevel() + ") and its character.");
 		}
@@ -6438,6 +7301,8 @@ public class LivingPopulationManager
 			_busyLoaded = true; // the record is empty on purpose now: the file is replaced by it
 		}
 		_orders.gearOrders().clear();
+		_buyOrders.clear(); // the bots' buy orders and the adena they held go with their bots
+		_market.clear(); // FPC-538: a new market starts from today's prices
 		_wanted.clear(); // the crafters that posted these are gone
 		_recipeGoalsAt = Long.MIN_VALUE; // the recipe goals are posted again on the next tick
 		saveLedger();
@@ -6445,6 +7310,8 @@ public class LivingPopulationManager
 		saveBusyHours();
 		saveRequests(); // before the orders: what is owed to players is on disk before their orders are gone
 		saveGearOrders();
+		_stateFiles.saveBuyOrders();
+		_stateFiles.saveMarketPrices();
 		try
 		{
 			saveTownStock();

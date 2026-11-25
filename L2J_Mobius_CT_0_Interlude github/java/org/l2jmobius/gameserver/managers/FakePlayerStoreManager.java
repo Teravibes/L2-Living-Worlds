@@ -328,6 +328,7 @@ public class FakePlayerStoreManager
 		// sellers therefore serialize and cannot both validate against the same remaining demand, and no rollback is
 		// needed: demand is decremented only for a row whose item actually destroyed. The store lock is store-specific
 		// and taken only by this code, so holding it across the (in-memory) inventory ops is deadlock-safe.
+		final FakePlayerStoreSupply supply = FakePlayerStoreFactory.supply();
 		synchronized (look.storeLock())
 		{
 			final Map<FakePlayerStoreItem, Integer> taken = new LinkedHashMap<>();
@@ -356,7 +357,9 @@ public class FakePlayerStoreManager
 					return;
 				}
 				final int alreadyTaken = taken.getOrDefault(demand, 0);
-				final int want = FakePlayerStoreMath.grantable(Math.min(request.getCount(), owned.getCount()), demand.getCount(), alreadyTaken);
+				// A bot stall's line (FPC-593) takes no more than its buy order still wants.
+				final int open = (demand.getSource() == null) ? demand.getCount() : Math.min(demand.getCount(), (supply == null) ? 0 : supply.wants(demand.getSource(), demand.getItemId()));
+				final int want = FakePlayerStoreMath.grantable(Math.min(request.getCount(), owned.getCount()), open, alreadyTaken);
 				if ((want < 1) || (request.getPrice() != demand.getPrice()))
 				{
 					player.sendPacket(ActionFailed.STATIC_PACKET);
@@ -385,8 +388,24 @@ public class FakePlayerStoreManager
 			long paid = 0;
 			for (SellRow row : plan)
 			{
+				final Item owned = player.getInventory().getItemByObjectId(row.objectId());
+				final int enchant = (owned == null) ? 0 : owned.getEnchantLevel();
 				if (player.destroyItem(ItemProcessType.SELL, row.objectId(), row.want(), npc, true))
 				{
+					if (row.demand().getSource() != null)
+					{
+						// A bot stall's buy order (FPC-593): its held adena pays, never more than the line's price.
+						final long got = (supply == null) ? -1L : supply.delivered(row.demand().getSource(), row.demand().getItemId(), row.want());
+						if (got < 0L)
+						{
+							player.addItem(ItemProcessType.REFUND, row.demand().getItemId(), row.want(), enchant, npc, true); // the order was gone: the items come back
+							row.demand().decrease(row.demand().getCount());
+							continue;
+						}
+						row.demand().decrease(row.want());
+						paid += Math.min(got, FakePlayerStoreMath.lineTotal(row.want(), row.price()));
+						continue;
+					}
 					row.demand().decrease(row.want());
 					paid += FakePlayerStoreMath.lineTotal(row.want(), row.price());
 				}
@@ -472,11 +491,12 @@ public class FakePlayerStoreManager
 			{
 				return;
 			}
+			final boolean buying = look.getPrivateStoreType() == PrivateStoreType.BUY.getId();
 			for (FakePlayerStoreItem entry : look.getStoreItems())
 			{
 				if (entry.getSource() != null)
 				{
-					final int held = (supply == null) ? 0 : supply.available(entry.getSource(), entry.getItemId());
+					final int held = (supply == null) ? 0 : buying ? supply.wants(entry.getSource(), entry.getItemId()) : supply.available(entry.getSource(), entry.getItemId()); // a BUY stall line follows its order (FPC-593)
 					entry.restock(held); // FPC-323: grows too, as the town's stock of it grows
 				}
 				else if (supply != null)

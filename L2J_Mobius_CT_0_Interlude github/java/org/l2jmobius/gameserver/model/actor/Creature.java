@@ -7287,7 +7287,12 @@ public abstract class Creature extends WorldObject
 		
 		if (oldZoneRegion != newZoneRegion)
 		{
-			oldZoneRegion.removeFromZones(this);
+			// Living World (FPC-550): a creature that moved outside the world has no zone region; World.disposeOutOfBoundsObject then
+			// moves it back here, which threw every tick and left an Olympiad phantom stuck outside the map.
+			if (oldZoneRegion != null)
+			{
+				oldZoneRegion.removeFromZones(this);
+			}
 			newZoneRegion.revalidateZones(this);
 		}
 		

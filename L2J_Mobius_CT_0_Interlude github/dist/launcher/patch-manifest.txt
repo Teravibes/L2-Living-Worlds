@@ -38,12 +38,50 @@ game/config/Custom/PhantomOlympiad.ini
 # CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
 # (FPC-523).
 game/config/Custom/CommunityBoard.ini
+# NpcStatMultipliers.ini: raid boss P.Def and M.Def at 75%, and new RaidMinion keys weaken the minions a raid boss brings
+# to 75% (FPC-572).
+game/config/Custom/NpcStatMultipliers.ini
+# module.ini: new RaidChecks, RaidCheck* and RaidFormulaFallback settings (FPC-573). module.ini, LivingPopulationModule.java and
+# tools/l2admin/index.html are already listed.
 # Also changed and already listed below: Player.ini (DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after
 # dismissing a member), living-population clans.ini and MODULE.md (clan goal budgets).
 #
 # KoboldCPP can be picked as the brain provider: the brain setup offers it as choice 7. The brain's changed
 # brain_service folder and fpc_brain.py are already listed below.
 brain/setup_brain.bat
+# Living Population module.ini: new HuntersOwnLoot (default False) and HunterListingHours (24): hunters keep their loot
+# as their own listings in the town stock (FPC-537). module.ini, MODULE.md and LivingPopulationModule.java are already
+# listed below. The new listed_at column of living_town_listings is added at the next start; install.sql is for new
+# installs only.
+# Living Population module.ini: new BuyOrders (default False), BuyOrderHours (24), BuyOrderPricePercent (100) and
+# BuyOrderBudgetPercent (50): crafters post buy orders that hunters sell into, and refine raw loot (FPC-539). module.ini,
+# MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed. The orders are saved to
+# LivingPopulation-buyorders.txt next to the status snapshot, written at the first snapshot.
+# Living Population module.ini: new GearFromBotsFirst (default False), GearTradePricePercent (100) and GearOrderHours
+# (6): bots buy gear from other bots before buying it from nowhere, and order graded pieces nobody sells from them first
+# (FPC-540). module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new ShotShops (default False) and ShotShopPricePercent (150): shot stalls sell bots what
+# the crafters' shelf lacks, in Gludio and Dion for D and Giran for C and better (FPC-541). module.ini, MODULE.md,
+# LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new UnsoldListingPricePercent (default 0 = as before): what the trader pays for an unsold
+# hunter listing (FPC-542). The l2admin Market view gains an "Economy health" block. module.ini, MODULE.md,
+# LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new MarketPrices (default False), MarketReviewHours (6), MarketStepPercent (5) and
+# MarketMaxPercent (200): town stock prices move with what sells (FPC-538). Saved to LivingPopulation-marketprices.txt
+# next to the status snapshot. module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are
+# already listed.
+# Living Population module.ini: new BotStalls (default False), BotStallTowns and BotStallRotateHours: living bots keep an
+# [Offline] store in town while they hunt (FPC-593). FakePlayers.ini: new FakePlayerTownCrowd (default True). Both files,
+# MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new MarketBoard (default True): the Community Board Market tab with item icons (FPC-594).
+# module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# The Plains of Dion lizardmen no longer crash on a living bot with no name (FPC-554). Scripts load from the datapack.
+game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
+# Living Population module.ini: new ZoneYieldLearning (default True), ZoneYieldMinKillsPerMinute (0.35),
+# ZoneYieldEvidenceMinutes (60) and ZoneYieldHalfLifeHours (3): bots share what they lately got out of each zone and skip
+# zones with almost nothing to fight (FPC-546). module.ini, MODULE.md, LivingPopulationModule.java and
+# tools/l2admin/index.html are already listed. The record is saved to LivingPopulation-zoneyield.txt next to the busy hours.
+#
 # ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
 # say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the

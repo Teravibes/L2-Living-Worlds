@@ -62,6 +62,12 @@ public class NpcStatMultipliersConfig
 	public static double DEFENDER_MDEF_MULTIPLIER;
 	public static double DEFENDER_AGRRO_RANGE_MULTIPLIER;
 	public static double DEFENDER_CLAN_HELP_RANGE_MULTIPLIER;
+	public static double RAID_MINION_HP_MULTIPLIER;
+	public static double RAID_MINION_MP_MULTIPLIER;
+	public static double RAID_MINION_PATK_MULTIPLIER;
+	public static double RAID_MINION_MATK_MULTIPLIER;
+	public static double RAID_MINION_PDEF_MULTIPLIER;
+	public static double RAID_MINION_MDEF_MULTIPLIER;
 	
 	public static void load(String baseConfigPath)
 	{
@@ -100,5 +106,12 @@ public class NpcStatMultipliersConfig
 		DEFENDER_MDEF_MULTIPLIER = config.getDouble("DefenderMDef", 1.0);
 		DEFENDER_AGRRO_RANGE_MULTIPLIER = config.getDouble("DefenderAggroRange", 1.0);
 		DEFENDER_CLAN_HELP_RANGE_MULTIPLIER = config.getDouble("DefenderClanHelpRange", 1.0);
+		// Living World: a raid boss's or grand boss's minions (its Privates), applied by NpcData after the load (FPC-572).
+		RAID_MINION_HP_MULTIPLIER = config.getDouble("RaidMinionHP", 1.0);
+		RAID_MINION_MP_MULTIPLIER = config.getDouble("RaidMinionMP", 1.0);
+		RAID_MINION_PATK_MULTIPLIER = config.getDouble("RaidMinionPAtk", 1.0);
+		RAID_MINION_MATK_MULTIPLIER = config.getDouble("RaidMinionMAtk", 1.0);
+		RAID_MINION_PDEF_MULTIPLIER = config.getDouble("RaidMinionPDef", 1.0);
+		RAID_MINION_MDEF_MULTIPLIER = config.getDouble("RaidMinionMDef", 1.0);
 	}
 }

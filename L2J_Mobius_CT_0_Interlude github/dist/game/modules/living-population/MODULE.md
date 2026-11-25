@@ -1091,14 +1091,14 @@ Cold bots take part: before this, only a live player's kill could drop one, so n
 A Community Board tab (`_bbsmarket`, FPC-594) built in the core (`MarketBoard`, called through
 `LivingPopulationManager.marketBoard`). Three tabs, each row with the item's own client icon:
 
-- Buy from bots: every line the bot stalls and town trader stalls sell (see `BotStalls`), with price, count, seller and
-  town. Find marks the stall on the radar.
-- Sell to bots: the buy order stalls, what each bot pays and how many it still wants.
+- Buy: every line the bot stalls and town trader stalls sell (see `BotStalls`) and every open player sell store in a town
+  (offline trade stores too, FPC-597), with price, count, seller and town. Find marks the stall or store on the radar.
+- Sell: the buy order stalls, what each bot pays and how many it still wants, and the open player buy stores.
 - Craft: what Sateya can make now and her quote for you. Order sends her the craft order, the same as whispering
   `order <item>` to her; her answer comes as a whisper.
 
 Search by name, filter by town and grade, sort by price or name, 10 rows a page. Without BotStalls the first two tabs
-say the stalls are off. Read-only apart from Find and Order.
+list the player stores only. Read-only apart from Find and Order.
 
 ## Work Orders
 

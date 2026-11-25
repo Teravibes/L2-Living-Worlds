@@ -2927,7 +2927,9 @@ public class LivingPopulationManager
 		@Override
 		public List<LivingPopulationStalls.Line> lines(boolean buying)
 		{
-			return _stalls.lines(buying);
+			final List<LivingPopulationStalls.Line> lines = new ArrayList<>(_stalls.lines(buying));
+			lines.addAll(_stalls.playerLines(buying)); // the players' own stores too (FPC-597)
+			return lines;
 		}
 
 		@Override
@@ -3003,7 +3005,8 @@ public class LivingPopulationManager
 		{
 			return null;
 		}
-		final WorldObject stall = _stalls.isStall(id) ? World.getInstance().findObject(id) : null;
+		final Player owner = World.getInstance().getPlayer(id);
+		final WorldObject stall = (_stalls.isStall(id) || ((owner != null) && owner.isInStoreMode())) ? World.getInstance().findObject(id) : null; // a bot stall or a player's store (FPC-597)
 		if (stall == null)
 		{
 			return "That stall has closed.";

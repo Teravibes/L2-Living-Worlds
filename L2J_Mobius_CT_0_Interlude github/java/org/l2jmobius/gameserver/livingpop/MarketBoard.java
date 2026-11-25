@@ -90,8 +90,8 @@ final class MarketBoard
 	static final int ROWS = 10;
 	private static final String[] TABS =
 	{
-		"Buy from bots",
-		"Sell to bots",
+		"Buy",
+		"Sell",
 		"Craft"
 	};
 	private static final String[] GRADES =
@@ -169,12 +169,12 @@ final class MarketBoard
 		{
 			craftPage(html, host.merchantQuotes(playerId), view);
 		}
-		else if (!host.stallsOn())
-		{
-			html.append("<br><table width=610><tr><td>The bots' stalls are not open on this server, so there is nothing to list here yet. The Craft tab still shows what Sateya can make.</td></tr></table>");
-		}
 		else
 		{
+			if (!host.stallsOn())
+			{
+				html.append("<table width=610><tr><td><font color=\"808080\">The bots' stalls are not open on this server: only the players' own stores are listed.</font></td></tr></table>");
+			}
 			stallPage(html, host, view, towns);
 		}
 		return html.append("</center></body></html>").toString();
@@ -289,7 +289,7 @@ final class MarketBoard
 			html.append("<br><table width=610><tr><td align=center>Nothing ").append(buying ? "is wanted" : "is for sale").append(" that matches. Stalls change as the bots hunt, sell and order.</td></tr></table>");
 		}
 		pager(html, view, page, pages, rows.size());
-		html.append("<br><table width=610><tr><td><font color=\"808080\">").append(buying ? "Walk to the stall and sell into it like any player store. The bot pays from the adena it set aside for the order." : "Walk to the stall and buy like from any player store. The bot is out hunting: [Offline] stalls keep selling for it.").append(" Find marks the stall on your radar.</font></td></tr></table>");
+		html.append("<br><table width=610><tr><td><font color=\"808080\">").append(buying ? "Walk to the store and sell into it. A bot pays from the adena it set aside for its order." : "Walk to the store and buy. A bot with an [Offline] stall is out hunting; the stall keeps selling for it.").append(" Find marks the stall on your radar.</font></td></tr></table>");
 	}
 
 	private static void craftPage(StringBuilder html, List<Quote> quotes, View view)

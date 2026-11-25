@@ -36,12 +36,17 @@ import org.l2jmobius.gameserver.managers.FakePlayerBehaviorManager;
 import org.l2jmobius.gameserver.managers.FakePlayerStoreFactory;
 import org.l2jmobius.gameserver.managers.FakePlayerStoreSupply;
 import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Npc;
+import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.creature.Race;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
+import org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerStoreItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.network.holders.TradeItem;
+import org.l2jmobius.gameserver.network.holders.TradeList;
 
 /**
  * Bot stalls (FPC-593): living bots keep a store in town while they hunt. A stall is a store figure with the bot's name and
@@ -485,6 +490,62 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 				lines.add(new Line(item.getItemId(), item.getEnchant(), item.getCount(), item.getPrice(), look.getName(), town, npc.getObjectId()));
 			}
 		}
+	}
+
+	/**
+	 * The open player stores in the towns (FPC-597), offline trade stores too, for the Market tab.
+	 * @param buying the player stores that buy (a player's buy store) rather than sell
+	 * @return their lines, each with its town
+	 */
+	List<Line> playerLines(boolean buying)
+	{
+		final List<Line> lines = new ArrayList<>();
+		final ZoneCatalog catalog = _host.catalog();
+		if (catalog == null)
+		{
+			return lines;
+		}
+		for (Player player : World.getInstance().getPlayers())
+		{
+			final PrivateStoreType type = player.getPrivateStoreType();
+			final boolean sells = (type == PrivateStoreType.SELL) || (type == PrivateStoreType.PACKAGE_SELL);
+			if (buying ? (type != PrivateStoreType.BUY) : !sells)
+			{
+				continue;
+			}
+			final String town = townAt(catalog, player.getX(), player.getY());
+			final TradeList list = buying ? player.getBuyList() : player.getSellList();
+			if ((town == null) || (list == null))
+			{
+				continue;
+			}
+			final String name = player.getName() + ((type == PrivateStoreType.PACKAGE_SELL) ? " (package)" : "");
+			for (TradeItem item : new ArrayList<>(list.getItems()))
+			{
+				if ((item.getItem() != null) && (item.getCount() > 0))
+				{
+					lines.add(new Line(item.getItem().getId(), item.getEnchant(), item.getCount(), item.getPrice(), name, town, player.getObjectId()));
+				}
+			}
+		}
+		return lines;
+	}
+
+	/** @return the town a point stands in (its arrival point within the town range), or null outside every town */
+	private static String townAt(ZoneCatalog catalog, int x, int y)
+	{
+		String best = null;
+		double bestDistance = TOWN_RANGE;
+		for (ZoneCatalog.Town town : catalog.towns())
+		{
+			final double distance = Math.hypot((double) x - town.arrival().x(), (double) y - town.arrival().y());
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = town.name();
+			}
+		}
+		return best;
 	}
 
 	/** @return whether a figure is one of the stalls standing now */

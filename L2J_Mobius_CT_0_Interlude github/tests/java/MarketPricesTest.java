@@ -46,6 +46,7 @@ public class MarketPricesTest
 		testRestoreKeepsAge();
 		testWantsFilledForTheirBot();
 		testHeldForGoneBots();
+		testOwnerTakeKeepsAge();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -142,6 +143,17 @@ public class MarketPricesTest
 	}
 
 	/** FPC-588: what is held for one bot is never for sale to anybody else, players included. */
+	private static void testOwnerTakeKeepsAge()
+	{
+		final TownStock stock = new TownStock();
+		stock.add("Giran", TownStock.hunter(7L), 30, 5L, 1_000L);
+		final List<TownStock.Listing> taken = stock.take("Giran", TownStock.hunter(7L), 30, 5L);
+		eq(0L, stock.count("Giran", TownStock.hunter(7L), 30), "a stall sale takes the whole listing");
+		stock.restore(taken);
+		eq(5L, stock.count("Giran", TownStock.hunter(7L), 30), "a failed stall sale puts it back");
+		eq(1_000L, stock.listedAt("Giran", TownStock.hunter(7L), 30), "with its listing age (FPC-596)");
+	}
+
 	private static void testHeldForGoneBots()
 	{
 		final TownStock stock = new TownStock();

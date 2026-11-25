@@ -2953,7 +2953,7 @@ public class LivingPopulationManager
 			{
 				return List.of();
 			}
-			final GearCrafting.Market market = snapshotMarket(0.7, playerId);
+			final GearCrafting.Market market = snapshotMarket(0.7, playerId); // the same look as her answer to an order, so the page never offers what she then turns down
 			final List<MarketBoard.Quote> quotes = new ArrayList<>();
 			for (GearCrafting.Recipe recipe : gearRecipeList())
 			{

@@ -456,6 +456,7 @@ public final class TownStock
 		{
 			return null;
 		}
+		final long at = _listedAt.getOrDefault(key, 0L); // kept, so a restore keeps the listing's age (FPC-596, as FPC-589)
 		if (have == count)
 		{
 			drop(key);
@@ -465,7 +466,7 @@ public final class TownStock
 			_listings.put(key, have - count);
 		}
 		_changed.add(key);
-		return new ArrayList<>(List.of(new Listing(town, owner, itemId, count)));
+		return new ArrayList<>(List.of(new Listing(town, owner, itemId, count, at)));
 	}
 
 	/**

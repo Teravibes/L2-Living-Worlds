@@ -233,7 +233,7 @@ public final class TownShops implements FakePlayerStoreSupply
 				_stock.restore(taken); // not that many left: nothing is sold
 				return null;
 			}
-			return taken;
+			return new StallReceipt(taken);
 		}
 		return (source instanceof String town) ? _stock.take(town, itemId, count) : null;
 	}
@@ -256,13 +256,17 @@ public final class TownShops implements FakePlayerStoreSupply
 	@SuppressWarnings("unchecked")
 	public void paid(Object receipt, long total)
 	{
-		final List<TownStock.Listing> taken = (List<TownStock.Listing>) receipt;
+		final List<TownStock.Listing> taken = (receipt instanceof StallReceipt stall) ? stall.taken() : (List<TownStock.Listing>) receipt;
 		final List<Long> shares = TownStock.shares(taken, total);
 		long count = 0L;
 		for (int i = 0; i < taken.size(); i++)
 		{
 			_pay.pay(taken.get(i).owner(), shares.get(i));
 			count += taken.get(i).count();
+		}
+		if ((receipt instanceof StallReceipt) && !taken.isEmpty())
+		{
+			_stock.noteSale(taken.get(0).itemId(), count); // an owner's take is not counted by the stock itself: the market prices see a stall sale once it is paid (FPC-596)
 		}
 		if (!taken.isEmpty())
 		{
@@ -274,7 +278,12 @@ public final class TownShops implements FakePlayerStoreSupply
 	@SuppressWarnings("unchecked")
 	public void restore(Object receipt)
 	{
-		_stock.restore((List<TownStock.Listing>) receipt);
+		_stock.restore((receipt instanceof StallReceipt stall) ? stall.taken() : (List<TownStock.Listing>) receipt);
+	}
+
+	/** What a bot stall sale took (FPC-596): told apart from a town shop's take, which the stock already counted as a sale. */
+	private record StallReceipt(List<TownStock.Listing> taken)
+	{
 	}
 
 	/** @return the name of the town nearest to a point, or null when none is within range */

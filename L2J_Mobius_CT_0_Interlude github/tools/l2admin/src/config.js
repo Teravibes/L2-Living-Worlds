@@ -2225,6 +2225,7 @@ const state = {
 "ManorSteward":"False",
 "ManorStewardHours":"24",
 "ManufactureStores":"True",
+"MarketBoard":"True",
 "MarketMaxPercent":"200",
 "MarketPrices":"False",
 "MarketReviewHours":"6",

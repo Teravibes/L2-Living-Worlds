@@ -869,6 +869,7 @@ class becomes one exactly as a player does; nothing extra feeds the points.
 |---|---|
 | `Enabled` | Master on/off switch (default `True`). |
 | `WorkOrders` | Adds the read-only Work Orders tab to the Community Board (see "Work Orders"). Default `True`. |
+| `MarketBoard` | Adds the Market tab to the Community Board (see "Market board"). Default `True`. |
 | `PopulationSize` | Target number of bots (default 500). Raising it adds bots on the next start; lowering it removes none. |
 | `BirthBatch` | New bots born per wave while the population grows (0 = all at once). Default 10. |
 | `BirthIntervalMinutes` | Minutes between waves of new bots. Default 20. |
@@ -1084,6 +1085,20 @@ Cold bots take part: before this, only a live player's kill could drop one, so n
 - A bearer meets the other cold bots hunting its zone (`ColdCursed.fights`) and fights them: it wins most fights against its own level (`ColdCursed.bearerWins`); losers pay a death. A bearer that dies loses the weapon: it vanishes at the weapon's chance, else the bot that killed it, or another in the zone, takes it up.
 - A bearer that goes live keeps the weapon equipped (it is equipped on load). Hot bots attack any bearer within 700 and run for a dropped weapon within 1500.
 - Shortcut: cold bots never fight a hot bearer, and the encounter and win numbers are estimates.
+
+## Market board
+
+A Community Board tab (`_bbsmarket`, FPC-594) built in the core (`MarketBoard`, called through
+`LivingPopulationManager.marketBoard`). Three tabs, each row with the item's own client icon:
+
+- Buy from bots: every line the bot stalls and town trader stalls sell (see `BotStalls`), with price, count, seller and
+  town. Find marks the stall on the radar.
+- Sell to bots: the buy order stalls, what each bot pays and how many it still wants.
+- Craft: what Sateya can make now and her quote for you. Order sends her the craft order, the same as whispering
+  `order <item>` to her; her answer comes as a whisper.
+
+Search by name, filter by town and grade, sort by price or name, 10 rows a page. Without BotStalls the first two tabs
+say the stalls are off. Read-only apart from Find and Order.
 
 ## Work Orders
 

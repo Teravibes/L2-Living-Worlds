@@ -447,6 +447,18 @@ public class LivingPopulationModule implements GameModule
 				context.logging().warning("Work Orders board not added: " + e.getMessage());
 			}
 		}
+		if (context.config().getBoolean("MarketBoard", true))
+		{
+			try
+			{
+				context.handlers().registerBoard(new MarketBoardTab());
+				context.handlers().registerBoardTab("Market", MarketBoardTab.COMMAND);
+			}
+			catch (IllegalStateException e)
+			{
+				context.logging().warning("Market board not added: " + e.getMessage());
+			}
+		}
 		context.logging().info("Living Population module enabled: " + LivingPopulationManager.getInstance().statusText());
 	}
 
@@ -696,6 +708,28 @@ public class LivingPopulationModule implements GameModule
 			{
 				return fallback;
 			}
+		}
+
+		@Override
+		public String[] getCommandList()
+		{
+			return new String[]
+			{
+				COMMAND
+			};
+		}
+	}
+
+	/** The Market tab (FPC-594): what the bot stalls sell and buy, and what Sateya crafts, with item icons. The page is built in the core. */
+	private static class MarketBoardTab implements IParseBoardHandler
+	{
+		static final String COMMAND = "_bbsmarket";
+
+		@Override
+		public boolean onCommand(String command, Player player)
+		{
+			CommunityBoardHandler.separateAndSend(LivingPopulationManager.getInstance().marketBoard(player, command.substring(COMMAND.length())), player);
+			return true;
 		}
 
 		@Override

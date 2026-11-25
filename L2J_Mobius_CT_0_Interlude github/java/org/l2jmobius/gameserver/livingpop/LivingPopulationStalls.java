@@ -431,6 +431,68 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 		return fill.paid();
 	}
 
+	/**
+	 * One line of a standing stall, for the market page (FPC-594).
+	 * @param itemId the item
+	 * @param enchant its enchant
+	 * @param count how many it sells or still buys
+	 * @param price the unit price
+	 * @param seller the stall's name
+	 * @param town the town
+	 * @param objectId the stall figure, to mark it on the radar
+	 */
+	record Line(int itemId, int enchant, long count, long price, String seller, String town, int objectId)
+	{
+	}
+
+	/**
+	 * @param buying the BUY stalls' lines (what players can sell), else the SELL stalls' and the trader stalls' (what players can buy)
+	 * @return every line of the stalls standing now
+	 */
+	synchronized List<Line> lines(boolean buying)
+	{
+		final List<Line> lines = new ArrayList<>();
+		_stalls.forEach((key, npc) ->
+		{
+			if (key.buy() == buying)
+			{
+				addLines(lines, npc, key.town());
+			}
+		});
+		if (!buying)
+		{
+			_traders.forEach((key, npc) -> addLines(lines, npc, key.substring(0, key.lastIndexOf('#'))));
+		}
+		return lines;
+	}
+
+	private static void addLines(List<Line> lines, Npc npc, String town)
+	{
+		final FakePlayerAppearance look = standing(npc) == null ? null : npc.getFakePlayerAppearance();
+		if ((look == null) || (look.getStoreItems() == null))
+		{
+			return;
+		}
+		final List<FakePlayerStoreItem> items;
+		synchronized (look.storeLock())
+		{
+			items = new ArrayList<>(look.getStoreItems());
+		}
+		for (FakePlayerStoreItem item : items)
+		{
+			if (item.getCount() > 0)
+			{
+				lines.add(new Line(item.getItemId(), item.getEnchant(), item.getCount(), item.getPrice(), look.getName(), town, npc.getObjectId()));
+			}
+		}
+	}
+
+	/** @return whether a figure is one of the stalls standing now */
+	synchronized boolean isStall(int objectId)
+	{
+		return _stalls.values().stream().anyMatch(npc -> npc.getObjectId() == objectId) || _traders.values().stream().anyMatch(npc -> npc.getObjectId() == objectId);
+	}
+
 	/** @return the stalls for the Market view: the switch and each town's standing stalls */
 	synchronized String json()
 	{

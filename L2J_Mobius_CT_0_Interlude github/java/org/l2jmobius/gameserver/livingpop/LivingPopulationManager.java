@@ -91,6 +91,7 @@ import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.modules.Json;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.groups.PartyDistributionType;
 import org.l2jmobius.gameserver.network.serverpackets.AskJoinParty;
@@ -2912,6 +2913,128 @@ public class LivingPopulationManager
 	String stallsJson()
 	{
 		return _stalls.json();
+	}
+
+	/** The Community Board market page (FPC-594): reads the stalls and what Sateya can craft. */
+	private final MarketBoard.Host _marketBoard = new MarketBoard.Host()
+	{
+		@Override
+		public boolean stallsOn()
+		{
+			return _stalls.isOn();
+		}
+
+		@Override
+		public List<LivingPopulationStalls.Line> lines(boolean buying)
+		{
+			return _stalls.lines(buying);
+		}
+
+		@Override
+		public List<String> towns()
+		{
+			final List<String> towns = new ArrayList<>();
+			if (_catalog != null)
+			{
+				for (ZoneCatalog.Town town : _catalog.towns())
+				{
+					towns.add(town.name());
+				}
+			}
+			towns.sort(null);
+			return towns;
+		}
+
+		@Override
+		public List<MarketBoard.Quote> merchantQuotes(long playerId)
+		{
+			final ColdBot merchant = merchantBot();
+			if ((merchant == null) || (_merchant == null) || (_merchant.gear() == null))
+			{
+				return List.of();
+			}
+			final GearCrafting.Market market = snapshotMarket(0.7, playerId);
+			final List<MarketBoard.Quote> quotes = new ArrayList<>();
+			for (GearCrafting.Recipe recipe : gearRecipeList())
+			{
+				final GearCrafting.Quote quote = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX);
+				if (quote != null)
+				{
+					quotes.add(new MarketBoard.Quote(recipe.productId(), quote.price()));
+				}
+			}
+			return quotes;
+		}
+	};
+
+	/**
+	 * The Community Board market page (FPC-594).
+	 * @param player the player looking
+	 * @param args what follows the board command: "show objectId view", "order productId view", or a view
+	 * @return the page to show
+	 */
+	public String marketBoard(Player player, String args)
+	{
+		final String[] parts = (args == null) ? new String[0] : args.trim().split(" ", 3);
+		String notice = null;
+		String rest = (args == null) ? "" : args;
+		if ((parts.length >= 2) && parts[0].equals("show"))
+		{
+			rest = (parts.length > 2) ? parts[2] : "";
+			notice = showStall(player, parts[1]);
+		}
+		else if ((parts.length >= 2) && parts[0].equals("order"))
+		{
+			rest = (parts.length > 2) ? parts[2] : "";
+			notice = boardOrder(player, parts[1]);
+		}
+		return MarketBoard.page(_marketBoard, player.getObjectId(), MarketBoard.parse(rest), notice);
+	}
+
+	/** Marks a bot stall on the player's radar. @return the line the page shows */
+	private String showStall(Player player, String objectId)
+	{
+		final int id;
+		try
+		{
+			id = Integer.parseInt(objectId);
+		}
+		catch (NumberFormatException e)
+		{
+			return null;
+		}
+		final WorldObject stall = _stalls.isStall(id) ? World.getInstance().findObject(id) : null;
+		if (stall == null)
+		{
+			return "That stall has closed.";
+		}
+		player.getRadar().removeAllMarkers();
+		player.getRadar().addMarker(stall.getX(), stall.getY(), stall.getZ());
+		return "The stall is marked on your radar.";
+	}
+
+	/** Sends a player's craft order to Sateya, answered as a whisper on the population thread like one made in chat. @return the line the page shows */
+	private String boardOrder(Player player, String productId)
+	{
+		final ColdBot merchant = merchantBot();
+		final ScheduledExecutorService executor = _executor;
+		if ((merchant == null) || (executor == null) || !productId.matches("\\d{1,9}"))
+		{
+			return "Sateya is not taking orders right now.";
+		}
+		final String name = merchant.getName();
+		executor.execute(() ->
+		{
+			try
+			{
+				whisper(player, name, playerRequest(player, productId, LivingClock.now()));
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: board order from " + player.getName() + " failed: " + e.getMessage(), e);
+			}
+		});
+		return "Your order went to " + name + ". Her answer comes as a whisper.";
 	}
 
 	public void setShotShops(boolean on, int pricePercent)

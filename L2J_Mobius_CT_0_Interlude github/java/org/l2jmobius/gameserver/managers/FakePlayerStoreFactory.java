@@ -97,8 +97,11 @@ public class FakePlayerStoreFactory
 	// How much AA a single vendor offers / wants, so restocked market has believable, finite depth.
 	private static final int ANCIENT_ADENA_SELL_STOCK_MIN = 2000;
 	private static final int ANCIENT_ADENA_SELL_STOCK_MAX = 20000;
-	private static final int ANCIENT_ADENA_BUY_STOCK_MIN = 5000;
-	private static final int ANCIENT_ADENA_BUY_STOCK_MAX = 50000;
+	private static final int ANCIENT_ADENA_BUY_STOCK_MIN = 500_000; // a ton: a player or bot with a big pile of seal stone winnings can sell it all
+	private static final int ANCIENT_ADENA_BUY_STOCK_MAX = 2_000_000;
+	// An AA vendor whose line falls below this share of its minimum is filled again with a fresh roll (it stays open
+	// instead of closing until the next restart).
+	private static final double ANCIENT_ADENA_REFILL_SHARE = 0.25;
 
 	// Small towns keep shots readily available, while full-stock market hubs devote far fewer stalls to them.
 	// Hubs instead reserve a large share for dedicated material sellers, so their much larger populations expose
@@ -1162,6 +1165,15 @@ public class FakePlayerStoreFactory
 			stock.add(line(item, 0, count, effRef(ANCIENT_ADENA_BUY_UNIT)));
 		}
 		return stock;
+	}
+
+	/**
+	 * @param buying an AA buy vendor (AABUY) rather than a seller (AASELL)
+	 * @return how low its Ancient Adena line may fall before the vendor is filled again
+	 */
+	public static long ancientAdenaRefillBelow(boolean buying)
+	{
+		return (long) ((buying ? ANCIENT_ADENA_BUY_STOCK_MIN : ANCIENT_ADENA_SELL_STOCK_MIN) * ANCIENT_ADENA_REFILL_SHARE);
 	}
 
 	/** Picks one recipe by the same weighted grade roll (capped at {@code maxOrdinal}) used for equipment. */

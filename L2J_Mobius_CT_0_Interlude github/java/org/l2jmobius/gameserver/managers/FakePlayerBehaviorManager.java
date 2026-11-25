@@ -1270,6 +1270,12 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		}
 		final String kind = population.storeType.toUpperCase();
 		final FakePlayerAppearance look = npc.getFakePlayerAppearance();
+		if ((look != null) && (kind.equals("AABUY") || kind.equals("AASELL")))
+		{
+			state.nextStockCheck = now + STOCK_CHECK_INTERVAL + Rnd.get(STOCK_CHECK_INTERVAL / 3);
+			refillAncientAdena(npc, state, look, kind.equals("AABUY"));
+			return;
+		}
 		if ((look == null) || !(kind.equals("SELL") || kind.equals("PACKAGE")))
 		{
 			return;
@@ -1303,6 +1309,40 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		}
 		look.setStoreItems(stock);
 		look.setStore(kind.equals("PACKAGE") ? PrivateStoreType.PACKAGE_SELL.getId() : PrivateStoreType.SELL.getId(), FakePlayerStoreFactory.title(kind, stock));
+		npc.disableCoreAI(true);
+		npc.setImmobilized(true);
+		state.phase = Phase.IDLE;
+		refreshFakePlayerVisual(npc);
+	}
+
+	/**
+	 * An Ancient Adena vendor never runs dry until a restart: once its line falls low (or it closed sold out), it gets a
+	 * fresh roll and opens again.
+	 */
+	private void refillAncientAdena(Npc npc, BotState state, FakePlayerAppearance look, boolean buying)
+	{
+		synchronized (look.storeLock())
+		{
+			long left = 0;
+			if ((look.getPrivateStoreType() != 0) && (look.getStoreItems() != null))
+			{
+				for (FakePlayerStoreItem entry : look.getStoreItems())
+				{
+					left += entry.getCount();
+				}
+			}
+			if (left >= FakePlayerStoreFactory.ancientAdenaRefillBelow(buying))
+			{
+				return;
+			}
+			final List<FakePlayerStoreItem> stock = buying ? FakePlayerStoreFactory.generateAncientAdenaBuy() : FakePlayerStoreFactory.generateAncientAdenaSell();
+			if (stock.isEmpty())
+			{
+				return;
+			}
+			look.setStoreItems(stock);
+			look.setStore(buying ? PrivateStoreType.BUY.getId() : PrivateStoreType.SELL.getId(), FakePlayerStoreFactory.title(buying ? "BUY" : "SELL", stock));
+		}
 		npc.disableCoreAI(true);
 		npc.setImmobilized(true);
 		state.phase = Phase.IDLE;

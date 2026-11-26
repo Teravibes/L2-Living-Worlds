@@ -7310,11 +7310,37 @@ public class LivingPopulationManager
 	 * cold and no character of it is live, its row and its character (only one on the Living Population account) are
 	 * deleted for good. A bot not ready yet is retried on the next tick.
 	 */
+	/** A raid under way with bots that are leaving would end after the reset: loot to the new world's traders, the boss dead for the new bots (FPC-600). */
+	private void callOffRaids(Set<Long> leaving)
+	{
+		final RaidDirector raids = _raids;
+		if ((raids == null) || leaving.isEmpty())
+		{
+			return;
+		}
+		try
+		{
+			final int called = raids.callOff(leaving::contains, _raidRuntime.raidHost(null));
+			if (called > 0)
+			{
+				LOGGER.info("LivingPopulation: population reset called off " + called + " raid(s) under way.");
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not call off the raids on the population reset: " + e.getMessage(), e);
+		}
+	}
+
 	private void removeRequested()
 	{
 		if (_removals.isEmpty() && !_resetPending)
 		{
 			return;
+		}
+		if (_resetPending && !_removals.isEmpty())
+		{
+			callOffRaids(_removals);
 		}
 		final Set<Long> live = PhantomManager.getInstance().livingPopulationPhantoms().keySet();
 		int removed = 0;
@@ -7451,6 +7477,7 @@ public class LivingPopulationManager
 	 */
 	private void wipeMarket()
 	{
+		callOffRaids(_resetBotIds); // any raid still holding a reset bot (FPC-600)
 		dissolveClans(); // first: a stop after it finds the clans gone, and the book entries of gone clans are dropped at the next start
 		_orders.cancelForReset(_resetBotIds);
 		EconomyLedger.get().clear();

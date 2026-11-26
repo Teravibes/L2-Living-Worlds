@@ -369,7 +369,7 @@ public class LoginServerThread extends Thread
 							new ChangePasswordResponse(incoming);
 							break;
 						}
-						case org.l2jmobius.loginserver.network.protocol.classic110.P110SessionExchange.RESPONSE:
+						case org.l2jmobius.commons.network.protocol.classic110.P110SessionCodec.RESPONSE:
 						{
 							org.l2jmobius.gameserver.network.protocol.classic110.P110Authentication.handleResponse(this, incoming);
 							break;

@@ -60,7 +60,10 @@ the full pet/summon lifecycle remain outside the tested coverage.
 
 Run tests/run_protocol.ps1 from PowerShell. It builds the server and runs immutable Interlude game/login
 fixtures, mixed-client broadcast-cache and encryption checks, Classic login/session ownership checks and
-the P110 request/reply suites. No live database writes are made by those protocol tests.
+the P110 request/reply suites. No live database writes are made by those protocol tests. The runner also loads each shipped server JAR
+in isolation, resolves every P110 class signature, and checks exact GS/LS authentication request/response
+bytes without build/bin or the other server JAR. Shared authentication wire code lives under commons
+so both deployed JARs contain it; login-side ownership checks remain inside LoginServer.jar.
 
 The existing tests/run_all.sh remains the general gameplay/editor/brain regression suite. Before this change,
 the target branch already failed its adena-rate editor rows and generated l2admin INI-default checks; those

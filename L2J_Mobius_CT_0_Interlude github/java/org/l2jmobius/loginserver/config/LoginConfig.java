@@ -40,6 +40,7 @@ public class LoginConfig
 	public static String GAME_SERVER_LOGIN_HOST;
 	public static String LOGIN_BIND_ADDRESS;
 	public static int PORT_LOGIN;
+	public static int CLASSIC_LOGIN_PORT;
 	public static File DATAPACK_ROOT;
 	public static boolean ACCEPT_NEW_GAMESERVER;
 	public static int LOGIN_TRY_BEFORE_BAN;
@@ -62,6 +63,7 @@ public class LoginConfig
 		GAME_SERVER_LOGIN_PORT = config.getInt("LoginPort", 9013);
 		LOGIN_BIND_ADDRESS = config.getString("LoginserverHostname", "0.0.0.0");
 		PORT_LOGIN = config.getInt("LoginserverPort", 2106);
+		CLASSIC_LOGIN_PORT = config.getInt("ClassicLoginPort", 0);
 		try
 		{
 			DATAPACK_ROOT = new File(config.getString("DatapackRoot", ".").replaceAll("\\\\", "/")).getCanonicalFile();

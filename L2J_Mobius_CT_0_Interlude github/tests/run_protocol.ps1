@@ -1,0 +1,37 @@
+param([string]$BuildDirectory = '', [switch]$SkipBuild)
+$ErrorActionPreference = 'Stop'
+$project = Split-Path $PSScriptRoot -Parent
+if (!$BuildDirectory) { $BuildDirectory = Join-Path (Split-Path $project -Parent) 'build/protocol' }
+$BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
+if (!$SkipBuild) {
+    & ant -f (Join-Path $project 'build.xml') "-Dbuild=$BuildDirectory" jar
+    if ($LASTEXITCODE -ne 0) { throw 'Protocol test build failed' }
+}
+$classes = Join-Path $BuildDirectory 'test-classes'
+New-Item -ItemType Directory -Path $classes -Force | Out-Null
+$jars = @(Get-ChildItem (Join-Path $project 'dist/libs') -Filter '*.jar' | Where-Object Name -NotLike '*sources*' | ForEach-Object FullName)
+$classpath = (@($classes, (Join-Path $BuildDirectory 'bin')) + $jars) -join ';'
+$sources = @(Get-ChildItem (Join-Path $PSScriptRoot 'protocol') -Filter '*.java' | ForEach-Object FullName)
+& javac -proc:none -encoding UTF-8 -cp $classpath -d $classes @sources
+if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
+$tests = @(
+    'P110InterludeCompatibilityTest', 'LoginProtocolCompatibilityTest', 'P110LoginConfigTest',
+    'P110RoutingTest', 'P110GameplayWireTest', 'P110AdminTutorialTest', 'P110WarehouseTest',
+    'P110RecommendationTest', 'P110ShortcutInputTest', 'P110ShortcutRegistrationTest',
+    'P110TransactionInputTest', 'P110ActionCatalogTest', 'P110StoreInputTest',
+    'P110FamilyStateTest', 'P110PartySpelledTest',
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest',
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorTest',
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110AuthWireTest'
+)
+Push-Location (Join-Path $project 'dist/game')
+try {
+    & java -cp $classpath org.l2jmobius.gameserver.network.InterludeWireFixtures (Join-Path $PSScriptRoot 'protocol/fixtures/interlude-746.txt')
+    if ($LASTEXITCODE -ne 0) { throw 'Interlude wire fixtures failed' }
+    foreach ($test in $tests) {
+        $main = if ($test.StartsWith('org.')) { $test } else { "org.l2jmobius.gameserver.network.$test" }
+        & java -cp $classpath $main
+        if ($LASTEXITCODE -ne 0) { throw "Protocol suite failed: $test" }
+    }
+} finally { Pop-Location }
+Write-Output 'All Classic/Interlude protocol suites passed.'

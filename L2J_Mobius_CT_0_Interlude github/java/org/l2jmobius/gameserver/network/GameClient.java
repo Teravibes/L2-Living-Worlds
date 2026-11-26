@@ -41,6 +41,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.network.holders.CharacterInfoHolder;
 import org.l2jmobius.gameserver.network.holders.ClientHardwareInfoHolder;
+import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.network.serverpackets.LeaveWorld;
 import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
@@ -84,6 +85,58 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	private volatile long _lastFermataEquipmentPreview;
 	private volatile Object _macroSharingSession;
 	private ConnectionState _connectionState = ConnectionState.CONNECTED;
+	private volatile ProtocolProfile _protocolProfile = ProtocolProfile.INTERLUDE_746;
+	private volatile boolean _protocolProfileSelected;
+	private volatile boolean _classicProtocolRejected;
+	private volatile boolean _classicCryptReady;
+	private boolean _p110BasicActionsSent;
+
+	public boolean isClassicCryptReady()
+	{
+		return _classicCryptReady;
+	}
+
+	public ProtocolProfile getProtocolProfile()
+	{
+		return _protocolProfile == null ? ProtocolProfile.INTERLUDE_746 : _protocolProfile;
+	}
+
+	public boolean isProtocolProfileSelected()
+	{
+		return _protocolProfileSelected;
+	}
+
+	public synchronized boolean selectProtocolProfile(ProtocolProfile profile)
+	{
+		if ((profile == null) || _protocolProfileSelected || (_connectionState != ConnectionState.CONNECTED))
+		{
+			return false;
+		}
+		_protocolProfile = profile;
+		_protocolProfileSelected = true;
+		return true;
+	}
+
+	public boolean isClassicProtocolRejected()
+	{
+		return _classicProtocolRejected;
+	}
+
+	public void rejectClassicProtocol(String reason)
+	{
+		_classicProtocolRejected = true;
+		setProtocolOk(false);
+		LOGGER.fine("Classic session rejected: " + reason);
+		if (getProtocolProfile() == ProtocolProfile.CLASSIC_110)
+			LOGGER.warning("P110 session rejected: " + reason);
+		closeNow();
+	}
+
+	private boolean isPacketEncryptionEnabled()
+	{
+		return getProtocolProfile().requiresEncryption() || ServerConfig.PACKET_ENCRYPTION;
+	}
+
 	private Encryption _encryption = null;
 	private String _ip = "N/A";
 	private String _accountName;
@@ -119,7 +172,10 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			NearbyHealthService.disconnected(this);
 		}
 		
-		LoginServerThread.getInstance().sendLogout(_accountName);
+		if (getProtocolProfile() == ProtocolProfile.CLASSIC_110)
+			org.l2jmobius.gameserver.network.protocol.classic110.P110Authentication.disconnected(this);
+		else
+			LoginServerThread.getInstance().sendLogout(_accountName);
 		MacroSharing.disconnect(this);
 		closeFermataPartyViews();
 		if ((_player == null) || !_player.isInOfflineMode())
@@ -133,9 +189,11 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	@Override
 	public boolean encrypt(Buffer data, int offset, int size)
 	{
-		if (ServerConfig.PACKET_ENCRYPTION && (_encryption != null))
+		if (isPacketEncryptionEnabled() && (_encryption != null))
 		{
 			_encryption.encrypt(data, offset, size);
+			if (getProtocolProfile().requiresEncryption())
+				_classicCryptReady = true;
 		}
 		
 		return true;
@@ -144,7 +202,14 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	@Override
 	public boolean decrypt(Buffer data, int offset, int size)
 	{
-		if (ServerConfig.PACKET_ENCRYPTION && (_encryption != null))
+		// Acquire cipher activation before reading the cipher state on the transport thread.
+		if (getProtocolProfile().requiresEncryption() && !_classicCryptReady)
+		{
+			rejectClassicProtocol("Encrypted input before key activation");
+			return false;
+		}
+
+		if (isPacketEncryptionEnabled() && (_encryption != null))
 		{
 			_encryption.decrypt(data, offset, size);
 		}
@@ -176,7 +241,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	public byte[] enableCrypt()
 	{
 		final byte[] key = BlowFishKeygen.getRandomKey();
-		if (ServerConfig.PACKET_ENCRYPTION)
+		if (isPacketEncryptionEnabled())
 		{
 			_encryption = new Encryption();
 			_encryption.setKey(key);
@@ -273,6 +338,11 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			NearbyHealthService.afterPublication(this, packet);
 		}
 		
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ItemList items))
+		{
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110GameplayPackets.questInventory(items));
+		}
+
 		// Run packet implementation.
 		packet.runImpl(_player);
 		
@@ -280,6 +350,20 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		if (_fermataCapabilities != 0)
 		{
 			FermataCompanions.afterSend(this, packet);
+		}
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.UserInfo))
+		{
+			Player subject = (Player) org.l2jmobius.gameserver.network.protocol.classic110.P110Fields.value(packet, "_player");
+			if (subject != null)
+			{
+				writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.equipment(subject));
+				writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.abnormal(subject));
+				if (!_p110BasicActionsSent)
+				{
+					_p110BasicActionsSent = true;
+					writePacket(new org.l2jmobius.gameserver.network.protocol.classic110.P110BasicActions());
+				}
+			}
 		}
 	}
 	
@@ -671,6 +755,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			closeFermataPartyViews();
 		}
 		
+		if (connectionState == ConnectionState.AUTHENTICATED) _p110BasicActionsSent = false;
 		_connectionState = connectionState;
 		
 		// Leaving the world ends the Fermata nearby health subscription.

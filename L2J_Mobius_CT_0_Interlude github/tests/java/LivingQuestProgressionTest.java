@@ -804,6 +804,30 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		{
 			ColdLife.setMonsterLevels(null);
 		}
+		// FPC-601: the Elven Oracle's lizardmen (27032 to 27035) only come from the quest script; walking to their point found none for three hours.
+		final ColdQuest.Plan oracle = actual.plan(409);
+		ColdQuest.Task lizards = null;
+		for (int i = 0; (oracle != null) && (i < oracle.tasks().size()); i++)
+		{
+			if (oracle.tasks().get(i).hunt() && (oracle.tasks().get(i).ground() != null) && oracle.tasks().get(i).ground().counts().containsKey(27032))
+			{
+				lizards = oracle.tasks().get(i);
+			}
+		}
+		check("the Elven Oracle's lizardmen hunt is found", lizards != null);
+		if (lizards != null)
+		{
+			check("with every monster spawned, the lizardmen hunt is walked as the zone map says", !ColdLife.questOnSpot(lizards, shipped) || (ColdQuest.zoneOf(shipped, lizards.ground()) == null));
+			ColdLife.setSpawnedMonsters(id -> (id < 27032) || (id > 27035));
+			try
+			{
+				check("with the lizardmen spawned only by the script, their hunt is drawn where the bot hunts", ColdLife.questOnSpot(lizards, shipped) && ColdLife.questDrawn(bot(20, "Near Woods", 20_000L, 10L, 2L, 5000), lizards, shipped));
+			}
+			finally
+			{
+				ColdLife.setSpawnedMonsters(null);
+			}
+		}
 		check("the 28 quests the generator marks run are all walked", (actual.planned().size() == 28) && actual.planned().containsAll(Set.of(401, 402, 211, 212, 217, 218, 222, 228)));
 		check("a first class change on the runner has no timer reason, one on a quest it leaves has", (actual.timerReason(0, 1) == null) && actual.timerReason(44, 45).startsWith("Q414: shortcut: drop chance depends on the items held") && actual.timerReason(53, 54).startsWith("Q417: shortcut:"));
 		final ColdQuest.Plan warrior = actual.plan(401);

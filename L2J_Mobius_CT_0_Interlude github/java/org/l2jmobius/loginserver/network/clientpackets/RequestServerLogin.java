@@ -51,7 +51,7 @@ public class RequestServerLogin extends LoginClientPacket
 		{
 			_skey1 = readInt();
 			_skey2 = readInt();
-			_serverId = readByte();
+			_serverId = getClient() instanceof org.l2jmobius.loginserver.network.protocol.classic110.P110LoginClient ? readUnsignedByte() : readByte();
 			return true;
 		}
 		
@@ -73,7 +73,14 @@ public class RequestServerLogin extends LoginClientPacket
 			}
 			else if (LoginController.getInstance().isLoginPossible(client, _serverId))
 			{
-				client.setJoinedGS(true);
+				if (client instanceof org.l2jmobius.loginserver.network.protocol.classic110.P110LoginClient p110)
+				{
+					p110.allowGameServer(_serverId);
+				}
+				else
+				{
+					client.setJoinedGS(true);
+				}
 				client.sendPacket(new PlayOk(sk));
 			}
 			else

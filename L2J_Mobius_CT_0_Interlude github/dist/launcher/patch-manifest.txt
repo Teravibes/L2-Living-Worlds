@@ -217,3 +217,6 @@ game/data/spawns/Rune/PrimevalIsle.xml
 game/data/stats/skills/01300-01399.xml
 game/data/teleporters/others/IvoryTower/30162.xml
 game/modules/living-population/data/zone_renames.tsv
+
+# Classic P110 login endpoint; existing Interlude settings are preserved during config update.
+login/config/Server.ini

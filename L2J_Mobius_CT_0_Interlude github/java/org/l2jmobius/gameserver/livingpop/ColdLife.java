@@ -3341,6 +3341,12 @@ public final class ColdLife
 		ColdLifeQuests.questHunted(bot, huntedMs, now, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#setSpawnedMonsters}. */
+	public static void setSpawnedMonsters(java.util.function.IntPredicate spawned)
+	{
+		ColdLifeQuests.setSpawnedMonsters(spawned);
+	}
+
 	/** See {@link ColdLifeQuests#setMonsterLevels}. */
 	public static void setMonsterLevels(java.util.function.IntUnaryOperator monsterLevel)
 	{

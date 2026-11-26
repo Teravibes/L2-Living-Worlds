@@ -33,6 +33,7 @@ import org.l2jmobius.loginserver.GameServerTable;
 import org.l2jmobius.loginserver.GameServerTable.GameServerInfo;
 import org.l2jmobius.loginserver.network.LoginClient;
 import org.l2jmobius.loginserver.network.gameserverpackets.ServerStatus;
+import org.l2jmobius.loginserver.network.protocol.classic110.P110LoginClient;
 
 /**
  * ServerList
@@ -126,7 +127,8 @@ public class ServerList extends LoginServerPacket
 		
 		// Wait 500ms to reply with character list.
 		int i = 0;
-		while (((_charsOnServers == null) || (_charsToDelete == null)) && (i++ < 10))
+		final boolean p110 = client instanceof P110LoginClient;
+		while (((_charsOnServers == null) || (!p110 && (_charsToDelete == null))) && (i++ < 10))
 		{
 			try
 			{
@@ -144,6 +146,7 @@ public class ServerList extends LoginServerPacket
 	@Override
 	protected void writeImpl(LoginClient client, WritableBuffer buffer)
 	{
+		final boolean p110 = client instanceof P110LoginClient;
 		buffer.writeByte(0x04);
 		buffer.writeByte(_servers.size());
 		buffer.writeByte(_lastServer);
@@ -162,8 +165,21 @@ public class ServerList extends LoginServerPacket
 			buffer.writeShort(server._currentPlayers);
 			buffer.writeShort(server._maxPlayers);
 			buffer.writeByte(server._status == ServerStatus.STATUS_DOWN ? 0 : 1);
-			buffer.writeInt(server._serverType); // 1: Normal, 2: Relax, 4: Public Test, 8: No Label, 16: Character Creation Restricted, 32: Event, 64: Free.
+			buffer.writeInt(p110 ? (server._serverType | 0x400) : server._serverType); // 0x400 selects Classic client data.
 			buffer.writeByte(server._brackets ? 1 : 0);
+		}
+		if (p110)
+		{
+			buffer.writeShort(0xA4);
+			if (_charsOnServers != null)
+			{
+				for (ServerData server : _servers)
+				{
+					buffer.writeByte(server._serverId);
+					buffer.writeByte(_charsOnServers.getOrDefault(server._serverId, 0));
+				}
+			}
+			return;
 		}
 		
 		buffer.writeShort(0x00); // Unknown.

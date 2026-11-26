@@ -51,7 +51,8 @@ public class PlayerAuthRequest extends BaseReadablePacket
 		final int loginKey2 = readInt();
 		
 		final SessionKey sessionKey = new SessionKey(loginKey1, loginKey2, playKey1, playKey2);
-		final SessionKey storedKey = LoginController.getInstance().getKeyForAccount(account);
+		final var loginClient = LoginController.getInstance().getAuthedClient(account);
+		final SessionKey storedKey = (loginClient == null) || (loginClient instanceof org.l2jmobius.loginserver.network.protocol.classic110.P110LoginClient) ? null : loginClient.getSessionKey();
 		
 		if ((storedKey != null) && storedKey.equals(sessionKey))
 		{

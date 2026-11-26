@@ -328,6 +328,15 @@ public final class ColdParty
 			ColdLoop.bodyHp(picker.body, picker.hp);
 			final List<Monster> around = ColdLoop.monsters((int) x, (int) y, z, ColdLoop.searchRange() + 1500);
 			final Monster target = ColdLoop.pick(picker.body, start, around, x, y, z, taken, new ColdLoop.Judge(picker.member.table(), picker.mp, false)); // judged by its matchup table, as a solo hunter (FPC-584)
+			if ((target == null) && (picker.mpRegen > 0) && ((picker.maxMp - picker.mp) > (picker.mpRegen * ColdLoop.SIT_OVER_STAND)) && (ColdLoop.pick(picker.body, start, around, x, y, z, taken, new ColdLoop.Judge(picker.member.table(), picker.maxMp, false)) != null))
+			{
+				// FPC-602: a fight lost only on the picker's MP now is won on full MP: the party sits until the picker's MP is full, as the solo hunter does.
+				final long sit = Math.max(0, Math.min(budgetMs - spent, Math.max(1000, Math.round(((picker.maxMp - picker.mp) / (picker.mpRegen * ColdLoop.SIT_OVER_STAND)) * 1000))));
+				alive.forEach(s -> s.regen(sit, ColdLoop.SIT_OVER_STAND));
+				restMs += sit;
+				spent += sit;
+				continue;
+			}
 			if (target == null)
 			{
 				final double angle = rng.nextDouble() * Math.PI * 2;

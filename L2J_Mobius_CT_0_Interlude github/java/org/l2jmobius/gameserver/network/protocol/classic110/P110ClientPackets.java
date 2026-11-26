@@ -1,0 +1,451 @@
+package org.l2jmobius.gameserver.network.protocol.classic110;
+
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+import org.l2jmobius.commons.network.ReadableBuffer;
+import org.l2jmobius.commons.network.ReadablePacket;
+import org.l2jmobius.gameserver.network.ConnectionState;
+import org.l2jmobius.gameserver.network.GameClient;
+import org.l2jmobius.gameserver.network.clientpackets.Action;
+import org.l2jmobius.gameserver.network.clientpackets.SetPrivateStoreListSell;
+import org.l2jmobius.gameserver.network.clientpackets.SetPrivateStoreListBuy;
+import org.l2jmobius.gameserver.network.clientpackets.SetPrivateStoreMsgSell;
+import org.l2jmobius.gameserver.network.clientpackets.SetPrivateStoreMsgBuy;
+import org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreQuitSell;
+import org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreQuitBuy;
+import org.l2jmobius.gameserver.network.clientpackets.RequestJoinParty;
+import org.l2jmobius.gameserver.network.clientpackets.RequestAnswerJoinParty;
+import org.l2jmobius.gameserver.network.clientpackets.RequestWithDrawalParty;
+import org.l2jmobius.gameserver.network.clientpackets.RequestOustPartyMember;
+import org.l2jmobius.gameserver.network.clientpackets.Appearing;
+import org.l2jmobius.gameserver.network.clientpackets.AttackRequest;
+import org.l2jmobius.gameserver.network.clientpackets.CannotMoveAnymore;
+import org.l2jmobius.gameserver.network.clientpackets.CharacterCreate;
+import org.l2jmobius.gameserver.network.clientpackets.CharacterDelete;
+import org.l2jmobius.gameserver.network.clientpackets.CharacterRestore;
+import org.l2jmobius.gameserver.network.clientpackets.CharacterSelect;
+import org.l2jmobius.gameserver.network.clientpackets.ClientPacket;
+import org.l2jmobius.gameserver.network.clientpackets.EnterWorld;
+import org.l2jmobius.gameserver.network.clientpackets.FinishRotating;
+import org.l2jmobius.gameserver.network.clientpackets.Logout;
+import org.l2jmobius.gameserver.network.clientpackets.MoveToLocation;
+import org.l2jmobius.gameserver.network.clientpackets.NewCharacter;
+import org.l2jmobius.gameserver.network.clientpackets.RequestActionUse;
+import org.l2jmobius.gameserver.network.clientpackets.RequestBypassToServer;
+import org.l2jmobius.gameserver.network.clientpackets.RequestItemList;
+import org.l2jmobius.gameserver.network.clientpackets.RequestLinkHtml;
+import org.l2jmobius.gameserver.network.clientpackets.RequestMagicSkillUse;
+import org.l2jmobius.gameserver.network.clientpackets.RequestNetPing;
+import org.l2jmobius.gameserver.network.clientpackets.RequestQuestList;
+import org.l2jmobius.gameserver.network.clientpackets.RequestRestart;
+import org.l2jmobius.gameserver.network.clientpackets.RequestRestartPoint;
+import org.l2jmobius.gameserver.network.clientpackets.RequestSkillList;
+import org.l2jmobius.gameserver.network.clientpackets.RequestShowMiniMap;
+import org.l2jmobius.gameserver.network.clientpackets.RequestTargetCanceld;
+import org.l2jmobius.gameserver.network.clientpackets.RequestTutorialClientEvent;
+import org.l2jmobius.gameserver.network.clientpackets.RequestTutorialPassCmdToServer;
+import org.l2jmobius.gameserver.network.clientpackets.Say2;
+import org.l2jmobius.gameserver.network.clientpackets.StartRotating;
+import org.l2jmobius.gameserver.network.clientpackets.UseItem;
+import org.l2jmobius.gameserver.network.clientpackets.ValidatePosition;
+import org.l2jmobius.gameserver.network.enums.ChatType;
+import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
+
+/** Matches the P110 donor opcodes and gates native Living World operations by connection state. */
+public final class P110ClientPackets
+{
+	private static final java.util.Set<Integer> UNMAPPED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private static void recordUnsupported(int opcode,int bytes)
+	{
+		if(UNMAPPED.add(opcode))java.util.logging.Logger.getLogger(P110ClientPackets.class.getName()).warning("P110 input not adapted: opcode="+Integer.toHexString(opcode)+" bytes="+bytes);
+	}
+	private static final int PROTOCOL_VERSION = 0x0E;
+	private static final int AUTH_LOGIN = 0x2B;
+	private static final int EXTENDED = 0xD0;
+
+	private P110ClientPackets()
+	{
+	}
+
+	public static ReadablePacket<GameClient> handle(ReadableBuffer buffer, GameClient client)
+	{
+		if ((client.getProtocolProfile() != ProtocolProfile.CLASSIC_110) || client.isClassicProtocolRejected())
+		{
+			return null;
+		}
+		try
+		{
+			final int opcode = Byte.toUnsignedInt(buffer.readByte());
+			final ConnectionState state = client.getConnectionState();
+			if (opcode == PROTOCOL_VERSION)
+			{
+				if ((state != ConnectionState.CONNECTED) || client.isProtocolOk() || ((buffer.remaining() != Integer.BYTES) && (buffer.remaining() != 268)) || (buffer.readInt() != 110))
+				{
+					throw new IllegalArgumentException("Invalid P110 protocol bootstrap");
+				}
+				// The matched client sends 264 trailing negotiation bytes. As in the donor,
+				// these are ignored metadata, not session keys or authentication proof.
+				buffer.readBytes(buffer.remaining());
+				return new Dispatch(state, () -> bootstrap(client), true);
+			}
+			if (!client.isProtocolOk() || !client.isClassicCryptReady())
+			{
+				throw new IllegalArgumentException("P110 input before encryption startup");
+			}
+			if (opcode == AUTH_LOGIN)
+			{
+				if ((state != ConnectionState.CONNECTED) || (client.getAccountName() != null))
+				{
+					throw new IllegalArgumentException("Invalid P110 authentication state");
+				}
+				final P110LobbyInput.Auth auth = P110LobbyInput.auth(buffer);
+				return new Dispatch(state, () -> P110Authentication.request(client, auth), false);
+			}
+			if (state == ConnectionState.CONNECTED)
+			{
+				throw new IllegalArgumentException("P110 input before authentication");
+			}
+			if (opcode == EXTENDED)
+			{
+				return extended(client, state, buffer);
+			}
+			if ((state == ConnectionState.ENTERING) && (opcode == 0x11))
+			{
+				return new Dispatch(state, new EnterWorld(), P110LobbyInput.enterWorld(buffer));
+			}
+			final ClientPacket nativePacket = switch (state)
+			{
+				case AUTHENTICATED -> lobby(opcode);
+				case IN_GAME -> world(opcode);
+				default -> null;
+			};
+			final byte[] body = normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, buffer.readBytes(buffer.remaining())))), client)));
+			if (nativePacket == null)
+			{
+				recordUnsupported(opcode, body.length);
+				return null;
+			}
+			validateStrings(opcode, state, body);
+			return new Dispatch(state, nativePacket, body);
+		}
+		catch (RuntimeException e)
+		{
+			client.rejectClassicProtocol("Malformed or out-of-state P110 input");
+			return null;
+		}
+	}
+
+	private static void bootstrap(GameClient client)
+	{
+		if (client.isProtocolOk() || client.isClassicCryptReady())
+		{
+			client.rejectClassicProtocol("Repeated P110 bootstrap");
+			return;
+		}
+		final byte[] key = client.enableCrypt();
+		client.setProtocolVersion(110);
+		client.setProtocolOk(true);
+		client.sendPacket(new P110KeyPacket(key));
+	}
+
+	private static ClientPacket lobby(int opcode)
+	{
+		return switch (opcode)
+		{
+			case 0x00 -> new Logout();
+			case 0x0C -> new CharacterCreate();
+			case 0x0D -> new CharacterDelete();
+			case 0x12 -> new CharacterSelect();
+			case 0x13 -> new NewCharacter();
+			case 0x7B -> new CharacterRestore();
+			default -> null;
+		};
+	}
+
+	private static ClientPacket world(int opcode)
+	{
+		return switch (opcode)
+		{
+			case 0x00 -> new Logout();
+			case 0x01, 0x32 -> new AttackRequest();
+			case 0x0F -> new MoveToLocation();
+			case 0x14 -> new RequestItemList();
+			case 0x16 -> new org.l2jmobius.gameserver.network.clientpackets.RequestUnEquipItem();
+			case 0x17 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDropItem();
+			case 0x60 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDestroyItem();
+			case 0x83 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreBuy();
+			case 0x9F -> new org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreSell();
+			case 0x19 -> new UseItem();
+			case 0x1A -> new org.l2jmobius.gameserver.network.clientpackets.TradeRequest();
+			case 0x1B -> new org.l2jmobius.gameserver.network.clientpackets.AddTradeItem();
+			case 0x1C -> new org.l2jmobius.gameserver.network.clientpackets.TradeDone();
+			case 0x55 -> new org.l2jmobius.gameserver.network.clientpackets.AnswerTradeRequest();
+			case 0x1F -> new Action();
+			case 0x22 -> new RequestLinkHtml();
+			case 0x23 -> new RequestBypassToServer();
+			case 0x31 -> new SetPrivateStoreListSell();
+			case 0x42 -> new RequestJoinParty();
+			case 0x43 -> new RequestAnswerJoinParty();
+			case 0x44 -> new RequestWithDrawalParty();
+			case 0x45 -> new RequestOustPartyMember();
+			case 0x96 -> new RequestPrivateStoreQuitSell();
+			case 0x97 -> new SetPrivateStoreMsgSell();
+			case 0x9A -> new SetPrivateStoreListBuy();
+			case 0x9C -> new RequestPrivateStoreQuitBuy();
+			case 0x9D -> new SetPrivateStoreMsgBuy();
+			case 0x3D -> new org.l2jmobius.gameserver.network.clientpackets.RequestShortcutReg();
+			case 0x3B -> new org.l2jmobius.gameserver.network.clientpackets.SendWareHouseDepositList();
+			case 0x3C -> new org.l2jmobius.gameserver.network.clientpackets.SendWareHouseWithDrawList();
+			case 0x3F -> new org.l2jmobius.gameserver.network.clientpackets.RequestShortcutDel();
+			case 0x39 -> new RequestMagicSkillUse();
+			case 0x3A -> new Appearing();
+			case 0x47 -> new CannotMoveAnymore();
+			case 0x48 -> new RequestTargetCanceld();
+			case 0x49 -> new Say2();
+			case 0x50 -> new RequestSkillList();
+			case 0x56 -> new P110ActionUse();
+			case 0x57 -> new RequestRestart();
+			case 0x59 -> new ValidatePosition();
+			case 0x5B -> new StartRotating();
+			case 0x5C -> new FinishRotating();
+			case 0x62 -> new RequestQuestList();
+			case 0x6C -> new RequestShowMiniMap();
+			case 0x74 -> new org.l2jmobius.gameserver.network.clientpackets.SendBypassBuildCmd();
+			case 0x7F -> new org.l2jmobius.gameserver.network.clientpackets.RequestPartyMatchConfig();
+			case 0x80 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPartyMatchList();
+			case 0x81 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPartyMatchDetail();
+			case 0x7D -> new RequestRestartPoint();
+			case 0x86 -> new RequestTutorialPassCmdToServer();
+			case 0x85 -> new org.l2jmobius.gameserver.network.clientpackets.RequestTutorialLinkHtml();
+			case 0x87 -> new org.l2jmobius.gameserver.network.clientpackets.RequestTutorialQuestionMark();
+			case 0x88 -> new RequestTutorialClientEvent();
+			case 0xB5 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeBookOpen();
+			case 0xB6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeBookDestroy();
+			case 0xB7 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeItemMakeInfo();
+			case 0xB8 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeItemMakeSelf();
+			case 0xB9 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopManageList();
+			case 0xBA -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopMessageSet();
+			case 0xBB -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopListSet();
+			case 0xBC -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopManageQuit();
+			case 0xBE -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopMakeInfo();
+			case 0xBF -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopMakeItem();
+			case 0xC0 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopManagePrev();
+			case 0xB1 -> new RequestNetPing();
+			case 0xC2 -> new P110Recommendation();
+			default -> null;
+		};
+	}
+
+	private static ReadablePacket<GameClient> extended(GameClient client, ConnectionState state, ReadableBuffer buffer)
+	{
+		final int opcode = Short.toUnsignedInt(buffer.readShort());
+		if (state == ConnectionState.AUTHENTICATED)
+		{
+			switch (opcode)
+			{
+				case 0x33:
+					requireEmpty(buffer);
+					return new Dispatch(state, () -> P110Lobby.refresh(client), false);
+				case 0xA6:
+					requireEmpty(buffer);
+					return new Dispatch(state, () -> P110Lobby.secondaryAuthStatus(client), false);
+				case 0xA9:
+					final String name = P110LobbyInput.readString(buffer);
+					requireEmpty(buffer);
+					return new Dispatch(state, () -> P110Lobby.checkName(client, name), false);
+			}
+		}
+		if (state == ConnectionState.IN_GAME)
+		{
+			if(opcode==0x3A){requireEmpty(buffer);return new Dispatch(state,()->client.sendPacket(P110MapPackets.emptyFortresses()),false);}
+			if (opcode == 0x31)
+			{
+				int page=buffer.readInt(),min=buffer.readInt(),max=buffer.readInt(),count=buffer.readInt();
+				if(page<0 || min<0 || max<min || count<0 || count>=128)throw new IllegalArgumentException("Invalid waiting-list filters");
+				java.util.Set<Integer> classes=new java.util.HashSet<>();
+				for(int i=0;i<count;i++)classes.add(buffer.readInt());
+				String query=buffer.remaining()>0?P110LobbyInput.readString(buffer):"";requireEmpty(buffer);
+				return new Dispatch(state,()->{if(client.getPlayer()!=null)client.sendPacket(P110PartyPackets.waiting(client.getPlayer(),page,min,max,java.util.Set.copyOf(classes),query));},false);
+			}
+			ClientPacket packet=switch(opcode)
+			{
+				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
+				case 0x6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExAskJoinMPCC();
+				case 0x7 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExAcceptJoinMPCC();
+				case 0x8 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExOustFromMPCC();
+				case 0x9 -> new org.l2jmobius.gameserver.network.clientpackets.RequestOustFromPartyRoom();
+				case 0xA -> new org.l2jmobius.gameserver.network.clientpackets.RequestDismissPartyRoom();
+				case 0xB -> new org.l2jmobius.gameserver.network.clientpackets.RequestWithdrawPartyRoom();
+				case 0xC -> new org.l2jmobius.gameserver.network.clientpackets.RequestChangePartyLeader();
+				case 0x1B -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelStart();
+				case 0x1C -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelAnswerStart();
+				case 0x25 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExitPartyMatchingWaitingRoom();
+				case 0x2D -> new org.l2jmobius.gameserver.network.clientpackets.RequestExMPCCShowPartyMembersInfo();
+				case 0x2F -> new org.l2jmobius.gameserver.network.clientpackets.RequestAskJoinPartyRoom();
+				case 0x30 -> new org.l2jmobius.gameserver.network.clientpackets.AnswerJoinPartyRoom();
+				case 0x39 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllCastleInfo();
+				case 0x42 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelSurrender();
+				default -> null;
+			};
+			if(packet!=null)
+			{
+				byte[] body=buffer.readBytes(buffer.remaining());
+				if(opcode==0x0B){if(body.length!=4)throw new IllegalArgumentException("Invalid room withdrawal");body=java.util.Arrays.copyOf(body,8);}
+				if(opcode==0x06 || opcode==0x08 || opcode==0x0C || opcode==0x1B || opcode==0x2F)P110LobbyInput.readString(readable(body));
+				return new Dispatch(state,packet,body);
+			}
+		}
+		recordUnsupported(0x10000 | opcode, buffer.remaining());
+		buffer.readBytes(buffer.remaining());
+		return null;
+	}
+
+	/** The donor accepts both command and admin_command; native dispatch adds its own prefix. */
+	private static byte[] normalizeAdmin(int opcode, byte[] body)
+	{
+		if (opcode != 0x74) return body;
+		final ReadableBuffer input = readable(body);
+		String command = P110LobbyInput.readString(input).trim();
+		requireEmpty(input);
+		if (command.startsWith("admin_")) command = command.substring(6);
+		return (command + '\0').getBytes(java.nio.charset.StandardCharsets.UTF_16LE);
+	}
+
+	/** P110 adds a tutorial window DWORD to links and an index BYTE to question-mark clicks. */
+	private static byte[] normalizeTutorial(int opcode, byte[] body)
+	{
+		if (opcode == 0x85)
+		{
+			if (body.length < 6) throw new IllegalArgumentException("Incomplete tutorial link");
+			final ReadableBuffer input = readable(body);
+			input.readInt(); // Window selector is client metadata, not a command or authority.
+			final String link = P110LobbyInput.readString(input);
+			requireEmpty(input);
+			return (link + '\0').getBytes(java.nio.charset.StandardCharsets.UTF_16LE);
+		}
+		if (opcode == 0x87)
+		{
+			if (body.length != 5) throw new IllegalArgumentException("Invalid tutorial mark");
+			return java.util.Arrays.copyOfRange(body, 1, 5);
+		}
+		return body;
+	}
+
+	private static void validateStrings(int opcode, ConnectionState state, byte[] body)
+	{
+		if (((state == ConnectionState.AUTHENTICATED) && (opcode == 0x0C)) || ((state == ConnectionState.IN_GAME) && ((opcode == 0x22) || (opcode == 0x23) || (opcode == 0x49) || (opcode == 0x74) || (opcode == 0x85) || (opcode == 0x86) || (opcode == 0x42) || (opcode == 0x45) || (opcode == 0x97) || (opcode == 0x9D) || (opcode == 0xBA))))
+		{
+			final ReadableBuffer buffer = readable(body);
+			P110LobbyInput.readString(buffer);
+			if ((opcode == 0x49) && (buffer.readInt() == ChatType.WHISPER.getClientId()))
+			{
+				P110LobbyInput.readString(buffer);
+			}
+		}
+	}
+
+	private static void requireEmpty(ReadableBuffer buffer)
+	{
+		if (buffer.remaining() != 0)
+		{
+			throw new IllegalArgumentException("Unexpected P110 fields");
+		}
+	}
+
+	private static ReadableBuffer readable(byte[] body)
+	{
+		return ReadableBuffer.of(ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN));
+	}
+
+	private static final class Dispatch extends ClientPacket
+	{
+		private final ConnectionState _state;
+		private final Runnable _run;
+		private final ClientPacket _nativePacket;
+		private final byte[] _body;
+		private final boolean _bootstrap;
+		private final long _queuedAt = System.nanoTime();
+
+		private Dispatch(ConnectionState state, Runnable run, boolean bootstrap)
+		{
+			_state = state;
+			_run = run;
+			_nativePacket = null;
+			_body = null;
+			_bootstrap = bootstrap;
+		}
+
+		private Dispatch(ConnectionState state, ClientPacket packet, byte[] body)
+		{
+			_state = state;
+			_run = packet;
+			_nativePacket = packet;
+			_body = body;
+			_bootstrap = false;
+		}
+
+		@Override
+		public boolean read()
+		{
+			if (_nativePacket == null)
+			{
+				return true;
+			}
+			final ReadableBuffer body = readable(_body);
+			_nativePacket.init(getClient(), body);
+			final boolean decoded = _nativePacket.read();
+			if (decoded && (_nativePacket instanceof ValidatePosition) && (body.remaining() > 0))
+			{
+				// The matched donor reads XYZ, heading and vehicle and ignores any remaining
+				// client position metadata. Keep native movement validation on those fields.
+				java.util.logging.Logger.getLogger(P110ClientPackets.class.getName()).fine("P110 ValidatePosition trailing metadata bytes="+body.remaining());
+				body.readBytes(body.remaining());
+			}
+			if (decoded && (body.remaining() == 0))
+			{
+				return true;
+			}
+			getClient().rejectClassicProtocol("Malformed P110 " + _nativePacket.getClass().getSimpleName());
+			return false;
+		}
+
+		@Override
+		protected void readImpl()
+		{
+		}
+
+		@Override
+		protected void runImpl()
+		{
+			final GameClient client = getClient();
+			if (_state == ConnectionState.IN_GAME)
+			{
+				runInState(client);
+			}
+			else
+			{
+				synchronized (client)
+				{
+					runInState(client);
+				}
+			}
+		}
+
+		private void runInState(GameClient client)
+		{
+			if ((client.getConnectionState() == _state) && client.isConnected() && !client.isDetached() && !client.isClassicProtocolRejected() && (_bootstrap || client.isProtocolOk()))
+			{
+				long start=System.nanoTime();long queuedMs=(start-_queuedAt)/1000000;
+				try {
+                    _run.run();
+                    if ((_nativePacket instanceof Appearing) && (client.getPlayer() != null)) {
+                        var player=client.getPlayer();
+                        java.util.logging.Logger.getLogger(P110ClientPackets.class.getName()).info("P110 teleport acknowledgement: object="+player.getObjectId()+" teleporting="+player.isTeleporting()+" location="+player.getX()+","+player.getY()+","+player.getZ());
+                    }
+                }
+				finally {long elapsed=(System.nanoTime()-start)/1000000;if(elapsed>=100 || queuedMs>=100)java.util.logging.Logger.getLogger(P110ClientPackets.class.getName()).warning("P110 handler timing: "+(_nativePacket==null?"bootstrap/lobby":_nativePacket.getClass().getSimpleName())+" queue="+queuedMs+"ms run="+elapsed+"ms");}
+			}
+		}
+	}
+}

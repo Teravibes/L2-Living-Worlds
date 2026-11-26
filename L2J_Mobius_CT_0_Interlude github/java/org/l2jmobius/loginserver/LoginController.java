@@ -165,6 +165,27 @@ public class LoginController
 	{
 		return _loginServerClients.get(account);
 	}
+
+	public boolean removeAuthedLoginClient(String account, LoginClient owner)
+	{
+		return (account != null) && _loginServerClients.remove(account, owner);
+	}
+
+	public boolean claimP110Session(String account, SessionKey keys, int serverId)
+	{
+		final LoginClient client = getAuthedClient(account);
+		return (client instanceof org.l2jmobius.loginserver.network.protocol.classic110.P110LoginClient p110) && p110.permitsGameServer(serverId) && org.l2jmobius.loginserver.network.protocol.classic110.P110SessionExchange.matches(client.getSessionKey(), keys) && removeAuthedLoginClient(account, client);
+	}
+
+	/** A private presence notification may refer to an earlier connection of the same account. */
+	public void removeLegacyAuthedLoginClient(String account)
+	{
+		final LoginClient client = getAuthedClient(account);
+		if ((client != null) && !(client instanceof org.l2jmobius.loginserver.network.protocol.classic110.P110LoginClient))
+		{
+			removeAuthedLoginClient(account, client);
+		}
+	}
 	
 	public AccountInfo retriveAccountInfo(String clientAddr, String login, String password)
 	{

@@ -21,8 +21,9 @@
 package org.l2jmobius.gameserver.network.serverpackets;
 
 import org.l2jmobius.commons.network.WritableBuffer;
-import org.l2jmobius.commons.network.WritablePacket;
 import org.l2jmobius.commons.network.internal.InternalWritableBuffer;
+import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
+import org.l2jmobius.commons.network.WritablePacket;
 import org.l2jmobius.commons.util.TraceUtil;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.network.ConnectionState;
@@ -35,6 +36,13 @@ import org.l2jmobius.gameserver.fermata.spectate.SpectateManager;
  */
 public abstract class ServerPacket extends WritablePacket<GameClient>
 {
+
+	/** Fresh logical-packet serialization for verified adapters, without the broadcast wire cache. */
+	public final void writeLegacyForAdapter(GameClient client, WritableBuffer buffer) throws Exception
+	{
+		writeImpl(client, buffer);
+	}
+
 	@Override
 	protected boolean write(GameClient client, WritableBuffer buffer)
 	{
@@ -68,6 +76,12 @@ public abstract class ServerPacket extends WritablePacket<GameClient>
 	@Override
 	public InternalWritableBuffer writeData(GameClient client) throws Exception
 	{
+		if ((client != null) && (client.getProtocolProfile() == ProtocolProfile.CLASSIC_110))
+			return org.l2jmobius.gameserver.network.protocol.classic110.P110PacketWriter.writeData(this, client);
+		if ((this instanceof org.l2jmobius.gameserver.network.protocol.classic110.P110ServerPacket))
+		{
+			throw new IllegalArgumentException("Classic packet sent to Interlude");
+		}
 		final InternalWritableBuffer buffer = super.writeData(client);
 		final Player player = client.getPlayer();
 		if (player != null)

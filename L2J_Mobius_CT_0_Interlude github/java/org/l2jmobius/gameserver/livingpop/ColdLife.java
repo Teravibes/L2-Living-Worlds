@@ -1947,6 +1947,54 @@ public final class ColdLife
 	}
 
 	/** @return whether the scroll is one the bot reads on what it wears, or on the gear of its next grade soon (it keeps it rather than sell it) */
+	/**
+	 * How many of a scroll the bot keeps (FPC-605): what its pieces of the scroll's grade still take to their target (the safe
+	 * level, or +6 with a blessed scroll). For the grade it reaches soon it counts the pieces it wears now as that many pieces
+	 * to come; a bot saving up for something and short of adena keeps none for that coming grade (it lists them instead).
+	 * @return how many to keep, 0 for none
+	 */
+	static long scrollsKept(ColdBot bot, Enchanting.Scroll scroll, Context context)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || (bot.getGear() == null))
+		{
+			return 0L;
+		}
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		final int next = LivingGear.nextGradeLevel(bot.getLevel());
+		final int ahead = (context.storage() == null) ? 0 : context.storage().futureGearLevels();
+		if ((scroll.grade() == (allowed + 1)) && (next > 0) && ((next - bot.getLevel()) <= ahead))
+		{
+			if (bot.getSavingGap() > bot.getAdena())
+			{
+				return 0L; // short of adena for what it saves for: money first, the scrolls are listed
+			}
+			long pieces = 0L;
+			for (LivingGear.Slot slot : gear.keySet())
+			{
+				if ((slot != LivingGear.Slot.SHIELD) && ((slot == LivingGear.Slot.WEAPON) == scroll.weapon()) && !LivingGear.secondCopy(gear, slot))
+				{
+					pieces++;
+				}
+			}
+			return Math.max(scroll.weapon() ? 1L : 0L, pieces) * Enchanting.target(scroll, scroll.weapon(), false, false, false);
+		}
+		long need = 0L;
+		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
+		{
+			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
+			final boolean onWeapon = entry.getKey() == LivingGear.Slot.WEAPON;
+			if ((piece == null) || (piece.grade() != scroll.grade()) || (onWeapon != scroll.weapon()) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || LivingGear.secondCopy(gear, entry.getKey()))
+			{
+				continue; // the pieces enchantTarget would take
+			}
+			final boolean gambler = onWeapon && !scroll.blessed() && Enchanting.gambler(bot.getId());
+			need += Math.max(0, Enchanting.target(scroll, onWeapon, piece.fullBody(), gambler, gambler && gambleBackup(bot, piece, context)) - bot.getEnchant(piece.itemId()));
+		}
+		return need;
+	}
+
 	static boolean usableScroll(ColdBot bot, Enchanting.Scroll scroll, Context context)
 	{
 		final int allowed = LivingGear.allowedGrade(bot.getLevel());

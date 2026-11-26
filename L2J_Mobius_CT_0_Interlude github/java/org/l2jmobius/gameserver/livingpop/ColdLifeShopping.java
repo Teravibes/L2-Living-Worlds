@@ -2411,7 +2411,11 @@ final class ColdLifeShopping
 				final Enchanting.Scroll scroll = Enchanting.scroll(entry.getKey());
 				if ((scroll != null) && usableScroll(bot, scroll, context))
 				{
-					keep.put(entry.getKey(), entry.getValue());
+					final long kept = Math.min(entry.getValue(), ColdLife.scrollsKept(bot, scroll, context)); // as many as its gear takes; the rest is listed (FPC-605)
+					if (kept > 0L)
+					{
+						keep.put(entry.getKey(), kept);
+					}
 				}
 			}
 		}

@@ -72,6 +72,12 @@ final class LivingPopulationRaidRuntime
 		HotColdHandoff handoff();
 		RaidDirector.Config raidConfig();
 		int raidLootPercent();
+
+		/** @return whether special raid loot is sold to the town trader at once (RaidLootToTrader), not taken into the raider's bag */
+		default boolean raidLootToTrader()
+		{
+			return false;
+		}
 		RaidDirector raids();
 		Random random();
 		ShotDemand shotDemand();
@@ -2832,8 +2838,9 @@ final class LivingPopulationRaidRuntime
 			}
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 			final String name = (item == null) ? ("item " + itemId) : item.getName();
-			if (!_host.specialRaidLoot(item))
+			if (!_host.raidLootToTrader() || !_host.specialRaidLoot(item))
 			{
+				// FPC-605: rare raid loot goes into the bag like any find: worn later (future gear), read (enchant scrolls), or listed at the market price on its town visit.
 				bot.getItems().takeIn(itemId, count); // sold, stored or kept on its town visit like any loot
 				events.add(new DecisionLog.Event(null, "Took " + ((count > 1) ? (DecisionLog.num(count) + " ") : "") + name + " from the raid into its bag"));
 				return;

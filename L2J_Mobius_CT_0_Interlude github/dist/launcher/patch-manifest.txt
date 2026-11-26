@@ -78,6 +78,8 @@ brain/setup_brain.bat
 # Living Population module.ini: new PlayerBuyOrders (default False), PlayerBuyOrderMax (5), PlayerBuyOrderHours (48):
 # players post buy orders on the Market tab (FPC-598). New BotsAtPlayerStores (default False): bots go live and trade
 # at players' private stores (FPC-599). Files already listed.
+# Living Population module.ini: new TraderMinItemPrice (1000, cheap loot to the NPC vendor, FPC-603) and RaidLootToTrader
+# (False, rare raid loot into the raider's bag, FPC-605). Files already listed.
 # The Plains of Dion lizardmen no longer crash on a living bot with no name (FPC-554). Scripts load from the datapack.
 game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
 # Living Population module.ini: new ZoneYieldLearning (default True), ZoneYieldMinKillsPerMinute (0.35),

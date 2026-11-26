@@ -54,6 +54,12 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		TownStock townStock();
 		WantedList wanted();
 		LivingPopulationManager.TraderConfig traders();
+
+		/** @return the reference price under which an item nobody wants goes to the NPC vendor, not the town's stalls (TraderMinItemPrice) */
+		default long traderMinItemPrice()
+		{
+			return 0L;
+		}
 		PlayerRequests requests();
 		GearCatalog gear();
 		HotColdHandoff handoff();
@@ -334,6 +340,10 @@ final class LivingPopulationStorage implements ColdLife.Storage
 				if (_host.isFish(itemId))
 				{
 					return true; // FPC-388: the trader does not stock fish (nobody buys them, so they filled the town stores); the vendor takes them
+				}
+				if ((item.getReferencePrice() < _host.traderMinItemPrice()) && !((item instanceof EtcItem material) && (material.getItemType() == EtcItemType.MATERIAL)) && !_host.wanted().isWanted(itemId) && ((_host.buyOrders() == null) || (_host.buyOrders().wanted(itemId, bot.getId()) < 1L)))
+				{
+					return true; // cheap and wanted by nobody (a Waking Scroll, Bone Arrows): nobody buys it from a stall, so the NPC vendor takes it; crafting materials stay
 				}
 				if (item.getCrystalType() != CrystalType.NONE)
 				{

@@ -231,8 +231,15 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   the warehouse goes to the NPC vendor. The caps start low on purpose: raise them when the Market view shows how much
   really sells.
 - **Raid loot.** A piece of gear goes to the raider who would put it on and gains the most from it, and that raider
-  wears it at once (the old piece goes into its bag). Other special raid drops sell to the trader at once at
-  `RaidLootPricePercent` (80) percent of their reference price; other raid drops go into the raider's bag (see "Raids").
+  wears it at once (the old piece goes into its bag). Every other raid drop goes into the raider's bag like hunting
+  loot (FPC-605): gear it can wear within `BotItemsFutureGearLevels` levels is kept, and enchant scrolls are kept as
+  many as its gear still takes (to the safe level, blessed ones to +6), for the grade it reaches soon too unless it is
+  short of adena for what it saves for. The rest sells into buy orders or is listed on its town visit. With
+  `RaidLootToTrader` (False) on, special raid drops sell to the trader at once at `RaidLootPricePercent` (80) percent
+  of their reference price, the old way.
+- **Cheap loot.** An item whose reference price is below `TraderMinItemPrice` (1000) goes to the NPC vendor, not the
+  trader or the hunter's listing (FPC-603), unless it is a crafting material, a crafter wants it or a buy order asks for
+  it. 0 turns this off.
 - **Store prices.** An item an NPC shop also sells is listed at `TraderShopPriceMin` to `TraderShopPriceMax` (70 to
   90) percent of the shop's price, so a player has a reason to buy it from a store, and never below what the trader
   paid. Items no NPC shop sells keep the stores' own prices (1.0 to 1.4 times the reference price).
@@ -938,6 +945,8 @@ class becomes one exactly as a player does; nothing extra feeds the points.
 | `BotItemsLoadPercent` | Share of the class's weight limit a bot carries at most, gear and supplies included. Default 50 (the first weight penalty). |
 | `BotItemsTownAtPercent` | How full the bag is (slots or weight) when the bot heads to town to empty it. Default 80. |
 | `TraderPricePercent` | What a town trader pays, in percent of the NPC vendor price (100 at least). Default 120. |
+| `TraderMinItemPrice` | Reference price under which loot nobody wants goes to the NPC vendor, not the stalls (crafting materials and wanted items excepted). 0 = off. Default 1000. |
+| `RaidLootToTrader` | True = rare raid drops sell to the trader at once at `RaidLootPricePercent`, the old way; False = into the raider's bag. Default False. |
 | `TraderCap` | How many pieces of an item that does not stack a town's stock holds before its trader stops buying it. Default 5. |
 | `TraderStackCap` | The same for an item that stacks. Default 250. |
 | `TraderCaps` | Caps for single items, `itemId:cap,itemId:cap`, over the two above. Default empty. |

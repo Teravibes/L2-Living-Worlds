@@ -264,6 +264,16 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   wait in that town as held stock under the player's buyer id until it collects them there (Collect). An order runs
   out after `PlayerBuyOrderHours` (48) or on Cancel, and the rest of the adena goes back (on the next login when the
   player is offline). At most `PlayerBuyOrderMax` (5) open orders. Player orders stand on no bot stall.
+- **Bots at players' stores** (`BotsAtPlayerStores`, off by default; FPC-599). About once a minute the population looks
+  at the players' private stores in towns (online or offline, not package stores). A bot staying in that town (in town
+  or AFK) with an open buy order for an item the store sells at or under the order's price, or with its own listing of
+  an item a player's buy store pays at least the trader's price for, becomes a live character (the handoff must be on,
+  at 1x speed, with room under `HandoffMaxHotBots`). It walks up to the store, waits a moment and trades through the
+  stock private store trade. A purchase is paid from the order's held adena and the goods are held for the bot in the
+  order's town like any order fill; whatever the order held above the store price stays with the bot. A sale takes the
+  items from its listing and puts back what the store did not take. At most 3 bot visits per store an hour, one visit
+  per bot and store an hour, 5 at once; a visit ends after 3 minutes, when the store closes or the bot leaves town. The
+  bot's decision log shows each visit (`StoreVisits`).
 - **Gear from bots first** (`GearFromBotsFirst`, off by default; needs the gear rules for the town stock part and
   `BuyOrders` for the orders). On, a bot shopping for gear buys what other bots sell in that town (hunters' listings,
   the trader's stock) before anything "from another player": a piece the town's stock holds is not offered from nowhere

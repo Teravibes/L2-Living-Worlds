@@ -2109,6 +2109,7 @@ const state = {
 "BotStriders":"True",
 "BotTreasureChests":"True",
 "BotWyvern":"True",
+"BotsAtPlayerStores":"False",
 "BowAttackSeconds":"2.4",
 "BridgeWeapon":"True",
 "BuffShareBow":"1.0",

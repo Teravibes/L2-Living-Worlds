@@ -235,6 +235,16 @@ public class LivingPopulationManager
 	private volatile boolean _huntersOwnLoot; // FPC-537: hunters list their loot as their own in town stock, paid when it sells
 	private volatile double _hunterListingHours = 24.0; // and the trader buys what waited this long unsold
 	private final BuyOrders _buyOrders = new BuyOrders(); // FPC-539: bots' buy orders, with the adena they hold
+	private final StoreVisits _storeVisits = new StoreVisits(new StoreVisits.Host()
+	{
+		@Override public BuyOrders book() { return _buyOrders; }
+		@Override public TownStock townStock() { return _townStock; }
+		@Override public ZoneCatalog catalog() { return _catalog; }
+		@Override public HotColdHandoff handoff() { return _handoff; }
+		@Override public List<ColdBot> bots() { return _bots; }
+		@Override public long traderPrice(int itemId) { final ColdLife.Storage storage = _storage; return (storage == null) ? 0L : storage.traderPrice(itemId); }
+		@Override public void delivered(BuyOrders.Fill fill) { storeVisitDelivered(fill); }
+	}); // FPC-599: bots trade at players' stores
 	private final MarketPrices _market = new MarketPrices(); // FPC-538: market prices of the town stock
 	private volatile boolean _marketPrices; // MarketPrices
 	private volatile double _marketReviewHours = 6.0; // MarketReviewHours
@@ -5862,6 +5872,14 @@ public class LivingPopulationManager
 			}
 			return;
 		}
+		try
+		{
+			_storeVisits.plan(now); // FPC-599
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: store visit planning failed: " + e.getMessage(), e);
+		}
 		final Set<Long> present = new HashSet<>();
 		_bots.forEach(bot -> present.add(bot.getId()));
 		for (long buyer : _buyOrders.buyers())
@@ -5966,6 +5984,42 @@ public class LivingPopulationManager
 	public void setPlayerBuyOrders(boolean on, int max, double hours)
 	{
 		_playerOrders.configure(on, max, hours);
+	}
+
+	/**
+	 * FPC-599: bots staying in a town go live to buy at players' sell stores for their buy orders, and to sell into
+	 * players' buy stores from their own listings there.
+	 * @param on BotsAtPlayerStores
+	 */
+	public void setBotsAtPlayerStores(boolean on)
+	{
+		_storeVisits.configure(on);
+		_handoff.setStoreVisitor(on ? _storeVisits : null);
+	}
+
+	/** Books goods a bot's order bought at a player's store, as an order filled from stock is booked. Resolver thread. */
+	private void storeVisitDelivered(BuyOrders.Fill fill)
+	{
+		final ScheduledExecutorService executor = _executor;
+		if ((executor != null) && (_resolverThread != null) && (Thread.currentThread() != _resolverThread))
+		{
+			try
+			{
+				executor.execute(() -> storeVisitDelivered(fill));
+			}
+			catch (RejectedExecutionException e)
+			{
+				LOGGER.warning("LivingPopulation: goods a bot bought at a player's store were lost while stopping: " + fill.count() + " of item " + fill.order().itemId());
+			}
+			return;
+		}
+		final BuyOrders.Order order = fill.order();
+		_townStock.add(order.town(), TownStock.held(order.buyer()), order.itemId(), fill.count()); // held for the buyer alone, as an order fill (FPC-588)
+		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_ORDERS, order.town(), order.itemId(), fill.count(), fill.paid());
+		if (!BuyOrders.isGear(order))
+		{
+			_wanted.fillFor(order.buyer(), order.itemId(), fill.count());
+		}
 	}
 
 	/** @return an item's name, or "item id" when it has none */

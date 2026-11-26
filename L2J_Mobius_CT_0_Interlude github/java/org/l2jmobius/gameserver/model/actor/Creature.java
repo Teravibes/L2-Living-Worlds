@@ -858,6 +858,12 @@ public abstract class Creature extends WorldObject
 			setHeading(heading);
 		}
 		
+		// Recipient protocol completion after the native destination and heading are set.
+		if (isPlayer())
+		{
+			org.l2jmobius.gameserver.network.protocol.classic110.P110Teleport.afterRelocation(asPlayer().getClient(), getObjectId(), getLocation());
+		}
+
 		// Allow recall of the detached characters, and finish the teleport of a clientless one (a phantom or bot):
 		// no client will ever send the arrival, so a boss script or admin teleport would leave it invisible for good.
 		if (isPlayer())

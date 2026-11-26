@@ -1,0 +1,67 @@
+# Classic P110 and Interlude clients
+
+The server accepts the Classic P110 client alongside its existing Interlude clients. Both use the same
+accounts, characters, native Interlude gameplay and game-server port. Classic-specific gameplay systems
+are not added by selecting the Classic client.
+
+## Build and configure
+
+Build both server JARs with JDK25 and Ant. Update both GameServer.jar and LoginServer.jar together, then
+restart both servers. No database migration is required for this protocol support.
+
+In login/config/Server.ini:
+
+```ini
+LoginserverPort = 2106
+ClassicLoginPort = 12306
+ShowLicence = True
+```
+
+Interlude keeps its existing LoginserverPort, protocol-revision configuration and encryption policy.
+Classic connects to ClassicLoginPort and always uses the game-connection cipher. Both login listeners use
+LoginserverHostname. The shared game server still uses its configured port, normally7777, advertised address
+and database. Allow the Classic login port through the host firewall when connecting from another machine.
+
+Set ClassicLoginPort=0 to disable the additional listener. An existing configuration without that setting
+also leaves it disabled until the operator installs the updated configuration. The shipped configuration
+enables12306. ShowLicence=True is required for Classic four-key authentication; an invalid or unavailable
+Classic endpoint is logged without shutting down the Interlude login listener.
+
+The update manifest includes login/config/Server.ini. The normal configuration updater backs up the previous
+file and preserves operator settings under config-backup/before-<version>/. Check CHANGES.txt after updating.
+No existing manifest entries are removed by this change.
+
+## Client files
+
+The prepared Classic client is configured for127.0.0.1:12306. Extract its whole folder and run system/l2.exe.
+Keep the ui_asset_test directory with it: the configuration loads the working UI/font/map textures there.
+For another server, use a compatible client INI editor to change ServerAddr in system/l2.ini. The engine login
+port must match ClassicLoginPort. The Classic client archive is distributed separately from this repository.
+
+## Compatibility and scope
+
+Interlude requests continue through the native handler, packet writers and broadcast cache. The game profile
+is fixed once per connection. Classic serializes native gameplay state using recipient-specific P110 codecs,
+with isolated authentication/session ownership and no fallback to Interlude wire bytes.
+
+The integration contains no automatic test-character creation, phantom spawning or diagnostic login messages.
+Native player and phantom behavior is shared. Existing client-extension capabilities remain available to
+their compatible Interlude client; they are not negotiated by the Classic client. P166 experimentation is
+not included in this support.
+
+Validated P110 paths include login/character selection, movement, combat, loot, equipment, inventory, NPC and
+quest dialogue, tutorials, teleport, party buffs/phantoms, personal warehouse, private stores, shortcuts,
+recommendation feedback and the admin-panel request. Protocol coverage is explicit rather than a claim that
+every later-chronicle window or GM command is implemented. Unsupported outgoing layouts are logged and the
+affected connection closes instead of receiving corrupt native bytes. Tactical Token markers, bookmarks and
+the full pet/summon lifecycle remain outside the tested coverage.
+
+## Regression checks
+
+Run tests/run_protocol.ps1 from PowerShell. It builds the server and runs immutable Interlude game/login
+fixtures, mixed-client broadcast-cache and encryption checks, Classic login/session ownership checks and
+the P110 request/reply suites. No live database writes are made by those protocol tests.
+
+The existing tests/run_all.sh remains the general gameplay/editor/brain regression suite. Before this change,
+the target branch already failed its adena-rate editor rows and generated l2admin INI-default checks; those
+baseline failures are tracked separately from protocol compatibility.

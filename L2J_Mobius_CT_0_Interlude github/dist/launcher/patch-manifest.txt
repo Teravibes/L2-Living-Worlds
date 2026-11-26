@@ -75,6 +75,9 @@ brain/setup_brain.bat
 # MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
 # Living Population module.ini: new MarketBoard (default True): the Community Board Market tab with item icons (FPC-594).
 # module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new PlayerBuyOrders (default False), PlayerBuyOrderMax (5), PlayerBuyOrderHours (48):
+# players post buy orders on the Market tab (FPC-598). New BotsAtPlayerStores (default False): bots go live and trade
+# at players' private stores (FPC-599). Files already listed.
 # The Plains of Dion lizardmen no longer crash on a living bot with no name (FPC-554). Scripts load from the datapack.
 game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
 # Living Population module.ini: new ZoneYieldLearning (default True), ZoneYieldMinKillsPerMinute (0.35),

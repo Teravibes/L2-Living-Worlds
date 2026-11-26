@@ -45,6 +45,7 @@ public class BotStallsTest
 		testTraderStalls();
 		testStallGoods();
 		testFillOrder();
+		testPlayerOrders();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -161,6 +162,26 @@ public class BotStallsTest
 		orders.fillOrder(order.id(), 6L);
 		truth(orders.order(order.id()) == null, "a filled order closes");
 		eq(0L, orders.locked(5L), "holding nothing more");
+	}
+
+	private static void testPlayerOrders()
+	{
+		final long buyer = BuyOrders.playerBuyer(268_435_456);
+		truth(BuyOrders.isPlayer(buyer), "a player's buyer id is known as a player's");
+		eq(268_435_456L, BuyOrders.playerOf(buyer), "and gives back its character");
+		truth(!BuyOrders.isPlayer(5L) && !BuyOrders.isPlayer(TownStock.held(5L)), "never a bot or held stock");
+		truth(TownStock.isHeld(TownStock.held(buyer)) && (TownStock.payee(TownStock.held(buyer)) == buyer), "a player's goods are held stock under its buyer id");
+		final BuyOrders orders = new BuyOrders();
+		final BuyOrders.Order low = orders.post(buyer, "Giran", 1864, 0, 10L, 5L, 0L, 3_600_000L);
+		final BuyOrders.Order bot = orders.post(7L, "Giran", 1864, 0, 10L, 30L, 0L, 3_600_000L);
+		eq(1L, orders.ordersOf(buyer).size(), "a player sees its own orders");
+		final List<BuyOrders.Fill> fills = orders.fill(1864, 15L, 9L, order -> !BuyOrders.isPlayer(order.buyer()) || (order.price() >= 20L));
+		eq(1L, fills.size(), "a player's order under the trader's price is passed by");
+		eq(bot.id(), fills.get(0).order().id(), "the bot's order takes the sale");
+		eq(10L, orders.order(low.id()).count(), "the player's order still wants all of it");
+		final BuyOrders.Order gone = orders.withdraw(low.id());
+		eq(50L, gone.locked(), "a cancelled order gives back what it held");
+		truth(orders.order(low.id()) == null && orders.withdraw(low.id()) == null, "and is gone");
 	}
 
 	private static void eq(long expected, long actual, String what)

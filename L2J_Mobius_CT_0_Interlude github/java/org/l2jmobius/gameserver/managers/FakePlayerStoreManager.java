@@ -350,8 +350,16 @@ public class FakePlayerStoreManager
 				}
 				// FPC-186: an enchanted demand line (a WTS deal for a +N piece) only takes a copy at exactly that enchant,
 				// so a deal priced for +10 cannot be filled with a +0 copy of the same item.
-				final FakePlayerStoreItem demand = findDemand(look, request.getItemId(), owned.getEnchantLevel());
+				// FPC-596: the line at the price the player picked, so two buy orders for one item (two prices) are each reachable.
+				final FakePlayerStoreItem demand = findDemand(look, request.getItemId(), owned.getEnchantLevel(), request.getPrice());
 				if (demand == null)
+				{
+					player.sendPacket(ActionFailed.STATIC_PACKET);
+					return;
+				}
+				// FPC-596: a bot stall's buy order takes only plain copies (its exact enchant, no augment), so a copy handed
+				// back when the order is gone meanwhile is the same item as the one sold.
+				if ((demand.getSource() != null) && ((owned.getEnchantLevel() != demand.getEnchant()) || owned.isAugmented()))
 				{
 					player.sendPacket(ActionFailed.STATIC_PACKET);
 					return;
@@ -453,14 +461,15 @@ public class FakePlayerStoreManager
 
 	/**
 	 * The buy (demand) line a sold copy may fill: a line at exactly the copy's enchant first, else a plain +0 line
-	 * (which, as before, takes any copy). An enchanted line never takes a copy at a different enchant (FPC-186).
+	 * (which, as before, takes any copy). An enchanted line never takes a copy at a different enchant (FPC-186). Only a
+	 * line at the price the player picked counts (FPC-596: a bot stall can buy one item for two orders at two prices).
 	 */
-	private static FakePlayerStoreItem findDemand(FakePlayerAppearance look, int itemId, int enchant)
+	private static FakePlayerStoreItem findDemand(FakePlayerAppearance look, int itemId, int enchant, long price)
 	{
 		FakePlayerStoreItem plain = null;
 		for (FakePlayerStoreItem entry : look.getStoreItems())
 		{
-			if ((entry.getItemId() != itemId) || (entry.getCount() <= 0))
+			if ((entry.getItemId() != itemId) || (entry.getCount() <= 0) || (entry.getPrice() != price))
 			{
 				continue;
 			}

@@ -257,6 +257,23 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   sweep the orders are also filled from the town stock (hunters' listings first, then the trader). The items go into
   the town stock under the buyer's own name, where its crafting takes them. An order unfilled after `BuyOrderHours`
   (24, living clock) runs out and its held adena goes back to the buyer. A bot never sells into its own order.
+- **Players' buy orders** (`PlayerBuyOrders`, off by default; needs `BuyOrders`; FPC-598). On the Market tab's My orders
+  page a player posts an order in the town it stands in: an item (exact name or id; not one an NPC shop sells), a count
+  and a price each. The adena is taken at once and held in the same order book (buyer id `BuyOrders.playerBuyer`).
+  Hunters and the stock sweep fill it like a bot's order, but only when it pays at least the trader's price. The goods
+  wait in that town as held stock under the player's buyer id until it collects them there (Collect). An order runs
+  out after `PlayerBuyOrderHours` (48) or on Cancel, and the rest of the adena goes back (on the next login when the
+  player is offline). At most `PlayerBuyOrderMax` (5) open orders. Player orders stand on no bot stall.
+- **Bots at players' stores** (`BotsAtPlayerStores`, off by default; FPC-599). About once a minute the population looks
+  at the players' private stores in towns (online or offline, not package stores). A bot staying in that town (in town
+  or AFK) with an open buy order for an item the store sells at or under the order's price, or with its own listing of
+  an item a player's buy store pays at least the trader's price for, becomes a live character (the handoff must be on,
+  at 1x speed, with room under `HandoffMaxHotBots`). It walks up to the store, waits a moment and trades through the
+  stock private store trade. A purchase is paid from the order's held adena and the goods are held for the bot in the
+  order's town like any order fill; whatever the order held above the store price stays with the bot. A sale takes the
+  items from its listing and puts back what the store did not take. At most 3 bot visits per store an hour, one visit
+  per bot and store an hour, 5 at once; a visit ends after 3 minutes, when the store closes or the bot leaves town. The
+  bot's decision log shows each visit (`StoreVisits`).
 - **Gear from bots first** (`GearFromBotsFirst`, off by default; needs the gear rules for the town stock part and
   `BuyOrders` for the orders). On, a bot shopping for gear buys what other bots sell in that town (hunters' listings,
   the trader's stock) before anything "from another player": a piece the town's stock holds is not offered from nowhere
@@ -1091,14 +1108,15 @@ Cold bots take part: before this, only a live player's kill could drop one, so n
 A Community Board tab (`_bbsmarket`, FPC-594) built in the core (`MarketBoard`, called through
 `LivingPopulationManager.marketBoard`). Three tabs, each row with the item's own client icon:
 
-- Buy from bots: every line the bot stalls and town trader stalls sell (see `BotStalls`), with price, count, seller and
-  town. Find marks the stall on the radar.
-- Sell to bots: the buy order stalls, what each bot pays and how many it still wants.
+- Buy: every line the bot stalls and town trader stalls sell (see `BotStalls`) and every open player sell store in a town
+  (offline trade stores too, FPC-597), with price, count, seller and town. Find marks the stall or store on the radar.
+- Sell: the buy order stalls, what each bot pays and how many it still wants, and the open player buy stores.
+- My orders: the player's own buy orders (see "Players' buy orders"): post, cancel, and collect what hunters brought.
 - Craft: what Sateya can make now and her quote for you. Order sends her the craft order, the same as whispering
   `order <item>` to her; her answer comes as a whisper.
 
 Search by name, filter by town and grade, sort by price or name, 10 rows a page. Without BotStalls the first two tabs
-say the stalls are off. Read-only apart from Find and Order.
+list the player stores only. Read-only apart from Find and Order.
 
 ## Work Orders
 

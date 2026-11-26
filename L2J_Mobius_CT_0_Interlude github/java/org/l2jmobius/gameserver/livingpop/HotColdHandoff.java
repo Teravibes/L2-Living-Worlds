@@ -357,6 +357,60 @@ public class HotColdHandoff
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
 	// Bots a GM kept live with ".livingpop hot": they stay hot however far from players until ".livingpop cold".
 	private final Set<Long> _pinned = ConcurrentHashMap.newKeySet();
+	private final Set<Long> _visiting = ConcurrentHashMap.newKeySet(); // live for a visit to a player's store (FPC-599)
+	private volatile StoreVisitor _storeVisitor;
+
+	/** Sends live bots to players' stores (FPC-599). */
+	interface StoreVisitor
+	{
+		/**
+		 * Game thread, in the bot's live step.
+		 * @return true when the visit took this step (walking to the store or trading), false when there is none or it ended
+		 */
+		boolean visit(ColdBot bot, Player player, long now, java.util.function.Predicate<Point> walkTo);
+	}
+
+	/** @param visitor who sends bots to players' stores, or null for none */
+	void setStoreVisitor(StoreVisitor visitor)
+	{
+		_storeVisitor = visitor;
+		if (visitor == null)
+		{
+			_visiting.clear();
+		}
+	}
+
+	/**
+	 * Makes a bot staying in town live for a visit to a player's store, or keeps it live for one. Resolver thread.
+	 * @return whether it is live or on its way
+	 */
+	boolean goLiveForVisit(ColdBot bot, long now)
+	{
+		if ((bot == null) || (_storeVisitor == null))
+		{
+			return false;
+		}
+		if (_hot.containsKey(bot.getId()) || _pending.contains(bot.getId()))
+		{
+			_visiting.add(bot.getId());
+			return true;
+		}
+		final HandoffPolicy.Params params = _params;
+		if ((params == null) || _stopped || !canGoHot(bot, now) || (liveRoom() < 1))
+		{
+			return false;
+		}
+		_visiting.add(bot.getId());
+		bot.getDecisions().add(now, null, "Going hot: walks to a player's store in town to trade there. Becomes a live character where it is");
+		activate(bot, now);
+		return true;
+	}
+
+	/** Lets a bot's store visit go: it cools as usual once no player is near. */
+	void endVisit(long id)
+	{
+		_visiting.remove(id);
+	}
 	private volatile long _stuckMs; // the stuck watchdog's threshold; 0 = off
 	private volatile boolean _freeBuffSuite; // the optional free buff suite (FreeBuffSuite); off: no free buffs
 	volatile boolean _carryHpMp; // cold sim 4.0: HP and MP carry across hot and cold (the 4.0 fight loop tracks them; 2.0 does not)
@@ -587,7 +641,7 @@ public class HotColdHandoff
 			}
 
 			final double nearest = params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ());
-			if (_partied.contains(bot.getId()) || _pinned.contains(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())) || olympiadHolds(bot, player))
+			if (_partied.contains(bot.getId()) || _pinned.contains(bot.getId()) || _visiting.contains(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())) || olympiadHolds(bot, player))
 			{
 				entry._lastNearAt = now;
 				continue;
@@ -1323,6 +1377,11 @@ public class HotColdHandoff
 			bot.getDecisions().addTick(now, events);
 			entry._applied = null;
 			return;
+		}
+		final StoreVisitor visitor = _storeVisitor;
+		if ((visitor != null) && _visiting.contains(bot.getId()) && visitor.visit(bot, player, now, spot -> walkInTown(entry, player, bot, spot, now, 60.0)))
+		{
+			return; // at a player's store (FPC-599)
 		}
 		tendLiveStore(player, bot);
 		if (ColdLife.isHunting(activity))
@@ -2955,6 +3014,7 @@ public class HotColdHandoff
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not close " + bot.getName() + "'s party room before cooling: " + e.getMessage(), e);
 		}
 		_pinned.remove(bot.getId()); // a pin lasts until the bot cools, however that happens
+		_visiting.remove(bot.getId());
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
 		dispatch(() ->
 		{
@@ -3575,6 +3635,7 @@ public class HotColdHandoff
 		}
 		drainCompletions(); // transitions queued for the resolver, which has stopped: apply them here
 		_pinned.clear();
+		_visiting.clear();
 		_stuck = List.of();
 		_olympiad.keySet().removeIf(id -> !_hot.containsKey(id));
 		for (Long id : _hot.keySet())

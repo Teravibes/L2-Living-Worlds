@@ -235,6 +235,16 @@ public class LivingPopulationManager
 	private volatile boolean _huntersOwnLoot; // FPC-537: hunters list their loot as their own in town stock, paid when it sells
 	private volatile double _hunterListingHours = 24.0; // and the trader buys what waited this long unsold
 	private final BuyOrders _buyOrders = new BuyOrders(); // FPC-539: bots' buy orders, with the adena they hold
+	private final StoreVisits _storeVisits = new StoreVisits(new StoreVisits.Host()
+	{
+		@Override public BuyOrders book() { return _buyOrders; }
+		@Override public TownStock townStock() { return _townStock; }
+		@Override public ZoneCatalog catalog() { return _catalog; }
+		@Override public HotColdHandoff handoff() { return _handoff; }
+		@Override public List<ColdBot> bots() { return _bots; }
+		@Override public long traderPrice(int itemId) { final ColdLife.Storage storage = _storage; return (storage == null) ? 0L : storage.traderPrice(itemId); }
+		@Override public void delivered(BuyOrders.Fill fill) { storeVisitDelivered(fill); }
+	}); // FPC-599: bots trade at players' stores
 	private final MarketPrices _market = new MarketPrices(); // FPC-538: market prices of the town stock
 	private volatile boolean _marketPrices; // MarketPrices
 	private volatile double _marketReviewHours = 6.0; // MarketReviewHours
@@ -2927,7 +2937,9 @@ public class LivingPopulationManager
 		@Override
 		public List<LivingPopulationStalls.Line> lines(boolean buying)
 		{
-			return _stalls.lines(buying);
+			final List<LivingPopulationStalls.Line> lines = new ArrayList<>(_stalls.lines(buying));
+			lines.addAll(_stalls.playerLines(buying)); // the players' own stores too (FPC-597)
+			return lines;
 		}
 
 		@Override
@@ -2953,7 +2965,7 @@ public class LivingPopulationManager
 			{
 				return List.of();
 			}
-			final GearCrafting.Market market = snapshotMarket(0.7, playerId);
+			final GearCrafting.Market market = snapshotMarket(0.7, playerId); // the same look as her answer to an order, so the page never offers what she then turns down
 			final List<MarketBoard.Quote> quotes = new ArrayList<>();
 			for (GearCrafting.Recipe recipe : gearRecipeList())
 			{
@@ -2964,6 +2976,39 @@ public class LivingPopulationManager
 				}
 			}
 			return quotes;
+		}
+
+		@Override
+		public boolean playerOrdersOn()
+		{
+			return _playerOrders.isOn();
+		}
+
+		@Override
+		public int playerOrderMax()
+		{
+			return _playerOrders.max();
+		}
+
+		@Override
+		public List<BuyOrders.Order> playerOrders(long playerId)
+		{
+			final Player player = World.getInstance().getPlayer((int) playerId);
+			return (player == null) ? List.of() : _playerOrders.orders(player);
+		}
+
+		@Override
+		public Map<String, Map<Integer, Long>> waiting(long playerId)
+		{
+			final Player player = World.getInstance().getPlayer((int) playerId);
+			return (player == null) ? Map.of() : _playerOrders.waiting(player);
+		}
+
+		@Override
+		public String townOf(long playerId)
+		{
+			final Player player = World.getInstance().getPlayer((int) playerId);
+			return (player == null) ? null : _playerOrders.townOf(player);
 		}
 	};
 
@@ -2988,6 +3033,13 @@ public class LivingPopulationManager
 			rest = (parts.length > 2) ? parts[2] : "";
 			notice = boardOrder(player, parts[1]);
 		}
+		else if ((parts.length >= 1) && (parts[0].equals("post") || parts[0].equals("cancel") || parts[0].equals("collect")))
+		{
+			// A player's own buy orders (FPC-598): "post count price item", "cancel id", "collect"; the page stays on My orders.
+			final String[] post = (args.trim().length() > parts[0].length()) ? args.trim().substring(parts[0].length() + 1).split(" ", 3) : new String[0];
+			notice = parts[0].equals("collect") ? _playerOrders.collect(player) : parts[0].equals("cancel") ? _playerOrders.cancel(player, (post.length > 0) ? post[0] : "") : _playerOrders.post(player, (post.length > 2) ? post[2] : "", (post.length > 0) ? post[0] : "", (post.length > 1) ? post[1] : "", LivingClock.now());
+			rest = "3";
+		}
 		return MarketBoard.page(_marketBoard, player.getObjectId(), MarketBoard.parse(rest), notice);
 	}
 
@@ -3003,7 +3055,8 @@ public class LivingPopulationManager
 		{
 			return null;
 		}
-		final WorldObject stall = _stalls.isStall(id) ? World.getInstance().findObject(id) : null;
+		final Player owner = World.getInstance().getPlayer(id);
+		final WorldObject stall = (_stalls.isStall(id) || ((owner != null) && owner.isInStoreMode())) ? World.getInstance().findObject(id) : null; // a bot stall or a player's store (FPC-597)
 		if (stall == null)
 		{
 			return "That stall has closed.";
@@ -5819,22 +5872,37 @@ public class LivingPopulationManager
 			}
 			return;
 		}
+		try
+		{
+			_storeVisits.plan(now); // FPC-599
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: store visit planning failed: " + e.getMessage(), e);
+		}
 		final Set<Long> present = new HashSet<>();
 		_bots.forEach(bot -> present.add(bot.getId()));
 		for (long buyer : _buyOrders.buyers())
 		{
-			if (!present.contains(buyer))
+			if (!present.contains(buyer) && !BuyOrders.isPlayer(buyer)) // a player's orders stay while it is offline (FPC-598)
 			{
 				_buyOrders.cancel(buyer); // a bot no longer in the world (removed, or a reset before this was saved): nothing is paid back to it
 			}
 		}
-		final List<TownStock.Listing> released = _townStock.releaseHeld(id -> !present.contains(id)); // what was held for them goes to the trader (FPC-592)
+		final List<TownStock.Listing> released = _townStock.releaseHeld(id -> !present.contains(id) && !BuyOrders.isPlayer(id)); // a player's goods wait for it (FPC-598) // what was held for them goes to the trader (FPC-592)
 		if (!released.isEmpty())
 		{
 			LOGGER.info("LivingPopulation: " + released.size() + " stock line(s) held for bots that are gone went to the town traders.");
 		}
 		for (BuyOrders.Order gone : _buyOrders.expire(now))
 		{
+			if (BuyOrders.isPlayer(gone.buyer()))
+			{
+				// A player's order ran out (FPC-598): what is left goes back, on its next login when it is offline.
+				_orders.refund(BuyOrders.playerOf(gone.buyer()), gone.locked());
+				tell(BuyOrders.playerOf(gone.buyer()), "Your buy order for " + DecisionLog.num(gone.count()) + " " + itemName(gone.itemId()) + " in " + gone.town() + " ran out: " + DecisionLog.num(gone.locked()) + " adena came back.");
+				continue;
+			}
 			payOwner(gone.buyer(), gone.locked(), EconomyLedger.Flow.ORDER_REFUNDS, gone.town());
 			final ColdBot buyer = botById(gone.buyer());
 			if (buyer != null)
@@ -5858,6 +5926,100 @@ public class LivingPopulationManager
 		postBuyOrders(now);
 		fillOrdersFromStock(now);
 		refineMaterials(now);
+	}
+
+	/** @return whether a seller sells into an order: a player's order only when it pays at least what the trader would (FPC-598) */
+	private boolean sellsIntoOrder(BuyOrders.Order order)
+	{
+		final ColdLife.Storage storage = _storage;
+		return !BuyOrders.isPlayer(order.buyer()) || (storage == null) || (order.price() >= storage.traderPrice(order.itemId()));
+	}
+
+	/** Players' buy orders (FPC-598). */
+	private final PlayerBuyOrders _playerOrders = new PlayerBuyOrders(new PlayerBuyOrders.Host()
+	{
+		@Override
+		public BuyOrders book()
+		{
+			return _buyOrders;
+		}
+
+		@Override
+		public TownStock townStock()
+		{
+			return _townStock;
+		}
+
+		@Override
+		public ZoneCatalog catalog()
+		{
+			return _catalog;
+		}
+
+		@Override
+		public boolean ordersRun()
+		{
+			return _buyOrdersOn && (_storage != null) && _townStockShops && _stockSaving;
+		}
+
+		@Override
+		public long vendorPrice(int itemId)
+		{
+			final GearCatalog gear = _gear;
+			return (gear == null) ? 0L : gear.vendorPrice(itemId);
+		}
+
+		@Override
+		public void refund(int objectId, long adena)
+		{
+			_orders.refund(objectId, adena);
+		}
+	});
+
+	/**
+	 * @param on PlayerBuyOrders
+	 * @param max PlayerBuyOrderMax
+	 * @param hours PlayerBuyOrderHours
+	 */
+	public void setPlayerBuyOrders(boolean on, int max, double hours)
+	{
+		_playerOrders.configure(on, max, hours);
+	}
+
+	/**
+	 * FPC-599: bots staying in a town go live to buy at players' sell stores for their buy orders, and to sell into
+	 * players' buy stores from their own listings there.
+	 * @param on BotsAtPlayerStores
+	 */
+	public void setBotsAtPlayerStores(boolean on)
+	{
+		_storeVisits.configure(on);
+		_handoff.setStoreVisitor(on ? _storeVisits : null);
+	}
+
+	/** Books goods a bot's order bought at a player's store, as an order filled from stock is booked. Resolver thread. */
+	private void storeVisitDelivered(BuyOrders.Fill fill)
+	{
+		final ScheduledExecutorService executor = _executor;
+		if ((executor != null) && (_resolverThread != null) && (Thread.currentThread() != _resolverThread))
+		{
+			try
+			{
+				executor.execute(() -> storeVisitDelivered(fill));
+			}
+			catch (RejectedExecutionException e)
+			{
+				LOGGER.warning("LivingPopulation: goods a bot bought at a player's store were lost while stopping: " + fill.count() + " of item " + fill.order().itemId());
+			}
+			return;
+		}
+		final BuyOrders.Order order = fill.order();
+		_townStock.add(order.town(), TownStock.held(order.buyer()), order.itemId(), fill.count()); // held for the buyer alone, as an order fill (FPC-588)
+		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_ORDERS, order.town(), order.itemId(), fill.count(), fill.paid());
+		if (!BuyOrders.isGear(order))
+		{
+			_wanted.fillFor(order.buyer(), order.itemId(), fill.count());
+		}
 	}
 
 	/** @return an item's name, or "item id" when it has none */
@@ -6061,7 +6223,7 @@ public class LivingPopulationManager
 				{
 					continue;
 				}
-				for (BuyOrders.Fill fill : _buyOrders.fill(itemId, free, 0L))
+				for (BuyOrders.Fill fill : _buyOrders.fill(itemId, free, 0L, this::sellsIntoOrder))
 				{
 					final List<TownStock.Listing> taken = _townStock.takeMarket(town, itemId, fill.count());
 					if (taken == null)

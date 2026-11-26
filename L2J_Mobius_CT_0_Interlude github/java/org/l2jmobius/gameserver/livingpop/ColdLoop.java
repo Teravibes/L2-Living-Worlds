@@ -531,6 +531,14 @@ public final class ColdLoop
 			final List<Monster> around = monsters((int) x, (int) y, z, searchRange() + 1500);
 			final Judge judge = new Judge(table, mp, !start.noPet() && (ownPet || (crystals >= 1)));
 			final Monster target = pick(body, start, around, x, y, z, taken, judge);
+			if ((target == null) && (mp < maxMp) && (mpRegen > 0) && ((maxMp - mp) > (mpRegen * SIT_OVER_STAND)) && (pick(body, start, around, x, y, z, taken, new Judge(table, maxMp, judge.pet())) != null))
+			{
+				// FPC-602: every fight in reach is lost only on the MP it has now (a caster's fight from its reserve is a staff fight it cannot
+				// finish), but one on full MP is won: it sits for MP first, as FPC-418 does for a picked fight. Without this, a mystic whose MP
+				// sat between the rest mark and its fight's cost (kept buffs' recasts eat the running regen) roamed Kirunak's Hill for hours.
+				restForMp = true;
+				continue;
+			}
 			if ((target == null) && (kills.isEmpty()) && (DRY_WHY.get() == null))
 			{
 				DRY_WHY.set(whyNothing(body, start, around, x, y, z, taken, judge)); // the first empty look of a span with no kill yet (FPC-470)

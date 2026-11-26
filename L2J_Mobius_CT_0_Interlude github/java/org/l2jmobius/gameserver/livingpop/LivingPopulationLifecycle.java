@@ -446,6 +446,7 @@ final class LivingPopulationLifecycle
 					final org.l2jmobius.gameserver.model.actor.templates.NpcTemplate npc = org.l2jmobius.gameserver.data.xml.NpcData.getInstance().getTemplate(id);
 					return (npc == null) ? 0 : npc.getLevel();
 				}); // a quest hunt whose monsters all stand above its reach is drawn (FPC-586)
+				ColdLifeQuests.setSpawnedMonsters(id -> org.l2jmobius.gameserver.data.SpawnTable.getInstance().getAnySpawn(id) != null); // a hunt of script-spawned monsters is drawn (FPC-601)
 				ZoneChooser.setQuestMonsters(id ->
 				{
 					final org.l2jmobius.gameserver.model.actor.templates.NpcTemplate npc = org.l2jmobius.gameserver.data.xml.NpcData.getInstance().getTemplate(id);

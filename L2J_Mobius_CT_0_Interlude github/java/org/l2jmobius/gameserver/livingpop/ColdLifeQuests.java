@@ -2114,8 +2114,34 @@ final class ColdLifeQuests
 		{
 			return true;
 		}
+		if (onlyScriptSpawned(ground))
+		{
+			return true; // FPC-601: the quest script spawns them when the player talks or acts; walking to the point finds none (Elven Oracle's lizardmen)
+		}
 		final Zone zone = ColdQuest.zoneOf(catalog, ground);
 		return (zone == null) || zone.spots().stream().noneMatch(spot -> catalog.sameLand(spot, ground.at())); // across the water the walk is a swim
+	}
+
+	/** Whether a monster type has a spawn in the world's spawn data, set from the server at start; every type counts as spawned until then (FPC-601). */
+	private static volatile java.util.function.IntPredicate _spawned = id -> true;
+
+	/** @param spawned whether a monster type has a spawn in the world's spawn data, or null for every type */
+	public static void setSpawnedMonsters(java.util.function.IntPredicate spawned)
+	{
+		_spawned = (spawned == null) ? (id -> true) : spawned;
+	}
+
+	/**
+	 * FPC-601: whether none of a quest hunt's monsters has a spawn of its own in the world (only the quest script puts them there). FPC-583 walked
+	 * every hunt whose zone does not reach its point, so a bot on the Elven Oracle's lizardmen (spawned by the script beside Allana) searched an
+	 * empty Windmill Hill for its three hours. Such a hunt is drawn where the bot hunts, as it was before FPC-583.
+	 * @param ground a quest hunt's ground
+	 * @return whether its monsters only ever come from the script
+	 */
+	static boolean onlyScriptSpawned(ColdQuest.Ground ground)
+	{
+		final java.util.function.IntPredicate spawned = _spawned;
+		return !ground.counts().isEmpty() && ground.counts().keySet().stream().noneMatch(spawned::test);
 	}
 
 	/**

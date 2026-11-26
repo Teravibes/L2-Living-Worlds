@@ -1093,6 +1093,43 @@ public final class RaidDirector
 	}
 
 	/** Drops a clan's raid goal that has not set off. */
+	/**
+	 * Calls off every raid one of whose members is leaving (a population reset, FPC-600): no loot, no exp, no kill, and a world
+	 * boss stays up for the new population; a boss the director put in the world (an altar or a hall) is taken out again.
+	 * @param leaving whether a bot id is on its way out
+	 * @param host the manager
+	 * @return how many raids were called off
+	 */
+	public synchronized int callOff(java.util.function.LongPredicate leaving, Host host)
+	{
+		int called = 0;
+		for (Raid raid : new ArrayList<>(_raids))
+		{
+			if (raid.members().stream().noneMatch(member -> leaving.test(member.getId())))
+			{
+				continue;
+			}
+			_raids.remove(raid);
+			_entered.remove(raid);
+			final BossInfo boss = raid.boss();
+			if (_summoned.remove(boss.id()) && boss.kind().summoned() && (boss.kind() != Kind.RIFT))
+			{
+				host.unsummon(boss, false);
+			}
+			if (raid.clan() != null)
+			{
+				_clanRaids.remove(raid.clan().clanId());
+			}
+			called++;
+		}
+		if (called > 0)
+		{
+			clanBossesChanged();
+			_dirty = true;
+		}
+		return called;
+	}
+
 	public synchronized void cancelClanRaid(int clanId)
 	{
 		_clanRaids.remove(clanId);

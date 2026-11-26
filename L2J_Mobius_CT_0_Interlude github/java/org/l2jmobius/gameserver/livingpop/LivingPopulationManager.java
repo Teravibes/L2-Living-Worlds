@@ -235,6 +235,7 @@ public class LivingPopulationManager
 	private volatile boolean _huntersOwnLoot; // FPC-537: hunters list their loot as their own in town stock, paid when it sells
 	private volatile double _hunterListingHours = 24.0; // and the trader buys what waited this long unsold
 	private final BuyOrders _buyOrders = new BuyOrders(); // FPC-539: bots' buy orders, with the adena they hold
+	private volatile long _traderMinItemPrice = 1000L; // FPC-603: cheap loot nobody wants goes to the NPC vendor
 	private final StoreVisits _storeVisits = new StoreVisits(new StoreVisits.Host()
 	{
 		@Override public BuyOrders book() { return _buyOrders; }
@@ -1630,6 +1631,7 @@ public class LivingPopulationManager
 	private volatile TraderConfig _traders = new TraderConfig(120, 5, 250, Map.of());
 	private volatile OverflowConfig _overflow = new OverflowConfig("Giran", 60, 50, 20, 400, Map.of());
 	private volatile long _lastOverflow; // when the traders' surplus last moved to the overflow town, 0 until the first tick
+	private volatile boolean _raidLootToTrader; // RaidLootToTrader: the old way, rare raid loot sold to the trader at once (FPC-605)
 	private volatile int _raidLootPercent = 80; // RaidLootPricePercent: what the trader pays for special raid loot, in percent of its reference price
 	private volatile int _shopPriceMin = 70; // TraderShopPriceMin: a store line of an item an NPC shop sells asks this share of the shop's price at least
 	private volatile int _shopPriceMax = 90; // TraderShopPriceMax: and this share at most
@@ -1648,6 +1650,12 @@ public class LivingPopulationManager
 	public void setRaidLootPrice(int percent)
 	{
 		_raidLootPercent = Math.max(1, percent);
+	}
+
+	/** @param toTrader RaidLootToTrader: True = rare raid loot is sold to the town trader at once, the old way; False = into the raider's bag */
+	public void setRaidLootToTrader(boolean toTrader)
+	{
+		_raidLootToTrader = toTrader;
 	}
 
 	/**
@@ -2063,6 +2071,9 @@ public class LivingPopulationManager
 			public WantedList wanted() { return _wanted; }
 			@Override
 			public LivingPopulationManager.TraderConfig traders() { return _traders; }
+
+			@Override
+			public long traderMinItemPrice() { return _traderMinItemPrice; }
 			@Override
 			public PlayerRequests requests() { return _orders.requests(); }
 			@Override
@@ -5132,6 +5143,7 @@ public class LivingPopulationManager
 		@Override public HotColdHandoff handoff() { return _handoff; }
 		@Override public RaidDirector.Config raidConfig() { return _raidConfig; }
 		@Override public int raidLootPercent() { return _raidLootPercent; }
+		@Override public boolean raidLootToTrader() { return _raidLootToTrader; }
 		@Override public RaidDirector raids() { return _raids; }
 		@Override public Random random() { return _random; }
 		@Override public ShotDemand shotDemand() { return _shotDemand; }
@@ -5981,6 +5993,12 @@ public class LivingPopulationManager
 	 * @param max PlayerBuyOrderMax
 	 * @param hours PlayerBuyOrderHours
 	 */
+	/** @param price TraderMinItemPrice: cheap loot nobody wants goes to the NPC vendor instead of the town's stalls */
+	public void setTraderMinItemPrice(long price)
+	{
+		_traderMinItemPrice = Math.max(0L, price);
+	}
+
 	public void setPlayerBuyOrders(boolean on, int max, double hours)
 	{
 		_playerOrders.configure(on, max, hours);

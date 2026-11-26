@@ -326,6 +326,8 @@ public class LivingPopulationModule implements GameModule
 			Revenge.DEFAULTS.helpRadius(), //
 			Revenge.DEFAULTS.helpers()));
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
+		LivingPopulationManager.getInstance().setRaidLootToTrader(context.config().getBoolean("RaidLootToTrader", false));
+		LivingPopulationManager.getInstance().setTraderMinItemPrice(context.config().getLong("TraderMinItemPrice", 1000L));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
 		ColdLife.setZoneMoneyWeight(context.config().getDouble("ZoneMoneyWeight", 0.6));

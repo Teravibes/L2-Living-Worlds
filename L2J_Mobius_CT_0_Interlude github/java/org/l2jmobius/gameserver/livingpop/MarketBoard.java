@@ -103,7 +103,7 @@ final class MarketBoard
 		}
 	}
 
-	static final int ROWS = 10;
+	static final int ROWS = 8; // the board shows this many with the pager still in view, no scrolling
 	private static final String[] TABS =
 	{
 		"Buy",
@@ -114,11 +114,11 @@ final class MarketBoard
 	private static final String[] GRADES =
 	{
 		"No grade",
-		"D",
-		"C",
-		"B",
-		"A",
-		"S"
+		"D grade",
+		"C grade",
+		"B grade",
+		"A grade",
+		"S grade"
 	};
 	private static final String[] SORTS =
 	{
@@ -208,7 +208,7 @@ final class MarketBoard
 		for (String town : shownTowns)
 		{
 			final int index = towns.indexOf(town);
-			townLinks.add(link(view.with(view.tab(), index, view.grade(), view.sort(), 0), town, view.town() == index));
+			townLinks.add(link(view.with(view.tab(), index, view.grade(), view.sort(), 0), shortTown(town), view.town() == index));
 		}
 		row(html, "Town:", townLinks);
 		gradeAndSort(html, view, view.tab(), 0);
@@ -231,36 +231,40 @@ final class MarketBoard
 		}
 		if (!view.query().isEmpty())
 		{
-			sorts.add("Search: <font color=\"LEVEL\">" + view.query() + "</font>");
-			sorts.add("<a action=\"bypass " + new View(tab, view.town(), view.grade(), view.sort(), 0, "").command() + "\">clear search</a>");
+			sorts.add("<font color=\"LEVEL\">\"" + view.query() + "\"</font>");
+			sorts.add(link(new View(tab, view.town(), view.grade(), view.sort(), 0, ""), "Clear search", false));
 		}
 		row(html, "Sort:", sorts);
 		html.append("<img src=\"L2UI.SquareGray\" width=610 height=1>");
 	}
 
-	/**
-	 * One filter row. The client draws several links in one cell on top of each other, so each link gets its own cell,
-	 * seven to a line.
-	 */
+	/** One filter row of buttons, six to a line (the client stacks several links in one cell, and buttons read better). */
 	private static void row(StringBuilder html, String label, List<String> items)
 	{
-		final int perLine = 7;
+		final int perLine = 6;
 		html.append("<table width=610>");
 		for (int start = 0; start < items.size(); start += perLine)
 		{
-			html.append("<tr><td width=50>").append((start == 0) ? label : "").append("</td>");
+			html.append("<tr><td width=52>").append((start == 0) ? label : "").append("</td>");
 			for (int i = start; i < (start + perLine); i++)
 			{
-				html.append("<td width=80>").append((i < items.size()) ? items.get(i) : "").append("</td>");
+				html.append("<td width=93>").append((i < items.size()) ? items.get(i) : "").append("</td>");
 			}
 			html.append("</tr>");
 		}
 		html.append("</table>");
 	}
 
+	/** @return a filter button; the one in use is drawn pressed, like the current tab */
 	private static String link(View view, String label, boolean current)
 	{
-		return current ? ("<font color=\"LEVEL\">" + label + "</font>") : ("<a action=\"bypass " + view.command() + "\">" + label + "</a>");
+		return "<button value=\"" + label + "\" action=\"bypass " + view.command() + "\" width=90 height=21 back=\"" + (current ? "sek.cbui92" : "sek.cbui94") + "\" fore=\"" + (current ? "sek.cbui94" : "sek.cbui92") + "\">";
+	}
+
+	/** @return a town's name short enough for a filter button ("Talking Island Village" reads "Talking Island") */
+	static String shortTown(String town)
+	{
+		return town.endsWith(" Village") ? town.substring(0, town.length() - " Village".length()) : town;
 	}
 
 	/** @return whether an item passes the grade filter and the name search */
@@ -297,11 +301,11 @@ final class MarketBoard
 		rows.sort(order(view.sort()));
 		final int pages = Math.max(1, (rows.size() + ROWS - 1) / ROWS);
 		final int page = Math.min(view.page(), pages - 1);
-		html.append("<table width=610><tr><td width=36></td><td width=200>").append(buying ? "Wanted" : "For sale").append("</td><td width=70 align=right>Count</td><td width=90 align=right>").append(buying ? "Pays each" : "Price each").append("</td><td width=10></td><td width=110>").append(buying ? "Buyer" : "Seller").append("</td><td width=60>Town</td><td width=34></td></tr>");
+		html.append("<table width=610><tr><td width=36></td><td width=185>").append(buying ? "Wanted" : "For sale").append("</td><td width=60 align=right>Count</td><td width=85 align=right>").append(buying ? "Pays each" : "Price each").append("</td><td width=10></td><td width=100>").append(buying ? "Buyer" : "Seller").append("</td><td width=100>Town</td><td width=34></td></tr>");
 		for (LivingPopulationStalls.Line line : rows.subList(page * ROWS, Math.min(rows.size(), (page + 1) * ROWS)))
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(line.itemId());
-			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, line.enchant())).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", line.count())).append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", line.price())).append("</font></td><td></td><td>").append(clean(line.seller())).append("</td><td>").append(clean(line.town())).append("</td>");
+			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, line.enchant())).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", line.count())).append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", line.price())).append("</font></td><td></td><td>").append(clean(line.seller())).append("</td><td>").append(clean(shortTown(line.town()))).append("</td>");
 			html.append("<td><button value=\"Find\" action=\"bypass ").append(COMMAND).append(" show ").append(line.objectId()).append(' ').append(view.with(view.tab(), view.town(), view.grade(), view.sort(), page).args()).append("\" width=34 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr>");
 		}
 		html.append("</table>");
@@ -408,17 +412,17 @@ final class MarketBoard
 
 	private static void pager(StringBuilder html, View view, int page, int pages, int rows)
 	{
-		html.append("<br><table width=610><tr><td width=200>").append(rows).append(" line(s)</td><td width=70 align=right>");
+		html.append("<table width=610><tr><td width=170>").append(rows).append(" line(s)</td><td width=100 align=right>");
 		if (page > 0)
 		{
-			html.append("<a action=\"bypass ").append(view.with(view.tab(), view.town(), view.grade(), view.sort(), page - 1).command()).append("\">Previous</a>");
+			html.append(link(view.with(view.tab(), view.town(), view.grade(), view.sort(), page - 1), "Previous", false));
 		}
-		html.append("</td><td width=100 align=center>Page ").append(page + 1).append(" of ").append(pages).append("</td><td width=70>");
+		html.append("</td><td width=100 align=center>Page ").append(page + 1).append(" of ").append(pages).append("</td><td width=100>");
 		if (page < (pages - 1))
 		{
-			html.append("<a action=\"bypass ").append(view.with(view.tab(), view.town(), view.grade(), view.sort(), page + 1).command()).append("\">Next</a>");
+			html.append(link(view.with(view.tab(), view.town(), view.grade(), view.sort(), page + 1), "Next", false));
 		}
-		html.append("</td><td width=170></td></tr></table>");
+		html.append("</td><td width=140></td></tr></table>");
 	}
 
 	private static Comparator<LivingPopulationStalls.Line> order(int sort)

@@ -532,7 +532,7 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 	}
 
 	/** @return the town a point stands in (its arrival point within the town range), or null outside every town */
-	private static String townAt(ZoneCatalog catalog, int x, int y)
+	static String townAt(ZoneCatalog catalog, int x, int y)
 	{
 		String best = null;
 		double bestDistance = TOWN_RANGE;

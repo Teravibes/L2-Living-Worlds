@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 /**
  * Bots' buy orders (FPC-539, shop economy phase 4): a bot that wants an item posts an order for a count at a price per
@@ -35,6 +36,8 @@ import java.util.TreeMap;
  * orders it from the other bots first. Such an order names the gear slot it is for ({@link #gearProduct}); what fills it
  * waits for the buyer to pick it up ({@link #pickups}), and one that runs out unfilled leaves a miss ({@link #missed}), so
  * the buyer falls back to the old way for that piece until the miss runs out too.
+ * <p>
+ * Players post orders too (FPC-598): a player's buyer id is {@link #playerBuyer} of its character, far above any bot id.
  * Pure (no game types), so the standalone test lane covers it.
  */
 public final class BuyOrders
@@ -87,6 +90,50 @@ public final class BuyOrders
 	private final Map<Pickup, Long> _pickups = new LinkedHashMap<>(); // FPC-540: filled gear orders waiting for their buyer
 	private final Map<Long, Map<Integer, Long>> _missed = new TreeMap<>(); // FPC-540: buyer to piece to until when it buys it the old way
 	private long _nextId = 1L;
+
+	/** Where players' buyer ids start (FPC-598): above every bot id, below the town stock's held owners. */
+	public static final long PLAYER_BASE = 1L << 40;
+
+	/** @return the buyer id of a player's orders */
+	public static long playerBuyer(int objectId)
+	{
+		return PLAYER_BASE + objectId;
+	}
+
+	/** @return whether a buyer is a player */
+	public static boolean isPlayer(long buyer)
+	{
+		return (buyer >= PLAYER_BASE) && (buyer < (PLAYER_BASE << 1));
+	}
+
+	/** @return the character a player buyer id stands for */
+	public static int playerOf(long buyer)
+	{
+		return (int) (buyer - PLAYER_BASE);
+	}
+
+	/** @return a buyer's open orders, oldest first */
+	public synchronized List<Order> ordersOf(long buyer)
+	{
+		final List<Order> mine = new ArrayList<>();
+		for (Order order : _orders.values())
+		{
+			if (order.buyer() == buyer)
+			{
+				mine.add(order);
+			}
+		}
+		return mine;
+	}
+
+	/**
+	 * Takes one open order off the book (its buyer cancels it), so its held adena can go back.
+	 * @return the order as it was, or null when it is gone
+	 */
+	public synchronized Order withdraw(long id)
+	{
+		return _orders.remove(id);
+	}
 
 	/**
 	 * Gear a filled order brought, waiting in a town's stock under its buyer's name.
@@ -250,6 +297,15 @@ public final class BuyOrders
 	 */
 	public synchronized List<Fill> fill(int itemId, long count, long seller)
 	{
+		return fill(itemId, count, seller, order -> true);
+	}
+
+	/**
+	 * As {@link #fill(int, long, long)}, into the orders the seller accepts only (a player's order priced under what the
+	 * trader pays is passed by, FPC-598).
+	 */
+	public synchronized List<Fill> fill(int itemId, long count, long seller, Predicate<Order> accept)
+	{
 		final List<Fill> fills = new ArrayList<>();
 		long left = count;
 		for (Order order : new ArrayList<>(_orders.values()))
@@ -258,7 +314,7 @@ public final class BuyOrders
 			{
 				break;
 			}
-			if ((order.itemId() != itemId) || (order.buyer() == seller))
+			if ((order.itemId() != itemId) || (order.buyer() == seller) || !accept.test(order))
 			{
 				continue;
 			}

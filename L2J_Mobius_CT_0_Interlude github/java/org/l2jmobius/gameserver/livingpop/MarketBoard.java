@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
@@ -47,6 +48,21 @@ final class MarketBoard
 
 		/** @return what the Merchant can craft now and its quote for this player; empty without her */
 		List<Quote> merchantQuotes(long playerId);
+
+		/** @return whether players can post buy orders (FPC-598) */
+		boolean playerOrdersOn();
+
+		/** @return how many open orders a player may have */
+		int playerOrderMax();
+
+		/** @return the player's open buy orders */
+		List<BuyOrders.Order> playerOrders(long playerId);
+
+		/** @return what hunters brought the player, by town and item */
+		Map<String, Map<Integer, Long>> waiting(long playerId);
+
+		/** @return the town the player stands in, or null */
+		String townOf(long playerId);
 	}
 
 	/**
@@ -60,7 +76,7 @@ final class MarketBoard
 
 	/**
 	 * What the page shows: tab, filters and page, read from the command and written back into every link.
-	 * @param tab 0 buy, 1 sell, 2 craft
+	 * @param tab 0 buy, 1 sell, 2 craft, 3 the player's own orders
 	 * @param town index into the towns, -1 all
 	 * @param grade crystal grade (0 none to 5 S), -1 all
 	 * @param sort 0 cheapest first, 1 dearest first, 2 by name
@@ -92,7 +108,8 @@ final class MarketBoard
 	{
 		"Buy",
 		"Sell",
-		"Craft"
+		"Craft",
+		"My orders"
 	};
 	private static final String[] GRADES =
 	{
@@ -121,7 +138,7 @@ final class MarketBoard
 	static View parse(String args)
 	{
 		final String[] part = (args == null) ? new String[0] : args.trim().split("\\s+", 6);
-		return new View(Math.max(0, Math.min(2, number(part, 0, 0))), Math.max(-1, number(part, 1, -1)), Math.max(-1, Math.min(5, number(part, 2, -1))), Math.max(0, Math.min(2, number(part, 3, 0))), Math.max(0, number(part, 4, 0)), (part.length > 5) ? clean(part[5]).trim() : "");
+		return new View(Math.max(0, Math.min(TABS.length - 1, number(part, 0, 0))), Math.max(-1, number(part, 1, -1)), Math.max(-1, Math.min(5, number(part, 2, -1))), Math.max(0, Math.min(2, number(part, 3, 0))), Math.max(0, number(part, 4, 0)), (part.length > 5) ? clean(part[5]).trim() : "");
 	}
 
 	private static int number(String[] part, int index, int otherwise)
@@ -158,9 +175,9 @@ final class MarketBoard
 		html.append("<table width=610><tr>");
 		for (int i = 0; i < TABS.length; i++)
 		{
-			html.append("<td width=110><button value=\"").append(TABS[i]).append("\" action=\"bypass ").append(view.with(i, view.town(), view.grade(), view.sort(), 0).command()).append("\" width=105 height=21 back=\"").append((i == view.tab()) ? "sek.cbui92" : "sek.cbui94").append("\" fore=\"").append((i == view.tab()) ? "sek.cbui94" : "sek.cbui92").append("\"></td>");
+			html.append("<td width=90><button value=\"").append(TABS[i]).append("\" action=\"bypass ").append(view.with(i, view.town(), view.grade(), view.sort(), 0).command()).append("\" width=85 height=21 back=\"").append((i == view.tab()) ? "sek.cbui92" : "sek.cbui94").append("\" fore=\"").append((i == view.tab()) ? "sek.cbui94" : "sek.cbui92").append("\"></td>");
 		}
-		html.append("<td width=280 align=right><edit var=\"q\" width=120 height=13></td><td width=60><button value=\"Search\" action=\"bypass ").append(COMMAND).append(' ').append(view.tab()).append(' ').append(view.town()).append(' ').append(view.grade()).append(' ').append(view.sort()).append(" 0 $q\" width=55 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr></table>");
+		html.append("<td width=190 align=right><edit var=\"q\" width=120 height=13></td><td width=60><button value=\"Search\" action=\"bypass ").append(COMMAND).append(' ').append(view.tab()).append(' ').append(view.town()).append(' ').append(view.grade()).append(' ').append(view.sort()).append(" 0 $q\" width=55 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr></table>");
 		if (notice != null)
 		{
 			html.append("<table width=610><tr><td><font color=\"LEVEL\">").append(clean(notice)).append("</font></td></tr></table>");
@@ -168,6 +185,10 @@ final class MarketBoard
 		if (view.tab() == 2)
 		{
 			craftPage(html, host.merchantQuotes(playerId), view);
+		}
+		else if (view.tab() == 3)
+		{
+			ordersPage(html, host, playerId);
 		}
 		else
 		{
@@ -331,6 +352,58 @@ final class MarketBoard
 		}
 		pager(html, view, page, pages, rows.size());
 		html.append("<br><table width=610><tr><td><font color=\"808080\">Order sets the materials aside and puts you first in her queue, the same as whispering her the item name. She whispers you when it is ready; pay when you trade. One request an hour.</font></td></tr></table>");
+	}
+
+	/** The player's own buy orders (FPC-598): a form to post one, the open ones with Cancel, and what waits to be collected. */
+	private static void ordersPage(StringBuilder html, Host host, long playerId)
+	{
+		if (!host.playerOrdersOn())
+		{
+			html.append("<br><table width=610><tr><td>Players' buy orders are not open on this server.</td></tr></table>");
+			return;
+		}
+		final String here = host.townOf(playerId);
+		html.append("<br><table width=610><tr><td>Post a buy order").append((here == null) ? " (stand in a town: the goods are brought there)" : (" in <font color=\"LEVEL\">" + here + "</font>")).append(". The adena for all of it is held at once; hunters sell into it on their town visits when it pays at least what the trader pays them.</td></tr></table>");
+		html.append("<table width=610><tr><td width=50>Item:</td><td width=200><edit var=\"item\" width=190 height=13></td><td width=45>Count:</td><td width=70><edit var=\"cnt\" width=60 height=13></td><td width=40>Price:</td><td width=90><edit var=\"price\" width=80 height=13></td><td width=115><button value=\"Post order\" action=\"bypass ").append(COMMAND).append(" post $cnt $price $item\" width=100 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr></table>");
+		html.append("<table width=610><tr><td><font color=\"808080\">Item: the exact name as the game shows it, or its item id. Not for what an NPC shop sells. At most ").append(host.playerOrderMax()).append(" open orders.</font></td></tr></table><img src=\"L2UI.SquareGray\" width=610 height=1>");
+		final List<BuyOrders.Order> orders = host.playerOrders(playerId);
+		html.append("<table width=610><tr><td width=36></td><td width=200>Your orders</td><td width=80 align=right>Still wanted</td><td width=80 align=right>Price each</td><td width=10></td><td width=80>Town</td><td width=60>Hours left</td><td width=64></td></tr>");
+		final long now = LivingClock.now();
+		for (BuyOrders.Order order : orders)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(order.itemId());
+			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", order.count())).append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", order.price())).append("</font></td><td></td><td>").append(clean(order.town())).append("</td><td>").append(Math.max(0L, (order.expires() - now + 3_599_999L) / 3_600_000L)).append("</td>");
+			html.append("<td><button value=\"Cancel\" action=\"bypass ").append(COMMAND).append(" cancel ").append(order.id()).append("\" width=60 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr>");
+		}
+		html.append("</table>");
+		if (orders.isEmpty())
+		{
+			html.append("<table width=610><tr><td align=center>You have no open orders.</td></tr></table>");
+		}
+		final Map<String, Map<Integer, Long>> waiting = host.waiting(playerId);
+		html.append("<img src=\"L2UI.SquareGray\" width=610 height=1><table width=610><tr><td width=36></td><td width=290>Brought for you</td><td width=90 align=right>Count</td><td width=10></td><td width=110>Town</td><td width=74></td></tr>");
+		for (Map.Entry<String, Map<Integer, Long>> town : waiting.entrySet())
+		{
+			for (Map.Entry<Integer, Long> entry : town.getValue().entrySet())
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(entry.getKey());
+				html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", entry.getValue())).append("</td><td></td><td>").append(clean(town.getKey())).append("</td><td>");
+				if (town.getKey().equals(here))
+				{
+					html.append("<button value=\"Collect\" action=\"bypass ").append(COMMAND).append(" collect\" width=70 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\">");
+				}
+				html.append("</td></tr>");
+			}
+		}
+		html.append("</table>");
+		if (waiting.isEmpty())
+		{
+			html.append("<table width=610><tr><td align=center>Nothing waits for you yet.</td></tr></table>");
+		}
+		else
+		{
+			html.append("<table width=610><tr><td><font color=\"808080\">Collect in the town the goods were brought to.</font></td></tr></table>");
+		}
 	}
 
 	private static void pager(StringBuilder html, View view, int page, int pages, int rows)

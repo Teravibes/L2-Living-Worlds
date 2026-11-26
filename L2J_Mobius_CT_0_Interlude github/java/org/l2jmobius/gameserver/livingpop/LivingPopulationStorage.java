@@ -746,7 +746,7 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		}
 		long sold = 0L;
 		long paid = 0L;
-		for (BuyOrders.Fill fill : orders.fill(itemId, count, bot.getId()))
+		for (BuyOrders.Fill fill : orders.fill(itemId, count, bot.getId(), order -> !BuyOrders.isPlayer(order.buyer()) || (order.price() >= traderPrice(order.itemId())))) // a player's order only when it pays at least the trader's price (FPC-598)
 		{
 			toStock(bot, fill.order().town(), TownStock.held(fill.order().buyer()), itemId, fill.count()); // held for the buyer alone in its town (FPC-588), saved with this hunter's row
 			sold += fill.count();

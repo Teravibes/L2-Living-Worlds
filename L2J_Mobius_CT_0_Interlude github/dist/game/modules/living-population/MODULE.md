@@ -257,6 +257,13 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   sweep the orders are also filled from the town stock (hunters' listings first, then the trader). The items go into
   the town stock under the buyer's own name, where its crafting takes them. An order unfilled after `BuyOrderHours`
   (24, living clock) runs out and its held adena goes back to the buyer. A bot never sells into its own order.
+- **Players' buy orders** (`PlayerBuyOrders`, off by default; needs `BuyOrders`; FPC-598). On the Market tab's My orders
+  page a player posts an order in the town it stands in: an item (exact name or id; not one an NPC shop sells), a count
+  and a price each. The adena is taken at once and held in the same order book (buyer id `BuyOrders.playerBuyer`).
+  Hunters and the stock sweep fill it like a bot's order, but only when it pays at least the trader's price. The goods
+  wait in that town as held stock under the player's buyer id until it collects them there (Collect). An order runs
+  out after `PlayerBuyOrderHours` (48) or on Cancel, and the rest of the adena goes back (on the next login when the
+  player is offline). At most `PlayerBuyOrderMax` (5) open orders. Player orders stand on no bot stall.
 - **Gear from bots first** (`GearFromBotsFirst`, off by default; needs the gear rules for the town stock part and
   `BuyOrders` for the orders). On, a bot shopping for gear buys what other bots sell in that town (hunters' listings,
   the trader's stock) before anything "from another player": a piece the town's stock holds is not offered from nowhere
@@ -1094,6 +1101,7 @@ A Community Board tab (`_bbsmarket`, FPC-594) built in the core (`MarketBoard`, 
 - Buy: every line the bot stalls and town trader stalls sell (see `BotStalls`) and every open player sell store in a town
   (offline trade stores too, FPC-597), with price, count, seller and town. Find marks the stall or store on the radar.
 - Sell: the buy order stalls, what each bot pays and how many it still wants, and the open player buy stores.
+- My orders: the player's own buy orders (see "Players' buy orders"): post, cancel, and collect what hunters brought.
 - Craft: what Sateya can make now and her quote for you. Order sends her the craft order, the same as whispering
   `order <item>` to her; her answer comes as a whisper.
 

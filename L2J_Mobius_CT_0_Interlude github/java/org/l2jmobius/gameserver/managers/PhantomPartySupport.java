@@ -771,11 +771,21 @@ final class PhantomPartySupport
 			{
 				return null;
 			}
-			priority = (partyCasterCount(state) >= 2) ? DANCER_DANCES_MAGE : DANCER_DANCES;
+			priority = switch (musicSet(state))
+			{
+				case MAGE -> DANCER_DANCES_MAGE_ONLY;
+				case FIGHTER -> DANCER_DANCES_FIGHTER;
+				default -> (partyCasterCount(state) >= 2) ? DANCER_DANCES_MAGE : DANCER_DANCES;
+			};
 		}
 		else
 		{
-			priority = SINGER_SONGS;
+			priority = switch (musicSet(state))
+			{
+				case MAGE -> SINGER_SONGS_MAGE;
+				case FIGHTER -> SINGER_SONGS_FIGHTER;
+				default -> SINGER_SONGS;
+			};
 		}
 		final int cap = songRotationCap(state);
 		final List<Skill> songs = new ArrayList<>();
@@ -814,6 +824,12 @@ final class PhantomPartySupport
 			}
 		}
 		return Math.max(1, MUSIC_POOL_SLOTS / Math.max(1, musicClasses));
+	}
+
+	/** @return the song and dance set the leader asked this party for, AUTO when none (FPC-609) */
+	private PhantomPartyCommandRules.MusicSet musicSet(Member state)
+	{
+		return (state.owner == null) ? PhantomPartyCommandRules.MusicSet.AUTO : _mgr._musicSets.getOrDefault(state.owner.getObjectId(), PhantomPartyCommandRules.MusicSet.AUTO);
 	}
 
 	/** How caster-heavy this party is: a mage leader plus its nuker members (drives the dancer's rotation choice). */

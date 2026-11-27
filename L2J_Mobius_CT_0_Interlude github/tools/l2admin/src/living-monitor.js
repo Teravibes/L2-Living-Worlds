@@ -470,6 +470,8 @@ const LP_SORTS = {
   cls:   { label: "Class",  cmp: (a, b) => lpClassName(a.classId).localeCompare(lpClassName(b.classId)) || (Number(b.level) - Number(a.level)) },
   gear:  { label: "Gear",   cmp: (a, b) => (lpGearScore(b) - lpGearScore(a)) || (Number(b.level) - Number(a.level)) },
   adena: { label: "Adena",  cmp: (a, b) => (Number(b.adena) || 0) - (Number(a.adena) || 0) },
+  earned: { label: "Earned", cmp: (a, b) => (Number(b.adenaEarned) || 0) - (Number(a.adenaEarned) || 0) },
+  income: { label: "Adena/h", cmp: (a, b) => (Number(b.incomeRate) || 0) - (Number(a.incomeRate) || 0) },
   kills: { label: "Kills",  cmp: (a, b) => (Number(b.kills) || 0) - (Number(a.kills) || 0) },
   where: { label: "Where",  cmp: (a, b) => String(lpWhere(a) || "~").localeCompare(String(lpWhere(b) || "~")) }
 };
@@ -517,7 +519,7 @@ function lpBotsTableHtml(){
   const shown = rows.slice(0, LP_TABLE_LIMIT);
   return lpPickBarHtml() +
     '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th class="lp-c-pick"></th>' +
-      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("kills", "Kills", "n") + th("where", "Where") +
+      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("earned", "Earned", "n") + th("income", "Adena/h", "n") + th("kills", "Kills", "n") + th("where", "Where") +
     '</tr></thead><tbody>' + shown.map(b => {
       const id = escapeHtml(String(b.id));
       const progress = Math.max(0, Math.min(100, Number(b.levelProgress) || 0));
@@ -530,6 +532,8 @@ function lpBotsTableHtml(){
         '<td>' + escapeHtml(lpClassName(b.classId)) + '</td>' +
         '<td>' + lpGearStripHtml(b, 12) + '</td>' +
         '<td class="n">' + lpNum(b.adena) + '</td>' +
+        '<td class="n">' + lpNum(b.adenaEarned) + '</td>' +
+        '<td class="n">' + lpNum(b.incomeRate) + '</td>' +
         '<td class="n">' + lpNum(b.kills) + '</td>' +
         '<td><div class="lp-where">' + escapeHtml(lpWhere(b) || "-") + '<small>' + escapeHtml(lpActivity(b)) + '</small></div></td>' +
       '</tr>';
@@ -640,10 +644,13 @@ function lpClanLogHtml(c){
     ? '<ol class="lp-log">' + log.map(l => '<li><time>' + escapeHtml(new Date(Number(l.at)).toLocaleString()) + '</time>' + escapeHtml(String(l.text)) + '</li>').join('') + '</ol>'
     : '<p class="lp-muted">Nothing yet.</p>') + '</div>';
 }
-// Rankings: the top fifty of the shown bots by level (then progress into the level), adena, gear grade, or kills.
+// Rankings: the top fifty of the shown bots by level (then progress into the level), adena held, adena earned
+// hunting, adena an hour, gear grade, or kills. The adena rankings also show the money by grade (FPC-611).
 const LP_RANKS = {
   level: { label: "Level", value: b => Number(b.level) || 0, tie: b => Number(b.levelProgress) || 0, show: b => "Lv " + b.level },
   adena: { label: "Adena", value: b => Number(b.adena) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.adena) || 0).toLocaleString() + " adena" },
+  earned: { label: "Earned", value: b => Number(b.adenaEarned) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.adenaEarned) || 0).toLocaleString() + " earned" },
+  income: { label: "Adena/h", value: b => Number(b.incomeRate) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.incomeRate) || 0).toLocaleString() + " an hour" },
   gear:  { label: "Gear", value: b => lpGearScore(b), tie: b => Number(b.level) || 0, show: b => lpGear(b) },
   kills: { label: "Kills", value: b => Number(b.kills) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.kills) || 0).toLocaleString() + " kills" }
 };
@@ -653,6 +660,7 @@ function lpRankingsHtml(bots){
   const top = bots.slice().sort((a, b) => (r.value(b) - r.value(a)) || (r.tie(b) - r.tie(a)) || String(a.name).localeCompare(String(b.name))).slice(0, 50);
   const tabs = '<div class="lp-seg">' + Object.keys(LP_RANKS).map(k => '<button type="button" data-lp-rank="' + k + '"' + (k === key ? ' class="active"' : '') + '>' + LP_RANKS[k].label + '</button>').join('') + '</div>';
   if (!top.length) return tabs + '<div class="lp-empty">No bots to rank.</div>';
+  const byGrade = (key === "adena" || key === "earned" || key === "income") ? lpAdenaByGradeHtml(bots) : "";
   const podium = '<div class="lp-podium">' + top.slice(0, 3).map((b, i) =>
     '<div class="lp-podium-card top' + (i + 1) + '" data-lp-bot="' + escapeHtml(String(b.id)) + '">' +
       '<div class="lp-rank top' + (i + 1) + '">' + (i + 1) + '</div>' +
@@ -660,7 +668,7 @@ function lpRankingsHtml(bots){
       '<div class="lp-row-sub">' + escapeHtml(String(b.race)) + ' ' + escapeHtml(lpClassName(b.classId)) + '</div>' +
       '<div class="lp-podium-value">' + escapeHtml(r.show(b)) + '</div>' + lpGearStripHtml(b, 12) +
     '</div>').join('') + '</div>';
-  return tabs + podium + '<div class="lp-roster">' + top.slice(3).map((b, i) =>
+  return tabs + byGrade + podium + '<div class="lp-roster">' + top.slice(3).map((b, i) =>
     '<div class="lp-row" data-lp-bot="' + escapeHtml(String(b.id)) + '">' +
       '<div class="lp-rank">' + (i + 4) + '</div>' +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(b.name)) + '</div>' +
@@ -669,6 +677,31 @@ function lpRankingsHtml(bots){
       '<div class="lp-row-lv">' + escapeHtml(r.show(b)) + '</div>' +
     '</div>').join('') + '</div>' +
     '<div class="lp-empty">Top 50 of the bots the filters show.</div>';
+}
+// The grade a bot's level belongs to, as the grade shops and gear go by: the brackets for the adena by grade table.
+const LP_LEVEL_GRADES = [
+  { grade: "No grade", from: 1, to: 19 }, { grade: "D", from: 20, to: 39 }, { grade: "C", from: 40, to: 51 },
+  { grade: "B", from: 52, to: 60 }, { grade: "A", from: 61, to: 75 }, { grade: "S", from: 76, to: 99 }
+];
+// Adena by grade (FPC-611): per level grade, how many of the shown bots there are, what they hold, what they earned
+// hunting and earn an hour on average, and the top earner, so the adena rate can be judged grade by grade.
+function lpAdenaByGradeHtml(bots){
+  const avg = (list, key) => list.length ? Math.round(list.reduce((sum, b) => sum + (Number(b[key]) || 0), 0) / list.length) : 0;
+  const rows = LP_LEVEL_GRADES.map(g => {
+    const list = bots.filter(b => { const lv = Number(b.level) || 0; return lv >= g.from && lv <= g.to; });
+    if (!list.length) return "";
+    const top = list.reduce((best, b) => ((Number(b.incomeRate) || 0) > (Number(best.incomeRate) || 0) ? b : best), list[0]);
+    const earning = list.filter(b => (Number(b.incomeRate) || 0) > 0);
+    return '<tr><td><b>' + escapeHtml(g.grade) + '</b><small> Lv ' + g.from + '-' + (g.to >= 99 ? "80" : g.to) + '</small></td>' +
+      '<td class="n">' + lpNum(list.length) + '</td>' +
+      '<td class="n">' + lpNum(avg(list, "adena")) + '</td>' +
+      '<td class="n">' + lpNum(avg(list, "adenaEarned")) + '</td>' +
+      '<td class="n">' + lpNum(avg(earning, "incomeRate")) + '</td>' +
+      '<td>' + ((Number(top.incomeRate) || 0) > 0 ? '<span data-lp-bot="' + escapeHtml(String(top.id)) + '">' + escapeHtml(String(top.name)) + '</span> <small>' + lpNum(top.incomeRate) + ' an hour</small>' : '-') + '</td></tr>';
+  }).join('');
+  if (!rows) return "";
+  return '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th>Grade</th><th class="n">Bots</th><th class="n">Avg held</th><th class="n">Avg earned</th>' +
+    '<th class="n" title="Average of the bots that have hunted, from their last stretch of hunting">Avg adena/h</th><th>Top earner</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 // Overview: the whole population at a glance, how it splits, and the tools to make it smaller or start over.
 function lpOverviewHtml(){

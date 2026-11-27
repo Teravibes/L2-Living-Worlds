@@ -164,6 +164,7 @@ public final class ColdBotStatus
 			sb.append("\"deaths\":").append(bot.getDeaths()).append(',');
 			sb.append("\"kills\":").append(Math.round(bot.getKills())).append(',');
 			sb.append("\"adenaEarned\":").append(bot.getAdenaEarned()).append(',');
+			sb.append("\"incomeRate\":").append(Math.round(bot.getIncomeRate())).append(','); // adena an hour its last hunting earned (FPC-611)
 			if (bot.getClanId() != 0L)
 			{
 				sb.append("\"clanId\":").append(bot.getClanId()).append(',');

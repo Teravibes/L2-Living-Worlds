@@ -88,6 +88,8 @@ game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
 # ZoneYieldEvidenceMinutes (60) and ZoneYieldHalfLifeHours (3): bots share what they lately got out of each zone and skip
 # zones with almost nothing to fight (FPC-546). module.ini, MODULE.md, LivingPopulationModule.java and
 # tools/l2admin/index.html are already listed. The record is saved to LivingPopulation-zoneyield.txt next to the busy hours.
+# Living Population clans.ini: PlayerClanTithePercent may now be set up to 50 (was 10, FPC-610). clans.ini and
+# tools/l2admin/index.html (new Earned and Adena/h columns and the adena by grade table, FPC-611) are already listed.
 #
 # ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must

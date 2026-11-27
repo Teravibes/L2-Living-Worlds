@@ -442,6 +442,60 @@ public class PhantomPartyManager
 		307, // Dance of Aqua Guard (water resist)
 		309 // Dance of Earth Guard (earth resist)
 	};
+	// The leader's "mage dance" / "fighter songs" sets (FPC-609): only what helps that kind of party, so no slot of the
+	// 12 slot music pool goes to a song the party does not use. Songs and dances reach the whole party, so the set is
+	// the party's, not one member's.
+	static final int[] SINGER_SONGS_MAGE =
+	{
+		267, // Song of Warding (m.def)
+		363, // Song of Meditation (MP regen)
+		349, // Song of Renewal (shorter re-use/cast penalties)
+		270, // Song of Invocation (max MP)
+		264, // Song of Earth (p.def)
+		304, // Song of Vitality (max HP)
+		268, // Song of Wind (speed)
+		265, // Song of Life (HP regen)
+		306, // Song of Flame Guard (fire resist)
+		308, // Song of Storm Guard (wind resist)
+		266 // Song of Water (water resist)
+	};
+	static final int[] SINGER_SONGS_FIGHTER =
+	{
+		269, // Song of Hunter (crit rate)
+		364, // Song of Champion (P.Atk / Atk. speed)
+		264, // Song of Earth (p.def)
+		304, // Song of Vitality (max HP)
+		268, // Song of Wind (speed)
+		267, // Song of Warding (m.def)
+		305, // Song of Vengeance (damage reflect)
+		349, // Song of Renewal (shorter re-use/cast penalties)
+		265, // Song of Life (HP regen)
+		306, // Song of Flame Guard (fire resist)
+		308, // Song of Storm Guard (wind resist)
+		266 // Song of Water (water resist)
+	};
+	static final int[] DANCER_DANCES_MAGE_ONLY =
+	{
+		273, // Dance of the Mystic (m.atk)
+		276, // Dance of Concentration (cast speed)
+		311, // Dance of Protection
+		307, // Dance of Aqua Guard (water resist)
+		309 // Dance of Earth Guard (earth resist)
+	};
+	static final int[] DANCER_DANCES_FIGHTER =
+	{
+		275, // Dance of Fury (atk. speed)
+		271, // Dance of the Warrior (p.atk)
+		274, // Dance of Fire (crit damage)
+		310, // Dance of the Vampire (HP drain on hit)
+		272, // Dance of Inspiration (bow power)
+		277, // Dance of Light
+		311, // Dance of Protection
+		307, // Dance of Aqua Guard (water resist)
+		309 // Dance of Earth Guard (earth resist)
+	};
+	/** ownerId -> the song and dance set the leader asked for (FPC-609); no entry runs the set the party's makeup picks. */
+	final Map<Integer, PhantomPartyCommandRules.MusicSet> _musicSets = new ConcurrentHashMap<>();
 	// TANK panic button: Ultimate Defense, hand-cast at low HP while still being hit - instead of the AutoUse
 	// auto-buff loop burning it the moment it's off cooldown (it's a SELF-target buff, so registerAutoSkills
 	// puts it in the auto-buff list; recruits get it parked out of there and cast by the manager).
@@ -849,6 +903,8 @@ public class PhantomPartyManager
 	// The old whole-fight release let archers swap from a tank-owned boss to an untanked Bat/Inferior and pull hate.
 	final Set<Integer> _released = ConcurrentHashMap.newKeySet();
 	final Set<Long> _releasedRaidTargets = ConcurrentHashMap.newKeySet();
+	/** Owners whose party was told to focus the raid boss (FPC-608): DPS stay on the boss instead of clearing the adds first, until the fight ends or a stop, hold fire or free hunt order. */
+	final Set<Integer> _focusBoss = ConcurrentHashMap.newKeySet();
 	/** Raid ring: each boss template's danger profile, read once from its skills (FPC-474). */
 	final Map<Integer, PhantomRaidRing.Danger> _raidDanger = new ConcurrentHashMap<>();
 	// ownerId -> first tick a raid check found no living tank. Cleared once a tank exists again or the raid
@@ -1875,6 +1931,7 @@ public class PhantomPartyManager
 					state.pullOrdered = false;
 					state.rescueHold.clear();
 					clearRaidRelease(owner);
+					_focusBoss.remove(owner.getObjectId()); // the boss focus lasts one fight (FPC-608)
 				}
 				else if (_noTankSince.containsKey(owner.getObjectId()) && (engagedRaid(state) == null))
 				{
@@ -1905,10 +1962,18 @@ public class PhantomPartyManager
 				{
 					return; // get clear of the AoE before resuming fire
 				}
-				final Monster add = raidKillOrderTarget(state, (Monster) t);
-				if (add != null)
+				final Monster boss = _focusBoss.contains(owner.getObjectId()) ? engagedBoss(state) : null;
+				if ((boss != null) && mayAttackRaid(state, boss))
 				{
-					focus = add;
+					focus = boss; // "focus boss": every DPS on the boss, adds or not, whatever the leader has targeted (FPC-608)
+				}
+				else
+				{
+					final Monster add = raidKillOrderTarget(state, (Monster) t);
+					if (add != null)
+					{
+						focus = add;
+					}
 				}
 			}
 
@@ -2449,6 +2514,7 @@ public class PhantomPartyManager
 		}
 		stopCamp(owner);
 		clearRaidRelease(owner);
+		_focusBoss.remove(owner.getObjectId());
 		state.pullOrdered = false;
 		setFree(state, false);
 		state.following = !holdPosition;

@@ -130,6 +130,8 @@ public final class ClanRules
 	 * (checked: only castle taxes), and a player's clan rolls nothing, so it is the middle band of the rolled ones (3 to 5 percent).
 	 */
 	public static final double PLAYER_CLAN_TITHE = 4.0;
+	/** The most a server owner may set PlayerClanTithePercent to (FPC-610, was 10). */
+	public static final double PLAYER_CLAN_TITHE_MAX = 50.0;
 
 	/** One clan's rolls: the members it aims for, the clan level it aims for, the share of members' income it asks, and its war stance. */
 	public record Roll(int size, int ambition, double tithe, Stance stance)

@@ -478,7 +478,8 @@ final class LivingPopulationPlayerParties
 			bot.getDecisions().add(LivingClock.now(), null, "Refused a party invite from " + owner.getName() + " (resents them)");
 			return true;
 		}
-		if (!FakePlayerChatManager.isLivingPartyAgreed(owner, bot.getName()))
+		// A clan mate's invite is no stranger's (FPC-607): the bot joins without being talked into it first, as long as it is free.
+		if (!clanMate(owner, bot) && !FakePlayerChatManager.isLivingPartyAgreed(owner, bot.getName()))
 		{
 			// Out of the blue: decline, then ask what they want, in its own voice.
 			ThreadPool.schedule(() -> owner.sendPacket(SystemMessageId.THE_PLAYER_DECLINED_TO_JOIN_YOUR_PARTY), answerIn);
@@ -515,6 +516,12 @@ final class LivingPopulationPlayerParties
 		ThreadPool.schedule(() -> executor.execute(() -> _host.handoff().activateForParty(bot, LivingClock.now())), answerIn);
 		waitLiveThenJoin(owner, bot, LivingClock.now() + answerIn + PARTY_GO_LIVE_TIMEOUT_MS);
 		return true;
+	}
+
+	/** @return whether the bot belongs to the inviting player's clan */
+	static boolean clanMate(Player owner, ColdBot bot)
+	{
+		return (owner.getClanId() > 0) && (bot.getClanId() == owner.getClanId());
 	}
 
 	void waitLiveThenJoin(Player owner, ColdBot bot, long giveUpAt)

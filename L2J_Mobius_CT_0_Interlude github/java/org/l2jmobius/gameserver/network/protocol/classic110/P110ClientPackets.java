@@ -184,6 +184,8 @@ public final class P110ClientPackets
 			case 0x01, 0x32 -> new AttackRequest();
 			case 0x0F -> new MoveToLocation();
 			case 0x14 -> new RequestItemList();
+			case 0x40 -> new org.l2jmobius.gameserver.network.clientpackets.RequestBuyItem();
+			case 0x37 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSellItem();
 			case 0x16 -> new org.l2jmobius.gameserver.network.clientpackets.RequestUnEquipItem();
 			case 0x17 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDropItem();
 			case 0x60 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDestroyItem();
@@ -286,6 +288,7 @@ public final class P110ClientPackets
 			}
 			ClientPacket packet=switch(opcode)
 			{
+				case 0x73 -> P110MerchantPackets.closeRequest();
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();
 				case 0x6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExAskJoinMPCC();

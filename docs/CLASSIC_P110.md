@@ -68,3 +68,17 @@ so both deployed JARs contain it; login-side ownership checks remain inside Logi
 The existing tests/run_all.sh remains the general gameplay/editor/brain regression suite. Before this change,
 the target branch already failed its adena-rate editor rows and generated l2admin INI-default checks; those
 baseline failures are tracked separately from protocol compatibility.
+
+## NPC merchant transactions
+
+Classic NPC Buy and Sell confirmations delegate to the native merchant handlers after checked conversion
+of 64-bit quantities into the Interlude item range. Native shop authorization, prices, taxes, stock,
+inventory limits and money checks still apply. The Classic combined window opens before the sell pane,
+keeps the real buylist binding on Buy, and receives its completion reply only after a successful native
+transaction. Closing refreshes inventory without reopening it. The displayed sell price honors
+MerchantZeroSellPrice. Merchant refunds are not exposed by this adapter.
+
+This correction deploys GameServer.jar only. LoginServer.jar, client assets, configuration and the
+non-JAR patch manifest do not change. Offline tests cover real routing/native decoding, malformed
+quantities, recipient packet order, completion, close handling and unchanged Interlude merchant bytes.
+A live grocery purchase and sale remain the final client check after deployment.

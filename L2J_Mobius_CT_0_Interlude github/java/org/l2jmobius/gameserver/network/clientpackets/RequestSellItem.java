@@ -211,5 +211,6 @@ public class RequestSellItem extends ClientPacket
 		player.sendPacket(su);
 		player.sendItemList(true);
 		player.sendPacket(SystemMessageId.THE_TRANSACTION_IS_COMPLETE);
+		org.l2jmobius.gameserver.network.protocol.classic110.P110MerchantPackets.transactionComplete(player);
 	}
 }

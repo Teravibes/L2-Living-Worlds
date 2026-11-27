@@ -175,6 +175,12 @@ final class P110ItemPackets
 	@SuppressWarnings("unchecked")
 	static void sell(SellList packet, GameClient client, WritableBuffer buffer) throws Exception
 	{
+		sell(packet, client, buffer, false);
+	}
+
+	@SuppressWarnings("unchecked")
+	static void sell(SellList packet, GameClient client, WritableBuffer buffer, boolean done) throws Exception
+	{
 		final List<Item> items = (List<Item>) value(packet, "_items");
 		P110GameplayPackets.opcode(buffer, 0xFEB8);
 		buffer.writeInt(1); // Sell pane.
@@ -183,10 +189,10 @@ final class P110ItemPackets
 		for (Item item : items)
 		{
 			writeItem(new ItemInfo(item), buffer);
-			buffer.writeLong(item.getTemplate().getReferencePrice() / 2);
+			buffer.writeLong(org.l2jmobius.gameserver.config.custom.MerchantZeroSellPriceConfig.MERCHANT_ZERO_SELL_PRICE ? 0 : item.getReferencePrice() / 2);
 		}
 		buffer.writeShort(0); // CT0 has no merchant refund list.
-		buffer.writeByte(false);
+		buffer.writeByte(done);
 	}
 
 	private static int inventorySlots(GameClient client)

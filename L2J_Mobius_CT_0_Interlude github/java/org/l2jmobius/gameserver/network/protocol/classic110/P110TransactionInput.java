@@ -5,6 +5,20 @@ import java.nio.ByteOrder;
 public final class P110TransactionInput {
  private P110TransactionInput() {}
  public static byte[] normalize(int opcode,byte[] body) {
+  if(opcode==0x40 || opcode==0x37){
+   boolean buy=opcode==0x40;
+   if(body.length<8)throw new IllegalArgumentException("Truncated NPC shop selection");
+   ByteBuffer in=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
+   int list=in.getInt(),count=in.getInt(),row=buy?12:16;
+   if(list<0 || count<1 || count>org.l2jmobius.gameserver.config.PlayerConfig.MAX_ITEM_IN_PACKET || (long)count*row!=in.remaining())throw new IllegalArgumentException("Invalid NPC shop selection");
+   ByteBuffer out=ByteBuffer.allocate(8+count*(row-4)).order(ByteOrder.LITTLE_ENDIAN).putInt(list).putInt(count);
+   for(int i=0;i<count;i++){
+    int id=in.getInt();if(id<1)throw new IllegalArgumentException("Invalid NPC shop item/object");out.putInt(id);
+    if(!buy){int item=in.getInt();if(item<1)throw new IllegalArgumentException("Invalid NPC shop item");out.putInt(item);}
+    int quantity=Math.toIntExact(in.getLong());if(quantity<1)throw new IllegalArgumentException("Invalid NPC shop quantity");out.putInt(quantity);
+   }
+   return out.array();
+  }
   if(opcode==0x3B || opcode==0x3C){
    if(body.length<4)throw new IllegalArgumentException("Invalid warehouse request");
    ByteBuffer in=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);int size=in.getInt();

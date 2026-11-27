@@ -330,8 +330,20 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			NearbyHealthService.beforePublication(this, packet);
 		}
 		
+		// Classic SellList must first open the combined merchant window.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.SellList sell))
+		{
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110MerchantPackets.openSell(sell));
+		}
+
 		// Send the packet data.
 		writePacket(packet);
+
+		// Stock opens/clears the Classic window, so publish the sell pane after it.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.BuyList) && (_player != null))
+		{
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110MerchantPackets.sellPane(new org.l2jmobius.gameserver.network.serverpackets.SellList(_player), false));
+		}
 		
 		if (nearbyHealth)
 		{

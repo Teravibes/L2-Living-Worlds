@@ -38,8 +38,8 @@ game/config/Custom/PhantomOlympiad.ini
 # CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
 # (FPC-523).
 game/config/Custom/CommunityBoard.ini
-# NpcStatMultipliers.ini: raid boss P.Def and M.Def at 75%, and new RaidMinion keys weaken the minions a raid boss brings
-# to 75% (FPC-572).
+# NpcStatMultipliers.ini: raid bosses and their minions keep 75% HP here; their attack and defense go back to 1.0
+# because NPC.ini now sets them (FPC-616; RaidMinion keys from FPC-572).
 game/config/Custom/NpcStatMultipliers.ini
 # module.ini: new RaidChecks, RaidCheck* and RaidFormulaFallback settings (FPC-573). module.ini, LivingPopulationModule.java and
 # tools/l2admin/index.html are already listed.
@@ -94,7 +94,8 @@ game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
 # say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
 # next patch on their changed settings are kept. Java rides in the jar.
 # NPC.ini: shift-click on a monster shows its stats with the drop and spoil lists (AltGameViewNpc) and monsters show
-# their level (ShowNpcLevel), both now True. The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
+# their level (ShowNpcLevel), both now True. The raid attack, defense and regen percents default to 75 (FPC-616).
+# The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
 game/config/NPC.ini
 # The brain is now fpc_brain.py plus the brain_service folder (FPC-502). Both must ship together: the new
 # fpc_brain.py does not start without the folder.

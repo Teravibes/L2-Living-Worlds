@@ -866,7 +866,7 @@ final class LivingPopulationRaidRuntime
 		final GrandBossEntry.Rule rule = GrandBossEntry.of(template.getId());
 		final NpcTemplate fought = ((rule == null) || (NpcData.getInstance().getTemplate(rule.foughtAs()) == null)) ? template : NpcData.getInstance().getTemplate(rule.foughtAs());
 		final List<RaidLoot.Group> groups = lootGroups(fought);
-		return new RaidDirector.BossInfo(template.getId(), template.getName(), fought.getLevel(), fought.getBaseHpMax(), fought.getBasePDef(), fought.getBaseMDef(), fought.getBasePAtk(), fought.getBaseMAtk(), fought.getBasePAtkSpd(), at, delayMs, randomMs, groups, fought.getExp(), fought.getSP(), strikes(fought, config.planner().skillSeconds()), kind, limitMs, waves, waveExp, boxKills);
+		return new RaidDirector.BossInfo(template.getId(), template.getName(), fought.getLevel(), fought.getBaseHpMax(), pDef(fought, true), mDef(fought, true), pAtk(fought, true), mAtk(fought, true), fought.getBasePAtkSpd(), at, delayMs, randomMs, groups, fought.getExp(), fought.getSP(), strikes(fought, config.planner().skillSeconds()), kind, limitMs, waves, waveExp, boxKills);
 	}
 
 	static int foughtLevel(NpcTemplate template)
@@ -1602,6 +1602,37 @@ final class LivingPopulationRaidRuntime
 		return power;
 	}
 
+	/**
+	 * A raid boss's attack and defence as the server fights it: NPC.ini's Raid*Multiplier apply at run time (CreatureStat) on top of the template, to
+	 * every NPC the server counts as raid, a raid boss or grand boss and the privates it brings (Monster.setIsRaidMinion). NpcStatMultipliers.ini is
+	 * in the template already.
+	 * @param raid the NPC counts as raid; null reads it from the template's type
+	 */
+	static double pAtk(NpcTemplate template, Boolean raid)
+	{
+		return template.getBasePAtk() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PATTACK_MULTIPLIER : 1.0);
+	}
+
+	static double mAtk(NpcTemplate template, Boolean raid)
+	{
+		return template.getBaseMAtk() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MATTACK_MULTIPLIER : 1.0);
+	}
+
+	static double pDef(NpcTemplate template, Boolean raid)
+	{
+		return template.getBasePDef() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PDEFENCE_MULTIPLIER : 1.0);
+	}
+
+	static double mDef(NpcTemplate template, Boolean raid)
+	{
+		return template.getBaseMDef() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MDEFENCE_MULTIPLIER : 1.0);
+	}
+
+	private static boolean isRaid(NpcTemplate template, Boolean raid)
+	{
+		return (raid != null) ? raid : (template.isType("RaidBoss") || template.isType("GrandBoss"));
+	}
+
 	static List<RaidPlanner.Strike> raidStrikes(NpcTemplate template, double skillSeconds, org.l2jmobius.gameserver.model.actor.instance.Monster body)
 	{
 		final List<RaidPlanner.Strike> strikes = new ArrayList<>();
@@ -1617,7 +1648,7 @@ final class LivingPopulationRaidRuntime
 				final double respawn = (scripted >= 0.0) ? scripted : org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.containsKey(minion.getId()) ? org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.get(minion.getId()) : (raid ? (org.l2jmobius.gameserver.config.NpcConfig.RAID_MINION_RESPAWN_TIMER / 1000.0) : 0.0);
 				// A minion its boss's script keeps on healing (Queen Ant's nurses: disableCoreAI, heals only) does not hit.
 				final double healEach = scriptHealPerSecond(template.getId(), minion.getId());
-				strikes.add(new RaidPlanner.Strike((healEach > 0.0) ? 0.0 : minionTemplate.getBasePAtk(), minion.getCount() * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, minion.getCount() * minionTemplate.getBaseHpMax(), respawn, minion.getCount() * healEach));
+				strikes.add(new RaidPlanner.Strike((healEach > 0.0) ? 0.0 : pAtk(minionTemplate, raid), minion.getCount() * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, minion.getCount() * minionTemplate.getBaseHpMax(), respawn, minion.getCount() * healEach));
 			}
 		}
 		// Minions a grand boss's script spawns on its own, beside the template's privates (ai/bosses Core, Orfen).
@@ -1626,10 +1657,10 @@ final class LivingPopulationRaidRuntime
 			final NpcTemplate minionTemplate = NpcData.getInstance().getTemplate(extra[0]);
 			if (minionTemplate != null)
 			{
-				strikes.add(new RaidPlanner.Strike(minionTemplate.getBasePAtk(), extra[1] * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, extra[1] * minionTemplate.getBaseHpMax(), extra[2], 0.0));
+				strikes.add(new RaidPlanner.Strike(pAtk(minionTemplate, raid), extra[1] * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, extra[1] * minionTemplate.getBaseHpMax(), extra[2], 0.0));
 			}
 		}
-		strikes.addAll(skillStrikes(template, template.getBasePAtk(), template.getBaseMAtk(), skillSeconds, skill -> 1, false, (body == null) ? LivingPopulationManager::templateCycleSeconds : skill -> RaidPlanner.cycleMs(ColdRotation.reuseMs(body, skill), ColdRotation.castMs(body, skill)) / 1000.0));
+		strikes.addAll(skillStrikes(template, pAtk(template, raid), mAtk(template, raid), skillSeconds, skill -> 1, false, (body == null) ? LivingPopulationManager::templateCycleSeconds : skill -> RaidPlanner.cycleMs(ColdRotation.reuseMs(body, skill), ColdRotation.castMs(body, skill)) / 1000.0));
 		return strikes;
 	}
 

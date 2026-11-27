@@ -315,7 +315,7 @@ const PANELS = [
       {key:"BloodthirstyTakesStrongHurter", label:"Takes a strong hurter", type:"bool", default:"True", short:"Takes in a strong player who hurt its members.", help:"ON: the clan takes in a player who hurt its members when the player is at or above the clan's average level."},
       {heading:"Real player clans"},
       {key:"ClanInviteAcceptPercent", label:"Bots accept invites", type:"float", default:"60", unit:"%", short:"Chance a bot accepts a real clan's invite.", help:"The chance a living bot says yes when a real player's clan invites it."},
-      {key:"PlayerClanTithePercent", label:"Bot tithe to player clans", type:"float", default:"4", unit:"%", short:"What a bot pays a real player's clan from its hunting.", help:"The share of its hunting income a bot pays into a real player's clan warehouse. Real players are never tithed."},
+      {key:"PlayerClanTithePercent", label:"Bot tithe to player clans", type:"float", default:"4", unit:"%", short:"What a bot pays a real player's clan from its hunting.", help:"The share of its hunting income a bot pays into a real player's clan warehouse, 0 to 50. A high share fills the warehouse faster, but the bot keeps less for its own gear and supplies and gears up more slowly. Real players are never tithed."},
     ]},
   { id:"gameplay", title:"Gameplay", group:"World", icon:"fall", file:"General.ini", restart:true,
     blurb:"General gameplay rules. Read at server start.",

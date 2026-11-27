@@ -584,8 +584,19 @@ final class LivingStateCapture
 			bot.getDecisions().add(now, null, "Killed a player unflagged: a PK, karma " + player.getKarma() + ", PK count " + player.getPkKills());
 			LOGGER.info("LivingPopulation: " + bot.getName() + " (live) made a PK: karma " + player.getKarma() + ", PK count " + player.getPkKills() + ".");
 		}
-		bot.setKarma(player.getKarma()); // the server's own karma rules ran on the character: the row follows
-		bot.setPkKills(player.getPkKills());
+		final org.l2jmobius.gameserver.model.actor.holders.player.CursedWeapon cursed = player.isCursedWeaponEquipped() ? org.l2jmobius.gameserver.managers.CursedWeaponsManager.getInstance().getCursedWeapon(player.getCursedWeaponEquippedId()) : null;
+		if ((cursed != null) && cursed.isActivated() && (cursed.getPlayerId() == player.getObjectId()))
+		{
+			// A cursed weapon's bearer shows the weapon's karma (9999999) and no PKs while it holds it. The row keeps its own, which the weapon gives
+			// back when it leaves; the weapon's karma kept in the row stayed after the weapon was gone (FPC-612).
+			bot.setKarma(cursed.getPlayerKarma());
+			bot.setPkKills(cursed.getPlayerPkKills());
+		}
+		else
+		{
+			bot.setKarma(player.getKarma()); // the server's own karma rules ran on the character: the row follows
+			bot.setPkKills(player.getPkKills());
+		}
 		if ((bot.getSkills() != null) && sameClass)
 		{
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)

@@ -131,6 +131,8 @@ public class HotColdHandoff
 
 	static final Logger LOGGER = Logger.getLogger(HotColdHandoff.class.getName());
 
+	/** The karma a cursed weapon gives its bearer (CursedWeapon.activate): a row holding this much kept it from a weapon it lost (FPC-612). */
+	static final int CURSED_KARMA = 9_999_999;
 	/** After a failed materialization, do not retry the same bot for this long, so a persistent failure cannot spin. */
 	private static final long SPAWN_RETRY_BACKOFF_MS = 60_000L;
 	// How often the handoff looks for a character it no longer owns (see adoptOrphans). One is taken back only when two
@@ -2823,9 +2825,20 @@ public class HotColdHandoff
 							bot.setCharId(phantom.getObjectId());
 							_dao.update(bot);
 						}
-						// Its karma and PK count go with it (a red name stays red), and come back at capture.
-						phantom.setPkKills(bot.getPkKills());
-						phantom.setKarma(bot.getKarma());
+						// Its karma and PK count go with it (a red name stays red), and come back at capture. A cursed weapon's bearer keeps what the
+						// weapon set on the character (FPC-612). A row that still has the weapon's karma from before that fix, while it bears none, takes
+						// the character's own: the weapon gave that back when it left.
+						if (org.l2jmobius.gameserver.managers.CursedWeaponsManager.getInstance().checkOwnsWeaponId(phantom.getObjectId()) < 0)
+						{
+							if (bot.getKarma() >= CURSED_KARMA)
+							{
+								bot.setKarma(phantom.getKarma());
+								bot.setPkKills(phantom.getPkKills());
+								_dao.update(bot);
+							}
+							phantom.setPkKills(bot.getPkKills());
+							phantom.setKarma(bot.getKarma());
+						}
 						// Cold sim 4.0: it arrives with the HP and MP it had cold (the fight loop carries them), not a free full heal (3.0).
 						if (_carryHpMp && (bot.getSimHp() > 0))
 						{

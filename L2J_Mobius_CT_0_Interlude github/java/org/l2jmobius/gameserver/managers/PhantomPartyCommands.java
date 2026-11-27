@@ -331,6 +331,48 @@ final class PhantomPartyCommands
 			return true;
 		}
 
+		// "no songs" / "stop dancing" / "music off" and "songs on" / "resume dances" (FPC-615): the party's singers and dancers
+		// stop or go back to singing and dancing on their own in fights. A "sing" or "dance" order still sings once.
+		final PhantomPartyCommandRules.MusicSwitch musicSwitch = PhantomPartyCommandRules.musicSwitch(text);
+		if (musicSwitch != null)
+		{
+			final int ownerId = owner.getObjectId();
+			if (musicSwitch.songs())
+			{
+				if (musicSwitch.on())
+				{
+					_mgr._songsOff.remove(ownerId);
+				}
+				else
+				{
+					_mgr._songsOff.add(ownerId);
+				}
+			}
+			if (musicSwitch.dances())
+			{
+				if (musicSwitch.on())
+				{
+					_mgr._dancesOff.remove(ownerId);
+				}
+				else
+				{
+					_mgr._dancesOff.add(ownerId);
+				}
+			}
+			final boolean mine = ((state.role == PartyRole.SINGER) && musicSwitch.songs()) || ((state.role == PartyRole.DANCER) && musicSwitch.dances());
+			if (mine)
+			{
+				state.songQueue = null;
+				if (!musicSwitch.on())
+				{
+					state.songsRequested = false;
+				}
+				final String what = (state.role == PartyRole.SINGER) ? "songs" : "dances";
+				deliver(state, musicSwitch.on() ? "k, " + what + " back on in fights" : "k, no " + what + " in fights unless you ask");
+			}
+			return true;
+		}
+
 		// "move" / "make way" / "let me pass": a member standing in the leader's way steps off the leader's walking line
 		// so the leader can get past, then follows from that side. Members far away (travelling, pulling) stay put.
 		if (PhantomMoveAside.isRequest(text))
@@ -459,6 +501,31 @@ final class PhantomPartyCommands
 			}
 		}
 
+		// "mage dance" / "fighter songs" / "normal dances" (FPC-609): the party's singers and dancers switch to that set and run
+		// it now. Checked before the by-name request so "mage dance" is not read as one dance's name.
+		final PhantomPartyCommandRules.MusicSet musicSet = PhantomPartyCommandRules.musicSet(text);
+		if (musicSet != null)
+		{
+			if (musicSet == PhantomPartyCommandRules.MusicSet.AUTO)
+			{
+				_mgr._musicSets.remove(owner.getObjectId());
+			}
+			else
+			{
+				_mgr._musicSets.put(owner.getObjectId(), musicSet);
+			}
+			if ((state.role == PartyRole.SINGER) || (state.role == PartyRole.DANCER))
+			{
+				state.songsLookedUp = false; // rebuilt from the new set on the next tick
+				state.songs = null;
+				state.songQueue = null;
+				state.songsRequested = true;
+				final String kind = (musicSet == PhantomPartyCommandRules.MusicSet.MAGE) ? "mage" : (musicSet == PhantomPartyCommandRules.MusicSet.FIGHTER) ? "fighter" : "usual";
+				deliver(state, "k, " + kind + ((state.role == PartyRole.SINGER) ? " songs" : " dances"));
+			}
+			return true;
+		}
+
 		// On-demand SPECIFIC song/dance by name ("sing song of wind", "dance of fire pls", "give me fury"): cast that
 		// exact one next tick, even if it's outside the auto rotation (e.g. Dance of Medusa). Checked BEFORE the
 		// generic "sing"/"dance" trigger below so a named request casts that one song, not the whole rotation. It
@@ -481,6 +548,7 @@ final class PhantomPartyCommands
 			|| ((state.role == PartyRole.DANCER) && containsAny(text, "dance")))
 		{
 			state.songsRequested = true;
+			state.songQueue = null; // sing the whole rotation again now, even mid-fight (FPC-614)
 			deliver(state, (state.role == PartyRole.SINGER) ? "singing" : "dancing");
 			return true;
 		}
@@ -528,6 +596,7 @@ final class PhantomPartyCommands
 		if (combatOrder == PhantomPartyCommandRules.Order.HOLD_FIRE)
 		{
 			_mgr.clearRaidRelease(owner);
+			_mgr._focusBoss.remove(owner.getObjectId());
 			state.pullOrdered = false;
 			state.rescueHold.block(_mgr.engagedRaids(state).stream().map(Monster::getObjectId).toList());
 			if (_mgr.actsAsTank(state))
@@ -620,8 +689,23 @@ final class PhantomPartyCommands
 		}
 
 		// Free-hunt vs assist toggle.
+		if (combatOrder == PhantomPartyCommandRules.Order.FOCUS_BOSS)
+		{
+			// "focus boss" (FPC-608): the DPS stay on the raid boss and leave the adds until the fight ends or another
+			// order. It does not release the pull: before the tank has the boss it waits for that as always.
+			_mgr._focusBoss.add(owner.getObjectId());
+			_mgr.stopCamp(owner);
+			setFree(state, false);
+			state.following = true;
+			if (addressed || (state == partyVoice(owner)))
+			{
+				deliver(state, _mgr.raidEngaged(state) ? "k, all on the boss" : "k, boss first when we pull");
+			}
+			return true;
+		}
 		if (combatOrder == PhantomPartyCommandRules.Order.FREE_HUNT)
 		{
+			_mgr._focusBoss.remove(owner.getObjectId());
 			_mgr.stopCamp(owner); // a movement/targeting order breaks camp
 			setFree(state, true);
 			deliver(state, "k, hunting on my own");

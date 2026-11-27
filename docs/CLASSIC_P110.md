@@ -115,3 +115,15 @@ Classic client before applying that patch. Client assets are distributed separat
 Deploy GameServer.jar only, plus the separate client board texture-reference patch. No login or server
 configuration changes. The client's six-slot auto-potion panel is a separate client script that sends
 ordinary item-use requests; it is not the soulshot selector and was not changed by this correction.
+
+### Board visual follow-up
+
+The first client patch repaired tab/background paths but did not replace five missing custom tab
+icons. The follow-up client patch retains those earlier fixes and binds the five tabs to existing
+community-board icons. It changes only interface.xdat; no texture package or shot data changes.
+The server now gives the legacy board its two explicit column widths (130/620) instead of allowing
+the HTML renderer to distribute them, and replaces the unrendered legacy logo with a text heading.
+Nested navigation, commands, native Interlude HTML and unrelated module pages are preserved.
+Deploy the rebuilt GameServer.jar and apply the follow-up client patch with Classic closed.
+The patch is verified structurally and reverses exactly to the installed previous version; visual
+confirmation after the restart is still required.

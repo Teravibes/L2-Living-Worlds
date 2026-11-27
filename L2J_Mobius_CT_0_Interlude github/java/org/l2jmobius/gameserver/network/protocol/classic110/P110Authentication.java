@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.l2jmobius.commons.network.protocol.classic110.P110SessionCodec;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.LoginServerThread;
 import org.l2jmobius.gameserver.LoginServerThread.SessionKey;
@@ -12,7 +13,6 @@ import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.network.serverpackets.CharSelectionInfo;
 import org.l2jmobius.gameserver.network.serverpackets.LoginFail;
-import org.l2jmobius.loginserver.network.protocol.classic110.P110SessionExchange;
 
 public final class P110Authentication
 {
@@ -46,7 +46,7 @@ public final class P110Authentication
 		final long id = NEXT_ID.updateAndGet(previous -> previous == -1 ? 1 : previous + 1);
 		PENDING.put(id, pending);
 		ThreadPool.schedule(() -> expire(id, pending), REQUEST_TIMEOUT_MS);
-		login.sendP110AuthRequest(P110SessionExchange.request(id, pending.account(), pending.keys()));
+		login.sendP110AuthRequest(P110SessionCodec.request(id, pending.account(), pending.keys().loginOkID1, pending.keys().loginOkID2, pending.keys().playOkID1, pending.keys().playOkID2));
 	}
 
 	public static void disconnected(GameClient client)
@@ -64,7 +64,7 @@ public final class P110Authentication
 
 	public static void handleResponse(LoginServerThread login, byte[] data)
 	{
-		final P110SessionExchange.Result result = P110SessionExchange.readResponse(data);
+		final P110SessionCodec.Result result = P110SessionCodec.readResponse(data);
 		if (result == null)
 		{
 			return;

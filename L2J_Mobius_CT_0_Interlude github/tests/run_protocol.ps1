@@ -26,6 +26,8 @@ $tests = @(
 )
 Push-Location (Join-Path $project 'dist/game')
 try {
+    & java -cp $classes org.l2jmobius.gameserver.network.P110PackagedRuntimeTest (Join-Path $BuildDirectory 'dist/libs')
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged server runtime linkage failed' }
     & java -cp $classpath org.l2jmobius.gameserver.network.InterludeWireFixtures (Join-Path $PSScriptRoot 'protocol/fixtures/interlude-746.txt')
     if ($LASTEXITCODE -ne 0) { throw 'Interlude wire fixtures failed' }
     foreach ($test in $tests) {

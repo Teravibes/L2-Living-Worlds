@@ -38,8 +38,8 @@ game/config/Custom/PhantomOlympiad.ini
 # CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
 # (FPC-523).
 game/config/Custom/CommunityBoard.ini
-# NpcStatMultipliers.ini: raid boss P.Def and M.Def at 75%, and new RaidMinion keys weaken the minions a raid boss brings
-# to 75% (FPC-572).
+# NpcStatMultipliers.ini: raid bosses and their minions keep 75% HP here; their attack and defense go back to 1.0
+# because NPC.ini now sets them (FPC-616; RaidMinion keys from FPC-572).
 game/config/Custom/NpcStatMultipliers.ini
 # module.ini: new RaidChecks, RaidCheck* and RaidFormulaFallback settings (FPC-573). module.ini, LivingPopulationModule.java and
 # tools/l2admin/index.html are already listed.
@@ -88,13 +88,16 @@ game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
 # ZoneYieldEvidenceMinutes (60) and ZoneYieldHalfLifeHours (3): bots share what they lately got out of each zone and skip
 # zones with almost nothing to fight (FPC-546). module.ini, MODULE.md, LivingPopulationModule.java and
 # tools/l2admin/index.html are already listed. The record is saved to LivingPopulation-zoneyield.txt next to the busy hours.
+# Living Population clans.ini: PlayerClanTithePercent may now be set up to 50 (was 10, FPC-610). clans.ini and
+# tools/l2admin/index.html (new Earned and Adena/h columns and the adena by grade table, FPC-611) are already listed.
 #
 # ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
 # From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
 # say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
 # next patch on their changed settings are kept. Java rides in the jar.
 # NPC.ini: shift-click on a monster shows its stats with the drop and spoil lists (AltGameViewNpc) and monsters show
-# their level (ShowNpcLevel), both now True. The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
+# their level (ShowNpcLevel), both now True. The raid attack, defense and regen percents default to 75 (FPC-616).
+# The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
 game/config/NPC.ini
 # The brain is now fpc_brain.py plus the brain_service folder (FPC-502). Both must ship together: the new
 # fpc_brain.py does not start without the folder.

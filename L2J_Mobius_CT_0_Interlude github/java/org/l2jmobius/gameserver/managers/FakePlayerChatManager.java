@@ -2903,6 +2903,13 @@ public class FakePlayerChatManager implements IXmlReader
 				final int botAnswer = FakePlayerChatParsing.partyOfferAnswer(clean);
 				agreed = (botAnswer >= 0) && (tagged || FakePlayerChatParsing.promisesToCome(clean) || (partyAskNow && (botAnswer > 0)));
 			}
+			// A clan mate asked to party (FPC-607): the bot drops what it does and says yes, whatever the brain wrote.
+			boolean clanYes = false;
+			if ((offer == null) && !agreed && partyAskNow && !INVITE_OUT_OF_BLUE.equals(message) && livingClanMate(player, botName))
+			{
+				agreed = true;
+				clanYes = true;
+			}
 			String refusal = null;
 			if (agreed || offerYes)
 			{
@@ -2918,7 +2925,7 @@ public class FakePlayerChatManager implements IXmlReader
 			{
 				notePartyAgreed(playerName, botName);
 			}
-			String said = !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, lets go" : "k, lets do it") : ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?");
+			String said = (clanYes && (refusal == null)) ? (Rnd.nextBoolean() ? "sure, lets go" : "k, on it") : !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, lets go" : "k, lets do it") : ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?");
 			if ((refusal != null) && !refusal.isEmpty())
 			{
 				said = refusal;
@@ -2976,6 +2983,16 @@ public class FakePlayerChatManager implements IXmlReader
 		{
 			return null;
 		}
+
+		/**
+		 * @param player who asked
+		 * @param botName the bot
+		 * @return whether the bot is in the player's clan: it says yes to a party ask without being talked into it (FPC-607)
+		 */
+		default boolean clanMate(Player player, String botName)
+		{
+			return false;
+		}
 	}
 
 	private static volatile LivingPartyYes _livingPartyYes;
@@ -3002,6 +3019,25 @@ public class FakePlayerChatManager implements IXmlReader
 		{
 			LOGGER.log(java.util.logging.Level.WARNING, "Living party refusal check failed: " + e.getMessage(), e);
 			return null;
+		}
+	}
+
+	/** @return whether the living bot is in the player's clan (see {@link LivingPartyYes#clanMate}) */
+	private static boolean livingClanMate(Player player, String botName)
+	{
+		final LivingPartyYes yes = _livingPartyYes;
+		if ((yes == null) || (player.getClanId() <= 0))
+		{
+			return false;
+		}
+		try
+		{
+			return yes.clanMate(player, botName);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(java.util.logging.Level.WARNING, "Living clan mate check failed: " + e.getMessage(), e);
+			return false;
 		}
 	}
 

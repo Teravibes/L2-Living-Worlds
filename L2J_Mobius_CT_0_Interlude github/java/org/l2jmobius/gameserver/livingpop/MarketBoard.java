@@ -124,8 +124,8 @@ final class MarketBoard
 	private static final String ALL_GRADES = "All grades";
 	private static final String[] SORTS =
 	{
-		"Cheapest",
-		"Dearest",
+		"Lowest price",
+		"Highest price",
 		"Name"
 	};
 
@@ -217,13 +217,14 @@ final class MarketBoard
 	/**
 	 * The filter bar (FPC-606): town, grade and sort drop-downs, the name search and one Search button that applies them
 	 * all. The client sends a drop-down's choice only with a button, and selects a list's first entry, so the one in use
-	 * leads its list. The command is "filter tab|town|grade|sort|search".
+	 * leads its list. The command is "filter tab | town | grade | sort | search": the client fills in a $name only when it
+	 * stands alone between spaces ("|$q" reached the server as a literal "q").
 	 * @param townLabels the towns to offer, or null for no town drop-down (the Craft tab)
 	 */
 	private static void bar(StringBuilder html, View view, int tab, List<String> townLabels, String currentTown, int firstGrade)
 	{
 		html.append("<table width=610><tr>");
-		final StringBuilder command = new StringBuilder(COMMAND).append(" filter ").append(tab).append('|');
+		final StringBuilder command = new StringBuilder(COMMAND).append(" filter ").append(tab).append(" | ");
 		if (townLabels != null)
 		{
 			final List<String> list = new ArrayList<>();
@@ -232,7 +233,7 @@ final class MarketBoard
 			html.append("<td width=34>Town</td><td width=125>").append(combo("town", 120, list, currentTown)).append("</td>");
 			command.append("$town");
 		}
-		command.append('|');
+		command.append(" | ");
 		final List<String> grades = new ArrayList<>();
 		grades.add(ALL_GRADES);
 		for (int grade = firstGrade; grade < GRADES.length; grade++)
@@ -241,7 +242,7 @@ final class MarketBoard
 		}
 		html.append("<td width=38>Grade</td><td width=90>").append(combo("grade", 85, grades, (view.grade() < 0) ? ALL_GRADES : GRADES[view.grade()])).append("</td>");
 		html.append("<td width=30>Sort</td><td width=80>").append(combo("sort", 75, List.of(SORTS), SORTS[view.sort()])).append("</td>");
-		command.append("$grade|$sort|$q");
+		command.append("$grade | $sort | $q");
 		html.append("<td width=125><edit var=\"q\" width=120 height=13></td><td width=70><button value=\"Search\" action=\"bypass ").append(command).append("\" width=65 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td>");
 		html.append("</tr></table>");
 		if (!view.query().isEmpty())
@@ -273,6 +274,10 @@ final class MarketBoard
 	static View parseFilter(String text, List<String> towns)
 	{
 		final String[] part = ((text == null) ? "" : text).split("\\|", -1);
+		for (int i = 0; i < part.length; i++)
+		{
+			part[i] = part[i].trim();
+		}
 		final int tab = Math.max(0, Math.min(TABS.length - 1, number(part, 0, 0)));
 		final String townLabel = (part.length > 1) ? part[1].trim() : "";
 		int town = -1;

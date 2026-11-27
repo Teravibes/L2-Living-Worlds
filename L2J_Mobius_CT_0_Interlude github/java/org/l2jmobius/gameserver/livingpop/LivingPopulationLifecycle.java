@@ -821,6 +821,13 @@ final class LivingPopulationLifecycle
 				final ColdBot bot = _host.botNamed(botName);
 				return (bot == null) ? null : _host.partyRefusal(bot, player);
 			}
+
+			@Override
+			public boolean clanMate(Player player, String botName)
+			{
+				final ColdBot bot = _host.botNamed(botName);
+				return (bot != null) && LivingPopulationPlayerParties.clanMate(player, bot);
+			}
 		});
 		FakePlayerChatManager.setLivingTalkSource(_host::livingTalk);
 		FakePlayerChatManager.setLivingShoutReplies(new FakePlayerChatManager.LivingShoutReplies()

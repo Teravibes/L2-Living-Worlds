@@ -261,7 +261,7 @@ public final class LivingClans
 			percent(c.getDouble("PlayerJoinSociabilitySwingPercent", d.playerSociabilitySwing())), //
 			Math.max(0L, c.getLong("PlayerJoinRetryMinutes", d.playerRetryMs() / 60_000L)) * 60_000L, //
 			percent(c.getDouble("ClanInviteAcceptPercent", d.inviteAcceptPercent())), //
-			Math.max(0.0, Math.min(10.0, c.getDouble("PlayerClanTithePercent", d.playerClanTithe()))), //
+			Math.max(0.0, Math.min(ClanRules.PLAYER_CLAN_TITHE_MAX, c.getDouble("PlayerClanTithePercent", d.playerClanTithe()))), //
 			percent(c.getDouble("OfficerPercent", d.officerPercent())), //
 			Math.max(0.0, c.getDouble("OfficerMinDays", d.officerMinDays())), //
 			Math.max(0, Math.min(100, c.getInt("OfficerMinLoyalty", d.officerMinLoyalty()))), //

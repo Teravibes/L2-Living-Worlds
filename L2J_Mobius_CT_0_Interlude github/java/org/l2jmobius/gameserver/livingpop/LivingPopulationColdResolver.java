@@ -1337,11 +1337,46 @@ final class LivingPopulationColdResolver
 				return;
 			}
 		}
+		if (bot.getKarma() >= HotColdHandoff.CURSED_KARMA)
+		{
+			repairCursedKarma(bot, events);
+		}
 		if (died)
 		{
 			return;
 		}
 		_host.cursedDrop(bot, kills, bot.getX(), bot.getY(), bot.getZ(), "it", events);
+	}
+
+	/**
+	 * A row that kept a cursed weapon's karma after the weapon left it (FPC-612; captured while it was live, before that fix) takes its
+	 * character's karma and PK count back: the weapon wrote those to the character when it left.
+	 */
+	static void repairCursedKarma(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		if (bot.getCharId() <= 0)
+		{
+			bot.setKarma(0);
+			return;
+		}
+		try (java.sql.Connection con = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+			java.sql.PreparedStatement ps = con.prepareStatement("SELECT karma, pkkills FROM characters WHERE charId=?"))
+		{
+			ps.setInt(1, (int) bot.getCharId());
+			try (java.sql.ResultSet rs = ps.executeQuery())
+			{
+				if (rs.next() && (rs.getInt("karma") < HotColdHandoff.CURSED_KARMA))
+				{
+					bot.setKarma(rs.getInt("karma"));
+					bot.setPkKills(rs.getInt("pkkills"));
+					events.add(new DecisionLog.Event(null, "Its karma is back to " + bot.getKarma() + ": the cursed weapon's karma left with the weapon"));
+				}
+			}
+		}
+		catch (java.sql.SQLException e)
+		{
+			LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: could not read the karma of " + bot.getName() + ": " + e.getMessage(), e);
+		}
 	}
 
 	void bearerSpan(ColdBot bot, CursedWeapon cw, long huntedMs, boolean died, ColdLife.Context life, long now, List<DecisionLog.Event> events)

@@ -248,7 +248,7 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
 - **No clearing.** Stock stays until someone buys it. The hourly clearing (`TownStockHalfLifeHours`) runs only while
   `BotItems` is off.
 - **Rune** now has a grocer (Weber, by the lower gatekeeper), so hunters sell there and its SELL vendors get stock.
-- **Hunters own their loot** (`HuntersOwnLoot`, off by default). On, what a hunter would sell to the trader goes up in
+- **Hunters own their loot** (`HuntersOwnLoot`, on by default). On, what a hunter would sell to the trader goes up in
   the town's stock as the hunter's own listing instead (owner id: the bot's id made negative). The hunter is paid when a
   player buys it from the town stores (the store price) or a bot buys it (the stock price), split by how many each
   owner had. Bots buy the hunters' listings before the trader's stock, the longest waiting first. A listing unsold for
@@ -256,7 +256,7 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   before, or `UnsoldListingPricePercent` of the NPC vendor price when that is above 0 (a smaller faucet). The trader's caps count the listings too. The listing and the hunter's row are written in one transaction,
   and the time each listing went up is saved (`listed_at`), so a restart does not reset it. Clan purchases still take
   only the trader's stock. Off, the listings left still sell or mature as above.
-- **Buy orders** (`BuyOrders`, off by default). On, a crafter that wants a material (its wanted list, not recipes)
+- **Buy orders** (`BuyOrders`, on by default). On, a crafter that wants a material (its wanted list, not recipes)
   posts a buy order in its town: a count at `BuyOrderPricePercent` (100) of the reference price, and the adena for it
   leaves the crafter's bag and is held by the order, so it cannot be spent twice. A crafter never puts more than
   `BuyOrderBudgetPercent` (50) of its adena into orders. Hunters selling that item in any town sell into the orders
@@ -264,14 +264,14 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   sweep the orders are also filled from the town stock (hunters' listings first, then the trader). The items go into
   the town stock under the buyer's own name, where its crafting takes them. An order unfilled after `BuyOrderHours`
   (24, living clock) runs out and its held adena goes back to the buyer. A bot never sells into its own order.
-- **Players' buy orders** (`PlayerBuyOrders`, off by default; needs `BuyOrders`; FPC-598). On the Market tab's My orders
+- **Players' buy orders** (`PlayerBuyOrders`, on by default; needs `BuyOrders`; FPC-598). On the Market tab's My orders
   page a player posts an order in the town it stands in: an item (exact name or id; not one an NPC shop sells), a count
   and a price each. The adena is taken at once and held in the same order book (buyer id `BuyOrders.playerBuyer`).
   Hunters and the stock sweep fill it like a bot's order, but only when it pays at least the trader's price. The goods
   wait in that town as held stock under the player's buyer id until it collects them there (Collect). An order runs
   out after `PlayerBuyOrderHours` (48) or on Cancel, and the rest of the adena goes back (on the next login when the
   player is offline). At most `PlayerBuyOrderMax` (5) open orders. Player orders stand on no bot stall.
-- **Bots at players' stores** (`BotsAtPlayerStores`, off by default; FPC-599). About once a minute the population looks
+- **Bots at players' stores** (`BotsAtPlayerStores`, on by default; FPC-599). About once a minute the population looks
   at the players' private stores in towns (online or offline, not package stores). A bot staying in that town (in town
   or AFK) with an open buy order for an item the store sells at or under the order's price, or with its own listing of
   an item a player's buy store pays at least the trader's price for, becomes a live character (the handoff must be on,
@@ -281,7 +281,7 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   items from its listing and puts back what the store did not take. At most 3 bot visits per store an hour, one visit
   per bot and store an hour, 5 at once; a visit ends after 3 minutes, when the store closes or the bot leaves town. The
   bot's decision log shows each visit (`StoreVisits`).
-- **Gear from bots first** (`GearFromBotsFirst`, off by default; needs the gear rules for the town stock part and
+- **Gear from bots first** (`GearFromBotsFirst`, on by default; needs the gear rules for the town stock part and
   `BuyOrders` for the orders). On, a bot shopping for gear buys what other bots sell in that town (hunters' listings,
   the trader's stock) before anything "from another player": a piece the town's stock holds is not offered from nowhere
   there as well. A graded piece nobody sells is ordered from the other bots first with a gear wish order, one per gear
@@ -293,7 +293,7 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   unarmed bot's stop-gap weapon is bought at once as before. `GearTradePricePercent` (100) is what gear "from another
   player" costs, in percent of its reference price; 150 makes the other bots' gear the cheaper buy. The Market view's
   "Gear bought from other bots" line sits next to the GearTrade line.
-- **Market prices** (`MarketPrices`, off by default). The town stock's prices move with what sells. Every item starts
+- **Market prices** (`MarketPrices`, on by default). The town stock's prices move with what sells. Every item starts
   at today's price. Every `MarketReviewHours` (6, living clock) an item that sat in stock the whole span unsold drops
   `MarketStepPercent` (5), and one that sold out, or that buy orders wait for while no town holds it, rises as much. A
   price never drops under what the trader pays and never rises over the NPC shop price, or `MarketMaxPercent` (200) of
@@ -301,7 +301,7 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   pricing) and buy orders all use it, and the owner whose item sells is paid it. Shots keep the Merchant's pricing and
   the trader's buy price stays fixed. Sales are counted whether it is on or off; the prices are saved in
   `LivingPopulation-marketprices.txt` and cleared by a population reset. The Market view lists the prices that moved.
-- **Shot stalls** (`ShotShops`, off by default). D and better shots come from the crafters' shelf in their sale town
+- **Shot stalls** (`ShotShops`, on by default). D and better shots come from the crafters' shelf in their sale town
   (Gludio for D, Giran for C and better). On, a bot whose batch the shelf cannot cover buys the rest at a shot stall in
   the same town, and D shots at a stall in Dion as well. The shelf always sells first, and a bot travelling for shots
   goes to a town whose shelf covers its batch before the nearest stall. A stall never runs out; it charges
@@ -309,7 +309,7 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   crafters' shelf ever asks. The adena paid to a stall leaves the world (the Market view's "Shots from the shot stalls"
   line). Bots plan their shot trips at the stall price when the shelf is short, so a trip always brings shots back if
   they can pay. Bots only: players see the crafted stock alone.
-- **Bot stalls** (`BotStalls`, off by default, FPC-593). Living bots keep a store in town while they hunt, like an offline
+- **Bot stalls** (`BotStalls`, on by default, FPC-593). Living bots keep a store in town while they hunt, like an offline
   shop: a figure with the bot's name, class, race, face, hair and worn gear, titled `[Offline]`. The bot goes on hunting and
   may be seen live elsewhere at the same time; whispers to that name reach the bot. A SELL stall sells the bot's own goods in
   that town (its loot listings and its own stock, never what is held for it) at the town stock prices, and the bot is paid. A

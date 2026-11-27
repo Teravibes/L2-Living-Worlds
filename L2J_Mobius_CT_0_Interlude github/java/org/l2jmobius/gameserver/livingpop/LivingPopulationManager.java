@@ -3039,6 +3039,11 @@ public class LivingPopulationManager
 			rest = (parts.length > 2) ? parts[2] : "";
 			notice = showStall(player, parts[1]);
 		}
+		else if ((parts.length >= 1) && parts[0].equals("filter"))
+		{
+			// The filter bar's Search (FPC-606): "filter tab|town|grade|sort|search" with the drop-downs' labels.
+			return MarketBoard.page(_marketBoard, player.getObjectId(), MarketBoard.parseFilter(args.trim().substring(Math.min(args.trim().length(), 7)), _marketBoard.towns()), null);
+		}
 		else if ((parts.length >= 2) && parts[0].equals("order"))
 		{
 			rest = (parts.length > 2) ? parts[2] : "";

@@ -103,7 +103,7 @@ final class MarketBoard
 		}
 	}
 
-	static final int ROWS = 8; // the board shows this many with the pager still in view, no scrolling
+	static final int ROWS = 10; // with the one-line filter bar the pager stays in view
 	private static final String[] TABS =
 	{
 		"Buy",
@@ -120,6 +120,8 @@ final class MarketBoard
 		"A grade",
 		"S grade"
 	};
+	private static final String ALL_TOWNS = "All towns";
+	private static final String ALL_GRADES = "All grades";
 	private static final String[] SORTS =
 	{
 		"Cheapest",
@@ -177,7 +179,7 @@ final class MarketBoard
 		{
 			html.append("<td width=90><button value=\"").append(TABS[i]).append("\" action=\"bypass ").append(view.with(i, view.town(), view.grade(), view.sort(), 0).command()).append("\" width=85 height=21 back=\"").append((i == view.tab()) ? "sek.cbui92" : "sek.cbui94").append("\" fore=\"").append((i == view.tab()) ? "sek.cbui94" : "sek.cbui92").append("\"></td>");
 		}
-		html.append("<td width=190 align=right><edit var=\"q\" width=120 height=13></td><td width=60><button value=\"Search\" action=\"bypass ").append(COMMAND).append(' ').append(view.tab()).append(' ').append(view.town()).append(' ').append(view.grade()).append(' ').append(view.sort()).append(" 0 $q\" width=55 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr></table>");
+		html.append("<td width=250></td></tr></table>");
 		if (notice != null)
 		{
 			html.append("<table width=610><tr><td><font color=\"LEVEL\">").append(clean(notice)).append("</font></td></tr></table>");
@@ -203,56 +205,89 @@ final class MarketBoard
 
 	private static void filters(StringBuilder html, View view, List<String> towns, List<String> shownTowns)
 	{
-		final List<String> townLinks = new ArrayList<>();
-		townLinks.add(link(view.with(view.tab(), -1, view.grade(), view.sort(), 0), "All", view.town() == -1));
+		final List<String> townLabels = new ArrayList<>();
 		for (String town : shownTowns)
 		{
-			final int index = towns.indexOf(town);
-			townLinks.add(link(view.with(view.tab(), index, view.grade(), view.sort(), 0), shortTown(town), view.town() == index));
+			townLabels.add(shortTown(town));
 		}
-		row(html, "Town:", townLinks);
-		gradeAndSort(html, view, view.tab(), 0);
+		final String current = ((view.town() >= 0) && (view.town() < towns.size())) ? shortTown(towns.get(view.town())) : ALL_TOWNS;
+		bar(html, view, view.tab(), townLabels, current, 0);
 	}
 
-	/** The grade and sort rows, and the search with its clear link. */
-	private static void gradeAndSort(StringBuilder html, View view, int tab, int firstGrade)
+	/**
+	 * The filter bar (FPC-606): town, grade and sort drop-downs, the name search and one Search button that applies them
+	 * all. The client sends a drop-down's choice only with a button, and selects a list's first entry, so the one in use
+	 * leads its list. The command is "filter tab|town|grade|sort|search".
+	 * @param townLabels the towns to offer, or null for no town drop-down (the Craft tab)
+	 */
+	private static void bar(StringBuilder html, View view, int tab, List<String> townLabels, String currentTown, int firstGrade)
 	{
+		html.append("<table width=610><tr>");
+		final StringBuilder command = new StringBuilder(COMMAND).append(" filter ").append(tab).append('|');
+		if (townLabels != null)
+		{
+			final List<String> list = new ArrayList<>();
+			list.add(ALL_TOWNS);
+			list.addAll(townLabels);
+			html.append("<td width=34>Town</td><td width=125>").append(combo("town", 120, list, currentTown)).append("</td>");
+			command.append("$town");
+		}
+		command.append('|');
 		final List<String> grades = new ArrayList<>();
-		grades.add(link(view.with(tab, view.town(), -1, view.sort(), 0), "All", view.grade() == -1));
+		grades.add(ALL_GRADES);
 		for (int grade = firstGrade; grade < GRADES.length; grade++)
 		{
-			grades.add(link(view.with(tab, view.town(), grade, view.sort(), 0), GRADES[grade], view.grade() == grade));
+			grades.add(GRADES[grade]);
 		}
-		row(html, "Grade:", grades);
-		final List<String> sorts = new ArrayList<>();
-		for (int sort = 0; sort < SORTS.length; sort++)
-		{
-			sorts.add(link(view.with(tab, view.town(), view.grade(), sort, 0), SORTS[sort], view.sort() == sort));
-		}
+		html.append("<td width=38>Grade</td><td width=90>").append(combo("grade", 85, grades, (view.grade() < 0) ? ALL_GRADES : GRADES[view.grade()])).append("</td>");
+		html.append("<td width=30>Sort</td><td width=80>").append(combo("sort", 75, List.of(SORTS), SORTS[view.sort()])).append("</td>");
+		command.append("$grade|$sort|$q");
+		html.append("<td width=125><edit var=\"q\" width=120 height=13></td><td width=70><button value=\"Search\" action=\"bypass ").append(command).append("\" width=65 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td>");
+		html.append("</tr></table>");
 		if (!view.query().isEmpty())
 		{
-			sorts.add("<font color=\"LEVEL\">\"" + view.query() + "\"</font>");
-			sorts.add(link(new View(tab, view.town(), view.grade(), view.sort(), 0, ""), "Clear search", false));
+			html.append("<table width=610><tr><td width=300>Showing names with <font color=\"LEVEL\">").append(view.query()).append("</font></td><td width=310>").append(link(new View(tab, view.town(), view.grade(), view.sort(), 0, ""), "Clear search", false)).append("</td></tr></table>");
 		}
-		row(html, "Sort:", sorts);
 		html.append("<img src=\"L2UI.SquareGray\" width=610 height=1>");
 	}
 
-	/** One filter row of buttons, six to a line (the client stacks several links in one cell, and buttons read better). */
-	private static void row(StringBuilder html, String label, List<String> items)
+	/** @return a drop-down with the current choice first (the client shows the first entry as chosen) */
+	private static String combo(String var, int width, List<String> labels, String current)
 	{
-		final int perLine = 6;
-		html.append("<table width=610>");
-		for (int start = 0; start < items.size(); start += perLine)
+		final StringBuilder list = new StringBuilder(current);
+		for (String label : labels)
 		{
-			html.append("<tr><td width=52>").append((start == 0) ? label : "").append("</td>");
-			for (int i = start; i < (start + perLine); i++)
+			if (!label.equals(current))
 			{
-				html.append("<td width=93>").append((i < items.size()) ? items.get(i) : "").append("</td>");
+				list.append(';').append(label);
 			}
-			html.append("</tr>");
 		}
-		html.append("</table>");
+		return "<combobox width=" + width + " height=17 var=\"" + var + "\" list=\"" + list + "\">";
+	}
+
+	/**
+	 * @param text what follows "filter ": "tab|town|grade|sort|search", the labels as the drop-downs show them
+	 * @param towns every town, as the board indexes them
+	 * @return the view it names; an unknown label falls back to all
+	 */
+	static View parseFilter(String text, List<String> towns)
+	{
+		final String[] part = ((text == null) ? "" : text).split("\\|", -1);
+		final int tab = Math.max(0, Math.min(TABS.length - 1, number(part, 0, 0)));
+		final String townLabel = (part.length > 1) ? part[1].trim() : "";
+		int town = -1;
+		for (int i = 0; i < towns.size(); i++)
+		{
+			if (shortTown(towns.get(i)).equalsIgnoreCase(townLabel) || towns.get(i).equalsIgnoreCase(townLabel))
+			{
+				town = i;
+				break;
+			}
+		}
+		final int grade = (part.length > 2) ? List.of(GRADES).indexOf(part[2].trim()) : -1;
+		final int sort = (part.length > 3) ? Math.max(0, List.of(SORTS).indexOf(part[3].trim())) : 0;
+		final String query = (part.length > 4) ? clean(String.join(" ", java.util.Arrays.copyOfRange(part, 4, part.length))).trim() : "";
+		return new View(tab, town, grade, sort, 0, query);
 	}
 
 	/** @return a filter button; the one in use is drawn pressed, like the current tab */
@@ -319,7 +354,7 @@ final class MarketBoard
 
 	private static void craftPage(StringBuilder html, List<Quote> quotes, View view)
 	{
-		gradeAndSort(html, view, 2, 1);
+		bar(html, view, 2, null, null, 1);
 		craftRows(html, quotes, view);
 	}
 

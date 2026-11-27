@@ -82,3 +82,15 @@ This correction deploys GameServer.jar only. LoginServer.jar, client assets, con
 non-JAR patch manifest do not change. Offline tests cover real routing/native decoding, malformed
 quantities, recipient packet order, completion, close handling and unchanged Interlude merchant bytes.
 A live grocery purchase and sale remain the final client check after deployment.
+
+## Community board
+
+Classic board open (0x5E), navigation through the existing bypass handler and six-field form submission
+(0x24) delegate to the native board handlers. ShowBoard uses P110 opcode 0x7B with the existing server
+visibility, navigation links and content payload. This preserves module pages, three-part HTML,
+multiedit content and close replies. Form decoding requires six complete terminated strings without
+surplus bytes. Native disabled-board policy still applies; Interlude keeps its original wire format.
+
+The fix requires GameServer.jar only. No client, login, configuration or non-JAR patch changes.
+Offline checks execute native open/navigation/write handlers and pagination, verify exact Classic and
+Interlude replies, and reject malformed inputs. Live board testing remains after deployment.

@@ -18,7 +18,7 @@ $tests = @(
     'P110InterludeCompatibilityTest', 'LoginProtocolCompatibilityTest', 'P110LoginConfigTest',
     'P110RoutingTest', 'P110GameplayWireTest', 'P110AdminTutorialTest', 'P110WarehouseTest',
     'P110RecommendationTest', 'P110ShortcutInputTest', 'P110ShortcutRegistrationTest',
-    'P110NpcShopTest', 'P110TransactionInputTest', 'P110ActionCatalogTest', 'P110StoreInputTest',
+    'P110CommunityBoardTest', 'P110NpcShopTest', 'P110TransactionInputTest', 'P110ActionCatalogTest', 'P110StoreInputTest',
     'P110FamilyStateTest', 'P110PartySpelledTest', 'P110CrestTest', 'P110WorldRequestsTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorTest',

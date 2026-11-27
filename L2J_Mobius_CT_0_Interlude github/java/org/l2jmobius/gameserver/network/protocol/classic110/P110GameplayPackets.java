@@ -231,6 +231,7 @@ public final class P110GameplayPackets
 			case PlaySound ignored -> 0x9E; // D, S filename, six D
 			case TutorialEnableClientEvent ignored -> 0xA8; // D event
 			case TutorialCloseHtml ignored -> 0xA9; // empty
+			case ShowBoard ignored -> 0x7B; // Native visibility, navigation and content fields match P110.
 			case ExShowQuestInfo ignored -> 0xFE20; // Empty donor body.
 			case OnEventTrigger ignored -> 0xCF; // D emitter, B enabled; identical donor body.
 			case ShowMiniMap ignored -> 0xA3; // D map ID, B Seven Signs period; identical donor body.

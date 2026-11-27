@@ -28,6 +28,22 @@ public final class P110GameplayPackets
 		return P110ItemPackets.questList(packet);
 	}
 
+	private static void crest(WritableBuffer buffer, int opcode, int crestId, byte[] data)
+	{
+		buffer.writeByte(opcode);
+		buffer.writeInt(org.l2jmobius.gameserver.config.ServerConfig.SERVER_ID);
+		buffer.writeInt(crestId);
+		if (data != null)
+		{
+			buffer.writeInt(data.length);
+			buffer.writeBytes(data);
+		}
+		else
+		{
+			buffer.writeInt(0);
+		}
+	}
+
 	public static boolean write(ServerPacket packet, GameClient client, WritableBuffer buffer) throws Exception
 	{
 		switch (packet)
@@ -41,6 +57,9 @@ public final class P110GameplayPackets
 				buffer.writeInt(0);
 				buffer.writeInt(intValue(fail, "_reason"));
 			}
+			// P110 crest replies carry the server id before the crest id (Classic 2.5 layout).
+			case PledgeCrest crest -> crest(buffer, 0x6A, intValue(crest, "_crestId"), (byte[]) value(crest, "_data"));
+			case AllyCrest crest -> crest(buffer, 0xAF, intValue(crest, "_crestId"), (byte[]) value(crest, "_data"));
 			case ActionFailed ignored ->
 			{
 				buffer.writeByte(0x1F);

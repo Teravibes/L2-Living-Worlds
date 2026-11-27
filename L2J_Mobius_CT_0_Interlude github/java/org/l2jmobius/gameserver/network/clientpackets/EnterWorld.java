@@ -149,6 +149,16 @@ public class EnterWorld extends ClientPacket
 		}
 	}
 	
+	/**
+	 * @param client the connection that sent EnterWorld
+	 * @param player the character entering the world
+	 * @return true when the connection was closed or the character was logged out during world entry
+	 */
+	private static boolean isSessionLost(GameClient client, Player player)
+	{
+		return (client.getPlayer() != player) || !player.isOnline();
+	}
+	
 	@Override
 	protected void runImpl()
 	{
@@ -418,7 +428,21 @@ public class EnterWorld extends ClientPacket
 			player.setSpawnProtection(true);
 		}
 		
+		// Project hook: a session closed during world entry (for example a Classic client rejected over a packet it
+		// cannot read) has already logged this character out. Spawning it now would leave an offline ghost in the world.
+		if (isSessionLost(client, player))
+		{
+			return;
+		}
+		
 		player.spawnMe(player.getX(), player.getY(), player.getZ());
+		
+		// The session can also close while the spawn runs. The logout has then removed the character already.
+		if (isSessionLost(client, player) && !player.isOnline())
+		{
+			player.decayMe();
+			return;
+		}
 		
 		// Fermata: a character reserved by a retained party rejoins it, after its own UserInfo.
 		PartyRetention.restore(player);

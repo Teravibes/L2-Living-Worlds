@@ -94,3 +94,24 @@ surplus bytes. Native disabled-board policy still applies; Interlude keeps its o
 The fix requires GameServer.jar only. No client, login, configuration or non-JAR patch changes.
 Offline checks execute native open/navigation/write handlers and pagination, verify exact Classic and
 Interlude replies, and reject malformed inputs. Live board testing remains after deployment.
+
+## Automatic shots and legacy board layout
+
+Classic right-click/shot-strip requests (D0:0D) carry item, enable state and category. The adapter
+validates all three fields, delegates the native two-field request and reports the correct physical,
+magic or summon category in the reply. Full inventory publication advertises matching-grade available
+shots without enabling them or altering native automatic-use state. Native weapon-grade, inventory,
+store, death and Olympiad checks still apply. The offline Squire's Sword (2369) / no-grade Soulshot
+(1835) fixture runs native activation, initial charge, repeated recharge and disable. Item handlers in
+that fixture record recharge calls in memory; a live combat test still needs to confirm consumption.
+
+Legacy custom community pages use a narrow 20/500-pixel table shell. Classic recipients adapt that
+shell before HTML action caching and page splitting, center its wider columns, use the available logo
+texture path and reduce the solid-black panel background. Other module pages and all Interlude HTML
+remain unchanged. A separate Classic client patch repairs BoardWnd background/tab texture paths to
+the corresponding exports in its existing UI overlay. Back up system/interface.xdat and close the
+Classic client before applying that patch. Client assets are distributed separately from this repo.
+
+Deploy GameServer.jar only, plus the separate client board texture-reference patch. No login or server
+configuration changes. The client's six-slot auto-potion panel is a separate client script that sends
+ordinary item-use requests; it is not the soulshot selector and was not changed by this correction.

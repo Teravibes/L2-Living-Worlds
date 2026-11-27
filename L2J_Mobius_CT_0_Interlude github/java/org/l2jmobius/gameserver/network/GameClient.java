@@ -353,6 +353,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ItemList items))
 		{
 			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110GameplayPackets.questInventory(items));
+			org.l2jmobius.gameserver.network.protocol.classic110.P110AutoShots.synchronize(this);
 		}
 
 		// Run packet implementation.

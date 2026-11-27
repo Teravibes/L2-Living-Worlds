@@ -290,6 +290,7 @@ public final class P110ClientPackets
 			}
 			ClientPacket packet=switch(opcode)
 			{
+				case 0x0D -> new org.l2jmobius.gameserver.network.clientpackets.RequestAutoSoulShot();
 				case 0x73 -> P110MerchantPackets.closeRequest();
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();
@@ -313,6 +314,7 @@ public final class P110ClientPackets
 			if(packet!=null)
 			{
 				byte[] body=buffer.readBytes(buffer.remaining());
+				if(opcode==0x0D)body=P110AutoShots.normalize(body);
 				if(opcode==0x0B){if(body.length!=4)throw new IllegalArgumentException("Invalid room withdrawal");body=java.util.Arrays.copyOf(body,8);}
 				if(opcode==0x06 || opcode==0x08 || opcode==0x0C || opcode==0x1B || opcode==0x2F)P110LobbyInput.readString(readable(body));
 				return new Dispatch(state,packet,body);

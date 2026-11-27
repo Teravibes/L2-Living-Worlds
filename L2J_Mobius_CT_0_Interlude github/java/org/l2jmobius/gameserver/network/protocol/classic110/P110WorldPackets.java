@@ -65,7 +65,7 @@ final class P110WorldPackets
 				opcode(buffer, 0xFE0C);
 				buffer.writeInt(intValue(shots, "_itemId"));
 				buffer.writeInt(intValue(shots, "_type"));
-				buffer.writeInt(0); // CT0 has no donor slot index.
+				buffer.writeInt(P110AutoShots.category(intValue(shots, "_itemId")));
 			}
 			case Die die -> die(die, client, buffer);
 			default ->

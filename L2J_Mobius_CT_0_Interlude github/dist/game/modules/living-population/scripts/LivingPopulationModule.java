@@ -267,15 +267,15 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setFishRewards(context.config().getBoolean("BotFishingRewards", true));
 		LivingPopulationManager.getInstance().setBotItems(context.config().getBoolean("BotItems", true), context.config().getInt("BotItemsFutureGearLevels", 5), context.config().getInt("BotItemsLoadPercent", 50), context.config().getInt("BotItemsTownAtPercent", 80));
 		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 1.0));
-		LivingPopulationManager.getInstance().setHunterListings(context.config().getBoolean("HuntersOwnLoot", false), context.config().getDouble("HunterListingHours", 24.0));
+		LivingPopulationManager.getInstance().setHunterListings(context.config().getBoolean("HuntersOwnLoot", true), context.config().getDouble("HunterListingHours", 24.0));
 		LivingPopulationManager.getInstance().setUnsoldListingPrice(context.config().getInt("UnsoldListingPricePercent", 0));
-		LivingPopulationManager.getInstance().setMarketPrices(context.config().getBoolean("MarketPrices", false), context.config().getDouble("MarketReviewHours", 6.0), context.config().getInt("MarketStepPercent", 5), context.config().getInt("MarketMaxPercent", 200));
-		LivingPopulationManager.getInstance().setBuyOrders(context.config().getBoolean("BuyOrders", false), context.config().getDouble("BuyOrderHours", 24.0), context.config().getInt("BuyOrderPricePercent", 100), context.config().getInt("BuyOrderBudgetPercent", 50));
-		LivingPopulationManager.getInstance().setShotShops(context.config().getBoolean("ShotShops", false), context.config().getInt("ShotShopPricePercent", 150));
-		LivingPopulationManager.getInstance().setPlayerBuyOrders(context.config().getBoolean("PlayerBuyOrders", false), context.config().getInt("PlayerBuyOrderMax", 5), context.config().getDouble("PlayerBuyOrderHours", 48.0));
-		LivingPopulationManager.getInstance().setBotsAtPlayerStores(context.config().getBoolean("BotsAtPlayerStores", false));
-		LivingPopulationManager.getInstance().setBotStalls(context.config().getBoolean("BotStalls", false), context.config().getString("BotStallTowns", "Giran:80:40:30, Gludio:15:8:6, Dion:15:8:6, *:10:5:3"), context.config().getDouble("BotStallRotateHours", 3.0));
-		LivingPopulationManager.getInstance().setGearFromBots(context.config().getBoolean("GearFromBotsFirst", false), context.config().getInt("GearTradePricePercent", 100), context.config().getDouble("GearOrderHours", 6.0));
+		LivingPopulationManager.getInstance().setMarketPrices(context.config().getBoolean("MarketPrices", true), context.config().getDouble("MarketReviewHours", 6.0), context.config().getInt("MarketStepPercent", 5), context.config().getInt("MarketMaxPercent", 200));
+		LivingPopulationManager.getInstance().setBuyOrders(context.config().getBoolean("BuyOrders", true), context.config().getDouble("BuyOrderHours", 24.0), context.config().getInt("BuyOrderPricePercent", 100), context.config().getInt("BuyOrderBudgetPercent", 50));
+		LivingPopulationManager.getInstance().setShotShops(context.config().getBoolean("ShotShops", true), context.config().getInt("ShotShopPricePercent", 150));
+		LivingPopulationManager.getInstance().setPlayerBuyOrders(context.config().getBoolean("PlayerBuyOrders", true), context.config().getInt("PlayerBuyOrderMax", 5), context.config().getDouble("PlayerBuyOrderHours", 48.0));
+		LivingPopulationManager.getInstance().setBotsAtPlayerStores(context.config().getBoolean("BotsAtPlayerStores", true));
+		LivingPopulationManager.getInstance().setBotStalls(context.config().getBoolean("BotStalls", true), context.config().getString("BotStallTowns", "Giran:80:40:30, Gludio:15:8:6, Dion:15:8:6, *:10:5:3"), context.config().getDouble("BotStallRotateHours", 3.0));
+		LivingPopulationManager.getInstance().setGearFromBots(context.config().getBoolean("GearFromBotsFirst", true), context.config().getInt("GearTradePricePercent", 100), context.config().getDouble("GearOrderHours", 6.0));
 		LivingPopulationManager.getInstance().setTraders(new LivingPopulationManager.TraderConfig(Math.max(100, context.config().getInt("TraderPricePercent", 120)), Math.max(0L, context.config().getLong("TraderCap", 5L)), Math.max(0L, context.config().getLong("TraderStackCap", 250L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("TraderCaps", ""))));
 		final String overflowTown = context.config().getString("OverflowTown", "Giran").trim();
 		LivingPopulationManager.getInstance().setOverflow(new LivingPopulationManager.OverflowConfig(overflowTown.isEmpty() ? null : overflowTown, Math.max(1, context.config().getInt("OverflowMinutes", 60)), Math.max(0, Math.min(100, context.config().getInt("OverflowReservePercent", 50))), Math.max(0L, context.config().getLong("OverflowCap", 20L)), Math.max(0L, context.config().getLong("OverflowStackCap", 400L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("OverflowCaps", ""))));
@@ -416,7 +416,7 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0.0, Math.min(1.0, context.config().getDouble("RespawnUsableShare", 0.5))), //
 			context.config().getBoolean("AggroPulls", true) ? Math.max(0.0, context.config().getDouble("AggroPullRisk", 1.0)) : 0.0, //
 			context.config().getBoolean("ZoneExp", true));
-		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", false), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
+		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", true), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
 		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
 		LivingPopulationManager.getInstance().setSpotDisputes(context.config().getBoolean("SpotDisputes", true));
 		BotDuels.setEnabled(context.config().getBoolean("BotDuels", true));
@@ -432,7 +432,7 @@ public class LivingPopulationModule implements GameModule
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
 		context.handlers().registerVoicedCommand(new ClanJoinCommand());
 		context.handlers().registerBypass(LivingPopulationPanel.getInstance());
-		if (context.config().getBoolean("AnalysisExport", false) && context.config().getBoolean("FightLog", false))
+		if (context.config().getBoolean("AnalysisExport", true) && context.config().getBoolean("FightLog", false))
 		{
 			final FightLog fights = new FightLog();
 			context.events().onGlobal(EventType.ON_CREATURE_DAMAGE_DEALT, (OnCreatureDamageDealt event) -> fights.onDamage(event));

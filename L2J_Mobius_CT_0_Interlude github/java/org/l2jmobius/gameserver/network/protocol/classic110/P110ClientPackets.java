@@ -120,7 +120,7 @@ public final class P110ClientPackets
 				case IN_GAME -> world(opcode);
 				default -> null;
 			};
-			final byte[] body = normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, buffer.readBytes(buffer.remaining())))), client)));
+			final byte[] body = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, buffer.readBytes(buffer.remaining())))), client))));
 			if (nativePacket == null)
 			{
 				recordUnsupported(opcode, body.length);
@@ -232,6 +232,8 @@ public final class P110ClientPackets
 			case 0xBF -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopMakeItem();
 			case 0xC0 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopManagePrev();
 			case 0xB1 -> new RequestNetPing();
+			case 0x67 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPledgeCrest();
+			case 0x92 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllyCrest();
 			case 0xC2 -> new P110Recommendation();
 			default -> null;
 		};
@@ -310,6 +312,23 @@ public final class P110ClientPackets
 		requireEmpty(input);
 		if (command.startsWith("admin_")) command = command.substring(6);
 		return (command + '\0').getBytes(java.nio.charset.StandardCharsets.UTF_16LE);
+	}
+
+	/** P110 crest requests add the owner id (and for alliances the server id) after the crest id. */
+	private static byte[] normalizeCrest(int opcode, ConnectionState state, byte[] body)
+	{
+		if (state != ConnectionState.IN_GAME) return body;
+		if (opcode == 0x67)
+		{
+			if (body.length != 8) throw new IllegalArgumentException("Invalid pledge crest request");
+			return java.util.Arrays.copyOf(body, 4); // Clan id is client metadata; the crest id selects the data.
+		}
+		if (opcode == 0x92)
+		{
+			if (body.length != 12) throw new IllegalArgumentException("Invalid alliance crest request");
+			return java.util.Arrays.copyOf(body, 4); // Alliance and server ids are client metadata.
+		}
+		return body;
 	}
 
 	/** P110 adds a tutorial window DWORD to links and an index BYTE to question-mark clicks. */

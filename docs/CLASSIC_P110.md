@@ -51,7 +51,7 @@ not included in this support.
 
 Validated P110 paths include login/character selection, movement, combat, loot, equipment, inventory, NPC and
 quest dialogue, tutorials, teleport, party buffs/phantoms, personal warehouse, private stores, shortcuts,
-recommendation feedback and the admin-panel request. Protocol coverage is explicit rather than a claim that
+recommendation feedback, clan and alliance crests and the admin-panel request. Protocol coverage is explicit rather than a claim that
 every later-chronicle window or GM command is implemented. Unsupported outgoing layouts are logged and the
 affected connection closes instead of receiving corrupt native bytes. Tactical Token markers, bookmarks and
 the full pet/summon lifecycle remain outside the tested coverage.

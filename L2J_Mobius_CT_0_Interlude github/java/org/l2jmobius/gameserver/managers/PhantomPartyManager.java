@@ -391,6 +391,7 @@ public class PhantomPartyManager
 	// is no longer pinned to a fixed 3: songs and dances share the target's 12-slot music pool (MaxDanceAmount), so
 	// resolveSongs caps a member to its SHARE of that pool (see songRotationCap) - a SwS and a BD in the same party
 	// split it instead of evicting each other's music in an endless re-cast loop.
+	static final int SONG_REACH = 1000; // a song/dance's affectRange: party members farther than this from the singer get nothing (FPC-615)
 	static final int MUSIC_POOL_SLOTS = 12; // MaxDanceAmount: songs + dances share one 12-slot pool per target
 	// All Interlude songs are party buffs, so the singer auto-maintains every one it has learned (best-value first;
 	// resolveSongs filters to what it actually knows). A specific song can also be asked for by name (requestedSong).
@@ -496,6 +497,10 @@ public class PhantomPartyManager
 	};
 	/** ownerId -> the song and dance set the leader asked for (FPC-609); no entry runs the set the party's makeup picks. */
 	final Map<Integer, PhantomPartyCommandRules.MusicSet> _musicSets = new ConcurrentHashMap<>();
+	/** ownerIds whose leader switched the singers' fight songs off ("no songs"); a "sing" order still sings once (FPC-615). */
+	final Set<Integer> _songsOff = ConcurrentHashMap.newKeySet();
+	/** ownerIds whose leader switched the dancers' fight dances off ("no dances"); a "dance" order still dances once (FPC-615). */
+	final Set<Integer> _dancesOff = ConcurrentHashMap.newKeySet();
 	// TANK panic button: Ultimate Defense, hand-cast at low HP while still being hit - instead of the AutoUse
 	// auto-buff loop burning it the moment it's off cooldown (it's a SELF-target buff, so registerAutoSkills
 	// puts it in the auto-buff list; recruits get it parked out of there and cast by the manager).
@@ -713,6 +718,7 @@ public class PhantomPartyManager
 		long partyLostAt; // when the member and its owner were first seen in different parties (0 = in the same one); see PARTY_LOST_GRACE
 		boolean expelled; // the leader kicked it from the party window: let it go, never put it back
 		boolean rebuffing; // "rebuff" order: recast the full kit regardless of time left
+		boolean rebuffTurn; // in a fight a "rebuff" order takes every other free tick from the heals, so it is not starved (FPC-614)
 		int rebuffIdx; // which buff in the list is next for the current target
 		int rebuffRefusals; // consecutive native refusals of the current rebuff buff (skipped at REBUFF_MAX_REFUSALS)
 		List<Creature> rebuffQueue; // targets still owed a full kit (leader only, a named member, or the whole party with its pets)
@@ -740,6 +746,7 @@ public class PhantomPartyManager
 		List<Skill> songs; // lazy (SINGER/DANCER): the full learned song/dance kit this member keeps running (capped to its music-pool share)
 		boolean songsLookedUp;
 		boolean songsRequested; // explicit "sing"/"dance" order: run the rotation now even out of combat
+		List<Skill> songQueue; // songs/dances still to cast this cycle or this order, in rotation order (FPC-614/615)
 		List<Integer> cubics; // lazy (cubic knights): summon skill ids to keep up, oldest first; starts as the core cubic only
 		int urgentCubic; // a cubic the leader just asked for: summon it even mid-fight (plain upkeep waits for a lull)
 		Skill pendingSong; // explicit "<song/dance> by name" order (SINGER/DANCER): cast that exact one next tick, even if it's outside the auto rotation
@@ -3454,6 +3461,12 @@ public class PhantomPartyManager
 			return;
 		}
 		PhantomManager.getInstance().watchOwnerForPvp(state.owner); // ensure the owner is watched while defense is live
+		if (state.isSupport())
+		{
+			// A healer or buffer defends the party by healing and buffing it (FPC-613): peeled onto the attacker it ran the PvP fighter
+			// logic, cast its few attack spells or fled by level, and nobody healed the player under attack.
+			return;
+		}
 		// Cheap first pass (map lookups + a few distance checks, no world scan): is anyone we protect being attacked?
 		Player attacker = defendTarget(state, now, false);
 		if (attacker == null)

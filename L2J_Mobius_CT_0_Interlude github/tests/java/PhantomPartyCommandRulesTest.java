@@ -74,6 +74,32 @@ public class PhantomPartyCommandRulesTest
 		{
 			check(PhantomPartyCommandRules.musicSet(message) == null, "not a music set request: " + message);
 		}
+		for (String message : List.of("no songs", "stop singing", "songs off", "don't sing", "stop the songs pls"))
+		{
+			final PhantomPartyCommandRules.MusicSwitch sw = PhantomPartyCommandRules.musicSwitch(message);
+			check((sw != null) && !sw.on() && sw.songs() && !sw.dances(), "songs off: " + message);
+			check(PhantomPartyCommandRules.classify(message) == Order.NONE, "switching songs off does not stop the fight: " + message);
+		}
+		for (String message : List.of("no dances", "stop dancing", "dances off"))
+		{
+			final PhantomPartyCommandRules.MusicSwitch sw = PhantomPartyCommandRules.musicSwitch(message);
+			check((sw != null) && !sw.on() && !sw.songs() && sw.dances(), "dances off: " + message);
+		}
+		final PhantomPartyCommandRules.MusicSwitch musicOff = PhantomPartyCommandRules.musicSwitch("music off");
+		check((musicOff != null) && !musicOff.on() && musicOff.songs() && musicOff.dances(), "music off switches both");
+		for (String message : List.of("songs on", "songs back on", "resume dances", "music on", "start singing"))
+		{
+			final PhantomPartyCommandRules.MusicSwitch sw = PhantomPartyCommandRules.musicSwitch(message);
+			check((sw != null) && sw.on(), "music back on: " + message);
+		}
+		for (String message : List.of("songs pls", "dance", "dance of fire pls", "mage dance", "using my skills", "stop", "hold fire"))
+		{
+			check(PhantomPartyCommandRules.musicSwitch(message) == null, "not a music switch: " + message);
+		}
+		check(PhantomPartyCommandRules.classify("stop") == Order.STOP, "a bare stop still stops the fight");
+		check(PhantomPartyCommandRules.autoSingerSet(2, 0) == PhantomPartyCommandRules.MusicSet.MAGE, "all caster party gets mage songs");
+		check(PhantomPartyCommandRules.autoSingerSet(0, 3) == PhantomPartyCommandRules.MusicSet.FIGHTER, "all fighter party gets fighter songs");
+		check(PhantomPartyCommandRules.autoSingerSet(1, 2) == PhantomPartyCommandRules.MusicSet.AUTO, "mixed party gets the full list");
 
 		final RescueHold hold = new RescueHold();
 		final Set<Integer> fighting = new HashSet<>(Set.of(17));

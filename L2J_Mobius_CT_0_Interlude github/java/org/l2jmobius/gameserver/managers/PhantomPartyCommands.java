@@ -331,6 +331,48 @@ final class PhantomPartyCommands
 			return true;
 		}
 
+		// "no songs" / "stop dancing" / "music off" and "songs on" / "resume dances" (FPC-615): the party's singers and dancers
+		// stop or go back to singing and dancing on their own in fights. A "sing" or "dance" order still sings once.
+		final PhantomPartyCommandRules.MusicSwitch musicSwitch = PhantomPartyCommandRules.musicSwitch(text);
+		if (musicSwitch != null)
+		{
+			final int ownerId = owner.getObjectId();
+			if (musicSwitch.songs())
+			{
+				if (musicSwitch.on())
+				{
+					_mgr._songsOff.remove(ownerId);
+				}
+				else
+				{
+					_mgr._songsOff.add(ownerId);
+				}
+			}
+			if (musicSwitch.dances())
+			{
+				if (musicSwitch.on())
+				{
+					_mgr._dancesOff.remove(ownerId);
+				}
+				else
+				{
+					_mgr._dancesOff.add(ownerId);
+				}
+			}
+			final boolean mine = ((state.role == PartyRole.SINGER) && musicSwitch.songs()) || ((state.role == PartyRole.DANCER) && musicSwitch.dances());
+			if (mine)
+			{
+				state.songQueue = null;
+				if (!musicSwitch.on())
+				{
+					state.songsRequested = false;
+				}
+				final String what = (state.role == PartyRole.SINGER) ? "songs" : "dances";
+				deliver(state, musicSwitch.on() ? "k, " + what + " back on in fights" : "k, no " + what + " in fights unless you ask");
+			}
+			return true;
+		}
+
 		// "move" / "make way" / "let me pass": a member standing in the leader's way steps off the leader's walking line
 		// so the leader can get past, then follows from that side. Members far away (travelling, pulling) stay put.
 		if (PhantomMoveAside.isRequest(text))
@@ -476,6 +518,7 @@ final class PhantomPartyCommands
 			{
 				state.songsLookedUp = false; // rebuilt from the new set on the next tick
 				state.songs = null;
+				state.songQueue = null;
 				state.songsRequested = true;
 				final String kind = (musicSet == PhantomPartyCommandRules.MusicSet.MAGE) ? "mage" : (musicSet == PhantomPartyCommandRules.MusicSet.FIGHTER) ? "fighter" : "usual";
 				deliver(state, "k, " + kind + ((state.role == PartyRole.SINGER) ? " songs" : " dances"));
@@ -505,6 +548,7 @@ final class PhantomPartyCommands
 			|| ((state.role == PartyRole.DANCER) && containsAny(text, "dance")))
 		{
 			state.songsRequested = true;
+			state.songQueue = null; // sing the whole rotation again now, even mid-fight (FPC-614)
 			deliver(state, (state.role == PartyRole.SINGER) ? "singing" : "dancing");
 			return true;
 		}

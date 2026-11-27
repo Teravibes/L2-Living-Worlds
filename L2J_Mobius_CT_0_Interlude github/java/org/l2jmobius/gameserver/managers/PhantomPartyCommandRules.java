@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntPredicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -95,10 +96,64 @@ public final class PhantomPartyCommandRules
 		return null;
 	}
 
+	/**
+	 * The singer's own set when the leader picked none (FPC-615): an all caster party gets the mage songs, an all fighter
+	 * party the fighter songs, and a mixed party the full list ({@link MusicSet#AUTO}). Singers and dancers do not count.
+	 */
+	public static MusicSet autoSingerSet(int casters, int fighters)
+	{
+		if ((casters > 0) && (fighters == 0))
+		{
+			return MusicSet.MAGE;
+		}
+		if ((fighters > 0) && (casters == 0))
+		{
+			return MusicSet.FIGHTER;
+		}
+		return MusicSet.AUTO;
+	}
+
+	/** The leader's fight music switch (FPC-615): which kind it names and whether it turns it on or off. */
+	public record MusicSwitch(boolean on, boolean songs, boolean dances)
+	{
+	}
+
+	private static final String MUSIC_KIND = "(songs?|singing|sing|dances?|dancing|music)";
+	private static final Pattern MUSIC_OFF = Pattern.compile("\\b(?:no|stop|stop\\s+the|without|don't|dont|do\\s+not)\\s+" + MUSIC_KIND + "\\b|\\b" + MUSIC_KIND + "\\s+off\\b");
+	private static final Pattern MUSIC_ON = Pattern.compile("\\b" + MUSIC_KIND + "\\s+(?:back\\s+)?on\\b|\\b(?:resume|start)\\s+" + MUSIC_KIND + "\\b");
+
+	/**
+	 * @param message a party chat line or whisper
+	 * @return the switch the line asks for ("no songs", "stop dancing", "music off", "songs on", "resume dances"), or
+	 *         null when it asks for none
+	 */
+	public static MusicSwitch musicSwitch(String message)
+	{
+		final String text = message.toLowerCase(Locale.ROOT).replace('\u2019', '\'');
+		Matcher m = MUSIC_OFF.matcher(text);
+		boolean on = false;
+		if (!m.find())
+		{
+			m = MUSIC_ON.matcher(text);
+			if (!m.find())
+			{
+				return null;
+			}
+			on = true;
+		}
+		final String kind = (m.group(1) != null) ? m.group(1) : m.group(2);
+		final boolean both = kind.equals("music");
+		return new MusicSwitch(on, both || kind.startsWith("s"), both || kind.startsWith("d"));
+	}
+
 	/** A negative combat instruction wins even when the line also requests follow, assist or another mode. */
 	public static Order classify(String message)
 	{
 		final String text = message.toLowerCase(Locale.ROOT).replace('\u2019', '\'');
+		if (musicSwitch(text) != null)
+		{
+			return Order.NONE; // "stop singing" / "no dances" switch the music off, they do not stop the fight (FPC-615)
+		}
 		if (DISENGAGE.matcher(text).find() || NEGATED_ATTACK.matcher(text).find())
 		{
 			return Order.STOP;

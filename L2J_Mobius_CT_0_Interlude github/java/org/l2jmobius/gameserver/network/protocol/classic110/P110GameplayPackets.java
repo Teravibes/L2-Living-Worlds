@@ -58,6 +58,18 @@ public final class P110GameplayPackets
 				buffer.writeInt(intValue(fail, "_reason"));
 			}
 			// P110 crest replies carry the server id before the crest id (Classic 2.5 layout).
+			// P110 manor list carries only the castle ids (Classic 2.5 layout), not the names.
+			case ExSendManorList ignored ->
+			{
+				final java.util.List<org.l2jmobius.gameserver.model.siege.Castle> castles = new java.util.ArrayList<>(org.l2jmobius.gameserver.managers.CastleManager.getInstance().getCastles());
+				castles.sort(java.util.Comparator.comparingInt(org.l2jmobius.gameserver.model.siege.Castle::getResidenceId));
+				opcode(buffer, 0xFE22);
+				buffer.writeInt(castles.size());
+				for (org.l2jmobius.gameserver.model.siege.Castle castle : castles)
+				{
+					buffer.writeInt(castle.getResidenceId());
+				}
+			}
 			case PledgeCrest crest -> crest(buffer, 0x6A, intValue(crest, "_crestId"), (byte[]) value(crest, "_data"));
 			case AllyCrest crest -> crest(buffer, 0xAF, intValue(crest, "_crestId"), (byte[]) value(crest, "_data"));
 			case ActionFailed ignored ->

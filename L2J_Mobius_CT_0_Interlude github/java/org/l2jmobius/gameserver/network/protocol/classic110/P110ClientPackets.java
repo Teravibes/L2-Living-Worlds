@@ -56,9 +56,22 @@ import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 public final class P110ClientPackets
 {
 	private static final java.util.Set<Integer> UNMAPPED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	/**
+	 * Classic requests with no Interlude counterpart, ignored on purpose (the Classic 2.5 server ignores the first two too):
+	 * user ban info, client ini upload, quest zone picker, key mapping and manor seed phase. Skill cool time (A6) and
+	 * manor list (D0:01) run in game; before EnterWorld they are dropped as on the Classic server (EnterWorld sends the
+	 * cool times itself). Logged at FINE only.
+	 */
+	private static final java.util.Set<Integer> KNOWN_IGNORED = java.util.Set.of(0x10138, 0x10104, 0x100FF, 0x10021, 0x10060, 0xA6, 0x10001);
 	private static void recordUnsupported(int opcode,int bytes)
 	{
-		if(UNMAPPED.add(opcode))java.util.logging.Logger.getLogger(P110ClientPackets.class.getName()).warning("P110 input not adapted: opcode="+Integer.toHexString(opcode)+" bytes="+bytes);
+		if(UNMAPPED.add(opcode))
+		{
+			final java.util.logging.Logger logger=java.util.logging.Logger.getLogger(P110ClientPackets.class.getName());
+			final String message="P110 input not adapted: opcode="+Integer.toHexString(opcode)+" bytes="+bytes;
+			if(KNOWN_IGNORED.contains(opcode))logger.fine(message);
+			else logger.warning(message);
+		}
 	}
 	private static final int PROTOCOL_VERSION = 0x0E;
 	private static final int AUTH_LOGIN = 0x2B;
@@ -232,6 +245,7 @@ public final class P110ClientPackets
 			case 0xBF -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopMakeItem();
 			case 0xC0 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopManagePrev();
 			case 0xB1 -> new RequestNetPing();
+			case 0xA6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSkillCoolTime();
 			case 0x67 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPledgeCrest();
 			case 0x92 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllyCrest();
 			case 0xC2 -> new P110Recommendation();
@@ -273,6 +287,7 @@ public final class P110ClientPackets
 			ClientPacket packet=switch(opcode)
 			{
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
+				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();
 				case 0x6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExAskJoinMPCC();
 				case 0x7 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExAcceptJoinMPCC();
 				case 0x8 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExOustFromMPCC();

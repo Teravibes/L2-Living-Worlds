@@ -133,7 +133,8 @@ public final class P110ClientPackets
 				case IN_GAME -> world(opcode);
 				default -> null;
 			};
-			final byte[] body = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, buffer.readBytes(buffer.remaining())))), client))));
+			final byte[] framedBody = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, buffer.readBytes(buffer.remaining())))), client))));
+			final byte[] body = state == ConnectionState.IN_GAME ? P110ClanInput.normalize(opcode, framedBody) : framedBody;
 			if (nativePacket == null)
 			{
 				recordUnsupported(opcode, body.length);
@@ -253,7 +254,7 @@ public final class P110ClientPackets
 			case 0x67 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPledgeCrest();
 			case 0x92 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllyCrest();
 			case 0xC2 -> new P110Recommendation();
-			default -> null;
+			default -> P110ClanInput.world(opcode);
 		};
 	}
 
@@ -309,11 +310,12 @@ public final class P110ClientPackets
 				case 0x30 -> new org.l2jmobius.gameserver.network.clientpackets.AnswerJoinPartyRoom();
 				case 0x39 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllCastleInfo();
 				case 0x42 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelSurrender();
-				default -> null;
+				default -> P110ClanInput.extended(opcode);
 			};
 			if(packet!=null)
 			{
 				byte[] body=buffer.readBytes(buffer.remaining());
+				body=P110ClanInput.normalizeExtended(opcode,body);
 				if(opcode==0x0D)body=P110AutoShots.normalize(body);
 				if(opcode==0x0B){if(body.length!=4)throw new IllegalArgumentException("Invalid room withdrawal");body=java.util.Arrays.copyOf(body,8);}
 				if(opcode==0x06 || opcode==0x08 || opcode==0x0C || opcode==0x1B || opcode==0x2F)P110LobbyInput.readString(readable(body));

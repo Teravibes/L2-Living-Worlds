@@ -46,6 +46,7 @@ public final class P110GameplayPackets
 
 	public static boolean write(ServerPacket packet, GameClient client, WritableBuffer buffer) throws Exception
 	{
+		if (P110ClanPackets.write(packet, client, buffer)) return true;
 		switch (packet)
 		{
 			case CharSelectionInfo selection -> P110LobbyPackets.selection(selection, buffer);

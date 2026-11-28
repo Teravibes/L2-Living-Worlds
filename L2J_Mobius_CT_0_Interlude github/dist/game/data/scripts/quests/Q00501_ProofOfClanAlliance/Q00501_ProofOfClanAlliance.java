@@ -174,8 +174,14 @@ public class Q00501_ProofOfClanAlliance extends Quest
 					return null;
 				}
 				
+				// A new oath round: earlier symbols, herbs and oaths no longer count (also frees clans stuck by a restart before FPC-617).
 				st.setCond(2, true);
 				st.set("state", "2");
+				st.set("attempt", String.valueOf(st.getInt("attempt") + 1));
+				st.unset("symbols");
+				st.unset("herbs");
+				st.unset("bingo");
+				st.unset("chests");
 				break;
 			}
 			case "30759-07.htm":

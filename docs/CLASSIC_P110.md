@@ -210,3 +210,22 @@ must retry logging in inside the hall, entering it and refreshing decorations af
 
 Deploy GameServer.jar only. No client DLL, database, configuration or datapack changes are needed,
 and Java fixes require no new patch-manifest entry because the JAR is always included automatically.
+
+## Classic offline stores (2026-11-28)
+
+The .offline command sends a ConfirmDlg before the native DlgAnswer handler can enter offline
+trade. P110 was missing both paths, so sending the prompt rejected the session and normal cleanup
+removed the shop. The adapter now sends F3 with native message ids, DWORD count/type fields and
+Classic parameter widths, and routes the exact C6 answer to the native handler. Offline-trade
+eligibility, store lists, inventory, persistence and market discovery retain their native rules.
+The exit prompt is message 125 in both clients. Interlude keeps ED/C5.
+
+Offline regression covers prompt/text/timer/requester frames, narrowed castle/skill parameters,
+accept/cancel decoding, actual native cancel/closed-store refusal, malformed input and connection
+state guards, and unchanged Interlude bytes. Live .offline confirmation, retained shop, buyer
+transaction and Community Market listing still need an in-game retry. Deploy GameServer.jar only;
+no client, configuration, database or datapack changes are required. The patch includes the JAR
+automatically, so this fix requires no additional manifest entry.
+
+Verification: both isolated JDK25/Ant builds and complete Classic/Interlude protocol suites pass.
+Focused source review found no actionable issues; live store retention/purchase remains pending.

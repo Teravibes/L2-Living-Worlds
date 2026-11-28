@@ -134,7 +134,8 @@ public final class P110ClientPackets
 				default -> null;
 			};
 			final byte[] framedBody = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, buffer.readBytes(buffer.remaining())))), client))));
-			final byte[] body = state == ConnectionState.IN_GAME ? P110ClanInput.normalize(opcode, framedBody) : framedBody;
+			byte[] body = state == ConnectionState.IN_GAME ? P110ClanInput.normalize(opcode, framedBody) : framedBody;
+			if ((state == ConnectionState.IN_GAME) && (opcode == 0xC6)) body = P110DialogPackets.answer(body);
 			if (nativePacket == null)
 			{
 				recordUnsupported(opcode, body.length);
@@ -221,6 +222,7 @@ public final class P110ClientPackets
 			case 0x47 -> new CannotMoveAnymore();
 			case 0x48 -> new RequestTargetCanceld();
 			case 0x49 -> new Say2();
+			case 0xC6 -> new org.l2jmobius.gameserver.network.clientpackets.DlgAnswer();
 			case 0x50 -> new RequestSkillList();
 			case 0x56 -> new P110ActionUse();
 			case 0x57 -> new RequestRestart();

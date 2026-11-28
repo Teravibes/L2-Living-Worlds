@@ -97,8 +97,8 @@ Interlude replies, and reject malformed inputs. Live board testing remains after
 
 ## Automatic shots and legacy board layout
 
-Classic right-click/shot-strip requests (D0:0D) carry item, enable state and category. The adapter
-validates all three fields, delegates the native two-field request and reports the correct physical,
+Classic shot requests (D0:0D) carry item, enable state and a client UI selector. The adapter
+validates the framing, item and state, delegates the native two-field request and reports the correct physical,
 magic or summon category in the reply. Full inventory publication advertises matching-grade available
 shots without enabling them or altering native automatic-use state. Native weapon-grade, inventory,
 store, death and Olympiad checks still apply. The offline Squire's Sword (2369) / no-grade Soulshot
@@ -164,3 +164,28 @@ Classic recruitment or bonus service. These remain unsupported rather than bypas
 
 Deploy only the rebuilt GameServer.jar matching the server repository. No LoginServer.jar, client patch, database migration, configuration
 or datapack change is required. Live deployment and retesting remain pending.
+
+### Classic automatic shots (2026-11-28)
+
+The server no longer requires the incoming client UI selector to equal the item-derived shot
+category. The Classic bar sends a zero-based selector, so the old equality check rejected valid
+spiritshot and blessed spiritshot requests. Item, enable state and framing validation remain,
+along with the native inventory, weapon, store, death and Olympiad rules.
+
+ExAutoSoulShot replies now use wire slots 0..3. The native client adds one to produce UI slots
+1..4. This corrects physical, magic and summon shot indicators without changing Interlude bytes.
+Malformed shot requests report their length or public item/state/selector fields.
+
+Both JDK25/Ant builds and full Classic/Interlude protocol suites pass. The expanded shot fixture
+covers 90 input combinations, 18 native activation/recharge/disable scenarios and zero-based reply
+slots. The regressions failed before the corrections. The item-handler probe counts native calls
+in memory; actual shot consumption and spell effects still need live confirmation.
+
+Standard Classic client behavior is retained: with [Localize] UseAutoSoulShotClassic=true, use the
+dedicated auto-shot bar. Setting it to false in the encrypted client system/l2.ini disables that
+bar and restores legacy hotbar right-click toggling. Change it with an L2-compatible INI editor
+and restart Classic. No patched NWindow.dll or coexistence patch is required for this update.
+
+Deploy GameServer.jar only. No LoginServer.jar, client DLL, database, datapack or server configuration
+change is required. The patch builder already includes GameServer.jar automatically, so these Java
+fixes need no new patch-manifest entry. Live BSS activation and consumption remain pending.

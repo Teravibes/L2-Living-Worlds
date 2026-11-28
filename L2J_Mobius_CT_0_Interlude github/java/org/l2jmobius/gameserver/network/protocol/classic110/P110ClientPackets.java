@@ -316,7 +316,15 @@ public final class P110ClientPackets
 			{
 				byte[] body=buffer.readBytes(buffer.remaining());
 				body=P110ClanInput.normalizeExtended(opcode,body);
-				if(opcode==0x0D)body=P110AutoShots.normalize(body);
+				if(opcode==0x0D)
+				{
+					try { body=P110AutoShots.normalize(body); }
+					catch (IllegalArgumentException error)
+					{
+						client.rejectClassicProtocol("Malformed P110 autoshot: " + error.getMessage());
+						return null;
+					}
+				}
 				if(opcode==0x0B){if(body.length!=4)throw new IllegalArgumentException("Invalid room withdrawal");body=java.util.Arrays.copyOf(body,8);}
 				if(opcode==0x06 || opcode==0x08 || opcode==0x0C || opcode==0x1B || opcode==0x2F)P110LobbyInput.readString(readable(body));
 				return new Dispatch(state,packet,body);

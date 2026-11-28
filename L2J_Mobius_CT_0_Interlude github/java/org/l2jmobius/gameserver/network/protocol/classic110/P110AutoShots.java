@@ -32,12 +32,14 @@ public final class P110AutoShots
 
 	public static byte[] normalize(byte[] body)
 	{
-		if (body.length != 12) throw new IllegalArgumentException("Invalid Classic autoshot length");
+		if (body.length != 12) throw new IllegalArgumentException("Invalid Classic autoshot length: bytes=" + body.length);
 		final var input = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
 		final int id = input.getInt(), enabled = input.getInt(), slot = input.getInt();
-		if (id < 1 || enabled < 0 || enabled > 1 || slot < 0 || slot > 4) throw new IllegalArgumentException("Invalid Classic autoshot fields");
+		if (id < 1 || enabled < 0 || enabled > 1 || slot < 0 || slot > 4) throw new IllegalArgumentException("Invalid Classic autoshot fields: item=" + id + " state=" + enabled + " selector=" + slot);
 		final int category = category(id);
-		if (category == 0 || slot != 0 && slot != category) throw new IllegalArgumentException("Invalid Classic shot category");
+		// The client selector is UI metadata, not an authorization rule for the item.
+		// The donor accepts it independently; the native inventory and item action select the shot.
+		if (category == 0) throw new IllegalArgumentException("Invalid Classic shot item: item=" + id + " state=" + enabled + " selector=" + slot);
 		return ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(id).putInt(enabled).array();
 	}
 

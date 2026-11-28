@@ -65,7 +65,7 @@ final class P110WorldPackets
 				opcode(buffer, 0xFE0C);
 				buffer.writeInt(intValue(shots, "_itemId"));
 				buffer.writeInt(intValue(shots, "_type"));
-				buffer.writeInt(P110AutoShots.category(intValue(shots, "_itemId")));
+				buffer.writeInt(P110AutoShots.category(intValue(shots, "_itemId")) - 1); // P110 wire slots are 0..3; the client adds one for UI slots.
 			}
 			case Die die -> die(die, client, buffer);
 			default ->

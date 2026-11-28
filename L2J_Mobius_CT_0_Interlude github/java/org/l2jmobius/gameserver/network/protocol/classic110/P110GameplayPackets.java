@@ -160,6 +160,7 @@ public final class P110GameplayPackets
 			case CreatureSay say -> creatureSay(say, client, buffer);
 			case NpcSay say -> npcSay(say, buffer);
 			case SystemMessage message -> systemMessage(message, client, buffer);
+			case ConfirmDlg dialog -> P110DialogPackets.write(dialog, buffer);
 			case ExShowScreenMessage message -> screenMessage(message, client, buffer);
 			case ItemList list -> P110ItemPackets.list(list, buffer);
 			case InventoryUpdate update -> P110ItemPackets.update(update, buffer);

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Coins of Magic (quest 336): coin trader Hagger (Warehouse Keeper). Interlude ratios. -->
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../xsd/multisell.xsd">
+	<npcs>
+		<npc>30183</npc> <!-- Hagger (Warehouse Keeper) -->
+	</npcs>
+	<item>
+		<!-- Gold Wyvern -->
+		<ingredient count="10" id="3482" />
+		<!-- Gold Drake -->
+		<production count="1" id="3485" />
+	</item>
+	<item>
+		<!-- Silver Unicorn -->
+		<ingredient count="10" id="3490" />
+		<!-- Silver Golem -->
+		<production count="1" id="3494" />
+	</item>
+	<item>
+		<!-- Blood Medusa -->
+		<ingredient count="10" id="3472" />
+		<!-- Blood Werewolf -->
+		<production count="1" id="3473" />
+	</item>
+	<item>
+		<!-- Silver Unicorn -->
+		<ingredient count="20" id="3490" />
+		<!-- Nia's Silver Fairy -->
+		<production count="1" id="3498" />
+	</item>
+</list>

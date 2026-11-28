@@ -23,6 +23,39 @@
 #   - The build FAILS if a listed file is missing from the pack, so a typo or a
 #     stale path can't ship a broken patch.
 #
+# ---- next release (not released yet) ---------------------------------------
+# Clan level 4 quest (Proof of Clan Alliance, FPC-617): Witch Athrea answers every sworn member, a failed attempt can
+# be retried, Kalis needs all four ingredients and the box game counts and clears its boxes.
+game/data/scripts/quests/Q00501_ProofOfClanAlliance/Q00501_ProofOfClanAlliance.java
+# Coins of Magic (FPC-618): the coin traders' exchange lists (new), Sorint's prizes by grade and the quest replies.
+game/data/multisell/30078.xml
+game/data/multisell/30092.xml
+game/data/multisell/30165.xml
+game/data/multisell/30183.xml
+game/data/multisell/30200.xml
+game/data/multisell/30673.xml
+game/data/multisell/30688.xml
+game/data/multisell/30696.xml
+game/data/multisell/30847.xml
+game/data/multisell/336001.xml
+game/data/multisell/336002.xml
+game/data/scripts/quests/Q00336_CoinsOfMagic/30078-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30092-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30165-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30183-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30200-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-09.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-10.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-11.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-12.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-25.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-26.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30673-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30688-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30696-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30847-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/Q00336_CoinsOfMagic.java
+#
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that
 # ship with the server files; the new LivingWorld.exe (a release asset, not in the patch) reads it. Without it the

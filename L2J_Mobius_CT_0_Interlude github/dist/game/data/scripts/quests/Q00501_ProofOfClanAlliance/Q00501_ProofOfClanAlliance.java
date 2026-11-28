@@ -39,6 +39,10 @@ import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.NpcSay;
 
 /**
+ * Proof of Clan Alliance (clan level 4).<br>
+ * Leader state values: 1 started, 2 gathering symbols, 3 poisoned and gathering ingredients, 4 box game running, 5 Blood of Eva obtained, 6 antidote made.<br>
+ * Project changes (FPC-617): a failed attempt clears the symbols, herbs and box game so the clan can try again; Athrea and the herbs work for every sworn member;
+ * Kalis needs all four ingredients; the box game charges once per attempt, counts the 16th box and its boxes disappear after five minutes.
  * @author Rootware
  */
 public class Q00501_ProofOfClanAlliance extends Quest
@@ -77,6 +81,12 @@ public class Q00501_ProofOfClanAlliance extends Quest
 	
 	// Reward
 	private static final int PROOF_OF_ALLIANCE = 3874;
+	
+	// Box game
+	private static final int BOX_GAME_PRICE = 10000;
+	private static final int BOX_COUNT = 16;
+	private static final int BINGO_NEEDED = 4;
+	private static final long BOX_LIFETIME = 300000;
 	
 	// Drops
 	private static final Map<Integer, Integer> DROP = new HashMap<>();
@@ -121,8 +131,8 @@ public class Q00501_ProofOfClanAlliance extends Quest
 		CHEST_IDS.add(BOX_OF_ATHREA_5);
 	}
 	
-	// Trigger
-	private static boolean _isSpawned = false;
+	// Boxes of the game in progress. The boxes share one place, so only one game runs at a time.
+	private static final List<Npc> BOXES = new ArrayList<>();
 	
 	public Q00501_ProofOfClanAlliance()
 	{
@@ -148,38 +158,63 @@ public class Q00501_ProofOfClanAlliance extends Quest
 		{
 			case "30756-07.htm":
 			{
+				if (!player.isClanLeader() || (player.getClan().getLevel() != 3))
+				{
+					return null;
+				}
+				
 				st.startQuest();
 				st.set("state", "1");
 				break;
 			}
 			case "30759-03.htm":
 			{
+				if (!player.isClanLeader() || (st.getInt("state") != 1))
+				{
+					return null;
+				}
+				
+				// A new oath round: earlier symbols, herbs and oaths no longer count (also frees clans stuck by a restart before FPC-617).
 				st.setCond(2, true);
 				st.set("state", "2");
+				st.set("attempt", String.valueOf(st.getInt("attempt") + 1));
+				st.unset("symbols");
+				st.unset("herbs");
+				st.unset("bingo");
+				st.unset("chests");
 				break;
 			}
 			case "30759-07.htm":
 			{
+				if (!player.isClanLeader() || (st.getInt("state") != 2))
+				{
+					return null;
+				}
+				
+				if (getQuestItemsCount(player, SYMBOL_OF_LOYALTY) < 3)
+				{
+					return "30759-05.htm";
+				}
+				
 				st.setCond(3, true);
 				st.set("state", "3");
-				takeItems(player, SYMBOL_OF_LOYALTY, 1);
-				takeItems(player, SYMBOL_OF_LOYALTY, 1);
-				takeItems(player, SYMBOL_OF_LOYALTY, 1);
+				st.unset("herbs");
+				takeItems(player, SYMBOL_OF_LOYALTY, 3);
 				giveItems(player, ANTIDOTE_RECIPE_LIST, 1);
 				SkillData.getInstance().getSkill(4082, 1).applyEffects(npc, player);
-				startQuestTimer("poison", 60000, npc, player, true);
 				break;
 			}
 			case "30757-03.htm":
 			{
+				final QuestState st2 = getClanLeaderQuestState(player, npc);
+				if ((st2 == null) || player.isClanLeader() || (player.getLevel() < 40) || (st2.getInt("state") != 2) || (st2.getInt("symbols") >= 3) || hasSwornFor(st, st2))
+				{
+					return "30757-06.htm";
+				}
+				
 				if (getRandom(10) > 5)
 				{
-					final QuestState st2 = getClanLeaderQuestState(player, npc);
-					st.setState(State.STARTED);
-					st.set("symbol", "1");
-					st2.set("symbols", String.valueOf(st2.getInt("symbols") + 1));
-					giveItems(player, SYMBOL_OF_LOYALTY, 1);
-					playSound(player, QuestSound.ITEMSOUND_QUEST_ACCEPT);
+					swear(player, st, st2);
 					htmltext = "30757-04.htm";
 				}
 				else
@@ -191,37 +226,34 @@ public class Q00501_ProofOfClanAlliance extends Quest
 			}
 			case "30758-03.htm":
 			{
-				if (!_isSpawned && (player.getAdena() >= 10000))
+				final QuestState st2 = getClanLeaderQuestState(player, npc);
+				if (!canPlayBoxGame(player, st, st2))
 				{
-					final QuestState st2 = getClanLeaderQuestState(player, npc);
-					st2.set("state", "4");
-					st2.set("bingo", "0");
-					st2.set("chests", "0");
-					takeItems(player, ADENA, 10000);
-					for (int[] coords : CHESTS_SPAWN)
-					{
-						addSpawn(CHEST_IDS.get(getRandom(CHEST_IDS.size())), coords[0], coords[1], coords[2], 0, false, 0);
-					}
-					
-					_isSpawned = true;
-					startQuestTimer("despawn", 300000, null, player, false);
+					return null;
 				}
-				else
+				
+				if (isBoxGameRunning())
 				{
-					htmltext = "30758-03a.htm";
+					return "30758-03a.htm";
 				}
+				
+				if (player.getAdena() < BOX_GAME_PRICE)
+				{
+					return "30758-06.htm";
+				}
+				
+				takeItems(player, ADENA, BOX_GAME_PRICE);
+				st2.set("state", "4");
+				st2.set("bingo", "0");
+				st2.set("chests", "0");
+				startBoxGame();
+				startQuestTimer("despawn", BOX_LIFETIME, null, player, false);
 				break;
 			}
 			case "30758-07.htm":
 			{
-				if (player.getAdena() >= 10000)
-				{
-					if (!_isSpawned)
-					{
-						takeItems(player, ADENA, 10000);
-					}
-				}
-				else
+				// The price is taken once, when the new game starts (30758-03).
+				if (player.getAdena() < BOX_GAME_PRICE)
 				{
 					htmltext = "30758-06.htm";
 				}
@@ -230,26 +262,17 @@ public class Q00501_ProofOfClanAlliance extends Quest
 			case "die":
 			{
 				final QuestState st2 = getClanLeaderQuestState(player, npc);
-				st.setState(State.STARTED);
-				st.set("symbol", "1");
-				st2.set("symbols", String.valueOf(st2.getInt("symbols") + 1));
-				giveItems(player, SYMBOL_OF_LOYALTY, 1);
-				playSound(player, QuestSound.ITEMSOUND_QUEST_ACCEPT);
-				return null;
-			}
-			case "poison":
-			{
-				if (!hasAbnormal(player))
+				if ((st2 == null) || (st2.getInt("state") != 2) || (st2.getInt("symbols") >= 3) || hasSwornFor(st, st2))
 				{
-					player.sendMessage("Are you noob?");
-					cancelQuestTimer("poison", npc, player); // Cancel check timer
+					return null;
 				}
 				
+				swear(player, st, st2);
 				return null;
 			}
 			case "despawn":
 			{
-				_isSpawned = false;
+				clearBoxes();
 				return null;
 			}
 		}
@@ -262,6 +285,18 @@ public class Q00501_ProofOfClanAlliance extends Quest
 	{
 		String htmltext = getNoQuestMsg(player);
 		final QuestState st = getQuestState(player, true);
+		
+		// Athrea talks to every sworn member of the clan, whatever the state of their own quest.
+		if (npc.getId() == ATHREA)
+		{
+			return onAthreaTalk(player, st, npc);
+		}
+		
+		// The Statue answers by the leader's test, whatever the state of the member's own quest.
+		if (npc.getId() == STATUE_OF_OFFERING)
+		{
+			return onStatueTalk(player, st, npc);
+		}
 		
 		switch (st.getState())
 		{
@@ -299,33 +334,6 @@ public class Q00501_ProofOfClanAlliance extends Quest
 						}
 						break;
 					}
-					case STATUE_OF_OFFERING:
-					{
-						final QuestState cl = getClanLeaderQuestState(player, npc);
-						if ((cl != null) && (cl.getInt("state") == 2) && (cl.getInt("symbols") < 3))
-						{
-							if (!player.isClanLeader())
-							{
-								if (player.getLevel() > 39)
-								{
-									htmltext = "30757-01.htm";
-								}
-								else
-								{
-									htmltext = "30757-02.htm";
-								}
-							}
-							else
-							{
-								htmltext = "30757-01a.htm";
-							}
-						}
-						else if (player.getClan() != null)
-						{
-							htmltext = "30757-06.htm";
-						}
-						break;
-					}
 				}
 				break;
 			}
@@ -342,22 +350,11 @@ public class Q00501_ProofOfClanAlliance extends Quest
 							addExpAndSp(player, 0, 120000);
 							takeItems(player, VOUCHER_OF_FAITH, -1);
 							giveItems(player, PROOF_OF_ALLIANCE, 1);
-							
-							// htmltext = getAlreadyCompletedMsg();
 							st.exitQuest(true, true);
 						}
 						else if (state > 0)
 						{
 							htmltext = "30756-10.htm";
-						}
-						break;
-					}
-					case STATUE_OF_OFFERING:
-					{
-						final QuestState cl = getClanLeaderQuestState(player, npc);
-						if ((cl != null) && (cl.getInt("state") == 2) && (st.getInt("symbol") == 1))
-						{
-							htmltext = "30757-01b.htm";
 						}
 						break;
 					}
@@ -382,16 +379,11 @@ public class Q00501_ProofOfClanAlliance extends Quest
 							}
 							else if ((state > 2) && (state < 6) && !hasAbnormal(player))
 							{
-								st.setCond(1);
-								st.set("state", "1");
-								takeItems(player, ANTIDOTE_RECIPE_LIST, -1);
+								// The poison wore off or the leader died: the test starts over with new sworn members.
+								restartTest(st, player);
 								htmltext = "30759-09.htm";
 							}
-							else if ((state > 2) && (state < 6) && hasAbnormal(player) && !hasAtLeastOneQuestItem(player, HERB_OF_HARIT, HERB_OF_VANOR, HERB_OF_OEL_MAHUM, BLOOD_OF_EVA))
-							{
-								htmltext = "30759-10.htm";
-							}
-							else if ((state == 5) && hasAbnormal(player) && hasAtLeastOneQuestItem(player, HERB_OF_HARIT, HERB_OF_VANOR, HERB_OF_OEL_MAHUM, BLOOD_OF_EVA))
+							else if ((state > 2) && (state < 6) && hasQuestItems(player, HERB_OF_HARIT, HERB_OF_VANOR, HERB_OF_OEL_MAHUM, BLOOD_OF_EVA))
 							{
 								st.setCond(4, true);
 								st.set("state", "6");
@@ -402,8 +394,11 @@ public class Q00501_ProofOfClanAlliance extends Quest
 								takeItems(player, BLOOD_OF_EVA, -1);
 								giveItems(player, VOUCHER_OF_FAITH, 1);
 								giveItems(player, POTION_OF_RECOVERY, 1);
-								cancelQuestTimer("poison", npc, player); // Cancel check timer
 								htmltext = "30759-08.htm";
+							}
+							else if ((state > 2) && (state < 6))
+							{
+								htmltext = "30759-10.htm";
 							}
 							else if (state == 6)
 							{
@@ -416,34 +411,6 @@ public class Q00501_ProofOfClanAlliance extends Quest
 						}
 						break;
 					}
-					case ATHREA:
-					{
-						final QuestState cl = getClanLeaderQuestState(player, npc);
-						if ((cl != null) && (cl.getInt("state") == 3) && hasQuestItems(cl.getPlayer(), ANTIDOTE_RECIPE_LIST) && !hasQuestItems(cl.getPlayer(), BLOOD_OF_EVA) && hasFirstHerb(player, cl.get("herbs")) && (getHerbs(cl.get("herbs")).size() == 3))
-						{
-							htmltext = "30758-01.htm";
-						}
-						else if ((cl != null) && (cl.getInt("state") == 4))
-						{
-							if (cl.getInt("bingo") == 4)
-							{
-								cl.set("state", "5");
-								giveItems(player, BLOOD_OF_EVA, 1);
-								htmltext = "30758-08.htm";
-								cl.unset("chests");
-								cl.unset("bingo");
-							}
-							else
-							{
-								htmltext = "30758-05.htm";
-							}
-						}
-						else if ((cl != null) && (cl.getInt("state") == 5))
-						{
-							htmltext = "30758-09.htm";
-						}
-						break;
-					}
 				}
 				break;
 			}
@@ -452,19 +419,103 @@ public class Q00501_ProofOfClanAlliance extends Quest
 		return htmltext;
 	}
 	
+	private String onStatueTalk(Player player, QuestState st, Npc npc)
+	{
+		if (player.getClan() == null)
+		{
+			return getNoQuestMsg(player);
+		}
+		
+		final QuestState cl = getClanLeaderQuestState(player, npc);
+		if ((cl == null) || (cl.getInt("state") != 2))
+		{
+			return "30757-06.htm";
+		}
+		
+		if (player.isClanLeader())
+		{
+			return "30757-01a.htm";
+		}
+		
+		if (hasSwornFor(st, cl))
+		{
+			return "30757-01b.htm";
+		}
+		
+		if (cl.getInt("symbols") >= 3)
+		{
+			return "30757-06.htm";
+		}
+		
+		return player.getLevel() > 39 ? "30757-01.htm" : "30757-02.htm";
+	}
+	
+	private String onAthreaTalk(Player player, QuestState st, Npc npc)
+	{
+		final QuestState cl = getClanLeaderQuestState(player, npc);
+		if ((cl == null) || !isSworn(player, st, cl))
+		{
+			return getNoQuestMsg(player);
+		}
+		
+		final int state = cl.getInt("state");
+		if (!hasAbnormal(cl.getPlayer()) && (state > 2) && (state < 6))
+		{
+			// The leader's poison is gone; Kalis restarts the test when the leader speaks to her.
+			return getNoQuestMsg(player);
+		}
+		
+		if ((state == 3) && hasQuestItems(cl.getPlayer(), ANTIDOTE_RECIPE_LIST) && !hasQuestItems(cl.getPlayer(), BLOOD_OF_EVA))
+		{
+			return isBoxGameRunning() ? "30758-03a.htm" : "30758-01.htm";
+		}
+		
+		if (state == 4)
+		{
+			if (cl.getInt("bingo") >= BINGO_NEEDED)
+			{
+				cl.set("state", "5");
+				cl.unset("chests");
+				cl.unset("bingo");
+				giveItems(player, BLOOD_OF_EVA, 1);
+				playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+				return "30758-08.htm";
+			}
+			
+			if (isBoxGameRunning())
+			{
+				return "30758-04.htm";
+			}
+			
+			return "30758-05.htm";
+		}
+		
+		if (state == 5)
+		{
+			return "30758-09.htm";
+		}
+		
+		return getNoQuestMsg(player);
+	}
+	
 	@Override
 	public void onKill(Npc npc, Player player, boolean isPet)
 	{
-		final QuestState st = player.getQuestState(getName());
 		final QuestState cl = getClanLeaderQuestState(player, npc);
-		if ((st == null) || (cl == null))
+		if (cl == null)
 		{
 			return;
 		}
 		
 		final int npcId = npc.getId();
-		if (DROP.containsKey(npcId) && (cl.getInt("state") == 3))
+		if (DROP.containsKey(npcId))
 		{
+			final QuestState st = player.getQuestState(getName());
+			if ((cl.getInt("state") != 3) || !isSworn(player, st, cl))
+			{
+				return;
+			}
+			
 			final int itemId = DROP.get(npcId);
 			final List<Integer> herbs = getHerbs(cl.get("herbs"));
 			if ((getRandom(10) == 1) && !hasQuestItems(player, itemId) && !hasOtherItems(player, itemId) && !herbs.contains(itemId))
@@ -482,22 +533,150 @@ public class Q00501_ProofOfClanAlliance extends Quest
 				playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 			}
 		}
-		else if (CHEST_IDS.contains(npcId) && (cl.getInt("state") == 4))
+		else if (CHEST_IDS.contains(npcId))
 		{
-			final int chests = cl.getInt("chests");
-			final int bingo = cl.getInt("bingo");
-			if ((((chests == 15) && (bingo == 3)) || ((chests == 14) && (bingo == 2)) || ((chests == 13) && (bingo == 1)) || ((chests == 12) && (bingo == 0))) || ((bingo < 4) && (getRandom(4) == 0)))
+			synchronized (BOXES)
 			{
-				npc.broadcastPacket(new NpcSay(npc, ChatType.NPC_GENERAL, "##########Bingo!##########"));
-				cl.set("bingo", String.valueOf(bingo + 1));
-			}
-			
-			cl.set("chests", String.valueOf(chests + 1));
-			if (chests == 16)
-			{
-				_isSpawned = false;
+				if (!BOXES.remove(npc) || (cl.getInt("state") != 4))
+				{
+					return;
+				}
+				
+				final int chests = cl.getInt("chests"); // boxes broken before this one
+				final int bingo = cl.getInt("bingo");
+				if (bingo < BINGO_NEEDED)
+				{
+					// The last boxes always shout when they are needed, so a clan that breaks every box wins.
+					final boolean needed = (BOX_COUNT - chests) <= (BINGO_NEEDED - bingo);
+					if (needed || (getRandom(4) == 0))
+					{
+						npc.broadcastPacket(new NpcSay(npc, ChatType.NPC_GENERAL, "##########Bingo!##########"));
+						cl.set("bingo", String.valueOf(bingo + 1));
+					}
+				}
+				
+				cl.set("chests", String.valueOf(chests + 1));
+				if ((cl.getInt("bingo") >= BINGO_NEEDED) || ((chests + 1) >= BOX_COUNT))
+				{
+					// Game over: the leftover boxes disappear and the next clan can play.
+					clearBoxesLocked();
+				}
 			}
 		}
+	}
+	
+	private void swear(Player player, QuestState st, QuestState st2)
+	{
+		st.setState(State.STARTED);
+		st.set("symbol", "1");
+		st.set("oathLeader", String.valueOf(st2.getPlayer().getObjectId()));
+		st.set("oath", String.valueOf(st2.getInt("attempt")));
+		st2.set("symbols", String.valueOf(st2.getInt("symbols") + 1));
+		giveItems(player, SYMBOL_OF_LOYALTY, 1);
+		playSound(player, QuestSound.ITEMSOUND_QUEST_ACCEPT);
+	}
+	
+	/**
+	 * Starts the test over from Kalis's first step. Members who already swore cannot swear again or help this attempt.
+	 * @param st the leader's quest state
+	 * @param leader the clan leader
+	 */
+	private void restartTest(QuestState st, Player leader)
+	{
+		st.setCond(1);
+		st.set("state", "1");
+		st.set("attempt", String.valueOf(st.getInt("attempt") + 1));
+		st.unset("symbols");
+		st.unset("herbs");
+		st.unset("bingo");
+		st.unset("chests");
+		takeItems(leader, ANTIDOTE_RECIPE_LIST, -1);
+		takeItems(leader, SYMBOL_OF_LOYALTY, -1);
+	}
+	
+	/**
+	 * @param player the player
+	 * @param st the player's quest state, may be {@code null}
+	 * @param cl the clan leader's quest state
+	 * @return {@code true} if the player swore loyalty at the Statue of Offering for the leader's current attempt
+	 */
+	private static boolean isSworn(Player player, QuestState st, QuestState cl)
+	{
+		return hasSwornFor(st, cl) && !player.isClanLeader() && (st.getInt("oath") == cl.getInt("attempt"));
+	}
+	
+	/**
+	 * @param st the member's quest state, may be {@code null}
+	 * @param cl the clan leader's quest state
+	 * @return {@code true} if the member already swore for this leader, in any attempt (members sworn before FPC-617 have no leader stored)
+	 */
+	private static boolean hasSwornFor(QuestState st, QuestState cl)
+	{
+		if ((st == null) || (st.getInt("symbol") != 1))
+		{
+			return false;
+		}
+		
+		final int oathLeader = st.getInt("oathLeader");
+		return (oathLeader == 0) || (oathLeader == cl.getPlayer().getObjectId());
+	}
+	
+	private boolean canPlayBoxGame(Player player, QuestState st, QuestState cl)
+	{
+		if ((cl == null) || !isSworn(player, st, cl) || !hasAbnormal(cl.getPlayer()))
+		{
+			return false;
+		}
+		
+		final int state = cl.getInt("state");
+		if (state == 3)
+		{
+			return hasQuestItems(cl.getPlayer(), ANTIDOTE_RECIPE_LIST) && !hasQuestItems(cl.getPlayer(), BLOOD_OF_EVA);
+		}
+		
+		return (state == 4) && (cl.getInt("bingo") < BINGO_NEEDED);
+	}
+	
+	private void startBoxGame()
+	{
+		synchronized (BOXES)
+		{
+			clearBoxesLocked();
+			for (int[] coords : CHESTS_SPAWN)
+			{
+				BOXES.add(addSpawn(CHEST_IDS.get(getRandom(CHEST_IDS.size())), coords[0], coords[1], coords[2], 0, false, BOX_LIFETIME));
+			}
+		}
+	}
+	
+	private static boolean isBoxGameRunning()
+	{
+		synchronized (BOXES)
+		{
+			BOXES.removeIf(box -> (box == null) || box.isDead() || box.isDecayed() || !box.isSpawned());
+			return !BOXES.isEmpty();
+		}
+	}
+	
+	private static void clearBoxes()
+	{
+		synchronized (BOXES)
+		{
+			clearBoxesLocked();
+		}
+	}
+	
+	private static void clearBoxesLocked()
+	{
+		for (Npc box : BOXES)
+		{
+			if ((box != null) && !box.isDead() && box.isSpawned())
+			{
+				box.deleteMe();
+			}
+		}
+		
+		BOXES.clear();
 	}
 	
 	public boolean hasOtherItems(Player player, int itemId)
@@ -540,7 +719,7 @@ public class Q00501_ProofOfClanAlliance extends Quest
 	 */
 	private static boolean hasAbnormal(Player player)
 	{
-		return player.getEffectList().getBuffInfoByAbnormalType(AbnormalType.FATAL_POISON) != null;
+		return (player != null) && (player.getEffectList().getBuffInfoByAbnormalType(AbnormalType.FATAL_POISON) != null);
 	}
 	
 	public void castSkill(Npc npc, Player player, int skillId)
@@ -553,7 +732,7 @@ public class Q00501_ProofOfClanAlliance extends Quest
 	private static List<Integer> getHerbs(String list)
 	{
 		final List<Integer> array = new ArrayList<>();
-		if (list != null)
+		if ((list != null) && !list.isEmpty())
 		{
 			final String[] herbs = list.split(";");
 			for (String herb : herbs)
@@ -563,20 +742,6 @@ public class Q00501_ProofOfClanAlliance extends Quest
 		}
 		
 		return array;
-	}
-	
-	public boolean hasFirstHerb(Player player, String list)
-	{
-		if (list != null)
-		{
-			final String[] herbs = list.split(";");
-			if (hasQuestItems(player, Integer.parseInt(herbs[0])))
-			{
-				return true;
-			}
-		}
-		
-		return false;
 	}
 	
 	@Override

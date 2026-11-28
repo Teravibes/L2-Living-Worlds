@@ -52,6 +52,7 @@ public final class P110ClanPackets
    case PledgeReceiveWarList war -> warList((Clan)value(war,"_clan"),intValue(war,"_tab"),b);
    default -> {
     int id=switch(packet){
+     case AgitDecoInfo ignored -> 0xFD; // Same hall id and twelve native decoration bytes.
      case AllianceInfo ignored -> 0xb5; case JoinPledge ignored -> 0x2d;
      case PledgePowerGradeList ignored -> 0xfe3d;
      case PledgeReceiveMemberInfo ignored -> 0xfe3f;case PledgeReceivePowerInfo ignored -> 0xfe3e;

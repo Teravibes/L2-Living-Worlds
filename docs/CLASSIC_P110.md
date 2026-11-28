@@ -189,3 +189,24 @@ and restart Classic. No patched NWindow.dll or coexistence patch is required for
 Deploy GameServer.jar only. No LoginServer.jar, client DLL, database, datapack or server configuration
 change is required. The patch builder already includes GameServer.jar automatically, so these Java
 fixes need no new patch-manifest entry. Live BSS activation and consumption remain pending.
+
+### Clan-hall entry and login (2026-11-28)
+
+AgitDecoInfo was missing from the P110 adapters. ClanHallZone sends it whenever a player spawns in
+or enters an auctionable clan hall, including a relog at a saved hall location; the clan-hall NPC
+also sends it after decoration changes. This location-dependent path is separate from the direct
+clan packets in EnterWorld. The explicit codec remaps native F7 to Classic FD and preserves the
+native hall id and twelve decoration bytes, including the native function/grade decisions.
+
+P110ClanHallTest covers 149 empty/populated and function/grade-boundary payloads, the actual P110
+writer in ENTERING state, repeated/mixed-recipient serialization, unchanged native frame bytes,
+and continued rejection of unrelated unsupported packets. The regression failed before the mapping.
+Both JDK25/Ant builds and full Classic/Interlude protocol suites pass.
+
+The bounded adjacent-zone/login source audit checked system messages, event triggers, compass zones,
+status/effect/skill updates, water gauges, zone teleports and siege dismount replies; those already
+have codecs. This is not a live whole-login or complete residence-system acceptance test. The tester
+must retry logging in inside the hall, entering it and refreshing decorations after deployment.
+
+Deploy GameServer.jar only. No client DLL, database, configuration or datapack changes are needed,
+and Java fixes require no new patch-manifest entry because the JAR is always included automatically.

@@ -229,3 +229,22 @@ automatically, so this fix requires no additional manifest entry.
 
 Verification: both isolated JDK25/Ant builds and complete Classic/Interlude protocol suites pass.
 Focused source review found no actionable issues; live store retention/purchase remains pending.
+
+## Classic inventory update replay (2026-11-28)
+
+P110-INT-014: the Classic InventoryUpdate writer retained the shared pending entries after sending.
+Later updates, including consuming shots, resent old ADD rows. The client could accumulate repeated
+equipment icons until a full inventory refresh. The packet replay was reproduced with the actual
+Classic and Interlude writers: five initial additions were resent on every subsequent shot update
+in Classic; Interlude sent just the new modification and drained its pending entries correctly.
+
+The Classic writer now clears the sent entries under the existing map lock after successful row
+serialization, matching the native lifecycle. No stock inventory, item ownership, database or
+Interlude writer code is changed. P110InventoryLifecycleTest covers repeated combat-style updates,
+ADD/MODIFY/REMOVE, empty flush and coalescing through the real packet writer. Interlude frames are
+checked against their pre-fix SHA256 baseline. Full build/suite results are recorded below after
+verification. Live inventory-open combat and refresh remain pending. Deploy GameServer.jar only;
+no client/configuration/datapack update or additional patch-manifest entry is needed.
+
+Verification: isolated JDK25/Ant build and the complete Classic/Interlude protocol suite passed.
+Interlude lifecycle bytes match the pre-fix SHA256 baseline. Live combat retest remains pending.

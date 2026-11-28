@@ -23,7 +23,7 @@
 #   - The build FAILS if a listed file is missing from the pack, so a typo or a
 #     stale path can't ship a broken patch.
 #
-# ---- next release (not released yet) ---------------------------------------
+# ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that
 # ship with the server files; the new LivingWorld.exe (a release asset, not in the patch) reads it. Without it the
 # panel shows one list as before.
@@ -91,139 +91,22 @@ game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
 # Living Population clans.ini: PlayerClanTithePercent may now be set up to 50 (was 10, FPC-610). clans.ini and
 # tools/l2admin/index.html (new Earned and Adena/h columns and the adena by grade table, FPC-611) are already listed.
 #
-# ---- current release: v0.4.9 (with the files of v0.4.7 and v0.4.8, so a tester a release or two behind catches up) ----
-# From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
-# say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
-# next patch on their changed settings are kept. Java rides in the jar.
-# NPC.ini: shift-click on a monster shows its stats with the drop and spoil lists (AltGameViewNpc) and monsters show
-# their level (ShowNpcLevel), both now True. The raid attack, defense and regen percents default to 75 (FPC-616).
-# The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
+#
+# Files first shipped in v0.4.9 or earlier that changed again in v0.4.10 or v0.4.11.
+# NPC.ini: the raid attack, defense and regen percents default to 75 (FPC-616).
 game/config/NPC.ini
-# The brain is now fpc_brain.py plus the brain_service folder (FPC-502). Both must ship together: the new
-# fpc_brain.py does not start without the folder.
+# The brain is fpc_brain.py plus the brain_service folder; both ship together with brain/setup_brain.bat (listed above).
 brain/fpc_brain.py
 brain/brain_service
-# The fallback updater's message about config files changed with FPC-503.
-launcher/update.ps1
-# The Living Population section in the control panel (FPC-504): the page and the item icon sheet it shows items with.
+# The control panel page: economy switches, adena by grade, Economy health and the raid settings.
 tools/l2admin/index.html
-tools/l2admin/item-icons.webp
-tools/l2admin/item-icons.js
-# Combined feature branch (public PRs #170, #145, #149, #127, #169): the module files it changes (module.ini, MODULE.md,
-# LivingPopulationModule.java, side_quests.tsv, l2admin) are already listed; these two were not. clans.ini is a config
-# file: the servers install it at their next start and keep the tester's changed settings.
-game/modules/living-population/config/clans.ini
-game/data/living/lines/help.call.txt
-# Datapack files changed by the combined fix branch (public PRs #164 to #168) that were not listed yet. Scripts and data
-# load from the datapack, not the jar, so they ship here.
-game/data/EnchantSkillTreeData.xml
-game/data/html/admin/getbuff_effects.htm
-game/data/html/admin/getbuff_skills.htm
-game/data/scripts/ai/bosses/Frintezza/Frintezza.java
-game/data/scripts/ai/others/BlackJudge/BlackJudge.java
-game/data/scripts/ai/others/CastleChamberlain/CastleChamberlain.java
-game/data/scripts/ai/others/CastleMercenaryManager/CastleMercenaryManager.java
-game/data/scripts/ai/others/MonumentOfHeroes/MonumentOfHeroes.java
-game/data/scripts/ai/others/NpcBuffers/NpcBuffersData.xml
-game/data/scripts/custom/EchoCrystals/EchoCrystals.java
-game/data/scripts/handlers/chat/commands/admin/AdminBuffs.java
-game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
-game/data/scripts/handlers/chat/commands/admin/AdminSiege.java
-game/data/scripts/handlers/items/PetFood.java
-game/data/scripts/handlers/skill/effects/BlockAbnormalSlot.java
-game/data/scripts/quests/Q00230_TestOfTheSummoner/Q00230_TestOfTheSummoner.java
-game/data/scripts/quests/Q00247_PossessorOfAPreciousSoul4/Q00247_PossessorOfAPreciousSoul4.java
-game/data/scripts/quests/Q00350_EnhanceYourWeapon/Q00350_EnhanceYourWeapon.java
-game/data/scripts/village_master/ClanMaster/9000-03.htm
-game/data/stats/npcs/13000-13099.xml
-game/data/stats/skills/00100-00199.xml
-game/data/stats/skills/00300-00399.xml
-game/data/stats/skills/00400-00499.xml
-game/data/stats/skills/01400-01499.xml
-game/data/stats/skills/03500-03599.xml
-game/data/stats/skills/05100-05199.xml
-game/data/stats/skills/07000-07099.xml
-game/data/xsd/skills.xsd
-game/data/xsd/spawns.xsd
-game/data/zones/dummy.xml
-game/modules/living-population/ZONE_COMBAT.md
-game/data/scripts/handlers/items/MercTicket.java
-#
-# Living Population module files, zone data, Rates.ini, Feature.ini and the festival script, changed again from v0.4.7 on.
+# Living Population module files and clans.ini (clan goals, tithe up to 50, economy, raid checks, zone yield).
 game/modules/living-population/MODULE.md
 game/modules/living-population/config/module.ini
+game/modules/living-population/config/clans.ini
 game/modules/living-population/scripts/LivingPopulationModule.java
-game/modules/living-population/data/zones.xml
-game/modules/living-population/data/fight/side_quests.tsv
-game/config/Rates.ini
-game/modules/living-population/data/zone_combat.tsv
-game/config/Feature.ini
-game/data/scripts/handlers/bypass/npc/Festival.java
-
-# Missed upstream L2J Mobius fixes (backport/mobius-missed-clean): spawns, buylist, skills, fishing, tutorial and Dark Elf
-# dialogues, admin commands, the Forest of the Dead corpse AI, Living Population zone data and its saved-zone renames.
-# Player.ini (new CraftingInCombat) overwrites the tester copy. Release notes: testers delete game/data/teleporters/others/30162.xml
-# (its list moved to others/IvoryTower/30162.xml; a patch cannot delete a file).
+# Player.ini: DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after dismissing a member (FPC-521).
 game/config/Player.ini
-game/data/buylists/3008200.xml
-game/data/scripts/ai/others/WastedCorpse.java
-game/data/scripts/handlers/chat/commands/admin/AdminShowQuests.java
-game/data/scripts/handlers/chat/commands/admin/AdminSpawn.java
-game/data/scripts/handlers/skill/effects/Pumping.java
-game/data/scripts/handlers/skill/effects/Reeling.java
-game/data/scripts/quests/Q00255_Tutorial/Q00255_Tutorial.java
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22aa.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ab.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22b.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ba.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22bb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22c.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ca.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22cb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22cc.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22d.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22da.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22db.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22e.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ea.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22eb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22f.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22fa.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22fb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22g.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ga.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22gb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22h.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22i.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22j.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22k.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ka.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22kb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22l.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22m.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22n.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22na.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22nb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22o.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22oa.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ob.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22p.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22pa.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22pb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22q.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22w.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_28.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_29.htm
-game/data/scripts/village_master/DarkElfChange1/30462-31.html
-game/data/scripts/village_master/DarkElfChange1/30462-32.html
-game/data/scripts/village_master/DarkElfChange2/30474-04.html
-game/data/scripts/village_master/DarkElfChange2/30474-11.html
-game/data/spawns/Goddard/WallOfArgos.xml
-game/data/spawns/Rune/PrimevalIsle.xml
-game/data/stats/skills/01300-01399.xml
-game/data/teleporters/others/IvoryTower/30162.xml
-game/modules/living-population/data/zone_renames.tsv
 
 # Classic P110 login endpoint; existing Interlude settings are preserved during config update.
 login/config/Server.ini

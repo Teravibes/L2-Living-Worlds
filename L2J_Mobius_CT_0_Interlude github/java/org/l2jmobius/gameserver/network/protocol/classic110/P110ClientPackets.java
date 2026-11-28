@@ -199,6 +199,8 @@ public final class P110ClientPackets
 			case 0x1F -> new Action();
 			case 0x22 -> new RequestLinkHtml();
 			case 0x23 -> new RequestBypassToServer();
+			case 0x24 -> new org.l2jmobius.gameserver.network.clientpackets.RequestBBSwrite();
+			case 0x5E -> new org.l2jmobius.gameserver.network.clientpackets.RequestShowBoard();
 			case 0x31 -> new SetPrivateStoreListSell();
 			case 0x42 -> new RequestJoinParty();
 			case 0x43 -> new RequestAnswerJoinParty();
@@ -288,6 +290,7 @@ public final class P110ClientPackets
 			}
 			ClientPacket packet=switch(opcode)
 			{
+				case 0x0D -> new org.l2jmobius.gameserver.network.clientpackets.RequestAutoSoulShot();
 				case 0x73 -> P110MerchantPackets.closeRequest();
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();
@@ -311,6 +314,7 @@ public final class P110ClientPackets
 			if(packet!=null)
 			{
 				byte[] body=buffer.readBytes(buffer.remaining());
+				if(opcode==0x0D)body=P110AutoShots.normalize(body);
 				if(opcode==0x0B){if(body.length!=4)throw new IllegalArgumentException("Invalid room withdrawal");body=java.util.Arrays.copyOf(body,8);}
 				if(opcode==0x06 || opcode==0x08 || opcode==0x0C || opcode==0x1B || opcode==0x2F)P110LobbyInput.readString(readable(body));
 				return new Dispatch(state,packet,body);
@@ -371,6 +375,16 @@ public final class P110ClientPackets
 
 	private static void validateStrings(int opcode, ConnectionState state, byte[] body)
 	{
+		if ((state == ConnectionState.IN_GAME) && (opcode == 0x24))
+		{
+			final ReadableBuffer input = readable(body);
+			for (int i = 0; i < 6; i++)
+			{
+				P110LobbyInput.readString(input);
+			}
+			requireEmpty(input);
+			return;
+		}
 		if (((state == ConnectionState.AUTHENTICATED) && (opcode == 0x0C)) || ((state == ConnectionState.IN_GAME) && ((opcode == 0x22) || (opcode == 0x23) || (opcode == 0x49) || (opcode == 0x74) || (opcode == 0x85) || (opcode == 0x86) || (opcode == 0x42) || (opcode == 0x45) || (opcode == 0x97) || (opcode == 0x9D) || (opcode == 0xBA))))
 		{
 			final ReadableBuffer buffer = readable(body);

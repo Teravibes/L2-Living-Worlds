@@ -165,44 +165,27 @@ Classic recruitment or bonus service. These remain unsupported rather than bypas
 Deploy only the rebuilt GameServer.jar matching the server repository. No LoginServer.jar, client patch, database migration, configuration
 or datapack change is required. Live deployment and retesting remain pending.
 
-### Magic autoshot selector follow-up (2026-11-28)
+### Classic automatic shots (2026-11-28)
 
-P110-INT-011: The decoder required the incoming UI selector to equal the item-derived shot category.
-The donor reads that field as UI metadata and does not apply that equality check. Valid selectors
-0 through 4 are now independent of the native item category; item, state, length and native inventory/
-weapon/store/death/Olympiad rules remain. Rejected shot requests name their length or integer fields,
-without logging authentication payloads. Outgoing physical/magic/summon categories remain canonical.
+The server no longer requires the incoming client UI selector to equal the item-derived shot
+category. The Classic bar sends a zero-based selector, so the old equality check rejected valid
+spiritshot and blessed spiritshot requests. Item, enable state and framing validation remain,
+along with the native inventory, weapon, store, death and Olympiad rules.
 
-The earlier compatibility test exercised native no-grade physical recharge only. The expanded fixture
-covers 90 request combinations across physical, spirit, blessed and summon shot IDs, plus 18 native
-activation/recharge/disable scenarios for no-grade and C-grade physical, spirit and blessed shots.
-The handler probe counts native calls in memory; actual shot consumption and spell effects still need
-live verification. Interlude acknowledgement bytes are pinned. The new tests failed with the old check.
+ExAutoSoulShot replies now use wire slots 0..3. The native client adds one to produce UI slots
+1..4. This corrects physical, magic and summon shot indicators without changing Interlude bytes.
+Malformed shot requests report their length or public item/state/selector fields.
 
-The owner separately reports shortcut right-click does nothing without a server rejection warning.
-That does not establish whether the client emits a request or the native handler silently declines it.
-The supplied ShortcutWnd script hands mouse handling to native code. The subsequent native investigation
-and prepared client correction are described below; no live client DLL has been changed automatically.
+Both JDK25/Ant builds and full Classic/Interlude protocol suites pass. The expanded shot fixture
+covers 90 input combinations, 18 native activation/recharge/disable scenarios and zero-based reply
+slots. The regressions failed before the corrections. The item-handler probe counts native calls
+in memory; actual shot consumption and spell effects still need live confirmation.
 
-Deploy GameServer.jar only for this change; Java fixes need no patch-manifest entry. No database,
-configuration or client change is included. Both source trees are updated locally; deployment/live testing and any push remain separate.
+Standard Classic client behavior is retained: with [Localize] UseAutoSoulShotClassic=true, use the
+dedicated auto-shot bar. Setting it to false in the encrypted client system/l2.ini disables that
+bar and restores legacy hotbar right-click toggling. Change it with an L2-compatible INI editor
+and restart Classic. No patched NWindow.dll or coexistence patch is required for this update.
 
-### Classic hotbar/bar coexistence (2026-11-28)
-
-Native inspection identifies two mode guards that block legacy hotbar shot toggles while the Classic
-bar is enabled. Disabling UseAutoSoulShotClassic would also hide that bar, so the prepared client patch
-keeps the flag and bar click helper. It bypasses the shared helper only for the right-click caller,
-appends the third request selector explicitly, and mirrors per-item 0/1 acknowledgements into hotbar
-state before continuing modern bar processing. Zero-item clear acknowledgements are not mirrored.
-
-The native decoder adds one to the received shot slot. Server ExAutoSoulShot replies now use wire
-slots 0..3 rather than 1..4; the byte fixture failed before that correction and passes afterward.
-Both JDK25/Ant builds and full protocol suites pass. The client candidate passed independent static
-review, 354 decoded-machine-code/ABI scenarios across three load bases, and 14 PowerShell installer/
-restore/refusal checks. These do not establish whole-client runtime behavior or real shot consumption.
-
-The separate exact-build client patch verifies source/candidate hashes and saves the original DLL.
-It retains original certificate bytes and clears the invalidated signature directory; the patched
-DLL is unsigned. Apply/restore instructions and the required cross-control live retest are packaged
-with it. No client installation or server deployment was performed automatically. Server Java changes
-ride in GameServer.jar; the client patch is a separate artifact, not a server patch-manifest entry.
+Deploy GameServer.jar only. No LoginServer.jar, client DLL, database, datapack or server configuration
+change is required. The patch builder already includes GameServer.jar automatically, so these Java
+fixes need no new patch-manifest entry. Live BSS activation and consumption remain pending.

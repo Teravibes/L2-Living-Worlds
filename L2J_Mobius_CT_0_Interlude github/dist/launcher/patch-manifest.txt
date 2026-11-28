@@ -55,6 +55,10 @@ game/data/scripts/quests/Q00336_CoinsOfMagic/30688-01.htm
 game/data/scripts/quests/Q00336_CoinsOfMagic/30696-01.htm
 game/data/scripts/quests/Q00336_CoinsOfMagic/30847-01.htm
 game/data/scripts/quests/Q00336_CoinsOfMagic/Q00336_CoinsOfMagic.java
+# Noblesse quests parts 2 to 4 (FPC-619): a cancelled part can be picked up again.
+game/data/scripts/quests/Q00242_PossessorOfAPreciousSoul2/Q00242_PossessorOfAPreciousSoul2.java
+game/data/scripts/quests/Q00246_PossessorOfAPreciousSoul3/Q00246_PossessorOfAPreciousSoul3.java
+game/data/scripts/quests/Q00247_PossessorOfAPreciousSoul4/Q00247_PossessorOfAPreciousSoul4.java
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

@@ -336,8 +336,15 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110MerchantPackets.openSell(sell));
 		}
 
-		// Send the packet data.
-		writePacket(packet);
+		// P110 receives a separate complete roster for every native clan subpledge.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll clan))
+		{
+			for (var roster : org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.rosters(clan)) writePacket(roster);
+		}
+		else
+		{
+			writePacket(packet);
+		}
 
 		// Stock opens/clears the Classic window, so publish the sell pane after it.
 		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.BuyList) && (_player != null))

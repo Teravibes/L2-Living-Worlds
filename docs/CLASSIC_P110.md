@@ -127,3 +127,40 @@ Nested navigation, commands, native Interlude HTML and unrelated module pages ar
 Deploy the rebuilt GameServer.jar and apply the follow-up client patch with Classic closed.
 The patch is verified structurally and reverses exactly to the installed previous version; visual
 confirmation after the restart is still required.
+
+### Clan login and compatibility audit (2026-11-28)
+
+A missing PledgeSkillList codec rejected every Classic character entering the world while in a clan.
+The same login path also lacked roster and status codecs. The clan adapter now encodes the native
+skill list with the P110 squad-count field, server IDs, status/large-crest metadata, complete main
+and subpledge rosters, member online flags, clan information, invitations, privileges and war lists.
+Roster expansion happens before queuing; serialization does not run the CT0 roster writer's packet
+sending or UserInfo side effects. Native clan/alliance/privilege rules and living member visibility remain.
+
+P110ClanInput delegates 22 regular and eight extended requests to the existing native handlers.
+Tests cover their real routing, decoded fields, state gates, exact length, bounded strings, crest
+upload bounds and unchanged privilege masks. Normal crest fetching retains its existing adapters.
+Classic invite-by-name resolves online names to the native invitation handler; unknown targets retain native refusal.
+No Classic-only recruitment, bonus or attendance system is added.
+
+P110ClanWarehouseTest checks literal clan type-2 empty/populated/sorted packet layouts and runs
+native routed deposit/withdrawal refusal paths. It verifies leader-only and warehouse-privilege
+restrictions, authorized arrival at the native capacity refusal, disabled account transactions,
+and that a private-board entitlement cannot authorize clan warehouse access without its NPC.
+Existing warehouse tests cover 64-bit amount conversion, invalid/duplicate rows and active-container sizes.
+No production warehouse defect was found by this audit; its native authorization is retained.
+
+Validation: JDK 25 + Ant builds and full Classic/Interlude protocol suites pass on the private and
+release integration copies. New tests are P110ClanTest, P110ClanInputTest and P110ClanWarehouseTest.
+The clan wire fixture also checks repeated roster serialization and mixed-client native packet stability.
+These offline checks do not prove successful persistent warehouse transfers/fees, the NPC opener,
+living-clan officer exceptions, populated war-list gameplay or a whole live clan session.
+Retest clan login, member UI/privileges, invitation/join/leave, normal crests, and warehouse deposit/
+withdrawal with leader and ordinary-member accounts after deploying.
+
+Known remaining protocol surfaces: large-crest chunk requests (D0:10/11), the GM clan inspection
+packet and Classic-only recruitment/bonus UI are not adapted. The Interlude core has no matching
+Classic recruitment or bonus service. These remain unsupported rather than bypassing native policies.
+
+Deploy only the rebuilt GameServer.jar matching the server repository. No LoginServer.jar, client patch, database migration, configuration
+or datapack change is required. Live deployment and retesting remain pending.

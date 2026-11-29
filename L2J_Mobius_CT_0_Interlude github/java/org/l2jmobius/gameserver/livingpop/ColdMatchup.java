@@ -139,7 +139,12 @@ public final class ColdMatchup implements AutoCloseable
 	 */
 	public Row row(int npcId)
 	{
-		return _rows.computeIfAbsent(npcId, id ->
+		final Row known = _rows.get(npcId);
+		if (known != null)
+		{
+			return known;
+		}
+		return keepingBody(() -> _rows.computeIfAbsent(npcId, id ->
 		{
 			final Monster mob = ColdBody.monster(id);
 			if (mob == null)
@@ -155,7 +160,36 @@ public final class ColdMatchup implements AutoCloseable
 			final ColdRotation.Fight fullBare = ColdRotation.fight(_body, mob, _body.getMaxMp(), 0, _shots, false);
 			final ColdRotation.Fight lowBare = ColdRotation.fight(_body, mob, _body.getMaxMp() * LOW_MP_SHARE, 0, _shots, false);
 			return new Row(full, low, fullBare, lowBare);
-		});
+		}));
+	}
+
+	/**
+	 * FPC-623: makes rows or packs without changing the body's HP, MP or death: each measuring fight plays on this same body and leaves it at its
+	 * end, which the hunt's fight check then read as the bot's own HP (433 fights judged against 1 HP in a tester's log).
+	 * @param build what plays the measuring fights
+	 * @return what it made
+	 */
+	private <T> T keepingBody(java.util.function.Supplier<T> build)
+	{
+		final boolean dead = _body.isDead();
+		final double hp = _body.getCurrentHp();
+		final double mp = _body.getCurrentMp();
+		try
+		{
+			return build.get();
+		}
+		finally
+		{
+			if (!dead)
+			{
+				if (_body.isDead())
+				{
+					_body.setDead(false);
+				}
+				_body.setCurrentHp(hp);
+				_body.setCurrentMp(mp);
+			}
+		}
 	}
 
 	/**
@@ -177,7 +211,9 @@ public final class ColdMatchup implements AutoCloseable
 		{
 			return pet ? row.full() : row.fullBare();
 		}
-		return row.packs().computeIfAbsent((size * 2) + (pet ? 1 : 0), key -> ColdRotation.fight(_body, ColdBody.monster(npcId), _body.getMaxMp(), 0, _shots, pet, size));
+		final int key = (size * 2) + (pet ? 1 : 0);
+		final ColdRotation.Fight known = row.packs().get(key);
+		return (known != null) ? known : keepingBody(() -> row.packs().computeIfAbsent(key, k -> ColdRotation.fight(_body, ColdBody.monster(npcId), _body.getMaxMp(), 0, _shots, pet, size)));
 	}
 
 	/** @return the HP percent its potions kick in at */

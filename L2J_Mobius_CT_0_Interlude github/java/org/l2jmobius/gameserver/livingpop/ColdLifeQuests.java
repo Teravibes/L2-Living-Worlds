@@ -1965,9 +1965,14 @@ final class ColdLifeQuests
 	 */
 	public static boolean zoneHunted(ColdBot bot, Zone zone, double kills, long huntedMs, long now, Context context, List<DecisionLog.Event> events)
 	{
-		if ((zone != null) && !zone.isStarter())
+		final ColdQuest.Task quest = ((zone == null) || (context == null) || (context.quests() == null) || (context.catalog() == null)) ? null : questHunt(bot, context);
+		final Zone questZone = (quest == null) ? null : ColdQuest.zoneOf(context.catalog(), quest.ground());
+		final boolean questWait = (questZone != null) && questZone.name().equals(zone.name()) && !questDrawn(bot, quest, context.catalog());
+		if ((zone != null) && !zone.isStarter() && !questWait)
 		{
-			ColdLife.zoneYield().record(zone.name(), kills, huntedMs, now); // what every bot learns of the zone (FPC-546)
+			// What every bot learns of the zone (FPC-546). A bot there for its walked quest hunt waits for its quest monsters and takes little else, so its
+			// hunting says nothing of the zone: counted, its empty hours marked Swampland Area 5 and Tanor Canyon dry for every bot (FPC-625).
+			ColdLife.zoneYield().record(zone.name(), kills, huntedMs, now);
 		}
 		if ((zone == null) || zone.isStarter() || (kills > 0))
 		{
@@ -1977,9 +1982,7 @@ final class ColdLifeQuests
 			}
 			return false;
 		}
-		final ColdQuest.Task quest = ((context == null) || (context.quests() == null) || (context.catalog() == null)) ? null : questHunt(bot, context);
-		final Zone questZone = (quest == null) ? null : ColdQuest.zoneOf(context.catalog(), quest.ground());
-		if ((questZone != null) && questZone.name().equals(zone.name()) && !questDrawn(bot, quest, context.catalog()))
+		if (questWait)
 		{
 			// FPC-586: the zone of its walked quest hunt is not left for a dry spell: it came for its quest monsters, which the stall net
 			// (QuestStallMinutes) settles if they never come. Leaving sent Halor to other zones from Swampland Area 5 and back for 16 hours.

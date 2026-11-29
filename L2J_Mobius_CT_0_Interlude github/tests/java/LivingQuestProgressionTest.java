@@ -775,9 +775,14 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 			// FPC-586: a dry spell in the zone of its walked quest hunt does not send it away; the same spell elsewhere does.
 			final ColdLife.Context questWorld = new ColdLife.Context(shipped, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 100_000L, null, null, null, null, null, null, actual);
 			final List<DecisionLog.Event> questDry = new ArrayList<>();
-			final boolean leftQuestZone = ColdLife.zoneHunted(elder, neutral, 0, 40L * 60_000L, 1_000L, questWorld, questDry);
+			final org.l2jmobius.gameserver.livingpop.ZoneYield sharedYield = ColdLife.zoneYield();
 			final ZoneCatalog.Zone otherZone = shipped.zones().stream().filter(z -> !z.isStarter() && !z.name().equals(neutral.name())).findFirst().orElse(null);
+			final double questZoneBefore = sharedYield.minutes(neutral.name(), 1_000L);
+			final double otherZoneBefore = sharedYield.minutes(otherZone.name(), 2_000L);
+			final boolean leftQuestZone = ColdLife.zoneHunted(elder, neutral, 0, 40L * 60_000L, 1_000L, questWorld, questDry);
+			final double questZoneAfter = sharedYield.minutes(neutral.name(), 1_000L);
 			final boolean leftOther = ColdLife.zoneHunted(elder, otherZone, 0, 40L * 60_000L, 2_000L, questWorld, questDry);
+			check("FPC-625: its quest wait adds nothing to the shared record of " + neutral.name() + ", while the same hunt in another zone counts", (Math.abs(questZoneAfter - questZoneBefore) < 0.001) && ((sharedYield.minutes(otherZone.name(), 2_000L) - otherZoneBefore) > 39.0));
 			check("a bot on its Black Willow hunt keeps to Neutral Zone Area 4 through a dry spell, but leaves another dry zone", !leftQuestZone && !elder.getRisk().avoids(neutral.name(), 3_000L) && leftOther);
 		}
 		// FPC-586: the Trial of the Scholar's Shackle (level 45) is too strong for a level 37 bot whatever its zone's level: the hunt is drawn where it hunts.

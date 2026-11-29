@@ -133,7 +133,8 @@ public final class P110ClientPackets
 				case IN_GAME -> world(opcode);
 				default -> null;
 			};
-			final byte[] rawBody = buffer.readBytes(buffer.remaining());
+			byte[] rawBody = buffer.readBytes(buffer.remaining());
+			if ((state == ConnectionState.IN_GAME) && (opcode == 0xCD)) rawBody = P110MacroInput.normalize(rawBody);
 			final byte[] normalizedBody = ((state == ConnectionState.IN_GAME) && (opcode == 0xB0)) ? P110MultisellPackets.choice(rawBody) : rawBody;
 			final byte[] framedBody = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, normalizedBody))), client))));
 			byte[] body = state == ConnectionState.IN_GAME ? P110ClanInput.normalize(opcode, framedBody) : framedBody;
@@ -270,6 +271,8 @@ public final class P110ClientPackets
 			case 0x67 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPledgeCrest();
 			case 0x92 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllyCrest();
 			case 0xC2 -> new P110Recommendation();
+			case 0xCD -> new org.l2jmobius.gameserver.network.clientpackets.RequestMakeMacro();
+			case 0xCE -> new P110DeleteMacro();
 			default -> P110ClanInput.world(opcode);
 		};
 	}

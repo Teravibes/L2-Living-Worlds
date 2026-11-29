@@ -21,6 +21,20 @@ public final class P110BoardLayoutTest
 		if (!render.invoke(null, legacy, home).equals(home)) throw new AssertionError("Native Interlude home page changed");
 		final String module = "<html><table width=750><a action=\"bypass _bbsworkorders\">Orders</a></table></html>";
 		if (!render.invoke(null, classic, module).equals(module)) throw new AssertionError("Unrelated module HTML changed");
-		System.out.println("PASS Classic board width, centering, logo, bypass preservation and unchanged Interlude/module HTML");
+		final String raid = java.nio.file.Files.readString(java.nio.file.Path.of("data/html/CommunityBoard/Custom/raidboss/main.html"));
+		for (String filter : java.util.List.of("all", "alive", "dead")) for (int page : new int[]{1, 2, 16})
+		{
+			String pages = "<td width=80 align=center>Page " + page + " / 16</td>";
+			if (page > 1) pages = "<td><button action=\"bypass _bbsraid list " + filter + " " + (page - 1) + "\" back=\"l2ui_ch3.prev1_down\" fore=\"l2ui_ch3.prev1\" width=16 height=16></td>" + pages;
+			if (page < 16) pages += "<td><button action=\"bypass _bbsraid list " + filter + " " + (page + 1) + "\" back=\"l2ui_ch3.next1_down\" fore=\"l2ui_ch3.next1\" width=16 height=16></td>";
+			final String original = raid.replace("%navigation%", "").replace("%filters%", "").replace("%list%", "").replace("%message%", "").replace("%pages%", pages);
+			final String output = (String) render.invoke(null, classic, original);
+			if (output.contains("l2ui_ch3.next1") || output.contains("l2ui_ch3.prev1")) throw new AssertionError("Pagination still uses absent root textures");
+			if (page > 1 && (!output.contains("L2UI_CH3.Button.prev1_down") || !output.contains("bypass _bbsraid list " + filter + " " + (page - 1)))) throw new AssertionError("Previous-page texture or filtered link lost");
+			if (page < 16 && (!output.contains("L2UI_CH3.Button.next1_down") || !output.contains("bypass _bbsraid list " + filter + " " + (page + 1)))) throw new AssertionError("Next-page texture or filtered link lost");
+			if (!render.invoke(null, classic, output).equals(output)) throw new AssertionError("Pagination is not idempotent");
+			if (!render.invoke(null, legacy, original).equals(original)) throw new AssertionError("Interlude pagination changed");
+		}
+		System.out.println("PASS Classic board layout and first/middle/last filtered pagination; unchanged Interlude/module HTML");
 	}
 }

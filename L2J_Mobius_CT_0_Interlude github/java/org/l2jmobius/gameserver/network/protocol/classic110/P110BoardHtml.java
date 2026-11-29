@@ -46,6 +46,8 @@ public final class P110BoardHtml
 	public static String render(GameClient client, String html)
 	{
 		if (client == null || client.getProtocolProfile() != ProtocolProfile.CLASSIC_110 || html == null) return html;
+		// Classic stores the legacy pagination textures in its Button group.
+		html = html.replaceAll("(?i)(\\b(?:back|fore)\\s*=\\s*[\"']?)l2ui_ch3\\.(prev1|next1)(?=(?:_down|_over)?[\"'\\s>])", "$1L2UI_CH3.Button.$2");
 		// Modern/module pages already choose their own layout. Adapt only the legacy two-column shell.
 		if (!html.matches("(?is).*<table\\s+width\\s*=\\s*[\"']?20[\"']?\\s*>.*") || !html.matches("(?is).*\\bwidth\\s*=\\s*[\"']?500[\"']?[^0-9].*")) return html;
 		final String layout = columns(html);

@@ -317,3 +317,26 @@ The owner confirmed successful login, potion use and active-effect relog without
 2026-11-29. The separate map patch is distributed as LivingWorld-Classic-P110-map-fix-20261129.zip;
 copy its system/MinimapRegion_Classic.dat into the full client download as well when refreshing it.
 All other corrections in this follow-up require GameServer.jar only. No additional client files.
+
+
+### Friend notifications, macros and board pagination (2026-11-29)
+
+Classic now encodes L2Friend add/modify/remove notifications, online/offline status and
+friend chat. The online-status frame omits the offline-only object ID, following the
+Classic reference. Native Interlude frames are unchanged.
+
+CD macro creation/edit requests convert the Classic integer icon into the native byte
+after checking the complete command layout. CE deletion uses the native handler for
+owner-scoped database deletion and shortcut cleanup, then sends the Classic explicit
+delete reply. Deletion also clears stale client macros left by older unmapped creation
+requests. Native macro limits and persistence remain authoritative.
+
+Classic board pagination uses L2UI_CH3.Button.next1/prev1 and their pressed textures,
+matching the installed client package. The original filtered page commands are retained
+before bypass caching. Interlude HTML and already qualified asset references are unchanged.
+
+Both JDK25/Ant builds and full protocol suites pass, including 98 native friends/macro
+checks and first/middle/last raid pagination for all three filters. The local overlay
+preserves unrelated server classes. Deploy GameServer.jar only; no client, datapack,
+config or database migration. In-game confirmation is pending. The separate
+accountcompanions ClanBots$MemberRow report remains pending its actual module source.

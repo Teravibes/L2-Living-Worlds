@@ -196,6 +196,7 @@ public final class P110GameplayPackets
 	{
 		final int opcode = switch (packet)
 		{
+			case L2FriendSay ignored -> 0x78; // D reserved, S receiver, S sender, S message.
 			case LeaveWorld ignored -> 0x84; // Empty LOG_OUT_OK, closes the client cleanly.
 			case PartyMemberPosition ignored -> 0xBA; // Count and object-ID/XYZ rows identical to donor.
 			case ExOpenMPCC ignored -> 0xFE12; // Verified matching donor body.

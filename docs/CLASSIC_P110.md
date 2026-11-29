@@ -278,7 +278,8 @@ The new real-packet regression reproduces both sentinel defects and the missing 
 All 62 targeted wire, field, recipient-state and Interlude compatibility checks pass after repair.
 Both JDK25/Ant builds and complete protocol suites pass. The local package changes only two protocol
 classes and preserves all other installed jar entries. Deploy GameServer.jar only; no client, config,
-database or saved-effect changes. In-game potion/relogin and skill-overlay checks remain pending.
+database or saved-effect changes. The owner confirmed login, potion use and relog while a potion remains active without disconnects.
+The unrelated-skill overlay retest is still pending explicit confirmation.
 
 ### Healing-potion short indicator (2026-11-29)
 
@@ -293,4 +294,7 @@ recipient states, the native reset path, exact field boundaries and unchanged In
 checks. The protocol harness compiles the real HealOverTime script for this test. Both JDK25/Ant builds
 and complete protocol suites pass; the final local jar passes this test and all 62 earlier reuse/regen
 checks. Deploy GameServer.jar only. No healing rules, saved effects, client files or scripts are changed.
-Local installation is backed up; in-game potion and active-effect relog confirmation remains pending.
+The owner confirmed successful login, potion use and active-effect relog without disconnects on
+2026-11-29. The separate map patch is distributed as LivingWorld-Classic-P110-map-fix-20261129.zip;
+copy its system/MinimapRegion_Classic.dat into the full client download as well when refreshing it.
+All other corrections in this follow-up require GameServer.jar only. No additional client files.

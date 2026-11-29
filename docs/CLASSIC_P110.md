@@ -356,3 +356,25 @@ full protocol suites and final local-JAR checks pass. The local one-class overla
 installed with a backup. Owner confirmed visible Previous/Next buttons and successful raid page
 switching on 2026-11-29. Deploy GameServer.jar only.
 No client, script, configuration or database changes are required.
+
+
+### Spiritshot popup selection states (2026-11-29)
+
+The v0.5.6 report item=5790 state=3 selector=1 was rejected because the adapter allowed
+only toggle states 0/1. Classic's AutoShotItemWnd UI source treats 1 and 3 as active.
+D0:0D now accepts bounded states 0..3 and sends their active bit to the native handler.
+Item, selector and packet-length validation remain in place.
+
+The Classic request wrapper temporarily removes the previous selection in the same shot
+category before invoking native activation and first recharge. Successful selection retains
+one magic shot type, so switching regular/blessed spiritshots cannot invoke both handlers.
+A native refusal restores the previous selection. Physical/summon categories and native
+Interlude dispatch remain separate; no native gameplay class is modified.
+
+Both JDK25/Ant builds and full protocol suites pass. Expanded tests cover 200 valid field
+combinations, 21 native activation/recharge/disable cases, the reported 5790/3/1 request,
+repeated regular/blessed/newbie switching, acknowledgements, store/missing-item refusal,
+reselect refusal and inactive popup state. Item-handler probes record calls in memory;
+live popup/consumption confirmation is pending. The final local JAR passes shot, raid,
+friends/macro and potion tests, and is installed with a backup while preserving unrelated
+entries. Deploy GameServer.jar only; no client, script, config or database changes.

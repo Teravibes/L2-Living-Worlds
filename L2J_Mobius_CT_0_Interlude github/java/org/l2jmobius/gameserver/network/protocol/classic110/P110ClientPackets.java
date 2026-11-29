@@ -310,7 +310,7 @@ public final class P110ClientPackets
 			}
 			ClientPacket packet=switch(opcode)
 			{
-				case 0x0D -> new org.l2jmobius.gameserver.network.clientpackets.RequestAutoSoulShot();
+				case 0x0D -> P110AutoShots.request();
 				case 0x73 -> P110MerchantPackets.closeRequest();
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();

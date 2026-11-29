@@ -22,9 +22,10 @@ public final class P110AutoShotsTest
 	public static final class ShotProbe implements org.l2jmobius.gameserver.handler.IItemHandler
 	{
 		int charges;
+		final java.util.List<Integer> items = new java.util.ArrayList<>();
 		@Override public boolean onItemUse(org.l2jmobius.gameserver.model.actor.Playable player, org.l2jmobius.gameserver.model.item.instance.Item item, boolean force)
 		{
-			charges++; return true;
+			charges++; items.add(item.getId()); return true;
 		}
 	}
 	private interface Check { void run() throws Exception; }
@@ -70,11 +71,11 @@ public final class P110AutoShotsTest
 		});
 		check("Physical, spirit and blessed shots accept both shortcut and bar UI selectors", () ->
 		{
-			for (int item : new int[] {1835,1464,2509,2511,3947,3949,6645,6646,6647})
-				for (int state : new int[] {0,1}) for (int selector : new int[] {0,1,2,3,4})
+			for (int item : new int[] {1835,1464,2509,2511,3947,3949,5790,6645,6646,6647})
+				for (int state : new int[] {0,1,2,3}) for (int selector : new int[] {0,1,2,3,4})
 				{
 					final var c=client();final var packet=route(c,body(item,state,selector));
-					require(!c.closed && P110Fields.intValue(packet,"_itemId")==item && P110Fields.intValue(packet,"_type")==state,"Shot UI selector changed native toggle");
+					require(!c.closed && P110Fields.intValue(packet,"_itemId")==item && P110Fields.intValue(packet,"_type")== (state & 1),"Shot UI selector changed native toggle");
 				}
 		});
 		check("Autoshot wire slots are zero-based and decode to physical, magic and summon UI slots", () ->
@@ -92,7 +93,7 @@ public final class P110AutoShotsTest
 		check("Autoshot input rejects invalid states, out-of-range selectors, items and lengths", () ->
 		{
 			final var normalize = Class.forName("org.l2jmobius.gameserver.network.protocol.classic110.P110AutoShots").getMethod("normalize", byte[].class);
-			for (byte[] bad : List.of(body(1835, 2, 1), body(1835, 1, 5), body(57, 1, 1), new byte[11], new byte[13]))
+			for (byte[] bad : List.of(body(1835, 4, 1), body(1835, 1, 5), body(57, 1, 1), new byte[11], new byte[13]))
 			{
 				try { normalize.invoke(null, bad); throw new AssertionError("Invalid autoshot accepted"); }
 				catch (java.lang.reflect.InvocationTargetException expected) { require(expected.getCause() instanceof IllegalArgumentException, "Wrong malformed-shot failure"); }
@@ -109,9 +110,9 @@ public final class P110AutoShotsTest
 			};
 			logger.addHandler(handler);
 			try {
-				var data=ByteBuffer.allocate(15).order(ByteOrder.LITTLE_ENDIAN).put((byte)0xd0).putShort((short)0x0d).put(body(3947,2,2)).flip();
+				var data=ByteBuffer.allocate(15).order(ByteOrder.LITTLE_ENDIAN).put((byte)0xd0).putShort((short)0x0d).put(body(3947,4,2)).flip();
 				var packet=new ProtocolPacketHandler().handlePacket(ReadableBuffer.of(data),c);
-				require(packet==null && c.closed && reason.toString().contains("Malformed P110 autoshot: Invalid Classic autoshot fields: item=3947 state=2 selector=2"),"Missing scoped shot diagnostic: "+reason);
+				require(packet==null && c.closed && reason.toString().contains("Malformed P110 autoshot: Invalid Classic autoshot fields: item=3947 state=4 selector=2"),"Missing scoped shot diagnostic: "+reason);
 			} finally {logger.removeHandler(handler);}
 		});
 		check("Native Interlude autoshot reply stays unchanged", () ->
@@ -121,8 +122,8 @@ public final class P110AutoShotsTest
 		});
 		check("No-grade/C physical, spirit and blessed shots run native activation, recharge and disable", () ->
 		{
-			for (int shotId : new int[] {1835,1464,2509,2511,3947,3949}) for(int selector:new int[]{0,1,2}) {
-			final boolean magic=shotId==2509 || shotId==2511 || shotId==3947 || shotId==3949;
+			for (int shotId : new int[] {1835,1464,2509,2511,3947,3949,5790}) for(int selector:new int[]{0,1,2}) {
+			final boolean magic=shotId==5790 || shotId==2509 || shotId==2511 || shotId==3947 || shotId==3949;
 			final var grade=(shotId==1464 || shotId==2511 || shotId==3949) ? org.l2jmobius.gameserver.model.item.type.CrystalType.C : org.l2jmobius.gameserver.model.item.type.CrystalType.NONE;
 			final var c = client(); final var player = c.getPlayer();
 			InterludeWireFixtures.field(player, "_privateStoreType", org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE);
@@ -154,6 +155,42 @@ public final class P110AutoShotsTest
 			}
 			finally { org.l2jmobius.gameserver.handler.ItemHandler.getInstance().removeHandler(probe); }
 			}
+		});
+		check("Popup selection 5790/3/1 and regular/blessed switching preserve one active magic shot", () ->
+		{
+			final var c=client(); final var player=c.getPlayer();
+			InterludeWireFixtures.field(player,"_privateStoreType",org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE);
+			final var weapon=(org.l2jmobius.gameserver.model.item.Weapon)InterludeWireFixtures.allocate(org.l2jmobius.gameserver.model.item.Weapon.class);
+			InterludeWireFixtures.field(weapon,"_itemId",2369);
+			InterludeWireFixtures.field(weapon,"_crystalType",org.l2jmobius.gameserver.model.item.type.CrystalType.NONE);
+			final var equipped=P110GameplayWireTest.inventoryItem(701,2369,false);InterludeWireFixtures.field(equipped,"_itemTemplate",weapon);
+			((org.l2jmobius.gameserver.model.item.instance.Item[])P110Fields.value(player.getInventory(),"_paperdoll"))[7]=equipped;
+			for(int id:new int[]{1835,2509,3947,5790}) {
+				final var item=P110GameplayWireTest.inventoryItem(10000+id,id,false);InterludeWireFixtures.field(item,"_itemId",id);
+				InterludeWireFixtures.field(item.getTemplate(),"_defaultAction",id==1835?org.l2jmobius.gameserver.model.item.type.ActionType.SOULSHOT:org.l2jmobius.gameserver.model.item.type.ActionType.SPIRITSHOT);
+				InterludeWireFixtures.field(item.getTemplate(),"_crystalType",org.l2jmobius.gameserver.model.item.type.CrystalType.NONE);
+				InterludeWireFixtures.field(item.getTemplate(),"_handler","ShotProbe");player.getInventory().getItems().add(item);
+			}
+			final var probe=new ShotProbe();org.l2jmobius.gameserver.handler.ItemHandler.getInstance().registerHandler(probe);
+			try {
+				player.addAutoSoulShot(1835);
+				for(int id:new int[]{2509,3947,5790,2509,5790}) {
+					probe.items.clear();c.sent.clear();route(c,body(id,3,1)).run();
+					require(player.getAutoSoulShot().contains(id)&&player.getAutoSoulShot().contains(1835)&&player.getAutoSoulShot().size()==2,"popup retained old magic shot or removed physical shots");
+					require(probe.items.stream().filter(x->x!=1835).toList().equals(List.of(id)),"first-charge consumed old and new spiritshots");
+					player.rechargeShots(false,true);require(probe.items.stream().filter(x->x!=1835).toList().equals(List.of(id,id)),"subsequent magic recharge selected wrong shot");
+					require(c.sent.stream().anyMatch(x->x instanceof ExAutoSoulShot&&P110Fields.intValue(x,"_itemId")==id&&P110Fields.intValue(x,"_type")==1),"popup acknowledgement not active");
+					for(var packet:c.sent)InterludeWireFixtures.wire(packet,c,false);
+					require(!c.closed&&!c.isClassicProtocolRejected(),"popup selection disconnected Classic");
+				}
+				final var before=java.util.Set.copyOf(player.getAutoSoulShot());
+				InterludeWireFixtures.field(player,"_privateStoreType",org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.SELL);
+				route(c,body(3947,3,1)).run();require(player.getAutoSoulShot().equals(before),"native store refusal lost previous selection");
+				route(c,body(5790,3,1)).run();require(player.getAutoSoulShot().equals(before),"refused reselect lost active item");
+				InterludeWireFixtures.field(player,"_privateStoreType",org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE);
+				route(c,body(2514,3,1)).run();require(player.getAutoSoulShot().equals(before),"missing inventory item changed selection");
+				route(c,body(5790,2,1)).run();require(player.getAutoSoulShot().equals(java.util.Set.of(1835)),"popup inactive state failed to stop magic shots");
+			} finally {org.l2jmobius.gameserver.handler.ItemHandler.getInstance().removeHandler(probe);}
 		});
 		if (failures > 0) throw new AssertionError(failures + " autoshot checks failed");
 	}

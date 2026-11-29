@@ -740,6 +740,7 @@ final class PhantomPartySupport
 		// order is kept and sung once the party is back in reach (FPC-615).
 		if (!partyNearSinger(state))
 		{
+			traceOrder(state, "songs held: nobody of the party within " + SONG_REACH);
 			return false;
 		}
 		if (state.songQueue == null)
@@ -768,35 +769,75 @@ final class PhantomPartySupport
 			}
 			state.songs = fresh;
 			state.songQueue = new ArrayList<>(fresh);
+			traceOrder(state, "new song cycle: " + songNames(state.songQueue));
 		}
 		for (Iterator<Skill> it = state.songQueue.iterator(); it.hasNext();)
 		{
 			final Skill song = it.next();
 			if (npc.isSkillDisabled(song))
 			{
+				traceOrder(state, song.getName() + " waits: skill disabled (reuse " + npc.getSkillRemainingReuseTime(song.getReuseHashCode()) + " ms, allSkillsDisabled=" + npc.isAllSkillsDisabled() + ")");
 				continue; // its short reuse is still running: keep it in the cycle and sing the next one first
 			}
-			it.remove();
-			if (npc.getCurrentMp() < song.getMpConsume())
+			// The real cost: every dance already running makes the next one dearer (DanceConsumeAdditionalMp), so a check on the
+			// base cost let a dance through that the server then refused, and the order silently lost it (FPC-626).
+			final int cost = npc.getStat().getMpConsume(song) + npc.getStat().getMpInitialConsume(song);
+			if (npc.getCurrentMp() < cost)
 			{
-				continue; // can't pay for it this cycle
+				traceOrder(state, song.getName() + " waits: mp " + (int) npc.getCurrentMp() + " < " + cost);
+				if (state.songsRequested && !state.songMpWarned)
+				{
+					state.songMpWarned = true;
+					_mgr.deliver(state, "low on mp, " + ((state.role == PartyRole.SINGER) ? "rest of the songs" : "rest of the dances") + " when it's back");
+				}
+				return false; // keep it and the rest of the round for when MP is back; fight meanwhile
 			}
+			it.remove();
 			if (!readyToCast(npc))
 			{
 				state.songQueue.add(0, song); // getting up first; cast on the next tick
+				traceOrder(state, song.getName() + " waits: standing up");
 				return true;
 			}
 			npc.setTarget(npc);
-			castManaged(state, song);
+			final boolean started = castManaged(state, song);
+			final PhantomCombatController.Outcome outcome = (state.play == null) ? null : state.play.combat.lastOutcome();
+			if (!started && (outcome != PhantomCombatController.Outcome.REJECTED))
+			{
+				state.songQueue.add(0, song); // not tried this tick (busy or waiting on the reaction floor): keep it, sing it next
+			}
+			if (PhantomOrderTrace.on())
+			{
+				PhantomOrderTrace.log(npc, (started ? "sang " : (outcome == PhantomCombatController.Outcome.REJECTED) ? "DROPPED, refused: " : "kept, not tried: ") + song.getName() + " (controller " + outcome + ", " + PhantomOrderTrace.doing(npc) + ", left " + state.songQueue.size() + ")");
+			}
 			return true;
 		}
 		if (!state.songQueue.isEmpty())
 		{
+			traceOrder(state, "only songs on reuse left: " + songNames(state.songQueue));
 			return false; // only songs on reuse are left: fight meanwhile and sing them when they come back
+		}
+		if (PhantomOrderTrace.on() && state.songsRequested)
+		{
+			PhantomOrderTrace.log(npc, "song order finished");
 		}
 		state.songQueue = null;
 		state.songsRequested = false; // the cycle (or the order) is sung
 		return false;
+	}
+
+	private static String songNames(List<Skill> songs)
+	{
+		final StringBuilder sb = new StringBuilder();
+		for (Skill song : songs)
+		{
+			if (sb.length() > 0)
+			{
+				sb.append(", ");
+			}
+			sb.append(song.getName());
+		}
+		return sb.toString();
 	}
 
 	/** {@code true} when the leader switched this member's fight songs (singer) or dances (dancer) off (FPC-615). */
@@ -1157,6 +1198,7 @@ final class PhantomPartySupport
 			if (npc.calculateDistance2D(camp.anchor) > SUPPORT_RANGE)
 			{
 				_mgr.holdAtCamp(state, camp.anchor); // drifted from camp - get back before casting
+				traceOrder(state, "support tick: walking back to camp");
 				return;
 			}
 			// in range of the camp: fall through to normal heal/buff/res on whoever's fighting here
@@ -1170,6 +1212,7 @@ final class PhantomPartySupport
 					_mgr.driveFollow(state, anchor);
 				}
 			}
+			traceOrder(state, "support tick: anchor " + anchor.getName() + " out of range (" + (int) npc.calculateDistance2D(anchor) + " > " + SUPPORT_RANGE + ")");
 			return;
 		}
 
@@ -1397,6 +1440,7 @@ final class PhantomPartySupport
 		// disabling debuff and a res all still outrank it, but the routine upkeep below does not.
 		if (supportDefend(state))
 		{
+			traceOrder(state, "support tick taken by self defense (a mob is on this support)");
 			return;
 		}
 
@@ -1408,8 +1452,10 @@ final class PhantomPartySupport
 			state.rebuffTurn = !state.rebuffTurn;
 			if (state.rebuffTurn && forceRebuff(state))
 			{
+				traceOrder(state, "rebuff turn (2d) used");
 				return;
 			}
+			traceOrder(state, state.rebuffTurn ? "rebuff turn (2d) gave nothing, falling through" : "heal turn (2d skipped this tick)");
 		}
 
 		// 3) Recharge: an Elder/Shillien Elder refills a party caster's MP (healers first, then the tank, then other
@@ -1549,6 +1595,7 @@ final class PhantomPartySupport
 		// time left. Sits below res/heal so a long "buff all" can't get someone killed while it grinds through buffs.
 		if (state.rebuffing && forceRebuff(state))
 		{
+			traceOrder(state, "rebuff step 5 used");
 			return;
 		}
 
@@ -2224,6 +2271,10 @@ final class PhantomPartySupport
 		state.rebuffPartyCast = new HashSet<>();
 		state.rebuffTooFar = new ArrayList<>();
 		state.rebuffing = !targets.isEmpty();
+		if (PhantomOrderTrace.on())
+		{
+			PhantomOrderTrace.log(state.npc, "ORDER rebuff received: role=" + state.role + " support=" + state.isSupport() + " targets=" + targets.size() + " kit=" + buffs(state).size() + " buffs, " + PhantomOrderTrace.doing(state.npc));
+		}
 	}
 
 	/**
@@ -2313,10 +2364,12 @@ final class PhantomPartySupport
 				}
 				if (npc.isSkillDisabled(buff))
 				{
+					traceOrder(state, "rebuff " + buff.getName() + " waits: skill disabled (reuse " + npc.getSkillRemainingReuseTime(buff.getReuseHashCode()) + " ms, allSkillsDisabled=" + npc.isAllSkillsDisabled() + ")");
 					return true;
 				}
 				if (npc.getCurrentMp() < buff.getMpConsume())
 				{
+					traceOrder(state, "rebuff " + buff.getName() + " waits: mp " + (int) npc.getCurrentMp() + " < " + buff.getMpConsume());
 					return false; // out of MP: keep the order, but let the MP rest below run instead of standing dry (FPC-364)
 				}
 				if (!readyToCast(npc))
@@ -2330,7 +2383,12 @@ final class PhantomPartySupport
 				}
 				_mgr.dbgBuff(npc, target, buff, "rebuff");
 				npc.setTarget(target);
-				if (castClaimedBuff(state, target, buff))
+				final boolean started = castClaimedBuff(state, target, buff);
+				if (PhantomOrderTrace.on())
+				{
+					PhantomOrderTrace.log(npc, (started ? "rebuff cast " : "rebuff cast DID NOT START ") + buff.getName() + " on " + target.getName() + " (controller " + state.play.combat.lastOutcome() + ", refusals " + state.rebuffRefusals + ", " + PhantomOrderTrace.doing(npc) + ")");
+				}
+				if (started)
 				{
 					if (buff.getTargetType() == TargetType.PARTY)
 					{
@@ -2356,6 +2414,10 @@ final class PhantomPartySupport
 		if ((state.rebuffTooFar != null) && !state.rebuffTooFar.isEmpty())
 		{
 			_mgr.deliver(state, "couldn't reach " + String.join(", ", state.rebuffTooFar) + ", too far away"); // FPC-516
+		}
+		if (PhantomOrderTrace.on() && state.rebuffing)
+		{
+			PhantomOrderTrace.log(npc, "rebuff order finished");
 		}
 		state.rebuffing = false;
 		state.rebuffQueue = null;

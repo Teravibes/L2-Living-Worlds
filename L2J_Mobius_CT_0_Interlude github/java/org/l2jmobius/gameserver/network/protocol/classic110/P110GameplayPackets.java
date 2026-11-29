@@ -162,6 +162,15 @@ public final class P110GameplayPackets
 			case SystemMessage message -> systemMessage(message, client, buffer);
 			case ConfirmDlg dialog -> P110DialogPackets.write(dialog, buffer);
 			case ExShowScreenMessage message -> screenMessage(message, client, buffer);
+			case ShortBuffStatusUpdate effect ->
+			{
+				buffer.writeByte(0xFA);
+				buffer.writeInt(intValue(effect, "_skillId"));
+				buffer.writeShort(intValue(effect, "_skillLevel"));
+				buffer.writeShort(0); // Native Interlude has no skill sublevel.
+				buffer.writeInt(intValue(effect, "_duration"));
+			}
+			case MultiSellList list -> P110MultisellPackets.list(list, buffer);
 			case ItemList list -> P110ItemPackets.list(list, buffer);
 			case InventoryUpdate update -> P110ItemPackets.update(update, buffer);
 			case SpawnItem spawn -> P110ItemPackets.ground(spawn, false, buffer);
@@ -238,6 +247,7 @@ public final class P110GameplayPackets
 			case OnEventTrigger ignored -> 0xCF; // D emitter, B enabled; identical donor body.
 			case ShowMiniMap ignored -> 0xA3; // D map ID, B Seven Signs period; identical donor body.
 			case RadarControl ignored -> 0xF1; // D show, D type, DDD position; identical donor body.
+			case ExRegenMax ignored -> 0xFE01; // D enabled, D duration, D interval, F amount; matches native.
 			case ExSetCompassZoneCode ignored -> 0xFE33; // D zone flags
 			default -> -1;
 		};
@@ -347,7 +357,7 @@ public final class P110GameplayPackets
 		buffer.writeInt(intValue(packet, "_skillId"));
 		buffer.writeInt(intValue(packet, "_skillLevel"));
 		buffer.writeInt(intValue(packet, "_hitTime"));
-		buffer.writeInt(0); // No shared reuse group in the native packet.
+		buffer.writeInt(-1); // Classic sentinel: this cast does not share another skill's reuse.
 		buffer.writeInt(intValue(packet, "_reuseDelay"));
 		buffer.writeInt(caster.getX());
 		buffer.writeInt(caster.getY());

@@ -427,6 +427,8 @@ public class MultiSellChoose extends ClientPacket
 				su.addAttribute(StatusUpdate.CUR_LOAD, player.getCurrentLoad());
 				player.sendPacket(su);
 				
+				org.l2jmobius.gameserver.network.protocol.classic110.P110MultisellPackets.completed(player, entry);
+
 				// finally, give the tax to the castle...
 				if ((npc != null) && (entry.getTaxAmount() > 0))
 				{

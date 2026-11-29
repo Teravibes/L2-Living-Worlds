@@ -12,9 +12,13 @@ New-Item -ItemType Directory -Path $classes -Force | Out-Null
 $jars = @(Get-ChildItem (Join-Path $project 'dist/libs') -Filter '*.jar' | Where-Object Name -NotLike '*sources*' | ForEach-Object FullName)
 $classpath = (@($classes, (Join-Path $BuildDirectory 'bin')) + $jars) -join ';'
 $sources = @(Get-ChildItem (Join-Path $PSScriptRoot 'protocol') -Filter '*.java' | ForEach-Object FullName)
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/HealOverTime.java'
 & javac -proc:none -encoding UTF-8 -cp $classpath -d $classes @sources
 if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
 $tests = @(
+    'P110PotionLifecycleTest',
+    'P110SkillRegenTest',
+    'P110MultisellTest', 'P110NpcMultisellTest', 'P110BotCraftShopTest',
     'P110InventoryOrderTest', 'P110InventoryWeightTest', 'P110StoreCancelTest', 'P110StoreSelectionTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageTextTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageNativeTest',

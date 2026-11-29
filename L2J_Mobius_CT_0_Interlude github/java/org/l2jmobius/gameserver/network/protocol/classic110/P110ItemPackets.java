@@ -73,6 +73,8 @@ final class P110ItemPackets
 				buffer.writeShort(item.getChange());
 				writeItem(item, buffer);
 			}
+			// Match the native lifecycle of the reusable pending inventory update.
+			items.clear();
 		}
 	}
 

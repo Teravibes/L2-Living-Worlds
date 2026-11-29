@@ -260,9 +260,22 @@ fees without reading a nonexistent native header field. Fake-player recipe previ
 Classic trailer as real-player previews. The wire fixture now represents the actual native header.
 Tests include actual datapack lists, repeated native exchanges, seven refusal paths, unchanged Interlude
 behavior, actual recipe-shop packets and request decoding. Both JDK25/Ant builds and complete protocol
-suites pass. In-game exchange and bot crafting confirmation remains pending. Deploy GameServer.jar.
+suites pass. The owner reports these exchange and crafting corrections appear to work. Deploy GameServer.jar.
 
 The separate client map correction uses Classic region coordinates and texture names remapped to the
 client's existing string pool. It replaces system/MinimapRegion_Classic.dat after closing the client;
-keep a backup and restart the client. Structural round-trip and all 133 entries are checked, but visual
-label alignment still needs an in-game check. Client assets remain distributed outside this repository.
+keep a backup and restart the client. Structural round-trip and all 133 entries are checked, and the owner reports the map correction appears to work. Client assets remain distributed outside this repository.
+
+### Independent skill reuse and potion regeneration (2026-11-29)
+
+Classic skill lists and MagicSkillUse now use -1 for the absent shared reuse group, matching the Classic
+reference and the existing shortcut codec. Group 0 incorrectly grouped unrelated skills in the client.
+Skill IDs, levels, casting times, native reuse delays and server-side cooldown checks are unchanged.
+ExRegenMax uses the verified FE:01 layout, preserving native duration, interval and regeneration amount.
+This covers both potion use and restoration of an active healing effect during login.
+
+The new real-packet regression reproduces both sentinel defects and the missing codec on the old jar.
+All 62 targeted wire, field, recipient-state and Interlude compatibility checks pass after repair.
+Both JDK25/Ant builds and complete protocol suites pass. The local package changes only two protocol
+classes and preserves all other installed jar entries. Deploy GameServer.jar only; no client, config,
+database or saved-effect changes. In-game potion/relogin and skill-overlay checks remain pending.

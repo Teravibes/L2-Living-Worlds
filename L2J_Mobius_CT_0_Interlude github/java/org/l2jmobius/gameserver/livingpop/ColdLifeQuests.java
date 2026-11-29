@@ -600,7 +600,7 @@ final class ColdLifeQuests
 	static String[] skillErrand(ColdBot bot, Town town, Context context)
 	{
 		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot), context), context);
-		if ((lesson == null) || (lesson.learned().size() < SKILL_TRIP_MIN))
+		if ((lesson == null) || (lesson.learned().size() < SKILL_TRIP_MIN) || !skillTripDue(bot, lesson))
 		{
 			return new String[2];
 		}
@@ -610,6 +610,27 @@ final class ColdLifeQuests
 			reason,
 			((town != null) && (town.trainer(bot.getClassId()) != null)) ? null : masterBlocker(ClassPath.trainer(bot.getClassId()), "trainer", bot, town, context)
 		};
+	}
+
+	/**
+	 * FPC-628: whether skills waiting are worth a trip to the trainer of their own. At high XP rates a bot gained a level
+	 * every 10 to 20 minutes and went to its trainer after each one (36% of all town trips in a x100 run). Now a trip of
+	 * its own waits until a big batch waits or the oldest skill has waited a few levels; smaller batches are learned on the
+	 * next town visit for anything else (visitTrainer runs after every visit's errands).
+	 * @return whether the waiting lesson is big enough, or old enough, for a trip of its own
+	 */
+	static boolean skillTripDue(ColdBot bot, SkillPlanner.Lesson lesson)
+	{
+		if (lesson.learned().size() >= SKILL_TRIP_BIG)
+		{
+			return true;
+		}
+		int oldest = Integer.MAX_VALUE;
+		for (SkillPlanner.Entry entry : lesson.learned())
+		{
+			oldest = Math.min(oldest, entry.minLevel());
+		}
+		return (oldest != Integer.MAX_VALUE) && ((bot.getLevel() - oldest) >= SKILL_TRIP_LAG);
 	}
 
 	/** @return whether the bot has done its class quests (FPC-532: taken early) but is below the level the class change itself needs */
@@ -781,7 +802,7 @@ final class ColdLifeQuests
 			return true;
 		}
 		final String trainer = ClassPath.trainer(bot.getClassId());
-		if ((town.master(trainer) == null) && (lesson.learned().size() < SKILL_TRIP_MIN))
+		if ((town.master(trainer) == null) && ((lesson.learned().size() < SKILL_TRIP_MIN) || !skillTripDue(bot, lesson)))
 		{
 			return false; // a skill or two can wait for a visit to a town with its trainer
 		}

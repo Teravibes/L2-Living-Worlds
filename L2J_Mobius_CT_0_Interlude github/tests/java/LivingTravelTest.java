@@ -28,6 +28,7 @@ import java.util.function.Predicate;
 
 import org.l2jmobius.gameserver.livingpop.ClanGrudges;
 import org.l2jmobius.gameserver.livingpop.ClassPath;
+import org.l2jmobius.gameserver.livingpop.SkillPlanner;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.livingpop.Revenge;
@@ -375,6 +376,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testDryZonesShared();
 		testLeaveBadZones();
 		testLeaveAvoidedZoneWhenBroke();
+		testRestedInTownAndSkillTrips();
 		testGroundAvoidsAndPlannedAreas();
 		testGoalRoute();
 		testLivingChat();
@@ -1247,6 +1249,30 @@ public class LivingTravelTest extends LivingTestFixtures
 		runUntil(broke, 1L, context, events, b -> !"Near Woods".equals(b.getZone()) || events.stream().anyMatch(e -> e.text().contains("Leaves Near Woods for")));
 		check("FPC-624: a broke bot avoiding its zone leaves it for Far Hills on foot instead of hunting on there (" + events.stream().map(DecisionLog.Event::text).filter(t -> t.contains("zone") || t.contains("Moving")).limit(4).toList() + ")",
 			events.stream().anyMatch(e -> e.text().contains("Leaves Near Woods for Far Hills")) || "Far Hills".equals(broke.getZone()));
+	}
+
+	/** FPC-627 and FPC-628: a bot leaves town rested, and a few waiting skills wait for a town visit made for anything else. */
+	static void testRestedInTownAndSkillTrips() throws Exception
+	{
+		final ColdLife.Context context = riskyContext(0.0, 1_000_000_000L);
+		final ColdBot tired = bot(18, "Near Woods", 100_000L, 10L, 2L, 0);
+		tired.setTown("Alpha");
+		tired.setSimHp(5);
+		tired.setSimMp(3);
+		tired.setActivity(ColdLife.TO_TOWN);
+		tired.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		runUntil(tired, 1L, context, new ArrayList<>(), b -> ColdLife.IN_TOWN.equals(b.getActivity()) || ColdLife.HUNTING.equals(b.getActivity()));
+		check("FPC-627: a bot that reached town with 5 HP and 3 MP leaves it rested (" + tired.getSimHp() + ", " + tired.getSimMp() + ")", (tired.getSimHp() < 0) && (tired.getSimMp() < 0));
+		final ColdBot learner = bot(30, "Near Woods", 100_000L, 10L, 2L, 0);
+		final java.util.function.IntFunction<SkillPlanner.Entry> at = level -> new SkillPlanner.Entry(100 + level, 1, level, 100L, 0, 0L, false, 0, 1);
+		check("FPC-628: three skills of its own level are not a trip of their own", !ColdLife.skillTripDue(learner, new SkillPlanner.Lesson(List.of(at.apply(30), at.apply(30), at.apply(29)), 300L, 0L, 0, 0, 0)));
+		check("FPC-628: a skill that has waited three levels is", ColdLife.skillTripDue(learner, new SkillPlanner.Lesson(List.of(at.apply(30), at.apply(29), at.apply(27)), 300L, 0L, 0, 0, 0)));
+		final List<SkillPlanner.Entry> big = new ArrayList<>();
+		for (int i = 0; i < ColdLife.SKILL_TRIP_BIG; i++)
+		{
+			big.add(new SkillPlanner.Entry(200 + i, 1, 30, 100L, 0, 0L, false, 0, 1));
+		}
+		check("FPC-628: so is a batch of " + ColdLife.SKILL_TRIP_BIG + " skills", ColdLife.skillTripDue(learner, new SkillPlanner.Lesson(big, 1000L, 0L, 0, 0, 0)));
 	}
 
 	static void testLeaveBadZones() throws Exception

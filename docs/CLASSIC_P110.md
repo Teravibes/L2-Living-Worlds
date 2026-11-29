@@ -340,3 +340,18 @@ checks and first/middle/last raid pagination for all three filters. The local ov
 preserves unrelated server classes. Deploy GameServer.jar only; no client, datapack,
 config or database migration. In-game confirmation is pending. The separate
 accountcompanions ClanBots$MemberRow report remains pending its actual module source.
+
+
+### Visible raid pager using Market controls (2026-11-29)
+
+The owner confirmed macro save/delete persistence after relog, but raid pagination was
+still invisible after the texture-path repair. Classic raid navigation now uses Market's
+labelled Previous/Next buttons: 90 by 21 with sek.cbui94/sek.cbui92. Only raid pager
+buttons are replaced; filter/page bypass commands and native Interlude HTML are retained.
+
+P110RaidPaginationTest compares against MarketBoard's actual generated buttons and checks
+the real board sender, action cache, split wire frames and native bypass dispatch across
+all/alive/dead filters and first/middle/last pages (96 checks). Both JDK25/Ant builds,
+full protocol suites and final local-JAR checks pass. The local one-class overlay is
+installed with a backup; visual/click confirmation is pending. Deploy GameServer.jar only.
+No client, script, configuration or database changes are required.

@@ -30,8 +30,8 @@ public final class P110BoardLayoutTest
 			final String original = raid.replace("%navigation%", "").replace("%filters%", "").replace("%list%", "").replace("%message%", "").replace("%pages%", pages);
 			final String output = (String) render.invoke(null, classic, original);
 			if (output.contains("l2ui_ch3.next1") || output.contains("l2ui_ch3.prev1")) throw new AssertionError("Pagination still uses absent root textures");
-			if (page > 1 && (!output.contains("L2UI_CH3.Button.prev1_down") || !output.contains("bypass _bbsraid list " + filter + " " + (page - 1)))) throw new AssertionError("Previous-page texture or filtered link lost");
-			if (page < 16 && (!output.contains("L2UI_CH3.Button.next1_down") || !output.contains("bypass _bbsraid list " + filter + " " + (page + 1)))) throw new AssertionError("Next-page texture or filtered link lost");
+			if (page > 1 && (!output.contains("value=\"Previous\"") || !output.contains("bypass _bbsraid list " + filter + " " + (page - 1)))) throw new AssertionError("Previous-page label or filtered link lost");
+			if (page < 16 && (!output.contains("value=\"Next\"") || !output.contains("bypass _bbsraid list " + filter + " " + (page + 1)))) throw new AssertionError("Next-page label or filtered link lost");
 			if (!render.invoke(null, classic, output).equals(output)) throw new AssertionError("Pagination is not idempotent");
 			if (!render.invoke(null, legacy, original).equals(original)) throw new AssertionError("Interlude pagination changed");
 		}

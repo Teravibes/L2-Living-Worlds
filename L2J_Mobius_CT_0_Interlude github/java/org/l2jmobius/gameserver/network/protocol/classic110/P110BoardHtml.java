@@ -11,6 +11,7 @@ public final class P110BoardHtml
 	private P110BoardHtml() { }
 	private static final Pattern SHELL = Pattern.compile("(?is)<table\\s+width\\s*=\\s*[\"']?20[\"']?\\s*>");
 	private static final Pattern TAGS = Pattern.compile("(?is)<\\s*(/?)\\s*(table|td)\\b[^>]*>");
+	private static final Pattern RAID_PAGER = Pattern.compile("(?is)<button\\b(?=[^>]*\\baction\\s*=\\s*\"(bypass _bbsraid list (?:all|alive|dead) [0-9]+)\")(?=[^>]*\\bfore\\s*=\\s*\"l2ui_ch3\\.(?:Button\\.)?(prev1|next1)\")[^>]*>");
 	private record Replacement(int start, int end, String text) { }
 
 	private static String columns(String html)
@@ -46,6 +47,8 @@ public final class P110BoardHtml
 	public static String render(GameClient client, String html)
 	{
 		if (client == null || client.getProtocolProfile() != ProtocolProfile.CLASSIC_110 || html == null) return html;
+		// Match Market's labelled pager buttons; image-only raid controls remain blank in Classic.
+		html = RAID_PAGER.matcher(html).replaceAll(match -> "<button value=\"" + (match.group(2).equalsIgnoreCase("prev1") ? "Previous" : "Next") + "\" action=\"" + match.group(1) + "\" width=90 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\">");
 		// Classic stores the legacy pagination textures in its Button group.
 		html = html.replaceAll("(?i)(\\b(?:back|fore)\\s*=\\s*[\"']?)l2ui_ch3\\.(prev1|next1)(?=(?:_down|_over)?[\"'\\s>])", "$1L2UI_CH3.Button.$2");
 		// Modern/module pages already choose their own layout. Adapt only the legacy two-column shell.

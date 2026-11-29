@@ -265,3 +265,55 @@ sales to bot buy shops and closing those shops without disconnects in the Classi
 Six regression suites cover damage wire/native publication, saved order, weight and shop identity/close
 boundaries. JDK 25/Ant builds and the complete Classic/Interlude protocol suites pass in both repositories.
 Deploy GameServer.jar only. No client, login, database or configuration update is needed for these fixes.
+
+### NPC exchanges and manufacture windows (2026-11-29)
+
+Classic now serializes native MultiSellList windows and routes B0 selections to the native multisell
+handler. Prepared entry IDs, 64-bit display quantities, pagination and enchant/augmentation snapshots
+are retained; incoming quantities are checked before narrowing. Completion replies follow successful
+native exchanges only. NPC permission, materials, funds, capacity, weight and quantity limits remain
+authoritative. This covers Miss Queen's four weapon exchange lists and the blacksmith exchange lists.
+
+Real player and fake-player recipe shops share the Classic sell-list codec. It widens adena and recipe
+fees without reading a nonexistent native header field. Fake-player recipe previews use the same
+Classic trailer as real-player previews. The wire fixture now represents the actual native header.
+Tests include actual datapack lists, repeated native exchanges, seven refusal paths, unchanged Interlude
+behavior, actual recipe-shop packets and request decoding. Both JDK25/Ant builds and complete protocol
+suites pass. The owner reports these exchange and crafting corrections appear to work. Deploy GameServer.jar.
+
+The separate client map correction uses Classic region coordinates and texture names remapped to the
+client's existing string pool. It replaces system/MinimapRegion_Classic.dat after closing the client;
+keep a backup and restart the client. Structural round-trip and all 133 entries are checked, and the owner reports the map correction appears to work. Client assets remain distributed outside this repository.
+
+### Independent skill reuse and potion regeneration (2026-11-29)
+
+Classic skill lists and MagicSkillUse now use -1 for the absent shared reuse group, matching the Classic
+reference and the existing shortcut codec. Group 0 incorrectly grouped unrelated skills in the client.
+Skill IDs, levels, casting times, native reuse delays and server-side cooldown checks are unchanged.
+ExRegenMax uses the verified FE:01 layout, preserving native duration, interval and regeneration amount.
+This covers both potion use and restoration of an active healing effect during login.
+
+The new real-packet regression reproduces both sentinel defects and the missing codec on the old jar.
+All 62 targeted wire, field, recipient-state and Interlude compatibility checks pass after repair.
+Both JDK25/Ant builds and complete protocol suites pass. The local package changes only two protocol
+classes and preserves all other installed jar entries. Deploy GameServer.jar only; no client, config,
+database or saved-effect changes. The owner confirmed login, potion use and relog while a potion remains active without disconnects.
+The unrelated-skill overlay retest is still pending explicit confirmation.
+
+### Healing-potion short indicator (2026-11-29)
+
+ShortBuffStatusUpdate now uses Classic FA framing with skill ID, 16-bit level, zero sublevel and
+duration, including the all-zero reset. Native Interlude F4 frames remain unchanged. This complements
+the ExRegenMax mapping: native potion startup sends regeneration information, and EffectList's
+asynchronous icon publication sends the separate short-buff indicator during use and restored login.
+
+P110PotionLifecycleTest reproduces the missing short-buff codec through actual HealOverTime.onStart
+and EffectList.updateEffectIcons, rather than testing regeneration frames alone. It verifies both
+recipient states, the native reset path, exact field boundaries and unchanged Interlude frames in 52
+checks. The protocol harness compiles the real HealOverTime script for this test. Both JDK25/Ant builds
+and complete protocol suites pass; the final local jar passes this test and all 62 earlier reuse/regen
+checks. Deploy GameServer.jar only. No healing rules, saved effects, client files or scripts are changed.
+The owner confirmed successful login, potion use and active-effect relog without disconnects on
+2026-11-29. The separate map patch is distributed as LivingWorld-Classic-P110-map-fix-20261129.zip;
+copy its system/MinimapRegion_Classic.dat into the full client download as well when refreshing it.
+All other corrections in this follow-up require GameServer.jar only. No additional client files.

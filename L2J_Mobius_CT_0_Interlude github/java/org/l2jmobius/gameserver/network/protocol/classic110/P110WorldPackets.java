@@ -130,7 +130,7 @@ final class P110WorldPackets
 			buffer.writeShort(data.getInt());
 			buffer.writeShort(0); // CT0 has one skill level.
 			buffer.writeInt(data.getInt());
-			buffer.writeInt(0); // CT0 has no shared skill reuse group.
+			buffer.writeInt(-1); // Classic sentinel for independent native skill reuse.
 			buffer.writeByte(data.get());
 			buffer.writeByte(false); // Enchanting through the P110 client requires its own handler.
 		}

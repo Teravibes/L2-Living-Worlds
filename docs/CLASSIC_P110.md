@@ -353,5 +353,6 @@ P110RaidPaginationTest compares against MarketBoard's actual generated buttons a
 the real board sender, action cache, split wire frames and native bypass dispatch across
 all/alive/dead filters and first/middle/last pages (96 checks). Both JDK25/Ant builds,
 full protocol suites and final local-JAR checks pass. The local one-class overlay is
-installed with a backup; visual/click confirmation is pending. Deploy GameServer.jar only.
+installed with a backup. Owner confirmed visible Previous/Next buttons and successful raid page
+switching on 2026-11-29. Deploy GameServer.jar only.
 No client, script, configuration or database changes are required.

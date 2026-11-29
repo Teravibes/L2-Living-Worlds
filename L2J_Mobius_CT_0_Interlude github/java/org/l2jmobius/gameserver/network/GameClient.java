@@ -165,6 +165,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	@Override
 	public void onDisconnection()
 	{
+		org.l2jmobius.gameserver.network.protocol.classic110.P110StoreSelection.clear(this);
 		LOGGER_ACCOUNTING.finer("Client disconnected: " + this);
 		CombatService.connectionEnded(this);
 		if (hasFermataCapability(FermataProtocol.NEARBY_NPC_HEALTH))
@@ -259,6 +260,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	{
 		if (_player != player)
 		{
+			org.l2jmobius.gameserver.network.protocol.classic110.P110StoreSelection.clear(this);
 			CombatService.connectionEnded(this);
 			MacroSharing.disconnect(this);
 			closeFermataPartyViews();
@@ -343,7 +345,15 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		}
 		else
 		{
-			writePacket(packet);
+			if (getProtocolProfile() == ProtocolProfile.CLASSIC_110 && org.l2jmobius.gameserver.network.protocol.classic110.P110StoreSelection.isWindow(packet))
+			{
+				synchronized (this)
+				{
+					org.l2jmobius.gameserver.network.protocol.classic110.P110StoreSelection.remember(this, packet);
+					writePacket(packet);
+				}
+			}
+			else writePacket(packet);
 		}
 
 		// Stock opens/clears the Classic window, so publish the sell pane after it.
@@ -361,6 +371,13 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		{
 			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110GameplayPackets.questInventory(items));
 			org.l2jmobius.gameserver.network.protocol.classic110.P110AutoShots.synchronize(this);
+		}
+
+		// Classic inventory weight/capacity has its own immutable companion packet.
+		if (getProtocolProfile() == ProtocolProfile.CLASSIC_110)
+		{
+			var weight = org.l2jmobius.gameserver.network.protocol.classic110.P110InventoryWeight.companion(this, packet);
+			if (weight != null) writePacket(weight);
 		}
 
 		// Run packet implementation.

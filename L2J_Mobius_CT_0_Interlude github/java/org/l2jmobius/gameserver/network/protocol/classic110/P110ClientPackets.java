@@ -141,6 +141,17 @@ public final class P110ClientPackets
 				recordUnsupported(opcode, body.length);
 				return null;
 			}
+			if (state == ConnectionState.IN_GAME)
+			{
+				if (opcode == 0x9F)
+				{
+					body = P110StoreSelection.resolve(client, body);
+					if (body == null) return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
+				}
+				else if ((opcode == 0x83 && ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt(4) == 0)
+					|| (opcode == 0x9A && ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt() == 0)
+					|| (opcode == 0x31 && ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt(4) == 0)) P110StoreSelection.clear(client);
+			}
 			validateStrings(opcode, state, body);
 			return new Dispatch(state, nativePacket, body);
 		}
@@ -306,6 +317,7 @@ public final class P110ClientPackets
 				case 0xC -> new org.l2jmobius.gameserver.network.clientpackets.RequestChangePartyLeader();
 				case 0x1B -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelStart();
 				case 0x1C -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelAnswerStart();
+				case 0x24 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSaveInventoryOrder();
 				case 0x25 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExitPartyMatchingWaitingRoom();
 				case 0x2D -> new org.l2jmobius.gameserver.network.clientpackets.RequestExMPCCShowPartyMembersInfo();
 				case 0x2F -> new org.l2jmobius.gameserver.network.clientpackets.RequestAskJoinPartyRoom();
@@ -318,6 +330,13 @@ public final class P110ClientPackets
 			{
 				byte[] body=buffer.readBytes(buffer.remaining());
 				body=P110ClanInput.normalizeExtended(opcode,body);
+				if (opcode == 0x24)
+				{
+					if (body.length < Integer.BYTES) throw new IllegalArgumentException("Missing inventory order count");
+					final int count = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt();
+					if (count < 0 || count > 125 || body.length != Integer.BYTES + count * 2 * Integer.BYTES)
+						throw new IllegalArgumentException("Invalid inventory order count/length");
+				}
 				if(opcode==0x0D)
 				{
 					try { body=P110AutoShots.normalize(body); }
@@ -501,6 +520,12 @@ public final class P110ClientPackets
 			{
 				long start=System.nanoTime();long queuedMs=(start-_queuedAt)/1000000;
 				try {
+                    if (_nativePacket instanceof org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreSell
+                        && !P110StoreSelection.live(client, _body))
+                    {
+                        client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET);
+                        return;
+                    }
                     _run.run();
                     if ((_nativePacket instanceof Appearing) && (client.getPlayer() != null)) {
                         var player=client.getPlayer();

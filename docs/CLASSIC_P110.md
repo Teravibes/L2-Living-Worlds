@@ -229,3 +229,20 @@ automatically, so this fix requires no additional manifest entry.
 
 Verification: both isolated JDK25/Ant builds and complete Classic/Interlude protocol suites pass.
 Focused source review found no actionable issues; live store retention/purchase remains pending.
+
+### Combat text, inventory and buy-shop corrections (2026-11-29)
+
+Classic damage status now includes the damage source and normal/DOT kind, including small HP changes
+and player damage that would otherwise be delayed. Native Interlude status frames remain unchanged.
+RequestSaveInventoryOrder delegates to the native owner-checked persistence path with exact row bounds.
+Inventory publications carry immutable current-weight/capacity companions for login, purchases and use.
+Buy-shop replies resolve advertised slots to the exact inventory objects shown to that session, with
+item, enchant, price, quantity and duplicate checks. Execution rechecks current object identity after
+queue delay. Closing a shop accepts exact empty selections; malformed payloads remain rejected.
+Shop snapshots clear on close, character changes and disconnect and follow outgoing window order.
+
+The owner confirmed floating damage, saved positions after relog, weight after purchase/use/relog,
+sales to bot buy shops and closing those shops without disconnects in the Classic client.
+Six regression suites cover damage wire/native publication, saved order, weight and shop identity/close
+boundaries. JDK 25/Ant builds and the complete Classic/Interlude protocol suites pass in both repositories.
+Deploy GameServer.jar only. No client, login, database or configuration update is needed for these fixes.

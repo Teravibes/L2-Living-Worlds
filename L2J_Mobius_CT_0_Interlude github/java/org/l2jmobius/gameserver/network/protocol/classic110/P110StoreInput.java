@@ -17,7 +17,7 @@ public final class P110StoreInput
 		if (sell && (packageSale != 0) && (packageSale != 1)) throw new IllegalArgumentException("Invalid package-sale flag");
 		final int count = input.getInt();
 		final int rowSize = sell ? 20 : 54;
-		if ((count < 1) || (count > PlayerConfig.MAX_ITEM_IN_PACKET) || ((long)count * rowSize != input.remaining())) throw new IllegalArgumentException("Invalid P110 store row count");
+		if ((count < 0) || (count > PlayerConfig.MAX_ITEM_IN_PACKET) || ((long)count * rowSize != input.remaining())) throw new IllegalArgumentException("Invalid P110 store row count");
 		final ByteBuffer output = ByteBuffer.allocate((sell ? 8 : 4) + count * (sell ? 12 : 16)).order(ByteOrder.LITTLE_ENDIAN);
 		if (sell) output.putInt(packageSale);
 		output.putInt(count);

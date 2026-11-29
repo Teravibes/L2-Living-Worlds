@@ -79,6 +79,11 @@ public class Q00246_PossessorOfAPreciousSoul3 extends Quest
 		// Caradine
 		if (event.equalsIgnoreCase("31740-04.htm"))
 		{
+			if (!st.isCreated() || !player.isSubClassActive() || (player.getLevel() < 65) || !hasLetterOrPreviousPart(player))
+			{
+				return null;
+			}
+			
 			st.startQuest();
 			takeItems(player, CARADINE_LETTER_2, 1);
 		}
@@ -141,7 +146,7 @@ public class Q00246_PossessorOfAPreciousSoul3 extends Quest
 		{
 			case State.CREATED:
 			{
-				if (hasQuestItems(player, CARADINE_LETTER_2))
+				if (hasLetterOrPreviousPart(player))
 				{
 					if (!player.isSubClassActive() || (player.getLevel() < 65))
 					{
@@ -300,5 +305,22 @@ public class Q00246_PossessorOfAPreciousSoul3 extends Quest
 				}
 			}
 		}
+	}
+	
+	/**
+	 * The letter that starts this part is taken when the quest starts, so a player who cancelled the quest has none left and the previous part
+	 * never gives another. A finished previous part counts as the letter (FPC-619).
+	 * @param player the player
+	 * @return {@code true} if the player has the letter or finished the previous part
+	 */
+	private static boolean hasLetterOrPreviousPart(Player player)
+	{
+		if (hasQuestItems(player, CARADINE_LETTER_2))
+		{
+			return true;
+		}
+		
+		final QuestState previous = player.getQuestState("Q00242_PossessorOfAPreciousSoul2");
+		return (previous != null) && previous.isCompleted();
 	}
 }

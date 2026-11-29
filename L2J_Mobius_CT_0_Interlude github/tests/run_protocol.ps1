@@ -15,10 +15,13 @@ $sources = @(Get-ChildItem (Join-Path $PSScriptRoot 'protocol') -Filter '*.java'
 & javac -proc:none -encoding UTF-8 -cp $classpath -d $classes @sources
 if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
 $tests = @(
+    'P110InventoryOrderTest', 'P110InventoryWeightTest', 'P110StoreCancelTest', 'P110StoreSelectionTest',
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageTextTest',
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageNativeTest',
     'P110InterludeCompatibilityTest', 'LoginProtocolCompatibilityTest', 'P110LoginConfigTest',
     'P110RoutingTest', 'P110GameplayWireTest', 'P110AdminTutorialTest', 'P110WarehouseTest',
     'P110RecommendationTest', 'P110ShortcutInputTest', 'P110ShortcutRegistrationTest',
-    'P110AutoShotsTest', 'P110BoardLayoutTest', 'P110CommunityBoardTest', 'P110NpcShopTest', 'P110TransactionInputTest', 'P110ActionCatalogTest', 'P110OfflineShopTest', 'P110StoreInputTest',
+    'P110AutoShotsTest', 'P110BoardLayoutTest', 'P110CommunityBoardTest', 'P110NpcShopTest', 'P110TransactionInputTest', 'P110ActionCatalogTest', 'P110OfflineShopTest', 'P110InventoryLifecycleTest', 'P110StoreInputTest',
     'P110ClanHallTest', 'P110ClanTest', 'P110ClanInputTest', 'P110ClanWarehouseTest', 'P110FamilyStateTest', 'P110PartySpelledTest', 'P110CrestTest', 'P110WorldRequestsTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorTest',

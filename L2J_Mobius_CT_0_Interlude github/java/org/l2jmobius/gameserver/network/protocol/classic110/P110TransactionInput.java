@@ -54,7 +54,7 @@ public final class P110TransactionInput {
   }
   if(opcode==0x83 || opcode==0x9F){
    boolean buy=opcode==0x83;ByteBuffer in=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);int owner=in.getInt(),count=in.getInt(),row=buy?20:42;
-   if(owner<1 || count<1 || count>org.l2jmobius.gameserver.config.PlayerConfig.MAX_ITEM_IN_PACKET || (long)count*row!=in.remaining())throw new IllegalArgumentException("Invalid private-store transaction");
+   if(owner<0 || (count>0 && owner==0) || count<0 || count>org.l2jmobius.gameserver.config.PlayerConfig.MAX_ITEM_IN_PACKET || (long)count*row!=in.remaining())throw new IllegalArgumentException("Invalid private-store transaction");
    ByteBuffer out=ByteBuffer.allocate(8+count*(buy?12:20)).order(ByteOrder.LITTLE_ENDIAN).putInt(owner).putInt(count);
    for(int i=0;i<count;i++){
     int object=in.getInt();if(object<1)throw new IllegalArgumentException("Invalid store object/slot");out.putInt(object);

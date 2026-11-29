@@ -374,6 +374,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testWaryAfterDeath();
 		testDryZonesShared();
 		testLeaveBadZones();
+		testLeaveAvoidedZoneWhenBroke();
 		testGroundAvoidsAndPlannedAreas();
 		testGoalRoute();
 		testLivingChat();
@@ -1232,6 +1233,20 @@ public class LivingTravelTest extends LivingTestFixtures
 		final List<DecisionLog.Event> newbieEvents = new ArrayList<>();
 		runUntil(newbie, 2_000L, context, newbieEvents, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
 		check("but a young bot goes back to its newbie grounds", "Newbie Field".equals(newbie.getZone()));
+	}
+
+	/** FPC-624: a bot that avoids its zone but can pay for no other still leaves it, on foot to the nearest zone that fits. */
+	static void testLeaveAvoidedZoneWhenBroke() throws Exception
+	{
+		final ColdLife.Context context = riskyContext(0.0, 1_000_000_000L);
+		// Level 18, no adena, avoiding Near Woods (walkable, 10 to 20); the only other zone that fits, Far Hills (15 to 25), needs a 2,000 gatekeeper.
+		final ColdBot broke = bot(18, "Near Woods", 0L, 10L, 0L, 5000);
+		broke.setTown("Alpha");
+		ColdLife.avoidZone(broke, "Near Woods", 0L, 3_600_000L);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		runUntil(broke, 1L, context, events, b -> !"Near Woods".equals(b.getZone()) || events.stream().anyMatch(e -> e.text().contains("Leaves Near Woods for")));
+		check("FPC-624: a broke bot avoiding its zone leaves it for Far Hills on foot instead of hunting on there (" + events.stream().map(DecisionLog.Event::text).filter(t -> t.contains("zone") || t.contains("Moving")).limit(4).toList() + ")",
+			events.stream().anyMatch(e -> e.text().contains("Leaves Near Woods for Far Hills")) || "Far Hills".equals(broke.getZone()));
 	}
 
 	static void testLeaveBadZones() throws Exception

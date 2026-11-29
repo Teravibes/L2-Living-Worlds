@@ -131,8 +131,10 @@ public final class P110ActorPackets
 			(updates.containsKey(StatusUpdate.CUR_HP) || updates.containsKey(StatusUpdate.CUR_MP) || updates.containsKey(StatusUpdate.CUR_CP));
 		buffer.writeByte(0x18);
 		buffer.writeInt(id);
-		buffer.writeInt(0); // CT0 packet carries no caster
-		buffer.writeByte(visible);
+		final var change = ((StatusUpdate) packet).getClassicChange();
+		final boolean combatHp = change.sourceId() != 0 && updates.containsKey(StatusUpdate.CUR_HP);
+		buffer.writeInt(combatHp ? change.sourceId() : 0);
+		buffer.writeByte(combatHp ? change.type() : (visible ? 1 : 0));
 		buffer.writeByte(updates.size());
 		for (var entry : updates.entrySet())
 		{

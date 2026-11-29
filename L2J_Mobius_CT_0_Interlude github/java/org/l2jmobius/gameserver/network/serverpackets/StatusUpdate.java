@@ -60,6 +60,7 @@ public class StatusUpdate extends ServerPacket
 	public static final int MAX_CP = 0x22;
 	
 	private final int _objectId;
+	private final org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.Change _classicChange;
 	private final List<Attribute> _attributes = new ArrayList<>();
 	
 	private static class Attribute
@@ -84,6 +85,7 @@ public class StatusUpdate extends ServerPacket
 	public StatusUpdate(int objectId)
 	{
 		_objectId = objectId;
+		_classicChange = org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.capture(objectId);
 	}
 	
 	/**
@@ -92,7 +94,12 @@ public class StatusUpdate extends ServerPacket
 	 */
 	public StatusUpdate(WorldObject object)
 	{
-		_objectId = object.getObjectId();
+		this(object.getObjectId());
+	}
+
+	public org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.Change getClassicChange()
+	{
+		return _classicChange;
 	}
 	
 	public void addAttribute(int id, int level)

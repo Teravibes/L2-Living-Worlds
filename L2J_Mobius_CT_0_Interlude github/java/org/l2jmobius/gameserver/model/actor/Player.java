@@ -4200,6 +4200,7 @@ public class Player extends Playable
 	@Override
 	public void broadcastStatusUpdate()
 	{
+		org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.playerStatusChanged(this);
 		if (_broadcastStatusUpdateTask == null)
 		{
 			_broadcastStatusUpdateTask = ThreadPool.schedule(() ->
@@ -11583,7 +11584,8 @@ public class Player extends Playable
 		}
 		
 		// Living World: preserve native CP, shields, transfer and rejection rules before notifying modules.
-		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT))
+		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT);
+			var classicText = org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.enter(getObjectId(), attacker == null ? 0 : attacker.getObjectId(), isDOT))
 		{
 		try (CombatCapture.Origin combatOrigin = CombatCapture.damageOrigin(this, attacker, skill))
 			{

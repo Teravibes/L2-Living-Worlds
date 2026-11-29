@@ -117,7 +117,7 @@ OVERRIDES = [
     {"ground": "Cursed Village", "action": "keep_separate", "area": ("Forest of the Dead, Center", "The Center of the Forest of the Dead", 62, 68, None, None, None)},
     # Grounds a thin landing hid (centered on their monsters, as Dragon Valley and the Wastelands are):
     {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Anghel Waterfall", "Anghel Waterfall", 49, 53, None, None, None)},
-    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Cruma Marshlands", "The Center of the Cruma Marshlands", 41, 45, None, None, None)},
+    {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Cruma Marshlands", "The Center of the Cruma Marshlands", 25, 35, -5000, None, None)},
     {"ground": "Enchanted Valley, Center", "action": "keep_separate", "recenter": 12000, "area": ("Enchanted Valley, Northern Region", "Enchanted Valley, Northern Region", 40, 44, None, None, None)},
     {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Frozen Labyrinth", "Frozen Labyrinth", 50, 54, None, None, None)},
     {"ground": None, "action": "keep_separate", "recenter": 12000, "area": ("Frost Lake", "Frost Lake", 50, 54, None, None, None)},

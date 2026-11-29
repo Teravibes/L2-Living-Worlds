@@ -140,6 +140,19 @@ final class ColdLifeTravel
 					lastResort = true;
 				}
 			}
+			else if ((choice == null) && (zone != null) && here.avoids(zone))
+			{
+				// FPC-624: it stays away from its zone (deaths, or nothing it could fight there) but no zone it can pay for fits: it walks to the nearest
+				// one on its land rather than hunting on where it found nothing. Aeltha, with no adena, logged "stays away" four times in Tanor Canyon
+				// and hunted there for 2.5 hours.
+				final ZoneChooser.Choice walk = ZoneChooser.walkFallback(here, catalog);
+				if ((walk != null) && !walk.zone().name().equals(zone.name()))
+				{
+					betterZone = walk.zone().name();
+					moveReason = ZoneChooser.leaveReason(here, catalog);
+					lastResort = true;
+				}
+			}
 		}
 
 		final ZoneChooser.Choice questWay = (town == null) ? null : questWay(bot, town, now, context);

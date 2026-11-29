@@ -923,12 +923,15 @@ public final class ColdLoop
 	/** @return whether the hunter would lose the fight: by its matchup table when it has one for every monster in it, else by the quick check */
 	static boolean loses(Player body, Monster target, List<Monster> joined, Judge judge)
 	{
+		// FPC-623: its HP is read before the table judges the fight: a row made now plays its fights on this same body and leaves it at their end
+		// HP, so read after, every fight of a look past a new monster type was judged against the 1 HP a measuring fight left.
+		final double hp = body.getCurrentHp();
 		final double taken = (judge == null) ? Double.NaN : judge.hpTaken(target, joined);
 		if (Double.isNaN(taken))
 		{
 			return PhantomManager.outmatchedBy(body, target, joined);
 		}
-		return taken > (body.getCurrentHp() * PhantomFightRules.HP_BUDGET);
+		return taken > (hp * PhantomFightRules.HP_BUDGET);
 	}
 
 	/**
@@ -960,7 +963,7 @@ public final class ColdLoop
 				}
 				continue;
 			}
-			final int blocked = blockReason(m, taken);
+			final int blocked = blockReason(m, taken, start);
 			if (blocked != 0)
 			{
 				if (seen != null)
@@ -1024,7 +1027,7 @@ public final class ColdLoop
 		for (int i = 0; (i < candidates.size()) && (i < CANDIDATES); i++)
 		{
 			final Monster candidate = candidates.get(i);
-			final List<Monster> pulled = PhantomManager.aggroPulled(candidate, nearby);
+			final List<Monster> pulled = withEscorts(candidate, PhantomManager.aggroPulled(candidate, nearby));
 			body.setXYZInvisible((int) x, (int) y, z); // outmatchedBy reads the body's stats against the live monster
 			if (loses(body, candidate, pulled, judge))
 			{
@@ -1080,6 +1083,13 @@ public final class ColdLoop
 				joined.add(m);
 			}
 		}
+		for (Monster escort : escorts(target))
+		{
+			if (!joined.contains(escort) && !taken.contains(escort.getObjectId()))
+			{
+				joined.add(escort); // its escorts fight beside it (FPC-622: only a quest monster with escorts is ever taken)
+			}
+		}
 		joined.sort(Comparator.comparingDouble(m -> m.calculateDistance2D(target)));
 		return joined;
 	}
@@ -1127,7 +1137,7 @@ public final class ColdLoop
 				continue;
 			}
 			final double far = Math.hypot(m.getX() - x, m.getY() - y);
-			if ((far <= searchRange()) || (far >= bestFar) || (blockReason(m, taken) != 0))
+			if ((far <= searchRange()) || (far >= bestFar) || (blockReason(m, taken, start) != 0))
 			{
 				continue;
 			}
@@ -1143,6 +1153,61 @@ public final class ColdLoop
 			bestFar = far;
 		}
 		return best;
+	}
+
+	/**
+	 * FPC-622: as {@link #blockReason(Monster, Set)}, but a quest monster that comes with escorts (Trial of the Challenger's Shyslassys, Gorr, Baraham and
+	 * Succubus Queen) is open to the bot whose class quest hunts it. It was passed over as a group monster, so every such quest waited out its stall timer.
+	 * @param start the hunter's span (its quest's monsters), or null
+	 * @return why a cold bot may not take the monster, or 0 when it may
+	 */
+	static int blockReason(Monster m, Set<Integer> taken, Start start)
+	{
+		final int reason = blockReason(m, taken);
+		return ((reason == PickTally.RAID_OR_GROUP) && escortedQuestTarget(m, start)) ? 0 : reason;
+	}
+
+	/** @return whether the monster leads escorts and is one its quest's hunt asks for (FPC-622): never a raid, a raid's minion, a minion or one in an instance */
+	static boolean escortedQuestTarget(Monster m, Start start)
+	{
+		return (start != null) && questTarget(m, start) && !m.isRaid() && !m.isRaidMinion() && (m.getLeader() == null) && (m.getInstanceId() == 0);
+	}
+
+	/** @return the living escorts of a monster that leads them, on its floor (FPC-622): they fight beside it, so they join every fight with it */
+	static List<Monster> escorts(Monster leader)
+	{
+		final List<Monster> out = new ArrayList<>();
+		if (!leader.hasMinions())
+		{
+			return out;
+		}
+		for (Monster minion : leader.getMinionList().getSpawnedMinions())
+		{
+			if ((minion != null) && !ColdWorld.dead(minion) && !minion.isAlikeDead() && !otherFloor(minion, leader))
+			{
+				out.add(minion);
+			}
+		}
+		return out;
+	}
+
+	/** @return the monsters pulled with the target, its escorts added (FPC-622) */
+	private static List<Monster> withEscorts(Monster target, List<Monster> pulled)
+	{
+		final List<Monster> escorts = escorts(target);
+		if (escorts.isEmpty())
+		{
+			return pulled;
+		}
+		final List<Monster> out = new ArrayList<>(pulled);
+		for (Monster escort : escorts)
+		{
+			if (!out.contains(escort))
+			{
+				out.add(escort);
+			}
+		}
+		return out;
 	}
 
 	/** @return why a cold bot may not take the monster (a {@link PickTally} reason), or 0 when it may */
@@ -1289,7 +1354,7 @@ public final class ColdLoop
 			else if (Math.hypot(m.getX() - x, m.getY() - y) > searchRange())
 			{
 				far++;
-				if (blockReason(m, taken) != 0)
+				if (blockReason(m, taken, start) != 0)
 				{
 					farTaken++;
 				}
@@ -1306,7 +1371,7 @@ public final class ColdLoop
 					farOpen++;
 				}
 			}
-			else if (!free(m, taken))
+			else if (blockReason(m, taken, start) != 0)
 			{
 				busy++;
 			}
@@ -1321,7 +1386,7 @@ public final class ColdLoop
 			else
 			{
 				body.setXYZInvisible((int) x, (int) y, z);
-				final List<Monster> pulled = PhantomManager.aggroPulled(m, nearby);
+				final List<Monster> pulled = withEscorts(m, PhantomManager.aggroPulled(m, nearby));
 				if (loses(body, m, pulled, judge))
 				{
 					lose++;

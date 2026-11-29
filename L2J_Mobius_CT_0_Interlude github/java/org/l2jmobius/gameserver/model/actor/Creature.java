@@ -734,7 +734,13 @@ public abstract class Creature extends WorldObject
 	{
 		TargetFrames.changed(this);
 		
-		if (_status.getStatusListener().isEmpty() || !needHpUpdate())
+		if (_status.getStatusListener().isEmpty())
+		{
+			return;
+		}
+		final boolean normalHpUpdate = needHpUpdate();
+		final boolean classicCombat = org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.capture(getObjectId()).sourceId() != 0;
+		if (!normalHpUpdate && !classicCombat)
 		{
 			return;
 		}
@@ -748,7 +754,7 @@ public abstract class Creature extends WorldObject
 		// Send the Server->Client packet StatusUpdate with current HP and MP
 		for (Creature temp : _status.getStatusListener())
 		{
-			if ((temp != null) && !TargetFrames.replacesTargetStatus(temp, this))
+			if ((temp != null) && (normalHpUpdate || (classicCombat && org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.isClassic(temp))) && !TargetFrames.replacesTargetStatus(temp, this))
 			{
 				temp.sendPacket(su);
 			}
@@ -6704,7 +6710,8 @@ public abstract class Creature extends WorldObject
 		
 		// Living World: measure committed HP/CP changes; native status handling still owns all damage rules.
 		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT);
-			CombatCapture.Origin combatOrigin = CombatCapture.damageOrigin(this, attacker, skill))
+			CombatCapture.Origin combatOrigin = CombatCapture.damageOrigin(this, attacker, skill);
+			var classicText = org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.enter(getObjectId(), attacker == null ? 0 : attacker.getObjectId(), isDOT))
 		{
 			_status.reduceHp(amount, attacker, awake, isDOT, false);
 		}

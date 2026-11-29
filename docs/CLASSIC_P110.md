@@ -279,3 +279,18 @@ All 62 targeted wire, field, recipient-state and Interlude compatibility checks 
 Both JDK25/Ant builds and complete protocol suites pass. The local package changes only two protocol
 classes and preserves all other installed jar entries. Deploy GameServer.jar only; no client, config,
 database or saved-effect changes. In-game potion/relogin and skill-overlay checks remain pending.
+
+### Healing-potion short indicator (2026-11-29)
+
+ShortBuffStatusUpdate now uses Classic FA framing with skill ID, 16-bit level, zero sublevel and
+duration, including the all-zero reset. Native Interlude F4 frames remain unchanged. This complements
+the ExRegenMax mapping: native potion startup sends regeneration information, and EffectList's
+asynchronous icon publication sends the separate short-buff indicator during use and restored login.
+
+P110PotionLifecycleTest reproduces the missing short-buff codec through actual HealOverTime.onStart
+and EffectList.updateEffectIcons, rather than testing regeneration frames alone. It verifies both
+recipient states, the native reset path, exact field boundaries and unchanged Interlude frames in 52
+checks. The protocol harness compiles the real HealOverTime script for this test. Both JDK25/Ant builds
+and complete protocol suites pass; the final local jar passes this test and all 62 earlier reuse/regen
+checks. Deploy GameServer.jar only. No healing rules, saved effects, client files or scripts are changed.
+Local installation is backed up; in-game potion and active-effect relog confirmation remains pending.

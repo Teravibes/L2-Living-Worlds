@@ -162,6 +162,14 @@ public final class P110GameplayPackets
 			case SystemMessage message -> systemMessage(message, client, buffer);
 			case ConfirmDlg dialog -> P110DialogPackets.write(dialog, buffer);
 			case ExShowScreenMessage message -> screenMessage(message, client, buffer);
+			case ShortBuffStatusUpdate effect ->
+			{
+				buffer.writeByte(0xFA);
+				buffer.writeInt(intValue(effect, "_skillId"));
+				buffer.writeShort(intValue(effect, "_skillLevel"));
+				buffer.writeShort(0); // Native Interlude has no skill sublevel.
+				buffer.writeInt(intValue(effect, "_duration"));
+			}
 			case MultiSellList list -> P110MultisellPackets.list(list, buffer);
 			case ItemList list -> P110ItemPackets.list(list, buffer);
 			case InventoryUpdate update -> P110ItemPackets.update(update, buffer);

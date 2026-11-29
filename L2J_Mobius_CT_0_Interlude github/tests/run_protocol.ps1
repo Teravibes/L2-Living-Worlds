@@ -15,6 +15,7 @@ $sources = @(Get-ChildItem (Join-Path $PSScriptRoot 'protocol') -Filter '*.java'
 & javac -proc:none -encoding UTF-8 -cp $classpath -d $classes @sources
 if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
 $tests = @(
+    'P110MultisellTest', 'P110NpcMultisellTest', 'P110BotCraftShopTest',
     'P110InventoryOrderTest', 'P110InventoryWeightTest', 'P110StoreCancelTest', 'P110StoreSelectionTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageTextTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageNativeTest',

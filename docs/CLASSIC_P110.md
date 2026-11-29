@@ -246,3 +246,23 @@ sales to bot buy shops and closing those shops without disconnects in the Classi
 Six regression suites cover damage wire/native publication, saved order, weight and shop identity/close
 boundaries. JDK 25/Ant builds and the complete Classic/Interlude protocol suites pass in both repositories.
 Deploy GameServer.jar only. No client, login, database or configuration update is needed for these fixes.
+
+### NPC exchanges and manufacture windows (2026-11-29)
+
+Classic now serializes native MultiSellList windows and routes B0 selections to the native multisell
+handler. Prepared entry IDs, 64-bit display quantities, pagination and enchant/augmentation snapshots
+are retained; incoming quantities are checked before narrowing. Completion replies follow successful
+native exchanges only. NPC permission, materials, funds, capacity, weight and quantity limits remain
+authoritative. This covers Miss Queen's four weapon exchange lists and the blacksmith exchange lists.
+
+Real player and fake-player recipe shops share the Classic sell-list codec. It widens adena and recipe
+fees without reading a nonexistent native header field. Fake-player recipe previews use the same
+Classic trailer as real-player previews. The wire fixture now represents the actual native header.
+Tests include actual datapack lists, repeated native exchanges, seven refusal paths, unchanged Interlude
+behavior, actual recipe-shop packets and request decoding. Both JDK25/Ant builds and complete protocol
+suites pass. In-game exchange and bot crafting confirmation remains pending. Deploy GameServer.jar.
+
+The separate client map correction uses Classic region coordinates and texture names remapped to the
+client's existing string pool. It replaces system/MinimapRegion_Classic.dat after closing the client;
+keep a backup and restart the client. Structural round-trip and all 133 entries are checked, but visual
+label alignment still needs an in-game check. Client assets remain distributed outside this repository.

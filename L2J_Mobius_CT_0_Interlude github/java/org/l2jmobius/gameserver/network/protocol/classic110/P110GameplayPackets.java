@@ -162,6 +162,7 @@ public final class P110GameplayPackets
 			case SystemMessage message -> systemMessage(message, client, buffer);
 			case ConfirmDlg dialog -> P110DialogPackets.write(dialog, buffer);
 			case ExShowScreenMessage message -> screenMessage(message, client, buffer);
+			case MultiSellList list -> P110MultisellPackets.list(list, buffer);
 			case ItemList list -> P110ItemPackets.list(list, buffer);
 			case InventoryUpdate update -> P110ItemPackets.update(update, buffer);
 			case SpawnItem spawn -> P110ItemPackets.ground(spawn, false, buffer);

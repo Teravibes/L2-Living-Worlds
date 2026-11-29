@@ -99,7 +99,7 @@ public final class P110GameplayWireTest
         assertWire((ServerPacket)InterludeWireFixtures.allocate(org.l2jmobius.gameserver.network.serverpackets.ExCloseMPCC.class),"fe1300");
         assertWire(new org.l2jmobius.gameserver.network.serverpackets.RecipeBookItemList(false,20),"dc010000001400000000000000");
         assertWire((ServerPacket)InterludeWireFixtures.allocate(WireRecipeManage.class),"de07000000090000000100000000000000010000006400000001000000000000000100000064000000000000000300000000000000");
-        assertWire((ServerPacket)InterludeWireFixtures.allocate(WireRecipeSell.class),"df070000000a000000140000000900000000000000000000000100000064000000000000000300000000000000");
+        assertWire((ServerPacket)InterludeWireFixtures.allocate(WireRecipeSell.class),"df070000000a0000001400000009000000000000000100000064000000000000000300000000000000");
         assertWire(org.l2jmobius.gameserver.network.protocol.classic110.P110MapPackets.castleInfo(java.util.List.of()),"fe140000000000");
         assertWire(org.l2jmobius.gameserver.network.protocol.classic110.P110MapPackets.castleInfo(java.util.List.of(new org.l2jmobius.gameserver.network.protocol.classic110.P110MapPackets.CastleStatus(7,"A",10,123,true))),"fe14000100000007000000410000000a0000007b00000001");
         assertWire(org.l2jmobius.gameserver.network.protocol.classic110.P110MapPackets.emptyFortresses(),"fe150000000000");
@@ -127,7 +127,7 @@ public final class P110GameplayWireTest
     }
     private static final class WireRecipeSell extends org.l2jmobius.gameserver.network.serverpackets.RecipeShopSellList {
         private WireRecipeSell(){super(null,null);}
-        @Override public void writeImpl(GameClient c,WritableBuffer b){b.writeByte(0xdf);for(int n:new int[]{7,10,20,9,0,1,100,0,3})b.writeInt(n);}
+        @Override public void writeImpl(GameClient c,WritableBuffer b){b.writeByte(0xdf);for(int n:new int[]{7,10,20,9,1,100,0,3})b.writeInt(n);}
     }
     /** Constructor is bypassed by the fixture allocator, so no world/database is started. */
     private static final class WireDoor extends org.l2jmobius.gameserver.model.actor.instance.Door {

@@ -1100,9 +1100,14 @@ public class PhantomBuddyManager implements IXmlReader
 				{
 					continue; // sparring in a duel with its owner: hold buffing/healing/following until the duel ends
 				}
+				final boolean rebuffOpen = state.rebuffing;
 				if (!serveOwner(state, buddy, now))
 				{
 					continue; // released (party gone / owner offline past grace)
+				}
+				if (rebuffOpen && PhantomOrderTrace.on())
+				{
+					PhantomOrderTrace.log(buddy, "buddy tick done (rebuff " + (state.rebuffing ? "open, targets=" + ((state.rebuffQueue == null) ? 0 : state.rebuffQueue.size()) + " idx=" + state.rebuffIdx : "finished") + "): now " + PhantomOrderTrace.doing(buddy));
 				}
 			}
 			catch (Exception e)
@@ -1740,6 +1745,10 @@ public class PhantomBuddyManager implements IXmlReader
 		state.rebuffIdx = 0;
 		state.rebuffPartyCast = new HashSet<>();
 		state.rebuffing = !targets.isEmpty();
+		if (PhantomOrderTrace.on())
+		{
+			PhantomOrderTrace.log(state.npc, "ORDER buddy rebuff received: targets=" + targets.size() + ", " + PhantomOrderTrace.doing(state.npc));
+		}
 	}
 
 	/** Every member of a partied owner's group (or just the owner if solo) - the target list for a "buff all" order. */

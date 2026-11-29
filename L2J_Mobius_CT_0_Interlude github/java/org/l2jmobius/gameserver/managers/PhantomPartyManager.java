@@ -26,6 +26,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -714,6 +715,10 @@ public class PhantomPartyManager
 		int lastY;
 		int stuckTicks;
 		long castSince; // abort a wedged cast instead of freezing the member
+		int castSkillId; // the skill castSince times: a new cast right after the last one starts its own clock (FPC-626)
+		Set<Integer> heldSelfBuffs; // its own AutoUse self buffs, held back while a leader order runs (FPC-626)
+		long heldSelfBuffsSince;
+		boolean songMpWarned; // said "low on mp" once for the open song order (FPC-626)
 		long travelUntil; // sent ahead to a destination; wait there (don't follow-yank back) until the leader arrives
 		long partyLostAt; // when the member and its owner were first seen in different parties (0 = in the same one); see PARTY_LOST_GRACE
 		boolean expelled; // the leader kicked it from the party window: let it go, never put it back
@@ -1623,6 +1628,7 @@ public class PhantomPartyManager
 		// Still on its way from afar (travelling on the clock): nothing to follow, assist or catch up to yet.
 		if ((state.travel != null) && !npc.isDead() && state.travel.test(npc, owner))
 		{
+			traceOrder(state, "tick skipped: still travelling to the leader");
 			return true;
 		}
 
@@ -1630,6 +1636,7 @@ public class PhantomPartyManager
 		// Defer all party behavior (assist, camp, raid, follow) until that engagement ends and hands control back.
 		if (PhantomManager.getInstance().isPvpEngaged(npc))
 		{
+			traceOrder(state, "tick skipped: PvP defense owns this bot");
 			return true;
 		}
 		// Party/clan defense: peel this member onto a hostile attacking the owner or a party-mate (or itself), unless
@@ -1637,6 +1644,7 @@ public class PhantomPartyManager
 		maybeDefendParty(state, now);
 		if (PhantomManager.getInstance().isPvpEngaged(npc))
 		{
+			traceOrder(state, "tick skipped: just peeled into PvP defense");
 			return true;
 		}
 
@@ -1649,11 +1657,16 @@ public class PhantomPartyManager
 		// own expected duration at the member's real casting speed (a caster below 333 casts slower than the skill's
 		// base time, FPC-437) plus a margin, floored at 6s - so a legitimate slow cast (base Resurrection 6s, Greater
 		// Group Heal 7s, any heal from a slow caster) runs to completion, while a truly stuck flag (which never clears) still trips.
+		holdSelfBuffsForOrder(state, now);
 		if (npc.isCastingNow())
 		{
-			if (state.castSince == 0)
+			// Each cast gets its own clock: back to back self buffs at a fighter's slow casting speed are not one wedged cast (FPC-626).
+			final Skill current = npc.getLastSkillCast();
+			final int currentId = (current == null) ? 0 : current.getId();
+			if ((state.castSince == 0) || (currentId != state.castSkillId))
 			{
 				state.castSince = now;
+				state.castSkillId = currentId;
 			}
 			else
 			{
@@ -1663,8 +1676,10 @@ public class PhantomPartyManager
 				{
 					npc.abortCast();
 					state.castSince = 0;
+					traceOrder(state, "cast watchdog aborted a stuck cast");
 				}
 			}
+			traceOrder(state, "tick skipped: busy, " + PhantomOrderTrace.doing(npc));
 			return true;
 		}
 		state.castSince = 0;
@@ -1675,6 +1690,7 @@ public class PhantomPartyManager
 		{
 			if (npc.calculateDistance2D(owner) > REGROUP_RANGE)
 			{
+				traceOrder(state, "tick skipped: holding at a 'go to' destination");
 				return true; // hold at the destination
 			}
 			state.travelUntil = 0;
@@ -1699,6 +1715,7 @@ public class PhantomPartyManager
 		// shared claim keeps a single phantom on each corpse, so scrolls are never spammed.
 		if (tryScrollRez(state, now))
 		{
+			traceOrder(state, "tick taken by a scroll resurrection");
 			return true;
 		}
 
@@ -1747,6 +1764,7 @@ public class PhantomPartyManager
 			drinkCombatPotions(state);
 		}
 
+		final boolean traced = orderPending(state);
 		if (state.isSupport())
 		{
 			supportTick(state, now);
@@ -1755,7 +1773,107 @@ public class PhantomPartyManager
 		{
 			combatTick(state);
 		}
+		if (traced)
+		{
+			traceOrder(state, (state.isSupport() ? "support" : "combat") + " tick done (" + orderSummary(state) + "): now " + PhantomOrderTrace.doing(npc) + ", controller " + ((state.play == null) ? "none" : state.play.combat.lastOutcome()));
+		}
 		return true;
+	}
+
+	/** How long a leader order may hold the member's own self buffs back before they are given back anyway. */
+	private static final long SELF_BUFF_HOLD_MAX_MS = 60_000;
+
+	/**
+	 * While a sing, dance or buff order runs, the member's own AutoUse self buffs (a Bladedancer's Defense Aura, Attack Aura,
+	 * Deflect Arrow) are held back: with a 4 second cast at a fighter's casting speed they took the tick from the ordered dances
+	 * for several seconds after every resurrection (FPC-626). They come back when the order is done, after a minute at most,
+	 * and when the member leaves the party ({@link #restoreAutoSkills}).
+	 */
+	static void holdSelfBuffsForOrder(Member state, long now)
+	{
+		final boolean ordered = state.songsRequested || (state.pendingSong != null) || state.rebuffing || (state.pendingBuff != null);
+		if (ordered && (state.heldSelfBuffs == null))
+		{
+			if (state.heldSelfBuffsSince == 0)
+			{
+				final Collection<Integer> autoBuffs = state.npc.getAutoUseSettings().getAutoBuffs();
+				state.heldSelfBuffsSince = now;
+				if (!autoBuffs.isEmpty())
+				{
+					state.heldSelfBuffs = new LinkedHashSet<>(autoBuffs);
+					autoBuffs.removeAll(state.heldSelfBuffs);
+				}
+			}
+		}
+		if ((state.heldSelfBuffs != null) && (!ordered || ((now - state.heldSelfBuffsSince) > SELF_BUFF_HOLD_MAX_MS)))
+		{
+			giveBackSelfBuffs(state);
+		}
+		if (!ordered)
+		{
+			state.heldSelfBuffsSince = 0; // the next order may hold them again
+			state.songMpWarned = false;
+		}
+	}
+
+	/** Returns the self buffs {@link #holdSelfBuffsForOrder} held back to the member's AutoUse list. */
+	static void giveBackSelfBuffs(Member state)
+	{
+		if (state.heldSelfBuffs == null)
+		{
+			return;
+		}
+		final Collection<Integer> autoBuffs = state.npc.getAutoUseSettings().getAutoBuffs();
+		for (Integer id : state.heldSelfBuffs)
+		{
+			if (!autoBuffs.contains(id))
+			{
+				autoBuffs.add(id);
+			}
+		}
+		state.heldSelfBuffs = null;
+	}
+
+	/** {@code true} while a leader order this member acknowledged is still waiting to be carried out (debug trace only). */
+	static boolean orderPending(Member state)
+	{
+		return state.rebuffing || state.songsRequested || (state.pendingSong != null) || (state.pendingBuff != null) || state.healNow;
+	}
+
+	/** Short text naming the orders still open on this member (debug trace only). */
+	static String orderSummary(Member state)
+	{
+		final StringBuilder sb = new StringBuilder("role=" + state.role);
+		if (state.rebuffing)
+		{
+			sb.append(" rebuff[targets=").append((state.rebuffQueue == null) ? 0 : state.rebuffQueue.size()).append(" idx=").append(state.rebuffIdx).append(" refusals=").append(state.rebuffRefusals).append(" turn=").append(state.rebuffTurn).append(']');
+		}
+		if (state.songsRequested)
+		{
+			sb.append(" songs[queue=").append((state.songQueue == null) ? "new" : String.valueOf(state.songQueue.size())).append(']');
+		}
+		if (state.pendingSong != null)
+		{
+			sb.append(" song=").append(state.pendingSong.getName());
+		}
+		if (state.pendingBuff != null)
+		{
+			sb.append(" buff=").append(state.pendingBuff.getName());
+		}
+		if (state.healNow)
+		{
+			sb.append(" healMe");
+		}
+		return sb.toString();
+	}
+
+	/** Logs why an open order did not move this tick, only while //debug_on is set and an order is open. */
+	static void traceOrder(Member state, String message)
+	{
+		if (PhantomOrderTrace.on() && orderPending(state))
+		{
+			PhantomOrderTrace.log(state.npc, message);
+		}
 	}
 
 	/**
@@ -1793,16 +1911,19 @@ public class PhantomPartyManager
 			&& !((npc.getTarget() instanceof Monster active) && !active.isDead())))
 		{
 			state.downtime.pause(System.currentTimeMillis());
+			traceOrder(state, "combat tick taken by class recovery (charge up / MP skill)");
 			return;
 		}
 		if (!state.assist && !state.holding && !_camps.containsKey(owner.getObjectId()) && freeHuntDowntime(state))
 		{
+			traceOrder(state, "combat tick taken by free hunt downtime");
 			return;
 		}
 
 		// Summoner lineages: a leader's "summon me" (Summon Friend), then servitor upkeep (call it, heal it, buff it).
 		if (serveSummonFriend(state) || maintainServitor(state))
 		{
+			traceOrder(state, "combat tick taken by servitor upkeep");
 			return;
 		}
 		// A summoner also keeps up the curated buffs it knows on itself and the party. maintainPartyBuffs already leaves a slot
@@ -1819,6 +1940,10 @@ public class PhantomPartyManager
 		if (maintainSongs(state))
 		{
 			return;
+		}
+		if ((state.role == PartyRole.SINGER) || (state.role == PartyRole.DANCER))
+		{
+			traceOrder(state, "songs gave the tick back to fighting");
 		}
 		// TANK panic button: pop Ultimate Defense when critically low and still being hit.
 		if ((state.role == PartyRole.TANK) && maybeSurvival(state))
@@ -2802,6 +2927,7 @@ public class PhantomPartyManager
 	static void restoreAutoSkills(Member state)
 	{
 		final Player npc = state.npc;
+		giveBackSelfBuffs(state); // self buffs held for an open order (FPC-626)
 		// Ultimate Defense is intentionally NOT restored to the auto-buff list. It is a panic button that roots the
 		// caster and sits on a 30-minute reuse, so auto-maintaining it froze an ambient phantom out of combat -
 		// registerAutoSkills now excludes it (and every emergency self-buff) from the ambient loadout as well, so a

@@ -342,6 +342,8 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll clan))
 		{
 			for (var roster : org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.rosters(clan)) writePacket(roster);
+			// Clearing the roster also clears Classic's local clan-authority flags.
+			if (_player != null) sendPacket(new org.l2jmobius.gameserver.network.serverpackets.UserInfo(_player));
 		}
 		else
 		{
@@ -395,6 +397,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			{
 				writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.equipment(subject));
 				writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.abnormal(subject));
+				writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.cubics(subject));
 				if (!_p110BasicActionsSent)
 				{
 					_p110BasicActionsSent = true;

@@ -34,14 +34,7 @@ public final class P110TransactionInput {
   }
   if(opcode==0x16){
    if(body.length!=4)throw new IllegalArgumentException("Invalid unequip slot");
-   int mask=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt();
-   var part=java.util.Arrays.stream(org.l2jmobius.gameserver.model.item.enums.BodyPart.values()).filter(p->p.getMask()==mask).findFirst().orElseThrow(()->new IllegalArgumentException("Unsupported body-part mask"));
-   int slot=switch(part){
-    case LR_EAR -> org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_REAR;
-    case LR_FINGER -> org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_RFINGER;
-    case NONE,WOLF,HATCHLING,STRIDER,BABYPET,GREATWOLF -> -1;
-    default -> org.l2jmobius.gameserver.model.item.enums.BodyPart.getPaperdollIndex(part);
-   };
+   int slot=unequipSlot(ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt());
    if(slot<0)throw new IllegalArgumentException("Unsupported unequip slot");
    return ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(slot).array();
   }
@@ -82,5 +75,17 @@ public final class P110TransactionInput {
   int trade=input.getInt(),item=input.getInt(),count=Math.toIntExact(input.getLong());
   if(item<1 || count<1)throw new IllegalArgumentException("Invalid P110 trade item/count");
   return ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putInt(trade).putInt(item).putInt(count).array();
+ }
+ public static int unequipSlot(int mask) {
+   final int resolvedMask = mask==0x4080 ? 0x4000 : mask; // Donor SLOT_MULTI_ALLWEAPON shares the right-hand slot.
+   var part=java.util.Arrays.stream(org.l2jmobius.gameserver.model.item.enums.BodyPart.values()).filter(p->p.getMask()==resolvedMask).findFirst().orElse(null);
+   if(part==null)return -1;
+   int slot=switch(part){
+    case LR_EAR -> org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_REAR;
+    case LR_FINGER -> org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_RFINGER;
+    case NONE,WOLF,HATCHLING,STRIDER,BABYPET,GREATWOLF -> -1;
+    default -> org.l2jmobius.gameserver.model.item.enums.BodyPart.getPaperdollIndex(part);
+   };
+   return slot;
  }
 }

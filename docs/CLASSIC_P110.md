@@ -378,3 +378,29 @@ reselect refusal and inactive popup state. Item-handler probes record calls in m
 live popup/consumption confirmation is pending. The final local JAR passes shot, raid,
 friends/macro and potion tests, and is installed with a backup while preserving unrelated
 entries. Deploy GameServer.jar only; no client, script, config or database changes.
+
+### Cubics, dyes, effects, equipment and clan ranks (2026-11-30)
+
+Classic self updates now publish cubic IDs, including the empty reset, and translate the
+native level-up social action to Classic's animation ID. Dye selection/removal menus and
+previews have Classic codecs and request routes, with 64-bit costs/counts and an accurate
+visible row count. Title updates and cursed-weapon red-sky notifications also have codecs.
+
+Unequip requests recognize the Classic multi-weapon mask. Unsupported slots return a
+refusal without disconnecting; supported slots retain native ownership and unequip rules.
+After a complete clan roster refresh, the recipient's self info restores Classic's cached
+leader permissions, allowing subsequent rank changes and invitations. Server authorization
+is unchanged. The empty Classic stop-move request is also routed.
+
+Both JDK 25/Ant builds and complete protocol suites pass, including unchanged Interlude
+fixtures. The new 172-check regression covers cubic add/remove snapshots, effect/title/sky
+frames, dye menu counts/previews/routes, every supported unequip mask through the native
+handler, unsupported-slot refusal and repeated native rank changes with self permissions.
+The equipment inventory seam records native handoff; live equipment persistence and visual
+effects still need owner testing. The final local overlay also passes potion, social/macro,
+shot and raid-pager tests and preserves every unrelated installed JAR entry.
+
+Installed locally with a backup. Live confirmation is pending for these new repairs.
+Deploy GameServer.jar only. No client, configuration, script or database files change.
+Unadapted command-channel/item-link/GM requests and JSON file-lock warnings are separate;
+the missing accountcompanions MemberRow module remains unresolved.

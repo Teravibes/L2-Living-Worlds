@@ -96,7 +96,14 @@ public final class P110GameplayPackets
 				buffer.writeByte(1);
 			}
 			case TeleportToLocation ignored -> withTrailingZero(packet, client, buffer, 0x22);
-			case SocialAction ignored -> withTrailingZero(packet, client, buffer, 0x27);
+			case SocialAction action ->
+			{
+				buffer.writeByte(0x27);
+				buffer.writeInt(intValue(action, "_objectId"));
+				final int id = intValue(action, "_actionId");
+				buffer.writeInt(id == SocialAction.LEVEL_UP ? 2122 : id);
+				buffer.writeInt(0);
+			}
 			case NpcHtmlMessage ignored -> withTrailingZero(packet, client, buffer, 0x19);
 			case JoinParty ignored -> withTrailingZero(packet, client, buffer, 0x3A);
 			case MyTargetSelected ignored -> withLeadingInt(packet, client, buffer, 0xB9, 1);
@@ -185,7 +192,7 @@ public final class P110GameplayPackets
 			case FakePlayerStoreListBuy list -> P110ItemPackets.fakeBuy(list, buffer);
 			default ->
 			{
-				return P110WarehousePackets.write(packet, client, buffer) || P110MapPackets.write(packet, client, buffer) || P110PartyPackets.write(packet, client, buffer) || P110RecipePackets.write(packet, client, buffer) || P110TradePackets.write(packet, client, buffer) || P110WorldPackets.write(packet, client, buffer) || copyVerified(packet, client, buffer);
+				return P110HennaPackets.write(packet, client, buffer) || P110WarehousePackets.write(packet, client, buffer) || P110MapPackets.write(packet, client, buffer) || P110PartyPackets.write(packet, client, buffer) || P110RecipePackets.write(packet, client, buffer) || P110TradePackets.write(packet, client, buffer) || P110WorldPackets.write(packet, client, buffer) || copyVerified(packet, client, buffer);
 			}
 		}
 		return true;
@@ -197,6 +204,8 @@ public final class P110GameplayPackets
 		final int opcode = switch (packet)
 		{
 			case L2FriendSay ignored -> 0x78; // D reserved, S receiver, S sender, S message.
+			case NicknameChanged ignored -> 0xCC; // D object, S title.
+			case ExRedSky ignored -> 0xFE42; // D duration.
 			case LeaveWorld ignored -> 0x84; // Empty LOG_OUT_OK, closes the client cleanly.
 			case PartyMemberPosition ignored -> 0xBA; // Count and object-ID/XYZ rows identical to donor.
 			case ExOpenMPCC ignored -> 0xFE12; // Verified matching donor body.

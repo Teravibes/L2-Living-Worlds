@@ -134,6 +134,9 @@ public final class P110ClientPackets
 				default -> null;
 			};
 			byte[] rawBody = buffer.readBytes(buffer.remaining());
+			if (state == ConnectionState.IN_GAME && opcode == 0x16 && rawBody.length == 4
+				&& P110TransactionInput.unequipSlot(ByteBuffer.wrap(rawBody).order(ByteOrder.LITTLE_ENDIAN).getInt()) < 0)
+				return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
 			if ((state == ConnectionState.IN_GAME) && (opcode == 0xCD)) rawBody = P110MacroInput.normalize(rawBody);
 			final byte[] normalizedBody = ((state == ConnectionState.IN_GAME) && (opcode == 0xB0)) ? P110MultisellPackets.choice(rawBody) : rawBody;
 			final byte[] framedBody = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, normalizedBody))), client))));
@@ -270,7 +273,14 @@ public final class P110ClientPackets
 			case 0xA6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSkillCoolTime();
 			case 0x67 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPledgeCrest();
 			case 0x92 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllyCrest();
+			case 0x0B -> new org.l2jmobius.gameserver.network.clientpackets.RequestGiveNickName();
 			case 0xC2 -> new P110Recommendation();
+			case 0x6F -> new org.l2jmobius.gameserver.network.clientpackets.RequestHennaEquip();
+			case 0x70 -> new org.l2jmobius.gameserver.network.clientpackets.RequestHennaRemoveList();
+			case 0x71 -> new org.l2jmobius.gameserver.network.clientpackets.RequestHennaItemRemoveInfo();
+			case 0x72 -> new org.l2jmobius.gameserver.network.clientpackets.RequestHennaRemove();
+			case 0xC3 -> new org.l2jmobius.gameserver.network.clientpackets.RequestHennaItemList();
+			case 0xC4 -> new org.l2jmobius.gameserver.network.clientpackets.RequestHennaItemInfo();
 			case 0xCD -> new org.l2jmobius.gameserver.network.clientpackets.RequestMakeMacro();
 			case 0xCE -> new P110DeleteMacro();
 			default -> P110ClanInput.world(opcode);
@@ -311,6 +321,7 @@ public final class P110ClientPackets
 			ClientPacket packet=switch(opcode)
 			{
 				case 0x0D -> P110AutoShots.request();
+				case 0xED -> new P110StopMove();
 				case 0x73 -> P110MerchantPackets.closeRequest();
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();

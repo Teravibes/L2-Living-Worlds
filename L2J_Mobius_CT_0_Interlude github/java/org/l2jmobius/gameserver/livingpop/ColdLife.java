@@ -99,6 +99,10 @@ public final class ColdLife
 
 	/** Skill levels waiting at the trainer that make a trip of their own worthwhile. */
 	public static final int SKILL_TRIP_MIN = 3;
+	/** FPC-628: a batch this big is worth a trainer trip of its own at once */
+	public static final int SKILL_TRIP_BIG = 10;
+	/** FPC-628: a smaller batch gets a trip of its own once its oldest skill has waited this many levels */
+	public static final int SKILL_TRIP_LAG = 3;
 	/** Loot sold for less than this is still credited, but not written to the decision log. */
 	public static final long LOOT_LOG_MIN = 100L;
 
@@ -535,6 +539,12 @@ public final class ColdLife
 			return null;
 		}
 
+		/** @return what an NPC vendor pays for one of an item (FPC-542: the unsold listings price is set against it) */
+		default long vendorPrice(int itemId)
+		{
+			return 0L;
+		}
+
 		/** @return what the town trader pays for one of an item */
 		default long traderPrice(int itemId)
 		{
@@ -551,6 +561,36 @@ public final class ColdLife
 		 */
 		default void toTrader(ColdBot bot, String town, int itemId, long count)
 		{
+		}
+
+		/**
+		 * Puts what a hunter brought to town into that town's stock as its own listing, when hunters own their loot
+		 * (FPC-537): it is paid when a player or a bot buys it, or by the trader once it waited long enough unsold. The
+		 * caller has already taken the items out of the bot; the bot's next row save writes the listing with it.
+		 * @param bot the hunter
+		 * @param town the town
+		 * @param itemId the item
+		 * @param count how many
+		 * @return false when hunters sell to the trader instead (nothing was listed)
+		 */
+		default boolean listLoot(ColdBot bot, String town, int itemId, long count)
+		{
+			return false;
+		}
+
+		/**
+		 * Sells what a hunter brought to town into other bots' buy orders for it, the oldest first (FPC-539). The items go
+		 * into the town stock of each order, under its buyer's name, written with the hunter's next row save; the hunter's
+		 * pay comes out of the adena the orders hold. The caller has already taken the items out of the bot and pays it.
+		 * @param bot the hunter
+		 * @param town the town it is in
+		 * @param itemId the item
+		 * @param count how many it offers
+		 * @return {how many sold, the adena they bring}; nothing when buy orders are off
+		 */
+		default long[] sellToOrders(ColdBot bot, String town, int itemId, long count)
+		{
+			return new long[2];
 		}
 
 		/** @return how many of an item the town's stock holds that a bot may buy (what players' requests set aside is not) */
@@ -677,6 +717,35 @@ public final class ColdLife
 			return false;
 		}
 
+		/**
+		 * Gear from bots first (FPC-540): a bot about to buy a piece "from another player" (nobody sells it) orders it from
+		 * the other bots instead, one order per gear slot. The order's adena is held in the order book.
+		 * @param slot the gear slot's number
+		 * @param cash what it may spend
+		 * @return the adena now held for a new order (the caller takes it from the purse), 0 when an order for the slot is
+		 *         already open (it buys nothing for the slot now), or -1 when it buys the piece the old way (off, its order
+		 *         for this piece ran out unfilled not long ago, or it cannot pay the order)
+		 */
+		default long orderGear(ColdBot bot, String town, int itemId, int slot, long cash)
+		{
+			return -1L;
+		}
+
+		/** @return whether a bot waits on a gear wish order for a gear slot (FPC-540) */
+		default boolean waitsOnGear(ColdBot bot, int slot)
+		{
+			return false;
+		}
+
+		/**
+		 * Picks up the gear the bot's filled gear wish orders brought (FPC-540), from every town it waits in, into its bag.
+		 * @return item id to how many
+		 */
+		default Map<Integer, Long> collectGear(ColdBot bot)
+		{
+			return Map.of();
+		}
+
 		/** @return how many of an item the town's trader holds that no player's request has set aside (what a bot can buy of it) */
 		default long stocked(String town, int itemId)
 		{
@@ -800,6 +869,22 @@ public final class ColdLife
 		/** Takes shots out of a town's shops for a buyer and pays their owner what the buyer pays. @return whether that many were there */
 		boolean buyShots(String town, int shotItemId, long count, long unitPrice);
 
+		/**
+		 * The shot stalls (ShotShops, FPC-541): when the crafters' shelf runs short, a bot buys the rest of its batch here. They never run
+		 * out, and the adena paid leaves the world.
+		 * @return the towns with a stall for this shot (empty when the stalls are off)
+		 */
+		default List<String> stallTowns(int shotItemId)
+		{
+			return List.of();
+		}
+
+		/** @return what one shot costs at a shot stall, or -1 when there is none */
+		default long stallPrice(int shotItemId)
+		{
+			return -1L;
+		}
+
 		/** @return how she runs the gear trade, or null when she does not craft gear */
 		default GearCrafting.Params gearParams()
 		{
@@ -827,6 +912,12 @@ public final class ColdLife
 		default GearCrafting.Market gearMarket(double share, long forBot)
 		{
 			return gearMarket(share);
+		}
+
+		/** @return as {@link #gearMarket(double, long)} for one crafter: what is held for it alone counts too (FPC-592) */
+		default GearCrafting.Market gearMarket(double share, long forBot, long crafter)
+		{
+			return gearMarket(share, forBot);
 		}
 
 		/** @return whether a real player has a request or an order going with her (the hunters' wishes wait meanwhile) */
@@ -918,7 +1009,7 @@ public final class ColdLife
 			return false;
 		}
 
-		/** @return the fewest crafts that are worth the trip to Devil's Isle for shots; a smaller batch is crafted on the spot and delivered */
+		/** @return the fewest crafts of shots it buys the materials for in Giran (FPC-555: crafted there at once); a smaller batch is crafted wherever it shops */
 		default long isleMinCrafts()
 		{
 			return 0L;
@@ -1070,6 +1161,17 @@ public final class ColdLife
 		return ColdLifeWorldActivities.bearsCursed(bot);
 	}
 
+	/**
+	 * A bot on its class change quest (taking it, walking its steps, or heading back to hand it in) takes no off-hours and no
+	 * AFK break in town: it keeps at the quest until the class change is done.
+	 * @param bot the bot
+	 * @return whether its class change quest is running
+	 */
+	static boolean onClassQuest(ColdBot bot)
+	{
+		return bot.getQuest() != null;
+	}
+
 	/** Whether an idle live crafter opens a dwarven manufacture store (module.ini ManufactureStores; PrivateStores must be on too). */
 	static volatile boolean _manufactureStores = true;
 
@@ -1159,6 +1261,13 @@ public final class ColdLife
 		{
 			// It took up a cursed weapon (or was AFK when this rule came in): no more break in town, back to the field.
 			events.add(new DecisionLog.Event(null, "Cuts its break short: it bears a cursed weapon and heads back to the field"));
+			leaveTown(bot, now, context, events);
+			return;
+		}
+		if (AFK.equals(activity) && !leg.done(now) && onClassQuest(bot))
+		{
+			// It is on its class change quest (or was AFK when this rule came in): no break in town, back to the quest.
+			events.add(new DecisionLog.Event(null, "Cuts its break short: it is on its class change quest and heads back out"));
 			leaveTown(bot, now, context, events);
 			return;
 		}
@@ -1534,6 +1643,11 @@ public final class ColdLife
 	/** Starts the town errands: walk to the grocer, shop, walk to the gatekeeper. */
 	static void startErrands(ColdBot bot, long now, Context context)
 	{
+		// FPC-627: the HP and MP it carried from its last hunt were never restored in town, so after most town stops it
+		// sat out its next hunt (a third of those hunts were spent only resting in a x100 run). The way to town and the
+		// round of the shops give it the time a player uses to regenerate: it leaves town rested.
+		bot.setSimHp(-1);
+		bot.setSimMp(-1);
 		final Town town = context.catalog().town(bot.getTown());
 		final Point at = point(bot);
 		long duration = 0L;
@@ -1842,6 +1956,54 @@ public final class ColdLife
 	}
 
 	/** @return whether the scroll is one the bot reads on what it wears, or on the gear of its next grade soon (it keeps it rather than sell it) */
+	/**
+	 * How many of a scroll the bot keeps (FPC-605): what its pieces of the scroll's grade still take to their target (the safe
+	 * level, or +6 with a blessed scroll). For the grade it reaches soon it counts the pieces it wears now as that many pieces
+	 * to come; a bot saving up for something and short of adena keeps none for that coming grade (it lists them instead).
+	 * @return how many to keep, 0 for none
+	 */
+	static long scrollsKept(ColdBot bot, Enchanting.Scroll scroll, Context context)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || (bot.getGear() == null))
+		{
+			return 0L;
+		}
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		final int next = LivingGear.nextGradeLevel(bot.getLevel());
+		final int ahead = (context.storage() == null) ? 0 : context.storage().futureGearLevels();
+		if ((scroll.grade() == (allowed + 1)) && (next > 0) && ((next - bot.getLevel()) <= ahead))
+		{
+			if (bot.getSavingGap() > bot.getAdena())
+			{
+				return 0L; // short of adena for what it saves for: money first, the scrolls are listed
+			}
+			long pieces = 0L;
+			for (LivingGear.Slot slot : gear.keySet())
+			{
+				if ((slot != LivingGear.Slot.SHIELD) && ((slot == LivingGear.Slot.WEAPON) == scroll.weapon()) && !LivingGear.secondCopy(gear, slot))
+				{
+					pieces++;
+				}
+			}
+			return Math.max(scroll.weapon() ? 1L : 0L, pieces) * Enchanting.target(scroll, scroll.weapon(), false, false, false);
+		}
+		long need = 0L;
+		for (Map.Entry<LivingGear.Slot, Integer> entry : gear.entrySet())
+		{
+			final LivingGear.Piece piece = shop.items().piece(entry.getValue());
+			final boolean onWeapon = entry.getKey() == LivingGear.Slot.WEAPON;
+			if ((piece == null) || (piece.grade() != scroll.grade()) || (onWeapon != scroll.weapon()) || piece.shadow() || (entry.getKey() == LivingGear.Slot.SHIELD) || LivingGear.secondCopy(gear, entry.getKey()))
+			{
+				continue; // the pieces enchantTarget would take
+			}
+			final boolean gambler = onWeapon && !scroll.blessed() && Enchanting.gambler(bot.getId());
+			need += Math.max(0, Enchanting.target(scroll, onWeapon, piece.fullBody(), gambler, gambler && gambleBackup(bot, piece, context)) - bot.getEnchant(piece.itemId()));
+		}
+		return need;
+	}
+
 	static boolean usableScroll(ColdBot bot, Enchanting.Scroll scroll, Context context)
 	{
 		final int allowed = LivingGear.allowedGrade(bot.getLevel());
@@ -2050,14 +2212,19 @@ public final class ColdLife
 			return; // a live bot walks to the village master for its class switch first; the errands go on there (advance)
 		}
 
+		// Its shadow weapon's wear first: a weapon that ran out is weighed by the coupon trip and the stop-gap below, in this visit (FPC-561).
+		ColdLifeShopping.wearShadowWeapon(bot, now, context, events);
+
 		// Quests given here: hand in what is ready and take new ones, before the shopping (a reward may be potions or shots).
 		townQuests(bot, town, context, events);
 		couponWeapons(bot, town, context, events);
 		lookAtMerchantOfMammon(bot, context, events);
 
-		// Sell the loot gathered while hunting, then shop at the grocer with the proceeds.
+		// Sell the loot gathered while hunting, then shop at the grocer with the proceeds. Shots of its kind in the bag are its supply, not loot (FPC-570).
+		ColdLifeShopping.loadHeldShots(bot, context, events);
 		sellItems(bot, town, context, events);
 		sellOldShots(bot, town, context, events);
+		ColdLifeShopping.loadHeldShots(bot, context, events);
 		sellOldArrows(bot, town, context, events);
 
 		// Its class change comes before any shopping, and what it buys cannot eat the money for the way to the class master:
@@ -2095,10 +2262,23 @@ public final class ColdLife
 			return;
 		}
 
+		// A crafter with no weapon (its shadow weapon just wore out) buys its stop-gap weapon first: its craft trip below spends the visit's
+		// adena on materials and returns before the gear shopping, so Sateya left town unarmed after crafting 6,100 shots (FPC-574).
+		if (gearOf(bot).get(LivingGear.Slot.WEAPON) == null)
+		{
+			shopGear(bot, town, context, events, now, true);
+		}
 		// A Merchant puts its adena into shots for the hunters' unmet demand before it spends any on its own gear.
 		if (craftTrip(bot, town, now, context, events))
 		{
 			bot.setShoppedAt(now);
+			return;
+		}
+
+		// Shadow Item Exchange Coupons of its grade and no exchange here: it goes to a town that swaps them (FPC-529), before it spends
+		// its gear money here on armor or a stop-gap weapon it would replace minutes later (FPC-549).
+		if (ColdLifeShopping.swapCouponsElsewhere(bot, town, now, context, events))
+		{
 			return;
 		}
 
@@ -2133,6 +2313,7 @@ public final class ColdLife
 			}
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
+		ColdLifeShopping.loadHeldShots(bot, context, events); // and shots it holds of the new kind its supply
 		sellOldArrows(bot, town, context, events); // and a new bow its arrows
 		// Arrows for the bow it wears now, also its first bow: with none to sell before, the grocer run above still saw it
 		// without a bow and bought none, so it left town unable to shoot (FPC-385).
@@ -2156,12 +2337,6 @@ public final class ColdLife
 			return;
 		}
 
-		// Shadow Item Exchange Coupons of its grade and no exchange here: it goes to a town that swaps them (FPC-529).
-		if (ColdLifeShopping.swapCouponsElsewhere(bot, town, now, context, events))
-		{
-			return;
-		}
-
 		// Business with a class master or its trainer comes before any break.
 		if (visitClassMaster(bot, town, now, context, events) || visitTrainer(bot, town, now, context, events))
 		{
@@ -2170,7 +2345,7 @@ public final class ColdLife
 
 		// Now and then a break before heading out, like a player stepping away from the keyboard. Not every visit.
 		final Params travel = context.travel();
-		if ((travel.afkChancePercent() > 0) && !bearsCursed(bot) && (context.random().nextInt(100) < travel.afkChancePercent()))
+		if ((travel.afkChancePercent() > 0) && !bearsCursed(bot) && !onClassQuest(bot) && (context.random().nextInt(100) < travel.afkChancePercent()))
 		{
 			final long span = Math.max(0L, travel.afkMaxMs() - travel.afkMinMs());
 			final long afk = travel.afkMinMs() + ((span > 0) ? (long) (context.random().nextDouble() * span) : 0L);
@@ -2513,6 +2688,12 @@ public final class ColdLife
 	static boolean questZone(ColdBot bot, Zone zone, Context context)
 	{
 		return ColdLifeQuests.questZone(bot, zone, context);
+	}
+
+	/** See {@link ColdLifeQuests#skillTripDue}. */
+	public static boolean skillTripDue(ColdBot bot, SkillPlanner.Lesson lesson)
+	{
+		return ColdLifeQuests.skillTripDue(bot, lesson);
 	}
 
 	/** See {@link ColdLifeQuests#classErrand}. */
@@ -3223,6 +3404,24 @@ public final class ColdLife
 		ColdLifeQuests.questHunted(bot, huntedMs, now, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#setSpawnedMonsters}. */
+	public static void setSpawnedMonsters(java.util.function.IntPredicate spawned)
+	{
+		ColdLifeQuests.setSpawnedMonsters(spawned);
+	}
+
+	/** See {@link ColdLifeQuests#setMonsterLevels}. */
+	public static void setMonsterLevels(java.util.function.IntUnaryOperator monsterLevel)
+	{
+		ColdLifeQuests.setMonsterLevels(monsterLevel);
+	}
+
+	/** See {@link ColdLifeQuests#questTooStrong}. */
+	public static boolean questTooStrong(int level, ColdQuest.Task task)
+	{
+		return ColdLifeQuests.questTooStrong(level, task);
+	}
+
 	/** See {@link ColdLifeQuests#questOnSpot}. */
 	public static boolean questOnSpot(ColdQuest.Task task, ZoneCatalog catalog)
 	{
@@ -3341,6 +3540,12 @@ public final class ColdLife
 	private static boolean visitGuide(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
 	{
 		return ColdLifeQuests.visitGuide(bot, town, now, context, events);
+	}
+
+	/** See {@link ColdLifeQuests#newbieBuffsForRaid}. */
+	public static void newbieBuffsForRaid(ColdBot bot, long now, List<DecisionLog.Event> events)
+	{
+		ColdLifeQuests.newbieBuffsForRaid(bot, now, events);
 	}
 
 	/** See {@link ColdLifeQuests#finishNewbieGuide}. */
@@ -3647,7 +3852,9 @@ public final class ColdLife
 	 * What a bot shops for: the gear of the class its path ends in, and for a tank a stable 50/50 roll between a
 	 * one-handed sword and a one-handed blunt weapon (the Palus Knight line always takes the sword). A bot bound for dual
 	 * swords has none to buy before it learns Dual Weapon Mastery at the second class change, so until then it carries a
-	 * one-handed weapon and a shield: a Human fighter rolls sword or blunt like a tank, a dark elf takes the sword.
+	 * one-handed weapon and a shield: a Human fighter rolls sword or blunt like a tank, a dark elf takes the sword. A nuker
+	 * rolls the same stable 50/50 between a two-handed caster weapon and a one-handed one with a shield, as phantom nukers
+	 * pick an Arcana Mace or an Imperial Staff (FPC-585): scored by M.Atk alone the two-handed one always won.
 	 * @param shop the shop
 	 * @param classId the bot's class
 	 * @param botId the bot's id
@@ -3703,10 +3910,15 @@ public final class ColdLife
 		{
 			fit = new LivingGear.Fit(fit.armor(), Set.of("SWORD"), false, true, 1);
 		}
-		final boolean rolls = ClassPath.tank(gearClass) || (early && (gearClass == ClassPath.DUELIST));
+		final boolean nuker = fit.mage() && (fit.hands() == 2);
+		final boolean rolls = nuker || ClassPath.tank(gearClass) || (early && (gearClass == ClassPath.DUELIST));
 		if (!rolls || ((Long.hashCode(botId * 0x9E3779B97F4A7C15L >>> 17) & 1) == 0))
 		{
 			return fit;
+		}
+		if (nuker)
+		{
+			return new LivingGear.Fit(fit.armor(), fit.weapons(), true, true, 1);
 		}
 		return new LivingGear.Fit(fit.armor(), Set.of("BLUNT"), fit.mage(), fit.shield(), fit.hands());
 	}
@@ -3858,6 +4070,12 @@ public final class ColdLife
 	{
 	}
 
+	/** See {@link ColdLifeShopping#valuationVetoes}. */
+	public static boolean couponValuationVetoes(double score, double now, int pieceGrade, int wornGrade)
+	{
+		return ColdLifeShopping.valuationVetoes(score, now, pieceGrade, wornGrade);
+	}
+
 	/** See {@link ColdLifeShopping#couponPick}. */
 	private static CouponSwap couponPick(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit)
 	{
@@ -3868,6 +4086,19 @@ public final class ColdLife
 	static void takeFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		ColdLifeShopping.takeFateWeapon(bot, town, context, events);
+	}
+
+	/** See {@link ColdLifeShopping#takeWeaponOrder}: its gear and fit read from the bot (for the tests). */
+	public static boolean takeWeaponOrder(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		return (shop != null) && ColdLifeShopping.takeWeaponOrder(bot, town, context, gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), events);
+	}
+
+	/** See {@link ColdLifeShopping#wearShadowWeapon}. */
+	public static void wearShadowWeapon(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		ColdLifeShopping.wearShadowWeapon(bot, now, context, events);
 	}
 
 	/** See {@link ColdLifeShopping#shopGear}. */
@@ -4340,6 +4571,25 @@ public final class ColdLife
 	static boolean newbieGrounds(ColdBot bot, String zoneName, Context context)
 	{
 		return ColdLifeTravel.newbieGrounds(bot, zoneName, context);
+	}
+
+	/**
+	 * @param activity a bot's activity
+	 * @return whether the bot counts on its hunting ground when parties form: hunting, or resting in the field, which keeps its party
+	 *         seat (FPC-528). A resting member left out let a seeker join a full party, and the size check put the seeker out about
+	 *         35 seconds later: 1,980 of 4,701 joins in one night (FPC-551)
+	 */
+	public static boolean holdsPartySeat(String activity)
+	{
+		return isHunting(activity) || RESTING.equals(activity);
+	}
+
+	private static final ZoneYield ZONE_YIELD = new ZoneYield(); // what bots lately got out of each zone, shared by all (FPC-546)
+
+	/** @return what the bots have lately got out of each hunting zone (FPC-546) */
+	public static ZoneYield zoneYield()
+	{
+		return ZONE_YIELD;
 	}
 
 	static volatile CrowdRules.Memory _crowd; // null: bots read the exact live count of every area, as before

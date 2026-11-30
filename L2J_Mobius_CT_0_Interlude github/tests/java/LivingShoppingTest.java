@@ -44,6 +44,7 @@ import org.l2jmobius.gameserver.livingpop.BotStores;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
 import org.l2jmobius.gameserver.livingpop.GearOrders;
 import org.l2jmobius.gameserver.livingpop.ShotCrafting;
+import org.l2jmobius.gameserver.livingpop.BuyOrders;
 import org.l2jmobius.gameserver.livingpop.TownStock;
 import org.l2jmobius.gameserver.livingpop.WantedList;
 import org.l2jmobius.gameserver.livingpop.GearRules;
@@ -61,6 +62,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 {
 	public static void main(String[] args) throws Exception
 	{
+		testWeaponOrderOverShadow();
 		testSaleReservationsAndAmmo();
 		testGearSources();
 		testSupplies();
@@ -68,6 +70,10 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testSupplyReserveAndShop();
 		testDropYield();
 		testTownStock();
+		testHunterListings();
+		testBuyOrders();
+		testGearWishOrders();
+		testShotStalls();
 		testMerchant();
 		testGearStreak();
 		testLootSale();
@@ -559,20 +565,37 @@ public class LivingShoppingTest extends LivingTestFixtures
 		merchant.setActivity(ColdLife.IN_TOWN);
 		merchant.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
 		final List<DecisionLog.Event> log = new ArrayList<>();
-		long now = LivingTravelTest.runUntil(merchant, 1L, context, log, b -> ColdLife.CRAFTING.equals(b.getActivity()));
+		final long escapesBefore = merchant.getEscapes();
+		long now = LivingTravelTest.runUntil(merchant, 1L, context, log, b -> ColdLife.DELIVERING.equals(b.getActivity()));
 		check("Sateya changes class to Artisan, whatever its id", (ClassPath.next(53, 1L, "Sateya") == 56) && (ClassPath.next(53, 1L, "Other") != -1));
 		check("it learned the recipe from the town's stock", (merchant.getRecipes() & ShotCrafting.bit(ssD)) != 0);
 		check("it carries the shots it will craft to Gludio", (merchant.getCarryItem() == 1463) && (merchant.getCarryCount() == 2028L) && "Gludio".equals(merchant.getCarryTown()));
-		check("it sits on Devil's Isle for the half hour", ColdLife.CRAFTING.equals(merchant.getActivity()) && (merchant.getLeg().durationMs() == 30 * 60_000L) && (merchant.getX() == 43408));
-		check("the gatekeeper to the isle is free at its level", merchant.getAdena() <= (100_000L - 5000L - 18_473L));
-		final long escapes = merchant.getEscapes();
-		now = LivingTravelTest.runUntil(merchant, now, context, log, b -> ColdLife.DELIVERING.equals(b.getActivity()));
-		check("it read a Scroll of Escape to leave", merchant.getEscapes() == (escapes - 1L));
+		// FPC-555: it crafts in Giran at once, as a player crafts where it stands; no trip to Devil's Isle, no scroll back.
+		check("it crafts the batch in Giran at once", log.stream().anyMatch(e -> e.text().startsWith("Crafted 2,028 shots (item 1463) in Giran")) && log.stream().noneMatch(e -> e.text().contains("Devil's Isle")));
+		check("it reads no Scroll of Escape", merchant.getEscapes() == escapesBefore);
 		check("it heads to Gludio to sell", "Gludio".equals(merchant.getTown()) && listed.isEmpty());
 		LivingTravelTest.runUntil(merchant, now, context, log, b -> !ColdLife.DELIVERING.equals(b.getActivity()));
 		check("the shots go on sale in Gludio under its id", listed.equals(List.of("Gludio:1:1463:2028")) && (merchant.getCarryCount() == 0L));
 		check("then it goes back to hunting", ColdLife.TO_ZONE.equals(merchant.getActivity()));
 		check("a recipe in a town's stock is bought, not posted as a want", recipeWants.isEmpty());
+
+		// FPC-574: an unarmed crafter (its shadow weapon wore out) buys its stop-gap weapon before the craft trip spends its adena on materials.
+		shotStock.clear(); // the hunters want shots again
+		final ColdLife.Context armory = new ColdLife.Context(catalog, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, gearContext().gear(), null, workshop);
+		final ColdBot unarmed = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
+		unarmed.setClassId(56);
+		unarmed.setName("Sateya");
+		unarmed.setRecipes(ShotCrafting.bit(ssD));
+		unarmed.setTown("Giran");
+		unarmed.setGear("chest:22,legs:23");
+		unarmed.setActivity(ColdLife.IN_TOWN);
+		unarmed.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> unarmedLog = new ArrayList<>();
+		LivingTravelTest.runUntil(unarmed, 1L, armory, unarmedLog, b -> ColdLife.DELIVERING.equals(b.getActivity()));
+		final int boughtAt = indexOf(unarmedLog, "Wore no weapon: bought");
+		final int craftedAt = indexOf(unarmedLog, "Crafted ");
+		check("an unarmed crafter buys a stop-gap weapon first", unarmed.getGear().contains("weapon:") && (boughtAt >= 0));
+		check("and still crafts with the rest", (craftedAt > boughtAt) && (unarmed.getCarryCount() > 0L));
 
 		// FPC-444: a shot crafter that lacks a recipe no town's stock holds posts it on the wanted list for the hunters.
 		merchant.setRecipes(0);
@@ -643,7 +666,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		noScroll.setGearTier(9);
 		final List<DecisionLog.Event> noScrollLog = new ArrayList<>();
 		ColdLife.advance(noScroll, 3_600_000L, 3_600_000L, context, noScrollLog);
-		check("without a Scroll of Escape for the isle the craft errand is blocked (and logged as such)", ColdLife.HUNTING.equals(noScroll.getActivity()) && (noScroll.getTown() == null));
+		check("without a Scroll of Escape she still goes to craft: there is no isle to leave (FPC-555)", noScrollLog.stream().noneMatch(e -> e.text().contains("no way to the isle")) && (noScroll.getTown() != null));
 
 		shotStock.clear();
 		final ColdBot carrying = bot(25, "Hunt", 100_000L, 1_000_000L, 5L, 5200);
@@ -728,8 +751,8 @@ public class LivingShoppingTest extends LivingTestFixtures
 		smith.setTown("Giran");
 		smith.setActivity(ColdLife.IN_TOWN);
 		smith.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
-		LivingTravelTest.runUntil(smith, 1L, context, new ArrayList<>(), b -> ColdLife.CRAFTING.equals(b.getActivity()));
-		check("as a Warsmith the Merchant still goes to craft", ColdLife.CRAFTING.equals(smith.getActivity()) && (smith.getCarryCount() > 0L));
+		LivingTravelTest.runUntil(smith, 1L, context, new ArrayList<>(), b -> ColdLife.DELIVERING.equals(b.getActivity()));
+		check("as a Warsmith the Merchant still crafts", ColdLife.DELIVERING.equals(smith.getActivity()) && (smith.getCarryCount() > 0L));
 
 		// A hunter that fires D shots buys them only from the shop in Gludio: it goes there, and the shots leave the stock.
 		final ColdBot hunter = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
@@ -768,6 +791,17 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final List<DecisionLog.Event> steadyLog = new ArrayList<>();
 		LivingTravelTest.runUntil(steady, 1L, context, steadyLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
 		check("shots of the grade it fires are kept", steadyLog.stream().noneMatch(e -> e.text().startsWith("Sold its")) && (steady.getSoulshots() >= 3000L));
+		// FPC-570: shots of the kind it fires that sit in its bag and warehouse (picked up or given while it wore another weapon) become its supply.
+		final ColdBot holder = bot(25, "Hunt", 10_000L, 10L, 2L, 0);
+		holder.setSoulshots(0L);
+		holder.setShotItem(1835);
+		holder.getItems().takeIn(1463, 3000L);
+		holder.setTown("Giran");
+		holder.setActivity(ColdLife.IN_TOWN);
+		holder.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> holderLog = new ArrayList<>();
+		LivingTravelTest.runUntil(holder, 1L, context, holderLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("held shots of its kind are loaded, not sold or stored", holderLog.stream().anyMatch(e -> e.text().startsWith("Loaded 3,000 shots (item 1463)")) && (holder.getShotItem() == 1463) && (holder.getSoulshots() >= 3000L) && (holder.getItems().held(1463) == 0L));
 
 		// Outgrown D shots go back onto the shop's shelf and the bot is paid the shop price.
 		shotStock.clear();
@@ -782,7 +816,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("outgrown D shots go back to the shop", grownLog.stream().anyMatch(e -> e.text().startsWith("Sold its 1,000 old shots (item 1463) back to the shop in Gludio for 14,000 adena")) && (shotStock.getOrDefault("Gludio:1463", 0L) == 1000L) && (grown.getShotItem() == 1464));
 		check("the bot is paid what the shop charges", grown.getAdena() >= 10_000L);
 
-		// Above the free-teleport level the Merchant still pays no fee between towns (alt and warehouse), only the isle.
+		// Above the free-teleport level the Merchant still pays no fee between towns (alt and warehouse), and no isle since FPC-555.
 		shotStock.clear();
 		final ColdBot rich = bot(45, "Hunt", 100_000L, 10L, 2L, 0);
 		rich.setClassId(118);
@@ -793,9 +827,9 @@ public class LivingShoppingTest extends LivingTestFixtures
 		rich.setActivity(ColdLife.IN_TOWN);
 		rich.setLeg(TravelLeg.stay(new Point(100_000, 0, 0), 0L, 0L));
 		final List<DecisionLog.Event> richLog = new ArrayList<>();
-		LivingTravelTest.runUntil(rich, 1L, context, richLog, b -> ColdLife.CRAFTING.equals(b.getActivity()));
+		LivingTravelTest.runUntil(rich, 1L, context, richLog, b -> ColdLife.DELIVERING.equals(b.getActivity()));
 		check("it went to Giran for the materials at no gatekeeper cost", richLog.stream().anyMatch(e -> e.text().contains("Goes to Giran") && e.text().contains("gatekeeper 0 adena")));
-		check("only the gatekeeper to the isle was paid", ColdLife.CRAFTING.equals(rich.getActivity()) && (rich.getAdena() >= (100_000L - 18_473L - 5_700L - 2_000L)));
+		check("and no gatekeeper to an isle was paid", ColdLife.DELIVERING.equals(rich.getActivity()) && richLog.stream().noneMatch(e -> e.text().contains("Devil's Isle")) && (rich.getAdena() >= (100_000L - 18_473L - 2_000L)));
 
 		check("Sateriok goes Fighter, Warrior, Gladiator, Duelist", (ClassPath.next(0, 7L, "aiSateriok") == 1) && (ClassPath.next(1, 7L, "aiSateriok") == 2) && (ClassPath.next(2, 7L, "aiSateriok") == 88));
 		check("SonOfZion's Mystic goes Cleric, Bishop", (ClassPath.next(10, 5L, "aiSonOfZion") == 15) && (ClassPath.next(15, 5L, "aiSonOfZion") == 16));
@@ -914,6 +948,291 @@ public class LivingShoppingTest extends LivingTestFixtures
 		saved.add("Giran", 5L, 3, 4);
 		saved.clear();
 		check("clear empties the stock and its changes, so a reload does not add the saved rows twice", (saved.count("Giran", 3) == 0) && !saved.dirty() && saved.listings().isEmpty());
+	}
+
+	static void testHunterListings()
+	{
+		// FPC-537: a hunter's own loot listing, bought by bots before the trader's stock, aged by a count-weighted time and
+		// handed to the trader once it waited long enough.
+		final long[] clock = { 1_000_000L };
+		final TownStock stock = new TownStock();
+		stock.setClock(() -> clock[0]);
+		final long hunter = TownStock.hunter(42L);
+		check("a hunter listing owner is the bot made negative, and pays that bot", (hunter == -42L) && (TownStock.payee(hunter) == 42L) && (TownStock.payee(TownStock.TRADER) == TownStock.TRADER) && (TownStock.payee(7L) == 7L));
+		check("the trader's and the hunters' listings are open to every bot, a crafter's is not", TownStock.market(TownStock.TRADER) && TownStock.market(hunter) && !TownStock.market(7L));
+		stock.add("Giran", TownStock.TRADER, 3, 5);
+		stock.add("Giran", 7L, 3, 4); // a crafter's piece parked for its buyer
+		stock.add("Giran", hunter, 3, 10);
+		clock[0] += 1000L;
+		stock.add("Giran", TownStock.hunter(43L), 3, 2);
+		check("market count is the trader's and the hunters' stock, not a crafter's", stock.marketCount("Giran", 3) == 17);
+		final List<TownStock.Listing> bought = stock.takeMarket("Giran", 3, 13);
+		check("a bot buys the longest waiting hunter listing first, then the next, then the trader's", (bought.size() == 3) && (bought.get(0).owner() == hunter) && (bought.get(0).count() == 10) && (bought.get(1).owner() == -43L) && (bought.get(1).count() == 2) && (bought.get(2).owner() == TownStock.TRADER) && (bought.get(2).count() == 1));
+		check("the crafter's piece stays", (stock.count("Giran", 7L, 3) == 4) && (stock.count("Giran", TownStock.TRADER, 3) == 4));
+		check("more than the open stock holds takes nothing", stock.takeMarket("Giran", 3, 5) == null);
+
+		// A listing that grows ages as the average of what it holds.
+		clock[0] = 0L;
+		final TownStock aging = new TownStock();
+		aging.setClock(() -> clock[0]);
+		clock[0] = 10_000L;
+		aging.add("Dion", hunter, 5, 10);
+		clock[0] = 20_000L;
+		aging.add("Dion", hunter, 5, 10);
+		check("a listing that grows is dated at the average of its items", aging.listedAt("Dion", hunter, 5) == 15_000L);
+		check("only hunter listings carry a date", (aging.listedAt("Dion", TownStock.TRADER, 5) == 0L) && (aging.listedAt("Dion", 7L, 5) == 0L));
+		aging.add("Dion", hunter, 6, 1, 1_000L);
+		check("a loaded listing keeps the time it went up", aging.listedAt("Dion", hunter, 6) == 1_000L);
+		aging.changes();
+		final List<TownStock.Listing> matured = aging.mature(16_000L, 10_000L);
+		check("a listing that waited long enough moves whole to the trader", (matured.size() == 1) && (matured.get(0).itemId() == 6) && (aging.count("Dion", hunter, 6) == 0L) && (aging.count("Dion", TownStock.TRADER, 6) == 1L));
+		check("a younger listing stays the hunter's", (aging.count("Dion", hunter, 5) == 20L) && (aging.count("Dion", TownStock.TRADER, 5) == 0L));
+		check("the move is saved: the hunter's row deleted, the trader's written", aging.changes().stream().anyMatch(l -> (l.owner() == hunter) && (l.itemId() == 6) && (l.count() == 0L)) && aging.changes().isEmpty());
+		check("all of it matures in time", (aging.mature(25_000L, 10_000L).size() == 1) && (aging.count("Dion", TownStock.TRADER, 5) == 20L) && aging.listings().stream().noneMatch(l -> l.owner() < 0L));
+
+		// A sale staged with the hunter's row save: counted against the caps, not for sale until the row is written.
+		final TownStock staged = new TownStock();
+		staged.stageSale(42L, "Giran", hunter, 3, 4);
+		staged.stageSale(42L, "Giran", 3, 1);
+		check("staged listings count against the trader's caps but are not for sale yet", (staged.reservedCount("Giran", 3) == 5) && (staged.marketCount("Giran", 3) == 0) && (staged.pendingSale(42L, "Giran", hunter, 3) == 4) && (staged.pendingSale(42L, "Giran", 3) == 1));
+		staged.commitSales(42L);
+		check("the commit puts each part up under its owner", (staged.count("Giran", hunter, 3) == 4) && (staged.count("Giran", TownStock.TRADER, 3) == 1) && (staged.pendingSale(42L, "Giran", hunter, 3) == 0));
+	}
+
+	static void testBuyOrders()
+	{
+		// FPC-539: orders hold their adena, fill the oldest first and never from the buyer itself, run out with what is left,
+		// and read back whole after a restart.
+		final BuyOrders book = new BuyOrders();
+		check("a zero order is refused", (book.post(5L, "Giran", 1871, 0, 0L, 10L, 0L, 1000L) == null) && (book.post(5L, "Giran", 1871, 0, 3L, 0L, 0L, 1000L) == null));
+		final BuyOrders.Order first = book.post(5L, "Giran", 1871, 1879, 6L, 10L, 0L, 1000L);
+		book.post(6L, "Dion", 1871, 0, 4L, 12L, 10L, 1000L);
+		check("the book holds what its orders want, at their prices", (book.locked() == ((6L * 10L) + (4L * 12L))) && (book.locked(5L) == 60L) && (book.open(5L, 1871) == 6L) && (book.wanted(1871, 0L) == 10L));
+		check("a buyer's own orders are not counted for it as a seller", book.wanted(1871, 5L) == 4L);
+		final List<BuyOrders.Fill> fills = book.fill(1871, 8L, 0L);
+		check("a sale fills the oldest order first, then the next", (fills.size() == 2) && (fills.get(0).order().id() == first.id()) && (fills.get(0).count() == 6L) && (fills.get(0).paid() == 60L) && (fills.get(1).count() == 2L) && (fills.get(1).paid() == 24L));
+		check("a filled order goes, a part filled one keeps the rest", (book.orders().size() == 1) && (book.open(6L, 1871) == 2L) && (book.locked() == 24L));
+		check("a buyer never sells into its own order", book.fill(1871, 5L, 6L).isEmpty() && (book.open(6L, 1871) == 2L));
+		book.undo(fills);
+		check("a sale that could not be delivered puts the orders back", (book.open(5L, 1871) == 6L) && (book.open(6L, 1871) == 4L) && (book.orders().get(0).id() == first.id()));
+		final List<BuyOrders.Order> gone = book.expire(1000L);
+		check("orders run out whole, with the adena they still hold", (gone.size() == 1) && (gone.get(0).buyer() == 5L) && (gone.get(0).locked() == 60L) && (book.orders().size() == 1));
+
+		book.plan(new BuyOrders.Refine(5L, "Giran", 1879, 1, Map.of(1870, 3, 1871, 3), 2L));
+		book.plan(new BuyOrders.Refine(5L, "Giran", 1879, 1, Map.of(1870, 3, 1871, 3), 1L));
+		check("plans for the same product add up", (book.refines().size() == 1) && (book.planned(5L, 1879) == 3L));
+		check("crafts are what the scarcest material allows", (BuyOrders.craftable(Map.of(1870, 3, 1871, 3), Map.of(1870, 10L, 1871, 7L), 5L) == 2L) && (BuyOrders.craftable(Map.of(1870, 3), Map.of(), 5L) == 0L) && (BuyOrders.craftable(Map.of(1870, 3), Map.of(1870, 99L), 2L) == 2L));
+		book.refined(book.refines().get(0), 2L);
+		check("crafts done come off the plan", book.planned(5L, 1879) == 1L);
+
+		final BuyOrders restored = new BuyOrders();
+		check("the book reads back after a restart", restored.decode(book.encode()) == 2);
+		check("orders and plans read back whole", (restored.locked() == book.locked()) && (restored.open(6L, 1871) == 4L) && (restored.planned(5L, 1879) == 1L) && restored.refines().get(0).ingredients().equals(Map.of(1870, 3, 1871, 3)));
+		final BuyOrders.Order next = restored.post(7L, "Hunters Village", 1870, 0, 1L, 5L, 0L, 1L);
+		check("new orders never reuse a number, and a town with a space reads back", (next.id() > book.orders().get(0).id()) && new BuyOrders().decode(restored.encode()) == 3);
+		final List<BuyOrders.Order> cancelled = restored.cancel(5L);
+		check("a buyer that leaves takes its orders and plans with it", cancelled.isEmpty() && restored.refines().isEmpty());
+	}
+
+	/** FPC-541: shot stalls sell what the crafters' shelf lacks, the shelf sells first, and D shots are sold in Dion too. */
+	static void testShotStalls() throws Exception
+	{
+		final String xml = "<zones>" //
+			+ "<town name=\"Giran\" x=\"0\" y=\"0\" z=\"0\"><gatekeeper npcId=\"1\" x=\"100\" y=\"0\" z=\"0\"/><grocer npcId=\"2\" x=\"0\" y=\"100\" z=\"0\"/><route town=\"Gludio\" fee=\"1000\"/><route town=\"Dion\" fee=\"500\"/></town>" //
+			+ "<town name=\"Gludio\" x=\"100000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"3\" x=\"100100\" y=\"0\" z=\"0\"/><grocer npcId=\"4\" x=\"100000\" y=\"100\" z=\"0\"/><route town=\"Giran\" fee=\"1000\"/></town>" //
+			+ "<town name=\"Dion\" x=\"50000\" y=\"0\" z=\"0\"><gatekeeper npcId=\"5\" x=\"50100\" y=\"0\" z=\"0\"/><grocer npcId=\"6\" x=\"50000\" y=\"100\" z=\"0\"/><route town=\"Giran\" fee=\"500\"/></town>" //
+			+ "<zone name=\"Hunt\" minLevel=\"15\" maxLevel=\"50\"><teleport town=\"Giran\" x=\"5000\" y=\"0\" z=\"0\" fee=\"500\"/><teleport town=\"Gludio\" x=\"105000\" y=\"0\" z=\"0\" fee=\"500\"/><teleport town=\"Dion\" x=\"55000\" y=\"0\" z=\"0\" fee=\"500\"/><spot x=\"5200\" y=\"0\" z=\"0\"/></zone>" //
+			+ "</zones>";
+		final Map<String, Long> shelf = new HashMap<>();
+		final List<String> sold = new ArrayList<>();
+		final boolean[] stalls = {true};
+		final ColdLife.Workshop workshop = new ColdLife.Workshop()
+		{
+			@Override
+			public ShotCrafting.Prices prices()
+			{
+				return ShotCrafting.Prices.standard();
+			}
+
+			@Override
+			public Map<Integer, Double> wanted()
+			{
+				return Map.of();
+			}
+
+			@Override
+			public long onSale(String town, int shotItemId)
+			{
+				return shelf.getOrDefault(town + ":" + shotItemId, 0L);
+			}
+
+			@Override
+			public int shotFor(ColdBot bot)
+			{
+				return 1463;
+			}
+
+			@Override
+			public long buyBack(int shotItemId, long count)
+			{
+				return -1L;
+			}
+
+			@Override
+			public long shotPrice(String town, int shotItemId)
+			{
+				return 14L;
+			}
+
+			@Override
+			public boolean buyShots(String town, int shotItemId, long count, long unitPrice)
+			{
+				final long held = shelf.getOrDefault(town + ":" + shotItemId, 0L);
+				if (held < count)
+				{
+					return false;
+				}
+				shelf.put(town + ":" + shotItemId, held - count);
+				sold.add(town + ":" + count + ":" + unitPrice);
+				return true;
+			}
+
+			@Override
+			public List<String> stallTowns(int shotItemId)
+			{
+				return stalls[0] ? List.of("Gludio", "Dion") : List.of();
+			}
+
+			@Override
+			public long stallPrice(int shotItemId)
+			{
+				return stalls[0] ? 21L : -1L;
+			}
+
+			@Override
+			public String recipeTown(int recipeItemId, String preferred)
+			{
+				return null;
+			}
+
+			@Override
+			public long recipePrice(int recipeItemId)
+			{
+				return 5000L;
+			}
+
+			@Override
+			public boolean buyRecipe(String town, int recipeItemId, long price)
+			{
+				return false;
+			}
+
+			@Override
+			public void list(String town, long owner, int shotItemId, long count)
+			{
+			}
+
+			@Override
+			public long craftMs()
+			{
+				return 30 * 60_000L;
+			}
+
+			@Override
+			public double hoursOfStock()
+			{
+				return 2.0;
+			}
+
+			@Override
+			public long maxCrafts()
+			{
+				return 100L;
+			}
+		};
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 4.0, 8, 300_000L, 2500.0, 6.0, 40);
+		final ColdLife.Context context = new ColdLife.Context(ZoneCatalog.parse(xml), supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, null, null, workshop);
+
+		// The shelf is empty: the bot in Giran goes to the nearest stall (Dion, 500 adena) and buys there at the stall price. (Level 45: past
+		// the free teleports, so the fees count.)
+		final ColdBot hunter = bot(45, "Hunt", 100_000L, 10L, 2L, 0);
+		hunter.setSoulshots(0L);
+		hunter.setTown("Giran");
+		hunter.setActivity(ColdLife.IN_TOWN);
+		hunter.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		LivingTravelTest.runUntil(hunter, 1L, context, log, b -> b.getSoulshots() > 0L);
+		check("with an empty shelf it goes to the stall in Dion and buys its shots there", log.stream().anyMatch(e -> e.text().startsWith("Goes to Dion for shots")) && (hunter.getSoulshots() > 0L) && sold.isEmpty() && log.stream().anyMatch(e -> e.text().startsWith("Bought ") && e.text().contains("shot stall in Dion") && e.text().contains("(21 each)")));
+
+		// The Gludio shelf covers its batch: it goes there although Dion is cheaper to reach, and buys the crafters' shots.
+		shelf.put("Gludio:1463", 50_000L);
+		final ColdBot buyer = bot(45, "Hunt", 100_000L, 10L, 2L, 0);
+		buyer.setSoulshots(0L);
+		buyer.setTown("Giran");
+		buyer.setActivity(ColdLife.IN_TOWN);
+		buyer.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> buyerLog = new ArrayList<>();
+		LivingTravelTest.runUntil(buyer, 1L, context, buyerLog, b -> b.getSoulshots() > 0L);
+		check("a shelf that covers the batch wins over a nearer stall", buyerLog.stream().anyMatch(e -> e.text().startsWith("Goes to Gludio for shots")) && (sold.size() == 1) && sold.get(0).endsWith(":14") && buyerLog.stream().noneMatch(e -> e.text().contains("shot stall")));
+
+		// A short shelf in Gludio: it buys what the shelf holds first, the rest from the stall.
+		shelf.put("Gludio:1463", 50L);
+		sold.clear();
+		final ColdBot mixed = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
+		mixed.setSoulshots(0L);
+		mixed.setTown("Gludio");
+		mixed.setActivity(ColdLife.IN_TOWN);
+		mixed.setLeg(TravelLeg.stay(new Point(100000, 0, 0), 0L, 0L));
+		final List<DecisionLog.Event> mixedLog = new ArrayList<>();
+		LivingTravelTest.runUntil(mixed, 1L, context, mixedLog, b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("a short shelf sells out first and the stall sells the rest", (sold.size() == 1) && sold.get(0).equals("Gludio:50:14") && (shelf.get("Gludio:1463") == 0L) && (mixed.getSoulshots() > 50L) && mixedLog.stream().anyMatch(e -> e.text().contains("shot stall in Gludio")));
+
+		// With the stalls off an empty shelf means no shots and no trip, as before.
+		stalls[0] = false;
+		sold.clear();
+		final ColdBot plain = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
+		plain.setSoulshots(0L);
+		plain.setTown("Giran");
+		plain.setActivity(ColdLife.IN_TOWN);
+		plain.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
+		LivingTravelTest.runUntil(plain, 1L, context, new ArrayList<>(), b -> !ColdLife.IN_TOWN.equals(b.getActivity()));
+		check("with the stalls off an empty shelf means no trip and no shots", ColdLife.TO_ZONE.equals(plain.getActivity()) && (plain.getSoulshots() == 0L) && sold.isEmpty());
+	}
+
+	static void testGearWishOrders()
+	{
+		// FPC-540: a gear wish order names its slot, a fill leaves the piece to pick up, an order that runs out leaves a miss for
+		// as long again, and pickups and misses read back after a restart.
+		final BuyOrders book = new BuyOrders();
+		final int weapon = BuyOrders.gearProduct(0);
+		check("gear products are negative and differ per slot", (weapon < 0) && (BuyOrders.gearProduct(3) != weapon) && (BuyOrders.gearProduct(3) < 0));
+		final BuyOrders.Order sword = book.post(9L, "Gludio", 128, weapon, 1L, 900L, 0L, 1000L);
+		book.post(9L, "Gludio", 2400, BuyOrders.gearProduct(5), 1L, 500L, 0L, 1000L);
+		check("a gear order is a gear order, a crafter's is not", BuyOrders.isGear(sword) && !BuyOrders.isGear(book.post(4L, "Giran", 1871, 1879, 1L, 10L, 0L, 1000L)));
+		check("the buyer waits on its slot's order", (book.gearOpen(9L, weapon) == 1L) && (book.gearOpen(9L, BuyOrders.gearProduct(1)) == 0L));
+		final List<BuyOrders.Fill> fills = book.fill(128, 1L, 3L);
+		check("a hunter fills it and the piece waits for the buyer", (fills.size() == 1) && (fills.get(0).paid() == 900L) && (book.gearOpen(9L, weapon) == 0L) && book.pickups(9L).equals(Map.of(new BuyOrders.Pickup(9L, "Gludio", 128), 1L)));
+		book.undo(fills);
+		check("an undone fill takes the pickup back and the order returns", book.pickups(9L).isEmpty() && (book.gearOpen(9L, weapon) == 1L));
+		book.fill(128, 1L, 3L);
+		final BuyOrders.Pickup pickup = new BuyOrders.Pickup(9L, "Gludio", 128);
+		book.pickedUp(pickup, 1L);
+		check("a picked up piece leaves the book", book.pickups(9L).isEmpty());
+		check("no miss before an order runs out", !book.missed(9L, 2400, 500L));
+		final List<BuyOrders.Order> gone = book.expire(1000L);
+		check("an unfilled gear order runs out and leaves a miss for as long again", (gone.size() == 2) && book.missed(9L, 2400, 1500L) && !book.missed(9L, 2400, 2000L) && !book.missed(9L, 1871, 1500L) && !book.missed(4L, 1871, 1500L));
+		book.post(9L, "Hunters Village", 129, weapon, 1L, 700L, 1000L, 1000L);
+		book.fill(129, 1L, 3L);
+		final BuyOrders restored = new BuyOrders();
+		restored.decode(book.encode());
+		check("pickups and misses read back after a restart", restored.pickups(9L).equals(Map.of(new BuyOrders.Pickup(9L, "Hunters Village", 129), 1L)) && restored.missed(9L, 2400, 1500L));
+		restored.expire(2000L);
+		check("a miss runs out", !restored.missed(9L, 2400, 2000L) && !restored.encode().contains("M 9 2400"));
+		restored.forgetMiss(9L, 2400);
+		check("the book names every bot it holds something for", restored.buyers().contains(9L));
+		restored.cancel(9L);
+		check("a cancelled buyer is gone from the book", !restored.buyers().contains(9L));
+		check("a buyer that leaves takes its pickups with it", restored.pickups(9L).isEmpty());
 	}
 
 	static void testDropYield()
@@ -1678,6 +1997,18 @@ public class LivingShoppingTest extends LivingTestFixtures
 		ColdLife.sellItems(bot, alpha, context, again);
 		check("a full cap pays nothing more and the ore stays put", (bot.getAdena() == before) && stock.get("Alpha").get(IRON_ORE) == 20L && bot.getItems().warehouse().equals(Map.of(IRON_ORE, 10L)) && again.stream().noneMatch(e -> e.text().startsWith("Put ")));
 
+		// FPC-564: chest keys it keeps stay in its bag, where the hunt looks for them, and the ones stored on earlier visits come back out.
+		final ColdBot keys = bot(25, "Near Woods", 0L, 10L, 2L, 5000);
+		keys.setGear("weapon:11,chest:22");
+		keys.getItems().takeIn(6666, 3L); // Deluxe Chest Key - Grade 2, fits level 25
+		keys.getItems().visit(Map.of(6666, 3L), 100, context.storage().catalog()); // stored on an older visit
+		keys.getItems().takeIn(6666, 2L); // found since
+		check("an old visit had stored the keys", keys.getItems().warehouse().getOrDefault(6666, 0L) == 3L);
+		final List<DecisionLog.Event> keyLog = new ArrayList<>();
+		ColdLife.sellItems(keys, alpha, context, keyLog);
+		check("its chest keys are carried, none left in the warehouse", (keys.getItems().carried().getOrDefault(6666, 0L) == 5L) && !keys.getItems().warehouse().containsKey(6666));
+		check("the keys taken out are logged, none logged as stored", keyLog.stream().anyMatch(e -> e.text().startsWith("Took 3 ") && e.text().endsWith("out of its warehouse to carry for the chests")) && keyLog.stream().noneMatch(e -> e.text().startsWith("Put ")));
+
 		// Once players buy the ore, the kept ore is sold on the next visit.
 		stock.get("Alpha").put(IRON_ORE, 15L);
 		ColdLife.sellItems(bot, alpha, context, new ArrayList<>());
@@ -2150,6 +2481,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 			final ColdLife.Context coupons = couponContext(0L);
 			shadow.setGear("weapon:16,chest:20,legs:21");
 			shadow.setShoppedAt(1L);
+			shadow.setShadowMs(7_200_000L);
 			ColdLife.holdGear(shadow.getId(), true);
 			final List<DecisionLog.Event> shadowLog = new ArrayList<>();
 			ColdLife.advance(shadow, 7_200_000L, 0L, coupons, shadowLog);
@@ -2594,4 +2926,69 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("zero party contribution remains a measured rate", bot.getSoloKillRate() == 0);
 	}
 
+	/** @return the index of the first event whose text starts with the prefix, -1 when none */
+	static int indexOf(List<DecisionLog.Event> log, String prefix)
+	{
+		for (int i = 0; i < log.size(); i++)
+		{
+			if (log.get(i).text().startsWith(prefix))
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/** FPC-580: a weapon a crafter made for the bot is taken over a shadow weapon (that wears out), and a coupon is not spent while it waits here. */
+	static void testWeaponOrderOverShadow() throws Exception
+	{
+		final ColdLife.Context base = couponContext(0L);
+		final ColdBot hunter = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
+		final ZoneCatalog.Town alpha = base.catalog().town("Alpha");
+		final GearOrders.Order[] order = { new GearOrders.Order(hunter.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L) };
+		final ColdLife.Workshop orders = orderWorkshop(order, new GearCrafting.Recipe(RECIPE, 13, 1, Map.of(IRON_ORE, 30), 1, 20));
+		final boolean[] traded = { false };
+		final ColdLife.Workshop workshop = (ColdLife.Workshop) java.lang.reflect.Proxy.newProxyInstance(ColdLife.Workshop.class.getClassLoader(), new Class<?>[] { ColdLife.Workshop.class }, (proxy, method, args) ->
+		{
+			switch (method.getName())
+			{
+				case "gearTrade":
+				{
+					traded[0] = true;
+					return true;
+				}
+				case "crafterName":
+				{
+					return "Sateya";
+				}
+				default:
+				{
+					return method.invoke(orders, args);
+				}
+			}
+		});
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), workshop, base.storage());
+		hunter.setGear("weapon:16,chest:20,legs:21");
+		hunter.getItems().takeIn(ColdLife.COUPON_D, 5L);
+		final List<DecisionLog.Event> log = new ArrayList<>();
+		check("FPC-580: a bot wearing a shadow weapon takes the weapon it ordered", ColdLife.takeWeaponOrder(hunter, alpha, context, log) && traded[0] && hunter.getGear().contains("weapon:13") && !hunter.getGear().contains("weapon:16"));
+		check("and pays what it owes", hunter.getAdena() == 18_000L);
+		check("and says so", log.stream().anyMatch(e -> e.text().startsWith("Took the Sword of D Sateya made for it in Alpha for 12,000 adena and put away its Shadow Item: Crimson Sword")));
+		final ColdBot unarmed = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
+		order[0] = new GearOrders.Order(unarmed.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L);
+		unarmed.setGear("chest:20,legs:21");
+		check("an unarmed bot takes it too", ColdLife.takeWeaponOrder(unarmed, alpha, context, new ArrayList<>()) && unarmed.getGear().contains("weapon:13"));
+		final ColdBot poor = bot(25, "Near Woods", 5_000L, 10L, 2L, 5000);
+		order[0] = new GearOrders.Order(poor.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L);
+		poor.setGear("weapon:16,chest:20,legs:21");
+		check("one that cannot pay yet keeps its shadow weapon", !ColdLife.takeWeaponOrder(poor, alpha, context, new ArrayList<>()) && poor.getGear().contains("weapon:16"));
+		final ColdBot armed = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
+		order[0] = new GearOrders.Order(armed.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L);
+		armed.setGear("weapon:11,chest:20,legs:21");
+		check("one wearing a real weapon leaves it to its shopping", !ColdLife.takeWeaponOrder(armed, alpha, context, new ArrayList<>()));
+		final ColdBot elsewhere = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
+		order[0] = new GearOrders.Order(elsewhere.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Beta", 0L, 0L, 99L);
+		elsewhere.setGear("weapon:16,chest:20,legs:21");
+		check("and none is taken in another town", !ColdLife.takeWeaponOrder(elsewhere, alpha, context, new ArrayList<>()));
+	}
 }

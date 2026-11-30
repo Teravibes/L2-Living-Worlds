@@ -117,10 +117,11 @@ public final class ClanGoals
 	}
 
 	/**
-	 * The agreed values (user, 2026-10-29): 1 to 3 goals by ambition, a stalled goal dropped after 3 days, at most half outsiders, 30% of
+	 * The agreed values (user, 2026-10-29): 1 to 3 goals by ambition (2 to 3 since FPC-557, user 2026-11-20: a low ambition clan's one goal was its
+	 * level-up, which waits days on the treasury, so it never raided), a stalled goal dropped after 3 days, at most half outsiders, 30% of
 	 * the treasury over a goal's life, 1.2 times the trader price, the allowance set again once the treasury has doubled.
 	 */
-	public static final Settings DEFAULTS = new Settings(1, 3, 3L * 86_400_000L, 30.0, 50.0, 120.0, true, 86_400_000L, 5, 2L * 86_400_000L, 100.0);
+	public static final Settings DEFAULTS = new Settings(2, 3, 3L * 86_400_000L, 30.0, 50.0, 120.0, true, 86_400_000L, 5, 2L * 86_400_000L, 100.0);
 
 	private ClanGoals()
 	{

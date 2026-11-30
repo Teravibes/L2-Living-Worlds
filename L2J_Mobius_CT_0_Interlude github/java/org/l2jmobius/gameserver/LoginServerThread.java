@@ -334,10 +334,10 @@ public class LoginServerThread extends Thread
 									// Authentication successful - setup client.
 									final PlayerInGame pig = new PlayerInGame(par.getAccount());
 									sendPacket(pig);
-									wcToRemove.gameClient.setConnectionState(ConnectionState.AUTHENTICATED);
-									wcToRemove.gameClient.setSessionId(wcToRemove.sessionKey);
-									final CharSelectionInfo cl = new CharSelectionInfo(wcToRemove.account, wcToRemove.gameClient.getSessionId().playOkID1);
-									wcToRemove.gameClient.sendPacket(cl);
+										wcToRemove.gameClient.setConnectionState(ConnectionState.AUTHENTICATED);
+										wcToRemove.gameClient.setSessionId(wcToRemove.sessionKey);
+										final CharSelectionInfo cl = new CharSelectionInfo(wcToRemove.account, wcToRemove.gameClient.getSessionId().playOkID1);
+										wcToRemove.gameClient.sendPacket(cl);
 									wcToRemove.gameClient.setCharSelection(cl.getCharInfo());
 								}
 								else
@@ -367,6 +367,11 @@ public class LoginServerThread extends Thread
 						case 0x06: // ChangePasswordResponse - Password change result.
 						{
 							new ChangePasswordResponse(incoming);
+							break;
+						}
+						case org.l2jmobius.commons.network.protocol.classic110.P110SessionCodec.RESPONSE:
+						{
+							org.l2jmobius.gameserver.network.protocol.classic110.P110Authentication.handleResponse(this, incoming);
 							break;
 						}
 					}
@@ -434,6 +439,24 @@ public class LoginServerThread extends Thread
 	 * Removes waiting client from authentication queue.
 	 * @param client the game client to remove
 	 */
+	public void sendClassicPlayerInGame(String account)
+	{
+		sendPacket(new PlayerInGame(account));
+	}
+
+	public void sendP110AuthRequest(BaseWritablePacket request)
+	{
+		sendPacket(request);
+	}
+
+	public void releaseP110Account(String account, GameClient owner)
+	{
+		if (_accountsInGameServer.remove(account, owner) && (owner.getSessionId() != null))
+		{
+			sendPacket(new PlayerLogout(account));
+		}
+	}
+
 	public void removeWaitingClient(GameClient client)
 	{
 		WaitingClient toRemove = null;

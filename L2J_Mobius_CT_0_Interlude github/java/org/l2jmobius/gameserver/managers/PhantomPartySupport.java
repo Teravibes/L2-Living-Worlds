@@ -25,6 +25,7 @@ import static org.l2jmobius.gameserver.managers.PhantomPartyManager.*;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -720,6 +721,7 @@ final class PhantomPartySupport
 		{
 			state.songsLookedUp = true;
 			state.songs = resolveSongs(state);
+			state.songQueue = null; // a new rotation starts a new cycle
 		}
 		if ((state.songs == null) || state.songs.isEmpty())
 		{
@@ -728,28 +730,149 @@ final class PhantomPartySupport
 		// Songs/dances are FIGHT-time only: 2-minute effects kept up outside combat just drain the singer's MP
 		// for nothing (the Ruell run's SWS walked to the boss singing and arrived at 0% MP, then never sang in
 		// the fight). Out of combat the rotation runs only on an explicit "sing"/"dance" order from the player.
-		if (!state.songsRequested && !npc.isInCombat() && !((state.owner != null) && state.owner.isInCombat()) && !_mgr.raidEngaged(state))
+		// The leader can also switch them off for fights ("no songs" / "no dances"); an order still sings once (FPC-615).
+		if (!state.songsRequested && (musicOff(state) || (!npc.isInCombat() && !((state.owner != null) && state.owner.isInCombat()) && !_mgr.raidEngaged(state))))
+		{
+			state.songQueue = null; // the fight is over (or music is off): the next fight starts a fresh cycle
+			return false;
+		}
+		// A song reaches only the party around the singer: with nobody near it would burn MP on the singer alone. An
+		// order is kept and sung once the party is back in reach (FPC-615).
+		if (!partyNearSinger(state))
+		{
+			traceOrder(state, "songs held: nobody of the party within " + SONG_REACH);
+			return false;
+		}
+		if (state.songQueue == null)
+		{
+			// An order ("sing" / "songs pls" / "dance" / a set change) sings the whole rotation again now, even mid-fight
+			// while the old songs still run: the leader asks when the party lacks them (FPC-614). On its own the singer
+			// waits for the whole cycle to lapse before it sings the next one, rather than recasting each song the
+			// moment it lapses; letting the cycle die first keeps a music class's mana drain low (FPC-615).
+			if (!state.songsRequested)
+			{
+				for (Skill song : state.songs)
+				{
+					if (npc.getEffectList().getBuffInfoBySkillId(song.getId()) != null)
+					{
+						return false; // part of the cycle still runs
+					}
+				}
+			}
+			// Each cycle picks its songs again, so a party that changed makeup since the last cycle gets the songs it needs now.
+			final List<Skill> fresh = resolveSongs(state);
+			if ((fresh == null) || fresh.isEmpty())
+			{
+				state.songs = fresh;
+				state.songsRequested = false;
+				return false;
+			}
+			state.songs = fresh;
+			state.songQueue = new ArrayList<>(fresh);
+			traceOrder(state, "new song cycle: " + songNames(state.songQueue));
+		}
+		for (Iterator<Skill> it = state.songQueue.iterator(); it.hasNext();)
+		{
+			final Skill song = it.next();
+			if (npc.isSkillDisabled(song))
+			{
+				traceOrder(state, song.getName() + " waits: skill disabled (reuse " + npc.getSkillRemainingReuseTime(song.getReuseHashCode()) + " ms, allSkillsDisabled=" + npc.isAllSkillsDisabled() + ")");
+				continue; // its short reuse is still running: keep it in the cycle and sing the next one first
+			}
+			// The real cost: every dance already running makes the next one dearer (DanceConsumeAdditionalMp), so a check on the
+			// base cost let a dance through that the server then refused, and the order silently lost it (FPC-626).
+			final int cost = npc.getStat().getMpConsume(song) + npc.getStat().getMpInitialConsume(song);
+			if (npc.getCurrentMp() < cost)
+			{
+				traceOrder(state, song.getName() + " waits: mp " + (int) npc.getCurrentMp() + " < " + cost);
+				if (state.songsRequested && !state.songMpWarned)
+				{
+					state.songMpWarned = true;
+					_mgr.deliver(state, "low on mp, " + ((state.role == PartyRole.SINGER) ? "rest of the songs" : "rest of the dances") + " when it's back");
+				}
+				return false; // keep it and the rest of the round for when MP is back; fight meanwhile
+			}
+			it.remove();
+			if (!readyToCast(npc))
+			{
+				state.songQueue.add(0, song); // getting up first; cast on the next tick
+				traceOrder(state, song.getName() + " waits: standing up");
+				return true;
+			}
+			npc.setTarget(npc);
+			final boolean started = castManaged(state, song);
+			final PhantomCombatController.Outcome outcome = (state.play == null) ? null : state.play.combat.lastOutcome();
+			if (!started && (outcome != PhantomCombatController.Outcome.REJECTED))
+			{
+				state.songQueue.add(0, song); // not tried this tick (busy or waiting on the reaction floor): keep it, sing it next
+			}
+			if (PhantomOrderTrace.on())
+			{
+				PhantomOrderTrace.log(npc, (started ? "sang " : (outcome == PhantomCombatController.Outcome.REJECTED) ? "DROPPED, refused: " : "kept, not tried: ") + song.getName() + " (controller " + outcome + ", " + PhantomOrderTrace.doing(npc) + ", left " + state.songQueue.size() + ")");
+			}
+			return true;
+		}
+		if (!state.songQueue.isEmpty())
+		{
+			traceOrder(state, "only songs on reuse left: " + songNames(state.songQueue));
+			return false; // only songs on reuse are left: fight meanwhile and sing them when they come back
+		}
+		if (PhantomOrderTrace.on() && state.songsRequested)
+		{
+			PhantomOrderTrace.log(npc, "song order finished");
+		}
+		state.songQueue = null;
+		state.songsRequested = false; // the cycle (or the order) is sung
+		return false;
+	}
+
+	private static String songNames(List<Skill> songs)
+	{
+		final StringBuilder sb = new StringBuilder();
+		for (Skill song : songs)
+		{
+			if (sb.length() > 0)
+			{
+				sb.append(", ");
+			}
+			sb.append(song.getName());
+		}
+		return sb.toString();
+	}
+
+	/** {@code true} when the leader switched this member's fight songs (singer) or dances (dancer) off (FPC-615). */
+	private boolean musicOff(Member state)
+	{
+		if (state.owner == null)
 		{
 			return false;
 		}
-		for (Skill song : state.songs)
+		return ((state.role == PartyRole.SINGER) ? _mgr._songsOff : _mgr._dancesOff).contains(state.owner.getObjectId());
+	}
+
+	/**
+	 * {@code true} when someone the song helps is in its reach: the leader, or another member of the party, alive and
+	 * within {@link #SONG_REACH}. A singer with no party (no leader) sings for itself as before.
+	 */
+	private boolean partyNearSinger(Member state)
+	{
+		final Player npc = state.npc;
+		final Player owner = state.owner;
+		if (owner == null)
 		{
-			final BuffInfo info = npc.getEffectList().getBuffInfoBySkillId(song.getId());
-			// Wait for the song/dance to fully lapse before rebuilding it (info == null), rather than topping it up
-			// a few seconds early like the long buffs do - letting the cycle die first is what keeps a music class's
-			// mana drain low over a long fight.
-			if ((info == null) && castable(npc, song))
+			return true;
+		}
+		if (!owner.isDead() && (npc.calculateDistance2D(owner) <= SONG_REACH))
+		{
+			return true;
+		}
+		for (Member other : _mgr._members.values())
+		{
+			if ((other != state) && (other.owner == owner) && (other.npc != null) && !other.npc.isDead() && (npc.calculateDistance2D(other.npc) <= SONG_REACH))
 			{
-				if (!readyToCast(npc))
-				{
-					return true; // getting up first; cast on the next tick
-				}
-				npc.setTarget(npc);
-				castManaged(state, song);
 				return true;
 			}
 		}
-		state.songsRequested = false; // rotation is fresh - an on-demand request is fulfilled
 		return false;
 	}
 
@@ -771,11 +894,26 @@ final class PhantomPartySupport
 			{
 				return null;
 			}
-			priority = (partyCasterCount(state) >= 2) ? DANCER_DANCES_MAGE : DANCER_DANCES;
+			priority = switch (musicSet(state))
+			{
+				case MAGE -> DANCER_DANCES_MAGE_ONLY;
+				case FIGHTER -> DANCER_DANCES_FIGHTER;
+				default -> (partyCasterCount(state) >= 2) ? DANCER_DANCES_MAGE : DANCER_DANCES;
+			};
 		}
 		else
 		{
-			priority = SINGER_SONGS;
+			priority = switch (musicSet(state))
+			{
+				case MAGE -> SINGER_SONGS_MAGE;
+				case FIGHTER -> SINGER_SONGS_FIGHTER;
+				default -> switch (PhantomPartyCommandRules.autoSingerSet(partyCasterCount(state), partyFighterCount(state)))
+				{
+					case MAGE -> SINGER_SONGS_MAGE;
+					case FIGHTER -> SINGER_SONGS_FIGHTER;
+					default -> SINGER_SONGS;
+				};
+			};
 		}
 		final int cap = songRotationCap(state);
 		final List<Skill> songs = new ArrayList<>();
@@ -814,6 +952,26 @@ final class PhantomPartySupport
 			}
 		}
 		return Math.max(1, MUSIC_POOL_SLOTS / Math.max(1, musicClasses));
+	}
+
+	/** @return the song and dance set the leader asked this party for, AUTO when none (FPC-609) */
+	private PhantomPartyCommandRules.MusicSet musicSet(Member state)
+	{
+		return (state.owner == null) ? PhantomPartyCommandRules.MusicSet.AUTO : _mgr._musicSets.getOrDefault(state.owner.getObjectId(), PhantomPartyCommandRules.MusicSet.AUTO);
+	}
+
+	/** How many fighters the songs serve: a fighter leader plus its melee and archer members (not supports, singers or dancers). */
+	private int partyFighterCount(Member state)
+	{
+		int count = ((state.owner != null) && !state.owner.isMageClass()) ? 1 : 0;
+		for (Member m : _mgr._members.values())
+		{
+			if ((m.owner == state.owner) && !m.role.mage && (m.role != PartyRole.SINGER) && (m.role != PartyRole.DANCER))
+			{
+				count++;
+			}
+		}
+		return count;
 	}
 
 	/** How caster-heavy this party is: a mage leader plus its nuker members (drives the dancer's rotation choice). */
@@ -1040,6 +1198,7 @@ final class PhantomPartySupport
 			if (npc.calculateDistance2D(camp.anchor) > SUPPORT_RANGE)
 			{
 				_mgr.holdAtCamp(state, camp.anchor); // drifted from camp - get back before casting
+				traceOrder(state, "support tick: walking back to camp");
 				return;
 			}
 			// in range of the camp: fall through to normal heal/buff/res on whoever's fighting here
@@ -1053,6 +1212,7 @@ final class PhantomPartySupport
 					_mgr.driveFollow(state, anchor);
 				}
 			}
+			traceOrder(state, "support tick: anchor " + anchor.getName() + " out of range (" + (int) npc.calculateDistance2D(anchor) + " > " + SUPPORT_RANGE + ")");
 			return;
 		}
 
@@ -1280,7 +1440,22 @@ final class PhantomPartySupport
 		// disabling debuff and a res all still outrank it, but the routine upkeep below does not.
 		if (supportDefend(state))
 		{
+			traceOrder(state, "support tick taken by self defense (a mob is on this support)");
 			return;
+		}
+
+		// 2d) A "buff all" / "buff me" order in a fight (FPC-614): with someone always a little hurt, the heals below took
+		// every tick and the order never ran. Now that nobody is dying, debuffed or dead, it takes every other free tick;
+		// the other ticks still go to recharge and heals, and step 5 below serves it whenever they have nothing to do.
+		if (state.rebuffing)
+		{
+			state.rebuffTurn = !state.rebuffTurn;
+			if (state.rebuffTurn && forceRebuff(state))
+			{
+				traceOrder(state, "rebuff turn (2d) used");
+				return;
+			}
+			traceOrder(state, state.rebuffTurn ? "rebuff turn (2d) gave nothing, falling through" : "heal turn (2d skipped this tick)");
 		}
 
 		// 3) Recharge: an Elder/Shillien Elder refills a party caster's MP (healers first, then the tank, then other
@@ -1420,6 +1595,7 @@ final class PhantomPartySupport
 		// time left. Sits below res/heal so a long "buff all" can't get someone killed while it grinds through buffs.
 		if (state.rebuffing && forceRebuff(state))
 		{
+			traceOrder(state, "rebuff step 5 used");
 			return;
 		}
 
@@ -2076,6 +2252,7 @@ final class PhantomPartySupport
 		state.pendingBuffTarget = null;
 		state.healNow = false;
 		state.songsRequested = false;
+		state.songQueue = null;
 		state.pendingSong = null;
 		if (ordered || (state.raidCurseWarnedId != raid.getObjectId()))
 		{
@@ -2094,6 +2271,10 @@ final class PhantomPartySupport
 		state.rebuffPartyCast = new HashSet<>();
 		state.rebuffTooFar = new ArrayList<>();
 		state.rebuffing = !targets.isEmpty();
+		if (PhantomOrderTrace.on())
+		{
+			PhantomOrderTrace.log(state.npc, "ORDER rebuff received: role=" + state.role + " support=" + state.isSupport() + " targets=" + targets.size() + " kit=" + buffs(state).size() + " buffs, " + PhantomOrderTrace.doing(state.npc));
+		}
 	}
 
 	/**
@@ -2183,10 +2364,12 @@ final class PhantomPartySupport
 				}
 				if (npc.isSkillDisabled(buff))
 				{
+					traceOrder(state, "rebuff " + buff.getName() + " waits: skill disabled (reuse " + npc.getSkillRemainingReuseTime(buff.getReuseHashCode()) + " ms, allSkillsDisabled=" + npc.isAllSkillsDisabled() + ")");
 					return true;
 				}
 				if (npc.getCurrentMp() < buff.getMpConsume())
 				{
+					traceOrder(state, "rebuff " + buff.getName() + " waits: mp " + (int) npc.getCurrentMp() + " < " + buff.getMpConsume());
 					return false; // out of MP: keep the order, but let the MP rest below run instead of standing dry (FPC-364)
 				}
 				if (!readyToCast(npc))
@@ -2200,7 +2383,12 @@ final class PhantomPartySupport
 				}
 				_mgr.dbgBuff(npc, target, buff, "rebuff");
 				npc.setTarget(target);
-				if (castClaimedBuff(state, target, buff))
+				final boolean started = castClaimedBuff(state, target, buff);
+				if (PhantomOrderTrace.on())
+				{
+					PhantomOrderTrace.log(npc, (started ? "rebuff cast " : "rebuff cast DID NOT START ") + buff.getName() + " on " + target.getName() + " (controller " + state.play.combat.lastOutcome() + ", refusals " + state.rebuffRefusals + ", " + PhantomOrderTrace.doing(npc) + ")");
+				}
+				if (started)
 				{
 					if (buff.getTargetType() == TargetType.PARTY)
 					{
@@ -2226,6 +2414,10 @@ final class PhantomPartySupport
 		if ((state.rebuffTooFar != null) && !state.rebuffTooFar.isEmpty())
 		{
 			_mgr.deliver(state, "couldn't reach " + String.join(", ", state.rebuffTooFar) + ", too far away"); // FPC-516
+		}
+		if (PhantomOrderTrace.on() && state.rebuffing)
+		{
+			PhantomOrderTrace.log(npc, "rebuff order finished");
 		}
 		state.rebuffing = false;
 		state.rebuffQueue = null;

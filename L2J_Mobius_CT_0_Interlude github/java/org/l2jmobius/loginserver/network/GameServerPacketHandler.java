@@ -144,6 +144,10 @@ public class GameServerPacketHandler
 						new ChangePassword(data);
 						return null;
 					}
+					case org.l2jmobius.loginserver.network.protocol.classic110.P110SessionExchange.REQUEST:
+					{
+						return org.l2jmobius.loginserver.network.protocol.classic110.P110SessionExchange.handleRequest(data, server);
+					}
 					default:
 					{
 						logInvalidOpcode(opcode, state, server);

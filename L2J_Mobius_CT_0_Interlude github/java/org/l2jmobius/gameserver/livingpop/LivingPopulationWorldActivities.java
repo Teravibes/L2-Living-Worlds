@@ -422,7 +422,7 @@ final class LivingPopulationWorldActivities
 
 		private RaidDirector.BossInfo bossInfo(NpcTemplate lead, List<RaidPlanner.Strike> strikes)
 		{
-			return new RaidDirector.BossInfo(lead.getId(), lead.getName(), lead.getLevel(), lead.getBaseHpMax(), lead.getBasePDef(), lead.getBaseMDef(), lead.getBasePAtk(), lead.getBaseMAtk(), lead.getBasePAtkSpd(), null, 0L, 0L, List.of(), lead.getExp(), lead.getSP(), strikes);
+			return new RaidDirector.BossInfo(lead.getId(), lead.getName(), lead.getLevel(), lead.getBaseHpMax(), LivingPopulationRaidRuntime.pDef(lead, null), LivingPopulationRaidRuntime.mDef(lead, null), LivingPopulationRaidRuntime.pAtk(lead, null), LivingPopulationRaidRuntime.mAtk(lead, null), lead.getBasePAtkSpd(), null, 0L, 0L, List.of(), lead.getExp(), lead.getSP(), strikes);
 		}
 
 		/**
@@ -461,7 +461,7 @@ final class LivingPopulationWorldActivities
 				final NpcTemplate minion = NpcData.getInstance().getTemplate(group.getKey());
 				if (group.getValue() > 0)
 				{
-					strikes.add(new RaidPlanner.Strike(minion.getBasePAtk(), group.getValue() * Math.max(0.1, minion.getBasePAtkSpd() / 500.0), false, group.getValue() * minion.getBaseHpMax()));
+					strikes.add(new RaidPlanner.Strike(LivingPopulationRaidRuntime.pAtk(minion, null), group.getValue() * Math.max(0.1, minion.getBasePAtkSpd() / 500.0), false, group.getValue() * minion.getBaseHpMax()));
 				}
 			}
 			final RaidDirector.BossInfo boss = bossInfo(lead, strikes);

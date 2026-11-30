@@ -336,6 +336,7 @@ public class HtmlUtil
 			return;
 		}
 		
+		html = org.l2jmobius.gameserver.network.protocol.classic110.P110BoardHtml.render(player.getClient(), html);
 		player.clearHtmlActions(HtmlActionScope.COMM_BOARD_HTML);
 		
 		if (npcObjId > -1)

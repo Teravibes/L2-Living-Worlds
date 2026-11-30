@@ -27,6 +27,7 @@ public class PhantomPartyCommandRulesTest
 			Order.ALL_ATTACK, List.of("all attack", "everyone attack", "all in", "open fire", "engage all", "attack the raid", "everyone in", "burn it"),
 			Order.ENGAGE, List.of("engage", "attack it", "attack this", "kill it"),
 			Order.FREE_HUNT, List.of("attack freely", "free hunt", "go wild", "ffa", "hunt freely", "do your own", "attack anything"),
+			Order.FOCUS_BOSS, List.of("focus boss", "focus the boss", "focus rb", "focus the rb", "focus raid", "boss only", "only the boss", "ignore adds", "ignore the minions", "all on the boss", "everyone on boss", "kill the boss first", "boss first"),
 			Order.ASSIST, List.of("assist", "focus", "help me", "on my target", "kill my target", "attack my"));
 		for (Map.Entry<Order, List<String>> group : commands.entrySet())
 		{
@@ -56,6 +57,49 @@ public class PhantomPartyCommandRulesTest
 		{
 			check(PhantomPartyCommandRules.classify(message) == Order.NONE, "specialized commands and ordinary text do not become combat Stop: " + message);
 		}
+
+		for (String message : List.of("mage dance", "mage dances pls", "Mage Songs", "caster set", "songs for mages", "dances for the casters"))
+		{
+			check(PhantomPartyCommandRules.musicSet(message) == PhantomPartyCommandRules.MusicSet.MAGE, "mage music set: " + message);
+		}
+		for (String message : List.of("fighter dance", "fighter songs pls", "melee dances", "dd songs", "songs for fighters"))
+		{
+			check(PhantomPartyCommandRules.musicSet(message) == PhantomPartyCommandRules.MusicSet.FIGHTER, "fighter music set: " + message);
+		}
+		for (String message : List.of("normal dances", "auto songs", "usual songs pls"))
+		{
+			check(PhantomPartyCommandRules.musicSet(message) == PhantomPartyCommandRules.MusicSet.AUTO, "back to the usual music: " + message);
+		}
+		for (String message : List.of("dance", "songs pls", "dance of the warrior", "warrior dance", "the mage died", "dance of the mystic"))
+		{
+			check(PhantomPartyCommandRules.musicSet(message) == null, "not a music set request: " + message);
+		}
+		for (String message : List.of("no songs", "stop singing", "songs off", "don't sing", "stop the songs pls"))
+		{
+			final PhantomPartyCommandRules.MusicSwitch sw = PhantomPartyCommandRules.musicSwitch(message);
+			check((sw != null) && !sw.on() && sw.songs() && !sw.dances(), "songs off: " + message);
+			check(PhantomPartyCommandRules.classify(message) == Order.NONE, "switching songs off does not stop the fight: " + message);
+		}
+		for (String message : List.of("no dances", "stop dancing", "dances off"))
+		{
+			final PhantomPartyCommandRules.MusicSwitch sw = PhantomPartyCommandRules.musicSwitch(message);
+			check((sw != null) && !sw.on() && !sw.songs() && sw.dances(), "dances off: " + message);
+		}
+		final PhantomPartyCommandRules.MusicSwitch musicOff = PhantomPartyCommandRules.musicSwitch("music off");
+		check((musicOff != null) && !musicOff.on() && musicOff.songs() && musicOff.dances(), "music off switches both");
+		for (String message : List.of("songs on", "songs back on", "resume dances", "music on", "start singing"))
+		{
+			final PhantomPartyCommandRules.MusicSwitch sw = PhantomPartyCommandRules.musicSwitch(message);
+			check((sw != null) && sw.on(), "music back on: " + message);
+		}
+		for (String message : List.of("songs pls", "dance", "dance of fire pls", "mage dance", "using my skills", "stop", "hold fire"))
+		{
+			check(PhantomPartyCommandRules.musicSwitch(message) == null, "not a music switch: " + message);
+		}
+		check(PhantomPartyCommandRules.classify("stop") == Order.STOP, "a bare stop still stops the fight");
+		check(PhantomPartyCommandRules.autoSingerSet(2, 0) == PhantomPartyCommandRules.MusicSet.MAGE, "all caster party gets mage songs");
+		check(PhantomPartyCommandRules.autoSingerSet(0, 3) == PhantomPartyCommandRules.MusicSet.FIGHTER, "all fighter party gets fighter songs");
+		check(PhantomPartyCommandRules.autoSingerSet(1, 2) == PhantomPartyCommandRules.MusicSet.AUTO, "mixed party gets the full list");
 
 		final RescueHold hold = new RescueHold();
 		final Set<Integer> fighting = new HashSet<>(Set.of(17));

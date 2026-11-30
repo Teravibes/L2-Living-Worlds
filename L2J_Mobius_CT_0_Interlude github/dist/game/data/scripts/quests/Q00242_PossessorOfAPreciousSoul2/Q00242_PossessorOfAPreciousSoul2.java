@@ -179,7 +179,7 @@ public class Q00242_PossessorOfAPreciousSoul2 extends Quest
 		{
 			case State.CREATED:
 			{
-				if (hasQuestItems(player, VIRGIL_LETTER))
+				if (hasLetterOrPreviousPart(player))
 				{
 					if (!player.isSubClassActive() || (player.getLevel() < 60))
 					{
@@ -428,5 +428,22 @@ public class Q00242_PossessorOfAPreciousSoul2 extends Quest
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 			giveItems(player, ORB_OF_BINDING, 1);
 		}
+	}
+	
+	/**
+	 * The letter that starts this part is taken when the quest starts, so a player who cancelled the quest has none left and the previous part
+	 * never gives another. A finished previous part counts as the letter (FPC-619).
+	 * @param player the player
+	 * @return {@code true} if the player has the letter or finished the previous part
+	 */
+	private static boolean hasLetterOrPreviousPart(Player player)
+	{
+		if (hasQuestItems(player, VIRGIL_LETTER))
+		{
+			return true;
+		}
+		
+		final QuestState previous = player.getQuestState("Q00241_PossessorOfAPreciousSoul1");
+		return (previous != null) && previous.isCompleted();
 	}
 }

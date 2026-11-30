@@ -29,17 +29,47 @@ public class StaticObjectInfo extends ServerPacket
 {
 	private final int _staticObjectId;
 	private final int _objectId;
+	// Additional semantic snapshot fields used by recipient protocol adapters.
+	// The Interlude writer below intentionally retains its original two-ID body.
+	private final int _type;
+	private final boolean _isTargetable;
+	private final int _meshIndex;
+	private final boolean _isClosed;
+	private final boolean _isEnemy;
+	private final int _currentHp;
+	private final int _maxHp;
+	private final boolean _showHp;
+	private final int _damageGrade;
+
 	
 	public StaticObjectInfo(StaticObject staticObject)
 	{
 		_staticObjectId = staticObject.getId();
 		_objectId = staticObject.getObjectId();
+		_type = 0;
+		_isTargetable = true;
+		_meshIndex = staticObject.getMeshIndex();
+		_isClosed = false;
+		_isEnemy = false;
+		_currentHp = 0;
+		_maxHp = 0;
+		_showHp = false;
+		_damageGrade = 0;
 	}
 	
 	public StaticObjectInfo(Door door)
 	{
 		_staticObjectId = door.getId();
 		_objectId = door.getObjectId();
+		_type = 1;
+		_isTargetable = door.isTargetable();
+		_meshIndex = door.getMeshIndex();
+		_isClosed = !door.isOpen();
+		_isEnemy = door.isEnemy();
+		_currentHp = (int) door.getCurrentHp();
+		_maxHp = door.getMaxHp();
+		_showHp = door.isShowHp();
+		_damageGrade = door.getDamage();
 	}
 	
 	@Override

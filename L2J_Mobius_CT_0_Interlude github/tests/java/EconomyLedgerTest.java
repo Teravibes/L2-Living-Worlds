@@ -49,6 +49,7 @@ public class EconomyLedgerTest
 		testLivePlay();
 		testRender();
 		testRestart();
+		testBaseline();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -167,6 +168,55 @@ public class EconomyLedgerTest
 		stale.decode(before.encode(), NOW + (30L * HOUR));
 		eq(0L, stale.money("Dion", 24L * HOUR, NOW + (30L * HOUR)).getOrDefault(Flow.GEAR, 0L), "after more than a day down nothing old is left");
 		truth(new EconomyLedger().decode("M m x GEAR 1 2 3 Dion\nM m 5 NO_SUCH_FLOW 1 2 3 Dion\ngarbage\n", NOW) == 0, "unreadable lines are skipped");
+	}
+
+	private static void testBaseline()
+	{
+		// FPC-536: adena that left with nobody receiving it, and the hourly trend, survive a restart and reach the view.
+		final EconomyLedger ledger = new EconomyLedger();
+		ledger.vanished(EconomyLedger.Vanish.TRADER_STOCK, "Gludio", 500L, NOW - 60_000L);
+		ledger.vanished(EconomyLedger.Vanish.GEAR_TRADE, "Dion", 7000L, NOW - (3L * HOUR)); // rolled into an hour
+		ledger.vanished(EconomyLedger.Vanish.GEAR_TRADE, "Dion", 0L, NOW); // nothing: ignored
+		eq(500L, ledger.vanished(null, HOUR, NOW).getOrDefault(EconomyLedger.Vanish.TRADER_STOCK, 0L), "trader stock in the last hour");
+		eq(0L, ledger.vanished(null, HOUR, NOW).getOrDefault(EconomyLedger.Vanish.GEAR_TRADE, 0L), "older gear trade is not in the last hour");
+		eq(7000L, ledger.vanished("Dion", 24L * HOUR, NOW).getOrDefault(EconomyLedger.Vanish.GEAR_TRADE, 0L), "but it is in the day, by town");
+		ledger.trend(10, 1000L, 3, 4, NOW - (2L * HOUR));
+		ledger.trend(11, 1100L, 2, 4, NOW);
+		ledger.trend(12, 1200L, 1, 2, NOW + 60_000L); // the same hour as the one before: replaces it
+		eq(2L, (long) ledger.trend().size(), "one point per hour");
+		eq(1200L, ledger.trend().get(1).adena(), "the hour keeps its last point");
+		ledger.trend(13, 1300L, 0, 0, NOW + (8L * 24L * HOUR));
+		eq(1L, (long) ledger.trend().size(), "points older than a week are dropped");
+
+		final EconomyLedger before = new EconomyLedger();
+		before.vanished(EconomyLedger.Vanish.TRADER_STOCK, "Hunters Village", 250L, NOW - 60_000L);
+		before.trend(5, 900L, 1, 2, NOW);
+		final Map<Integer, EconomyLedger.Holding> holdings = Map.of(1, new EconomyLedger.Holding(5, 900L, 1, 2));
+		final String json = before.render(Map.of(), holdings, itemId -> 4L, itemId -> "x", NOW);
+		truth(json.contains("\"vanished\":{\"hour\":{\"TRADER_STOCK\":250}"), "the view has the vanished adena");
+		truth(json.contains("\"trend\":[{\"at\":"), "the view has the trend");
+		truth(json.contains("\"weaponBehind\":1,\"armorBehind\":2"), "the bands carry the gear counts");
+		truth(json.contains("\"vanishKinds\":[{\"key\":\"TRADER_STOCK\""), "the view names the vanish kinds");
+		final EconomyLedger after = new EconomyLedger();
+		after.decode(before.encode(), NOW);
+		eq(250L, after.vanished("Hunters Village", HOUR, NOW).getOrDefault(EconomyLedger.Vanish.TRADER_STOCK, 0L), "vanished adena reads back, town with a space");
+		eq(1L, (long) after.trend().size(), "the trend reads back");
+		eq(900L, after.trend().get(0).adena(), "with its adena");
+		truth(json.equals(after.render(Map.of(), holdings, itemId -> 4L, itemId -> "x", NOW)), "the view is the same after a restart");
+		eq(3, new EconomyLedger.Holding(1, 2L, 1, 0).plus(new EconomyLedger.Holding(2, 3L, 0, 1)).bots(), "holdings add up");
+		// FPC-542: the trend keeps each level band's bots and adena, and reads back; old lines without bands still read.
+		final EconomyLedger banded = new EconomyLedger();
+		banded.trend(7, 1_700L, 0, 0, Map.of(1, new EconomyLedger.Holding(4, 1_200L), 0, new EconomyLedger.Holding(3, 500L)), NOW);
+		final EconomyLedger.Point point = banded.trend().get(0);
+		truth((point.bandBots().length == EconomyLedger.BAND_STARTS.length) && (point.bandBots()[1] == 4) && (point.bandAdena()[1] == 1_200L) && (point.bandAdena()[0] == 500L) && (point.bandBots()[5] == 0), "the point keeps every band");
+		truth(banded.render(Map.of(), Map.of(), itemId -> 4L, itemId -> "x", NOW).contains("\"bands\":[{\"bots\":3,\"adena\":500},{\"bots\":4,\"adena\":1200}"), "the view has the bands of the trend");
+		final EconomyLedger reread = new EconomyLedger();
+		reread.decode(banded.encode(), NOW);
+		final EconomyLedger.Point back = reread.trend().get(0);
+		truth((back.bandBots().length == EconomyLedger.BAND_STARTS.length) && (back.bandBots()[1] == 4) && (back.bandAdena()[1] == 1_200L) && (back.bandBots()[0] == 3), "the bands read back after a restart");
+		final EconomyLedger old = new EconomyLedger();
+		old.decode("T " + NOW + " 5 900 1 2\n", NOW);
+		truth((old.trend().size() == 1) && (old.trend().get(0).bandBots().length == 0) && (old.trend().get(0).armorBehind() == 2), "a point saved before the bands still reads");
 	}
 
 	private static void testRender()

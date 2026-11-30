@@ -477,3 +477,23 @@ Both JDK25/Ant builds and full protocol suites pass; the final local JAR passes 
 expanded lifecycle test. Only the answer decoder changes in the installed overlay.
 Installed locally with a backup; live acceptance/relog retest pending. GameServer.jar
 only; no client/data/config/schema changes.
+
+### Olympiad participation and observation (2026-11-30)
+
+Classic Olympiad mode, competitor HP/CP, active buffs, match end and hero-list codecs
+are implemented. Native observer exit/HTML-list requests are routed; Classic arena
+refresh uses an exact-width normalizer and a read-only native match snapshot. Classic
+participant resource rows use actual arena sides and receive a self-row companion.
+Eligibility feedback retains native Noblesse/inventory-capacity/subclass rules despite changed
+Classic message templates. Native competition and reward rules are retained.
+
+P110OlympiadTest has 154 wire/native lifecycle checks, including both participant
+HUDs, registration/cancellation, observer switching through the actual request,
+status/buff publication, native cleanup order and unchanged Interlude encodings.
+Live client rendering, full-fight scoring and monthly hero election remain pending.
+The newer Classic result panel is not synthesized; native system-message results
+remain available. Full coverage and limits: docs/CLASSIC_OLYMPIAD.md.
+Deploy GameServer.jar only; no client/data/config/schema changes.
+
+Both JDK25/Ant builds/full protocol suites and final overlay regressions pass.
+Installed locally with a backup; owner live Olympiad confirmation is pending.

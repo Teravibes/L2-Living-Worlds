@@ -345,6 +345,13 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			// Clearing the roster also clears Classic's local clan-authority flags.
 			if (_player != null) sendPacket(new org.l2jmobius.gameserver.network.serverpackets.UserInfo(_player));
 		}
+		else if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ExOlympiadUserInfo))
+		{
+			// Freeze actual sides before queued serialization; Classic also needs the participant's own row.
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110OlympiadPackets.status(packet));
+			var self = org.l2jmobius.gameserver.network.protocol.classic110.P110OlympiadPackets.selfStatus(packet, _player);
+			if (self != null) writePacket(self);
+		}
 		else
 		{
 			if (getProtocolProfile() == ProtocolProfile.CLASSIC_110 && org.l2jmobius.gameserver.network.protocol.classic110.P110StoreSelection.isWindow(packet))

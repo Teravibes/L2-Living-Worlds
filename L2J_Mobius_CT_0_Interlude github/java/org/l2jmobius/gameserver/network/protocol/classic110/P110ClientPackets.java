@@ -331,6 +331,9 @@ public final class P110ClientPackets
 				case 0x0D -> P110AutoShots.request();
 				case 0xED -> new P110StopMove();
 				case 0x84 -> P110FriendInput.list();
+				case 0x29 -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadObserverEnd();
+				case 0x2E -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadMatchList();
+				case 0x85 -> P110OlympiadPackets.refreshRequest();
 				case 0x73 -> P110MerchantPackets.closeRequest();
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();
@@ -356,6 +359,7 @@ public final class P110ClientPackets
 			{
 				byte[] body=buffer.readBytes(buffer.remaining());
 				body=P110ClanInput.normalizeExtended(opcode,body);
+				if (opcode==0x85) body=P110OlympiadPackets.refreshBody(body);
 				if (opcode == 0x24)
 				{
 					if (body.length < Integer.BYTES) throw new IllegalArgumentException("Missing inventory order count");

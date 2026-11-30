@@ -166,7 +166,7 @@ public final class P110GameplayPackets
 			case MagicSkillUse skill -> magicSkillUse(skill, buffer);
 			case CreatureSay say -> creatureSay(say, client, buffer);
 			case NpcSay say -> npcSay(say, buffer);
-			case SystemMessage message -> systemMessage(message, client, buffer);
+			case SystemMessage message -> { if (!P110OlympiadPackets.systemMessage(message, client, buffer)) systemMessage(message, client, buffer); }
 			case ConfirmDlg dialog -> P110DialogPackets.write(dialog, buffer);
 			case ExShowScreenMessage message -> screenMessage(message, client, buffer);
 			case ShortBuffStatusUpdate effect ->
@@ -192,7 +192,7 @@ public final class P110GameplayPackets
 			case FakePlayerStoreListBuy list -> P110ItemPackets.fakeBuy(list, buffer);
 			default ->
 			{
-				return P110GmPackets.write(packet, client, buffer) || P110HennaPackets.write(packet, client, buffer) || P110WarehousePackets.write(packet, client, buffer) || P110MapPackets.write(packet, client, buffer) || P110PartyPackets.write(packet, client, buffer) || P110RecipePackets.write(packet, client, buffer) || P110TradePackets.write(packet, client, buffer) || P110WorldPackets.write(packet, client, buffer) || copyVerified(packet, client, buffer);
+				return P110OlympiadPackets.write(packet, client, buffer) || P110GmPackets.write(packet, client, buffer) || P110HennaPackets.write(packet, client, buffer) || P110WarehousePackets.write(packet, client, buffer) || P110MapPackets.write(packet, client, buffer) || P110PartyPackets.write(packet, client, buffer) || P110RecipePackets.write(packet, client, buffer) || P110TradePackets.write(packet, client, buffer) || P110WorldPackets.write(packet, client, buffer) || copyVerified(packet, client, buffer);
 			}
 		}
 		return true;

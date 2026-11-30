@@ -28,6 +28,7 @@ import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
 
 /**
@@ -106,7 +107,7 @@ public final class DropRules
 		return (int) (base * rate);
 	}
 
-	/** @return the items any class skill tree needs to learn a skill */
+	/** @return the items any class skill tree needs to learn a skill, adena left out (a module may price a trainer skill in adena; it is no book) */
 	public static Set<Integer> skillBooks()
 	{
 		Set<Integer> books = _skillBooks;
@@ -119,7 +120,10 @@ public final class DropRules
 				{
 					for (ItemHolder item : learn.getRequiredItems())
 					{
-						books.add(item.getId());
+						if (item.getId() != Inventory.ADENA_ID)
+						{
+							books.add(item.getId());
+						}
 					}
 				}
 			}

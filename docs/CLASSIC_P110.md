@@ -404,3 +404,19 @@ Installed locally with a backup. Live confirmation is pending for these new repa
 Deploy GameServer.jar only. No client, configuration, script or database files change.
 Unadapted command-channel/item-link/GM requests and JSON file-lock warnings are separate;
 the missing accountcompanions MemberRow module remains unresolved.
+
+### Alt+G GM inspections and developer-panel captions (2026-11-30)
+
+Classic 7E now reaches native RequestGMCommand, with bounded target/command validation and
+normalization of the optional unused client field. Complete Classic codecs cover character,
+clan, skills, active quests, inventory, warehouse and GM dye information. Native GM and
+allowAltG authorization remain intact. Empty quest lists and populated inspection rows
+use the Classic layout. Existing Interlude dispatch and payloads remain unchanged.
+
+Both JDK25/Ant builds/full protocol suites and the final local-JAR regression pass,
+including 152 focused checks and the preceding 172-check cubic/dye/equipment/clan suite.
+A separate client patch corrects only the three UIToolWnd tab caption Y offsets from -8
+to 0 (twelve bytes). The full menu audit distinguishes native commands, client tools and
+unsupported NC developer functions: docs/CLASSIC_ALT_G.md. Live rendering confirmation
+is pending. Server deployment: GameServer.jar. Client deployment: system/interface.xdat,
+prepared with tools/patch_classic_altg_tabs.py. No server data/config/database changes.

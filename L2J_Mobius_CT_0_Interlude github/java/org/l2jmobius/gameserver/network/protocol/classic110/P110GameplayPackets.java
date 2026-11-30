@@ -192,7 +192,7 @@ public final class P110GameplayPackets
 			case FakePlayerStoreListBuy list -> P110ItemPackets.fakeBuy(list, buffer);
 			default ->
 			{
-				return P110HennaPackets.write(packet, client, buffer) || P110WarehousePackets.write(packet, client, buffer) || P110MapPackets.write(packet, client, buffer) || P110PartyPackets.write(packet, client, buffer) || P110RecipePackets.write(packet, client, buffer) || P110TradePackets.write(packet, client, buffer) || P110WorldPackets.write(packet, client, buffer) || copyVerified(packet, client, buffer);
+				return P110GmPackets.write(packet, client, buffer) || P110HennaPackets.write(packet, client, buffer) || P110WarehousePackets.write(packet, client, buffer) || P110MapPackets.write(packet, client, buffer) || P110PartyPackets.write(packet, client, buffer) || P110RecipePackets.write(packet, client, buffer) || P110TradePackets.write(packet, client, buffer) || P110WorldPackets.write(packet, client, buffer) || copyVerified(packet, client, buffer);
 			}
 		}
 		return true;

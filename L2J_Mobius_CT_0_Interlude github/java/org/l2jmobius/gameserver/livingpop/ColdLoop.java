@@ -1228,13 +1228,16 @@ public final class ColdLoop
 		// A script that reacts to this monster's death (its own death listeners or its template's, where AI scripts register):
 		// left to real fights. A kill listener (ON_ATTACKABLE_KILL, the quest drop scripts) fires only for a player killer
 		// (Attackable.doDie), so a cold kill, which has none, never reaches it; a global listener is not about this monster.
+		// getListeners reads only the monster's own and the template's own listeners: hasListener on a creature also answers
+		// for the global monsters container, so one module listening on every monster (the taming module's kill share) made
+		// every monster look scripted and cold bots fought nothing (FPC-630).
 		for (EventType type : new EventType[]
 		{
 			EventType.ON_CREATURE_DEATH,
 			EventType.ON_CREATURE_KILLED
 		})
 		{
-			if (m.hasListener(type) || m.getTemplate().hasListener(type))
+			if (!m.getListeners(type).isEmpty() || !m.getTemplate().getListeners(type).isEmpty())
 			{
 				return PickTally.SCRIPTED;
 			}

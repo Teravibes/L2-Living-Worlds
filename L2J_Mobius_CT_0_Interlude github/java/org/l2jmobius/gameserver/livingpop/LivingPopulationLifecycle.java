@@ -677,6 +677,7 @@ final class LivingPopulationLifecycle
 		_host.loadRaidTimers();
 		_host.loadRaidStats();
 		_host.dao().renameZones("modules/living-population/data/zone_renames.tsv"); // once per line: saved bots in zones a zones.xml rebuild renamed move to the new names
+		_host.dao().restoreLivingAccounts(); // a living bot a friend invite moved to the regular account goes back to being a living bot (FPC-629)
 		final long now = LivingClock.now();
 		final List<ColdBot> loaded = _host.dao().loadAll();
 		if (loaded == null)

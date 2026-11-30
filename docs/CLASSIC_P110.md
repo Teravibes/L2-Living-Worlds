@@ -317,3 +317,106 @@ The owner confirmed successful login, potion use and active-effect relog without
 2026-11-29. The separate map patch is distributed as LivingWorld-Classic-P110-map-fix-20261129.zip;
 copy its system/MinimapRegion_Classic.dat into the full client download as well when refreshing it.
 All other corrections in this follow-up require GameServer.jar only. No additional client files.
+
+
+### Friend notifications, macros and board pagination (2026-11-29)
+
+Classic now encodes L2Friend add/modify/remove notifications, online/offline status and
+friend chat. The online-status frame omits the offline-only object ID, following the
+Classic reference. Native Interlude frames are unchanged.
+
+CD macro creation/edit requests convert the Classic integer icon into the native byte
+after checking the complete command layout. CE deletion uses the native handler for
+owner-scoped database deletion and shortcut cleanup, then sends the Classic explicit
+delete reply. Deletion also clears stale client macros left by older unmapped creation
+requests. Native macro limits and persistence remain authoritative.
+
+Classic board pagination uses L2UI_CH3.Button.next1/prev1 and their pressed textures,
+matching the installed client package. The original filtered page commands are retained
+before bypass caching. Interlude HTML and already qualified asset references are unchanged.
+
+Both JDK25/Ant builds and full protocol suites pass, including 98 native friends/macro
+checks and first/middle/last raid pagination for all three filters. The local overlay
+preserves unrelated server classes. Deploy GameServer.jar only; no client, datapack,
+config or database migration. In-game confirmation is pending. The separate
+accountcompanions ClanBots$MemberRow report remains pending its actual module source.
+
+
+### Visible raid pager using Market controls (2026-11-29)
+
+The owner confirmed macro save/delete persistence after relog, but raid pagination was
+still invisible after the texture-path repair. Classic raid navigation now uses Market's
+labelled Previous/Next buttons: 90 by 21 with sek.cbui94/sek.cbui92. Only raid pager
+buttons are replaced; filter/page bypass commands and native Interlude HTML are retained.
+
+P110RaidPaginationTest compares against MarketBoard's actual generated buttons and checks
+the real board sender, action cache, split wire frames and native bypass dispatch across
+all/alive/dead filters and first/middle/last pages (96 checks). Both JDK25/Ant builds,
+full protocol suites and final local-JAR checks pass. The local one-class overlay is
+installed with a backup. Owner confirmed visible Previous/Next buttons and successful raid page
+switching on 2026-11-29. Deploy GameServer.jar only.
+No client, script, configuration or database changes are required.
+
+
+### Spiritshot popup selection states (2026-11-29)
+
+The v0.5.6 report item=5790 state=3 selector=1 was rejected because the adapter allowed
+only toggle states 0/1. Classic's AutoShotItemWnd UI source treats 1 and 3 as active.
+D0:0D now accepts bounded states 0..3 and sends their active bit to the native handler.
+Item, selector and packet-length validation remain in place.
+
+The Classic request wrapper temporarily removes the previous selection in the same shot
+category before invoking native activation and first recharge. Successful selection retains
+one magic shot type, so switching regular/blessed spiritshots cannot invoke both handlers.
+A native refusal restores the previous selection. Physical/summon categories and native
+Interlude dispatch remain separate; no native gameplay class is modified.
+
+Both JDK25/Ant builds and full protocol suites pass. Expanded tests cover 200 valid field
+combinations, 21 native activation/recharge/disable cases, the reported 5790/3/1 request,
+repeated regular/blessed/newbie switching, acknowledgements, store/missing-item refusal,
+reselect refusal and inactive popup state. Item-handler probes record calls in memory;
+live popup/consumption confirmation is pending. The final local JAR passes shot, raid,
+friends/macro and potion tests, and is installed with a backup while preserving unrelated
+entries. Deploy GameServer.jar only; no client, script, config or database changes.
+
+### Cubics, dyes, effects, equipment and clan ranks (2026-11-30)
+
+Classic self updates now publish cubic IDs, including the empty reset, and translate the
+native level-up social action to Classic's animation ID. Dye selection/removal menus and
+previews have Classic codecs and request routes, with 64-bit costs/counts and an accurate
+visible row count. Title updates and cursed-weapon red-sky notifications also have codecs.
+
+Unequip requests recognize the Classic multi-weapon mask. Unsupported slots return a
+refusal without disconnecting; supported slots retain native ownership and unequip rules.
+After a complete clan roster refresh, the recipient's self info restores Classic's cached
+leader permissions, allowing subsequent rank changes and invitations. Server authorization
+is unchanged. The empty Classic stop-move request is also routed.
+
+Both JDK 25/Ant builds and complete protocol suites pass, including unchanged Interlude
+fixtures. The new 172-check regression covers cubic add/remove snapshots, effect/title/sky
+frames, dye menu counts/previews/routes, every supported unequip mask through the native
+handler, unsupported-slot refusal and repeated native rank changes with self permissions.
+The equipment inventory seam records native handoff; live equipment persistence and visual
+effects still need owner testing. The final local overlay also passes potion, social/macro,
+shot and raid-pager tests and preserves every unrelated installed JAR entry.
+
+Installed locally with a backup. Live confirmation is pending for these new repairs.
+Deploy GameServer.jar only. No client, configuration, script or database files change.
+Unadapted command-channel/item-link/GM requests and JSON file-lock warnings are separate;
+the missing accountcompanions MemberRow module remains unresolved.
+
+### Alt+G GM inspections and developer-panel captions (2026-11-30)
+
+Classic 7E now reaches native RequestGMCommand, with bounded target/command validation and
+normalization of the optional unused client field. Complete Classic codecs cover character,
+clan, skills, active quests, inventory, warehouse and GM dye information. Native GM and
+allowAltG authorization remain intact. Empty quest lists and populated inspection rows
+use the Classic layout. Existing Interlude dispatch and payloads remain unchanged.
+
+Both JDK25/Ant builds/full protocol suites and the final local-JAR regression pass,
+including 152 focused checks and the preceding 172-check cubic/dye/equipment/clan suite.
+A separate client patch corrects only the three UIToolWnd tab caption Y offsets from -8
+to 0 (twelve bytes). The full menu audit distinguishes native commands, client tools and
+unsupported NC developer functions: docs/CLASSIC_ALT_G.md. Live rendering confirmation
+is pending. Server deployment: GameServer.jar. Client deployment: system/interface.xdat,
+prepared with tools/patch_classic_altg_tabs.py. No server data/config/database changes.

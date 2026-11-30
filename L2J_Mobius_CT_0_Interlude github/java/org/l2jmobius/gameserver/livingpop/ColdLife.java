@@ -99,6 +99,10 @@ public final class ColdLife
 
 	/** Skill levels waiting at the trainer that make a trip of their own worthwhile. */
 	public static final int SKILL_TRIP_MIN = 3;
+	/** FPC-628: a batch this big is worth a trainer trip of its own at once */
+	public static final int SKILL_TRIP_BIG = 10;
+	/** FPC-628: a smaller batch gets a trip of its own once its oldest skill has waited this many levels */
+	public static final int SKILL_TRIP_LAG = 3;
 	/** Loot sold for less than this is still credited, but not written to the decision log. */
 	public static final long LOOT_LOG_MIN = 100L;
 
@@ -1639,6 +1643,11 @@ public final class ColdLife
 	/** Starts the town errands: walk to the grocer, shop, walk to the gatekeeper. */
 	static void startErrands(ColdBot bot, long now, Context context)
 	{
+		// FPC-627: the HP and MP it carried from its last hunt were never restored in town, so after most town stops it
+		// sat out its next hunt (a third of those hunts were spent only resting in a x100 run). The way to town and the
+		// round of the shops give it the time a player uses to regenerate: it leaves town rested.
+		bot.setSimHp(-1);
+		bot.setSimMp(-1);
 		final Town town = context.catalog().town(bot.getTown());
 		final Point at = point(bot);
 		long duration = 0L;
@@ -2679,6 +2688,12 @@ public final class ColdLife
 	static boolean questZone(ColdBot bot, Zone zone, Context context)
 	{
 		return ColdLifeQuests.questZone(bot, zone, context);
+	}
+
+	/** See {@link ColdLifeQuests#skillTripDue}. */
+	public static boolean skillTripDue(ColdBot bot, SkillPlanner.Lesson lesson)
+	{
+		return ColdLifeQuests.skillTripDue(bot, lesson);
 	}
 
 	/** See {@link ColdLifeQuests#classErrand}. */

@@ -48,6 +48,28 @@ final class P110WorldPackets
 			case EtcStatusUpdate status -> etcStatus(status, buffer);
 			case ExStorageMaxCount storage -> storage(storage, buffer);
 			case FriendList friends -> friends(friends, buffer);
+			case L2Friend friend ->
+			{
+				final int id = intValue(friend, "_objectId");
+				final int online = intValue(friend, "_isOnline");
+				buffer.writeByte(0x76);
+				buffer.writeInt(intValue(friend, "_action"));
+				buffer.writeInt(id);
+				buffer.writeString((String) value(friend, "_name"));
+				buffer.writeInt(online);
+				buffer.writeInt(online != 0 ? id : 0);
+			}
+			case FriendStatusPacket friend ->
+			{
+				final boolean online = boolValue(friend, "_online");
+				buffer.writeByte(0x77);
+				buffer.writeInt(online ? 1 : 0);
+				buffer.writeString((String) value(friend, "_name"));
+				if (!online)
+				{
+					buffer.writeInt(intValue(friend, "_objid"));
+				}
+			}
 			case SendMacroList macros -> macroList(macros, buffer);
 			case AbnormalStatusUpdate status -> abnormalStatus(status, buffer);
 			case PartySmallWindowAll party -> partyAll(party, buffer);

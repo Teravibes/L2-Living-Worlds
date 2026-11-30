@@ -117,7 +117,11 @@ final class PhantomFriends
 		// UPDATE is durable: Player.storeMe() never writes account_name, so nothing can revert it.
 		// The promotion and the friendship are written in one transaction, so a failed insert cannot leave a promoted
 		// phantom with no friend row.
-		final boolean promote = !_mgr.isRegular(phantom);
+		// A Living Population bot belongs to the living world: its character stays on the living account and the friends
+		// system never spawns it as a regular, or it comes back as a plain phantom that no longer lives its life, takes
+		// gifts or answers in its own voice (FPC-629). The friendship itself is kept as with any other character.
+		final boolean living = (target != null) && (target.livingBotId != 0);
+		final boolean promote = !living && !_mgr.isRegular(phantom);
 		try (Connection con = DatabaseFactory.getConnection())
 		{
 			con.setAutoCommit(false);
@@ -160,8 +164,12 @@ final class PhantomFriends
 		}
 		player.getFriendList().add(phantom.getObjectId());
 		phantom.getFriendList().add(player.getObjectId());
-		// Track it for the supervisor's ensure pass, so from this moment it is kept online with its owner.
-		_mgr._friendRegularsByOwner.computeIfAbsent(player.getObjectId(), k -> ConcurrentHashMap.newKeySet()).add(phantom.getObjectId());
+		// Track it for the supervisor's ensure pass, so from this moment it is kept online with its owner. A living bot is
+		// not: the living world decides when it is in the world.
+		if (!living)
+		{
+			_mgr._friendRegularsByOwner.computeIfAbsent(player.getObjectId(), k -> ConcurrentHashMap.newKeySet()).add(phantom.getObjectId());
+		}
 		final SystemMessage msg = new SystemMessage(SystemMessageId.S1_HAS_BEEN_ADDED_TO_YOUR_FRIENDS_LIST);
 		msg.addString(phantom.getName());
 		player.sendPacket(msg);

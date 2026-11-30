@@ -72,6 +72,8 @@ public class ColdBotDao
 	private static final String TABLE = "living_population_bots";
 	// The account PhantomManager creates Living Population characters on.
 	static final String LIVINGPOP_ACCOUNT = "living_population";
+	// The regular phantoms' account (PhantomManager.ACCOUNT_NAME_REGULAR), where a friend invite used to move a living bot.
+	private static final String REGULAR_ACCOUNT = "phantom_regular";
 
 	private static final String SELECT_ALL = "SELECT id,name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party,quests,carried_state,relationships,hennas FROM " + TABLE;
 	private static final String INSERT = "INSERT INTO " + TABLE + " (name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party,quests,carried_state,relationships,hennas) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
@@ -377,6 +379,34 @@ public class ColdBotDao
 			}
 		}
 		return renamed;
+	}
+
+	/**
+	 * Gives back to the Living Population account every character a bot row is bound to that a friend invite moved to the
+	 * regular phantoms' account (FPC-629: befriending promoted any live phantom, living bots too). On that account the
+	 * friends system spawned it as a plain regular phantom, and the bot's own life, gifts and voice stopped. Runs at start,
+	 * before the rows are read; the friendship itself is kept.
+	 * @return how many characters were moved back (0 when none, or when the update fails, which is logged)
+	 */
+	public int restoreLivingAccounts()
+	{
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("UPDATE characters c JOIN " + TABLE + " b ON b.char_id=c.charId SET c.account_name=? WHERE c.account_name=?"))
+		{
+			ps.setString(1, LIVINGPOP_ACCOUNT);
+			ps.setString(2, REGULAR_ACCOUNT);
+			final int moved = ps.executeUpdate();
+			if (moved > 0)
+			{
+				LOGGER.info("LivingPopulation: moved " + moved + " befriended living bot character(s) back from the regular phantom account.");
+			}
+			return moved;
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not move befriended living bot characters back to their account: " + e.getMessage(), e);
+			return 0;
+		}
 	}
 
 	/**

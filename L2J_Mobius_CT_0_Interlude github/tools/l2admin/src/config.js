@@ -66,7 +66,7 @@ const PANELS = [
       {key:"RateQuestRewardXP",    label:"Quest XP",    type:"float", unit:"x", short:"Experience a quest gives at the end.", help:"Experience a quest gives when you finish it. Not affected by the XP rate."},
       {key:"RateQuestRewardSP",    label:"Quest SP",    type:"float", unit:"x", short:"Skill points a quest gives at the end.", help:"Skill points a quest gives when you finish it. Not affected by the SP rate."},
       {key:"RateQuestRewardAdena", label:"Quest adena", type:"float", unit:"x", short:"Adena a quest gives at the end.", help:"Adena a quest gives when you finish it. Not affected by the adena drop rate."},
-      {key:"QuestItemDropAmountMultiplier", label:"Quest item drops", type:"float", unit:"x", default:"1", short:"Quest items monsters drop per kill.", help:"How many quest items (Wolf Pelts and the like) a monster drops per kill for a quest. Higher means fewer kills per quest."},
+      {key:"QuestItemDropAmountMultiplier", label:"Quest item drops", type:"float", unit:"x", default:"1", short:"Quest items monsters drop per kill.", help:"How many quest items (Wolf Pelts and the like) a monster drops per kill for a quest. Higher means fewer kills per quest. Applies to most quest drops; items an NPC hands you, and the drops of a few quests that count exact amounts, always come in their normal amount so the quest can still be finished."},
       {heading:"Town bot stores"},
       {key:"FakePlayerStorePriceMultiplier", label:"Town bot store prices", type:"float", unit:"x", short:"Raise it to match a higher adena rate.",
        help:"Multiplier on the prices of private stores and crafters run by town bots. Raise it to match an inflated adena rate."},

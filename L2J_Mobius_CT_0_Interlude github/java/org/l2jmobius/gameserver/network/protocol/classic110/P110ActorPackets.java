@@ -367,4 +367,21 @@ public final class P110ActorPackets
 			}
 		};
 	}
+
+	/** Snapshot the separate self-cubic state, including an empty reset. */
+	public static P110ServerPacket cubics(Player player)
+	{
+		final int objectId = player.getObjectId();
+		final int[] ids = player.getCubics().keySet().stream().mapToInt(Integer::intValue).sorted().toArray();
+		return new P110ServerPacket()
+		{
+			@Override public void writeImpl(GameClient client, WritableBuffer buffer)
+			{
+				buffer.writeByte(0xFE); buffer.writeShort(0x157);
+				buffer.writeInt(objectId); buffer.writeShort(ids.length);
+				for (int id : ids) buffer.writeShort(id);
+				buffer.writeInt(0); // Native Interlude has no agathion.
+			}
+		};
+	}
 }

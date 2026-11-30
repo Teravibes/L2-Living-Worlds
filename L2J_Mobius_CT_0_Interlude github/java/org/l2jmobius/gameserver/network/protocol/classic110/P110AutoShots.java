@@ -5,6 +5,7 @@ import java.nio.ByteOrder;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.network.GameClient;
+import org.l2jmobius.gameserver.network.clientpackets.RequestAutoSoulShot;
 import org.l2jmobius.gameserver.network.serverpackets.ExAutoSoulShot;
 
 /** Classic's four shot categories wrap the native Interlude autoshot state. */
@@ -35,12 +36,48 @@ public final class P110AutoShots
 		if (body.length != 12) throw new IllegalArgumentException("Invalid Classic autoshot length: bytes=" + body.length);
 		final var input = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
 		final int id = input.getInt(), enabled = input.getInt(), slot = input.getInt();
-		if (id < 1 || enabled < 0 || enabled > 1 || slot < 0 || slot > 4) throw new IllegalArgumentException("Invalid Classic autoshot fields: item=" + id + " state=" + enabled + " selector=" + slot);
+		if (id < 1 || enabled < 0 || enabled > 3 || slot < 0 || slot > 4) throw new IllegalArgumentException("Invalid Classic autoshot fields: item=" + id + " state=" + enabled + " selector=" + slot);
 		final int category = category(id);
 		// The client selector is UI metadata, not an authorization rule for the item.
 		// The donor accepts it independently; the native inventory and item action select the shot.
 		if (category == 0) throw new IllegalArgumentException("Invalid Classic shot item: item=" + id + " state=" + enabled + " selector=" + slot);
-		return ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(id).putInt(enabled).array();
+		// Popup selection adds bit 1; bit 0 still determines automatic use (1 and 3 are active).
+		return ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(id).putInt(enabled & 1).array();
+	}
+
+	/** Use native authorization/recharge with one selected item per Classic shot category. */
+	public static RequestAutoSoulShot request()
+	{
+		return new Request();
+	}
+
+	private static final class Request extends RequestAutoSoulShot
+	{
+		@Override
+		protected void runImpl()
+		{
+			final var player = getPlayer();
+			final int id = P110Fields.intValue(this, "_itemId");
+			if (player == null || P110Fields.intValue(this, "_type") != 1)
+			{
+				super.runImpl();
+				return;
+			}
+			final int selectedCategory = category(id);
+			final var previous = player.getAutoSoulShot().stream()
+				.filter(old -> category(old) == selectedCategory).toList();
+			// Remove competitors before native first-charge; otherwise both magic shots can fire.
+			previous.forEach(player::removeAutoSoulShot);
+			try
+			{
+				super.runImpl();
+			}
+			finally
+			{
+				// A refused request must not disable the owner's existing choice.
+				if (!player.getAutoSoulShot().contains(id)) previous.forEach(player::addAutoSoulShot);
+			}
+		}
 	}
 
 	/** Advertise available shots without enabling them or changing the native selection. */

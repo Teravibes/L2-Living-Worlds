@@ -744,6 +744,12 @@ class LivingTestFixtures
 	/** The gear context with an exchange NPC in every town that gives the shadow Crimson Sword (16, wears for 60 minutes) for a D coupon, and the sim's rates when {@code model} is set. */
 	static ColdLife.Context couponContext(long expToNext)
 	{
+		return couponContext(expToNext, null);
+	}
+
+	/** @param exchangeTown the only town whose exchange swaps coupons, or null for every town */
+	static ColdLife.Context couponContext(long expToNext, String exchangeTown)
+	{
 		try
 		{
 			final ColdLife.Context base = gearContext();
@@ -788,7 +794,7 @@ class LivingTestFixtures
 				@Override
 				public List<LivingGear.Piece> exchange(ZoneCatalog.Town town, int couponId)
 				{
-					return (couponId == ColdLife.COUPON_D) ? List.of(PIECES.get(16)) : List.of();
+					return ((couponId == ColdLife.COUPON_D) && ((exchangeTown == null) || exchangeTown.equals(town.name()))) ? List.of(PIECES.get(16)) : List.of();
 				}
 			};
 			return new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), null, level -> expToNext, null, null, shop);

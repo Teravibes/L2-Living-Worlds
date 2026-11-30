@@ -323,6 +323,25 @@ final class ClanGoalDirector
 					_ledger.rest(clanId, goal, now + settings.retryMs());
 					return null;
 				}
+				if (!raids.clanMayTake(goal.target(), clanId))
+				{
+					// The boss went down (an open party or another clan killed it) or another clan is on it: waiting out its respawn
+					// would hold the goal for days, so the leader looks for another boss (FPC-556).
+					raids.cancelClanRaid(clanId);
+					_ledger.log(clanId, now, "Gave up on " + bossName(raids, goal.target()) + ": it is down or another clan is after it");
+					_ledger.rest(clanId, goal, now + settings.retryMs());
+					return null;
+				}
+				final int inRange = membersInRange(raids, goal.target(), members);
+				if ((inRange >= 0) && (inRange < RAID_MEMBERS))
+				{
+					// The members outgrew the boss (or it left the list): a goal on a boss they can no longer go against would only wait out
+					// its stale time, so the leader looks for another boss at once (FPC-567).
+					raids.cancelClanRaid(clanId);
+					_ledger.log(clanId, now, "Gave up on " + bossName(raids, goal.target()) + ": only " + inRange + " members are still in its level range");
+					_ledger.rest(clanId, goal, now + settings.retryMs());
+					return null;
+				}
 				if (!raids.clanRaidPending(clanId))
 				{
 					raids.requestClanRaid(clanRaid(clanId, members, goal, settings)); // asked again after a restart (the director keeps no requests)
@@ -457,7 +476,7 @@ final class ClanGoalDirector
 				{
 					return null;
 				}
-				return raidGoal(raids, members, now, life, (boss, item, forBot) -> _ledger.resting(clan.getId(), kind, boss, forBot, now)); // requested once chosen
+				return raidGoal(raids, clan.getId(), members, now, life, (boss, item, forBot) -> _ledger.resting(clan.getId(), kind, boss, forBot, now)); // requested once chosen
 			}
 			default:
 			{
@@ -468,13 +487,18 @@ final class ClanGoalDirector
 
 	/**
 	 * A boss for the clan: one that drops a piece a member would put on (that member is the one it is for), else the strongest one
-	 * enough members are in range of, for the loot.
+	 * enough members are in range of, for the loot. Only a world boss that is up and that no other clan is after (FPC-556): before,
+	 * every clan took the first boss on the list, quest bosses a clan raid never takes included, and waited on it while it was dead.
 	 */
-	private static ClanGoals.Goal raidGoal(RaidDirector raids, List<ColdBot> members, long now, ColdLife.Context life, Resting resting)
+	static ClanGoals.Goal raidGoal(RaidDirector raids, int clanId, List<ColdBot> members, long now, ColdLife.Context life, Resting resting)
 	{
 		RaidDirector.BossInfo best = null;
 		for (RaidDirector.BossInfo boss : raids.bosses())
 		{
+			if (!raids.clanMayTake(boss.id(), clanId))
+			{
+				continue;
+			}
 			final List<ColdBot> able = new ArrayList<>();
 			for (ColdBot member : members)
 			{
@@ -483,7 +507,7 @@ final class ClanGoalDirector
 					able.add(member);
 				}
 			}
-			if (able.size() < 3)
+			if (able.size() < RAID_MEMBERS)
 			{
 				continue; // a clan raid is the clan's own: a few members at least
 			}
@@ -510,7 +534,7 @@ final class ClanGoalDirector
 
 	/** Whether a raid goal on this boss, for this drop and member, was dropped lately. */
 	@FunctionalInterface
-	private interface Resting
+	interface Resting
 	{
 		boolean test(int bossId, int item, long forBot);
 	}
@@ -1048,6 +1072,30 @@ final class ClanGoalDirector
 				return "raid " + bossName(raids, goal.target()) + ((goal.item() == 0) ? " for the loot" : (" for " + name(goal.item()) + who));
 			}
 		}
+	}
+
+	/** How many members a clan raid goal needs in the boss's level range: to take the goal and to keep it (FPC-567). */
+	static final int RAID_MEMBERS = 3;
+
+	/** @return how many members' levels are in the boss's range, or -1 when the boss is not on the list (not loaded yet: the goal is kept) */
+	static int membersInRange(RaidDirector raids, int bossId, List<ColdBot> members)
+	{
+		for (RaidDirector.BossInfo boss : raids.bosses())
+		{
+			if (boss.id() == bossId)
+			{
+				int count = 0;
+				for (ColdBot member : members)
+				{
+					if (raids.inRange(boss, member.getLevel()))
+					{
+						count++;
+					}
+				}
+				return count;
+			}
+		}
+		return -1;
 	}
 
 	static String bossName(RaidDirector raids, int bossId)

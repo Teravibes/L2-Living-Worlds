@@ -37,9 +37,15 @@ public interface FakePlayerStoreSupply
 	 * @param source what to hand back to the other methods (opaque to the store)
 	 * @param minPrice the lowest unit price the line may be sold at, or 0 for the store's own pricing
 	 * @param price the unit price the supply asks (never below minPrice), or 0 for the store's own pricing
+	 * @param factor what the store's own pricing is multiplied by (the Living Population market prices, 1.0 = unchanged)
 	 */
-	record Offer(int itemId, int count, Object source, long minPrice, long price)
+	record Offer(int itemId, int count, Object source, long minPrice, long price, double factor)
 	{
+		public Offer(int itemId, int count, Object source, long minPrice, long price)
+		{
+			this(itemId, count, source, minPrice, price, 1.0);
+		}
+
 		public Offer(int itemId, int count, Object source)
 		{
 			this(itemId, count, source, 0L, 0L);
@@ -85,4 +91,27 @@ public interface FakePlayerStoreSupply
 	 * @param receipt the receipt from {@link #withdraw}
 	 */
 	void restore(Object receipt);
+
+	/**
+	 * A BUY store line's demand (a bot stall's buy order, FPC-593).
+	 * @param source the line's source
+	 * @param itemId the item
+	 * @return how many of it are still wanted; 0 when the source is not a demand this supply knows
+	 */
+	default int wants(Object source, int itemId)
+	{
+		return 0;
+	}
+
+	/**
+	 * A player sold items into a BUY store line that has a source: the supply takes them and pays for them.
+	 * @param source the line's source
+	 * @param itemId the item
+	 * @param count how many the player gave up
+	 * @return the adena the player gets, or -1 when the demand is gone (the player gets the items back)
+	 */
+	default long delivered(Object source, int itemId, int count)
+	{
+		return -1L;
+	}
 }

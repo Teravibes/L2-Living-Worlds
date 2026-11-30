@@ -261,7 +261,7 @@ public final class LivingClans
 			percent(c.getDouble("PlayerJoinSociabilitySwingPercent", d.playerSociabilitySwing())), //
 			Math.max(0L, c.getLong("PlayerJoinRetryMinutes", d.playerRetryMs() / 60_000L)) * 60_000L, //
 			percent(c.getDouble("ClanInviteAcceptPercent", d.inviteAcceptPercent())), //
-			Math.max(0.0, Math.min(10.0, c.getDouble("PlayerClanTithePercent", d.playerClanTithe()))), //
+			Math.max(0.0, Math.min(ClanRules.PLAYER_CLAN_TITHE_MAX, c.getDouble("PlayerClanTithePercent", d.playerClanTithe()))), //
 			percent(c.getDouble("OfficerPercent", d.officerPercent())), //
 			Math.max(0.0, c.getDouble("OfficerMinDays", d.officerMinDays())), //
 			Math.max(0, Math.min(100, c.getInt("OfficerMinLoyalty", d.officerMinLoyalty()))), //
@@ -684,6 +684,7 @@ public final class LivingClans
 			}
 			saveReputation();
 			levelUp(bots, byChar);
+			rosterLevels(byChar);
 			_raids = (host == null) ? null : host.raids();
 			_goals.pass(now, bots, byChar, host);
 			_castles.pass(now, bots, byChar);
@@ -1009,6 +1010,31 @@ public final class LivingClans
 		finally
 		{
 			LEADER_SP = leaderSp(_book.entries(), byChar);
+		}
+	}
+
+	/**
+	 * Keeps the level and class each offline bot shows in its clan's member list current: the roster holds what the character row
+	 * said when it joined or when the server started, and a cold bot levels and changes class without a player instance (FPC-559).
+	 * Memory only: the character row is written when the bot plays hot and logs out, as for any player.
+	 */
+	private void rosterLevels(Map<Long, ColdBot> byChar)
+	{
+		for (ClanRules.Entry entry : new ArrayList<>(_book.entries()))
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			if (clan == null)
+			{
+				continue;
+			}
+			for (ClanMember member : clan.getMembers())
+			{
+				final ColdBot bot = byChar.get((long) member.getObjectId());
+				if ((bot != null) && !member.isOnline() && ((member.getLevel() != bot.getLevel()) || (member.getClassId() != bot.getClassId())))
+				{
+					member.setOfflineLevelAndClass(bot.getLevel(), bot.getClassId());
+				}
+			}
 		}
 	}
 

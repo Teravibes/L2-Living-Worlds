@@ -496,6 +496,7 @@ body.lp-active { overflow-x: hidden; }
 .lp-page .lp-row-main { flex: 1; min-width: 0; }
 .lp-page .lp-row-name { color: var(--ink); font-weight: 600; font-size: 14px; }
 .lp-page .lp-row-sub { color: var(--stone); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-page .lp-row-full .lp-row-sub { white-space: normal; overflow: visible; } /* a clan goal's whole text, wrapped */
 .lp-page .lp-row-lv { color: var(--ink-soft); font-size: 13px; white-space: nowrap; }
 .lp-page .lp-rank { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); color: var(--ink-soft); font-weight: 700; font-size: 13px; flex: none; }
 .lp-page .lp-rank.top1 { background: #e7c877; color: #1a1408; }
@@ -601,7 +602,7 @@ body.lp-active { overflow-x: hidden; }
 .lp-page .lp-list summary { cursor: pointer; color: var(--stone); }
 .lp-page .lp-item-list { display: grid; gap: 3px; margin-top: 6px; }
 .lp-page .lp-item-list div { display: flex; align-items: center; gap: 8px; }
-.lp-page .lp-item-list span { flex: 1; color: var(--ink); }
+.lp-page .lp-item-list span:not(.lp-ico) { flex: 1; color: var(--ink); }
 .lp-page .lp-item-list b { color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
 .lp-page .lp-item-cell { display: inline-flex; align-items: center; gap: 8px; }
 .lp-page .lp-strip { display: inline-flex; gap: 2px; flex-wrap: wrap; }

@@ -248,6 +248,7 @@ public class LoginServer
 		try
 		{
 			new ConnectionManager<>(new InetSocketAddress(LoginConfig.LOGIN_BIND_ADDRESS, LoginConfig.PORT_LOGIN), LoginClient::new, new LoginPacketHandler());
+			org.l2jmobius.loginserver.network.protocol.classic110.P110LoginListener.startIfConfigured();
 			LOGGER.info(getClass().getSimpleName() + ": Login client listener started on " + LoginConfig.LOGIN_BIND_ADDRESS + ":" + LoginConfig.PORT_LOGIN + ".");
 		}
 		catch (IOException e)

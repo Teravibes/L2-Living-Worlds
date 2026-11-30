@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Coins of Magic (quest 336): coin trader Stan (Guard). Interlude ratios. -->
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../xsd/multisell.xsd">
+	<npcs>
+		<npc>30200</npc> <!-- Stan (Guard) -->
+	</npcs>
+	<item>
+		<!-- Gold Knight -->
+		<ingredient count="5" id="3483" />
+		<!-- Gold Drake -->
+		<ingredient count="5" id="3485" />
+		<!-- Gold Giant -->
+		<production count="1" id="3484" />
+	</item>
+	<item>
+		<!-- Blood Drevanul -->
+		<ingredient count="5" id="3475" />
+		<!-- Blood Werewolf -->
+		<ingredient count="5" id="3473" />
+		<!-- Blood Basilisk -->
+		<production count="1" id="3474" />
+	</item>
+	<item>
+		<!-- Silver Golem -->
+		<ingredient count="5" id="3494" />
+		<!-- Silver Fairy -->
+		<ingredient count="5" id="3491" />
+		<!-- Silver Dryad -->
+		<production count="1" id="3492" />
+	</item>
+	<item>
+		<!-- Silver Golem -->
+		<ingredient count="10" id="3494" />
+		<!-- Silver Fairy -->
+		<ingredient count="10" id="3491" />
+		<!-- Manak's Silver Dryad -->
+		<production count="1" id="3497" />
+	</item>
+</list>

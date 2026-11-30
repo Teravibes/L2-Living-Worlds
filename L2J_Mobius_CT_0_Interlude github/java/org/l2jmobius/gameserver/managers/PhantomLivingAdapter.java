@@ -414,10 +414,14 @@ final class PhantomLivingAdapter
 		{
 			LOGGER.warning(_mgr.getClass().getSimpleName() + ": Failed to store living-population phantom " + objectId + ": " + e.getMessage());
 		}
-		// Removal MUST happen. Done in its own try so it runs even when storeMe threw.
+		// Removal MUST happen. Done in its own try so it runs even when storeMe threw. A character something else already
+		// took out of the world (the departed-bot path) is offline and gone: removing it again only logs a stock error.
 		try
 		{
-			phantom.deleteMe();
+			if (phantom.isOnline() || (World.getInstance().findObject(objectId) != null))
+			{
+				phantom.deleteMe();
+			}
 		}
 		catch (Exception e)
 		{

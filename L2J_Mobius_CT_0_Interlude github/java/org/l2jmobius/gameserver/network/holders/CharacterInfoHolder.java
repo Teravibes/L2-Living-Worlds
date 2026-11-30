@@ -75,6 +75,19 @@ public class CharacterInfoHolder
 		_paperdoll = PlayerInventory.restoreVisibleInventory(objectId);
 	}
 	
+	/** Creates a selection holder from a read-only CT0 inventory snapshot. */
+	public CharacterInfoHolder(int objectId, String name, int[][] paperdoll)
+	{
+		_objectId = objectId;
+		_name = name;
+		_paperdoll = java.util.Arrays.stream(paperdoll).map(int[]::clone).toArray(int[][]::new);
+	}
+
+	public int getPaperdollEnchantEffect(int slot)
+	{
+		return _paperdoll[slot][2];
+	}
+
 	/**
 	 * @return the character object Id.
 	 */

@@ -216,6 +216,10 @@ final class LivingPopulationLifecycle
 		GearCatalog gear();
 		void setGear(GearCatalog value);
 		boolean gearTradeCraftable();
+		/** @return the pieces of gear other bots sell in a town, with gear from bots first on (FPC-540) */
+		Set<Integer> stockFirstGear(String town);
+		/** @return GearTradePricePercent (FPC-540) */
+		int gearTradePercent();
 		HotColdHandoff handoff();
 		double[] hpDeaths();
 		long lastStockSweep();
@@ -270,6 +274,11 @@ final class LivingPopulationLifecycle
 		boolean orderableBy(int itemId, long buyer);
 		boolean craftedByOther(int itemId, long buyer);
 		long shotFloor(int itemId);
+		/** @return the market factor of an item (FPC-538), 1.0 while the market is off */
+		double marketFactor(int itemId);
+
+		/** @return the bot stalls' buy orders, for the BUY stall lines (FPC-593) */
+		TownShops.OrderDesk stallDesk();
 		void listenForQuestKills(ColdQuest.Data quests);
 		void dropQuestKillListeners();
 		void listenForCrystalKills();
@@ -431,6 +440,18 @@ final class LivingPopulationLifecycle
 			{
 				_host.setCatalog(ZoneCatalog.load(Path.of(_host.travelConfig().zonesFile())).withFreeTeleportLevel(_host.travelConfig().freeTeleportLevel())); // gatekeepers charge bots what they charge players (FPC-300); the module's FreeTeleportLevel, by default the server's MaxFreeTeleportLevel
 				_host.setTravel(_host.catalog().isUsable());
+				// A zone whose only monsters are quest monsters (Plague Zombie Grounds) is no hunting ground: bots may not attack them there (FPC-543).
+				ColdLifeQuests.setMonsterLevels(id ->
+				{
+					final org.l2jmobius.gameserver.model.actor.templates.NpcTemplate npc = org.l2jmobius.gameserver.data.xml.NpcData.getInstance().getTemplate(id);
+					return (npc == null) ? 0 : npc.getLevel();
+				}); // a quest hunt whose monsters all stand above its reach is drawn (FPC-586)
+				ColdLifeQuests.setSpawnedMonsters(id -> org.l2jmobius.gameserver.data.SpawnTable.getInstance().getAnySpawn(id) != null); // a hunt of script-spawned monsters is drawn (FPC-601)
+				ZoneChooser.setQuestMonsters(id ->
+				{
+					final org.l2jmobius.gameserver.model.actor.templates.NpcTemplate npc = org.l2jmobius.gameserver.data.xml.NpcData.getInstance().getTemplate(id);
+					return (npc != null) && npc.isQuestMonster();
+				});
 				if (!_host.travel())
 				{
 					LOGGER.warning("LivingPopulation: travel is on but " + _host.travelConfig().zonesFile() + " is missing or has no towns with a grocer; bots keep restocking in place.");
@@ -468,6 +489,8 @@ final class LivingPopulationLifecycle
 		{
 			_host.gear().setTradeBlocked((id, buyer) -> !_host.gearTradeCraftable() && _host.craftedByOther(id, buyer));
 			_host.gear().setOrderable(_host::orderableBy);
+			_host.gear().setStockFirst(_host::stockFirstGear); // FPC-540: gear other bots sell is not offered "from another player" too
+			_host.gear().setTradePricePercent(_host.gearTradePercent());
 		}
 
 		// Quests: the starter quests bots take (quests.xml) and where they are (quest_places.xml), next to the zones file.
@@ -611,14 +634,19 @@ final class LivingPopulationLifecycle
 		BotLottery.install(new LotteryDesk(_host.handoff(), _host.dao())); // the gamblers among the bots buy and claim tickets at the server's lottery
 		BotRace.install(new RaceDesk(_host.handoff(), _host.dao())); // and bet on the Monster Race at the track
 		_host.handoff().setFishDone((bot, at) -> _host.endFishing(bot, at, null, Math.max(1L, _host.price(ColdFishing.LURE_ID)))); // a trip that ends while the bot is hot
+		_host.dao().ensureColumns(); // add columns a newer module version needs to an older table (no manual migration), before the stock is read
 		_host.townStock().clear(); // a restart of the module reloads the saved stock instead of adding it twice
+		_host.townStock().setClock(LivingClock::now); // hunter listings age on the living clock (FPC-537)
 		_host.setLastStockSweep(LivingClock.now()); // downtime does not clear stock
 		if (_host.townStockShops())
 		{
 			_host.setStockSaving(_host.townStockDao().load(_host.townStock()));
 			_host.dao().setTownStock(_host.stockSaving() ? _host.townStock() : null); // a bot's trader sale is saved with its row
 			_host.handoff().setTownStock(_host.townStock());
-			FakePlayerStoreFactory.setSupply(new TownShops(_host.townStock(), () -> (_host.catalog() == null) ? List.of() : _host.catalog().towns(), (id, adena) -> _host.payOwner(id, adena, EconomyLedger.Flow.STORE_SALES, null), _host::shotFloor, _host::storePrice, _host::isFish));
+			final TownShops shops = new TownShops(_host.townStock(), () -> (_host.catalog() == null) ? List.of() : _host.catalog().towns(), (id, adena) -> _host.payOwner(id, adena, EconomyLedger.Flow.STORE_SALES, null), _host::shotFloor, _host::storePrice, _host::isFish);
+			shops.setMarket(_host::marketFactor); // FPC-538: the market moves the store's own pricing too
+			shops.setOrders(_host.stallDesk()); // FPC-593: players sell into the bots' buy orders at their stalls
+			FakePlayerStoreFactory.setSupply(shops);
 		}
 		else
 		{
@@ -648,8 +676,8 @@ final class LivingPopulationLifecycle
 		}
 		_host.loadRaidTimers();
 		_host.loadRaidStats();
-		_host.dao().ensureColumns(); // add columns a newer module version needs to an older table (no manual migration)
 		_host.dao().renameZones("modules/living-population/data/zone_renames.tsv"); // once per line: saved bots in zones a zones.xml rebuild renamed move to the new names
+		_host.dao().restoreLivingAccounts(); // a living bot a friend invite moved to the regular account goes back to being a living bot (FPC-629)
 		final long now = LivingClock.now();
 		final List<ColdBot> loaded = _host.dao().loadAll();
 		if (loaded == null)
@@ -793,6 +821,13 @@ final class LivingPopulationLifecycle
 			{
 				final ColdBot bot = _host.botNamed(botName);
 				return (bot == null) ? null : _host.partyRefusal(bot, player);
+			}
+
+			@Override
+			public boolean clanMate(Player player, String botName)
+			{
+				final ColdBot bot = _host.botNamed(botName);
+				return (bot != null) && LivingPopulationPlayerParties.clanMate(player, bot);
 			}
 		});
 		FakePlayerChatManager.setLivingTalkSource(_host::livingTalk);

@@ -41,6 +41,7 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
+import org.l2jmobius.gameserver.config.custom.NpcStatMultipliersConfig;
 import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.enums.npc.AISkillScope;
@@ -97,9 +98,41 @@ public class NpcData implements IXmlReader
 			parseDirectory(moduleRoot, true);
 		}
 
+		scaleRaidMinions(); // Living World (FPC-572)
 		loadNpcsSkillLearn();
 		FermataCatalogs.reload();
 		FakePlayerGearFilter.invalidate(); // the bot gear allow-list reads the drops and spoils
+	}
+
+	/**
+	 * Living World (FPC-572): the minions a raid boss or grand boss lists as its Privates get the raid minion multipliers of NpcStatMultipliers.ini,
+	 * once each, on top of the Monster ones their type already got.
+	 */
+	private void scaleRaidMinions()
+	{
+		if (!NpcStatMultipliersConfig.ENABLE_NPC_STAT_MULTIPLIERS)
+		{
+			return;
+		}
+		final Set<Integer> minions = new HashSet<>();
+		for (NpcTemplate template : _npcs.values())
+		{
+			if (template.isType("RaidBoss") || template.isType("GrandBoss"))
+			{
+				for (MinionHolder minion : template.getParameters().getMinionList("Privates"))
+				{
+					minions.add(minion.getId());
+				}
+			}
+		}
+		for (int id : minions)
+		{
+			final NpcTemplate template = _npcs.get(id);
+			if ((template != null) && !template.isType("RaidBoss") && !template.isType("GrandBoss"))
+			{
+				template.scaleAsRaidMinion();
+			}
+		}
 	}
 
 	/**

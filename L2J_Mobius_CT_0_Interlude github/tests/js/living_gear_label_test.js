@@ -47,9 +47,9 @@ const sandbox = {
 };
 const api = {};
 new Function(...Object.keys(sandbox), "__api", scriptMatch[1] +
-  "\n;Object.assign(__api,{lpGear,lpGearScore,LP_RANKS});"
+  "\n;Object.assign(__api,{lpGear,lpGearScore,LP_RANKS,lpAdenaByGradeHtml});"
 )(...Object.values(sandbox), api);
-const { lpGear, lpGearScore, LP_RANKS } = api;
+const { lpGear, lpGearScore, LP_RANKS, lpAdenaByGradeHtml } = api;
 
 const piece = (slot, item, grade) => (grade === undefined ? { slot, item } : { slot, item, grade });
 const mixed = {
@@ -75,6 +75,19 @@ console.log(">>> Gear ranking");
 check(Math.abs(lpGearScore(mixed) - 4 / 6) < 1e-9, "score is the average grade of the graded pieces");
 check(lpGearScore({ gearGrade: "C" }) === 2, "without an item list the score is the tier's grade");
 check(LP_RANKS.gear.value({ equipment: [piece("Chest", "Full Plate Armor", "C")] }) > LP_RANKS.gear.value(mixed), "a C-grade bot ranks above a mostly D-grade bot");
+
+console.log(">>> Adena rankings (FPC-611)");
+const earners = [
+  { id: 1, name: "Ana", level: 25, adena: 1000, adenaEarned: 5000, incomeRate: 300 },
+  { id: 2, name: "Bo", level: 30, adena: 3000, adenaEarned: 9000, incomeRate: 900 },
+  { id: 3, name: "Cy", level: 45, adena: 50000, adenaEarned: 200000, incomeRate: 0 }
+];
+check(LP_RANKS.earned.value(earners[1]) === 9000 && LP_RANKS.income.value(earners[1]) === 900, "earned and adena an hour rankings read the snapshot counters");
+const byGrade = lpAdenaByGradeHtml(earners);
+check(/<b>D<\/b>[\s\S]*?<td class="n">2<\/td><td class="n">2,000<\/td><td class="n">7,000<\/td><td class="n">600<\/td>/.test(byGrade), "D grade row averages the two D grade bots");
+check(/Bo<\/span>/.test(byGrade), "the top earner of a grade is the best adena an hour");
+check(/<b>C<\/b>[\s\S]*?<td class="n">0<\/td><td>-<\/td>/.test(byGrade), "a grade with no hunting yet shows no top earner");
+check(!/No grade/.test(byGrade), "grades without bots are left out");
 
 console.log(failures ? failures + " check(s) failed" : "all checks passed");
 process.exit(failures ? 1 : 0);

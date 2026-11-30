@@ -45,6 +45,73 @@ public final class TownShops implements FakePlayerStoreSupply
 	private final IntToLongFunction _price;
 	private final IntPredicate _fish;
 
+	/**
+	 * A bot stall's goods (FPC-593): what one owner has in one town. A bot's stall sells its hunter listings and its own stock
+	 * (two owners, one stall); a trader stall sells the trader's stock alone.
+	 * @param town the town
+	 * @param bot the bot, or {@link TownStock#TRADER} for the trader's stock
+	 */
+	public record Stall(String town, long bot)
+	{
+		long[] owners()
+		{
+			return (bot == TownStock.TRADER) ? new long[] { TownStock.TRADER } : new long[] { TownStock.hunter(bot), bot };
+		}
+	}
+
+	/**
+	 * A BUY stall line: one open buy order (FPC-593).
+	 * @param orderId the order
+	 */
+	public record Wants(long orderId)
+	{
+	}
+
+	/** The buy orders a BUY stall line stands for. */
+	public interface OrderDesk
+	{
+		/** @return how many the order still wants, 0 when it is gone */
+		long wants(long orderId);
+
+		/**
+		 * A player sold into the order: the items go to the buyer, and the order's held adena pays the player.
+		 * @return the adena paid, or -1 when the order can not take that many
+		 */
+		long deliver(long orderId, int itemId, long count);
+	}
+
+	private volatile OrderDesk _desk;
+
+	/** @param desk the buy orders behind the BUY stalls, or null */
+	public void setOrders(OrderDesk desk)
+	{
+		_desk = desk;
+	}
+
+	/**
+	 * @param stall a bot or trader stall
+	 * @param skip items it never sells (what a named shopkeeper sells)
+	 * @return what it can sell, priced as the vendors price the town's goods, the most valuable first
+	 */
+	public List<Offer> stallOffers(Stall stall, java.util.Set<Integer> skip)
+	{
+		final Map<Integer, Long> items = new java.util.HashMap<>();
+		for (long owner : stall.owners())
+		{
+			_stock.ownerItems(stall.town(), owner).forEach((itemId, count) -> items.merge(itemId, count, Long::sum));
+		}
+		final List<Offer> offers = new ArrayList<>();
+		items.forEach((itemId, count) ->
+		{
+			if (!skip.contains(itemId) && (count > 0L))
+			{
+				offers.add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), stall, _floor.applyAsLong(itemId), _price.applyAsLong(itemId), _market.applyAsDouble(itemId)));
+			}
+		});
+		offers.sort(java.util.Comparator.comparingLong((Offer offer) -> -Math.max(offer.price(), offer.minPrice()) * (long) offer.count()));
+		return offers;
+	}
+
 	/** Pays a bot: the owner's id and the adena. */
 	@FunctionalInterface
 	public interface PayOwner
@@ -103,16 +170,24 @@ public final class TownShops implements FakePlayerStoreSupply
 		_fish = fish;
 	}
 
+	private volatile java.util.function.IntToDoubleFunction _market = itemId -> 1.0;
+
+	/** @param market the market factor of each item (FPC-538), applied to the store's own pricing; null for none */
+	public void setMarket(java.util.function.IntToDoubleFunction market)
+	{
+		_market = (market == null) ? (itemId -> 1.0) : market;
+	}
+
 	@Override
 	public List<Offer> offers(Location where)
 	{
 		final String town = nearest(where.getX(), where.getY());
-		final Map<Integer, Long> items = (town == null) ? null : _stock.totals().get(town);
+		final Map<Integer, Long> items = (town == null) ? null : _stock.forSale().get(town); // never what is held for one bot (FPC-588)
 		final List<Offer> offers = new ArrayList<>();
 		if (items != null)
 		{
 			final List<Offer> fish = new ArrayList<>();
-			items.forEach((itemId, count) -> (_fish.test(itemId) ? fish : offers).add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), town, _floor.applyAsLong(itemId), _price.applyAsLong(itemId))));
+			items.forEach((itemId, count) -> (_fish.test(itemId) ? fish : offers).add(new Offer(itemId, (int) Math.min(Integer.MAX_VALUE, count), town, _floor.applyAsLong(itemId), _price.applyAsLong(itemId), _market.applyAsDouble(itemId))));
 			if (!fish.isEmpty())
 			{
 				offers.add(fish.get(ThreadLocalRandom.current().nextInt(fish.size()))); // one kind of fish a shop, not a line for each kind
@@ -124,26 +199,74 @@ public final class TownShops implements FakePlayerStoreSupply
 	@Override
 	public int available(Object source, int itemId)
 	{
-		return (int) Math.min(Integer.MAX_VALUE, _stock.count((String) source, itemId));
+		if (source instanceof Stall stall)
+		{
+			long count = 0L;
+			for (long owner : stall.owners())
+			{
+				count += _stock.count(stall.town(), owner, itemId);
+			}
+			return (int) Math.min(Integer.MAX_VALUE, count);
+		}
+		return (source instanceof String town) ? (int) Math.min(Integer.MAX_VALUE, _stock.count(town, itemId)) : 0;
 	}
 
 	@Override
 	public Object withdraw(Object source, int itemId, int count)
 	{
-		return _stock.take((String) source, itemId, count);
+		if (source instanceof Stall stall)
+		{
+			final List<TownStock.Listing> taken = new ArrayList<>();
+			long left = count;
+			for (long owner : stall.owners())
+			{
+				final long part = Math.min(left, _stock.count(stall.town(), owner, itemId));
+				final List<TownStock.Listing> got = (part < 1L) ? null : _stock.take(stall.town(), owner, itemId, part);
+				if (got != null)
+				{
+					taken.addAll(got);
+					left -= part;
+				}
+			}
+			if (left > 0L)
+			{
+				_stock.restore(taken); // not that many left: nothing is sold
+				return null;
+			}
+			return new StallReceipt(taken);
+		}
+		return (source instanceof String town) ? _stock.take(town, itemId, count) : null;
+	}
+
+	@Override
+	public int wants(Object source, int itemId)
+	{
+		final OrderDesk desk = _desk;
+		return ((desk != null) && (source instanceof Wants line)) ? (int) Math.min(Integer.MAX_VALUE, desk.wants(line.orderId())) : 0;
+	}
+
+	@Override
+	public long delivered(Object source, int itemId, int count)
+	{
+		final OrderDesk desk = _desk;
+		return ((desk != null) && (source instanceof Wants line)) ? desk.deliver(line.orderId(), itemId, count) : -1L;
 	}
 
 	@Override
 	@SuppressWarnings("unchecked")
 	public void paid(Object receipt, long total)
 	{
-		final List<TownStock.Listing> taken = (List<TownStock.Listing>) receipt;
+		final List<TownStock.Listing> taken = (receipt instanceof StallReceipt stall) ? stall.taken() : (List<TownStock.Listing>) receipt;
 		final List<Long> shares = TownStock.shares(taken, total);
 		long count = 0L;
 		for (int i = 0; i < taken.size(); i++)
 		{
 			_pay.pay(taken.get(i).owner(), shares.get(i));
 			count += taken.get(i).count();
+		}
+		if ((receipt instanceof StallReceipt) && !taken.isEmpty())
+		{
+			_stock.noteSale(taken.get(0).itemId(), count); // an owner's take is not counted by the stock itself: the market prices see a stall sale once it is paid (FPC-596)
 		}
 		if (!taken.isEmpty())
 		{
@@ -155,7 +278,12 @@ public final class TownShops implements FakePlayerStoreSupply
 	@SuppressWarnings("unchecked")
 	public void restore(Object receipt)
 	{
-		_stock.restore((List<TownStock.Listing>) receipt);
+		_stock.restore((receipt instanceof StallReceipt stall) ? stall.taken() : (List<TownStock.Listing>) receipt);
+	}
+
+	/** What a bot stall sale took (FPC-596): told apart from a town shop's take, which the stock already counted as a sale. */
+	private record StallReceipt(List<TownStock.Listing> taken)
+	{
 	}
 
 	/** @return the name of the town nearest to a point, or null when none is within range */

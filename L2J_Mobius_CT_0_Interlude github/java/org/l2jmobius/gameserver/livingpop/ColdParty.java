@@ -164,6 +164,43 @@ public final class ColdParty
 	}
 
 	/**
+	 * The party's start with the quest monsters of every member first, not only the leader's (FPC-560): the party's targets are picked from the
+	 * leader's start, so a member on a class quest hunt in a party led by a bot that was not on one almost never met its quest monsters (22 of 27
+	 * Palus Knights, 17 of 23 Elven Knights and 14 of 15 Warriors ran out the walked quest's three hours, mostly in parties). A party helps its
+	 * members' quests, as players do. A leader with no quest hunt of its own also takes that member's home (FPC-583), so the party walks out to quest
+	 * monsters that stand away from the zone's spots.
+	 * @param start the leader's start
+	 * @param members the members
+	 * @return the start the party picks from
+	 */
+	public static ColdLoop.Start questPrefer(ColdLoop.Start start, List<Member> members)
+	{
+		Set<Integer> prefer = null;
+		ColdLoop.Start home = start; // FPC-583: a leader with no quest hunt of its own hunts where the first member's quest hunt starts (at its monsters)
+		for (Member member : members)
+		{
+			final Set<Integer> own = member.start().prefer();
+			if (!own.isEmpty() && !start.prefer().containsAll(own))
+			{
+				if (prefer == null)
+				{
+					prefer = new HashSet<>(start.prefer());
+				}
+				prefer.addAll(own);
+			}
+			if (start.prefer().isEmpty() && (home == start) && !own.isEmpty())
+			{
+				home = member.start();
+			}
+		}
+		if (prefer == null)
+		{
+			return start;
+		}
+		return new ColdLoop.Start(start.level(), start.x(), start.y(), start.z(), home.homeX(), home.homeY(), home.homeZ(), start.hp(), start.mp(), start.potionItem(), start.potions(), start.shots(), start.spoiler(), start.crystals(), start.noPet(), (home == start) ? start.rest() : home.rest(), start.pack(), Set.copyOf(prefer));
+	}
+
+	/**
 	 * Spends a party's span. Resolver thread, holding ColdBody.class; it reads the live world and kills real monsters.
 	 * @param members the members, the leader first (its spot and position are the party's)
 	 * @param budgetMs the span's time
@@ -179,7 +216,7 @@ public final class ColdParty
 			sits.add(new Sit(member));
 		}
 		final Sit leader = sits.get(0);
-		final ColdLoop.Start start = leader.member.start();
+		final ColdLoop.Start start = questPrefer(leader.member.start(), members);
 		final Set<Integer> taken = new HashSet<>();
 		final Map<String, Double> healPerCast = new HashMap<>();
 		double x = start.x();
@@ -288,9 +325,18 @@ public final class ColdParty
 
 			// The party's first fighter picks a real monster the way the hot hunter picks.
 			final Sit picker = alive.stream().filter(s -> s.swings).findFirst().orElse(alive.get(0));
-			picker.body.setCurrentHp(picker.hp);
+			ColdLoop.bodyHp(picker.body, picker.hp);
 			final List<Monster> around = ColdLoop.monsters((int) x, (int) y, z, ColdLoop.searchRange() + 1500);
-			final Monster target = ColdLoop.pick(picker.body, start, around, x, y, z, taken);
+			final Monster target = ColdLoop.pick(picker.body, start, around, x, y, z, taken, new ColdLoop.Judge(picker.member.table(), picker.mp, false)); // judged by its matchup table, as a solo hunter (FPC-584)
+			if ((target == null) && (picker.mpRegen > 0) && ((picker.maxMp - picker.mp) > (picker.mpRegen * ColdLoop.SIT_OVER_STAND)) && (ColdLoop.pick(picker.body, start, around, x, y, z, taken, new ColdLoop.Judge(picker.member.table(), picker.maxMp, false)) != null))
+			{
+				// FPC-602: a fight lost only on the picker's MP now is won on full MP: the party sits until the picker's MP is full, as the solo hunter does.
+				final long sit = Math.max(0, Math.min(budgetMs - spent, Math.max(1000, Math.round(((picker.maxMp - picker.mp) / (picker.mpRegen * ColdLoop.SIT_OVER_STAND)) * 1000))));
+				alive.forEach(s -> s.regen(sit, ColdLoop.SIT_OVER_STAND));
+				restMs += sit;
+				spent += sit;
+				continue;
+			}
 			if (target == null)
 			{
 				final double angle = rng.nextDouble() * Math.PI * 2;
@@ -1011,6 +1057,22 @@ public final class ColdParty
 		final double byTime = windowMs / (double) every;
 		final double casts = (cost > 0) ? Math.min(byTime, (healer.getMaxMp() + (regen * seconds)) / cost) : byTime;
 		return (casts * per) / seconds;
+	}
+
+	/**
+	 * @return the healer's heal on its MP terms for the raid checks (FPC-573): what one cast gives the patient, the time a cast takes, its MP cost,
+	 *         the healer's max MP and its MP regen a second standing (the numbers {@link #healPerSecond} uses over one window); null without a heal
+	 */
+	static RaidPlanner.HealMana healMana(Player healer, Player patient, double startShare)
+	{
+		final Skill heal = healFor(healer);
+		if (heal == null)
+		{
+			return null;
+		}
+		final long every = Math.max(DECISION_MS, Math.max(ColdRotation.castMs(healer, heal), ColdRotation.reuseMs(healer, heal)));
+		final double regen = org.l2jmobius.gameserver.model.stats.Formulas.calcMpRegen(healer) / ColdLoop.REGEN_TICK_S;
+		return new RaidPlanner.HealMana(perCast(healer, patient, heal, startShare), every / 1000.0, PhantomCombatActions.mpCost(healer, heal), healer.getMaxMp(), regen);
 	}
 
 	/** @return what one cast of the heal gives the patient, read by casting it for real on the patient's body at half its HP */

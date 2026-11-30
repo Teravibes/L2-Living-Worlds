@@ -317,11 +317,25 @@ public final class WantedList
 	 */
 	public synchronized List<Entry> fill(int itemId, long count)
 	{
+		return fill(itemId, count, Long.MIN_VALUE);
+	}
+
+	/**
+	 * Items reached one bot alone (its buy order or its refining, FPC-590): only that bot's entries for the item are filled.
+	 * @return the entries that were filled by this
+	 */
+	public synchronized List<Entry> fillFor(long wantedBy, int itemId, long count)
+	{
+		return fill(itemId, count, wantedBy);
+	}
+
+	private List<Entry> fill(int itemId, long count, long wantedBy)
+	{
 		final List<Entry> done = new ArrayList<>();
 		long left = count;
 		for (Entry entry : new ArrayList<>(_entries.values()))
 		{
-			if ((left <= 0L) || (entry.itemId() != itemId))
+			if ((left <= 0L) || (entry.itemId() != itemId) || ((wantedBy != Long.MIN_VALUE) && (entry.wantedBy() != wantedBy)))
 			{
 				continue;
 			}

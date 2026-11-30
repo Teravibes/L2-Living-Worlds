@@ -201,6 +201,48 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		final RaidPlanner.Buffs drinkerBuffed = (party, m) -> (m.id() == 4) ? new RaidPlanner.BuffGain(1.0, 1_000_000.0, 1_000.0) : RaidPlanner.BuffGain.NONE;
 		check("siege: the saved tank is the one the first wave's fight picked", (RaidPlanner.fightWaves(List.of(boss), two, params, new RaidPlanner.Terms(-1.0, 2, 0.0, List.of(), 1.0, 1.0, Map.of(), 0.0, RaidPlanner.State.WHOLE, drinkerBuffed)).tankId() == 4L) && (RaidPlanner.fightWaves(List.of(boss), two, params, -1.0, 2).tankId() == 2L));
 		check("potions: on 4.0 a second tank seat's potions do not count, on 2.0 they still do", fourTeam.ratio() < twoTeam.ratio());
+		// FPC-566: the raid check's detail line reads the same team the fight planned, with the sturdiest tank and the measured gains.
+		final RaidPlanner.Buffs halfHp = (party, m) -> (m.id() == 3) ? new RaidPlanner.BuffGain(1.0, 0.4, 1.0) : RaidPlanner.BuffGain.NONE;
+		final String detail = RaidPlanner.explain(area, RaidPlanner.fight(area, two, params, halfHp), params, halfHp);
+		check("raid detail: seats, the sturdiest tank's HP and a weak gain are named", detail.startsWith("3 bots (2 tank, 0 healer, 0 buffer, 1 damage)") && detail.contains("tank 1000000 HP, P.Def 1000") && detail.contains("(1 under x0.5)") && detail.contains("others avg 205 HP"));
+		check("raid detail: the boss's area strikes load each other member", detail.contains("area on each other ") && !detail.contains("area on each other 0 HP/s"));
+		// FPC-571: its minions' HP, load on the tank and respawn are named too.
+		final RaidPlanner.Boss guarded = new RaidPlanner.Boss(1, 100_000.0, 1.0, 0.5, List.of(new RaidPlanner.Strike(1_000.0, 1.0, false, 5_000.0, 360.0, 0.0, 0.0)));
+		final String guardedDetail = RaidPlanner.explain(guarded, RaidPlanner.fight(guarded, two, params, halfHp), params, halfHp);
+		check("raid detail: minions named", guardedDetail.contains("minions 5000 HP in all, on the tank 70 HP/s while they stand, back after 360 s") && !detail.contains("minions"));
+		// FPC-573: a healer's heal on its MP terms over a fight, and the pass or fail raid checks.
+		final RaidPlanner.HealMana mana = new RaidPlanner.HealMana(100.0, 2.0, 50.0, 500.0, 1.0);
+		check("heal mana: a short fight casts as fast as it can", Math.abs(mana.perSecondOver(10.0) - 50.0) < 1e-9);
+		check("heal mana: a long fight runs out of MP (12 casts in 100 s)", Math.abs(mana.perSecondOver(100.0) - 12.0) < 1e-9);
+		check("heal mana: an endless fight heals at its regen's pace", Math.abs(mana.perSecondOver(Double.POSITIVE_INFINITY) - 2.0) < 1e-9);
+		final RaidPlanner.Params checked = new RaidPlanner.Params(6, 9, 0.8, 70.0, 1.0, 1.8, 240.0, 1800.0, 15.0, 1.0, RaidPlanner.Checks.defaults());
+		final RaidPlanner.Member healer = new RaidPlanner.Member(5, RaidPlanner.Seat.HEALER, 0.0, 1000.0, 100.0, 10.0, 1.0, 0.0, Double.POSITIVE_INFINITY, 0.0, 0.0);
+		final RaidPlanner.Member flat = new RaidPlanner.Member(3, RaidPlanner.Seat.DAMAGE, 150.0, 1000.0, 100.0, 0.0, 1.0, 150.0, Double.POSITIVE_INFINITY, 0.0, 0.0);
+		final RaidPlanner.Team passed = RaidPlanner.fight(boss, List.of(tank, healer, flat), checked);
+		check("raid checks: a team that passes all four wins at 95%", (passed.winChance() == 0.95) && passed.checks().contains("kill 667 s of 720 ok") && !passed.checks().contains("FAIL"));
+		final RaidPlanner.Member slow = new RaidPlanner.Member(3, RaidPlanner.Seat.DAMAGE, 100.0, 1000.0, 100.0, 0.0, 1.0, 100.0, Double.POSITIVE_INFINITY, 0.0, 0.0);
+		final RaidPlanner.Team tooSlow = RaidPlanner.fight(boss, List.of(tank, healer, slow), checked);
+		check("raid checks: a kill past 12 minutes fails", (tooSlow.winChance() == 0.0) && tooSlow.checks().contains("kill 1000 s of 720 FAIL"));
+		final RaidPlanner.Team noHealer = RaidPlanner.fight(boss, List.of(tank, flat), checked);
+		check("raid checks: no heal for the hits fails", (noHealer.winChance() == 0.0) && noHealer.checks().contains("needed FAIL"));
+		final RaidPlanner.Buffs manaHook = new RaidPlanner.Buffs()
+		{
+			@Override
+			public RaidPlanner.BuffGain gain(List<RaidPlanner.Member> party, RaidPlanner.Member member)
+			{
+				return RaidPlanner.BuffGain.NONE;
+			}
+
+			@Override
+			public RaidPlanner.HealMana healMana(RaidPlanner.Member member)
+			{
+				return (member.id() == 5) ? new RaidPlanner.HealMana(100.0, 2.0, 50.0, 500.0, 1.0) : null;
+			}
+		};
+		final RaidPlanner.Team onMana = RaidPlanner.fight(boss, List.of(tank, healer, flat), checked, manaHook);
+		check("raid checks: the healer's heal is its MP over the whole fight", onMana.checks().contains("heal " + Math.round(new RaidPlanner.HealMana(100.0, 2.0, 50.0, 500.0, 1.0).perSecondOver(onMana.killSeconds())) + " + potions"));
+		check("raid checks: the detail line names them", RaidPlanner.explain(boss, passed, checked, null).contains("; checks: kill 667 s"));
+		check("raid checks: without them the win chance is as before", RaidPlanner.fight(boss, List.of(tank, healer, flat), params).checks() == null);
 	}
 
 	/** RaidPlanner's per-member buff hook (cold sim 4.0 measures each member's gain): the default is the old single multiple, a gain reaches only its own party, and the cap holds. */

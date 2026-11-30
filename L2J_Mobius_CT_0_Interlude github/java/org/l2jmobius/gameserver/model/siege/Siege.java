@@ -1108,12 +1108,21 @@ public class Siege implements Siegable
 		}
 		getSiegeDate().setTimeInMillis(getSiegeDate().getTimeInMillis() + shiftMs);
 		CastleManager.getInstance().registerSiegeDate(_castle.getResidenceId(), getSiegeDate().getTimeInMillis()); // the concurrent-siege count follows the date
-		getTimeRegistrationOverDate().setTimeInMillis(getTimeRegistrationOverDate().getTimeInMillis() + shiftMs);
+		getTimeRegistrationOverDate().setTimeInMillis(shifted(getTimeRegistrationOverDate().getTimeInMillis(), shiftMs)); // 0 is no date and stays 0 (FPC-553)
 		if (_siegeEndDate != null)
 		{
 			_siegeEndDate.setTimeInMillis(_siegeEndDate.getTimeInMillis() + shiftMs);
 		}
 		storeSiegeDates(); // the database holds sim dates while the sim calendar owns them (LivingStockClock.recoverAfterCrash)
+	}
+	
+	/**
+	 * @return a stored date moved by the clock shift, as the database switch moves it (LivingStockClock.convertStored): 0 means no date and is not moved, and a
+	 *         date never goes below 0, which the unsigned columns refuse (FPC-553)
+	 */
+	private static long shifted(long stamp, long shiftMs)
+	{
+		return (stamp <= 0L) ? stamp : Math.max(0L, stamp + shiftMs);
 	}
 	
 	/** Stores the siege date and the registration end as {@link #saveSiegeDate} does, without setting the start task again (a speed switch holds or re-arms it). */
@@ -1122,8 +1131,8 @@ public class Siege implements Siegable
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("UPDATE castle SET siegeDate = ?, regTimeEnd = ?, regTimeOver = ?  WHERE id = ?"))
 		{
-			ps.setLong(1, getSiegeDate().getTimeInMillis());
-			ps.setLong(2, getTimeRegistrationOverDate().getTimeInMillis());
+			ps.setLong(1, Math.max(0L, getSiegeDate().getTimeInMillis()));
+			ps.setLong(2, Math.max(0L, getTimeRegistrationOverDate().getTimeInMillis())); // the columns are unsigned (FPC-553)
 			ps.setString(3, String.valueOf(isTimeRegistrationOver()));
 			ps.setInt(4, getCastle().getResidenceId());
 			ps.execute();
@@ -1152,7 +1161,7 @@ public class Siege implements Siegable
 				_endGeneration++; // a still pending old end timer stops, the new one goes on
 				ThreadPool.schedule(new ScheduleEndSiegeTask(_castle), 1000);
 			}
-			getTimeRegistrationOverDate().setTimeInMillis(getTimeRegistrationOverDate().getTimeInMillis() - shiftMs);
+			getTimeRegistrationOverDate().setTimeInMillis(shifted(getTimeRegistrationOverDate().getTimeInMillis(), -shiftMs));
 			storeSiegeDates(); // real dates again (a castle waiting for its siege stores its new date below, correctSiegeDateTime)
 			return;
 		}

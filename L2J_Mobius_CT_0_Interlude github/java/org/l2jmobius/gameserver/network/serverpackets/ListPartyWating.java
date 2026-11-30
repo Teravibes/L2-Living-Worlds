@@ -34,11 +34,13 @@ public class ListPartyWating extends ServerPacket
 	private final Player _player;
 	private final int _loc;
 	private final int _lim;
+	private final int _page;
 	private final List<PartyMatchRoom> _rooms;
 	
 	public ListPartyWating(Player player, int auto, int location, int limit)
 	{
 		_player = player;
+		_page = auto;
 		_loc = location;
 		_lim = limit;
 		_rooms = new ArrayList<>();

@@ -244,6 +244,8 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setRaceShares(raceShares);
 		ColdSeedPlan.setNamedBots(context.config().getBoolean("NamedBots", true));
 		LivingPopulationManager.getInstance().setCrowd(new CrowdRules.Params(context.config().getBoolean("CrowdLearning", true), context.config().getBoolean("CrowdShareFirst", true), context.config().getBoolean("CrowdStickiness", true), context.config().getBoolean("CrowdBusyHours", true), Math.max(0L, context.config().getLong("CrowdMinStayMinutes", 30L)) * 60_000L));
+		// Zones the bots lately found too little to fight in are not chosen until the record fades (FPC-546).
+		org.l2jmobius.gameserver.livingpop.ColdLife.zoneYield().setParams(new org.l2jmobius.gameserver.livingpop.ZoneYield.Params(context.config().getBoolean("ZoneYieldLearning", true), Math.max(0.0, context.config().getDouble("ZoneYieldMinKillsPerMinute", 0.35)), Math.max(1.0, context.config().getDouble("ZoneYieldEvidenceMinutes", 60.0)), (long) (Math.max(0.1, context.config().getDouble("ZoneYieldHalfLifeHours", 3.0)) * 3_600_000L)));
 		LivingPopulationManager.getInstance().setRangedWalk(context.config().getDouble("ZoneRangedWalk", 0.5));
 		LivingPopulationManager.getInstance().setHpDeaths(context.config().getBoolean("ZoneHpDeaths", true), context.config().getDouble("ZoneFightRisk", 0.002));
 		org.l2jmobius.gameserver.livingpop.ChestRules.setEnabled(context.config().getBoolean("BotTreasureChests", true));
@@ -265,6 +267,15 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setFishRewards(context.config().getBoolean("BotFishingRewards", true));
 		LivingPopulationManager.getInstance().setBotItems(context.config().getBoolean("BotItems", true), context.config().getInt("BotItemsFutureGearLevels", 5), context.config().getInt("BotItemsLoadPercent", 50), context.config().getInt("BotItemsTownAtPercent", 80));
 		LivingPopulationManager.getInstance().setTownStockHalfLife(context.config().getDouble("TownStockHalfLifeHours", 1.0));
+		LivingPopulationManager.getInstance().setHunterListings(context.config().getBoolean("HuntersOwnLoot", true), context.config().getDouble("HunterListingHours", 24.0));
+		LivingPopulationManager.getInstance().setUnsoldListingPrice(context.config().getInt("UnsoldListingPricePercent", 0));
+		LivingPopulationManager.getInstance().setMarketPrices(context.config().getBoolean("MarketPrices", true), context.config().getDouble("MarketReviewHours", 6.0), context.config().getInt("MarketStepPercent", 5), context.config().getInt("MarketMaxPercent", 200));
+		LivingPopulationManager.getInstance().setBuyOrders(context.config().getBoolean("BuyOrders", true), context.config().getDouble("BuyOrderHours", 24.0), context.config().getInt("BuyOrderPricePercent", 100), context.config().getInt("BuyOrderBudgetPercent", 50));
+		LivingPopulationManager.getInstance().setShotShops(context.config().getBoolean("ShotShops", true), context.config().getInt("ShotShopPricePercent", 150));
+		LivingPopulationManager.getInstance().setPlayerBuyOrders(context.config().getBoolean("PlayerBuyOrders", true), context.config().getInt("PlayerBuyOrderMax", 5), context.config().getDouble("PlayerBuyOrderHours", 48.0));
+		LivingPopulationManager.getInstance().setBotsAtPlayerStores(context.config().getBoolean("BotsAtPlayerStores", true));
+		LivingPopulationManager.getInstance().setBotStalls(context.config().getBoolean("BotStalls", true), context.config().getString("BotStallTowns", "Giran:80:40:30, Gludio:15:8:6, Dion:15:8:6, *:10:5:3"), context.config().getDouble("BotStallRotateHours", 3.0));
+		LivingPopulationManager.getInstance().setGearFromBots(context.config().getBoolean("GearFromBotsFirst", true), context.config().getInt("GearTradePricePercent", 100), context.config().getDouble("GearOrderHours", 6.0));
 		LivingPopulationManager.getInstance().setTraders(new LivingPopulationManager.TraderConfig(Math.max(100, context.config().getInt("TraderPricePercent", 120)), Math.max(0L, context.config().getLong("TraderCap", 5L)), Math.max(0L, context.config().getLong("TraderStackCap", 250L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("TraderCaps", ""))));
 		final String overflowTown = context.config().getString("OverflowTown", "Giran").trim();
 		LivingPopulationManager.getInstance().setOverflow(new LivingPopulationManager.OverflowConfig(overflowTown.isEmpty() ? null : overflowTown, Math.max(1, context.config().getInt("OverflowMinutes", 60)), Math.max(0, Math.min(100, context.config().getInt("OverflowReservePercent", 50))), Math.max(0L, context.config().getLong("OverflowCap", 20L)), Math.max(0L, context.config().getLong("OverflowStackCap", 400L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("OverflowCaps", ""))));
@@ -315,6 +326,8 @@ public class LivingPopulationModule implements GameModule
 			Revenge.DEFAULTS.helpRadius(), //
 			Revenge.DEFAULTS.helpers()));
 		LivingPopulationManager.getInstance().setRaidLootPrice(context.config().getInt("RaidLootPricePercent", 80));
+		LivingPopulationManager.getInstance().setRaidLootToTrader(context.config().getBoolean("RaidLootToTrader", false));
+		LivingPopulationManager.getInstance().setTraderMinItemPrice(context.config().getLong("TraderMinItemPrice", 1000L));
 		LivingPopulationManager.getInstance().setShopPrices(context.config().getInt("TraderShopPriceMin", 70), context.config().getInt("TraderShopPriceMax", 90));
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
 		ColdLife.setZoneMoneyWeight(context.config().getDouble("ZoneMoneyWeight", 0.6));
@@ -387,7 +400,7 @@ public class LivingPopulationModule implements GameModule
 			: null);
 		LivingPopulationManager.getInstance().setRaids(context.config().getBoolean("RaidParties", true)
 			? new RaidDirector.Config(Math.max(1, context.config().getInt("RaidMinLevel", 20)), Math.max(1, context.config().getInt("RaidMaxLevel", 87)), Math.max(0, context.config().getInt("RaidLevelsBelow", 5)), Math.max(0, context.config().getInt("RaidLevelsAbove", 10)), Math.max(1, context.config().getInt("RaidCheckMinutes", 5)) * 60_000L, Math.max(0, context.config().getInt("RaidGatherMinutes", 5)) * 60_000L, Math.max(0, context.config().getInt("RaidCooldownMinutes", 30)) * 60_000L, Math.max(0, context.config().getInt("RaidRetries", 1)),
-				new RaidPlanner.Params(Math.max(2, context.config().getInt("RaidMinParty", 6)), Math.min(200, Math.max(2, context.config().getInt("RaidMaxParty", 45))), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidMinWinChance", 0.8))), 70.0, Math.max(0.1, context.config().getDouble("RaidBossBurst", 1.0)), 1.8, 240.0, Math.max(60.0, context.config().getDouble("RaidMaxFightMinutes", 30.0) * 60.0), Math.max(1.0, context.config().getDouble("RaidBossSkillSeconds", 15.0)), Math.max(1.0, context.config().getDouble("RaidClanWeight", 3.0))), context.config().getBoolean("RaidWorldSync", true), idsOf(context.config().getString("RaidExcludeBosses", "")), context.config().getBoolean("RaidQuestBosses", true), context.config().getBoolean("BotGrandBosses", true))
+				new RaidPlanner.Params(Math.max(2, context.config().getInt("RaidMinParty", 6)), Math.min(200, Math.max(2, context.config().getInt("RaidMaxParty", 45))), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidMinWinChance", 0.8))), 70.0, Math.max(0.1, context.config().getDouble("RaidBossBurst", 1.0)), 1.8, 240.0, Math.max(60.0, context.config().getDouble("RaidMaxFightMinutes", 30.0) * 60.0), Math.max(1.0, context.config().getDouble("RaidBossSkillSeconds", 15.0)), Math.max(1.0, context.config().getDouble("RaidClanWeight", 3.0)), raidChecks(context)), context.config().getBoolean("RaidWorldSync", true), idsOf(context.config().getString("RaidExcludeBosses", "")), context.config().getBoolean("RaidQuestBosses", true), context.config().getBoolean("BotGrandBosses", true), context.config().getBoolean("RaidFormulaFallback", true))
 			: null);
 		LivingPopulationManager.getInstance().setSelfHeal(context.config().getBoolean("SelfHeal", true));
 		RaidDirector.setRiftRuns(context.config().getBoolean("BotDimensionalRift", true));
@@ -403,7 +416,7 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0.0, Math.min(1.0, context.config().getDouble("RespawnUsableShare", 0.5))), //
 			context.config().getBoolean("AggroPulls", true) ? Math.max(0.0, context.config().getDouble("AggroPullRisk", 1.0)) : 0.0, //
 			context.config().getBoolean("ZoneExp", true));
-		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", false), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
+		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", true), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
 		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
 		LivingPopulationManager.getInstance().setSpotDisputes(context.config().getBoolean("SpotDisputes", true));
 		BotDuels.setEnabled(context.config().getBoolean("BotDuels", true));
@@ -419,7 +432,7 @@ public class LivingPopulationModule implements GameModule
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
 		context.handlers().registerVoicedCommand(new ClanJoinCommand());
 		context.handlers().registerBypass(LivingPopulationPanel.getInstance());
-		if (context.config().getBoolean("AnalysisExport", false) && context.config().getBoolean("FightLog", false))
+		if (context.config().getBoolean("AnalysisExport", true) && context.config().getBoolean("FightLog", false))
 		{
 			final FightLog fights = new FightLog();
 			context.events().onGlobal(EventType.ON_CREATURE_DAMAGE_DEALT, (OnCreatureDamageDealt event) -> fights.onDamage(event));
@@ -438,6 +451,18 @@ public class LivingPopulationModule implements GameModule
 				context.logging().warning("Work Orders board not added: " + e.getMessage());
 			}
 		}
+		if (context.config().getBoolean("MarketBoard", true))
+		{
+			try
+			{
+				context.handlers().registerBoard(new MarketBoardTab());
+				context.handlers().registerBoardTab("Market", MarketBoardTab.COMMAND);
+			}
+			catch (IllegalStateException e)
+			{
+				context.logging().warning("Market board not added: " + e.getMessage());
+			}
+		}
 		context.logging().info("Living Population module enabled: " + LivingPopulationManager.getInstance().statusText());
 	}
 
@@ -449,6 +474,16 @@ public class LivingPopulationModule implements GameModule
 	private static int freeTeleportLevel(int configured)
 	{
 		return (configured < 0) ? PlayerConfig.MAX_FREE_TELEPORT_LEVEL : configured;
+	}
+
+	/** @return the raid checks from module.ini (FPC-573), or null when RaidChecks is off (the win chance from how long the tank lasts, as before) */
+	private static RaidPlanner.Checks raidChecks(ModuleContext context)
+	{
+		if (!context.config().getBoolean("RaidChecks", true))
+		{
+			return null;
+		}
+		return new RaidPlanner.Checks(Math.max(60.0, context.config().getDouble("RaidCheckMaxFightMinutes", 12.0) * 60.0), Math.max(0.0, context.config().getDouble("RaidCheckDamageOverRegen", 1.5)), Math.max(0.0, context.config().getDouble("RaidCheckTankSeconds", 12.0)), Math.max(0.0, context.config().getDouble("RaidCheckHealMargin", 1.25)), Math.max(0.0, Math.min(1.0, context.config().getDouble("RaidCheckWinChance", 0.95))));
 	}
 
 	private static java.util.Set<Integer> idsOf(String list)
@@ -677,6 +712,28 @@ public class LivingPopulationModule implements GameModule
 			{
 				return fallback;
 			}
+		}
+
+		@Override
+		public String[] getCommandList()
+		{
+			return new String[]
+			{
+				COMMAND
+			};
+		}
+	}
+
+	/** The Market tab (FPC-594): what the bot stalls sell and buy, and what Sateya crafts, with item icons. The page is built in the core. */
+	private static class MarketBoardTab implements IParseBoardHandler
+	{
+		static final String COMMAND = "_bbsmarket";
+
+		@Override
+		public boolean onCommand(String command, Player player)
+		{
+			CommunityBoardHandler.separateAndSend(LivingPopulationManager.getInstance().marketBoard(player, command.substring(COMMAND.length())), player);
+			return true;
 		}
 
 		@Override

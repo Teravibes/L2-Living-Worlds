@@ -522,7 +522,7 @@ public class GameServerThread extends Thread
 	public void addAccountOnGameServer(String accountName)
 	{
 		_accountsOnGameServer.add(accountName);
-		LoginController.getInstance().removeAuthedLoginClient(accountName);
+		LoginController.getInstance().removeLegacyAuthedLoginClient(accountName);
 	}
 	
 	/**
@@ -533,7 +533,7 @@ public class GameServerThread extends Thread
 	public void removeAccountOnGameServer(String accountName)
 	{
 		_accountsOnGameServer.remove(accountName);
-		LoginController.getInstance().removeAuthedLoginClient(accountName);
+		LoginController.getInstance().removeLegacyAuthedLoginClient(accountName);
 	}
 	
 	/**

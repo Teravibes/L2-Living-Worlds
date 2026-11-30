@@ -20,6 +20,7 @@
  */
 package quests.Q00336_CoinsOfMagic;
 
+import org.l2jmobius.gameserver.data.xml.MultisellData;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.script.Quest;
@@ -28,7 +29,9 @@ import org.l2jmobius.gameserver.model.script.QuestState;
 import org.l2jmobius.gameserver.model.script.State;
 
 /**
- * Adapted from FirstTeam Interlude
+ * Adapted from FirstTeam Interlude<br>
+ * Project changes (FPC-618): the coin traders open their exchange lists (Interlude ratios), Sorint offers his prizes by membership grade,
+ * Sorint greets each grade with its own reply and the coin monsters of the second list drop basic coins.
  */
 public class Q00336_CoinsOfMagic extends Quest
 {
@@ -52,12 +55,16 @@ public class Q00336_CoinsOfMagic extends Quest
 	private static final int SILVER_DRYAD = 3492;
 	private static final int SILVER_GOLEM = 3494;
 	private static final int SILVER_UNDINE = 3495;
-	// private static final int[] BASIC_COINS =
-	// {
-	// BLOOD_MEDUSA,
-	// GOLD_WYVERN,
-	// SILVER_UNICORN
-	// };
+	private static final int[] BASIC_COINS =
+	{
+		BLOOD_MEDUSA,
+		GOLD_WYVERN,
+		SILVER_UNICORN
+	};
+	// Sorint's prize lists by the highest membership grade that may use them.
+	private static final int PRIZES_GRADE_3 = 509;
+	private static final int PRIZES_GRADE_2 = 336002;
+	private static final int PRIZES_GRADE_1 = 336001;
 	private static final int SORINT = 30232;
 	private static final int BERNARD = 30702;
 	private static final int PAGE = 30696;
@@ -156,7 +163,7 @@ public class Q00336_CoinsOfMagic extends Quest
 		final QuestState st = getQuestState(player, false);
 		if (st == null)
 		{
-			return htmltext;
+			return event.endsWith(".htm") ? htmltext : null;
 		}
 		
 		final int cond = st.getCond();
@@ -200,8 +207,110 @@ public class Q00336_CoinsOfMagic extends Quest
 		{
 			htmltext = promote(st);
 		}
+		else if ("trade".equals(event))
+		{
+			htmltext = trade(st, npc, player);
+		}
+		else if ("prizes".equals(event))
+		{
+			htmltext = (npc.getId() == SORINT) && st.isStarted() && (st.getInt("grade") > 0) ? "30232-25.htm" : null;
+		}
+		else if (event.startsWith("prizes_"))
+		{
+			htmltext = prizes(st, npc, player, event);
+		}
 		
 		return htmltext;
+	}
+	
+	/**
+	 * Opens the trader's coin exchange list when the player's membership grade allows it.
+	 * @param st the player's quest state
+	 * @param npc the trader
+	 * @param player the player
+	 * @return the reply, or {@code null} once the list is open
+	 */
+	private String trade(QuestState st, Npc npc, Player player)
+	{
+		if ((npc == null) || !st.isStarted())
+		{
+			return null;
+		}
+		
+		final int grade = st.getInt("grade");
+		for (int[] e : EXCHANGE_LEVEL)
+		{
+			if (npc.getId() == e[0])
+			{
+				if ((grade < 1) || (grade > e[1]))
+				{
+					return null;
+				}
+				
+				MultisellData.getInstance().separateAndSend(npc.getId(), player, npc, false);
+				return null;
+			}
+		}
+		
+		return null;
+	}
+	
+	/**
+	 * Opens one of Sorint's prize lists when the player's membership grade allows it.
+	 * @param st the player's quest state
+	 * @param npc Sorint
+	 * @param player the player
+	 * @param event prizes_3, prizes_2 or prizes_1
+	 * @return the reply, or {@code null} once the list is open
+	 */
+	private String prizes(QuestState st, Npc npc, Player player, String event)
+	{
+		if ((npc == null) || (npc.getId() != SORINT) || !st.isStarted())
+		{
+			return null;
+		}
+		
+		final int grade = st.getInt("grade");
+		if (grade < 1)
+		{
+			return null;
+		}
+		
+		final int needed;
+		final int listId;
+		switch (event)
+		{
+			case "prizes_3":
+			{
+				needed = 3;
+				listId = PRIZES_GRADE_3;
+				break;
+			}
+			case "prizes_2":
+			{
+				needed = 2;
+				listId = PRIZES_GRADE_2;
+				break;
+			}
+			case "prizes_1":
+			{
+				needed = 1;
+				listId = PRIZES_GRADE_1;
+				break;
+			}
+			default:
+			{
+				return null;
+			}
+		}
+		
+		if (grade > needed)
+		{
+			return "30232-26.htm";
+		}
+		
+		MultisellData.getInstance().separateAndSend(listId, player, npc, false);
+		return null;
 	}
 	
 	private String promote(QuestState st)
@@ -307,7 +416,7 @@ public class Q00336_CoinsOfMagic extends Quest
 				}
 				else if (grade == 3)
 				{
-					htmltext = "30232-12.htm";
+					htmltext = "30232-10.htm";
 				}
 				else if (grade == 2)
 				{
@@ -315,7 +424,7 @@ public class Q00336_CoinsOfMagic extends Quest
 				}
 				else if (grade == 1)
 				{
-					htmltext = "30232-10.htm";
+					htmltext = "30232-12.htm";
 				}
 				break;
 			}
@@ -333,11 +442,24 @@ public class Q00336_CoinsOfMagic extends Quest
 			}
 			default:
 			{
+				if (!st.isStarted() || (grade < 1))
+				{
+					break;
+				}
+				
 				for (int[] e : EXCHANGE_LEVEL)
 				{
-					if ((npcId == e[0]) && (grade <= e[1]))
+					if (npcId == e[0])
 					{
-						htmltext = npcId + "-01.htm";
+						if (grade <= e[1])
+						{
+							htmltext = npcId + "-01.htm";
+						}
+						else if (e[1] < 3)
+						{
+							// Grade 3 is the lowest membership; a trader of a higher grade sends lower members away.
+							htmltext = npcId + "-54.htm";
+						}
 					}
 				}
 				break;
@@ -382,17 +504,17 @@ public class Q00336_CoinsOfMagic extends Quest
 			}
 		}
 		
-		// TODO: getBaseHpConsumeRate was 0.
-		// for (int u : MONSTERS)
-		// {
-		// if (u == npcId)
-		// {
-		// if (getRandom(100) < (chance * npc.getTemplate().getBaseHpConsumeRate()))
-		// {
-		// giveItems(player, BASIC_COINS[getRandom(BASIC_COINS.length)], 1);
-		// }
-		// return null;
-		// }
-		// }
+		// The original used a per monster rate that the templates do not have (it was always 0), so these monsters never dropped coins.
+		for (int u : MONSTERS)
+		{
+			if (u == npcId)
+			{
+				if (getRandom(100) < chance)
+				{
+					giveItems(player, BASIC_COINS[getRandom(BASIC_COINS.length)], 1);
+				}
+				return;
+			}
+		}
 	}
 }

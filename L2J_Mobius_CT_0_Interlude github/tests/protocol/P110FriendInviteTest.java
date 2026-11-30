@@ -64,10 +64,17 @@ public final class P110FriendInviteTest
             clean(ac,bc);route(ac,0x77,name("Missing")).run();route(ac,0x77,name(a.getName())).run();connected(ac,bc);verify(!has(bc,0x83)&&P110SocialMacroTest.sql.size()==2,"missing/self invite mutated state");
             clean(ac,bc);route(bc,0x78,answer(0,1)).run();connected(ac,bc);verify(P110SocialMacroTest.sql.size()==2,"unsolicited answer wrote friendship");
             route(bc,0x78,ints(0)).run();connected(ac,bc);verify(a.getFriendList().isEmpty()&&b.getFriendList().isEmpty(),"legacy-width unsolicited answer mutated friends");
+            P110SocialMacroTest.recordDatabase();
+            for(int accepted:new int[]{0,1}){
+                clean(ac,bc);route(ac,0x77,name(b.getName())).run();route(bc,0x78,answer(1,accepted)).run();connected(ac,bc);
+                verify(b.getActiveRequester()==null&&!a.isProcessingRequest()&&a.getFriendList().contains(b.getObjectId())==(accepted==1)&&b.getFriendList().contains(a.getObjectId())==(accepted==1),"shipped-client kind 1 reply failed");
+                if(accepted==1){refreshCount(ac,1);refreshCount(bc,1);}
+            }
+            route(ac,0x7a,name(b.getName())).run();connected(ac,bc);verify(a.getFriendList().isEmpty()&&b.getFriendList().isEmpty(),"kind 1 acceptance removal failed");
             databaseField.set(null,new com.zaxxer.hikari.HikariDataSource(){@Override public java.sql.Connection getConnection()throws java.sql.SQLException{throw new java.sql.SQLException("friend fixture refusal");}});
             clean(ac,bc);route(ac,0x77,name(b.getName())).run();route(bc,0x78,answer(0,1)).run();connected(ac,bc);
             verify(a.getFriendList().isEmpty()&&b.getFriendList().isEmpty()&&b.getActiveRequester()==null&&!a.isProcessingRequest()&&!has(ac,0x58)&&!has(bc,0x58),"failed native SQL published success or left request busy");databaseField.set(null,emptyDatabase);
-            for(byte[] invalid:new byte[][]{new byte[0],new byte[1],new byte[3],new byte[6],answer(1,1),answer(0,2),answer(0,-1)}){
+            for(byte[] invalid:new byte[][]{new byte[0],new byte[1],new byte[3],new byte[6],answer(2,1),answer(255,1),answer(0,2),answer(0,-1)}){
                 var invalidClient=new Recorder(b);verify(route(invalidClient,0x78,invalid)==null&&invalidClient.closed,"malformed answer accepted");
             }
             for(int opcode:new int[]{0x77,0x7a,0x6b})for(byte[] bad:new byte[][]{new byte[]{65,0},new byte[]{0},new byte[]{0,0,1}}){

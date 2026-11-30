@@ -31,7 +31,11 @@ final class P110FriendInput
     {
         if (body.length != 5 && body.length != 4) throw new IllegalArgumentException("Invalid friend answer width");
         final var input=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
-        if (body.length == 5 && input.get() != 0) throw new IllegalArgumentException("Unsupported friend invitation type");
+        if (body.length == 5)
+        {
+            final int replyKind=Byte.toUnsignedInt(input.get());
+            if (replyKind>1) throw new IllegalArgumentException("Unsupported friend reply kind");
+        }
         final int accepted=input.getInt();
         if (accepted != 0 && accepted != 1) throw new IllegalArgumentException("Invalid friend answer");
         return ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(accepted).array();

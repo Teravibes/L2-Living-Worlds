@@ -465,3 +465,15 @@ drag, Alt+G, potion and shot regressions. Unrelated installed JAR entries are pr
 Installed locally with a backup. Live invitation/acceptance/list/relog confirmation is
 pending. Deploy GameServer.jar only; no client, datapack, configuration or database
 schema files change.
+
+### Friend reply-kind follow-up (2026-11-30)
+
+The first retest reached the invitation prompt but accepting still rejected the session.
+The shipped client's opcode 78 sender uses ccd and its automatic decline uses leading
+byte 1; the adapter had allowed only 0. Both bounded reply kinds 0/1 now normalize to
+the native answer, with native pending-request and persistence checks retained.
+Expanded two-session tests exercise acceptance and decline with both kinds (75 checks).
+Both JDK25/Ant builds and full protocol suites pass; the final local JAR passes the
+expanded lifecycle test. Only the answer decoder changes in the installed overlay.
+Installed locally with a backup; live acceptance/relog retest pending. GameServer.jar
+only; no client/data/config/schema changes.

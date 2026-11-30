@@ -420,3 +420,23 @@ to 0 (twelve bytes). The full menu audit distinguishes native commands, client t
 unsupported NC developer functions: docs/CLASSIC_ALT_G.md. Live rendering confirmation
 is pending. Server deployment: GameServer.jar. Client deployment: system/interface.xdat,
 prepared with tools/patch_classic_altg_tabs.py. No server data/config/database changes.
+
+### Manual equipped-item drag packet width (2026-11-30)
+
+Manual dragging from equipment to the bag sends Classic opcode 16 with a 64-bit slot
+mask. The adapter required a 32-bit mask, so it rejected the valid client request before
+native unequip handling. The earlier all-slot test covered the 32-bit donor shape and
+missed this UI path. Both exact widths are now accepted. Unsupported high slot bits
+are refused without disconnecting and cannot truncate into a native equipment slot.
+Native unequip authorization and the separate right-click UseItem path are retained.
+
+P110UnequipDragTest executes both wire forms across every supported mask and the
+multi-weapon alias using real native Item/PlayerInventory instances. It verifies actual
+paperdoll removal, retained inventory ownership, item-location changes, flushed updates,
+native paralyzed refusal, high-bit alias refusal, malformed widths and right-click
+unequip (308 checks). Both JDK25/Ant builds and full Classic/Interlude protocol suites
+pass. The final overlay JAR also passes these checks and prior cubic/dye/clan, Alt+G,
+shot and potion regressions. All unrelated installed JAR entries are preserved.
+
+Installed locally with a backup. Owner live drag/relog confirmation remains pending.
+Deploy GameServer.jar only; no client, datapack, configuration or database changes.

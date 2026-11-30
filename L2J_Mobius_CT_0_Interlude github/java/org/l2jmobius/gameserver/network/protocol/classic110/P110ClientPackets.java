@@ -134,8 +134,8 @@ public final class P110ClientPackets
 				default -> null;
 			};
 			byte[] rawBody = buffer.readBytes(buffer.remaining());
-			if (state == ConnectionState.IN_GAME && opcode == 0x16 && rawBody.length == 4
-				&& P110TransactionInput.unequipSlot(ByteBuffer.wrap(rawBody).order(ByteOrder.LITTLE_ENDIAN).getInt()) < 0)
+			if (state == ConnectionState.IN_GAME && opcode == 0x16 && (rawBody.length == 4 || rawBody.length == 8)
+				&& P110TransactionInput.unequipSlot(rawBody) < 0)
 				return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
 			if (state == ConnectionState.IN_GAME && opcode == 0x7E) rawBody = P110GmPackets.request(rawBody);
 			if ((state == ConnectionState.IN_GAME) && (opcode == 0xCD)) rawBody = P110MacroInput.normalize(rawBody);

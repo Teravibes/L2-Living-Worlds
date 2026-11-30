@@ -536,6 +536,10 @@ final class PhantomPartyCommands
 			if (namedSong != null)
 			{
 				state.pendingSong = namedSong;
+				if (PhantomOrderTrace.on())
+				{
+					PhantomOrderTrace.log(state.npc, "ORDER named song received: " + namedSong.getName() + ", " + PhantomOrderTrace.doing(state.npc));
+				}
 				deliver(state, ((state.role == PartyRole.SINGER) ? "singing " : "dancing ") + namedSong.getName().toLowerCase());
 				return true;
 			}
@@ -544,12 +548,22 @@ final class PhantomPartyCommands
 		// On-demand songs/dances: out of combat a SINGER/DANCER only performs when asked (in a fight it runs the
 		// rotation on its own). "songs pls" reaches the singer, "dance" the dancer, "songs and dances" both.
 		// ("song" not "sing" for the singer - a bare "sing" substring also matches "using"/"losing" in casual chat.)
-		if (((state.role == PartyRole.SINGER) && containsAny(text, "song", "sing pls", "sing please")) //
+		if (((state.role == PartyRole.SINGER) && containsAny(text, "song", "sing pls", "sing please", "resing", "re-sing", "sing again")) //
 			|| ((state.role == PartyRole.DANCER) && containsAny(text, "dance")))
 		{
+			// Sing the whole rotation again now, even mid-fight (FPC-614). A repeat while an ordered round is still being sung
+			// finishes that round instead of starting it over from the first song again (FPC-626).
+			final boolean roundOpen = state.songsRequested && (state.songQueue != null) && !state.songQueue.isEmpty();
+			if (!roundOpen)
+			{
+				state.songQueue = null;
+			}
 			state.songsRequested = true;
-			state.songQueue = null; // sing the whole rotation again now, even mid-fight (FPC-614)
-			deliver(state, (state.role == PartyRole.SINGER) ? "singing" : "dancing");
+			deliver(state, roundOpen ? "on it, " + state.songQueue.size() + " more to go" : (state.role == PartyRole.SINGER) ? "singing" : "dancing");
+			if (PhantomOrderTrace.on())
+			{
+				PhantomOrderTrace.log(state.npc, "ORDER " + ((state.role == PartyRole.SINGER) ? "sing" : "dance") + " received: songs known=" + ((state.songs == null) ? "not looked up" : state.songs.size()) + ", " + PhantomOrderTrace.doing(state.npc));
+			}
 			return true;
 		}
 

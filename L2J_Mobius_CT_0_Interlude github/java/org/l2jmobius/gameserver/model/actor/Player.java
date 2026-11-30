@@ -10693,7 +10693,7 @@ public class Player extends Playable
 			final Map<Integer, Skill> prevSkillList = new HashMap<>();
 			for (SkillLearn skillInfo : skillTree.values())
 			{
-				if (skillInfo.getGetLevel() <= 40)
+				if ((skillInfo.getGetLevel() <= 40) && !SkillTreeData.isTrainerOnly(skillInfo.getSkillId())) // trainer-only skills are bought at a trainer, never given with a new subclass
 				{
 					final Skill prevSkill = prevSkillList.get(skillInfo.getSkillId());
 					final Skill newSkill = SkillData.getInstance().getSkill(skillInfo.getSkillId(), skillInfo.getSkillLevel());

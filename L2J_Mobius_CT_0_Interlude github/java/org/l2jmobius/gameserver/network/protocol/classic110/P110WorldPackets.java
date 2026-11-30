@@ -47,6 +47,11 @@ final class P110WorldPackets
 			case QuestList quests -> questList(quests, buffer);
 			case EtcStatusUpdate status -> etcStatus(status, buffer);
 			case ExStorageMaxCount storage -> storage(storage, buffer);
+			case FriendAddRequest request ->
+			{
+				buffer.writeByte(0x83); buffer.writeByte(0); // Normal friend invitation, not a block/mentor request.
+				buffer.writeString((String)value(request, "_requestorName"));
+			}
 			case FriendList friends -> friends(friends, buffer);
 			case L2Friend friend ->
 			{

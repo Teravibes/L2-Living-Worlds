@@ -137,6 +137,7 @@ public final class P110ClientPackets
 			if (state == ConnectionState.IN_GAME && opcode == 0x16 && (rawBody.length == 4 || rawBody.length == 8)
 				&& P110TransactionInput.unequipSlot(rawBody) < 0)
 				return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
+			if (state == ConnectionState.IN_GAME) rawBody = P110FriendInput.normalize(opcode,rawBody);
 			if (state == ConnectionState.IN_GAME && opcode == 0x7E) rawBody = P110GmPackets.request(rawBody);
 			if ((state == ConnectionState.IN_GAME) && (opcode == 0xCD)) rawBody = P110MacroInput.normalize(rawBody);
 			final byte[] normalizedBody = ((state == ConnectionState.IN_GAME) && (opcode == 0xB0)) ? P110MultisellPackets.choice(rawBody) : rawBody;
@@ -274,6 +275,11 @@ public final class P110ClientPackets
 			case 0xA6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSkillCoolTime();
 			case 0x67 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPledgeCrest();
 			case 0x92 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllyCrest();
+			case 0x77 -> P110FriendInput.invite();
+			case 0x78 -> P110FriendInput.answer();
+			case 0x79 -> new org.l2jmobius.gameserver.network.clientpackets.RequestFriendList();
+			case 0x7A -> P110FriendInput.remove();
+			case 0x6B -> new org.l2jmobius.gameserver.network.clientpackets.RequestSendFriendMsg();
 			case 0x7E -> new org.l2jmobius.gameserver.network.clientpackets.RequestGMCommand();
 			case 0x0B -> new org.l2jmobius.gameserver.network.clientpackets.RequestGiveNickName();
 			case 0xC2 -> new P110Recommendation();
@@ -324,6 +330,7 @@ public final class P110ClientPackets
 			{
 				case 0x0D -> P110AutoShots.request();
 				case 0xED -> new P110StopMove();
+				case 0x84 -> P110FriendInput.list();
 				case 0x73 -> P110MerchantPackets.closeRequest();
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();

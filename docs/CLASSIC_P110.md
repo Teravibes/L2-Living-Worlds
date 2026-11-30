@@ -440,3 +440,28 @@ shot and potion regressions. All unrelated installed JAR entries are preserved.
 
 Installed locally with a backup. Owner live drag/relog confirmation remains pending.
 Deploy GameServer.jar only; no client, datapack, configuration or database changes.
+
+### Friend invitation handshake (2026-11-30)
+
+Incoming FriendAddRequest previously had no Classic codec, and outgoing friend invite,
+answer, list, delete and message requests lacked routes. The prompt now uses Classic
+83,C(type 0),S framing. Exact Classic typed answers are converted to native 0/1 replies;
+the legacy untyped width is retained. Unsupported invitation types and malformed fields
+are rejected. Personal Connections can request its own friend list through D0:84.
+
+Project-owned request wrappers retain native friendship authorization, request state,
+phantom policy and SQL persistence. They publish complete Classic friend-list refreshes
+only after native acceptance, immediate clientless friendship or removal actually changes
+the corresponding lists. Native refusal and database failure do not publish success.
+
+P110FriendInviteTest runs two actual native Player instances with recording Classic
+sessions. It checks prompt bytes, invite delivery, busy refusal, decline, accept, native
+reciprocal INSERT bindings, repeated/missing/self invites, unsolicited answers, friend
+messaging, list requests, reciprocal removal, SQL refusal and malformed fields (64 checks).
+The Interlude prompt remains unchanged. Both JDK25/Ant builds and full protocol suites
+pass; the final local JAR also passes these checks plus earlier social/macro, equipment
+drag, Alt+G, potion and shot regressions. Unrelated installed JAR entries are preserved.
+
+Installed locally with a backup. Live invitation/acceptance/list/relog confirmation is
+pending. Deploy GameServer.jar only; no client, datapack, configuration or database
+schema files change.

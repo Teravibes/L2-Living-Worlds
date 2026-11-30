@@ -119,6 +119,19 @@ public class BuyListTaskManager
 		PRODUCTS.put(product, endTime);
 	}
 	
+	/**
+	 * Forgets a product whose buy list was replaced by a reload, so its pending restock cannot overwrite the new product's row.
+	 * @param product a product of the replaced list
+	 */
+	public void remove(Product product)
+	{
+		PRODUCTS.remove(product);
+		synchronized (PENDING_UPDATES)
+		{
+			PENDING_UPDATES.remove(product);
+		}
+	}
+	
 	public long getRestockDelay(Product product)
 	{
 		return PRODUCTS.getOrDefault(product, 0L);

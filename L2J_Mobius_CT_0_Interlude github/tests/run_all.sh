@@ -71,6 +71,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/modules/Json.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleException.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleResourceType.java"
+	"java/org/l2jmobius/gameserver/modules/ModuleResourceRegistry.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleIdRange.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleValidator.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleDatabaseSpec.java"

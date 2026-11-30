@@ -192,7 +192,7 @@ public class ModuleManager
 					continue;
 				}
 
-				ModuleResourceRegistry.getInstance().register(type, directory);
+				ModuleResourceRegistry.getInstance().register(type, directory, manifest.getName());
 				LOGGER.info(LOG_PREFIX + manifest.getName() + ": registered " + type.getKey() + " resource root " + relativePath);
 			}
 		}

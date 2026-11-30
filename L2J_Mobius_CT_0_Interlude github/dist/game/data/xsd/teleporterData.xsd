@@ -28,6 +28,8 @@
 												<xs:attribute type="xs:short" name="z" use="required" />
 												<xs:attribute type="xs:int" name="feeId" use="optional" />
 												<xs:attribute type="xs:int" name="feeCount" use="optional" />
+												<xs:attribute type="xs:int" name="minLevel" use="optional" />
+												<xs:attribute type="xs:int" name="maxLevel" use="optional" />
 												<xs:attribute name="castleId" use="optional">
 													<xs:simpleType>
 														<xs:restriction base="xs:token">

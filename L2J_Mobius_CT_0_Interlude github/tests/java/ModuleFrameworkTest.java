@@ -22,8 +22,12 @@
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.modules.Json;
 import org.l2jmobius.gameserver.modules.ModuleDatabaseSpec;
@@ -31,6 +35,7 @@ import org.l2jmobius.gameserver.modules.ModuleException;
 import org.l2jmobius.gameserver.modules.ModuleIdRange;
 import org.l2jmobius.gameserver.modules.ModuleManifest;
 import org.l2jmobius.gameserver.modules.ModuleManifestReader;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
 import org.l2jmobius.gameserver.modules.ModuleResourceType;
 import org.l2jmobius.gameserver.modules.ModuleValidator;
 import org.l2jmobius.gameserver.modules.ModuleValidator.Candidate;
@@ -65,6 +70,8 @@ public class ModuleFrameworkTest
 		testManifestAcceptsValid();
 		testManifestRejectsBadInput();
 		testManifestParsesResources();
+		testResourceOwnerAndOverrideLog();
+		testHennaPetZoneRouteTypes();
 		testManifestRejectsBadResources();
 		testManifestParsesGovernance();
 		testManifestRejectsBadGovernance();
@@ -147,6 +154,113 @@ public class ModuleFrameworkTest
 		final ModuleManifest spawns = new ModuleManifestReader().read(writeManifest(base + ", \"resources\": { \"spawns\": [\"data/spawns\"] } }"));
 		check("spawns resource paths parsed", spawns.getResourcePaths(ModuleResourceType.SPAWNS).equals(List.of("data/spawns")));
 		check("spawns is a known resource type", ModuleResourceType.fromKey("spawns") != null);
+
+		final ModuleManifest data = new ModuleManifestReader().read(writeManifest(base + ", \"resources\": { \"buylists\": [\"data/buylists\"], \"teleporters\": [\"data/teleporters\"], \"enchantscrolls\": [\"data/enchant\"] } }"));
+		check("buylists resource paths parsed", data.getResourcePaths(ModuleResourceType.BUYLISTS).equals(List.of("data/buylists")));
+		check("teleporters resource paths parsed", data.getResourcePaths(ModuleResourceType.TELEPORTERS).equals(List.of("data/teleporters")));
+		check("enchantscrolls resource paths parsed", data.getResourcePaths(ModuleResourceType.ENCHANT_SCROLLS).equals(List.of("data/enchant")));
+
+		final ModuleManifest more = new ModuleManifestReader().read(writeManifest(base + ", \"resources\": { \"hennas\": [\"data/hennas\"], \"pets\": [\"data/pets\"], \"zones\": [\"data/zones\"], \"routes\": [\"data/routes\"] } }"));
+		check("hennas resource paths parsed", more.getResourcePaths(ModuleResourceType.HENNAS).equals(List.of("data/hennas")));
+		check("pets resource paths parsed", more.getResourcePaths(ModuleResourceType.PETS).equals(List.of("data/pets")));
+		check("zones resource paths parsed", more.getResourcePaths(ModuleResourceType.ZONES).equals(List.of("data/zones")));
+		check("routes resource paths parsed", more.getResourcePaths(ModuleResourceType.ROUTES).equals(List.of("data/routes")));
+	}
+
+	private static void testResourceOwnerAndOverrideLog() throws Exception
+	{
+		final Path root = Files.createTempDirectory("modres");
+		final Path moduleRoot = root.resolve("modules/shop/data/buylists");
+		Files.createDirectories(moduleRoot);
+		Files.writeString(moduleRoot.resolve("1.xml"), "<list/>");
+		final ModuleResourceRegistry registry = ModuleResourceRegistry.getInstance();
+		registry.register(ModuleResourceType.BUYLISTS, moduleRoot.toFile(), "Shop");
+		final java.io.File stock = root.resolve("data/buylists/1.xml").toFile();
+		final java.io.File module = moduleRoot.resolve("1.xml").toFile();
+		check("module file owned by its module", "Shop".equals(registry.ownerOf(module)));
+		check("stock file has no owner", registry.ownerOf(stock) == null);
+		check("sibling folder with the root as prefix is not owned", registry.ownerOf(root.resolve("modules/shop/data/buylists2/1.xml").toFile()) == null);
+		final Path link = Files.createSymbolicLink(root.resolve("link"), moduleRoot);
+		check("file reached through a symlink is owned by its module", "Shop".equals(registry.ownerOf(link.resolve("1.xml").toFile())));
+
+		final List<String> logged = new ArrayList<>();
+		final Logger logger = Logger.getAnonymousLogger();
+		logger.setUseParentHandlers(false);
+		logger.addHandler(new Handler()
+		{
+			@Override
+			public void publish(LogRecord record)
+			{
+				logged.add(record.getMessage());
+			}
+
+			@Override
+			public void flush()
+			{
+			}
+
+			@Override
+			public void close()
+			{
+			}
+		});
+		check("new key is never skipped", !registry.skipAgainstStock(logger, "buylist 1", null, module));
+		check("stock over stock is kept and silent", !registry.skipAgainstStock(logger, "buylist 1", stock, stock) && logged.isEmpty());
+		check("module over stock is skipped (stock wins)", registry.skipAgainstStock(logger, "buylist 1", stock, module));
+		check("one log line", logged.size() == 1);
+		check("stock-wins log names the module, both files and the id", !logged.isEmpty() && logged.get(0).contains("'Shop'") && logged.get(0).contains(stock.toString()) && logged.get(0).contains(module.toString()) && logged.get(0).contains("buylist 1") && logged.get(0).contains("stock wins"));
+
+		// Discovery registers the highest priority first; the loaders read lowest first, so the higher-priority module wins.
+		final Path lowRoot = root.resolve("modules/low/data/teleporters");
+		final Path highRoot = root.resolve("modules/high/data/teleporters");
+		registry.register(ModuleResourceType.TELEPORTERS, highRoot.toFile(), "High");
+		registry.register(ModuleResourceType.TELEPORTERS, lowRoot.toFile(), "Low");
+		final List<java.io.File> order = registry.getRootsLowestPriorityFirst(ModuleResourceType.TELEPORTERS);
+		check("lower-priority root is read first", (order.size() == 2) && order.get(0).equals(lowRoot.toFile()) && order.get(1).equals(highRoot.toFile()));
+		logged.clear();
+		check("module over module is kept", !registry.skipAgainstStock(logger, "teleport list 'NORMAL' of npc 30006", lowRoot.resolve("a.xml").toFile(), highRoot.resolve("a.xml").toFile()));
+		check("module over module log says the higher-priority one wins", (logged.size() == 1) && logged.get(0).contains("module 'Low'") && logged.get(0).contains("higher-priority module 'High' wins"));
+
+		// Inside one root: files in name order (subfolders only when recursive), and a duplicate inside a module names both files.
+		Files.writeString(moduleRoot.resolve("0001.xml"), "<list/>");
+		Files.createDirectories(moduleRoot.resolve("sub"));
+		Files.writeString(moduleRoot.resolve("sub/2.xml"), "<list/>");
+		final List<java.io.File> flat = ModuleResourceRegistry.sortedFiles(moduleRoot.toFile(), false);
+		check("flat listing is sorted and skips subfolders", (flat.size() == 2) && flat.get(0).getName().equals("0001.xml") && flat.get(1).getName().equals("1.xml"));
+		check("recursive listing includes subfolders", ModuleResourceRegistry.sortedFiles(moduleRoot.toFile(), true).size() == 3);
+		check("missing root lists nothing", ModuleResourceRegistry.sortedFiles(root.resolve("nowhere").toFile(), true).isEmpty());
+		logged.clear();
+		check("duplicate inside one module is kept", !registry.skipAgainstStock(logger, "buylist 1", flat.get(0), flat.get(1)));
+		check("duplicate inside one module names both files", (logged.size() == 1) && logged.get(0).contains("defines buylist 1 twice") && logged.get(0).contains(flat.get(0).toString()) && logged.get(0).contains(flat.get(1).toString()));
+	}
+
+	/** The clash rule and file order the hennas, pets, zones and routes loaders rely on, for each type: stock wins, a new key is added, the higher-priority module wins between modules. */
+	private static void testHennaPetZoneRouteTypes() throws Exception
+	{
+		final Path root = Files.createTempDirectory("modres2");
+		final ModuleResourceRegistry registry = ModuleResourceRegistry.getInstance();
+		final Logger logger = Logger.getAnonymousLogger();
+		logger.setUseParentHandlers(false);
+		final java.io.File stock = root.resolve("data/stock.xml").toFile();
+		for (ModuleResourceType type : new ModuleResourceType[] {ModuleResourceType.HENNAS, ModuleResourceType.PETS, ModuleResourceType.ZONES, ModuleResourceType.ROUTES})
+		{
+			final String key = type.getKey();
+			final Path low = root.resolve("modules/low/data/" + key);
+			final Path high = root.resolve("modules/high/data/" + key);
+			Files.createDirectories(low);
+			Files.createDirectories(high);
+			Files.writeString(low.resolve("b.xml"), "<list/>");
+			Files.writeString(low.resolve("a.xml"), "<list/>");
+			Files.writeString(high.resolve("a.xml"), "<list/>");
+			registry.register(type, high.toFile(), "High"); // discovery registers the highest priority first
+			registry.register(type, low.toFile(), "Low");
+			final List<java.io.File> files = registry.moduleFiles(type, false);
+			check(key + ": module files lowest priority first, each root by name", (files.size() == 3) && files.get(0).equals(low.resolve("a.xml").toFile()) && files.get(1).equals(low.resolve("b.xml").toFile()) && files.get(2).equals(high.resolve("a.xml").toFile()));
+			check(key + ": module entry with a stock key is skipped", registry.skipAgainstStock(logger, key + " 1", stock, low.resolve("a.xml").toFile()));
+			check(key + ": module entry with a new key is added", !registry.skipAgainstStock(logger, key + " 2", null, low.resolve("a.xml").toFile()));
+			check(key + ": higher-priority module replaces the lower one", !registry.skipAgainstStock(logger, key + " 3", low.resolve("a.xml").toFile(), high.resolve("a.xml").toFile()));
+			check(key + ": stock entry is never skipped", !registry.skipAgainstStock(logger, key + " 4", stock, stock));
+		}
 	}
 
 	private static void testManifestRejectsBadResources() throws Exception

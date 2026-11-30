@@ -18,7 +18,6 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -31,8 +30,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
-import org.l2jmobius.gameserver.config.GeneralConfig;
-import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.AugmentationData;
 import org.l2jmobius.gameserver.data.SpawnTable;
 import org.l2jmobius.gameserver.data.holders.ArmorSet;
@@ -1057,10 +1054,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		if (prices == null)
 		{
 			prices = new HashMap<>();
-			for (int listId : buyListIds())
+			for (BuyListHolder holder : BuyListData.getInstance().getBuyLists())
 			{
-				final BuyListHolder holder = BuyListData.getInstance().getBuyList(listId);
-				if ((holder == null) || (holder.getNpcsAllowed() == null) || merchantSpots(holder.getNpcsAllowed()).isEmpty())
+				if ((holder.getNpcsAllowed() == null) || merchantSpots(holder.getNpcsAllowed()).isEmpty())
 				{
 					continue;
 				}
@@ -1077,7 +1073,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return prices.getOrDefault(itemId, 0L);
 	}
 
-	/** The buylists that sell gear, with the spots their merchants stand at. Read once from the buylist files. */
+	/** The buylists that sell gear (as loaded: stock, custom and module lists), with the spots their merchants stand at. */
 	private List<ShopList> shopLists()
 	{
 		syncFilter();
@@ -1087,10 +1083,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			return lists;
 		}
 		lists = new ArrayList<>();
-		for (int listId : buyListIds())
+		for (BuyListHolder holder : BuyListData.getInstance().getBuyLists())
 		{
-			final BuyListHolder holder = BuyListData.getInstance().getBuyList(listId);
-			if ((holder == null) || (holder.getNpcsAllowed() == null))
+			if (holder.getNpcsAllowed() == null)
 			{
 				continue;
 			}
@@ -1162,40 +1157,6 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			}
 		}
 		return merchants;
-	}
-
-	/** The buylist ids, from the buylist file names (the file name is the list id). */
-	private static List<Integer> buyListIds()
-	{
-		final List<Integer> ids = new ArrayList<>();
-		for (String folder : new String[]
-		{
-			"data/buylists",
-			"data/buylists/custom"
-		})
-		{
-			final File[] files = (folder.endsWith("custom") && !GeneralConfig.CUSTOM_BUYLIST_LOAD) ? null : new File(ServerConfig.DATAPACK_ROOT, folder).listFiles(); // the custom lists count only when the server loads them
-			if (files == null)
-			{
-				continue;
-			}
-			for (File file : files)
-			{
-				final String name = file.getName();
-				if (file.isFile() && name.endsWith(".xml"))
-				{
-					try
-					{
-						ids.add(Integer.parseInt(name.substring(0, name.length() - 4)));
-					}
-					catch (NumberFormatException e)
-					{
-						// not a buylist file
-					}
-				}
-			}
-		}
-		return ids;
 	}
 
 	private static boolean near(List<Point> merchants, Town town)

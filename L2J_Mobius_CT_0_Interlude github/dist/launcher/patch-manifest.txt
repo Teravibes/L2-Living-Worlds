@@ -75,6 +75,12 @@ game/data/xsd/teleporterData.xsd
 # Developer tools (public PR #180): History page in the control panel, economy export, and the analysis export stops
 # growing at 1x (new AnalysisKeepChunks, default 2 old copies per file). module.ini, MODULE.md,
 # LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
+# Public PRs #181 to #186: Give item GM tool, custom bots and phase snapshots, Population map bot navigation layers,
+# kill rate override, module recipes in any load order, Content Forge hunting areas. New module.ini settings (GiveItems,
+# PhaseFile, CustomBotStartAdena, CustomBotsBoard, CustomBotsPerAccount, ColdKillsPerMinuteOverride, ForgeHuntingAreas)
+# and 19 hunting spots no longer underground in zones.xml; module.ini, MODULE.md, LivingPopulationModule.java,
+# zones.xml and tools/l2admin/index.html are already listed. The ready-made phase file is new:
+game/modules/living-population/config/phase-example.txt
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

@@ -23,7 +23,6 @@ package org.l2jmobius.gameserver.model.actor.holders.player;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -75,7 +74,7 @@ public class BlockList
 	
 	private static Set<Integer> loadList(int objId)
 	{
-		final Set<Integer> list = new HashSet<>();
+		final Set<Integer> list = ConcurrentHashMap.newKeySet();
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement statement = con.prepareStatement("SELECT friendId FROM character_friends WHERE charId=? AND relation=1"))
 		{

@@ -132,6 +132,11 @@ public class TeleportHolder
 		final StringBuilder sbF = new StringBuilder();
 		for (TeleportLocation loc : _teleportData)
 		{
+			if (!loc.allowsLevel(player.getLevel()))
+			{
+				continue; // outside the place's level range: not offered (doTeleport refuses it too)
+			}
+			
 			String finalName = loc.getName();
 			String confirmDesc = loc.getName();
 			if (shouldPayFee(player, loc))
@@ -210,6 +215,13 @@ public class TeleportHolder
 				player.sendMessage("Go away, you're not welcome here.");
 				return;
 			}
+		}
+		
+		// The place's optional level range: refused before the fee is taken.
+		if (!loc.allowsLevel(player.getLevel()))
+		{
+			player.sendMessage(loc.levelMessage());
+			return;
 		}
 		
 		// A module may refuse the teleport (ON_CREATURE_TELEPORT): ask before the fee is taken.

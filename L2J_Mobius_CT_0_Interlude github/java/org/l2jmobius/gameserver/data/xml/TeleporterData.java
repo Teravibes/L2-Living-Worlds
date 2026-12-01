@@ -17,8 +17,10 @@
 package org.l2jmobius.gameserver.data.xml;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
@@ -30,6 +32,8 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.enums.player.TeleportType;
 import org.l2jmobius.gameserver.model.teleporter.TeleportHolder;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * @author UnAfraid
@@ -38,7 +42,9 @@ public class TeleporterData implements IXmlReader
 {
 	private static final Logger LOGGER = Logger.getLogger(TeleporterData.class.getName());
 	
-	private final Map<Integer, Map<String, TeleportHolder>> _teleporters = new ConcurrentHashMap<>();
+	private volatile Map<Integer, Map<String, TeleportHolder>> _teleporters = new ConcurrentHashMap<>();
+	private Map<Integer, Map<String, TeleportHolder>> _loading; // what a load fills; swapped in whole at its end
+	private final Map<String, File> _sources = new ConcurrentHashMap<>(); // "npcId:listName" -> the file it was loaded from
 	
 	protected TeleporterData()
 	{
@@ -46,10 +52,25 @@ public class TeleporterData implements IXmlReader
 	}
 	
 	@Override
-	public void load()
+	public synchronized void load()
 	{
-		_teleporters.clear();
+		_loading = new ConcurrentHashMap<>();
+		_sources.clear();
 		parseDatapackDirectory("data/teleporters", true);
+		
+		// Teleport lists of enabled modules, after the stock ones: a module list of the same npc and list
+		// name as a stock one is skipped (stock wins); a new list name on a stock npc is added.
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.TELEPORTERS))
+		{
+			for (File file : ModuleResourceRegistry.sortedFiles(moduleRoot, true)) // one by one in name order: a duplicate inside a module resolves the same way every start
+			{
+				if (isValidXmlFile(file))
+				{
+					parseFile(file);
+				}
+			}
+		}
+		_teleporters = _loading;
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _teleporters.size() + " npc teleporters.");
 	}
 	
@@ -59,6 +80,7 @@ public class TeleporterData implements IXmlReader
 		forEach(document, "list", list -> forEach(list, "npc", npc ->
 		{
 			final Map<String, TeleportHolder> teleList = new HashMap<>();
+			final List<Integer> sharedWith = new ArrayList<>(); // <npcs> comes first in the xsd: registered once every list is read
 			
 			// Parse npc node child
 			final int npcId = parseInteger(npc.getAttributes(), "id");
@@ -87,16 +109,16 @@ public class TeleporterData implements IXmlReader
 					}
 					case "npcs":
 					{
-						forEach(node, "npc", npcNode ->
-						{
-							final int id = parseInteger(npcNode.getAttributes(), "id");
-							registerTeleportList(id, teleList);
-						});
+						forEach(node, "npc", npcNode -> sharedWith.add(parseInteger(npcNode.getAttributes(), "id")));
 						break;
 					}
 				}
 			});
-			registerTeleportList(npcId, teleList);
+			registerTeleportList(npcId, teleList, file);
+			for (int id : sharedWith)
+			{
+				registerTeleportList(id, teleList, file);
+			}
 		}));
 	}
 	
@@ -116,10 +138,22 @@ public class TeleporterData implements IXmlReader
 	 * </p>
 	 * @param npcId the template ID of the teleporter NPC
 	 * @param teleList a map of teleport data associated with the NPC
+	 * @param file the file the lists come from, for the module clash log
 	 */
-	private void registerTeleportList(int npcId, Map<String, TeleportHolder> teleList)
+	private void registerTeleportList(int npcId, Map<String, TeleportHolder> teleList, File file)
 	{
-		_teleporters.computeIfAbsent(npcId, k -> new ConcurrentHashMap<>()).putAll(teleList);
+		final Map<String, TeleportHolder> kept = new HashMap<>();
+		for (Map.Entry<String, TeleportHolder> entry : teleList.entrySet())
+		{
+			final String key = npcId + ":" + entry.getKey();
+			final File previous = _sources.get(key);
+			if (((previous == null) || previous.equals(file)) || !ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "teleport list '" + entry.getKey() + "' of npc " + npcId, previous, file))
+			{
+				_sources.put(key, file);
+				kept.put(entry.getKey(), entry.getValue());
+			}
+		}
+		_loading.computeIfAbsent(npcId, k -> new ConcurrentHashMap<>()).putAll(kept);
 	}
 	
 	/**

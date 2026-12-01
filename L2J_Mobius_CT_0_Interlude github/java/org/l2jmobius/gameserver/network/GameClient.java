@@ -325,6 +325,14 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			return;
 		}
 		
+		// Native UseItem validates replacement scrolls; the Classic dialog receives its slot acknowledgement separately.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ChooseInventoryItem)
+			&& org.l2jmobius.gameserver.network.protocol.classic110.P110EnchantPackets.replacing(this))
+		{
+			org.l2jmobius.gameserver.network.protocol.classic110.P110EnchantPackets.remember(this);
+			return;
+		}
+
 		// Only a negotiated session pays for the Fermata nearby health publication checks.
 		final boolean nearbyHealth = hasFermataCapability(FermataProtocol.NEARBY_NPC_HEALTH);
 		if (nearbyHealth)
@@ -344,6 +352,13 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			for (var roster : org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.rosters(clan)) writePacket(roster);
 			// Clearing the roster also clears Classic's local clan-authority flags.
 			if (_player != null) sendPacket(new org.l2jmobius.gameserver.network.serverpackets.UserInfo(_player));
+		}
+		else if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ExOlympiadUserInfo))
+		{
+			// Freeze actual sides before queued serialization; Classic also needs the participant's own row.
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110OlympiadPackets.status(packet));
+			var self = org.l2jmobius.gameserver.network.protocol.classic110.P110OlympiadPackets.selfStatus(packet, _player);
+			if (self != null) writePacket(self);
 		}
 		else
 		{
@@ -380,6 +395,10 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		{
 			var weight = org.l2jmobius.gameserver.network.protocol.classic110.P110InventoryWeight.companion(this, packet);
 			if (weight != null) writePacket(weight);
+			var friends = org.l2jmobius.gameserver.network.protocol.classic110.P110FriendPackets.companion(this, packet);
+			if (friends != null) writePacket(friends);
+			if (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ChooseInventoryItem)
+				org.l2jmobius.gameserver.network.protocol.classic110.P110EnchantPackets.remember(this);
 		}
 
 		// Run packet implementation.

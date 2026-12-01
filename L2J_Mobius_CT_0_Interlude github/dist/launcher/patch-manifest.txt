@@ -66,6 +66,9 @@ game/modules/living-population/data/zones.xml
 # raised QuestItemDropAmountMultiplier no longer leaves quests like Trial of the Guildsman unable to finish. Rates.ini
 # and the l2admin page explain it; tools/l2admin/index.html is already listed below.
 game/config/Rates.ini
+# Module data packs (public PRs #206 and #207): teleport list places can carry a level range (minLevel, maxLevel), so
+# the teleport list schema changed. Without it a pack using the range fails to load.
+game/data/xsd/teleporterData.xsd
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

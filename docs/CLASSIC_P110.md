@@ -420,3 +420,153 @@ to 0 (twelve bytes). The full menu audit distinguishes native commands, client t
 unsupported NC developer functions: docs/CLASSIC_ALT_G.md. Live rendering confirmation
 is pending. Server deployment: GameServer.jar. Client deployment: system/interface.xdat,
 prepared with tools/patch_classic_altg_tabs.py. No server data/config/database changes.
+
+### Manual equipped-item drag packet width (2026-11-30)
+
+Manual dragging from equipment to the bag sends Classic opcode 16 with a 64-bit slot
+mask. The adapter required a 32-bit mask, so it rejected the valid client request before
+native unequip handling. The earlier all-slot test covered the 32-bit donor shape and
+missed this UI path. Both exact widths are now accepted. Unsupported high slot bits
+are refused without disconnecting and cannot truncate into a native equipment slot.
+Native unequip authorization and the separate right-click UseItem path are retained.
+
+P110UnequipDragTest executes both wire forms across every supported mask and the
+multi-weapon alias using real native Item/PlayerInventory instances. It verifies actual
+paperdoll removal, retained inventory ownership, item-location changes, flushed updates,
+native paralyzed refusal, high-bit alias refusal, malformed widths and right-click
+unequip (308 checks). Both JDK25/Ant builds and full Classic/Interlude protocol suites
+pass. The final overlay JAR also passes these checks and prior cubic/dye/clan, Alt+G,
+shot and potion regressions. All unrelated installed JAR entries are preserved.
+
+Installed locally with a backup. Owner live drag/relog confirmation remains pending.
+Deploy GameServer.jar only; no client, datapack, configuration or database changes.
+
+### Friend invitation handshake (2026-11-30)
+
+Incoming FriendAddRequest previously had no Classic codec, and outgoing friend invite,
+answer, list, delete and message requests lacked routes. The prompt now uses Classic
+83,C(type 0),S framing. Exact Classic typed answers are converted to native 0/1 replies;
+the legacy untyped width is retained. Unsupported invitation types and malformed fields
+are rejected. Personal Connections can request its own friend list through D0:84.
+
+Project-owned request wrappers retain native friendship authorization, request state,
+phantom policy and SQL persistence. They publish complete Classic friend-list refreshes
+only after native acceptance, immediate clientless friendship or removal actually changes
+the corresponding lists. Native refusal and database failure do not publish success.
+
+P110FriendInviteTest runs two actual native Player instances with recording Classic
+sessions. It checks prompt bytes, invite delivery, busy refusal, decline, accept, native
+reciprocal INSERT bindings, repeated/missing/self invites, unsolicited answers, friend
+messaging, list requests, reciprocal removal, SQL refusal and malformed fields (64 checks).
+The Interlude prompt remains unchanged. Both JDK25/Ant builds and full protocol suites
+pass; the final local JAR also passes these checks plus earlier social/macro, equipment
+drag, Alt+G, potion and shot regressions. Unrelated installed JAR entries are preserved.
+
+Installed locally with a backup. Live invitation/acceptance/list/relog confirmation is
+pending. Deploy GameServer.jar only; no client, datapack, configuration or database
+schema files change.
+
+### Friend reply-kind follow-up (2026-11-30)
+
+The first retest reached the invitation prompt but accepting still rejected the session.
+The shipped client's opcode 78 sender uses ccd and its automatic decline uses leading
+byte 1; the adapter had allowed only 0. Both bounded reply kinds 0/1 now normalize to
+the native answer, with native pending-request and persistence checks retained.
+Expanded two-session tests exercise acceptance and decline with both kinds (75 checks).
+Both JDK25/Ant builds and full protocol suites pass; the final local JAR passes the
+expanded lifecycle test. Only the answer decoder changes in the installed overlay.
+Installed locally with a backup; live acceptance/relog retest pending. GameServer.jar
+only; no client/data/config/schema changes.
+
+### Olympiad participation and observation (2026-11-30)
+
+Classic Olympiad mode, competitor HP/CP, active buffs, match end and hero-list codecs
+are implemented. Native observer exit/HTML-list requests are routed; Classic arena
+refresh uses an exact-width normalizer and a read-only native match snapshot. Classic
+participant resource rows use actual arena sides and receive a self-row companion.
+Eligibility feedback retains native Noblesse/inventory-capacity/subclass rules despite changed
+Classic message templates. Native competition and reward rules are retained.
+
+P110OlympiadTest has 154 wire/native lifecycle checks, including both participant
+HUDs, registration/cancellation, observer switching through the actual request,
+status/buff publication, native cleanup order and unchanged Interlude encodings.
+Live client rendering, full-fight scoring and monthly hero election remain pending.
+The newer Classic result panel is not synthesized; native system-message results
+remain available. Full coverage and limits: docs/CLASSIC_OLYMPIAD.md.
+Deploy GameServer.jar only; no client/data/config/schema changes.
+
+Both JDK25/Ant builds/full protocol suites and final overlay regressions pass.
+Installed locally with a backup; owner live Olympiad confirmation is pending.
+
+### Enchant scroll window and Classic confirmation (2026-12-01)
+
+Native enchant scroll use now opens Classic ChooseInventoryItem7C. Target selection
+D0:49 receives FE:82; support-slot reset D0:E4 receives FE:153 even without a support
+item; scroll replacement D0:E3 receives FE:152. Cancellation D0:4B clears selection
+without consumption. Confirmation5F accepts the actual two-integer request and legacy
+one-integer request. Native enchant authorization, validity, chance, consumption,
+mutation, crystal grants and persistence remain in RequestEnchantItem. Unsupported
+support bonuses are refused without consuming inventory.
+
+Continue retains the selected owned scroll, including replacement after exhaustion.
+Replacement runs native UseItem guards and preserves the previous slot when refused.
+Per-player synchronization protects selection and confirmation. Temporary native
+re-arming is cleared even on throttled/early-return confirmation.
+
+Classic EnchantResult87 uses the shipped ddQdddd layout, distinct from Interlude's
+single enchant-level field. Narrow native publication hooks supply the exact outcome,
+level and crystal grant to immutable Classic results, retaining the original Interlude
+packet. No enchant probabilities or inventory/SQL transaction statements change.
+Packaging verifies this source boundary and preserves all unrelated installed entries.
+
+Both JDK25/Ant builds/full protocol suites pass. The new174-check native/wire test
+covers UI controls, Continue, exhaustion, refused replacement, throttling, native
+item-use restrictions, every result branch (including successful level zero), SQL
+calls, exact widths and unchanged Interlude result frames. The exact installed overlay
+passes these and prior regressions. Backed up and installed locally; graphical client
+behavior and real database relog remain pending. Deploy GameServer.jar only.
+
+### Accepted friends in the Classic manager (2026-12-01)
+
+The manager reads roster75, while existing58 updates mail/chat recipients. A separate
+immutable manager snapshot accompanies native FriendList/L2Friend publications for
+login, acceptance, reopen, presence and removal, retaining58/76 and native policy/SQL.
+Rows contain only established recipient friend ids, actual World presence, level/class
+and an empty memo. One bound metadata query covers each unloaded roster, including
+cold names; all-online rosters require no SQL. Ignore returned strangers. Metadata
+failure retains cached known names with zero stats and cannot invent online status.
+
+New99-check native-acceptance tests cover aligned multiple rows, reopen/native login
+publication, online/offline and clientless presence, batch/cold metadata, connection
+and query failures, owner scoping, removal and immutable snapshots. Both full builds
+and suites pass, as do the exact installed JAR tests and prior invitation75/social98
+regressions. Backed up and installed locally; full graphical relog and actual phantom
+promotion remain live checks. Existing friends should populate after restart/login;
+reinviting is not required. Deploy GameServer.jar only; no client/data/config/schema
+changes for either repair.
+
+### Personal Connections window-open requests (2026-12-01)
+
+The matched client opens Personal Connections by sending friend-info6A, block-listA9
+and mentor-listD0:B6 together. The friend alias now reuses the established native list
+and manager75 publication. Block type2 returns D5 name/memo rows; add/remove retain
+native self/friend/GM rules and SQL, and all-block toggles retain native refusal state.
+The immutable block roster only exposes the recipient's established ignore entries.
+Native set storage is concurrent, and each Classic block action plus reply uses one
+player lock, preventing dropped snapshots during concurrent changes.
+
+This Interlude backend has no mentoring system. The request receives an empty
+non-mentor FE:11B roster without advertising participants or eligibility. Exact request
+widths/types remain checked. No mentoring gameplay or persistence is added.
+
+Regression exercises the actual three-request open sequence, empty/populated friend
+and ignore lists, native SQL ownership/refusals/toggles, offline/multiple rows, immutable
+snapshots and concurrent native-set mutation. The owner confirmed the preceding
+enchanting and friend-manager repairs appear to work without disconnecting. Deploy
+GameServer.jar only; no client/data/config/schema changes.
+
+Both JDK25/Ant builds and full protocol suites pass, including 384 new native/wire
+checks and simultaneous native ignore-set mutation. The exact local JAR passes these
+and prior enchant/friend/social/Olympiad regressions. Backed up and installed locally;
+owner window-open warning confirmation remains pending. All unrelated JAR entries
+are preserved. No non-JAR patch-manifest entries change.

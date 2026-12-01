@@ -13,9 +13,16 @@ $jars = @(Get-ChildItem (Join-Path $project 'dist/libs') -Filter '*.jar' | Where
 $classpath = (@($classes, (Join-Path $BuildDirectory 'bin')) + $jars) -join ';'
 $sources = @(Get-ChildItem (Join-Path $PSScriptRoot 'protocol') -Filter '*.java' | ForEach-Object FullName)
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/HealOverTime.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/items/EnchantScrolls.java'
 & javac -proc:none -encoding UTF-8 -cp $classpath -d $classes @sources
 if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
 $tests = @(
+    'P110ConnectionsTest',
+    'P110EnchantTest',
+    'P110FriendManagerTest',
+    'P110OlympiadTest',
+    'P110FriendInviteTest',
+    'P110UnequipDragTest',
     'P110GmMenuTest',
     'P110Nov30Test',
     'P110RaidPaginationTest',

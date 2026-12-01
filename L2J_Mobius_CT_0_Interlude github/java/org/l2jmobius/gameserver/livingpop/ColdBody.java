@@ -207,7 +207,7 @@ public final class ColdBody
 		final Map<Integer, Integer> learned = new HashMap<>();
 		for (SkillLearn learn : SkillTreeData.getInstance().getCompleteClassSkillTree(playerClass).values())
 		{
-			if (learn.getGetLevel() <= level)
+			if ((learn.getGetLevel() <= level) && !SkillTreeData.isTrainerOnly(learn.getSkillId())) // trainer-only skills are for real players
 			{
 				learned.merge(learn.getSkillId(), learn.getSkillLevel(), Math::max);
 			}

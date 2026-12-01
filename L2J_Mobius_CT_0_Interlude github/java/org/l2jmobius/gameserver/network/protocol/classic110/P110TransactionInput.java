@@ -33,8 +33,7 @@ public final class P110TransactionInput {
    return out.array();
   }
   if(opcode==0x16){
-   if(body.length!=4)throw new IllegalArgumentException("Invalid unequip slot");
-   int slot=unequipSlot(ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt());
+   int slot=unequipSlot(body);
    if(slot<0)throw new IllegalArgumentException("Unsupported unequip slot");
    return ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(slot).array();
   }
@@ -75,6 +74,15 @@ public final class P110TransactionInput {
   int trade=input.getInt(),item=input.getInt(),count=Math.toIntExact(input.getLong());
   if(item<1 || count<1)throw new IllegalArgumentException("Invalid P110 trade item/count");
   return ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putInt(trade).putInt(item).putInt(count).array();
+ }
+ /** The shipped client drag sender uses cQ; retain the older cD form too. */
+ public static int unequipSlot(byte[] body) {
+   if(body.length!=4 && body.length!=8)throw new IllegalArgumentException("Invalid unequip slot width");
+   ByteBuffer input=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
+   long mask=body.length==8 ? input.getLong() : Integer.toUnsignedLong(input.getInt());
+   // Later-chronicle slots must not alias native slots through narrowing.
+   if((mask & 0xffffffff00000000L)!=0)return -1;
+   return unequipSlot((int)mask);
  }
  public static int unequipSlot(int mask) {
    final int resolvedMask = mask==0x4080 ? 0x4000 : mask; // Donor SLOT_MULTI_ALLWEAPON shares the right-hand slot.

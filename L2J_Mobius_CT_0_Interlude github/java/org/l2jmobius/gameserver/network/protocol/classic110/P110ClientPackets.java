@@ -134,9 +134,10 @@ public final class P110ClientPackets
 				default -> null;
 			};
 			byte[] rawBody = buffer.readBytes(buffer.remaining());
-			if (state == ConnectionState.IN_GAME && opcode == 0x16 && rawBody.length == 4
-				&& P110TransactionInput.unequipSlot(ByteBuffer.wrap(rawBody).order(ByteOrder.LITTLE_ENDIAN).getInt()) < 0)
+			if (state == ConnectionState.IN_GAME && opcode == 0x16 && (rawBody.length == 4 || rawBody.length == 8)
+				&& P110TransactionInput.unequipSlot(rawBody) < 0)
 				return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
+			if (state == ConnectionState.IN_GAME) rawBody = P110FriendInput.normalize(opcode,rawBody);
 			if (state == ConnectionState.IN_GAME && opcode == 0x7E) rawBody = P110GmPackets.request(rawBody);
 			if ((state == ConnectionState.IN_GAME) && (opcode == 0xCD)) rawBody = P110MacroInput.normalize(rawBody);
 			final byte[] normalizedBody = ((state == ConnectionState.IN_GAME) && (opcode == 0xB0)) ? P110MultisellPackets.choice(rawBody) : rawBody;
@@ -212,7 +213,8 @@ public final class P110ClientPackets
 			case 0x60 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDestroyItem();
 			case 0x83 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreBuy();
 			case 0x9F -> new org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreSell();
-			case 0x19 -> new UseItem();
+			case 0x19 -> P110EnchantPackets.use();
+			case 0x5F -> P110EnchantPackets.confirm();
 			case 0x1A -> new org.l2jmobius.gameserver.network.clientpackets.TradeRequest();
 			case 0x1B -> new org.l2jmobius.gameserver.network.clientpackets.AddTradeItem();
 			case 0x1C -> new org.l2jmobius.gameserver.network.clientpackets.TradeDone();
@@ -274,6 +276,13 @@ public final class P110ClientPackets
 			case 0xA6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSkillCoolTime();
 			case 0x67 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPledgeCrest();
 			case 0x92 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllyCrest();
+			case 0x77 -> P110FriendInput.invite();
+			case 0x78 -> P110FriendInput.answer();
+			case 0x79 -> new org.l2jmobius.gameserver.network.clientpackets.RequestFriendList();
+			case 0x6A -> P110FriendInput.list();
+			case 0xA9 -> P110ConnectionsPackets.block();
+			case 0x7A -> P110FriendInput.remove();
+			case 0x6B -> new org.l2jmobius.gameserver.network.clientpackets.RequestSendFriendMsg();
 			case 0x7E -> new org.l2jmobius.gameserver.network.clientpackets.RequestGMCommand();
 			case 0x0B -> new org.l2jmobius.gameserver.network.clientpackets.RequestGiveNickName();
 			case 0xC2 -> new P110Recommendation();
@@ -324,6 +333,16 @@ public final class P110ClientPackets
 			{
 				case 0x0D -> P110AutoShots.request();
 				case 0xED -> new P110StopMove();
+				case 0x84 -> P110FriendInput.list();
+				case 0xB6 -> P110ConnectionsPackets.mentors();
+				case 0x29 -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadObserverEnd();
+				case 0x2E -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadMatchList();
+				case 0x85 -> P110OlympiadPackets.refreshRequest();
+				case 0x49 -> P110EnchantPackets.target();
+				case 0x4B -> P110EnchantPackets.cancel();
+				case 0x4A -> P110EnchantPackets.support();
+				case 0xE3 -> P110EnchantPackets.replaceScroll();
+				case 0xE4 -> P110EnchantPackets.removeSupport();
 				case 0x73 -> P110MerchantPackets.closeRequest();
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();
@@ -349,6 +368,7 @@ public final class P110ClientPackets
 			{
 				byte[] body=buffer.readBytes(buffer.remaining());
 				body=P110ClanInput.normalizeExtended(opcode,body);
+				if (opcode==0x85) body=P110OlympiadPackets.refreshBody(body);
 				if (opcode == 0x24)
 				{
 					if (body.length < Integer.BYTES) throw new IllegalArgumentException("Missing inventory order count");

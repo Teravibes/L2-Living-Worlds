@@ -323,7 +323,14 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
     "skills": ["data/skills"],
     "npcs": ["data/npcs"],
     "spawns": ["data/spawns"],
-    "multisell": ["data/multisell"]
+    "multisell": ["data/multisell"],
+    "buylists": ["data/buylists"],
+    "teleporters": ["data/teleporters"],
+    "enchantscrolls": ["data/enchantscrolls"],
+    "hennas": ["data/hennas"],
+    "pets": ["data/pets"],
+    "zones": ["data/zones"],
+    "routes": ["data/routes"]
   },
   "reserves": { "items": [[9400, 9419]], "skills": [[9400, 9409]] },
   "database": { "install": "sql/install.sql", "remove": "sql/remove.sql", "tables": ["fishing_log"] },
@@ -338,8 +345,35 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
 - `dependencies`, `conflicts`: startup validation, as above.
 - `resources`: your data directories, relative to your directory, given to the data loaders. Each entry is a
   folder (for example `data/items`), and the loader scans the `.xml` files in it. Glob patterns are not supported
-  in V1. The item, skill, npc, spawn, and multisell loaders read these today. HTML is not wired as a resource root
-  yet: build dialogue as a string in your script (`NpcHtmlMessage.setHtml`) for now.
+  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, pets, zones and routes loaders read these today.
+  HTML is not wired as a resource root yet: build dialogue as a string in your script (`NpcHtmlMessage.setHtml`) for
+  now. The data types below use the stock file formats:
+  - `buylists`: one file per list, named by the list id like `data/buylists` (`1234.xml` or `0001234.xml`), with
+    `<item id price count restock_delay>` rows and `<npcs><npc>id</npc></npcs>`.
+  - `teleporters`: files like `data/teleporters` (`<list><npc id><teleport type name><location .../>`), subfolders
+    scanned. A `location` may carry `minLevel` and/or `maxLevel` (stock files too): a character outside the range
+    gets a message and is neither charged nor moved.
+  - `hennas`: `<henna dyeId ...>` rows like `data/stats/hennaList.xml`, any `.xml` name, subfolders scanned. Key: `dyeId`.
+  - `pets`: pet files like `data/stats/pets` (`<pets><pet id itemId>`, key: the pet npc id), flat folder. The same folder
+    may hold pet skill files like `data/PetSkillData.xml` (`<list><skill npcId skillId skillLevel>`; key: npc id, skill
+    id and level, so a module may add skills or levels to a stock pet but not change a stock row).
+  - `zones`: files like `data/zones` (`<list><zone type id ...>`), flat folder, including `NpcSpawnTerritory`
+    zones. Key: the zone `id` (give every module zone an id; a zone without one gets a dynamic id and never clashes),
+    for spawn territories the `name`. Zone ids are shared by all zone types.
+  - `routes`: NPC walking routes like `data/Routes.xml` (`<routes><route name repeat repeatStyle>`, with `<target>`
+    rows), any `.xml` name, subfolders scanned. Key: the route name; a skipped route skips its targets too. This is not
+    the bot route folder `data/routes` read by `RouteData`.
+  - `enchantscrolls`: `<enchant id targetGrade maxEnchant ...>` rows like `data/EnchantItemData.xml`, any `.xml`
+    name. The scroll item must exist and be an enchant scroll type (`SCRL_ENCHANT_WP` and the like).
+  The server validates these files against the stock xsd, so start each with the stock header and a schema path
+  relative to the file. For a file directly in `modules/<id>/data/<folder>/` that is
+  `xsi:noNamespaceSchemaLocation="../../../../data/xsd/buylist.xsd"` (`teleporterData.xsd`, `enchantItemData.xsd`
+  for the others), with one more `../` per subfolder.
+  Stock always wins: a module entry with the same key as a stock one (multisell list id; buy list id; npc id plus list name; scroll id; the
+  keys of the types above)
+  is skipped, and the server log names both files and the module. Pick free ids and new list names. A new list name
+  on a stock npc is added next to its stock lists. Between two modules the higher priority wins. Files inside one module
+  load in name order. `//reload buylist`, `teleport` and `enchant` re-read module files too.
 - `reserves`: every id range you use. This is what stops collisions.
 - `database`: your install script, your opt-in cleanup script, and the tables you own. Omit if you have none.
 - `hooks`: the generic platform hooks your module contributes to, by name (for example `combat-multiplier`).

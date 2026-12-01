@@ -213,10 +213,10 @@ public class ColdBot
 		return _partyDeaths;
 	}
 
-	/** @return the kills a minute the zone model last gave this bot, or 0 before it has one */
+	/** @return the kills a minute the zone model last gave this bot, or 0 before it has one (the ColdKillsPerMinuteOverride rate when that test tool is on) */
 	public double getKillRate()
 	{
-		return _killRate;
+		return ColdKillOverride.or(_killRate);
 	}
 
 	/** @return the shots a kill last took this bot, with its learned skills and the shot kind it fires, or 0 before it has one */

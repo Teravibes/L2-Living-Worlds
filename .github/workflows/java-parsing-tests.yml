@@ -164,6 +164,7 @@ jobs:
             "java/org/l2jmobius/gameserver/modules/ModuleDatabaseSpec.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingPopulationConfig.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdBot.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdKillOverride.java" \
             "java/org/l2jmobius/gameserver/livingpop/Subclasses.java" \
             "java/org/l2jmobius/gameserver/livingpop/Enchanting.java" \
             "java/org/l2jmobius/gameserver/livingpop/SoulCrystals.java" \
@@ -343,6 +344,7 @@ jobs:
           java -cp build/test-classes MarketPricesTest
           java -cp build/test-classes BotStallsTest
           java -cp build/test-classes LivingClockTest
+          java -cp build/test-classes ColdKillOverrideTest
           java -cp build/test-classes MonsterLedgerTest
           java -cp build/test-classes SiegeCalendarTest
           java -cp build/test-classes SimExportTest

@@ -62,6 +62,9 @@ game/data/scripts/quests/Q00247_PossessorOfAPreciousSoul4/Q00247_PossessorOfAPre
 # Cruma Marshlands hunting zones for living bots: the marsh itself (levels 25 to 35), so the Bounty Hunter and Warsmith
 # quests' ant and leech hunts are walked to (FPC-621).
 game/modules/living-population/data/zones.xml
+# Cruma Marshlands combat rows (FPC-633): simulated bots there now fight the marsh monsters (levels 25 to 32), not the
+# tower floor monsters (41 to 47) the old rows held, and the fifth marsh area has a row too.
+game/modules/living-population/data/zone_combat.tsv
 # Quest item drops setting (FPC-631): items an NPC hands you in a quest always come in their normal amount, so a
 # raised QuestItemDropAmountMultiplier no longer leaves quests like Trial of the Guildsman unable to finish. Rates.ini
 # and the l2admin page explain it; tools/l2admin/index.html is already listed below.

@@ -570,3 +570,50 @@ checks and simultaneous native ignore-set mutation. The exact local JAR passes t
 and prior enchant/friend/social/Olympiad regressions. Backed up and installed locally;
 owner window-open warning confirmation remains pending. All unrelated JAR entries
 are preserved. No non-JAR patch-manifest entries change.
+
+### Idle PC Cafe points and quest alarms (2026-12-01)
+
+Native periodic PC Cafe points updates now map to Classic FE:32 with balance, delta,
+period, remaining time and scaled time preserved. Gain/spend colors use Classic's
+values; the reset remains hidden. Native award scheduling, eligibility, points cap,
+configuration and persistence are unchanged. The feature remains enabled according
+to the server's own settings.
+
+D0:7A is an optional quest NPC-counter request. The exact four-byte quest id is
+handled, but this Interlude backend has no modern NPC-log provider. Only the
+requester's active native quest can receive an empty FE:C6 counter list. Unknown,
+foreign, unstarted and completed quests disclose nothing; native journal progress
+and rewards are unaffected. Modern NPC kill counters are not synthesized.
+
+The 210-check fixture executes a real scheduled native award with cap enforcement,
+offline/disabled refusals, exact Classic/Interlude frames and bounded quest requests.
+Live idle timing and UI rendering remain owner checks. Deploy GameServer.jar only;
+no client, datapack, configuration or database schema changes.
+
+### NPC skill learning (2026-12-01)
+
+Native NPC skill lists use Classic FE:FA, keeping the trainer window and learning
+type. The automatic skill-tab packet90 is a different consumer. Details use91 with
+64-bit SP and item counts; completion uses94. Native class/fishing/pledge types map
+to Classic0/10/2 and exact skill-info/acquire inputs normalize before native handlers.
+
+Classic acquisition rechecks the teacher and current native offer under the same
+player lock as purchase. Fishing uses its native Fisherman offer/refresh path; pledge
+leader/current-offer validation remains native. Repeated or stale requests cannot
+charge for an already acquired or unavailable level. Native learning-core methods,
+SP/adena/book costs, learned-skill persistence and module transaction rules are unchanged.
+
+The 624-check fixture covers nine starter classes across all five server races, real
+native trainer list/details/acquire/persistence/refresh, Fisherman purchase/refresh,
+trainer/range/current-offer/resource refusals, repeated/concurrent requests, empty
+lists and exact Classic/Interlude frames. The tests use stable native APIs against
+the installed runtime baseline; optional custom module bypasses and real-database
+relog are not simulated. Live client rendering and learning confirmation remain the
+owner's final checks. Deploy GameServer.jar only; no client/data/config/schema changes.
+
+Both JDK25/Ant builds and full Classic/Interlude protocol suites pass for these repairs.
+The exact local overlay passes the new 210 Cafe/quest and 624 learning checks plus
+prior connections, enchant, friend-manager, Olympiad, potion, shot and Interlude
+regressions. Backed up and installed locally; owner live idle and NPC learning tests
+remain pending. Only GameServer.jar must be deployed. All unrelated installed JAR
+entries are preserved; no non-JAR patch-manifest entries change.

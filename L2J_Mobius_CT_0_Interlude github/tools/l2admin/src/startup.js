@@ -7,7 +7,9 @@ function fpcOpenTab(){
   window.__fpcDataDir = (psState && psState.dataDir) || (bcState && bcState.dataDir) ||
     (psState && psState.rememberedOk && psState.rememberedDir) ||
     (bcState && bcState.rememberedOk && bcState.rememberedDir) || null;
+  window.__fpcGameDir = rememberedDir || null; // the picked game folder: the bot navigation layers read modules/living-population/data
   fpcMount();
+  if (window.__bnavLoad && window.__bnavDir !== window.__fpcGameDir){ window.__bnavDir = window.__fpcGameDir; window.__bnavLoad(); }
   if (window.__fpcSyncFieldSwitch) window.__fpcSyncFieldSwitch(); // the folder may have been picked since the tab was built
   // Raid-boss scaling now lives in its own NPC.ini config tab, so drop that mode here.
   const rb = root.querySelector('#modeRaid'); if (rb) rb.style.display = 'none';

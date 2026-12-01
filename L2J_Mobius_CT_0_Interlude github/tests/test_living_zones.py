@@ -83,6 +83,16 @@ class LivingZonesTest(unittest.TestCase):
             if len(parts) > 1:
                 self.assertEqual(sorted(parts), sorted("%s: Area %d" % (ground, i + 1) for i in range(len(parts))), ground + " is not numbered 1..n")
 
+    def test_no_spot_is_under_or_over_its_geodata_ground(self):
+        self.assertEqual(tool.on_ground(-75181, 165028, -35924), -3600)  # Windmill Hill's typo spawn row, flat ground -3600
+        self.assertEqual(tool.on_ground(88112, 253777, -9278), -9278)  # a dungeon wall point: the lone layer is the surface far above
+        self.assertEqual(tool.on_ground(180191, -180352, 196), 196)  # a stacked mine cell: no guessing the floor
+        for z in ET.parse(tool.OUT).getroot().iter("zone"):
+            if z.get("signs") is None:
+                for s in z.iter("spot"):
+                    x, y, h = int(s.get("x")), int(s.get("y")), int(s.get("z"))
+                    self.assertEqual(tool.on_ground(x, y, h), h, "%s: spot %d,%d,%d is off its geodata ground" % (z.get("name"), x, y, h))
+
     def test_areas_split_by_mix_level_height_and_merge_across_a_small_gap(self):
         def spawn(x, npc, level, z=0, y=0, count=5):
             return (x, y, z, npc, count, level)

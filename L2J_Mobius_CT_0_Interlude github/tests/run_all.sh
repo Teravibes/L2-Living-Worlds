@@ -367,6 +367,13 @@ else
 	else
 		record "js native bridge" 1
 	fi
+	echo
+	echo ">>> JavaScript: bot navigation layers (tools/l2admin Population map)"
+	if node tests/js/navlayers_test.js; then
+		record "js bot navigation layers" 0
+	else
+		record "js bot navigation layers" 1
+	fi
 fi
 
 # ---- l2admin shipped defaults ---------------------------------------------

@@ -215,5 +215,6 @@ function afterLoad(name){
   wireShell();
   buildTabs();
   refreshDirtyUI();
+  if (window.__bnavPendingZone) openTab("__fpc"); // a #navzone= link from the zone review page
 }
 

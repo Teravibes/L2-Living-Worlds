@@ -2192,6 +2192,7 @@ const state = {
 "FlagGuardRange":"900",
 "FlagWaitMaxSeconds":"180",
 "FlagWaitOut":"True",
+"ForgeHuntingAreas":"True",
 "FreeBuffSuite":"False",
 "FreeTeleportLevel":"-1",
 "GearArmorTie":"3",

@@ -70,6 +70,7 @@ import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.holders.OnServerStart;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageDealt;
 import org.l2jmobius.gameserver.model.events.holders.actor.npc.attackable.OnAttackableKill;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLevelChanged;
@@ -420,6 +421,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", true), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
 		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
 		LivingPopulationManager.getInstance().setSpotDisputes(context.config().getBoolean("SpotDisputes", true));
+		LivingPopulationManager.getInstance().setForgeAreas(context.config().getBoolean("ForgeHuntingAreas", true));
 		BotDuels.setEnabled(context.config().getBoolean("BotDuels", true));
 		LivingPopulationManager.getInstance().setFreeBuffSuite(context.config().getBoolean("FreeBuffSuite", false));
 		LivingPopulationManager.getInstance().setColdModel(context.config().getInt("ColdModel", 4));
@@ -430,6 +432,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setSimSeed(context.config().getLong("SimSeed", 0L));
 		LivingClock.setSpeed(context.config().getInt("SimSpeed", 1)); // before start: the clock file is restored at this speed
 		ColdKillOverride.set(context.config().getDouble("ColdKillsPerMinuteOverride", 0.0)); // test tool, 0 = off
+		context.events().onGlobal(EventType.ON_SERVER_START, (OnServerStart event) -> LivingPopulationManager.getInstance().serverStarted()); // every spawn is in place: the hunting areas are set up
 		LivingPopulationManager.getInstance().start(config, travel);
 		context.handlers().registerVoicedCommand(new LivingPopulationStatusCommand());
 		context.handlers().registerVoicedCommand(new ClanJoinCommand());

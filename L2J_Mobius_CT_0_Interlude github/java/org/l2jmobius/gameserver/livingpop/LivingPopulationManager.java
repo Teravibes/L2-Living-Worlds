@@ -267,6 +267,11 @@ public class LivingPopulationManager
 	private final Map<Integer, List<SkillPlanner.Entry>> _skillTrees = new ConcurrentHashMap<>(); // class id -> skill tree
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
+	private volatile boolean _forgeAreas = true; // module.ini ForgeHuntingAreas: read the content tool's hunting areas at server start
+	private volatile boolean _huntingPending; // the resolver waits until the hunting areas are set up (server start: every spawn is in place)
+	private static volatile boolean _serverUp; // the server has started (ON_SERVER_START was heard)
+	private static final long HUNTING_BACKSTOP_MS = 10 * 60_000L; // the hunting areas are set up by then even without the server start event
+	private static final String HUNTING_AREAS_FILE = "content-forge-state/hunting_areas.json"; // Content Forge writes it in the game folder
 	private final Random _random = new Random();
 	private final PvpReferee _referee = new PvpReferee(id -> _handoff.olympiadHeld(id)); // every cold PvP feature goes through it; a bot in the real Olympiad queue is never free
 	private final LivingPk _pk = new LivingPk(_dao, _random, _referee); // player killing, karma and repenting among the bots
@@ -3192,7 +3197,112 @@ public class LivingPopulationManager
 			return;
 		}
 
+		_huntingPending = _travel; // before the resolver runs: bots wait for the hunting areas
+		if (_serverUp)
+		{
+			setUpHuntingAreas();
+		}
 		_lifecycle.schedule(config);
+		if (_huntingPending && (_executor != null))
+		{
+			// Backstop: should the server start event never reach this module, bots must not wait for ever.
+			_executor.schedule(() ->
+			{
+				if (_huntingPending)
+				{
+					LOGGER.warning("LivingPopulation: no server start event " + (HUNTING_BACKSTOP_MS / 60_000L) + " minutes after start; the hunting areas are set up now and bots start moving.");
+					setUpHuntingAreas();
+				}
+			}, HUNTING_BACKSTOP_MS, TimeUnit.MILLISECONDS);
+		}
+	}
+
+	/** Content Forge hunting areas on or off (module.ini ForgeHuntingAreas), read at server start. */
+	public void setForgeAreas(boolean enabled)
+	{
+		_forgeAreas = enabled;
+	}
+
+	/** The server has started (ON_SERVER_START): every spawn is in place, so the hunting areas are set up now. */
+	public void serverStarted()
+	{
+		_serverUp = true;
+		setUpHuntingAreas();
+	}
+
+	/**
+	 * Adds the content tool's hunting areas as zones and moves (or drops) the spots of every zone whose monsters a tool moved or deleted
+	 * ({@link HuntingAreaSetup}), with the added zones' model rows. Cold and hot bots read this catalog. Runs once, while the resolver waits.
+	 */
+	private void setUpHuntingAreas()
+	{
+		synchronized (HuntingAreaSetup.class) // start and the server start event may both ask
+		{
+			if (_huntingPending)
+			{
+				huntingAreas();
+			}
+		}
+	}
+
+	private void huntingAreas()
+	{
+		try
+		{
+			final HuntingAreaSetup.Result result = HuntingAreaSetup.apply(_catalog, Path.of(HUNTING_AREAS_FILE), _forgeAreas, line -> LOGGER.warning("LivingPopulation: " + line), line -> LOGGER.info("LivingPopulation: " + line));
+			_catalog = result.catalog();
+			ColdGround.forget(); // shapes made before the spawns were in place, or around spots that moved
+			final long now = LivingClock.now();
+			for (ColdBot bot : _bots)
+			{
+				// A bot standing on, or walking to, a spot of its zone that moved goes with it; to a dropped one, to the zone's nearest spot left
+				// (with none left the zone is out of the catalog, and the chooser moves the bot on).
+				final Map<ZoneCatalog.Point, ZoneCatalog.Point> moves = (bot.getZone() == null) ? null : result.moved().get(bot.getZone());
+				if (moves != null)
+				{
+					final ZoneCatalog.Zone zone = _catalog.zone(bot.getZone());
+					final ZoneCatalog.Point at = movedSpot(moves, zone, new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ()));
+					if (at != null)
+					{
+						bot.setX(at.x());
+						bot.setY(at.y());
+						bot.setZ(at.z());
+					}
+					final TravelLeg leg = bot.getLeg();
+					final ZoneCatalog.Point to = (leg == null) ? null : movedSpot(moves, zone, leg.to());
+					if (to != null)
+					{
+						bot.setLeg(new TravelLeg(leg.from(), to, leg.startAt(), leg.endAt()));
+					}
+				}
+				bot.setLastResolvedAt(now); // as at load: no progress for the time the world took to come up
+				bot.setNextResolveAt(now + _config.resolveIntervalMs());
+			}
+			if (!result.combatRows().isEmpty())
+			{
+				_lifecycle.loadCombat(_config, result.combatRows());
+			}
+			LOGGER.info("LivingPopulation: Hunting areas: " + result.added() + " added from Content Forge, " + result.movedSpots() + " spots moved, " + result.droppedSpots() + " dropped");
+		}
+		catch (RuntimeException | StackOverflowError e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the hunting areas could not be set up (" + e.getMessage() + "); bots hunt the zones of " + _travelConfig.zonesFile() + " as they are.", e);
+		}
+		finally
+		{
+			_huntingPending = false;
+		}
+	}
+
+	/** @return where a point on a spot that moved goes: the spot's new place, or for a dropped spot the zone's nearest spot left; null when it stays */
+	private static ZoneCatalog.Point movedSpot(Map<ZoneCatalog.Point, ZoneCatalog.Point> moves, ZoneCatalog.Zone zone, ZoneCatalog.Point at)
+	{
+		if ((at == null) || !moves.containsKey(at))
+		{
+			return null;
+		}
+		final ZoneCatalog.Point to = moves.get(at);
+		return ((to != null) || (zone == null)) ? to : zone.spots().stream().min(java.util.Comparator.comparingDouble(spot -> spot.distance(at))).orElse(null);
 	}
 
 	/** Listens on the templates of the quest monsters, as a quest script's addKillId does, so the game reports their kills without listening to every kill. */
@@ -3595,6 +3705,10 @@ public class LivingPopulationManager
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: the stock calendars' sim step failed: " + e.getMessage(), e);
+		}
+		if (_huntingPending)
+		{
+			return; // the hunting areas are set up at server start (setUpHuntingAreas): until then no bot moves
 		}
 		readRequests();
 		removeRequested();

@@ -586,38 +586,7 @@ final class LivingPopulationLifecycle
 			_host.setQuestBook(_host.questBook().without(_host.quests().sides().keySet()));
 			LOGGER.info("LivingPopulation: " + (before - _host.questBook().quests().size()) + " starter quests are walked by the quest runner instead; " + _host.questBook().quests().size() + " stay in the starter quest book.");
 		}
-		// Zone combat: kill and death rates from each bot's stats against its zone's monsters. Needs the zone data file.
-		_host.setCombat(ZoneCombat.off());
-		if (_host.combatRates() || _host.expGap() || _host.zoneExp())
-		{
-			try (Reader reader = Files.newBufferedReader(Path.of(_host.combatFile()), StandardCharsets.UTF_8))
-			{
-				_host.setCombat(ZoneCombat.parse(reader, new ZoneCombat.Params(true, Math.max(0.01, config.killsPerMinute()), _host.combatParams().fightShare(), _host.combatParams().skillFloor(), _host.combatParams().maxKillsPerMinute(), _host.combatParams().minDeathFactor(), _host.combatParams().maxDeathFactor(), config.gearTierLevelStep())));
-				_host.combat().setBuffShares(_host.buffShares());
-				_host.combat().setShotDamage(_host.soulshotDamage(), _host.spiritshotDamage());
-				_host.combat().setBlessedDamage(_host.blessedDamage());
-				_host.combat().setRotationTtk(_host.rotationTtk());
-				_host.combat().setRest(_host.zoneRest());
-				_host.combat().setStartingBuffs(_host.startingBuffs());
-				_host.combat().setRangedWalk(_host.rangedWalk());
-				_host.combat().setRotationWindow(_host.rotationWindow());
-				_host.combat().setHpDeaths(_host.hpDeaths()[0] > 0.0, _host.hpDeaths()[1], _host.travelConfig().deathsPerHour());
-				_host.combat().setShotModel(_host.shotModel()[0] > 0.0, _host.shotModel()[1], _host.shotModel()[2], _host.shotModel()[3]);
-				_host.combat().setSelfHeal(_host.selfHeal());
-				_host.combat().setParty(new ZoneCombat.PartyParams(_host.partyOn() && _host.partyParams().enabled(), _host.partyParams().healCoverage(), _host.partyParams().chainChance(), _host.partyParams().resetSeconds(), _host.partyParams().healMpPerHp(), _host.partyParams().baseDeathsPerHour()));
-				_host.combat().setExtraMonsters(_host.extraMonsters());
-				_host.combat().setEvasion(_host.zoneEvasion());
-				_host.combat().setAggroRisk(_host.aggroRisk());
-				if (!_host.combat().enabled())
-				{
-					LOGGER.warning("LivingPopulation: " + _host.combatFile() + " has no usable zone data; cold bots keep the flat kill and death rates.");
-				}
-			}
-			catch (Exception e)
-			{
-				LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + _host.combatFile() + ": " + e.getMessage() + "; cold bots keep the flat kill and death rates and the experience level gap is not applied.", e);
-			}
-		}
+		loadCombat(config, List.of());
 
 		_host.loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
 		final Path exportFolder = Path.of(_host.config().snapshotFile()).toAbsolutePath().getParent();
@@ -777,6 +746,46 @@ final class LivingPopulationLifecycle
 		LOGGER.info("LivingPopulation: started with " + _host.bots().size() + " cold bot(s).");
 
 		return true;
+	}
+
+	/**
+	 * Zone combat: kill and death rates from each bot's stats against its zone's monsters. Needs the zone data file.
+	 * @param config the module configuration
+	 * @param extraRows ZONE rows to read after the file's, as build_zone_combat.py --update-zones would add them (the hunting areas a content tool added)
+	 */
+	void loadCombat(LivingPopulationConfig config, List<String> extraRows)
+	{
+		_host.setCombat(ZoneCombat.off());
+		if (_host.combatRates() || _host.expGap() || _host.zoneExp())
+		{
+			try (Reader reader = extraRows.isEmpty() ? Files.newBufferedReader(Path.of(_host.combatFile()), StandardCharsets.UTF_8) : new java.io.StringReader(Files.readString(Path.of(_host.combatFile()), StandardCharsets.UTF_8) + "\n" + String.join("\n", extraRows) + "\n"))
+			{
+				_host.setCombat(ZoneCombat.parse(reader, new ZoneCombat.Params(true, Math.max(0.01, config.killsPerMinute()), _host.combatParams().fightShare(), _host.combatParams().skillFloor(), _host.combatParams().maxKillsPerMinute(), _host.combatParams().minDeathFactor(), _host.combatParams().maxDeathFactor(), config.gearTierLevelStep())));
+				_host.combat().setBuffShares(_host.buffShares());
+				_host.combat().setShotDamage(_host.soulshotDamage(), _host.spiritshotDamage());
+				_host.combat().setBlessedDamage(_host.blessedDamage());
+				_host.combat().setRotationTtk(_host.rotationTtk());
+				_host.combat().setRest(_host.zoneRest());
+				_host.combat().setStartingBuffs(_host.startingBuffs());
+				_host.combat().setRangedWalk(_host.rangedWalk());
+				_host.combat().setRotationWindow(_host.rotationWindow());
+				_host.combat().setHpDeaths(_host.hpDeaths()[0] > 0.0, _host.hpDeaths()[1], _host.travelConfig().deathsPerHour());
+				_host.combat().setShotModel(_host.shotModel()[0] > 0.0, _host.shotModel()[1], _host.shotModel()[2], _host.shotModel()[3]);
+				_host.combat().setSelfHeal(_host.selfHeal());
+				_host.combat().setParty(new ZoneCombat.PartyParams(_host.partyOn() && _host.partyParams().enabled(), _host.partyParams().healCoverage(), _host.partyParams().chainChance(), _host.partyParams().resetSeconds(), _host.partyParams().healMpPerHp(), _host.partyParams().baseDeathsPerHour()));
+				_host.combat().setExtraMonsters(_host.extraMonsters());
+				_host.combat().setEvasion(_host.zoneEvasion());
+				_host.combat().setAggroRisk(_host.aggroRisk());
+				if (!_host.combat().enabled())
+				{
+					LOGGER.warning("LivingPopulation: " + _host.combatFile() + " has no usable zone data; cold bots keep the flat kill and death rates.");
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + _host.combatFile() + ": " + e.getMessage() + "; cold bots keep the flat kill and death rates and the experience level gap is not applied.", e);
+			}
+		}
 	}
 
 	void schedule(LivingPopulationConfig config)

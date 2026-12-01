@@ -156,6 +156,10 @@ public class FakePlayerGearFilter
 			final List<int[]> recipes = new ArrayList<>();
 			for (RecipeList recipe : RecipeData.getInstance().getAllRecipes())
 			{
+				if (RecipeData.getInstance().isBotExcluded(recipe.getId()))
+				{
+					continue; // players-only: not a way for a bot to get the product
+				}
 				recipes.add(new int[]
 				{
 					recipe.getRecipeId(),

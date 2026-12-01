@@ -2254,6 +2254,7 @@ public class LivingPopulationManager
 	private volatile boolean _gearTradeCraftable = true; // GearTradeCraftable: GearTrade still sells what a bot crafter makes
 
 	private volatile List<GearCrafting.Recipe> _gearRecipeList;
+	private volatile int _gearRecipeVersion; // RecipeData.getVersion() the list was built at: modules add recipes later
 
 	/**
 	 * Keeps the Merchant's two phantom shops in step with the town stock: SatDShots in Gludio sells the D shots and
@@ -2504,13 +2505,18 @@ public class LivingPopulationManager
 	{
 		List<GearCrafting.Recipe> list = _gearRecipeList;
 		final GearCatalog gear = _gear;
-		if ((list != null) || (gear == null))
+		final int version = org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getVersion();
+		if (((list != null) && (_gearRecipeVersion == version)) || (gear == null))
 		{
 			return (list == null) ? List.of() : list;
 		}
 		list = new ArrayList<>();
 		for (org.l2jmobius.gameserver.model.item.recipe.RecipeList recipe : org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getAllRecipes())
 		{
+			if (org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().isBotExcluded(recipe.getId()))
+			{
+				continue;
+			}
 			final ItemTemplate product = ItemData.getInstance().getTemplate(recipe.getItemId());
 			final ItemTemplate scroll = ItemData.getInstance().getTemplate(recipe.getRecipeId());
 			if ((product == null) || (scroll == null) || (scroll.getReferencePrice() <= 0) || (product.getReferencePrice() <= 0) || !product.isTradeable() || (product.getCrystalType().ordinal() < 1) || !gear.wearable(product.getId()) || (gear.piece(product.getId()) == null) || gear.piece(product.getId()).shadow())
@@ -2533,12 +2539,14 @@ public class LivingPopulationManager
 		list = List.copyOf(list);
 		if (!list.isEmpty())
 		{
+			_gearRecipeVersion = version;
 			_gearRecipeList = list;
 		}
 		return list;
 	}
 
 	private volatile Map<Integer, GearSources.Entry> _gearSources;
+	private volatile int _gearSourcesVersion; // RecipeData.getVersion() the plan was built at
 	private final AtomicBoolean _gearSourcesBuilding = new AtomicBoolean();
 
 	/**
@@ -2548,7 +2556,7 @@ public class LivingPopulationManager
 	 */
 	public Map<Integer, GearSources.Entry> gearSourcesOrBuild()
 	{
-		final Map<Integer, GearSources.Entry> table = _gearSources;
+		final Map<Integer, GearSources.Entry> table = (_gearSourcesVersion == org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getVersion()) ? _gearSources : null;
 		if ((table == null) && _gearSourcesBuilding.compareAndSet(false, true))
 		{
 			ThreadPool.execute(() ->
@@ -2579,7 +2587,8 @@ public class LivingPopulationManager
 	public Map<Integer, GearSources.Entry> gearSources()
 	{
 		Map<Integer, GearSources.Entry> table = _gearSources;
-		if (table != null)
+		final int version = org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getVersion();
+		if ((table != null) && (_gearSourcesVersion == version))
 		{
 			return table;
 		}
@@ -2695,6 +2704,7 @@ public class LivingPopulationManager
 			table.put(entry.getKey(), new GearSources.Entry(entry.getKey(), item.getName(), grades.get(entry.getKey()), GearSources.ranked(entry.getValue())));
 		}
 		table = Map.copyOf(table);
+		_gearSourcesVersion = version;
 		_gearSources = table;
 		return table;
 	}

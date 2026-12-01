@@ -2328,7 +2328,7 @@ final class PhantomLivingAdapter
 		for (BotStores.Line line : craft)
 		{
 			final RecipeList recipe = RecipeData.getInstance().getRecipeByItemId(line.itemId());
-			if ((recipe == null) || !recipe.isDwarvenRecipe() || (recipe.getLevel() > skill) || (line.price() > Integer.MAX_VALUE))
+			if ((recipe == null) || RecipeData.getInstance().isBotExcluded(recipe.getId()) || !recipe.isDwarvenRecipe() || (recipe.getLevel() > skill) || (line.price() > Integer.MAX_VALUE))
 			{
 				rejected.add(line); // shortcut: common recipes (Create Common) are not listed, upgrade when a bot knows any
 				continue;

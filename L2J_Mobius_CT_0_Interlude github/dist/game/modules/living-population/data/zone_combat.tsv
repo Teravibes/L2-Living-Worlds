@@ -283,7 +283,6 @@ ZONE	Sea of Spores: Area 2	40	42	40.8	1580	204.3	151.0	294.4	146.5	11.1	1	20	242
 ZONE	Sea of Spores: Area 3	40	42	41.0	1593	209.9	155.1	292.6	143.2	6.7	1	33	2454	4.8	278	4.4	0.0
 ZONE	Sea of Spores: Area 4	40	42	40.9	1585	206.4	152.6	293.7	145.2	17.8	1	25	2437	4.8	278	4.4	0.0
 ZONE	Alligator Island, Center: Area 1	41	43	42.0	3321	202.4	149.6	334.3	175.6	13.0	1	62	5378	2.9	278	6.09	0.0
-ZONE	Cruma Marshlands: Area 1	41	43	41.2	3218	236.6	179.7	298.0	147.1	85.7	8	47	4543	5.8	278	3.62	0.0
 ZONE	Ivory Tower: Area 1	41	43	40.9	1587	189.6	184.9	319.5	170.5	27.5	1	36	2903	4.8	278	4.4	0.0
 ZONE	Ivory Tower: Area 2	41	43	42.2	1673	217.1	283.3	318.7	158.9	27.5	1	27	3397	4.8	278	4.4	0.0
 ZONE	Ivory Tower: Area 4	41	43	40.9	1588	189.7	190.8	319.8	170.7	32.5	1	31	2948	4.8	278	4.4	0.0
@@ -291,7 +290,6 @@ ZONE	Ivory Tower: Area 5	41	43	42.1	1666	213.4	274.3	320.8	161.9	32.5	1	31	3345	
 ZONE	Sea of Spores: Area 5	41	43	42.0	1661	222.8	164.6	304.9	147.0	17.8	1	25	2562	4.8	278	4.4	0.0
 ZONE	Timak Outpost: Area 2	41	43	42.0	1661	221.3	163.5	305.5	146.6	6.0	1	50	3091	3.6	278	5.5	0.0
 ZONE	Ivory Tower: Area 3	41	44	42.2	1677	204.1	193.7	339.2	178.2	23.8	2	23	2185	4.8	278	4.4	0.0
-ZONE	Cruma Marshlands: Area 4	42	44	43.2	3480	239.9	180.1	341.6	172.0	22.3	8	15	4676	8.3	278	1.61	0.0
 ZONE	Cruma Tower: Area 10	42	44	43.0	3459	243.5	180.4	335.8	167.6	37.3	8	23	4615	7.8	278	2.0	0.0
 ZONE	Cruma Tower: Area 12	42	44	42.9	3441	250.3	179.4	334.1	167.2	13.7	4	38	4628	7.4	278	2.34	0.0
 ZONE	Enchanted Valley, Northern Region: Area 1	42	44	45.5	1907	242.1	178.9	389.8	195.8	24.0	1	0	3072	4.8	278	4.4	0.0
@@ -304,8 +302,6 @@ ZONE	Ivory Tower: Area 7	42	45	43.7	1778	239.8	225.7	333.6	159.4	35.2	2	37	2625	
 ZONE	Timak Outpost: Area 1	42	45	43.3	1748	216.4	160.0	354.3	183.5	28.5	1	32	3267	5.9	278	3.53	0.0
 ZONE	Alligator Island, Center: Area 2	43	45	44.7	3700	231.4	177.6	366.7	182.1	6.5	1	71	7535	6.0	278	3.46	0.0
 ZONE	Alligator Island, Center: Area 3	43	45	44.2	3631	212.6	167.8	371.2	191.7	12.8	2	54	6361	6.7	278	2.88	0.0
-ZONE	Cruma Marshlands: Area 2	43	45	47.0	4034	231.0	210.8	469.8	262.4	12.6	8	100	6308	4.8	278	4.4	0.0
-ZONE	Cruma Marshlands: Area 3	43	45	46.5	19494	1000.1	405.8	561.9	158.1	0.1	5	80	0	4.8	278	4.4	0.0
 ZONE	Cruma Tower: Area 3	43	45	46.5	19494	1000.1	405.8	561.9	158.1	0.1	5	80	0	4.8	278	4.4	0.0
 ZONE	Cruma Tower: Area 6	43	45	47.0	4034	231.0	210.8	469.8	262.4	12.6	8	100	6308	4.8	278	4.4	0.0
 ZONE	Cruma Tower: Area 7	43	45	46.4	3949	253.6	232.5	410.3	208.5	11.1	3	43	5209	4.8	278	4.4	0.0
@@ -606,6 +602,11 @@ ZONE	Forest of the Dead: Area 1	66	68	67.4	3656	433.6	312.4	1280.7	816.0	77.0	8	
 ZONE	Forest of the Dead: Area 3	66	68	67.9	3700	436.9	321.3	1275.3	793.0	107.8	8	63	9768	5.1	278	4.17	0.0
 ZONE	Forest of the Dead: Area 4	66	68	69.0	3785	671.6	340.0	1265.6	746.6	2.0	1	100	10718	4.8	278	4.4	0.0
 ZONE	Forest of the Dead: Area 5	66	68	69.3	3811	523.7	334.9	1331.0	828.1	4.2	2	100	11692	4.8	278	4.4	0.0
+ZONE	Cruma Marshlands: Area 1	25	27	25.9	765	121.2	89.6	95.3	41.1	72.0	1	27	1049	4.8	278	4.4	0.0
+ZONE	Cruma Marshlands: Area 2	27	29	28.2	868	119.7	88.5	126.5	60.9	38.4	1	69	1346	2.7	278	6.33	0.0
+ZONE	Cruma Marshlands: Area 5	27	29	28.1	864	119.3	88.1	125.4	60.3	57.6	1	67	1326	3.0	278	6.05	0.0
+ZONE	Cruma Marshlands: Area 3	30	32	30.6	986	149.6	110.6	134.4	58.3	19.2	1	38	1585	7.4	278	2.34	0.0
+ZONE	Cruma Marshlands: Area 4	30	32	30.7	989	149.0	110.1	136.1	59.4	24.0	1	30	1600	7.7	278	2.09	0.0
 #ZUNDEAD	zone	share   (share of the zone's monsters that are undead: healers and Phoenix Knight use their undead rotation for that share)
 ZUNDEAD	Elven Fortress	0.240
 ZUNDEAD	Ancient Battleground	1.000
@@ -745,6 +746,9 @@ ZUNDEAD	Forest of the Dead: Area 1	0.280
 ZUNDEAD	Forest of the Dead: Area 3	0.170
 ZUNDEAD	Forest of the Dead: Area 4	1.000
 ZUNDEAD	Forest of the Dead: Area 5	0.330
+ZUNDEAD	Cruma Marshlands: Area 1	0.270
+ZUNDEAD	Cruma Marshlands: Area 2	0.250
+ZUNDEAD	Cruma Marshlands: Area 5	0.290
 #BUFF	role	level	damageMult	pDefMult	mDefMult   (full buffer party; see tools/combat_sim/build_buff_factors.py)
 BUFF	tank	1	1.0000	1.0000	1.0000
 BUFF	tank	2	1.0000	1.0000	1.0000

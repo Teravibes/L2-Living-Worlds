@@ -497,3 +497,50 @@ Deploy GameServer.jar only; no client/data/config/schema changes.
 
 Both JDK25/Ant builds/full protocol suites and final overlay regressions pass.
 Installed locally with a backup; owner live Olympiad confirmation is pending.
+
+### Enchant scroll window and Classic confirmation (2026-12-01)
+
+Native enchant scroll use now opens Classic ChooseInventoryItem7C. Target selection
+D0:49 receives FE:82; support-slot reset D0:E4 receives FE:153 even without a support
+item; scroll replacement D0:E3 receives FE:152. Cancellation D0:4B clears selection
+without consumption. Confirmation5F accepts the actual two-integer request and legacy
+one-integer request. Native enchant authorization, validity, chance, consumption,
+mutation, crystal grants and persistence remain in RequestEnchantItem. Unsupported
+support bonuses are refused without consuming inventory.
+
+Continue retains the selected owned scroll, including replacement after exhaustion.
+Replacement runs native UseItem guards and preserves the previous slot when refused.
+Per-player synchronization protects selection and confirmation. Temporary native
+re-arming is cleared even on throttled/early-return confirmation.
+
+Classic EnchantResult87 uses the shipped ddQdddd layout, distinct from Interlude's
+single enchant-level field. Narrow native publication hooks supply the exact outcome,
+level and crystal grant to immutable Classic results, retaining the original Interlude
+packet. No enchant probabilities or inventory/SQL transaction statements change.
+Packaging verifies this source boundary and preserves all unrelated installed entries.
+
+Both JDK25/Ant builds/full protocol suites pass. The new174-check native/wire test
+covers UI controls, Continue, exhaustion, refused replacement, throttling, native
+item-use restrictions, every result branch (including successful level zero), SQL
+calls, exact widths and unchanged Interlude result frames. The exact installed overlay
+passes these and prior regressions. Backed up and installed locally; graphical client
+behavior and real database relog remain pending. Deploy GameServer.jar only.
+
+### Accepted friends in the Classic manager (2026-12-01)
+
+The manager reads roster75, while existing58 updates mail/chat recipients. A separate
+immutable manager snapshot accompanies native FriendList/L2Friend publications for
+login, acceptance, reopen, presence and removal, retaining58/76 and native policy/SQL.
+Rows contain only established recipient friend ids, actual World presence, level/class
+and an empty memo. One bound metadata query covers each unloaded roster, including
+cold names; all-online rosters require no SQL. Ignore returned strangers. Metadata
+failure retains cached known names with zero stats and cannot invent online status.
+
+New99-check native-acceptance tests cover aligned multiple rows, reopen/native login
+publication, online/offline and clientless presence, batch/cold metadata, connection
+and query failures, owner scoping, removal and immutable snapshots. Both full builds
+and suites pass, as do the exact installed JAR tests and prior invitation75/social98
+regressions. Backed up and installed locally; full graphical relog and actual phantom
+promotion remain live checks. Existing friends should populate after restart/login;
+reinviting is not required. Deploy GameServer.jar only; no client/data/config/schema
+changes for either repair.

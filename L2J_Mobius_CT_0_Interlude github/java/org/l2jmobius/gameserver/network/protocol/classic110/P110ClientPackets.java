@@ -213,7 +213,8 @@ public final class P110ClientPackets
 			case 0x60 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDestroyItem();
 			case 0x83 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreBuy();
 			case 0x9F -> new org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreSell();
-			case 0x19 -> new UseItem();
+			case 0x19 -> P110EnchantPackets.use();
+			case 0x5F -> P110EnchantPackets.confirm();
 			case 0x1A -> new org.l2jmobius.gameserver.network.clientpackets.TradeRequest();
 			case 0x1B -> new org.l2jmobius.gameserver.network.clientpackets.AddTradeItem();
 			case 0x1C -> new org.l2jmobius.gameserver.network.clientpackets.TradeDone();
@@ -334,6 +335,11 @@ public final class P110ClientPackets
 				case 0x29 -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadObserverEnd();
 				case 0x2E -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadMatchList();
 				case 0x85 -> P110OlympiadPackets.refreshRequest();
+				case 0x49 -> P110EnchantPackets.target();
+				case 0x4B -> P110EnchantPackets.cancel();
+				case 0x4A -> P110EnchantPackets.support();
+				case 0xE3 -> P110EnchantPackets.replaceScroll();
+				case 0xE4 -> P110EnchantPackets.removeSupport();
 				case 0x73 -> P110MerchantPackets.closeRequest();
 				case 0x7B -> new P110Recommendation(); // RequestVoteNew, current-target native rules.
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();

@@ -251,7 +251,40 @@ public class LivingPopulationManager
 		@Override public List<ColdBot> bots() { return _bots; }
 		@Override public long traderPrice(int itemId) { final ColdLife.Storage storage = _storage; return (storage == null) ? 0L : storage.traderPrice(itemId); }
 		@Override public void delivered(BuyOrders.Fill fill) { storeVisitDelivered(fill); }
+		@Override public void dealNews(long bot, String player, int itemId, StoreVisits.DealNews news) { _tradeDesk.dealNews(bot, player, itemId, news); }
 	}); // FPC-599: bots trade at players' stores
+	/** Living bots in trade chat (FPC-634): their WTS/WTB ads and the deals they offer players. */
+	private final LivingTradeDesk _tradeDesk = new LivingTradeDesk(new LivingTradeDesk.Host()
+	{
+		@Override public List<ColdBot> bots() { return _bots; }
+		@Override public ColdBot botById(long id) { return LivingPopulationManager.this.botById(id); }
+		@Override public TownStock townStock() { return _townStock; }
+		@Override public BuyOrders buyOrders() { return _buyOrders; }
+		@Override public ZoneCatalog catalog() { return _catalog; }
+		@Override public HotColdHandoff handoff() { return _handoff; }
+		@Override public StoreVisits storeVisits() { return _storeVisits; }
+		@Override public Set<Integer> shopkeeperItems() { return LivingPopulationManager.this.shopkeeperItems(); }
+		@Override public Random random() { return _random; }
+		@Override public boolean closing() { return _closing; }
+		@Override public boolean stallsOn() { return _stalls.isOn(); }
+		@Override public void syncStalls() { ThreadPool.execute(() -> _stalls.sync(true)); }
+		@Override public String ground(String zone) { return LivingPopulationManager.this.ground(zone); }
+	});
+
+	/**
+	 * @param settings living bots in trade chat (FPC-634)
+	 */
+	public void setLivingTrade(LivingTrade.Settings settings)
+	{
+		_tradeDesk.setSettings(settings);
+		_storeVisits.setMeetStoreMs(_tradeDesk.settings().meetStoreMs());
+	}
+
+	/** @return the trade chat desk of the living bots (FPC-634) */
+	LivingTradeDesk tradeDesk()
+	{
+		return _tradeDesk;
+	}
 	private final MarketPrices _market = new MarketPrices(); // FPC-538: market prices of the town stock
 	private volatile boolean _marketPrices; // MarketPrices
 	private volatile double _marketReviewHours = 6.0; // MarketReviewHours
@@ -335,6 +368,7 @@ public class LivingPopulationManager
 		@Override public Thread resolverThread() { return _resolverThread; }
 		@Override public void setResolverThread(Thread value) { _resolverThread = value; }
 		@Override public LivingPopulationSocial social() { return _social; }
+		@Override public LivingTradeDesk tradeDesk() { return _tradeDesk; }
 		@Override public long speedWindowAt() { return _speedWindowAt; }
 		@Override public void setSpeedWindowAt(long value) { _speedWindowAt = value; }
 		@Override public long speedWindowSim() { return _speedWindowSim; }
@@ -2278,6 +2312,7 @@ public class LivingPopulationManager
 		@Override public void requestClanJoin(Player player, String clanName) { LivingPopulationManager.this.requestClanJoin(player, clanName); }
 		@Override public boolean shoutReply(String speakerName, String text, boolean human, int depth) { return LivingPopulationManager.this.shoutReply(speakerName, text, human, depth); }
 		@Override public void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall) { LivingPopulationManager.this.rememberKiller(botId, character, acting, blamedHuman, wall); }
+		@Override public boolean tradeWhisper(Player sender, ColdBot bot, String text) { return _tradeDesk.whisper(sender, bot, text); }
 	});
 	private volatile long _worldLfpAt; // the last looking-for-party shout of any bot (not saved: only spaces lines out)
 	private volatile long _worldLfpBot; // the bot that shouted it: a player's "me" or "inv me" in shout answers it (FPC-436)
@@ -3007,6 +3042,7 @@ public class LivingPopulationManager
 		@Override public WantedList wanted() { return _wanted; }
 		@Override public Set<Integer> shopkeeperItems() { return LivingPopulationManager.this.shopkeeperItems(); }
 		@Override public boolean isBotId(long id) { return LivingPopulationManager.this.isBotId(id); }
+		@Override public Map<BotStalls.Key, Map<Integer, Long>> holds() { return _tradeDesk.holds(); }
 	});
 
 	/**

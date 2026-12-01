@@ -77,6 +77,12 @@ final class LivingPopulationSocial
 		void requestClanJoin(Player player, String clanName);
 		boolean shoutReply(String speakerName, String text, boolean human, int depth);
 		void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall);
+
+		/** @return whether a whisper about the bot's trade chat ad or deal was answered (FPC-634) */
+		default boolean tradeWhisper(Player sender, ColdBot bot, String text)
+		{
+			return false;
+		}
 	}
 	private final Host _host;
 	private static final Logger LOGGER = Logger.getLogger(LivingPopulationManager.class.getName());
@@ -1343,6 +1349,10 @@ final class LivingPopulationSocial
 				_host.requestClanJoin(sender, clan.getName());
 				return true; // its leader answers
 			}
+		}
+		if ((_host.partyOfferFor(sender, bot) == null) && _host.tradeWhisper(sender, bot, text))
+		{
+			return true; // about its trade chat ad or a deal it offered (FPC-634)
 		}
 		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
 		final int level = (live != null) ? live.getLevel() : bot.getLevel();

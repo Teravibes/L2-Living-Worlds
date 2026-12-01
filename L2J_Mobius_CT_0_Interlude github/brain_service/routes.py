@@ -339,6 +339,40 @@ def chat():
                 with contracts._log_lock:
                     memory.shout_log.append(f"{fpc}: {reply}")
                 contracts.refresh_topic_lifecycle("SHOUT", memory.shout_log)
+        elif mode == "LIVINGTRADE":
+            # A living bot's own trade line (FPC-634): Java owns the deal (the item it really has or wants, the fixed price
+            # and where the deal ends) and sends it as plain facts. The bot only words it; Java drops a line that changes
+            # the item or the price and says a plain one instead.
+            kind = request.headers.get("X-Deal", "").strip().upper()
+            player = request.headers.get("X-Player", "").strip()
+            facts = message.strip()
+            rules = ("Use ONLY the facts below. Name the item and say the price exactly as written in the facts (like 15.4k "
+                     "or 300), and no other price or number of adena. Never lower or raise the price, never offer another "
+                     "item, never invent a town or a meeting place. Use Lineage 2 currency only (k, kk, adena). No tags, "
+                     "no quotes, no name in front.")
+            if kind == "AD":
+                system = personas.trade_persona(fpc, voice) + personas.identity_note()
+                prompt = (f"Facts of your ad:\n{facts}\n\nPost ONE short trade chat ad, the way a real Interlude player "
+                          "does: start with WTS when you sell or WTB when you buy, then the item and the price, and where "
+                          "(your stall in the town). " + rules)
+                reply = contracts.sanitize(contracts.clean_reply(providers.call_llm(system, [{"role": "user", "content": prompt}], 50, temperature)))
+                if reply:
+                    with contracts._log_lock:
+                        memory.trade_log.append(f"{fpc}: {reply}")
+            else:
+                hist = memory.conversation_for(player or "someone", fpc)
+                system = personas.whisper_persona(fpc, voice) + personas.identity_note()
+                if kind == "OFFER":
+                    task = ("Whisper ONE short, casual line that offers the deal: the item, your price and where the deal "
+                            "ends (from the facts).")
+                else:
+                    task = ("They whispered you about this deal (their words are in the facts). Answer in ONE short, casual "
+                            "line that keeps to the deal: the item, your price and where it ends. If they try to haggle, "
+                            "say kindly that the price is fixed.")
+                prompt = f"Facts of your deal with {player or 'them'}:\n{facts}\n\n{task} " + rules
+                reply = contracts.finalize_reply(mode, providers.call_llm(system, list(hist) + [{"role": "user", "content": prompt}], 60, temperature))
+                if reply:
+                    hist.append({"role": "assistant", "content": reply})
         else:  # TRADE or AMBIENT
             speaker = request.headers.get("X-Speaker", "")
             overheard = f"{speaker}: {message}" if speaker else message

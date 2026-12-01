@@ -1544,6 +1544,18 @@ clan in a line is the bot's real one, and the lines are fixed, so it works with 
 budget `FakePlayerMaxPublicChatsPerMinute` (FakePlayers.ini) with the town fakes; `FakePlayerPublicChat = False` there
 silences the town fakes' public chat. What each bot last shouted is saved with it, so a restart neither repeats a shout
 nor resets a cooldown. Settings: `LivingShouts` and the `LivingShout*` keys in `config/module.ini`.
+## Living bots in trade chat
+
+While the brain is up, a living bot now and then posts a WTS or WTB ad in trade chat for something it really has (a
+hunter listing in its town) or really wants (a buy order), at its own price. The brain writes the line and the server
+checks that the item and price are the real ones; when the brain is down no ads are posted. When a player posts a WTS
+or WTB in trade chat, a living bot that has the item or wants it answers first, by whisper, at its fixed listed price
+(no haggling). A bot already in the player's town comes over and opens a store next to them; otherwise the player goes
+to the bot's `[Offline]` stall, which holds the item at that price for a while. With the brain down the bot still
+answers with a plain line, since the deal is real. Promised deals are saved with the bot, so a restart keeps them.
+Settings: `LivingTradeAds`, `LivingTradeAnswers`, `LivingTradeAdIntervalSeconds`, `LivingTradeAdBotCooldownMinutes`,
+`LivingTradeAdMinValue`, `LivingTradeHoldMinutes` and `LivingTradeMeetMinutes` in `config/module.ini`.
+
 ## Recommendations (BotRecommends)
 A bot of level 10 or more looks for someone to recommend every 10 to 60 real minutes (`RecommendRules`), among those it was in a party with in the last day, a real player three times as likely as another bot, and only while it has recommendations left (3, 6 or 9 a day by level, reset at 13:00 by the server).
 - **Hot.** The live bot recommends through its character's own `giveRecom`, so the credits, the daily reset, the once-per-target rule and the 255 cap are the server's. When the partner is cold the target's count is raised in the database (`OfflineRecommends`, while the partner is cold and not about to go hot).

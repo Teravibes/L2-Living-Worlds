@@ -279,6 +279,8 @@ public final class P110ClientPackets
 			case 0x77 -> P110FriendInput.invite();
 			case 0x78 -> P110FriendInput.answer();
 			case 0x79 -> new org.l2jmobius.gameserver.network.clientpackets.RequestFriendList();
+			case 0x6A -> P110FriendInput.list();
+			case 0xA9 -> P110ConnectionsPackets.block();
 			case 0x7A -> P110FriendInput.remove();
 			case 0x6B -> new org.l2jmobius.gameserver.network.clientpackets.RequestSendFriendMsg();
 			case 0x7E -> new org.l2jmobius.gameserver.network.clientpackets.RequestGMCommand();
@@ -332,6 +334,7 @@ public final class P110ClientPackets
 				case 0x0D -> P110AutoShots.request();
 				case 0xED -> new P110StopMove();
 				case 0x84 -> P110FriendInput.list();
+				case 0xB6 -> P110ConnectionsPackets.mentors();
 				case 0x29 -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadObserverEnd();
 				case 0x2E -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadMatchList();
 				case 0x85 -> P110OlympiadPackets.refreshRequest();

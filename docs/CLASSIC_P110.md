@@ -544,3 +544,29 @@ regressions. Backed up and installed locally; full graphical relog and actual ph
 promotion remain live checks. Existing friends should populate after restart/login;
 reinviting is not required. Deploy GameServer.jar only; no client/data/config/schema
 changes for either repair.
+
+### Personal Connections window-open requests (2026-12-01)
+
+The matched client opens Personal Connections by sending friend-info6A, block-listA9
+and mentor-listD0:B6 together. The friend alias now reuses the established native list
+and manager75 publication. Block type2 returns D5 name/memo rows; add/remove retain
+native self/friend/GM rules and SQL, and all-block toggles retain native refusal state.
+The immutable block roster only exposes the recipient's established ignore entries.
+Native set storage is concurrent, and each Classic block action plus reply uses one
+player lock, preventing dropped snapshots during concurrent changes.
+
+This Interlude backend has no mentoring system. The request receives an empty
+non-mentor FE:11B roster without advertising participants or eligibility. Exact request
+widths/types remain checked. No mentoring gameplay or persistence is added.
+
+Regression exercises the actual three-request open sequence, empty/populated friend
+and ignore lists, native SQL ownership/refusals/toggles, offline/multiple rows, immutable
+snapshots and concurrent native-set mutation. The owner confirmed the preceding
+enchanting and friend-manager repairs appear to work without disconnecting. Deploy
+GameServer.jar only; no client/data/config/schema changes.
+
+Both JDK25/Ant builds and full protocol suites pass, including 384 new native/wire
+checks and simultaneous native ignore-set mutation. The exact local JAR passes these
+and prior enchant/friend/social/Olympiad regressions. Backed up and installed locally;
+owner window-open warning confirmation remains pending. All unrelated JAR entries
+are preserved. No non-JAR patch-manifest entries change.

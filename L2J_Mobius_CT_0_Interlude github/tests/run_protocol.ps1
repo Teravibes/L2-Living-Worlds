@@ -17,6 +17,7 @@ $sources += Join-Path $project 'dist/game/data/scripts/handlers/items/EnchantScr
 & javac -proc:none -encoding UTF-8 -cp $classpath -d $classes @sources
 if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
 $tests = @(
+    'P110ConnectionsTest',
     'P110EnchantTest',
     'P110FriendManagerTest',
     'P110OlympiadTest',

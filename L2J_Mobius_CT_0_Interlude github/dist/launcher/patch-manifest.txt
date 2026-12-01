@@ -24,164 +24,139 @@
 #     stale path can't ship a broken patch.
 #
 # ---- next release (not released yet) ---------------------------------------
-# From this release the servers keep testers' own settings in changed config files (FPC-503): the release notes must
-# say that this first time a file is only backed up to config-backup\before-<version>\ and replaced, and from the
-# next patch on their changed settings are kept. Java rides in the jar.
-# NPC.ini: shift-click on a monster shows its stats with the drop and spoil lists (AltGameViewNpc) and monsters show
-# their level (ShowNpcLevel), both now True. The l2admin defaults changed with it (tools/l2admin/index.html, listed below).
+# Clan level 4 quest (Proof of Clan Alliance, FPC-617): Witch Athrea answers every sworn member, a failed attempt can
+# be retried, Kalis needs all four ingredients and the box game counts and clears its boxes.
+game/data/scripts/quests/Q00501_ProofOfClanAlliance/Q00501_ProofOfClanAlliance.java
+# Coins of Magic (FPC-618): the coin traders' exchange lists (new), Sorint's prizes by grade and the quest replies.
+game/data/multisell/30078.xml
+game/data/multisell/30092.xml
+game/data/multisell/30165.xml
+game/data/multisell/30183.xml
+game/data/multisell/30200.xml
+game/data/multisell/30673.xml
+game/data/multisell/30688.xml
+game/data/multisell/30696.xml
+game/data/multisell/30847.xml
+game/data/multisell/336001.xml
+game/data/multisell/336002.xml
+game/data/scripts/quests/Q00336_CoinsOfMagic/30078-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30092-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30165-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30183-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30200-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-09.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-10.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-11.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-12.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-25.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30232-26.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30673-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30688-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30696-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/30847-01.htm
+game/data/scripts/quests/Q00336_CoinsOfMagic/Q00336_CoinsOfMagic.java
+# Noblesse quests parts 2 to 4 (FPC-619): a cancelled part can be picked up again.
+game/data/scripts/quests/Q00242_PossessorOfAPreciousSoul2/Q00242_PossessorOfAPreciousSoul2.java
+game/data/scripts/quests/Q00246_PossessorOfAPreciousSoul3/Q00246_PossessorOfAPreciousSoul3.java
+game/data/scripts/quests/Q00247_PossessorOfAPreciousSoul4/Q00247_PossessorOfAPreciousSoul4.java
+# Cruma Marshlands hunting zones for living bots: the marsh itself (levels 25 to 35), so the Bounty Hunter and Warsmith
+# quests' ant and leech hunts are walked to (FPC-621).
+game/modules/living-population/data/zones.xml
+# Quest item drops setting (FPC-631): items an NPC hands you in a quest always come in their normal amount, so a
+# raised QuestItemDropAmountMultiplier no longer leaves quests like Trial of the Guildsman unable to finish. Rates.ini
+# and the l2admin page explain it; tools/l2admin/index.html is already listed below.
+game/config/Rates.ini
+# Module data packs (public PRs #206 and #207): teleport list places can carry a level range (minLevel, maxLevel), so
+# the teleport list schema changed. Without it a pack using the range fails to load.
+game/data/xsd/teleporterData.xsd
+# Developer tools (public PR #180): History page in the control panel, economy export, and the analysis export stops
+# growing at 1x (new AnalysisKeepChunks, default 2 old copies per file). module.ini, MODULE.md,
+# LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
+#
+# ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
+# The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that
+# ship with the server files; the new LivingWorld.exe (a release asset, not in the patch) reads it. Without it the
+# panel shows one list as before.
+game/modules/core-modules.txt
+# Config files: the servers install them at their next start and keep the tester's changed settings. The l2admin
+# page (tools/l2admin/index.html, listed below) has the new settings and defaults.
+# FakePlayers.ini: the town crowd uses the passive template 80000 (FakePlayerBaseNpcId, FPC-517) and the new
+# FakePlayerRecruitTownOnly (default False) lets phantoms answer party calls only in towns.
+game/config/Custom/FakePlayers.ini
+# PhantomOlympiad.ini: the Phantom Olympiad base roster defaults to 20 nobles (FPC-519).
+game/config/Custom/PhantomOlympiad.ini
+# CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
+# (FPC-523).
+game/config/Custom/CommunityBoard.ini
+# NpcStatMultipliers.ini: raid bosses and their minions keep 75% HP here; their attack and defense go back to 1.0
+# because NPC.ini now sets them (FPC-616; RaidMinion keys from FPC-572).
+game/config/Custom/NpcStatMultipliers.ini
+# module.ini: new RaidChecks, RaidCheck* and RaidFormulaFallback settings (FPC-573). module.ini, LivingPopulationModule.java and
+# tools/l2admin/index.html are already listed.
+# Also changed and already listed below: Player.ini (DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after
+# dismissing a member), living-population clans.ini and MODULE.md (clan goal budgets).
+#
+# KoboldCPP can be picked as the brain provider: the brain setup offers it as choice 7. The brain's changed
+# brain_service folder and fpc_brain.py are already listed below.
+brain/setup_brain.bat
+# Living Population module.ini: new HuntersOwnLoot (default False) and HunterListingHours (24): hunters keep their loot
+# as their own listings in the town stock (FPC-537). module.ini, MODULE.md and LivingPopulationModule.java are already
+# listed below. The new listed_at column of living_town_listings is added at the next start; install.sql is for new
+# installs only.
+# Living Population module.ini: new BuyOrders (default False), BuyOrderHours (24), BuyOrderPricePercent (100) and
+# BuyOrderBudgetPercent (50): crafters post buy orders that hunters sell into, and refine raw loot (FPC-539). module.ini,
+# MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed. The orders are saved to
+# LivingPopulation-buyorders.txt next to the status snapshot, written at the first snapshot.
+# Living Population module.ini: new GearFromBotsFirst (default False), GearTradePricePercent (100) and GearOrderHours
+# (6): bots buy gear from other bots before buying it from nowhere, and order graded pieces nobody sells from them first
+# (FPC-540). module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new ShotShops (default False) and ShotShopPricePercent (150): shot stalls sell bots what
+# the crafters' shelf lacks, in Gludio and Dion for D and Giran for C and better (FPC-541). module.ini, MODULE.md,
+# LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new UnsoldListingPricePercent (default 0 = as before): what the trader pays for an unsold
+# hunter listing (FPC-542). The l2admin Market view gains an "Economy health" block. module.ini, MODULE.md,
+# LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new MarketPrices (default False), MarketReviewHours (6), MarketStepPercent (5) and
+# MarketMaxPercent (200): town stock prices move with what sells (FPC-538). Saved to LivingPopulation-marketprices.txt
+# next to the status snapshot. module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are
+# already listed.
+# Living Population module.ini: new BotStalls (default False), BotStallTowns and BotStallRotateHours: living bots keep an
+# [Offline] store in town while they hunt (FPC-593). FakePlayers.ini: new FakePlayerTownCrowd (default True). Both files,
+# MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new MarketBoard (default True): the Community Board Market tab with item icons (FPC-594).
+# module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+# Living Population module.ini: new PlayerBuyOrders (default False), PlayerBuyOrderMax (5), PlayerBuyOrderHours (48):
+# players post buy orders on the Market tab (FPC-598). New BotsAtPlayerStores (default False): bots go live and trade
+# at players' private stores (FPC-599). Files already listed.
+# Living Population module.ini: new TraderMinItemPrice (1000, cheap loot to the NPC vendor, FPC-603) and RaidLootToTrader
+# (False, rare raid loot into the raider's bag, FPC-605). Files already listed.
+# Living Population module.ini: HuntersOwnLoot, BuyOrders, PlayerBuyOrders, GearFromBotsFirst, MarketPrices, ShotShops,
+# BotStalls, BotsAtPlayerStores and AnalysisExport are now True by default (a tester who set one keeps it). Files already listed.
+# The Plains of Dion lizardmen no longer crash on a living bot with no name (FPC-554). Scripts load from the datapack.
+game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
+# Living Population module.ini: new ZoneYieldLearning (default True), ZoneYieldMinKillsPerMinute (0.35),
+# ZoneYieldEvidenceMinutes (60) and ZoneYieldHalfLifeHours (3): bots share what they lately got out of each zone and skip
+# zones with almost nothing to fight (FPC-546). module.ini, MODULE.md, LivingPopulationModule.java and
+# tools/l2admin/index.html are already listed. The record is saved to LivingPopulation-zoneyield.txt next to the busy hours.
+# Living Population clans.ini: PlayerClanTithePercent may now be set up to 50 (was 10, FPC-610). clans.ini and
+# tools/l2admin/index.html (new Earned and Adena/h columns and the adena by grade table, FPC-611) are already listed.
+#
+#
+# Files first shipped in v0.4.9 or earlier that changed again in v0.4.10 or v0.4.11.
+# NPC.ini: the raid attack, defense and regen percents default to 75 (FPC-616).
 game/config/NPC.ini
-# The brain is now fpc_brain.py plus the brain_service folder (FPC-502). Both must ship together: the new
-# fpc_brain.py does not start without the folder.
+# The brain is fpc_brain.py plus the brain_service folder; both ship together with brain/setup_brain.bat (listed above).
 brain/fpc_brain.py
 brain/brain_service
-# The fallback updater's message about config files changed with FPC-503.
-launcher/update.ps1
-# The Living Population section in the control panel (FPC-504): the page and the item icon sheet it shows items with.
+# The control panel page: economy switches, adena by grade, Economy health and the raid settings.
 tools/l2admin/index.html
-tools/l2admin/item-icons.webp
-tools/l2admin/item-icons.js
-# Combined feature branch (public PRs #170, #145, #149, #127, #169): the module files it changes (module.ini, MODULE.md,
-# LivingPopulationModule.java, side_quests.tsv, l2admin) are already listed; these two were not. clans.ini is a config
-# file: the servers install it at their next start and keep the tester's changed settings.
-game/modules/living-population/config/clans.ini
-game/data/living/lines/help.call.txt
-# Datapack files changed by the combined fix branch (public PRs #164 to #168) that were not listed yet. Scripts and data
-# load from the datapack, not the jar, so they ship here.
-game/data/EnchantSkillTreeData.xml
-game/data/html/admin/getbuff_effects.htm
-game/data/html/admin/getbuff_skills.htm
-game/data/scripts/ai/bosses/Frintezza/Frintezza.java
-game/data/scripts/ai/others/BlackJudge/BlackJudge.java
-game/data/scripts/ai/others/CastleChamberlain/CastleChamberlain.java
-game/data/scripts/ai/others/CastleMercenaryManager/CastleMercenaryManager.java
-game/data/scripts/ai/others/MonumentOfHeroes/MonumentOfHeroes.java
-game/data/scripts/ai/others/NpcBuffers/NpcBuffersData.xml
-game/data/scripts/custom/EchoCrystals/EchoCrystals.java
-game/data/scripts/handlers/chat/commands/admin/AdminBuffs.java
-game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
-game/data/scripts/handlers/chat/commands/admin/AdminSiege.java
-game/data/scripts/handlers/items/PetFood.java
-game/data/scripts/handlers/skill/effects/BlockAbnormalSlot.java
-game/data/scripts/quests/Q00230_TestOfTheSummoner/Q00230_TestOfTheSummoner.java
-game/data/scripts/quests/Q00247_PossessorOfAPreciousSoul4/Q00247_PossessorOfAPreciousSoul4.java
-game/data/scripts/quests/Q00350_EnhanceYourWeapon/Q00350_EnhanceYourWeapon.java
-game/data/scripts/village_master/ClanMaster/9000-03.htm
-game/data/stats/npcs/13000-13099.xml
-game/data/stats/skills/00100-00199.xml
-game/data/stats/skills/00300-00399.xml
-game/data/stats/skills/00400-00499.xml
-game/data/stats/skills/01400-01499.xml
-game/data/stats/skills/03500-03599.xml
-game/data/stats/skills/05100-05199.xml
-game/data/stats/skills/07000-07099.xml
-game/data/xsd/skills.xsd
-game/data/xsd/spawns.xsd
-game/data/zones/dummy.xml
-game/modules/living-population/ZONE_COMBAT.md
-game/data/scripts/handlers/items/MercTicket.java
-#
-# ---- current release: v0.4.5 ----------------------------------------------
-# Castles, clan halls, Olympiad and noblesse for living bots, progression items (dyes, augments, fishing rewards),
-# race shares, NamedBots, the Rates.ini rework (never-drop list, no skill books switch, drop amount only on stackable
-# items), the custom buylist template and the startup warning fixes. The Java fixes (Elven Village lake, Catacomb of the
-# Heretic floor, cursed weapon bearers, Queen Ant nurses) ride in the jar.
-# module.ini, General.ini and Rates.ini overwrite the tester's copies, so their own changes must be redone after patching.
+# Living Population module files and clans.ini (clan goals, tithe up to 50, economy, raid checks, zone yield).
 game/modules/living-population/MODULE.md
-game/modules/living-population/module.json
 game/modules/living-population/config/module.ini
+game/modules/living-population/config/clans.ini
 game/modules/living-population/scripts/LivingPopulationModule.java
-game/modules/living-population/data/zones.xml
-game/modules/living-population/data/fight/side_quests.tsv
-game/modules/living-population/sql/install.sql
-game/data/scripts/conquerablehalls/BanditStronghold/BanditStronghold.java
-game/data/scripts/conquerablehalls/WildBeastReserve/WildBeastReserve.java
-game/data/scripts/conquerablehalls/RainbowSpringsChateau/RainbowSpringsChateau.java
-game/data/scripts/conquerablehalls/FortressOfTheDead/FortressOfTheDead.java
-game/data/scripts/conquerablehalls/FortressOfResistance/FortressOfResistance.java
-game/data/FakePlayerBehavior.xml
-game/data/buylists/custom/README.txt
-game/data/buylists/custom/TEMPLATE.xml.txt
-game/data/stats/npcs/60000-60278.xml
-game/config/General.ini
-game/config/Rates.ini
-tools/l2admin/index.html
-#
-# ---- previous release: v0.4.4 (kept so a tester one release behind catches up) ----
-# Hunting areas, Seven Signs, festival, Mammon, pets and mounts, stores, party rooms, recipe goals, the test gear module.
-# The v0.4.4 files already listed above (module files, zones.xml, side_quests.tsv, l2admin) are not repeated.
-game/modules/living-population/data/zone_combat.tsv
-game/modules/living-population/data/quest_places.xml
-game/modules/living-population/data/recipe_goals.tsv
-game/modules/living-population/data/fight/pet_quests.tsv
-game/config/Feature.ini
-game/data/scripts/handlers/bypass/npc/Festival.java
-game/data/scripts/handlers/skill/effects/EnergyDamage.java
-game/modules/test-gear/module.json
-game/modules/test-gear/MODULE.md
-game/modules/test-gear/config/module.ini
-game/modules/test-gear/scripts/TestGearModule.java
-
-# Missed upstream L2J Mobius fixes (backport/mobius-missed-clean): spawns, buylist, skills, fishing, tutorial and Dark Elf
-# dialogues, admin commands, the Forest of the Dead corpse AI, Living Population zone data and its saved-zone renames.
-# Player.ini (new CraftingInCombat) overwrites the tester copy. Release notes: testers delete game/data/teleporters/others/30162.xml
-# (its list moved to others/IvoryTower/30162.xml; a patch cannot delete a file).
+# Player.ini: DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after dismissing a member (FPC-521).
 game/config/Player.ini
-game/data/buylists/3008200.xml
-game/data/scripts/ai/others/WastedCorpse.java
-game/data/scripts/handlers/chat/commands/admin/AdminShowQuests.java
-game/data/scripts/handlers/chat/commands/admin/AdminSpawn.java
-game/data/scripts/handlers/skill/effects/Pumping.java
-game/data/scripts/handlers/skill/effects/Reeling.java
-game/data/scripts/quests/Q00255_Tutorial/Q00255_Tutorial.java
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22aa.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ab.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22b.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ba.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22bb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22c.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ca.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22cb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22cc.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22d.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22da.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22db.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22e.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ea.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22eb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22f.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22fa.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22fb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22g.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ga.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22gb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22h.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22i.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22j.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22k.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ka.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22kb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22l.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22m.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22n.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22na.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22nb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22o.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22oa.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22ob.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22p.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22pa.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22pb.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22q.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_22w.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_28.htm
-game/data/scripts/quests/Q00255_Tutorial/tutorial_29.htm
-game/data/scripts/village_master/DarkElfChange1/30462-31.html
-game/data/scripts/village_master/DarkElfChange1/30462-32.html
-game/data/scripts/village_master/DarkElfChange2/30474-04.html
-game/data/scripts/village_master/DarkElfChange2/30474-11.html
-game/data/spawns/Goddard/WallOfArgos.xml
-game/data/spawns/Rune/PrimevalIsle.xml
-game/data/stats/skills/01300-01399.xml
-game/data/teleporters/others/IvoryTower/30162.xml
-game/modules/living-population/data/zone_renames.tsv
+
+# Classic P110 login endpoint; existing Interlude settings are preserved during config update.
+login/config/Server.ini

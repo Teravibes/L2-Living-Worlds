@@ -29,6 +29,8 @@ import org.l2jmobius.gameserver.data.holders.PetData;
 import org.l2jmobius.gameserver.data.holders.PetLevelData;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.enums.player.MountType;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * @author Zoey76
@@ -36,6 +38,7 @@ import org.l2jmobius.gameserver.model.actor.enums.player.MountType;
 public class PetDataTable implements IXmlReader
 {
 	private final Map<Integer, PetData> _pets = new ConcurrentHashMap<>();
+	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // pet npc id -> the file it was loaded from
 	
 	protected PetDataTable()
 	{
@@ -46,7 +49,19 @@ public class PetDataTable implements IXmlReader
 	public void load()
 	{
 		_pets.clear();
+		_sources.clear();
 		parseDatapackDirectory("data/stats/pets", false);
+		
+		// Pets of enabled modules, after the stock folder: a module pet with a stock pet's npc id is skipped. The same
+		// folder may hold PetSkillData files; they have no <pet> rows and are read by PetSkillData.
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.PETS, false))
+		{
+			if (isValidXmlFile(file))
+			{
+				parseFile(file);
+			}
+		}
+		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _pets.size() + " pets.");
 	}
 	
@@ -60,6 +75,11 @@ public class PetDataTable implements IXmlReader
 			{
 				final int npcId = parseInteger(d.getAttributes(), "id");
 				final int itemId = parseInteger(d.getAttributes(), "itemId");
+				if (ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "pet " + npcId, _sources.get(npcId), file))
+				{
+					continue;
+				}
+				
 				
 				// index ignored for now
 				final PetData data = new PetData(npcId, itemId);
@@ -144,6 +164,7 @@ public class PetDataTable implements IXmlReader
 					}
 				}
 				
+				_sources.put(npcId, file);
 				_pets.put(npcId, data);
 			}
 		}

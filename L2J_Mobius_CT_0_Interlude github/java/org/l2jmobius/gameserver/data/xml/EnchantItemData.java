@@ -18,8 +18,8 @@ package org.l2jmobius.gameserver.data.xml;
 
 import java.io.File;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 import org.w3c.dom.Document;
@@ -30,6 +30,8 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantScroll;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * Loads item enchant data.
@@ -37,7 +39,9 @@ import org.l2jmobius.gameserver.model.item.instance.Item;
  */
 public class EnchantItemData implements IXmlReader
 {
-	private final Map<Integer, EnchantScroll> _scrolls = new HashMap<>();
+	private volatile Map<Integer, EnchantScroll> _scrolls = new ConcurrentHashMap<>();
+	private Map<Integer, EnchantScroll> _loading; // what a load fills; swapped in whole at its end, so a reload never loses a scroll
+	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // scroll id -> the file it was loaded from
 	
 	/**
 	 * Instantiates a new enchant item data.
@@ -50,8 +54,23 @@ public class EnchantItemData implements IXmlReader
 	@Override
 	public synchronized void load()
 	{
-		_scrolls.clear();
+		_loading = new ConcurrentHashMap<>();
+		_sources.clear();
 		parseDatapackFile("data/EnchantItemData.xml");
+		
+		// Enchant scrolls of enabled modules (any .xml file name), after the stock file: a module scroll with a stock
+		// scroll's id is skipped: stock wins.
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.ENCHANT_SCROLLS))
+		{
+			for (File file : ModuleResourceRegistry.sortedFiles(moduleRoot, true)) // one by one in name order: a duplicate inside a module resolves the same way every start
+			{
+				if (isValidXmlFile(file))
+				{
+					parseFile(file);
+				}
+			}
+		}
+		_scrolls = _loading;
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _scrolls.size() + " enchant scrolls.");
 	}
 	
@@ -88,7 +107,11 @@ public class EnchantItemData implements IXmlReader
 								}
 							}
 							
-							_scrolls.put(item.getId(), item);
+							if (!ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "enchant scroll " + item.getId(), _sources.get(item.getId()), file))
+							{
+								_loading.put(item.getId(), item);
+								_sources.put(item.getId(), file);
+							}
 						}
 						catch (NullPointerException e)
 						{

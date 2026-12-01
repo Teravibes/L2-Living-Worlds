@@ -314,11 +314,31 @@ final class ClanGoalDirector
 				}
 				if ((raids == null) || ClanGoals.stale(goal, now, settings))
 				{
+					final String why = (raids == null) ? "raids are off" : raids.clanRaidWhy(clanId); // read before the cancel drops it (FPC-514)
 					if (raids != null)
 					{
 						raids.cancelClanRaid(clanId);
 					}
-					_ledger.log(clanId, now, "Could not raise a party for " + bossName(raids, goal.target()));
+					_ledger.log(clanId, now, "Could not raise a party for " + bossName(raids, goal.target()) + ((why == null) ? "" : (": " + why)));
+					_ledger.rest(clanId, goal, now + settings.retryMs());
+					return null;
+				}
+				if (!raids.clanMayTake(goal.target(), clanId))
+				{
+					// The boss went down (an open party or another clan killed it) or another clan is on it: waiting out its respawn
+					// would hold the goal for days, so the leader looks for another boss (FPC-556).
+					raids.cancelClanRaid(clanId);
+					_ledger.log(clanId, now, "Gave up on " + bossName(raids, goal.target()) + ": it is down or another clan is after it");
+					_ledger.rest(clanId, goal, now + settings.retryMs());
+					return null;
+				}
+				final int inRange = membersInRange(raids, goal.target(), members);
+				if ((inRange >= 0) && (inRange < RAID_MEMBERS))
+				{
+					// The members outgrew the boss (or it left the list): a goal on a boss they can no longer go against would only wait out
+					// its stale time, so the leader looks for another boss at once (FPC-567).
+					raids.cancelClanRaid(clanId);
+					_ledger.log(clanId, now, "Gave up on " + bossName(raids, goal.target()) + ": only " + inRange + " members are still in its level range");
 					_ledger.rest(clanId, goal, now + settings.retryMs());
 					return null;
 				}
@@ -456,7 +476,7 @@ final class ClanGoalDirector
 				{
 					return null;
 				}
-				return raidGoal(raids, members, now, life, (boss, item, forBot) -> _ledger.resting(clan.getId(), kind, boss, forBot, now)); // requested once chosen
+				return raidGoal(raids, clan.getId(), members, now, life, (boss, item, forBot) -> _ledger.resting(clan.getId(), kind, boss, forBot, now)); // requested once chosen
 			}
 			default:
 			{
@@ -467,13 +487,18 @@ final class ClanGoalDirector
 
 	/**
 	 * A boss for the clan: one that drops a piece a member would put on (that member is the one it is for), else the strongest one
-	 * enough members are in range of, for the loot.
+	 * enough members are in range of, for the loot. Only a world boss that is up and that no other clan is after (FPC-556): before,
+	 * every clan took the first boss on the list, quest bosses a clan raid never takes included, and waited on it while it was dead.
 	 */
-	private static ClanGoals.Goal raidGoal(RaidDirector raids, List<ColdBot> members, long now, ColdLife.Context life, Resting resting)
+	static ClanGoals.Goal raidGoal(RaidDirector raids, int clanId, List<ColdBot> members, long now, ColdLife.Context life, Resting resting)
 	{
 		RaidDirector.BossInfo best = null;
 		for (RaidDirector.BossInfo boss : raids.bosses())
 		{
+			if (!raids.clanMayTake(boss.id(), clanId))
+			{
+				continue;
+			}
 			final List<ColdBot> able = new ArrayList<>();
 			for (ColdBot member : members)
 			{
@@ -482,7 +507,7 @@ final class ClanGoalDirector
 					able.add(member);
 				}
 			}
-			if (able.size() < 3)
+			if (able.size() < RAID_MEMBERS)
 			{
 				continue; // a clan raid is the clan's own: a few members at least
 			}
@@ -509,7 +534,7 @@ final class ClanGoalDirector
 
 	/** Whether a raid goal on this boss, for this drop and member, was dropped lately. */
 	@FunctionalInterface
-	private interface Resting
+	interface Resting
 	{
 		boolean test(int bossId, int item, long forBot);
 	}
@@ -741,6 +766,7 @@ final class ClanGoalDirector
 			return false; // gone, or not the clan's to hand out
 		}
 		final int itemId = piece.getId();
+		final BotSpares.Spare state = LivingClanWarehouse.stateOf(piece); // its enchant and augmentation go with it (FPC-484)
 		// Checked before the warehouse gives anything up, so a piece the member would not wear never leaves it.
 		if (member.isHotLock() || (ColdLife.wearGain(member, itemId, life) <= 0) || !LivingClans.withdrawObject(clan, objectId))
 		{
@@ -761,7 +787,12 @@ final class ClanGoalDirector
 				final int augId = member.getAugId();
 				final long loot = member.getLoot();
 				final Map<Integer, Long> held = member.getItems().held();
+				member.getSpares().add(state); // the piece it puts on takes it (ColdBot.setGear)
 				worn = !member.isHotLock() && ColdLife.wearRaidPiece(member, itemId, life, events);
+				if (!worn)
+				{
+					member.getSpares().remove(state); // it goes back to the warehouse with it, below
+				}
 				saved = worn && _dao.update(member);
 				if (worn && !saved)
 				{
@@ -787,7 +818,9 @@ final class ClanGoalDirector
 		{
 			if (!saved)
 			{
-				mark(clan, LivingClans.depositItem(clan, itemId, 1)); // not put on, or not saved: back to the warehouse, still the clan's
+				final Item back = LivingClans.depositItem(clan, itemId, 1);
+				LivingClanWarehouse.applyState(back, state.enchant(), state.augmentId()); // as it was (FPC-484)
+				mark(clan, back); // not put on, or not saved: back to the warehouse, still the clan's
 			}
 		}
 		if (!saved)
@@ -881,6 +914,15 @@ final class ClanGoalDirector
 						final Item item = LivingClans.depositItem(clan, itemId, 1);
 						mark(clan, item); // a member's own piece: the clan may hand it out
 						added = (item == null) ? 0 : 1;
+						if (item != null)
+						{
+							// A copy it held at an enchant or with an augmentation goes in with it when it holds no plainer copy (FPC-484).
+							for (BotSpares.Spare spare : member.getSpares().release(itemId, member.getItems().held().getOrDefault(itemId, 0L)))
+							{
+								LivingClanWarehouse.applyState(item, spare.enchant(), spare.augmentId());
+								break;
+							}
+						}
 					}
 					else
 					{
@@ -1030,6 +1072,30 @@ final class ClanGoalDirector
 				return "raid " + bossName(raids, goal.target()) + ((goal.item() == 0) ? " for the loot" : (" for " + name(goal.item()) + who));
 			}
 		}
+	}
+
+	/** How many members a clan raid goal needs in the boss's level range: to take the goal and to keep it (FPC-567). */
+	static final int RAID_MEMBERS = 3;
+
+	/** @return how many members' levels are in the boss's range, or -1 when the boss is not on the list (not loaded yet: the goal is kept) */
+	static int membersInRange(RaidDirector raids, int bossId, List<ColdBot> members)
+	{
+		for (RaidDirector.BossInfo boss : raids.bosses())
+		{
+			if (boss.id() == bossId)
+			{
+				int count = 0;
+				for (ColdBot member : members)
+				{
+					if (raids.inRange(boss, member.getLevel()))
+					{
+						count++;
+					}
+				}
+				return count;
+			}
+		}
+		return -1;
 	}
 
 	static String bossName(RaidDirector raids, int bossId)

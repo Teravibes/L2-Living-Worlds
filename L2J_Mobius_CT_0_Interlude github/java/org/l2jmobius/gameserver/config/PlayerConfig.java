@@ -179,6 +179,7 @@ public class PlayerConfig
 	public static boolean ALT_BLACKSMITH_USE_RECIPES;
 	public static boolean ALT_CLAN_LEADER_INSTANT_ACTIVATION;
 	public static int ALT_CLAN_JOIN_DAYS;
+	public static int ALT_CLAN_ACCEPT_DAYS_WHEN_DISMISSED;
 	public static int ALT_CLAN_CREATE_DAYS;
 	public static int ALT_CLAN_DISSOLVE_DAYS;
 	public static int ALT_ALLY_JOIN_DAYS_WHEN_LEAVED;
@@ -461,6 +462,8 @@ public class PlayerConfig
 		ALT_BLACKSMITH_USE_RECIPES = config.getBoolean("AltBlacksmithUseRecipes", true);
 		ALT_CLAN_LEADER_INSTANT_ACTIVATION = config.getBoolean("AltClanLeaderInstantActivation", false);
 		ALT_CLAN_JOIN_DAYS = config.getInt("DaysBeforeJoinAClan", 1);
+		final int clanAcceptDays = config.getInt("DaysBeforeAcceptNewMemberWhenDismissed", -1);
+		ALT_CLAN_ACCEPT_DAYS_WHEN_DISMISSED = (clanAcceptDays < 0) ? ALT_CLAN_JOIN_DAYS : clanAcceptDays; // -1 keeps the old rule: the same as DaysBeforeJoinAClan
 		ALT_CLAN_CREATE_DAYS = config.getInt("DaysBeforeCreateAClan", 10);
 		ALT_CLAN_DISSOLVE_DAYS = config.getInt("DaysToPassToDissolveAClan", 7);
 		ALT_ALLY_JOIN_DAYS_WHEN_LEAVED = config.getInt("DaysBeforeJoinAllyWhenLeaved", 1);

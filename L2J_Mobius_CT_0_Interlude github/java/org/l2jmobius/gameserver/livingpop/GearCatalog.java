@@ -18,7 +18,6 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -31,8 +30,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
-import org.l2jmobius.gameserver.config.GeneralConfig;
-import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.AugmentationData;
 import org.l2jmobius.gameserver.data.SpawnTable;
 import org.l2jmobius.gameserver.data.holders.ArmorSet;
@@ -86,6 +83,8 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	private final Map<String, List<LivingGear.Offer>> _offers = new ConcurrentHashMap<>();
 	private volatile TradeBlock _tradeBlocked = (id, buyer) -> false;
 	private volatile TradeBlock _orderable = (id, buyer) -> false;
+	private volatile java.util.function.Function<String, Set<Integer>> _stockFirst = town -> Set.of(); // FPC-540: the gear other bots sell in a town
+	private volatile int _tradePercent = 100; // FPC-540: GearTradePricePercent
 	private final Map<String, List<LivingGear.Offer>> _wishOffers = new ConcurrentHashMap<>(); // per town, with GearTrade off
 	private final Map<Integer, LivingGear.Fit> _fits = new ConcurrentHashMap<>();
 	private volatile List<LivingGear.Piece> _tradePool;
@@ -626,6 +625,30 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		_tradeBlocked = (blocked == null) ? ((id, buyer) -> false) : blocked;
 	}
 
+	/**
+	 * Stock first (FPC-540): a piece that other bots sell in a town (their listings, the trader's stock) is not offered there
+	 * "from another player" as well, so the bot buys theirs and pays them.
+	 * @param stock town name to the pieces on sale in its stock (an empty set when the switch is off)
+	 */
+	public void setStockFirst(java.util.function.Function<String, Set<Integer>> stock)
+	{
+		_stockFirst = (stock == null) ? (town -> Set.of()) : stock;
+	}
+
+	/**
+	 * @param percent GearTradePricePercent: what a piece bought "from another player" costs, in percent of its reference
+	 *            price (100 = the reference price, as before FPC-540)
+	 */
+	public void setTradePricePercent(int percent)
+	{
+		final int clamped = Math.max(1, percent);
+		if (clamped != _tradePercent)
+		{
+			_tradePercent = clamped;
+			_offers.clear(); // built again at the new price
+		}
+	}
+
 	/** Whether a piece is held back from GearTrade for a buyer. */
 	@FunctionalInterface
 	public interface TradeBlock
@@ -681,10 +704,11 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		syncFilter();
 		final List<LivingGear.Offer> all = (town == null) ? tradeOffers(Map.of()) : townOffers(town);
 		final TradeBlock blocked = _tradeBlocked;
+		final Set<Integer> stocked = (town == null) ? Set.of() : _stockFirst.apply(town.name());
 		final List<LivingGear.Offer> open = new ArrayList<>(all.size());
 		for (LivingGear.Offer offer : all)
 		{
-			if (offer.shop() || !blocked.blocked(offer.piece().itemId(), buyer))
+			if (offer.shop() || (!blocked.blocked(offer.piece().itemId(), buyer) && !stocked.contains(offer.piece().itemId())))
 			{
 				open.add(offer);
 			}
@@ -980,7 +1004,8 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		{
 			if (!sold.containsKey(piece.itemId()))
 			{
-				offers.add(new LivingGear.Offer(piece, tradePrice(ItemData.getInstance().getTemplate(piece.itemId())), false));
+				final long price = tradePrice(ItemData.getInstance().getTemplate(piece.itemId()));
+				offers.add(new LivingGear.Offer(piece, ((_tradePercent == 100) || (price <= 0L)) ? price : Math.max(1L, (price / 100L) * _tradePercent + ((price % 100L) * _tradePercent) / 100L), false)); // GearTradePricePercent (FPC-540)
 			}
 		}
 		return offers;
@@ -1029,10 +1054,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		if (prices == null)
 		{
 			prices = new HashMap<>();
-			for (int listId : buyListIds())
+			for (BuyListHolder holder : BuyListData.getInstance().getBuyLists())
 			{
-				final BuyListHolder holder = BuyListData.getInstance().getBuyList(listId);
-				if ((holder == null) || (holder.getNpcsAllowed() == null) || merchantSpots(holder.getNpcsAllowed()).isEmpty())
+				if ((holder.getNpcsAllowed() == null) || merchantSpots(holder.getNpcsAllowed()).isEmpty())
 				{
 					continue;
 				}
@@ -1049,7 +1073,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return prices.getOrDefault(itemId, 0L);
 	}
 
-	/** The buylists that sell gear, with the spots their merchants stand at. Read once from the buylist files. */
+	/** The buylists that sell gear (as loaded: stock, custom and module lists), with the spots their merchants stand at. */
 	private List<ShopList> shopLists()
 	{
 		syncFilter();
@@ -1059,10 +1083,9 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			return lists;
 		}
 		lists = new ArrayList<>();
-		for (int listId : buyListIds())
+		for (BuyListHolder holder : BuyListData.getInstance().getBuyLists())
 		{
-			final BuyListHolder holder = BuyListData.getInstance().getBuyList(listId);
-			if ((holder == null) || (holder.getNpcsAllowed() == null))
+			if (holder.getNpcsAllowed() == null)
 			{
 				continue;
 			}
@@ -1134,40 +1157,6 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			}
 		}
 		return merchants;
-	}
-
-	/** The buylist ids, from the buylist file names (the file name is the list id). */
-	private static List<Integer> buyListIds()
-	{
-		final List<Integer> ids = new ArrayList<>();
-		for (String folder : new String[]
-		{
-			"data/buylists",
-			"data/buylists/custom"
-		})
-		{
-			final File[] files = (folder.endsWith("custom") && !GeneralConfig.CUSTOM_BUYLIST_LOAD) ? null : new File(ServerConfig.DATAPACK_ROOT, folder).listFiles(); // the custom lists count only when the server loads them
-			if (files == null)
-			{
-				continue;
-			}
-			for (File file : files)
-			{
-				final String name = file.getName();
-				if (file.isFile() && name.endsWith(".xml"))
-				{
-					try
-					{
-						ids.add(Integer.parseInt(name.substring(0, name.length() - 4)));
-					}
-					catch (NumberFormatException e)
-					{
-						// not a buylist file
-					}
-				}
-			}
-		}
-		return ids;
 	}
 
 	private static boolean near(List<Point> merchants, Town town)

@@ -238,13 +238,17 @@ the talking.
 if it isn't already present. You just choose how the bots "think":
 
 - **Ollama** - a free local model that runs on your own PC (needs a decent
-  GPU/CPU; the setup installs Ollama and downloads a few GB the first time), or
-- **DeepSeek** - a cloud API (works on any PC, needs an API key you paste in).
+  GPU/CPU; the setup installs Ollama and downloads a few GB the first time),
+- **KoboldCPP** - a free local model you run yourself in KoboldCPP
+  (https://github.com/LostRuins/koboldcpp); the setup only asks for its address,
+  default http://localhost:5001, or
+- **a cloud API** - DeepSeek, OpenAI, Groq, OpenRouter or Mistral (works on any
+  PC, needs an API key you paste in).
 
 ## Turn it on
 
 1. Double-click **setup_brain.bat** in this folder. It installs Python if needed,
-   asks whether to use Ollama or DeepSeek, sets everything up, and starts the
+   asks which provider to use, sets everything up, and starts the
    brain on http://127.0.0.1:5000. After this first run it is remembered, so
    double-clicking it again just starts the brain - no more questions. To switch
    provider later, run **setup_brain.bat --reset**.

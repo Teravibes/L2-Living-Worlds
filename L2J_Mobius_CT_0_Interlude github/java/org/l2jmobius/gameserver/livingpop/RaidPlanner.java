@@ -396,9 +396,16 @@ public final class RaidPlanner
 	 * @param othersSpent the share of the other members' HP the fight takes (1 when they fall)
 	 * @param damageGains each member's measured damage multiple (4.0), or null
 	 * @param tankId the member who holds the boss (the only one who drinks potions on 4.0), 0 when it has none
+	 * @param checks with {@link Params#checks}: the raid checks' numbers and which failed, for the log; null otherwise
 	 */
-	public record Team(List<Member> members, double killSeconds, double ratio, double winChance, double tankSpent, double othersSpent, List<Double> damageGains, long tankId)
+	public record Team(List<Member> members, double killSeconds, double ratio, double winChance, double tankSpent, double othersSpent, List<Double> damageGains, long tankId, String checks)
 	{
+		/** No raid checks run (see {@link Params#checks}). */
+		public Team(List<Member> members, double killSeconds, double ratio, double winChance, double tankSpent, double othersSpent, List<Double> damageGains, long tankId)
+		{
+			this(members, killSeconds, ratio, winChance, tankSpent, othersSpent, damageGains, tankId, null);
+		}
+
 		/** A fight whose HP spent is not known: the share the fight lasts over the time the team lasts; no per-member gains. */
 		public Team(List<Member> members, double killSeconds, double ratio, double winChance)
 		{
@@ -434,9 +441,17 @@ public final class RaidPlanner
 	 * @param healSeconds how long a healer can heal at full strength before its mana is spent, after which it heals a quarter as much
 	 * @param maxFightSeconds the longest fight the team keeps up (the boss's skills and the party's mana give out)
 	 * @param skillSeconds the seconds between two uses of one boss skill (at least; a skill with a longer reuse waits that long)
+	 * @param checks the raid checks (FPC-573): pass or fail instead of the win chance from how long the tank lasts, and the healers' heal from their
+	 *            MP over the whole fight; null: the win chance and the healSeconds rule, as before (sieges, sepulchers, rifts)
 	 */
-	public record Params(int minSize, int maxSize, double minWinChance, double hitScale, double burst, double buffCap, double healSeconds, double maxFightSeconds, double skillSeconds, double clanWeight)
+	public record Params(int minSize, int maxSize, double minWinChance, double hitScale, double burst, double buffCap, double healSeconds, double maxFightSeconds, double skillSeconds, double clanWeight, Checks checks)
 	{
+		/** No raid checks. */
+		public Params(int minSize, int maxSize, double minWinChance, double hitScale, double burst, double buffCap, double healSeconds, double maxFightSeconds, double skillSeconds, double clanWeight)
+		{
+			this(minSize, maxSize, minWinChance, hitScale, burst, buffCap, healSeconds, maxFightSeconds, skillSeconds, clanWeight, null);
+		}
+
 		/** No clan weighting. */
 		public Params(int minSize, int maxSize, double minWinChance, double hitScale, double burst, double buffCap, double healSeconds, double maxFightSeconds, double skillSeconds)
 		{
@@ -446,6 +461,64 @@ public final class RaidPlanner
 		public static Params defaults()
 		{
 			return new Params(6, 9, 0.8, 70.0, 1.0, 1.8, 240.0, 1800.0, 15.0);
+		}
+
+		/** @return these limits with another longest fight (the checks kept) */
+		public Params withMaxFight(double seconds)
+		{
+			return new Params(minSize, maxSize, minWinChance, hitScale, burst, buffCap, healSeconds, seconds, skillSeconds, clanWeight, checks);
+		}
+
+		/** @return these limits with other team sizes and win chance (the checks kept) */
+		public Params withSizes(int min, int max, double winChance)
+		{
+			return new Params(min, max, winChance, hitScale, burst, buffCap, healSeconds, maxFightSeconds, skillSeconds, clanWeight, checks);
+		}
+	}
+
+	/**
+	 * The raid checks (FPC-573, as L2Solo's raid assessment): a team goes only when all four hold, and then wins at {@code passChance}.
+	 * @param maxFightSeconds the kill (minions included) must take no longer than this
+	 * @param damageOverRegen the team's damage a second must be at least this many times what the boss's side adds back a second (its minions
+	 *            coming back and its heals; the boss's own HP regen is not in the model)
+	 * @param tankSeconds the tank's HP must hold this many seconds of the hits that fall on it, before any heal
+	 * @param healMargin the healers' heal (from their MP over the whole fight) and the tank's potions must cover the damage the team takes a second
+	 *            this many times over
+	 * @param passChance the chance a team that passes wins (one that fails does not go)
+	 */
+	public record Checks(double maxFightSeconds, double damageOverRegen, double tankSeconds, double healMargin, double passChance)
+	{
+		public static Checks defaults()
+		{
+			return new Checks(720.0, 1.5, 12.0, 1.25, 0.95);
+		}
+	}
+
+	/**
+	 * A healer's heal as its MP allows it over a fight (FPC-573): it casts its heal every {@code everySeconds} while its MP (full at the start, plus
+	 * its regen) pays for it, so a long fight heals less a second than a short one.
+	 * @param perCast what one cast gives the patient
+	 * @param everySeconds the time one cast takes (cast, reuse or the bot's decision tick, the longest)
+	 * @param mpCost the MP one cast costs
+	 * @param maxMp the healer's MP at the start of the fight
+	 * @param mpRegen its MP regen a second, standing
+	 */
+	public record HealMana(double perCast, double everySeconds, double mpCost, double maxMp, double mpRegen)
+	{
+		/** @return the HP a second it heals over a fight this long */
+		public double perSecondOver(double seconds)
+		{
+			if ((everySeconds <= 0.0) || (perCast <= 0.0) || !(seconds > 0.0))
+			{
+				return 0.0;
+			}
+			if (Double.isInfinite(seconds))
+			{
+				return perCast * ((mpCost > 0.0) ? Math.min(1.0 / everySeconds, mpRegen / mpCost) : (1.0 / everySeconds));
+			}
+			final double byTime = seconds / everySeconds;
+			final double casts = (mpCost > 0.0) ? Math.min(byTime, (maxMp + (mpRegen * seconds)) / mpCost) : byTime;
+			return (casts * perCast) / seconds;
 		}
 	}
 
@@ -473,6 +546,16 @@ public final class RaidPlanner
 		 * @return what the party's buffs give it (null = nothing); the damage multiple is NOT capped (measured buffs are real; the cap is 2.0's)
 		 */
 		BuffGain gain(List<Member> party, Member member);
+
+		/**
+		 * @param healer a healer seat
+		 * @return its heal on its MP terms (FPC-573, used with {@link Params#checks}), or null when not known (its measured heal a second under the
+		 *         healSeconds rule)
+		 */
+		default HealMana healMana(Member healer)
+		{
+			return null;
+		}
 	}
 
 	/** A party's size; a raid of more is several parties acting as a command channel. */
@@ -719,7 +802,7 @@ public final class RaidPlanner
 		}
 		final double tankPotions = tank.potionHps() * tank.potionShare(kill); // a member drinks only while its potions last
 		final double full = Math.min(1.0, params.healSeconds() / kill);
-		final double heal = healing * (full + (0.25 * (1.0 - full)));
+		final double heal = (params.checks() == null) ? (healing * (full + (0.25 * (1.0 - full)))) : healOver(team, kill, full, buffs);
 		// The healers heal the tank first, then whoever else the area skills hurt (a perfect healer: optimistic).
 		final double tankNet = Math.max(0.0, tankLoad - heal - tankPotions);
 		final double othersNet = Math.max(0.0, othersLoad - Math.max(0.0, heal - Math.max(0.0, tankLoad - tankPotions)) - othersPotions);
@@ -757,13 +840,199 @@ public final class RaidPlanner
 		}
 		final double lasts = Math.min(tankLasts, othersLast);
 		final double ratio = lasts / kill;
-		final double win = (kill > params.maxFightSeconds()) ? 0.0 : Double.isInfinite(ratio) ? 1.0 : Math.max(0.0, Math.min(1.0, (ratio - 0.6) / 0.8));
+		double win = (kill > params.maxFightSeconds()) ? 0.0 : Double.isInfinite(ratio) ? 1.0 : Math.max(0.0, Math.min(1.0, (ratio - 0.6) / 0.8));
+		String checked = null;
+		final Checks checks = params.checks();
+		if (checks != null)
+		{
+			// The raid checks (FPC-573): pass or fail. The damage the party takes is counted before heals and potions, at its heaviest phase
+			// (while the minions first stand, or once they come and go).
+			final double tankIn = Math.max(tankLoad, tankLoadEarly);
+			final double othersIn = Math.max(othersLoad, (othersLoad - othersUp) + othersEarly);
+			final double teamDps = done(team, kill, damageMultiple, multiples) / kill;
+			final double addBack = regen + sideHeal;
+			final boolean fast = (kill <= checks.maxFightSeconds()) && (kill <= params.maxFightSeconds());
+			final boolean outdamages = teamDps >= (checks.damageOverRegen() * addBack);
+			final boolean holds = tankHp >= (checks.tankSeconds() * tankIn);
+			final boolean heals = (heal + tankPotions) >= (checks.healMargin() * (tankIn + othersIn));
+			win = (fast && outdamages && holds && heals) ? checks.passChance() : 0.0;
+			final StringBuilder why = new StringBuilder();
+			why.append("checks: kill ").append(Math.round(kill)).append(" s of ").append(Math.round(Math.min(checks.maxFightSeconds(), params.maxFightSeconds()))).append(fast ? " ok" : " FAIL");
+			why.append(", damage ").append(Math.round(teamDps)).append("/s vs ").append(Math.round(checks.damageOverRegen() * addBack)).append(" needed over regen").append(outdamages ? " ok" : " FAIL");
+			why.append(", tank ").append(Math.round(tankHp)).append(" HP vs ").append(Math.round(checks.tankSeconds() * tankIn)).append(" (").append(Math.round(checks.tankSeconds())).append(" s of hits)").append(holds ? " ok" : " FAIL");
+			why.append(", heal ").append(Math.round(heal)).append(" + potions ").append(Math.round(tankPotions)).append(" HP/s vs ").append(Math.round(checks.healMargin() * (tankIn + othersIn))).append(" needed").append(heals ? " ok" : " FAIL");
+			checked = why.toString();
+		}
 		// The HP the fight takes: the tank's until the boss falls (all of it when it falls first), the others' from the area hits.
 		final double tankTaken = (tankLasts <= kill) ? tankHp : ((tankNetEarly * Math.min(clear, kill)) + (tankNet * Math.max(0.0, kill - clear)));
 		final double tankSpent = (tankHp <= 0.0) ? 1.0 : Math.min(1.0, tankTaken / tankHp);
 		final double othersTaken = othersPhased ? ((othersNetEarly * Math.min(clear, kill)) + (othersNet * Math.max(0.0, kill - clear))) : (othersNet * kill);
 		final double othersSpent = (othersHp <= 0.0) ? 0.0 : (othersLast <= kill) ? 1.0 : Math.min(1.0, othersTaken / othersHp);
-		return new Team(List.copyOf(given), kill, ratio, win, tankSpent, othersSpent, (multiples == null) ? null : java.util.Arrays.stream(multiples).boxed().toList(), tank.id());
+		return new Team(List.copyOf(given), kill, ratio, win, tankSpent, othersSpent, (multiples == null) ? null : java.util.Arrays.stream(multiples).boxed().toList(), tank.id(), checked);
+	}
+
+	/**
+	 * @return the healers' heal a second over a fight this long (FPC-573): each one's on its MP terms when the host knows them, else its measured heal
+	 *         a second at full strength for the healSeconds share of the fight and a quarter after (the rule without checks)
+	 */
+	private static double healOver(List<Member> team, double kill, double full, Buffs buffs)
+	{
+		double heal = 0.0;
+		for (Member member : team)
+		{
+			if (member.seat() != Seat.HEALER)
+			{
+				continue;
+			}
+			final HealMana mana = (buffs == null) ? null : buffs.healMana(member);
+			heal += (mana == null) ? (member.healPerSecond() * (full + (0.25 * (1.0 - full)))) : mana.perSecondOver(kill);
+		}
+		return heal;
+	}
+
+	/**
+	 * A one line account of a planned fight, for the log (FPC-566): the tank's HP and P.Def with its party's buffs, the healing a second, the
+	 * others' average HP and defences, the team's damage, the measured buff gains, the boss's load a second on the tank and on each other member
+	 * (its plain hits and skills, minions left out), the kill time and how much of the tank's and the others' HP the fight takes (1 = they fall
+	 * before the boss). It changes nothing.
+	 * @param buffs the host's measure (null: the buffers' multiple on the whole team)
+	 */
+	public static String explain(Boss boss, Team team, Params params, Buffs buffs)
+	{
+		final List<Member> members = forSide(boss, team.members());
+		final int size = members.size();
+		double tankHp = 0.0;
+		double tankPDef = 0.0;
+		double tankMDef = 0.0;
+		double healing = 0.0;
+		double dps = 0.0;
+		double othersHp = 0.0;
+		double othersPDef = 0.0;
+		double othersMDef = 0.0;
+		int others = 0;
+		int healers = 0;
+		int buffers = 0;
+		int tanks = 0;
+		double gainDamage = 0.0;
+		double gainHp = 0.0;
+		double gainPDef = 0.0;
+		int weakGains = 0;
+		final double[] hps = new double[size];
+		final double[] pDefs = new double[size];
+		int tankAt = -1;
+		for (int i = 0; i < size; i++)
+		{
+			final Member member = members.get(i);
+			BuffGain got = BuffGain.NONE;
+			if (buffs != null)
+			{
+				final int start = (i / PARTY_SIZE) * PARTY_SIZE;
+				final BuffGain gain = buffs.gain(members.subList(start, Math.min(size, start + PARTY_SIZE)), member);
+				got = (gain == null) ? BuffGain.NONE : gain;
+			}
+			gainDamage += got.damage();
+			gainHp += got.hp();
+			gainPDef += got.pDef();
+			if ((got.hp() < 0.5) || (got.pDef() < 0.5) || (got.damage() < 0.5))
+			{
+				weakGains++;
+			}
+			hps[i] = member.hp() * Math.max(0.0, got.hp());
+			pDefs[i] = member.pDef() * Math.max(0.0, got.pDef());
+			dps += member.dps() * ((buffs == null) ? 1.0 : Math.max(0.0, got.damage()));
+			switch (member.seat())
+			{
+				case TANK ->
+				{
+					tanks++;
+					// The tank is the sturdiest tank seat, as fight picks it.
+					if ((tankAt < 0) || ((hps[i] * pDefs[i]) > (hps[tankAt] * pDefs[tankAt])))
+					{
+						tankAt = i;
+					}
+				}
+				case HEALER ->
+				{
+					healers++;
+					healing += member.healPerSecond();
+				}
+				case BUFFER -> buffers++;
+				default ->
+				{
+				}
+			}
+		}
+		final boolean tankFound = tankAt >= 0;
+		if (tankFound)
+		{
+			tankHp = hps[tankAt];
+			tankPDef = pDefs[tankAt];
+			tankMDef = members.get(tankAt).mDef();
+		}
+		for (int i = 0; i < size; i++)
+		{
+			if (i != tankAt)
+			{
+				othersHp += hps[i];
+				othersPDef += pDefs[i];
+				othersMDef += members.get(i).mDef();
+				others++;
+			}
+		}
+		double tankPower = boss.hitsPerSecond() * boss.pAtk();
+		double tankMagic = 0.0;
+		double areaPower = 0.0;
+		double areaMagic = 0.0;
+		double minionPower = 0.0;
+		double minionMagic = 0.0;
+		double minionHp = 0.0;
+		double minionRespawn = 0.0;
+		for (Strike strike : boss.strikes())
+		{
+			if (strike.hp() > 0.0)
+			{
+				// Its minions (FPC-571): their hits while they stand, their HP, their respawn.
+				minionPower += (strike.power() * strike.perSecond()) + strike.areaPower();
+				minionMagic += (strike.magicPower() * strike.perSecond()) + strike.areaMagic();
+				minionHp += strike.hp();
+				minionRespawn = Math.max(minionRespawn, strike.respawnSeconds());
+				continue;
+			}
+			if (strike.area())
+			{
+				areaPower += strike.power() * strike.perSecond();
+				areaMagic += strike.magicPower() * strike.perSecond();
+			}
+			else
+			{
+				tankPower += strike.power() * strike.perSecond();
+				tankMagic += strike.magicPower() * strike.perSecond();
+			}
+		}
+		final double scale = params.hitScale() * params.burst();
+		final double avgPDef = (others > 0) ? (othersPDef / others) : 0.0;
+		final double avgMDef = (others > 0) ? (othersMDef / others) : 0.0;
+		final double tankLoad = scale * (((tankPower + areaPower) / Math.max(1.0, tankPDef)) + ((tankMagic + areaMagic) / Math.max(1.0, tankMDef)));
+		final double areaLoad = (others > 0) ? (scale * ((areaPower / Math.max(1.0, avgPDef)) + (areaMagic / Math.max(1.0, avgMDef)))) : 0.0;
+		final StringBuilder sb = new StringBuilder();
+		sb.append(size).append(" bots (").append(tanks).append(" tank, ").append(healers).append(" healer, ").append(buffers).append(" buffer, ").append(size - tanks - healers - buffers).append(" damage); ");
+		sb.append(tankFound ? ("tank " + Math.round(tankHp) + " HP, P.Def " + Math.round(tankPDef) + ", M.Def " + Math.round(tankMDef)) : "no tank").append("; ");
+		sb.append("healing ").append(Math.round(healing)).append(" HP/s; ");
+		sb.append("others avg ").append((others > 0) ? Math.round(othersHp / others) : 0).append(" HP, P.Def ").append(Math.round(avgPDef)).append(", M.Def ").append(Math.round(avgMDef)).append("; ");
+		sb.append("team damage ").append(Math.round(dps)).append("/s; ");
+		sb.append("buff gains avg damage x").append(String.format(java.util.Locale.US, "%.2f", gainDamage / Math.max(1, size))).append(", HP x").append(String.format(java.util.Locale.US, "%.2f", gainHp / Math.max(1, size))).append(", P.Def x").append(String.format(java.util.Locale.US, "%.2f", gainPDef / Math.max(1, size))).append(" (").append(weakGains).append(" under x0.5); ");
+		sb.append("boss load on the tank ").append(Math.round(tankLoad)).append(" HP/s, area on each other ").append(Math.round(areaLoad)).append(" HP/s; ");
+		if (minionHp > 0.0)
+		{
+			final double minionLoad = scale * ((minionPower / Math.max(1.0, tankPDef)) + (minionMagic / Math.max(1.0, tankMDef)));
+			sb.append("minions ").append(Math.round(minionHp)).append(" HP in all, on the tank ").append(Math.round(minionLoad)).append(" HP/s while they stand").append((minionRespawn > 0.0) ? (", back after " + Math.round(minionRespawn) + " s") : "").append("; ");
+		}
+		sb.append("kill ").append(Double.isFinite(team.killSeconds()) ? (Math.round(team.killSeconds()) + " s") : "never").append(", HP taken: tank ").append(Math.round(team.tankSpent() * 100.0)).append("%, others ").append(Math.round(team.othersSpent() * 100.0)).append('%');
+		if (team.checks() != null)
+		{
+			sb.append("; ").append(team.checks());
+		}
+		return sb.toString();
 	}
 
 	/** @return the team with each member's magic share of damage at the side's magic factor (the team itself when the factor is 1 or nobody casts) */

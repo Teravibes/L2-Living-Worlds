@@ -1292,6 +1292,47 @@ class TimeoutBudgetTests(unittest.TestCase):
         self.assertEqual(module.JAVA_BRIDGE_TIMEOUT_SECONDS, 45.0)
 
 
+class KoboldCppProviderTests(unittest.TestCase):
+    """FPC-522: KoboldCPP is a local provider like Ollama: no key needed, its address can be moved."""
+
+    NAMES = ("PROVIDER", "MODEL", "KOBOLDCPP_URL", "KOBOLDCPP_API_KEY")
+
+    def _load_with_env(self, **env):
+        saved = {k: os.environ.get(k) for k in self.NAMES}
+        for k in self.NAMES:
+            os.environ.pop(k, None)
+        os.environ.update({k: str(v) for k, v in env.items()})
+        try:
+            return fresh_brain("fpc_brain_kobold_test")
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def test_defaults_need_no_key(self):
+        brain = self._load_with_env(PROVIDER="koboldcpp")
+        self.assertEqual("http://localhost:5001/v1", brain.config.BASE_URL)
+        self.assertEqual("koboldcpp", brain.config.MODEL)
+        self.assertTrue(brain.config._api_key)
+        self.assertEqual("http://localhost:5001/v1", str(brain.providers.client.base_url).rstrip("/"))
+
+    def test_url_override_adds_v1(self):
+        brain = self._load_with_env(PROVIDER="koboldcpp", KOBOLDCPP_URL="http://192.168.1.20:5002/")
+        self.assertEqual("http://192.168.1.20:5002/v1", brain.config.BASE_URL)
+        brain = self._load_with_env(PROVIDER="koboldcpp", KOBOLDCPP_URL="http://127.0.0.1:5003/v1")
+        self.assertEqual("http://127.0.0.1:5003/v1", brain.config.BASE_URL)
+
+    def test_password_is_used_as_key(self):
+        brain = self._load_with_env(PROVIDER="koboldcpp", KOBOLDCPP_API_KEY="secret-pass")
+        self.assertEqual("secret-pass", brain.config._api_key)
+
+    def test_url_override_does_not_move_other_providers(self):
+        brain = self._load_with_env(PROVIDER="ollama", KOBOLDCPP_URL="http://192.168.1.20:5002")
+        self.assertEqual("http://localhost:11434/v1", brain.config.BASE_URL)
+
+
 class TopicAndEchoTests(unittest.TestCase):
     """Topic rotation + anti-echo guards that keep a shared channel from grinding one subject into the ground
     and stop bots from parroting each other ('yeah windwalks lol')."""

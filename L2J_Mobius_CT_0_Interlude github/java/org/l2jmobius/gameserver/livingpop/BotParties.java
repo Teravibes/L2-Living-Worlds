@@ -521,4 +521,79 @@ public final class BotParties
 		}
 		return max - min;
 	}
+
+	/**
+	 * Brings a cold party spread over areas of one ground into one zone (FPC-576). The zone a member's class or pet quest hunts in comes first (the most
+	 * members on such quests), then the zone most members hunt, then the zone of the member with the lowest id. Members that are hot, neither hunting nor
+	 * resting, or in a zone the catalog does not know are left where they are.
+	 * @param members the party's members
+	 * @param catalog the zones
+	 * @param quests the quest tables, null for none
+	 * @param hot whether a bot is live
+	 * @param now the sim time
+	 * @return whether a member moved
+	 */
+	public static boolean gather(List<ColdBot> members, ZoneCatalog catalog, ColdQuest.Data quests, java.util.function.LongPredicate hot, long now)
+	{
+		final List<ColdBot> cold = new ArrayList<>();
+		for (ColdBot member : members)
+		{
+			if (!member.isHotLock() && !hot.test(member.getId()) && (member.getZone() != null) && (catalog.zone(member.getZone()) != null) && (ColdLife.isHunting(member.getActivity()) || ColdLife.RESTING.equals(member.getActivity())))
+			{
+				cold.add(member);
+			}
+		}
+		if ((cold.size() < 2) || (cold.stream().map(ColdBot::getZone).distinct().count() < 2))
+		{
+			return false;
+		}
+		final Map<String, Integer> questVotes = new HashMap<>();
+		final Map<String, Integer> huntVotes = new HashMap<>();
+		for (ColdBot member : cold)
+		{
+			huntVotes.merge(member.getZone(), 1, Integer::sum);
+			final ColdQuest.Task task = ((quests == null) || (member.getQuestSkipAt() > 0L)) ? null : ColdQuest.current(quests, ColdLife.questState(member, quests));
+			final ZoneCatalog.Zone questZone = ((task != null) && task.hunt() && (task.ground() != null)) ? ColdQuest.zoneOf(catalog, task.ground()) : null;
+			if ((questZone != null) && cold.stream().anyMatch(m -> m.getZone().equals(questZone.name())))
+			{
+				questVotes.merge(questZone.name(), 1, Integer::sum);
+			}
+		}
+		String target = null;
+		for (ColdBot member : cold.stream().sorted(Comparator.comparingLong(ColdBot::getId)).toList())
+		{
+			final String zone = member.getZone();
+			final int quest = questVotes.getOrDefault(zone, 0);
+			final int best = (target == null) ? -1 : questVotes.getOrDefault(target, 0);
+			if ((target == null) || (quest > best) || ((quest == best) && (huntVotes.get(zone) > huntVotes.get(target))))
+			{
+				target = zone;
+			}
+		}
+		final ZoneCatalog.Zone to = catalog.zone(target);
+		boolean moved = false;
+		for (ColdBot member : cold)
+		{
+			if (member.getZone().equals(to.name()) || to.spots().isEmpty())
+			{
+				continue;
+			}
+			final String from = member.getZone();
+			ZoneCatalog.Point spot = to.spots().get(0);
+			for (ZoneCatalog.Point p : to.spots())
+			{
+				if (Math.hypot(p.x() - member.getX(), p.y() - member.getY()) < Math.hypot(spot.x() - member.getX(), spot.y() - member.getY()))
+				{
+					spot = p;
+				}
+			}
+			member.setZone(to.name());
+			member.setX(spot.x());
+			member.setY(spot.y());
+			member.setZ(spot.z());
+			member.getDecisions().add(now, null, "Walked over from " + from + " to " + to.name() + " to hunt beside its party");
+			moved = true;
+		}
+		return moved;
+	}
 }

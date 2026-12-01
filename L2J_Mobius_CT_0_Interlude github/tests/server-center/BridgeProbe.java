@@ -13,6 +13,7 @@ public class BridgeProbe
 		{
 			ServerCenterBridge.prepare();
 			System.err.println("Early startup failure");
+			Logger.getLogger("probe").info("Config update: early info"); // Logged before log.cfg, must stay INFO.
 			java.util.logging.LogManager.getLogManager().readConfiguration(new java.io.ByteArrayInputStream(".level=INFO\n".getBytes(StandardCharsets.UTF_8)));
 		}
 		ServerCenterBridge.start();

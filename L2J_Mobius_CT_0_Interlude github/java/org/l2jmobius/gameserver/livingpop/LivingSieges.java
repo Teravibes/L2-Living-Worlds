@@ -399,7 +399,7 @@ public final class LivingSieges
 		if (fast != _owned)
 		{
 			// A server started above speed 1 shifts by the clock's saved offset: the dates were saved on real time (the stop hands them back, releaseClocks).
-			handOver(fast, fast ? (_seen1x ? _offset1x : LivingClock.offset()) : LivingClock.offset(), now);
+			handOver(fast, Math.max(0L, fast ? (_seen1x ? _offset1x : LivingClock.offset()) : LivingClock.offset()), now); // the sim clock never runs behind: a fresh clock reads a few ms below real time (FPC-553)
 		}
 		if (!fast)
 		{

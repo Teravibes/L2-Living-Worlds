@@ -41,6 +41,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.network.holders.CharacterInfoHolder;
 import org.l2jmobius.gameserver.network.holders.ClientHardwareInfoHolder;
+import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.network.serverpackets.LeaveWorld;
 import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
@@ -84,6 +85,58 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	private volatile long _lastFermataEquipmentPreview;
 	private volatile Object _macroSharingSession;
 	private ConnectionState _connectionState = ConnectionState.CONNECTED;
+	private volatile ProtocolProfile _protocolProfile = ProtocolProfile.INTERLUDE_746;
+	private volatile boolean _protocolProfileSelected;
+	private volatile boolean _classicProtocolRejected;
+	private volatile boolean _classicCryptReady;
+	private boolean _p110BasicActionsSent;
+
+	public boolean isClassicCryptReady()
+	{
+		return _classicCryptReady;
+	}
+
+	public ProtocolProfile getProtocolProfile()
+	{
+		return _protocolProfile == null ? ProtocolProfile.INTERLUDE_746 : _protocolProfile;
+	}
+
+	public boolean isProtocolProfileSelected()
+	{
+		return _protocolProfileSelected;
+	}
+
+	public synchronized boolean selectProtocolProfile(ProtocolProfile profile)
+	{
+		if ((profile == null) || _protocolProfileSelected || (_connectionState != ConnectionState.CONNECTED))
+		{
+			return false;
+		}
+		_protocolProfile = profile;
+		_protocolProfileSelected = true;
+		return true;
+	}
+
+	public boolean isClassicProtocolRejected()
+	{
+		return _classicProtocolRejected;
+	}
+
+	public void rejectClassicProtocol(String reason)
+	{
+		_classicProtocolRejected = true;
+		setProtocolOk(false);
+		LOGGER.fine("Classic session rejected: " + reason);
+		if (getProtocolProfile() == ProtocolProfile.CLASSIC_110)
+			LOGGER.warning("P110 session rejected: " + reason);
+		closeNow();
+	}
+
+	private boolean isPacketEncryptionEnabled()
+	{
+		return getProtocolProfile().requiresEncryption() || ServerConfig.PACKET_ENCRYPTION;
+	}
+
 	private Encryption _encryption = null;
 	private String _ip = "N/A";
 	private String _accountName;
@@ -112,6 +165,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	@Override
 	public void onDisconnection()
 	{
+		org.l2jmobius.gameserver.network.protocol.classic110.P110StoreSelection.clear(this);
 		LOGGER_ACCOUNTING.finer("Client disconnected: " + this);
 		CombatService.connectionEnded(this);
 		if (hasFermataCapability(FermataProtocol.NEARBY_NPC_HEALTH))
@@ -119,7 +173,10 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			NearbyHealthService.disconnected(this);
 		}
 		
-		LoginServerThread.getInstance().sendLogout(_accountName);
+		if (getProtocolProfile() == ProtocolProfile.CLASSIC_110)
+			org.l2jmobius.gameserver.network.protocol.classic110.P110Authentication.disconnected(this);
+		else
+			LoginServerThread.getInstance().sendLogout(_accountName);
 		MacroSharing.disconnect(this);
 		closeFermataPartyViews();
 		if ((_player == null) || !_player.isInOfflineMode())
@@ -133,9 +190,11 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	@Override
 	public boolean encrypt(Buffer data, int offset, int size)
 	{
-		if (ServerConfig.PACKET_ENCRYPTION && (_encryption != null))
+		if (isPacketEncryptionEnabled() && (_encryption != null))
 		{
 			_encryption.encrypt(data, offset, size);
+			if (getProtocolProfile().requiresEncryption())
+				_classicCryptReady = true;
 		}
 		
 		return true;
@@ -144,7 +203,14 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	@Override
 	public boolean decrypt(Buffer data, int offset, int size)
 	{
-		if (ServerConfig.PACKET_ENCRYPTION && (_encryption != null))
+		// Acquire cipher activation before reading the cipher state on the transport thread.
+		if (getProtocolProfile().requiresEncryption() && !_classicCryptReady)
+		{
+			rejectClassicProtocol("Encrypted input before key activation");
+			return false;
+		}
+
+		if (isPacketEncryptionEnabled() && (_encryption != null))
 		{
 			_encryption.decrypt(data, offset, size);
 		}
@@ -176,7 +242,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	public byte[] enableCrypt()
 	{
 		final byte[] key = BlowFishKeygen.getRandomKey();
-		if (ServerConfig.PACKET_ENCRYPTION)
+		if (isPacketEncryptionEnabled())
 		{
 			_encryption = new Encryption();
 			_encryption.setKey(key);
@@ -194,6 +260,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 	{
 		if (_player != player)
 		{
+			org.l2jmobius.gameserver.network.protocol.classic110.P110StoreSelection.clear(this);
 			CombatService.connectionEnded(this);
 			MacroSharing.disconnect(this);
 			closeFermataPartyViews();
@@ -258,6 +325,14 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			return;
 		}
 		
+		// Native UseItem validates replacement scrolls; the Classic dialog receives its slot acknowledgement separately.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ChooseInventoryItem)
+			&& org.l2jmobius.gameserver.network.protocol.classic110.P110EnchantPackets.replacing(this))
+		{
+			org.l2jmobius.gameserver.network.protocol.classic110.P110EnchantPackets.remember(this);
+			return;
+		}
+
 		// Only a negotiated session pays for the Fermata nearby health publication checks.
 		final boolean nearbyHealth = hasFermataCapability(FermataProtocol.NEARBY_NPC_HEALTH);
 		if (nearbyHealth)
@@ -265,14 +340,67 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			NearbyHealthService.beforePublication(this, packet);
 		}
 		
-		// Send the packet data.
-		writePacket(packet);
+		// Classic SellList must first open the combined merchant window.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.SellList sell))
+		{
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110MerchantPackets.openSell(sell));
+		}
+
+		// P110 receives a separate complete roster for every native clan subpledge.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll clan))
+		{
+			for (var roster : org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.rosters(clan)) writePacket(roster);
+			// Clearing the roster also clears Classic's local clan-authority flags.
+			if (_player != null) sendPacket(new org.l2jmobius.gameserver.network.serverpackets.UserInfo(_player));
+		}
+		else if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ExOlympiadUserInfo))
+		{
+			// Freeze actual sides before queued serialization; Classic also needs the participant's own row.
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110OlympiadPackets.status(packet));
+			var self = org.l2jmobius.gameserver.network.protocol.classic110.P110OlympiadPackets.selfStatus(packet, _player);
+			if (self != null) writePacket(self);
+		}
+		else
+		{
+			if (getProtocolProfile() == ProtocolProfile.CLASSIC_110 && org.l2jmobius.gameserver.network.protocol.classic110.P110StoreSelection.isWindow(packet))
+			{
+				synchronized (this)
+				{
+					org.l2jmobius.gameserver.network.protocol.classic110.P110StoreSelection.remember(this, packet);
+					writePacket(packet);
+				}
+			}
+			else writePacket(packet);
+		}
+
+		// Stock opens/clears the Classic window, so publish the sell pane after it.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.BuyList) && (_player != null))
+		{
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110MerchantPackets.sellPane(new org.l2jmobius.gameserver.network.serverpackets.SellList(_player), false));
+		}
 		
 		if (nearbyHealth)
 		{
 			NearbyHealthService.afterPublication(this, packet);
 		}
 		
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ItemList items))
+		{
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110GameplayPackets.questInventory(items));
+			org.l2jmobius.gameserver.network.protocol.classic110.P110AutoShots.synchronize(this);
+		}
+
+		// Classic inventory weight/capacity has its own immutable companion packet.
+		if (getProtocolProfile() == ProtocolProfile.CLASSIC_110)
+		{
+			var weight = org.l2jmobius.gameserver.network.protocol.classic110.P110InventoryWeight.companion(this, packet);
+			if (weight != null) writePacket(weight);
+			var friends = org.l2jmobius.gameserver.network.protocol.classic110.P110FriendPackets.companion(this, packet);
+			if (friends != null) writePacket(friends);
+			if (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ChooseInventoryItem)
+				org.l2jmobius.gameserver.network.protocol.classic110.P110EnchantPackets.remember(this);
+		}
+
 		// Run packet implementation.
 		packet.runImpl(_player);
 		
@@ -280,6 +408,21 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		if (_fermataCapabilities != 0)
 		{
 			FermataCompanions.afterSend(this, packet);
+		}
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.UserInfo))
+		{
+			Player subject = (Player) org.l2jmobius.gameserver.network.protocol.classic110.P110Fields.value(packet, "_player");
+			if (subject != null)
+			{
+				writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.equipment(subject));
+				writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.abnormal(subject));
+				writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.cubics(subject));
+				if (!_p110BasicActionsSent)
+				{
+					_p110BasicActionsSent = true;
+					writePacket(new org.l2jmobius.gameserver.network.protocol.classic110.P110BasicActions());
+				}
+			}
 		}
 	}
 	
@@ -671,6 +814,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			closeFermataPartyViews();
 		}
 		
+		if (connectionState == ConnectionState.AUTHENTICATED) _p110BasicActionsSent = false;
 		_connectionState = connectionState;
 		
 		// Leaving the world ends the Fermata nearby health subscription.

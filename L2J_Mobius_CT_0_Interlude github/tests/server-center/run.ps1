@@ -39,7 +39,8 @@ foreach ($mode in @('disabled', 'enabled', 'early', 'rotate')) {
                 if ($rows[1].message -ne "Split UTF-8: $([char]0x8865)$([char]0x7ed9)") { throw 'UTF-8 stdout lost' }
                 if ($rows[2].level -ne 'ERROR') { throw 'stderr severity lost' }
             } elseif ($mode -eq 'early') {
-                if ($rows.Count -ne 4 -or $rows[0].message -ne 'Early startup failure' -or $rows[1].level -ne 'WARN') { throw 'Early errors or post-config logs lost' }
+                if ($rows.Count -ne 5 -or $rows[0].message -ne 'Early startup failure' -or $rows[0].level -ne 'ERROR' -or $rows[2].level -ne 'WARN') { throw 'Early errors or post-config logs lost' }
+                if ($rows[1].message -ne 'Config update: early info' -or $rows[1].level -ne 'INFO') { throw 'Early JUL info shown as an error' }
             } else {
                 $files = @(Get-ChildItem 'log/server-center.*.jsonl')
                 if ($files.Count -ne 2 -or ($files | Where-Object Length -gt (4MB + 40KB))) { throw 'Journal retention is not bounded' }

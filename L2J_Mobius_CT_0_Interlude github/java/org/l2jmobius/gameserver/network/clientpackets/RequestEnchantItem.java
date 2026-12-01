@@ -35,7 +35,7 @@ import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.skill.CommonSkill;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.network.SystemMessageId;
-import org.l2jmobius.gameserver.network.serverpackets.EnchantResult;
+import org.l2jmobius.gameserver.network.protocol.classic110.P110EnchantPackets;
 import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.MagicSkillUse;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
@@ -80,7 +80,7 @@ public class RequestEnchantItem extends ClientPacket
 		if (player.isProcessingTransaction() || player.isInStoreMode())
 		{
 			player.setActiveEnchantItemId(Player.ID_NONE);
-			player.sendPacket(new EnchantResult(0));
+			player.sendPacket(P110EnchantPackets.outcome(player,0,2,0,0,0));
 			player.sendPacket(SystemMessageId.YOU_CANNOT_ENCHANT_WHILE_OPERATING_A_PRIVATE_STORE_OR_PRIVATE_WORKSHOP);
 			return;
 		}
@@ -90,7 +90,7 @@ public class RequestEnchantItem extends ClientPacket
 		if ((item == null) || (scroll == null))
 		{
 			player.setActiveEnchantItemId(Player.ID_NONE);
-			player.sendPacket(new EnchantResult(0));
+			player.sendPacket(P110EnchantPackets.outcome(player,0,2,0,0,0));
 			player.sendPacket(SystemMessageId.YOU_HAVE_CANCELLED_THE_ENCHANTING_PROCESS);
 			return;
 		}
@@ -106,7 +106,7 @@ public class RequestEnchantItem extends ClientPacket
 		if (!scrollTemplate.isValid(item) || (PlayerConfig.DISABLE_OVER_ENCHANTING && (item.getEnchantLevel() == scrollTemplate.getMaxEnchantLevel())))
 		{
 			player.setActiveEnchantItemId(Player.ID_NONE);
-			player.sendPacket(new EnchantResult(0));
+			player.sendPacket(P110EnchantPackets.outcome(player,0,2,0,0,0));
 			player.sendPacket(SystemMessageId.INAPPROPRIATE_ENCHANT_CONDITIONS);
 			return;
 		}
@@ -116,7 +116,7 @@ public class RequestEnchantItem extends ClientPacket
 		if (destroyedScrollItem == null)
 		{
 			player.setActiveEnchantItemId(Player.ID_NONE);
-			player.sendPacket(new EnchantResult(0));
+			player.sendPacket(P110EnchantPackets.outcome(player,0,2,0,0,0));
 			player.sendPacket(SystemMessageId.INCORRECT_ITEM_COUNT_2);
 			PunishmentManager.handleIllegalPlayerAction(player, player + " tried to enchant with a scroll he doesn't have", GeneralConfig.DEFAULT_PUNISH);
 			return;
@@ -138,7 +138,7 @@ public class RequestEnchantItem extends ClientPacket
 			if ((item.getOwnerId() != player.getObjectId()) || !item.isEnchantable())
 			{
 				player.setActiveEnchantItemId(Player.ID_NONE);
-				player.sendPacket(new EnchantResult(0));
+				player.sendPacket(P110EnchantPackets.outcome(player,0,2,0,0,0));
 				player.sendPacket(SystemMessageId.INAPPROPRIATE_ENCHANT_CONDITIONS);
 				return;
 			}
@@ -149,7 +149,7 @@ public class RequestEnchantItem extends ClientPacket
 				case ERROR:
 				{
 					player.setActiveEnchantItemId(Player.ID_NONE);
-					player.sendPacket(new EnchantResult(0));
+					player.sendPacket(P110EnchantPackets.outcome(player,0,2,0,0,0));
 					player.sendPacket(SystemMessageId.INAPPROPRIATE_ENCHANT_CONDITIONS);
 					break;
 				}
@@ -186,7 +186,7 @@ public class RequestEnchantItem extends ClientPacket
 						}
 					}
 					
-					player.sendPacket(new EnchantResult(item.getEnchantLevel()));
+					player.sendPacket(P110EnchantPackets.outcome(player,item.getEnchantLevel(),0,0,0,item.getEnchantLevel()));
 					
 					if (GeneralConfig.LOG_ITEM_ENCHANTS)
 					{
@@ -234,7 +234,7 @@ public class RequestEnchantItem extends ClientPacket
 					if (scrollTemplate.isSafe())
 					{
 						// Safe enchant: Remain old value.
-						player.sendPacket(new EnchantResult(0));
+						player.sendPacket(P110EnchantPackets.outcome(player,0,5,0,0,item.getEnchantLevel()));
 						player.sendMessage("Enchant failed. The enchant level for the corresponding item will be exactly retained.");
 						
 						if (GeneralConfig.LOG_ITEM_ENCHANTS)
@@ -289,7 +289,7 @@ public class RequestEnchantItem extends ClientPacket
 							
 							iu.addModifiedItem(item);
 							item.updateDatabase();
-							player.sendPacket(new EnchantResult(0));
+							player.sendPacket(P110EnchantPackets.outcome(player,0,3,0,0,0));
 							
 							if (GeneralConfig.LOG_ITEM_ENCHANTS)
 							{
@@ -327,7 +327,7 @@ public class RequestEnchantItem extends ClientPacket
 								// Unable to destroy item, cheater?
 								PunishmentManager.handleIllegalPlayerAction(player, "Unable to delete item on enchant failure from " + player + ", possible cheater !", GeneralConfig.DEFAULT_PUNISH);
 								player.setActiveEnchantItemId(Player.ID_NONE);
-								player.sendPacket(new EnchantResult(0));
+								player.sendPacket(P110EnchantPackets.outcome(player,0,2,0,0,0));
 								if (GeneralConfig.LOG_ITEM_ENCHANTS)
 								{
 									final StringBuilder sb = new StringBuilder();
@@ -368,11 +368,11 @@ public class RequestEnchantItem extends ClientPacket
 									iu.addNewItem(crystals);
 								}
 								
-								player.sendPacket(new EnchantResult(0));
+								player.sendPacket(P110EnchantPackets.outcome(player,0,1,crystalId,count,0));
 							}
 							else
 							{
-								player.sendPacket(new EnchantResult(0));
+								player.sendPacket(P110EnchantPackets.outcome(player,0,4,0,0,0));
 							}
 							
 							if (GeneralConfig.LOG_ITEM_ENCHANTS)

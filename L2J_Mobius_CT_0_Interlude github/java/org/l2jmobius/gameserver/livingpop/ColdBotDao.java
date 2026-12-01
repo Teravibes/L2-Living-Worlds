@@ -72,6 +72,8 @@ public class ColdBotDao
 	private static final String TABLE = "living_population_bots";
 	// The account PhantomManager creates Living Population characters on.
 	static final String LIVINGPOP_ACCOUNT = "living_population";
+	// The regular phantoms' account (PhantomManager.ACCOUNT_NAME_REGULAR), where a friend invite used to move a living bot.
+	private static final String REGULAR_ACCOUNT = "phantom_regular";
 
 	private static final String SELECT_ALL = "SELECT id,name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party,quests,carried_state,relationships,hennas FROM " + TABLE;
 	private static final String INSERT = "INSERT INTO " + TABLE + " (name,race,class_id,level,level_exp,sp,adena,region,x,y,z,activity,phase,created_at,updated_at,last_resolved_at,next_resolve_at,hot_lock,char_id,soulshots,potions,gear_tier,goal,reward_claimed,stats_json,zone,town,escapes,leg,loot,deaths,risk,quest,skills,gear,carried,warehouse,potion_kinds,arrows,party,quests,carried_state,relationships,hennas) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
@@ -195,37 +197,52 @@ public class ColdBotDao
 	{
 		try (Connection con = DatabaseFactory.getConnection())
 		{
-			final Set<String> existing = new HashSet<>();
-			try (PreparedStatement ps = con.prepareStatement("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?"))
-			{
-				ps.setString(1, TABLE);
-				try (ResultSet rs = ps.executeQuery())
-				{
-					while (rs.next())
-					{
-						existing.add(rs.getString(1).toLowerCase(Locale.ROOT));
-					}
-				}
-			}
-			if (existing.isEmpty())
-			{
-				return; // no table yet (install.sql creates it complete) or no permission to read the schema
-			}
-			for (String[] column : ADDED_COLUMNS)
-			{
-				if (!existing.contains(column[0]))
-				{
-					try (PreparedStatement ps = con.prepareStatement("ALTER TABLE " + TABLE + " ADD COLUMN " + column[0] + " " + column[1]))
-					{
-						ps.executeUpdate();
-					}
-					LOGGER.info("LivingPopulation: added column " + column[0] + " to " + TABLE + ".");
-				}
-			}
+			ensureColumns(con, TABLE, ADDED_COLUMNS);
+			ensureColumns(con, "living_town_listings", LISTING_COLUMNS);
 		}
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not check or add table columns: " + e.getMessage(), e);
+		}
+	}
+
+	// Columns added to living_town_listings after it was first created (FPC-537: when a hunter's own listing went up).
+	private static final String[][] LISTING_COLUMNS =
+	{
+		{
+			"listed_at",
+			"BIGINT NOT NULL DEFAULT 0"
+		},
+	};
+
+	private static void ensureColumns(Connection con, String table, String[][] columns) throws Exception
+	{
+		final Set<String> existing = new HashSet<>();
+		try (PreparedStatement ps = con.prepareStatement("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?"))
+		{
+			ps.setString(1, table);
+			try (ResultSet rs = ps.executeQuery())
+			{
+				while (rs.next())
+				{
+					existing.add(rs.getString(1).toLowerCase(Locale.ROOT));
+				}
+			}
+		}
+		if (existing.isEmpty())
+		{
+			return; // no table yet (install.sql creates it complete) or no permission to read the schema
+		}
+		for (String[] column : columns)
+		{
+			if (!existing.contains(column[0]))
+			{
+				try (PreparedStatement ps = con.prepareStatement("ALTER TABLE " + table + " ADD COLUMN " + column[0] + " " + column[1]))
+				{
+					ps.executeUpdate();
+				}
+				LOGGER.info("LivingPopulation: added column " + column[0] + " to " + table + ".");
+			}
 		}
 	}
 
@@ -362,6 +379,34 @@ public class ColdBotDao
 			}
 		}
 		return renamed;
+	}
+
+	/**
+	 * Gives back to the Living Population account every character a bot row is bound to that a friend invite moved to the
+	 * regular phantoms' account (FPC-629: befriending promoted any live phantom, living bots too). On that account the
+	 * friends system spawned it as a plain regular phantom, and the bot's own life, gifts and voice stopped. Runs at start,
+	 * before the rows are read; the friendship itself is kept.
+	 * @return how many characters were moved back (0 when none, or when the update fails, which is logged)
+	 */
+	public int restoreLivingAccounts()
+	{
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("UPDATE characters c JOIN " + TABLE + " b ON b.char_id=c.charId SET c.account_name=? WHERE c.account_name=?"))
+		{
+			ps.setString(1, LIVINGPOP_ACCOUNT);
+			ps.setString(2, REGULAR_ACCOUNT);
+			final int moved = ps.executeUpdate();
+			if (moved > 0)
+			{
+				LOGGER.info("LivingPopulation: moved " + moved + " befriended living bot character(s) back from the regular phantom account.");
+			}
+			return moved;
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not move befriended living bot characters back to their account: " + e.getMessage(), e);
+			return 0;
+		}
 	}
 
 	/**
@@ -530,6 +575,34 @@ public class ColdBotDao
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not delete bot '" + bot.getName() + "': " + e.getMessage(), e);
 			return false;
+		}
+	}
+
+	/**
+	 * @param charId a bot's character
+	 * @return {sex, face, hairStyle, hairColor} of the character (its bot stall's look, FPC-593), or null when it cannot be read
+	 */
+	public int[] looks(long charId)
+	{
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("SELECT sex, face, hairStyle, hairColor FROM characters WHERE charId=?"))
+		{
+			ps.setLong(1, charId);
+			try (ResultSet rs = ps.executeQuery())
+			{
+				return rs.next() ? new int[]
+				{
+					rs.getInt(1),
+					rs.getInt(2),
+					rs.getInt(3),
+					rs.getInt(4)
+				} : null;
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the look of character " + charId + ": " + e.getMessage(), e);
+			return null;
 		}
 	}
 
@@ -861,26 +934,36 @@ public class ColdBotDao
 		ps.executeUpdate();
 	}
 
-	/** Writes the trader's listings a bot's sale changed, with their current counts, on the bot's own connection. */
+	/**
+	 * Writes the listings a bot's sale changed, the trader's, the bot's own hunter listing (FPC-537) and a buyer's order
+	 * (FPC-539), with their current counts, on the bot's own connection.
+	 */
 	private static void saveTrader(Connection con, TownStock stock, long botId, List<String> sold) throws Exception
 	{
-		try (PreparedStatement replace = con.prepareStatement("REPLACE INTO living_town_listings (town,owner_id,item_id,quantity) VALUES (?,?,?,?)");
+		try (PreparedStatement replace = con.prepareStatement("REPLACE INTO living_town_listings (town,owner_id,item_id,quantity,listed_at) VALUES (?,?,?,?,?)");
 			PreparedStatement delete = con.prepareStatement("DELETE FROM living_town_listings WHERE town=? AND owner_id=? AND item_id=?"))
 		{
 			for (String entry : sold)
 			{
 				final int itemId = Integer.parseInt(entry.substring(0, entry.indexOf(':')));
 				final String town = entry.substring(entry.indexOf(':') + 1);
-				final long count = stock.count(town, TownStock.TRADER, itemId) + stock.pendingSale(botId, town, itemId);
-				final PreparedStatement ps = (count > 0) ? replace : delete;
-				ps.setString(1, town);
-				ps.setLong(2, TownStock.TRADER);
-				ps.setInt(3, itemId);
-				if (count > 0)
+				final Set<Long> owners = new HashSet<>(stock.pendingOwners(botId, town, itemId)); // a buy order's buyer too (FPC-539)
+				owners.add(TownStock.TRADER);
+				owners.add(TownStock.hunter(botId));
+				for (long owner : owners)
 				{
-					ps.setLong(4, count);
+					final long count = stock.count(town, owner, itemId) + stock.pendingSale(botId, town, owner, itemId);
+					final PreparedStatement ps = (count > 0) ? replace : delete;
+					ps.setString(1, town);
+					ps.setLong(2, owner);
+					ps.setInt(3, itemId);
+					if (count > 0)
+					{
+						ps.setLong(4, count);
+						ps.setLong(5, stock.listedAt(town, owner, itemId));
+					}
+					ps.addBatch();
 				}
-				ps.addBatch();
 			}
 			replace.executeBatch();
 			delete.executeBatch();

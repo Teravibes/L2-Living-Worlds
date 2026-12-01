@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Coins of Magic (quest 336): coin trader Ferris (Head Blacksmith). Interlude ratios. -->
+<list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../xsd/multisell.xsd">
+	<npcs>
+		<npc>30847</npc> <!-- Ferris (Head Blacksmith) -->
+	</npcs>
+	<item>
+		<!-- Blood Basilisk -->
+		<ingredient count="5" id="3474" />
+		<!-- Blood Succubus -->
+		<ingredient count="5" id="3476" />
+		<!-- Blood Dragon -->
+		<production count="1" id="3477" />
+	</item>
+	<item>
+		<!-- Silver Dryad -->
+		<ingredient count="5" id="3492" />
+		<!-- Silver Undine -->
+		<ingredient count="5" id="3495" />
+		<!-- Silver Dragon -->
+		<production count="1" id="3493" />
+	</item>
+	<item>
+		<!-- Gold Giant -->
+		<ingredient count="5" id="3484" />
+		<!-- Gold Wyrm -->
+		<ingredient count="5" id="3486" />
+		<!-- Gold Dragon -->
+		<production count="1" id="3481" />
+	</item>
+	<item>
+		<!-- Blood Basilisk -->
+		<ingredient count="10" id="3474" />
+		<!-- Blood Succubus -->
+		<ingredient count="10" id="3476" />
+		<!-- Beleth's Blood Dragon -->
+		<production count="1" id="3478" />
+	</item>
+</list>

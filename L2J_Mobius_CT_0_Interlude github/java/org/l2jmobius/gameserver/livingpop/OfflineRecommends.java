@@ -21,6 +21,7 @@ package org.l2jmobius.gameserver.livingpop;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLTransactionRollbackException;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,6 +52,14 @@ final class OfflineRecommends
 	/** Bot row id to when it next looks for a partner to recommend (real time); the first look comes one interval after it is first seen. */
 	// shortcut: never pruned (one small entry per bot ever seen, a few thousand at most); prune when bots can be deleted at run time.
 	private static final Map<Long, Long> NEXT = new ConcurrentHashMap<>();
+	/**
+	 * Every recommendation write of this class runs under this lock, one at a time. The pass hands each bot to the pool, so many
+	 * ran at once, and two of them (a giver clearing its list at the daily reset and adding to it, or A and B recommending each other)
+	 * locked the same rows in opposite order: MySQL killed one as a deadlock (FPC-526).
+	 */
+	private static final Object WRITE_LOCK = new Object();
+	/** How many times a write is tried when the database still picks it as a deadlock victim (a stock save of the same rows). */
+	private static final int WRITE_TRIES = 2;
 
 	private OfflineRecommends()
 	{
@@ -82,7 +91,17 @@ final class OfflineRecommends
 			NEXT.put(bot.getId(), now + RecommendRules.nextCheckMs(ThreadLocalRandom.current()));
 			if (due != null)
 			{
-				ThreadPool.execute(() -> recommend(bot, handoff, now)); // the locked database writes stay off the party pass
+				if (LivingClock.speed() > 1)
+				{
+					// FPC-552: above speed 1 the resolver holds the bot it resolves while it reads its party members, so a pool thread holding two bots
+					// (whileCold, lowest id first) could wait on it while it waits on them. On the resolver thread, which runs this pass, no other
+					// resolve is in flight.
+					recommend(bot, handoff, now);
+				}
+				else
+				{
+					ThreadPool.execute(() -> recommend(bot, handoff, now)); // the locked database writes stay off the party pass (at 1x the resolver holds no bot)
+				}
 			}
 		}
 	}
@@ -119,25 +138,40 @@ final class OfflineRecommends
 	 */
 	private static boolean give(ColdBot giver, ColdBot target, long now)
 	{
-		try (Connection con = DatabaseFactory.getConnection())
+		synchronized (WRITE_LOCK)
 		{
-			con.setAutoCommit(false);
-			try
+			for (int attempt = 1;; attempt++)
 			{
-				final boolean written = write(con, giver, target, now);
-				con.commit();
-				return written;
+				try (Connection con = DatabaseFactory.getConnection())
+				{
+					con.setAutoCommit(false);
+					try
+					{
+						final boolean written = write(con, giver, target, now);
+						con.commit();
+						return written;
+					}
+					catch (Exception e)
+					{
+						con.rollback();
+						throw e;
+					}
+				}
+				catch (SQLTransactionRollbackException e)
+				{
+					if (attempt < WRITE_TRIES)
+					{
+						continue; // rolled back whole: the next try starts from the rows as they are now
+					}
+					LOGGER.warning("OfflineRecommends: " + giver.getName() + " could not recommend " + target.getName() + " (the database was busy with the same rows): " + e.getMessage());
+					return false;
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "OfflineRecommends: " + giver.getName() + " could not recommend " + target.getName() + ": " + e.getMessage(), e);
+					return false;
+				}
 			}
-			catch (Exception e)
-			{
-				con.rollback();
-				throw e;
-			}
-		}
-		catch (Exception e)
-		{
-			LOGGER.log(Level.WARNING, "OfflineRecommends: " + giver.getName() + " could not recommend " + target.getName() + ": " + e.getMessage(), e);
-			return false;
 		}
 	}
 
@@ -263,38 +297,53 @@ final class OfflineRecommends
 	{
 		return handoff.whileCold(target, null, () ->
 		{
-			try (Connection con = DatabaseFactory.getConnection())
+			synchronized (WRITE_LOCK)
 			{
-				con.setAutoCommit(false);
-				try
+				for (int attempt = 1;; attempt++)
 				{
-					if (!raise(con, (int) target.getCharId()))
+					try (Connection con = DatabaseFactory.getConnection())
 					{
-						con.rollback();
-						return false; // at the cap: nothing written
-					}
-					if (!PlayerConfig.ALT_RECOMMEND)
-					{
-						try (PreparedStatement ps = con.prepareStatement("INSERT INTO character_recommends (charId,target_id) VALUES (?,?)"))
+						con.setAutoCommit(false);
+						try
 						{
-							ps.setInt(1, giverId);
-							ps.setInt(2, (int) target.getCharId());
-							ps.execute();
+							if (!raise(con, (int) target.getCharId()))
+							{
+								con.rollback();
+								return false; // at the cap: nothing written
+							}
+							if (!PlayerConfig.ALT_RECOMMEND)
+							{
+								try (PreparedStatement ps = con.prepareStatement("INSERT INTO character_recommends (charId,target_id) VALUES (?,?)"))
+								{
+									ps.setInt(1, giverId);
+									ps.setInt(2, (int) target.getCharId());
+									ps.execute();
+								}
+							}
+							con.commit();
+							return true;
+						}
+						catch (Exception e)
+						{
+							con.rollback();
+							throw e;
 						}
 					}
-					con.commit();
-					return true;
+					catch (SQLTransactionRollbackException e)
+					{
+						if (attempt < WRITE_TRIES)
+						{
+							continue;
+						}
+						LOGGER.warning("OfflineRecommends: could not count a recommendation for " + target.getName() + " (the database was busy with the same rows): " + e.getMessage());
+						return false;
+					}
+					catch (Exception e)
+					{
+						LOGGER.log(Level.WARNING, "OfflineRecommends: could not count a recommendation for " + target.getName() + ": " + e.getMessage(), e);
+						return false;
+					}
 				}
-				catch (Exception e)
-				{
-					con.rollback();
-					throw e;
-				}
-			}
-			catch (Exception e)
-			{
-				LOGGER.log(Level.WARNING, "OfflineRecommends: could not count a recommendation for " + target.getName() + ": " + e.getMessage(), e);
-				return false;
 			}
 		});
 	}

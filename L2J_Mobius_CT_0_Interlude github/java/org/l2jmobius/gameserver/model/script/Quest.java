@@ -4789,12 +4789,10 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 			return;
 		}
 		
-		// Apply quest item drop amount multiplier configuration.
-		int finalCount = count;
-		if (template.isQuestItem())
-		{
-			finalCount = (int) (count * RatesConfig.QUEST_ITEM_DROP_AMOUNT_MULTIPLIER);
-		}
+		// No quest item multiplier here: scripts give NPC hand-outs (receipts, letters, keys) through this call and check
+		// exact counts, so a multiplied amount could leave a quest unable to finish (FPC-631). The multiplier applies in
+		// giveItemRandomly, which caps the amount at the quest's limit.
+		final int finalCount = count;
 		
 		// Add items to player's inventory.
 		final Item item = player.getInventory().addItem(ItemProcessType.QUEST, itemId, finalCount, player, player.getTarget());

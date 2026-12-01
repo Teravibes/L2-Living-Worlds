@@ -60,6 +60,7 @@ import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
 import org.l2jmobius.gameserver.network.Disconnection;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.PacketLogger;
+import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.network.serverpackets.CharCreateFail;
 import org.l2jmobius.gameserver.network.serverpackets.CharCreateOk;
 import org.l2jmobius.gameserver.network.serverpackets.CharSelectionInfo;
@@ -340,7 +341,10 @@ public class CharacterCreate extends ClientPacket
 		Disconnection.of(client, newChar).storeAndDelete();
 		
 		final CharSelectionInfo cl = new CharSelectionInfo(client.getAccountName(), client.getSessionId().playOkID1);
-		client.sendPacket(cl);
+		if (client.getProtocolProfile() != ProtocolProfile.CLASSIC_110)
+		{
+			client.sendPacket(cl);
+		}
 		client.setCharSelection(cl.getCharInfo());
 	}
 	

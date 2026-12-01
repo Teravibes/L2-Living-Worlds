@@ -43,7 +43,8 @@ import java.util.logging.Logger;
 /**
  * Analysis export (the {@code AnalysisExport} setting): every decision any bot logs, one JSON line each, and a state sample
  * of every bot every few sim minutes, one CSV row each. Both use the simulation's clock, so a faster run ({@code SimSpeed})
- * gives sim-time curves. Files sit next to the snapshot file; each full file (past the size cap) becomes the next numbered copy {@code .1}, {@code .2} ... (see {@link #rotationTarget}).
+ * gives sim-time curves. Files sit next to the snapshot file; each full file (past the size cap) becomes the next numbered copy {@code .1}, {@code .2} ...; at speed 1
+ * only the newest {@link #setKeepChunks keep} copies stay (see {@link #rotationTarget(Path, int)}).
  * A new run ({@link #newRun}: a fresh or reset population, or the GM command) moves the files of the last run into
  * {@code LivingPopulation-runs/<sim time>/}, so every file pair holds one run.
  * Decisions are queued by whatever thread logs them and written by the resolver thread.
@@ -373,10 +374,17 @@ public final class SimExport implements DecisionLog.Sink
 		return file.resolveSibling(file.getFileName() + "." + n);
 	}
 
+	/** module.ini AnalysisKeepChunks: the numbered copies of each file kept at speed 1; 0 keeps every copy. */
+	private static volatile int _keepChunks = 2;
+
+	/** @param keep the numbered copies of each export file kept at speed 1 (module.ini AnalysisKeepChunks); 0 or less keeps every copy */
+	public static void setKeepChunks(int keep)
+	{
+		_keepChunks = Math.max(0, keep);
+	}
+
 	/**
-	 * Where a file that passed the size cap goes: the next free {@code .n}, at any speed. An existing copy is never
-	 * replaced: a {@code .1} left by a faster run would otherwise be lost to the next rotation at speed 1. The report
-	 * and the History page read {@code .1, .2 ... } and then the live file, oldest first.
+	 * Where a file that passed the size cap goes: the next free {@code .n}, every copy kept. See {@link #rotationTarget(Path, int)}.
 	 * @param file the full file
 	 * @return the copy to move it to
 	 */
@@ -386,6 +394,40 @@ public final class SimExport implements DecisionLog.Sink
 		while (Files.exists(chunk(file, highest + 1)))
 		{
 			highest++;
+		}
+		return chunk(file, highest + 1);
+	}
+
+	/**
+	 * Where a file that passed the size cap goes: the next free {@code .n}. An existing copy is never replaced, so a
+	 * {@code .1} left by a faster run is not lost to the next rotation at speed 1. With {@code keep} above 0 and that many
+	 * copies already there, the oldest ones are deleted and the rest move down (.2 to .1 ...) first, so the export of a
+	 * long run at speed 1 stays at most {@code (keep + 1)} times the size cap per file. The report and the History page
+	 * read {@code .1, .2 ... } and then the live file, oldest first.
+	 * @param file the full file
+	 * @param keep the copies to keep, 0 for every copy
+	 * @return the copy to move it to
+	 * @throws IOException when an old copy cannot be deleted or moved down
+	 */
+	public static Path rotationTarget(Path file, int keep) throws IOException
+	{
+		int highest = 0;
+		while (Files.exists(chunk(file, highest + 1)))
+		{
+			highest++;
+		}
+		if ((keep > 0) && (highest >= keep))
+		{
+			final int drop = (highest - keep) + 1; // the oldest copies that make room for the new one
+			for (int i = 1; i <= drop; i++)
+			{
+				Files.deleteIfExists(chunk(file, i));
+			}
+			for (int i = drop + 1; i <= highest; i++)
+			{
+				Files.move(chunk(file, i), chunk(file, i - drop));
+			}
+			highest = keep - 1;
 		}
 		return chunk(file, highest + 1);
 	}
@@ -402,7 +444,7 @@ public final class SimExport implements DecisionLog.Sink
 		}
 		if (Files.exists(file) && (Files.size(file) > _maxBytes))
 		{
-			Files.move(file, rotationTarget(file)); // never REPLACE_EXISTING: a copy that is there is kept
+			Files.move(file, rotationTarget(file, (LivingClock.speed() > 1) ? 0 : _keepChunks)); // never REPLACE_EXISTING: a copy that is there is kept (at speed 1 the oldest past AnalysisKeepChunks are dropped first)
 		}
 		final String body = ((header != null) && !Files.exists(file)) ? (header + text) : text;
 		Files.write(file, body.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE, StandardOpenOption.APPEND);

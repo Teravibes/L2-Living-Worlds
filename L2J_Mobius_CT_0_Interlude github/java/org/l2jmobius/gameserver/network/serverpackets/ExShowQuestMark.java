@@ -26,10 +26,18 @@ import org.l2jmobius.gameserver.network.ServerPackets;
 public class ExShowQuestMark extends ServerPacket
 {
 	private final int _questId;
+	private final int _questCondition;
 	
 	public ExShowQuestMark(int questId)
 	{
+		this(questId, 0);
+	}
+
+	/** Retain the native quest step for recipient protocols that include it. */
+	public ExShowQuestMark(int questId, int questCondition)
+	{
 		_questId = questId;
+		_questCondition = questCondition;
 	}
 	
 	@Override

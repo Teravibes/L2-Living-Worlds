@@ -36,6 +36,9 @@ import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.model.buylist.BuyListHolder;
 import org.l2jmobius.gameserver.model.buylist.Product;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
+import org.l2jmobius.gameserver.taskmanagers.BuyListTaskManager;
 import java.util.Collection;
 
 /**
@@ -46,7 +49,9 @@ public class BuyListData implements IXmlReader
 {
 	private static final Logger LOGGER = Logger.getLogger(BuyListData.class.getName());
 	
-	private final Map<Integer, BuyListHolder> _buyLists = new ConcurrentHashMap<>();
+	private volatile Map<Integer, BuyListHolder> _buyLists = new ConcurrentHashMap<>();
+	private Map<Integer, BuyListHolder> _loading; // what a load fills; swapped in whole at its end, so a reload never shows a half list
+	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // list id -> the file it was loaded from
 	
 	protected BuyListData()
 	{
@@ -56,14 +61,28 @@ public class BuyListData implements IXmlReader
 	@Override
 	public synchronized void load()
 	{
-		_buyLists.clear();
+		_loading = new ConcurrentHashMap<>();
+		_sources.clear();
 		parseDatapackDirectory("data/buylists", false);
 		if (GeneralConfig.CUSTOM_BUYLIST_LOAD)
 		{
 			parseDatapackDirectory("data/buylists/custom", false);
 		}
 		
-		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _buyLists.size() + " buyLists.");
+		// Buy lists of enabled modules, after the stock ones (a module list with a stock list's id is skipped: stock wins) and
+		// before the restock rows below, so module lists keep their limited stock across restarts too.
+		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.BUYLISTS))
+		{
+			for (File file : ModuleResourceRegistry.sortedFiles(moduleRoot, false)) // one by one in name order: a duplicate inside a module resolves the same way every start
+			{
+				if (isValidXmlFile(file))
+				{
+					parseFile(file);
+				}
+			}
+		}
+		
+		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _loading.size() + " buyLists.");
 		
 		try (Connection con = DatabaseFactory.getConnection();
 			Statement statement = con.createStatement();
@@ -75,7 +94,7 @@ public class BuyListData implements IXmlReader
 				final int itemId = rs.getInt("item_id");
 				final int count = rs.getInt("count");
 				final long nextRestockTime = rs.getLong("next_restock_time");
-				final BuyListHolder buyList = getBuyList(buyListId);
+				final BuyListHolder buyList = _loading.get(buyListId);
 				if (buyList == null)
 				{
 					LOGGER.warning("BuyList found in database but not loaded from xml! BuyListId: " + buyListId);
@@ -85,6 +104,10 @@ public class BuyListData implements IXmlReader
 				final Product product = buyList.getProductByItemId(itemId);
 				if (product == null)
 				{
+					if (ModuleResourceRegistry.getInstance().ownerOf(_sources.get(buyListId)) != null)
+					{
+						continue; // a module list dropped this item: its old row stays for when the module returns it
+					}
 					LOGGER.warning("ItemId found in database but not loaded from xml! BuyListId: " + buyListId + " ItemId: " + itemId);
 					continue;
 				}
@@ -99,6 +122,18 @@ public class BuyListData implements IXmlReader
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "Failed to load buyList data from database.", e);
+		}
+		
+		final Map<Integer, BuyListHolder> old = _buyLists;
+		_buyLists = _loading;
+		
+		// The replaced lists' products must not restock later and overwrite the saved rows of the new products.
+		for (BuyListHolder holder : old.values())
+		{
+			for (Product product : holder.getProducts())
+			{
+				BuyListTaskManager.getInstance().remove(product);
+			}
 		}
 		
 		// Project hook: the bot and phantom gear allow-list reads these buy lists.
@@ -176,7 +211,12 @@ public class BuyListData implements IXmlReader
 						}
 					}
 					
-					_buyLists.put(buyList.getListId(), buyList);
+					if (ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "buylist " + buyList.getListId(), _sources.get(buyList.getListId()), file))
+					{
+						continue;
+					}
+					_loading.put(buyList.getListId(), buyList);
+					_sources.put(buyList.getListId(), file);
 				}
 			}
 		}

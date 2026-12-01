@@ -34,8 +34,12 @@ import java.util.function.ToLongBiFunction;
  * Every change to a bot's purse is recorded with its kind ({@link Flow}), the bot's level band and its town; every item
  * that enters or leaves a town's stock, or goes to an NPC vendor, is recorded with its kind ({@link Move}). Records land in
  * five minute buckets kept for a day, so the view reads the last hour and the last 24 hours. It only counts: nothing in
- * the simulation reads it back. Pure (no game types), so the standalone test lane covers it. Not saved: it starts empty
- * at every start.
+ * the simulation reads it back. Pure (no game types), so the standalone test lane covers it. Saved as text
+ * ({@link #encode}) with the market file and read back at start.
+ * <p>
+ * Two more counters set the baseline of the shop economy work (FPC-536): adena that left the bot economy with nobody
+ * on the other side ({@link Vanish}), and an hourly trend of what the bots hold and how many wear gear below their
+ * level's grade ({@link #trend}), kept for a week.
  */
 public final class EconomyLedger
 {
@@ -52,6 +56,7 @@ public final class EconomyLedger
 		QUEST_REWARDS(true, true, "Quest rewards"),
 		REFUNDS(true, false, "Refunds and returned advances"),
 		BOT_TRADE_IN(true, false, "Paid by other bots"),
+		ORDER_REFUNDS(true, false, "Buy order adena given back"),
 		LIVE_PLAY_IN(true, true, "Net gain while live"),
 		LOTTERY_PRIZES(true, true, "Lottery prizes"),
 		RACE_PAYOUTS(true, true, "Monster Race payouts"),
@@ -59,6 +64,7 @@ public final class EconomyLedger
 		LOTTERY_TICKETS(false, true, "Lottery tickets"),
 		RACE_BETS(false, true, "Monster Race bets"),
 		SHOP_SHOTS(false, false, "Shots from the Merchant's shops"),
+		SHOT_STALLS(false, true, "Shots from the shot stalls when the crafters ran short"),
 		GEAR(false, true, "Gear"),
 		TELEPORTS(false, true, "Teleports"),
 		SIGNS_FEES(false, true, "Seven Signs: the Dawn joining fee"),
@@ -68,6 +74,7 @@ public final class EconomyLedger
 		RECIPES(false, false, "Recipes from town stock"),
 		CRAFT_MATERIALS(false, true, "Crafting materials from NPC shops"),
 		BOT_TRADE_OUT(false, false, "Paid to other bots"),
+		BUY_ORDERS(false, false, "Adena held for buy orders"),
 		ADVANCES_RETURNED(false, false, "Advances paid back"),
 		LIVE_PLAY_OUT(false, true, "Net spend while live");
 
@@ -106,6 +113,8 @@ public final class EconomyLedger
 		RAID_LOOT(true, "Raid loot into stock"),
 		FISHED(true, "Fishers' catch into stock"),
 		CRAFTED(true, "Crafted and put on sale"),
+		SOLD_TO_ORDERS(true, "Sold into bots' buy orders"),
+		REFINED(true, "Refined by crafters (Coke, Steel, Leather and the like)"),
 		BOUGHT_BACK(true, "Old shots bought back"),
 		RETURNED(true, "Materials returned to stock"),
 		FROM_TOWNS(true, "Surplus received from other towns"),
@@ -117,6 +126,7 @@ public final class EconomyLedger
 		CRYSTALLIZED(false, "Gear crystallized by crafters"),
 		CRYSTALS_MADE(true, "Crystals made by crafters"),
 		CRYSTALS_USED(false, "Crystals used in crafts"),
+		REFINE_USED(false, "Raw materials refined by crafters"),
 		QUEST_ITEMS(true, "Quest items given to bots"),
 		BLACKSMITH_USED(false, "Taken by blacksmiths"),
 		WYVERN_RIDES(false, "Crystals paid for wyvern rides"),
@@ -147,6 +157,45 @@ public final class EconomyLedger
 		}
 	}
 
+	/**
+	 * Adena a bot paid that nobody received: the price left the bot economy although the item came from a seller, not
+	 * an NPC shop. These are the payments the shop economy work replaces with trades between bots. The same adena is
+	 * also in the buyer's own flow (GEAR), so this is a breakdown of it, never added to the totals a second time.
+	 */
+	public enum Vanish
+	{
+		TRADER_STOCK(true, "Town trader stock bought by bots (the trader keeps the money)"),
+		GEAR_TRADE(true, "Gear bought as if from another player (no seller)"),
+		// Not vanished: what hunters' own loot brought them, by who bought it (FPC-539). Kept here so it shares the counting.
+		HUNTER_TO_BOT(false, "Hunters' listings bought by bots"),
+		HUNTER_TO_PLAYER(false, "Hunters' listings bought by players"),
+		HUNTER_TO_TRADER(false, "Hunters' listings the trader took after waiting"),
+		HUNTER_TO_ORDER(false, "Hunters' loot sold into buy orders"),
+		PLAYER_TO_ORDER(false, "Players' goods sold into buy orders at the bot stalls (paid from the held adena)"),
+		// FPC-540: gear bots bought from other bots (their listings and the trader's stock, crafted pieces, gear wish orders), to set beside GEAR_TRADE.
+		GEAR_FROM_BOTS(false, "Gear bought from other bots and town stock (listings, crafts, gear orders)");
+
+		private final boolean _vanish;
+		private final String _label;
+
+		Vanish(boolean vanish, String label)
+		{
+			_vanish = vanish;
+			_label = label;
+		}
+
+		/** @return true for adena nobody received, false for a breakdown of what hunters were paid */
+		public boolean vanish()
+		{
+			return _vanish;
+		}
+
+		public String label()
+		{
+			return _label;
+		}
+	}
+
 	/** Item id used for loot sold to a vendor as one lump of value, with no item identity. */
 	public static final int MIXED_LOOT = 0;
 
@@ -161,6 +210,20 @@ public final class EconomyLedger
 	private static final long DAY_MS = 24L * HOUR_MS;
 	private static final int TOP_ITEMS = 40;
 	private static final String NO_TOWN = "";
+	private static final int TREND_HOURS = 7 * 24; // the trend keeps a week of hourly points
+
+	/**
+	 * One hour of the trend: the bots, their adena together, and how many wear a weapon or chest piece below their level's grade;
+	 * since FPC-542 also the bots and their adena in each level band ({@link #BAND_STARTS}), so the health readout can tell whether
+	 * bots of the same levels grow richer hour by hour. Points saved before carry no bands (empty arrays).
+	 */
+	public record Point(long at, int bots, long adena, int weaponBehind, int armorBehind, int[] bandBots, long[] bandAdena)
+	{
+		public Point(long at, int bots, long adena, int weaponBehind, int armorBehind)
+		{
+			this(at, bots, adena, weaponBehind, armorBehind, new int[0], new long[0]);
+		}
+	}
 
 	private static final EconomyLedger GLOBAL = new EconomyLedger();
 
@@ -172,10 +235,15 @@ public final class EconomyLedger
 	{
 	}
 
+	private record VanishKey(Vanish kind, String town)
+	{
+	}
+
 	private static final class Bucket
 	{
 		final Map<MoneyKey, long[]> money = new HashMap<>(); // {adena, records}
 		final Map<MoveKey, long[]> moves = new HashMap<>(); // {count, adena}
+		final Map<VanishKey, long[]> vanished = new HashMap<>(); // {adena, records}
 	}
 
 	private final TreeMap<Long, Bucket> _buckets = new TreeMap<>(); // five minute index -> counts of the last hour
@@ -183,6 +251,7 @@ public final class EconomyLedger
 	private long _latest = Long.MIN_VALUE; // the newest five minute index recorded
 	private final Map<String, Map<Integer, Long>> _waitingSince = new HashMap<>(); // town -> item -> when the stock of it was last seen empty
 	private final Map<Long, Long> _hotAdjust = new HashMap<>(); // bot id -> adena recorded on its live character since it went live
+	private final TreeMap<Long, Point> _trend = new TreeMap<>(); // hour index -> the last point taken in that hour
 	private long _since = Long.MAX_VALUE;
 
 	/** @return the ledger the server records into */
@@ -272,6 +341,97 @@ public final class EconomyLedger
 	}
 
 	/**
+	 * Records adena a bot paid that nobody received (see {@link Vanish}).
+	 * @param kind which payment
+	 * @param town the town, or null when it is not known
+	 * @param adena how much; zero and less are ignored
+	 * @param now the time
+	 */
+	public synchronized void vanished(Vanish kind, String town, long adena, long now)
+	{
+		if ((kind == null) || (adena <= 0L))
+		{
+			return;
+		}
+		final long[] cell = bucket(now).vanished.computeIfAbsent(new VanishKey(kind, (town == null) ? NO_TOWN : town), k -> new long[2]);
+		cell[0] = Math.min(Long.MAX_VALUE / 4, cell[0] + adena);
+		cell[1]++;
+	}
+
+	/** {@link #vanished(Vanish, String, long, long)} at the current time. */
+	public void vanished(Vanish kind, String town, long adena)
+	{
+		vanished(kind, town, adena, LivingClock.now());
+	}
+
+	/**
+	 * Adena per {@link Vanish} kind over the last span.
+	 * @param town a town, or null for the whole server
+	 * @param spanMs how far back
+	 * @param now the time
+	 * @return kind to adena
+	 */
+	public synchronized Map<Vanish, Long> vanished(String town, long spanMs, long now)
+	{
+		final Map<Vanish, Long> totals = new EnumMap<>(Vanish.class);
+		for (Bucket bucket : window(spanMs, now))
+		{
+			bucket.vanished.forEach((key, cell) ->
+			{
+				if ((town == null) || town.equals(key.town()))
+				{
+					totals.merge(key.kind(), cell[0], Long::sum);
+				}
+			});
+		}
+		return totals;
+	}
+
+	/**
+	 * Takes the trend's point for the current hour: a later call in the same hour replaces it, so each hour keeps its last
+	 * look. Points older than a week are dropped.
+	 * @param bots how many bots there are
+	 * @param adena their adena together
+	 * @param weaponBehind how many wear a weapon below their level's grade (or none where their grade wants one)
+	 * @param armorBehind how many wear a chest piece below their level's grade (or none)
+	 * @param now the time
+	 */
+	public synchronized void trend(int bots, long adena, int weaponBehind, int armorBehind, long now)
+	{
+		trend(bots, adena, weaponBehind, armorBehind, Map.of(), now);
+	}
+
+	/**
+	 * {@link #trend(int, long, int, int, long)} with the bots and adena of each level band (FPC-542).
+	 * @param bands band index to the bots of that band and their adena
+	 */
+	public synchronized void trend(int bots, long adena, int weaponBehind, int armorBehind, Map<Integer, Holding> bands, long now)
+	{
+		final long hour = Math.floorDiv(now, HOUR_MS);
+		final int[] bandBots = new int[bands.isEmpty() ? 0 : BAND_STARTS.length];
+		final long[] bandAdena = new long[bandBots.length];
+		bands.forEach((band, holding) ->
+		{
+			if ((band != null) && (band >= 0) && (band < bandBots.length) && (holding != null))
+			{
+				bandBots[band] = Math.max(0, holding.bots());
+				bandAdena[band] = Math.max(0L, holding.adena());
+			}
+		});
+		_trend.put(hour, new Point(hour * HOUR_MS, Math.max(0, bots), Math.max(0L, adena), Math.max(0, weaponBehind), Math.max(0, armorBehind), bandBots, bandAdena));
+		while (!_trend.isEmpty() && (_trend.firstKey() <= (hour - TREND_HOURS)))
+		{
+			_trend.pollFirstEntry();
+		}
+	}
+
+	/** @return the trend's points, oldest first */
+	public synchronized List<Point> trend()
+	{
+		return new ArrayList<>(_trend.values());
+	}
+
+	/**
 	 * Notes adena paid to or taken from a bot's live character, which the purse capture when it cools would otherwise count
 	 * a second time as live play.
 	 * @param botId the bot
@@ -307,8 +467,9 @@ public final class EconomyLedger
 	/**
 	 * The counters as text, so the hour and day views survive a restart. One line per counter cell: "S since", then
 	 * "M kind index flow band adena records town" for money and "V kind index move item count adena town" for stock
-	 * moves (kind m = a five minute bucket, h = an hour), then "W item since town" for how long stock has waited. The
-	 * town is last, so a name with spaces reads back whole.
+	 * moves (kind m = a five minute bucket, h = an hour), "X kind index vanish 0 adena records town" for adena that left
+	 * with nobody receiving it, "T at bots adena weaponBehind armorBehind" for the trend, then "W item since town" for how
+	 * long stock has waited. The town is last, so a name with spaces reads back whole.
 	 * @return the text
 	 */
 	public synchronized String encode()
@@ -320,6 +481,15 @@ public final class EconomyLedger
 		}
 		encode(sb, "m", _buckets);
 		encode(sb, "h", _hours);
+		_trend.values().forEach(point ->
+		{
+			sb.append("T ").append(point.at()).append(' ').append(point.bots()).append(' ').append(point.adena()).append(' ').append(point.weaponBehind()).append(' ').append(point.armorBehind());
+			for (int band = 0; band < point.bandBots().length; band++) // FPC-542: "bots:adena" per level band, older files have none
+			{
+				sb.append(band == 0 ? ' ' : ',').append(point.bandBots()[band]).append(':').append(point.bandAdena()[band]);
+			}
+			sb.append('\n');
+		});
 		_waitingSince.forEach((town, items) -> items.forEach((itemId, since) -> sb.append("W ").append(itemId).append(' ').append(since).append(' ').append(town).append('\n')));
 		return sb.toString();
 	}
@@ -330,6 +500,7 @@ public final class EconomyLedger
 		{
 			bucket.money.forEach((key, cell) -> sb.append("M ").append(kind).append(' ').append(index).append(' ').append(key.flow().name()).append(' ').append(key.band()).append(' ').append(cell[0]).append(' ').append(cell[1]).append(' ').append(key.town()).append('\n'));
 			bucket.moves.forEach((key, cell) -> sb.append("V ").append(kind).append(' ').append(index).append(' ').append(key.move().name()).append(' ').append(key.itemId()).append(' ').append(cell[0]).append(' ').append(cell[1]).append(' ').append(key.town()).append('\n'));
+			bucket.vanished.forEach((key, cell) -> sb.append("X ").append(kind).append(' ').append(index).append(' ').append(key.kind().name()).append(" 0 ").append(cell[0]).append(' ').append(cell[1]).append(' ').append(key.town()).append('\n'));
 		});
 	}
 
@@ -345,6 +516,7 @@ public final class EconomyLedger
 		_buckets.clear();
 		_hours.clear();
 		_waitingSince.clear();
+		_trend.clear();
 		_latest = Long.MIN_VALUE;
 		_since = Long.MAX_VALUE;
 		int read = 0;
@@ -359,7 +531,21 @@ public final class EconomyLedger
 					{
 						_since = Long.parseLong(part[1].trim());
 					}
-					case "M", "V" ->
+					case "T" ->
+					{
+						final long at = Long.parseLong(part[1]);
+						final String[] cells = (part.length > 6) ? part[6].trim().split(",") : new String[0];
+						final int[] bandBots = new int[cells.length];
+						final long[] bandAdena = new long[cells.length];
+						for (int band = 0; band < cells.length; band++)
+						{
+							final int colon = cells[band].indexOf(':');
+							bandBots[band] = Integer.parseInt(cells[band].substring(0, colon));
+							bandAdena[band] = Long.parseLong(cells[band].substring(colon + 1));
+						}
+						_trend.put(Math.floorDiv(at, HOUR_MS), new Point(at, Integer.parseInt(part[2]), Long.parseLong(part[3]), Integer.parseInt(part[4]), Integer.parseInt(part[5].trim()), bandBots, bandAdena));
+					}
+					case "M", "V", "X" ->
 					{
 						if (part.length < 7)
 						{
@@ -371,6 +557,14 @@ public final class EconomyLedger
 						if ("M".equals(part[0]))
 						{
 							bucket.money.put(new MoneyKey(Flow.valueOf(part[3]), town, Integer.parseInt(part[4])), new long[]
+							{
+								Long.parseLong(part[5]),
+								Long.parseLong(part[6])
+							});
+						}
+						else if ("X".equals(part[0]))
+						{
+							bucket.vanished.put(new VanishKey(Vanish.valueOf(part[3]), town), new long[]
 							{
 								Long.parseLong(part[5]),
 								Long.parseLong(part[6])
@@ -469,6 +663,12 @@ public final class EconomyLedger
 			final long[] sum = into.moves.computeIfAbsent(key, k -> new long[2]);
 			sum[0] = Math.min(Long.MAX_VALUE / 4, sum[0] + cell[0]);
 			sum[1] = Math.min(Long.MAX_VALUE / 4, sum[1] + cell[1]);
+		});
+		from.vanished.forEach((key, cell) ->
+		{
+			final long[] sum = into.vanished.computeIfAbsent(key, k -> new long[2]);
+			sum[0] = Math.min(Long.MAX_VALUE / 4, sum[0] + cell[0]);
+			sum[1] += cell[1];
 		});
 	}
 
@@ -569,8 +769,19 @@ public final class EconomyLedger
 	}
 
 	/** What the bots of one level band hold now: how many there are and their adena together. */
-	public record Holding(int bots, long adena)
+	public record Holding(int bots, long adena, int weaponBehind, int armorBehind)
 	{
+		/** A holding with no gear counts. */
+		public Holding(int bots, long adena)
+		{
+			this(bots, adena, 0, 0);
+		}
+
+		/** @return this and another summed */
+		public Holding plus(Holding other)
+		{
+			return new Holding(bots + other.bots, adena + other.adena, weaponBehind + other.weaponBehind, armorBehind + other.armorBehind);
+		}
 	}
 
 	/**
@@ -609,12 +820,16 @@ public final class EconomyLedger
 		}
 		final Map<String, Totals> towns = new TreeMap<>();
 		stock.keySet().forEach(town -> towns.put(town, new Totals()));
+		final Map<Vanish, Long> vanishedHour = new EnumMap<>(Vanish.class);
+		final Map<Vanish, Long> vanishedDay = new EnumMap<>(Vanish.class);
 		final Map<String, Map<Integer, Long>> waiting;
 		final List<Bucket> hour = new ArrayList<>();
 		final List<Bucket> older = new ArrayList<>();
 		final long since;
+		final List<Point> trend;
 		synchronized (this)
 		{
+			trend = new ArrayList<>(_trend.values());
 			noteWaiting(stock, now);
 			since = (_since == Long.MAX_VALUE) ? now : _since;
 			// The five minute buckets still change, so they are copied; the hourly ones never change once stored.
@@ -636,6 +851,14 @@ public final class EconomyLedger
 					if (!NO_TOWN.equals(key.town()))
 					{
 						towns.computeIfAbsent(key.town(), k -> new Totals()).money(key.flow(), cell[0], inHour);
+					}
+				});
+				bucket.vanished.forEach((key, cell) ->
+				{
+					vanishedDay.merge(key.kind(), cell[0], Long::sum);
+					if (inHour)
+					{
+						vanishedHour.merge(key.kind(), cell[0], Long::sum);
 					}
 				});
 				bucket.moves.forEach((key, cell) ->
@@ -665,13 +888,20 @@ public final class EconomyLedger
 			sb.append(first ? "" : ",").append("{\"key\":\"").append(move.name()).append("\",\"label\":\"").append(move.label()).append("\",\"in\":").append(move.in()).append('}');
 			first = false;
 		}
+		sb.append("],\"vanishKinds\":[");
+		first = true;
+		for (Vanish kind : Vanish.values())
+		{
+			sb.append(first ? "" : ",").append("{\"key\":\"").append(kind.name()).append("\",\"label\":\"").append(kind.label()).append("\",\"vanish\":").append(kind.vanish()).append('}');
+			first = false;
+		}
 		sb.append("],\"server\":{");
 		appendMoney(sb, server);
 		sb.append(",\"bands\":[");
 		for (int band = 0; band < BAND_STARTS.length; band++)
 		{
 			final Holding held = holdings.getOrDefault(band, new Holding(0, 0L));
-			sb.append((band == 0) ? "" : ",").append("{\"band\":\"").append(bandName(band)).append("\",\"bots\":").append(held.bots()).append(",\"adena\":").append(held.adena()).append(',');
+			sb.append((band == 0) ? "" : ",").append("{\"band\":\"").append(bandName(band)).append("\",\"bots\":").append(held.bots()).append(",\"adena\":").append(held.adena()).append(",\"weaponBehind\":").append(held.weaponBehind()).append(",\"armorBehind\":").append(held.armorBehind()).append(',');
 			appendMoney(sb, bands[band]);
 			sb.append('}');
 		}
@@ -681,6 +911,23 @@ public final class EconomyLedger
 		appendMoves(sb, server);
 		sb.append(",\"top\":");
 		appendTop(sb, server, name);
+		sb.append(",\"vanished\":{\"hour\":");
+		appendVanished(sb, vanishedHour);
+		sb.append(",\"day\":");
+		appendVanished(sb, vanishedDay);
+		sb.append("},\"trend\":[");
+		for (int i = 0; i < trend.size(); i++)
+		{
+			final Point point = trend.get(i);
+			sb.append((i == 0) ? "" : ",").append("{\"at\":").append(point.at()).append(",\"bots\":").append(point.bots()).append(",\"adena\":").append(point.adena()).append(",\"weaponBehind\":").append(point.weaponBehind()).append(",\"armorBehind\":").append(point.armorBehind());
+			sb.append(",\"bands\":[");
+			for (int band = 0; band < point.bandBots().length; band++)
+			{
+				sb.append(band == 0 ? "" : ",").append("{\"bots\":").append(point.bandBots()[band]).append(",\"adena\":").append(point.bandAdena()[band]).append('}');
+			}
+			sb.append("]}");
+		}
+		sb.append(']');
 		sb.append("},\"towns\":[");
 		first = true;
 		for (Map.Entry<String, Totals> entry : towns.entrySet())
@@ -864,11 +1111,24 @@ public final class EconomyLedger
 		return sb.toString();
 	}
 
+	private static void appendVanished(StringBuilder sb, Map<Vanish, Long> totals)
+	{
+		sb.append('{');
+		boolean first = true;
+		for (Map.Entry<Vanish, Long> entry : totals.entrySet())
+		{
+			sb.append(first ? "" : ",").append('"').append(entry.getKey().name()).append("\":").append(entry.getValue());
+			first = false;
+		}
+		sb.append('}');
+	}
+
 	/** Empties the ledger (tests). */
 	public synchronized void clear()
 	{
 		_buckets.clear();
 		_hours.clear();
+		_trend.clear();
 		_latest = Long.MIN_VALUE;
 		_waitingSince.clear();
 		_hotAdjust.clear();

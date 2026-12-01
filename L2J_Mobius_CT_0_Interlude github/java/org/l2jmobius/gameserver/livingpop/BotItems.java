@@ -449,6 +449,23 @@ public final class BotItems
 	}
 
 	/**
+	 * Moves copies of an item from the warehouse into the bag (chest keys go with it on the hunt).
+	 * @param itemId the item
+	 * @param count at most how many
+	 * @return how many moved
+	 */
+	public synchronized long carryOut(int itemId, long count)
+	{
+		final long move = Math.min(Math.max(0L, count), _warehouse.getOrDefault(itemId, 0L));
+		if (move > 0L)
+		{
+			takeOut(_warehouse, itemId, move);
+			_carried.merge(itemId, move, Long::sum);
+		}
+		return move;
+	}
+
+	/**
 	 * Takes items out to use them (gear it puts on), from the bag first and then the warehouse.
 	 * @param itemId the item
 	 * @param count how many

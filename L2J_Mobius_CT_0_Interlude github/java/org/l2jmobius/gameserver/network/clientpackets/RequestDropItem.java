@@ -23,6 +23,7 @@ package org.l2jmobius.gameserver.network.clientpackets;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.data.xml.AdminData;
+import org.l2jmobius.gameserver.livingpop.LivingGifts;
 import org.l2jmobius.gameserver.managers.PunishmentManager;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
@@ -223,6 +224,7 @@ public class RequestDropItem extends ClientPacket
 		}
 		
 		final Item dropedItem = player.dropItem(ItemProcessType.DROP, _objectId, _count, _x, _y, _z, null, false, false);
+		LivingGifts.dropped(player, dropedItem); // Living Population: gear dropped for a living bot is a gift (FPC-520)
 		
 		// player.broadcastUserInfo();
 		if (player.isGM())

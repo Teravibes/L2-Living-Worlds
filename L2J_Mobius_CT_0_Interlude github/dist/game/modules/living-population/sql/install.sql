@@ -52,11 +52,13 @@ CREATE TABLE IF NOT EXISTS living_population_bots (
 	UNIQUE KEY uk_living_population_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- The items each town holds, one row per owning bot (what the cold bots hunted and sold there).
+-- The items each town holds, one row per owner (the trader, a crafter or store, or a hunter's own loot under its id made
+-- negative, with listed_at when it went up).
 CREATE TABLE IF NOT EXISTS living_town_listings (
 	town VARCHAR(64) NOT NULL,
 	owner_id BIGINT NOT NULL,
 	item_id INT NOT NULL,
 	quantity BIGINT NOT NULL DEFAULT 0,
+	listed_at BIGINT NOT NULL DEFAULT 0,
 	PRIMARY KEY (town, owner_id, item_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

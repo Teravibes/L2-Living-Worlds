@@ -21,6 +21,7 @@ package org.l2jmobius.gameserver.livingpop;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -40,13 +41,17 @@ public class TownStockDao
 	 */
 	public boolean load(TownStock stock)
 	{
-		try (Connection con = DatabaseFactory.getConnection();
-			PreparedStatement ps = con.prepareStatement("SELECT town,owner_id,item_id,quantity FROM living_town_listings");
-			ResultSet rs = ps.executeQuery())
+		try (Connection con = DatabaseFactory.getConnection())
 		{
-			while (rs.next())
+			try
 			{
-				stock.add(rs.getString(1), rs.getLong(2), rs.getInt(3), rs.getLong(4));
+				read(con, stock, "SELECT town,owner_id,item_id,quantity,listed_at FROM living_town_listings");
+			}
+			catch (SQLException e)
+			{
+				// A table from before FPC-537 whose listed_at column could not be added: hunter listings count from now.
+				stock.clear();
+				read(con, stock, "SELECT town,owner_id,item_id,quantity,0 FROM living_town_listings");
 			}
 			stock.clean();
 			return true;
@@ -55,6 +60,18 @@ public class TownStockDao
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the town stock: " + e.getMessage(), e);
 			return false;
+		}
+	}
+
+	private static void read(Connection con, TownStock stock, String query) throws SQLException
+	{
+		try (PreparedStatement ps = con.prepareStatement(query);
+			ResultSet rs = ps.executeQuery())
+		{
+			while (rs.next())
+			{
+				stock.add(rs.getString(1), rs.getLong(2), rs.getInt(3), rs.getLong(4), rs.getLong(5));
+			}
 		}
 	}
 
@@ -84,7 +101,7 @@ public class TownStockDao
 			// One transaction: a move to Giran changes two rows, and a save that wrote only one of them would lose or double it.
 			final boolean autoCommit = con.getAutoCommit();
 			con.setAutoCommit(false);
-			try (PreparedStatement replace = con.prepareStatement("REPLACE INTO living_town_listings (town,owner_id,item_id,quantity) VALUES (?,?,?,?)");
+			try (PreparedStatement replace = con.prepareStatement("REPLACE INTO living_town_listings (town,owner_id,item_id,quantity,listed_at) VALUES (?,?,?,?,?)");
 				PreparedStatement delete = con.prepareStatement("DELETE FROM living_town_listings WHERE town=? AND owner_id=? AND item_id=?"))
 			{
 				for (TownStock.Listing listing : changes)
@@ -95,6 +112,7 @@ public class TownStockDao
 						replace.setLong(2, listing.owner());
 						replace.setInt(3, listing.itemId());
 						replace.setLong(4, listing.count());
+						replace.setLong(5, stock.listedAt(listing.town(), listing.owner(), listing.itemId()));
 						replace.addBatch();
 					}
 					else

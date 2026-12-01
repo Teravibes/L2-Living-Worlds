@@ -117,10 +117,11 @@ public final class ClanGoals
 	}
 
 	/**
-	 * The agreed values (user, 2026-10-29): 1 to 3 goals by ambition, a stalled goal dropped after 3 days, at most half outsiders, 30% of
+	 * The agreed values (user, 2026-10-29): 1 to 3 goals by ambition (2 to 3 since FPC-557, user 2026-11-20: a low ambition clan's one goal was its
+	 * level-up, which waits days on the treasury, so it never raided), a stalled goal dropped after 3 days, at most half outsiders, 30% of
 	 * the treasury over a goal's life, 1.2 times the trader price, the allowance set again once the treasury has doubled.
 	 */
-	public static final Settings DEFAULTS = new Settings(1, 3, 3L * 86_400_000L, 30.0, 50.0, 120.0, true, 86_400_000L, 5, 2L * 86_400_000L, 100.0);
+	public static final Settings DEFAULTS = new Settings(2, 3, 3L * 86_400_000L, 30.0, 50.0, 120.0, true, 86_400_000L, 5, 2L * 86_400_000L, 100.0);
 
 	private ClanGoals()
 	{
@@ -157,12 +158,15 @@ public final class ClanGoals
 	 * @param treasury the adena in the clan warehouse
 	 * @param reserve what the next level-up needs (0 when the clan is at its ambition)
 	 * @param settings the settings
-	 * @return what one goal may spend: its share of the treasury, never what the next level-up needs
+	 * @return what one goal may spend: its share of the treasury that is not held for the next level-up. At most half the treasury is
+	 *         held for it (user decision, 2026-11-17, FPC-510): holding the whole cost left a clan below it, a new clan most of all, unable to
+	 *         spend on any goal for weeks.
 	 */
 	public static long budget(long treasury, long reserve, Settings settings)
 	{
-		final long share = (long) Math.floor((Math.max(0L, treasury) * Math.max(0.0, settings.treasuryPercent())) / 100.0);
-		return Math.max(0L, Math.min(share, treasury - Math.max(0L, reserve)));
+		final long held = Math.min(Math.max(0L, reserve), Math.max(0L, treasury) / 2L);
+		final long free = Math.max(0L, treasury - held);
+		return (long) Math.floor((free * Math.max(0.0, settings.treasuryPercent())) / 100.0); // its share of what is not held
 	}
 
 	/**

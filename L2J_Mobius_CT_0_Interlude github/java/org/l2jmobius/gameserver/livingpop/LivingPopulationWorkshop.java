@@ -46,12 +46,17 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 		ColdLife.Storage storage();
 		int shotOf(ColdBot bot, int tierStep);
 		long shotFloor(int itemId);
+		List<String> stallTowns(int itemId);
+		long stallPrice(int itemId);
 		Crafters.Trade tradeOf(ColdBot bot);
 		ColdBot botById(long id);
 		void syncShopkeepers();
 		void payOwner(long id, long adena, EconomyLedger.Flow flow, String town);
 		GearCrafting.Market snapshotMarket(double share);
 		GearCrafting.Market snapshotMarket(double share, long forPlayer);
+
+		/** @return as {@link #snapshotMarket(double, long)}, with what is held for that crafter alone counted too (FPC-592) */
+		GearCrafting.Market snapshotMarket(double share, long forPlayer, long crafter);
 		List<GearCrafting.Recipe> gearRecipeList();
 		GearCrafting.Recipe gearRecipeOf(int productId);
 		boolean anyCrafterCan(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market);
@@ -84,6 +89,18 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 	public long shotPrice(String town, int shotItemId)
 	{
 		return _host.shotFloor(shotItemId);
+	}
+
+	@Override
+	public List<String> stallTowns(int shotItemId)
+	{
+		return _host.stallTowns(shotItemId);
+	}
+
+	@Override
+	public long stallPrice(int shotItemId)
+	{
+		return _host.stallPrice(shotItemId);
 	}
 
 	@Override
@@ -330,6 +347,12 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 	}
 
 	@Override
+	public GearCrafting.Market gearMarket(double share, long forBot, long crafter)
+	{
+		return (gearParams() == null) ? null : _host.snapshotMarket(share, forBot, crafter);
+	}
+
+	@Override
 	public List<GearCrafting.Recipe> gearRecipes()
 	{
 		return (gearParams() == null) ? List.of() : _host.gearRecipeList();
@@ -460,7 +483,7 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 			return null;
 		}
 		final List<String> towns = new ArrayList<>();
-		final GearCrafting.Market market = _host.snapshotMarket(quote.share(), wish.botId()); // the same look the quote had: a player's own set-aside stock counts as free
+		final GearCrafting.Market market = _host.snapshotMarket(quote.share(), wish.botId(), crafter.getId()); // the same look the quote had: a player's own set-aside stock counts as free
 		final Map<Integer, Long> needs = new HashMap<>();
 		recipe.ingredients().forEach((item, count) -> needs.merge(item, (long) count, Long::sum));
 		if (quote.recipeCost() > 0L)
@@ -513,7 +536,22 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 			final GearCrafting.Cost cost = GearCrafting.cost(need.getKey(), need.getValue(), market);
 			boolean ok = cost != null;
 			long left = ok ? cost.fromStock() : 0L;
+			// What its own buy orders brought it goes in first (held for it alone, FPC-588); it pays itself for it as before.
 			for (Map.Entry<String, Map<Integer, Long>> town : ok ? _host.townStock().totals().entrySet() : Map.<String, Map<Integer, Long>>of().entrySet())
+			{
+				final long mine = Math.min(left, _host.townStock().count(town.getKey(), TownStock.held(crafter.getId()), need.getKey()));
+				final List<TownStock.Listing> taken = (mine < 1L) ? null : _host.townStock().take(town.getKey(), TownStock.held(crafter.getId()), need.getKey(), mine);
+				if (taken != null)
+				{
+					receipts.addAll(taken);
+					left -= mine;
+					if (!towns.contains(town.getKey()))
+					{
+						towns.add(town.getKey());
+					}
+				}
+			}
+			for (Map.Entry<String, Map<Integer, Long>> town : ok ? _host.townStock().forSale().entrySet() : Map.<String, Map<Integer, Long>>of().entrySet())
 			{
 				final long here = Math.min(left, town.getValue().getOrDefault(need.getKey(), 0L));
 				if (here < 1L)

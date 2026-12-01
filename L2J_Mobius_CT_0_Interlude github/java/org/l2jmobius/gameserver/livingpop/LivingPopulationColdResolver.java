@@ -183,6 +183,10 @@ final class LivingPopulationColdResolver
 			_host.resolveFour(bot, now, elapsed, huntedMs, life, economyParams, expToNextLevel, maxLevel, targetLevel, directorParams, topLevel);
 			return;
 		}
+		if (ColdLife.isHunting(bot.getActivity()))
+		{
+			bot.addShadowMs(huntedMs); // its shadow weapon is worn only while it hunts, not on the road or in town (FPC-562)
+		}
 
 		// Cold sim 4.0 keeps the supply rates as a running average of its hunting spans: a resolve that is not hunting (travelling, in town) runs the 2.0 model below only for
 		// the economy, and must not overwrite them with 2.0 numbers (or 0), or the shop in town sees other targets than the plan in the field did.
@@ -254,9 +258,11 @@ final class LivingPopulationColdResolver
 		bot.setExpIntoLevel(progress.expIntoLevel());
 		// After the hunt's level and experience are on the row: a finished quest's experience is added to them, not overwritten by them.
 		final ColdQuest.Task questFight = (life == null) ? null : ColdLife.questFight(bot, life);
-		if ((questFight != null) && ColdLife.isHunting(bot.getActivity()) && (huntedMs > 0) && (bot.getParty() == 0L))
+		if ((questFight != null) && ColdLife.isHunting(bot.getActivity()) && (huntedMs > 0))
 		{
 			// shortcut: the 2.0 kill model kills the quest's monsters by their share of the ground, upgrade by ColdModel = 4 (real kills).
+			// A party member counts its own kills too (FPC-577): a party falls back to 2.0 while a member is live, away or in another zone (coldParty),
+			// and its quests stood still for hours.
 			ColdLife.questKills(bot, ColdQuest.sample(questFight, huntKills, _host.random()), life, events);
 		}
 		if ((life != null) && (huntedMs > 0) && ColdLife.isHunting(bot.getActivity()))
@@ -340,6 +346,16 @@ final class LivingPopulationColdResolver
 			bot.setSoulshots(after.soulshots());
 			bot.setRewardClaimed(after.rewardClaimed());
 			_host.assignWanted(bot, bot.getLevel(), now, events);
+			if (keepRates)
+			{
+				// The town visit in ColdLife.advance shops by these rates (potion stock and shots follow the drink and shot rates):
+				// put the hunting averages back first, or it stocks for a potion rate of 0 and buys nothing (FPC-545).
+				bot.setKillRate(keptKill);
+				bot.setShotsPerKill(keptShots);
+				bot.setPotionRate(keptPotionRate);
+				bot.setPotionUse(keptPotionUse);
+				bot.setIncomeRate(keptIncome);
+			}
 			final int deathsBefore = bot.getDeaths();
 			ColdLife.advance(bot, now, elapsed, life, events);
 			if ((life != null) && (huntedMs > 0))
@@ -763,11 +779,58 @@ final class LivingPopulationColdResolver
 			}
 		}
 		final ZoneCatalog.Point questHome = ColdLife.questHome(bot, zone, _host.quests(), _host.catalog()); // a quest hunt starts beside its monsters (FPC-434)
+		final java.util.Set<Integer> prefer = _host.questPrefer(bot);
+		ZoneCatalog.Point start = here;
 		if (questHome != null)
 		{
-			home = questHome;
+			// FPC-583: when the zone's spots do not reach its quest monsters it walks out to them and hunts there, at their height (the span keeps
+			// one floor, and the ground's table point has none for a territory). FPC-586: every quest hunt does so, to the living quest monster
+			// nearest its quest spot, so bots on one quest spread over the monster's spawns instead of waiting on the few at one spot (15 Trial of
+			// the Scholar bots camped the 4 Leto Lizardman Warriors at Plains of the Lizardmen Area 2's spot, while others lived across the plains).
+			home = questSpawn(prefer, questHome);
+			if (here.distance(home) > (ColdLoop.searchRange() + 1500))
+			{
+				start = new ZoneCatalog.Point(here.x(), here.y(), home.z());
+			}
 		}
-		return coldStart(bot, body, here, home, ColdGround.of(zone).restOf(zone, home), side, pack, _host.questPrefer(bot));
+		return coldStart(bot, body, start, home, ColdGround.of(zone).restOf(zone, home), side, pack, prefer);
+	}
+
+	/**
+	 * FPC-583: where a quest hunt away from its zone's spots starts: the spawned quest monster nearest the ground's table point, or a fixed spawn of one.
+	 * @param ids the quest monsters
+	 * @param ground the ground's point
+	 * @return that place, or the ground's point when none is known
+	 */
+	static ZoneCatalog.Point questSpawn(java.util.Set<Integer> ids, ZoneCatalog.Point ground)
+	{
+		ZoneCatalog.Point best = ground;
+		double bestFar = Double.MAX_VALUE;
+		ZoneCatalog.Point alive = null; // FPC-586: a living one first, so bots follow the respawns instead of camping a dead one's spawn
+		double aliveFar = Double.MAX_VALUE;
+		for (int id : ids)
+		{
+			for (org.l2jmobius.gameserver.model.spawns.Spawn spawn : org.l2jmobius.gameserver.data.SpawnTable.getInstance().getSpawns(id))
+			{
+				final org.l2jmobius.gameserver.model.actor.Npc npc = spawn.getLastSpawn();
+				final ZoneCatalog.Point at = (npc != null) ? new ZoneCatalog.Point(npc.getX(), npc.getY(), npc.getZ()) : (((spawn.getSpawnTerritory() == null) && ((spawn.getX() != 0) || (spawn.getY() != 0))) ? new ZoneCatalog.Point(spawn.getX(), spawn.getY(), spawn.getZ()) : null);
+				if (at == null)
+				{
+					continue;
+				}
+				if (at.distance(ground) < bestFar)
+				{
+					best = at;
+					bestFar = at.distance(ground);
+				}
+				if ((npc != null) && !npc.isDead() && !ColdWorld.dead(npc) && (npc.getInstanceId() == 0) && (at.distance(ground) < aliveFar))
+				{
+					alive = at;
+					aliveFar = at.distance(ground);
+				}
+			}
+		}
+		return (alive != null) ? alive : best;
 	}
 
 	static ColdLoop.Start coldStart(ColdBot bot, Player body, ZoneCatalog.Point here, ZoneCatalog.Point home, ZoneCatalog.Point rest, ColdSide side, int pack, java.util.Set<Integer> prefer)
@@ -949,6 +1012,10 @@ final class LivingPopulationColdResolver
 			return;
 		}
 		events.add(new DecisionLog.Event(null, "In " + zone.name() + " " + tally.describe()));
+		if (tally.mostlyTaken())
+		{
+			ZoneChooser.markCrowded(zone.name(), LivingClock.now()); // other bots held what it could reach: others pick it last for a while (FPC-518)
+		}
 	}
 
 	void applyFour(ColdBot bot, ColdLoop.Result result, long now, long elapsed, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, Player deathBody, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, Map<Integer, Integer> questShare, boolean party, int partySize)
@@ -980,7 +1047,7 @@ final class LivingPopulationColdResolver
 					_host.towTrain(bot, zone, now, events);
 				}
 			}
-			else if (result.dry() && (zone.spots().size() > 1))
+			else if (result.dry() && (zone.spots().size() > 1) && (ColdLife.questHome(bot, zone, _host.quests(), _host.catalog()) == null)) // a quest hunt keeps to its monsters (FPC-586)
 			{
 				// A spot that ran dry (most of the span went on searching): it picks another spot of its zone.
 				final ZoneCatalog.Point next = zone.spots().get(_host.random().nextInt(zone.spots().size()));
@@ -1072,6 +1139,7 @@ final class LivingPopulationColdResolver
 	long creditFour(ColdBot bot, ColdLoop.Result result, long now, long huntedMs, ColdLife.Context life, ColdEconomy.Params economyParams, IntToLongFunction expToNextLevel, int maxLevel, int targetLevel, PopulationDirector.Params directorParams, int topLevel, List<DecisionLog.Event> events, ZoneCatalog.Zone zone, int[] petOut, double petOwnerShare, int summonCrystal, double summonUpkeepPerHour, double crystalShare)
 	{
 		final double kills = result.killCount();
+		bot.addShadowMs(huntedMs); // its shadow weapon is worn only while it hunts (FPC-562)
 		if (zone != null)
 		{
 			bot.reseedRatesFor(zone.name()); // another zone than the averages came from: they start fresh
@@ -1269,11 +1337,46 @@ final class LivingPopulationColdResolver
 				return;
 			}
 		}
+		if (bot.getKarma() >= HotColdHandoff.CURSED_KARMA)
+		{
+			repairCursedKarma(bot, events);
+		}
 		if (died)
 		{
 			return;
 		}
 		_host.cursedDrop(bot, kills, bot.getX(), bot.getY(), bot.getZ(), "it", events);
+	}
+
+	/**
+	 * A row that kept a cursed weapon's karma after the weapon left it (FPC-612; captured while it was live, before that fix) takes its
+	 * character's karma and PK count back: the weapon wrote those to the character when it left.
+	 */
+	static void repairCursedKarma(ColdBot bot, List<DecisionLog.Event> events)
+	{
+		if (bot.getCharId() <= 0)
+		{
+			bot.setKarma(0);
+			return;
+		}
+		try (java.sql.Connection con = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+			java.sql.PreparedStatement ps = con.prepareStatement("SELECT karma, pkkills FROM characters WHERE charId=?"))
+		{
+			ps.setInt(1, (int) bot.getCharId());
+			try (java.sql.ResultSet rs = ps.executeQuery())
+			{
+				if (rs.next() && (rs.getInt("karma") < HotColdHandoff.CURSED_KARMA))
+				{
+					bot.setKarma(rs.getInt("karma"));
+					bot.setPkKills(rs.getInt("pkkills"));
+					events.add(new DecisionLog.Event(null, "Its karma is back to " + bot.getKarma() + ": the cursed weapon's karma left with the weapon"));
+				}
+			}
+		}
+		catch (java.sql.SQLException e)
+		{
+			LOGGER.log(java.util.logging.Level.WARNING, "LivingPopulation: could not read the karma of " + bot.getName() + ": " + e.getMessage(), e);
+		}
 	}
 
 	void bearerSpan(ColdBot bot, CursedWeapon cw, long huntedMs, boolean died, ColdLife.Context life, long now, List<DecisionLog.Event> events)
@@ -1563,7 +1666,10 @@ final class LivingPopulationColdResolver
 		for (List<ColdBot> members : parties.values())
 		{
 			members.sort(Comparator.comparingLong(ColdBot::getId));
-			final String zone = members.stream().filter(m -> ColdLife.isHunting(m.getActivity())).map(ColdBot::getZone).filter(Objects::nonNull).findFirst().orElse(null);
+			// Parties form per hunting ground (BotParties.form gets ground(zone)), so they are kept per ground too: members in two areas of one
+			// ground stay together. Checked against the exact area, such a party broke up and formed again on every tick, and each join reset its
+			// stay, so the break its members wait for never came (FPC-508).
+			final String zone = members.stream().filter(m -> ColdLife.isHunting(m.getActivity()) || ColdLife.RESTING.equals(m.getActivity())).map(ColdBot::getZone).filter(Objects::nonNull).map(_host::ground).findFirst().orElse(null);
 			final int[] levels = members.stream().mapToInt(ColdBot::getLevel).toArray();
 			for (ColdBot member : new ArrayList<>(members))
 			{
@@ -1580,11 +1686,13 @@ final class LivingPopulationColdResolver
 				{
 					reason = "it bears a cursed weapon"; // picked up while hot (stock kicks it from the game party) or left over
 				}
-				else if (!ColdLife.isHunting(member.getActivity()))
+				else if (!ColdLife.isHunting(member.getActivity()) && !ColdLife.RESTING.equals(member.getActivity()))
 				{
-					reason = "went off on its own errand (" + ((member.getGoal() == null) ? member.getActivity() : member.getGoal()) + ")";
+					// A rest in the field keeps its party, as a player sits down beside the others. Counted as leaving, it broke up
+					// every few minutes and joined again with a new stay, so the break its town errands wait for never came (FPC-528).
+					reason = "went off on its own errand (" + member.getActivity() + ((member.getGoal() == null) ? "" : (", goal " + member.getGoal())) + ")";
 				}
-				else if ((zone == null) || !zone.equals(member.getZone()))
+				else if ((zone == null) || !zone.equals(_host.ground(member.getZone())))
 				{
 					reason = "moved on to " + member.getZone();
 				}
@@ -1651,7 +1759,7 @@ final class LivingPopulationColdResolver
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> _host.hotPartyPulls() ? _host.handoff().isPartied(m.getId()) : (m.isHotLock() || _host.handoff().isHot(m.getId())));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.isHunting(bot.getActivity()) ? _host.ground(bot.getZone()) : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty() || _seekers.contains(bot.getId()), free, bot.getClanId(), swingsInParty(bot)));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.holdsPartySeat(bot.getActivity()) ? _host.ground(bot.getZone()) : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty() || _seekers.contains(bot.getId()), free, bot.getClanId(), swingsInParty(bot)));
 					byId.put(bot.getId(), bot);
 				}
 			}
@@ -1705,6 +1813,16 @@ final class LivingPopulationColdResolver
 			{
 				_host.inviteRollAt().put(bot.getId(), now + INVITE_WINDOW_MS);
 				ThreadPool.execute(() -> _host.offerPartyToNearbyPlayer(bot));
+			}
+		}
+		// A party formed across two areas of one ground hunts from one area (FPC-576): its cold span runs on 4.0 only with every member in the same zone
+		// (coldParty), and on 2.0 it lost the members' quest kills. The others walk over to the area the party settles on.
+		for (Map.Entry<Long, List<ColdBot>> party : parties.entrySet())
+		{
+			final List<ColdBot> members = party.getValue().stream().filter(m -> m.getParty() == party.getKey()).toList();
+			if ((members.size() >= 2) && BotParties.gather(members, _host.catalog(), _host.quests(), _host.handoff()::isHot, now))
+			{
+				changed.addAll(members);
 			}
 		}
 		final Map<Long, List<ColdBot>> live = new HashMap<>();

@@ -282,6 +282,45 @@ public class SimExportTest
 		eq("fast chunk\n", Files.readString(SimExport.chunk(rotFile, 1)), "at speed 1 a rotation after a fast run keeps the fast .1");
 		truth(Files.exists(SimExport.chunk(rotFile, 2)) && Files.readString(SimExport.chunk(rotFile, 2)).startsWith("xxx"), "and the full file becomes .2");
 
+		// AnalysisKeepChunks: at speed 1 the export stops growing; the oldest copies go, the rest move down a number
+		final Path cap = Files.createTempDirectory("simexport-cap").resolve("LivingPopulation-decisions.jsonl");
+		eq(SimExport.chunk(cap, 1), SimExport.rotationTarget(cap, 2), "with a cap and no copy yet a full file goes to .1");
+		Files.writeString(SimExport.chunk(cap, 1), "one");
+		eq(SimExport.chunk(cap, 2), SimExport.rotationTarget(cap, 2), "under the cap the next copy is .2 and .1 stays");
+		eq("one", Files.readString(SimExport.chunk(cap, 1)), "and .1 is untouched");
+		Files.writeString(SimExport.chunk(cap, 2), "two");
+		eq(SimExport.chunk(cap, 2), SimExport.rotationTarget(cap, 2), "at the cap the new copy takes the last place");
+		eq("two", Files.readString(SimExport.chunk(cap, 1)), "the oldest copy is dropped and .2 moved down to .1");
+		truth(!Files.exists(SimExport.chunk(cap, 2)), "so .2 is free for the new copy");
+		Files.writeString(SimExport.chunk(cap, 2), "three");
+		Files.writeString(SimExport.chunk(cap, 3), "four");
+		Files.writeString(SimExport.chunk(cap, 4), "five"); // more copies than the cap (left by a fast run or a larger cap before)
+		eq(SimExport.chunk(cap, 2), SimExport.rotationTarget(cap, 2), "copies past the cap are trimmed to the cap at once");
+		eq("five", Files.readString(SimExport.chunk(cap, 1)), "keeping the newest");
+		truth(!Files.exists(SimExport.chunk(cap, 2)) && !Files.exists(SimExport.chunk(cap, 3)) && !Files.exists(SimExport.chunk(cap, 4)), "and nothing above it");
+		eq(SimExport.chunk(cap, 2), SimExport.rotationTarget(cap, 0), "0 keeps every copy");
+		eq("five", Files.readString(SimExport.chunk(cap, 1)), "and moves none");
+		// through the writer at speed 1: a long run stays at the cap
+		final Path capFolder = Files.createTempDirectory("simexport-cap1x");
+		final Path capFile = capFolder.resolve("LivingPopulation-decisions.jsonl");
+		SimExport.setKeepChunks(1);
+		try
+		{
+			final SimExport capped = new SimExport(capFolder, 600_000L, 1L, null, null, who -> SimExport.Position.NONE, null);
+			for (int round = 0; round < 3; round++)
+			{
+				Files.writeString(capFile, ("r" + round) + "x".repeat(1_000_001) + "\n"); // past the smallest cap (1 MB)
+				capped.decision(bot, 10L + round, null, "round " + round, null);
+				capped.tick(List.of(bot), 11L + round);
+			}
+			truth(Files.readString(SimExport.chunk(capFile, 1)).startsWith("r2"), "with AnalysisKeepChunks 1 the one copy is the newest full file");
+			truth(!Files.exists(SimExport.chunk(capFile, 2)), "and no second copy is made");
+		}
+		finally
+		{
+			SimExport.setKeepChunks(2);
+		}
+
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
 		if (failures > 0)

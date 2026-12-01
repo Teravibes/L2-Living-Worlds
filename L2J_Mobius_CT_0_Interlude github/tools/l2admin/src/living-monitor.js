@@ -70,6 +70,7 @@ function lpPanel(id, html, cls){
   sec.firstChild.addEventListener("input", lpOnInput);
   sec.firstChild.addEventListener("change", lpOnChange);
   sec.firstChild.addEventListener("mousemove", lpHChartHover); // the economy charts of the Market and History pages
+  sec.firstChild.addEventListener("mouseover", lpShowCutText);
   return sec;
 }
 function lpBuildPanels(){
@@ -287,6 +288,7 @@ function lpRenderView(){
   const body = root.querySelector("[data-lp-body]");
   const keep = body ? body.scrollTop : 0;
   const was = page + ":" + lpState.selected + ":" + lpState.clan;
+  const open = (lpState._pageWas === was) ? lpOpenLists(body) : [];
   if (page === "__lp"){
     const rc = document.getElementById("lpRosterCount");
     if (rc) rc.textContent = lpState.cluster ? String(lpState.cluster.length) : String(lpFiltered().length);
@@ -300,6 +302,7 @@ function lpRenderView(){
   else if (page === "__lp_clans") body.innerHTML = lpClansPageHtml();
   else if (page === "__lp_market") lpRenderMarket(body);
   else if (page === "__lp_hist") lpHistRenderView(root);
+  lpReopenLists(body, open);
   if (body && page !== "__lp_market" && page !== "__lp_hist" && lpState._pageWas === was) body.scrollTop = keep;
   lpState._pageWas = was;
 }
@@ -326,9 +329,23 @@ function lpRenderSide(){
   const byId = {};
   lpBots().forEach(b => byId[String(b.id)] = b);
   const keep = el.scrollTop;
+  const same = lpState._sideWas === lpState.side + ":" + lpState.selected;
+  const open = same ? lpOpenLists(el) : [];
   el.innerHTML = lpState.side === "roster" ? lpRosterHtml(byId) : lpSideCardHtml(byId[String(lpState.selected)]);
-  if (lpState._sideWas === lpState.side + ":" + lpState.selected) el.scrollTop = keep;
+  lpReopenLists(el, open);
+  if (same) el.scrollTop = keep;
   lpState._sideWas = lpState.side + ":" + lpState.selected;
+}
+// Text cut short with "..." shows in full when the mouse rests on it.
+function lpShowCutText(ev){
+  const el = ev.target;
+  if (!el || !el.textContent || el.hasAttribute("title") || el.children.length) return;
+  if (el.scrollWidth > el.clientWidth + 1) el.title = el.textContent.trim();
+}
+// Which lists ("Show as a list" and the like) are open, so a refresh draws them open again.
+function lpOpenLists(el){ return el ? Array.from(el.querySelectorAll("details"), d => d.open) : []; }
+function lpReopenLists(el, open){
+  if (el) el.querySelectorAll("details").forEach((d, i) => { if (open[i]) d.open = true; });
 }
 // One click handler for every page of the section.
 function lpOnClick(ev){
@@ -471,6 +488,8 @@ const LP_SORTS = {
   cls:   { label: "Class",  cmp: (a, b) => lpClassName(a.classId).localeCompare(lpClassName(b.classId)) || (Number(b.level) - Number(a.level)) },
   gear:  { label: "Gear",   cmp: (a, b) => (lpGearScore(b) - lpGearScore(a)) || (Number(b.level) - Number(a.level)) },
   adena: { label: "Adena",  cmp: (a, b) => (Number(b.adena) || 0) - (Number(a.adena) || 0) },
+  earned: { label: "Earned", cmp: (a, b) => (Number(b.adenaEarned) || 0) - (Number(a.adenaEarned) || 0) },
+  income: { label: "Adena/h", cmp: (a, b) => (Number(b.incomeRate) || 0) - (Number(a.incomeRate) || 0) },
   kills: { label: "Kills",  cmp: (a, b) => (Number(b.kills) || 0) - (Number(a.kills) || 0) },
   where: { label: "Where",  cmp: (a, b) => String(lpWhere(a) || "~").localeCompare(String(lpWhere(b) || "~")) }
 };
@@ -519,7 +538,7 @@ function lpBotsTableHtml(){
   const shown = rows.slice(0, LP_TABLE_LIMIT);
   return lpPickBarHtml() +
     '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th class="lp-c-pick"></th>' +
-      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("kills", "Kills", "n") + th("where", "Where") +
+      th("name", "Name") + th("level", "Level", "n") + th("cls", "Class") + th("gear", "Gear") + th("adena", "Adena", "n") + th("earned", "Earned", "n") + th("income", "Adena/h", "n") + th("kills", "Kills", "n") + th("where", "Where") +
     '</tr></thead><tbody>' + shown.map(b => {
       const id = escapeHtml(String(b.id));
       const progress = Math.max(0, Math.min(100, Number(b.levelProgress) || 0));
@@ -532,6 +551,8 @@ function lpBotsTableHtml(){
         '<td>' + escapeHtml(lpClassName(b.classId)) + '</td>' +
         '<td>' + lpGearStripHtml(b, 12) + '</td>' +
         '<td class="n">' + lpNum(b.adena) + '</td>' +
+        '<td class="n">' + lpNum(b.adenaEarned) + '</td>' +
+        '<td class="n">' + lpNum(b.incomeRate) + '</td>' +
         '<td class="n">' + lpNum(b.kills) + '</td>' +
         '<td><div class="lp-where">' + escapeHtml(lpWhere(b) || "-") + '<small>' + escapeHtml(lpActivity(b)) + '</small></div></td>' +
       '</tr>';
@@ -624,7 +645,7 @@ function lpClanGoalsHtml(c){
     const spent = (g.spends !== false && budget >= 0 && g.budget !== undefined) ? ('spent ' + (Number(g.spent) || 0).toLocaleString() + ' of ' + budget.toLocaleString() + ' adena') : '';
     const waits = g.waits ? String(g.waits) : '';
     const sub = [g.kind === 'craft' ? ('materials ' + (Number(g.progress) || 0) + ' / ' + need) : '', spent, waits, since].filter(Boolean).join(' · ');
-    return '<div class="lp-row"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
+    return '<div class="lp-row lp-row-full"' + (Number(g.forBot) > 0 ? ' data-lp-bot="' + escapeHtml(String(g.forBot)) + '"' : '') + '>' +
       (Number(g.item) > 0 ? lpIconHtml(g.item, g.text, 32) : '<span class="lp-goal-kind">' + escapeHtml((kinds[g.kind] || String(g.kind)).charAt(0)) + '</span>') +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(g.text)) + ' <span class="lp-muted">' + escapeHtml(kinds[g.kind] || String(g.kind)) + '</span></div>' +
       '<div class="lp-row-sub">' + escapeHtml(sub) + '</div>' +
@@ -642,10 +663,13 @@ function lpClanLogHtml(c){
     ? '<ol class="lp-log">' + log.map(l => '<li><time>' + escapeHtml(new Date(Number(l.at)).toLocaleString()) + '</time>' + escapeHtml(String(l.text)) + '</li>').join('') + '</ol>'
     : '<p class="lp-muted">Nothing yet.</p>') + '</div>';
 }
-// Rankings: the top fifty of the shown bots by level (then progress into the level), adena, gear grade, or kills.
+// Rankings: the top fifty of the shown bots by level (then progress into the level), adena held, adena earned
+// hunting, adena an hour, gear grade, or kills. The adena rankings also show the money by grade (FPC-611).
 const LP_RANKS = {
   level: { label: "Level", value: b => Number(b.level) || 0, tie: b => Number(b.levelProgress) || 0, show: b => "Lv " + b.level },
   adena: { label: "Adena", value: b => Number(b.adena) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.adena) || 0).toLocaleString() + " adena" },
+  earned: { label: "Earned", value: b => Number(b.adenaEarned) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.adenaEarned) || 0).toLocaleString() + " earned" },
+  income: { label: "Adena/h", value: b => Number(b.incomeRate) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.incomeRate) || 0).toLocaleString() + " an hour" },
   gear:  { label: "Gear", value: b => lpGearScore(b), tie: b => Number(b.level) || 0, show: b => lpGear(b) },
   kills: { label: "Kills", value: b => Number(b.kills) || 0, tie: b => Number(b.level) || 0, show: b => (Number(b.kills) || 0).toLocaleString() + " kills" }
 };
@@ -655,6 +679,7 @@ function lpRankingsHtml(bots){
   const top = bots.slice().sort((a, b) => (r.value(b) - r.value(a)) || (r.tie(b) - r.tie(a)) || String(a.name).localeCompare(String(b.name))).slice(0, 50);
   const tabs = '<div class="lp-seg">' + Object.keys(LP_RANKS).map(k => '<button type="button" data-lp-rank="' + k + '"' + (k === key ? ' class="active"' : '') + '>' + LP_RANKS[k].label + '</button>').join('') + '</div>';
   if (!top.length) return tabs + '<div class="lp-empty">No bots to rank.</div>';
+  const byGrade = (key === "adena" || key === "earned" || key === "income") ? lpAdenaByGradeHtml(bots) : "";
   const podium = '<div class="lp-podium">' + top.slice(0, 3).map((b, i) =>
     '<div class="lp-podium-card top' + (i + 1) + '" data-lp-bot="' + escapeHtml(String(b.id)) + '">' +
       '<div class="lp-rank top' + (i + 1) + '">' + (i + 1) + '</div>' +
@@ -662,7 +687,7 @@ function lpRankingsHtml(bots){
       '<div class="lp-row-sub">' + escapeHtml(String(b.race)) + ' ' + escapeHtml(lpClassName(b.classId)) + '</div>' +
       '<div class="lp-podium-value">' + escapeHtml(r.show(b)) + '</div>' + lpGearStripHtml(b, 12) +
     '</div>').join('') + '</div>';
-  return tabs + podium + '<div class="lp-roster">' + top.slice(3).map((b, i) =>
+  return tabs + byGrade + podium + '<div class="lp-roster">' + top.slice(3).map((b, i) =>
     '<div class="lp-row" data-lp-bot="' + escapeHtml(String(b.id)) + '">' +
       '<div class="lp-rank">' + (i + 4) + '</div>' +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(b.name)) + '</div>' +
@@ -671,6 +696,31 @@ function lpRankingsHtml(bots){
       '<div class="lp-row-lv">' + escapeHtml(r.show(b)) + '</div>' +
     '</div>').join('') + '</div>' +
     '<div class="lp-empty">Top 50 of the bots the filters show.</div>';
+}
+// The grade a bot's level belongs to, as the grade shops and gear go by: the brackets for the adena by grade table.
+const LP_LEVEL_GRADES = [
+  { grade: "No grade", from: 1, to: 19 }, { grade: "D", from: 20, to: 39 }, { grade: "C", from: 40, to: 51 },
+  { grade: "B", from: 52, to: 60 }, { grade: "A", from: 61, to: 75 }, { grade: "S", from: 76, to: 99 }
+];
+// Adena by grade (FPC-611): per level grade, how many of the shown bots there are, what they hold, what they earned
+// hunting and earn an hour on average, and the top earner, so the adena rate can be judged grade by grade.
+function lpAdenaByGradeHtml(bots){
+  const avg = (list, key) => list.length ? Math.round(list.reduce((sum, b) => sum + (Number(b[key]) || 0), 0) / list.length) : 0;
+  const rows = LP_LEVEL_GRADES.map(g => {
+    const list = bots.filter(b => { const lv = Number(b.level) || 0; return lv >= g.from && lv <= g.to; });
+    if (!list.length) return "";
+    const top = list.reduce((best, b) => ((Number(b.incomeRate) || 0) > (Number(best.incomeRate) || 0) ? b : best), list[0]);
+    const earning = list.filter(b => (Number(b.incomeRate) || 0) > 0);
+    return '<tr><td><b>' + escapeHtml(g.grade) + '</b><small> Lv ' + g.from + '-' + (g.to >= 99 ? "80" : g.to) + '</small></td>' +
+      '<td class="n">' + lpNum(list.length) + '</td>' +
+      '<td class="n">' + lpNum(avg(list, "adena")) + '</td>' +
+      '<td class="n">' + lpNum(avg(list, "adenaEarned")) + '</td>' +
+      '<td class="n">' + lpNum(avg(earning, "incomeRate")) + '</td>' +
+      '<td>' + ((Number(top.incomeRate) || 0) > 0 ? '<span data-lp-bot="' + escapeHtml(String(top.id)) + '">' + escapeHtml(String(top.name)) + '</span> <small>' + lpNum(top.incomeRate) + ' an hour</small>' : '-') + '</td></tr>';
+  }).join('');
+  if (!rows) return "";
+  return '<div class="lp-table-wrap"><table class="lp-table"><thead><tr><th>Grade</th><th class="n">Bots</th><th class="n">Avg held</th><th class="n">Avg earned</th>' +
+    '<th class="n" title="Average of the bots that have hunted, from their last stretch of hunting">Avg adena/h</th><th>Top earner</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 // Overview: the whole population at a glance, how it splits, and the tools to make it smaller or start over.
 function lpOverviewHtml(){
@@ -787,7 +837,7 @@ function lpMarketHtml(m){
     '</div>' +
     '<p class="lp-muted">Written ' + escapeHtml(new Date(now).toLocaleTimeString()) + '. Counting since ' + escapeHtml(new Date(since).toLocaleString()) +
       (now - since < (span === "hour" ? 3600000 : 86400000) ? ' (' + lpAge(now - since) + ' ago, so the ' + spanWords + ' is not full yet)' : '') +
-      '. The counters start again when the server restarts.' +
+      '. The counters are saved and carry on after a restart.' +
       (lpState.mTown ? ' Money a bot gets or spends outside a town, like adena from monsters, shows only for the whole server.' : '') + '</p>';
   const stock = scope.stock || {};
   const tiles = '<div class="lp-tiles lp-mk-tiles">' +
@@ -825,10 +875,14 @@ function lpMarketHtml(m){
   if (!lpState.mTown){
     const bands = Array.isArray(m.server.bands) ? m.server.bands : [];
     extra += '<div class="lp-section"><h4>Bots by level band</h4><table class="lp-mk-table"><thead><tr><th>Levels</th><th class="n">Bots</th><th class="n">Adena held</th><th class="n">Per bot</th>' +
-      '<th class="n">In, ' + spanWords + '</th><th class="n">Out, ' + spanWords + '</th></tr></thead><tbody>' +
+      '<th class="n">In, ' + spanWords + '</th><th class="n">Out, ' + spanWords + '</th>' +
+      '<th class="n" title="Bots whose weapon is below the grade their level allows, or who have none">Weapon below grade</th><th class="n" title="Bots whose chest armor is below the grade their level allows, or who have none">Chest below grade</th></tr></thead><tbody>' +
       bands.map(b => { const w = b[span] || {}; return '<tr><td>' + escapeHtml(String(b.band)) + '</td><td class="n">' + lpNum(b.bots || 0) + '</td><td class="n">' + lpAdena(b.adena) + '</td>' +
-        '<td class="n">' + (b.bots ? lpAdena((b.adena || 0) / b.bots) : "-") + '</td><td class="n">' + lpAdena(w.in) + '</td><td class="n">' + lpAdena(w.out) + '</td></tr>'; }).join('') +
+        '<td class="n">' + (b.bots ? lpAdena((b.adena || 0) / b.bots) : "-") + '</td><td class="n">' + lpAdena(w.in) + '</td><td class="n">' + lpAdena(w.out) + '</td>' +
+        '<td class="n">' + lpBehind(b.weaponBehind, b.bots) + '</td><td class="n">' + lpBehind(b.armorBehind, b.bots) + '</td></tr>'; }).join('') +
       '</tbody></table></div>';
+    extra += lpHealth(m, flows, money, span, spanWords);
+    extra += lpBaseline(m, span, spanWords);
     extra += '<div class="lp-section"><h4>Towns</h4>' + (towns.length ? '<table class="lp-mk-table"><thead><tr><th>Town</th><th class="n">Items in stock</th><th class="n">Stock value</th>' +
       '<th class="n">Sold to players</th><th class="n">Money in</th><th class="n">Money out</th></tr></thead><tbody>' +
       towns.map(t => { const w = t[span] || {}; const sold = ((t.market || {})[span] || {}).SOLD_TO_PLAYER || {}; const st = t.stock || {};
@@ -844,6 +898,113 @@ function lpMarketHtml(m){
         '</tbody></table></div><p class="lp-muted">Longest waiting first. Value is what an NPC vendor would pay.</p>' : '<p class="lp-muted">Nothing on offer.</p>') + '</div>';
   }
   return head + tiles + '<div class="lp-mk-grid">' + flowTable(true) + flowTable(false) + '</div>' + extra + '<div class="lp-mk-grid">' + moveTable + topTable + '</div>' + lpHEconHtml();
+}
+// A count of bots out of a band, with its share ("12 (30%)"), or "-" for an empty band.
+function lpBehind(count, bots){
+  if (!bots) return "-";
+  const n = Number(count) || 0;
+  return lpNum(n) + ' (' + Math.round(100 * n / bots) + '%)';
+}
+// Economy health (FPC-542): is adena piling up? Bots of the same levels should hold about the same adena per bot from one
+// day to the next; a band that keeps getting richer means more comes in from the game than leaves. The level band names
+// follow EconomyLedger.BAND_NAMES.
+const LP_BAND_NAMES = ["1-19 (no grade)", "20-39 (D)", "40-51 (C)", "52-60 (B)", "61-75 (A)", "76+ (S)"];
+function lpHealth(m, flows, money, span, spanWords){
+  const trend = Array.isArray((m.server || {}).trend) ? m.server.trend.filter(p => Array.isArray(p.bands) && p.bands.length) : [];
+  const moneyFlows = money.flows || {};
+  const ext = (income) => flows.filter(f => f.external && !!f.income === income).map(f => ({ f, v: Number(moneyFlows[f.key]) || 0 })).filter(r => r.v > 0).sort((a, b) => b.v - a.v);
+  const ins = ext(true), outs = ext(false);
+  const totalIn = ins.reduce((t, r) => t + r.v, 0), totalOut = outs.reduce((t, r) => t + r.v, 0);
+  const now = Number(m.generatedAt) || Date.now(), since = Number(m.countingSince) || now;
+  const hours = Math.max(1 / 60, Math.min(span === "hour" ? 1 : 24, (now - since) / 3600000));
+  const all = Array.isArray((m.server || {}).trend) ? m.server.trend : [];
+  const bots = all.length ? Number(all[all.length - 1].bots) || 0 : 0;
+  const perBotHour = bots ? (totalIn - totalOut) / bots / hours : 0;
+  const top = (rows, total) => rows.slice(0, 3).map(r => escapeHtml(r.f.label) + ' ' + Math.round(100 * r.v / Math.max(1, total)) + '%').join(', ') || 'none';
+  let html = '<div class="lp-section"><h4>Economy health</h4>' +
+    '<div class="lp-tiles lp-mk-tiles">' +
+      '<div class="lp-tile" title="Adena the game paid the bots: drops, sales to NPCs and traders, quest rewards"><span>From the game, ' + spanWords + '</span><b>' + lpAdena(totalIn) + '</b></div>' +
+      '<div class="lp-tile" title="Adena the bots paid the game: NPC shops, teleports, gear from nowhere, shot stalls"><span>Back to the game, ' + spanWords + '</span><b>' + lpAdena(totalOut) + '</b></div>' +
+      '<div class="lp-tile"><span>Net per bot per hour</span><b>' + lpSigned(Math.round(perBotHour)) + '</b></div>' +
+    '</div>' +
+    '<p class="lp-muted">Biggest faucets: ' + top(ins, totalIn) + '. Biggest drains: ' + top(outs, totalOut) + '.</p>';
+  if (trend.length){
+    const last = trend[trend.length - 1];
+    const back = (hoursBack) => { let found = null; for (const p of trend) { if (Number(p.at) <= Number(last.at) - hoursBack * 3600000) found = p; } return found; };
+    const p6 = back(6), p24 = back(24);
+    const per = (p, i) => { const b = p && p.bands[i]; return (b && Number(b.bots)) ? Number(b.adena) / Number(b.bots) : null; };
+    const cell = (v) => v === null ? "-" : lpAdena(Math.round(v));
+    const change = (a, b) => (a === null || b === null || !b) ? "-" : ((a >= b ? "+" : "") + Math.round(100 * (a - b) / b) + '%');
+    html += '<table class="lp-mk-table"><thead><tr><th>Levels</th><th class="n">Bots</th><th class="n">Adena per bot now</th><th class="n">6 hours ago</th><th class="n">24 hours ago</th><th class="n">Change in 24 hours</th></tr></thead><tbody>' +
+      last.bands.map((b, i) => Number(b.bots) ? '<tr><td>' + escapeHtml(LP_BAND_NAMES[i] || String(i)) + '</td><td class="n">' + lpNum(Number(b.bots)) + '</td><td class="n">' + cell(per(last, i)) + '</td><td class="n">' + cell(per(p6, i)) + '</td><td class="n">' + cell(per(p24, i)) + '</td><td class="n">' + change(per(last, i), per(p24, i)) + '</td></tr>' : '').join('') +
+      '</tbody></table>' +
+      '<p class="lp-muted">Bots of the same levels should hold about the same adena from one day to the next. A band that keeps getting richer day after day means more adena comes in from the game than leaves: lower the biggest faucet (the adena drop rate, TraderPricePercent, UnsoldListingPricePercent). A band that keeps getting poorer means the drains are too big. Bots moving up into a band bring their adena with them, so read it over a few days.</p>';
+  } else {
+    html += '<p class="lp-muted">Adena per level band shows after the first hourly point with bands is taken (within a minute of the server starting on this version).</p>';
+  }
+  return html + '</div>';
+}
+// The shop economy baseline (FPC-536): adena bots paid that nobody received, and the hourly trend of what the bots hold
+// and how many wear gear below their grade. Later phases are measured against it.
+function lpBaseline(m, span, spanWords){
+  const all = Array.isArray(m.vanishKinds) ? m.vanishKinds : [];
+  const kinds = all.filter(k => k.vanish !== false);
+  const sales = all.filter(k => k.vanish === false);
+  const vanished = ((m.server || {}).vanished || {})[span] || {};
+  const trend = (Array.isArray((m.server || {}).trend) ? m.server.trend : []).slice(-24).reverse();
+  let html = '<div class="lp-section"><h4>Shop economy baseline</h4>' +
+    '<table class="lp-mk-table"><thead><tr><th>Paid by bots, received by nobody</th><th class="n">Adena, ' + spanWords + '</th></tr></thead><tbody>' +
+    kinds.map(k => '<tr><td>' + escapeHtml(k.label) + '</td><td class="n">' + lpAdena(Number(vanished[k.key]) || 0) + '</td></tr>').join('') +
+    '</tbody></table><p class="lp-muted">This adena is already in the money out table (Gear). It is shown here because the shop economy work turns these payments into trades between bots.</p>';
+  html += trend.length ? '<table class="lp-mk-table"><thead><tr><th>Hour</th><th class="n">Bots</th><th class="n">Adena held</th><th class="n">Change</th><th class="n">Weapon below grade</th><th class="n">Chest below grade</th></tr></thead><tbody>' +
+    trend.map((p, i) => { const prev = trend[i + 1]; return '<tr><td>' + escapeHtml(new Date(Number(p.at)).toLocaleString()) + '</td><td class="n">' + lpNum(p.bots || 0) + '</td><td class="n">' + lpAdena(p.adena) + '</td>' +
+      '<td class="n">' + (prev ? lpSigned((Number(p.adena) || 0) - (Number(prev.adena) || 0)) : "-") + '</td><td class="n">' + lpBehind(p.weaponBehind, p.bots) + '</td><td class="n">' + lpBehind(p.armorBehind, p.bots) + '</td></tr>'; }).join('') +
+    '</tbody></table><p class="lp-muted">One line per hour, newest first, the last 24 of the week kept. Change is what all bots hold now against the hour before: money made minus money gone, wherever it went.</p>'
+    : '<p class="lp-muted">No hourly points yet: the first one is taken within a minute of the server starting.</p>';
+  if (sales.length){
+    // FPC-539: what hunters' own loot brought them, by who bought it.
+    html += '<table class="lp-mk-table"><thead><tr><th>Hunters\' loot sold</th><th class="n">Adena, ' + spanWords + '</th></tr></thead><tbody>' +
+      sales.map(k => '<tr><td>' + escapeHtml(k.label) + '</td><td class="n">' + lpAdena(Number(vanished[k.key]) || 0) + '</td></tr>').join('') +
+      '</tbody></table><p class="lp-muted">Paid to the hunters whose listings sold. Only with HuntersOwnLoot or BuyOrders on.</p>';
+  }
+  const mp = m.marketPrices;
+  if (mp){
+    // FPC-538: the prices the market moved off today's price, the furthest first.
+    const items = Array.isArray(mp.items) ? mp.items : [];
+    const next = Number(mp.reviewedAt) ? Number(mp.reviewedAt) + Number(mp.reviewHours || 6) * 3600000 : 0;
+    html += '<h4>Market prices' + (mp.on ? '' : ' (off)') + '</h4><p class="lp-muted">' + lpNum(mp.moved || 0) + ' item(s) off today\'s price, ' + lpNum(mp.stepPercent || 0) + '% a step every ' + lpNum(mp.reviewHours || 0) + ' living hours.' +
+      (next ? ' Next review in about ' + lpAge(Math.max(0, next - Number(m.generatedAt || Date.now()))) + ' of living time.' : '') + '</p>' +
+      (items.length ? '<div class="lp-mk-scroll"><table class="lp-mk-table"><thead><tr><th>Item</th><th class="n">Today\'s price</th><th class="n">Market price</th><th class="n">Change</th><th>Last move</th></tr></thead><tbody>' +
+        items.map(r => '<tr><td>' + lpItemCell(r.item, r.name) + '</td><td class="n">' + lpAdena(r.base) + '</td><td class="n">' + lpAdena(r.price) + '</td><td class="n">' + ((Number(r.factor) >= 1 ? '+' : '') + Math.round(100 * (Number(r.factor) - 1)) + '%') + '</td><td>' + (Number(r.moved) > 0 ? '&#9650; up' : Number(r.moved) < 0 ? '&#9660; down' : '-') + '</td></tr>').join('') +
+        '</tbody></table></div><p class="lp-muted">Prices bots pay for town stock. Player stores move by the same change on top of their own pricing.</p>'
+        : '<p class="lp-muted">No price has moved yet.</p>');
+  }
+  const st = m.stalls;
+  if (st && (st.on || (Array.isArray(st.towns) && st.towns.length))){
+    // FPC-593: the bot stalls standing in each town, against the town's caps.
+    const towns = Array.isArray(st.towns) ? st.towns : [];
+    const total = towns.reduce((n, t) => n + (Number(t.sell) || 0) + (Number(t.buy) || 0) + (Number(t.trader) || 0), 0);
+    html += '<h4>Bot stalls' + (st.on ? '' : ' (off)') + '</h4><p class="lp-muted">' + lpNum(total) + ' stall(s) standing.</p>' +
+      (towns.length ? '<table class="lp-mk-table"><thead><tr><th>Town</th><th class="n">Selling</th><th class="n">Buying</th><th class="n">Town trader</th></tr></thead><tbody>' +
+        towns.map(t => '<tr><td>' + escapeHtml(String(t.town)) + '</td><td class="n">' + lpNum(Number(t.sell) || 0) + ' / ' + lpNum(Number(t.capSell) || 0) + '</td><td class="n">' + lpNum(Number(t.buy) || 0) + ' / ' + lpNum(Number(t.capBuy) || 0) + '</td><td class="n">' + lpNum(Number(t.trader) || 0) + ' / ' + lpNum(Number(t.capTrader) || 0) + '</td></tr>').join('') +
+        '</tbody></table><p class="lp-muted">Standing against the most allowed (BotStallTowns). A town shows only as many as it has bots with goods or buy orders there.</p>'
+        : '<p class="lp-muted">No stall is standing yet: they go up within a minute of the stock or the orders changing.</p>');
+  }
+  const bo = m.buyOrders;
+  if (bo){
+    const orders = Array.isArray(bo.orders) ? bo.orders : [];
+    const refines = Array.isArray(bo.refines) ? bo.refines : [];
+    html += '<h4>Buy orders' + (bo.on ? '' : ' (off)') + '</h4><p class="lp-muted">' + lpNum(bo.open || 0) + ' open, holding ' + lpAdena(bo.locked) + ' adena.</p>' +
+      (orders.length < Number(bo.open || 0) ? '<p class="lp-muted">Showing the ' + lpNum(orders.length) + ' that hold the most adena.</p>' : '') +
+      (orders.length ? '<div class="lp-mk-scroll"><table class="lp-mk-table"><thead><tr><th>Item</th><th class="n">Still wanted</th><th class="n">Price each</th><th class="n">Held</th><th>Town</th><th>Buyer</th><th class="n">Runs out in</th></tr></thead><tbody>' +
+        orders.map(o => '<tr><td>' + lpItemCell(o.item, o.name) + '</td><td class="n">' + lpNum(Number(o.count)) + '</td><td class="n">' + lpAdena(o.price) + '</td><td class="n">' + lpAdena(Number(o.count) * Number(o.price)) + '</td>' +
+          '<td>' + escapeHtml(String(o.town)) + '</td><td>' + escapeHtml(String(o.buyer)) + '</td><td class="n">' + lpAge(Math.max(0, Number(o.expires) - Number(m.generatedAt || Date.now()))) + '</td></tr>').join('') +
+        '</tbody></table></div>' : '') +
+      (refines.length ? '<table class="lp-mk-table"><thead><tr><th>Refining for</th><th class="n">Count</th><th>Town</th><th>Crafter</th></tr></thead><tbody>' +
+        refines.map(r => '<tr><td>' + lpItemCell(r.item, r.name) + '</td><td class="n">' + lpNum(Number(r.count)) + '</td><td>' + escapeHtml(String(r.town)) + '</td><td>' + escapeHtml(String(r.crafter)) + '</td></tr>').join('') +
+        '</tbody></table>' : '');
+  }
+  return html + '</div>';
 }
 // ---- removing bots ----
 // The monitor cannot reach the server: it writes a request file next to the snapshot, which the module reads on its

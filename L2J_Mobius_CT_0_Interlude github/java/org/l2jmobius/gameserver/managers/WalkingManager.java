@@ -46,6 +46,8 @@ import org.l2jmobius.gameserver.model.actor.tasks.npc.walker.ArrivedTask;
 import org.l2jmobius.gameserver.model.events.EventDispatcher;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.holders.actor.npc.OnNpcMoveNodeArrived;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 
 /**
@@ -69,6 +71,7 @@ public class WalkingManager implements IXmlReader
 	public static final byte REPEAT_RANDOM = 3;
 	
 	private final Set<Integer> _targetedNpcIds = new HashSet<>();
+	private final Map<String, File> _routeSources = new HashMap<>(); // route name -> the file it was loaded from
 	private final Map<String, WalkRoute> _routes = new HashMap<>(); // all available routes
 	private final Map<Integer, WalkInfo> _activeRoutes = new HashMap<>(); // each record represents NPC, moving by predefined route from _routes, and moving progress
 	private final Map<Integer, NpcRoutesHolder> _routesToAttach = new HashMap<>(); // each record represents NPC and all available routes for it
@@ -84,7 +87,16 @@ public class WalkingManager implements IXmlReader
 	@Override
 	public void load()
 	{
+		_routeSources.clear();
 		parseDatapackFile("data/Routes.xml");
+		
+		// Routes of enabled modules (any .xml name), after the stock file: a module route with a stock route's name is
+		// skipped whole, with its <target> rows.
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.ROUTES, true))
+		{
+			parseFile(file);
+		}
+		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _routes.size() + " walking routes.");
 	}
 	
@@ -96,6 +108,12 @@ public class WalkingManager implements IXmlReader
 			if (d.getNodeName().equals("route"))
 			{
 				final String routeName = parseString(d.getAttributes(), "name");
+				if (ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "walking route " + routeName, _routeSources.get(routeName), file))
+				{
+					continue;
+				}
+				
+				_routeSources.put(routeName, file);
 				final boolean repeat = parseBoolean(d.getAttributes(), "repeat");
 				final String repeatStyle = d.getAttributes().getNamedItem("repeatStyle").getNodeValue().toLowerCase();
 				final byte repeatType;

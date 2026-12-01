@@ -161,7 +161,7 @@ import org.l2jmobius.gameserver.model.sevensigns.SevenSignsFestival;
 import org.l2jmobius.gameserver.model.spawns.AutoSpawnHandler;
 import org.l2jmobius.gameserver.modules.ModuleManager;
 import org.l2jmobius.gameserver.network.GameClient;
-import org.l2jmobius.gameserver.network.GamePacketHandler;
+import org.l2jmobius.gameserver.network.protocol.ProtocolPacketHandler;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.scripting.ScriptEngine;
 import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
@@ -484,7 +484,7 @@ public class GameServer
 		LOGGER.info(StringUtil.concat(getClass().getSimpleName(), ": Maximum number of connected players is ", ServerConfig.MAXIMUM_ONLINE_USERS, "."));
 		LOGGER.info(StringUtil.concat(getClass().getSimpleName(), ": Server loaded in ", ((System.currentTimeMillis() - START_TIME) / 1000), " seconds."));
 		
-		new ConnectionManager<>(new InetSocketAddress(ServerConfig.PORT_GAME), GameClient::new, new GamePacketHandler());
+		new ConnectionManager<>(new InetSocketAddress(ServerConfig.PORT_GAME), GameClient::new, new ProtocolPacketHandler());
 		
 		LoginServerThread.getInstance().start();
 		

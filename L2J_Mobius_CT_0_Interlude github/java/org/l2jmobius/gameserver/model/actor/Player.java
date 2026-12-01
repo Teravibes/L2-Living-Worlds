@@ -4200,6 +4200,7 @@ public class Player extends Playable
 	@Override
 	public void broadcastStatusUpdate()
 	{
+		org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.playerStatusChanged(this);
 		if (_broadcastStatusUpdateTask == null)
 		{
 			_broadcastStatusUpdateTask = ThreadPool.schedule(() ->
@@ -10692,7 +10693,7 @@ public class Player extends Playable
 			final Map<Integer, Skill> prevSkillList = new HashMap<>();
 			for (SkillLearn skillInfo : skillTree.values())
 			{
-				if (skillInfo.getGetLevel() <= 40)
+				if ((skillInfo.getGetLevel() <= 40) && !SkillTreeData.isTrainerOnly(skillInfo.getSkillId())) // trainer-only skills are bought at a trainer, never given with a new subclass
 				{
 					final Skill prevSkill = prevSkillList.get(skillInfo.getSkillId());
 					final Skill newSkill = SkillData.getInstance().getSkill(skillInfo.getSkillId(), skillInfo.getSkillLevel());
@@ -11583,7 +11584,8 @@ public class Player extends Playable
 		}
 		
 		// Living World: preserve native CP, shields, transfer and rejection rules before notifying modules.
-		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT))
+		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT);
+			var classicText = org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.enter(getObjectId(), attacker == null ? 0 : attacker.getObjectId(), isDOT))
 		{
 		try (CombatCapture.Origin combatOrigin = CombatCapture.damageOrigin(this, attacker, skill))
 			{

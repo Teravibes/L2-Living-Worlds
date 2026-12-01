@@ -64,6 +64,17 @@ final class LivingPopulationStateFiles
 		boolean busyLoaded();
 		void busyLoaded(boolean value);
 		List<ColdBot> bots();
+		/** @return the gear catalog, or null when gear is not kept per slot */
+		GearCatalog gear();
+		BuyOrders buyOrderBook();
+		/** @return the market prices (FPC-538), saved with the buy orders */
+		MarketPrices marketPrices();
+		String buyOrdersJson();
+		/** @return the market prices for the Market view (FPC-538) */
+		String marketPricesJson();
+
+		/** @return the bot stalls for the Market view (FPC-593) */
+		String stallsJson();
 		HotColdHandoff handoff();
 		TownStock townStock();
 		ColdLife.Storage storage();
@@ -167,6 +178,41 @@ final class LivingPopulationStateFiles
 		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-busyhours.txt");
 	}
 
+	/** The shared record of what bots lately got out of each hunting zone (FPC-546), saved and read with the busy hours. */
+	Path zoneYieldFile()
+	{
+		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-zoneyield.txt");
+	}
+
+	private void writeAtomically(Path file, String text, String what)
+	{
+		try
+		{
+			if (text.isEmpty() && !Files.exists(file))
+			{
+				return;
+			}
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.write(temp, text.getBytes(StandardCharsets.UTF_8));
+			try
+			{
+				Files.move(temp, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
+			catch (java.nio.file.AtomicMoveNotSupportedException e)
+			{
+				Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the " + what + ": " + e.getMessage(), e);
+		}
+	}
+
 	void loadBusyHours()
 	{
 		synchronized (_host.busyLock())
@@ -177,6 +223,11 @@ final class LivingPopulationStateFiles
 				if (Files.exists(file))
 				{
 					LOGGER.info("LivingPopulation: restored " + _host.crowd().decode(Files.readString(file, StandardCharsets.UTF_8)) + " busy-hour records.");
+				}
+				final Path yield = zoneYieldFile();
+				if (Files.exists(yield))
+				{
+					LOGGER.info("LivingPopulation: restored " + ColdLife.zoneYield().decode(Files.readString(yield, StandardCharsets.UTF_8)) + " zone yield records.");
 				}
 				_host.busyLoaded(true);
 			}
@@ -196,6 +247,7 @@ final class LivingPopulationStateFiles
 			{
 				return;
 			}
+			writeAtomically(zoneYieldFile(), ColdLife.zoneYield().encode(), "zone yields"); // FPC-546
 			try
 			{
 				final String text = _host.crowd().encode();
@@ -267,6 +319,13 @@ final class LivingPopulationStateFiles
 		}
 	}
 
+	/** @return whether a worn piece is below the grade a bot's level allows, or missing (shop economy baseline, FPC-536) */
+	private static boolean behind(LivingGear.Items items, Integer itemId, int want)
+	{
+		final LivingGear.Piece piece = (itemId == null) ? null : items.piece(itemId);
+		return (piece == null) || (piece.grade() < want);
+	}
+
 	void saveMarket() throws java.io.IOException
 	{
 		final long now = LivingClock.now();
@@ -276,12 +335,22 @@ final class LivingPopulationStateFiles
 		}
 		_marketSavedAt = now;
 		final Map<Integer, EconomyLedger.Holding> holdings = new HashMap<>();
+		final GearCatalog catalog = _host.gear();
+		final LivingGear.Items items = (catalog == null) ? null : catalog.items();
+		EconomyLedger.Holding all = new EconomyLedger.Holding(0, 0L);
 		for (ColdBot bot : _host.bots())
 		{
 			final long hot = _host.handoff().hotAdena(bot.getId());
 			final long adena = (hot >= 0L) ? hot : bot.getAdena();
-			holdings.merge(EconomyLedger.band(bot.getLevel()), new EconomyLedger.Holding(1, adena), (a, b) -> new EconomyLedger.Holding(a.bots() + b.bots(), a.adena() + b.adena()));
+			final int want = LivingGear.allowedGrade(bot.getLevel());
+			final Map<LivingGear.Slot, Integer> worn = ((items == null) || (want <= 0)) ? Map.of() : ColdLife.gearOf(bot);
+			final int weaponBehind = ((items != null) && (want > 0) && behind(items, worn.get(LivingGear.Slot.WEAPON), want)) ? 1 : 0;
+			final int armorBehind = ((items != null) && (want > 0) && behind(items, worn.get(LivingGear.Slot.CHEST), want)) ? 1 : 0;
+			final EconomyLedger.Holding one = new EconomyLedger.Holding(1, adena, weaponBehind, armorBehind);
+			holdings.merge(EconomyLedger.band(bot.getLevel()), one, EconomyLedger.Holding::plus);
+			all = all.plus(one);
 		}
+		EconomyLedger.get().trend(all.bots(), all.adena(), all.weaponBehind(), all.armorBehind(), holdings, now); // the shop economy baseline (FPC-536)
 		final String json = EconomyLedger.get().render(_host.townStock().totals(), holdings, itemId ->
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
@@ -295,12 +364,99 @@ final class LivingPopulationStateFiles
 			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
 			return (item == null) ? 0L : _host.traderCap(town, itemId, item.isStackable());
 		}, now);
-		Files.write(Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-market.json"), json.getBytes(StandardCharsets.UTF_8));
+		final String market = json.endsWith("}") ? (json.substring(0, json.length() - 1) + ",\"buyOrders\":" + _host.buyOrdersJson() + ",\"marketPrices\":" + _host.marketPricesJson() + ",\"stalls\":" + _host.stallsJson() + "}") : json; // FPC-539
+		Files.write(Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-market.json"), market.getBytes(StandardCharsets.UTF_8));
 		saveLedger();
 	}
 	Path gearOrdersFile()
 	{
 		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-gearorders.txt");
+	}
+
+	Path buyOrdersFile()
+	{
+		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-buyorders.txt");
+	}
+
+	Path marketPricesFile()
+	{
+		return Path.of(_host.config().snapshotFile()).resolveSibling("LivingPopulation-marketprices.txt");
+	}
+
+	/** Reads the market prices (FPC-538); a missing file is a market that never moved. */
+	void loadMarketPrices()
+	{
+		try
+		{
+			final Path file = marketPricesFile();
+			_host.marketPrices().clear();
+			if (Files.exists(file))
+			{
+				_host.marketPrices().decode(Files.readString(file, StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the market prices file: " + e.getMessage(), e);
+		}
+	}
+
+	/** Writes the market prices through a temporary file. */
+	void saveMarketPrices()
+	{
+		try
+		{
+			final Path file = marketPricesFile();
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.write(temp, _host.marketPrices().encode().getBytes(StandardCharsets.UTF_8));
+			Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the market prices: " + e.getMessage(), e);
+		}
+	}
+
+	/** Reads the bots' buy orders and refining plans (FPC-539); a missing file is an empty book. */
+	void loadBuyOrders()
+	{
+		try
+		{
+			final Path file = buyOrdersFile();
+			_host.buyOrderBook().clear();
+			if (Files.exists(file))
+			{
+				_host.buyOrderBook().decode(Files.readString(file, StandardCharsets.UTF_8));
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the buy orders file: " + e.getMessage(), e);
+		}
+	}
+
+	/** Writes the buy orders through a temporary file, so a crash mid-write never leaves half a book (and its held adena) behind. */
+	void saveBuyOrders()
+	{
+		try
+		{
+			final Path file = buyOrdersFile();
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.write(temp, _host.buyOrderBook().encode().getBytes(StandardCharsets.UTF_8));
+			Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the buy orders: " + e.getMessage(), e);
+		}
 	}
 
 	void loadGearOrders()

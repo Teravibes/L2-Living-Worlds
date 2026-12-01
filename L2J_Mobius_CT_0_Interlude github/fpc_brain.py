@@ -45,5 +45,7 @@ print(f"Memory: {sum(len(v.get(c, [])) for v in memory._memory.values() if isins
 if __name__ == "__main__":
     if config.PROVIDER == "ollama" and providers.OLLAMA_KEEP_WARM:
         providers.start_ollama_keep_warm()
+    if config.PROVIDER == "koboldcpp":
+        print(f"Using KoboldCPP at {config.BASE_URL}, it answers with whatever model it was started with.")
     print(f"FPC brain running: {config.PROVIDER} ({config.MODEL})")
     routes.app.run(host="127.0.0.1", port=5000)

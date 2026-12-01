@@ -22,6 +22,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -226,13 +227,19 @@ public class Olympiad extends ListenersContainer
 		final long loadedEnd = _olympiadEnd;
 		
 		final long currentTime = System.currentTimeMillis();
+		// The period ended while the server was off: it is closed once the nobles are loaded below, not skipped (FPC-581).
+		boolean missedEnd = false;
 		switch (_period)
 		{
 			case 0:
 			{
-				if ((_olympiadEnd == 0) || (_olympiadEnd < currentTime))
+				if (_olympiadEnd == 0)
 				{
 					setNewOlympiadEnd();
+				}
+				else if (_olympiadEnd < currentTime)
+				{
+					missedEnd = true;
 				}
 				else
 				{
@@ -297,6 +304,11 @@ public class Olympiad extends ListenersContainer
 		if (_period == 1)
 		{
 			storeNoblessePasses();
+		}
+		
+		if (missedEnd)
+		{
+			closeMissedPeriod(loadedEnd);
 		}
 		
 		LOGGER.info("Olympiad System: Loading Olympiad System....");
@@ -609,6 +621,19 @@ public class Olympiad extends ListenersContainer
 		
 		loadNoblesRank();
 		storeNoblessePasses();
+	}
+	
+	/**
+	 * A period whose end passed while nothing ran it (the server was off, or the Living Population went back to 1x after it): it is closed now as
+	 * {@link OlympiadEndTask} closes it (heroes, the month's data, the ranking and the Noblesse Gate Pass rewards) and a full validation period
+	 * follows. Before this the stock code started a new period straight away, so nobody became hero and the points carried over (FPC-581).
+	 * @param missedEnd the end that was missed
+	 */
+	private void closeMissedPeriod(long missedEnd)
+	{
+		LOGGER.info("Olympiad System: Period " + _currentCycle + " ended at " + new Date(missedEnd) + " while it was not running: closing it now (heroes and rewards), the validation period begins.");
+		closePeriod();
+		_scheduledValdationTask = ThreadPool.schedule(new ValidationEndTask(), getMillisToValidationEnd());
 	}
 	
 	protected class ValidationEndTask implements Runnable
@@ -1168,8 +1193,8 @@ public class Olympiad extends ListenersContainer
 	
 	/**
 	 * Living Population, back at speed 1: the stock schedule resumes from real time, armed as at a server start (load, then init). The period, the cycle
-	 * and the points carry over; a validation period keeps the time it had left; a period end that is not in the future yet is worked out again, as the
-	 * stock does after a restart.
+	 * and the points carry over; a validation period keeps the time it had left; a period end that has already passed is closed now (heroes, rewards,
+	 * validation), as at a server start (FPC-581).
 	 * @param validationLeftMs the time the validation period has left
 	 */
 	synchronized void resumeFromSim(long validationLeftMs)
@@ -1187,9 +1212,14 @@ public class Olympiad extends ListenersContainer
 		{
 			_nextWeeklyChange = now + WEEKLY_PERIOD; // the sim calendar gave the points already
 		}
-		if ((_olympiadEnd == 0) || (_olympiadEnd < now))
+		if (_olympiadEnd == 0)
 		{
 			setNewOlympiadEnd();
+		}
+		else if (_olympiadEnd < now)
+		{
+			closeMissedPeriod(_olympiadEnd); // as at a server start (FPC-581)
+			return;
 		}
 		else
 		{

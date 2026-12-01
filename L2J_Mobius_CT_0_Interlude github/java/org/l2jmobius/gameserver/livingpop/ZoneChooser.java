@@ -23,6 +23,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntPredicate;
 
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Teleport;
@@ -165,7 +167,7 @@ public final class ZoneChooser
 			return (wary != null) && (wary.equals(zone.name()) || wary.equals(zone.ground())); // deaths count per ground
 		}
 
-		/** @return whether the bot may not be in this zone now (a Seven Signs dungeon its side is shut out of) */
+		/** @return whether the bot may not be in this zone now (a Seven Signs dungeon its side is shut out of, or a zone the bots lately found too little to fight in, FPC-546) */
 		boolean shut(Zone zone)
 		{
 			return (canEnter != null) && !canEnter.test(zone);
@@ -619,9 +621,47 @@ public final class ZoneChooser
 
 	static boolean full(Zone zone, Situation situation)
 	{
+		if (crowdedLately(zone))
+		{
+			return true;
+		}
 		final Integer count = (situation.occupancy() == null) ? null : situation.occupancy().get(zone.name());
 		final int capacity = capacityOf(zone, situation.capacity());
 		return (capacity > 0) && (count != null) && (count.intValue() >= capacity);
+	}
+
+	/** How long a zone counts as full after a hunt there found nothing because other bots held every monster in reach (FPC-518). */
+	public static final long CROWDED_MS = 60L * 60 * 1000;
+
+	/**
+	 * Zones a hunt lately found crowded (FPC-518), with the LivingClock time the mark runs out. Not saved: it only steers the next choices,
+	 * and the first empty hunts after a restart mark a zone that is still crowded again.
+	 */
+	private static final Map<String, Long> CROWDED_UNTIL = new ConcurrentHashMap<>();
+
+	/** Marks a zone as crowded for {@link #CROWDED_MS}: bots choosing a zone pick it only when no zone with room fits them (FPC-518). */
+	public static void markCrowded(String zoneName, long now)
+	{
+		if (zoneName != null)
+		{
+			CROWDED_UNTIL.put(zoneName, now + CROWDED_MS);
+		}
+	}
+
+	/** @return whether a hunt in the zone found it crowded within the last {@link #CROWDED_MS} */
+	static boolean crowdedLately(Zone zone)
+	{
+		final Long until = CROWDED_UNTIL.get(zone.name());
+		if (until == null)
+		{
+			return false;
+		}
+		if (until.longValue() <= LivingClock.now())
+		{
+			CROWDED_UNTIL.remove(zone.name(), until);
+			return false;
+		}
+		return true;
 	}
 
 	/**
@@ -727,15 +767,33 @@ public final class ZoneChooser
 		return ((current != null) && current.name().equals(zone.name())) ? overFull(zone, situation) : full(zone, situation);
 	}
 
-	/** @return whether ordinary hunting may pick the zone: at least {@link #MIN_HUNT_MONSTERS} monsters, or no counts in the data (FPC-480) */
+	/** Which npc ids are quest monsters no bot hunts for itself; set from the server's npc data at start, none until then (FPC-543). */
+	private static volatile IntPredicate _questMonster = id -> false;
+
+	/** @param questMonster which npc ids are quest monsters (their title says "Quest Monster"), or null for none */
+	public static void setQuestMonsters(IntPredicate questMonster)
+	{
+		_questMonster = (questMonster == null) ? (id -> false) : questMonster;
+	}
+
+	/**
+	 * @return whether ordinary hunting may pick the zone: at least {@link #MIN_HUNT_MONSTERS} monsters it may hunt, or no counts in the data
+	 *         (FPC-480). Quest monsters do not count: a zone of nothing else is kept for the quest that hunts them, not for hunting (FPC-543)
+	 */
 	public static boolean huntable(Zone zone)
 	{
+		final IntPredicate quest = _questMonster;
 		int monsters = 0;
+		int huntable = 0;
 		for (ZoneCatalog.Monster monster : zone.monsters())
 		{
 			monsters += Math.max(0, monster.count());
+			if (!quest.test(monster.npcId()))
+			{
+				huntable += Math.max(0, monster.count());
+			}
 		}
-		return (monsters <= 0) || (monsters >= MIN_HUNT_MONSTERS);
+		return (monsters <= 0) || (huntable >= MIN_HUNT_MONSTERS);
 	}
 
 	/** @return whether a zone is clearly over its limit: a quarter more bots than it takes, and at least one more */

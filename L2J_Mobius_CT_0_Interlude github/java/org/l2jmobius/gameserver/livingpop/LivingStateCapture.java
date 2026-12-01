@@ -40,6 +40,8 @@ import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.olympiad.PhantomOlympiadBridge;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
+import org.l2jmobius.gameserver.network.enums.ChatType;
+import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 
 /** Copying state between a hot character and its cold row: carried items, pets, manor items, gear, augments, Seven Signs, supplies. Bodies moved unchanged from {@link HotColdHandoff}; state stays in the handoff. */
 final class LivingStateCapture
@@ -582,8 +584,19 @@ final class LivingStateCapture
 			bot.getDecisions().add(now, null, "Killed a player unflagged: a PK, karma " + player.getKarma() + ", PK count " + player.getPkKills());
 			LOGGER.info("LivingPopulation: " + bot.getName() + " (live) made a PK: karma " + player.getKarma() + ", PK count " + player.getPkKills() + ".");
 		}
-		bot.setKarma(player.getKarma()); // the server's own karma rules ran on the character: the row follows
-		bot.setPkKills(player.getPkKills());
+		final org.l2jmobius.gameserver.model.actor.holders.player.CursedWeapon cursed = player.isCursedWeaponEquipped() ? org.l2jmobius.gameserver.managers.CursedWeaponsManager.getInstance().getCursedWeapon(player.getCursedWeaponEquippedId()) : null;
+		if ((cursed != null) && cursed.isActivated() && (cursed.getPlayerId() == player.getObjectId()))
+		{
+			// A cursed weapon's bearer shows the weapon's karma (9999999) and no PKs while it holds it. The row keeps its own, which the weapon gives
+			// back when it leaves; the weapon's karma kept in the row stayed after the weapon was gone (FPC-612).
+			bot.setKarma(cursed.getPlayerKarma());
+			bot.setPkKills(cursed.getPlayerPkKills());
+		}
+		else
+		{
+			bot.setKarma(player.getKarma()); // the server's own karma rules ran on the character: the row follows
+			bot.setPkKills(player.getPkKills());
+		}
 		if ((bot.getSkills() != null) && sameClass)
 		{
 			bot.setSp(player.getSp()); // SP earned for real, spent only at the trainer (the row's skills are the source of truth)
@@ -687,6 +700,7 @@ final class LivingStateCapture
 			return;
 		}
 		final boolean intake = life.storage() != null;
+		wearGifts(bot, player, shop, now);
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
 		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _mgr._pilots.contains(bot.getId()), player.getLevel(), g, f, i), intake, !_mgr._pilots.contains(bot.getId())); // a pilot weighs everything at +0, as on main
 		for (LivingGear.Change change : bag.worn())
@@ -696,8 +710,43 @@ final class LivingStateCapture
 		if (intake && !bag.items().isEmpty())
 		{
 			takeLoot(bot, bag.items(), life, now);
+			bot.takeSpares(bag.spares()); // its enchanted and augmented pieces keep that in the row's bag (FPC-484)
 		}
 		if (!bag.worn().isEmpty())
+		{
+			ColdLife.setLiveGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+			_mgr.recordEnchants(bot, player);
+		}
+	}
+
+	/**
+	 * Gear a real player dropped for this bot that it picked up (FPC-520, LivingGifts): it puts on what its class uses unless the
+	 * piece is clearly worse than what it wears, remembers every gift so it never sells it, and whispers the giver what it did.
+	 * A real player's character on autopilot takes no gifts: its owner decides what it wears.
+	 */
+	private void wearGifts(ColdBot bot, Player player, ColdLife.GearShop shop, long now)
+	{
+		if (_mgr._pilots.contains(bot.getId()))
+		{
+			return;
+		}
+		final List<PhantomManager.LivingGift> gifts = PhantomManager.getInstance().livingWearGifts(player, shop.items(), shop::wearable, (gear, piece, items) -> LivingGear.giftTarget(gear, piece, ColdLife.fitOf(bot, shop), player.getLevel(), items));
+		if (gifts.isEmpty())
+		{
+			return;
+		}
+		for (PhantomManager.LivingGift gift : gifts)
+		{
+			bot.addGift(gift.itemId());
+			bot.getDecisions().add(now, null, gift.worn() ? ("Was given " + gift.name() + " by " + gift.giver().giver() + " and put it on") : ("Was given " + gift.name() + " by " + gift.giver().giver() + ", kept it in its bag: " + gift.fit().why()));
+			final Player giver = World.getInstance().getPlayer(gift.giver().giverId());
+			if ((giver != null) && giver.isOnline())
+			{
+				final String text = gift.worn() ? ("Thanks for the " + gift.name() + ", I'm wearing it now.") : ("Thanks for the " + gift.name() + "! I'll keep it, but I won't wear it: " + gift.fit().why() + ".");
+				giver.sendPacket(new CreatureSay(null, ChatType.WHISPER, player.getName(), text));
+			}
+		}
+		if (gifts.stream().anyMatch(PhantomManager.LivingGift::worn))
 		{
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 			_mgr.recordEnchants(bot, player);
@@ -735,11 +784,12 @@ final class LivingStateCapture
 		if (World.getInstance().findObject(player.getObjectId()) == null)
 		{
 			// Left the world outside the simulation: only read what it wears, do not touch its bag.
-			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+			ColdLife.setLiveGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 			captureAugment(bot, player);
 			_mgr.recordEnchants(bot, player);
 			return;
 		}
+		wearGifts(bot, player, shop, now);
 		final LivingGear.Fit fit = ColdLife.fitOf(bot, shop);
 		final PhantomManager.LivingBag bag = PhantomManager.getInstance().livingReviewBag(player, shop.items(), shop::wearable, (g, f, i) -> ColdLife.hotDrops(bot, shop, _mgr._pilots.contains(bot.getId()), player.getLevel(), g, f, i), true, !_mgr._pilots.contains(bot.getId())); // a pilot weighs everything at +0, as on main
 		for (LivingGear.Change change : bag.worn())
@@ -753,6 +803,7 @@ final class LivingStateCapture
 			if (!bag.items().isEmpty())
 			{
 				takeLoot(bot, bag.items(), life, now);
+				bot.takeSpares(bag.spares()); // its enchanted and augmented pieces keep that in the row's bag (FPC-484)
 			}
 		}
 		else if ((townStock != null) && (bot.getTown() != null))
@@ -768,7 +819,7 @@ final class LivingStateCapture
 		{
 			bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + bag.loot()));
 		}
-		ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+		ColdLife.setLiveGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 		_mgr.recordEnchants(bot, player);
 		captureAugment(bot, player);
 	}

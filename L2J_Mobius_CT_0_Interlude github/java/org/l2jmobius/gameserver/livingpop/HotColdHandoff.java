@@ -3355,6 +3355,17 @@ public class HotColdHandoff
 		}
 	}
 
+	/**
+	 * @param id a bot id
+	 * @param player a live character
+	 * @return whether the bot is tracked hot as that character now (not cooling, not tracked as another character)
+	 */
+	boolean tracks(long id, Player player)
+	{
+		final HotEntry entry = _hot.get(id);
+		return (entry != null) && (player != null) && (entry._player == player);
+	}
+
 	public boolean isHot(long id)
 	{
 		return _hot.containsKey(id) || _pending.contains(id);
@@ -3557,8 +3568,8 @@ public class HotColdHandoff
 		});
 	}
 
-	/** Runs handoff work on a game thread, counted in {@link #_inFlight} until it ends. */
-	private void dispatch(Runnable work)
+	/** Runs handoff work on a game thread, counted in {@link #_inFlight} until it ends (shutdown waits for it). LivingGiveItems sends live gifts here too. */
+	void dispatch(Runnable work)
 	{
 		_inFlight.incrementAndGet();
 		try

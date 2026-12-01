@@ -205,6 +205,12 @@ public final class ClassPath
 	 */
 	public static int next(int classId, long botId, String name)
 	{
+		// A custom bot follows its design's path, whatever its name.
+		final int custom = customStep(classId, botId);
+		if (custom != -2)
+		{
+			return custom;
+		}
 		// The Merchant is a dwarf who becomes an Artisan, then a Warsmith.
 		if (ShotCrafting.MERCHANT.equalsIgnoreCase(name) && (classId == 53))
 		{
@@ -280,8 +286,46 @@ public final class ClassPath
 		return ((rank % 2) == 0) ? 56 : 54;
 	}
 
+	/** The final class of a custom bot's design by bot id, or -1 for a bot that is not one (no population running: none). */
+	private static volatile java.util.function.LongToIntFunction _customPath = botId -> -1;
+
+	/** @param path the final class of the custom bot with this id, or -1; null resets */
+	public static void setCustomPath(java.util.function.LongToIntFunction path)
+	{
+		_customPath = (path == null) ? (botId -> -1) : path;
+	}
+
+	/** @return the next class on a custom bot's designed path (-1 at its end), or -2 for a bot that is not a custom one */
+	private static int customStep(int classId, long botId)
+	{
+		final int finalClass = _customPath.applyAsInt(botId);
+		return (finalClass < 0) ? -2 : CustomBots.stepToward(classId, finalClass);
+	}
+
+	/**
+	 * @param name a class name as {@link #name} gives it (any case, spaces or none)
+	 * @return its id, or -1
+	 */
+	public static int idOf(String name)
+	{
+		final String plain = name.replace(" ", "").replace("_", "").toLowerCase(java.util.Locale.ROOT);
+		for (Map.Entry<Integer, String> entry : NAMES.entrySet())
+		{
+			if (entry.getValue().replace(" ", "").toLowerCase(java.util.Locale.ROOT).equals(plain))
+			{
+				return entry.getKey();
+			}
+		}
+		return -1;
+	}
+
 	public static int next(int classId, long botId)
 	{
+		final int custom = customStep(classId, botId);
+		if (custom != -2)
+		{
+			return custom;
+		}
 		if (classId == 53)
 		{
 			final int line = _dwarfLine.applyAsInt(botId);

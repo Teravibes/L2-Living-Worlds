@@ -533,6 +533,11 @@ final class PhantomLivingAdapter
 	/** Creates the stored character of a Living Population bot (not spawned): a woman for the Merchant, a man for the owner's and Zion's bots, a coin toss for the rest. */
 	private static Player createLivingCharacter(PlayerTemplate template, String name)
 	{
+		final int[] designed = org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().customLook(name); // a custom bot wears its design's sex and look
+		if (designed != null)
+		{
+			return Player.create(template, ACCOUNT_NAME_LIVINGPOP, name, new PlayerAppearance((byte) designed[1], (byte) designed[3], (byte) designed[2], designed[0] == 1), true);
+		}
 		final boolean female = org.l2jmobius.gameserver.livingpop.ShotCrafting.MERCHANT.equalsIgnoreCase(name) || (!org.l2jmobius.gameserver.livingpop.ColdSeedPlan.OWNER.equalsIgnoreCase(name) && !org.l2jmobius.gameserver.livingpop.ColdSeedPlan.ZION.equalsIgnoreCase(name) && Rnd.nextBoolean()); // the Merchant, Sateya, is a woman; aiSateriok and aiSonOfZion are men
 		final PlayerAppearance appearance = new PlayerAppearance((byte) Rnd.get(0, 2), (byte) Rnd.get(0, 3), (byte) Rnd.get(0, 2), female);
 		return Player.create(template, ACCOUNT_NAME_LIVINGPOP, name, appearance, true);
@@ -1729,6 +1734,104 @@ final class PhantomLivingAdapter
 	}
 
 	/**
+	 * Puts one new piece on a live Living Population bot for the l2admin Give item tool, by the game's own equip. When both earring (or
+	 * ring) slots are worn, the piece in the chosen one is taken off first (the game would replace the left one otherwise); with one side
+	 * free the game puts the new piece there and both stay worn. The game itself takes off what the new piece displaces (the old piece, a
+	 * shield under a two-handed weapon, the legs under a full-body chest); those pieces stay in its bag, the same items with their enchant
+	 * and augmentation, and reach the row's bag at its next look at its bag (livingReviewBag, BotSpares), as its own swaps do. Nothing is
+	 * destroyed but the new piece when the game does not put it on: then the old pieces go back on. Game thread only, under the bot's lock.
+	 * @param phantom the bot
+	 * @param itemId the piece
+	 * @param slot the slot the GM chose
+	 * @return null when it is worn, else why not (then nothing changed)
+	 */
+	public String livingGiveGear(Player phantom, int itemId, LivingGear.Slot slot)
+	{
+		// Fishing or riding, its real weapon (and shield) are in the bag and come back on when it stops (livingStopFishing, livingDismount),
+		// pushing the gift off again, and the rod in its hands would be taken for the worn weapon and destroyed.
+		if (isLivingFishing(phantom))
+		{
+			return "it is fishing right now; give again in a moment";
+		}
+		if (isLivingMounted(phantom))
+		{
+			return "it is riding right now; give again in a moment";
+		}
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		if (!canEquip(phantom, template))
+		{
+			return "the game's own equip rules refuse it (race, class, level or a condition of the item)";
+		}
+		if (ColdHeroes.isWeapon(itemId) && !phantom.isHero())
+		{
+			return "only a hero wears a hero weapon";
+		}
+		if (CursedWeaponsManager.getInstance().isCursed(itemId) || (phantom.isCursedWeaponEquipped() && (template instanceof Weapon)))
+		{
+			return "a cursed weapon is in play (the item, or the one it bears)";
+		}
+		if (phantom.isInStoreMode())
+		{
+			return "it has a private store open, and the game equips nothing then; give again once it has closed it";
+		}
+		final Inventory inventory = phantom.getInventory();
+		final Weapon before = phantom.getActiveWeaponItem();
+		final List<Item> old = new ArrayList<>();
+		final Set<Integer> seen = new HashSet<>();
+		for (int paperdoll : LIVING_GEAR_SLOTS)
+		{
+			final Item item = inventory.getPaperdollItem(paperdoll);
+			if ((item != null) && ((item.getTemplate() instanceof Weapon) || (item.getTemplate() instanceof Armor)) && seen.add(item.getObjectId()))
+			{
+				old.add(item);
+			}
+		}
+		final int chosen = switch (slot)
+		{
+			case EAR1 -> Inventory.PAPERDOLL_REAR;
+			case EAR2 -> Inventory.PAPERDOLL_LEAR;
+			case RING1 -> Inventory.PAPERDOLL_RFINGER;
+			case RING2 -> Inventory.PAPERDOLL_LFINGER;
+			default -> -1;
+		};
+		final int partner = switch (slot)
+		{
+			case EAR1 -> Inventory.PAPERDOLL_LEAR;
+			case EAR2 -> Inventory.PAPERDOLL_REAR;
+			case RING1 -> Inventory.PAPERDOLL_LFINGER;
+			case RING2 -> Inventory.PAPERDOLL_RFINGER;
+			default -> -1;
+		};
+		if ((chosen >= 0) && (inventory.getPaperdollItem(chosen) != null) && (inventory.getPaperdollItem(partner) != null)) // both sides worn: free the chosen one; with one side free the game puts the new piece there and nothing is taken off
+		{
+			inventory.unEquipItemInSlot(chosen);
+		}
+		final Item given = inventory.addItem(ItemProcessType.REWARD, itemId, 1, phantom, null);
+		if (given != null)
+		{
+			inventory.equipItem(given);
+		}
+		if ((given == null) || !given.isEquipped())
+		{
+			if (given != null)
+			{
+				inventory.destroyItem(ItemProcessType.DESTROY, given, phantom, null);
+			}
+			for (Item item : old)
+			{
+				if (!item.isEquipped() && (inventory.getItemByObjectId(item.getObjectId()) != null))
+				{
+					inventory.equipItem(item);
+				}
+			}
+			return "the game did not put it on";
+		}
+		_mgr.livingWeaponChanged(phantom, before);
+		showLivingLook(phantom);
+		return null;
+	}
+
+	/**
 	 * Puts the augmentation its row records on the weapon a live Living Population bot wears, as the server's refine does
 	 * (the bonuses apply at once, as on an equip). Does nothing when the live weapon is not that weapon or is augmented
 	 * already, so it can run every step. Game thread only.
@@ -2328,7 +2431,7 @@ final class PhantomLivingAdapter
 		for (BotStores.Line line : craft)
 		{
 			final RecipeList recipe = RecipeData.getInstance().getRecipeByItemId(line.itemId());
-			if ((recipe == null) || !recipe.isDwarvenRecipe() || (recipe.getLevel() > skill) || (line.price() > Integer.MAX_VALUE))
+			if ((recipe == null) || RecipeData.getInstance().isBotExcluded(recipe.getId()) || !recipe.isDwarvenRecipe() || (recipe.getLevel() > skill) || (line.price() > Integer.MAX_VALUE))
 			{
 				rejected.add(line); // shortcut: common recipes (Create Common) are not listed, upgrade when a bot knows any
 				continue;

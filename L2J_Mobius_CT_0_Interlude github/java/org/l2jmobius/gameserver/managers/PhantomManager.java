@@ -1868,6 +1868,12 @@ public class PhantomManager implements IXmlReader
 		phantomLivingAdapter().livingWearGear(phantom, gear);
 	}
 
+	/** See {@link PhantomLivingAdapter#livingGiveGear}. */
+	public String livingGiveGear(Player phantom, int itemId, LivingGear.Slot slot)
+	{
+		return phantomLivingAdapter().livingGiveGear(phantom, itemId, slot);
+	}
+
 	/** See {@link PhantomLivingAdapter#livingWearGear(Player, List, Map)}. */
 	public void livingWearGear(Player phantom, List<Integer> gear, Map<Integer, Integer> enchants)
 	{

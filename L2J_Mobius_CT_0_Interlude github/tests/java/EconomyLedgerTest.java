@@ -50,6 +50,7 @@ public class EconomyLedgerTest
 		testRender();
 		testRestart();
 		testBaseline();
+		testAdminGifts();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -217,6 +218,25 @@ public class EconomyLedgerTest
 		final EconomyLedger old = new EconomyLedger();
 		old.decode("T " + NOW + " 5 900 1 2\n", NOW);
 		truth((old.trend().size() == 1) && (old.trend().get(0).bandBots().length == 0) && (old.trend().get(0).armorBehind() == 2), "a point saved before the bands still reads");
+	}
+
+	private static void testAdminGifts()
+	{
+		// A ledger.txt written before the admin flows existed still loads whole.
+		final long index = Math.floorDiv(NOW - 60_000L, 5L * 60_000L);
+		final EconomyLedger old = new EconomyLedger();
+		final int read = old.decode("S " + (NOW - HOUR) + "\nM m " + index + " GEAR 1 300 1 Dion\nV m " + index + " SOLD_TO_PLAYER 1463 10 80 Gludio\n", NOW);
+		eq(3L, read, "an old ledger file reads every line");
+		eq(300L, old.money("Dion", HOUR, NOW).getOrDefault(Flow.GEAR, 0L), "its counts are kept");
+		// Gifts from the admin tools: adena is income from outside the bot economy, items come in at their value; both survive a restart and show in the Market file.
+		old.money(Flow.ADMIN_GRANTS, 30, "Dion", 5000L, NOW);
+		old.move(Move.ADMIN_ITEMS, "Dion", 1463, 100L, 700L, NOW);
+		truth(Flow.ADMIN_GRANTS.income() && Flow.ADMIN_GRANTS.external() && Move.ADMIN_ITEMS.in(), "admin gifts are external income and items coming in");
+		final EconomyLedger after = new EconomyLedger();
+		after.decode(old.encode(), NOW);
+		eq(5000L, after.money("Dion", HOUR, NOW).getOrDefault(Flow.ADMIN_GRANTS, 0L), "an adena gift reads back after a restart");
+		final String market = after.render(Map.of(), Map.of(), itemId -> 7L, itemId -> "x", NOW);
+		truth(market.contains("\"ADMIN_GRANTS\"") && market.contains("\"ADMIN_ITEMS\"") && market.contains("Given by admin tools"), "the Market view lists both with their labels");
 	}
 
 	private static void testRender()

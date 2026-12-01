@@ -155,6 +155,10 @@ public final class ColdBotStatus
 			sb.append("\"arrows\":").append(bot.getArrows()).append(',');
 			sb.append("\"party\":").append(bot.getParty()).append(',');
 			sb.append("\"craftTrade\":").append(quote(bot.getCraftTrade())).append(',');
+			if (bot.getGiveJson() != null)
+			{
+				sb.append("\"give\":").append(bot.getGiveJson()).append(',');
+			}
 			sb.append("\"saving\":").append(quote(bot.getSaving())).append(',');
 			sb.append("\"savingGap\":").append(bot.getSavingGap()).append(',');
 			sb.append("\"farming\":").append(quote(bot.getFarming())).append(',');

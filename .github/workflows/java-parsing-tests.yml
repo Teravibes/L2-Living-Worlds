@@ -164,6 +164,7 @@ jobs:
             "java/org/l2jmobius/gameserver/modules/ModuleDatabaseSpec.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingPopulationConfig.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdBot.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ColdKillOverride.java" \
             "java/org/l2jmobius/gameserver/livingpop/Subclasses.java" \
             "java/org/l2jmobius/gameserver/livingpop/Enchanting.java" \
             "java/org/l2jmobius/gameserver/livingpop/SoulCrystals.java" \
@@ -179,6 +180,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ColdEconomy.java" \
             "java/org/l2jmobius/gameserver/livingpop/DecisionLog.java" \
             "java/org/l2jmobius/gameserver/livingpop/ZoneCatalog.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ForgeAreas.java" \
             "java/org/l2jmobius/gameserver/livingpop/BeastFeeding.java" \
             "java/org/l2jmobius/gameserver/livingpop/ManorPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java" \
@@ -220,6 +222,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ClassPath.java" \
             "java/org/l2jmobius/gameserver/livingpop/SkillPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingGear.java" \
+            "java/org/l2jmobius/gameserver/livingpop/GiveItems.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChat.java" \
             "java/org/l2jmobius/gameserver/livingpop/ZoneCombat.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShotCrafting.java" \
@@ -230,6 +233,8 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/RaidStats.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGrudges.java" \
+            "java/org/l2jmobius/gameserver/livingpop/PhaseSnapshot.java" \
+            "java/org/l2jmobius/gameserver/livingpop/CustomBots.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanWarFights.java" \
             "java/org/l2jmobius/gameserver/livingpop/SpotDisputeRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/SpotDisputes.java" \
@@ -343,6 +348,7 @@ jobs:
           java -cp build/test-classes MarketPricesTest
           java -cp build/test-classes BotStallsTest
           java -cp build/test-classes LivingClockTest
+          java -cp build/test-classes ColdKillOverrideTest
           java -cp build/test-classes MonsterLedgerTest
           java -cp build/test-classes SiegeCalendarTest
           java -cp build/test-classes SimExportTest
@@ -362,6 +368,9 @@ jobs:
           java -cp build/test-classes LivingChatterTest
           java -cp build/test-classes LivingLinesTest
           java -cp build/test-classes ClanGrudgesTest
+          java -cp build/test-classes GiveItemsTest
+          java -cp build/test-classes PhaseSnapshotTest
+          java -cp build/test-classes CustomBotsTest
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -370,6 +379,9 @@ jobs:
 
       - name: Run playstyle editor regression harness
         run: node tests/js/playstyle_editor_test.js
+
+      - name: Run Living Population history view regression harness
+        run: node tests/js/living_history_test.js
 
       - name: Check the l2admin shipped .ini defaults are up to date
         run: python3 tools/gen_ini_defaults.py --check

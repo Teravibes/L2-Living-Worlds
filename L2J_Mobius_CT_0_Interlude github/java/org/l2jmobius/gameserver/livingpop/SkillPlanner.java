@@ -202,6 +202,41 @@ public final class SkillPlanner
 		return total;
 	}
 
+	/**
+	 * The SP that buys the skills a bot that knows every skill of its level learns next: those its class's tree opens at the first
+	 * higher level that opens any (unsold books and free skills cost no SP), so its trainer can teach them all once it gets there.
+	 * @param tree the class's complete skill tree
+	 * @param known the skills it knows (not changed)
+	 * @param level its level
+	 * @return the SP, 0 when its tree opens nothing above its level
+	 */
+	public static long spForNext(List<Entry> tree, Map<Integer, Integer> known, int level)
+	{
+		int nextLevel = Integer.MAX_VALUE;
+		for (Entry entry : tree)
+		{
+			if ((entry.minLevel() > level) && (entry.level() > known.getOrDefault(entry.skillId(), 0)) && !entry.unsold())
+			{
+				nextLevel = Math.min(nextLevel, entry.minLevel());
+			}
+		}
+		if (nextLevel == Integer.MAX_VALUE)
+		{
+			return 0L;
+		}
+		final Map<Integer, Integer> then = new TreeMap<>(known);
+		grantAll(tree, then, nextLevel);
+		long total = 0L;
+		for (Entry entry : tree)
+		{
+			if (!entry.free() && (entry.level() > known.getOrDefault(entry.skillId(), 0)) && (entry.level() <= then.getOrDefault(entry.skillId(), 0)))
+			{
+				total += entry.sp();
+			}
+		}
+		return total;
+	}
+
 	/** The next learnable level of each skill: free ones first, then by priority order, then cheapest first. */
 	private static List<Entry> next(List<Entry> tree, Map<Integer, Integer> known, int level)
 	{

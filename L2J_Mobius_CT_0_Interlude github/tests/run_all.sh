@@ -79,6 +79,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/modules/ModuleManifestReader.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingPopulationConfig.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdBot.java"
+	"java/org/l2jmobius/gameserver/livingpop/ColdKillOverride.java"
 	"java/org/l2jmobius/gameserver/livingpop/CarriedState.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdCursed.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdKarma.java"
@@ -124,6 +125,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdEconomy.java"
 	"java/org/l2jmobius/gameserver/livingpop/DecisionLog.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCatalog.java"
+	"java/org/l2jmobius/gameserver/livingpop/ForgeAreas.java"
 	"java/org/l2jmobius/gameserver/livingpop/BeastFeeding.java"
 	"java/org/l2jmobius/gameserver/livingpop/ManorPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/PotionPlanner.java"
@@ -183,6 +185,8 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/RaidStats.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanGrudges.java"
+	"java/org/l2jmobius/gameserver/livingpop/PhaseSnapshot.java"
+	"java/org/l2jmobius/gameserver/livingpop/CustomBots.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanWarFights.java"
 	"java/org/l2jmobius/gameserver/livingpop/SpotDisputeRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/SpotDisputes.java"
@@ -206,6 +210,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ClassPath.java"
 	"java/org/l2jmobius/gameserver/livingpop/SkillPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingGear.java"
+	"java/org/l2jmobius/gameserver/livingpop/GiveItems.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCombat.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
@@ -254,6 +259,7 @@ JAVA_MAIN_CLASSES=(
 	"MarketPricesTest"
 	"BotStallsTest"
 	"LivingClockTest"
+	"ColdKillOverrideTest"
 	"MonsterLedgerTest"
 	"SiegeCalendarTest"
 	"ResolverShutdownTest"
@@ -271,8 +277,11 @@ JAVA_MAIN_CLASSES=(
 	"LivingChatterTest"
 	"LivingLinesTest"
 	"ClanGrudgesTest"
+	"PhaseSnapshotTest"
+	"CustomBotsTest"
 	"EnchantRatesTest"
 	"PlayerGearRulesTest"
+	"GiveItemsTest"
 )
 
 failures=0
@@ -358,11 +367,32 @@ else
 		record "js living gear line" 1
 	fi
 	echo
+	echo ">>> JavaScript: living give item picker (tools/l2admin)"
+	if node tests/js/living_give_item_test.js; then
+		record "js living give item" 0
+	else
+		record "js living give item" 1
+	fi
+	echo
+	echo ">>> JavaScript: Living Population history view (tools/l2admin)"
+	if node tests/js/living_history_test.js; then
+		record "js living history" 0
+	else
+		record "js living history" 1
+	fi
+	echo
 	echo ">>> JavaScript: native file bridge (tools/l2admin desktop app)"
 	if node tests/js/native_bridge_test.js; then
 		record "js native bridge" 0
 	else
 		record "js native bridge" 1
+	fi
+	echo
+	echo ">>> JavaScript: bot navigation layers (tools/l2admin Population map)"
+	if node tests/js/navlayers_test.js; then
+		record "js bot navigation layers" 0
+	else
+		record "js bot navigation layers" 1
 	fi
 fi
 

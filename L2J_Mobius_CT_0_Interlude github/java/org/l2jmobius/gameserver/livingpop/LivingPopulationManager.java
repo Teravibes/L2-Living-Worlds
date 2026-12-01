@@ -66,6 +66,7 @@ import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.sql.CharInfoTable;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.data.xml.FakePlayerData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.NpcData;
@@ -147,6 +148,11 @@ public class LivingPopulationManager
 
 	private LivingPopulationConfig _config = LivingPopulationConfig.defaults();
 	private TravelConfig _travelConfig = TravelConfig.defaults();
+	private volatile String _phaseFile = ""; // module.ini PhaseFile
+	private volatile long _customStartAdena = CustomBots.DEFAULT_START_ADENA; // module.ini CustomBotStartAdena
+	private volatile boolean _phaseBorn; // this population began empty in this run and has not reached its target yet: its newborns get a phase (cleared at the target, so later replacements are level 1)
+	private volatile PhaseSnapshot.Plan _phasePlan; // the phase file as read for this seeding; null when off or wrong
+	private volatile boolean _phaseLoaded; // _phasePlan was read (a null plan is not read again until the next seeding)
 	private volatile ZoneCatalog _catalog = ZoneCatalog.empty();
 	private volatile ZoneCombat _combat = ZoneCombat.off(); // zone-based kill and death rates, or off for the flat ones
 	private volatile ZoneCombat.Params _combatParams = new ZoneCombat.Params(false, 12.0, 0.5, 0.5, 24.0, 0.25, 4.0, 10);
@@ -267,6 +273,11 @@ public class LivingPopulationManager
 	private final Map<Integer, List<SkillPlanner.Entry>> _skillTrees = new ConcurrentHashMap<>(); // class id -> skill tree
 	private final Map<String, Double> _spRatios = new ConcurrentHashMap<>(); // zone -> SP earned per experience point
 	private volatile boolean _travel = false; // Phase 5 travel active (switch on and a usable catalog loaded)
+	private volatile boolean _forgeAreas = true; // module.ini ForgeHuntingAreas: read the content tool's hunting areas at server start
+	private volatile boolean _huntingPending; // the resolver waits until the hunting areas are set up (server start: every spawn is in place)
+	private static volatile boolean _serverUp; // the server has started (ON_SERVER_START was heard)
+	private static final long HUNTING_BACKSTOP_MS = 10 * 60_000L; // the hunting areas are set up by then even without the server start event
+	private static final String HUNTING_AREAS_FILE = "content-forge-state/hunting_areas.json"; // Content Forge writes it in the game folder
 	private final Random _random = new Random();
 	private final PvpReferee _referee = new PvpReferee(id -> _handoff.olympiadHeld(id)); // every cold PvP feature goes through it; a bot in the real Olympiad queue is never free
 	private final LivingPk _pk = new LivingPk(_dao, _random, _referee); // player killing, karma and repenting among the bots
@@ -453,7 +464,9 @@ public class LivingPopulationManager
 		@Override public boolean zoneExp() { return _zoneExp; }
 		@Override public boolean zoneRest() { return _zoneRest; }
 		@Override public java.util.Set<Integer> questsOff(Path file) { return LivingPopulationManager.this.questsOff(file); }
-		@Override public void onDecision(ColdBot bot, long at, String key, String text) { LivingPopulationManager.this.onDecision(bot, at, key, text); }
+		@Override public void onDecision(ColdBot bot, long at, String key, String text, String detail) { LivingPopulationManager.this.onDecision(bot, at, key, text, detail); }
+		@Override public SimExport.Position exportPosition(ColdBot bot) { return LivingPopulationManager.this.exportPosition(bot); }
+		@Override public String exportEconomy(long now) { return LivingPopulationManager.this.exportEconomy(now); }
 		@Override public void loadTestGear() { LivingPopulationManager.this.loadTestGear(); }
 		@Override public String className(int classId) { return LivingPopulationManager.this.className(classId); }
 		@Override public void newAnalysisRun() { LivingPopulationManager.this.newAnalysisRun(); }
@@ -651,6 +664,18 @@ public class LivingPopulationManager
 		_raceShares = (shares == null) ? null : Map.copyOf(shares);
 	}
 
+	/** @param fileName module.ini PhaseFile: the phase file in the module's config folder (empty: off). Read when a fresh population is born, never for bots that already exist */
+	public void setPhaseFile(String fileName)
+	{
+		_phaseFile = (fileName == null) ? "" : fileName.trim();
+	}
+
+	/** @param adena module.ini CustomBotStartAdena: the adena a custom bot born above level 1 starts with (the same at every starting level) */
+	public void setCustomStartAdena(long adena)
+	{
+		_customStartAdena = Math.max(0L, adena);
+	}
+
 	/** @param on module.ini HotPartyPulls: whether the party pass calls cold bots into parties with a live member (off: such a party is closed to them) */
 	public void setHotPartyPulls(boolean on)
 	{
@@ -823,13 +848,67 @@ public class LivingPopulationManager
 	// GMs watching a bot (".livingpop watch"): bot id -> GM object ids. Read by whatever thread logs a decision.
 	private final ConcurrentHashMap<Long, Set<Integer>> _watchers = new ConcurrentHashMap<>();
 
+	/** Shot demand is averaged over this many hours in the economy snapshot (the Merchant's default MerchantDemandHours). */
+	private static final int EXPORT_DEMAND_HOURS = 6;
+
+	/**
+	 * Where a bot is for the analysis samples: its live character's position when it is hot; otherwise (cold) where it last
+	 * fought (its row's hunting spot, while it hunts), a point of its zone, or its town's arrival point.
+	 */
+	private SimExport.Position exportPosition(ColdBot bot)
+	{
+		ZoneCatalog.Point live = null;
+		if (_handoff.isHot(bot.getId()))
+		{
+			final Player player = World.getInstance().getPlayer((int) bot.getCharId());
+			if (player == null)
+			{
+				return SimExport.Position.NONE; // its character is not found: the cold row is stale while it is hot
+			}
+			live = new ZoneCatalog.Point(player.getX(), player.getY(), player.getZ());
+		}
+		final ZoneCatalog catalog = _catalog;
+		final boolean hunting = ColdLife.HUNTING.equals(bot.getActivity());
+		final ZoneCatalog.Point fight = (hunting && ((bot.getX() != 0) || (bot.getY() != 0))) ? new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ()) : null; // the hunt span's result is where it stands
+		final ZoneCatalog.Zone zone = catalog.zone(bot.getZone());
+		final ZoneCatalog.Point zonePoint = (hunting && (zone != null) && !zone.spots().isEmpty()) ? zone.spots().get(0) : null;
+		final ZoneCatalog.Town town = catalog.town(bot.getTown());
+		final ZoneCatalog.Point townPoint = (town == null) ? null : town.arrival();
+		final SimExport.Position chosen = SimExport.choosePosition(live, fight, zonePoint, townPoint);
+		if (chosen.known() || ((bot.getX() == 0) && (bot.getY() == 0)))
+		{
+			return chosen;
+		}
+		return new SimExport.Position(bot.getX(), bot.getY(), bot.getZ(), SimExport.POS_TRAVEL); // not hunting and no town known: where its legs and activities last left it
+	}
+
+	/** The economy snapshot line for the analysis export (see {@link SimExport#economyLineFor}). */
+	private String exportEconomy(long now)
+	{
+		int coldBots = 0;
+		long coldAdena = 0L;
+		for (ColdBot bot : _bots)
+		{
+			if (!_handoff.isHot(bot.getId()))
+			{
+				coldBots++;
+				coldAdena += bot.getAdena();
+			}
+		}
+		return SimExport.economyLineFor(now, coldBots, coldAdena, EconomyLedger.get(), _exportSampleMs, _townStock.totals(), itemId ->
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			return (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L); // the market view's price
+		}, _shotDemand, EXPORT_DEMAND_HOURS);
+	}
+
 	/** Every bot decision: to the analysis export when on, and to the GMs watching that bot. Keep it quick (no IO). */
-	private void onDecision(ColdBot bot, long at, String key, String text)
+	private void onDecision(ColdBot bot, long at, String key, String text, String detail)
 	{
 		final SimExport export = _export;
 		if (export != null)
 		{
-			export.decision(bot, at, key, text);
+			export.decision(bot, at, key, text, detail);
 		}
 		if (_watchers.isEmpty())
 		{
@@ -2254,6 +2333,7 @@ public class LivingPopulationManager
 	private volatile boolean _gearTradeCraftable = true; // GearTradeCraftable: GearTrade still sells what a bot crafter makes
 
 	private volatile List<GearCrafting.Recipe> _gearRecipeList;
+	private volatile int _gearRecipeVersion; // RecipeData.getVersion() the list was built at: modules add recipes later
 
 	/**
 	 * Keeps the Merchant's two phantom shops in step with the town stock: SatDShots in Gludio sells the D shots and
@@ -2504,13 +2584,18 @@ public class LivingPopulationManager
 	{
 		List<GearCrafting.Recipe> list = _gearRecipeList;
 		final GearCatalog gear = _gear;
-		if ((list != null) || (gear == null))
+		final int version = org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getVersion();
+		if (((list != null) && (_gearRecipeVersion == version)) || (gear == null))
 		{
 			return (list == null) ? List.of() : list;
 		}
 		list = new ArrayList<>();
 		for (org.l2jmobius.gameserver.model.item.recipe.RecipeList recipe : org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getAllRecipes())
 		{
+			if (org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().isBotExcluded(recipe.getId()))
+			{
+				continue;
+			}
 			final ItemTemplate product = ItemData.getInstance().getTemplate(recipe.getItemId());
 			final ItemTemplate scroll = ItemData.getInstance().getTemplate(recipe.getRecipeId());
 			if ((product == null) || (scroll == null) || (scroll.getReferencePrice() <= 0) || (product.getReferencePrice() <= 0) || !product.isTradeable() || (product.getCrystalType().ordinal() < 1) || !gear.wearable(product.getId()) || (gear.piece(product.getId()) == null) || gear.piece(product.getId()).shadow())
@@ -2533,12 +2618,14 @@ public class LivingPopulationManager
 		list = List.copyOf(list);
 		if (!list.isEmpty())
 		{
+			_gearRecipeVersion = version;
 			_gearRecipeList = list;
 		}
 		return list;
 	}
 
 	private volatile Map<Integer, GearSources.Entry> _gearSources;
+	private volatile int _gearSourcesVersion; // RecipeData.getVersion() the plan was built at
 	private final AtomicBoolean _gearSourcesBuilding = new AtomicBoolean();
 
 	/**
@@ -2548,7 +2635,7 @@ public class LivingPopulationManager
 	 */
 	public Map<Integer, GearSources.Entry> gearSourcesOrBuild()
 	{
-		final Map<Integer, GearSources.Entry> table = _gearSources;
+		final Map<Integer, GearSources.Entry> table = (_gearSourcesVersion == org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getVersion()) ? _gearSources : null;
 		if ((table == null) && _gearSourcesBuilding.compareAndSet(false, true))
 		{
 			ThreadPool.execute(() ->
@@ -2579,7 +2666,8 @@ public class LivingPopulationManager
 	public Map<Integer, GearSources.Entry> gearSources()
 	{
 		Map<Integer, GearSources.Entry> table = _gearSources;
-		if (table != null)
+		final int version = org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getVersion();
+		if ((table != null) && (_gearSourcesVersion == version))
 		{
 			return table;
 		}
@@ -2695,6 +2783,7 @@ public class LivingPopulationManager
 			table.put(entry.getKey(), new GearSources.Entry(entry.getKey(), item.getName(), grades.get(entry.getKey()), GearSources.ranked(entry.getValue())));
 		}
 		table = Map.copyOf(table);
+		_gearSourcesVersion = version;
 		_gearSources = table;
 		return table;
 	}
@@ -3182,7 +3271,133 @@ public class LivingPopulationManager
 			return;
 		}
 
+		_huntingPending = _travel; // before the resolver runs: bots wait for the hunting areas
+		if (_serverUp)
+		{
+			setUpHuntingAreas();
+		}
 		_lifecycle.schedule(config);
+		_give.writeCatalogAsync(); // the monitor's Give item picker reads it; written once, from the item data the server loaded
+		if (_huntingPending && (_executor != null))
+		{
+			// Backstop: should the server start event never reach this module, bots must not wait for ever.
+			_executor.schedule(() ->
+			{
+				if (_huntingPending)
+				{
+					LOGGER.warning("LivingPopulation: no server start event " + (HUNTING_BACKSTOP_MS / 60_000L) + " minutes after start; the hunting areas are set up now and bots start moving.");
+					setUpHuntingAreas();
+				}
+			}, HUNTING_BACKSTOP_MS, TimeUnit.MILLISECONDS);
+		}
+	}
+
+	/** Content Forge hunting areas on or off (module.ini ForgeHuntingAreas), read at server start. */
+	public void setForgeAreas(boolean enabled)
+	{
+		_forgeAreas = enabled;
+	}
+
+	/** The server has started (ON_SERVER_START): every spawn is in place, so the hunting areas are set up now. */
+	public void serverStarted()
+	{
+		_serverUp = true;
+		setUpHuntingAreas();
+	}
+
+	/**
+	 * Adds the content tool's hunting areas as zones and moves (or drops) the spots of every zone whose monsters a tool moved or deleted
+	 * ({@link HuntingAreaSetup}), with the added zones' model rows. Cold and hot bots read this catalog. Runs once, while the resolver waits.
+	 */
+	private void setUpHuntingAreas()
+	{
+		synchronized (HuntingAreaSetup.class) // start and the server start event may both ask
+		{
+			if (_huntingPending)
+			{
+				huntingAreas();
+			}
+		}
+	}
+
+	private void huntingAreas()
+	{
+		try
+		{
+			final HuntingAreaSetup.Result result = HuntingAreaSetup.apply(_catalog, Path.of(HUNTING_AREAS_FILE), _forgeAreas, line -> LOGGER.warning("LivingPopulation: " + line), line -> LOGGER.info("LivingPopulation: " + line));
+			_catalog = result.catalog();
+			ColdGround.forget(); // shapes made before the spawns were in place, or around spots that moved
+			final long now = LivingClock.now();
+			for (ColdBot bot : _bots)
+			{
+				// A bot standing on, or walking to, a spot of its zone that moved goes with it; to a dropped one, to the zone's nearest spot left
+				// (with none left the zone is out of the catalog, and the chooser moves the bot on).
+				final Map<ZoneCatalog.Point, ZoneCatalog.Point> moves = (bot.getZone() == null) ? null : result.moved().get(bot.getZone());
+				if (moves != null)
+				{
+					final ZoneCatalog.Zone zone = _catalog.zone(bot.getZone());
+					final ZoneCatalog.Point at = movedSpot(moves, zone, new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ()));
+					if (at != null)
+					{
+						bot.setX(at.x());
+						bot.setY(at.y());
+						bot.setZ(at.z());
+					}
+					final TravelLeg leg = bot.getLeg();
+					final ZoneCatalog.Point to = (leg == null) ? null : movedSpot(moves, zone, leg.to());
+					if (to != null)
+					{
+						bot.setLeg(new TravelLeg(leg.from(), to, leg.startAt(), leg.endAt()));
+					}
+				}
+				bot.setLastResolvedAt(now); // as at load: no progress for the time the world took to come up
+				bot.setNextResolveAt(now + _config.resolveIntervalMs());
+			}
+			if (!result.combatRows().isEmpty())
+			{
+				_lifecycle.loadCombat(_config, result.combatRows());
+			}
+			LOGGER.info("LivingPopulation: Hunting areas: " + result.added() + " added from Content Forge, " + result.movedSpots() + " spots moved, " + result.droppedSpots() + " dropped");
+		}
+		catch (RuntimeException | StackOverflowError e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: the hunting areas could not be set up (" + e.getMessage() + "); bots hunt the zones of " + _travelConfig.zonesFile() + " as they are.", e);
+		}
+		finally
+		{
+			_huntingPending = false;
+		}
+	}
+
+	/** @return where a point on a spot that moved goes: the spot's new place, or for a dropped spot the zone's nearest spot left; null when it stays */
+	private static ZoneCatalog.Point movedSpot(Map<ZoneCatalog.Point, ZoneCatalog.Point> moves, ZoneCatalog.Zone zone, ZoneCatalog.Point at)
+	{
+		if ((at == null) || !moves.containsKey(at))
+		{
+			return null;
+		}
+		final ZoneCatalog.Point to = moves.get(at);
+		return ((to != null) || (zone == null)) ? to : zone.spots().stream().min(java.util.Comparator.comparingDouble(spot -> spot.distance(at))).orElse(null);
+	}
+
+	/** The monitor's Give item tool: requests in the requests file, answers beside it, what the picker reads in the snapshot and a catalog (module setting GiveItems). */
+	private final LivingGiveItems _give = new LivingGiveItems(new LivingGiveItems.Host()
+	{
+		@Override public List<ColdBot> bots() { return _bots; }
+		@Override public GearCatalog gear() { return _gear; }
+		@Override public ColdBotDao dao() { return _dao; }
+		@Override public HotColdHandoff handoff() { return _handoff; }
+		@Override public ScheduledExecutorService executor() { return _executor; }
+		@Override public Crafters.Trade tradeOf(ColdBot bot) { return LivingPopulationManager.this.tradeOf(bot); }
+		@Override public List<GearCrafting.Recipe> gearRecipeList() { return LivingPopulationManager.this.gearRecipeList(); }
+		@Override public LivingPopulationConfig config() { return _config; }
+		@Override public ColdLife.Storage storage() { return _storage; }
+	});
+
+	/** @param enabled whether the Give item tool answers (module.ini GiveItems) */
+	public void setGiveItems(boolean enabled)
+	{
+		_give.setEnabled(enabled);
 	}
 
 	/** Listens on the templates of the quest monsters, as a quest script's addKillId does, so the game reports their kills without listening to every kill. */
@@ -3258,13 +3473,16 @@ public class LivingPopulationManager
 		// at level 1, so the waves spread the population's levels out over time.
 		// New bots take the starting classes the population has least of and a random name no character uses.
 		final int wanted = Math.max(0, _populationTarget);
-		final int missing = wanted - _bots.size();
+		// Custom bots take the place of random bots: random newborns fill only the room the switched-on designs leave.
+		final int randomPresent = (int) _bots.stream().filter(present -> !fixedBot(present) && (customBots().ofBot(present.getId()) == null)).count();
+		final int missing = Math.min(wanted - _bots.size(), customPlan().randomRoom() - randomPresent);
 		final boolean needMerchant = (_merchant != null) && (wanted > 0) && _bots.stream().noneMatch(present -> ShotCrafting.MERCHANT.equalsIgnoreCase(present.getName()));
 		final boolean needOwner = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.OWNER.equalsIgnoreCase(present.getName()));
 		final boolean needFriend = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.FRIEND.equalsIgnoreCase(present.getName()));
 		final boolean needZion = (wanted > 0) && ColdSeedPlan.namedBots() && _bots.stream().noneMatch(present -> ColdSeedPlan.ZION.equalsIgnoreCase(present.getName()));
 		if ((missing <= 0) && !needMerchant && !needOwner && !needFriend && !needZion)
 		{
+			endPhase();
 			return;
 		}
 		final int needed = (missing <= 0) ? 0 : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), _config.birthSpreadMs(), wanted, missing);
@@ -3276,6 +3494,16 @@ public class LivingPopulationManager
 			existing.add(present.getName().toLowerCase());
 			classes.merge(startingClassOf(present.getClassId()), 1, Integer::sum);
 		}
+		customBots().designs().forEach(design -> existing.add(design.name().toLowerCase())); // a random newborn never takes a custom bot design's name
+		// A phase snapshot only for a population that began empty in this run: never a bot that already exists.
+		_phaseBorn |= _bots.isEmpty();
+		if (_phaseBorn && !_phaseLoaded)
+		{
+			_phasePlan = _phaseFile.isEmpty() ? null : PhaseSnapshots.load(_phaseFile, Math.min(_config.maxLevel(), ExperienceData.getInstance().getMaxLevel() - 1)); // once per seeding, not every wave
+			_phaseLoaded = true;
+		}
+		final PhaseSnapshot.Plan phase = _phaseBorn ? _phasePlan : null;
+		final Map<String, Integer> phaseZones = (phase == null) ? null : new HashMap<>(zoneOccupancy());
 		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing), _raceShares));
 		// Named bots in the first wave: Sateya the Merchant (a dwarf), aiSateriok (a human Fighter who becomes a Duelist), aiSonOfZion (a man, a Mystic who becomes a Bishop or an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, man or woman by a coin toss, who becomes a spoiler).
 		final List<ColdSeedPlan.SeedSpec> named = new ArrayList<>();
@@ -3345,15 +3573,809 @@ public class LivingPopulationManager
 			}
 			if (_dao.insert(bot))
 			{
-				_bots.add(bot);
+				_bots.add(bot); // before its phase: a dwarf's class line (dwarfLine) counts the dwarves in the list
+				if ((phase != null) && !ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName())) // Sateya keeps her own start: her recipes and crafting trips are level-gated
+				{
+					phaseSnapshot(bot, phase, phaseZones, now);
+				}
 				existing.add(bot.getName().toLowerCase());
 				created++;
 			}
+		}
+		if (_bots.size() >= wanted)
+		{
+			endPhase(); // the first fill is done: replacements after retirements are ordinary level 1 newborns
 		}
 		if (created > 0)
 		{
 			LOGGER.info("LivingPopulation: " + created + " new bot(s) born (total " + _bots.size() + " of " + wanted + ((_bots.size() < wanted) ? ("; the next wave in " + (_config.birthIntervalMs() / 60_000L) + " min") : "") + ").");
 		}
+	}
+
+	/** Ends the phase seeding: later newborns are level 1, and the file is read again only if the population ever starts empty again. */
+	private void endPhase()
+	{
+		_phaseBorn = false;
+		_phaseLoaded = false;
+		_phasePlan = null;
+	}
+
+	/** Moves a newborn bot to its phase (see {@link PhaseSnapshots}) and saves it; the bot keeps its level 1 row when this fails. */
+	private void phaseSnapshot(ColdBot bot, PhaseSnapshot.Plan plan, Map<String, Integer> zones, long now)
+	{
+		try
+		{
+			final PhaseSnapshot.Result result = PhaseSnapshot.assign(plan, bot.getId(), bot.getName(), bot.getClassId(), _simSeed); // SimSeed (0 when off, as before it existed)
+			if (result == null)
+			{
+				return; // the share the file leaves out stays an ordinary level 1 newborn
+			}
+			final int tierStep = _config.gearTierLevelStep();
+			final String bornIn = bot.getTown(); // apply ends with the bot placed out of town
+			PhaseSnapshots.apply(bot, result, new PhaseSnapshots.Env(_travel ? _catalog : null, _gear, _travelConfig.skillTraining() ? this::skillTree : null, _travelConfig.supplyParams(_config), _travelConfig.spiritshotsPerKill(), tierStep, b -> shotOf(b, tierStep), zones, _travelConfig.zoneCapacity(), _quests), now);
+			bookGrants(bot, result.adena(), bornIn);
+			_dao.update(bot);
+		}
+		catch (Exception e)
+		{
+			PhaseSnapshots.failed(bot, e);
+		}
+	}
+
+	// ---- Custom bots (designs made by a GM, the control panel or a player on the board; see CustomBots) ----
+	// Locks: the store (CustomBots, its own monitor) is held only for in-memory reads and writes, never across database or file work.
+	// CharacterCreate holds CharInfoTable and then asks yieldName, which reads the store: nothing may take CharInfoTable (a name check)
+	// while it holds the store. The file is written under _customSaveLock alone, which only orders the writes.
+
+	private final CustomBots _customBots = new CustomBots();
+	private final Object _customSaveLock = new Object();
+	private volatile boolean _customLoaded;
+	/** Switched-on designs that cannot be born now (a character has the name), by id, with why: they wait without holding a slot. */
+	private final Map<Integer, String> _customBlocked = new ConcurrentHashMap<>();
+
+	/** @return the custom bot designs, read from their file the first time (the file is read outside the store's lock) */
+	private CustomBots customBots()
+	{
+		if (!_customLoaded)
+		{
+			final Path file = customBotsFile();
+			String text = "";
+			try
+			{
+				if (Files.exists(file))
+				{
+					text = Files.readString(file, StandardCharsets.UTF_8);
+				}
+			}
+			catch (Exception e)
+			{
+				// Not marked loaded: nothing is saved over the file (saveCustomBots) and the next call tries again.
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not read the custom bots file " + file + "; designs are not changed or saved until it can be read: " + e.getMessage(), e);
+				return _customBots;
+			}
+			int skipped = 0;
+			synchronized (_customBots)
+			{
+				if (!_customLoaded)
+				{
+					skipped = _customBots.decode(text);
+					ClassPath.setCustomPath(_customBots::finalClassOf); // a custom bot's class changes follow its design's path, cold and hot
+					ColdLife.setHomeTowns(_customBots::homeOf); // and its town visits go home when it can afford the way, cold and hot
+					_customLoaded = true;
+				}
+			}
+			if (skipped > 0)
+			{
+				final Path bad = file.resolveSibling(file.getFileName() + ".bad");
+				try
+				{
+					Files.copy(file, bad, java.nio.file.StandardCopyOption.REPLACE_EXISTING); // the next save drops the lines it could not read: keep them
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: could not keep a copy of " + file + ": " + e.getMessage(), e);
+				}
+				LOGGER.warning("LivingPopulation: " + skipped + " line(s) of " + file + " could not be read and were skipped; the file as it was is kept as " + bad + ".");
+			}
+		}
+		return _customBots;
+	}
+
+	/** @return the file the designs are kept in, next to the snapshot file (game/log/ by default) */
+	private Path customBotsFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-custombots.txt");
+	}
+
+	/** Writes the designs through a temporary file. Holds only the save lock (the store's lock just while the text is made). */
+	private void saveCustomBots()
+	{
+		if (!_customLoaded)
+		{
+			LOGGER.warning("LivingPopulation: the custom bots file was not read, so it is not saved over.");
+			return;
+		}
+		synchronized (_customSaveLock)
+		{
+			final Path file = customBotsFile();
+			try
+			{
+				if (file.getParent() != null)
+				{
+					Files.createDirectories(file.getParent());
+				}
+				final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+				Files.writeString(temp, _customBots.encode(), StandardCharsets.UTF_8);
+				Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not save the custom bots file " + file + ": " + e.getMessage(), e);
+			}
+		}
+	}
+
+	/** @return whether a bot is one of the server's own named bots (the Merchant and, with NamedBots on, the three named bots) */
+	private static boolean fixedBot(ColdBot bot)
+	{
+		final String name = bot.getName();
+		return ShotCrafting.MERCHANT.equalsIgnoreCase(name) || ColdSeedPlan.is(ColdSeedPlan.OWNER, name) || ColdSeedPlan.is(ColdSeedPlan.ZION, name) || ColdSeedPlan.is(ColdSeedPlan.FRIEND, name);
+	}
+
+	/** @return the slot plan of the custom bots now (no side effects) */
+	private CustomBots.Plan customPlan()
+	{
+		final List<CustomBots.Design> designs = customBots().designs();
+		final Set<Long> designBots = new HashSet<>();
+		designs.forEach(design -> designBots.add(design.botId()));
+		final Set<Long> alive = new HashSet<>();
+		int fixed = 0;
+		int random = 0;
+		for (ColdBot bot : _bots)
+		{
+			alive.add(bot.getId());
+			if (designBots.contains(bot.getId()))
+			{
+				continue;
+			}
+			if (fixedBot(bot))
+			{
+				fixed++;
+			}
+			else
+			{
+				random++;
+			}
+		}
+		return CustomBots.plan(designs, alive, Math.max(0, _populationTarget), fixed, random, Set.copyOf(_customBlocked.keySet()));
+	}
+
+	/** @return whether a bot is cold now: not live, not on its way in or out (the handoff's lock), no character of it in the world */
+	private boolean customCold(ColdBot bot)
+	{
+		return !_handoff.isHot(bot.getId()) && !bot.isHotLock() && !PhantomManager.getInstance().livingPopulationPhantoms().containsKey(bot.getId());
+	}
+
+	/**
+	 * Every resolver tick (not during a population reset): the bots of switched-off designs are removed, random bots are removed to make
+	 * room for switched-on designs, designs are born into free slots, and edits made after birth (name, look, playstyle, home town) reach
+	 * their bots once they are cold.
+	 */
+	private void customTick(long now)
+	{
+		final CustomBots store = customBots();
+		if (!_customLoaded || store.designs().isEmpty())
+		{
+			return;
+		}
+		boolean changed = adoptCustomBots(now);
+		recheckBlocked();
+		final CustomBots.Plan plan = customPlan();
+		for (long id : plan.removals())
+		{
+			final ColdBot bot = botById(id);
+			if ((bot != null) && _removals.add(id))
+			{
+				bot.getDecisions().add(now, null, "Marked for removal: its custom bot design was switched off or deleted");
+			}
+		}
+		evictForCustom(plan.evict(), now);
+		for (CustomBots.Design design : plan.births())
+		{
+			changed |= bornCustom(design, now);
+		}
+		for (CustomBots.Design design : store.designs())
+		{
+			final ColdBot bot = (design.botId() == 0L) ? null : botById(design.botId());
+			final boolean cold = (bot != null) && customCold(bot);
+			switch (CustomBots.step(design, bot != null, cold))
+			{
+				case DROP:
+				{
+					changed |= store.removeSame(design); // its bot is gone: the deleted design's marker goes
+					_customBlocked.remove(design.id());
+					break;
+				}
+				case FORGET:
+				{
+					final long gone = design.botId();
+					store.update(design.id(), d -> (!d.enabled() && (d.botId() == gone)) ? d.withBot(0L).withPending(false).withRehome(false) : d); // unborn again: race, sex and class free to edit
+					changed = true;
+					break;
+				}
+				case EDIT:
+				{
+					if (applyCustomEdit(design, bot, now))
+					{
+						store.update(design.id(), d -> ((d.botId() == design.botId()) && !CustomBots.changesBot(d, design)) ? d.withPending(false) : d); // an edit made meanwhile stays pending
+						changed = true;
+					}
+					break;
+				}
+				default:
+				{
+					break;
+				}
+			}
+			if (CustomBots.movesHome(design, bot != null, cold) && moveHome(design, bot, now))
+			{
+				store.update(design.id(), d -> ((d.botId() == design.botId()) && d.town().equals(design.town())) ? d.withRehome(false) : d); // a newer home town edit still waits
+				changed = true;
+			}
+		}
+		if (changed)
+		{
+			saveCustomBots();
+		}
+	}
+
+	/**
+	 * A design that lost track of its bot (the server stopped after the bot was born and before the file was saved) takes back the bot
+	 * of its name, race and base class that no other design has. A bot that does not match is left alone and the design waits.
+	 * @return whether a design took its bot back
+	 */
+	private boolean adoptCustomBots(long now)
+	{
+		final CustomBots store = customBots();
+		final Set<Long> owned = new HashSet<>();
+		store.designs().forEach(design -> owned.add(design.botId()));
+		boolean changed = false;
+		for (CustomBots.Design design : store.designs())
+		{
+			if (design.deleted() || ((design.botId() != 0L) && (botById(design.botId()) != null)))
+			{
+				continue;
+			}
+			final ColdBot bot = botNamed(design.name());
+			if ((bot == null) || owned.contains(bot.getId()) || !design.race().equals(bot.getRace()) || (CustomBots.rootOf(bot.getClassId()) != design.baseClass()))
+			{
+				continue;
+			}
+			final long id = bot.getId();
+			store.update(design.id(), d -> d.equals(design) ? d.withBot(id) : d);
+			owned.add(id);
+			bot.getDecisions().add(now, null, "Belongs to the custom bot design " + design.name() + " again");
+			LOGGER.info("LivingPopulation: custom bot design " + design.name() + " takes back its bot (id " + id + ").");
+			changed = true;
+		}
+		return changed;
+	}
+
+	/** A design that could not be born because a character had its name is tried again once the name is free (or the design changed). */
+	private void recheckBlocked()
+	{
+		for (Integer id : List.copyOf(_customBlocked.keySet()))
+		{
+			final CustomBots.Design design = customBots().byId(id);
+			if ((design == null) || !design.enabled() || design.deleted() || ((design.botId() != 0L) && (botById(design.botId()) != null)) || !customNameHeld(design.name()))
+			{
+				_customBlocked.remove(id);
+			}
+		}
+	}
+
+	/** @return whether a character or a living bot has this name now (a design waiting for its birth cannot take it) */
+	private boolean customNameHeld(String name)
+	{
+		return (botNamed(name) != null) || CharInfoTable.getInstance().doesCharNameExist(name);
+	}
+
+	/** Removes random bots so the switched-on designs fit in the population size: the lowest level first, cold ones outside clans and raids. */
+	private void evictForCustom(int wanted, long now)
+	{
+		final Set<Long> designBots = new HashSet<>();
+		customBots().designs().forEach(design -> designBots.add(design.botId()));
+		final List<ColdBot> random = new ArrayList<>();
+		int marked = 0;
+		for (ColdBot bot : _bots)
+		{
+			if (designBots.contains(bot.getId()) || fixedBot(bot))
+			{
+				continue;
+			}
+			if (_removals.contains(bot.getId()))
+			{
+				marked++; // already on its way out
+			}
+			else if (!_handoff.isHot(bot.getId()) && !bot.isHotLock() && (bot.getClanId() == 0L) && !ColdLife.RAIDING.equals(bot.getActivity()))
+			{
+				random.add(bot);
+			}
+		}
+		random.sort(java.util.Comparator.comparingInt(ColdBot::getLevel).thenComparing(java.util.Comparator.comparingLong(ColdBot::getId).reversed()));
+		for (int i = 0; (i < (wanted - marked)) && (i < random.size()); i++)
+		{
+			final ColdBot bot = random.get(i);
+			_removals.add(bot.getId());
+			bot.getDecisions().add(now, null, "Marked for removal: its place goes to a custom bot");
+			LOGGER.info("LivingPopulation: random bot " + bot.getName() + " (level " + bot.getLevel() + ") makes room for a custom bot.");
+		}
+	}
+
+	/** @return the highest level a bot may have now (the module's MaxLevel and the server's experience table) */
+	private int customMaxLevel()
+	{
+		return Math.min(_config.maxLevel(), ExperienceData.getInstance().getMaxLevel() - 1);
+	}
+
+	/** Gives birth to a design's bot: its race, base class, name, look (on its character when it first goes hot) and home town; above level 1 it is phased to its starting level. */
+	private boolean bornCustom(CustomBots.Design planned, long now)
+	{
+		final CustomBots store = customBots();
+		final CustomBots.Design design = store.byId(planned.id()); // as it is now: a GM or the board may have changed it since the plan
+		if ((design == null) || !design.enabled() || design.deleted() || ((design.botId() != 0L) && (botById(design.botId()) != null)))
+		{
+			return false;
+		}
+		if (customNameHeld(design.name()))
+		{
+			_customBlocked.put(design.id(), "a character has the name " + design.name() + "; rename the design"); // it waits without its slot: the next design in line is born instead
+			store.log(design.name() + " cannot be born: a character has the name. Rename the design.");
+			return false;
+		}
+		final int baseClass = design.baseClass();
+		final ZoneCatalog.Town town = (design.town().isEmpty() || (_catalog == null)) ? null : _catalog.town(design.town());
+		final Location start = (town != null) ? new Location(town.arrival().x(), town.arrival().y(), town.arrival().z()) : creationPoint(baseClass);
+		final ColdBot bot = new ColdBot();
+		bot.setName(design.name());
+		bot.setRace(design.race());
+		bot.setClassId(baseClass);
+		bot.setLevel(1);
+		bot.setExpIntoLevel(0L);
+		bot.setSp(0L);
+		bot.setAdena(0L);
+		bot.setRegion(design.race());
+		if (start != null)
+		{
+			bot.setX(start.getX());
+			bot.setY(start.getY());
+			bot.setZ(start.getZ());
+		}
+		bot.setActivity("hunting");
+		bot.setPhase("cold");
+		bot.setGoal("hunting");
+		bot.setSoulshots(0L);
+		bot.setPotions(0L);
+		bot.setGearTier(0);
+		bot.setRewardClaimed(false);
+		bot.setCreatedAt(now);
+		bot.setUpdatedAt(now);
+		bot.setLastResolvedAt(now);
+		bot.setNextResolveAt(now + _config.resolveIntervalMs());
+		bot.setHotLock(false);
+		bot.getDecisions().add(now, null, "Born a level 1 " + ClassPath.name(baseClass) + " (custom bot, path to " + ClassPath.name(design.classId()) + ") " + ((town != null) ? ("in " + town.name()) : ("at the " + design.race() + " starting point")) + ". Goal: hunt to level up");
+		final PhaseSnapshot.Result result = CustomBots.startOf(design, customMaxLevel(), _customStartAdena);
+		if (_travel && (result == null) && (town != null))
+		{
+			// A level 1 bot born in a home town arrives there and picks its first zone from that town after its errands, as after a home
+			// town move (moveHome); its race's newbie grounds would be a walk across the map from the town.
+			bot.setTown(town.name());
+			bot.setActivity(ColdLife.TO_TOWN);
+			bot.setLeg(TravelLeg.stay(ColdLife.point(bot), now, 0L));
+		}
+		else if (_travel && (result == null))
+		{
+			ColdLife.adoptStartingZone(bot, _catalog);
+		}
+		if (!_dao.insert(bot))
+		{
+			store.log(design.name() + " could not be born (the bot table refused the row).");
+			return false;
+		}
+		bot.setTraits(new BotTraits(bot.getTraits().sociability(), bot.getTraits().ambition(), bot.getTraits().loyalty(), bot.getTraits().aggression(), design.greed()));
+		final long botId = bot.getId();
+		store.update(design.id(), d -> (d.botId() == design.botId()) ? d.withBot(botId).withPending(false).withRehome(false) : d); // before its start: its class path is the design's from here
+		_customBlocked.remove(design.id());
+		_bots.add(bot);
+		if (result != null)
+		{
+			try
+			{
+				final int tierStep = _config.gearTierLevelStep();
+				final String bornIn = design.town().isEmpty() ? bot.getTown() : design.town(); // apply ends with the bot placed out of town
+				PhaseSnapshots.apply(bot, result, new PhaseSnapshots.Env(_travel ? _catalog : null, _gear, _travelConfig.skillTraining() ? this::skillTree : null, _travelConfig.supplyParams(_config), _travelConfig.spiritshotsPerKill(), tierStep, b -> shotOf(b, tierStep), new HashMap<>(zoneOccupancy()), _travelConfig.zoneCapacity(), _quests), now);
+				bookGrants(bot, result.adena(), bornIn);
+			}
+			catch (Exception e)
+			{
+				PhaseSnapshots.failed(bot, e); // it stays the level 1 row it was born as
+				if (_travel)
+				{
+					ColdLife.adoptStartingZone(bot, _catalog);
+				}
+			}
+		}
+		_dao.update(bot);
+		store.log(design.name() + " was born" + ((bot.getLevel() > 1) ? (" at level " + bot.getLevel() + " as a " + ClassPath.name(bot.getClassId())) : "") + ".");
+		LOGGER.info("LivingPopulation: custom bot " + design.name() + " born (level " + bot.getLevel() + ", " + ClassPath.name(bot.getClassId()) + ").");
+		return true;
+	}
+
+	/**
+	 * Books what admin tools gave a newborn bot (a phase snapshot or a custom bot's starting level) in the economy ledger: the adena as
+	 * {@code ADMIN_GRANTS}, and its gear, shots, arrows, potions and Scrolls of Escape as {@code ADMIN_ITEMS} at the Market view's value
+	 * (half the reference price, what an NPC vendor pays), as the give-items tool books its gifts.
+	 */
+	private void bookGrants(ColdBot bot, long adena, String town)
+	{
+		final EconomyLedger ledger = EconomyLedger.get();
+		ledger.money(EconomyLedger.Flow.ADMIN_GRANTS, bot, town, adena);
+		final Map<Integer, Long> items = new HashMap<>();
+		ColdLife.gearOf(bot).values().forEach(itemId -> items.merge(itemId, 1L, Long::sum));
+		items.merge(bot.getShotItem(), bot.getSoulshots(), Long::sum);
+		items.merge(bot.getArrowItem(), bot.getArrows(), Long::sum);
+		items.merge(LivingSupplies.SCROLL_OF_ESCAPE, bot.getEscapes(), Long::sum);
+		final long[] potions = bot.getPotionKinds();
+		for (int i = 0; i < potions.length; i++)
+		{
+			items.merge(LivingSupplies.POTION_IDS[i], potions[i], Long::sum);
+		}
+		items.forEach((itemId, count) ->
+		{
+			final ItemTemplate item = (itemId <= 0) ? null : ItemData.getInstance().getTemplate(itemId);
+			if ((item != null) && (count > 0))
+			{
+				ledger.move(EconomyLedger.Move.ADMIN_ITEMS, town, itemId, count, Math.max(0L, item.getReferencePrice() / 2L) * count);
+			}
+		});
+	}
+
+	/**
+	 * Applies a design's edit (name, look, playstyle) to its cold bot. Runs on the resolver thread, where the handoff also makes bots live,
+	 * so the bot stays cold meanwhile; the database work runs outside the bot's lock.
+	 * @return true when applied (false: it waits for a later tick)
+	 */
+	private boolean applyCustomEdit(CustomBots.Design design, ColdBot bot, long now)
+	{
+		synchronized (bot)
+		{
+			if (bot.isHotLock())
+			{
+				return false;
+			}
+		}
+		final String old = bot.getName();
+		if (!old.equals(design.name()))
+		{
+			if (!old.equalsIgnoreCase(design.name()) && customNameHeld(design.name()))
+			{
+				// A player (or a bot) took the new name while the edit waited: the design keeps the bot's name.
+				customBots().update(design.id(), d -> d.name().equals(design.name()) ? d.withName(old) : d);
+				customBots().log(design.name() + " was taken before " + old + " could be renamed; the design keeps the name " + old + ".");
+				return false;
+			}
+			if (!_dao.rename(bot, design.name()))
+			{
+				return false;
+			}
+			if (bot.getCharId() > 0)
+			{
+				CharInfoTable.getInstance().removeName((int) bot.getCharId()); // the cache reloads the new name on demand
+			}
+			synchronized (bot)
+			{
+				bot.setName(design.name());
+				bot.getDecisions().add(now, null, "Renamed from " + old + " to " + design.name() + " (custom bot design)");
+			}
+		}
+		if ((bot.getCharId() > 0) && !_dao.setLook(bot.getCharId(), design.face(), design.hairStyle(), design.hairColor()))
+		{
+			return false;
+		}
+		synchronized (bot)
+		{
+			final BotTraits traits = bot.getTraits();
+			bot.setTraits(new BotTraits(traits.sociability(), traits.ambition(), traits.loyalty(), traits.aggression(), design.greed()));
+		}
+		_dao.update(bot);
+		return true;
+	}
+
+	/**
+	 * A home town edit after birth: the cold bot goes there the gatekeeper's way, at no cost, does its errands and picks its next zone
+	 * from there, as after any town visit. It leaves only from a solo hunt or a rest (never a raid, siege, party, quest walk or trip). A
+	 * live bot keeps the move waiting until it is cold again, so it happens cold and the bot comes back live in its new town.
+	 * @return true when the move is handed to the bot or there is nothing to move to; false while it waits
+	 */
+	private boolean moveHome(CustomBots.Design design, ColdBot bot, long now)
+	{
+		if (!_travel || (_catalog == null))
+		{
+			return true; // no towns to move between (Travel off)
+		}
+		final Location village = design.town().isEmpty() ? creationPoint(design.baseClass()) : null;
+		final ZoneCatalog.Town town = design.town().isEmpty() ? ((village == null) ? null : _catalog.nearestTown(new ZoneCatalog.Point(village.getX(), village.getY(), village.getZ()))) : _catalog.town(design.town());
+		if (town == null)
+		{
+			customBots().log(design.name() + " has no town " + (design.town().isEmpty() ? "near its race's starting point" : design.town()) + " to move to.");
+			return true;
+		}
+		synchronized (bot)
+		{
+			if (bot.isHotLock() || (bot.getParty() != 0L) || !(ColdLife.HUNTING.equals(bot.getActivity()) || ColdLife.RESTING.equals(bot.getActivity())))
+			{
+				return false;
+			}
+			bot.setTown(town.name());
+			bot.setActivity(ColdLife.TO_TOWN);
+			bot.setLeg(TravelLeg.stay(ColdLife.point(bot), now, _travelConfig.travelParams().escapeCastMs())); // arrives at the town's arrival point (ColdLife.arriveInTown)
+			bot.getDecisions().add(now, null, "Moves to its new home town " + town.name() + " (custom bot design)");
+		}
+		_dao.update(bot);
+		return true;
+	}
+
+	/**
+	 * The look a custom bot's character is made with when it first goes live (or a clan needs its character).
+	 * @param name the bot's name
+	 * @return {female (1/0), face, hair style, hair color}, or null for a bot that is not a custom one
+	 */
+	public int[] customLook(String name)
+	{
+		final ColdBot bot = (name == null) ? null : botNamed(name);
+		final CustomBots.Design design = (bot == null) ? null : customBots().ofBot(bot.getId());
+		return (design == null) ? null : new int[]
+		{
+			design.female() ? 1 : 0,
+			design.face(),
+			design.hairStyle(),
+			design.hairColor()
+		};
+	}
+
+	/**
+	 * Makes, edits, switches or deletes a design, or lists them. The GM command, the control panel's requests and the Community Board all
+	 * come here, so the same rules hold for each.
+	 * @param account the board player's account, or {@link CustomBots#ADMIN} for a GM and the control panel (who may touch every design and have no limit)
+	 * @param action create, edit, on, off, delete or list
+	 * @param name the design's name (edit, on, off, delete)
+	 * @param values the design's fields for create and edit ({@link CustomBots#fromArgs} keys)
+	 * @param limit the most designs one board account may have, or below 0 for no limit
+	 * @return the answer in plain words
+	 */
+	public String customAction(String account, String action, String name, Map<String, String> values, int limit)
+	{
+		final String answer = customActionOf(account, action, name, values, limit);
+		if (!"list".equals(action))
+		{
+			customBots().log(answer); // failures too, so the control panel shows why a request was refused
+		}
+		return answer;
+	}
+
+	private String customActionOf(String account, String action, String name, Map<String, String> values, int limit)
+	{
+		final CustomBots store = customBots();
+		if (!_customLoaded)
+		{
+			return "The custom bots file could not be read (see the server log); nothing was changed.";
+		}
+		final boolean admin = CustomBots.ADMIN.equals(account);
+		final long now = LivingClock.now();
+		final CustomBots.Design found = (name == null) ? null : store.named(name);
+		final CustomBots.Design old = ((found == null) || found.deleted()) ? null : found; // a deleted design waiting for its bot to go is gone for every action
+		if ((old != null) && !admin && !old.account().equalsIgnoreCase(account))
+		{
+			return "That design is not yours.";
+		}
+		final String answer;
+		switch (action)
+		{
+			case "list":
+			{
+				final StringBuilder sb = new StringBuilder();
+				for (CustomBots.Design design : store.designs())
+				{
+					if (!design.deleted() && (admin || design.account().equalsIgnoreCase(account)))
+					{
+						sb.append(design.name()).append(": ").append(design.race()).append(design.female() ? " female " : " male ").append(ClassPath.name(design.classId())).append(", start level ").append(design.startLevel()).append(", ").append(design.enabled() ? "on" : "off").append((design.botId() != 0L) ? ", born" : "").append(design.pending() ? ", edit waiting" : "").append(design.rehome() ? ", moving home" : "").append('\n');
+					}
+				}
+				return (sb.length() == 0) ? "No custom bots yet." : sb.toString().trim();
+			}
+			case "create":
+			case "edit":
+			{
+				final boolean edit = "edit".equals(action);
+				if (edit && (old == null))
+				{
+					return "No design named " + name + ".";
+				}
+				if (!edit && !admin && (limit >= 0) && (store.countOf(account) >= limit))
+				{
+					return "You already have " + limit + " custom bot design(s), the most an account may have.";
+				}
+				final CustomBots.Design made;
+				try
+				{
+					made = CustomBots.fromArgs(values, edit ? old : null, edit ? 0 : store.nextId(), account);
+				}
+				catch (IllegalArgumentException e)
+				{
+					return e.getMessage();
+				}
+				// The name checks read the database: outside the store's lock (see the lock note above).
+				final String error = CustomBots.validate(made, edit ? old : null, this::customNameTaken, LivingPopulationManager::customNameRefused, town -> (_catalog != null) && (_catalog.town(town) != null), customMaxLevel());
+				if (error != null)
+				{
+					return error;
+				}
+				final boolean waits = edit && CustomBots.changesBot(old, made);
+				final boolean moves = edit && (old.botId() != 0L) && !old.town().equals(made.town());
+				final CustomBots.Design design = made.withPending(made.pending() || waits).withRehome(made.rehome() || moves);
+				synchronized (store)
+				{
+					if (edit && !old.equals(store.byId(old.id())))
+					{
+						return old.name() + " was changed meanwhile (by another GM, the board or its bot's birth). Look at it again and repeat the edit.";
+					}
+					final CustomBots.Design other = store.named(design.name());
+					if ((other != null) && (other.id() != design.id()))
+					{
+						return "The name " + design.name() + " is already taken.";
+					}
+					if (!edit && !admin && (limit >= 0) && (store.countOf(account) >= limit))
+					{
+						return "You already have " + limit + " custom bot design(s), the most an account may have.";
+					}
+					store.put(design);
+				}
+				if (edit)
+				{
+					_customBlocked.remove(design.id()); // a new name is tried again at once
+				}
+				answer = !edit ? ("Design " + design.name() + " saved, switched off: switch it on to have it born.") : ("Design " + design.name() + " saved." + (waits ? " The bot takes the change the next time it is cold." : "") + (moves ? " The bot moves to its new home town the next time it is cold and between fights." : "") + (((old.botId() != 0L) && (old.startLevel() != design.startLevel())) ? " The starting level only counts at birth: the bot that lives keeps its level." : ""));
+				break;
+			}
+			case "on":
+			case "off":
+			{
+				if (old == null)
+				{
+					return "No design named " + name + ".";
+				}
+				final boolean on = "on".equals(action);
+				synchronized (store)
+				{
+					final CustomBots.Design current = store.byId(old.id());
+					if ((current == null) || current.deleted())
+					{
+						return "No design named " + name + ".";
+					}
+					if (current.enabled() == on)
+					{
+						return current.name() + " is already " + action + ".";
+					}
+					final boolean lives = (current.botId() != 0L) && (botById(current.botId()) != null);
+					store.put(on ? CustomBots.switchedOn(current, lives, now) : current.withEnabled(false, now));
+					if (on && lives)
+					{
+						_removals.remove(current.botId()); // switched back on before its bot was gone: it keeps that bot
+					}
+					answer = on ? (current.name() + " switched on: " + (lives ? "it keeps its bot." : ("it is born as a new level " + current.startLevel() + " bot when a slot is free."))) : (current.name() + " switched off: its bot, if it lives, is removed.");
+				}
+				_customBlocked.remove(old.id());
+				break;
+			}
+			case "delete":
+			{
+				if (old == null)
+				{
+					return "No design named " + name + ".";
+				}
+				final ColdBot bot;
+				synchronized (store)
+				{
+					final CustomBots.Design current = store.byId(old.id());
+					if ((current == null) || current.deleted())
+					{
+						return "No design named " + name + ".";
+					}
+					bot = (current.botId() == 0L) ? null : botById(current.botId());
+					final CustomBots.Design marker = CustomBots.deletedOf(current, bot != null);
+					if (marker == null)
+					{
+						store.remove(current.id());
+					}
+					else
+					{
+						store.put(marker); // kept until its bot is gone, so a restart in between still removes the bot
+					}
+					answer = "Design " + current.name() + " deleted" + ((bot != null) ? "; its bot is removed." : ".");
+				}
+				if ((bot != null) && _removals.add(bot.getId()))
+				{
+					bot.getDecisions().add(now, null, "Marked for removal: its custom bot design was deleted");
+				}
+				_customBlocked.remove(old.id());
+				break;
+			}
+			default:
+			{
+				return "Unknown custom bot action " + action + ". Use create, edit, list, on, off or delete.";
+			}
+		}
+		saveCustomBots();
+		return answer;
+	}
+
+	/** @return the towns a custom bot design may have as its home town (none while travel data is not loaded) */
+	public List<String> customTowns()
+	{
+		final List<String> towns = new ArrayList<>();
+		if (_catalog != null)
+		{
+			_catalog.towns().forEach(town -> towns.add(town.name()));
+		}
+		return towns;
+	}
+
+	/** @return the designs (a copy, without deleted ones waiting for their bot to go), for the Community Board */
+	public List<CustomBots.Design> customDesigns()
+	{
+		return customBots().designs().stream().filter(design -> !design.deleted()).toList();
+	}
+
+	/** @return whether a character, a bot or a custom bot design already has this name (any case) */
+	private boolean customNameTaken(String name)
+	{
+		return (customBots().named(name) != null) || customNameHeld(name);
+	}
+
+	/** @return whether the server's character name rules refuse the name, as CharacterCreate checks them for a player */
+	private static boolean customNameRefused(String name)
+	{
+		return CustomBots.refusedName(name, PlayerConfig.FORBIDDEN_NAMES, ServerConfig.CHARNAME_TEMPLATE_PATTERN, candidate -> FakePlayerData.getInstance().getProperName(candidate) != null);
+	}
+
+	/** One request from the control panel's Custom bots page, by the same rules as the GM command. */
+	private void customRequest(Map<?, ?> op)
+	{
+		final String action = String.valueOf(op.get("op"));
+		final String name = (op.get("name") == null) ? null : String.valueOf(op.get("name"));
+		final Map<String, String> values = new HashMap<>();
+		if (op.get("design") instanceof Map<?, ?> design)
+		{
+			design.forEach((key, value) ->
+			{
+				if (value != null)
+				{
+					values.put(String.valueOf(key).toLowerCase(java.util.Locale.ROOT), (value instanceof Number number) ? String.valueOf(number.longValue()) : String.valueOf(value));
+				}
+			});
+		}
+		final String answer = customAction(CustomBots.ADMIN, "save".equals(action) ? ((name == null) ? "create" : "edit") : action, name, values, -1);
+		LOGGER.info("LivingPopulation: custom bots (control panel): " + answer);
+	}
+
+	/** @return the designs as JSON for the snapshot (the control panel's Custom bots page) */
+	private String customBotsJson()
+	{
+		final Set<Long> alive = new HashSet<>();
+		_bots.forEach(bot -> alive.add(bot.getId()));
+		final Map<Integer, String> waiting = new HashMap<>();
+		customPlan().waiting().forEach(design -> waiting.put(design.id(), _customBlocked.getOrDefault(design.id(), "")));
+		return customBots().statusJson(alive::contains, _removals::contains, waiting, customTowns());
 	}
 
 	/**
@@ -3586,11 +4608,27 @@ public class LivingPopulationManager
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: the stock calendars' sim step failed: " + e.getMessage(), e);
 		}
+		customBots(); // read before anything resolves: custom bots' class changes follow their designs
+		if (_huntingPending)
+		{
+			return; // the hunting areas are set up at server start (setUpHuntingAreas): until then no bot moves
+		}
 		readRequests();
 		removeRequested();
 		if ((now >= _nextBirthAt) && !_resetPending)
 		{
 			seed(now); // the next wave of new bots, while the population is below its target (not during a reset)
+		}
+		if (!_resetPending)
+		{
+			try
+			{
+				customTick(now); // custom bots: born into free slots, switched off, edits reaching cold bots
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: the custom bots step failed: " + e.getMessage(), e);
+			}
 		}
 
 		// Follow the server and model real hunting: honor its XP rate, use its real experience table for the per-level
@@ -4967,6 +6005,7 @@ public class LivingPopulationManager
 			{
 				final Crafters.Trade trade = tradeOf(bot);
 				bot.setCraftTrade((trade == null) ? null : trade.name().toLowerCase());
+				bot.setGiveJson(_give.described(bot) ? _give.describe(bot) : null); // only the bots the monitor asked about: the snapshot stays small
 			}
 			String json = ColdBotStatus.render(_bots, _targetLevel, LivingClock.now(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
 			{
@@ -4981,6 +6020,10 @@ public class LivingPopulationManager
 			if ((clans != null) && json.endsWith("}"))
 			{
 				json = json.substring(0, json.length() - 1) + ",\"clans\":" + clans.statusJson(_bots) + "}"; // the l2admin monitor's Clans tab
+			}
+			if (json.endsWith("}"))
+			{
+				json = json.substring(0, json.length() - 1) + ",\"customBots\":" + customBotsJson() + "}"; // the l2admin monitor's Custom bots page
 			}
 			return json;
 		}
@@ -6781,7 +7824,23 @@ public class LivingPopulationManager
 		@Override public String stallsJson() { return LivingPopulationManager.this.stallsJson(); }
 		@Override public Set<Long> removals() { return _removals; }
 		@Override public boolean resetPending() { return _resetPending; }
-		@Override public void setResetPending(boolean value) { _resetPending = value; }
+		@Override public void setResetPending(boolean value)
+		{
+			_resetPending = value;
+			if (value)
+			{
+				endPhase(); // the emptied population is seeded afresh: phasing re-arms and the phase file is read again
+			}
+		}
+		@Override public boolean isCustomBot(long botId) { return customBots().ofBot(botId) != null; }
+		@Override public void resetCustomBots()
+		{
+			final int was = customBots().resetAll();
+			_customBlocked.clear();
+			customBots().log("Population reset: every custom bot design is switched off (" + was + " were on). Switch each back on to have it born again.");
+			saveCustomBots();
+		}
+		@Override public void customRequest(Map<?, ?> op) { LivingPopulationManager.this.customRequest(op); }
 
 		@Override public boolean stockSaving() { return _stockSaving; }
 		@Override public TownStockDao townStockDao() { return _townStockDao; }
@@ -6795,6 +7854,7 @@ public class LivingPopulationManager
 		@Override public int strifeDays() { return _strifeDays; }
 		@Override public StrifeContest.Scoring strifeScoring() { return _strifeScoring; }
 
+		@Override public void give(Map<?, ?> root) { _give.accept(root); }
 		@Override public LivingPopulationOrders orders() { return _orders; }
 		@Override public LivingPopulationTestGear testGear() { return _testGear; }
 
@@ -7965,9 +9025,9 @@ public class LivingPopulationManager
 		{
 			return true;
 		}
-		if ((ColdSeedPlan.titleOf(bot.getName()) != null) || ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()))
+		if ((ColdSeedPlan.titleOf(bot.getName()) != null) || ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) || (customBots().ofBot(bot.getId()) != null))
 		{
-			return false;
+			return false; // a custom bot's name is its design's
 		}
 		if (_handoff.isHot(bot.getId()))
 		{

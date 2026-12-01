@@ -52,6 +52,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "dist", "game", "data")
 OUT = os.path.join(ROOT, "dist", "game", "modules", "living-population", "data", "zones.xml")
 REVIEW_JSON = os.path.join(ROOT, "tools", "zone_review", "parts.json")
+# The control panel's Population map saves its edits here as well as into zones.xml / quest_places.xml; this tool and
+# build_living_quests.py apply them on every run, after OVERRIDES, so a rebuild keeps them (apply_map_edits, apply_place_edits).
+MAP_EDITS = os.path.join(os.path.dirname(OUT), "map_edits.json")
 
 SCROLL_OF_ESCAPE = 736
 SPOT_RADIUS = 6000  # how far from the teleport point a monster spawn may be to count as part of the zone
@@ -369,6 +372,70 @@ UNDERGROUNDS = [
     ("Elven Ruins", 41100, 49900, 242500, 249900, -6900, -5800),  # floors -6656 to -5960, sea floor -4672 above
     ("Elven Fortress", 11100, 27350, 74400, 82450, -4600, -3600),  # floors -4416 to -3856, land -3248 and up above
 ]
+
+
+# A hunting spot more than GEO_LIMIT off the only ground the server's geodata has at its x/y takes that ground as its z: some
+# datapack spawn rows are typos (Windmill Hill's Vuku Orc Fighter at z -35924 on ground -3600) or sit under the ground, where no
+# bot can stand. On a single-layer cell GeoEngine.getHeight answers that layer (for any z on a flat or complex block). A stacked
+# cell (cave under a field, mine floors) keeps the spawn's z: it may be a wall point between floors, the nearest layer another floor.
+GEO_LIMIT = 500
+_geo_regions = {}
+
+
+def geo_layers(x, y):
+    """(block type, ground heights) the server's geodata (data/geodata/<rx>_<ry>.l2j, read as GeoEngine's Region and *Block
+    classes) has at x/y; None where it has no file. Refuses a file that is not L2J geodata, never guesses."""
+    gx, gy = (x + 655360) // 16, (y + 589824) // 16  # GeoEngine.WORLD_MIN_X / WORLD_MIN_Y, 16 world units a cell
+    key = (gx // 2048, gy // 2048)
+    if key not in _geo_regions:
+        path = os.path.join(DATA, "geodata", "%d_%d.l2j" % key)
+        _geo_regions[key] = None
+        if os.path.isfile(path):
+            data, blocks, pos = open(path, "rb").read(), [], 0
+            for _ in range(65536):  # 256 x 256 blocks: type 0 flat, 1 complex (64 cells), 2 multilayer (64 cells of 1..125 layers)
+                if pos >= len(data) or data[pos] > 2:
+                    raise ValueError("%s: not L2J geodata at byte %d" % (path, pos))
+                blocks.append((data[pos], pos + 1))
+                pos += 1
+                if data[pos - 1] == 0:
+                    pos += 2
+                elif data[pos - 1] == 1:
+                    pos += 128
+                else:
+                    for _cell in range(64):
+                        if pos >= len(data) or not 1 <= data[pos] <= 125:
+                            raise ValueError("%s: bad layer count at byte %d" % (path, pos))
+                        pos += 1 + 2 * data[pos]
+            if pos != len(data):
+                raise ValueError("%s: size does not match its blocks" % path)
+            _geo_regions[key] = (data, blocks)
+    if _geo_regions[key] is None:
+        return None
+    data, blocks = _geo_regions[key]
+    kind, pos = blocks[((gx // 8) % 256) * 256 + (gy // 8) % 256]
+    cell = (gx % 8) * 8 + gy % 8
+    height = lambda p: (int.from_bytes(data[p:p + 2], "little", signed=True) & ~0xF) >> 1  # (short) (data & 0x0FFF0) >> 1
+    if kind == 0:
+        return kind, [int.from_bytes(data[pos:pos + 2], "little", signed=True)]
+    if kind == 1:
+        return kind, [height(pos + 2 * cell)]
+    for _ in range(cell):
+        pos += 1 + 2 * data[pos]
+    return kind, [height(p) for p in range(pos + 1, pos + 1 + 2 * data[pos], 2)]
+
+
+def on_ground(x, y, z):
+    """A spot's z: the geodata ground when that is the cell's only layer and z is more than GEO_LIMIT off it. Not inside the
+    UNDERGROUNDS: their wall points have only the surface above in the geodata."""
+    if any(a <= x <= b and c <= y <= d and lo <= z <= hi for _n, a, b, c, d, lo, hi in UNDERGROUNDS):
+        return z
+    found = geo_layers(x, y)
+    if found is None or len(found[1]) != 1:
+        return z
+    kind, (ground,) = found
+    if kind == 2 and ground - z > 1000:
+        return z  # GeoEngine.getHeight keeps z under a lone layer over 1000 above it: a dungeon's wall point (Antharas' Lair)
+    return ground if abs(ground - z) > GEO_LIMIT else z
 
 
 def load_npcs():
@@ -1100,6 +1167,179 @@ def strip_dungeon_spots(text, islands, npcs):
     return head + tail
 
 
+# ---- the Population map's edits (map_edits.json), the last layer of every build ----
+# The panel (tools/l2admin/src/navlayers.js, bnavMergeEdits) writes:
+#   {"renames": [[generated name, new name]], "deleted": [names], "zones": {name: {"attrs": {k: value or null}, "kids": {tag: [[[k, v]...]...]}}},
+#    "added": {name: {"after": zone name or null, "attrs": [[k, v]...], "kids": {tag: [...]}}}, "hunts": {zone: [[npc, count]...]},
+#    "givers": {generated quest id: {"attrs": [[k, v]...]} or null}}
+# Applying it twice gives the same file as applying it once.
+ZONE_KIDS = ("entrance", "teleport", "spot", "monster")
+_ATTR = re.compile(r'([\w:.-]+)="([^"]*)"')
+
+
+def load_map_edits(path=MAP_EDITS):
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _decode(value):
+    return re.sub(r"&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-fA-F]+);", lambda m: {"lt": "<", "gt": ">", "quot": '"', "apos": "'", "amp": "&"}.get(m.group(1)) or
+                  chr(int(m.group(1)[2:], 16) if m.group(1)[1] == "x" else int(m.group(1)[1:])), value)
+
+
+def _encode(value):
+    return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&apos;")
+
+
+def _pairs(line):
+    head = line.split(">", 1)[0]
+    return [[k, _decode(v)] for k, v in _ATTR.findall(head)]
+
+
+def _tag_line(indent, tag, pairs, self_closing):
+    return indent + "<" + tag + "".join(' %s="%s"' % (k, _encode(v)) for k, v in pairs) + (" />" if self_closing else ">")
+
+
+def _tag_of(line):
+    m = re.match(r"\s*<([A-Za-z_][\w.-]*)", line)
+    return m.group(1) if m else None
+
+
+def apply_map_edits(text, edits):
+    """zones.xml text with the map's edits applied (see above); text without edits comes back as it is."""
+    if not edits:
+        return text
+    items, lines, i = [], text.split("\n"), 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("\t<zone ") and not line.rstrip().endswith("/>"):
+            end = lines.index("\t</zone>", i)
+            items.append({"attrs": _pairs(line), "kids": [[_tag_of(l), _pairs(l), l] for l in lines[i + 1:end]]})
+            i = end + 1
+        else:
+            items.append(line)
+            i += 1
+    zone = lambda name: next((it for it in items if isinstance(it, dict) and dict(it["attrs"]).get("name") == name), None)
+
+    def set_attr(z, key, value):
+        at = next((p for p in z["attrs"] if p[0] == key), None)
+        if value is None:
+            z["attrs"] = [p for p in z["attrs"] if p[0] != key]
+        elif at:
+            at[1] = value
+        else:
+            z["attrs"].append([key, value])
+
+    def set_kids(z, tag, rows):
+        old = [k for k in z["kids"] if k[0] == tag]
+        indent = re.match(r"\s*", old[0][2]).group(0) if old else "\t\t"
+        new = [[tag, [list(p) for p in row], _tag_line(indent, tag, row, True)] for row in rows]
+        if old:
+            at = z["kids"].index(old[0])
+        else:
+            rank = ZONE_KIDS.index(tag) if tag in ZONE_KIDS else len(ZONE_KIDS)
+            before = [n for n, k in enumerate(z["kids"]) if k[0] in ZONE_KIDS and ZONE_KIDS.index(k[0]) <= rank]
+            at = before[-1] + 1 if before else 0
+        z["kids"] = [k for k in z["kids"][:at] if k[0] != tag] + new + [k for k in z["kids"][at:] if k[0] != tag]
+
+    def remove(item):
+        n = items.index(item)
+        if n + 1 < len(items) and items[n + 1] == "":
+            del items[n:n + 2]
+        elif n > 0 and items[n - 1] == "":
+            del items[n - 1:n + 1]
+        else:
+            del items[n]
+
+    renames = dict(edits.get("renames", []))
+    for it in items:
+        if isinstance(it, dict) and dict(it["attrs"]).get("name") in renames:
+            set_attr(it, "name", renames[dict(it["attrs"])["name"]])
+    for name in edits.get("deleted", []):
+        if zone(name):
+            remove(zone(name))
+    for name, change in edits.get("zones", {}).items():
+        z = zone(name)
+        if z is None:
+            continue
+        for key, value in change.get("attrs", {}).items():
+            set_attr(z, key, value)
+        for tag, rows in change.get("kids", {}).items():
+            set_kids(z, tag, rows)
+    pending = list(edits.get("added", {}).items())
+    for _round in range(len(pending) + 1):  # an added zone may follow another added one: place those whose neighbour is there
+        left = []
+        for name, spec in pending:
+            z = zone(name)
+            after = zone(spec.get("after")) if spec.get("after") else None
+            if z is None and spec.get("after") and after is None and _round < len(pending):
+                left.append((name, spec))
+                continue
+            fresh = {"attrs": [list(p) for p in spec["attrs"]], "kids": []}
+            for tag in ZONE_KIDS:
+                for row in spec.get("kids", {}).get(tag, []):
+                    fresh["kids"].append([tag, [list(p) for p in row], _tag_line("\t\t", tag, row, True)])
+            if z is not None:
+                items[items.index(z)] = fresh
+                continue
+            ref = after or ([it for it in items if isinstance(it, dict)] or [None])[-1]
+            at = items.index(ref) + 1 if ref else next(n for n, it in enumerate(items) if it == "</zones>")
+            items[at:at] = ["", fresh] if ref else [fresh]
+        pending = left
+        if not pending:
+            break
+    out = []
+    for it in items:
+        if isinstance(it, str):
+            out.append(it)
+            continue
+        out.append(_tag_line("\t", "zone", it["attrs"], False))
+        out.extend(k[2] for k in it["kids"])
+        out.append("\t</zone>")
+    return "\n".join(out)
+
+
+def apply_place_edits(text, edits):
+    """quest_places.xml text with the map's hunt and giver edits applied; text without edits comes back as it is."""
+    hunts, givers = (edits or {}).get("hunts", {}), (edits or {}).get("givers", {})
+    renames, deleted = dict((edits or {}).get("renames", [])), set((edits or {}).get("deleted", []))
+    if not hunts and not givers and not renames and not deleted:
+        return text
+    lines = text.split("\n")
+    kind = lambda l: _tag_of(l) if l.startswith("\t<") else None
+    done = set()
+    out = []
+    for line in lines:
+        if kind(line) == "giver":
+            quest = dict(_pairs(line)).get("quest")
+            if quest in givers:
+                done.add(quest)
+                if givers[quest] is not None:
+                    out.append(_tag_line("\t", "giver", givers[quest]["attrs"], True))
+                continue
+        if kind(line) == "hunt" and dict(_pairs(line)).get("zone") in renames:  # a hunt file built before the zone was renamed or deleted on the map
+            line = re.sub(r'zone="[^"]*"', lambda m: 'zone="%s"' % _encode(renames[dict(_pairs(line))["zone"]]), line, count=1)
+        if kind(line) == "hunt" and dict(_pairs(line)).get("zone") in deleted:
+            continue
+        if kind(line) == "hunt" and dict(_pairs(line)).get("zone") in hunts:
+            zone = dict(_pairs(line))["zone"]
+            if zone not in done:
+                out.extend(_tag_line("\t", "hunt", [["zone", zone], ["npc", n], ["count", c]], True) for n, c in hunts[zone])
+                done.add(zone)
+            continue
+        out.append(line)
+    extra_givers = [_tag_line("\t", "giver", spec["attrs"], True) for q, spec in givers.items() if q not in done and spec is not None]
+    last_giver = max([n for n, l in enumerate(out) if kind(l) == "giver"], default=None)
+    at = last_giver + 1 if last_giver is not None else out.index("</places>")
+    out[at:at] = extra_givers
+    extra_hunts = [_tag_line("\t", "hunt", [["zone", z], ["npc", n], ["count", c]], True) for z, rows in hunts.items() if z not in done for n, c in rows]
+    end = out.index("</places>")
+    out[end:end] = extra_hunts
+    return "\n".join(out)
+
+
 def main():
     npcs = load_npcs()
     spawns = load_spawns(npcs)
@@ -1197,6 +1437,7 @@ def main():
             text = text[:text.index(SIGNS_BEGIN)] + text[text.index(SIGNS_END) + len(SIGNS_END) + 1:]
         text = text.replace("</zones>", "\n".join(signs) + "\n</zones>")
         text = strip_dungeon_spots(text, [(n, box) for n, box in signs_islands], npcs)
+        text = apply_map_edits(text, load_map_edits())
         for name, (a, b, c, d, lo_z, hi_z) in signs_islands:
             for x, y, z in re.findall(r'<spot x="(-?\d+)" y="(-?\d+)" z="(-?\d+)"', text[:text.index(SIGNS_BEGIN)]):
                 if a <= int(x) <= b and c <= int(y) <= d and lo_z <= int(z) <= hi_z:
@@ -1262,7 +1503,7 @@ def main():
         mob_level = sum(npcs[npc_id][0] * count for npc_id, count in counts.items()) / max(1, sum(counts.values()))
         lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" starterRace="%s" ground="%s">' % (name, lo, hi, mob_level, race, name))  # shortcut: newbie grounds are not split into parts, a new bot starts on its race's one ground; split them when the owner reviews them
         for x, y, z in spots:
-            lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
+            lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, on_ground(x, y, z)))
         lines.extend(monster_lines(counts))
         lines.append("\t</zone>")
 
@@ -1316,7 +1557,7 @@ def main():
             for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3]):
                 lines.append('\t\t<teleport town="%s" x="%d" y="%d" z="%d" fee="%d" />' % (town, x, y, z, fee))
             for x, y, z in spots:
-                lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, z))
+                lines.append('\t\t<spot x="%d" y="%d" z="%d" />' % (x, y, on_ground(x, y, z)))
             lines.extend(monster_lines(counts))
             lines.append("\t</zone>")
             record["parts"].append({
@@ -1459,6 +1700,7 @@ def main():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     # The dungeons' own zones hold their floors: an area of a surface ground that picked up a dungeon's spawns loses them (or goes).
     text = strip_dungeon_spots("\n".join(lines) + "\n", [(n, box) for n, box in signs_islands], npcs) if signs else ("\n".join(lines) + "\n")
+    text = apply_map_edits(text, load_map_edits())  # the Population map's edits, the last layer (after OVERRIDES)
     lines = text.rstrip("\n").split("\n")
     with open(OUT, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)

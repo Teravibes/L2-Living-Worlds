@@ -42,6 +42,12 @@ final class LivingPopulationStateFiles
 		Set<Long> removals();
 		boolean resetPending();
 		void setResetPending(boolean value);
+		/** @return whether the bot is a custom bot (a design's): the monitor's remove list never takes one, its design is switched off instead */
+		boolean isCustomBot(long botId);
+		/** A population reset: every custom bot design is switched off (kept). */
+		void resetCustomBots();
+		/** @param op one custom bot request from the control panel ({"op":"save"|"on"|"off"|"delete", "name", "design"}) */
+		void customRequest(Map<?, ?> op);
 
 		boolean stockSaving();
 		TownStockDao townStockDao();
@@ -57,6 +63,7 @@ final class LivingPopulationStateFiles
 
 		LivingPopulationOrders orders();
 		LivingPopulationTestGear testGear();
+		void give(Map<?, ?> root);
 
 		ShotDemand shotDemand();
 		CrowdRules.Memory crowd();
@@ -878,19 +885,32 @@ final class LivingPopulationStateFiles
 	void readRequests()
 	{
 		final Path file = requestFile();
-		if (!Files.exists(file))
+		final Path taken = file.resolveSibling(file.getFileName() + ".processing");
+		if (!Files.exists(taken)) // one left by a stop between taking and reading it is read first; the new file waits for the next tick
 		{
-			return;
+			if (!Files.exists(file))
+			{
+				return;
+			}
+			try
+			{
+				Files.move(file, taken, java.nio.file.StandardCopyOption.ATOMIC_MOVE); // taken whole: the monitor writing a new file at the same time starts a new one
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not take " + file + " (tried again next tick): " + e.getMessage(), e);
+				return;
+			}
 		}
 		String text;
 		try
 		{
-			text = Files.readString(file, StandardCharsets.UTF_8);
-			Files.delete(file);
+			text = Files.readString(taken, StandardCharsets.UTF_8);
+			Files.delete(taken);
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + file + ": " + e.getMessage(), e);
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + taken + ": " + e.getMessage(), e);
 			return;
 		}
 		try
@@ -904,8 +924,20 @@ final class LivingPopulationStateFiles
 				_host.setPopulationTarget(Math.max(0, size.intValue()));
 				LOGGER.info("LivingPopulation: population size set to " + _host.populationTarget() + " from the monitor.");
 			}
+			// Custom bot requests before a reset in the same file: the reset then switches every design off, as it always does.
+			if (root.get("custom") instanceof List<?> ops)
+			{
+				for (Object op : ops)
+				{
+					if (op instanceof Map<?, ?> request)
+					{
+						_host.customRequest(request);
+					}
+				}
+			}
 			if (Boolean.TRUE.equals(root.get("resetPopulation")))
 			{
+				_host.resetCustomBots();
 				for (ColdBot bot : _host.bots())
 				{
 					_host.resetBotIds().add(bot.getId());
@@ -931,7 +963,11 @@ final class LivingPopulationStateFiles
 					if ((item instanceof Map<?, ?> request) && (request.get("id") instanceof Number id))
 					{
 						final ColdBot bot = byId.get(id.longValue());
-						if ((bot != null) && bot.getName().equals(request.get("name")) && _host.removals().add(bot.getId()))
+						if ((bot != null) && _host.isCustomBot(bot.getId()))
+						{
+							LOGGER.info("LivingPopulation: " + bot.getName() + " is a custom bot and is not removed from the bot list: switch its design off in Custom bots instead.");
+						}
+						else if ((bot != null) && bot.getName().equals(request.get("name")) && _host.removals().add(bot.getId()))
 						{
 							bot.getDecisions().add(LivingClock.now(), null, "Marked for removal from the monitor");
 							marked++;
@@ -942,6 +978,14 @@ final class LivingPopulationStateFiles
 				{
 					LOGGER.info("LivingPopulation: " + marked + " bot(s) marked for removal from the monitor.");
 				}
+			}
+			try
+			{
+				_host.give(root); // the monitor's Give item tool, last: it can never stop a removal or reset in the same file
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: the Give item requests in " + file + " failed: " + e.getMessage(), e);
 			}
 		}
 		catch (Json.JsonException e)

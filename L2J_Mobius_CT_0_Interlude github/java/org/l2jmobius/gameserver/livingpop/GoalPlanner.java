@@ -354,6 +354,30 @@ public final class GoalPlanner
 	}
 
 	/**
+	 * The plan as JSON members for the analysis export: "chosen" (the winning option) and "considered" (every option, highest
+	 * priority first, each with goal, priority, reason and blocker, null when it can be done).
+	 * @param plan the plan
+	 * @return the members, without braces, for example {@code "chosen":{...},"considered":[...]}
+	 */
+	public static String exportJson(Plan plan)
+	{
+		final StringBuilder sb = new StringBuilder(256);
+		sb.append("\"chosen\":").append(candidateJson(plan.chosen())).append(",\"considered\":[");
+		boolean first = true;
+		for (Candidate candidate : plan.considered())
+		{
+			sb.append(first ? "" : ",").append(candidateJson(candidate));
+			first = false;
+		}
+		return sb.append(']').toString();
+	}
+
+	private static String candidateJson(Candidate candidate)
+	{
+		return "{\"goal\":" + ColdBotStatus.quote(candidate.goal().name().toLowerCase(java.util.Locale.ROOT)) + ",\"priority\":" + candidate.priority() + ",\"reason\":" + ColdBotStatus.quote(candidate.reason()) + ",\"blocker\":" + ((candidate.blocker() == null) ? "null" : ColdBotStatus.quote(candidate.blocker())) + "}";
+	}
+
+	/**
 	 * Describes a plan for the decision log: the choice and, briefly, anything it had to put off.
 	 * @param plan the plan
 	 * @return the text

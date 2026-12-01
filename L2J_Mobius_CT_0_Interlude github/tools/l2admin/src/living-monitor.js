@@ -3,7 +3,7 @@
  * ------------------------------------------------------------
  * Renders the JSON snapshot the living-population module writes (game/log/LivingPopulation.json, or a file you
  * pick) as a section of its own: an Overview, the World map, a Bots table with a page per bot, Rankings, Clans and
- * the Market. Items show with their client icons (item-icons.webp and item-icons.js next to this page). The only
+ * the Market, plus a History page that replays the analysis export (living-history.js). Items show with their client icons (item-icons.webp and item-icons.js next to this page). The only
  * things it writes are the remove and reset requests the module reads on its next tick. It is safe when the module is
  * off or has not written a snapshot yet: it just says so.
  * ============================================================ */
@@ -48,7 +48,7 @@ function lpNum(v){ return (v == null || v === "") ? "-" : (typeof v === "number"
  * Living Population is a section of its own in the sidebar: Overview, World map, Bots (with a page per bot),
  * Rankings, Clans, Market and Settings. All pages read the same snapshot; each has the same header with the
  * snapshot time, the population counts and the Live / Reload / Load file buttons. */
-const LP_PAGES = { __lp_ov: "Overview", __lp: "World map", __lp_bots: "Bots", __lp_bot: "Bot", __lp_rank: "Rankings", __lp_clans: "Clans", __lp_market: "Market" };
+const LP_PAGES = { __lp_ov: "Overview", __lp: "World map", __lp_bots: "Bots", __lp_bot: "Bot", __lp_rank: "Rankings", __lp_clans: "Clans", __lp_custom: "Custom bots", __lp_market: "Market", __lp_hist: "History" };
 function lpIsPage(id){ return Object.prototype.hasOwnProperty.call(LP_PAGES, id); }
 function lpActivePage(){ return lpIsPage(state.activeTab) ? state.activeTab : null; }
 function lpHeadHtml(title){
@@ -69,6 +69,7 @@ function lpPanel(id, html, cls){
   sec.firstChild.addEventListener("click", lpOnClick);
   sec.firstChild.addEventListener("input", lpOnInput);
   sec.firstChild.addEventListener("change", lpOnChange);
+  sec.firstChild.addEventListener("mousemove", lpHChartHover); // the economy charts of the Market and History pages
   sec.firstChild.addEventListener("mouseover", lpShowCutText);
   return sec;
 }
@@ -81,7 +82,9 @@ function lpBuildPanels(){
     lpPanel("__lp_bot", lpHeadHtml("Bot") + body("bot")),
     lpPanel("__lp_rank", lpHeadHtml("Rankings") + '<div class="lp-filters" data-lp-filters></div>' + body("rank")),
     lpPanel("__lp_clans", lpHeadHtml("Clans") + body("clans")),
-    lpPanel("__lp_market", lpHeadHtml("Market") + body("market"))
+    lpPanel("__lp_custom", lpHeadHtml("Custom bots") + lpCustomFormHtml() + body("custom")),
+    lpPanel("__lp_market", lpHeadHtml("Market") + body("market")),
+    lpBuildHistoryPanel()
   ];
 }
 // The world map page: a large map with a side panel for the picked bot and the roster of a circle.
@@ -89,7 +92,7 @@ function lpBuildMapPanel(){
   const sec = lpPanel("__lp",
     lpHeadHtml("World map") +
     '<div class="lp-filters" data-lp-filters></div>' +
-    '<div class="lp-main">' +
+    '<div class="lp-main" id="lpMain">' +
       '<div id="lpMapWrap" class="lp-map">' +
         '<canvas id="lpMap"></canvas>' +
         '<div class="lp-zoom">' +
@@ -116,7 +119,10 @@ function lpBuildMapPanel(){
 // Opening any page of the section: wire the shared parts once, draw from the data in hand, then read the snapshot again.
 function lpOpen(id){
   lpWireOnce();
+  if (id === "__lp_hist"){ lpHistOpen(); return; } // the History page reads run files, not the snapshot
+  lpHMapHome(); // the map goes back to the World map page if History borrowed it
   if (id === "__lp"){ lpMapInit(); lpFitHeight(); }
+  if (id === "__lp_market") lpHEconomyStale(); // the economy file grows while the server runs: read it again on each visit
   lpRenderView();
   lpReloadFromFolder();
 }
@@ -134,10 +140,10 @@ function lpSetLive(on){
 }
 // Fill the window below the page header: the map page is as tall as the screen allows.
 function lpFitHeight(){
-  const root = document.getElementById("lpRoot");
+  const root = document.getElementById(lpHActive() ? "lpHRoot" : "lpRoot");
   if (!root || !root.offsetParent) return;
   const top = root.getBoundingClientRect().top + window.scrollY;
-  root.style.height = Math.max(560, window.innerHeight - top - 10) + "px";
+  root.style.height = Math.max(lpHActive() ? 760 : 560, window.innerHeight - top - 10) + "px"; // History has four bars above its map
   lpMapDraw();
 }
 // Try the remembered game folder first, so the common case needs no file pick.
@@ -170,6 +176,7 @@ async function lpPickFile(){
   }catch(err){ if (err && err.name === "AbortError") return; lpSetStatus("Could not read that file.", true); }
 }
 async function lpRefresh(){
+  if (lpHActive()) return; // History shows a run, not the live snapshot
   if (lpState.source && lpState.source.kind === "handle"){ await lpRenderFromHandle(lpState.source.handle); }
   else { await lpReloadFromFolder(); }
 }
@@ -182,12 +189,17 @@ async function lpRenderFromHandle(fh){
   }catch(err){
     lpSetStatus("Snapshot could not be read or parsed.", true);
   }
+  lpCheckGive(); // a Give item request may have been answered
 }
 function lpSetStatus(msg, warn){
   lpState.status = { msg: msg || "", warn: !!warn };
   document.querySelectorAll(".lp-page .lp-status").forEach(el => { el.textContent = lpState.status.msg; el.classList.toggle("warn", lpState.status.warn); });
 }
-function lpBots(){ return Array.isArray(lpState.data && lpState.data.bots) ? lpState.data.bots : []; }
+// The bots every page reads: the live snapshot's, or (History page) the replay's bots at the chosen sim time.
+function lpBots(){
+  if (lpHActive()) return lpHist.frameBots;
+  return Array.isArray(lpState.data && lpState.data.bots) ? lpState.data.bots : [];
+}
 function lpBotById(id){ return lpBots().find(b => String(b.id) === String(id)); }
 // ---- filters (one set, shared by the map, the Bots table and the rankings) ----
 const LP_NO_FILTER = { state: "all", min: "", max: "", race: "all", cls: "all", name: "" };
@@ -195,14 +207,14 @@ lpState.f = Object.assign({}, LP_NO_FILTER);
 function lpFiltersHtml(){
   const f = lpState.f;
   const opt = (v, label, cur) => '<option value="' + escapeHtml(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
-  const races = Array.from(new Set(lpBots().map(b => String(b.race)).filter(r => r && r !== "null"))).sort();
-  const classes = Array.from(new Set(lpBots().map(b => String(b.classId)).filter(c => c && c !== "null" && c !== "undefined")))
+  const races = Array.from(new Set(lpOptionBots().map(b => String(b.race)).filter(r => r && r !== "null"))).sort();
+  const classes = Array.from(new Set(lpOptionBots().map(b => String(b.classId)).filter(c => c && c !== "null" && c !== "undefined")))
     .sort((a, b) => lpClassName(a).localeCompare(lpClassName(b)));
   return '<label class="lp-search"><input data-lp-f="name" type="search" placeholder="Find a bot by name" autocomplete="off" value="' + escapeHtml(f.name) + '"></label>' +
     '<label>State <select data-lp-f="state">' + opt("all", "All", f.state) + Object.keys(LP_CATS).map(k => opt(k, LP_CATS[k].label, f.state)).join('') + '</select></label>' +
     '<label>Level <input data-lp-f="min" type="number" min="1" max="80" placeholder="1" value="' + escapeHtml(f.min) + '"><span class="muted">to</span>' +
       '<input data-lp-f="max" type="number" min="1" max="80" placeholder="80" value="' + escapeHtml(f.max) + '"></label>' +
-    '<label>Race <select data-lp-f="race">' + opt("all", "All races", f.race) + races.map(r => opt(r, r, f.race)).join('') + '</select></label>' +
+    (races.length ? '<label>Race <select data-lp-f="race">' + opt("all", "All races", f.race) + races.map(r => opt(r, r, f.race)).join('') + '</select></label>' : '') + // a run's export has no race
     '<label>Class <select data-lp-f="cls">' + opt("all", "All classes", f.cls) + classes.map(c => opt(c, lpClassName(c), f.cls)).join('') + '</select></label>' +
     '<button type="button" data-lp-act="clear" class="btn btn-ghost lp-btn">Clear filters</button>' +
     '<span class="lp-shown"></span>';
@@ -211,7 +223,8 @@ function lpFiltersHtml(){
 function lpRenderFilters(root){
   const bar = root && root.querySelector("[data-lp-filters]");
   if (!bar) return;
-  if (!bar.contains(document.activeElement) || !bar.innerHTML) bar.innerHTML = lpFiltersHtml();
+  // History redraws its bots every replay step: the options only change with the run (lpHSetupReplay clears the bar then)
+  if (!bar.innerHTML || (!lpHActive() && !bar.contains(document.activeElement))) bar.innerHTML = lpFiltersHtml();
   const shown = bar.querySelector(".lp-shown");
   if (shown) shown.textContent = lpNum(lpFiltered().length) + " of " + lpNum(lpBots().length) + " shown";
 }
@@ -229,6 +242,7 @@ function lpFiltered(){
   });
 }
 function lpOnInput(ev){
+  if (lpHistInput(ev)) return;
   const t = ev.target;
   if (t.dataset && t.dataset.lpF){
     lpState.f[t.dataset.lpF] = t.value;
@@ -239,6 +253,7 @@ function lpOnInput(ev){
 function lpOnChange(ev){
   const t = ev.target;
   if (t.classList && t.classList.contains("lp-auto")) lpSetLive(t.checked);
+  else lpHistChange(ev);
 }
 function lpRenderData(data){
   lpState.data = data;
@@ -287,9 +302,11 @@ function lpRenderView(){
   else if (page === "__lp_bot") body.innerHTML = lpBotPageHtml(lpBotById(lpState.selected));
   else if (page === "__lp_rank") body.innerHTML = lpRankingsHtml(lpFiltered());
   else if (page === "__lp_clans") body.innerHTML = lpClansPageHtml();
+  else if (page === "__lp_custom"){ lpCustomTowns(root); body.innerHTML = lpCustomListHtml(); }
   else if (page === "__lp_market") lpRenderMarket(body);
+  else if (page === "__lp_hist") lpHistRenderView(root);
   lpReopenLists(body, open);
-  if (body && page !== "__lp_market" && lpState._pageWas === was) body.scrollTop = keep;
+  if (body && page !== "__lp_market" && page !== "__lp_hist" && lpState._pageWas === was) body.scrollTop = keep;
   lpState._pageWas = was;
 }
 function lpRenderStats(root){
@@ -298,9 +315,11 @@ function lpRenderStats(root){
   const all = lpBots();
   const counts = { hot: 0, hunt: 0, town: 0, dead: 0 };
   all.forEach(b => counts[lpCat(b)]++);
-  const data = lpState.data || {};
+  const history = lpHActive();
+  const data = history ? { total: all.length } : (lpState.data || {});
   el.innerHTML =
     '<span class="lp-stat lp-stat-total"><b>' + lpNum(data.total != null ? data.total : all.length) + '</b> bots</span>' +
+    (history && lpHist.times.length ? '<span class="lp-stat" title="Sim time of this replay step (UTC)">sim <b>' + escapeHtml(lpHSimLabel(lpHist.times[lpHist.frame])) + '</b></span>' : '') +
     Object.keys(LP_CATS).map(k => '<span class="lp-stat" title="' + escapeHtml(LP_CATS[k].label) + '"><i style="background:' + LP_CATS[k].color + '"></i><b>' + lpNum(counts[k]) + '</b> ' + escapeHtml(LP_CATS[k].label.split(" (")[0].toLowerCase()) + '</span>').join('') +
     (data.directorTarget ? '<span class="lp-stat" title="The level the population director is steering bots toward">target Lv <b>' + escapeHtml(String(data.directorTarget)) + '</b></span>' : '');
 }
@@ -343,8 +362,11 @@ function lpOnClick(ev){
     else if (a === "back") openTab(lpState.botFrom && lpState.botFrom !== "__lp_bot" ? lpState.botFrom : "__lp_bots");
     else if (a === "map"){ const b = lpBotById(lpState.selected); openTab("__lp"); if (b){ lpSelect(b.id); lpMapFocus(b); } }
     else if (a === "open"){ if (lpState.selected != null) lpOpenBot(lpState.selected); }
+    else if (a === "give") lpOpenGive(lpBotById(lpState.selected));
+    else if (a === "why"){ const b = lpBotById(lpState.selected); if (b) lpHistOpenWhy(String(b.name)); }
     return;
   }
+  if (lpHistClick(ev)) return;
   const pick = t.closest("input[data-lp-pick]");
   if (pick){ if (pick.checked) lpState.picked.add(pick.dataset.lpPick); else lpState.picked.delete(pick.dataset.lpPick); lpRenderView(); return; }
   const side = t.closest("button[data-lp-side]");
@@ -355,6 +377,10 @@ function lpOnClick(ev){
   if (t.closest("#lpDeleteBot")){ const b = lpBotById(lpState.selected); if (b) lpConfirmRemove([b]); return; }
   if (t.closest("#lpReduceGo")){ lpConfirmReduce(); return; }
   if (t.closest("#lpResetGo")){ lpConfirmReset(); return; }
+  if (t.closest("#cb_add")){ lpCustomSave(); return; }
+  if (t.closest("#cb_cancel")){ lpCustomEdit(null); return; }
+  const cb = t.closest("button[data-cb-act]");
+  if (cb){ lpCustomAct(cb.dataset.cbAct, cb.dataset.cbName); return; }
   const rank = t.closest("button[data-lp-rank]");
   if (rank){ lpState.rank = rank.dataset.lpRank; lpRenderView(); return; }
   const sort = t.closest("[data-lp-sort]");
@@ -482,6 +508,7 @@ function lpSorted(list){
 }
 const LP_ROSTER_LIMIT = 400;
 function lpPickBarHtml(){
+  if (lpHActive()) return ''; // a run's bots cannot be removed
   const picked = lpState.picked.size;
   return '<div class="lp-picked-bar">' +
     (picked ? '<span>' + picked + ' selected</span><button type="button" id="lpDeletePicked" class="btn btn-ghost lp-btn lp-danger">Delete selected</button><button type="button" id="lpClearPicked" class="btn btn-ghost lp-btn">Clear</button>'
@@ -494,11 +521,11 @@ function lpRosterHtml(byId){
     ? '<div class="lp-chip-row"><span class="lp-chip">' + rows.length + (rows.length === 1 ? ' bot' : ' bots') + ' in this circle <button type="button" id="lpClusterClose" title="Show all bots">&#215;</button></span></div>'
     : '';
   const sorts = '<div class="lp-seg">' + ["level", "name", "adena", "kills"].map(k => '<button type="button" data-lp-sort="' + k + '"' + (k === lpState.sort ? ' class="active"' : '') + '>' + LP_SORTS[k].label + '</button>').join('') + '</div>';
-  if (!rows.length) return head + sorts + '<div class="lp-empty">' + (lpBots().length ? 'No bots match the filters.' : 'No snapshot loaded yet.') + '</div>';
+  if (!rows.length) return head + sorts + '<div class="lp-empty">' + (lpBots().length ? 'No bots match the filters.' : (lpHActive() ? 'No run loaded yet.' : 'No snapshot loaded yet.')) + '</div>';
   const shown = rows.slice(0, LP_ROSTER_LIMIT);
   return head + sorts + lpPickBarHtml() + '<div class="lp-roster">' + shown.map(b =>
     '<div class="lp-row' + (String(b.id) === String(lpState.selected) ? ' active' : '') + '" data-lp-bot="' + escapeHtml(String(b.id)) + '">' +
-      '<input type="checkbox" class="lp-pick" data-lp-pick="' + escapeHtml(String(b.id)) + '"' + (lpState.picked.has(String(b.id)) ? ' checked' : '') + ' title="Select">' +
+      (lpHActive() ? '' : '<input type="checkbox" class="lp-pick" data-lp-pick="' + escapeHtml(String(b.id)) + '"' + (lpState.picked.has(String(b.id)) ? ' checked' : '') + ' title="Select">') +
       lpDot(b) +
       '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(b.name)) + '</div>' +
       '<div class="lp-row-sub">' + escapeHtml(lpClassName(b.classId)) + ' &#183; ' + escapeHtml(lpWhere(b) || lpActivity(b)) + '</div></div>' +
@@ -796,9 +823,10 @@ function lpRenderMarket(el){
   el.dataset.lpScope = scope;
   el.querySelectorAll(".lp-mk-scroll").forEach((box, i) => { if (inner[i]) box.scrollTop = inner[i]; });
   el.scrollTop = keep;
+  lpHEnsureEconomy(); // the economy history below the tables reads its file once, not on every refresh
 }
 function lpMarketHtml(m){
-  if (!m || !m.server) return '<div class="lp-empty lp-empty-big"><div class="lp-empty-glyph">&#9878;</div><strong>No market data</strong>' + escapeHtml(lpState.marketNote || "Waiting for the first market file.") + '</div>';
+  if (!m || !m.server) return '<div class="lp-empty lp-empty-big"><div class="lp-empty-glyph">&#9878;</div><strong>No market data</strong>' + escapeHtml(lpState.marketNote || "Waiting for the first market file.") + '</div>' + (lpHEconShown(false) ? lpHEconHtml() : '');
   const towns = Array.isArray(m.towns) ? m.towns : [];
   if (lpState.mTown && !towns.some(t => t.name === lpState.mTown)) lpState.mTown = "";
   const scope = lpState.mTown ? towns.find(t => t.name === lpState.mTown) : m.server;
@@ -877,7 +905,7 @@ function lpMarketHtml(m){
           '<td class="n">' + lpAdena(Number(o.count) * Number(o.value)) + '</td><td class="n">' + lpAge(now - Number(o.since || now)) + '</td></tr>').join('') +
         '</tbody></table></div><p class="lp-muted">Longest waiting first. Value is what an NPC vendor would pay.</p>' : '<p class="lp-muted">Nothing on offer.</p>') + '</div>';
   }
-  return head + tiles + '<div class="lp-mk-grid">' + flowTable(true) + flowTable(false) + '</div>' + extra + '<div class="lp-mk-grid">' + moveTable + topTable + '</div>';
+  return head + tiles + '<div class="lp-mk-grid">' + flowTable(true) + flowTable(false) + '</div>' + extra + '<div class="lp-mk-grid">' + moveTable + topTable + '</div>' + lpHEconHtml();
 }
 // A count of bots out of a band, with its share ("12 (30%)"), or "-" for an empty band.
 function lpBehind(count, bots){
@@ -995,20 +1023,38 @@ function lpTargetSize(){
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? n : null;
 }
-async function lpWriteRequest(bots, populationSize, reset){
+// The request waiting for the server: {} when there is none, or null (after a toast) when the file is there but cannot be read.
+// Such a file is left alone, never overwritten as if it were empty: the server takes it whole on its next tick.
+async function lpReadRequestFile(dir){
+  let text;
+  try{ text = await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text(); }
+  catch(err){
+    if (err && err.name === "NotFoundError") return {};
+    toast("Could not read " + LP_REQ_FILE + " (" + (err && err.message) + "); nothing was written. Try again in a moment.", true);
+    return null;
+  }
+  if (!text.trim()) return {};
+  try{ const req = JSON.parse(text); if (req && typeof req === "object" && !Array.isArray(req)) return req; }catch(_){ /* below */ }
+  toast(LP_REQ_FILE + " holds something this page cannot read, so it was left as it is. Wait for the server to take it (or delete it), then try again.", true);
+  return null;
+}
+async function lpWriteRequest(bots, populationSize, reset, custom){
   const dir = lpState.logDir;
   if (!dir){ toast("Open your game folder first (top of the page), so the monitor can reach the server's log folder.", true); return false; }
+  const old = await lpReadRequestFile(dir);
+  if (!old) return false;
   const req = { remove: [] };
-  try{
-    const old = JSON.parse(await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text());
-    if (Array.isArray(old.remove)) req.remove = old.remove;
-    if (old.populationSize != null) req.populationSize = old.populationSize;
-    if (old.resetPopulation === true) req.resetPopulation = true;
-  }catch(_){ /* no request waiting */ }
+  if (Array.isArray(old.remove)) req.remove = old.remove;
+  if (old.populationSize != null) req.populationSize = old.populationSize;
+  if (old.resetPopulation === true) req.resetPopulation = true;
+  if (Array.isArray(old.give)){ req.give = old.give; await lpDropAnsweredGives(dir, req); } // gifts still waiting for the server
+  if (Array.isArray(old.describe)) req.describe = old.describe; // and the bots a Give item picker asked about
+  if (Array.isArray(old.custom)) req.custom = old.custom; // custom bot changes still waiting for the server
   const have = new Set(req.remove.map(r => String(r.id)));
   bots.forEach(b => { if (!have.has(String(b.id))) req.remove.push({ id: Number(b.id), name: String(b.name) }); });
   if (populationSize != null) req.populationSize = populationSize;
   if (reset) req.resetPopulation = true;
+  if (custom) req.custom = (req.custom || []).concat(custom);
   const fh = await dir.getFileHandle(LP_REQ_FILE, { create: true });
   const w = await fh.createWritable();
   await w.write(JSON.stringify(req));
@@ -1048,7 +1094,9 @@ function lpRemoveListHtml(bots){
     '<li>' + escapeHtml(String(b.name)) + ' &#183; Lv ' + escapeHtml(String(b.level)) + ' ' + escapeHtml(lpClassName(b.classId)) + '</li>').join('') + '</ol>';
 }
 function lpConfirmRemove(bots){
-  bots = bots.filter(b => !lpState.removing.has(String(b.id)));
+  const custom = bots.filter(b => lpCustomBotIds().has(String(b.id)));
+  if (custom.length) toast(custom.map(b => b.name).join(", ") + (custom.length === 1 ? " is a custom bot" : " are custom bots") + ": switch the design off on the Custom bots page instead.", true);
+  bots = bots.filter(b => !lpState.removing.has(String(b.id)) && !lpCustomBotIds().has(String(b.id)));
   if (!bots.length) return;
   const target = lpTargetSize();
   const body = '<p>' + (bots.length === 1 ? 'This bot, its character and everything it owns are' : 'These ' + bots.length + ' bots, their characters and everything they own are') + ' deleted for good:</p>' +
@@ -1078,7 +1126,7 @@ function lpConfirmReset(){
     }, "Reset everything");
 }
 function lpConfirmReduce(){
-  const all = lpBots().filter(b => !lpState.removing.has(String(b.id)));
+  const all = lpBots().filter(b => !lpState.removing.has(String(b.id)) && !lpCustomBotIds().has(String(b.id))); // custom bots never retire
   const n = parseInt((document.getElementById("lpReduceTo") || {}).value, 10);
   if (!Number.isFinite(n) || n < 0){ toast("Enter how many bots to keep.", true); return; }
   if (n >= all.length){ toast("There are " + all.length + " bots. To have more, raise Number of bots in the Living Population settings.", true); return; }
@@ -1109,7 +1157,7 @@ function lpBotHeadHtml(b){
   const progress = Math.max(0, Math.min(100, Number(b.levelProgress) || 0));
   return '<div class="lp-card-head">' +
     '<div class="lp-avatar" style="border-color:' + cat.color + '">' + escapeHtml(String(b.level)) + '<small>Lv</small></div>' +
-    '<div class="lp-card-id"><h3>' + escapeHtml(String(b.name)) + '</h3><div>' + escapeHtml(String(b.race)) + ' &#183; ' + escapeHtml(lpClassName(b.classId)) +
+    '<div class="lp-card-id"><h3>' + escapeHtml(String(b.name)) + '</h3><div>' + (b.race == null ? '' : escapeHtml(String(b.race)) + ' &#183; ') + escapeHtml(lpClassName(b.classId)) +
       (b.clan ? ' &#183; ' + escapeHtml(String(b.clan)) : '') + '</div>' +
       '<span class="lp-pill" style="color:' + cat.color + ';border-color:' + cat.color + '">' + escapeHtml(cat.label) + '</span>' +
       (b.levelProgress != null ? '<span class="lp-lvbar lp-lvbar-wide" title="' + progress + '% into level ' + escapeHtml(String(b.level)) + '"><i style="width:' + progress + '%"></i></span>' : '') +
@@ -1133,7 +1181,7 @@ function lpDecisionsHtml(b, max){
   const decisions = Array.isArray(b.decisions) ? b.decisions : [];
   const list = max ? decisions.slice(0, max) : decisions;
   return '<div class="lp-section"><h4>Recent decisions</h4>' + (list.length
-    ? '<ol class="lp-log">' + list.map(d => '<li><time>' + escapeHtml(new Date(Number(d.t)).toLocaleString()) + '</time>' + escapeHtml(String(d.m)) + '</li>').join('') + '</ol>'
+    ? '<ol class="lp-log">' + list.map(d => '<li><time>' + escapeHtml(d.sim ? String(d.sim) + ' sim' : new Date(Number(d.t)).toLocaleString()) + '</time>' + escapeHtml(String(d.m)) + '</li>').join('') + '</ol>'
     : '<p class="lp-muted">No decisions recorded yet.</p>') + '</div>';
 }
 function lpGearSectionHtml(b, compact){
@@ -1147,9 +1195,12 @@ function lpSideCardHtml(b){
     return '<div class="lp-empty lp-empty-big"><div class="lp-empty-glyph">&#9678;</div><strong>No bot selected</strong>' +
       '<p>Click a bot on the map or in the Roster to see what it is doing and why.</p></div>';
   }
+  const history = lpHActive();
+  if (history) lpHistDecorate(b);
   return '<div class="lp-card">' + lpBotHeadHtml(b) +
-    '<div class="lp-card-actions"><button type="button" data-lp-act="open" class="btn btn-primary lp-btn">Open bot page</button>' +
-      (lpState.cluster || lpFiltered().length ? '<button type="button" id="lpBackToRoster" class="btn btn-ghost lp-btn">Back to roster</button>' : '') + '</div>' +
+    '<div class="lp-card-actions">' + (history ? '<button type="button" data-lp-act="why" class="btn btn-primary lp-btn">Why: its decisions</button>' : '<button type="button" data-lp-act="open" class="btn btn-primary lp-btn">Open bot page</button>') +
+      (lpState.cluster || lpFiltered().length ? '<button type="button" id="lpBackToRoster" class="btn btn-ghost lp-btn">Back to roster</button>' : '') +
+      (history ? '' : lpGiveButtonHtml(b)) + '</div>' + // a replayed bot is a row of a run, not a bot to give to
     lpBotTilesHtml(b) + lpNowHtml(b) + lpGearSectionHtml(b, true) + lpDecisionsHtml(b, 5) +
   '</div>';
 }
@@ -1165,6 +1216,7 @@ function lpBotPageHtml(b){
       '<div class="lp-card-actions">' +
         '<button type="button" data-lp-act="back" class="btn btn-ghost lp-btn">&#8592; Back</button>' +
         '<button type="button" data-lp-act="map" class="btn btn-ghost lp-btn">Show on map</button>' +
+        lpGiveButtonHtml(b) +
         (removing ? '<span class="lp-removing">Being removed</span>' : '<button type="button" id="lpDeleteBot" class="btn btn-ghost lp-btn lp-danger">Delete bot</button>') +
       '</div>' + lpBotTilesHtml(b) +
     '</div>' +
@@ -1386,6 +1438,7 @@ function lpMapDraw(){
       ctx.fillText(c.names[0], c.x, c.y - 14);
     }
   });
+  lpHistDrawTrail(ctx);
   // Ring the selected bot so it stands out inside its circle.
   const sel = lpBots().find(b => String(b.id) === String(lpState.selected));
   if (sel && sel.x != null && sel.y != null){
@@ -1508,3 +1561,132 @@ function makeControl(file, fd, cur){
   return box;
 }
 
+
+// ---- custom bots ----
+// Designs live in the module's own file (LivingPopulation-custombots.txt next to the snapshot). This page reads them from the
+// snapshot ("customBots") and sends every change through the request file, so the module checks it by the same rules as the
+// GM command (.livingpop create ...) and the Community Board. The form copies the Friends (crafted companions) form.
+const LP_CB_RACES = [
+  ["Human", [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,88,89,90,91,92,93,94,95,96,97,98]],
+  ["Elf", [18,19,20,21,22,23,24,25,26,27,28,29,30,99,100,101,102,103,104,105]],
+  ["DarkElf", [31,32,33,34,35,36,37,38,39,40,41,42,43,106,107,108,109,110,111,112]],
+  ["Orc", [44,45,46,47,48,49,50,51,52,113,114,115,116]],
+  ["Dwarf", [53,54,55,56,57,117,118]]
+];
+// A class path ends at a third class (88-118): a path that stops earlier would leave the bot due for a class change it never takes.
+function lpCustomFinals(ids){ return ids.filter(id => id >= 88); }
+function lpCustom(){ return (lpState.data && lpState.data.customBots) || { designs: [], towns: [], log: [] }; }
+function lpCustomBotIds(){ return new Set(lpCustom().designs.filter(d => d.botId).map(d => String(d.botId))); }
+function lpCustomRaceOf(cls){ const r = LP_CB_RACES.find(([, ids]) => ids.indexOf(Number(cls)) >= 0); return r ? r[0] : ""; }
+function lpCustomFormHtml(){
+  const sel = (id, opts) => '<select id="' + id + '">' + opts.map(o => '<option>' + o + '</option>').join('') + '</select>';
+  const classes = LP_CB_RACES.map(([race, ids]) => '<optgroup label="' + race + '">' + lpCustomFinals(ids).map(id => '<option value="' + id + '"' + (id === 88 ? ' selected' : '') + '>' + escapeHtml(lpClassName(id)) + '</option>').join('') + '</optgroup>').join('');
+  return '<div class="lp-card lp-section" id="cb_form"><h4 id="cb_title">New custom bot</h4>' +
+    '<div class="muted" style="margin-bottom:6px">Design a Living Population bot of your own. It lives in the world like any bot, counts toward the number of bots ' +
+    '(it takes the place of a random bot, never on top; designs beyond the number of bots wait in line), dies and comes back, and never retires. ' +
+    'A new design is saved switched off: switch it on to have it born. A population reset switches every design off (kept). The server checks each change on its next tick; the result shows in the log below.</div>' +
+    '<label>bot name</label><input id="cb_name" placeholder="e.g. Halvard (1-16 letters/digits)" />' +
+    '<label>race / class path (its third class; the race follows from it)</label><select id="cb_class">' + classes + '</select>' +
+    '<div class="row">' +
+      '<div><label>starting level (1-80)</label><input id="cb_level" type="number" min="1" max="80" value="1" /></div>' +
+      '<div><label>sex</label><select id="cb_sex"><option value="m">male</option><option value="f">female</option></select></div>' +
+    '</div>' +
+    '<div class="row">' +
+      '<div><label>face</label>' + sel("cb_face", [0, 1, 2]) + '</div>' +
+      '<div><label>hair style</label>' + sel("cb_hairStyle", [0, 1, 2]) + '</div>' +
+      '<div><label>hair color</label>' + sel("cb_hairColor", [0, 1, 2, 3]) + '</div>' +
+    '</div>' +
+    '<div class="row">' +
+      '<div><label>playstyle: adena lean (0 experience only, 100 adena most)</label><input id="cb_greed" type="number" min="0" max="100" value="50" /></div>' +
+      '<div><label>home town (where it is born)</label><select id="cb_town"><option value="">its race\'s starting village</option></select></div>' +
+    '</div>' +
+    '<div class="muted" style="margin:4px 0;font-size:11px">The starting level only counts at birth (and when a switched-off design is switched back on): editing it later does not change a bot that lives. ' +
+    'Race, sex and class path lock once the bot is born. Name, look, playstyle and home town can change any time; a bot that is live near a player takes the change when it goes cold (a new home town: it moves there between fights).</div>' +
+    '<div class="row" style="margin-top:8px"><button type="button" id="cb_add" class="btn btn-ghost lp-btn" style="flex:1">+ Add custom bot</button>' +
+    '<button type="button" id="cb_cancel" class="btn btn-ghost lp-btn" style="display:none">Cancel edit</button></div></div>';
+}
+// Fill the home town list from the snapshot, unless the user is on it.
+function lpCustomTowns(root){
+  const el = root.querySelector("#cb_town");
+  if (!el || el === document.activeElement) return;
+  const towns = lpCustom().towns || [];
+  if (el.options.length === towns.length + 1) return;
+  const keep = el.value;
+  el.innerHTML = '<option value="">its race\'s starting village</option>' + towns.map(t => '<option value="' + escapeHtml(t) + '">' + escapeHtml(t) + '</option>').join('');
+  lpCustomTownOption(el, keep);
+  el.value = keep;
+}
+// A design's town the list does not hold (towns not loaded yet) stays selectable, so saving an edit never changes the home town by accident.
+function lpCustomTownOption(el, town){
+  if (!town || Array.prototype.some.call(el.options, o => o.value === town)) return;
+  const o = document.createElement("option");
+  o.value = town; o.textContent = town;
+  el.appendChild(o);
+}
+function lpCustomListHtml(){
+  const c = lpCustom();
+  const rows = c.designs.map(d =>
+    '<tr><td><b>' + escapeHtml(d.name) + '</b>' + (d.account ? ' <span class="muted">(board: ' + escapeHtml(d.account) + ')</span>' : '') + '</td>' +
+    '<td>' + escapeHtml(d.race) + ' ' + (d.sex === "f" ? "female" : "male") + ', ' + escapeHtml(d.className) + '</td>' +
+    '<td class="n">' + escapeHtml(String(d.startLevel)) + '</td>' +
+    '<td>' + escapeHtml(d.state) + (d.pending ? ' <span class="muted">(edit waits until it is cold)</span>' : '') + (d.rehome && d.state.indexOf("moving home") < 0 ? ' <span class="muted">(moves home when it is cold)</span>' : '') + '</td>' +
+    '<td>' + (d.deleted ? '' : '<button type="button" class="btn btn-ghost lp-btn" data-cb-act="' + (d.enabled ? 'off' : 'on') + '" data-cb-name="' + escapeHtml(d.name) + '">' + (d.enabled ? 'Switch off' : 'Switch on') + '</button> ' +
+    '<button type="button" class="btn btn-ghost lp-btn" data-cb-act="edit" data-cb-name="' + escapeHtml(d.name) + '">Edit</button> ' +
+    '<button type="button" class="btn btn-ghost lp-btn lp-danger" data-cb-act="delete" data-cb-name="' + escapeHtml(d.name) + '">Delete</button>') + '</td></tr>').join('');
+  return '<div class="lp-card lp-section"><h4>Designs</h4>' + (rows ? '<table class="lp-table"><tr><th>Name</th><th>Race and class path</th><th>Start level</th><th>State</th><th></th></tr>' + rows + '</table>' : '<div class="muted">No custom bots yet.</div>') + '</div>' +
+    '<div class="lp-card lp-section"><h4>Log</h4>' + ((c.log || []).length ? '<ol class="lp-remove-list">' + c.log.slice().reverse().map(l => '<li>' + escapeHtml(l) + '</li>').join('') + '</ol>' : '<div class="muted">Nothing yet.</div>') + '</div>';
+}
+function lpCustomEdit(d){
+  lpState.cbEdit = d ? d.name : null;
+  const $ = id => document.getElementById(id);
+  $("cb_title").textContent = d ? "Edit " + d.name : "New custom bot";
+  $("cb_add").textContent = d ? "Save changes" : "+ Add custom bot";
+  $("cb_cancel").style.display = d ? "" : "none";
+  $("cb_name").value = d ? d.name : "";
+  $("cb_class").value = d ? String(d.classId) : "88";
+  $("cb_sex").value = d ? d.sex : "m";
+  $("cb_face").value = d ? String(d.face) : "0";
+  $("cb_hairStyle").value = d ? String(d.hairStyle) : "0";
+  $("cb_hairColor").value = d ? String(d.hairColor) : "0";
+  $("cb_greed").value = d ? String(d.greed) : "50";
+  if (d) lpCustomTownOption($("cb_town"), d.town);
+  $("cb_town").value = d ? d.town : "";
+  $("cb_level").value = d ? String(d.startLevel) : "1";
+  $("cb_class").disabled = $("cb_sex").disabled = !!(d && d.born); // locked once the bot is born
+  if (d) $("cb_form").scrollIntoView({ block: "start" });
+}
+async function lpCustomSend(op, message){
+  if (!(await lpWriteRequest([], null, false, [op]))) return false;
+  toast(message + " The server applies it on its next tick (or its next start); see the log on this page.");
+  return true;
+}
+async function lpCustomSave(){
+  const $ = id => document.getElementById(id);
+  const name = $("cb_name").value.trim();
+  if (!/^[A-Za-z0-9]{1,16}$/.test(name)){ alert('Bot name must be 1-16 letters/digits.'); return; }
+  const others = lpCustom().designs.filter(d => d.name.toLowerCase() !== String(lpState.cbEdit || "").toLowerCase());
+  if (others.some(d => d.name.toLowerCase() === name.toLowerCase())){ alert('A custom bot with that name is already in the list.'); return; }
+  const level = parseInt($("cb_level").value, 10), greed = parseInt($("cb_greed").value, 10);
+  if (!(level >= 1 && level <= 80)){ alert('Starting level must be 1-80.'); return; }
+  if (!(greed >= 0 && greed <= 100)){ alert('Playstyle must be 0-100.'); return; }
+  const design = { name, race: lpCustomRaceOf($("cb_class").value), class: Number($("cb_class").value), sex: $("cb_sex").value,
+    face: Number($("cb_face").value), hair: Number($("cb_hairStyle").value), color: Number($("cb_hairColor").value), greed, town: $("cb_town").value, level };
+  const editing = lpState.cbEdit;
+  if (await lpCustomSend({ op: "save", name: editing || null, design }, editing ? "Changes to " + editing + " sent." : name + " sent (saved switched off).")) lpCustomEdit(null);
+}
+function lpCustomAct(act, name){
+  const d = lpCustom().designs.find(x => x.name === name && !x.deleted);
+  if (!d) return;
+  if (act === "edit"){ lpCustomEdit(d); return; }
+  if (act === "delete"){
+    psModal("Delete " + name + "?", '<p>The design is deleted' + (d.botId ? ', and its bot, its character and everything it owns are deleted for good' : '') + '.</p>', null,
+      () => { lpCustomSend({ op: "delete", name }, name + ": delete sent."); }, "Delete");
+    return;
+  }
+  if (act === "off" && d.botId){
+    psModal("Switch " + name + " off?", '<p>Its bot, its character and everything it owns are deleted. The design is kept: switched on again, it is born anew at its starting level.</p>', null,
+      () => { lpCustomSend({ op: "off", name }, name + ": switch off sent."); }, "Switch off");
+    return;
+  }
+  lpCustomSend({ op: act, name }, name + ": switch " + act + " sent.");
+}

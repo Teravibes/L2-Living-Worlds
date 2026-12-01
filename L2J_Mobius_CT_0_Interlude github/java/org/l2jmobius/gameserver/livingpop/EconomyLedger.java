@@ -60,6 +60,7 @@ public final class EconomyLedger
 		LIVE_PLAY_IN(true, true, "Net gain while live"),
 		LOTTERY_PRIZES(true, true, "Lottery prizes"),
 		RACE_PAYOUTS(true, true, "Monster Race payouts"),
+		ADMIN_GRANTS(true, true, "Given by admin tools (gifts, starting levels)"),
 		SUPPLIES(false, true, "Grocer supplies"),
 		LOTTERY_TICKETS(false, true, "Lottery tickets"),
 		RACE_BETS(false, true, "Monster Race bets"),
@@ -128,6 +129,7 @@ public final class EconomyLedger
 		CRYSTALS_USED(false, "Crystals used in crafts"),
 		REFINE_USED(false, "Raw materials refined by crafters"),
 		QUEST_ITEMS(true, "Quest items given to bots"),
+		ADMIN_ITEMS(true, "Items given by admin tools (gifts, starting levels)"),
 		BLACKSMITH_USED(false, "Taken by blacksmiths"),
 		WYVERN_RIDES(false, "Crystals paid for wyvern rides"),
 		WYVERN_REFUNDS(true, "Wyvern ride crystals given back when the bot went hot mid-flight"),
@@ -258,6 +260,12 @@ public final class EconomyLedger
 	public static EconomyLedger get()
 	{
 		return GLOBAL;
+	}
+
+	/** @return how long one five minute bucket is: a span's sums ({@link #money(String, long, long)}) run from the start of the bucket after the one the span reaches back into, to now */
+	public static long bucketMs()
+	{
+		return BUCKET_MS;
 	}
 
 	/** @return the band index of a level */

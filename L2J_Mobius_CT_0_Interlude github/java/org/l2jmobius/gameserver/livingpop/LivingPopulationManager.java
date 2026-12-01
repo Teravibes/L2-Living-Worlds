@@ -3203,6 +3203,7 @@ public class LivingPopulationManager
 			setUpHuntingAreas();
 		}
 		_lifecycle.schedule(config);
+		_give.writeCatalogAsync(); // the monitor's Give item picker reads it; written once, from the item data the server loaded
 		if (_huntingPending && (_executor != null))
 		{
 			// Backstop: should the server start event never reach this module, bots must not wait for ever.
@@ -3303,6 +3304,26 @@ public class LivingPopulationManager
 		}
 		final ZoneCatalog.Point to = moves.get(at);
 		return ((to != null) || (zone == null)) ? to : zone.spots().stream().min(java.util.Comparator.comparingDouble(spot -> spot.distance(at))).orElse(null);
+	}
+
+	/** The monitor's Give item tool: requests in the requests file, answers beside it, what the picker reads in the snapshot and a catalog (module setting GiveItems). */
+	private final LivingGiveItems _give = new LivingGiveItems(new LivingGiveItems.Host()
+	{
+		@Override public List<ColdBot> bots() { return _bots; }
+		@Override public GearCatalog gear() { return _gear; }
+		@Override public ColdBotDao dao() { return _dao; }
+		@Override public HotColdHandoff handoff() { return _handoff; }
+		@Override public ScheduledExecutorService executor() { return _executor; }
+		@Override public Crafters.Trade tradeOf(ColdBot bot) { return LivingPopulationManager.this.tradeOf(bot); }
+		@Override public List<GearCrafting.Recipe> gearRecipeList() { return LivingPopulationManager.this.gearRecipeList(); }
+		@Override public LivingPopulationConfig config() { return _config; }
+		@Override public ColdLife.Storage storage() { return _storage; }
+	});
+
+	/** @param enabled whether the Give item tool answers (module.ini GiveItems) */
+	public void setGiveItems(boolean enabled)
+	{
+		_give.setEnabled(enabled);
 	}
 
 	/** Listens on the templates of the quest monsters, as a quest script's addKillId does, so the game reports their kills without listening to every kill. */
@@ -5091,6 +5112,7 @@ public class LivingPopulationManager
 			{
 				final Crafters.Trade trade = tradeOf(bot);
 				bot.setCraftTrade((trade == null) ? null : trade.name().toLowerCase());
+				bot.setGiveJson(_give.described(bot) ? _give.describe(bot) : null); // only the bots the monitor asked about: the snapshot stays small
 			}
 			String json = ColdBotStatus.render(_bots, _targetLevel, LivingClock.now(), _config.gearTierLevelStep(), equipment(), level -> Math.max(1L, experience.getExpForLevel(level + 1) - experience.getExpForLevel(level)), _config.maxLevel(), itemId ->
 			{
@@ -6919,6 +6941,7 @@ public class LivingPopulationManager
 		@Override public int strifeDays() { return _strifeDays; }
 		@Override public StrifeContest.Scoring strifeScoring() { return _strifeScoring; }
 
+		@Override public void give(Map<?, ?> root) { _give.accept(root); }
 		@Override public LivingPopulationOrders orders() { return _orders; }
 		@Override public LivingPopulationTestGear testGear() { return _testGear; }
 

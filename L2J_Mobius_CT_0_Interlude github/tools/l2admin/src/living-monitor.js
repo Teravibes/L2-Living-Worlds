@@ -182,6 +182,7 @@ async function lpRenderFromHandle(fh){
   }catch(err){
     lpSetStatus("Snapshot could not be read or parsed.", true);
   }
+  lpCheckGive(); // a Give item request may have been answered
 }
 function lpSetStatus(msg, warn){
   lpState.status = { msg: msg || "", warn: !!warn };
@@ -343,6 +344,7 @@ function lpOnClick(ev){
     else if (a === "back") openTab(lpState.botFrom && lpState.botFrom !== "__lp_bot" ? lpState.botFrom : "__lp_bots");
     else if (a === "map"){ const b = lpBotById(lpState.selected); openTab("__lp"); if (b){ lpSelect(b.id); lpMapFocus(b); } }
     else if (a === "open"){ if (lpState.selected != null) lpOpenBot(lpState.selected); }
+    else if (a === "give") lpOpenGive(lpBotById(lpState.selected));
     return;
   }
   const pick = t.closest("input[data-lp-pick]");
@@ -995,16 +997,32 @@ function lpTargetSize(){
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? n : null;
 }
+// The request waiting for the server: {} when there is none, or null (after a toast) when the file is there but cannot be read.
+// Such a file is left alone, never overwritten as if it were empty: the server takes it whole on its next tick.
+async function lpReadRequestFile(dir){
+  let text;
+  try{ text = await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text(); }
+  catch(err){
+    if (err && err.name === "NotFoundError") return {};
+    toast("Could not read " + LP_REQ_FILE + " (" + (err && err.message) + "); nothing was written. Try again in a moment.", true);
+    return null;
+  }
+  if (!text.trim()) return {};
+  try{ const req = JSON.parse(text); if (req && typeof req === "object" && !Array.isArray(req)) return req; }catch(_){ /* below */ }
+  toast(LP_REQ_FILE + " holds something this page cannot read, so it was left as it is. Wait for the server to take it (or delete it), then try again.", true);
+  return null;
+}
 async function lpWriteRequest(bots, populationSize, reset){
   const dir = lpState.logDir;
   if (!dir){ toast("Open your game folder first (top of the page), so the monitor can reach the server's log folder.", true); return false; }
+  const old = await lpReadRequestFile(dir);
+  if (!old) return false;
   const req = { remove: [] };
-  try{
-    const old = JSON.parse(await (await (await dir.getFileHandle(LP_REQ_FILE)).getFile()).text());
-    if (Array.isArray(old.remove)) req.remove = old.remove;
-    if (old.populationSize != null) req.populationSize = old.populationSize;
-    if (old.resetPopulation === true) req.resetPopulation = true;
-  }catch(_){ /* no request waiting */ }
+  if (Array.isArray(old.remove)) req.remove = old.remove;
+  if (old.populationSize != null) req.populationSize = old.populationSize;
+  if (old.resetPopulation === true) req.resetPopulation = true;
+  if (Array.isArray(old.give)){ req.give = old.give; await lpDropAnsweredGives(dir, req); } // gifts still waiting for the server
+  if (Array.isArray(old.describe)) req.describe = old.describe; // and the bots a Give item picker asked about
   const have = new Set(req.remove.map(r => String(r.id)));
   bots.forEach(b => { if (!have.has(String(b.id))) req.remove.push({ id: Number(b.id), name: String(b.name) }); });
   if (populationSize != null) req.populationSize = populationSize;
@@ -1149,7 +1167,8 @@ function lpSideCardHtml(b){
   }
   return '<div class="lp-card">' + lpBotHeadHtml(b) +
     '<div class="lp-card-actions"><button type="button" data-lp-act="open" class="btn btn-primary lp-btn">Open bot page</button>' +
-      (lpState.cluster || lpFiltered().length ? '<button type="button" id="lpBackToRoster" class="btn btn-ghost lp-btn">Back to roster</button>' : '') + '</div>' +
+      (lpState.cluster || lpFiltered().length ? '<button type="button" id="lpBackToRoster" class="btn btn-ghost lp-btn">Back to roster</button>' : '') +
+      lpGiveButtonHtml(b) + '</div>' +
     lpBotTilesHtml(b) + lpNowHtml(b) + lpGearSectionHtml(b, true) + lpDecisionsHtml(b, 5) +
   '</div>';
 }
@@ -1165,6 +1184,7 @@ function lpBotPageHtml(b){
       '<div class="lp-card-actions">' +
         '<button type="button" data-lp-act="back" class="btn btn-ghost lp-btn">&#8592; Back</button>' +
         '<button type="button" data-lp-act="map" class="btn btn-ghost lp-btn">Show on map</button>' +
+        lpGiveButtonHtml(b) +
         (removing ? '<span class="lp-removing">Being removed</span>' : '<button type="button" id="lpDeleteBot" class="btn btn-ghost lp-btn lp-danger">Delete bot</button>') +
       '</div>' + lpBotTilesHtml(b) +
     '</div>' +

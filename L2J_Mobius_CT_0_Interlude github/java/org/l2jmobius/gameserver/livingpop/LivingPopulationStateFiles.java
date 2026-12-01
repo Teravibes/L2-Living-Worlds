@@ -57,6 +57,7 @@ final class LivingPopulationStateFiles
 
 		LivingPopulationOrders orders();
 		LivingPopulationTestGear testGear();
+		void give(Map<?, ?> root);
 
 		ShotDemand shotDemand();
 		CrowdRules.Memory crowd();
@@ -878,19 +879,32 @@ final class LivingPopulationStateFiles
 	void readRequests()
 	{
 		final Path file = requestFile();
-		if (!Files.exists(file))
+		final Path taken = file.resolveSibling(file.getFileName() + ".processing");
+		if (!Files.exists(taken)) // one left by a stop between taking and reading it is read first; the new file waits for the next tick
 		{
-			return;
+			if (!Files.exists(file))
+			{
+				return;
+			}
+			try
+			{
+				Files.move(file, taken, java.nio.file.StandardCopyOption.ATOMIC_MOVE); // taken whole: the monitor writing a new file at the same time starts a new one
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not take " + file + " (tried again next tick): " + e.getMessage(), e);
+				return;
+			}
 		}
 		String text;
 		try
 		{
-			text = Files.readString(file, StandardCharsets.UTF_8);
-			Files.delete(file);
+			text = Files.readString(taken, StandardCharsets.UTF_8);
+			Files.delete(taken);
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + file + ": " + e.getMessage(), e);
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + taken + ": " + e.getMessage(), e);
 			return;
 		}
 		try
@@ -942,6 +956,14 @@ final class LivingPopulationStateFiles
 				{
 					LOGGER.info("LivingPopulation: " + marked + " bot(s) marked for removal from the monitor.");
 				}
+			}
+			try
+			{
+				_host.give(root); // the monitor's Give item tool, last: it can never stop a removal or reset in the same file
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: the Give item requests in " + file + " failed: " + e.getMessage(), e);
 			}
 		}
 		catch (Json.JsonException e)

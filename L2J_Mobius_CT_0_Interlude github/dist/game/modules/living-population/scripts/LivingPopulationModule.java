@@ -420,6 +420,7 @@ public class LivingPopulationModule implements GameModule
 			context.config().getBoolean("ZoneExp", true));
 		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", true), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
 		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
+		LivingPopulationManager.getInstance().setGiveItems(context.config().getBoolean("GiveItems", true));
 		LivingPopulationManager.getInstance().setSpotDisputes(context.config().getBoolean("SpotDisputes", true));
 		LivingPopulationManager.getInstance().setForgeAreas(context.config().getBoolean("ForgeHuntingAreas", true));
 		BotDuels.setEnabled(context.config().getBoolean("BotDuels", true));

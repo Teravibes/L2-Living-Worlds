@@ -208,6 +208,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ClassPath.java"
 	"java/org/l2jmobius/gameserver/livingpop/SkillPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingGear.java"
+	"java/org/l2jmobius/gameserver/livingpop/GiveItems.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCombat.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
@@ -276,6 +277,7 @@ JAVA_MAIN_CLASSES=(
 	"ClanGrudgesTest"
 	"EnchantRatesTest"
 	"PlayerGearRulesTest"
+	"GiveItemsTest"
 )
 
 failures=0
@@ -359,6 +361,13 @@ else
 		record "js living gear line" 0
 	else
 		record "js living gear line" 1
+	fi
+	echo
+	echo ">>> JavaScript: living give item picker (tools/l2admin)"
+	if node tests/js/living_give_item_test.js; then
+		record "js living give item" 0
+	else
+		record "js living give item" 1
 	fi
 	echo
 	echo ">>> JavaScript: native file bridge (tools/l2admin desktop app)"

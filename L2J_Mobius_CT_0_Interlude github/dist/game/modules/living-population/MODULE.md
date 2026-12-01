@@ -733,6 +733,75 @@ and name both match, and only characters on the `living_population` account are 
 the target for this run so waves do not refill the gap; l2admin also writes it to `PopulationSize` so a restart
 keeps it.
 
+## Giving items to bots (`GiveItems`, GM tool)
+
+The same requests file takes a `give` list, and the l2admin Living Population tab writes it ("Give item" in a bot's
+detail panel):
+
+```json
+{"give":[{"id":"gk3x9a1","bot":12,"name":"Aerin","kind":"EQUIP","slot":"WEAPON","item":68,"count":1,"force":false}]}
+```
+
+`kind` is `EQUIP` (with `slot`: `WEAPON SHIELD HEAD CHEST LEGS GLOVES FEET NECK EAR1 EAR2 RING1 RING2`), `SUPPLY`
+(potions, shots, Scrolls of Escape, arrows), `ADENA`, `RECIPE` or `BAG` (live bots only). The id and name must match a
+bot, the item must exist, and the count must be 1 to 1,000,000 (adena up to 2,000,000,000, unstackable bag items up to
+20; with `MultipleItemDrop` off an unstackable bag item is one at a time, and a stack never passes 2,147,483,647);
+anything malformed is answered "refused" and never throws. Unless `force` is set, the item must be one the bot can use
+(the bot's own fit, as its shopping uses it: class weapon types and the armor type of the set it wears; the grade for its
+level; no hero weapon, and a hero keeps its hero weapon; legal shots and arrows); a two-handed weapon removes the shield
+and a full-body chest removes the legs piece, and a shield under a two-hander is refused even when forced. `force`
+never lifts the server's own facts: gear that does not show right on every race (`GearCatalog.wearable`), cursed
+weapons, and any weapon for a bot that bears a cursed weapon. Requests wait in the file while the server is off. The
+server takes the requests file whole (an atomic move to `LivingPopulation-requests.json.processing`, read and deleted;
+one left by a stop is read first), so a file the monitor writes meanwhile is a new one. Gifts run after the removals and
+the reset of the same file, and their errors never stop those. A request id seen twice is applied once and answered
+again. Answers go to `LivingPopulation-give-results.json` (the last 400, two full files: `id`, `status` ok or
+refused, `message`, `at`).
+
+- **Simulated bots** are changed in their rows (gear, supplies, adena, recipes, bag) on the resolver thread. A bag gift
+  goes into its bag as a plain bag item (BotItems, as its live character's pick-ups go in; refused when the server keeps
+  no simulated items; a potion, shot, arrow or Scroll of Escape goes to its supply counts instead, as the supply slots do), with the live bag's refusals (a cursed weapon never, a hero weapon only for a hero with
+  show everything, at most 20 of an item that does not stack); gear is weighed at once by its town visit's look at its
+  bag (wearSaved): it goes on when it beats what it wears. Adena stops at the purse limit (2,147,483,647), and potions (per kind), Scrolls
+  of Escape, shots, arrows and stackable bag items at one stack (2,147,483,647, what its live character can hold); the answer gives the
+  amount that went in. A piece a gift replaces (with a two-handed weapon the shield, with a full-body chest the legs)
+  goes to the bot's bag and keeps its enchant and augmentation there (BotSpares), as the bots' own swaps do.
+- **Gear put on a slot** (live and simulated) is plain gear: the bot's own gear rules (shopping, its look at its bag) may
+  swap it later, as any piece it wears.
+- **Live bots** are changed on their character, on the handoff's game-thread executor (where the bot's own gear changes
+  run, under the same bot lock; a shutdown waits for it). Gear goes on by the game's own equip after its equip rules are
+  checked: nothing is taken off before that, the piece in the chosen earring or ring slot is taken off first (the game
+  fills the left one first otherwise, so the piece may sit in the other slot of the pair, which counts as worn). What
+  the new piece displaced stays in the character's bag, the same items with their enchant and augmentation, and reaches
+  the row's bag at the bot's next look at its bag, as its own swaps do. If the game still does not put it on, the new
+  piece is destroyed and the same old pieces go back on.
+  The row mirrors what the character wears. Gear is refused while the bot is fishing or riding (its weapon and shield
+  are in the bag then and come back on when it stops); give again in a moment. Supplies and bag items go to the
+  inventory; the bag never takes a cursed weapon, and a hero weapon only for a hero with show everything. A bag item is a
+  plain item the bot sells or uses as usual; gear it weighs at once by its own periodic bag look (wearPickedUp; in a fight or
+  dead, at the next one). Adena is what the character's
+  purse took (`MaxAdena`).
+- **A bot switching** between live and simulated (going live, or cooling) gets the gift once it has settled: it waits
+  up to 30 seconds and then goes to the row or the character, whichever is the bot's truth by then (a cooldown that
+  fails keeps the character live, and a row gift would be written over by it), else it is answered "give again in a
+  moment". A gift the character already took is in the capture a cool makes, which waits for it.
+- **Economy ledger:** adena gifts (the amount actually added) are booked as `ADMIN_GRANTS` ("Given by admin tools"),
+  items at their NPC vendor value as `ADMIN_ITEMS`, cold and hot; the Market view lists both. A live adena gift
+  raises the row's purse too, so the next capture neither counts it as live play nor takes a clan tithe from it.
+- **Recipes** teach: a live bot learns through the stock recipe book (dwarven or common skill level, book size,
+  already known are refused as the game would); a simulated bot gets it in the crafting model, which knows the shot
+  recipes and the wearable D+ gear recipes only, other recipes are refused with the reason. A recipe a live bot learns
+  is copied into its simulated row so it keeps it when it cools.
+- **Snapshot and catalog:** only bots the monitor asks about get a `give` object in `LivingPopulation.json`: the
+  requests file's `describe` list (`[{"id":12,"name":"Aerin"}]`, written when the picker opens) or a gift names them,
+  for 15 minutes, at most 20 bots (the oldest ask goes first), so a big population's snapshot does not grow. The object
+  holds the worn piece per slot, the shot item and count, the known recipe item ids, and the server's own verdict on what
+  the bot may take: `legal` (gear item ids per kind: `WEAPON SHIELD HEAD CHEST LEGS GLOVES FEET NECK EAR RING`, by the
+  same rules that apply the gift), `supplies` and `recipeLegal`. The picker keeps no rules of its own. At start the module writes
+  `LivingPopulation-itemcatalog.json` (every item with grade, kind, and for recipes what they make, dwarven or
+  common, level, success rate).
+- `GiveItems` in `module.ini` (default `True`) turns the whole tool off; requests are then answered "refused".
+
 ## Test gear for everyone (`TestGearAll`, testing only)
 
 Off, Auto or a grade. Every living bot wears a held test

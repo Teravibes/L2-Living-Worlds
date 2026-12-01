@@ -677,6 +677,35 @@ public class ColdBotDao
 	}
 
 	/**
+	 * A custom bot's look edit reaches its stored character (only one on the Living Population account; the bot is cold, so no live
+	 * character overwrites it). Its sex is never changed: a design's sex locks at birth.
+	 * @param charId the character
+	 * @param face the face
+	 * @param hairStyle the hair style
+	 * @param hairColor the hair color
+	 * @return true when written
+	 */
+	public boolean setLook(long charId, int face, int hairStyle, int hairColor)
+	{
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("UPDATE characters SET face=?, hairStyle=?, hairColor=? WHERE charId=? AND account_name=?"))
+		{
+			ps.setInt(1, face);
+			ps.setInt(2, hairStyle);
+			ps.setInt(3, hairColor);
+			ps.setLong(4, charId);
+			ps.setString(5, LIVINGPOP_ACCOUNT);
+			ps.executeUpdate();
+			return true;
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not change the look of character " + charId + ": " + e.getMessage(), e);
+			return false;
+		}
+	}
+
+	/**
 	 * @param stock the town stock whose trader listings are saved together with the row of the bot that sold to the trader,
 	 *            or null while the stock is not saved
 	 */

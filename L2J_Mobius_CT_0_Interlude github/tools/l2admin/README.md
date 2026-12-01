@@ -86,9 +86,18 @@ comes back here.
 - **Population map** - the visual map editor for town bot and phantom populations, routes, spawn zones,
   and map overlays (see below).
 - **Living Population** - a section of its own for the bot simulation: **Overview**, **World map**, **Bots** (a
-  sortable table, and a page per bot with its paperdoll, bag and warehouse), **Rankings**, **Clans**, **Market** and
-  **Settings** (`modules/living-population/config/module.ini`, restart to apply). Items show with their game icons
+  sortable table, and a page per bot with its paperdoll, bag and warehouse), **Rankings**, **Clans**, **Custom bots**,
+  **Market** and **Settings** (`modules/living-population/config/module.ini`, restart to apply). Items show with their game icons
   from `item-icons.webp` and `item-icons.js` next to this page; without those two files an item shows its first letter.
+  - **Custom bots** designs your own Living Population bots (the Friends form's layout and name rule): name, race and class
+    path (pick the third class), sex, face, hair style, hair color, playstyle (adena lean 0-100), home town and starting level.
+    Each design can be switched on or off, edited or deleted. The page writes `LivingPopulation-requests.json` (as the
+    remove and reset requests do); the module checks each change by the same rules as the GM command and the board on its
+    next tick and its answer shows in the page's log. The designs themselves live in the module's
+    `LivingPopulation-custombots.txt`. Custom bots count toward the number of bots, never retire, and are left out of
+    Reduce and Delete (switch the design off instead). Race, sex and class path lock once the bot is born; the starting
+    level only counts at birth; a home town edit moves a born bot there once it is cold. A request file the
+    server has not read yet is added to, never written over; one it cannot read is left alone (the page says so).
 
 ## Phantom Playstyles
 

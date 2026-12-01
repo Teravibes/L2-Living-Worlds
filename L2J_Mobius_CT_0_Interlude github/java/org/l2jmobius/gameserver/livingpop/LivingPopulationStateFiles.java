@@ -42,6 +42,12 @@ final class LivingPopulationStateFiles
 		Set<Long> removals();
 		boolean resetPending();
 		void setResetPending(boolean value);
+		/** @return whether the bot is a custom bot (a design's): the monitor's remove list never takes one, its design is switched off instead */
+		boolean isCustomBot(long botId);
+		/** A population reset: every custom bot design is switched off (kept). */
+		void resetCustomBots();
+		/** @param op one custom bot request from the control panel ({"op":"save"|"on"|"off"|"delete", "name", "design"}) */
+		void customRequest(Map<?, ?> op);
 
 		boolean stockSaving();
 		TownStockDao townStockDao();
@@ -918,8 +924,20 @@ final class LivingPopulationStateFiles
 				_host.setPopulationTarget(Math.max(0, size.intValue()));
 				LOGGER.info("LivingPopulation: population size set to " + _host.populationTarget() + " from the monitor.");
 			}
+			// Custom bot requests before a reset in the same file: the reset then switches every design off, as it always does.
+			if (root.get("custom") instanceof List<?> ops)
+			{
+				for (Object op : ops)
+				{
+					if (op instanceof Map<?, ?> request)
+					{
+						_host.customRequest(request);
+					}
+				}
+			}
 			if (Boolean.TRUE.equals(root.get("resetPopulation")))
 			{
+				_host.resetCustomBots();
 				for (ColdBot bot : _host.bots())
 				{
 					_host.resetBotIds().add(bot.getId());
@@ -945,7 +963,11 @@ final class LivingPopulationStateFiles
 					if ((item instanceof Map<?, ?> request) && (request.get("id") instanceof Number id))
 					{
 						final ColdBot bot = byId.get(id.longValue());
-						if ((bot != null) && bot.getName().equals(request.get("name")) && _host.removals().add(bot.getId()))
+						if ((bot != null) && _host.isCustomBot(bot.getId()))
+						{
+							LOGGER.info("LivingPopulation: " + bot.getName() + " is a custom bot and is not removed from the bot list: switch its design off in Custom bots instead.");
+						}
+						else if ((bot != null) && bot.getName().equals(request.get("name")) && _host.removals().add(bot.getId()))
 						{
 							bot.getDecisions().add(LivingClock.now(), null, "Marked for removal from the monitor");
 							marked++;

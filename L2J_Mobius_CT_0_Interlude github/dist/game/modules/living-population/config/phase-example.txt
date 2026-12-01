@@ -1,0 +1,10 @@
+# Phase file example: set PhaseFile = phase-example.txt in module.ini, then start with an empty bot table.
+# One band a line: share of the newborn bots, level range, grade of their gear (NG, D, C, B, A or S).
+# The shares add up to 100 at most; the rest are ordinary level 1 newborns.
+# Keep the bands at level 75 or lower: a third-class bot gets no quest progress (a documented shortcut).
+15% level 40-52 grade C
+60% level 20-39 grade D
+25% level 1-19 grade NG
+
+# What each bot gets for every level it starts at.
+adena per level 2000

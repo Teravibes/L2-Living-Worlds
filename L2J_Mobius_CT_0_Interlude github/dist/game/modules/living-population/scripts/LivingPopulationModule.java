@@ -54,6 +54,8 @@ import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.Subclasses;
 import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.livingpop.Crafters;
+import org.l2jmobius.gameserver.livingpop.ClassPath;
+import org.l2jmobius.gameserver.livingpop.CustomBots;
 import org.l2jmobius.gameserver.livingpop.CrowdRules;
 import org.l2jmobius.gameserver.livingpop.GoalRoute;
 import org.l2jmobius.gameserver.livingpop.GearCrafting;
@@ -245,6 +247,8 @@ public class LivingPopulationModule implements GameModule
 		raceShares.put("Dwarf", Math.max(0, context.config().getInt("RaceShareDwarf", 12)));
 		LivingPopulationManager.getInstance().setRaceShares(raceShares);
 		ColdSeedPlan.setNamedBots(context.config().getBoolean("NamedBots", true));
+		LivingPopulationManager.getInstance().setPhaseFile(context.config().getString("PhaseFile", ""));
+		LivingPopulationManager.getInstance().setCustomStartAdena(context.config().getLong("CustomBotStartAdena", 10_000_000L));
 		LivingPopulationManager.getInstance().setCrowd(new CrowdRules.Params(context.config().getBoolean("CrowdLearning", true), context.config().getBoolean("CrowdShareFirst", true), context.config().getBoolean("CrowdStickiness", true), context.config().getBoolean("CrowdBusyHours", true), Math.max(0L, context.config().getLong("CrowdMinStayMinutes", 30L)) * 60_000L));
 		// Zones the bots lately found too little to fight in are not chosen until the record fades (FPC-546).
 		org.l2jmobius.gameserver.livingpop.ColdLife.zoneYield().setParams(new org.l2jmobius.gameserver.livingpop.ZoneYield.Params(context.config().getBoolean("ZoneYieldLearning", true), Math.max(0.0, context.config().getDouble("ZoneYieldMinKillsPerMinute", 0.35)), Math.max(1.0, context.config().getDouble("ZoneYieldEvidenceMinutes", 60.0)), (long) (Math.max(0.1, context.config().getDouble("ZoneYieldHalfLifeHours", 3.0)) * 3_600_000L)));
@@ -469,7 +473,153 @@ public class LivingPopulationModule implements GameModule
 				context.logging().warning("Market board not added: " + e.getMessage());
 			}
 		}
+		if (context.config().getBoolean("CustomBotsBoard", false))
+		{
+			try
+			{
+				context.handlers().registerBoard(new CustomBotsBoard(Math.max(0, context.config().getInt("CustomBotsPerAccount", 2))));
+				context.handlers().registerBoardTab("Custom bots", CustomBotsBoard.COMMAND);
+			}
+			catch (IllegalStateException e)
+			{
+				context.logging().warning("Custom bots board not added: " + e.getMessage());
+			}
+		}
 		context.logging().info("Living Population module enabled: " + LivingPopulationManager.getInstance().statusText());
+	}
+
+	/**
+	 * Custom bots on the Community Board, for regular players (module.ini CustomBotsBoard, off by default): a player lists, makes,
+	 * edits, switches and deletes their own designs, up to CustomBotsPerAccount. Every action goes through the manager's
+	 * {@code customAction}, so the rules are the GM command's and the control panel's.
+	 */
+	private static class CustomBotsBoard implements IParseBoardHandler
+	{
+		static final String COMMAND = "_bbscustombots";
+		private static final String[] COMMANDS =
+		{
+			COMMAND
+		};
+		private final int _limit;
+
+		CustomBotsBoard(int limit)
+		{
+			_limit = limit;
+		}
+
+		@Override
+		public boolean onCommand(String command, Player player)
+		{
+			final String rest = command.substring(COMMAND.length()).trim();
+			final int space = rest.indexOf(' ');
+			final String action = (space < 0) ? rest : rest.substring(0, space);
+			final String args = (space < 0) ? "" : rest.substring(space + 1).trim();
+			final LivingPopulationManager manager = LivingPopulationManager.getInstance();
+			final String account = player.getAccountName();
+			String note = null;
+			CustomBots.Design editing = null;
+			switch (action)
+			{
+				case "create":
+				{
+					note = manager.customAction(account, "create", null, CustomBots.args(args), _limit);
+					break;
+				}
+				case "save":
+				case "on":
+				case "off":
+				case "delete":
+				case "edit":
+				{
+					final int cut = args.indexOf(' ');
+					final String name = (cut < 0) ? args : args.substring(0, cut);
+					if ("edit".equals(action))
+					{
+						editing = manager.customDesigns().stream().filter(d -> d.name().equalsIgnoreCase(name) && d.account().equalsIgnoreCase(account)).findFirst().orElse(null);
+						break;
+					}
+					note = manager.customAction(account, "save".equals(action) ? "edit" : action, name, CustomBots.args((cut < 0) ? "" : args.substring(cut + 1)), _limit);
+					break;
+				}
+			}
+			CommunityBoardHandler.separateAndSend(page(manager, account, note, editing), player);
+			return true;
+		}
+
+		private String page(LivingPopulationManager manager, String account, String note, CustomBots.Design editing)
+		{
+			final StringBuilder html = new StringBuilder("<html><body><br><center><table width=610><tr><td><font color=\"LEVEL\">Custom bots</font> - design your own Living Population bots (up to ").append(_limit).append(")</td></tr>");
+			if (note != null)
+			{
+				html.append("<tr><td><font color=\"00FF00\">").append(escape(note)).append("</font></td></tr>");
+			}
+			html.append("</table><br><table width=610><tr><td width=110>Name</td><td width=200>Class path</td><td width=70>Start lv</td><td width=110>State</td><td width=120></td></tr>");
+			for (CustomBots.Design d : manager.customDesigns())
+			{
+				if (!d.account().equalsIgnoreCase(account))
+				{
+					continue;
+				}
+				html.append("<tr><td>").append(d.name()).append("</td><td>").append(d.race()).append(d.female() ? " female " : " male ").append(ClassPath.name(d.classId())).append("</td><td>").append(d.startLevel()).append("</td><td>").append(d.enabled() ? ((d.botId() != 0L) ? "on, born" : "on, waiting") : "off").append(d.pending() ? ", edit waiting" : "").append("</td><td>");
+				html.append("<a action=\"bypass ").append(COMMAND).append(' ').append(d.enabled() ? "off " : "on ").append(d.name()).append("\">").append(d.enabled() ? "Off" : "On").append("</a> <a action=\"bypass ").append(COMMAND).append(" edit ").append(d.name()).append("\">Edit</a> <a action=\"bypass ").append(COMMAND).append(" delete ").append(d.name()).append("\">Delete</a></td></tr>");
+			}
+			html.append("</table><br>");
+			form(html, manager, editing);
+			return html.append("</center></body></html>").toString();
+		}
+
+		/** The design form; for an edit each list starts with the design's own value (the client has no way to preset a field). */
+		private void form(StringBuilder html, LivingPopulationManager manager, CustomBots.Design d)
+		{
+			final List<String> classes = new ArrayList<>();
+			for (int id = 0; id <= 118; id++)
+			{
+				if (ClassPath.tier(id) == CustomBots.FINAL_TIER) // a path ends at a third class
+				{
+					classes.add(ClassPath.name(id).replace(' ', '_'));
+				}
+			}
+			final List<String> towns = new ArrayList<>();
+			towns.add("Starting_village");
+			manager.customTowns().forEach(town -> towns.add(town.replace(' ', '_')));
+			html.append("<table width=610><tr><td colspan=4><font color=\"LEVEL\">").append((d == null) ? "New design" : ("Edit " + d.name() + ": race, sex and class path cannot change after birth; the starting level only counts at birth")).append("</font></td></tr>");
+			html.append("<tr><td width=150>Name (1-16 letters/digits)</td><td width=150><edit var=\"name\" width=120></td><td width=150>Final class (sets the race)</td><td width=160><combobox var=\"cls\" width=150 list=\"").append(list(classes, (d == null) ? null : ClassPath.name(d.classId()).replace(' ', '_'))).append("\"></td></tr>");
+			html.append("<tr><td>Sex</td><td><combobox var=\"sex\" width=80 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>Face / hair style / hair color</td><td><combobox var=\"face\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"><combobox var=\"hair\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"><combobox var=\"color\" width=40 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr>");
+			html.append("<tr><td>Playstyle: adena lean 0-100 (blank 50)</td><td><edit var=\"greed\" width=60></td><td>Home town</td><td><combobox var=\"town\" width=150 list=\"").append(list(towns, (d == null) ? null : (d.town().isEmpty() ? "Starting_village" : d.town().replace(' ', '_')))).append("\"></td></tr>");
+			html.append("<tr><td>Starting level 1-80 (blank 1)</td><td><edit var=\"level\" width=60></td><td></td><td>");
+			final String fields = " class=$cls sex=$sex face=$face hair=$hair color=$color greed=$greed town=$town level=$level";
+			if (d == null)
+			{
+				html.append("<button value=\"Create\" action=\"bypass ").append(COMMAND).append(" create name=$name").append(fields).append("\" width=90 height=21 back=\"L2UI_ch3.smallbutton2_down\" fore=\"L2UI_ch3.smallbutton2\">");
+			}
+			else
+			{
+				html.append("<button value=\"Save\" action=\"bypass ").append(COMMAND).append(" save ").append(d.name()).append(" name=$name").append(fields).append("\" width=90 height=21 back=\"L2UI_ch3.smallbutton2_down\" fore=\"L2UI_ch3.smallbutton2\">");
+			}
+			html.append("</td></tr><tr><td colspan=4>Blank name, playstyle or level keep the design's own (an edit) or the default. Your bot lives in the world with the other bots, counts toward the server's bot population, dies and comes back like any bot, and never retires.</td></tr></table>");
+		}
+
+		private static String list(List<String> values, String first)
+		{
+			final List<String> ordered = new ArrayList<>();
+			if ((first != null) && values.contains(first))
+			{
+				ordered.add(first);
+			}
+			values.stream().filter(value -> !value.equals(first)).forEach(ordered::add);
+			return String.join(";", ordered);
+		}
+
+		private static String escape(String text)
+		{
+			return text.replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>");
+		}
+
+		@Override
+		public String[] getCommandList()
+		{
+			return COMMANDS;
+		}
 	}
 
 	/** @return the chances in a comma list ("0.15,0.075,..."), each between 0 and 1; a bad entry counts as 0 */
@@ -957,6 +1107,26 @@ public class LivingPopulationModule implements GameModule
 			final String lower = name.toLowerCase();
 			final int space = name.indexOf(' ');
 			final String arg = (space < 0) ? "" : name.substring(space + 1).trim();
+			// Custom bots: ".livingpop create name=.. class=.. [race= sex=m|f face= hair= color= greed= town= level=]", "edit <name> key=value ...",
+			// "list", "on <name>", "off <name>", "delete <name>" (the control panel's Custom bots page and the board use the same rules).
+			final String verb = (space < 0) ? lower : lower.substring(0, space);
+			if (verb.equals("create") || verb.equals("edit") || verb.equals("list") || verb.equals("on") || verb.equals("off") || verb.equals("delete"))
+			{
+				if (!verb.equals("list") && arg.isEmpty())
+				{
+					player.sendMessage("Usage: .livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-2 color=0-3 greed=0-100 town=<town> level=1-80] | edit <name> key=value ... | list | on <name> | off <name> | delete <name>");
+					return true;
+				}
+				final int cut = arg.indexOf(' ');
+				final boolean named = !verb.equals("create") && !verb.equals("list");
+				final String design = named ? ((cut < 0) ? arg : arg.substring(0, cut)) : null;
+				final String words = named ? ((cut < 0) ? "" : arg.substring(cut + 1)) : arg;
+				for (String line : LivingPopulationManager.getInstance().customAction(CustomBots.ADMIN, verb, design, CustomBots.args(words), -1).split("\n"))
+				{
+					player.sendMessage(line);
+				}
+				return true;
+			}
 			if (lower.equals("watch") || lower.equals("goto") || lower.equals("hot") || lower.equals("cold"))
 			{
 				player.sendMessage("Usage: .livingpop watch <name> | watch off | goto <name> | hot <name> | cold <name>");

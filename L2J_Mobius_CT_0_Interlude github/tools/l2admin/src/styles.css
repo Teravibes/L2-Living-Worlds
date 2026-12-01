@@ -442,6 +442,13 @@ body.lp-active { overflow-x: hidden; }
 .lp-page .lp-removing { color: var(--ember); font-size: 11.5px; font-weight: 600; }
 .lp-page .lp-reduce { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lp-page .lp-reduce input { width: 90px; }
+/* Custom bots form: the Friends (crafted companions) form's look, inside the Living Population pages */
+.lp-page #cb_form label { display: block; font-size: 11px; color: var(--stone); margin: 8px 0 2px; }
+.lp-page #cb_form .row { display: flex; gap: 8px; }
+.lp-page #cb_form .row > div { flex: 1; }
+.lp-page #cb_form input, .lp-page #cb_form select { width: 100%; background: var(--field); color: var(--ink); border: 1px solid var(--line-solid); border-radius: 4px; padding: 6px 7px; font: inherit; }
+.lp-page #cb_form input:focus, .lp-page #cb_form select:focus { outline: none; border-color: var(--gold); }
+.lp-page #cb_form .muted { color: var(--stone); font-size: 11px; line-height: 1.5; }
 .lp-remove-list { max-height: 240px; overflow: auto; margin: 8px 0; padding-left: 18px; }
 .lp-page .lp-live { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-solid);
   font-size: 12px; font-weight: 600; letter-spacing: .04em; cursor: pointer; color: var(--stone); user-select: none; }

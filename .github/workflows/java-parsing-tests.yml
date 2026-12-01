@@ -380,5 +380,8 @@ jobs:
       - name: Run playstyle editor regression harness
         run: node tests/js/playstyle_editor_test.js
 
+      - name: Run Living Population history view regression harness
+        run: node tests/js/living_history_test.js
+
       - name: Check the l2admin shipped .ini defaults are up to date
         run: python3 tools/gen_ini_defaults.py --check

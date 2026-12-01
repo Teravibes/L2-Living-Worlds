@@ -51,6 +51,7 @@ import org.l2jmobius.gameserver.livingpop.ColdKarma;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdKillOverride;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
+import org.l2jmobius.gameserver.livingpop.SimExport;
 import org.l2jmobius.gameserver.livingpop.Subclasses;
 import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.livingpop.Crafters;
@@ -422,6 +423,7 @@ public class LivingPopulationModule implements GameModule
 			Math.max(0.0, Math.min(1.0, context.config().getDouble("RespawnUsableShare", 0.5))), //
 			context.config().getBoolean("AggroPulls", true) ? Math.max(0.0, context.config().getDouble("AggroPullRisk", 1.0)) : 0.0, //
 			context.config().getBoolean("ZoneExp", true));
+		SimExport.setKeepChunks(context.config().getInt("AnalysisKeepChunks", 2)); // before the export starts writing
 		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", true), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
 		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
 		LivingPopulationManager.getInstance().setGiveItems(context.config().getBoolean("GiveItems", true));

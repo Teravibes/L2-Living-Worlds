@@ -2079,6 +2079,7 @@ const state = {
 "AggroPullRisk":"0.3",
 "AggroPulls":"True",
 "AnalysisExport":"True",
+"AnalysisKeepChunks":"2",
 "AnalysisMaxMb":"50",
 "AnalysisSampleMinutes":"10",
 "ArmorRanksFile":"modules/living-population/data/armor_ranks.tsv",

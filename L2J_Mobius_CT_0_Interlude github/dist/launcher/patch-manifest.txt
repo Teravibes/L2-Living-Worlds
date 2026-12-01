@@ -72,6 +72,9 @@ game/config/Rates.ini
 # Module data packs (public PRs #206 and #207): teleport list places can carry a level range (minLevel, maxLevel), so
 # the teleport list schema changed. Without it a pack using the range fails to load.
 game/data/xsd/teleporterData.xsd
+# Developer tools (public PR #180): History page in the control panel, economy export, and the analysis export stops
+# growing at 1x (new AnalysisKeepChunks, default 2 old copies per file). module.ini, MODULE.md,
+# LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

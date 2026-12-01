@@ -266,7 +266,9 @@ final class LivingPopulationLifecycle
 		boolean zoneExp();
 		boolean zoneRest();
 		java.util.Set<Integer> questsOff(Path file);
-		void onDecision(ColdBot bot, long at, String key, String text);
+		void onDecision(ColdBot bot, long at, String key, String text, String detail);
+		SimExport.Position exportPosition(ColdBot bot);
+		String exportEconomy(long now);
 		void loadTestGear();
 		String className(int classId);
 		void newAnalysisRun();
@@ -590,8 +592,22 @@ final class LivingPopulationLifecycle
 
 		_host.loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
 		final Path exportFolder = Path.of(_host.config().snapshotFile()).toAbsolutePath().getParent();
-		_host.setExport((_host.exportOn() && (exportFolder != null)) ? new SimExport(exportFolder, _host.exportSampleMs(), _host.exportMaxBytes(), _host::className, level -> ExperienceData.getInstance().getExpForLevel(level)) : null);
-		DecisionLog.setSink(_host::onDecision); // the analysis export and GMs watching a bot
+		_host.setExport((_host.exportOn() && (exportFolder != null)) ? new SimExport(exportFolder, _host.exportSampleMs(), _host.exportMaxBytes(), _host::className, level -> ExperienceData.getInstance().getExpForLevel(level), _host::exportPosition, _host::exportEconomy) : null);
+		DecisionLog.setExporting(_host.export() != null);
+		DecisionLog.setSink(new DecisionLog.Sink() // the analysis export and GMs watching a bot
+		{
+			@Override
+			public void decision(ColdBot bot, long at, String key, String text)
+			{
+				_host.onDecision(bot, at, key, text, null);
+			}
+
+			@Override
+			public void decision(ColdBot bot, long at, String key, String text, String detail)
+			{
+				_host.onDecision(bot, at, key, text, detail);
+			}
+		});
 		if ((_host.export() != null) && _host.export().olderSamplesFile())
 		{
 			_host.newAnalysisRun(); // rows in a new column order must not go under an old header
@@ -955,6 +971,7 @@ final class LivingPopulationLifecycle
 		_host.raidRuntime().clearResources();
 		DecisionLog.setSink(null); // nothing writes the export once the resolver is stopped
 		_host.setExport(null);
+		DecisionLog.setExporting(false);
 		PhantomManager.setLivingPrefer(null); // hot bots hunt as before once the population stops
 		_host.dropQuestKillListeners();
 		_host.handoff().shutdown();

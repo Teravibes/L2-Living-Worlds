@@ -181,7 +181,7 @@ final class ColdLifeTravel
 		bot.setGoal(goalLabel(plan.chosen().goal()));
 		if (!told)
 		{
-			events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan)));
+			events.add(new DecisionLog.Event(planKey(plan), GoalPlanner.describe(plan), DecisionLog.exporting() ? GoalPlanner.exportJson(plan) : null));
 		}
 		if (relocating)
 		{

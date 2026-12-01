@@ -61,6 +61,34 @@ public final class LivingSupplies
 		2514, // S
 	};
 
+	/** How many shot grades there are (no grade, D, C, B, A, S). */
+	public static final int GRADES = SOULSHOT_BY_GRADE.length;
+
+	/** The shot grades' names, in grade order. */
+	public static final String[] GRADE_NAMES =
+	{
+		"none",
+		"D",
+		"C",
+		"B",
+		"A",
+		"S"
+	};
+
+	/**
+	 * @param grade 0 (no grade) to 5 (S)
+	 * @return the soulshot, spiritshot and blessed spiritshot item ids of that grade
+	 */
+	public static int[] shotItems(int grade)
+	{
+		return new int[]
+		{
+			SOULSHOT_BY_GRADE[grade],
+			SPIRITSHOT_BY_GRADE[grade],
+			BLESSED_SPIRITSHOT_BY_GRADE[grade]
+		};
+	}
+
 	// Class ids (Interlude) by how many potions the role carries, following L2Solo: tanks take the most, casters, archers
 	// and healers the fewest (they rest for mana and fight from range). Everyone else is melee.
 	private static final Set<Integer> TANKS = Set.of(4, 5, 6, 19, 20, 32, 33, 90, 91, 99, 106);

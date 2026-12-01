@@ -464,7 +464,9 @@ public class LivingPopulationManager
 		@Override public boolean zoneExp() { return _zoneExp; }
 		@Override public boolean zoneRest() { return _zoneRest; }
 		@Override public java.util.Set<Integer> questsOff(Path file) { return LivingPopulationManager.this.questsOff(file); }
-		@Override public void onDecision(ColdBot bot, long at, String key, String text) { LivingPopulationManager.this.onDecision(bot, at, key, text); }
+		@Override public void onDecision(ColdBot bot, long at, String key, String text, String detail) { LivingPopulationManager.this.onDecision(bot, at, key, text, detail); }
+		@Override public SimExport.Position exportPosition(ColdBot bot) { return LivingPopulationManager.this.exportPosition(bot); }
+		@Override public String exportEconomy(long now) { return LivingPopulationManager.this.exportEconomy(now); }
 		@Override public void loadTestGear() { LivingPopulationManager.this.loadTestGear(); }
 		@Override public String className(int classId) { return LivingPopulationManager.this.className(classId); }
 		@Override public void newAnalysisRun() { LivingPopulationManager.this.newAnalysisRun(); }
@@ -846,13 +848,67 @@ public class LivingPopulationManager
 	// GMs watching a bot (".livingpop watch"): bot id -> GM object ids. Read by whatever thread logs a decision.
 	private final ConcurrentHashMap<Long, Set<Integer>> _watchers = new ConcurrentHashMap<>();
 
+	/** Shot demand is averaged over this many hours in the economy snapshot (the Merchant's default MerchantDemandHours). */
+	private static final int EXPORT_DEMAND_HOURS = 6;
+
+	/**
+	 * Where a bot is for the analysis samples: its live character's position when it is hot; otherwise (cold) where it last
+	 * fought (its row's hunting spot, while it hunts), a point of its zone, or its town's arrival point.
+	 */
+	private SimExport.Position exportPosition(ColdBot bot)
+	{
+		ZoneCatalog.Point live = null;
+		if (_handoff.isHot(bot.getId()))
+		{
+			final Player player = World.getInstance().getPlayer((int) bot.getCharId());
+			if (player == null)
+			{
+				return SimExport.Position.NONE; // its character is not found: the cold row is stale while it is hot
+			}
+			live = new ZoneCatalog.Point(player.getX(), player.getY(), player.getZ());
+		}
+		final ZoneCatalog catalog = _catalog;
+		final boolean hunting = ColdLife.HUNTING.equals(bot.getActivity());
+		final ZoneCatalog.Point fight = (hunting && ((bot.getX() != 0) || (bot.getY() != 0))) ? new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ()) : null; // the hunt span's result is where it stands
+		final ZoneCatalog.Zone zone = catalog.zone(bot.getZone());
+		final ZoneCatalog.Point zonePoint = (hunting && (zone != null) && !zone.spots().isEmpty()) ? zone.spots().get(0) : null;
+		final ZoneCatalog.Town town = catalog.town(bot.getTown());
+		final ZoneCatalog.Point townPoint = (town == null) ? null : town.arrival();
+		final SimExport.Position chosen = SimExport.choosePosition(live, fight, zonePoint, townPoint);
+		if (chosen.known() || ((bot.getX() == 0) && (bot.getY() == 0)))
+		{
+			return chosen;
+		}
+		return new SimExport.Position(bot.getX(), bot.getY(), bot.getZ(), SimExport.POS_TRAVEL); // not hunting and no town known: where its legs and activities last left it
+	}
+
+	/** The economy snapshot line for the analysis export (see {@link SimExport#economyLineFor}). */
+	private String exportEconomy(long now)
+	{
+		int coldBots = 0;
+		long coldAdena = 0L;
+		for (ColdBot bot : _bots)
+		{
+			if (!_handoff.isHot(bot.getId()))
+			{
+				coldBots++;
+				coldAdena += bot.getAdena();
+			}
+		}
+		return SimExport.economyLineFor(now, coldBots, coldAdena, EconomyLedger.get(), _exportSampleMs, _townStock.totals(), itemId ->
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
+			return (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L); // the market view's price
+		}, _shotDemand, EXPORT_DEMAND_HOURS);
+	}
+
 	/** Every bot decision: to the analysis export when on, and to the GMs watching that bot. Keep it quick (no IO). */
-	private void onDecision(ColdBot bot, long at, String key, String text)
+	private void onDecision(ColdBot bot, long at, String key, String text, String detail)
 	{
 		final SimExport export = _export;
 		if (export != null)
 		{
-			export.decision(bot, at, key, text);
+			export.decision(bot, at, key, text, detail);
 		}
 		if (_watchers.isEmpty())
 		{

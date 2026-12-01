@@ -86,8 +86,8 @@ comes back here.
 - **Population map** - the visual map editor for town bot and phantom populations, routes, spawn zones,
   and map overlays (see below).
 - **Living Population** - a section of its own for the bot simulation: **Overview**, **World map**, **Bots** (a
-  sortable table, and a page per bot with its paperdoll, bag and warehouse), **Rankings**, **Clans**, **Custom bots**,
-  **Market** and **Settings** (`modules/living-population/config/module.ini`, restart to apply). Items show with their game icons
+  sortable table, and a page per bot with its paperdoll, bag and warehouse), **Rankings**, **Clans**, **Custom bots**, **Market**, **History**
+  (replay and comparison of the analysis export) and **Settings** (`modules/living-population/config/module.ini`, restart to apply). Items show with their game icons
   from `item-icons.webp` and `item-icons.js` next to this page; without those two files an item shows its first letter.
   - **Custom bots** designs your own Living Population bots (the Friends form's layout and name rule): name, race and class
     path (pick the third class), sex, face, hair style, hair color, playstyle (adena lean 0-100), home town and starting level.
@@ -277,6 +277,57 @@ a newer snapshot, a request with no answer a minute later is shown as lost. The 
 it cannot read (it says so instead), and when it writes the file back it drops the gifts the server has answered, so a
 gift the server took meanwhile is not applied again after a restart. The item list comes from
 `LivingPopulation-itemcatalog.json`, written by the module at start from the server's own item data (custom items included).
+
+## Living Population
+
+The section of the sidebar for the bot simulation: **Overview**, **World map**, **Bots**, **Rankings**, **Clans**, **Market**,
+**History** and **Settings**. Everything but History reads the snapshot the module writes; **History** replays the
+analysis export.
+
+**History** (`AnalysisExport = True` in `module.ini`, test servers) reads the files next to the snapshot (`game/log`) from the
+folder you already picked: `LivingPopulation-samples.csv`, `-decisions.jsonl` and `-economy.jsonl`. When a file passed the
+size cap its older copies are `.1`, `.2` ... (every full file becomes the next number; nothing is replaced); they are read oldest
+first and the live file last. **Run** picks the current run or one archived in `LivingPopulation-runs/<stamp>/` (when the
+current run has no samples, the newest archived run is opened); **Compare with** picks a second run. The current run is read
+again when you come back to the page after a minute; **Reload runs** reads everything again. Nothing is written and nothing
+is fetched from the network. The views:
+
+- **Replay** - a sim-time slider and **Play** over the bots' sample rows, on the World map's own map (the page borrows it:
+  `world-map.png`, calibration, camera, colours), with its filters, roster and bot card (the card shows the bot's decisions up
+  to that moment, and **Why: its decisions** opens them). **Trail of the selected bot** draws its last 60 steps. Bots in a run
+  with `x,y` columns sit where they were (`pos_kind` `live`, `fight`, `travel`, `zone`, `town`); an older run without them
+  is placed at its zone or town from `modules/living-population/data/zones.xml`, marked estimated. Clans, deleting bots and
+  the population controls are not part of a run and are hidden.
+- **Why** - one bot's decisions, each with the option the planner chose and the options it weighed (goal, priority, reason,
+  blocker), a text filter and "only decisions that show their options". **On map** jumps to the Replay at that moment.
+- **Hot vs cold** - live (hot) against modelled (cold) hunting rates per zone and 5-level band and per bot. Rates are per
+  hunting sim-hour from counter changes between samples of one bot in one zone. A side with under 1 hunting bot-hour,
+  under 10 kills or (zone rows) under 2 bots is greyed and flagged "too small to judge".
+- **Compare** - run A against run B for the bots they share (matched by name) and per class: the difference A minus B with a
+  95% bootstrap interval (per bot over the run's 12 equal time windows, per class over bots). A row whose interval contains 0 says "not distinguishable from noise".
+- **Economy history** is not a History view: it is drawn inside the **Market** page, below the market tables (shown when there is market data, an economy file, or archived runs) (adena held and
+  created/removed per sim hour, stock per town, item prices, shots wanted against fired, shot stock), for the run picked there
+  (the current run by default), with its own run picker and **Reload**.
+
+Big runs stay responsive because the files are read in 4 MB chunks, one file at a time (the desktop launcher's bridge holds a
+whole file in memory per file), and kept bounded while reading. **Rates** (Hot vs cold and Compare) are summed from every raw row as
+it streams, so thinning never changes the totals: hunting-span sums per bot, per zone, 5-level band and phase, and both views are
+exact. For Compare the run's time span (first sample time from the start of the oldest file, last from the end of the live file, read
+before streaming) is cut into 12 equal time windows and each hunting span is added to the window its end time is in, so a bot's
+resampling blocks are exact at any run size. A bot's rows are assumed to arrive in time order. The "two intervals apart" rule reads
+the `interval_ms` column the export writes on every sample row (the interval the bot's next sample is scheduled by), so a change of
+`AnalysisSampleMinutes` in the middle of a run is exact. Only a run from before that column existed falls back to an estimate, the
+median gap of the first 20,000 raw rows once at least 1,000 gaps were seen; that estimate follows a later change of the setting with a lag
+(checked every 500 gaps; it switches when two batches in a row agree, and only the spans after the switch use the new interval).
+**Replay detail** (top of the page, remembered in this browser) sets how many sample rows the replay keeps per run: 100k, 300k
+(default, about 100 MB per run, so two runs for Compare stay near 200 MB), 1M (about 330 MB per run) or all rows (no limit; a very large
+run can exhaust the browser's memory); changing it reads the shown runs again. Past the limit the replay keeps every n-th row of a bot, plus the rows where its activity, zone or phase changes, and
+each bot's first and last row. Whenever the budget is passed the stride doubles and the held rows are thinned to match, so change
+rows are thinned evenly over the whole run (the stride stops growing at 2^30; with very many bots changing activity every sample the replay can then hold more rows than the limit, and the status line says so). Per bot at most max(10, 2 x 40,000 / bots) decisions (up to 2,000) are kept while
+reading (the first considered ones, a seeded sample of the rest, and its first and last), then 40,000 in total; the economy file is
+decimated evenly to 1,500 snapshots and always keeps the first and the last. The status line names each run's counts ("Run A: ...",
+"Run B: ...") and how much of the replay was thinned. A hunting span that ends with the bot dead counts, with its death, in Hot vs
+cold (and in the live-vs-model table of `tools/livingpop_report.py`). Run `node tests/js/living_history_test.js` for the rules.
 
 ## Safety
 

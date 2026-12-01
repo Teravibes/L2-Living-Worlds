@@ -29,6 +29,7 @@ import java.util.Map;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
+import org.l2jmobius.gameserver.livingpop.EconomyLedger;
 import org.l2jmobius.gameserver.livingpop.SimExport;
 import org.l2jmobius.gameserver.modules.Json;
 
@@ -56,7 +57,7 @@ public class SimExportTest
 		eq("\"say \"\"hi\"\"\"", SimExport.csv("say \"hi\""), "quotes inside a field are doubled");
 		eq("", SimExport.csv(null), "null is an empty field");
 
-		final String row = SimExport.sampleRow(bot, "Warlord", 999L, 1_000_000L);
+		final String row = SimExport.sampleRow(bot, "Warlord", 999L, 1_000_000L, 900_000L);
 		eq(SimExport.SAMPLE_HEADER.split(",").length, splitCsv(row).size(), "a sample row has one field per header column, even with a comma in the zone");
 
 		@SuppressWarnings("unchecked")
@@ -139,13 +140,186 @@ public class SimExportTest
 		}
 		truth(!threw, "an unwritable folder never throws out of tick (it logs once and waits a minute)");
 
+		// Positions: the most exact one wins; none leaves the columns empty.
+		final org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point zp = new org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point(1, 2, 3);
+		final org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point tp = new org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point(7, 8, 9);
+		eq(SimExport.POS_LIVE, SimExport.choosePosition(tp, zp, zp, tp).kind(), "a live position beats the rest");
+		eq(SimExport.POS_FIGHT, SimExport.choosePosition(null, zp, tp, tp).kind(), "then where it fought");
+		eq(SimExport.POS_ZONE, SimExport.choosePosition(null, null, zp, tp).kind(), "then a point of its zone");
+		eq(SimExport.POS_TOWN, SimExport.choosePosition(null, null, null, tp).kind(), "then its town");
+		eq(SimExport.POS_NONE, SimExport.choosePosition(null, null, null, null).kind(), "else none");
+		final List<String> withPos = splitCsv(SimExport.sampleRow(bot, "Warlord", 999L, 1_000_000L, SimExport.choosePosition(null, null, zp, tp), 900_000L));
+		eq(SimExport.SAMPLE_HEADER.split(",").length, withPos.size(), "a row with a position has one field per header column");
+		eq("1,2,3,zone", String.join(",", withPos.subList(withPos.size() - 5, withPos.size() - 1)), "the columns before the last are x, y, z, pos_kind");
+		eq("900000", withPos.get(withPos.size() - 1), "the last column is the sample interval in ms (the viewer reads the gap to the next row from it)");
+		final List<String> noPos = splitCsv(row);
+		eq(",,,none", String.join(",", noPos.subList(noPos.size() - 5, noPos.size() - 1)), "no position leaves x, y, z empty and says none");
+
+		// A planner decision line carries the structured considered options next to the text.
+		final org.l2jmobius.gameserver.livingpop.GoalPlanner.Plan plan = new org.l2jmobius.gameserver.livingpop.GoalPlanner.Plan(
+			new org.l2jmobius.gameserver.livingpop.GoalPlanner.Candidate(org.l2jmobius.gameserver.livingpop.GoalPlanner.Goal.HUNT, 35, "Hunting", null, "hunt"),
+			List.of(new org.l2jmobius.gameserver.livingpop.GoalPlanner.Candidate(org.l2jmobius.gameserver.livingpop.GoalPlanner.Goal.TOWN, 70, "Potions \"low\"", "it cannot afford them", "potions"), new org.l2jmobius.gameserver.livingpop.GoalPlanner.Candidate(org.l2jmobius.gameserver.livingpop.GoalPlanner.Goal.HUNT, 35, "Hunting", null, "hunt")));
+		@SuppressWarnings("unchecked")
+		final Map<String, Object> planned = (Map<String, Object>) Json.parse(SimExport.decisionLine(bot, "Warlord", 5L, "plan:hunt", "Keeps hunting", org.l2jmobius.gameserver.livingpop.GoalPlanner.exportJson(plan)));
+		eq("Keeps hunting", planned.get("text"), "the text field is kept");
+		@SuppressWarnings("unchecked")
+		final List<Map<String, Object>> considered = (List<Map<String, Object>>) planned.get("considered");
+		eq(2, considered.size(), "considered lists every option");
+		eq("town", considered.get(0).get("goal"), "highest priority first");
+		eq("Potions \"low\"", considered.get(0).get("reason"), "with its reason");
+		eq("it cannot afford them", considered.get(0).get("blocker"), "and its blocker");
+		truth(considered.get(1).containsKey("blocker") && (considered.get(1).get("blocker") == null), "an option that can be done has a null blocker");
+		eq("hunt", ((Map<?, ?>) planned.get("chosen")).get("goal"), "chosen names the winner");
+		final List<String> detailSeen = new ArrayList<>();
+		DecisionLog.setSink(new DecisionLog.Sink()
+		{
+			@Override
+			public void decision(ColdBot who, long at, String key, String text)
+			{
+				detailSeen.add("plain");
+			}
+
+			@Override
+			public void decision(ColdBot who, long at, String key, String text, String detail)
+			{
+				detailSeen.add(detail);
+			}
+		});
+		bot.getDecisions().addTick(9L, List.of(new DecisionLog.Event(null, "with detail", "\"chosen\":null")));
+		DecisionLog.setSink(null);
+		eq("\"chosen\":null", detailSeen.get(0), "an event's detail reaches the sink, and only the sink");
+		eq("with detail", bot.getDecisions().newestFirst().get(0).text(), "the bot's own log keeps just the text");
+
+		// Economy line: one JSON object; what the code does not track is null.
+		final org.l2jmobius.gameserver.livingpop.TownStock stock = new org.l2jmobius.gameserver.livingpop.TownStock();
+		for (int id = 1; id <= 25; id++)
+		{
+			stock.add("Gludio", 1L, id, id);
+		}
+		stock.add("Gludio", 1L, 1463, 40); // a D soulshot
+		stock.add("Giran", 1L, 5, 3);
+		final org.l2jmobius.gameserver.livingpop.ShotDemand demand = new org.l2jmobius.gameserver.livingpop.ShotDemand();
+		demand.record("Gludio", 1463, 100L, 150L, 3_600_000L * 5);
+		final java.util.EnumMap<org.l2jmobius.gameserver.livingpop.EconomyLedger.Flow, Long> flows = new java.util.EnumMap<>(org.l2jmobius.gameserver.livingpop.EconomyLedger.Flow.class);
+		flows.put(org.l2jmobius.gameserver.livingpop.EconomyLedger.Flow.ADENA_DROPS, 500L); // created
+		flows.put(org.l2jmobius.gameserver.livingpop.EconomyLedger.Flow.TELEPORTS, 200L); // removed
+		flows.put(org.l2jmobius.gameserver.livingpop.EconomyLedger.Flow.BOT_TRADE_IN, 900L); // moves between bots: neither
+		@SuppressWarnings("unchecked")
+		final Map<String, Object> eco = (Map<String, Object>) Json.parse(SimExport.economyLine(3_600_000L * 5, 2, 12345L, flows, 600_000L, stock.totals(), id -> id, demand, 6));
+		eq(12345L, ((Number) eco.get("cold_adena")).longValue(), "the economy line holds the cold bots' adena");
+		eq(500L, ((Number) eco.get("adena_created")).longValue(), "adena created is the external income");
+		eq(200L, ((Number) eco.get("adena_removed")).longValue(), "adena removed is the external spending; trades between bots count for neither");
+		@SuppressWarnings("unchecked")
+		final List<Map<String, Object>> towns = (List<Map<String, Object>>) eco.get("towns");
+		eq("Giran", towns.get(0).get("town"), "towns in name order");
+		final Map<String, Object> gludio = towns.get(1);
+		eq(20, ((List<?>) gludio.get("top")).size(), "the top list holds the 20 most valuable items");
+		eq(1463L, ((Number) ((Map<?, ?>) ((List<?>) gludio.get("top")).get(0)).get("item")).longValue(), "highest value first (40 shots at 1463 each)");
+		eq(325L + 40L, ((Number) gludio.get("stock_count")).longValue(), "stock count adds every item's count");
+		eq(5525L + (40L * 1463L), ((Number) gludio.get("stock_value")).longValue(), "stock value adds count times price");
+		@SuppressWarnings("unchecked")
+		final List<Map<String, Object>> gradesD = (List<Map<String, Object>>) gludio.get("shots");
+		eq("D", gradesD.get(0).get("grade"), "shots are listed by grade");
+		eq(40L, ((Number) gradesD.get(0).get("stock")).longValue(), "with the stock of that grade's shots");
+		truth(((Number) gradesD.get(0).get("wanted_per_hour")).doubleValue() > 0.0, "and what the hunters wanted per hour");
+		truth(Json.parse(SimExport.economyLine(1L, 0, 0L, null, 0L, stock.totals(), id -> 0L, null, 6)) instanceof Map, "with no ledger and no shot demand the line is still valid JSON");
+		@SuppressWarnings("unchecked")
+		final Map<String, Object> blind = (Map<String, Object>) Json.parse(SimExport.economyLine(1L, 0, 0L, null, 0L, stock.totals(), id -> 0L, null, 6));
+		truth(blind.containsKey("adena_created") && (blind.get("adena_created") == null) && (((Map<?, ?>) ((List<?>) blind.get("towns")).get(0)).get("shots") == null), "what is not tracked is null");
+
+		// The created rate drawn from the line (adena_created per window_ms) is the true rate wherever the sample falls in a ledger bucket:
+		// the ledger sums whole five minute buckets up to the current, partly elapsed one, so window_ms must be the span those cover.
+		final EconomyLedger rateLedger = new EconomyLedger();
+		final long bucketStart = 100L * 24L * 3_600_000L; // a bucket boundary
+		final long[] sampleAt = { bucketStart, bucketStart + 60_000L, bucketStart + 150_000L, bucketStart + 240_000L, bucketStart + 299_000L };
+		long drop = bucketStart - 1_200_000L + 30L; // 1 adena every 60 ms (1000 a sim minute), half a step off the bucket edges
+		for (long sample : sampleAt)
+		{
+			for (; drop <= sample; drop += 60L)
+			{
+				rateLedger.money(EconomyLedger.Flow.ADENA_DROPS, 20, null, 1L, drop);
+			}
+			@SuppressWarnings("unchecked")
+			final Map<String, Object> rateLine = (Map<String, Object>) Json.parse(SimExport.economyLineFor(sample, 0, 0L, rateLedger, 600_000L, stock.totals(), id -> 0L, null, 6));
+			final double perHour = (((Number) rateLine.get("adena_created")).doubleValue() * 3_600_000.0) / ((Number) rateLine.get("window_ms")).doubleValue();
+			truth(Math.abs(perHour - 60_000.0) <= 60.0, "10 minute samples " + ((sample - bucketStart) / 1000L) + " s into a ledger bucket give the true 60,000 adena per sim hour (got " + Math.round(perHour) + "; within 0.1%, one 60 ms drop)");
+			@SuppressWarnings("unchecked")
+			final Map<String, Object> shortLine = (Map<String, Object>) Json.parse(SimExport.economyLineFor(sample, 0, 0L, rateLedger, 300_000L, stock.totals(), id -> 0L, null, 6));
+			final long shortWindow = ((Number) shortLine.get("window_ms")).longValue();
+			final double shortPerHour = (shortWindow <= 0L) ? 0.0 : ((((Number) shortLine.get("adena_created")).doubleValue() * 3_600_000.0) / shortWindow);
+			truth((shortWindow >= EconomyLedger.bucketMs()) && (Math.abs(shortPerHour - 60_000.0) <= 60.0), "5 minute samples " + ((sample - bucketStart) / 1000L) + " s into a ledger bucket cover a whole bucket and give the true rate (window " + shortWindow + " ms, got " + Math.round(shortPerHour) + ")");
+		}
+
+		final Path ecoFolder = Files.createTempDirectory("simexport-eco");
+		final SimExport withEco = new SimExport(ecoFolder, 600_000L, 50_000_000L, null, null, who -> SimExport.Position.NONE, at -> "{\"t\":" + at + "}");
+		withEco.tick(List.of(bot), 5L);
+		eq(1, Files.readAllLines(ecoFolder.resolve("LivingPopulation-economy.jsonl")).size(), "a sample also writes one economy line");
+		withEco.tick(List.of(bot), 6L);
+		eq(1, Files.readAllLines(ecoFolder.resolve("LivingPopulation-economy.jsonl")).size(), "and none in between");
+		final Path ecoRun = withEco.newRun(10L);
+		truth((ecoRun != null) && Files.exists(ecoRun.resolve("LivingPopulation-economy.jsonl")), "a new run archives the economy file with the rest");
+		final Path ecoFile = ecoFolder.resolve("LivingPopulation-economy.jsonl");
+		Files.writeString(ecoFile, "live");
+		Files.writeString(SimExport.chunk(ecoFile, 1), "one");
+		Files.writeString(SimExport.chunk(ecoFile, 2), "two");
+		final Path ecoRun2 = withEco.newRun(20L);
+		truth((ecoRun2 != null) && Files.exists(ecoRun2.resolve("LivingPopulation-economy.jsonl")) && Files.exists(ecoRun2.resolve("LivingPopulation-economy.jsonl.1")) && Files.exists(ecoRun2.resolve("LivingPopulation-economy.jsonl.2")), "a new run moves the economy file with every numbered chunk");
+
 		final Path rot = Files.createTempDirectory("simexport-rot").resolve("LivingPopulation-decisions.jsonl");
-		eq(SimExport.chunk(rot, 1), SimExport.rotationTarget(rot, false), "speed 1: a full file goes to .1");
-		Files.writeString(SimExport.chunk(rot, 1), "old");
-		eq(SimExport.chunk(rot, 1), SimExport.rotationTarget(rot, false), "speed 1: the one .1 copy is replaced, as always");
-		eq(SimExport.chunk(rot, 2), SimExport.rotationTarget(rot, true), "above speed 1 a full file never replaces .1: it becomes .2");
+		eq(SimExport.chunk(rot, 1), SimExport.rotationTarget(rot), "a full file goes to .1");
+		Files.writeString(SimExport.chunk(rot, 1), "fast chunk");
+		eq(SimExport.chunk(rot, 2), SimExport.rotationTarget(rot), "a .1 that is there (a fast run that rotated once) is never replaced: the next full file is .2");
 		Files.writeString(SimExport.chunk(rot, 2), "newer");
-		eq(SimExport.chunk(rot, 3), SimExport.rotationTarget(rot, false), "once a fast run left .2, speed 1 carries on numbering instead of replacing the oldest");
+		eq(SimExport.chunk(rot, 3), SimExport.rotationTarget(rot), "and numbering carries on");
+		// through the writer: a fast run left one .1 behind; at speed 1 the next rotation keeps it
+		final Path rotFolder = Files.createTempDirectory("simexport-rot1x");
+		final Path rotFile = rotFolder.resolve("LivingPopulation-decisions.jsonl");
+		Files.writeString(SimExport.chunk(rotFile, 1), "fast chunk\n");
+		Files.writeString(rotFile, "x".repeat(1_000_001) + "\n"); // past the smallest cap (1 MB)
+		final SimExport small = new SimExport(rotFolder, 600_000L, 1L, null, null, who -> SimExport.Position.NONE, null);
+		small.decision(bot, 6L, null, "after the fast run", null);
+		small.tick(List.of(bot), 7L);
+		eq("fast chunk\n", Files.readString(SimExport.chunk(rotFile, 1)), "at speed 1 a rotation after a fast run keeps the fast .1");
+		truth(Files.exists(SimExport.chunk(rotFile, 2)) && Files.readString(SimExport.chunk(rotFile, 2)).startsWith("xxx"), "and the full file becomes .2");
+
+		// AnalysisKeepChunks: at speed 1 the export stops growing; the oldest copies go, the rest move down a number
+		final Path cap = Files.createTempDirectory("simexport-cap").resolve("LivingPopulation-decisions.jsonl");
+		eq(SimExport.chunk(cap, 1), SimExport.rotationTarget(cap, 2), "with a cap and no copy yet a full file goes to .1");
+		Files.writeString(SimExport.chunk(cap, 1), "one");
+		eq(SimExport.chunk(cap, 2), SimExport.rotationTarget(cap, 2), "under the cap the next copy is .2 and .1 stays");
+		eq("one", Files.readString(SimExport.chunk(cap, 1)), "and .1 is untouched");
+		Files.writeString(SimExport.chunk(cap, 2), "two");
+		eq(SimExport.chunk(cap, 2), SimExport.rotationTarget(cap, 2), "at the cap the new copy takes the last place");
+		eq("two", Files.readString(SimExport.chunk(cap, 1)), "the oldest copy is dropped and .2 moved down to .1");
+		truth(!Files.exists(SimExport.chunk(cap, 2)), "so .2 is free for the new copy");
+		Files.writeString(SimExport.chunk(cap, 2), "three");
+		Files.writeString(SimExport.chunk(cap, 3), "four");
+		Files.writeString(SimExport.chunk(cap, 4), "five"); // more copies than the cap (left by a fast run or a larger cap before)
+		eq(SimExport.chunk(cap, 2), SimExport.rotationTarget(cap, 2), "copies past the cap are trimmed to the cap at once");
+		eq("five", Files.readString(SimExport.chunk(cap, 1)), "keeping the newest");
+		truth(!Files.exists(SimExport.chunk(cap, 2)) && !Files.exists(SimExport.chunk(cap, 3)) && !Files.exists(SimExport.chunk(cap, 4)), "and nothing above it");
+		eq(SimExport.chunk(cap, 2), SimExport.rotationTarget(cap, 0), "0 keeps every copy");
+		eq("five", Files.readString(SimExport.chunk(cap, 1)), "and moves none");
+		// through the writer at speed 1: a long run stays at the cap
+		final Path capFolder = Files.createTempDirectory("simexport-cap1x");
+		final Path capFile = capFolder.resolve("LivingPopulation-decisions.jsonl");
+		SimExport.setKeepChunks(1);
+		try
+		{
+			final SimExport capped = new SimExport(capFolder, 600_000L, 1L, null, null, who -> SimExport.Position.NONE, null);
+			for (int round = 0; round < 3; round++)
+			{
+				Files.writeString(capFile, ("r" + round) + "x".repeat(1_000_001) + "\n"); // past the smallest cap (1 MB)
+				capped.decision(bot, 10L + round, null, "round " + round, null);
+				capped.tick(List.of(bot), 11L + round);
+			}
+			truth(Files.readString(SimExport.chunk(capFile, 1)).startsWith("r2"), "with AnalysisKeepChunks 1 the one copy is the newest full file");
+			truth(!Files.exists(SimExport.chunk(capFile, 2)), "and no second copy is made");
+		}
+		finally
+		{
+			SimExport.setKeepChunks(2);
+		}
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");

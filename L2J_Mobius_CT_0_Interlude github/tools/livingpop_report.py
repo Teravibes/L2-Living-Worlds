@@ -55,6 +55,22 @@ def load_samples(folder):
     return rows
 
 
+def live_model_spans(rows, interval):
+    """The (prev, cur) sample pairs of one bot that count for the live-vs-model rates: both hunting in the same zone and phase, or
+    hunting then dead (a bot that dies stops hunting, so without the second kind no death would ever fall inside a hunting span; its
+    death counts toward the span it ends). At most two sample intervals apart, experience known at both ends."""
+    for prev, cur in zip(rows, rows[1:]):
+        if prev["activity"] not in ("", "hunting"):
+            continue
+        if cur["activity"] != "dead" and ((prev["activity"], prev["zone"], prev.get("phase")) != (cur["activity"], cur["zone"], cur.get("phase")) or cur["activity"] not in ("", "hunting")):
+            continue
+        if cur["activity"] == "dead" and prev.get("phase") != cur.get("phase"):
+            continue
+        if cur["t"] - prev["t"] > 2 * interval or prev["exp_total"] is None or cur["exp_total"] is None:
+            continue
+        yield prev, cur
+
+
 def load_decisions(folder, name="LivingPopulation-decisions.jsonl"):
     out = []
     for path in files(folder, name):
@@ -170,17 +186,15 @@ def report(samples, decisions, stuck_hours, max_level, fights=()):
     interval = gaps[len(gaps) // 2] if gaps else 0
     spans = defaultdict(lambda: {"hours": 0.0, "exp": 0, "deaths": 0, "adena": 0})
     for rows in bots.values():
-        for prev, cur in zip(rows, rows[1:]):
-            if (prev["activity"], prev["zone"], prev.get("phase")) != (cur["activity"], cur["zone"], cur.get("phase")) or cur["activity"] not in ("", "hunting"):
-                continue
-            if cur["t"] - prev["t"] > 2 * interval or prev["exp_total"] is None or cur["exp_total"] is None:
-                continue
-            band = (cur["level"] // 5) * 5
-            span = spans[(cur["zone"] or "-", band, cur.get("phase") or "cold")]
+        for prev, cur in live_model_spans(rows, interval):
+            ended_dead = cur["activity"] == "dead"
+            at = prev if ended_dead else cur  # a span that ends in death belongs to the zone it was hunting in
+            band = (at["level"] // 5) * 5
+            span = spans[(at["zone"] or "-", band, at.get("phase") or "cold")]
             span["hours"] += (cur["t"] - prev["t"]) / HOUR
-            span["exp"] += cur["exp_total"] - prev["exp_total"]
+            span["exp"] += max(0, cur["exp_total"] - prev["exp_total"]) if ended_dead else cur["exp_total"] - prev["exp_total"]
             span["deaths"] += max(0, cur["deaths"] - prev["deaths"])
-            span["adena"] += cur["adena"] - prev["adena"]
+            span["adena"] += max(0, cur["adena"] - prev["adena"]) if ended_dead else cur["adena"] - prev["adena"]
     out.append("\n## Live vs model (hunting time, hot = live play, cold = the model)")
     rows_out = []
     for (zone, band, phase), hot in sorted(spans.items()):

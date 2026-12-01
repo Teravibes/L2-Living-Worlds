@@ -2521,6 +2521,24 @@ public class HotColdHandoff
 					bot.setActivity(ColdLife.HUNTING); // the trip is dropped: it fights for the party now
 					bot.setLeg(null);
 				}
+				if (_stores.containsKey(bot.getId()))
+				{
+					// A party member's life step does not run, so nothing else would close its private store, and a character in store
+					// mode cannot stand up or move: it would sit there selling while its party calls it (FPC-632). The store closes now,
+					// its unsold goods back in the bag, and its break is over.
+					final HotEntry entry = _hot.get(bot.getId());
+					final Player player = (entry == null) ? null : entry._player;
+					closeLiveStore(bot, player);
+					if (player != null)
+					{
+						PhantomManager.getInstance().livingSit(player, false);
+					}
+					if (ColdLife.AFK.equals(bot.getActivity()) || ColdLife.RESTING.equals(bot.getActivity()))
+					{
+						bot.setActivity(ColdLife.HUNTING);
+						bot.setLeg(null);
+					}
+				}
 			}
 			return;
 		}

@@ -134,6 +134,7 @@ public final class P110ClientPackets
 				default -> null;
 			};
 			byte[] rawBody = buffer.readBytes(buffer.remaining());
+			if (state == ConnectionState.IN_GAME) rawBody = P110LearnSkillPackets.normalize(opcode, rawBody);
 			if (state == ConnectionState.IN_GAME && opcode == 0x16 && (rawBody.length == 4 || rawBody.length == 8)
 				&& P110TransactionInput.unequipSlot(rawBody) < 0)
 				return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
@@ -215,6 +216,8 @@ public final class P110ClientPackets
 			case 0x9F -> new org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreSell();
 			case 0x19 -> P110EnchantPackets.use();
 			case 0x5F -> P110EnchantPackets.confirm();
+			case 0x73 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAcquireSkillInfo();
+			case 0x7C -> P110LearnSkillPackets.acquireRequest();
 			case 0x1A -> new org.l2jmobius.gameserver.network.clientpackets.TradeRequest();
 			case 0x1B -> new org.l2jmobius.gameserver.network.clientpackets.AddTradeItem();
 			case 0x1C -> new org.l2jmobius.gameserver.network.clientpackets.TradeDone();
@@ -335,6 +338,7 @@ public final class P110ClientPackets
 				case 0xED -> new P110StopMove();
 				case 0x84 -> P110FriendInput.list();
 				case 0xB6 -> P110ConnectionsPackets.mentors();
+				case 0x7A -> P110PCCafePackets.questAlarm();
 				case 0x29 -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadObserverEnd();
 				case 0x2E -> new org.l2jmobius.gameserver.network.clientpackets.RequestOlympiadMatchList();
 				case 0x85 -> P110OlympiadPackets.refreshRequest();

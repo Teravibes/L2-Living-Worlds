@@ -38,6 +38,7 @@ $tests = @(
     'P110InventoryOrderTest', 'P110InventoryWeightTest', 'P110StoreCancelTest', 'P110StoreSelectionTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageTextTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageNativeTest',
+    'P110RestartPointTest',
     'P110InterludeCompatibilityTest', 'LoginProtocolCompatibilityTest', 'P110LoginConfigTest',
     'P110RoutingTest', 'P110GameplayWireTest', 'P110AdminTutorialTest', 'P110WarehouseTest',
     'P110RecommendationTest', 'P110ShortcutInputTest', 'P110ShortcutRegistrationTest',

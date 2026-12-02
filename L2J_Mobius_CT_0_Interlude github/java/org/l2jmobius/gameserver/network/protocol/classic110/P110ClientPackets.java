@@ -134,6 +134,14 @@ public final class P110ClientPackets
 				default -> null;
 			};
 			byte[] rawBody = buffer.readBytes(buffer.remaining());
+			if ((state == ConnectionState.IN_GAME) && (opcode == 0x7D))
+			{
+				rawBody = P110RestartInput.request(rawBody);
+				if (rawBody == null)
+				{
+					return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
+				}
+			}
 			if (state == ConnectionState.IN_GAME) rawBody = P110LearnSkillPackets.normalize(opcode, rawBody);
 			if (state == ConnectionState.IN_GAME && opcode == 0x16 && (rawBody.length == 4 || rawBody.length == 8)
 				&& P110TransactionInput.unequipSlot(rawBody) < 0)

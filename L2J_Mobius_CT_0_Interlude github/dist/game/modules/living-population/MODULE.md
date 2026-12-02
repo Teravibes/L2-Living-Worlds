@@ -1307,7 +1307,7 @@ Cold bots take part: before this, only a live player's kill could drop one, so n
 A Community Board tab (`_bbsmarket`, FPC-594) built in the core (`MarketBoard`, called through
 `LivingPopulationManager.marketBoard`). Three tabs, each row with the item's own client icon:
 
-- Buy: every line the bot stalls and town trader stalls sell (see `BotStalls`) and every open player sell store in a town
+- Buy: every line the bot stalls and town trader stalls sell (see `BotStalls`), the crafters' two shot shops (Gludio for D, Giran for C and up), and every open player sell store in a town
   (offline trade stores too, FPC-597), with price, count, seller and town. Find marks the stall or store on the radar.
 - Sell: the buy order stalls, what each bot pays and how many it still wants, and the open player buy stores.
 - My orders: the player's craft job on top (the piece, the crafter and its town, queued, waiting for a yes, being made

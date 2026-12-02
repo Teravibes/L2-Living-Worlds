@@ -536,7 +536,7 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 		return lines;
 	}
 
-	private static void addLines(List<Line> lines, Npc npc, String town)
+	static void addLines(List<Line> lines, Npc npc, String town)
 	{
 		final FakePlayerAppearance look = standing(npc) == null ? null : npc.getFakePlayerAppearance();
 		if ((look == null) || (look.getStoreItems() == null))

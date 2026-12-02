@@ -53,6 +53,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
+import org.l2jmobius.gameserver.model.item.enchant.EnchantItemGroup;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantScroll;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
@@ -400,10 +401,81 @@ final class LivingGiveItems
 		return (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
 	}
 
-	/** Books given items in the Market view (EconomyLedger ADMIN_ITEMS), at their value. */
-	private static void bookItems(ColdBot bot, int itemId, long count)
+	/** Books given items in the Market view (EconomyLedger ADMIN_ITEMS), at their value; an enchanted gift at half the cheaper of its two worths (EnchantValue). */
+	private static void bookItems(ColdBot bot, int itemId, long count, int enchant)
 	{
-		EconomyLedger.get().move(EconomyLedger.Move.ADMIN_ITEMS, bot.getTown(), itemId, count, valueOf(itemId) * count);
+		final Worth worth = worthOf(itemId, enchant);
+		EconomyLedger.get().move(EconomyLedger.Move.ADMIN_ITEMS, bot.getTown(), itemId, count, (worth == null) ? (valueOf(itemId) * count) : (worth.book() * count));
+	}
+
+	/**
+	 * @param book what the ledger books for one (half the cheaper worth, the half rule the gifts use)
+	 * @param text the answer's words: "worth about 15.8M with normal scrolls, 9.1M with blessed from +4"
+	 */
+	private record Worth(long book, String text)
+	{
+	}
+
+	/**
+	 * What an enchanted gift is worth: its reference price plus the expected cost to enchant it from +0, by normal and by blessed scrolls, from the
+	 * server's own data (EnchantItemData scrolls and their prices, EnchantItemGroups chances, the crystals a failure gives back: RequestEnchantItem).
+	 * @return null for +0 (or no item), else the worth; an enchant that cannot be priced is worth its base value, and the text says so
+	 */
+	private static Worth worthOf(int itemId, int enchant)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		if ((enchant <= 0) || (template == null))
+		{
+			return null;
+		}
+		final double base = template.getReferencePrice();
+		final boolean weapon = template instanceof Weapon;
+		EnchantScroll normal = null;
+		EnchantScroll blessed = null;
+		for (EnchantScroll scroll : EnchantItemData.getInstance().getScrolls()) // one that names this item beats a general one
+		{
+			if (scroll.isSafe() || (scroll.isWeapon() != weapon) || (scroll.getGrade() != template.getCrystalTypePlus()) || (!scroll.getItems().isEmpty() && !scroll.getItems().contains(itemId)))
+			{
+				continue;
+			}
+			if (scroll.isBlessed())
+			{
+				blessed = ((blessed == null) || (!scroll.getItems().isEmpty() && blessed.getItems().isEmpty())) ? scroll : blessed;
+			}
+			else
+			{
+				normal = ((normal == null) || (!scroll.getItems().isEmpty() && normal.getItems().isEmpty())) ? scroll : normal;
+			}
+		}
+		final double[] refund = new double[enchant];
+		final ItemTemplate crystal = (template.isCrystallizable() && (template.getCrystalItemId() != 0)) ? ItemData.getInstance().getTemplate(template.getCrystalItemId()) : null;
+		for (int k = 0; (k < enchant) && (crystal != null); k++)
+		{
+			refund[k] = Math.max(0, template.getCrystalCount(k) - ((template.getCrystalCount() + 1) / 2)) * (double) crystal.getReferencePrice();
+		}
+		final double normalValue = (normal == null) ? Double.NaN : EnchantValue.normal(base, normal.getItem().getReferencePrice(), chances(normal, template, itemId, enchant), refund);
+		final double blessedValue = ((normal == null) || (blessed == null)) ? Double.NaN : EnchantValue.blessed(base, normal.getItem().getReferencePrice(), blessed.getItem().getReferencePrice(), chances(blessed, template, itemId, enchant));
+		return new Worth((long) Math.max(0L, EnchantValue.cheaper(base, normalValue, blessedValue) / 2.0), EnchantValue.describe(base, normalValue, blessedValue));
+	}
+
+	/** @return the chance (0 to 1) of each step from +0 to +N with that scroll, 0 where the data has none */
+	private static double[] chances(EnchantScroll scroll, ItemTemplate template, int itemId, int enchant)
+	{
+		final double[] p = new double[enchant];
+		final int groupId = scroll.getScrollGroupId(itemId);
+		final EnchantItemGroup group = (EnchantItemGroupsData.getInstance().getScrollGroup(groupId) == null) ? null : EnchantItemGroupsData.getInstance().getItemGroup(template, groupId);
+		for (int k = 0; (k < enchant) && (group != null); k++)
+		{
+			p[k] = Math.max(0.0, Math.min(100.0, group.getChance(k))) / 100.0;
+		}
+		return p;
+	}
+
+	/** @return the " (worth about ...)" tail of an enchanted gift's answer and log line, or "" */
+	private static String worthText(int itemId, int enchant)
+	{
+		final Worth worth = worthOf(itemId, enchant);
+		return (worth == null) ? "" : (" (" + worth.text() + ")");
 	}
 
 	/** @return the highest enchant a gift may carry: the highest maxEnchant of the enchant scrolls (EnchantItemData.xml), held under the over-enchant protection's limits when that is on, which would delete a piece above them */
@@ -479,11 +551,11 @@ final class LivingGiveItems
 				}
 				GiveItems.wearCold(bot, equip, gear, request.itemId(), request.enchant()); // what it replaces goes to its bag with its enchant and augmentation; the gear tier follows the weapon
 				final String given = GiveItems.enchanted(request.enchant(), itemName(request.itemId()));
-				final String text = "Equips " + given + " on " + who + toBag(equip.replaced());
+				final String text = "Equips " + given + " on " + who + toBag(equip.replaced()) + worthText(request.itemId(), request.enchant());
 				afterGift(bot, () ->
 				{
 					bot.getDecisions().add(now, null, "Given " + given + " by a GM (" + text + ")");
-					bookItems(bot, request.itemId(), 1L); // shortcut: enchant not valued in the ledger, upgrade if enchanted gifts need a price
+					bookItems(bot, request.itemId(), 1L, request.enchant());
 					_host.dao().update(bot);
 				});
 				return GiveItems.Verdict.yes(text);
@@ -508,7 +580,7 @@ final class LivingGiveItems
 				afterGift(bot, () ->
 				{
 					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + itemName(request.itemId()) + " by a GM");
-					bookItems(bot, request.itemId(), count);
+					bookItems(bot, request.itemId(), count, 0);
 					_host.dao().update(bot);
 				});
 				return GiveItems.Verdict.yes(text);
@@ -542,7 +614,7 @@ final class LivingGiveItems
 				afterGift(bot, () ->
 				{
 					bot.getDecisions().add(now, null, "Taught " + itemName(request.itemId()) + " by a GM");
-					bookItems(bot, request.itemId(), 1L);
+					bookItems(bot, request.itemId(), 1L, 0);
 					_host.dao().update(bot);
 				});
 				return GiveItems.Verdict.yes(text);
@@ -579,12 +651,12 @@ final class LivingGiveItems
 				}
 				afterGift(bot, () ->
 				{
-					bot.getDecisions().add(now, null, "Given " + ((request.enchant() > 0) ? GiveItems.enchanted(request.enchant(), template.getName()) : (DecisionLog.num(count) + " " + template.getName())) + " by a GM");
+					bot.getDecisions().add(now, null, "Given " + ((request.enchant() > 0) ? GiveItems.enchanted(request.enchant(), template.getName()) : (DecisionLog.num(count) + " " + template.getName())) + " by a GM" + worthText(request.itemId(), request.enchant()));
 					worn.forEach(event -> bot.getDecisions().add(now, event.key(), event.text()));
-					bookItems(bot, request.itemId(), count);
+					bookItems(bot, request.itemId(), count, request.enchant());
 					_host.dao().update(bot);
 				});
-				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + GiveItems.enchanted(request.enchant(), template.getName()) + " in " + who + "'s bag" + ((count < request.count()) ? " (as many as one stack holds now)" : "") + wore);
+				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + GiveItems.enchanted(request.enchant(), template.getName()) + " in " + who + "'s bag" + ((count < request.count()) ? " (as many as one stack holds now)" : "") + wore + worthText(request.itemId(), request.enchant()));
 			}
 			default:
 			{
@@ -655,10 +727,10 @@ final class LivingGiveItems
 				afterGift(bot, () ->
 				{
 					mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player)); // as worn: an earring or ring may sit in the other slot of its pair; what it took off stays in the character's bag and reaches the row's bag (with its enchant and augmentation) at the next look at its bag, as its own swaps do
-					bot.getDecisions().add(LivingClock.now(), null, "Given " + given + " by a GM (Equips " + given + " on " + who + toBag(equip.replaced()) + ")");
-					bookItems(bot, request.itemId(), 1L); // shortcut: enchant not valued in the ledger, upgrade if enchanted gifts need a price
+					bot.getDecisions().add(LivingClock.now(), null, "Given " + given + " by a GM (Equips " + given + " on " + who + toBag(equip.replaced()) + ")" + worthText(request.itemId(), request.enchant()));
+					bookItems(bot, request.itemId(), 1L, request.enchant());
 				});
-				return GiveItems.Verdict.yes("Equips " + given + " on " + who + toBag(equip.replaced()));
+				return GiveItems.Verdict.yes("Equips " + given + " on " + who + toBag(equip.replaced()) + worthText(request.itemId(), request.enchant()));
 			}
 			case SUPPLY:
 			{
@@ -691,7 +763,7 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(refusedEnchant);
 				}
-				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + GiveItems.enchanted(request.enchant(), template.getName()) + " in " + who + "'s bag");
+				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + GiveItems.enchanted(request.enchant(), template.getName()) + " in " + who + "'s bag" + worthText(request.itemId(), request.enchant()));
 			}
 			case ADENA:
 			{
@@ -739,8 +811,8 @@ final class LivingGiveItems
 		}
 		afterGift(bot, () ->
 		{
-			bot.getDecisions().add(LivingClock.now(), null, "Given " + ((request.enchant() > 0) ? GiveItems.enchanted(request.enchant(), template.getName()) : (DecisionLog.num(request.count()) + " " + template.getName())) + " by a GM");
-			bookItems(bot, request.itemId(), request.count()); // shortcut: enchant not valued in the ledger, upgrade if enchanted gifts need a price
+			bot.getDecisions().add(LivingClock.now(), null, "Given " + ((request.enchant() > 0) ? GiveItems.enchanted(request.enchant(), template.getName()) : (DecisionLog.num(request.count()) + " " + template.getName())) + " by a GM" + worthText(request.itemId(), request.enchant()));
+			bookItems(bot, request.itemId(), request.count(), request.enchant());
 			if ((request.kind() == GiveItems.Kind.BAG) && (shop().piece(request.itemId()) != null) && !player.isDead() && !PhantomManager.getInstance().isLivingEngaged(player))
 			{
 				_host.handoff().wearPickedUp(bot, player, LivingClock.now()); // its own periodic bag look, now (same guards); in a fight the next one weighs it
@@ -780,7 +852,7 @@ final class LivingGiveItems
 				learnCold(bot, plan); // a crafter that cools afterwards makes it too
 			}
 			bot.getDecisions().add(LivingClock.now(), null, "Taught " + template.getName() + " by a GM");
-			bookItems(bot, request.itemId(), 1L);
+			bookItems(bot, request.itemId(), 1L, 0);
 		});
 		return GiveItems.Verdict.yes("Teaches " + bot.getName() + " " + template.getName() + " (" + (recipe.isDwarvenRecipe() ? "dwarven" : "common") + " recipe book)");
 	}

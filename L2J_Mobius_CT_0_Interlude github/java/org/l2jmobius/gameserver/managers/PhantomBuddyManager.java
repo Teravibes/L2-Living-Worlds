@@ -49,6 +49,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
@@ -63,6 +64,7 @@ import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
 import org.l2jmobius.gameserver.modules.ModuleSupport;
+import org.l2jmobius.gameserver.modules.SupportBand;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 
@@ -182,6 +184,8 @@ public class PhantomBuddyManager implements IXmlReader
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
 		Player pendingBuffTarget; // who that on-demand buff goes on (the owner, or a named party member)
 		Player rechargeTarget; // "recharge" / "recharge <name>" order: keep refilling this member's MP until it is full or the owner says stop
+		final Set<Integer> healTopping = new HashSet<>(); // members a module heal band has this buddy topping up (FPC-641)
+		final Set<Integer> rechargeTopping = new HashSet<>(); // members a module Recharge band has this buddy topping up (FPC-641)
 		long noSitUntil; // "stand" order: don't auto-sit for MP until this time (so it doesn't pop straight back down)
 		boolean olympiadHeld; // waiting while the owner is in an Olympiad match; rejoins the owner's party after it
 
@@ -1248,8 +1252,10 @@ public class PhantomBuddyManager implements IXmlReader
 			state.healNow = false; // can't satisfy it right now
 		}
 
-		// 1) Heal the owner up to ~half health, then self if low.
-		if (ownerInRange && !owner.isDead() && (owner.getCurrentHpPercent() < FakePlayersConfig.PHANTOM_BUDDY_OWNER_HEAL_HP) && tryHeal(state, buddy, owner))
+		// 1) Heal the owner up to ~half health, then self if low. With a module heal band for the owner (FPC-641) the
+		// owner is healed here only in an emergency while in a party, so the whole party is weighed in 1d below.
+		final boolean raid = raidTarget(owner);
+		if (ownerInRange && !owner.isDead() && ownerNeedsHeal(state, buddy, owner, raid) && tryHeal(state, buddy, owner))
 		{
 			return true;
 		}
@@ -1259,7 +1265,7 @@ public class PhantomBuddyManager implements IXmlReader
 		}
 
 		// 1a) Like a party healer: a critically low party member is healed next, unless a party support already has it.
-		final Player critical = mostHurtMember(state, buddy, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+		final Player critical = ModuleSupport.bandsActive() ? mostHurtMemberBanded(state, buddy, raid, true, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) : mostHurtMember(state, buddy, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
 		if ((critical != null) && tryHeal(state, buddy, critical))
 		{
 			return true;
@@ -1278,7 +1284,7 @@ public class PhantomBuddyManager implements IXmlReader
 		}
 
 		// 1d) Top off the most hurt party member below the party healer threshold.
-		final Player hurt = mostHurtMember(state, buddy, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP);
+		final Player hurt = ModuleSupport.bandsActive() ? mostHurtMemberBanded(state, buddy, raid, false, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP) : mostHurtMember(state, buddy, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP);
 		if ((hurt != null) && tryHeal(state, buddy, hurt))
 		{
 			return true;
@@ -1341,7 +1347,7 @@ public class PhantomBuddyManager implements IXmlReader
 		}
 
 		// 1e) Automatic recharge, by the same rules as a party Elder: healers first, then the tank, then other casters.
-		if ((state.rechargeTarget == null) && tryAutoRecharge(buddy, owner))
+		if ((state.rechargeTarget == null) && tryAutoRecharge(state, buddy, owner, raid))
 		{
 			return true;
 		}
@@ -1488,6 +1494,69 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/**
+	 * Whether the owner is fighting a raid boss, for the raid flag a module band gets (FPC-641). Buddies have no raid
+	 * mode of their own, so this is read from the owner's target: a living raid boss.
+	 */
+	private static boolean raidTarget(Player owner)
+	{
+		final WorldObject target = owner.getTarget();
+		return (target instanceof Creature) && ((Creature) target).isRaid() && !((Creature) target).isDead();
+	}
+
+	/** Whether the owner gets the step 1 heal: under the owner line, or under its module heal band (FPC-641). */
+	private static boolean ownerNeedsHeal(Buddy state, Player buddy, Player owner, boolean raid)
+	{
+		final SupportBand band = ModuleSupport.bandsActive() ? ModuleSupport.band(buddy, owner, ModuleSupport.BandKind.HEAL, raid) : null;
+		if (band == null)
+		{
+			return owner.getCurrentHpPercent() < FakePlayersConfig.PHANTOM_BUDDY_OWNER_HEAL_HP;
+		}
+		if (owner.isInParty())
+		{
+			return PhantomSupportBands.isCritical(band, owner.getCurrentHpPercent(), FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+		}
+		return PhantomSupportBands.wantsHeal(state.healTopping, band, owner.getObjectId(), owner.getCurrentHpPercent(), FakePlayersConfig.PHANTOM_BUDDY_OWNER_HEAL_HP, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+	}
+
+	/**
+	 * {@link #mostHurtMember} while a module gives heal bands (FPC-641): each member is judged by its own band, or by the
+	 * server's line when it has none, and the whole party is weighed on every call.
+	 * @param criticalOnly only members under their critical line
+	 */
+	private static Player mostHurtMemberBanded(Buddy state, Player buddy, boolean raid, boolean criticalOnly, int coreLine)
+	{
+		final Player owner = state.owner;
+		if (!owner.isInParty())
+		{
+			return null; // solo: the owner and self heals above already cover it
+		}
+		Player worst = null;
+		int worstPct = Integer.MAX_VALUE;
+		for (Player member : owner.getParty().getMembers())
+		{
+			if ((member == buddy) || member.isDead() || (buddy.calculateDistance2D(member) > SUPPORT_RANGE))
+			{
+				continue;
+			}
+			final int hp = member.getCurrentHpPercent();
+			final SupportBand band = ModuleSupport.band(buddy, member, ModuleSupport.BandKind.HEAL, raid);
+			final boolean critical = PhantomSupportBands.isCritical(band, hp, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+			final boolean qualifies = criticalOnly ? critical : PhantomSupportBands.wantsHeal(state.healTopping, band, member.getObjectId(), hp, coreLine, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+			if (!qualifies || (hp >= worstPct))
+			{
+				continue;
+			}
+			if (!critical && PhantomPartyManager.getInstance().healCovered(member))
+			{
+				continue;
+			}
+			worst = member;
+			worstPct = hp;
+		}
+		return worst;
+	}
+
+	/**
 	 * The most hurt living party member in range under {@code threshold}, other than the buddy itself, that no party
 	 * support is already healing (a critically low one is healed even then), or {@code null}.
 	 */
@@ -1623,7 +1692,7 @@ public class PhantomBuddyManager implements IXmlReader
 	 * cannot be recharged in Interlude and is skipped.
 	 * @return whether the buddy acted
 	 */
-	private static boolean tryAutoRecharge(Player buddy, Player owner)
+	private static boolean tryAutoRecharge(Buddy state, Player buddy, Player owner, boolean raid)
 	{
 		final Skill rech = buddy.getKnownSkill(RECHARGE_ID);
 		if ((rech == null) || buddy.isSkillDisabled(rech) || (buddy.getCurrentMp() < rech.getMpConsume()))
@@ -1638,17 +1707,12 @@ public class PhantomBuddyManager implements IXmlReader
 			{
 				continue;
 			}
-			final int mp = member.getCurrentMpPercent();
-			if (mp >= PhantomPartyManager.RECHARGE_MP_PERCENT)
+			// Server line and role order, or the member's module Recharge band (FPC-641).
+			final int score = PhantomPartySupport.rechargeScore(buddy, member, PhantomPartyManager.getInstance().roleOf(member), raid, PhantomPartyManager.RECHARGE_MP_PERCENT, state.rechargeTopping);
+			if (score < 0)
 			{
 				continue;
 			}
-			final int prio = PhantomPartyManager.rechargePriority(PhantomPartyManager.getInstance().roleOf(member), mp);
-			if (prio < 0)
-			{
-				continue;
-			}
-			final int score = (prio * 1000) + mp;
 			if (score < bestScore)
 			{
 				bestScore = score;

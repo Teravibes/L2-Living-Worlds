@@ -224,6 +224,11 @@ buffs) -> ...)` drops or reorders the buffs it keeps up. The server still decide
 `docs/MODULE_FRAMEWORK.md` section 3.11. Scripts compile at Java 8 source level, so write the chooser as a lambda or
 an anonymous class, not with newer syntax.
 
+`context.support().addSupportBands((supporter, target, kind, raid) -> ...)` sets per party member when a healer heals
+and an Elder recharges: return `SupportBand.of(60, 90)` to start under 60% and top up to 90%, `SupportBand.off()` to
+leave the member to emergencies only, or `null` for the server's rules. Use the `raid` flag for a separate raid band.
+The server still picks the target over the whole party and the skill. See `docs/MODULE_FRAMEWORK.md` section 3.11.
+
 ## Listing the skills an AI can use
 
 A module that shows or toggles the skills of a phantom or an alt can ask the core the same questions the AI asks:

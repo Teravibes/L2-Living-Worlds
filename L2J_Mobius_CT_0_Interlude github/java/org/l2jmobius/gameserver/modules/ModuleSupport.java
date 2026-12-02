@@ -41,6 +41,10 @@ import org.l2jmobius.gameserver.model.skill.Skill;
  * returns a skill from the offered list wins. A chooser that returns {@code null}, or a skill that was not offered,
  * has no say, so a module can change which heal is used but can never stop a healer from healing. Buff filters are
  * applied in registration order, each on the previous list, and may only drop or reorder buffs, never add one.
+ * <p>
+ * Support bands (FPC-641) let a module set, per supporter and per party member, when a heal or a Recharge starts and
+ * when it stops: for example start healing a member at 60% HP and keep topping it up until 90%. The server still picks
+ * the target over the whole party before every cast, still heals the most hurt member first and still picks the skill.
  * Inert while no module registers anything.
  */
 public class ModuleSupport
@@ -56,6 +60,28 @@ public class ModuleSupport
 		GROUP_HEAL,
 		/** A debuff strip: every offered skill can remove a debuff the target carries. */
 		CLEANSE
+	}
+
+	/** What a support band is for. */
+	public enum BandKind
+	{
+		/** HP healing by a phantom healer or support buddy. */
+		HEAL,
+		/** Recharge (MP) by an Elder or Shillien Elder. */
+		RECHARGE
+	}
+
+	/** Gives the heal and Recharge bands for supporters a module manages. */
+	public interface SupportBands
+	{
+		/**
+		 * @param supporter the phantom healer, Elder or support buddy
+		 * @param target the party member it may heal or recharge
+		 * @param kind HEAL or RECHARGE
+		 * @param raid {@code true} while the party fights a raid boss, so a module can give a separate raid band
+		 * @return the band to use, or {@code null} to leave this member to the server's own rules
+		 */
+		SupportBand band(Player supporter, Player target, BandKind kind, boolean raid);
 	}
 
 	/** Picks the support skill for one moment. */
@@ -87,8 +113,11 @@ public class ModuleSupport
 
 	private record FilterRegistration(ModuleHandles owner, BuffFilter filter) { }
 
+	private record BandsRegistration(ModuleHandles owner, SupportBands bands) { }
+
 	private static final List<ChooserRegistration> CHOOSERS = new CopyOnWriteArrayList<>();
 	private static final List<FilterRegistration> FILTERS = new CopyOnWriteArrayList<>();
+	private static final List<BandsRegistration> BANDS = new CopyOnWriteArrayList<>();
 
 	private final ModuleHandles _handles;
 
@@ -109,6 +138,47 @@ public class ModuleSupport
 	{
 		FILTERS.add(new FilterRegistration(_handles, Objects.requireNonNull(filter)));
 		_handles.record("support buff filter");
+	}
+
+	/** Let this module set when phantom supporters heal and recharge each party member (see {@link SupportBand}). */
+	public void addSupportBands(SupportBands bands)
+	{
+		BANDS.add(new BandsRegistration(_handles, Objects.requireNonNull(bands)));
+		_handles.record("support bands");
+	}
+
+	/** @return {@code true} if any module registered support bands, so the core can skip asking otherwise */
+	public static boolean bandsActive()
+	{
+		return !BANDS.isEmpty();
+	}
+
+	/**
+	 * Core-only: the band a supporter uses for one member.
+	 * @return the first module's answer, or {@code null} to use the server's own rules
+	 */
+	public static SupportBand band(Player supporter, Player target, BandKind kind, boolean raid)
+	{
+		if (BANDS.isEmpty() || (supporter == null) || (target == null))
+		{
+			return null;
+		}
+		for (BandsRegistration registration : BANDS)
+		{
+			try
+			{
+				final SupportBand answer = registration.bands().band(supporter, target, kind, raid);
+				if (answer != null)
+				{
+					return answer;
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "Support bands from module '" + registration.owner().getModuleId() + "' failed.", e);
+			}
+		}
+		return null;
 	}
 
 	/** @return {@code true} if any module registered a chooser, so the core can skip building the options otherwise */

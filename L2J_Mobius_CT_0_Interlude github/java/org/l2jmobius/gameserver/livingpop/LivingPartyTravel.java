@@ -419,7 +419,7 @@ public final class LivingPartyTravel implements BiPredicate<Player, Player>
 	{
 		for (Player player : World.getInstance().getVisibleObjectsInRange(bot, Player.class, SEEN_RANGE))
 		{
-			if ((player.getClient() != null) && !player.getClient().isDetached())
+			if ((player.getClient() != null) && !player.getClient().isDetached() && !player.isBotIgnored())
 			{
 				return true;
 			}

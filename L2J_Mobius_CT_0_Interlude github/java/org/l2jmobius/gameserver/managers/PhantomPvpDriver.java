@@ -626,7 +626,7 @@ final class PhantomPvpDriver
 	 */
 	public boolean validPvpOpponent(Player phantom, Player target)
 	{
-		if ((target == null) || (target == phantom))
+		if ((target == null) || (target == phantom) || target.isBotIgnored()) // a module's test dummy is nobody's opponent
 		{
 			return false;
 		}
@@ -792,7 +792,7 @@ final class PhantomPvpDriver
 		final boolean inParty = phantom.isInParty();
 		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
 		{
-			if ((p == phantom) || p.isDead())
+			if ((p == phantom) || p.isDead() || p.isBotIgnored())
 			{
 				continue;
 			}
@@ -1267,7 +1267,7 @@ final class PhantomPvpDriver
 	public boolean isRealPlayer(Player p)
 	{
 		final PhantomData other = (p == null) ? null : _mgr._phantoms.get(p.getObjectId());
-		return (p != null) && ((other == null) || other.autopilot);
+		return (p != null) && !p.isBotIgnored() && ((other == null) || other.autopilot);
 	}
 
 	/**
@@ -1291,7 +1291,7 @@ final class PhantomPvpDriver
 		final List<Player> real = new ArrayList<>();
 		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, LIVING_ATTACKER_RANGE))
 		{
-			if ((p != phantom) && !p.isDead() && ((phantom.getParty() == null) || (phantom.getParty() != p.getParty())))
+			if ((p != phantom) && !p.isDead() && !p.isBotIgnored() && ((phantom.getParty() == null) || (phantom.getParty() != p.getParty())))
 			{
 				others.add(p);
 				if (isRealPlayer(p))
@@ -2060,7 +2060,7 @@ final class PhantomPvpDriver
 		double bestDistance = Double.MAX_VALUE;
 		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, DUEL_NOTICE_RANGE))
 		{
-			if ((p == phantom) || p.isDead() || p.isInDuel() || (p.getPvpFlag() != 0) || p.isProcessingRequest() || !p.canDuel())
+			if ((p == phantom) || p.isDead() || p.isBotIgnored() || p.isInDuel() || (p.getPvpFlag() != 0) || p.isProcessingRequest() || !p.canDuel())
 			{
 				continue;
 			}
@@ -2102,7 +2102,7 @@ final class PhantomPvpDriver
 	{
 		for (Player p : World.getInstance().getVisibleObjectsInRange(center, Player.class, range))
 		{
-			if (!_mgr.isPhantom(p))
+			if (!_mgr.isPhantom(p) && !p.isBotIgnored())
 			{
 				return true;
 			}

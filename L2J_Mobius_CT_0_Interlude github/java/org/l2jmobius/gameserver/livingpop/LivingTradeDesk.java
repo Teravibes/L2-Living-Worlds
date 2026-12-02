@@ -612,7 +612,7 @@ final class LivingTradeDesk implements FakePlayerChatManager.LivingTradeAnswers
 	{
 		for (Player player : World.getInstance().getPlayers())
 		{
-			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot())
+			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot() && !player.isBotIgnored())
 			{
 				return true;
 			}

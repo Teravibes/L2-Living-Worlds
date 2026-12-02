@@ -1883,7 +1883,7 @@ public final class LivingSieges
 	{
 		for (Player player : siege.getPlayersInZone())
 		{
-			if ((player != null) && (player.getClient() != null) && !player.isBuddyBot())
+			if ((player != null) && (player.getClient() != null) && !player.isBuddyBot() && !player.isBotIgnored())
 			{
 				return true;
 			}

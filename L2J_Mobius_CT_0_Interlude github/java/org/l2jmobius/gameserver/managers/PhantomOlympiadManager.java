@@ -499,7 +499,7 @@ public class PhantomOlympiadManager
 		final PhantomManager phantoms = PhantomManager.getInstance();
 		for (Player player : World.getInstance().getPlayers())
 		{
-			if (player.isOnline() && !phantoms.isPhantom(player))
+			if (player.isOnline() && !phantoms.isPhantom(player) && !player.isBotIgnored())
 			{
 				return player;
 			}

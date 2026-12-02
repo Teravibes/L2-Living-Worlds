@@ -176,6 +176,9 @@ Each returns a neutral value when empty, so the stock server is unaffected. Know
 These are added one at a time, only when a real module needs them, and always generic. A module-specific
 constant never enters a stock method.
 
+`Player.setBotIgnored(true)` marks a clientless test character (a target dummy) that no bot treats as a real player: not a PvP opponent
+(self defense, reaction, party and clan defense, duels, cursed-weapon seeking), not a grudge or kill-steal source, and not an observer that wakes a sleeping bot. It is not saved. Party assist on a leader's target is not affected.
+
 Every hook declares its composition rule and a deterministic order, so the result never depends on filesystem
 iteration:
 

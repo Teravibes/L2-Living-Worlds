@@ -2518,7 +2518,7 @@ final class LivingPopulationRaidRuntime
 			}
 			for (Player player : World.getInstance().getPlayers())
 			{
-				if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot() && (player.calculateDistance2D(npc) < RAID_PLAYER_RANGE))
+				if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot() && !player.isBotIgnored() && (player.calculateDistance2D(npc) < RAID_PLAYER_RANGE))
 				{
 					return false; // a player is there
 				}
@@ -2675,7 +2675,7 @@ final class LivingPopulationRaidRuntime
 			for (Player candidate : World.getInstance().getPlayers())
 			{
 				// shortcut: the distance is flat (x and y only), so a player on another floor below or above a tower lair counts too; use 3D when that keeps bots out needlessly
-				if ((candidate != null) && candidate.isOnline() && (candidate.getClient() != null) && !candidate.isBuddyBot() && ((Math.hypot(candidate.getX() - at.x(), candidate.getY() - at.y()) < RAID_PLAYER_RANGE) || ((zone != null) && zone.isCharacterInZone(candidate)) || ((extra != null) && extra.isCharacterInZone(candidate))))
+				if ((candidate != null) && candidate.isOnline() && (candidate.getClient() != null) && !candidate.isBuddyBot() && !candidate.isBotIgnored() && ((Math.hypot(candidate.getX() - at.x(), candidate.getY() - at.y()) < RAID_PLAYER_RANGE) || ((zone != null) && zone.isCharacterInZone(candidate)) || ((extra != null) && extra.isCharacterInZone(candidate))))
 				{
 					return true;
 				}
@@ -2684,7 +2684,7 @@ final class LivingPopulationRaidRuntime
 			{
 				for (org.l2jmobius.gameserver.model.actor.Creature attacker : npc.getAttackByList())
 				{
-					if ((attacker instanceof Player player) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot())
+					if ((attacker instanceof Player player) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot() && !player.isBotIgnored())
 					{
 						return true; // a real player has hit it: it is engaged, whatever its combat flag says now
 					}

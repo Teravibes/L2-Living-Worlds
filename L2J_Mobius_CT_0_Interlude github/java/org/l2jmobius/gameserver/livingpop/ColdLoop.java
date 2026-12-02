@@ -1277,7 +1277,7 @@ public final class ColdLoop
 		final List<Integer> xy = new ArrayList<>();
 		for (Player player : World.getInstance().getPlayers())
 		{
-			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.getClient().isDetached() && !player.isBuddyBot())
+			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.getClient().isDetached() && !player.isBuddyBot() && !player.isBotIgnored())
 			{
 				xy.add(player.getX());
 				xy.add(player.getY());

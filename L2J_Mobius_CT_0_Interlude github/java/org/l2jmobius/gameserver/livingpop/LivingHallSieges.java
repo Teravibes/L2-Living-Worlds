@@ -955,7 +955,7 @@ final class LivingHallSieges
 		}
 		for (Player player : zone.getPlayersInside())
 		{
-			if ((player != null) && (player.getClient() != null) && !player.isBuddyBot())
+			if ((player != null) && (player.getClient() != null) && !player.isBuddyBot() && !player.isBotIgnored())
 			{
 				return true;
 			}

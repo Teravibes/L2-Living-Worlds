@@ -431,6 +431,8 @@ public class Player extends Playable
 	private String _htmlPrefix = "";
 	
 	private volatile boolean _isOnline = false;
+	/** A module marked this clientless test character (a target dummy): no bot treats it as a real player. Not saved. */
+	private volatile boolean _botIgnored = false;
 	private boolean _offlinePlay = false;
 	private boolean _enteredWorld = false;
 	private long _onlineTime;
@@ -7878,6 +7880,24 @@ public class Player extends Playable
 		{
 			LOGGER.log(Level.WARNING, "Could not store char item reuse data: ", e);
 		}
+	}
+	
+	/**
+	 * Marks (or unmarks) this character as one no bot may treat as a real player: not a PvP opponent, not a threat, not an observer that wakes a sleeping bot. For a module's clientless
+	 * test character. Not saved to the database.
+	 * @param value {@code true} to make bots ignore this character
+	 */
+	public void setBotIgnored(boolean value)
+	{
+		_botIgnored = value;
+	}
+	
+	/**
+	 * @return {@code true} if bots ignore this character (see {@link #setBotIgnored})
+	 */
+	public boolean isBotIgnored()
+	{
+		return _botIgnored;
 	}
 	
 	/**

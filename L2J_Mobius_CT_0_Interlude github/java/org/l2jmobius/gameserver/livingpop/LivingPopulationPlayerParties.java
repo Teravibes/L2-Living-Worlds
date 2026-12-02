@@ -353,7 +353,7 @@ final class LivingPopulationPlayerParties
 
 	static boolean mayAskToGroup(Player live, Player other)
 	{
-		return (other != null) && !PhantomManager.getInstance().isPhantom(other) && (other.getClient() != null) && !other.getClient().isDetached() && other.isOnline() && !other.isInParty() //
+		return (other != null) && !other.isBotIgnored() && !PhantomManager.getInstance().isPhantom(other) && (other.getClient() != null) && !other.getClient().isDetached() && other.isOnline() && !other.isInParty() //
 			&& !other.isProcessingRequest() && !other.isPartyBanned() && (CursedWeaponsManager.getInstance().checkOwnsWeaponId(other.getObjectId()) < 0) //
 			&& (Math.abs(live.getLevel() - other.getLevel()) <= PARTY_LEVEL_GAP);
 	}

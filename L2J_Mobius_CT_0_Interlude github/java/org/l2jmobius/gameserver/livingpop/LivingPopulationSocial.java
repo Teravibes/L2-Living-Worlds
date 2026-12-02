@@ -1335,9 +1335,9 @@ final class LivingPopulationSocial
 		{
 			return false;
 		}
-		if (ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && _host.handleRequestCommand(sender, bot, text))
+		if (_host.handleRequestCommand(sender, bot, text))
 		{
-			return true; // a command for her gear trade: she answered it
+			return true; // a command for a gear crafter's trade (any of them since FPC-636): it answered it
 		}
 		final LivingClans clans = _host.clans();
 		if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()) && (LivingChat.asksToJoinClan(text) || (answersRecruiting(bot) && LivingChat.asksToJoin(text))))

@@ -926,6 +926,12 @@ public final class ColdLife
 			return false;
 		}
 
+		/** @return the crafter a real player's request asked, by id (0: the Merchant; FPC-636) */
+		default long gearPlayerCrafter(long playerId)
+		{
+			return 0L;
+		}
+
 		/** @return the hunter (cold row) with this id, or null */
 		default ColdBot gearBot(long botId)
 		{

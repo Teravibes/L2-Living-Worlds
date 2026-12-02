@@ -420,6 +420,13 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 	}
 
 	@Override
+	public long gearPlayerCrafter(long playerId)
+	{
+		final PlayerRequests.Request request = _host.requests().of(playerId);
+		return (request == null) ? 0L : request.crafter();
+	}
+
+	@Override
 	public ColdBot gearBot(long botId)
 	{
 		for (ColdBot bot : _host.bots())

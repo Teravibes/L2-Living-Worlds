@@ -28,9 +28,9 @@ import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 
 /**
- * The market page on the Community Board (FPC-594): what the bot stalls sell and buy right now, and what the Merchant can
- * craft, with item icons, a name search, town, grade and sort filters and pages. A row can mark its stall on the radar, and a
- * craft row can be ordered from the Merchant. It only reads: buying and selling happen at the stall, as with a player store.
+ * The market page on the Community Board (FPC-594): what the bot stalls sell and buy right now, and what the gear crafters
+ * can craft, with item icons, a name search, town, grade and sort filters and pages. A row can mark its stall on the radar, and a
+ * craft row can be ordered from the crafter that offers it (FPC-636; before only the Merchant). It only reads: buying and selling happen at the stall, as with a player store.
  */
 final class MarketBoard
 {
@@ -46,8 +46,8 @@ final class MarketBoard
 
 		List<String> towns();
 
-		/** @return what the Merchant can craft now and its quote for this player; empty without her */
-		List<Quote> merchantQuotes(long playerId);
+		/** @return what the gear crafters can craft now for this player, each piece from the crafter that quotes it lowest (FPC-636) */
+		List<Quote> craftQuotes(long playerId);
 
 		/** @return whether players can post buy orders (FPC-598) */
 		boolean playerOrdersOn();
@@ -66,11 +66,14 @@ final class MarketBoard
 	}
 
 	/**
-	 * A piece the Merchant can craft now.
+	 * A piece a crafter can craft now.
 	 * @param productId the piece
-	 * @param price about what she asks
+	 * @param price about what it asks
+	 * @param crafterId the crafter
+	 * @param crafter its name
+	 * @param town where it is (empty when unknown)
 	 */
-	record Quote(int productId, long price)
+	record Quote(int productId, long price, long crafterId, String crafter, String town)
 	{
 	}
 
@@ -186,7 +189,7 @@ final class MarketBoard
 		}
 		if (view.tab() == 2)
 		{
-			craftPage(html, host.merchantQuotes(playerId), view);
+			craftPage(html, host.craftQuotes(playerId), view);
 		}
 		else if (view.tab() == 3)
 		{
@@ -364,7 +367,7 @@ final class MarketBoard
 	}
 
 	/**
-	 * The Craft tab's rows: what the Merchant can make for this player now, at about what price.
+	 * The Craft tab's rows: what the crafters can make for this player now, who, and at about what price.
 	 * @param html the page so far
 	 * @param quotes her quotes
 	 * @param view what to show
@@ -383,19 +386,19 @@ final class MarketBoard
 		rows.sort((view.sort() == 2) ? byName : (view.sort() == 1) ? Comparator.comparingLong(Quote::price).reversed().thenComparing(byName) : Comparator.comparingLong(Quote::price).thenComparing(byName));
 		final int pages = Math.max(1, (rows.size() + ROWS - 1) / ROWS);
 		final int page = Math.min(view.page(), pages - 1);
-		html.append("<table width=610><tr><td width=36></td><td width=300>Sateya can make now</td><td width=110 align=right>About</td><td width=20></td><td width=144></td></tr>");
+		html.append("<table width=610><tr><td width=36></td><td width=230>Crafters can make now</td><td width=90 align=right>About</td><td width=10></td><td width=170>Crafter</td><td width=74></td></tr>");
 		for (Quote quote : rows.subList(page * ROWS, Math.min(rows.size(), (page + 1) * ROWS)))
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(quote.productId());
-			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", quote.price())).append("</font></td><td></td><td><button value=\"Order\" action=\"bypass ").append(COMMAND).append(" order ").append(quote.productId()).append(' ').append(view.with(2, view.town(), view.grade(), view.sort(), page).args()).append("\" width=60 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr>");
+			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", quote.price())).append("</font></td><td></td><td>").append(clean(quote.crafter())).append(quote.town().isEmpty() ? "" : (" (" + clean(shortTown(quote.town())) + ")")).append("</td><td><button value=\"Order\" action=\"bypass ").append(COMMAND).append(" order ").append(quote.productId()).append('_').append(quote.crafterId()).append(' ').append(view.with(2, view.town(), view.grade(), view.sort(), page).args()).append("\" width=60 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr>");
 		}
 		html.append("</table>");
 		if (rows.isEmpty())
 		{
-			html.append("<br><table width=610><tr><td align=center>Sateya can't make anything that matches right now: she needs the materials in town stock and the recipe.</td></tr></table>");
+			html.append("<br><table width=610><tr><td align=center>No crafter can make anything that matches right now: they need the materials in town stock and the recipe.</td></tr></table>");
 		}
 		pager(html, view, page, pages, rows.size());
-		html.append("<br><table width=610><tr><td><font color=\"808080\">Order sets the materials aside and puts you first in her queue, the same as whispering her the item name. She whispers you when it is ready; pay when you trade. One request an hour.</font></td></tr></table>");
+		html.append("<br><table width=610><tr><td><font color=\"808080\">Order goes to the crafter shown: it sets the materials aside and puts you first in its queue, the same as whispering it 'craft' and the item name. Any gear crafter takes jobs that way. It whispers you when it is ready; pay when you trade with it. One job at a time, one request an hour.</font></td></tr></table>");
 	}
 
 	/** The player's own buy orders (FPC-598): a form to post one, the open ones with Cancel, and what waits to be collected. */

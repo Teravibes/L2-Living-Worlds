@@ -740,6 +740,23 @@ A custom bot (below) is never removed this way: the `remove` list skips it (logg
 Reduce; switch its design off instead. A population reset removes custom bots with the rest and switches their designs off.
 The same file carries the control panel's custom bot requests (`"custom":[{"op":"save"|"on"|"off"|"delete", ...}]`).
 
+## Own names and clan titles
+
+Two plain text files in this module's `config/` folder let the host name living bots and give clan members titles. The server
+writes each one with only its comment lines when it is missing; patches never ship them, so the host's lists stay theirs. One
+entry a line; blank lines and lines starting with `#` are skipped, and a repeated entry counts once. Edits are read while the
+server runs.
+
+- **`names.txt`.** A new living bot takes a free name from this list, picked at random, before any generated name. A name is
+  skipped when it is longer than 16 characters, has a space or a symbol, breaks the character name rules (`CnameTemplate`,
+  `ForbiddenNames`, fake player names), or a character already has it; skipped names are logged once. When the list is empty or
+  used up, names come from the syllable generator as before. Bots already born keep their names (a population reset gives the
+  list to the new population).
+- **`titles.txt`.** Every living bot in a living clan of level 3 or higher (the level a clan needs to give titles) that wears no
+  title takes one from this list, picked at random, on the clan pass (`ClanPassMinutes`). A worn title is never changed, and a bot
+  that leaves its clan loses its title, as any member does. Titles longer than 16 characters are skipped. An empty list gives no
+  titles.
+
 ## Custom bots
 
 Living Population bots designed by hand: a GM, the control panel's **Custom bots** page, or (when the host allows it) a player on

@@ -86,6 +86,9 @@ game/data/xsd/teleporterData.xsd
 # and 19 hunting spots no longer underground in zones.xml; module.ini, MODULE.md, LivingPopulationModule.java,
 # zones.xml and tools/l2admin/index.html are already listed. The ready-made phase file is new:
 game/modules/living-population/config/phase-example.txt
+# Own living bot names and clan titles (FPC-635): the server writes empty names.txt and titles.txt in the Living
+# Population config folder at its next start. They are never shipped, so a tester's lists are kept. MODULE.md and
+# LivingPopulationModule.java are already listed.
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

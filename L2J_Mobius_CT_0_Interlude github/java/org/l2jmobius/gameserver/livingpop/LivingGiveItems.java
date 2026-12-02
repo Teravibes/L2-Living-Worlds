@@ -1091,7 +1091,7 @@ final class LivingGiveItems
 	}
 
 	/**
-	 * Every item of the server's own item data, custom ones included: {"items":[{"i":id,"n":name,"g":grade,"s":1 if it stacks,
+	 * Every item of the server's own item data, custom ones included: {"maxEnchant":the server's enchant limit for a gift,"items":[{"i":id,"n":name,"g":grade,"s":1 if it stacks,
 	 * "c":"g" gear | "r" recipe | "s" supply | "o" other, ...}]}. Gear adds "k" (slot kind), "t" (weapon or armor type; helmets,
 	 * gloves and boots list the set types joined by |), "m" magic weapon, "h" two-handed, "f" full body; a recipe adds "p"
 	 * (product id), "pn" (product name), "pg" (product grade), "d" dwarven, "l" level, "r" success rate, "u" 1 when the simulated
@@ -1109,7 +1109,7 @@ final class LivingGiveItems
 		{
 			coldRecipes.add(recipe.recipeItemId());
 		}
-		final StringBuilder sb = new StringBuilder(1 << 20).append("{\"generatedAt\":").append(System.currentTimeMillis()).append(",\"items\":[");
+		final StringBuilder sb = new StringBuilder(1 << 20).append("{\"generatedAt\":").append(System.currentTimeMillis()).append(",\"maxEnchant\":").append(maxEnchant()).append(",\"items\":[");
 		boolean first = true;
 		for (ItemTemplate item : ItemData.getInstance().getAllItems())
 		{

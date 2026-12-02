@@ -5549,8 +5549,6 @@ const LP_GIVE_MAX_LIST = 150;
 const LP_GIVE_WAIT_MS = 60000; // how long after the snapshot moved on an unanswered request is given up
 const LP_GIVE_STALE_MS = 30000; // a snapshot older than this: the server is taken to be off
 const LP_GIVE_ASK_MS = 30000; // how long the picker waits for the describe answer before saying the server is not answering
-// shortcut: 16 is the stock top maxEnchant of EnchantItemData.xml; used only when the snapshot has no give.maxEnchant (a server off, or an older module). The server checks the real limit when it applies the gift. Upgrade by writing the limit into the item catalog header.
-const LP_GIVE_FALLBACK_MAX_ENCHANT = 16;
 const lpGive = { cat: null, catStamp: 0, g: null, sent: [], timer: null, asking: null, askTimer: null, waitMask: null };
 
 // The bot card's and bot page's "Give item" button (lpOnClick sends data-lp-act="give" here); none while the bot is being removed.
@@ -5568,7 +5566,8 @@ function lpGiveOffline(){
   return wrote > 0 && Date.now() - wrote > LP_GIVE_STALE_MS;
 }
 function lpGiveMaxEnchant(b){
-  return Math.floor(Number(b && b.give && b.give.maxEnchant)) || LP_GIVE_FALLBACK_MAX_ENCHANT;
+  // The bot's give data, else the item catalog's header (written at server start, so it is there with the server off); else null: no upper limit here, the server checks when it applies the gift.
+  return Math.floor(Number(b && b.give && b.give.maxEnchant)) || Math.floor(Number(lpGive.cat && lpGive.cat.maxEnchant)) || null;
 }
 // Gear that can carry an enchant: given to an equip slot, or to a live bot's bag.
 function lpGiveEnchantable(b, slot, item){
@@ -5723,7 +5722,7 @@ async function lpGiveLoadCatalog(){
     const data = JSON.parse(await file.text());
     const byId = {};
     (data.items || []).forEach(e => { byId[e.i] = e; });
-    lpGive.cat = { items: data.items || [], byId };
+    lpGive.cat = { items: data.items || [], byId, maxEnchant: data.maxEnchant }; // maxEnchant: the server's limit, absent in a catalog an older module wrote
     lpGive.catStamp = file.lastModified;
     return null;
   }catch(err){
@@ -5924,7 +5923,8 @@ function lpGiveRenderList(g){
   if (row){
     row.hidden = !enchantable;
     const box = row.querySelector("#lpGiveEnchant");
-    if (box) box.max = String(lpGiveMaxEnchant(g.b));
+    const top = lpGiveMaxEnchant(g.b);
+    if (box){ if (top) box.max = String(top); else box.removeAttribute("max"); }
   }
   const sentence = body.querySelector("#lpGiveSentence");
   if (sentence) sentence.textContent = lpGiveSentence(g.b, slot, g.item, g.count, enchantable ? lpGiveEnchantOf(g) : 0);
@@ -5970,7 +5970,7 @@ async function lpGiveSend(g){
   const enchantable = lpGiveEnchantable(g.b, slot, g.item);
   const enchant = enchantable ? lpGiveEnchantOf(g) : 0;
   const maxEnchant = lpGiveMaxEnchant(g.b);
-  if (enchantable && !(Number.isInteger(enchant) && enchant >= 0 && enchant <= maxEnchant)){ toast("The enchant must be a whole number from 0 to " + maxEnchant + ".", true); return; }
+  if (enchantable && !(Number.isInteger(enchant) && enchant >= 0 && (!maxEnchant || enchant <= maxEnchant))){ toast("The enchant must be a whole number from 0" + (maxEnchant ? " to " + maxEnchant : "") + ".", true); return; }
   const entry = lpGiveEntry(g.b, slot, g.item, g.count, g.showAll, enchant);
   if (!entry){ toast("Pick an item first.", true); return; }
   try{

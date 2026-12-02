@@ -839,7 +839,7 @@ refused, `message`, `at`).
 
 `enchant` (optional whole number, default 0) puts an enchant level on gear: only a weapon, armor piece, shield or jewelry that
 the game can enchant, given to an equip slot or to a live bot's bag (one item). It must be 0 to the server's highest enchant for a
-gift (`maxEnchant` in the snapshot's give object): the highest `maxEnchant` of the scrolls in `EnchantItemData.xml`, held
+gift (`maxEnchant` in the snapshot's give object and in the item catalog's header, so the panel knows it with the server off): the highest `maxEnchant` of the scrolls in `EnchantItemData.xml`, held
 under the `EnchantItemGroups.xml` limits while `OverEnchantProtection` is on (which would delete a piece above them); above
 that, or on anything else, it is refused and nothing changes. A simulated bot's worn piece gets the level through the same per-item
 enchant record its own Enchanting uses, and what it replaces keeps its own in the bag; a live bot's item gets it before it is

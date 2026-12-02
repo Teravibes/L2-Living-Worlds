@@ -150,7 +150,11 @@ check(lpGiveSentence(bot(true), wslot, cat[0], 1, 6) === "Equips +6 Long Sword o
 check(lpGiveSentence(bot(true), wslot, cat[0], 1, 0) === "Equips Long Sword on Tester; Long Sword goes to its bag.", "+0 reads as before");
 check(lpGiveEntry(bot(true), wslot, cat[0], 1, false, 6).enchant === 6, "the request carries enchant");
 check(lpGiveEntry(bot(true), slot(bot(true), "potion"), cat[5], 3, false, 6).enchant === undefined, "a supply request carries none");
-check(lpGiveMaxEnchant(bot(true)) === 16 && lpGiveMaxEnchant({ give: { maxEnchant: 12 } }) === 12, "the max comes from the snapshot's give object, else the marked fallback");
+check(lpGiveMaxEnchant({ give: { maxEnchant: 12 } }) === 12, "the max comes from the snapshot's give object");
+check(lpGiveMaxEnchant(bot(true)) === null, "neither the give object nor the catalog carries one: no upper limit here");
+lpGive.cat.maxEnchant = 15;
+check(lpGiveMaxEnchant(bot(true)) === 15 && lpGiveMaxEnchant({ give: { maxEnchant: 12 } }) === 12, "the catalog's max is used with the server off; the bot's own wins");
+lpGive.cat.maxEnchant = undefined;
 
 console.log(">>> server off: opens from the last snapshot");
 Date.now = () => 1000000;
@@ -235,6 +239,9 @@ Date.now = realNow;
   check(queuedGift && queuedGift.enchant === 6 && queuedGift.kind === "EQUIP" && queuedGift.force === false, "the gift is written to the request file with its enchant, force off");
   check(lpGive.sent[0] && lpGive.sent[0].queued === true && lpGive.sent[0].state === "waiting" && /\+6 Long Sword/.test(lpGive.sent[0].text), "it is shown as queued, with +6 in its text");
   check(!lpGiveTimedOut(lpGive.sent[0].snap), "and is not reported lost while no newer snapshot has come");
+  files["LivingPopulation-requests.json"] = "{}";
+  await lpGiveSend({ b: noGive, slotKey: "WEAPON", item: cat[0], count: 1, enchant: 40, showAll: false, offline: true, mask: { querySelector: () => ({ querySelector: () => null }) } });
+  check((JSON.parse(files["LivingPopulation-requests.json"]).give || []).some(e => e.enchant === 40), "with no known max the request still goes (the server checks)");
   Date.now = realNow;
   if (failures){ console.log("\n" + failures + " FAILED"); process.exit(1); }
   console.log("\nall ok");

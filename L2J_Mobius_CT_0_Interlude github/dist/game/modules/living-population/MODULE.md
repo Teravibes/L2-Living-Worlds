@@ -1310,7 +1310,9 @@ A Community Board tab (`_bbsmarket`, FPC-594) built in the core (`MarketBoard`, 
 - Buy: every line the bot stalls and town trader stalls sell (see `BotStalls`) and every open player sell store in a town
   (offline trade stores too, FPC-597), with price, count, seller and town. Find marks the stall or store on the radar.
 - Sell: the buy order stalls, what each bot pays and how many it still wants, and the open player buy stores.
-- My orders: the player's own buy orders (see "Players' buy orders"): post, cancel, and collect what hunters brought.
+- My orders: the player's craft job on top (the piece, the crafter and its town, queued, waiting for a yes, being made
+  or ready, and what is left to pay), then the player's own buy orders (see "Players' buy orders"): post, cancel, and
+  collect what hunters brought.
 - Craft: what the gear crafters can make now, each piece from the crafter that quotes it lowest, with its name, town
   and price. Order sends that crafter the craft order, the same as whispering `order <item>` to it; the answer comes as
   a whisper.

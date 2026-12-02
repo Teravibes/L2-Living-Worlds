@@ -3159,6 +3159,12 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public MarketBoard.CraftJob craftJob(long playerId)
+		{
+			return _orders.craftJob(playerId);
+		}
+
+		@Override
 		public String townOf(long playerId)
 		{
 			final Player player = World.getInstance().getPlayer((int) playerId);

@@ -314,12 +314,21 @@ final class ColdLifeCrafting
 	}
 
 	/**
-	 * @return whether this crafter may take this wish: never its own, and a real player's request only goes to the Merchant,
-	 *         who is the one players whisper
+	 * @return whether this crafter may take this wish: never its own, and a real player's request only goes to the crafter the
+	 *         player whispered or picked on the Market tab (FPC-636; 0, saved before, is the Merchant)
 	 */
 	private static boolean mayTake(ColdBot bot, GearOrders.Order wish, Workshop shop)
 	{
-		return (wish.botId() != bot.getId()) && (isMerchant(bot) || (shop.gearBot(wish.botId()) != null));
+		if (wish.botId() == bot.getId())
+		{
+			return false;
+		}
+		if (shop.gearBot(wish.botId()) != null)
+		{
+			return true;
+		}
+		final long asked = shop.gearPlayerCrafter(wish.botId());
+		return (asked == 0L) ? isMerchant(bot) : (asked == bot.getId());
 	}
 
 	/**

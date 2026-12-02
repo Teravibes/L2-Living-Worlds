@@ -262,6 +262,8 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/BotTraits.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyHistory.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShoutLog.java" \
+            "java/org/l2jmobius/gameserver/livingpop/LivingTrade.java" \
+            "java/org/l2jmobius/gameserver/livingpop/LivingLists.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingShouts.java" \
             "java/org/l2jmobius/gameserver/livingpop/Relationships.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingVoice.java" \
@@ -308,6 +310,8 @@ jobs:
           java -cp build/test-classes PhantomAlliedRulesTest
           java -cp build/test-classes LivingShoppingTest
           java -cp build/test-classes LivingCraftingTest
+          java -cp build/test-classes LivingTradeTest
+          java -cp build/test-classes LivingListsTest
           java -cp build/test-classes LivingQuestProgressionTest
           java -cp build/test-classes LivingPartyRulesTest
           java -cp build/test-classes LivingClanActivityTest

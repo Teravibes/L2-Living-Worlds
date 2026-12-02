@@ -124,6 +124,17 @@ public class LivingCraftingTest extends LivingTestFixtures
 		loaded.decode(copy.encode());
 		check("requests, what she laid out and the cooldown survive a restart", (loaded.of(5).mats().get(4) == 1L) && (loaded.spent(9).outlay() == 5000L) && (loaded.spent(9).mats().get(3) == 2L) && (loaded.cooldownLeft(5, t0 + 1L) > 0L));
 		check("settling returns what she kept", (loaded.settle(9) != null) && (loaded.spent(9) == null));
+		// FPC-636: a request remembers the crafter the player asked; one saved before that is the Merchant's (0).
+		final PlayerRequests crafted = new PlayerRequests();
+		crafted.open(6, "Di", 30, 103, Map.of(4, 1L), t0, 4242L);
+		crafted.ask(6, t0 + PlayerRequests.ASK_AFTER_MS);
+		crafted.confirm(6, t0 + PlayerRequests.ASK_AFTER_MS + 1L);
+		final PlayerRequests reloaded = new PlayerRequests();
+		reloaded.decode(crafted.encode());
+		check("a request keeps its crafter through ask, yes and a restart", (crafted.of(6).crafter() == 4242L) && (reloaded.of(6).crafter() == 4242L) && (reloaded.of(6).confirmedAt() > 0L));
+		final PlayerRequests old = new PlayerRequests();
+		old.decode("5|Cy|20|102|" + t0 + "|0|0|4:1\n");
+		check("a request saved before crafters were named is the Merchant's", (old.of(5) != null) && (old.of(5).crafter() == 0L) && (old.of(5).mats().get(4) == 1L));
 	}
 
 	static void testGearOrders()

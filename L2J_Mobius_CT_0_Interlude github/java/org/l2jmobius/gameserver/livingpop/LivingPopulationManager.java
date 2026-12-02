@@ -2105,7 +2105,7 @@ public class LivingPopulationManager
 		for (ColdBot crafter : _bots)
 		{
 			final Crafters.Trade trade = tradeOf(crafter);
-			if ((trade == null) || !trade.gear() || (crafter.getId() == wisher) || (!isBotId(wisher) && !ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())))
+			if ((trade == null) || !trade.gear() || (crafter.getId() == wisher) || (!isBotId(wisher) && !_orders.isPlayersCrafter(wisher, crafter)))
 			{
 				continue;
 			}
@@ -2350,8 +2350,11 @@ public class LivingPopulationManager
 		@Override public boolean isBotId(long id) { return LivingPopulationManager.this.isBotId(id); }
 		@Override public void payOwner(long id, long adena, EconomyLedger.Flow flow, String town) { LivingPopulationManager.this.payOwner(id, adena, flow, town); }
 		@Override public void tell(long playerId, String text) { LivingPopulationManager.this.tell(playerId, text); }
+		@Override public void tellAs(long playerId, String crafter, String text) { LivingPopulationManager.this.tellAs(playerId, crafter, text); }
 		@Override public void whisper(Player player, String name, String text) { LivingPopulationManager.this.whisper(player, name, text); }
 		@Override public GearCrafting.Market snapshotMarket(double share, long forPlayer) { return LivingPopulationManager.this.snapshotMarket(share, forPlayer); }
+		@Override public GearCrafting.Market snapshotMarket(double share, long forPlayer, long crafter) { return LivingPopulationManager.this.snapshotMarket(share, forPlayer, crafter); }
+		@Override public Crafters.Trade tradeOf(ColdBot bot) { return LivingPopulationManager.this.tradeOf(bot); }
 		@Override public GearCrafting.Recipe gearRecipeOf(int productId) { return LivingPopulationManager.this.gearRecipeOf(productId); }
 		@Override public List<GearCrafting.Recipe> gearRecipeList() { return LivingPopulationManager.this.gearRecipeList(); }
 	});
@@ -2493,9 +2496,9 @@ public class LivingPopulationManager
 		for (ColdBot crafter : _bots)
 		{
 			final Crafters.Trade trade = tradeOf(crafter);
-			if ((trade != null) && trade.gear() && (crafter.getId() != wisher) && (isBotId(wisher) || ShotCrafting.MERCHANT.equalsIgnoreCase(crafter.getName())) && GearCrafting.craftable(recipe, crafter.getLevel(), crafter.getGearRecipes(), withHeld(market, crafter.getId())))
+			if ((trade != null) && trade.gear() && (crafter.getId() != wisher) && (isBotId(wisher) || _orders.isPlayersCrafter(wisher, crafter)) && GearCrafting.craftable(recipe, crafter.getLevel(), crafter.getGearRecipes(), withHeld(market, crafter.getId())))
 			{
-				return true; // a player's request is only for the Merchant
+				return true; // a player's request is only for the crafter it asked (FPC-636)
 			}
 		}
 		return false;
@@ -2877,8 +2880,14 @@ public class LivingPopulationManager
 		return false;
 	}
 
-	/** Sateya whispers a real player (nothing when it is a bot or offline). */
+	/** The crafter of the player's craft job (FPC-636), else the Merchant, whispers a real player (nothing when it is a bot or offline). */
 	private void tell(long playerId, String text)
+	{
+		tellAs(playerId, _orders.crafterName(playerId), text);
+	}
+
+	/** This crafter whispers a real player (nothing when it is a bot or offline). */
+	private void tellAs(long playerId, String crafter, String text)
 	{
 		for (ColdBot bot : _bots)
 		{
@@ -2887,7 +2896,7 @@ public class LivingPopulationManager
 				return; // a hunter, not a player
 			}
 		}
-		whisper(World.getInstance().getPlayer((int) playerId), ShotCrafting.MERCHANT, text);
+		whisper(World.getInstance().getPlayer((int) playerId), (crafter == null) ? ShotCrafting.MERCHANT : crafter, text);
 	}
 
 	private Set<Integer> keepItems()
@@ -2960,16 +2969,16 @@ public class LivingPopulationManager
 		return _orders.handleRequestCommand(sender, bot, text);
 	}
 
-	/** @return Sateya's answer to a gear trade command (population thread) */
+	/** @return the crafter's answer to a gear trade command (population thread) */
 	private String requestAnswer(Player sender, ColdBot bot, String line, String lower)
 	{
 		return _orders.requestAnswer(sender, bot, line, lower);
 	}
 
 	/** Makes a player's request: sets aside the stock its piece needs and queues it. @return what she says */
-	private String playerRequest(Player sender, String what, long now)
+	private String playerRequest(Player sender, ColdBot crafter, String what, long now)
 	{
-		return _orders.playerRequest(sender, what, now);
+		return _orders.playerRequest(sender, crafter, what, now);
 	}
 
 	/** The player is with Sateya in the sale town: it pays and takes its piece. @return what she says */
@@ -3061,7 +3070,7 @@ public class LivingPopulationManager
 		return _stalls.json();
 	}
 
-	/** The Community Board market page (FPC-594): reads the stalls and what Sateya can craft. */
+	/** The Community Board market page (FPC-594): reads the stalls and what the gear crafters can craft (FPC-636). */
 	private final MarketBoard.Host _marketBoard = new MarketBoard.Host()
 	{
 		@Override
@@ -3094,24 +3103,33 @@ public class LivingPopulationManager
 		}
 
 		@Override
-		public List<MarketBoard.Quote> merchantQuotes(long playerId)
+		public List<MarketBoard.Quote> craftQuotes(long playerId)
 		{
-			final ColdBot merchant = merchantBot();
-			if ((merchant == null) || (_merchant == null) || (_merchant.gear() == null))
+			if ((_merchant == null) || (_merchant.gear() == null))
 			{
 				return List.of();
 			}
-			final GearCrafting.Market market = snapshotMarket(0.7, playerId); // the same look as her answer to an order, so the page never offers what she then turns down
-			final List<MarketBoard.Quote> quotes = new ArrayList<>();
-			for (GearCrafting.Recipe recipe : gearRecipeList())
+			// Every crafter of the gear trade takes players' jobs (FPC-636): each piece is offered by the crafter that quotes it lowest, with the same look
+			// as that crafter's answer to the order, so the page never offers what it then turns down.
+			final Map<Integer, MarketBoard.Quote> best = new HashMap<>();
+			for (ColdBot crafter : _bots)
 			{
-				final GearCrafting.Quote quote = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX);
-				if (quote != null)
+				if (!_orders.takesPlayerCrafts(crafter))
 				{
-					quotes.add(new MarketBoard.Quote(recipe.productId(), quote.price()));
+					continue;
+				}
+				final GearCrafting.Market market = snapshotMarket(0.7, playerId, crafter.getId());
+				for (GearCrafting.Recipe recipe : gearRecipeList())
+				{
+					final GearCrafting.Quote quote = GearCrafting.quote(recipe, crafter.getLevel(), crafter.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX);
+					final MarketBoard.Quote held = best.get(recipe.productId());
+					if ((quote != null) && ((held == null) || (quote.price() < held.price())))
+					{
+						best.put(recipe.productId(), new MarketBoard.Quote(recipe.productId(), quote.price(), crafter.getId(), crafter.getName(), (crafter.getTown() == null) ? "" : crafter.getTown()));
+					}
 				}
 			}
-			return quotes;
+			return new ArrayList<>(best.values());
 		}
 
 		@Override
@@ -3207,28 +3225,40 @@ public class LivingPopulationManager
 		return "The stall is marked on your radar.";
 	}
 
-	/** Sends a player's craft order to Sateya, answered as a whisper on the population thread like one made in chat. @return the line the page shows */
-	private String boardOrder(Player player, String productId)
+	/**
+	 * Sends a player's craft order to the crafter the Craft tab offered it from (FPC-636), answered as a whisper on the population thread like one made
+	 * in chat.
+	 * @param token "productId_crafterId" (a bare product id, from a page drawn before FPC-636, goes to the Merchant)
+	 * @return the line the page shows
+	 */
+	private String boardOrder(Player player, String token)
 	{
-		final ColdBot merchant = merchantBot();
-		final ScheduledExecutorService executor = _executor;
-		if ((merchant == null) || (executor == null) || !productId.matches("\\d{1,9}"))
+		final String[] bits = token.split("_", 2);
+		final String productId = bits[0];
+		ColdBot crafter = merchantBot();
+		if (bits.length > 1)
 		{
-			return "Sateya is not taking orders right now.";
+			crafter = bits[1].matches("\\d{1,18}") ? botById(Long.parseLong(bits[1])) : null;
 		}
-		final String name = merchant.getName();
+		final ScheduledExecutorService executor = _executor;
+		if ((crafter == null) || !_orders.takesPlayerCrafts(crafter) || (executor == null) || !productId.matches("\\d{1,9}"))
+		{
+			return "That crafter is not taking orders right now.";
+		}
+		final ColdBot asked = crafter;
+		final String name = asked.getName();
 		executor.execute(() ->
 		{
 			try
 			{
-				whisper(player, name, playerRequest(player, productId, LivingClock.now()));
+				whisper(player, name, playerRequest(player, asked, productId, LivingClock.now()));
 			}
 			catch (Exception e)
 			{
 				LOGGER.log(Level.WARNING, "LivingPopulation: board order from " + player.getName() + " failed: " + e.getMessage(), e);
 			}
 		});
-		return "Your order went to " + name + ". Her answer comes as a whisper.";
+		return "Your order went to " + name + ". The answer comes as a whisper.";
 	}
 
 	public void setShotShops(boolean on, int pricePercent)

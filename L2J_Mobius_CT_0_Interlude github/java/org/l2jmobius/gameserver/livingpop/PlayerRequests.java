@@ -25,7 +25,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * The requests real players make of the Merchant, Sateya, for a piece of gear. A request sets aside the town stock its piece
+ * The requests real players make of a gear crafter for a piece of gear: any crafter of the gear trade, the one the player
+ * whispered or picked on the Market tab (FPC-636; before that only the Merchant, Sateya). A request sets aside the town stock its piece
  * needs (a ledger: the stock stays where it is, but nobody else's order may count it) until the order is filled. When a hunter
  * is held up by what is set aside and the request has waited {@link #ASK_AFTER_MS}, she asks the player whether to go ahead
  * now; a no, or no answer in {@link #ANSWER_MS}, releases the stock. Pure (no game types), so the standalone tests cover it.
@@ -50,9 +51,14 @@ public final class PlayerRequests
 	 * @param since when the request was made
 	 * @param askedAt when she asked the player to go ahead (0 not asked)
 	 * @param confirmedAt when the player said yes (0 not confirmed)
+	 * @param crafter the crafter the player asked (0: the Merchant, as every request saved before FPC-636)
 	 */
-	public record Request(long playerId, String name, int level, int productId, Map<Integer, Long> mats, long since, long askedAt, long confirmedAt)
+	public record Request(long playerId, String name, int level, int productId, Map<Integer, Long> mats, long since, long askedAt, long confirmedAt, long crafter)
 	{
+		public Request(long playerId, String name, int level, int productId, Map<Integer, Long> mats, long since, long askedAt, long confirmedAt)
+		{
+			this(playerId, name, level, productId, mats, since, askedAt, confirmedAt, 0L);
+		}
 	}
 
 	/** How long a player has, from the moment its piece is ready, to come and pay before she gets her money back. */
@@ -81,10 +87,19 @@ public final class PlayerRequests
 	private final Map<Long, Long> _owed = new LinkedHashMap<>(); // advances to give back to players who were offline when their order lapsed
 	private volatile boolean _dirty;
 
-	/** A player makes a request, replacing an earlier one of its own. */
+	/** A player makes a request of the Merchant, replacing an earlier one of its own. */
 	public synchronized void open(long playerId, String name, int level, int productId, Map<Integer, Long> mats, long now)
 	{
-		_requests.put(playerId, new Request(playerId, (name == null) ? "" : name.replace('|', ' '), level, productId, new TreeMap<>(mats), now, 0L, 0L));
+		open(playerId, name, level, productId, mats, now, 0L);
+	}
+
+	/**
+	 * A player makes a request, replacing an earlier one of its own.
+	 * @param crafter the crafter it asked (0: the Merchant)
+	 */
+	public synchronized void open(long playerId, String name, int level, int productId, Map<Integer, Long> mats, long now, long crafter)
+	{
+		_requests.put(playerId, new Request(playerId, (name == null) ? "" : name.replace('|', ' '), level, productId, new TreeMap<>(mats), now, 0L, 0L, Math.max(0L, crafter)));
 		_lastOpened.put(playerId, now);
 		_dirty = true;
 	}
@@ -166,7 +181,7 @@ public final class PlayerRequests
 		{
 			return false;
 		}
-		_requests.put(playerId, new Request(old.playerId(), old.name(), old.level(), old.productId(), old.mats(), old.since(), now, 0L));
+		_requests.put(playerId, new Request(old.playerId(), old.name(), old.level(), old.productId(), old.mats(), old.since(), now, 0L, old.crafter()));
 		_dirty = true;
 		return true;
 	}
@@ -186,7 +201,7 @@ public final class PlayerRequests
 		{
 			return null;
 		}
-		final Request next = new Request(old.playerId(), old.name(), old.level(), old.productId(), old.mats(), old.since(), old.askedAt(), now);
+		final Request next = new Request(old.playerId(), old.name(), old.level(), old.productId(), old.mats(), old.since(), old.askedAt(), now, old.crafter());
 		_requests.put(playerId, next);
 		_dirty = true;
 		return next;
@@ -277,7 +292,7 @@ public final class PlayerRequests
 		return _dirty;
 	}
 
-	/** @return the requests as text, one a line: {@code player|name|level|product|since|asked|confirmed|item:count;item:count} */
+	/** @return the requests as text, one a line: {@code player|name|level|product|since|asked|confirmed|item:count;item:count|crafter} */
 	public synchronized String encode()
 	{
 		final StringBuilder sb = new StringBuilder();
@@ -309,7 +324,7 @@ public final class PlayerRequests
 				sb.append(first ? "" : ";").append(mat.getKey()).append(':').append(mat.getValue());
 				first = false;
 			}
-			sb.append('\n');
+			sb.append('|').append(r.crafter()).append('\n');
 		}
 		_dirty = false;
 		return sb.toString();
@@ -364,7 +379,7 @@ public final class PlayerRequests
 					}
 				}
 				final long id = Long.parseLong(p[0]);
-				_requests.put(id, new Request(id, p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3]), mats, Long.parseLong(p[4]), Long.parseLong(p[5]), Long.parseLong(p[6])));
+				_requests.put(id, new Request(id, p[1], Integer.parseInt(p[2]), Integer.parseInt(p[3]), mats, Long.parseLong(p[4]), Long.parseLong(p[5]), Long.parseLong(p[6]), (p.length > 8) && !p[8].isEmpty() ? Long.parseLong(p[8]) : 0L)); // no crafter field: saved before FPC-636, the Merchant's
 			}
 			catch (RuntimeException e)
 			{

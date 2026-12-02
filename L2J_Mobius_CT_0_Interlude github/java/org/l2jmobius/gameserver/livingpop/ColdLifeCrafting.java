@@ -229,6 +229,50 @@ final class ColdLifeCrafting
 		return true;
 	}
 
+	/**
+	 * A crafter learns the recipes it found itself (FPC-638): a gear recipe of its trade it can craft now (grade and craft level, as
+	 * {@link GearCrafting#quote} allows), or a shot recipe of its trade its level allows, that it does not know yet. The recipe
+	 * leaves its bag (or warehouse) and is learned, as if it had used it; anything else stays loot.
+	 * @return how many it learned
+	 */
+	static int learnOwnRecipes(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final Crafters.Trade trade = tradeOf(bot, context);
+		if ((trade == null) || bot.getItems().isEmpty())
+		{
+			return 0;
+		}
+		int learned = 0;
+		final Set<Integer> held = bot.getItems().held().keySet();
+		if (trade.gear())
+		{
+			for (GearCrafting.Recipe recipe : context.workshop().gearRecipes())
+			{
+				if (held.contains(recipe.recipeItemId()) && !bot.getGearRecipes().contains(recipe.recipeItemId()) && (recipe.grade() >= 1) && (recipe.grade() <= LivingSupplies.gradeFor(bot.getLevel())) && (recipe.craftLevel() <= GearCrafting.craftLevelFor(bot.getLevel())) && bot.getItems().remove(recipe.recipeItemId(), 1L))
+				{
+					bot.addGearRecipe(recipe.recipeItemId());
+					EconomyLedger.get().move(EconomyLedger.Move.RECIPES_LEARNED, bot.getTown(), recipe.recipeItemId(), 1L, 0L);
+					events.add(new DecisionLog.Event(null, "Learned the recipe it found (item " + recipe.recipeItemId() + ") and can now craft item " + recipe.productId()));
+					learned++;
+				}
+			}
+		}
+		if (trade.shots())
+		{
+			for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
+			{
+				if (held.contains(recipe.recipeItemId()) && ((bot.getRecipes() & ShotCrafting.bit(recipe)) == 0) && (bot.getLevel() >= recipe.minLevel()) && bot.getItems().remove(recipe.recipeItemId(), 1L))
+				{
+					bot.setRecipes(bot.getRecipes() | ShotCrafting.bit(recipe));
+					EconomyLedger.get().move(EconomyLedger.Move.RECIPES_LEARNED, bot.getTown(), recipe.recipeItemId(), 1L, 0L);
+					events.add(new DecisionLog.Event(null, "Learned the shot recipe it found (item " + recipe.recipeItemId() + ") for shot " + recipe.shotItemId()));
+					learned++;
+				}
+			}
+		}
+		return learned;
+	}
+
 	/** @return what this bot crafts, or null when it does not (not of the Artisan line, or no workshop) */
 	private static Crafters.Trade tradeOf(ColdBot bot, Context context)
 	{

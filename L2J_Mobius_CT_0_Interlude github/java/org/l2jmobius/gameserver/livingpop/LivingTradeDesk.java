@@ -72,6 +72,12 @@ final class LivingTradeDesk implements FakePlayerChatManager.LivingTradeAnswers
 
 		Set<Integer> shopkeeperItems();
 
+		/** @return what this bot's stall leaves out (FPC-639), as LivingPopulationStalls */
+		default Set<Integer> stallSkip(long owner)
+		{
+			return shopkeeperItems();
+		}
+
 		Random random();
 
 		boolean closing();
@@ -261,7 +267,7 @@ final class LivingTradeDesk implements FakePlayerChatManager.LivingTradeAnswers
 		{
 			return 0L;
 		}
-		for (FakePlayerStoreSupply.Offer offer : shops.stallOffers(new TownShops.Stall(town, botId), _host.shopkeeperItems()))
+		for (FakePlayerStoreSupply.Offer offer : shops.stallOffers(new TownShops.Stall(town, botId), _host.stallSkip(botId)))
 		{
 			if (offer.itemId() == itemId)
 			{

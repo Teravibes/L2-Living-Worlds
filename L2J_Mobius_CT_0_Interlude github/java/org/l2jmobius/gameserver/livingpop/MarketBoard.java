@@ -63,6 +63,21 @@ final class MarketBoard
 
 		/** @return the town the player stands in, or null */
 		String townOf(long playerId);
+
+		/** @return the player's craft job with a crafter, or null when it has none */
+		CraftJob craftJob(long playerId);
+	}
+
+	/**
+	 * A player's craft job, for the My orders tab.
+	 * @param productId the piece
+	 * @param crafter the crafter's name
+	 * @param town where it waits when ready, else where the crafter is (empty when unknown)
+	 * @param state what it is doing: queued, waiting for the player's yes, being made, ready
+	 * @param due what the player pays at the trade (0 while not known yet)
+	 */
+	record CraftJob(int productId, String crafter, String town, String state, long due)
+	{
 	}
 
 	/**
@@ -404,6 +419,7 @@ final class MarketBoard
 	/** The player's own buy orders (FPC-598): a form to post one, the open ones with Cancel, and what waits to be collected. */
 	private static void ordersPage(StringBuilder html, Host host, long playerId)
 	{
+		craftJobRows(html, host.craftJob(playerId));
 		if (!host.playerOrdersOn())
 		{
 			html.append("<br><table width=610><tr><td>Players' buy orders are not open on this server.</td></tr></table>");
@@ -451,6 +467,19 @@ final class MarketBoard
 		{
 			html.append("<table width=610><tr><td><font color=\"808080\">Collect in the town the goods were brought to.</font></td></tr></table>");
 		}
+	}
+
+	/** The player's craft job, at the top of My orders: what, with whom, where, how far along and what it costs. */
+	static void craftJobRows(StringBuilder html, CraftJob job)
+	{
+		html.append("<br><table width=610><tr><td width=36></td><td width=180>Your craft job</td><td width=150>Crafter</td><td width=150>State</td><td width=94 align=right>To pay</td></tr>");
+		if (job != null)
+		{
+			final ItemTemplate item = ItemData.getInstance().getTemplate(job.productId());
+			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td>").append(clean(job.crafter())).append(job.town().isEmpty() ? "" : (" (" + clean(shortTown(job.town())) + ")")).append("</td><td>").append(clean(job.state())).append("</td><td align=right><font color=\"LEVEL\">").append((job.due() > 0L) ? String.format(Locale.ROOT, "%,d", job.due()) : "-").append("</font></td></tr>");
+		}
+		html.append("</table>");
+		html.append("<table width=610><tr><td").append((job == null) ? " align=center>You have no craft job. Order one on the Craft tab, or whisper a gear crafter 'craft' and the item name." : "><font color=\"808080\">Whisper the crafter 'status' for news, 'cancel' to drop it before it starts, 'trade' in its town when it is ready.</font>").append("</td></tr></table><img src=\"L2UI.SquareGray\" width=610 height=1>");
 	}
 
 	private static void pager(StringBuilder html, View view, int page, int pages, int rows)

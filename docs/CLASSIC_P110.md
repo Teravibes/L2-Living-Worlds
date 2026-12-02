@@ -617,3 +617,53 @@ prior connections, enchant, friend-manager, Olympiad, potion, shot and Interlude
 regressions. Backed up and installed locally; owner live idle and NPC learning tests
 remain pending. Only GameServer.jar must be deployed. All unrelated installed JAR
 entries are preserved; no non-JAR patch-manifest entries change.
+
+## Classic map labels and Scheme Buffer layout (2026-12-02)
+
+The follow-up map audit compares130 installed hunting records with original
+Classic and Interlude data, keeping the previous133-entry Classic minimap geometry
+and texture references. Blazing Swamp no longer carries the Tower of Insolence
+floor name; the Dark Elven altar uses Altar of Rites. Existing Windawood Manor and
+Timak Outpost labels are enabled. Red Rock Ridge, Talking Island Village and
+Coliseum search positions use verified Interlude locations. Only seven hunting
+records change; all other fields and records are retained.
+
+The separate client archive is
+`LivingWorld-Classic-P110-map-fix-20261202.zip`. Close the client, back up and replace
+`system/HuntingZone_Classic-eu.dat` and `system/MinimapRegion_Classic.dat`, then
+restart. The minimap file is the unchanged previous geometry repair and is included
+so the two map data files are installed together. Apply these files to the full
+client download before distributing it; the large full-client archive is not
+rebuilt by this repair. Client assets remain outside these repositories.
+
+References used for geography and chronology are the
+[Interlude map collection](https://lineage.pmfun.com/list/map) and original
+[Classic Age of Splendor notes](https://ftp.inn.eu/forum/l2/Amarantha/cl15/L2CEUpn.pdf).
+Record layouts follow the upstream
+[HuntingZone schema](https://github.com/MobiusDevelopment/L2ClientDat/blob/master/dist/data/structure/dats/huntingzone.xml)
+and [MinimapRegion schema](https://github.com/MobiusDevelopment/L2ClientDat/blob/master/dist/data/structure/dats/minimapregion.xml).
+Map region IDs join hunting-region fields; they must not be joined to ZoneName IDs.
+Text anchors also need not equal search/NPC coordinates, so the audit does not
+blindly move long labels such as Einhovant's School to their NPC position.
+
+NPC50008 (Thiago, Scheme Buffer) now separates its heading and category controls,
+manual heading and buff controls, and scheme-form prose and controls with explicit
+line breaks. The main category table fits its280px budget with zero cell padding.
+All original buff actions, target toggles, scheme controls and pagination remain.
+Deploy these three templates to the corresponding server data paths:
+
+- `game/data/html/mods/SchemeBuffer/50008.htm`
+- `game/data/html/mods/SchemeBuffer/50008-1.htm`
+- `game/data/html/mods/SchemeBuffer/50008-3.htm`
+
+Restart the server to refresh its HTML cache. No JAR, configuration, schema or client
+UI texture changes are needed for the buffer repair. These templates are listed in
+the incremental server patch manifest. The unchanged editor template already had
+explicit breaks.
+
+Validation: exact hunting-data parse/encrypted round-trip and preservation checks
+pass. Both repository versions of the native SchemeBuffer page test pass8430
+structural/action checks across categories, targets, page boundaries and scheme
+states. These are native HTML publication and layout-constraint tests, not the
+Classic renderer. Owner in-game map/search and buffer rendering/click checks remain
+pending, including long labels around Talking Island.

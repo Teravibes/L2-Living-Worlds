@@ -46,6 +46,7 @@ public final class P110GameplayPackets
 
 	public static boolean write(ServerPacket packet, GameClient client, WritableBuffer buffer) throws Exception
 	{
+		if (P110AugmentationPackets.write(packet, client, buffer)) return true;
 		if (P110ClanPackets.write(packet, client, buffer)) return true;
 		if (P110PCCafePackets.write(packet, client, buffer)) return true;
 		if (P110LearnSkillPackets.write(packet, client, buffer)) return true;

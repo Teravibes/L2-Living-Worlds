@@ -734,6 +734,8 @@ public class PhantomPartyManager
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
 		Player pendingBuffTarget; // who that on-demand buff goes on (the leader, or a named party member)
 		Player rechargeTarget; // "recharge" / "recharge <name>" order: keep refilling this member's MP until it is full or the leader says stop
+		final Set<Integer> healTopping = new HashSet<>(); // members a module heal band has this support topping up (FPC-642)
+		final Set<Integer> rechargeTopping = new HashSet<>(); // members a module Recharge band has this support topping up (FPC-642)
 		long noSitUntil; // "stand" order: don't auto-sit for MP until this time (so it doesn't pop straight back down)
 		boolean sitOrdered; // "sit" order: sit now and stay down until another order, a threat or the leader leaving
 		boolean restToFull; // this rest began with the leader sitting or on an order: stay down until full, not 90%

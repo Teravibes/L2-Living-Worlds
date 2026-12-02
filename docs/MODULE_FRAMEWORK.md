@@ -351,6 +351,20 @@ it and how urgent it is. A module only decides which skill.
   stop it from healing.
 - Resurrection and Recharge are not offered: each supporter has one skill for them, so there is nothing to choose.
   The buddy has no cleanse, so it never asks `CLEANSE`.
+- `addSupportBands((supporter, target, kind, raid) -> band)` (FPC-642) sets when a supporter heals (`HEAL`) or
+  recharges (`RECHARGE`) one party member. Return `SupportBand.of(start, stop)` to take the member on under `start`
+  percent and keep topping it up until `stop` percent, `SupportBand.of(start, stop, critical)` to also set the HP
+  percent under which it is an emergency, `SupportBand.off()` or `SupportBand.off(critical)` for no routine heal or
+  Recharge, or `null` for the server's own rules. `raid` is true while the party fights a raid boss, so a module can
+  give a separate raid band. For a support buddy it is true while its owner targets a living raid boss.
+- With bands the server still weighs the whole party before every cast and heals the most hurt member that
+  qualifies, so a member being topped up never holds the heals while another member is lower. Emergencies (under each
+  member's critical line, the band's own or the server's `PhantomHealerCriticalHp`) still come first, and an off band
+  still gets an emergency heal. The server still picks the skill: the fast heal for an emergency, the strong heal for a
+  big gap, the light heal for a top-up, and the group heal by its own rule. In a raid a tank's band replaces the
+  server's tank lines. A Recharge band also lets a role that never needs battery (plain melee) be recharged, last in
+  the role order. Classes that know Recharge still cannot be recharged. The chat orders "heal me" and
+  "recharge <name>" are not changed by bands. Composition: first non-null answer, in module priority order.
 
 Inside the server, `PhantomPartyManager` and `PhantomBuddyManager` call `ModuleSupport` at their selection points.
 The service is inert while no module registers.

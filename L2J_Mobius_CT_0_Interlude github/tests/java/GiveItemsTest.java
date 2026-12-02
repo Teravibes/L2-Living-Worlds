@@ -205,6 +205,14 @@ public class GiveItemsTest
 		truth((twin.refusal() == null) && GiveItems.otherCopyRefusal(twin, 50, 6, bot.getEnchant(50), "Ann", "Earring").contains("+2"), "a +6 gift of an item it wears elsewhere at +2 is refused, naming the +2");
 		truth((GiveItems.otherCopyRefusal(twin, 50, 2, 2, "Ann", "Earring") == null) && (GiveItems.otherCopyRefusal(twin, 50, 0, 2, "Ann", "Earring") == null), "the same level, or no enchant, is fine");
 		truth(GiveItems.otherCopyRefusal(GiveItems.equipCold(ear, LivingGear.Slot.EAR1, WARRIOR, 80, true, worn(LivingGear.Slot.EAR1, 51), ITEMS, GiveItems.Facts.PLAIN), 50, 6, 0, "Ann", "Earring") == null, "no other copy: fine");
+		// A +6 gift into a simulated bot's bag leaves a +6 spare, and the bot's later wear of that item takes it.
+		bot = new ColdBot();
+		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.WEAPON, 10)));
+		truth(GiveItems.bagCold(bot, 11, 1L, false, true, null, new ArrayList<>(), 6) == 1L, "the bag takes the gift");
+		truth((bot.getItems().held(11) == 1L) && bot.getSpares().of(11).equals(List.of(new BotSpares.Spare(11, 6, 0))), "one copy held with a +6 spare");
+		ColdLife.setGear(bot, worn(LivingGear.Slot.WEAPON, 11), SHOP);
+		truth(bot.getEnchant(11) == 6, "wearing it puts it on at +6 (got +" + bot.getEnchant(11) + ")");
+		truth(GiveItems.bagCold(bot, 10, 1L, false, false, null, new ArrayList<>(), 0) == 1L && bot.getSpares().of(10).isEmpty(), "a +0 bag gift adds no spare");
 		// +0 behaves as before: the worn piece's record is left alone.
 		bot = new ColdBot();
 		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.WEAPON, 10)));

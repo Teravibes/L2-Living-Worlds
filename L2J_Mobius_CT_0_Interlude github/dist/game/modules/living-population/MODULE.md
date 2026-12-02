@@ -844,7 +844,7 @@ under the `EnchantItemGroups.xml` limits while `OverEnchantProtection` is on (wh
 that, or on anything else, it is refused and nothing changes. A simulated bot's worn piece gets the level through the same per-item
 enchant record its own Enchanting uses, and what it replaces keeps its own in the bag; a live bot's item gets it before it is
 equipped or bagged. The answer and the decision log say "+N X". The economy ledger books the item's base value (the enchant is
-not priced). A simulated bot's bag takes no enchant (refused).
+not priced). A simulated bot's bag keeps it as a spare of that one copy (BotSpares), so the bot's own wear puts it on at that level.
 
 - **Simulated bots** are changed in their rows (gear, supplies, adena, recipes, bag) on the resolver thread. A bag gift
   goes into its bag as a plain bag item (BotItems, as its live character's pick-ups go in; refused when the server keeps

@@ -143,7 +143,7 @@ console.log(">>> enchant box and request");
 const wslot = slot(bot(true), "WEAPON");
 check(lpGiveEnchantable(bot(true), wslot, cat[0]) === true, "gear in an equip slot shows the enchant box");
 check(lpGiveEnchantable(bot(true), slot(bot(true), "bag"), cat[0]) === true, "gear to a live bot's bag shows it");
-check(lpGiveEnchantable(bot(false), slot(coldBag, "bag"), cat[0]) === false, "gear to a simulated bot's bag does not");
+check(lpGiveEnchantable(coldBag, slot(coldBag, "bag"), cat[0]) === true && lpGiveEnchantable(bot(false), slot(bot(false), "bag"), cat[0]) === false, "gear to a simulated bot's bag shows it when the server keeps its items (give.bag)");
 check(lpGiveEnchantable(bot(true), slot(bot(true), "potion"), cat[5]) === false && lpGiveEnchantable(bot(true), slot(bot(true), "bag"), cat[5]) === false, "supplies do not");
 check(lpGiveEnchantable(bot(true), wslot, null) === false, "no item: hidden");
 check(lpGiveSentence(bot(true), wslot, cat[0], 1, 6) === "Equips +6 Long Sword on Tester; Long Sword goes to its bag.", "the sentence says +6: " + lpGiveSentence(bot(true), wslot, cat[0], 1, 6));

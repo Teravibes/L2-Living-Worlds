@@ -581,14 +581,19 @@ public final class GiveItems
 	 * @param gear whether it is gear the bots wear (GearCatalog.piece)
 	 * @param context the bots' model for the gear check (null when travel is off: no gear check, as no town visit makes one)
 	 * @param events gets the gear check's "Put on ..." lines
+	 * @param enchant the enchant of a gear gift (one item): it is kept as the copy's spare (BotSpares), so the bot's own wear takes it at that level
 	 * @return how many went in (0 when its stack is full)
 	 */
-	public static long bagCold(ColdBot bot, int itemId, long count, boolean stackable, boolean gear, ColdLife.Context context, List<DecisionLog.Event> events)
+	public static long bagCold(ColdBot bot, int itemId, long count, boolean stackable, boolean gear, ColdLife.Context context, List<DecisionLog.Event> events, int enchant)
 	{
 		final long room = stackable ? stackRoom(bot.getItems().held(itemId), count) : count;
 		if (room > 0L)
 		{
 			bot.getItems().takeIn(itemId, room);
+			if (enchant > 0)
+			{
+				bot.getSpares().add(new BotSpares.Spare(itemId, enchant, 0)); // after the copy is held (a spare stands for one held copy)
+			}
 			if (gear && (context != null))
 			{
 				ColdLife.wearSaved(bot, context, events);

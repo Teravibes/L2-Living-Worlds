@@ -447,9 +447,10 @@ final class LivingGiveItems
 	{
 		final long now = LivingClock.now();
 		final String who = bot.getName();
-		if ((request.enchant() > 0) && (request.kind() == GiveItems.Kind.BAG))
+		final String badEnchant = (request.kind() == GiveItems.Kind.BAG) ? enchantRefusal(request) : null; // a potion through Bag is a supply: no enchant
+		if (badEnchant != null)
 		{
-			return GiveItems.Verdict.no("a simulated bot's bag keeps no enchant levels; give it to an equip slot, or make the bot live (.livingpop hot " + who + ") to put an enchanted piece in its bag");
+			return GiveItems.Verdict.no(badEnchant);
 		}
 		switch (GiveItems.coldKind(request.kind(), request.itemId())) // a supply given through the Bag slot goes to its supply counts, as the supply slots do
 		{
@@ -569,7 +570,7 @@ final class LivingGiveItems
 					return GiveItems.Verdict.no((refused != null) ? refused : tooMany);
 				}
 				final List<DecisionLog.Event> worn = new ArrayList<>();
-				final long count = GiveItems.bagCold(bot, request.itemId(), request.count(), template.isStackable(), shop().piece(request.itemId()) != null, _host.handoff().life(), worn); // gear: its town visit's gear check runs now
+				final long count = GiveItems.bagCold(bot, request.itemId(), request.count(), template.isStackable(), shop().piece(request.itemId()) != null, _host.handoff().life(), worn, request.enchant()); // gear: its town visit's gear check runs now
 				final StringBuilder wore = new StringBuilder();
 				worn.forEach(event -> wore.append("; ").append(event.text()));
 				if (count <= 0L)
@@ -578,12 +579,12 @@ final class LivingGiveItems
 				}
 				afterGift(bot, () ->
 				{
-					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + template.getName() + " by a GM");
+					bot.getDecisions().add(now, null, "Given " + ((request.enchant() > 0) ? GiveItems.enchanted(request.enchant(), template.getName()) : (DecisionLog.num(count) + " " + template.getName())) + " by a GM");
 					worn.forEach(event -> bot.getDecisions().add(now, event.key(), event.text()));
 					bookItems(bot, request.itemId(), count);
 					_host.dao().update(bot);
 				});
-				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + template.getName() + " in " + who + "'s bag" + ((count < request.count()) ? " (as many as one stack holds now)" : "") + wore);
+				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + GiveItems.enchanted(request.enchant(), template.getName()) + " in " + who + "'s bag" + ((count < request.count()) ? " (as many as one stack holds now)" : "") + wore);
 			}
 			default:
 			{

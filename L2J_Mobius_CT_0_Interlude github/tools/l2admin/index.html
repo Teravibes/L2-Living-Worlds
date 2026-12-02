@@ -5572,7 +5572,7 @@ function lpGiveMaxEnchant(b){
 }
 // Gear that can carry an enchant: given to an equip slot, or to a live bot's bag.
 function lpGiveEnchantable(b, slot, item){
-  return !!(item && slot && item.c === "g" && (slot.kind === "equip" || (slot.kind === "bag" && b.hot)));
+  return !!(item && slot && item.c === "g" && (slot.kind === "equip" || (slot.kind === "bag" && (b.hot || (b.give && b.give.bag)))));
 }
 function lpGiveEnchantOf(g){
   const n = Number(g.enchant);

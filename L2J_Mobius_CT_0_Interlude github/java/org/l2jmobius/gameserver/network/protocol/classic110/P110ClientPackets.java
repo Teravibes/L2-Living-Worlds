@@ -133,7 +133,16 @@ public final class P110ClientPackets
 				case IN_GAME -> world(opcode);
 				default -> null;
 			};
-			final byte[] body = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, buffer.readBytes(buffer.remaining())))), client))));
+			byte[] rawBody = buffer.readBytes(buffer.remaining());
+			if ((state == ConnectionState.IN_GAME) && (opcode == 0x7D))
+			{
+				rawBody = P110RestartInput.request(rawBody);
+				if (rawBody == null)
+				{
+					return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
+				}
+			}
+			final byte[] body = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, rawBody))), client))));
 			if (nativePacket == null)
 			{
 				recordUnsupported(opcode, body.length);

@@ -36,6 +36,8 @@ public final class ShoutLog
 	private int _raidBoss; // a raid boss its party killed, waiting to be shouted (0: none)
 	private long _raidAt; // when that boss died
 	private long _chatAt; // its last free chat shout (FPC-415); kept apart so chat never holds back an event shout
+	private long _tradeAt; // its last WTS/WTB ad in trade chat (FPC-634)
+	private java.util.List<LivingTrade.Promise> _deals = new java.util.ArrayList<>(); // what it offered in trade chat (FPC-634), saved so a restart keeps it
 
 	/** @return whether the director has seen the bot yet (its level and class are known) */
 	public synchronized boolean isSeen()
@@ -109,6 +111,47 @@ public final class ShoutLog
 		_chatAt = at;
 	}
 
+	/** @return its last WTS/WTB ad in trade chat (FPC-634) */
+	public synchronized long tradeAt()
+	{
+		return _tradeAt;
+	}
+
+	/** @param at when it posted a WTS/WTB ad in trade chat */
+	public synchronized void traded(long at)
+	{
+		_tradeAt = at;
+	}
+
+	/**
+	 * @param now the wall clock
+	 * @return the trade deals it has open (FPC-634)
+	 */
+	public synchronized java.util.List<LivingTrade.Promise> deals(long now)
+	{
+		_deals = LivingTrade.live(_deals, now);
+		return new java.util.ArrayList<>(_deals);
+	}
+
+	/**
+	 * @param deal a deal it offers now (an older one for the same player and item gives way)
+	 * @param now the wall clock
+	 */
+	public synchronized void offer(LivingTrade.Promise deal, long now)
+	{
+		_deals = LivingTrade.add(_deals, deal, now);
+	}
+
+	/**
+	 * Drops a player's deal for an item (taken, called off, or sold out).
+	 * @param player the player (or {@link LivingTrade#ANYONE} for the open ad)
+	 * @param itemId the item, or 0 for all of that player's deals
+	 */
+	public synchronized void drop(String player, int itemId)
+	{
+		_deals.removeIf(deal -> deal.player().equalsIgnoreCase(player) && ((itemId == 0) || (deal.itemId() == itemId)));
+	}
+
 	public synchronized int raidBoss()
 	{
 		return _raidBoss;
@@ -165,7 +208,7 @@ public final class ShoutLog
 	/** @return the {@code shouts} object as stored */
 	public synchronized String toJson()
 	{
-		return "{\"level\":" + _level + ",\"class\":" + _classId + ",\"at\":" + _lastAt + ",\"lfp\":" + _lfpAt + ",\"recruit\":" + _recruitAt + ((_chatAt > 0L) ? (",\"chat\":" + _chatAt) : "") + ((_raidBoss > 0) ? (",\"raid\":" + _raidBoss + ",\"raidAt\":" + _raidAt) : "") + "}";
+		return "{\"level\":" + _level + ",\"class\":" + _classId + ",\"at\":" + _lastAt + ",\"lfp\":" + _lfpAt + ",\"recruit\":" + _recruitAt + ((_chatAt > 0L) ? (",\"chat\":" + _chatAt) : "") + ((_tradeAt > 0L) ? (",\"trade\":" + _tradeAt) : "") + (_deals.isEmpty() ? "" : (",\"deals\":" + LivingTrade.toJson(_deals))) + ((_raidBoss > 0) ? (",\"raid\":" + _raidBoss + ",\"raidAt\":" + _raidAt) : "") + "}";
 	}
 
 	/**
@@ -180,6 +223,8 @@ public final class ShoutLog
 		_lfpAt = 0L;
 		_recruitAt = 0L;
 		_chatAt = 0L;
+		_tradeAt = 0L;
+		_deals = new java.util.ArrayList<>();
 		clearRaid();
 		if (!(value instanceof Map<?, ?> map))
 		{
@@ -194,6 +239,8 @@ public final class ShoutLog
 		_lfpAt = time(map.get("lfp"));
 		_recruitAt = time(map.get("recruit"));
 		_chatAt = time(map.get("chat"));
+		_tradeAt = time(map.get("trade"));
+		_deals = LivingTrade.fromJson(map.get("deals"));
 		if ((map.get("raid") instanceof Number raid) && (raid.intValue() > 0))
 		{
 			_raidBoss = raid.intValue();

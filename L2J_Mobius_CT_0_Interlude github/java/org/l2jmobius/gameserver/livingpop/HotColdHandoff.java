@@ -3863,6 +3863,37 @@ public class HotColdHandoff
 	}
 
 	/**
+	 * Opens a hot bot's SELL store at once, for goods it took out of its town listing to sell to a player it came over to (FPC-634).
+	 * The character already sits. The store then closes like any of its stores ({@link #unstageStore}, or cooling, which puts what is
+	 * left in its bag).
+	 * @param bot the bot
+	 * @param player its live character
+	 * @param sell the lines
+	 * @return the lines that could not be listed (all of them when no store opened)
+	 */
+	List<BotStores.Line> openStoreNow(ColdBot bot, Player player, List<BotStores.Line> sell)
+	{
+		if ((player == null) || _pilots.contains(bot.getId()) || _stores.containsKey(bot.getId()))
+		{
+			return new ArrayList<>(sell);
+		}
+		final Staged staged = new Staged(sell, List.of(), List.of());
+		if (_stores.putIfAbsent(bot.getId(), staged) != null)
+		{
+			return new ArrayList<>(sell);
+		}
+		final List<BotStores.Line> rejected = PhantomManager.getInstance().livingOpenStore(player, sell, List.of());
+		if (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE)
+		{
+			_stores.remove(bot.getId(), staged);
+			return new ArrayList<>(sell);
+		}
+		staged._live = true; // from here the close reads the character
+		LOGGER.info("LivingPopulation: " + bot.getName() + " opened a store next to a player it came to (" + sell.size() + " line(s), " + rejected.size() + " refused)");
+		return rejected;
+	}
+
+	/**
 	 * Closes a hot bot's store. An open store is read from the character itself (what players bought is gone), a store that never
 	 * went live returns everything staged; {@link BotStores#closeBack} is the rule.
 	 * @param bot the bot

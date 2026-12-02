@@ -135,6 +135,7 @@ final class LivingPopulationLifecycle
 		Thread resolverThread();
 		void setResolverThread(Thread value);
 		LivingPopulationSocial social();
+		LivingTradeDesk tradeDesk();
 		long speedWindowAt();
 		void setSpeedWindowAt(long value);
 		long speedWindowSim();
@@ -830,6 +831,10 @@ final class LivingPopulationLifecycle
 			final long shoutMs = Math.max(5_000L, _host.social().shouts().intervalMs());
 			_host.executor().scheduleWithFixedDelay(_host::safeShoutTick, shoutMs, shoutMs, TimeUnit.MILLISECONDS);
 		}
+		// Living bots in trade chat (FPC-634): they answer players' WTS/WTB ads before the town fakes, and post their own ads
+		// while the brain answers (at most one a pass, inside the world public chat budget).
+		FakePlayerChatManager.setLivingTradeAnswers(_host.tradeDesk());
+		_host.executor().scheduleWithFixedDelay(_host.tradeDesk()::safeAdTick, 30_000L, 30_000L, TimeUnit.MILLISECONDS);
 		// What each bot remembers about real players (FPC-407): whispers come from the chat manager, parties and fights
 		// from a pass over the live bots.
 		FakePlayerChatManager.setLivingWhisperLog(_host::rememberWhisper);

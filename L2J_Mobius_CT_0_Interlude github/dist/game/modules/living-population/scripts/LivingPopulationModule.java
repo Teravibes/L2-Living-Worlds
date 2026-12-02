@@ -282,6 +282,15 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setPlayerBuyOrders(context.config().getBoolean("PlayerBuyOrders", true), context.config().getInt("PlayerBuyOrderMax", 5), context.config().getDouble("PlayerBuyOrderHours", 48.0));
 		LivingPopulationManager.getInstance().setBotsAtPlayerStores(context.config().getBoolean("BotsAtPlayerStores", true));
 		LivingPopulationManager.getInstance().setBotStalls(context.config().getBoolean("BotStalls", true), context.config().getString("BotStallTowns", "Giran:80:40:30, Gludio:15:8:6, Dion:15:8:6, *:10:5:3"), context.config().getDouble("BotStallRotateHours", 3.0));
+		// Living bots in trade chat (FPC-634): their own WTS/WTB ads while the brain answers, and answers to players' ads.
+		LivingPopulationManager.getInstance().setLivingTrade(new org.l2jmobius.gameserver.livingpop.LivingTrade.Settings( //
+			context.config().getBoolean("LivingTradeAds", true), //
+			context.config().getBoolean("LivingTradeAnswers", true), //
+			Math.max(30L, context.config().getLong("LivingTradeAdIntervalSeconds", 300L)) * 1000L, //
+			Math.max(1L, context.config().getLong("LivingTradeAdBotCooldownMinutes", 120L)) * 60_000L, //
+			Math.max(0L, context.config().getLong("LivingTradeAdMinValue", 10000L)), //
+			Math.max(5L, context.config().getLong("LivingTradeHoldMinutes", 30L)) * 60_000L, //
+			Math.max(1L, context.config().getLong("LivingTradeMeetMinutes", 5L)) * 60_000L));
 		LivingPopulationManager.getInstance().setGearFromBots(context.config().getBoolean("GearFromBotsFirst", true), context.config().getInt("GearTradePricePercent", 100), context.config().getDouble("GearOrderHours", 6.0));
 		LivingPopulationManager.getInstance().setTraders(new LivingPopulationManager.TraderConfig(Math.max(100, context.config().getInt("TraderPricePercent", 120)), Math.max(0L, context.config().getLong("TraderCap", 5L)), Math.max(0L, context.config().getLong("TraderStackCap", 250L)), LivingPopulationManager.TraderConfig.parseCaps(context.config().getString("TraderCaps", ""))));
 		final String overflowTown = context.config().getString("OverflowTown", "Giran").trim();

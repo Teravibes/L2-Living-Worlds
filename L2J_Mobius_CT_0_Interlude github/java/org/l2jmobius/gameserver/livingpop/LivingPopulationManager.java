@@ -2338,7 +2338,8 @@ public class LivingPopulationManager
 		_raidConfig = config;
 	}
 
-	private final Map<String, Npc> _shopkeepers = new HashMap<>(); // shop name to its phantom, while it stands in the world
+	private final Map<String, Npc> _shopkeepers = new java.util.concurrent.ConcurrentHashMap<>(); // shop name to its phantom, while it stands in the world
+	private final Map<String, String> _shopkeeperTowns = new java.util.concurrent.ConcurrentHashMap<>(); // shop name to its town, for the Market tab (FPC-640)
 	private final LivingPopulationOrders _orders = new LivingPopulationOrders(new LivingPopulationOrders.Host()
 	{
 		@Override public List<ColdBot> bots() { return _bots; }
@@ -2409,6 +2410,7 @@ public class LivingPopulationManager
 			{
 				continue;
 			}
+			_shopkeeperTowns.put(shop[0], town.name());
 			final Set<Integer> items = new HashSet<>();
 			for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
 			{
@@ -3102,6 +3104,13 @@ public class LivingPopulationManager
 		{
 			final List<LivingPopulationStalls.Line> lines = new ArrayList<>(_stalls.lines(buying));
 			lines.addAll(_stalls.playerLines(buying)); // the players' own stores too (FPC-597)
+			if (!buying)
+			{
+				for (Map.Entry<String, Npc> shop : _shopkeepers.entrySet())
+				{
+					LivingPopulationStalls.addLines(lines, shop.getValue(), _shopkeeperTowns.getOrDefault(shop.getKey(), "")); // the crafters' shot shops (FPC-640)
+				}
+			}
 			return lines;
 		}
 
@@ -3226,6 +3235,12 @@ public class LivingPopulationManager
 		return MarketBoard.page(_marketBoard, player.getObjectId(), MarketBoard.parse(rest), notice);
 	}
 
+	/** @return the shot shops standing in the world now */
+	private List<Npc> shotShops()
+	{
+		return new ArrayList<>(_shopkeepers.values());
+	}
+
 	/** Marks a bot stall on the player's radar. @return the line the page shows */
 	private String showStall(Player player, String objectId)
 	{
@@ -3239,7 +3254,8 @@ public class LivingPopulationManager
 			return null;
 		}
 		final Player owner = World.getInstance().getPlayer(id);
-		final WorldObject stall = (_stalls.isStall(id) || ((owner != null) && owner.isInStoreMode())) ? World.getInstance().findObject(id) : null; // a bot stall or a player's store (FPC-597)
+		final boolean shotShop = shotShops().stream().anyMatch(shop -> shop.getObjectId() == id); // a shot shop (FPC-640)
+		final WorldObject stall = (_stalls.isStall(id) || shotShop || ((owner != null) && owner.isInStoreMode())) ? World.getInstance().findObject(id) : null; // a bot stall or a player's store (FPC-597)
 		if (stall == null)
 		{
 			return "That stall has closed.";

@@ -78,8 +78,9 @@ public final class GiveItems
 	 * @param itemId the item (recipe item for a recipe, 0 for adena)
 	 * @param count how many
 	 * @param force whether the launcher's "show everything" was on: the class and level filters are lifted
+	 * @param enchant the enchant level of the gift (0 for none; only gear given to a slot or a live bot's bag)
 	 */
-	public record Request(String id, long botId, String botName, Kind kind, LivingGear.Slot slot, int itemId, long count, boolean force)
+	public record Request(String id, long botId, String botName, Kind kind, LivingGear.Slot slot, int itemId, long count, boolean force, int enchant)
 	{
 	}
 
@@ -113,7 +114,7 @@ public final class GiveItems
 
 	/**
 	 * Reads one entry of the request file's give list:
-	 * {"id":"g1","bot":123,"name":"Ann","kind":"EQUIP","slot":"WEAPON","item":6370,"count":1,"force":false}.
+	 * {"id":"g1","bot":123,"name":"Ann","kind":"EQUIP","slot":"WEAPON","item":6370,"count":1,"force":false,"enchant":0}.
 	 * @param entry the entry as the JSON parser gives it
 	 * @return the request, or why it is not one (with the id when it had a usable one)
 	 */
@@ -169,7 +170,46 @@ public final class GiveItems
 		{
 			return new Parsed(null, id, "count must be 1 to " + max);
 		}
-		return new Parsed(new Request(id, bot, name, kind, slot, (kind == Kind.ADENA) ? 0 : item.intValue(), count, Boolean.TRUE.equals(map.get("force"))), id, null);
+		final Long enchant = (map.get("enchant") == null) ? Long.valueOf(0L) : whole(map.get("enchant"));
+		if ((enchant == null) || (enchant < 0L) || (enchant > Integer.MAX_VALUE))
+		{
+			return new Parsed(null, id, "enchant must be a whole number, 0 or more");
+		}
+		if ((enchant > 0L) && (kind != Kind.EQUIP) && (kind != Kind.BAG))
+		{
+			return new Parsed(null, id, "only gear can be enchanted (a weapon, armor piece, shield or jewelry given to a slot or a live bot's bag)");
+		}
+		if ((enchant > 0L) && (count != 1L))
+		{
+			return new Parsed(null, id, "an enchanted gift is one item at a time");
+		}
+		return new Parsed(new Request(id, bot, name, kind, slot, (kind == Kind.ADENA) ? 0 : item.intValue(), count, Boolean.TRUE.equals(map.get("force")), enchant.intValue()), id, null);
+	}
+
+	/**
+	 * @param enchant the enchant the GM asked for
+	 * @param max the server's highest enchant for a gift (LivingGiveItems.maxEnchant)
+	 * @param enchantable whether the game says the item can be enchanted (a weapon, armor or jewelry piece off the enchant blacklist)
+	 * @param name the item's name
+	 * @return null when the enchant is fine (0 always is), else why not
+	 */
+	public static String enchantRefusal(int enchant, int max, boolean enchantable, String name)
+	{
+		if (enchant <= 0)
+		{
+			return null;
+		}
+		if (!enchantable)
+		{
+			return name + " cannot be enchanted";
+		}
+		return (enchant > max) ? ("the highest enchant this server allows is +" + max) : null;
+	}
+
+	/** @return the item's name with its enchant in front when it has one: "+6 Sword of Valhalla" */
+	public static String enchanted(int enchant, String name)
+	{
+		return (enchant > 0) ? ("+" + enchant + " " + name) : name;
 	}
 
 	private static Long whole(Object value)
@@ -439,12 +479,22 @@ public final class GiveItems
 	 * @param bot the bot (the caller holds its lock)
 	 * @param equip an accepted {@link #equipCold}
 	 * @param shop the gear data (the gear tier follows the weapon)
+	 * @param itemId the given piece
+	 * @param enchant its enchant level (0 for none)
 	 */
-	public static void wearCold(ColdBot bot, Equip equip, ColdLife.GearShop shop)
+	public static void wearCold(ColdBot bot, Equip equip, ColdLife.GearShop shop, int itemId, int enchant)
 	{
 		for (int replaced : equip.replaced())
 		{
 			bot.getItems().takeIn(replaced, 1L);
+		}
+		if (enchant > 0)
+		{
+			if (equip.replaced().contains(itemId))
+			{
+				bot.getSpares().add(new BotSpares.Spare(itemId, bot.getEnchant(itemId), 0)); // the same item worn before: that copy keeps its own enchant in the bag
+			}
+			bot.setEnchant(itemId, enchant); // the bots' own Enchanting record; set before the swap, so the new piece takes no spare's enchant (ColdBot.moveSpares)
 		}
 		ColdLife.setGear(bot, equip.after(), shop);
 	}

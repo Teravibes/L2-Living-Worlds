@@ -40,6 +40,8 @@ import java.util.logging.Logger;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
+import org.l2jmobius.gameserver.data.xml.EnchantItemData;
+import org.l2jmobius.gameserver.data.xml.EnchantItemGroupsData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.RecipeData;
 import org.l2jmobius.gameserver.handler.IItemHandler;
@@ -48,7 +50,10 @@ import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.item.Weapon;
+import org.l2jmobius.gameserver.model.item.enchant.EnchantScroll;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.recipe.RecipeList;
@@ -401,6 +406,36 @@ final class LivingGiveItems
 		EconomyLedger.get().move(EconomyLedger.Move.ADMIN_ITEMS, bot.getTown(), itemId, count, valueOf(itemId) * count);
 	}
 
+	/** @return the highest enchant a gift may carry: the highest maxEnchant of the enchant scrolls (EnchantItemData.xml), held under the over-enchant protection's limits when that is on, which would delete a piece above them */
+	static int maxEnchant()
+	{
+		int max = 0;
+		for (EnchantScroll scroll : EnchantItemData.getInstance().getScrolls())
+		{
+			max = Math.max(max, scroll.getMaxEnchantLevel());
+		}
+		if (PlayerConfig.OVER_ENCHANT_PROTECTION)
+		{
+			final EnchantItemGroupsData groups = EnchantItemGroupsData.getInstance();
+			for (int cap : new int[] {groups.getMaxWeaponEnchant(), groups.getMaxArmorEnchant(), groups.getMaxAccessoryEnchant()})
+			{
+				if (cap > 0)
+				{
+					max = Math.min(max, cap);
+				}
+			}
+		}
+		return max;
+	}
+
+	/** @return why the request's enchant is refused, or null (no enchant, or fine) */
+	private static String enchantRefusal(GiveItems.Request request)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(request.itemId());
+		final boolean gear = (template instanceof Weapon) || (template instanceof Armor);
+		return GiveItems.enchantRefusal(request.enchant(), maxEnchant(), gear && template.isEnchantable(), (template == null) ? ("item " + request.itemId()) : template.getName());
+	}
+
 	private static GiveItems.Facts facts(GearCatalog gear, int itemId, boolean bearsCursed)
 	{
 		return new GiveItems.Facts(gear.wearable(itemId), CursedWeaponsManager.getInstance().isCursed(itemId), bearsCursed);
@@ -412,6 +447,10 @@ final class LivingGiveItems
 	{
 		final long now = LivingClock.now();
 		final String who = bot.getName();
+		if ((request.enchant() > 0) && (request.kind() == GiveItems.Kind.BAG))
+		{
+			return GiveItems.Verdict.no("a simulated bot's bag keeps no enchant levels; give it to an equip slot, or make the bot live (.livingpop hot " + who + ") to put an enchanted piece in its bag");
+		}
 		switch (GiveItems.coldKind(request.kind(), request.itemId())) // a supply given through the Bag slot goes to its supply counts, as the supply slots do
 		{
 			case EQUIP:
@@ -427,12 +466,18 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(equip.refusal());
 				}
-				GiveItems.wearCold(bot, equip, gear); // what it replaces goes to its bag with its enchant and augmentation; the gear tier follows the weapon
-				final String text = "Equips " + itemName(request.itemId()) + " on " + who + toBag(equip.replaced());
+				final String refusedEnchant = enchantRefusal(request);
+				if (refusedEnchant != null)
+				{
+					return GiveItems.Verdict.no(refusedEnchant);
+				}
+				GiveItems.wearCold(bot, equip, gear, request.itemId(), request.enchant()); // what it replaces goes to its bag with its enchant and augmentation; the gear tier follows the weapon
+				final String given = GiveItems.enchanted(request.enchant(), itemName(request.itemId()));
+				final String text = "Equips " + given + " on " + who + toBag(equip.replaced());
 				afterGift(bot, () ->
 				{
-					bot.getDecisions().add(now, null, "Given " + itemName(request.itemId()) + " by a GM (" + text + ")");
-					bookItems(bot, request.itemId(), 1L);
+					bot.getDecisions().add(now, null, "Given " + given + " by a GM (" + text + ")");
+					bookItems(bot, request.itemId(), 1L); // shortcut: enchant not valued in the ledger, upgrade if enchanted gifts need a price
 					_host.dao().update(bot);
 				});
 				return GiveItems.Verdict.yes(text);
@@ -590,18 +635,24 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(equip.refusal());
 				}
-				final String refused = PhantomManager.getInstance().livingGiveGear(player, request.itemId(), request.slot()); // checks the game's rules before anything is taken off
+				final String refusedEnchant = enchantRefusal(request);
+				if (refusedEnchant != null)
+				{
+					return GiveItems.Verdict.no(refusedEnchant);
+				}
+				final String refused = PhantomManager.getInstance().livingGiveGear(player, request.itemId(), request.slot(), request.enchant()); // checks the game's rules before anything is taken off
 				if (refused != null)
 				{
 					return GiveItems.Verdict.no(who + ": " + refused + "; nothing was changed");
 				}
+				final String given = GiveItems.enchanted(request.enchant(), template.getName());
 				afterGift(bot, () ->
 				{
 					mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player)); // as worn: an earring or ring may sit in the other slot of its pair; what it took off stays in the character's bag and reaches the row's bag (with its enchant and augmentation) at the next look at its bag, as its own swaps do
-					bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (Equips " + template.getName() + " on " + who + toBag(equip.replaced()) + ")");
-					bookItems(bot, request.itemId(), 1L);
+					bot.getDecisions().add(LivingClock.now(), null, "Given " + given + " by a GM (Equips " + given + " on " + who + toBag(equip.replaced()) + ")");
+					bookItems(bot, request.itemId(), 1L); // shortcut: enchant not valued in the ledger, upgrade if enchanted gifts need a price
 				});
-				return GiveItems.Verdict.yes("Equips " + template.getName() + " on " + who + toBag(equip.replaced()));
+				return GiveItems.Verdict.yes("Equips " + given + " on " + who + toBag(equip.replaced()));
 			}
 			case SUPPLY:
 			{
@@ -629,7 +680,12 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(refused);
 				}
-				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + template.getName() + " in " + who + "'s bag");
+				final String refusedEnchant = enchantRefusal(request);
+				if (refusedEnchant != null)
+				{
+					return GiveItems.Verdict.no(refusedEnchant);
+				}
+				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + GiveItems.enchanted(request.enchant(), template.getName()) + " in " + who + "'s bag");
 			}
 			case ADENA:
 			{
@@ -671,10 +727,14 @@ final class LivingGiveItems
 		{
 			return GiveItems.Verdict.no("the character could not take it");
 		}
+		if (request.enchant() > 0)
+		{
+			added.setEnchantLevel(request.enchant()); // before the bag look can wear it, so the bonuses apply on equip
+		}
 		afterGift(bot, () ->
 		{
-			bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM");
-			bookItems(bot, request.itemId(), request.count());
+			bot.getDecisions().add(LivingClock.now(), null, "Given " + ((request.enchant() > 0) ? GiveItems.enchanted(request.enchant(), template.getName()) : (DecisionLog.num(request.count()) + " " + template.getName())) + " by a GM");
+			bookItems(bot, request.itemId(), request.count()); // shortcut: enchant not valued in the ledger, upgrade if enchanted gifts need a price
 			if ((request.kind() == GiveItems.Kind.BAG) && (shop().piece(request.itemId()) != null) && !player.isDead() && !PhantomManager.getInstance().isLivingEngaged(player))
 			{
 				_host.handoff().wearPickedUp(bot, player, LivingClock.now()); // its own periodic bag look, now (same guards); in a fight the next one weighs it
@@ -878,6 +938,7 @@ final class LivingGiveItems
 			sb.append("},\"supplies\":");
 			ids(sb, (player != null) ? GiveItems.legalSupplies(bot.getClassId(), bot.getLevel(), weaponGrade, bow) : GiveItems.legalColdSupplies(bot.getClassId(), bot.getLevel(), bot.getShotItem(), bot.getSoulshots(), bot.getArrowItem(), bot.getArrows(), weaponGrade, bow));
 			sb.append(((player != null) || (_host.storage() != null)) ? ",\"bag\":1" : ""); // the Bag slot: a live bot's inventory, a simulated bot's BotItems
+			sb.append(",\"maxEnchant\":").append(maxEnchant());
 			sb.append(",\"shotItem\":").append(bot.getShotItem()).append(",\"shots\":").append(bot.getSoulshots());
 			final Set<Integer> known = new java.util.TreeSet<>();
 			final List<Integer> recipeLegal = new ArrayList<>();

@@ -275,7 +275,12 @@ list of the same file; the server answers in `LivingPopulation-give-results.json
 it appears. While the server is off, requests wait in the file and apply at the next start; once the server has written
 a newer snapshot, a request with no answer a minute later is shown as lost. The monitor never overwrites a requests file
 it cannot read (it says so instead), and when it writes the file back it drops the gifts the server has answered, so a
-gift the server took meanwhile is not applied again after a restart. The item list comes from
+gift the server took meanwhile is not applied again after a restart. **Enchant:** gear given to a slot, or to a live bot's bag, can carry an
+enchant level (an "Enchant" box appears for it; the sentence says "+6 X"); the server refuses a level above its own limit or an item
+the game cannot enchant. While the picker waits for the server it says "Waiting for the server..."; after 30 seconds without an
+answer it says the server isn't answering. **Server off:** when the newest snapshot is older than 30 seconds the picker opens at
+once from that snapshot and the item catalog, with every item listed (only the running server works out what a bot may take) and the
+worn gear labelled "at last snapshot"; the gift is queued in the requests file and applies when the server starts. The item list comes from
 `LivingPopulation-itemcatalog.json`, written by the module at start from the server's own item data (custom items included).
 
 ## Living Population

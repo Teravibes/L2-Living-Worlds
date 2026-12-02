@@ -44,9 +44,9 @@ const sandbox = {
 };
 const api = {};
 new Function(...Object.keys(sandbox), "__api", scriptMatch[1] +
-  "\n;Object.assign(__api,{lpAddRequest,lpWriteRequest,lpGiveSlots,lpGiveCandidates,lpGiveFilter,lpGiveGradesOf,lpGiveSentence,lpGiveEntry,lpGiveMaxCount,lpGive,lpReadRequestFile,lpGiveTimedOut,lpState,LP_GIVE_GEAR});"
+  "\n;Object.assign(__api,{lpAddRequest,lpWriteRequest,lpGiveSlots,lpGiveCandidates,lpGiveFilter,lpGiveGradesOf,lpGiveSentence,lpGiveEntry,lpGiveMaxCount,lpGive,lpReadRequestFile,lpGiveTimedOut,lpState,LP_GIVE_GEAR,lpOpenGive,lpGiveOffline,lpGiveEnchantable,lpGiveMaxEnchant,lpGiveSend});"
 )(...Object.values(sandbox), api);
-const { lpAddRequest, lpWriteRequest, lpGiveSlots, lpGiveCandidates, lpGiveFilter, lpGiveGradesOf, lpGiveSentence, lpGiveEntry, lpGiveMaxCount, lpGive, lpReadRequestFile, lpGiveTimedOut, lpState, LP_GIVE_GEAR } = api;
+const { lpAddRequest, lpWriteRequest, lpGiveSlots, lpGiveCandidates, lpGiveFilter, lpGiveGradesOf, lpGiveSentence, lpGiveEntry, lpGiveMaxCount, lpGive, lpReadRequestFile, lpGiveTimedOut, lpState, LP_GIVE_GEAR, lpOpenGive, lpGiveOffline, lpGiveEnchantable, lpGiveMaxEnchant, lpGiveSend } = api;
 
 
 const cat = [
@@ -139,7 +139,44 @@ clock += 2000;
 check(lpGiveTimedOut(500), "a minute after the snapshot moved on it gives up");
 Date.now = realNow;
 
+console.log(">>> enchant box and request");
+const wslot = slot(bot(true), "WEAPON");
+check(lpGiveEnchantable(bot(true), wslot, cat[0]) === true, "gear in an equip slot shows the enchant box");
+check(lpGiveEnchantable(bot(true), slot(bot(true), "bag"), cat[0]) === true, "gear to a live bot's bag shows it");
+check(lpGiveEnchantable(bot(false), slot(coldBag, "bag"), cat[0]) === false, "gear to a simulated bot's bag does not");
+check(lpGiveEnchantable(bot(true), slot(bot(true), "potion"), cat[5]) === false && lpGiveEnchantable(bot(true), slot(bot(true), "bag"), cat[5]) === false, "supplies do not");
+check(lpGiveEnchantable(bot(true), wslot, null) === false, "no item: hidden");
+check(lpGiveSentence(bot(true), wslot, cat[0], 1, 6) === "Equips +6 Long Sword on Tester; Long Sword goes to its bag.", "the sentence says +6: " + lpGiveSentence(bot(true), wslot, cat[0], 1, 6));
+check(lpGiveSentence(bot(true), wslot, cat[0], 1, 0) === "Equips Long Sword on Tester; Long Sword goes to its bag.", "+0 reads as before");
+check(lpGiveEntry(bot(true), wslot, cat[0], 1, false, 6).enchant === 6, "the request carries enchant");
+check(lpGiveEntry(bot(true), slot(bot(true), "potion"), cat[5], 3, false, 6).enchant === undefined, "a supply request carries none");
+check(lpGiveMaxEnchant(bot(true)) === 16 && lpGiveMaxEnchant({ give: { maxEnchant: 12 } }) === 12, "the max comes from the snapshot's give object, else the marked fallback");
+
+console.log(">>> server off: opens from the last snapshot");
+Date.now = () => 1000000;
+lpState.data = { generatedAt: 1000000 - 31000 };
+check(lpGiveOffline() === true, "a snapshot older than 30 s means the server is off");
+lpState.data = { generatedAt: 1000000 - 5000 };
+check(lpGiveOffline() === false, "a fresh one does not");
+lpState.data = { generatedAt: 1000000 - 31000 };
+const noGive = { id: 8, name: "Quiet", level: 30, hot: false, adena: 10, equipment: [{ slot: "weapon", item: "Old Blade", id: 9 }] };
+const offSlots = lpGiveSlots(noGive, true);
+check(offSlots.find(x => x.key === "WEAPON").now === "Old Blade (at last snapshot)", "'now wearing' comes from the snapshot and is labelled: " + offSlots.find(x => x.key === "WEAPON").now);
+check(offSlots.find(x => x.key === "bag").off === false, "the bag is left to the server's answer");
+check(ids(lpGiveCandidates(noGive, offSlots.find(x => x.key === "WEAPON"), true)) === "1,2,3", "show-everything lists with no give data");
+process.on("unhandledRejection", () => {}); // the stubbed page has no real modal to mount in
+lpGive.g = null; lpGive.asking = null;
+lpOpenGive(noGive);
+check(lpGive.asking === null && lpGive.g && lpGive.g.offline === true, "a stale snapshot opens the picker at once, with no describe asked");
+lpGive.g = null;
+lpState.data = { generatedAt: 1000000 - 5000 };
+lpOpenGive(noGive);
+check(lpGive.g === null, "a fresh snapshot without give data still asks the server first");
+Date.now = realNow;
+
 (async () => {
+  await new Promise(r => setTimeout(r, 10));
+  process.removeAllListeners("unhandledRejection"); // only the stubbed modal's rejection above was expected
   console.log(">>> the request file");
   const dirWith = (text, err) => ({ getFileHandle: async () => { if (err) { const e = new Error(err); e.name = err; throw e; } return { getFile: async () => ({ text: async () => text }) }; } });
   check(JSON.stringify(await lpReadRequestFile(dirWith(null, "NotFoundError"))) === "{}", "no file: an empty request");
@@ -175,6 +212,18 @@ Date.now = realNow;
   files["LivingPopulation-requests.json"] = JSON.stringify({ give: [{ id: "gA" }] });
   await lpWriteRequest([], null, false);
   check(giftIds() === "gA", "no results file yet: nothing is dropped");
+  console.log(">>> a gift sent while the server is off is queued");
+  Date.now = () => 1000000;
+  lpState.data = { generatedAt: 1000000 - 31000 };
+  files["LivingPopulation-requests.json"] = "{}";
+  delete files["LivingPopulation-give-results.json"];
+  lpGive.sent = [];
+  await lpGiveSend({ b: noGive, slotKey: "WEAPON", item: cat[0], count: 1, enchant: 6, showAll: false, offline: true, mask: { querySelector: () => ({ querySelector: () => null }) } });
+  const queuedGift = (JSON.parse(files["LivingPopulation-requests.json"]).give || [])[0];
+  check(queuedGift && queuedGift.enchant === 6 && queuedGift.kind === "EQUIP" && queuedGift.force === false, "the gift is written to the request file with its enchant, force off");
+  check(lpGive.sent[0] && lpGive.sent[0].queued === true && lpGive.sent[0].state === "waiting" && /\+6 Long Sword/.test(lpGive.sent[0].text), "it is shown as queued, with +6 in its text");
+  check(!lpGiveTimedOut(lpGive.sent[0].snap), "and is not reported lost while no newer snapshot has come");
+  Date.now = realNow;
   if (failures){ console.log("\n" + failures + " FAILED"); process.exit(1); }
   console.log("\nall ok");
 })();

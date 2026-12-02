@@ -75,6 +75,7 @@ public class GiveItemsTest
 	public static void main(String[] args) throws Exception
 	{
 		parsing();
+		enchantGifts();
 		gear();
 		replacedToBag();
 		bagSupplies();
@@ -167,6 +168,41 @@ public class GiveItemsTest
 		truth((equip.refusal() == null) && (equip.after().get(LivingGear.Slot.RING1) == 40) && (equip.after().get(LivingGear.Slot.RING2) == 38) && equip.replaced().equals(List.of(39)), "with both sides worn it replaces the chosen one");
 	}
 
+	private static void enchantGifts() throws Exception
+	{
+		final String head = "{\"id\":\"a\",\"bot\":1,\"name\":\"Ann\",";
+		truth(parse(head + "\"kind\":\"EQUIP\",\"slot\":\"WEAPON\",\"item\":10}").request().enchant() == 0, "enchant defaults to 0");
+		truth(parse(head + "\"kind\":\"EQUIP\",\"slot\":\"WEAPON\",\"item\":10,\"enchant\":6}").request().enchant() == 6, "enchant is read");
+		truth(parse(head + "\"kind\":\"BAG\",\"item\":10,\"enchant\":4}").request().enchant() == 4, "a bag gift may carry one");
+		truth(parse(head + "\"kind\":\"EQUIP\",\"slot\":\"WEAPON\",\"item\":10,\"enchant\":-1}").request() == null, "a negative enchant is refused");
+		truth(parse(head + "\"kind\":\"EQUIP\",\"slot\":\"WEAPON\",\"item\":10,\"enchant\":2.5}").request() == null, "a fractional enchant is refused");
+		truth(parse(head + "\"kind\":\"SUPPLY\",\"item\":1060,\"enchant\":1}").request() == null, "a supply cannot be enchanted");
+		truth(parse(head + "\"kind\":\"ADENA\",\"count\":5,\"enchant\":1}").request() == null, "adena cannot be enchanted");
+		truth(parse(head + "\"kind\":\"BAG\",\"item\":10,\"count\":2,\"enchant\":1}").request() == null, "an enchanted bag gift is one item");
+		truth(GiveItems.enchantRefusal(0, 16, false, "Rock") == null, "+0 is always fine");
+		truth(GiveItems.enchantRefusal(16, 16, true, "Sword") == null, "the server's highest enchant is allowed");
+		truth(GiveItems.enchantRefusal(17, 16, true, "Sword").contains("+16"), "above the server's highest is refused, saying the limit");
+		truth(GiveItems.enchantRefusal(3, 16, false, "Rock").contains("cannot be enchanted"), "an item the game cannot enchant is refused");
+		truth("+6 Sword".equals(GiveItems.enchanted(6, "Sword")) && "Sword".equals(GiveItems.enchanted(0, "Sword")), "+N shows in the text only when N > 0");
+		// A +4 sword worn; a +6 gift of another sword: the gift is +6 on the record, the replaced sword keeps +4 in the bag.
+		ColdBot bot = new ColdBot();
+		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.WEAPON, 10)));
+		bot.setEnchant(10, 4);
+		GiveItems.wearCold(bot, GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, true, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN), SHOP, 11, 6);
+		truth((bot.getEnchant(11) == 6) && (bot.getEnchant(10) == 0) && (bot.getItems().held(10) == 1L) && bot.getSpares().of(10).equals(List.of(new BotSpares.Spare(10, 4, 0))), "a cold bot wears the gift at +6 and the replaced +4 sword keeps +4 in its bag (got " + bot.getSpares().all() + ")");
+		// The same item replaced: the old copy keeps its +4, the new one is +6.
+		bot = new ColdBot();
+		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.WEAPON, 10)));
+		bot.setEnchant(10, 4);
+		GiveItems.wearCold(bot, GiveItems.equipCold(SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, true, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN), SHOP, 10, 6);
+		truth((bot.getEnchant(10) == 6) && bot.getSpares().of(10).equals(List.of(new BotSpares.Spare(10, 4, 0))), "the same sword given again: new +6, the old copy +4 in the bag");
+		// +0 behaves as before: the worn piece's record is left alone.
+		bot = new ColdBot();
+		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.WEAPON, 10)));
+		GiveItems.wearCold(bot, GiveItems.equipCold(S_SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, true, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN), SHOP, 11, 0);
+		truth((bot.getEnchant(11) == 0) && bot.getSpares().isEmpty(), "enchant 0 changes no record");
+	}
+
 	private static void replacedToBag()
 	{
 		// A +5 augmented sword and a +3 shield, replaced by a two-handed gift on a simulated bot: both go to its bag with their state (BotSpares).
@@ -176,7 +212,7 @@ public class GiveItemsTest
 		bot.setEnchant(20, 3);
 		bot.setAugment(10, 4242);
 		final GiveItems.Equip equip = GiveItems.equipCold(TWO_HANDER, LivingGear.Slot.WEAPON, WARRIOR, 80, false, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN);
-		GiveItems.wearCold(bot, equip, SHOP);
+		GiveItems.wearCold(bot, equip, SHOP, 13, 0);
 		truth(Integer.valueOf(13).equals(LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON)) && !LivingGear.decode(bot.getGear()).containsKey(LivingGear.Slot.SHIELD), "the two-handed gift is worn, the shield is off");
 		truth((bot.getItems().held(10) == 1L) && (bot.getItems().held(20) == 1L), "the replaced sword and shield are in its bag, nothing destroyed");
 		truth(bot.getSpares().of(10).equals(List.of(new BotSpares.Spare(10, 5, 4242))) && bot.getSpares().of(20).equals(List.of(new BotSpares.Spare(20, 3, 0))), "they keep their enchant and augmentation there (got " + bot.getSpares().all() + ")");

@@ -837,6 +837,15 @@ the reset of the same file, and their errors never stop those. A request id seen
 again. Answers go to `LivingPopulation-give-results.json` (the last 400, two full files: `id`, `status` ok or
 refused, `message`, `at`).
 
+`enchant` (optional whole number, default 0) puts an enchant level on gear: only a weapon, armor piece, shield or jewelry that
+the game can enchant, given to an equip slot or to a live bot's bag (one item). It must be 0 to the server's highest enchant for a
+gift (`maxEnchant` in the snapshot's give object): the highest `maxEnchant` of the scrolls in `EnchantItemData.xml`, held
+under the `EnchantItemGroups.xml` limits while `OverEnchantProtection` is on (which would delete a piece above them); above
+that, or on anything else, it is refused and nothing changes. A simulated bot's worn piece gets the level through the same per-item
+enchant record its own Enchanting uses, and what it replaces keeps its own in the bag; a live bot's item gets it before it is
+equipped or bagged. The answer and the decision log say "+N X". The economy ledger books the item's base value (the enchant is
+not priced). A simulated bot's bag takes no enchant (refused).
+
 - **Simulated bots** are changed in their rows (gear, supplies, adena, recipes, bag) on the resolver thread. A bag gift
   goes into its bag as a plain bag item (BotItems, as its live character's pick-ups go in; refused when the server keeps
   no simulated items; a potion, shot, arrow or Scroll of Escape goes to its supply counts instead, as the supply slots do), with the live bag's refusals (a cursed weapon never, a hero weapon only for a hero with

@@ -37,7 +37,8 @@ import org.l2jmobius.gameserver.managers.FakePlayerNameFactory;
  *
  * <p>New bots spread over the nine starting classes: each one takes the class the population has least of (fighters
  * first on a tie, so an empty population starts with one fighter per race, the old verification set). Names come from
- * the same syllable generator as town bots and phantoms, and never repeat a name already taken.
+ * the host's names file first (LivingLists), then the same syllable generator as town bots and phantoms, and never repeat a
+ * name already taken.
  */
 public final class ColdSeedPlan
 {
@@ -294,11 +295,48 @@ public final class ColdSeedPlan
 			}
 			final int classId = (int) pick[1];
 			counts.merge(classId, 1, Integer::sum);
-			final String name = newName(random, candidate -> planned.contains(candidate.toLowerCase()) || taken.test(candidate));
+			final String name = botName(random, candidate -> planned.contains(candidate.toLowerCase()) || taken.test(candidate));
 			planned.add(name.toLowerCase());
 			specs.add(new SeedSpec((String) pick[0], classId, name));
 		}
 		return specs;
+	}
+
+	/** The names the host wrote in the names file (LivingLists), already checked against the server's name rules; empty for none. */
+	private static volatile List<String> _userNames = List.of();
+
+	/** @param names the names file's names that pass the server's character name rules (null or empty: generated names only) */
+	public static void setUserNames(List<String> names)
+	{
+		_userNames = (names == null) ? List.of() : List.copyOf(names);
+	}
+
+	/**
+	 * A new bot's name: a free name from the host's names file when it has one, picked at random, else a generated one.
+	 * @param random the name source
+	 * @param taken whether a name is already used
+	 * @return the name
+	 */
+	public static String botName(Random random, Predicate<String> taken)
+	{
+		final List<String> free = new ArrayList<>();
+		for (String name : _userNames)
+		{
+			if (!placeholder(name) && !reserved(name) && !taken.test(name))
+			{
+				free.add(name);
+			}
+		}
+		return free.isEmpty() ? newName(random, taken) : free.get(random.nextInt(free.size()));
+	}
+
+	/**
+	 * @param name a name
+	 * @return whether it belongs to the server's own bots (the Merchant and the three named bots), so the names file never gives it away
+	 */
+	static boolean reserved(String name)
+	{
+		return ShotCrafting.MERCHANT.equalsIgnoreCase(name) || OWNER.equalsIgnoreCase(name) || ZION.equalsIgnoreCase(name) || FRIEND.equalsIgnoreCase(name);
 	}
 
 	/**

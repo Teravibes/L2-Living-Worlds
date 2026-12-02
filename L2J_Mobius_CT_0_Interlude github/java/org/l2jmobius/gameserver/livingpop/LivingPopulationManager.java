@@ -3504,6 +3504,7 @@ public class LivingPopulationManager
 		}
 		final PhaseSnapshot.Plan phase = _phaseBorn ? _phasePlan : null;
 		final Map<String, Integer> phaseZones = (phase == null) ? null : new HashMap<>(zoneOccupancy());
+		loadUserNames();
 		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing), _raceShares));
 		// Named bots in the first wave: Sateya the Merchant (a dwarf), aiSateriok (a human Fighter who becomes a Duelist), aiSonOfZion (a man, a Mystic who becomes a Bishop or an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, man or woman by a coin toss, who becomes a spoiler).
 		final List<ColdSeedPlan.SeedSpec> named = new ArrayList<>();
@@ -4342,6 +4343,30 @@ public class LivingPopulationManager
 		return (customBots().named(name) != null) || customNameHeld(name);
 	}
 
+	/** The names file's names the server refused, as last logged (so the same refusal is logged once). */
+	private volatile String _refusedUserNames = "";
+
+	/** Hands the planner the names file's names that a player could take as a character name (LivingLists, names.txt). */
+	private void loadUserNames()
+	{
+		final List<String> usable = new ArrayList<>();
+		final List<String> refused = new ArrayList<>();
+		for (String name : LivingLists.names().entries())
+		{
+			(LivingLists.nameShape(name) && !customNameRefused(name) ? usable : refused).add(name);
+		}
+		ColdSeedPlan.setUserNames(usable);
+		final String text = String.join(", ", refused);
+		if (!text.equals(_refusedUserNames))
+		{
+			_refusedUserNames = text;
+			if (!refused.isEmpty())
+			{
+				LOGGER.info("LivingPopulation: names.txt names the character name rules refuse (skipped): " + text);
+			}
+		}
+	}
+
 	/** @return whether the server's character name rules refuse the name, as CharacterCreate checks them for a player */
 	private static boolean customNameRefused(String name)
 	{
@@ -4410,6 +4435,7 @@ public class LivingPopulationManager
 			names.add(bot.getName().toLowerCase());
 		}
 		final Set<Long> live = PhantomManager.getInstance().livingPopulationPhantoms().keySet();
+		loadUserNames();
 		int renamed = 0;
 		for (ColdBot bot : bots)
 		{
@@ -4418,7 +4444,7 @@ public class LivingPopulationManager
 				continue;
 			}
 			final String old = bot.getName();
-			final String name = ColdSeedPlan.newName(_random, candidate -> nameTaken(candidate, names));
+			final String name = ColdSeedPlan.botName(_random, candidate -> nameTaken(candidate, names));
 			if (!_dao.rename(bot, name))
 			{
 				continue;
@@ -9046,7 +9072,8 @@ public class LivingPopulationManager
 				names.add(other.getName().toLowerCase());
 			}
 			final String old = bot.getName();
-			final String fresh = ColdSeedPlan.newName(_random, candidate -> nameTaken(candidate, names) || candidate.equalsIgnoreCase(name));
+			loadUserNames();
+			final String fresh = ColdSeedPlan.botName(_random, candidate -> nameTaken(candidate, names) || candidate.equalsIgnoreCase(name));
 			if (!_dao.rename(bot, fresh))
 			{
 				return false;

@@ -66,6 +66,7 @@ import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.modules.ModuleSupport;
+import org.l2jmobius.gameserver.modules.SupportBand;
 
 /** Healing, buffing, cleansing, recharge, songs, cubics, servitors and resurrection by party phantoms. Bodies moved unchanged from {@link PhantomPartyManager}; state stays in the manager. */
 final class PhantomPartySupport
@@ -1227,7 +1228,7 @@ final class PhantomPartySupport
 		// preferred - a critically low member can die during a slow (5s) cast, so speed wins over a bigger heal - but
 		// if no fast heal is affordable the healer uses whatever heal it can still pay for: a slow or cheap heal beats
 		// letting the member die (the low-MP "healing stops completely" gap).
-		final Player urgent = mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+		final Player urgent = ModuleSupport.bandsActive() ? mostHurtBanded(state, raid, true, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) : mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
 		if (urgent != null)
 		{
 			Skill emg = emergencyHeal(state);
@@ -1360,9 +1361,9 @@ final class PhantomPartySupport
 			{
 				tank = _mgr.humanRaidTank(state);
 			}
-			if ((tank != null) && !tank.isDead() && (tank.getCurrentHpPercent() < RAID_TANK_DANGER_PERCENT) && (npc.calculateDistance2D(tank) <= SUPPORT_RANGE) && !beingHealedByAnother(state, tank))
+			if ((tank != null) && !tank.isDead() && tankInDanger(state, tank) && (npc.calculateDistance2D(tank) <= SUPPORT_RANGE) && !beingHealedByAnother(state, tank))
 			{
-				Skill h = chooseHeal(state, tank);
+				Skill h = chooseHeal(state, tank, true);
 				if ((h == null) || npc.isSkillDisabled(h) || (npc.getCurrentMp() < h.getMpConsume()))
 				{
 					h = anyAffordableHeal(state);
@@ -1516,7 +1517,7 @@ final class PhantomPartySupport
 			// topped to 90% with Greater Battle Heal every tick was the other half of the MP drain - a 15% top-off
 			// does not need the most expensive heal in the book. If that ideal heal isn't affordable right now, drop
 			// to any heal we can still pay for - normal healing must not stop just because the big/fast heal is out.
-			Skill h = chooseHeal(state, worst);
+			Skill h = chooseHeal(state, worst, raid);
 			if ((h == null) || npc.isSkillDisabled(h) || (npc.getCurrentMp() < h.getMpConsume()))
 			{
 				h = anyAffordableHeal(state);
@@ -1748,6 +1749,10 @@ final class PhantomPartySupport
 	 */
 	private Player pickHealTarget(Member state, boolean raid)
 	{
+		if (ModuleSupport.bandsActive())
+		{
+			return pickHealTargetBanded(state, raid);
+		}
 		if (!raid)
 		{
 			return mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP);
@@ -1768,6 +1773,90 @@ final class PhantomPartySupport
 		}
 		// Then the most-hurt of everyone else, pre-emptively (higher threshold than normal farming).
 		return mostHurtBelow(state, FakePlayersConfig.PHANTOM_HEALER_RAID_HP);
+	}
+
+	/**
+	 * {@link #pickHealTarget} while a module gives heal bands (FPC-642). Same order: critical members first, then in a
+	 * raid the tank, then the most hurt member. Each member is judged by its own band (start under its start percent,
+	 * keep topping up until its stop percent), or by the server's line when the module gives it none.
+	 */
+	private Player pickHealTargetBanded(Member state, boolean raid)
+	{
+		if (!raid)
+		{
+			return mostHurtBanded(state, false, false, FakePlayersConfig.PHANTOM_HEALER_PARTY_HP);
+		}
+		final Player critical = mostHurtBanded(state, true, true, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+		if (critical != null)
+		{
+			return critical;
+		}
+		final Player tank = _mgr.findTank(state);
+		if ((tank != null) && !tank.isDead() && (state.npc.calculateDistance2D(tank) <= SUPPORT_RANGE))
+		{
+			final SupportBand band = healBand(state, tank, true);
+			final int hp = tank.getCurrentHpPercent();
+			if (PhantomSupportBands.wantsHeal(state.healTopping, band, tank.getObjectId(), hp, FakePlayersConfig.PHANTOM_HEALER_RAID_TANK_HP, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) //
+				&& !(!PhantomSupportBands.isCritical(band, hp, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP) && beingHealedByAnother(state, tank)))
+			{
+				return tank;
+			}
+		}
+		return mostHurtBanded(state, true, false, FakePlayersConfig.PHANTOM_HEALER_RAID_HP);
+	}
+
+	/**
+	 * The most-hurt living party member in support range that qualifies for a heal under module heal bands (FPC-642).
+	 * The whole party is checked on every call, so a member being topped up never holds the heals while another is lower.
+	 * @param criticalOnly only members under their critical line (the emergency pass)
+	 * @param coreLine the server's line for members the module gives no band
+	 */
+	private Player mostHurtBanded(Member state, boolean raid, boolean criticalOnly, int coreLine)
+	{
+		final Player npc = state.npc;
+		final Party party = homeParty(state);
+		final List<Player> members = (party == null) ? List.of(state.owner) : party.getMembers();
+		Player worst = null;
+		int worstPct = Integer.MAX_VALUE;
+		for (Player member : members)
+		{
+			if (member.isDead() || ((party != null) && (npc.calculateDistance2D(member) > SUPPORT_RANGE)))
+			{
+				continue;
+			}
+			final int hp = member.getCurrentHpPercent();
+			final SupportBand band = healBand(state, member, raid);
+			final boolean critical = PhantomSupportBands.isCritical(band, hp, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+			final boolean qualifies = criticalOnly ? critical : PhantomSupportBands.wantsHeal(state.healTopping, band, member.getObjectId(), hp, coreLine, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
+			if (!qualifies || (hp >= worstPct))
+			{
+				continue;
+			}
+			if (!critical && beingHealedByAnother(state, member))
+			{
+				continue; // another healer has this one covered - look for someone else
+			}
+			worst = member;
+			worstPct = hp;
+		}
+		return worst;
+	}
+
+	/** The module heal band for one member (FPC-642), or {@code null} for the server's own rules. */
+	private static SupportBand healBand(Member state, Player target, boolean raid)
+	{
+		return ModuleSupport.bandsActive() ? ModuleSupport.band(state.npc, target, ModuleSupport.BandKind.HEAL, raid) : null;
+	}
+
+	/** Whether the raid tank is hurt enough to be healed before a res or a Recharge: its module band, else the danger line. */
+	private boolean tankInDanger(Member state, Player tank)
+	{
+		final SupportBand band = healBand(state, tank, true);
+		if (band == null)
+		{
+			return tank.getCurrentHpPercent() < RAID_TANK_DANGER_PERCENT;
+		}
+		return PhantomSupportBands.wantsHeal(state.healTopping, band, tank.getObjectId(), tank.getCurrentHpPercent(), RAID_TANK_DANGER_PERCENT, FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP);
 	}
 
 	/**
@@ -1905,21 +1994,15 @@ final class PhantomPartySupport
 			{
 				continue;
 			}
-			final int mp = m.npc.getCurrentMpPercent();
-			if (mp >= threshold)
-			{
-				continue;
-			}
 			if (m.npc.getKnownSkill(RECHARGE_ID) != null)
 			{
 				continue; // Interlude Recharge cannot be used on a class that has Recharge
 			}
-			final int prio = rechargePriority(m.role, mp);
-			if (prio < 0)
+			final int score = rechargeScore(npc, m.npc, m.role, raid, threshold, state.rechargeTopping);
+			if (score < 0)
 			{
-				continue; // plain melee (and a not-yet-starved archer) don't need recharge
+				continue; // MP high enough, or plain melee (and a not-yet-starved archer) that don't need recharge
 			}
-			final int score = (prio * 1000) + mp; // higher priority first, then the most drained
 			if (score < bestScore)
 			{
 				bestScore = score;
@@ -1932,22 +2015,59 @@ final class PhantomPartySupport
 		// and a genuinely bow-starved human archer, not just mage classes. Recharge can't target a class that itself
 		// knows Recharge (Elder / SE), so those are excluded.
 		final Player owner = state.owner;
-		if ((owner != npc) && !owner.isDead() && (npc.calculateDistance2D(owner) <= SUPPORT_RANGE) //
-			&& (owner.getCurrentMpPercent() < threshold) && (owner.getKnownSkill(RECHARGE_ID) == null))
+		if ((owner != npc) && !owner.isDead() && (npc.calculateDistance2D(owner) <= SUPPORT_RANGE) && (owner.getKnownSkill(RECHARGE_ID) == null))
 		{
-			final int mp = owner.getCurrentMpPercent();
-			final int prio = rechargePriority(PhantomManager.roleForClass(owner.getPlayerClass()), mp);
-			if (prio >= 0)
+			final int score = rechargeScore(npc, owner, PhantomManager.roleForClass(owner.getPlayerClass()), raid, threshold, state.rechargeTopping);
+			if ((score >= 0) && (score < bestScore))
 			{
-				final int score = (prio * 1000) + mp;
-				if (score < bestScore)
-				{
-					bestScore = score;
-					best = owner;
-				}
+				bestScore = score;
+				best = owner;
 			}
 		}
 		return best;
+	}
+
+	/** Recharge priority for a member a module Recharge band takes on although its role never needs battery (FPC-642): last. */
+	private static final int BAND_ONLY_RECHARGE_PRIORITY = 4;
+
+	/**
+	 * Recharge score of one candidate (lower is recharged first: role order, then the most drained), or {@code -1} when
+	 * it is not taken on. A module Recharge band (FPC-642) decides when the member is taken on and when it is let go,
+	 * and lets a role that normally needs no battery be recharged last; without a band the server's line and role
+	 * order decide. The caller has already left out classes that know Recharge themselves.
+	 * @param coreLine the server's MP line for this moment (normal or raid)
+	 * @param topping the members this supporter is topping up under a band
+	 */
+	static int rechargeScore(Player supporter, Player target, PartyRole role, boolean raid, int coreLine, Set<Integer> topping)
+	{
+		final int mp = target.getCurrentMpPercent();
+		final SupportBand band = ModuleSupport.bandsActive() ? ModuleSupport.band(supporter, target, ModuleSupport.BandKind.RECHARGE, raid) : null;
+		int prio;
+		if (band == null)
+		{
+			if (mp >= coreLine)
+			{
+				return -1;
+			}
+			prio = rechargePriority(role, mp);
+			if (prio < 0)
+			{
+				return -1;
+			}
+		}
+		else
+		{
+			if (!PhantomSupportBands.wants(topping, band, target.getObjectId(), mp))
+			{
+				return -1;
+			}
+			prio = rechargePriority(role, mp);
+			if (prio < 0)
+			{
+				prio = BAND_ONLY_RECHARGE_PRIORITY;
+			}
+		}
+		return (prio * 1000) + mp;
 	}
 
 	/**
@@ -2816,9 +2936,9 @@ final class PhantomPartySupport
 	 * MP-efficient heal for a big but non-critical gap (there's time), else the cheap heal for a small top-off.
 	 * Saves the expensive heal's MP for when it actually matters.
 	 */
-	private Skill chooseHeal(Member state, Player target)
+	private Skill chooseHeal(Member state, Player target, boolean raid)
 	{
-		if (target.getCurrentHpPercent() <= FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP)
+		if (target.getCurrentHpPercent() <= PhantomSupportBands.critical(healBand(state, target, raid), FakePlayersConfig.PHANTOM_HEALER_CRITICAL_HP))
 		{
 			return emergencyHeal(state); // dying - fast heal, not a slow big one
 		}

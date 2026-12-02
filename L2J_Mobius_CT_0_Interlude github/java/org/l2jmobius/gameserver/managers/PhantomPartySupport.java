@@ -1776,7 +1776,7 @@ final class PhantomPartySupport
 	}
 
 	/**
-	 * {@link #pickHealTarget} while a module gives heal bands (FPC-641). Same order: critical members first, then in a
+	 * {@link #pickHealTarget} while a module gives heal bands (FPC-642). Same order: critical members first, then in a
 	 * raid the tank, then the most hurt member. Each member is judged by its own band (start under its start percent,
 	 * keep topping up until its stop percent), or by the server's line when the module gives it none.
 	 */
@@ -1806,7 +1806,7 @@ final class PhantomPartySupport
 	}
 
 	/**
-	 * The most-hurt living party member in support range that qualifies for a heal under module heal bands (FPC-641).
+	 * The most-hurt living party member in support range that qualifies for a heal under module heal bands (FPC-642).
 	 * The whole party is checked on every call, so a member being topped up never holds the heals while another is lower.
 	 * @param criticalOnly only members under their critical line (the emergency pass)
 	 * @param coreLine the server's line for members the module gives no band
@@ -1842,7 +1842,7 @@ final class PhantomPartySupport
 		return worst;
 	}
 
-	/** The module heal band for one member (FPC-641), or {@code null} for the server's own rules. */
+	/** The module heal band for one member (FPC-642), or {@code null} for the server's own rules. */
 	private static SupportBand healBand(Member state, Player target, boolean raid)
 	{
 		return ModuleSupport.bandsActive() ? ModuleSupport.band(state.npc, target, ModuleSupport.BandKind.HEAL, raid) : null;
@@ -2027,12 +2027,12 @@ final class PhantomPartySupport
 		return best;
 	}
 
-	/** Recharge priority for a member a module Recharge band takes on although its role never needs battery (FPC-641): last. */
+	/** Recharge priority for a member a module Recharge band takes on although its role never needs battery (FPC-642): last. */
 	private static final int BAND_ONLY_RECHARGE_PRIORITY = 4;
 
 	/**
 	 * Recharge score of one candidate (lower is recharged first: role order, then the most drained), or {@code -1} when
-	 * it is not taken on. A module Recharge band (FPC-641) decides when the member is taken on and when it is let go,
+	 * it is not taken on. A module Recharge band (FPC-642) decides when the member is taken on and when it is let go,
 	 * and lets a role that normally needs no battery be recharged last; without a band the server's line and role
 	 * order decide. The caller has already left out classes that know Recharge themselves.
 	 * @param coreLine the server's MP line for this moment (normal or raid)

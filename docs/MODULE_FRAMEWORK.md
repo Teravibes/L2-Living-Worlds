@@ -351,7 +351,7 @@ it and how urgent it is. A module only decides which skill.
   stop it from healing.
 - Resurrection and Recharge are not offered: each supporter has one skill for them, so there is nothing to choose.
   The buddy has no cleanse, so it never asks `CLEANSE`.
-- `addSupportBands((supporter, target, kind, raid) -> band)` (FPC-641) sets when a supporter heals (`HEAL`) or
+- `addSupportBands((supporter, target, kind, raid) -> band)` (FPC-642) sets when a supporter heals (`HEAL`) or
   recharges (`RECHARGE`) one party member. Return `SupportBand.of(start, stop)` to take the member on under `start`
   percent and keep topping it up until `stop` percent, `SupportBand.of(start, stop, critical)` to also set the HP
   percent under which it is an emergency, `SupportBand.off()` or `SupportBand.off(critical)` for no routine heal or

@@ -25,7 +25,7 @@ package org.l2jmobius.gameserver.modules;
  * is the HP or MP percent under which the member is taken on; once taken on it keeps qualifying until it reaches
  * {@code stop}. For HEAL, {@code critical} is the HP percent under which the member is an emergency: it is healed
  * first, with the fast heal, even when its band is off. A critical of {@code -1} keeps the server's own line.
- * Recharge has no emergency, so its critical is ignored. Given to the server by {@link ModuleSupport.SupportBands} (FPC-641).
+ * Recharge has no emergency, so its critical is ignored. Given to the server by {@link ModuleSupport.SupportBands} (FPC-642).
  */
 public final class SupportBand
 {

@@ -25,7 +25,7 @@ import java.util.Set;
 import org.l2jmobius.gameserver.modules.SupportBand;
 
 /**
- * Pure rules for module support bands (FPC-641): when a healer or Elder takes a party member on and when it lets go.
+ * Pure rules for module support bands (FPC-642): when a healer or Elder takes a party member on and when it lets go.
  * A member with no band follows the server's own line. A member with a band is taken on under its start percent and
  * kept until its stop percent (the supporter remembers who it is topping up). A member whose band is off gets no
  * routine heal or Recharge, but still gets an emergency heal under its critical line.

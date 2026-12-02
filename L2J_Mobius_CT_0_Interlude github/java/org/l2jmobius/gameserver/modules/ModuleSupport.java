@@ -42,7 +42,7 @@ import org.l2jmobius.gameserver.model.skill.Skill;
  * has no say, so a module can change which heal is used but can never stop a healer from healing. Buff filters are
  * applied in registration order, each on the previous list, and may only drop or reorder buffs, never add one.
  * <p>
- * Support bands (FPC-641) let a module set, per supporter and per party member, when a heal or a Recharge starts and
+ * Support bands (FPC-642) let a module set, per supporter and per party member, when a heal or a Recharge starts and
  * when it stops: for example start healing a member at 60% HP and keep topping it up until 90%. The server still picks
  * the target over the whole party before every cast, still heals the most hurt member first and still picks the skill.
  * Inert while no module registers anything.

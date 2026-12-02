@@ -4,7 +4,7 @@ import java.util.Set;
 import org.l2jmobius.gameserver.managers.PhantomSupportBands;
 import org.l2jmobius.gameserver.modules.SupportBand;
 
-/** Module heal and Recharge bands (FPC-641): start, keep topping up until stop, off, critical line. */
+/** Module heal and Recharge bands (FPC-642): start, keep topping up until stop, off, critical line. */
 public class PhantomSupportBandsTest
 {
 	private static int checks;

@@ -184,8 +184,8 @@ public class PhantomBuddyManager implements IXmlReader
 		Skill pendingBuff; // "give me X" / "X on <name>" order: a specific buff to cast next tick
 		Player pendingBuffTarget; // who that on-demand buff goes on (the owner, or a named party member)
 		Player rechargeTarget; // "recharge" / "recharge <name>" order: keep refilling this member's MP until it is full or the owner says stop
-		final Set<Integer> healTopping = new HashSet<>(); // members a module heal band has this buddy topping up (FPC-641)
-		final Set<Integer> rechargeTopping = new HashSet<>(); // members a module Recharge band has this buddy topping up (FPC-641)
+		final Set<Integer> healTopping = new HashSet<>(); // members a module heal band has this buddy topping up (FPC-642)
+		final Set<Integer> rechargeTopping = new HashSet<>(); // members a module Recharge band has this buddy topping up (FPC-642)
 		long noSitUntil; // "stand" order: don't auto-sit for MP until this time (so it doesn't pop straight back down)
 		boolean olympiadHeld; // waiting while the owner is in an Olympiad match; rejoins the owner's party after it
 
@@ -1252,7 +1252,7 @@ public class PhantomBuddyManager implements IXmlReader
 			state.healNow = false; // can't satisfy it right now
 		}
 
-		// 1) Heal the owner up to ~half health, then self if low. With a module heal band for the owner (FPC-641) the
+		// 1) Heal the owner up to ~half health, then self if low. With a module heal band for the owner (FPC-642) the
 		// owner is healed here only in an emergency while in a party, so the whole party is weighed in 1d below.
 		final boolean raid = raidTarget(owner);
 		if (ownerInRange && !owner.isDead() && ownerNeedsHeal(state, buddy, owner, raid) && tryHeal(state, buddy, owner))
@@ -1494,7 +1494,7 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/**
-	 * Whether the owner is fighting a raid boss, for the raid flag a module band gets (FPC-641). Buddies have no raid
+	 * Whether the owner is fighting a raid boss, for the raid flag a module band gets (FPC-642). Buddies have no raid
 	 * mode of their own, so this is read from the owner's target: a living raid boss.
 	 */
 	private static boolean raidTarget(Player owner)
@@ -1503,7 +1503,7 @@ public class PhantomBuddyManager implements IXmlReader
 		return (target instanceof Creature) && ((Creature) target).isRaid() && !((Creature) target).isDead();
 	}
 
-	/** Whether the owner gets the step 1 heal: under the owner line, or under its module heal band (FPC-641). */
+	/** Whether the owner gets the step 1 heal: under the owner line, or under its module heal band (FPC-642). */
 	private static boolean ownerNeedsHeal(Buddy state, Player buddy, Player owner, boolean raid)
 	{
 		final SupportBand band = ModuleSupport.bandsActive() ? ModuleSupport.band(buddy, owner, ModuleSupport.BandKind.HEAL, raid) : null;
@@ -1519,7 +1519,7 @@ public class PhantomBuddyManager implements IXmlReader
 	}
 
 	/**
-	 * {@link #mostHurtMember} while a module gives heal bands (FPC-641): each member is judged by its own band, or by the
+	 * {@link #mostHurtMember} while a module gives heal bands (FPC-642): each member is judged by its own band, or by the
 	 * server's line when it has none, and the whole party is weighed on every call.
 	 * @param criticalOnly only members under their critical line
 	 */
@@ -1707,7 +1707,7 @@ public class PhantomBuddyManager implements IXmlReader
 			{
 				continue;
 			}
-			// Server line and role order, or the member's module Recharge band (FPC-641).
+			// Server line and role order, or the member's module Recharge band (FPC-642).
 			final int score = PhantomPartySupport.rechargeScore(buddy, member, PhantomPartyManager.getInstance().roleOf(member), raid, PhantomPartyManager.RECHARGE_MP_PERCENT, state.rechargeTopping);
 			if (score < 0)
 			{

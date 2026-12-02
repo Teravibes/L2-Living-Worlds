@@ -2890,6 +2890,7 @@ final class ColdLifeShopping
 			return paid;
 		}
 		wearSaved(bot, context, events);
+		ColdLifeCrafting.learnOwnRecipes(bot, context, events); // before anything is sold: a recipe it found and can use is learned, not listed (FPC-638)
 		crystallize(bot, town, context, events);
 		fishingGuild(bot, town, context, events);
 		final BotItems.Catalog catalog = storage.catalog();

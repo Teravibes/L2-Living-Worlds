@@ -137,7 +137,9 @@ public final class EconomyLedger
 		// Both are booked at the place "Mammon", one per exchange, at the value of the Ancient Adena paid. UNSEALED is keyed by the sealed piece
 		// given in; MAMMON_DUAL by the dual made (its two swords may differ). The dual's adena fee is in the GEAR flow of its town.
 		UNSEALED(false, "Sealed gear unsealed at Mammon's Blacksmith (value of the Ancient Adena paid)"),
-		MAMMON_DUAL(false, "Dual swords made by Mammon's Blacksmith (value of the Ancient Adena paid)");
+		MAMMON_DUAL(false, "Dual swords made by Mammon's Blacksmith (value of the Ancient Adena paid)"),
+		// FPC-638: a recipe a crafter found while hunting and learned instead of selling (no adena).
+		RECIPES_LEARNED(false, "Recipes crafters found and learned");
 
 		private final boolean _in;
 		private final String _label;

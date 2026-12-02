@@ -39,7 +39,8 @@ function lpGiveName(id){
 }
 // The server is taken to be off when its newest snapshot is old: then the picker works from that snapshot and the catalog.
 function lpGiveOffline(){
-  const wrote = Number(lpState.snapFileTime) || 0; // the snapshot file's own wall-clock time, not generatedAt (sim time, which a sped-up run leaves ahead)
+  // The server's wall clock in the snapshot (writtenAt), else the file's own time (an older server in a browser), never generatedAt (sim time, which a sped-up run leaves ahead).
+  const wrote = Number(lpState.data && lpState.data.writtenAt) || Number(lpState.snapFileTime) || 0;
   return wrote > 0 && Date.now() - wrote > LP_GIVE_STALE_MS;
 }
 function lpGiveMaxEnchant(b){

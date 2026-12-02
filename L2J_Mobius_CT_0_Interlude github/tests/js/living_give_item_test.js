@@ -160,7 +160,17 @@ lpState.data = { generatedAt: 1000000 + 9e9 }; // sim time far ahead after a spe
 check(lpGiveOffline() === true, "a generatedAt far in the future does not hide a stopped server");
 lpState.snapFileTime = 1000000 - 5000;
 check(lpGiveOffline() === false, "a freshly written file does not");
+lpState.data = { generatedAt: 1000000, writtenAt: 1000000 - 31000 }; // the launcher's file time is always "now"
+check(lpGiveOffline() === true, "an old writtenAt means off even when the file time is now");
 lpState.snapFileTime = 1000000 - 31000;
+lpState.data = { generatedAt: 1000000, writtenAt: 1000000 - 5000 };
+check(lpGiveOffline() === false, "a fresh writtenAt means on even with an old file time");
+lpState.data = {};
+check(lpGiveOffline() === true, "no writtenAt: the file time decides");
+lpState.snapFileTime = 0;
+check(lpGiveOffline() === false, "neither known: not off");
+lpState.snapFileTime = 1000000 - 31000;
+lpState.data = { generatedAt: 1000000 - 31000 };
 const noGive = { id: 8, name: "Quiet", level: 30, hot: false, adena: 10, equipment: [{ slot: "weapon", item: "Old Blade", id: 9 }] };
 const offSlots = lpGiveSlots(noGive, true);
 check(offSlots.find(x => x.key === "WEAPON").now === "Old Blade (at last snapshot)", "'now wearing' comes from the snapshot and is labelled: " + offSlots.find(x => x.key === "WEAPON").now);

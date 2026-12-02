@@ -4012,7 +4012,9 @@ async function lpRefresh(){
 }
 async function lpRenderFromHandle(fh){
   try{
-    const text = await (await fh.getFile()).text();
+    const file = await fh.getFile();
+    lpState.snapFileTime = file.lastModified; // wall time the server last wrote it (generatedAt is sim time: Give item's server-off check uses this)
+    const text = await file.text();
     lpState.market = null;
     await lpLoadMarket();
     lpRenderData(JSON.parse(text));
@@ -5561,8 +5563,8 @@ function lpGiveName(id){
 }
 // The server is taken to be off when its newest snapshot is old: then the picker works from that snapshot and the catalog.
 function lpGiveOffline(){
-  const gen = Number(lpState.data && lpState.data.generatedAt) || 0;
-  return gen > 0 && Date.now() - gen > LP_GIVE_STALE_MS;
+  const wrote = Number(lpState.snapFileTime) || 0; // the snapshot file's own wall-clock time, not generatedAt (sim time, which a sped-up run leaves ahead)
+  return wrote > 0 && Date.now() - wrote > LP_GIVE_STALE_MS;
 }
 function lpGiveMaxEnchant(b){
   return Math.floor(Number(b && b.give && b.give.maxEnchant)) || LP_GIVE_FALLBACK_MAX_ENCHANT;

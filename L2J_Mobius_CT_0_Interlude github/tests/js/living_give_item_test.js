@@ -154,11 +154,13 @@ check(lpGiveMaxEnchant(bot(true)) === 16 && lpGiveMaxEnchant({ give: { maxEnchan
 
 console.log(">>> server off: opens from the last snapshot");
 Date.now = () => 1000000;
-lpState.data = { generatedAt: 1000000 - 31000 };
-check(lpGiveOffline() === true, "a snapshot older than 30 s means the server is off");
-lpState.data = { generatedAt: 1000000 - 5000 };
-check(lpGiveOffline() === false, "a fresh one does not");
-lpState.data = { generatedAt: 1000000 - 31000 };
+lpState.snapFileTime = 1000000 - 31000;
+check(lpGiveOffline() === true, "a snapshot file written more than 30 s ago means the server is off");
+lpState.data = { generatedAt: 1000000 + 9e9 }; // sim time far ahead after a sped-up run: the file's wall time decides
+check(lpGiveOffline() === true, "a generatedAt far in the future does not hide a stopped server");
+lpState.snapFileTime = 1000000 - 5000;
+check(lpGiveOffline() === false, "a freshly written file does not");
+lpState.snapFileTime = 1000000 - 31000;
 const noGive = { id: 8, name: "Quiet", level: 30, hot: false, adena: 10, equipment: [{ slot: "weapon", item: "Old Blade", id: 9 }] };
 const offSlots = lpGiveSlots(noGive, true);
 check(offSlots.find(x => x.key === "WEAPON").now === "Old Blade (at last snapshot)", "'now wearing' comes from the snapshot and is labelled: " + offSlots.find(x => x.key === "WEAPON").now);
@@ -169,7 +171,7 @@ lpGive.g = null; lpGive.asking = null;
 lpOpenGive(noGive);
 check(lpGive.asking === null && lpGive.g && lpGive.g.offline === true, "a stale snapshot opens the picker at once, with no describe asked");
 lpGive.g = null;
-lpState.data = { generatedAt: 1000000 - 5000 };
+lpState.snapFileTime = 1000000 - 5000;
 lpOpenGive(noGive);
 check(lpGive.g === null, "a fresh snapshot without give data still asks the server first");
 Date.now = realNow;
@@ -214,7 +216,7 @@ Date.now = realNow;
   check(giftIds() === "gA", "no results file yet: nothing is dropped");
   console.log(">>> a gift sent while the server is off is queued");
   Date.now = () => 1000000;
-  lpState.data = { generatedAt: 1000000 - 31000 };
+  lpState.snapFileTime = 1000000 - 31000;
   files["LivingPopulation-requests.json"] = "{}";
   delete files["LivingPopulation-give-results.json"];
   lpGive.sent = [];

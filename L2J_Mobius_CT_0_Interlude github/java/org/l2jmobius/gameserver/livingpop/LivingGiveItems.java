@@ -471,6 +471,11 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(refusedEnchant);
 				}
+				final String otherCopy = GiveItems.otherCopyRefusal(equip, request.itemId(), request.enchant(), bot.getEnchant(request.itemId()), who, itemName(request.itemId()));
+				if (otherCopy != null)
+				{
+					return GiveItems.Verdict.no(otherCopy);
+				}
 				GiveItems.wearCold(bot, equip, gear, request.itemId(), request.enchant()); // what it replaces goes to its bag with its enchant and augmentation; the gear tier follows the weapon
 				final String given = GiveItems.enchanted(request.enchant(), itemName(request.itemId()));
 				final String text = "Equips " + given + " on " + who + toBag(equip.replaced());

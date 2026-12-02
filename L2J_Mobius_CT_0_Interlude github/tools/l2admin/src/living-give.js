@@ -39,8 +39,8 @@ function lpGiveName(id){
 }
 // The server is taken to be off when its newest snapshot is old: then the picker works from that snapshot and the catalog.
 function lpGiveOffline(){
-  const gen = Number(lpState.data && lpState.data.generatedAt) || 0;
-  return gen > 0 && Date.now() - gen > LP_GIVE_STALE_MS;
+  const wrote = Number(lpState.snapFileTime) || 0; // the snapshot file's own wall-clock time, not generatedAt (sim time, which a sped-up run leaves ahead)
+  return wrote > 0 && Date.now() - wrote > LP_GIVE_STALE_MS;
 }
 function lpGiveMaxEnchant(b){
   return Math.floor(Number(b && b.give && b.give.maxEnchant)) || LP_GIVE_FALLBACK_MAX_ENCHANT;

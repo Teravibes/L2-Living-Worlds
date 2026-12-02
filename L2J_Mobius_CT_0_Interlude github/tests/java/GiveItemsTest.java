@@ -196,6 +196,15 @@ public class GiveItemsTest
 		bot.setEnchant(10, 4);
 		GiveItems.wearCold(bot, GiveItems.equipCold(SWORD, LivingGear.Slot.WEAPON, WARRIOR, 80, true, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN), SHOP, 10, 6);
 		truth((bot.getEnchant(10) == 6) && bot.getSpares().of(10).equals(List.of(new BotSpares.Spare(10, 4, 0))), "the same sword given again: new +6, the old copy +4 in the bag");
+		// Another copy worn in a slot the gift does not replace: one record per item id, so an enchant that differs is refused.
+		final LivingGear.Piece ear = new LivingGear.Piece(50, "Earring", LivingGear.Kind.EAR, 1, "NONE", false, false, false, 0, 0, 0, 10, 0);
+		bot = new ColdBot();
+		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.EAR1, 51, LivingGear.Slot.EAR2, 50)));
+		bot.setEnchant(50, 2);
+		final GiveItems.Equip twin = GiveItems.equipCold(ear, LivingGear.Slot.EAR1, WARRIOR, 80, true, LivingGear.decode(bot.getGear()), ITEMS, GiveItems.Facts.PLAIN);
+		truth((twin.refusal() == null) && GiveItems.otherCopyRefusal(twin, 50, 6, bot.getEnchant(50), "Ann", "Earring").contains("+2"), "a +6 gift of an item it wears elsewhere at +2 is refused, naming the +2");
+		truth((GiveItems.otherCopyRefusal(twin, 50, 2, 2, "Ann", "Earring") == null) && (GiveItems.otherCopyRefusal(twin, 50, 0, 2, "Ann", "Earring") == null), "the same level, or no enchant, is fine");
+		truth(GiveItems.otherCopyRefusal(GiveItems.equipCold(ear, LivingGear.Slot.EAR1, WARRIOR, 80, true, worn(LivingGear.Slot.EAR1, 51), ITEMS, GiveItems.Facts.PLAIN), 50, 6, 0, "Ann", "Earring") == null, "no other copy: fine");
 		// +0 behaves as before: the worn piece's record is left alone.
 		bot = new ColdBot();
 		bot.setGear(LivingGear.encode(worn(LivingGear.Slot.WEAPON, 10)));

@@ -206,6 +206,27 @@ public final class GiveItems
 		return (enchant > max) ? ("the highest enchant this server allows is +" + max) : null;
 	}
 
+	/**
+	 * A simulated bot keeps one enchant per item id (ColdBot), so an enchanted gift of an item it also wears in a slot the gift does not
+	 * replace (the other earring or ring) would change that copy's enchant too.
+	 * @param equip the accepted {@link #equipCold} for the gift
+	 * @param itemId the gift
+	 * @param enchant the gift's enchant
+	 * @param current the enchant the bot's record holds for that item id now
+	 * @param bot the bot's name
+	 * @param name the item's name
+	 * @return null when fine, else why not (nothing has changed yet)
+	 */
+	public static String otherCopyRefusal(Equip equip, int itemId, int enchant, int current, String bot, String name)
+	{
+		final long worn = equip.after().values().stream().filter(id -> id == itemId).count();
+		if ((enchant <= 0) || (worn < 2L) || (current == enchant))
+		{
+			return null;
+		}
+		return bot + " already wears another " + name + " (+" + current + "); a simulated bot keeps one enchant per item, so give it at +" + current + " or replace that one";
+	}
+
 	/** @return the item's name with its enchant in front when it has one: "+6 Sword of Valhalla" */
 	public static String enchanted(int enchant, String name)
 	{

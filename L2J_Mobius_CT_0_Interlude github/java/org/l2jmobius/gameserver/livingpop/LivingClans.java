@@ -691,6 +691,7 @@ public final class LivingClans
 			_halls.pass(this, byChar, now);
 			crests();
 			officers(byChar);
+			titles(byChar);
 			subUnits(byChar);
 			if (_clanSkills)
 			{
@@ -2146,6 +2147,77 @@ public final class LivingClans
 			}
 		}
 		_book.keepMembers(players);
+	}
+
+	/** The lowest clan level whose members may be given a title (RequestGiveNickName). */
+	static final int TITLE_CLAN_LEVEL = 3;
+	/** The bots given a title from titles.txt in this run, by character id, with the clan they took it in: a cold member's clan roster keeps the title it was loaded with. */
+	private final Map<Long, Integer> _titled = new ConcurrentHashMap<>();
+
+	/**
+	 * Gives every bot of a living clan of level 3 or higher that wears no title one from the host's titles file (LivingLists,
+	 * titles.txt), picked at random. A title already worn is never changed (the named bots', or one a player leader gave), and an empty
+	 * file gives none. Leaving the clan takes the title off, as for any member (Clan.removeClanMember).
+	 */
+	private synchronized void titles(Map<Long, ColdBot> byChar)
+	{
+		final List<String> titles = LivingLists.titles().entries();
+		if (titles.isEmpty())
+		{
+			return;
+		}
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
+			if ((clan == null) || (clan.getLevel() < TITLE_CLAN_LEVEL))
+			{
+				continue;
+			}
+			for (ClanMember member : clan.getMembers())
+			{
+				final ColdBot bot = byChar.get((long) member.getObjectId());
+				if ((bot == null) || (ColdSeedPlan.titleOf(bot.getName()) != null))
+				{
+					continue;
+				}
+				final Player player = live(bot);
+				final String worn = (player != null) ? player.getTitle() : member.getTitle();
+				if (((worn != null) && !worn.isEmpty()) || ((player == null) && Integer.valueOf(clan.getId()).equals(_titled.get(bot.getCharId()))))
+				{
+					continue;
+				}
+				final String title = titles.get(_random.nextInt(titles.size()));
+				if (!storeTitle(member.getObjectId(), title))
+				{
+					continue;
+				}
+				if (player != null)
+				{
+					player.setTitle(title);
+					player.broadcastTitleInfo();
+				}
+				_titled.put(bot.getCharId(), clan.getId());
+				bot.getDecisions().add(LivingClock.now(), null, "Took the title " + title + " in the clan " + clan.getName());
+			}
+		}
+	}
+
+	/** Writes a bot character's title on its row (a hot bot's is saved with the character too). */
+	private static boolean storeTitle(int charId, String title)
+	{
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("UPDATE characters SET title=? WHERE charId=? AND account_name=?"))
+		{
+			ps.setString(1, title);
+			ps.setInt(2, charId);
+			ps.setString(3, ColdBotDao.LIVINGPOP_ACCOUNT);
+			return ps.executeUpdate() == 1;
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not store the title of character " + charId + ": " + e.getMessage(), e);
+			return false;
+		}
 	}
 
 	/** The officer rank's rights in a living clan: the warehouse right. Written once (clan_privs), never on a real player's clan. */

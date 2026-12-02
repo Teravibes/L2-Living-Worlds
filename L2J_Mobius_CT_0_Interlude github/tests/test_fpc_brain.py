@@ -775,7 +775,7 @@ class TurnSerializationTests(unittest.TestCase):
 
     def test_private_modes_are_the_serialized_ones(self):
         self.assertEqual(
-            {"OFFER", "PARTY", "BUDDY", "BUDDYCHAT", "WHISPER", "FRIEND"},
+            {"OFFER", "PARTY", "BUDDY", "BUDDYCHAT", "WHISPER", "FRIEND", "LIVINGTRADE"},
             set(self.brain._PRIVATE_TURN_MODES),
         )
 
@@ -1597,6 +1597,27 @@ class LivingVoiceBrainTests(unittest.TestCase):
         self.brain.app.test_client().post("/chat", data="where is everyone?", headers={
             "X-FPC": "Mirella", "X-Mode": "SHOUT", "X-Player": "", "X-Speaker": "Nick", "X-Human": "true"})
         self.assertNotIn("WTS/WTB ad", self.calls[0])
+
+    def test_living_trade_ad_words_only_the_facts(self):
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(messages[-1]["content"]) or "WTS Sword of Revolution 450k, stall in Giran")
+        facts = "side: you SELL it (WTS)\nitem: Sword of Revolution\nprice: 450k (fixed, never lower or higher)\ntown: Giran\n"
+        response = self.brain.app.test_client().post("/chat", data=facts, headers={
+            "X-FPC": "Dravyn", "X-Mode": "LIVINGTRADE", "X-Player": "", "X-Deal": "AD", "X-Bot-Level": "40",
+            "X-Activity": "shopping in Giran"})
+        self.assertIn("start with WTS when you sell", self.calls[0])
+        self.assertIn("item: Sword of Revolution", self.calls[0])
+        self.assertIn("Never lower or raise the price", self.calls[0])
+        self.assertEqual("WTS Sword of Revolution 450k, stall in Giran", response.get_data(as_text=True))
+
+    def test_living_trade_whisper_keeps_the_conversation(self):
+        self.brain.providers.call_llm = lambda system, messages, *a, **k: (self.calls.append(list(messages)) or "got it, 450k, my stall in Giran")
+        facts = "side: you SELL it (WTS)\nitem: Sword of Revolution\nprice: 450k (fixed, never lower or higher)\ntown: Giran\n"
+        client = self.brain.app.test_client()
+        client.post("/chat", data=facts, headers={"X-FPC": "Dravyn", "X-Mode": "LIVINGTRADE", "X-Player": "Nick", "X-Deal": "OFFER"})
+        client.post("/chat", data=facts + "they said: 400k?\n", headers={"X-FPC": "Dravyn", "X-Mode": "LIVINGTRADE", "X-Player": "Nick", "X-Deal": "REPLY"})
+        self.assertIn("offers the deal", self.calls[0][-1]["content"])
+        self.assertIn("the price is fixed", self.calls[1][-1]["content"])
+        self.assertIn({"role": "assistant", "content": "got it, 450k, my stall in Giran"}, self.calls[1])
 
     def test_the_player_profile_reaches_a_whisper(self):
         self.whisper("hey", "yo", mood="neutral", profile="you work night shifts and play when most people are asleep")

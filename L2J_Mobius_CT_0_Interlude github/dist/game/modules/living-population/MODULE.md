@@ -740,6 +740,23 @@ A custom bot (below) is never removed this way: the `remove` list skips it (logg
 Reduce; switch its design off instead. A population reset removes custom bots with the rest and switches their designs off.
 The same file carries the control panel's custom bot requests (`"custom":[{"op":"save"|"on"|"off"|"delete", ...}]`).
 
+## Own names and clan titles
+
+Two plain text files in this module's `config/` folder let the host name living bots and give clan members titles. The server
+writes each one with only its comment lines when it is missing; patches never ship them, so the host's lists stay theirs. One
+entry a line; blank lines and lines starting with `#` are skipped, and a repeated entry counts once. Edits are read while the
+server runs.
+
+- **`names.txt`.** A new living bot takes a free name from this list, picked at random, before any generated name. A name is
+  skipped when it is longer than 16 characters, has a space or a symbol, breaks the character name rules (`CnameTemplate`,
+  `ForbiddenNames`, fake player names), or a character already has it; skipped names are logged once. When the list is empty or
+  used up, names come from the syllable generator as before. Bots already born keep their names (a population reset gives the
+  list to the new population).
+- **`titles.txt`.** Every living bot in a living clan of level 3 or higher (the level a clan needs to give titles) that wears no
+  title takes one from this list, picked at random, on the clan pass (`ClanPassMinutes`). A worn title is never changed, and a bot
+  that leaves its clan loses its title, as any member does. Titles longer than 16 characters are skipped. An empty list gives no
+  titles.
+
 ## Custom bots
 
 Living Population bots designed by hand: a GM, the control panel's **Custom bots** page, or (when the host allows it) a player on
@@ -1544,6 +1561,18 @@ clan in a line is the bot's real one, and the lines are fixed, so it works with 
 budget `FakePlayerMaxPublicChatsPerMinute` (FakePlayers.ini) with the town fakes; `FakePlayerPublicChat = False` there
 silences the town fakes' public chat. What each bot last shouted is saved with it, so a restart neither repeats a shout
 nor resets a cooldown. Settings: `LivingShouts` and the `LivingShout*` keys in `config/module.ini`.
+## Living bots in trade chat
+
+While the brain is up, a living bot now and then posts a WTS or WTB ad in trade chat for something it really has (a
+hunter listing in its town) or really wants (a buy order), at its own price. The brain writes the line and the server
+checks that the item and price are the real ones; when the brain is down no ads are posted. When a player posts a WTS
+or WTB in trade chat, a living bot that has the item or wants it answers first, by whisper, at its fixed listed price
+(no haggling). A bot already in the player's town comes over and opens a store next to them; otherwise the player goes
+to the bot's `[Offline]` stall, which holds the item at that price for a while. With the brain down the bot still
+answers with a plain line, since the deal is real. Promised deals are saved with the bot, so a restart keeps them.
+Settings: `LivingTradeAds`, `LivingTradeAnswers`, `LivingTradeAdIntervalSeconds`, `LivingTradeAdBotCooldownMinutes`,
+`LivingTradeAdMinValue`, `LivingTradeHoldMinutes` and `LivingTradeMeetMinutes` in `config/module.ini`.
+
 ## Recommendations (BotRecommends)
 A bot of level 10 or more looks for someone to recommend every 10 to 60 real minutes (`RecommendRules`), among those it was in a party with in the last day, a real player three times as likely as another bot, and only while it has recommendations left (3, 6 or 9 a day by level, reset at 13:00 by the server).
 - **Hot.** The live bot recommends through its character's own `giveRecom`, so the credits, the daily reset, the once-per-target rule and the 255 cap are the server's. When the partner is cold the target's count is raised in the database (`OfflineRecommends`, while the partner is cold and not about to go hot).

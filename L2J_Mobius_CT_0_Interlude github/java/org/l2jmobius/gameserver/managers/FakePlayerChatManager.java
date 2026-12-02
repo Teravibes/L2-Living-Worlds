@@ -1149,6 +1149,25 @@ public class FakePlayerChatManager implements IXmlReader
 	private DealOutcome startTradeDeal(Player player, String adText, boolean playerSelling, TradeRequest request, Npc preferredBot)
 	{
 		final ItemTemplate item = request.item;
+		// A living bot that really has the item, or really wants it, answers first (FPC-634): its own goods or buy order at a
+		// fixed price. Only a fresh ad for a plain (+0) item; the town fakes answer whatever it leaves.
+		final LivingTradeAnswers living = _livingTradeAnswers;
+		if ((living != null) && (preferredBot == null) && (request.enchant == 0))
+		{
+			final int wanted = parseTradeQuantity(FakePlayerChatParsing.stripStatedPrices(request.phrase), item);
+			final long amount = (request.linkedCount > 0) ? ((wanted > 0) ? Math.min(wanted, request.linkedCount) : request.linkedCount) : Math.max(0, wanted);
+			try
+			{
+				if (living.answerAd(player, playerSelling, item.getId(), amount))
+				{
+					return DealOutcome.OK;
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.warning(getClass().getSimpleName() + ": living bot trade answer failed: " + e.getMessage());
+			}
+		}
 		// FPC-066: atomically claim the responder, so two concurrent trade ads cannot both select the same bot and set
 		// up two deals (with two ACTIVE_DEALS entries) against one reservation. setupDeal below supersedes the claim.
 		Npc bot = (preferredBot != null) ? FakePlayerBehaviorManager.getInstance().tryClaimSpecificTradeResponder(player, preferredBot) : null;
@@ -3180,6 +3199,56 @@ public class FakePlayerChatManager implements IXmlReader
 				onLine.accept(null); // the brain is off or gave nothing: the caller may say a prewritten line
 			}
 		}, own ? Rnd.get(FRIEND_THINK_MIN, FRIEND_THINK_MAX) : Rnd.get(MIN_DELAY, MAX_DELAY));
+	}
+
+	/**
+	 * A living bot's line in trade chat or a trade whisper (FPC-634), written by the brain from the deal's facts. {@code onLine} gets
+	 * null when the brain is off or gave nothing (an ad is then not posted; a whisper falls back to a plain line).
+	 * @param kind AD (its own WTS/WTB), OFFER (its first whisper about a player's ad or its own ad) or REPLY (an answer in a deal)
+	 * @param playerName who it whispers, empty for an ad
+	 * @param facts the deal, one fact per line
+	 */
+	public void askLivingTrade(String botName, int level, String className, String race, String location, String activity, String kind, String playerName, String facts, java.util.function.Consumer<String> onLine)
+	{
+		if ((botName == null) || (onLine == null))
+		{
+			return;
+		}
+		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
+		scheduleBrainWork(() ->
+		{
+			final String line = callBridge(botName, "LIVINGTRADE", playerName == null ? "" : playerName, "", facts == null ? "" : facts, location, kind, false, null, identity, "", "", activity, null);
+			final String clean = (line == null) ? "" : ANY_TAG.matcher(line).replaceAll("").trim();
+			if (!clean.isEmpty() && !"pass".equalsIgnoreCase(clean))
+			{
+				ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
+			}
+			else
+			{
+				ThreadPool.schedule(() -> onLine.accept(null), Rnd.get(2000, 4000)); // a plain line, after a typing pause
+			}
+		}, "AD".equals(kind) ? 0L : Rnd.get(1000, 3000));
+	}
+
+	/** Living bots answering players' WTS/WTB ads in trade chat (FPC-634), registered by the living population. */
+	public interface LivingTradeAnswers
+	{
+		/**
+		 * @param player the player who posted the ad
+		 * @param playerSelling whether they sell (WTS), else buy (WTB)
+		 * @param itemId the item (+0)
+		 * @param wanted how many they named, 0 for none
+		 * @return whether a living bot took it (it whispers the player itself)
+		 */
+		boolean answerAd(Player player, boolean playerSelling, int itemId, long wanted);
+	}
+
+	private static volatile LivingTradeAnswers _livingTradeAnswers;
+
+	/** @param answers who answers trade ads for the living bots, or null */
+	public static void setLivingTradeAnswers(LivingTradeAnswers answers)
+	{
+		_livingTradeAnswers = answers;
 	}
 
 	/** Living bots answering shout (FPC-415), registered by the living population. */

@@ -77,6 +77,16 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 		Set<Integer> shopkeeperItems();
 
 		boolean isBotId(long id);
+
+		/**
+		 * The stall lines held for trade chat deals (FPC-634): such a stall stands whatever the town's caps, with the held items
+		 * first, a SELL line at the price the bot offered.
+		 * @return the stall to the held item ids and their price (the price only counts on a SELL stall)
+		 */
+		default Map<BotStalls.Key, Map<Integer, Long>> holds()
+		{
+			return Map.of();
+		}
 	}
 
 	/** The lines a stall shows, as many as a player store. */
@@ -217,10 +227,22 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 		}
 		final Set<BotStalls.Key> keep = new HashSet<>();
 		final FakePlayerBehaviorManager vendors = FakePlayerBehaviorManager.getInstance();
-		for (BotStalls.Candidate candidate : BotStalls.pick(candidates, _caps, _stalls.keySet(), rotate, CHANCE_SHARE, _random))
+		final Map<BotStalls.Key, Map<Integer, Long>> holds = _host.holds();
+		final List<BotStalls.Candidate> picked = new ArrayList<>(BotStalls.pick(candidates, _caps, _stalls.keySet(), rotate, CHANCE_SHARE, _random));
+		final Set<BotStalls.Key> pickedKeys = new HashSet<>();
+		picked.forEach(candidate -> pickedKeys.add(candidate.key()));
+		for (BotStalls.Candidate candidate : candidates)
+		{
+			if (holds.containsKey(candidate.key()) && pickedKeys.add(candidate.key()))
+			{
+				picked.add(candidate); // a stall a bot promised a player stands whatever the caps (FPC-634)
+			}
+		}
+		for (BotStalls.Candidate candidate : picked)
 		{
 			final BotStalls.Key key = candidate.key();
-			final List<FakePlayerStoreItem> lines = key.buy() ? buyLines(buys.get(key)) : FakePlayerStoreFactory.stallStock(sells.get(key), LINES);
+			final Map<Integer, Long> held = holds.getOrDefault(key, Map.of());
+			final List<FakePlayerStoreItem> lines = key.buy() ? buyLines(heldFirst(buys.get(key), held)) : sellLines(sells.get(key), held);
 			final ColdBot bot = _host.botById(key.bot());
 			if (lines.isEmpty() || (bot == null))
 			{
@@ -330,6 +352,44 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 			value += Math.max(1L, each) * Math.max(0, offer.count());
 		}
 		return value;
+	}
+
+	/** @return the orders with the held items first, the rest as they were */
+	private static List<BuyOrders.Order> heldFirst(List<BuyOrders.Order> orders, Map<Integer, Long> held)
+	{
+		if ((orders == null) || held.isEmpty())
+		{
+			return orders;
+		}
+		final List<BuyOrders.Order> out = new ArrayList<>();
+		orders.stream().filter(order -> held.containsKey(order.itemId())).forEach(out::add);
+		orders.stream().filter(order -> !held.containsKey(order.itemId())).forEach(out::add);
+		return out;
+	}
+
+	/** @return a SELL stall's lines: the held items first at the price the bot offered (FPC-634), then its most valuable goods */
+	private static List<FakePlayerStoreItem> sellLines(List<FakePlayerStoreSupply.Offer> offers, Map<Integer, Long> held)
+	{
+		if (held.isEmpty() || (offers == null))
+		{
+			return FakePlayerStoreFactory.stallStock(offers, LINES);
+		}
+		final List<FakePlayerStoreItem> lines = new ArrayList<>();
+		final List<FakePlayerStoreSupply.Offer> rest = new ArrayList<>();
+		for (FakePlayerStoreSupply.Offer offer : offers)
+		{
+			final Long price = held.get(offer.itemId());
+			if ((price != null) && (price > 0L) && (price <= Integer.MAX_VALUE) && (offer.count() > 0) && (lines.size() < LINES))
+			{
+				lines.add(FakePlayerStoreFactory.demandLine(offer.itemId(), offer.count(), (int) (long) price, offer.source())); // the offered price, paid to the stall's owners as any line
+			}
+			else
+			{
+				rest.add(offer);
+			}
+		}
+		lines.addAll(FakePlayerStoreFactory.stallStock(rest, LINES - lines.size()));
+		return lines;
 	}
 
 	/** @return a BUY stall's lines: its biggest orders in the town */

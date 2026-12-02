@@ -49,7 +49,7 @@ def turn_lock_for(player, bot):
 # The modes whose turns are keyed by (player, bot) and read/append that conversation's shared history, so a whole
 # turn must be serialized (FPC-048). Stateless modes (ITEM, LFP) and shared-channel modes (SAY, SHOUT/SHOUTAMBIENT,
 # TRADE/AMBIENT, NOSELL, PARTYEVENT) hold no per-conversation history here and are intentionally left unserialized.
-_PRIVATE_TURN_MODES = frozenset({"OFFER", "PARTY", "BUDDY", "BUDDYCHAT", "WHISPER", "FRIEND"})
+_PRIVATE_TURN_MODES = frozenset({"OFFER", "PARTY", "BUDDY", "BUDDYCHAT", "WHISPER", "FRIEND", "LIVINGTRADE"})
 
 # Persistent memory is mutated and written from Flask request threads; guard the read-modify-write + file
 # save so concurrent requests cannot interleave and lose or corrupt a player's facts.

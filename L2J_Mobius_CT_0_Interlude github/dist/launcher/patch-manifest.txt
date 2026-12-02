@@ -169,3 +169,8 @@ game/config/Player.ini
 
 # Classic P110 login endpoint; existing Interlude settings are preserved during config update.
 login/config/Server.ini
+
+# Scheme Buffer NPC50008: explicit line flow and narrow category table for Classic.
+game/data/html/mods/SchemeBuffer/50008.htm
+game/data/html/mods/SchemeBuffer/50008-1.htm
+game/data/html/mods/SchemeBuffer/50008-3.htm

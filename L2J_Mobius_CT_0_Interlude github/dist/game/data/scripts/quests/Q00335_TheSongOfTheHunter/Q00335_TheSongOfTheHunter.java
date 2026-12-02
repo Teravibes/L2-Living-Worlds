@@ -30,6 +30,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.script.Quest;
 import org.l2jmobius.gameserver.model.script.QuestSound;
 import org.l2jmobius.gameserver.model.script.QuestState;
+import org.l2jmobius.gameserver.model.script.State;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 
 /**
@@ -424,7 +425,8 @@ public class Q00335_TheSongOfTheHunter extends Quest
 	@Override
 	public String onEvent(String event, Npc npc, Player player)
 	{
-		final QuestState st = player.getQuestState(getName());
+		// The start link is used before the player holds a quest state, so create one for it.
+		final QuestState st = getQuestState(player, "30744_03.htm".equals(event));
 		if (st == null)
 		{
 			return event;
@@ -434,8 +436,14 @@ public class Q00335_TheSongOfTheHunter extends Quest
 		final int state = st.getState();
 		if ("30744_03.htm".equals(htmltext))
 		{
-			if (state == 1)
+			if (state == State.CREATED)
 			{
+				if (player.getLevel() < 35)
+				{
+					st.exitQuest(true);
+					return "30744_01.htm";
+				}
+				
 				if (getQuestItemsCount(player, TEST_INSTRUCTIONS1) == 0)
 				{
 					giveItems(player, TEST_INSTRUCTIONS1, 1);
@@ -446,7 +454,7 @@ public class Q00335_TheSongOfTheHunter extends Quest
 		}
 		else if ("30744_09.htm".equals(htmltext))
 		{
-			if (state == 2)
+			if (state == State.STARTED)
 			{
 				if (getCurrentRequest(player, REQUESTS1) != null)
 				{
@@ -462,7 +470,7 @@ public class Q00335_TheSongOfTheHunter extends Quest
 		}
 		else if ("30744_16.htm".equals(htmltext))
 		{
-			if (state == 2)
+			if (state == State.STARTED)
 			{
 				if (getQuestItemsCount(player, LAUREL_LEAF_PIN) >= 20)
 				{
@@ -475,7 +483,7 @@ public class Q00335_TheSongOfTheHunter extends Quest
 		}
 		else if ("30746_03.htm".equals(htmltext))
 		{
-			if (state == 2)
+			if (state == State.STARTED)
 			{
 				if ((getQuestItemsCount(player, CIRCLE_HUNTER_LICENSE1) == 0) && (getQuestItemsCount(player, CIRCLE_HUNTER_LICENSE2) == 0))
 				{
@@ -503,14 +511,14 @@ public class Q00335_TheSongOfTheHunter extends Quest
 		}
 		else if ("30746_06.htm".equals(htmltext))
 		{
-			if ((state == 2) && !bloodCrystal2Adena(player, getBloodCrystalLevel(player)))
+			if ((state == State.STARTED) && !bloodCrystal2Adena(player, getBloodCrystalLevel(player)))
 			{
 				return null;
 			}
 		}
 		else if ("30746_10.htm".equals(htmltext))
 		{
-			if (state == 2)
+			if (state == State.STARTED)
 			{
 				takeItems(player, CYBELLINS_DAGGER, -1);
 				takeItems(player, CYBELLINS_REQUEST, -1);
@@ -522,14 +530,14 @@ public class Q00335_TheSongOfTheHunter extends Quest
 		}
 		else if ("30745_02.htm".equals(htmltext))
 		{
-			if ((state == 2) && (getQuestItemsCount(player, TEST_INSTRUCTIONS2) > 0))
+			if ((state == State.STARTED) && (getQuestItemsCount(player, TEST_INSTRUCTIONS2) > 0))
 			{
 				return "30745_03.htm";
 			}
 		}
 		else if ("30745_05b.htm".equals(htmltext))
 		{
-			if (state == 2)
+			if (state == State.STARTED)
 			{
 				if (getQuestItemsCount(player, LAUREL_LEAF_PIN) > 0)
 				{
@@ -549,7 +557,7 @@ public class Q00335_TheSongOfTheHunter extends Quest
 				}
 			}
 		}
-		else if (state == 2)
+		else if (state == State.STARTED)
 		{
 			if ("30745-list1".equals(htmltext))
 			{
@@ -592,7 +600,8 @@ public class Q00335_TheSongOfTheHunter extends Quest
 	@Override
 	public String onTalk(Npc npc, Player player)
 	{
-		final QuestState st = player.getQuestState(getName());
+		// Grey offers the quest, so a first talk with him needs a new quest state.
+		final QuestState st = getQuestState(player, npc.getId() == GREY);
 		final String htmltext = getNoQuestMsg(player);
 		if (st == null)
 		{
@@ -601,7 +610,7 @@ public class Q00335_TheSongOfTheHunter extends Quest
 		
 		final int state = st.getState();
 		final int npcId = npc.getId();
-		if (state == 1)
+		if (state == State.CREATED)
 		{
 			if (npcId != GREY)
 			{
@@ -619,7 +628,7 @@ public class Q00335_TheSongOfTheHunter extends Quest
 			return "30744_02.htm";
 		}
 		
-		if (state != 2)
+		if (state != State.STARTED)
 		{
 			return htmltext;
 		}
@@ -754,11 +763,6 @@ public class Q00335_TheSongOfTheHunter extends Quest
 	{
 		final QuestState st = getQuestState(player, false);
 		if ((st == null) || !st.isStarted())
-		{
-			return;
-		}
-		
-		if (st.getState() != 2)
 		{
 			return;
 		}

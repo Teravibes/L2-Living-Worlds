@@ -31,6 +31,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomCasterPositioning.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSupportBands.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
@@ -78,6 +79,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomCasterPositioning.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSupportBands.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
@@ -144,6 +146,8 @@ jobs:
             "java/org/l2jmobius/gameserver/managers/PhantomCasterPositioning.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java" \
+            "java/org/l2jmobius/gameserver/managers/PhantomSupportBands.java" \
+            "java/org/l2jmobius/gameserver/modules/SupportBand.java" \
             "java/org/l2jmobius/gameserver/managers/PlayerGearRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java" \
@@ -343,6 +347,7 @@ jobs:
           java -cp build/test-classes PhantomCasterPositioningTest
           java -cp build/test-classes PhantomEncounterBuffsTest
           java -cp build/test-classes PhantomServitorRulesTest
+          java -cp build/test-classes PhantomSupportBandsTest
           java -cp build/test-classes PhantomSpotRulesTest
           java -cp build/test-classes TradeAdParserTest
           java -cp build/test-classes ModuleFrameworkTest

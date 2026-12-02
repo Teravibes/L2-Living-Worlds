@@ -667,3 +667,37 @@ structural/action checks across categories, targets, page boundaries and scheme
 states. These are native HTML publication and layout-constraint tests, not the
 Classic renderer. Owner in-game map/search and buffer rendering/click checks remain
 pending, including long labels around Talking Island.
+
+## Classic weapon augmentation (2026-12-02)
+
+Classic augmentation now adapts the native make/remove windows, weapon/life-stone/
+gem previews, result and removal-fee replies. The six corresponding Classic
+requests delegate to native handlers. Fee counts are decoded at their actual
+64-bit Classic width and bounded before native32-bit conversion. Exact input
+lengths are checked. Stale fee/removal previews return a failed selection instead
+of disconnecting or showing another owner's item details.
+
+Inventory, equipped-item updates and warehouse rows now include the two native
+augmentation option IDs under Classic's item option mask. Existing ItemInfo and
+WarehouseItem snapshots retain these details even if the live item later changes.
+Ordinary items keep their original bytes; merchant products and fake-store rows
+that have no native augmentation remain plain. Actor option fields were already
+present and need no change.
+
+The shipped Classic client's option table contains all16380 native IDs. Its14600
+stat descriptions match native labels and values within display rounding. Skill
+option descriptions were sampled, not exhaustively compared. No option-ID remap
+or client data replacement is needed for this repair.
+
+Both JDK25/Ant builds and full Classic/Interlude protocol suites pass. Focused native
+augmentation tests cover169 checks, including successful material consumption,
+removal/payment, stale previews, ownership/eligibility refusals and malformed input.
+The189-check item suite covers captured and restored augmentation IDs, equipment,
+inventory, warehouse and merchant serialization, ordinary-item bytes and Interlude
+isolation. These checks do not replace actual client window/tooltip or database
+relog testing, which remains pending.
+
+Deploy GameServer.jar only after stopping the server. No datapack, configuration,
+database schema, patch-manifest entries or client files change for augmentation.
+For an installed server with additional local changes, preserve them when building
+or applying the compatibility update; do not overwrite it with an older full JAR.

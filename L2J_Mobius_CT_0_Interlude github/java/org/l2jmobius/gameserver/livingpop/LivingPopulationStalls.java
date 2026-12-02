@@ -76,6 +76,12 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 
 		Set<Integer> shopkeeperItems();
 
+		/** @return what a stall of this owner leaves out (FPC-639): shots everywhere, and the gear a crafter makes only on that crafter's own stall */
+		default Set<Integer> stallSkip(long owner)
+		{
+			return shopkeeperItems();
+		}
+
 		boolean isBotId(long id);
 
 		/**
@@ -168,7 +174,6 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 			_crowdOff = true;
 			FakePlayerBehaviorManager.getInstance().setStoreKindsOff(CROWD_KINDS);
 		}
-		final Set<Integer> skip = _host.shopkeeperItems();
 		final TownStock stock = _host.townStock();
 		final List<BotStalls.Candidate> candidates = new ArrayList<>();
 		final Map<BotStalls.Key, List<FakePlayerStoreSupply.Offer>> sells = new HashMap<>();
@@ -180,7 +185,7 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 			{
 				if (owner == TownStock.TRADER)
 				{
-					traderGoods.put(town.getKey(), shops.stallOffers(new TownShops.Stall(town.getKey(), TownStock.TRADER), skip));
+					traderGoods.put(town.getKey(), shops.stallOffers(new TownShops.Stall(town.getKey(), TownStock.TRADER), _host.stallSkip(TownStock.TRADER)));
 				}
 				else if (owner < 0L)
 				{
@@ -197,7 +202,7 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 				{
 					continue;
 				}
-				final List<FakePlayerStoreSupply.Offer> offers = shops.stallOffers(new TownShops.Stall(town.getKey(), bot), skip);
+				final List<FakePlayerStoreSupply.Offer> offers = shops.stallOffers(new TownShops.Stall(town.getKey(), bot), _host.stallSkip(bot));
 				final long value = value(offers);
 				if (value > 0L)
 				{
@@ -531,7 +536,7 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 		return lines;
 	}
 
-	private static void addLines(List<Line> lines, Npc npc, String town)
+	static void addLines(List<Line> lines, Npc npc, String town)
 	{
 		final FakePlayerAppearance look = standing(npc) == null ? null : npc.getFakePlayerAppearance();
 		if ((look == null) || (look.getStoreItems() == null))

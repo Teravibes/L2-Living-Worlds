@@ -81,27 +81,27 @@ final class P110ItemPackets
 	static void writeItem(ItemInfo item, WritableBuffer buffer)
 	{
 		writeItem(buffer, item.getItem(), item.getObjectId(), item.getCount(), item.getLocation(), item.getEquipped(),
-			item.getEnchant(), item.getCustomType1(), item.getCustomType2(), item.getMana(), item.getTime(), true);
+			item.getEnchant(), item.getCustomType1(), item.getCustomType2(), item.getMana(), item.getTime(), true, item.getAugmentationBonus());
 	}
 
 	static void writeItem(org.l2jmobius.gameserver.model.item.WarehouseItem item, WritableBuffer buffer)
 	{
 		writeItem(buffer, item.getItem(), item.getObjectId(), item.getCount(), item.getLocationSlot(), 0,
-			item.getEnchantLevel(), item.getCustomType1(), item.getCustomType2(), item.getMana(), item.getTime(), true);
+			item.getEnchantLevel(), item.getCustomType1(), item.getCustomType2(), item.getMana(), item.getTime(), true, item.getAugmentationId());
 	}
 
 	private static void writeItem(WritableBuffer buffer, ItemTemplate item, int objectId, long count, int location,
-		int equipped, int enchant, int customType1, int customType2, int mana, int time, boolean available)
+		int equipped, int enchant, int customType1, int customType2, int mana, int time, boolean available, int augmentation)
 	{
 		writeItem(buffer, item.getDisplayId(), item.getType2(), item.getBodyPart().getMask(), item.isQuestItem(),
-			objectId, count, location, equipped, enchant, customType1, customType2, mana, time, available);
+			objectId, count, location, equipped, enchant, customType1, customType2, mana, time, available, augmentation);
 	}
 
 	private static void writeItem(WritableBuffer buffer, int itemId, int type, int body, boolean quest,
 		int objectId, long count, int location, int equipped, int enchant, int customType1, int customType2,
-		int mana, int time, boolean available)
+		int mana, int time, boolean available, int augmentation)
 	{
-		buffer.writeByte(0); // CT0 has no P110 option, elemental or remodel identifiers.
+		buffer.writeByte(augmentation != 0 ? 1 : 0);
 		buffer.writeInt(objectId);
 		buffer.writeInt(itemId);
 		buffer.writeByte(quest || (equipped == 1) ? 0xFF : location);
@@ -115,6 +115,12 @@ final class P110ItemPackets
 		buffer.writeInt(mana);
 		buffer.writeInt(time > 0 ? time : -9999);
 		buffer.writeByte(available);
+		if (augmentation != 0)
+		{
+			// Classic retains the native legacy option IDs as separate unsigned words.
+			buffer.writeInt(augmentation & 0xFFFF);
+			buffer.writeInt(augmentation >>> 16);
+		}
 	}
 
 	static void ground(ServerPacket packet, boolean dropped, WritableBuffer buffer) throws Exception
@@ -167,7 +173,7 @@ final class P110ItemPackets
 		for (Product product : stock)
 		{
 			final ItemTemplate item = product.getItem();
-			writeItem(buffer, item, 0, product.getCount(), 0, 0, 0, item.getType1(), item.getType2(), -1, -9999, true);
+			writeItem(buffer, item, 0, product.getCount(), 0, 0, 0, item.getType1(), item.getType2(), -1, -9999, true, 0);
 			final int id = product.getItemId();
 			final double price = (id >= 3960) && (id <= 4026) ? product.getPrice() * (double) RatesConfig.RATE_SIEGE_GUARDS_PRICE : product.getPrice();
 			buffer.writeLong((int) (price * (1 + tax)));
@@ -291,7 +297,7 @@ final class P110ItemPackets
 		for (FakePlayerStoreItem entry : items)
 		{
 			final ItemTemplate item = entry.getItem();
-			writeItem(buffer, item, entry.getObjectId(), entry.getCount(), 0, 0, entry.getEnchant(), 0, 0, -1, -9999, true);
+			writeItem(buffer, item, entry.getObjectId(), entry.getCount(), 0, 0, entry.getEnchant(), 0, 0, -1, -9999, true, 0);
 			buffer.writeLong(entry.getPrice());
 			buffer.writeLong(item.getReferencePrice() * 2L);
 		}
@@ -308,7 +314,7 @@ final class P110ItemPackets
 			final int count = intValue(row, "sellable");
 			final int type = intValue(row, "type2");
 			writeItem(buffer, intValue(row, "itemId"), type, intValue(row, "bodyMask"), type == ItemTemplate.TYPE2_QUEST,
-				intValue(row, "itemObjectId"), count, 0, 0, intValue(row, "enchant"), 0, 0, -1, -9999, count > 0);
+				intValue(row, "itemObjectId"), count, 0, 0, intValue(row, "enchant"), 0, 0, -1, -9999, count > 0, 0);
 			writePrivateBuyPrice(buffer, ++slot, intValue(row, "price"), intValue(row, "referencePrice"), intValue(row, "wanted"));
 		}
 	}

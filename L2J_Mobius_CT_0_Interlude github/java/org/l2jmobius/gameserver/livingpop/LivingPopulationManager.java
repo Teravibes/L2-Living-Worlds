@@ -264,6 +264,7 @@ public class LivingPopulationManager
 		@Override public HotColdHandoff handoff() { return _handoff; }
 		@Override public StoreVisits storeVisits() { return _storeVisits; }
 		@Override public Set<Integer> shopkeeperItems() { return LivingPopulationManager.this.shopkeeperItems(); }
+		@Override public Set<Integer> stallSkip(long owner) { return LivingPopulationManager.this.stallSkip(owner); }
 		@Override public Random random() { return _random; }
 		@Override public boolean closing() { return _closing; }
 		@Override public boolean stallsOn() { return _stalls.isOn(); }
@@ -2337,7 +2338,8 @@ public class LivingPopulationManager
 		_raidConfig = config;
 	}
 
-	private final Map<String, Npc> _shopkeepers = new HashMap<>(); // shop name to its phantom, while it stands in the world
+	private final Map<String, Npc> _shopkeepers = new java.util.concurrent.ConcurrentHashMap<>(); // shop name to its phantom, while it stands in the world
+	private final Map<String, String> _shopkeeperTowns = new java.util.concurrent.ConcurrentHashMap<>(); // shop name to its town, for the Market tab (FPC-640)
 	private final LivingPopulationOrders _orders = new LivingPopulationOrders(new LivingPopulationOrders.Host()
 	{
 		@Override public List<ColdBot> bots() { return _bots; }
@@ -2408,6 +2410,7 @@ public class LivingPopulationManager
 			{
 				continue;
 			}
+			_shopkeeperTowns.put(shop[0], town.name());
 			final Set<Integer> items = new HashSet<>();
 			for (ShotCrafting.Recipe recipe : ShotCrafting.RECIPES)
 			{
@@ -2838,6 +2841,22 @@ public class LivingPopulationManager
 		return null;
 	}
 
+	/**
+	 * What a bot stall or a town trader's store leaves out (FPC-639): the crafters' shots, sold at the shot shops, everywhere; the gear the crafters
+	 * make only on a gear crafter's own stall, where its finished order pieces are parked. Before, every stall left that gear out, so a hunter's or the
+	 * trader's copy of a craftable piece never reached a store a player could buy from.
+	 * @param owner the stall's owner: a bot id, or TownStock.TRADER
+	 */
+	private Set<Integer> stallSkip(long owner)
+	{
+		if (_merchant == null)
+		{
+			return Set.of();
+		}
+		final ColdBot bot = (owner == TownStock.TRADER) ? null : botById(owner);
+		return (bot != null) && _orders.takesPlayerCrafts(bot) ? shopkeeperItems() : SHOT_ITEMS;
+	}
+
 	/** @return the items no crowd vendor sells: the Merchant's shots, and the gear she parks for a hunter */
 	private Set<Integer> shopkeeperItems()
 	{
@@ -3050,6 +3069,7 @@ public class LivingPopulationManager
 		@Override public ZoneCatalog catalog() { return _catalog; }
 		@Override public WantedList wanted() { return _wanted; }
 		@Override public Set<Integer> shopkeeperItems() { return LivingPopulationManager.this.shopkeeperItems(); }
+		@Override public Set<Integer> stallSkip(long owner) { return LivingPopulationManager.this.stallSkip(owner); }
 		@Override public boolean isBotId(long id) { return LivingPopulationManager.this.isBotId(id); }
 		@Override public Map<BotStalls.Key, Map<Integer, Long>> holds() { return _tradeDesk.holds(); }
 	});
@@ -3084,6 +3104,13 @@ public class LivingPopulationManager
 		{
 			final List<LivingPopulationStalls.Line> lines = new ArrayList<>(_stalls.lines(buying));
 			lines.addAll(_stalls.playerLines(buying)); // the players' own stores too (FPC-597)
+			if (!buying)
+			{
+				for (Map.Entry<String, Npc> shop : _shopkeepers.entrySet())
+				{
+					LivingPopulationStalls.addLines(lines, shop.getValue(), _shopkeeperTowns.getOrDefault(shop.getKey(), "")); // the crafters' shot shops (FPC-640)
+				}
+			}
 			return lines;
 		}
 
@@ -3159,6 +3186,12 @@ public class LivingPopulationManager
 		}
 
 		@Override
+		public MarketBoard.CraftJob craftJob(long playerId)
+		{
+			return _orders.craftJob(playerId);
+		}
+
+		@Override
 		public String townOf(long playerId)
 		{
 			final Player player = World.getInstance().getPlayer((int) playerId);
@@ -3202,6 +3235,12 @@ public class LivingPopulationManager
 		return MarketBoard.page(_marketBoard, player.getObjectId(), MarketBoard.parse(rest), notice);
 	}
 
+	/** @return the shot shops standing in the world now */
+	private List<Npc> shotShops()
+	{
+		return new ArrayList<>(_shopkeepers.values());
+	}
+
 	/** Marks a bot stall on the player's radar. @return the line the page shows */
 	private String showStall(Player player, String objectId)
 	{
@@ -3215,7 +3254,8 @@ public class LivingPopulationManager
 			return null;
 		}
 		final Player owner = World.getInstance().getPlayer(id);
-		final WorldObject stall = (_stalls.isStall(id) || ((owner != null) && owner.isInStoreMode())) ? World.getInstance().findObject(id) : null; // a bot stall or a player's store (FPC-597)
+		final boolean shotShop = shotShops().stream().anyMatch(shop -> shop.getObjectId() == id); // a shot shop (FPC-640)
+		final WorldObject stall = (_stalls.isStall(id) || shotShop || ((owner != null) && owner.isInStoreMode())) ? World.getInstance().findObject(id) : null; // a bot stall or a player's store (FPC-597)
 		if (stall == null)
 		{
 			return "That stall has closed.";

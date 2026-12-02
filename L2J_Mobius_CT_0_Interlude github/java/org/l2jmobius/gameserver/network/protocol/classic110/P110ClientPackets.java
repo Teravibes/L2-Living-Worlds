@@ -366,12 +366,13 @@ public final class P110ClientPackets
 				case 0x30 -> new org.l2jmobius.gameserver.network.clientpackets.AnswerJoinPartyRoom();
 				case 0x39 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllCastleInfo();
 				case 0x42 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelSurrender();
+				case 0x26, 0x27, 0x28, 0x3E, 0x3F, 0x40 -> P110AugmentationPackets.request(opcode);
 				default -> P110ClanInput.extended(opcode);
 			};
 			if(packet!=null)
 			{
 				byte[] body=buffer.readBytes(buffer.remaining());
-				body=P110ClanInput.normalizeExtended(opcode,body);
+				body=P110AugmentationPackets.normalize(opcode, P110ClanInput.normalizeExtended(opcode,body));
 				if (opcode==0x85) body=P110OlympiadPackets.refreshBody(body);
 				if (opcode == 0x24)
 				{

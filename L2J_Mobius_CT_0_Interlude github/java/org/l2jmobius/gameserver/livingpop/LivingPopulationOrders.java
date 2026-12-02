@@ -123,6 +123,30 @@ final class LivingPopulationOrders
 		return (crafter == null) ? ShotCrafting.MERCHANT : crafter.getName();
 	}
 
+	/** @return the player's craft job for the Market tab's My orders, or null when it has none */
+	MarketBoard.CraftJob craftJob(long playerId)
+	{
+		final GearOrders.Order order = _gearOrders.of(playerId);
+		final PlayerRequests.Request request = _requests.of(playerId);
+		if ((order == null) && (request == null))
+		{
+			return null;
+		}
+		final ColdBot crafter = crafterOf(playerId);
+		final String where = (crafter == null) || (crafter.getTown() == null) ? "" : crafter.getTown();
+		final int productId = (order != null) ? order.productId() : request.productId();
+		final String name = (crafter == null) ? ShotCrafting.MERCHANT : crafter.getName();
+		if ((order == null) || (order.state() == GearOrders.State.WISH))
+		{
+			return new MarketBoard.CraftJob(productId, name, where, _requests.asked(playerId) ? "Waiting for your yes" : "Queued", 0L);
+		}
+		if (order.state() == GearOrders.State.CRAFTING)
+		{
+			return new MarketBoard.CraftJob(productId, name, where, "Being made", order.due());
+		}
+		return new MarketBoard.CraftJob(productId, name, (order.town() == null) ? where : order.town(), "Ready, come and trade", order.due());
+	}
+
 	/** @return whether this crafter is the one the player's job is with */
 	boolean isPlayersCrafter(long playerId, ColdBot crafter)
 	{

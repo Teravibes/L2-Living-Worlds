@@ -264,6 +264,7 @@ public class LivingPopulationManager
 		@Override public HotColdHandoff handoff() { return _handoff; }
 		@Override public StoreVisits storeVisits() { return _storeVisits; }
 		@Override public Set<Integer> shopkeeperItems() { return LivingPopulationManager.this.shopkeeperItems(); }
+		@Override public Set<Integer> stallSkip(long owner) { return LivingPopulationManager.this.stallSkip(owner); }
 		@Override public Random random() { return _random; }
 		@Override public boolean closing() { return _closing; }
 		@Override public boolean stallsOn() { return _stalls.isOn(); }
@@ -2838,6 +2839,22 @@ public class LivingPopulationManager
 		return null;
 	}
 
+	/**
+	 * What a bot stall or a town trader's store leaves out (FPC-639): the crafters' shots, sold at the shot shops, everywhere; the gear the crafters
+	 * make only on a gear crafter's own stall, where its finished order pieces are parked. Before, every stall left that gear out, so a hunter's or the
+	 * trader's copy of a craftable piece never reached a store a player could buy from.
+	 * @param owner the stall's owner: a bot id, or TownStock.TRADER
+	 */
+	private Set<Integer> stallSkip(long owner)
+	{
+		if (_merchant == null)
+		{
+			return Set.of();
+		}
+		final ColdBot bot = (owner == TownStock.TRADER) ? null : botById(owner);
+		return (bot != null) && _orders.takesPlayerCrafts(bot) ? shopkeeperItems() : SHOT_ITEMS;
+	}
+
 	/** @return the items no crowd vendor sells: the Merchant's shots, and the gear she parks for a hunter */
 	private Set<Integer> shopkeeperItems()
 	{
@@ -3050,6 +3067,7 @@ public class LivingPopulationManager
 		@Override public ZoneCatalog catalog() { return _catalog; }
 		@Override public WantedList wanted() { return _wanted; }
 		@Override public Set<Integer> shopkeeperItems() { return LivingPopulationManager.this.shopkeeperItems(); }
+		@Override public Set<Integer> stallSkip(long owner) { return LivingPopulationManager.this.stallSkip(owner); }
 		@Override public boolean isBotId(long id) { return LivingPopulationManager.this.isBotId(id); }
 		@Override public Map<BotStalls.Key, Map<Integer, Long>> holds() { return _tradeDesk.holds(); }
 	});

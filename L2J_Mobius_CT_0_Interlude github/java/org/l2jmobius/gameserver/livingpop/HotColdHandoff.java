@@ -4040,7 +4040,7 @@ public class HotColdHandoff
 			// Real humans only: online, with a network client, not a buddy bot. Hot living-population characters are
 			// buddy bots, so they never count themselves (or each other) as observers. Living bots live in the main world
 			// (instance 0), so a player inside an instance cannot see them, as the world's own visibility rule says.
-			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot() && !player.isBotIgnored() && (player.getInstanceId() == 0))
+			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot() && (player.getInstanceId() == 0))
 			{
 				xs[count] = player.getX();
 				ys[count] = player.getY();

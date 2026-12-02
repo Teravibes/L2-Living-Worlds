@@ -5828,7 +5828,7 @@ public class LivingPopulationManager
 		{
 			// Real human players only: online, with a network client, and not a phantom (phantoms are buddy bots with
 			// no client attached). FakePlayers are NPCs and never appear in the player list.
-			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot() && !player.isBotIgnored())
+			if ((player != null) && player.isOnline() && (player.getClient() != null) && !player.isBuddyBot())
 			{
 				levels.add(player.getLevel());
 			}

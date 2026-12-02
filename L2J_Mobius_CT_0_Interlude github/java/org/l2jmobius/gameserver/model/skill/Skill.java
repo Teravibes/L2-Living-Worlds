@@ -1268,7 +1268,7 @@ public class Skill
 							if (effect.calcSuccess(info.getEffector(), info.getEffected(), info.getSkill()))
 							{
 								// Living World: include SELF/PVE/PVP scopes, measure only actual instant healing effects.
-								try (ModuleDamage.Scope ignored = ModuleDamage.captureHeal(info.getEffector(), info.getEffected(), info.getSkill(), effect.getEffectType() == EffectType.HEAL);
+								try (ModuleDamage.Scope ignored = ModuleDamage.captureHeal(info.getEffector(), info.getEffected(), info.getSkill(), effect.isHpHeal());
 									CombatCapture.Result combatFrame = CombatCapture.effect(info.getEffector(), info.getEffected(), info.getSkill()))
 								{
 									FermataHealing.runInstant(effect, info.getEffector(), info.getEffected(), info.getSkill());

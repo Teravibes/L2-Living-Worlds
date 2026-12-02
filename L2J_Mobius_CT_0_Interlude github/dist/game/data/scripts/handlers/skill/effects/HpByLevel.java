@@ -41,6 +41,12 @@ public class HpByLevel extends AbstractEffect
 	}
 	
 	@Override
+	public boolean isHpHeal()
+	{
+		return true;
+	}
+	
+	@Override
 	public EffectType getEffectType()
 	{
 		return EffectType.BUFF;

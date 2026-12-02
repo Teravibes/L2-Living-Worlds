@@ -102,6 +102,19 @@ public class ModuleDamage
 		void onHeal(Creature healer, Creature target, double amount, Skill skill);
 	}
 
+	/** How one hit resolved. shield: Formulas.SHIELD_DEFENSE_FAILED / _SUCCEED / _PERFECT_BLOCK. */
+	public record HitOutcome(boolean miss, boolean critical, boolean magicCritical, byte shield, boolean resisted) { }
+
+	private record OutcomeRegistration(ModuleHandles owner, OutcomeListener listener) { }
+	private static final List<OutcomeRegistration> OUTCOME_LISTENERS = new CopyOnWriteArrayList<>();
+
+	/** Told how each hit attempt resolved (miss, critical, shield, resisted). */
+	public interface OutcomeListener
+	{
+		/** skill is null for an auto attack. Called once per hit attempt on the target, after the damage message. */
+		void onOutcome(Creature attacker, Creature target, Skill skill, HitOutcome outcome);
+	}
+
 	ModuleDamage(ModuleHandles handles)
 	{
 		_handles = Objects.requireNonNull(handles);
@@ -134,6 +147,42 @@ public class ModuleDamage
 	{
 		HEAL_LISTENERS.add(new HealRegistration(_handles, Objects.requireNonNull(listener)));
 		_handles.record("instant heal listener");
+	}
+
+	/** Be told how each hit attempt resolved (see {@link OutcomeListener}); damage over time reports none. */
+	public void addOutcomeListener(OutcomeListener listener)
+	{
+		OUTCOME_LISTENERS.add(new OutcomeRegistration(_handles, Objects.requireNonNull(listener)));
+		_handles.record("hit outcome listener");
+	}
+
+	/** @return {@code true} if anything listens for hit outcomes, so every core call site can skip the work when no module does */
+	public static boolean outcomeActive()
+	{
+		return !OUTCOME_LISTENERS.isEmpty();
+	}
+
+	/** Core-only: a magic formula resisted this cast; the next {@link #outcome} for the same attacker, target and skill on this thread reports it. */
+	public static void markResisted(Creature attacker, Creature target, Skill skill)
+	{
+		OutcomeResist.mark(attacker, target, skill);
+	}
+
+	/** Called by the core once per hit attempt, after its damage message; callers check {@link #outcomeActive()} first. */
+	public static void outcome(Creature attacker, Creature target, Skill skill, boolean miss, boolean critical, boolean magicCritical, byte shield)
+	{
+		final HitOutcome outcome = new HitOutcome(miss, critical, magicCritical, shield, OutcomeResist.take(attacker, target, skill));
+		for (OutcomeRegistration registration : OUTCOME_LISTENERS)
+		{
+			try
+			{
+				registration.listener().onOutcome(attacker, target, skill, outcome);
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "Outcome listener from module '" + registration.owner().getModuleId() + "' failed.", e);
+			}
+		}
 	}
 
 	/** @return {@code true} if anything is listening, so the core can skip the work when no module is */

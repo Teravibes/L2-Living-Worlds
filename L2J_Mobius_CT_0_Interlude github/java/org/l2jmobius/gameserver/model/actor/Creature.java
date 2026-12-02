@@ -5255,6 +5255,10 @@ public abstract class Creature extends WorldObject
 		// Send message about damage/crit or miss
 		int damage = damageValue;
 		sendDamageMessage(target, damage, false, crit, miss);
+		if (ModuleDamage.outcomeActive())
+		{
+			ModuleDamage.outcome(this, target, null, miss, crit, false, shld);
+		}
 		
 		// Check Raidboss attack Creature will be petrified if attacking a raid that's more than 8 levels lower
 		if (target.isRaid() && target.giveRaidCurse() && !NpcConfig.RAID_DISABLE_CURSE && (getLevel() > (target.getLevel() + 8)))

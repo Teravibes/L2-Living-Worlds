@@ -21,6 +21,8 @@ import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.conditions.Condition;
 import org.l2jmobius.gameserver.model.effects.AbstractEffect;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.stats.Formulas;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 
 /**
  * Static Damage effect implementation.
@@ -56,6 +58,10 @@ public class StaticDamage extends AbstractEffect
 		if (effector.isPlayer())
 		{
 			effector.sendDamageMessage(effected, _power, false, false, false);
+		}
+		if (ModuleDamage.outcomeActive())
+		{
+			ModuleDamage.outcome(effector, effected, skill, false, false, false, Formulas.SHIELD_DEFENSE_FAILED);
 		}
 	}
 }

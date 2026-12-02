@@ -25,6 +25,7 @@ import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.item.enums.ShotType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.Formulas;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 
 /**
  * Backstab effect implementation.
@@ -40,7 +41,12 @@ public class Backstab extends AbstractEffect
 	@Override
 	public boolean calcSuccess(Creature effector, Creature effected, Skill skill)
 	{
-		return !effector.isInFrontOf(effected) && !Formulas.calcPhysicalSkillEvasion(effector, effected, skill) && Formulas.calcBlowSuccess(effector, effected, skill);
+		final boolean success = !effector.isInFrontOf(effected) && !Formulas.calcPhysicalSkillEvasion(effector, effected, skill) && Formulas.calcBlowSuccess(effector, effected, skill);
+		if (!success && ModuleDamage.outcomeActive())
+		{
+			ModuleDamage.outcome(effector, effected, skill, true, false, false, Formulas.SHIELD_DEFENSE_FAILED);
+		}
+		return success;
 	}
 	
 	@Override
@@ -87,6 +93,10 @@ public class Backstab extends AbstractEffect
 		{
 			final Player activePlayer = effector.asPlayer();
 			activePlayer.sendDamageMessage(effected, (int) damage, false, true, false);
+		}
+		if (ModuleDamage.outcomeActive())
+		{
+			ModuleDamage.outcome(effector, effected, skill, false, true, false, shld);
 		}
 		
 		// Check if damage should be reflected

@@ -73,6 +73,11 @@ public class Q00409_PathOfTheElvenOracle extends Quest
 			}
 			case "spawn_lizards":
 			{
+				if (!st.isCond(1) && !st.isCond(2))
+				{
+					return null;
+				}
+				
 				st.setCond(2, true);
 				addSpawn(27032, -92319, 154235, -3284, 2000, false, 0);
 				addSpawn(27033, -92361, 154190, -3284, 2000, false, 0);
@@ -152,7 +157,7 @@ public class Q00409_PathOfTheElvenOracle extends Quest
 					}
 					case ALLANA:
 					{
-						if (cond == 1)
+						if ((cond == 1) || (cond == 2))
 						{
 							htmltext = "30424-01.htm";
 						}

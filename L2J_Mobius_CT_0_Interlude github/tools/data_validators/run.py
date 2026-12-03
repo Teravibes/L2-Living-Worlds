@@ -34,7 +34,11 @@ def run(game, only=None, show_reviewed=False):
     for m in modules():
         if only and m.AREA not in only and not (set(m.CHECKS) & only):
             continue
-        for f in m.scan(ix):
+        try:
+            found = list(m.scan(ix))
+        except Exception as e:  # one broken module must not hide every other module's findings
+            found = [{"check": "CHECK_CRASH", "key": m.AREA, "file": getattr(m, "__file__", m.AREA), "line": 0, "message": repr(e)}]
+        for f in found:
             if only and m.AREA not in only and f["check"] not in only:
                 continue
             reviewed = m.REVIEWED.get((f["check"], f["key"]))

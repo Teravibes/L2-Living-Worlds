@@ -365,6 +365,20 @@ it and how urgent it is. A module only decides which skill.
   server's tank lines. A Recharge band also lets a role that never needs battery (plain melee) be recharged, last in
   the role order. Classes that know Recharge still cannot be recharged. The chat orders "heal me" and
   "recharge <name>" are not changed by bands. Composition: first non-null answer, in module priority order.
+- `addBuffPlanner((supporter, target, chosen, known) -> list)` (FPC-654) picks the buffs a supporter keeps up on one
+  target (a party member, the leader, the supporter itself or a pet). `chosen` is the server's pick for that target,
+  `known` every buff the supporter knows, so a module can ask for a buff the server would not pick for that class.
+  Return the list in casting order (skills are matched to the supporter's own by id), or `null` for the server's pick.
+  The server still decides when: slot and time left, range, reservations with other buffers, cost, one buff per tick.
+  Composition: first non-null answer. Chat orders ("buff me", "give me X") are not changed.
+- `addGroupBuffCheck((supporter, buff, reached) -> boolean)` (FPC-654) is asked before a party or clan buff (party
+  chants, songs, dances, clan buffs) in upkeep and in the song and dance rotation. `reached` holds the players the buff
+  would reach: the supporter and its party (or clan) members within the buff's affect range. Return `false` to skip
+  the whole cast, for example when it would replace a buff a player chose. Composition: any `false` wins.
+- `addFreeCast((caster, skill) -> boolean)` (FPC-654) makes a cast cost no MP and no items, for any caster the rule
+  names. The server's MP cost (`CreatureStat.getMpConsume` and `getMpInitialConsume`) becomes 0 and the item check and
+  consumption in `Creature` are skipped, and the supporter AI picks such a buff even when its MP is too low for the
+  normal cost. Composition: any `true` wins.
 
 Inside the server, `PhantomPartyManager` and `PhantomBuddyManager` call `ModuleSupport` at their selection points.
 The service is inert while no module registers.

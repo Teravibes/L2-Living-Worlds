@@ -144,6 +144,7 @@ import org.l2jmobius.gameserver.model.stats.functions.AbstractFunction;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.model.zone.ZoneRegion;
 import org.l2jmobius.gameserver.modules.ModuleDamage;
+import org.l2jmobius.gameserver.modules.ModuleSupport;
 import org.l2jmobius.gameserver.network.Disconnection;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.SystemMessageId;
@@ -2000,7 +2001,7 @@ public abstract class Creature extends WorldObject
 		
 		if (isPlayable())
 		{
-			if ((skill.getItemConsumeId() > 0) && !destroyItemByItemId(null, skill.getItemConsumeId(), skill.getItemConsumeCount(), null, true))
+			if ((skill.getItemConsumeId() > 0) && !ModuleSupport.isFreeCast(this, skill) && !destroyItemByItemId(null, skill.getItemConsumeId(), skill.getItemConsumeCount(), null, true))
 			{
 				sendPacket(SystemMessageId.INCORRECT_ITEM_COUNT_2);
 				abortCast();
@@ -2225,7 +2226,7 @@ public abstract class Creature extends WorldObject
 		
 		// Check if the spell consumes an Item
 		// TODO: combine check and consume
-		if ((skill.getItemConsumeId() > 0) && (getInventory() != null))
+		if ((skill.getItemConsumeId() > 0) && (getInventory() != null) && !ModuleSupport.isFreeCast(this, skill)) // a module's free cast needs no items (FPC-654)
 		{
 			// Get the Item consumed by the spell
 			final Item requiredItems = getInventory().getItemByItemId(skill.getItemConsumeId());

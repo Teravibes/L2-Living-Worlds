@@ -229,6 +229,11 @@ and an Elder recharges: return `SupportBand.of(60, 90)` to start under 60% and t
 leave the member to emergencies only, or `null` for the server's rules. Use the `raid` flag for a separate raid band.
 The server still picks the target over the whole party and the skill. See `docs/MODULE_FRAMEWORK.md` section 3.11.
 
+`context.support().addBuffPlanner((supporter, target, chosen, known) -> ...)` picks the buffs a supporter keeps up on
+each target, from every buff it knows; `addGroupBuffCheck((supporter, buff, reached) -> ...)` can skip a party buff,
+chant, song or dance that would reach someone (return `false`); `addFreeCast((caster, skill) -> ...)` makes casts cost
+no MP and no items. The server still buffs on its own schedule. See `docs/MODULE_FRAMEWORK.md` section 3.11.
+
 ## Listing the skills an AI can use
 
 A module that shows or toggles the skills of a phantom or an alt can ask the core the same questions the AI asks:

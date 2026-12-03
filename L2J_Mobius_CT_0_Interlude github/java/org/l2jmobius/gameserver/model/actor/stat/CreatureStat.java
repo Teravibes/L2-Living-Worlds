@@ -33,6 +33,7 @@ import org.l2jmobius.gameserver.model.stats.MoveType;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.model.stats.TraitType;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
+import org.l2jmobius.gameserver.modules.ModuleSupport;
 
 public class CreatureStat
 {
@@ -648,6 +649,12 @@ public class CreatureStat
 			return 1;
 		}
 		
+		// A module's free cast costs no MP (FPC-654).
+		if (ModuleSupport.isFreeCast(_creature, skill))
+		{
+			return 0;
+		}
+		
 		double mpConsume = skill.getMpConsume();
 		final double nextDanceMpCost = Math.ceil(skill.getMpConsume() / 2.);
 		if (skill.isDance() && PlayerConfig.DANCE_CONSUME_ADDITIONAL_MP && (_creature != null) && (_creature.getDanceCount() > 0))
@@ -685,7 +692,12 @@ public class CreatureStat
 	public int getMpInitialConsume(Skill skill)
 	{
 		// The up-front part takes the same MP consumption rates as the main part (they used to reach the main part only).
-		return skill == null ? 1 : (int) mpConsumeRate(skill, calcStat(Stat.MP_CONSUME, skill.getMpInitialConsume(), null, skill));
+		if (skill == null)
+		{
+			return 1;
+		}
+		// A module's free cast costs no MP (FPC-654).
+		return ModuleSupport.isFreeCast(_creature, skill) ? 0 : (int) mpConsumeRate(skill, calcStat(Stat.MP_CONSUME, skill.getMpInitialConsume(), null, skill));
 	}
 	
 	/**

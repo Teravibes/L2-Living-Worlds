@@ -123,6 +123,7 @@ public final class ColdBotStatus
 		final StringBuilder sb = new StringBuilder(256 + (bots.size() * 96));
 		sb.append('{');
 		sb.append("\"generatedAt\":").append(now).append(',');
+		sb.append("\"writtenAt\":").append(System.currentTimeMillis()).append(','); // wall clock (generatedAt is sim time): the panel tells a stopped server by it
 		sb.append("\"directorTarget\":").append(directorTarget).append(',');
 		sb.append("\"total\":").append(bots.size()).append(',');
 		sb.append("\"byRace\":").append(countObject(byRace)).append(',');

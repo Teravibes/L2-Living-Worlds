@@ -216,6 +216,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/SkillPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingGear.java"
 	"java/org/l2jmobius/gameserver/livingpop/GiveItems.java"
+	"java/org/l2jmobius/gameserver/livingpop/EnchantValue.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCombat.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
@@ -291,6 +292,7 @@ JAVA_MAIN_CLASSES=(
 	"EnchantRatesTest"
 	"PlayerGearRulesTest"
 	"GiveItemsTest"
+	"EnchantValueTest"
 )
 
 failures=0

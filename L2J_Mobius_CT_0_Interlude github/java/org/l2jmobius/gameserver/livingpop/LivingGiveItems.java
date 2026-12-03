@@ -40,6 +40,8 @@ import java.util.logging.Logger;
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
+import org.l2jmobius.gameserver.data.xml.EnchantItemData;
+import org.l2jmobius.gameserver.data.xml.EnchantItemGroupsData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.RecipeData;
 import org.l2jmobius.gameserver.handler.IItemHandler;
@@ -48,7 +50,11 @@ import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.item.Weapon;
+import org.l2jmobius.gameserver.model.item.enchant.EnchantItemGroup;
+import org.l2jmobius.gameserver.model.item.enchant.EnchantScroll;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.recipe.RecipeList;
@@ -395,10 +401,111 @@ final class LivingGiveItems
 		return (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
 	}
 
-	/** Books given items in the Market view (EconomyLedger ADMIN_ITEMS), at their value. */
-	private static void bookItems(ColdBot bot, int itemId, long count)
+	/** Books given items in the Market view (EconomyLedger ADMIN_ITEMS), at their value; an enchanted gift at half the cheaper of its two worths (EnchantValue). */
+	private static void bookItems(ColdBot bot, int itemId, long count, int enchant)
 	{
-		EconomyLedger.get().move(EconomyLedger.Move.ADMIN_ITEMS, bot.getTown(), itemId, count, valueOf(itemId) * count);
+		final Worth worth = worthOf(itemId, enchant);
+		EconomyLedger.get().move(EconomyLedger.Move.ADMIN_ITEMS, bot.getTown(), itemId, count, (worth == null) ? (valueOf(itemId) * count) : (worth.book() * count));
+	}
+
+	/**
+	 * @param book what the ledger books for one (half the cheaper worth, the half rule the gifts use)
+	 * @param text the answer's words: "worth about 15.8M with normal scrolls, 9.1M with blessed from +4"
+	 */
+	private record Worth(long book, String text)
+	{
+	}
+
+	/**
+	 * What an enchanted gift is worth: its reference price plus the expected cost to enchant it from +0, by normal and by blessed scrolls, from the
+	 * server's own data (EnchantItemData scrolls and their prices, EnchantItemGroups chances, the crystals a failure gives back: RequestEnchantItem).
+	 * @return null for +0 (or no item), else the worth; an enchant that cannot be priced is worth its base value, and the text says so
+	 */
+	private static Worth worthOf(int itemId, int enchant)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(itemId);
+		if ((enchant <= 0) || (template == null))
+		{
+			return null;
+		}
+		final double base = template.getReferencePrice();
+		final boolean weapon = template instanceof Weapon;
+		EnchantScroll normal = null;
+		EnchantScroll blessed = null;
+		for (EnchantScroll scroll : EnchantItemData.getInstance().getScrolls()) // one that names this item beats a general one
+		{
+			if (scroll.isSafe() || (scroll.isWeapon() != weapon) || (scroll.getGrade() != template.getCrystalTypePlus()) || (!scroll.getItems().isEmpty() && !scroll.getItems().contains(itemId)))
+			{
+				continue;
+			}
+			if (scroll.isBlessed())
+			{
+				blessed = ((blessed == null) || (!scroll.getItems().isEmpty() && blessed.getItems().isEmpty())) ? scroll : blessed;
+			}
+			else
+			{
+				normal = ((normal == null) || (!scroll.getItems().isEmpty() && normal.getItems().isEmpty())) ? scroll : normal;
+			}
+		}
+		final double[] refund = new double[enchant];
+		final ItemTemplate crystal = (template.isCrystallizable() && (template.getCrystalItemId() != 0)) ? ItemData.getInstance().getTemplate(template.getCrystalItemId()) : null;
+		for (int k = 0; (k < enchant) && (crystal != null); k++)
+		{
+			refund[k] = Math.max(0, template.getCrystalCount(k) - ((template.getCrystalCount() + 1) / 2)) * (double) crystal.getReferencePrice();
+		}
+		final double normalValue = (normal == null) ? Double.NaN : EnchantValue.normal(base, normal.getItem().getReferencePrice(), chances(normal, template, itemId, enchant), refund);
+		final double blessedValue = ((normal == null) || (blessed == null)) ? Double.NaN : EnchantValue.blessed(base, normal.getItem().getReferencePrice(), blessed.getItem().getReferencePrice(), chances(blessed, template, itemId, enchant));
+		return new Worth((long) Math.max(0L, EnchantValue.cheaper(base, normalValue, blessedValue) / 2.0), EnchantValue.describe(base, normalValue, blessedValue));
+	}
+
+	/** @return the chance (0 to 1) of each step from +0 to +N with that scroll, 0 where the data has none */
+	private static double[] chances(EnchantScroll scroll, ItemTemplate template, int itemId, int enchant)
+	{
+		final double[] p = new double[enchant];
+		final int groupId = scroll.getScrollGroupId(itemId);
+		final EnchantItemGroup group = (EnchantItemGroupsData.getInstance().getScrollGroup(groupId) == null) ? null : EnchantItemGroupsData.getInstance().getItemGroup(template, groupId);
+		for (int k = 0; (k < enchant) && (group != null); k++)
+		{
+			p[k] = Math.max(0.0, Math.min(100.0, group.getChance(k))) / 100.0;
+		}
+		return p;
+	}
+
+	/** @return the " (worth about ...)" tail of an enchanted gift's answer and log line, or "" */
+	private static String worthText(int itemId, int enchant)
+	{
+		final Worth worth = worthOf(itemId, enchant);
+		return (worth == null) ? "" : (" (" + worth.text() + ")");
+	}
+
+	/** @return the highest enchant a gift may carry: the highest maxEnchant of the enchant scrolls (EnchantItemData.xml), held under the over-enchant protection's limits when that is on, which would delete a piece above them */
+	static int maxEnchant()
+	{
+		int max = 0;
+		for (EnchantScroll scroll : EnchantItemData.getInstance().getScrolls())
+		{
+			max = Math.max(max, scroll.getMaxEnchantLevel());
+		}
+		if (PlayerConfig.OVER_ENCHANT_PROTECTION)
+		{
+			final EnchantItemGroupsData groups = EnchantItemGroupsData.getInstance();
+			for (int cap : new int[] {groups.getMaxWeaponEnchant(), groups.getMaxArmorEnchant(), groups.getMaxAccessoryEnchant()})
+			{
+				if (cap > 0)
+				{
+					max = Math.min(max, cap);
+				}
+			}
+		}
+		return max;
+	}
+
+	/** @return why the request's enchant is refused, or null (no enchant, or fine) */
+	private static String enchantRefusal(GiveItems.Request request)
+	{
+		final ItemTemplate template = ItemData.getInstance().getTemplate(request.itemId());
+		final boolean gear = (template instanceof Weapon) || (template instanceof Armor);
+		return GiveItems.enchantRefusal(request.enchant(), maxEnchant(), gear && template.isEnchantable(), (template == null) ? ("item " + request.itemId()) : template.getName());
 	}
 
 	private static GiveItems.Facts facts(GearCatalog gear, int itemId, boolean bearsCursed)
@@ -412,6 +519,11 @@ final class LivingGiveItems
 	{
 		final long now = LivingClock.now();
 		final String who = bot.getName();
+		final String badEnchant = (request.kind() == GiveItems.Kind.BAG) ? enchantRefusal(request) : null; // a potion through Bag is a supply: no enchant
+		if (badEnchant != null)
+		{
+			return GiveItems.Verdict.no(badEnchant);
+		}
 		switch (GiveItems.coldKind(request.kind(), request.itemId())) // a supply given through the Bag slot goes to its supply counts, as the supply slots do
 		{
 			case EQUIP:
@@ -427,12 +539,23 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(equip.refusal());
 				}
-				GiveItems.wearCold(bot, equip, gear); // what it replaces goes to its bag with its enchant and augmentation; the gear tier follows the weapon
-				final String text = "Equips " + itemName(request.itemId()) + " on " + who + toBag(equip.replaced());
+				final String refusedEnchant = enchantRefusal(request);
+				if (refusedEnchant != null)
+				{
+					return GiveItems.Verdict.no(refusedEnchant);
+				}
+				final String otherCopy = GiveItems.otherCopyRefusal(equip, request.itemId(), request.enchant(), bot.getEnchant(request.itemId()), who, itemName(request.itemId()));
+				if (otherCopy != null)
+				{
+					return GiveItems.Verdict.no(otherCopy);
+				}
+				GiveItems.wearCold(bot, equip, gear, request.itemId(), request.enchant()); // what it replaces goes to its bag with its enchant and augmentation; the gear tier follows the weapon
+				final String given = GiveItems.enchanted(request.enchant(), itemName(request.itemId()));
+				final String text = "Equips " + given + " on " + who + toBag(equip.replaced()) + worthText(request.itemId(), request.enchant());
 				afterGift(bot, () ->
 				{
-					bot.getDecisions().add(now, null, "Given " + itemName(request.itemId()) + " by a GM (" + text + ")");
-					bookItems(bot, request.itemId(), 1L);
+					bot.getDecisions().add(now, null, "Given " + given + " by a GM (" + text + ")");
+					bookItems(bot, request.itemId(), 1L, request.enchant());
 					_host.dao().update(bot);
 				});
 				return GiveItems.Verdict.yes(text);
@@ -457,7 +580,7 @@ final class LivingGiveItems
 				afterGift(bot, () ->
 				{
 					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + itemName(request.itemId()) + " by a GM");
-					bookItems(bot, request.itemId(), count);
+					bookItems(bot, request.itemId(), count, 0);
 					_host.dao().update(bot);
 				});
 				return GiveItems.Verdict.yes(text);
@@ -491,7 +614,7 @@ final class LivingGiveItems
 				afterGift(bot, () ->
 				{
 					bot.getDecisions().add(now, null, "Taught " + itemName(request.itemId()) + " by a GM");
-					bookItems(bot, request.itemId(), 1L);
+					bookItems(bot, request.itemId(), 1L, 0);
 					_host.dao().update(bot);
 				});
 				return GiveItems.Verdict.yes(text);
@@ -519,7 +642,7 @@ final class LivingGiveItems
 					return GiveItems.Verdict.no((refused != null) ? refused : tooMany);
 				}
 				final List<DecisionLog.Event> worn = new ArrayList<>();
-				final long count = GiveItems.bagCold(bot, request.itemId(), request.count(), template.isStackable(), shop().piece(request.itemId()) != null, _host.handoff().life(), worn); // gear: its town visit's gear check runs now
+				final long count = GiveItems.bagCold(bot, request.itemId(), request.count(), template.isStackable(), shop().piece(request.itemId()) != null, _host.handoff().life(), worn, request.enchant()); // gear: its town visit's gear check runs now
 				final StringBuilder wore = new StringBuilder();
 				worn.forEach(event -> wore.append("; ").append(event.text()));
 				if (count <= 0L)
@@ -528,12 +651,12 @@ final class LivingGiveItems
 				}
 				afterGift(bot, () ->
 				{
-					bot.getDecisions().add(now, null, "Given " + DecisionLog.num(count) + " " + template.getName() + " by a GM");
+					bot.getDecisions().add(now, null, "Given " + ((request.enchant() > 0) ? GiveItems.enchanted(request.enchant(), template.getName()) : (DecisionLog.num(count) + " " + template.getName())) + " by a GM" + worthText(request.itemId(), request.enchant()));
 					worn.forEach(event -> bot.getDecisions().add(now, event.key(), event.text()));
-					bookItems(bot, request.itemId(), count);
+					bookItems(bot, request.itemId(), count, request.enchant());
 					_host.dao().update(bot);
 				});
-				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + template.getName() + " in " + who + "'s bag" + ((count < request.count()) ? " (as many as one stack holds now)" : "") + wore);
+				return GiveItems.Verdict.yes("Puts " + DecisionLog.num(count) + " " + GiveItems.enchanted(request.enchant(), template.getName()) + " in " + who + "'s bag" + ((count < request.count()) ? " (as many as one stack holds now)" : "") + wore + worthText(request.itemId(), request.enchant()));
 			}
 			default:
 			{
@@ -590,18 +713,24 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(equip.refusal());
 				}
-				final String refused = PhantomManager.getInstance().livingGiveGear(player, request.itemId(), request.slot()); // checks the game's rules before anything is taken off
+				final String refusedEnchant = enchantRefusal(request);
+				if (refusedEnchant != null)
+				{
+					return GiveItems.Verdict.no(refusedEnchant);
+				}
+				final String refused = PhantomManager.getInstance().livingGiveGear(player, request.itemId(), request.slot(), request.enchant()); // checks the game's rules before anything is taken off
 				if (refused != null)
 				{
 					return GiveItems.Verdict.no(who + ": " + refused + "; nothing was changed");
 				}
+				final String given = GiveItems.enchanted(request.enchant(), template.getName());
 				afterGift(bot, () ->
 				{
 					mirrorGear(bot, PhantomManager.getInstance().livingGearOf(player)); // as worn: an earring or ring may sit in the other slot of its pair; what it took off stays in the character's bag and reaches the row's bag (with its enchant and augmentation) at the next look at its bag, as its own swaps do
-					bot.getDecisions().add(LivingClock.now(), null, "Given " + template.getName() + " by a GM (Equips " + template.getName() + " on " + who + toBag(equip.replaced()) + ")");
-					bookItems(bot, request.itemId(), 1L);
+					bot.getDecisions().add(LivingClock.now(), null, "Given " + given + " by a GM (Equips " + given + " on " + who + toBag(equip.replaced()) + ")" + worthText(request.itemId(), request.enchant()));
+					bookItems(bot, request.itemId(), 1L, request.enchant());
 				});
-				return GiveItems.Verdict.yes("Equips " + template.getName() + " on " + who + toBag(equip.replaced()));
+				return GiveItems.Verdict.yes("Equips " + given + " on " + who + toBag(equip.replaced()) + worthText(request.itemId(), request.enchant()));
 			}
 			case SUPPLY:
 			{
@@ -629,7 +758,12 @@ final class LivingGiveItems
 				{
 					return GiveItems.Verdict.no(refused);
 				}
-				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + template.getName() + " in " + who + "'s bag");
+				final String refusedEnchant = enchantRefusal(request);
+				if (refusedEnchant != null)
+				{
+					return GiveItems.Verdict.no(refusedEnchant);
+				}
+				return addToBag(bot, player, request, template, "Puts " + DecisionLog.num(request.count()) + " " + GiveItems.enchanted(request.enchant(), template.getName()) + " in " + who + "'s bag" + worthText(request.itemId(), request.enchant()));
 			}
 			case ADENA:
 			{
@@ -671,10 +805,14 @@ final class LivingGiveItems
 		{
 			return GiveItems.Verdict.no("the character could not take it");
 		}
+		if (request.enchant() > 0)
+		{
+			added.setEnchantLevel(request.enchant()); // before the bag look can wear it, so the bonuses apply on equip
+		}
 		afterGift(bot, () ->
 		{
-			bot.getDecisions().add(LivingClock.now(), null, "Given " + DecisionLog.num(request.count()) + " " + template.getName() + " by a GM");
-			bookItems(bot, request.itemId(), request.count());
+			bot.getDecisions().add(LivingClock.now(), null, "Given " + ((request.enchant() > 0) ? GiveItems.enchanted(request.enchant(), template.getName()) : (DecisionLog.num(request.count()) + " " + template.getName())) + " by a GM" + worthText(request.itemId(), request.enchant()));
+			bookItems(bot, request.itemId(), request.count(), request.enchant());
 			if ((request.kind() == GiveItems.Kind.BAG) && (shop().piece(request.itemId()) != null) && !player.isDead() && !PhantomManager.getInstance().isLivingEngaged(player))
 			{
 				_host.handoff().wearPickedUp(bot, player, LivingClock.now()); // its own periodic bag look, now (same guards); in a fight the next one weighs it
@@ -714,7 +852,7 @@ final class LivingGiveItems
 				learnCold(bot, plan); // a crafter that cools afterwards makes it too
 			}
 			bot.getDecisions().add(LivingClock.now(), null, "Taught " + template.getName() + " by a GM");
-			bookItems(bot, request.itemId(), 1L);
+			bookItems(bot, request.itemId(), 1L, 0);
 		});
 		return GiveItems.Verdict.yes("Teaches " + bot.getName() + " " + template.getName() + " (" + (recipe.isDwarvenRecipe() ? "dwarven" : "common") + " recipe book)");
 	}
@@ -878,6 +1016,7 @@ final class LivingGiveItems
 			sb.append("},\"supplies\":");
 			ids(sb, (player != null) ? GiveItems.legalSupplies(bot.getClassId(), bot.getLevel(), weaponGrade, bow) : GiveItems.legalColdSupplies(bot.getClassId(), bot.getLevel(), bot.getShotItem(), bot.getSoulshots(), bot.getArrowItem(), bot.getArrows(), weaponGrade, bow));
 			sb.append(((player != null) || (_host.storage() != null)) ? ",\"bag\":1" : ""); // the Bag slot: a live bot's inventory, a simulated bot's BotItems
+			sb.append(",\"maxEnchant\":").append(maxEnchant());
 			sb.append(",\"shotItem\":").append(bot.getShotItem()).append(",\"shots\":").append(bot.getSoulshots());
 			final Set<Integer> known = new java.util.TreeSet<>();
 			final List<Integer> recipeLegal = new ArrayList<>();
@@ -952,7 +1091,7 @@ final class LivingGiveItems
 	}
 
 	/**
-	 * Every item of the server's own item data, custom ones included: {"items":[{"i":id,"n":name,"g":grade,"s":1 if it stacks,
+	 * Every item of the server's own item data, custom ones included: {"maxEnchant":the server's enchant limit for a gift,"items":[{"i":id,"n":name,"g":grade,"s":1 if it stacks,
 	 * "c":"g" gear | "r" recipe | "s" supply | "o" other, ...}]}. Gear adds "k" (slot kind), "t" (weapon or armor type; helmets,
 	 * gloves and boots list the set types joined by |), "m" magic weapon, "h" two-handed, "f" full body; a recipe adds "p"
 	 * (product id), "pn" (product name), "pg" (product grade), "d" dwarven, "l" level, "r" success rate, "u" 1 when the simulated
@@ -970,7 +1109,7 @@ final class LivingGiveItems
 		{
 			coldRecipes.add(recipe.recipeItemId());
 		}
-		final StringBuilder sb = new StringBuilder(1 << 20).append("{\"generatedAt\":").append(System.currentTimeMillis()).append(",\"items\":[");
+		final StringBuilder sb = new StringBuilder(1 << 20).append("{\"generatedAt\":").append(System.currentTimeMillis()).append(",\"maxEnchant\":").append(maxEnchant()).append(",\"items\":[");
 		boolean first = true;
 		for (ItemTemplate item : ItemData.getInstance().getAllItems())
 		{

@@ -90,6 +90,7 @@ class BotsTest(unittest.TestCase):
 
     def test_bufflists(self):
         self.case("BUFFLIST_SKILL_MISSING", "dist/game/data/SchemeBufferSkills.xml", 'id="3" level="1"', 'id="3" level="9"')
+        self.case("BUFFLIST_NAME_MISMATCH", "dist/game/data/SchemeBufferSkills.xml", "<!-- Power Strike -->", "<!-- Zzzz Qqqq -->")
         self.case("BUFFLIST_SKILL_MISSING", "dist/game/data/SellBuffData.xml", 'id="3"', 'id="99"')
         self.case("BUFFLIST_NAME_MISMATCH", "dist/game/data/SellBuffData.xml", "Power Strike", "Zzzz Qqqq")
         self.case("BUFFLIST_DUPLICATE", "dist/game/data/SchemeBufferSkills.xml", "</category>", '<buff id="3" level="2" price="0"/></category>')

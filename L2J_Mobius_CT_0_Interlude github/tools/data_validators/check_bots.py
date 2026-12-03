@@ -217,11 +217,12 @@ def playstyles(ix, w, out):
 # ---------------------------------------------------------------------------------------------------------------- buff lists
 def bufflists(ix, w, out):
     p = ix.data / "SchemeBufferSkills.xml"
-    text = blank(read(p))
+    raw = read(p)
+    text = blank(raw)  # same offsets: categories found outside comments, buff tags read with their trailing name comments (tags() skips commented spans itself)
     cats = {}
     for m in re.finditer(r"<category\b([^>]*)>(.*?)</category>", text, re.S):
         cat = dict(re.findall(r"(\w+)=\"([^\"]*)\"", m.group(1))).get("type", "")
-        for attrs, line, comment in tags(m.group(2), "buff"):
+        for attrs, line, comment in tags(raw[m.start(2):m.end(2)], "buff"):
             line += line_of(text, m.start(2)) - 1
             sid, lvl = int(attrs["id"]), int(attrs["level"])
             key = f"SchemeBufferSkills.xml:{cat}:{sid}"

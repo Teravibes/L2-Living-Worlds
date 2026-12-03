@@ -154,6 +154,10 @@ public class Q00367_ElectrifyingRecharge extends Quest
 					else
 					{
 						htmltext = "30673-03.htm";
+						if (!hasAtLeastOneQuestItem(player, LORAIN_LAMP, TITAN_LAMP_1, TITAN_LAMP_2, TITAN_LAMP_3, TITAN_LAMP_4, TITAN_LAMP_5))
+						{
+							giveItems(player, LORAIN_LAMP, 1);
+						}
 					}
 				}
 				else if ((cond == 2) && hasQuestItems(player, 5879))
@@ -162,6 +166,10 @@ public class Q00367_ElectrifyingRecharge extends Quest
 					takeItems(player, 5879, 1);
 					rewardItems(player, REWARD[getRandom(REWARD.length)], 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_FINISH);
+				}
+				else if (cond == 2)
+				{
+					htmltext = "30673-06.htm";
 				}
 				break;
 			}

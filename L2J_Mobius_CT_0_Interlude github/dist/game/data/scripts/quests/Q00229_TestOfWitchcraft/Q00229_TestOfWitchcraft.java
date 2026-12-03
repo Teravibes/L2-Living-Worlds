@@ -115,6 +115,18 @@ public class Q00229_TestOfWitchcraft extends Quest
 	public String onEvent(String event, Npc npc, Player player)
 	{
 		String htmltext = event;
+		if (event.equals("zeruel_cleanup"))
+		{
+			_drevanulPrinceZeruel = false;
+			return null;
+		}
+		
+		if (event.equals("orim_zeruel_cleanup"))
+		{
+			_orimZeruel = false;
+			return null;
+		}
+		
 		final QuestState st = getQuestState(player, false);
 		if (st == null)
 		{
@@ -262,16 +274,6 @@ public class Q00229_TestOfWitchcraft extends Quest
 			{
 				npc.abortAttack();
 				npc.decayMe();
-				return null;
-			}
-			case "zeruel_cleanup":
-			{
-				_drevanulPrinceZeruel = false;
-				return null;
-			}
-			case "orim_zeruel_cleanup":
-			{
-				_orimZeruel = false;
 				return null;
 			}
 		}

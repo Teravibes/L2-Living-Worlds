@@ -20,7 +20,7 @@ CHECKS = {
     "BUY_SELL_ARBITRAGE": "a reachable shop sells an item for less than a merchant pays for it: RequestBuyItem.java:193,227 (price*(1+tax)) vs RequestSellItem.java:185 (referencePrice/2, item.isSellable)",
     "MULTISELL_PROFIT": "an exchange whose products sell to a merchant for more than its ingredients cost from shops: MultiSellChoose.java:196-262 takes ingredients (ALT_BLACKSMITH_USE_RECIPES also takes maintainIngredient), :364-375 gives products; sale/buy prices as BUY_SELL_ARBITRAGE",
     "MULTISELL_LOOP": "a cycle of one-item-for-one-item exchanges that ends with more of the item (or the same count and more adena): MultiSellChoose.java:196-262,364-375",
-    "MULTISELL_ZERO_COUNT": "product/ingredient count 0 or an entry with nothing to pay: PreparedEntry.java:44-65 drops 0 adena, MultiSellChoose.java:196-222,240 (item ingredient count 0 aborts as a cheat), :364-375 gives product*amount",
+    "MULTISELL_ZERO_COUNT": "product/ingredient count 0 or an entry with nothing to pay: PreparedEntry.java:44-65 drops 0 adena, MultiSellChoose.java:196-222,240 (an item ingredient with count 0 aborts as a cheat only when the player holds none of that item; a player holding at least one pays nothing, Inventory.java:431-433 destroy of 0 succeeds, so the product is free to them), :364-375 gives product*amount",
 }
 REVIEWED = {}
 

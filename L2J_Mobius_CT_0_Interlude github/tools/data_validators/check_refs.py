@@ -6,6 +6,7 @@ Java paths below are relative to java/org/l2jmobius/gameserver/ (J) or dist/game
 import re
 import sys
 from pathlib import Path
+import xml.etree.ElementTree as ET
 from xml.parsers import expat
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -30,6 +31,7 @@ CHECKS = {
     "ITEM_SKILL_MISSING": "item <skills> skill/level missing (J/util/DocumentItem.java:269-320, J/model/item/ItemTemplate.java:170-200)",
     "ITEM_HANDLER_UNKNOWN": "item handler name is not a class registered in MasterHandler 'Item Handlers': ItemHandler.getHandler returns null and use does nothing (H/MasterHandler.java:474-501; J/handler/ItemHandler.java:47-72)",
     "DATA_REF_MISSING": "henna, seeds, LevelUpCrystalData, EnchantItemData, CursedWeapons, initialEquipment, PetSkillData, pets, fishing, augmentation, SkillLearn, capsuled items: id not in items/npcs/skills (loaders cited in the message)",
+    "XML_PARSE": "data XML that does not parse (stats, multisell, buylists, spawns, zones, teleporters, top-level data/*.xml): the loader logs 'Error parsing <file> at line' and skips the whole file (commons/util/IXmlReader.java:93-101)",
     "NAME_MISMATCH": "an id whose same-line (multisell: previous-line) <!-- name --> comment is the name of a different known item/npc/skill (a typo'd id)",
 }
 
@@ -465,8 +467,21 @@ def misc_scan(c):
         R("npc", n.int("id"), f, n.line, "skilllearn", "skill trainer npc")
 
 
+XML_DIRS = ("stats", "multisell", "buylists", "spawns", "zones", "teleporters")
+
+
+def xml_parse_scan(c):
+    data = c.ix.data
+    for f in sorted([*data.glob("*.xml"), *(p for d in XML_DIRS for p in (data / d).rglob("*.xml"))]):
+        try:
+            ET.parse(f)
+        except ET.ParseError as e:
+            c.add("XML_PARSE", c.short(f), f, e.position[0], f"file does not parse and the server skips it whole: {e}")
+
+
 def scan(ix):
     c = Ctx(ix)
+    xml_parse_scan(c)
     for fn in (npcs_scan, lists_scan, skilltrees_scan, items_scan, armorsets_scan, recipes_scan, misc_scan):
         fn(c)
     return c.out

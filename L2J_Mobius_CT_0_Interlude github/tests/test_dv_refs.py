@@ -54,6 +54,11 @@ class Refs(unittest.TestCase):
         self.assertEqual(len(hits(npc(over), "DROP_GROUP_SUM")), 1)
         self.assertEqual(hits(npc(under), "DROP_GROUP_SUM"), [])
 
+    def test_xml_parse(self):
+        bad = hits({DATA + "multisell/9.xml": "<list>\n<item></list>"}, "XML_PARSE")
+        self.assertEqual([(f["key"], f["line"]) for f in bad], [("multisell/9.xml", 2)])
+        self.assertEqual(hits({DATA + "multisell/9.xml": "<list/>"}, "XML_PARSE"), [])
+
     def test_npc_skill_missing(self):
         self.assertEqual(len(hits(npc('<skillList><skill id="999" level="1"/></skillList>'), "NPC_SKILL_MISSING")), 1)
         self.assertEqual(len(hits(npc('<skillList><skill id="100" level="9"/></skillList>'), "NPC_SKILL_MISSING")), 1)  # above its 3 levels

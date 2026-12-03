@@ -74,6 +74,11 @@ class SpawnChecks(unittest.TestCase):
         self.assertIn("SPAWN_NPC_MISSING", Fake(spawn_file('<npc id="99" x="1" y="1" z="0"/>')).checks())
         self.assertNotIn("SPAWN_NPC_MISSING", Fake(spawn_file('<npc id="1" x="1" y="1" z="0"/>')).checks())
 
+    def test_enabled_is_case_insensitive(self):
+        self.assertIn("SPAWN_TYPE_SKIPPED", Fake(spawn_file('<npc id="3" x="1" y="1" z="0"/>').replace('enabled="true"', 'enabled="TRUE"')).checks())
+        extra = PEACE.replace('name="town"', 'name="off"').replace('enabled="true"', 'enabled="FALSE"')
+        self.assertEqual([z[0] for z in cs._load_zones(Fake(zones=extra).ix, {"PeaceZone"})], ["town"])
+
     def test_type_skipped(self):
         self.assertIn("SPAWN_TYPE_SKIPPED", Fake(spawn_file('<npc id="3" x="1" y="1" z="0"/>')).checks())
         self.assertNotIn("SPAWN_TYPE_SKIPPED", Fake(spawn_file('<npc id="4" x="1" y="1" z="0"/>')).checks())

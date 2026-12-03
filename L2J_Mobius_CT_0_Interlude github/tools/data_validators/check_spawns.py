@@ -128,7 +128,7 @@ def _load_zones(ix, kinds):
             root = ET.fromstring(read(f))
         except ET.ParseError:
             continue
-        if root.get("enabled") == "false":
+        if root.get("enabled") is not None and root.get("enabled").lower() != "true":  # ZoneManager.java:194-196 Boolean.parseBoolean
             continue
         for z in root.findall("zone"):
             if z.get("type") in kinds:
@@ -179,7 +179,7 @@ def _read_spawns(ix):
             root = ET.fromstring(text)
         except ET.ParseError:
             continue
-        if root.get("enabled") != "true":
+        if (root.get("enabled") or "").lower() != "true":  # Boolean.parseBoolean
             continue
         lines = {id(e): ln for e, ln in _elements(text, root, "npc")}
         tlines = {id(e): ln for e, ln in _elements(text, root, "territory")}

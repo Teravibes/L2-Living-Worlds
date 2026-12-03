@@ -88,6 +88,14 @@ class BotsTest(unittest.TestCase):
         self.case("PLAYSTYLE_CLASS_ROLE", r, 'classIds="1"', 'classIds="1" role="BOGUS"')
         self.case("PLAYSTYLE_UNLEARNABLE", r, 'id="3" name="Power Strike"', 'id="4" name="Nuke"')
 
+    def test_self_closing_playstyle_does_not_swallow_next(self):
+        r = "dist/game/data/PhantomPlaystyles.xml"
+        xml = '<list><playstyle name="E" classIds="1"/><playstyle name="W2" classIds="1"><skill id="99" name="Zz"/></playstyle></list>'
+        with tempfile.TemporaryDirectory() as tmp:
+            msgs = [f["message"] for f in cb.scan(make(tmp, **{r: xml})) if f["check"] == "PLAYSTYLE_SKILL_MISSING"]
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("'W2'", msgs[0])
+
     def test_bufflists(self):
         self.case("BUFFLIST_SKILL_MISSING", "dist/game/data/SchemeBufferSkills.xml", 'id="3" level="1"', 'id="3" level="9"')
         self.case("BUFFLIST_NAME_MISMATCH", "dist/game/data/SchemeBufferSkills.xml", "<!-- Power Strike -->", "<!-- Zzzz Qqqq -->")

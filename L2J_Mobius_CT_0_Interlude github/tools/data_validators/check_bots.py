@@ -169,7 +169,7 @@ def playstyles(ix, w, out):
     text = read(path)
     dead = spans(text)
     claimed = {}
-    for m in re.finditer(r"<playstyle\b([^>]*)>(.*?)</playstyle>", text, re.S):
+    for m in re.finditer(r"<playstyle\b([^>]*?)(?:/>|>(.*?)</playstyle>)", text, re.S):  # self-closing form must not swallow the next playstyle
         if any(a <= m.start() < b for a, b in dead):
             continue
         attrs = dict(re.findall(r"([\w:]+)\s*=\s*\"([^\"]*)\"", m.group(1)))
@@ -192,7 +192,7 @@ def playstyles(ix, w, out):
         if role and role not in w.roles:
             out.append(F(ix, "PLAYSTYLE_CLASS_ROLE", f"PhantomPlaystyles.xml:{pname}:role:{role}", path, line0, f"playstyle '{pname}': role '{role}' is not a PartyRole ({sorted(w.roles)}), the playstyle is never picked"))
         body_off = m.start(2)
-        for sm in re.finditer(r"<skill\b([^>]*?)/?>", m.group(2)):
+        for sm in re.finditer(r"<skill\b([^>]*?)/?>", m.group(2) or ""):
             pos = body_off + sm.start()
             if any(a <= pos < b for a, b in dead):
                 continue

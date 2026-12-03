@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.MacroType;
 import org.l2jmobius.gameserver.model.actor.enums.player.ShortcutType;
 import org.l2jmobius.gameserver.network.serverpackets.SendMacroList;
+import org.l2jmobius.gameserver.network.protocol.classic110.P110MacroPackets;
 
 public class MacroList
 {
@@ -67,6 +68,7 @@ public class MacroList
 	
 	public void registerMacro(Macro macro)
 	{
+		final int updateType = macro.getId() == 0 ? 1 : 2;
 		if (macro.getId() == 0)
 		{
 			macro.setId(_macroId++);
@@ -89,7 +91,14 @@ public class MacroList
 			registerMacroInDb(macro);
 		}
 		
-		sendUpdate();
+		if (P110MacroPackets.update(_owner, updateType, macro.getId(), macro))
+		{
+			_revision++;
+		}
+		else
+		{
+			sendUpdate();
+		}
 	}
 	
 	public void deleteMacro(int id)
@@ -108,7 +117,14 @@ public class MacroList
 			}
 		}
 		
-		sendUpdate();
+		if (P110MacroPackets.update(_owner, 0, id, removed))
+		{
+			_revision++;
+		}
+		else
+		{
+			sendUpdate();
+		}
 	}
 	
 	public void sendUpdate()

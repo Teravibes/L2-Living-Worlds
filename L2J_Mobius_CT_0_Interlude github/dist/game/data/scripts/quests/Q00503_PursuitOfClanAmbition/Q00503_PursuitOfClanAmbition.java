@@ -386,7 +386,7 @@ public class Q00503_PursuitOfClanAmbition extends Quest
 							}
 							else if (memberCond == 13)
 							{
-								htmltext = "30766-24t.htm";
+								htmltext = "30760-24t.htm";
 							}
 						}
 						break;

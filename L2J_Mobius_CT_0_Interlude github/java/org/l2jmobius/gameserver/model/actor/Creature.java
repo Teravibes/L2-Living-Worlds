@@ -5310,7 +5310,9 @@ public abstract class Creature extends WorldObject
 			target.notifyDamageReceived(damage, this, null, crit, false);
 			if (reflectedDamage > 0)
 			{
-				try (CombatCapture.Result combatReflected = CombatCapture.reflected(combatResult, target, this))
+				// Living World: module listeners and interceptors see this hit as reflected, as in Formulas.calcDamageReflected.
+				try (ModuleDamage.Scope ignored = ModuleDamage.captureReflection(target, this);
+					CombatCapture.Result combatReflected = CombatCapture.reflected(combatResult, target, this))
 				{
 					reduceCurrentHp(reflectedDamage, target, true, false, null);
 				}

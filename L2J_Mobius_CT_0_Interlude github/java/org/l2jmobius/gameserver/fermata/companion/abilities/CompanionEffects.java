@@ -14,6 +14,7 @@ import org.l2jmobius.gameserver.model.effects.AbstractEffect;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.EffectScope;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 import org.l2jmobius.gameserver.model.skill.enums.SkillFinishType;
 import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.model.stats.Stat;
@@ -124,7 +125,11 @@ public final class CompanionEffects
 		{
 			if (effect.isInstant())
 			{
-				effect.onStart(effector, effected, carrier);
+				try (ModuleDamage.Scope ignored = ModuleDamage.captureHeal(effector, effected, carrier, effect.isHpHeal()))
+				{
+					effect.onStart(effector, effected, carrier);
+				}
+				
 				continue;
 			}
 			

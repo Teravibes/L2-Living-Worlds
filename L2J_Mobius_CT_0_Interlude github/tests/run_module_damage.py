@@ -18,7 +18,7 @@ def main():
     classpath = os.pathsep.join(str(p) for p in [core, *dependencies])
     sources = [project / "tests" / "core" / "ModuleDamageTest.java"]
     sources += [project / "dist" / "game" / "data" / "scripts" / "handlers" / "skill" / "effects" / f"{name}.java"
-                for name in ("Heal", "HealPercent")]
+                for name in ("Heal", "HealOverTime", "HealPercent", "HpByLevel", "HpDrain")]
     with tempfile.TemporaryDirectory(prefix="l2-module-damage-") as classes:
         subprocess.run(["javac", "-encoding", "UTF-8", "-cp", classpath, "-d", classes, *map(str, sources)], check=True)
         subprocess.run(["java", "-cp", os.pathsep.join([classes, classpath]), "ModuleDamageTest"], check=True, timeout=60)

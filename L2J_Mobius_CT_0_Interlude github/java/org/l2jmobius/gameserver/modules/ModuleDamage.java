@@ -38,8 +38,8 @@ import org.l2jmobius.gameserver.model.skill.Skill;
  * which is why a damage meter needs this.
  * <p>
  * Damage is the HP and CP actually lost during native damage handling. Redirected damage is reported on its recipient,
- * rejected hits and MP absorption contribute nothing, and overkill does not count. Healing covers successful instant
- * HEAL effects of non-static skills, including SELF; static/item heals and recovery herbs are excluded.
+ * rejected hits and MP absorption contribute nothing, and overkill does not count. Healing covers the HP every skill heal
+ * restores, instant (including SELF) or over time, cast or from an item or herb; regeneration, HP drain, CP and MP are not healing.
  * Listeners run after committed changes on the native thread and must be quick. Lethal damage is published before
  * the native death event, so a module's death recap includes the finishing hit.
  */
@@ -90,7 +90,7 @@ public class ModuleDamage
 
 	private static final List<HealRegistration> HEAL_LISTENERS = new CopyOnWriteArrayList<>();
 
-	/** Told about every instant heal that restored HP. */
+	/** Told about every skill heal that restored HP. */
 	public interface HealListener
 	{
 		/**
@@ -113,7 +113,7 @@ public class ModuleDamage
 		return !HEAL_LISTENERS.isEmpty();
 	}
 
-	/** Called by the core when a skill's instant effects restored HP. */
+	/** Called by the core when a skill's heal effect restored HP. */
 	public static void healed(Creature healer, Creature target, double amount, Skill skill)
 	{
 		for (HealRegistration registration : HEAL_LISTENERS)
@@ -129,7 +129,7 @@ public class ModuleDamage
 		}
 	}
 
-	/** Be told about every instant heal (a heal skill, not regeneration or heal-over-time). */
+	/** Be told about every skill heal, instant or over time, cast or from an item; not regeneration or drain. */
 	public void addHealListener(HealListener listener)
 	{
 		HEAL_LISTENERS.add(new HealRegistration(_handles, Objects.requireNonNull(listener)));
@@ -225,6 +225,17 @@ public class ModuleDamage
 		return ((scope == null) || scope._heal || scope._reflection || scope._reflected || scope._transfer) ? null : scope._skill;
 	}
 
+	/**
+	 * Inside an {@link Interceptor}: whether the hit being asked about is reflected damage (a melee reflect or a skill counter-hit).
+	 * Like an auto attack, a reflected hit has a {@code null} {@link #interceptedSkill()}, so an interceptor that tells them apart asks this.
+	 * @return {@code true} if the hit is reflected damage, {@code false} otherwise (including outside an interceptor call)
+	 */
+	public static boolean interceptedReflection()
+	{
+		final Scope scope = CURRENT.get();
+		return (scope != null) && scope._reflected;
+	}
+
 	/** Be told about every hit that lowers HP. */
 	public void addListener(Listener listener)
 	{
@@ -257,15 +268,14 @@ public class ModuleDamage
 		return (active() || intercepting()) ? new Scope(reflector, target, null, false, false, true, true) : null; // with interceptors only, it keeps a reflected hit from reading the outer hit's skill
 	}
 
-	/** Core-only: isolate each instant effect; only regular HEAL effects receive healing credit. */
+	/** Core-only: isolate each effect call; only HP heal effects ({@code AbstractEffect.isHpHeal()}) receive healing credit. */
 	public static Scope captureHeal(Creature healer, Creature target, Skill skill, boolean healEffect)
 	{
 		if (!healActive())
 		{
 			return null;
 		}
-		final boolean eligible = healEffect && !skill.isStatic() && !skill.isRecoveryHerb() && (skill.getReferenceItemId() == 0);
-		return new Scope(eligible ? healer : null, target, skill, false, true, false);
+		return new Scope(healEffect ? healer : null, target, skill, false, true, false);
 	}
 
 	/** Core-only: a synchronous death observer must see the finishing damage before it closes its score window. */

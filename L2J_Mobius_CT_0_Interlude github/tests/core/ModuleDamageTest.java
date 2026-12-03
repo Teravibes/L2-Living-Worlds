@@ -17,6 +17,7 @@ import org.l2jmobius.gameserver.data.holders.AccessLevel;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.WorldObject;
+import org.l2jmobius.gameserver.model.WorldRegion;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -61,7 +62,10 @@ import org.l2jmobius.gameserver.modules.ModuleDamage;
 import org.l2jmobius.gameserver.modules.ModuleHandles;
 
 import handlers.skill.effects.Heal;
+import handlers.skill.effects.HealOverTime;
 import handlers.skill.effects.HealPercent;
+import handlers.skill.effects.HpByLevel;
+import handlers.skill.effects.HpDrain;
 
 /** Real native damage/status/effect paths; only database construction, packets and periodic tasks are isolated. */
 public class ModuleDamageTest
@@ -160,6 +164,13 @@ public class ModuleDamageTest
 	{
 		final StatSet set = new StatSet();
 		set.set("name", name);
+		return set;
+	}
+
+	private static StatSet attributes(String name, int ticks)
+	{
+		final StatSet set = attributes(name);
+		set.set("ticks", ticks);
 		return set;
 	}
 
@@ -399,6 +410,26 @@ public class ModuleDamageTest
 		hits.clear();
 	}
 
+	private static void meleeReflectCases() throws Exception
+	{
+		final Player reflector = reflectionPlayer(1000, 0);
+		((TestPlayerStat) reflector.getStat()).reflectPercent = 10;
+		final Player attacker = reflectionPlayer(1000, 0);
+		set(reflector, Player.class, "_cubics", new ConcurrentHashMap<>());
+		set(attacker, Player.class, "_cubics", new ConcurrentHashMap<>());
+		set(attacker, Creature.class, "_triggerSkills", new ConcurrentHashMap<>());
+		final WorldRegion region = allocate(WorldRegion.class); // a shared region makes the two players neighbours
+		set(region, WorldRegion.class, "_surroundingRegionCache", new ConcurrentHashMap<>());
+		set(reflector, WorldObject.class, "_worldRegion", region);
+		set(attacker, WorldObject.class, "_worldRegion", region);
+		attacker.onHitTimer(reflector, 200, false, false, (byte) 0, false, false);
+		check(reflector.getCurrentHp() == 800 && attacker.getCurrentHp() == 980, "native melee reflection reduces the attacker");
+		check(hits.stream().filter(event -> event.target() == reflector).noneMatch(Hit::reflected), "the melee hit itself is not reflected");
+		check(amount(hits, attacker) == 20 && hits.stream().filter(event -> event.target() == attacker).allMatch(event -> event.source() == reflector && event.reflected()),
+			"melee reflect damage reports isReflected()");
+		hits.clear();
+	}
+
 	private static void healCases(Creature healer) throws Exception
 	{
 		final TestCreature target = creature(900);
@@ -421,12 +452,37 @@ public class ModuleDamageTest
 		final Skill potion = skill(EffectScope.GENERAL, heal(435));
 		set(potion, Skill.class, "_magic", 2); // Stock Quick Healing Potion 2038 uses a static A1 Heal.
 		potion.applyEffects(healer, target);
-		check(target.getCurrentHp() == 1000 && heals.isEmpty(), "potion works but does not earn healing credit");
+		check(target.getCurrentHp() == 1000 && amount(heals, target) == 100, "static item potion heal is reported");
+		heals.clear();
 		hp(target, 900);
 		set(potion, Skill.class, "_magic", 0);
 		set(potion, Skill.class, "_isRecoveryHerb", true);
 		potion.applyEffects(healer, target);
-		check(target.getCurrentHp() == 1000 && heals.isEmpty(), "recovery herb is excluded");
+		check(target.getCurrentHp() == 1000 && amount(heals, target) == 100, "recovery herb heal is reported");
+		heals.clear();
+		hp(target, 900);
+		final StatSet levelPower = new StatSet();
+		levelPower.set("power", 60);
+		final Skill byLevel = skill(EffectScope.GENERAL, new HpByLevel(null, null, attributes("HpByLevel"), levelPower)
+		{
+			@Override public boolean calcSuccess(Creature source, Creature victim, Skill skill) { return true; }
+		});
+		byLevel.applyEffects(target, healer);
+		check(amount(heals, healer) == 0, "HpByLevel at full HP restores nothing and reports nothing");
+		hp(target, 900);
+		byLevel.applyEffects(healer, target);
+		check(target.getCurrentHp() == 900 && heals.isEmpty(), "HpByLevel heals its caster, not the target");
+		final Creature wounded = creature(900);
+		byLevel.applyEffects(wounded, wounded);
+		check(wounded.getCurrentHp() == 960 && amount(heals, wounded) == 60 && heals.getFirst().source() == wounded, "HpByLevel restoration is reported to the caster");
+		heals.clear();
+		final StatSet drainPower = new StatSet();
+		drainPower.set("power", 50);
+		final Skill drain = skill(EffectScope.GENERAL, new HpDrain(null, null, attributes("HpDrain"), drainPower)
+		{
+			@Override public boolean calcSuccess(Creature source, Creature victim, Skill skill) { return true; }
+		});
+		check(!drain.getEffects(EffectScope.GENERAL).getFirst().isHpHeal(), "HP drain is never a heal effect");
 		hp(target, 900);
 		final Skill redistribution = skill(EffectScope.GENERAL, new HpChange(200));
 		redistribution.applyEffects(healer, target);
@@ -481,6 +537,22 @@ public class ModuleDamageTest
 		pveHeal.applyEffects(playerHealer, monster);
 		check(amount(heals, monster) == 10, "native player-to-monster PVE heal scope is reported");
 		heals.clear();
+		hp(target, 800);
+		final StatSet tickPower = new StatSet();
+		tickPower.set("power", 30);
+		final HealOverTime hot = new HealOverTime(null, null, attributes("HealOverTime", 1), tickPower); // one tick at a 1000 ratio is a x1 multiplier
+		final Skill hotSkill = skill(EffectScope.GENERAL, hot);
+		final BuffInfo hotInfo = new BuffInfo(healer, target, hotSkill);
+		hotInfo.onTick(hot);
+		check(target.getCurrentHp() == 830 && amount(heals, target) == 30, "heal-over-time tick is reported");
+		check(heals.size() == 1 && heals.getFirst().source() == healer && heals.getFirst().skill() == hotSkill, "tick keeps the effector and the effect's skill");
+		heals.clear();
+		hp(target, 990);
+		hotInfo.onTick(hot);
+		check(target.getCurrentHp() == 1000 && amount(heals, target) == 10, "tick reports only the HP actually restored");
+		heals.clear();
+		hotInfo.onTick(hot);
+		check(heals.isEmpty(), "tick at full HP reports nothing");
 		hp(target, 900);
 		target.setCurrentHp(950); // Regeneration and non-skill HP changes never enter a heal effect scope.
 		check(heals.isEmpty(), "unscoped regeneration has no healing attribution");
@@ -559,6 +631,7 @@ public class ModuleDamageTest
 
 	private static String interceptMode = "none";
 	private static Skill seenSkill;
+	private static final List<Boolean> seenReflection = new ArrayList<>();
 
 	private static void interceptCases(Player attacker, ModuleDamage surface) throws Exception
 	{
@@ -572,11 +645,25 @@ public class ModuleDamageTest
 				case "grow": return damage * 1.5;
 				case "bad": return Double.NaN;
 				case "throw": throw new IllegalStateException("interceptor failure");
+				case "reflection": seenReflection.add(ModuleDamage.interceptedReflection()); return damage;
 				case "skill": seenSkill = ModuleDamage.interceptedSkill(); return damage;
 				default: return damage;
 			}
 		});
 		check(ModuleDamage.intercepting(), "an interceptor is registered");
+		hits.clear();
+		interceptMode = "reflection";
+		final Player counterReflector = reflectionPlayer(1000, 0);
+		((TestPlayerStat) counterReflector.getStat()).reflectionChance = 100;
+		Formulas.calcDamageReflected(reflectionPlayer(1000, 0), counterReflector, skill(EffectScope.GENERAL, heal(1)), false);
+		check(seenReflection.equals(List.of(true)), "an interceptor sees a skill counter-hit as reflected");
+		seenReflection.clear();
+		meleeReflectCases();
+		check(seenReflection.equals(List.of(false, true)), "an interceptor sees the melee hit as ordinary and its reflect as reflected");
+		seenReflection.clear();
+		attacker.reduceCurrentHp(1, creature(1000), null);
+		check(seenReflection.equals(List.of(false)) && !ModuleDamage.interceptedReflection(), "an ordinary hit is not reflected, and nothing is outside an interceptor");
+		seenReflection.clear();
 		hits.clear();
 		interceptMode = "absorb";
 		final Player absorbed = player(1000, 200);
@@ -642,6 +729,7 @@ public class ModuleDamageTest
 	public static void main(String[] args) throws Exception
 	{
 		PlayerConfig.DISABLE_TUTORIAL = true;
+		PlayerConfig.EFFECT_TICK_RATIO = 1000;
 		final Player attacker = player(1000, 0);
 		final TestCreature disabled = creature(1000);
 		check(!ModuleDamage.active() && !ModuleDamage.healActive(), "no modules starts with empty registries");
@@ -659,6 +747,7 @@ public class ModuleDamageTest
 		check(owner.size() == 2, "framework owns both registrations");
 		damageCases(attacker);
 		reflectionCases(surface);
+		meleeReflectCases();
 		healCases(creature(1000));
 		concurrencyAndExceptions(attacker, surface);
 		interceptCases(attacker, surface);
@@ -708,6 +797,7 @@ public class ModuleDamageTest
 		double shield;
 		double transfer;
 		double reflectionChance;
+		double reflectPercent;
 		TestPlayerStat(Player player) { super(player); }
 		@Override public int getMaxHp() { return 1000000; } // Keep tests below the native UserInfo threshold.
 		@Override public int getMaxCp() { return 1000; }
@@ -718,7 +808,7 @@ public class ModuleDamageTest
 		@Override public double calcStat(Stat stat, double initial, Creature target, Skill skill)
 		{
 			return stat == Stat.MANA_SHIELD_PERCENT ? shield : stat == Stat.TRANSFER_DAMAGE_PERCENT ? transfer
-				: stat == Stat.VENGEANCE_SKILL_PHYSICAL_DAMAGE ? reflectionChance : initial;
+				: stat == Stat.VENGEANCE_SKILL_PHYSICAL_DAMAGE ? reflectionChance : stat == Stat.REFLECT_DAMAGE_PERCENT ? reflectPercent : initial;
 		}
 	}
 	private static class TestStat extends CreatureStat

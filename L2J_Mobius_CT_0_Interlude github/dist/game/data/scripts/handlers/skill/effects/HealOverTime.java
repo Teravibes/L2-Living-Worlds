@@ -44,6 +44,12 @@ public class HealOverTime extends AbstractEffect
 	}
 	
 	@Override
+	public boolean isHpHeal()
+	{
+		return true;
+	}
+	
+	@Override
 	public boolean onActionTime(Creature effector, Creature effected, Skill skill)
 	{
 		if (effected.isDead() || effected.isDoor())

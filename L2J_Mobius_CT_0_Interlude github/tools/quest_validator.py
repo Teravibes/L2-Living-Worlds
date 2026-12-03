@@ -19,6 +19,11 @@ Checks (each finding: check, quest, file:line, message):
                     quest reward rate, so extra copies break the check (the Trial of the Guildsman class)
   DROP_NAME_MISMATCH onKill gives an item named after another monster group of the same switch (ROAD_RATMAN_HEAD under the
                     LETO_LIZARDMAN cases: the Test of the Champion class). A candidate: read the case before fixing
+  PARTY_ITEM_TO_KILLER  onKill picks a party member (getRandomPartyMember/State) but a give/count/take/sound call still names the killer parameter
+  KILL_WITHOUT_STARTED  onKill takes getQuestState(x, false) with no party pick and never tests the state or cond: a CREATED state (only talked to
+                    the NPC, maybe refused) gets quest drops
+  ONE_TIME_EXIT_REPEATABLE  quest id < 200 whose every exitQuest is repeatable (exitQuest(true...) / QuestType.REPEATABLE) and that has a completed
+                    branch (getAlreadyCompletedMsg / State.COMPLETED / isCompleted()): a story quest that pays again
 
 Not covered (need a reader): wrong item counts, steps that skip a turn-in, items consumed on start that cannot be re-obtained.
 """
@@ -29,9 +34,9 @@ import sys
 from pathlib import Path
 
 HTML_LIT = re.compile(r'"((?:data/)?[\w\-/]+\.html?)"')
-BYPASS = re.compile(r'<a\s[^>]*action="bypass(?:\s+-h)?\s+Script\s+([^"\s]+)(?:\s+([^"]*))?"[^>]*>(.*?)</a>', re.I | re.S)
+BYPASS = re.compile(r'<a\s[^>]*action\s*=\s*"bypass(?:\s+-h)?\s+Script\s+([^"\s]+)(?:\s+([^"]*))?"[^>]*>(.*?)</a>', re.I | re.S)
 QUIT_LABEL = re.compile(r"(i\s+)?(want to\s+|will\s+)?(quit|abandon|give up)\b", re.I)
-CHECKS = ("MISSING_HTML", "BYPASS_TARGET", "BYPASS_EVENT_FILE", "EVENT_UNHANDLED", "QUIT_NO_HANDLER", "MEMO_NEVER_SET", "NO_START_STATE", "UNKNOWN_NPC", "UNKNOWN_ITEM", "BRANCH_NOT_REGISTERED", "TIMER_UNHANDLED", "REWARD_MULTIPLIED", "DROP_NAME_MISMATCH")
+CHECKS = ("MISSING_HTML", "BYPASS_TARGET", "BYPASS_EVENT_FILE", "EVENT_UNHANDLED", "QUIT_NO_HANDLER", "MEMO_NEVER_SET", "NO_START_STATE", "UNKNOWN_NPC", "UNKNOWN_ITEM", "BRANCH_NOT_REGISTERED", "TIMER_UNHANDLED", "REWARD_MULTIPLIED", "DROP_NAME_MISMATCH", "PARTY_ITEM_TO_KILLER", "KILL_WITHOUT_STARTED", "ONE_TIME_EXIT_REPEATABLE")
 GENERIC = {"HEAD", "FANG", "SKIN", "BONE", "CLAW", "TOOTH", "BLOOD", "HEART", "WING", "FEATHER", "SCALE", "PIECE", "FRAGMENT", "SHARD", "TOTEM", "BEAD", "EGG", "TAIL", "HIDE", "LEATHER", "ELITE", "LEADER", "SOLDIER", "WARRIOR", "ARCHER", "SHAMAN", "WIZARD", "SCOUT", "GUARD", "KNIGHT", "QUEEN", "KING", "GIANT", "ORDER", "LETTER", "BOOK", "PAGE", "NOTE", "LIST", "MARK", "SEAL", "PROOF", "TOKEN", "BADGE", "STONE", "CRYSTAL", "SPORE", "DUST", "POWDER", "ESSENCE", "SOUL", "SPIRIT", "LORD", "MASTER", "GREAT", "LESSER", "GREATER", "YOUNG", "ELDER", "WILD", "DARK", "GIANT", "QUEST", "ITEM", "ADENA"}
 # Findings read by hand and found correct: (check, quest, file name) -> why. Printed only with --all.
 REVIEWED = {
@@ -174,7 +179,9 @@ def scan(game, only=None, show_reviewed=False):
 
     def add(check, quest, path, line, msg):
         if (not only or check in only) and (show_reviewed or (check, quest, path.name) not in REVIEWED):
-            findings.append({"check": check, "quest": quest, "file": str(path.relative_to(game)), "line": line, "message": msg})
+            f = {"check": check, "quest": quest, "file": str(path.relative_to(game)), "line": line, "message": msg}
+            if f not in findings:
+                findings.append(f)
 
     classes = {p.stem: p for p in scripts.rglob("*.java")}
     lower = {k.lower(): k for k in classes}
@@ -289,6 +296,21 @@ def scan(game, only=None, show_reviewed=False):
                         it = toks([item]) if re.fullmatch(r"[A-Z][A-Z0-9_]+", item) else set()
                         if it and own and not (it & own) and (it & other):
                             add("DROP_NAME_MISMATCH", q.name, q.java, line_of(src, src.find(kb) + gpos), f"cases {', '.join(labs)} give {item}, named after another group's monsters ({', '.join(sorted(it & other))})")
+        pm = re.search(r"\bonKill\s*\(\s*Npc\s+\w+\s*,\s*Player\s+(\w+)", src)
+        if kb.strip() and pm:
+            killer = pm.group(1)
+            if re.search(r"\bgetRandomPartyMember(?:State)?\s*\(", kb):
+                for meth in ("giveItems", "giveItemRandomly", "rewardItems", "getQuestItemsCount", "hasQuestItems", "takeItems", "playSound"):
+                    for pos, args in calls(kb, meth):
+                        if args and args[0] == killer:
+                            add("PARTY_ITEM_TO_KILLER", q.name, q.java, line_of(src, src.find(kb) + pos), f"onKill picks a party member but {meth}({killer}, ...) goes to the killer")
+            elif re.search(r"\bgetQuestState\s*\([^;]*?,\s*false\s*\)", kb) and not re.search(r"\b(?:isStarted|isCond|getCond|getState|isMemoState|getMemoState|isCreated)\s*\(", kb):
+                add("KILL_WITHOUT_STARTED", q.name, q.java, line_of(src, src.find(kb)), "onKill never tests that the quest is started: a CREATED state (only talked to the NPC) gets the drops")
+        qid = re.match(r"Q0*(\d+)_", q.name)
+        exits = [a for _, a in calls(src, "exitQuest")]
+        if qid and int(qid.group(1)) < 200 and exits and re.search(r"getAlreadyCompletedMsg|State\.COMPLETED|isCompleted\(\)", src):
+            if all(a and (a[0] == "true" or "REPEATABLE" in a[0]) for a in exits):
+                add("ONE_TIME_EXIT_REPEATABLE", q.name, q.java, line_of(src, src.find("exitQuest")), "story quest (id < 200) exits only as repeatable: it can be done again")
         for pos, args in calls(src, "startQuestTimer"):
             if args and re.fullmatch(r'"[^"]+"', args[0]):
                 name = args[0][1:-1]

@@ -82,6 +82,10 @@ CASES = {
     "REWARD_MULTIPLIED": ({"ctor": BASE["ctor"] + " registerQuestItems(ITEM);", "talk": BASE["talk"] + " if (getQuestItemsCount(player, ITEM) == 5) { rewardItems(player, ITEM, 1); }"},
                            {"ctor": BASE["ctor"] + " registerQuestItems(ITEM);", "talk": BASE["talk"] + " if (getQuestItemsCount(player, ITEM) == 5) { giveItems(player, ITEM, 1); }"}),
 }
+_PKILL = "final QuestState q = getRandomPartyMemberState(player, 1, 3, npc); if (q != null) { %s }"
+CASES["PARTY_ITEM_TO_KILLER"] = ({"kill": _PKILL % "giveItems(player, ITEM, 1);"}, {"kill": _PKILL % "giveItems(q.getPlayer(), ITEM, 1);"})
+_KILLQ = "final QuestState q = getQuestState(player, false); if (q != null %s) { giveItems(player, ITEM, 1); }"
+CASES["KILL_WITHOUT_STARTED"] = ({"kill": _KILLQ % ""}, {"kill": _KILLQ % "&& q.isStarted()"})
 # Q223 shape: the LETO_LIZARDMAN case hands out a ROAD_RATMAN_HEAD, named after the ROAD_SCAVENGER group.
 _KILL = "switch (npc.getId()) { case LETO_LIZARDMAN: { giveItems(player, %s, 1); break; } case ROAD_SCAVENGER: { giveItems(player, ROAD_SCAVENGER_HEAD, 1); break; } }"
 _DROP = dict(consts="private static final int LETO_LIZARDMAN = 100, ROAD_SCAVENGER = 101, ROAD_RATMAN_HEAD = 200, ROAD_SCAVENGER_HEAD = 201, LETO_LIZARDMAN_FANG = 202;",
@@ -89,16 +93,36 @@ _DROP = dict(consts="private static final int LETO_LIZARDMAN = 100, ROAD_SCAVENG
 CASES["DROP_NAME_MISMATCH"] = ({**_DROP, "kill": _KILL % "ROAD_RATMAN_HEAD"}, {**_DROP, "kill": _KILL % "LETO_LIZARDMAN_FANG"})
 
 
+def run_story(exit_call):
+    """Quest Q00025_Test (id < 200) with a completed branch and the given exitQuest call; returns the check names."""
+    with tempfile.TemporaryDirectory() as tmp:
+        game = Path(tmp)
+        quest = game / "dist/game/data/scripts/quests/Q00025_Test"
+        quest.mkdir(parents=True)
+        (quest / "100-01.htm").write_text("<html>hi</html>")
+        (quest / "Q00025_Test.java").write_text((JAVA % {**BASE, "talk": "final QuestState st = getQuestState(player, true); if (st.isCompleted()) { return getAlreadyCompletedMsg(player); } st.%s;" % exit_call}).replace("Q00001_Test", "Q00025_Test"))
+        return {f["check"] for f in qv.scan(game)}
+
+
 class QuestValidatorTest(unittest.TestCase):
     def test_base_quest_is_clean(self):
         self.assertEqual(run(), set())
 
     def test_each_check_fires_on_bad_and_not_on_good(self):
-        self.assertEqual(set(CASES), set(qv.CHECKS) - {"BYPASS_EVENT_FILE"})
+        self.assertEqual(set(CASES) | {"ONE_TIME_EXIT_REPEATABLE"}, set(qv.CHECKS) - {"BYPASS_EVENT_FILE"})
         for check, (bad, good) in CASES.items():
             with self.subTest(check=check):
                 self.assertIn(check, run(**bad))
                 self.assertNotIn(check, run(**good))
+
+    def test_one_time_exit_repeatable(self):
+        self.assertIn("ONE_TIME_EXIT_REPEATABLE", run_story("exitQuest(true, true)"))
+        self.assertNotIn("ONE_TIME_EXIT_REPEATABLE", run_story("exitQuest(false, true)"))
+
+    def test_spaced_action_attribute_is_read(self):
+        html = {"100-01.htm": '<html><a action ="bypass -h Script Q00001_Test go">Go</a></html>'}
+        self.assertIn("EVENT_UNHANDLED", run(html=html))
+        self.assertNotIn("EVENT_UNHANDLED", run(html=html, cases='case "go": { break; }'))
 
 
 if __name__ == "__main__":

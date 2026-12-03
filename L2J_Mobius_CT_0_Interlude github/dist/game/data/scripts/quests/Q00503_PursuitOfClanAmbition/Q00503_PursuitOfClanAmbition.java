@@ -156,7 +156,7 @@ public class Q00503_PursuitOfClanAmbition extends Quest
 			}
 			case "30760-22.htm":
 			{
-				st.setCond(1);
+				st.setCond(13);
 				break;
 			}
 			case "30760-23.htm":

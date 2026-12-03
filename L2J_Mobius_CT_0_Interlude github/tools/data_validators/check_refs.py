@@ -16,7 +16,7 @@ AREA = "refs"
 
 CHECKS = {
     "DROP_ITEM_MISSING": "npc drop/spoil/group item id not in stats/items: loader logs 'Could not find drop' and skips it (J/data/xml/NpcData.java:581-590, 605-615)",
-    "DROP_GROUP_SUM": "item chances of one drop group add to more than 100: at x1 each item rolls the running total of the chance-sorted items before it and the group stops at the first hit, so a total over 100 cannot be honoured; under 100 just leaves a 'nothing' share (J/model/actor/templates/NpcTemplate.java:766-777, 836-846, 904-915)",
+    "DROP_GROUP_SUM": "only when Rates.ini DropGroupIndependentRolls = False (default True, shipped True): item chances of one drop group add to more than 100: at x1 each item rolls the running total of the chance-sorted items before it and the group stops at the first hit, so a total over 100 cannot be honoured; with independent rolls every item rolls on its own and the sum is harmless (J/model/actor/templates/NpcTemplate.java:836-846, onePick; J/config/RatesConfig.java:251)",
     "NPC_SKILL_MISSING": "npc skillList skill/level missing: not added to the npc (id) or silently clamped to the max level (level) (J/data/xml/NpcData.java:447-466, J/data/xml/SkillData.java getSkill)",
     "MULTISELL_ITEM_MISSING": "multisell ingredient/production id that is neither an item nor -100/-200/-300 (J/data/xml/MultisellData.java:96-99 verify(), verifyIngredient)",
     "MULTISELL_NPC_MISSING": "multisell <npcs> entry is not an npc: the list can never be opened (J/data/xml/MultisellData.java:166-176 allowNpc, 321-335 isNpcAllowed)",
@@ -40,8 +40,6 @@ REVIEWED = {
     # PetSkillData.xml rows for pet npcs 14261-14264 / 14445-14448 / 14629-14632: no such npc is defined, so nothing ever looks the row up (PetSkillData.java:124 reads by the summon's own id)
     **{("DATA_REF_MISSING", f"PetSkillData.xml:{s}:pet skill npc:{n}"): "dead row: no npc with this id, no pet can use it"
        for ns, ss in ((range(14261, 14265), (4699, 4700, 4701)), (range(14445, 14449), (4702, 4703, 4704)), (range(14629, 14633), (4705, 4706, 4707))) for n in ns for s in ss},
-    ("DROP_GROUP_SUM", "stats/npcs/20600-20699.xml:20651:drop:group#2"): "100.30: rounding of retail percentages, the last item loses 0.3 points",
-    ("DROP_GROUP_SUM", "stats/npcs/22000-22099.xml:22060:drop:group#1"): "100.08: rounding of retail percentages, the last item loses 0.08 points",
     ("NAME_MISMATCH", "multisell/002.xml:002:production:7120"): "7117-7120 are the 'Scroll of Escape to <town>' series; the comment uses the older item 6663's wording",
     **{("NAME_MISMATCH", f"multisell/301660373.xml:301660373:production:{i}"): "the comment names the Sealed recipe (5744..5754, not in Recipes.xml); the produced 49xx recipe is the registered one and its own description says 'Sealed'"
        for i in (4953, 4959, 4958, 4998, 4992, 4993)},
@@ -120,7 +118,7 @@ class Ctx:
         self.ix = ix
         self.out = []
         self.cfg = {}
-        for f in sorted(ix.config.glob("General.ini")):
+        for f in sorted(ix.config.glob("General.ini")) + sorted(ix.config.glob("Rates.ini")):
             for line in read(f).splitlines():
                 m = re.match(r"\s*(\w+)\s*=\s*(\S*)", line)
                 if m:
@@ -220,7 +218,7 @@ def npcs_scan(c):
                                 total += float(it.a.get("chance", "0"))
                             except ValueError:
                                 pass
-                        if total > 100.05:  # below 100 is normal: the rest of the group is 'nothing', e.g. one item at chance 70 in a group of 100
+                        if total > 100.05 and not c.flag("DropGroupIndependentRolls", True):  # below 100 is normal: the rest of the group is 'nothing', e.g. one item at chance 70 in a group of 100
                             c.add("DROP_GROUP_SUM", f"{c.short(f)}:{nid}:{dt.tag.lower()}:group#{gi}", f, g.line,
                                   f"npc {nid} ({c.npcs[nid]['name']}) {dt.tag.lower()} group item chances add to {total:.4f}, above 100: the running total passes 100 so the last items' real chance is less than listed")
                     for it in dt.child("item"):

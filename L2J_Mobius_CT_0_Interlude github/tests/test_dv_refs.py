@@ -51,8 +51,9 @@ class Refs(unittest.TestCase):
     def test_drop_group_sum(self):
         over = '<dropLists><drop><group chance="100"><item id="57" chance="60"/><item id="100" chance="60"/></group></drop></dropLists>'
         under = '<dropLists><drop><group chance="100"><item id="57" chance="70"/></group></drop></dropLists>'
-        self.assertEqual(len(hits(npc(over), "DROP_GROUP_SUM")), 1)
-        self.assertEqual(hits(npc(under), "DROP_GROUP_SUM"), [])
+        self.assertEqual(hits(npc(over), "DROP_GROUP_SUM"), [])  # DropGroupIndependentRolls defaults to true: harmless
+        self.assertEqual(len(hits({**npc(over), "dist/game/config/Rates.ini": "DropGroupIndependentRolls = False\n"}, "DROP_GROUP_SUM")), 1)
+        self.assertEqual(hits({**npc(under), "dist/game/config/Rates.ini": "DropGroupIndependentRolls = False\n"}, "DROP_GROUP_SUM"), [])
 
     def test_xml_parse(self):
         bad = hits({DATA + "multisell/9.xml": "<list>\n<item></list>"}, "XML_PARSE")

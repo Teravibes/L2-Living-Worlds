@@ -138,7 +138,7 @@ public class Q00375_WhisperOfDreamsPart2 extends Quest
 			case KARIK:
 			{
 				giveItems(st.getPlayer(), KARIK_HORN, 1);
-				playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+				playSound(st.getPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				break;
 			}
 			case CAVE_HOWLER:
@@ -146,7 +146,7 @@ public class Q00375_WhisperOfDreamsPart2 extends Quest
 				if (Rnd.get(10) < 9)
 				{
 					giveItems(st.getPlayer(), CAVE_HOWLER_SKULL, 1);
-					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+					playSound(st.getPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;
 			}

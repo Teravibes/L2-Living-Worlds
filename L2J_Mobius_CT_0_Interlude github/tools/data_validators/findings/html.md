@@ -1,6 +1,6 @@
 # html validator ledger
 
-Run: `python3 -I tools/data_validators/run.py --only html` (23 hits before triage, 15 after REVIEWED). Pages read: 3119 under `data/html` plus 1897 non-quest pages under `data/scripts`; 91 `data/html/default/` pages skipped as dead (owner NPC missing, or its class resolves chat pages in another dir, per the brief).
+Run: `python3 -I tools/data_validators/run.py --only html` (33 hits before triage, 15 after REVIEWED). Pages read: 3119 under `data/html` plus 1897 non-quest pages under `data/scripts`; 91 `data/html/default/` pages skipped as dead (owner NPC missing, or its class resolves chat pages in another dir, per the brief).
 
 How the server reaches a link (what the checks model): `RequestBypassToServer.java:141-155` sends `npc_<id>_<cmd>` to `Npc.onBypassFeedback` (`Npc.java:671-703`); an instance class override (`model/actor/instance/*.java`) runs first and ends in `super`, then `BypassHandler.getHandler` (first word, case-insensitive, `BypassHandler.java:53`) finds the `handlers/bypass/npc/*` class; no match logs "Unknown NPC bypass" (`Npc.java:701`). Other bypasses without `npc_` go straight to the registry (`RequestBypassToServer.java:261`).
 

@@ -105,6 +105,22 @@ game/modules/living-population/config/phase-example.txt
 # Own living bot names and clan titles (FPC-635): the server writes empty names.txt and titles.txt in the Living
 # Population config folder at its next start. They are never shipped, so a tester's lists are kept. MODULE.md and
 # LivingPopulationModule.java are already listed.
+# Public PRs #219 to #223 (module hooks and GM tools): Give item can carry an enchant level; modules can see how each
+# hit resolved (crit, miss, block, resist), mark a test character that bots ignore, draft Living Population bots into
+# their PvP events, and see every skill heal (potions, heal over time, herbs) and melee reflect. The changed skill effect
+# scripts ship below; tools/l2admin/index.html and the living-population MODULE.md are already listed.
+game/data/scripts/handlers/skill/effects/Backstab.java
+game/data/scripts/handlers/skill/effects/DeathLink.java
+game/data/scripts/handlers/skill/effects/EnergyDamage.java
+game/data/scripts/handlers/skill/effects/FatalBlow.java
+game/data/scripts/handlers/skill/effects/HealOverTime.java
+game/data/scripts/handlers/skill/effects/HpByLevel.java
+game/data/scripts/handlers/skill/effects/HpDrain.java
+game/data/scripts/handlers/skill/effects/MagicalDamage.java
+game/data/scripts/handlers/skill/effects/MagicalDamageByAbnormal.java
+game/data/scripts/handlers/skill/effects/PhysicalDamage.java
+game/data/scripts/handlers/skill/effects/PhysicalDamageHpLink.java
+game/data/scripts/handlers/skill/effects/StaticDamage.java
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

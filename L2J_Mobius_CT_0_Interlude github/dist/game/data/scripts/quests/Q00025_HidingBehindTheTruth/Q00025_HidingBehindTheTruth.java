@@ -74,6 +74,15 @@ public class Q00025_HidingBehindTheTruth extends Quest
 			return htmltext;
 		}
 		
+		if (event.equals("triol_gone"))
+		{
+			if (qs.isStarted() && qs.isCond(7) && (qs.getInt("step") == 1))
+			{
+				qs.set("step", "0");
+			}
+			return null;
+		}
+		
 		switch (event)
 		{
 			case "31349-02.htm":
@@ -124,6 +133,7 @@ public class Q00025_HidingBehindTheTruth extends Quest
 					triol.setRunning();
 					triol.asAttackable().addDamageHate(player, 0, 999);
 					triol.getAI().setIntention(Intention.ATTACK, player);
+					startQuestTimer("triol_gone", 300000, triol, player);
 					qs.setCond(7, true);
 				}
 				else if (qs.getInt("step") == 2)
@@ -187,7 +197,7 @@ public class Q00025_HidingBehindTheTruth extends Quest
 				takeItems(player, 7063, -1);
 				addExpAndSp(player, 572277, 53750);
 				qs.unset("cond");
-				qs.exitQuest(true, true);
+				qs.exitQuest(false, true);
 				break;
 			}
 			case "31522-15.htm":
@@ -197,7 +207,7 @@ public class Q00025_HidingBehindTheTruth extends Quest
 				takeItems(player, 7063, -1);
 				addExpAndSp(player, 572277, 53750);
 				qs.unset("cond");
-				qs.exitQuest(true, true);
+				qs.exitQuest(false, true);
 				break;
 			}
 		}
@@ -233,6 +243,10 @@ public class Q00025_HidingBehindTheTruth extends Quest
 					{
 						htmltext = "31349-00.htm";
 					}
+				}
+				else
+				{
+					htmltext = "31349-00.htm";
 				}
 			}
 		}

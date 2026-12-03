@@ -541,7 +541,7 @@ public class Q00335_TheSongOfTheHunter extends Quest
 			{
 				if (getQuestItemsCount(player, LAUREL_LEAF_PIN) > 0)
 				{
-					takeItems(player, LAUREL_LEAF_PIN, 1);
+					takeItems(player, LAUREL_LEAF_PIN, -1);
 				}
 				
 				for (Request r : REQUESTS1)

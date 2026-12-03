@@ -340,6 +340,19 @@ public final class P110ClientPackets
 		}
 		if (state == ConnectionState.IN_GAME)
 		{
+			if (opcode == 0x129)
+			{
+				final java.util.List<Integer> requested;
+				try
+				{
+					requested = P110RaidPackets.request(buffer.readBytes(buffer.remaining()));
+				}
+				catch (IllegalArgumentException e)
+				{
+					return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
+				}
+				return new Dispatch(state, () -> P110RaidPackets.reply(client, requested), false);
+			}
 			if(opcode==0x3A){requireEmpty(buffer);return new Dispatch(state,()->client.sendPacket(P110MapPackets.emptyFortresses()),false);}
 			if (opcode == 0x5A)
 			{

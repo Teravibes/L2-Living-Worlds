@@ -335,6 +335,11 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 			}
 			case "golemDespawn":
 			{
+				if (npc != null)
+				{
+					npc.deleteMe();
+				}
+				
 				st.unset("golemSpawned");
 				return null;
 			}

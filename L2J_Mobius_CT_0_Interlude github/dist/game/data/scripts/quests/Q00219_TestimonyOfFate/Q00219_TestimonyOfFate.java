@@ -269,7 +269,7 @@ public class Q00219_TestimonyOfFate extends Quest
 							}
 							else
 							{
-								htmltext = "30476-12.htm";
+								htmltext = "30476-15.htm";
 								st.setCond(15, true);
 								takeItems(player, KAIRA_INSTRUCTIONS, 1);
 								takeItems(player, REVELATIONS_MANUSCRIPT, 1);

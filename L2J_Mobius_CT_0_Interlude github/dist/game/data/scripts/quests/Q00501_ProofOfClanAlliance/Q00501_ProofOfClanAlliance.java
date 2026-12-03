@@ -237,12 +237,19 @@ public class Q00501_ProofOfClanAlliance extends Quest
 					return "30758-03a.htm";
 				}
 				
-				if (player.getAdena() < BOX_GAME_PRICE)
+				// The first game is free; only a retry costs adena.
+				final int tries = st2.getInt("boxTries");
+				if (tries > 0)
 				{
-					return "30758-06.htm";
+					if (player.getAdena() < BOX_GAME_PRICE)
+					{
+						return "30758-06.htm";
+					}
+					
+					takeItems(player, ADENA, BOX_GAME_PRICE);
 				}
 				
-				takeItems(player, ADENA, BOX_GAME_PRICE);
+				st2.set("boxTries", String.valueOf(tries + 1));
 				st2.set("state", "4");
 				st2.set("bingo", "0");
 				st2.set("chests", "0");

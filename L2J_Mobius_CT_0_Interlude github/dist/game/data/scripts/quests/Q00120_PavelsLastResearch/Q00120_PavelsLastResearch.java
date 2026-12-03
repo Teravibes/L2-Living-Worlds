@@ -105,7 +105,7 @@ public class Q00120_PavelsLastResearch extends Quest
 			{
 				takeItems(player, NECKLACE, 1);
 				giveItems(player, EAR_BINDING, 1);
-				qs.exitQuest(true, true);
+				qs.exitQuest(false, true);
 				break;
 			}
 			case "32042-06.htm":
@@ -420,7 +420,7 @@ public class Q00120_PavelsLastResearch extends Quest
 				final QuestState qs2 = player.getQuestState(Q00114_ResurrectionOfAnOldManager.class.getSimpleName());
 				if (qs2 != null)
 				{
-					if ((player.getLevel() >= 49) && (qs2.getState() == State.COMPLETED))
+					if ((player.getLevel() >= 50) && (qs2.getState() == State.COMPLETED))
 					{
 						htmltext = "32046-01.htm";
 					}

@@ -14,6 +14,7 @@ from index import line_of, read, xml_elements
 
 AREA = "economy"
 ADENA, ANCIENT_ADENA = 57, 5575
+CB_LIST = 423  # RequestBuyItem.java:50,116,129: bought with no merchant, so no tax at all (tax is only set from a merchant, :148-157)
 
 CHECKS = {
     "BUY_SELL_ARBITRAGE": "a reachable shop sells an item for less than a merchant pays for it: RequestBuyItem.java:193,227 (price*(1+tax)) vs RequestSellItem.java:185 (referencePrice/2, item.isSellable)",
@@ -77,7 +78,7 @@ def buylists(ix):
         except ET.ParseError:
             continue
         npcs = [int(n.text) for n in root.iter("npc") if (n.text or "").strip().isdigit()]
-        if not npcs:
+        if not npcs and lid != CB_LIST:
             continue
         lines = iter(xml_elements(f, "item"))
         seen_npcs = False
@@ -97,11 +98,15 @@ def buylists(ix):
     return out
 
 
+def unit_cost(price, lid, tax):
+    return price if lid == CB_LIST else int(price * tax)
+
+
 def buy_costs(ix, lists):
     """item id -> lowest shop price per unit incl. the lowest tax (RequestBuyItem.java:227)."""
     tax, best = tax_floor(ix), {}
-    for _, _, iid, price, _ in lists:
-        best[iid] = min(best.get(iid, 1 << 60), int(price * tax))
+    for lid, _, iid, price, _ in lists:
+        best[iid] = min(best.get(iid, 1 << 60), unit_cost(price, lid, tax))
     return best
 
 
@@ -141,7 +146,7 @@ def scan(ix):
     tax = tax_floor(ix)
     lists = buylists(ix)
     for lid, f, iid, price, line in lists:
-        cost = int(price * tax)
+        cost = unit_cost(price, lid, tax)
         sv = sell_value(ix, iid)
         if cost < sv:
             add("BUY_SELL_ARBITRAGE", f"buylists/{lid}.xml:item:{iid}", f, line, f"item {iid} {ix.items[iid]['name']}: shop price {price} (>= {cost} with the lowest tax) < merchant pays {sv}")

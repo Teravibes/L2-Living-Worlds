@@ -20,14 +20,14 @@ Run: `python3 -I tools/data_validators/run.py --only economy` (3 hits, 2 groups)
 
 ## Checks
 
-- BUY_SELL_ARBITRAGE: 0 hits. 13,599 shop rows in reachable lists checked. The load-time buylist price fix never applies because every file lists `<item>` before `<npcs>` (`BuyListData.java:165-170` needs the npc set first), so the check models the data as written.
+- BUY_SELL_ARBITRAGE: 0 hits. Buylist 423 (`buylists/0000423.xml`) is modelled as reachable with no NPC and no tax: `RequestBuyItem.java:50,116,129` skip the merchant check for that id and tax rates stay 0 without a merchant (`:127-157`); it has no arbitrage. Shop rows in reachable lists checked. The load-time buylist price fix never applies because every file lists `<item>` before `<npcs>` (`BuyListData.java:165-170` needs the npc set first), so the check models the data as written.
 - MULTISELL_PROFIT: 3 hits, 0 false positives seen (2 REAL, 1 RETAIL?).
 - MULTISELL_LOOP: 0 hits. 4,908 one-item exchange edges, 43 strongly connected groups, searched up to 8 exchanges.
 - MULTISELL_ZERO_COUNT: 0 hits.
 
 ## Not covered
 
-- Buylists with no `<npcs>` block (142 files, all the bot/gear lists such as `0009948.xml`, `0030057.xml`) are skipped: `BuyListHolder.isNpcAllowed` is false for them, so only a GM or bot code reaches them. About 4,200 rows in them sell below half the reference price (many at price 0). If any player-facing code opens them, BUY_SELL_ARBITRAGE would fire. Same for multisell lists with no npcs.
+- Buylists with no `<npcs>` block (141 files besides 423, all the bot/gear lists such as `0009948.xml`, `0030057.xml`) are skipped: `BuyListHolder.isNpcAllowed` is false for them, so only a GM or bot code reaches them. About 4,200 rows in them sell below half the reference price (many at price 0). If any player-facing code opens them, BUY_SELL_ARBITRAGE would fire. Same for multisell lists with no npcs.
 - Ingredients no shop sells (drops, quest items, special currencies below 0) are not priced, so profit through drops is not seen.
 - Loops with several ingredients/products and recipe cycles (`Recipes.xml`) are not in the graph; crafting profit is design.
 - Castle/town tax is a 10 percent floor, not the real tax per town; `applyTaxes` and `isTaxIngredient` extras are ignored (they only raise cost).

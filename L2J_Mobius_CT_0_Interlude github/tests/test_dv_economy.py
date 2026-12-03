@@ -54,6 +54,12 @@ class T(unittest.TestCase):
         self.assertEqual(len(run(game({"1.xml": buylist(['<item id="101" price="1000"/>'])}), "BUY_SELL_ARBITRAGE")), 1)
         self.assertEqual(run(game({"1.xml": buylist(['<item id="101"/>', '<item id="102" price="1"/>'])}), "BUY_SELL_ARBITRAGE"), [])
 
+    def test_cb_list_without_npcs(self):
+        bad = {"423.xml": "<list><item id=\"101\" price=\"4000\"/></list>"}
+        ok = {"424.xml": "<list><item id=\"101\" price=\"4000\"/></list>"}
+        self.assertEqual(len(run(game(bad), "BUY_SELL_ARBITRAGE")), 1)  # 4000 < 5000, no tax on list 423
+        self.assertEqual(run(game(ok), "BUY_SELL_ARBITRAGE"), [])  # any other npc-less list is unreachable
+
     def test_profit(self):
         bad = multisell([entry([(57, 1000)], [(101, 1)])])
         good = multisell([entry([(57, 6000)], [(101, 1)])])

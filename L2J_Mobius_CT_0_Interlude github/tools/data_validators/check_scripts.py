@@ -232,8 +232,10 @@ def scan(ix):
                 talk, complete = s.registered(qv, TALK_REG)
                 if not talk or not complete:
                     continue  # shortcut: NPC set unknown (config/dynamic ids), page names not checked
+                pre = re.search(r'"([^"\n]*)"\s*\+\s*' + ID_EXPR + r"\s*\+\s*$", before)  # "data/html/default/" + npc.getId() + ".htm"
+                prefix = pre.group(1) if pre else ""
                 # shortcut: a branch may be gated per NPC (instanceof, id switch), so only "no registered NPC has the page" is reported
-                if not any(s.html_ok(ix, f"{i}{sep}{lit}") for i in talk):
+                if not any(s.html_ok(ix, f"{prefix}{i}{sep}{lit}") for i in talk):
                     add("NPC_PAGE_MISSING", f"{s.rel}:{sep}{lit}", s.java, line, f'"{sep}{lit}" is appended to the NPC id but none of the {len(talk)} registered NPCs has a page <id>{sep}{lit}')
                 continue
             if plus:

@@ -61,6 +61,11 @@ class Scripts(unittest.TestCase):
         self.assertEqual(len(self.run_check({"ai/t/T.java": java(body)}, check="NPC_PAGE_MISSING")), 1)
         self.assertEqual(self.run_check({"ai/t/T.java": java(body), "ai/t/100-01.htm": "<html/>"}, check="NPC_PAGE_MISSING"), [])
 
+    def test_npc_page_with_data_prefix(self):
+        body = 'public T() { addTalkId(101); }\npublic String onTalk(Npc npc, Player p) { return "data/html/default/" + npc.getId() + ".htm"; }'
+        self.assertEqual(len(self.run_check({"ai/u/T.java": java(body)}, check="NPC_PAGE_MISSING")), 1)
+        self.assertEqual(self.run_check({"ai/u/T.java": java(body)}, data={"html/default/101.htm": "<html/>"}, check="NPC_PAGE_MISSING"), [])
+
     def test_link_target(self):
         page = '<a action="bypass -h Script Nope go">x</a>'
         good = '<a action="bypass -h Script T go">x</a>'

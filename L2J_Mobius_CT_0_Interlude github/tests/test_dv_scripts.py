@@ -94,6 +94,12 @@ class Scripts(unittest.TestCase):
         good = java('void a() { startQuestTimer("GOOD", 1, null, null); }\n' + ev)
         self.assertEqual(len(self.run_check({"ai/t/T.java": bad}, check="TIMER_UNHANDLED")), 1)
         self.assertEqual(self.run_check({"ai/t/T.java": good}, check="TIMER_UNHANDLED"), [])
+        pre = 'void a() { startQuestTimer("Kick" + 5, 1, null, null); }\n'
+        self.assertEqual(len(self.run_check({"ai/t/T.java": java(pre + ev)}, check="TIMER_UNHANDLED")), 1)
+        ok = pre + 'public String onEvent(String event, Npc n, Player p) { if (event.startsWith("Kick")) { return null; } return null; }'
+        self.assertEqual(self.run_check({"ai/t/T.java": java(ok)}, check="TIMER_UNHANDLED"), [])
+        ignored = 'void a() { startQuestTimer("ANY", 1, null, null); }\npublic String onEvent(String e, Npc n, Player p) { n.deleteMe(); return super.onEvent(e, n, p); }'
+        self.assertEqual(self.run_check({"ai/t/T.java": java(ignored)}, check="TIMER_UNHANDLED"), [])
 
     def test_unknown_npc(self):
         bad = java("public T() { addKillId(100, 999); }")

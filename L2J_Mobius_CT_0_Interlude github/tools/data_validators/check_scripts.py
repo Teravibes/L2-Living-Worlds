@@ -38,7 +38,22 @@ CHECKS = {
 }
 
 # Hits read by hand and found correct: (check, key) -> reason.
-REVIEWED = {}
+_NO_NPC = "NPC id is in no stats/npcs file, so nobody can show this page"
+REVIEWED = {
+    ("LINK_TARGET", "html/default/30627-1.htm:225_TestOfSearcher"): "unreachable: 30627.htm only has the Quest link, nothing links Chat 1",
+    ("LINK_TARGET", "html/default/30628-1.htm:225_TestOfSearcher"): "unreachable: 30628.htm only has the Quest link, nothing links Chat 1",
+    ("LINK_TARGET", "html/guard/30348-1.htm:0"): "unreachable: 30348.htm has no Chat 1 link",
+    ("LINK_TARGET", "html/default/32029.htm:IceFairySirra"): "spawned NPC 32029 is answered by FreyasSteward.onFirstTalk with its own 32029.html; this default page is never shown",
+    **{("LINK_TARGET", f"html/default/{n}.htm:{t}"): _NO_NPC for n, t in (
+        (32739, "SeedOfAnnihilation"), (32745, "TowerOfInfinitum"), (32746, "TowerOfInfinitum"), (32747, "TowerOfInfinitum"), (32748, "TowerOfInfinitum"),
+        (32748, "DemonPrinceFloor"), (32749, "TowerOfInfinitum"), (32750, "TowerOfInfinitum"), (32751, "TowerOfInfinitum"), (32752, "TowerOfInfinitum"),
+        (32752, "RankuFloor"), (32753, "TullyWorkshop"), (32754, "TullyWorkshop"), (32755, "TullyWorkshop"), (32756, "TullyWorkshop"), (32792, "SSQMonasteryOfSilence"))},
+    **{("LINK_EVENT_UNHANDLED", f"scripts/ai/others/ClassMaster/test_server_helper{n}.html:ClassMaster:ask=-20&reply={r}"): "page unreferenced: no code or page names test_server_helper033-037"
+       for n, r in (("033", 2), ("033", 3), ("033", 4), ("033", 5), ("034", 12), ("035", 13), ("036", 14), ("037", 15))},
+    ("LINK_EVENT_UNHANDLED", "scripts/custom/events/Wedding/Instructions.html:Wedding:start"): "page unreferenced: its text was merged into Start.html",
+    **{("MISSING_HTML", f"ai/areas/FrozenLabyrinth/Rafforty/Rafforty.java:32020-0{n}.html"): "Freya-era leftover: only a link in a page can send these events and 32020.html has none" for n in (1, 2, 4, 5, 7, 8)},
+    **{("UNKNOWN_ITEM", f"ai/areas/FrozenLabyrinth/Rafforty/Rafforty.java:{m}:{i}"): "same dead Rafforty event branches" for m, i in (("giveItems", 16026), ("hasQuestItems", 16025), ("hasQuestItems", 16027), ("takeItems", 16025), ("takeItems", 16027))},
+}
 
 NPC_REG = ("addStartNpc", "addTalkId", "addFirstTalkId", "addKillId", "addAttackId", "addSpawnId", "addSkillSeeId", "addSpellFinishedId", "addAggroRangeEnterId",
            "addCreatureSeeId", "addTeleportId", "addAcquireSkillId", "addTrapActionId", "addFactionCallId", "addEventReceivedId", "addMoveFinishedId",
@@ -92,13 +107,17 @@ class Script:
                 if i in self.strs:
                     names.add(self.strs[i])
         self.handled = names
+        # onEvent that never reads its event parameter answers every event (EilhalderVonHellmann): nothing can be "unhandled"
+        sig = re.search(r"\bonEvent\s*\(\s*String\s+(\w+)", both)
+        body = re.sub(r"super\.onEvent\([^)]*\)", "", qv.body(both, "onEvent"))
+        self.event_ignored = bool(sig and body and not re.search(rf"\b{sig.group(1)}\b", body))
         self.ci = {n.lower() for n in re.findall(r'\.equalsIgnoreCase\(\s*"([^"]+)"\s*\)', both)}  # compared ignoring case
         # event == <npc id> + "-02.html" (CastleBlacksmith): any registered id followed by that suffix
         self.id_suffixes = set(re.findall(rf'\bevent\.equals(?:IgnoreCase)?\(\s*{ID_EXPR}\s*\+\s*"([^"]+)"\s*\)', both)) | set(re.findall(rf'{ID_EXPR}\s*\+\s*"([^"]+)"\s*\)\s*\.equals(?:IgnoreCase)?\(\s*event\s*\)', both))
 
     def names_event(self, event):
         head = event.split()[0]
-        return self.q.names_event(event) or event in self.handled or head in self.handled or head.lower() in self.ci or any(re.fullmatch(r"\d+" + re.escape(x), head) for x in self.id_suffixes)
+        return self.event_ignored or self.q.names_event(event) or event in self.handled or head in self.handled or head.lower() in self.ci or any(re.fullmatch(r"\d+" + re.escape(x), head) for x in self.id_suffixes)
 
     def ids(self, expr):
         """Ids an argument stands for: literal, int constant, int[] constant, or MAP.keySet() of a map filled by MAP.put(<id>, ...); None when unreadable."""
@@ -220,10 +239,15 @@ def scan(ix):
         for pos, args in qv.calls(src, "startQuestTimer"):
             if not args or src[max(0, pos - 1):pos] == ".":
                 continue
-            name = s.text(args[0])
+            built = re.match(r'("(?:[^"\\\n]|\\.)*"|\w+)\s*\+', args[0])  # "Prefix" + id: the handler must match the prefix
+            name = s.text(built.group(1) if built else args[0])
             if not name or not s.is_script:
                 continue
-            if name not in s.handled and not any(name.startswith(p) for p in s.q.prefixes) and not s.q.echoes:
+            if built:
+                ok = s.q.splits or any(h.startswith(name) for h in s.handled) or any(p.startswith(name) or name.startswith(p) for p in s.q.prefixes)
+            else:
+                ok = name in s.handled or any(name.startswith(p) for p in s.q.prefixes)
+            if not ok and not s.q.echoes and not s.event_ignored:
                 add("TIMER_UNHANDLED", f"{s.rel}:{name}", s.java, line_of(src, pos), f'startQuestTimer("{name}") but onEvent never handles "{name}": the timer does nothing')
 
         # ---- NPC ids

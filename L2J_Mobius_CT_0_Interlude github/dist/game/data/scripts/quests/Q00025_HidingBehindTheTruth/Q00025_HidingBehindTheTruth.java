@@ -133,7 +133,7 @@ public class Q00025_HidingBehindTheTruth extends Quest
 					triol.setRunning();
 					triol.asAttackable().addDamageHate(player, 0, 999);
 					triol.getAI().setIntention(Intention.ATTACK, player);
-					startQuestTimer("triol_gone", 300000, triol, player);
+					startQuestTimer("triol_gone", 300000, null, player);
 					qs.setCond(7, true);
 				}
 				else if (qs.getInt("step") == 2)

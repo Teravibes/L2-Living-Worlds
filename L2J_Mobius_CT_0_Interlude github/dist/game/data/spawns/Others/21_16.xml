@@ -388,7 +388,7 @@
 		<npc id="21571" x="50513" y="-49481" z="-2824" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="50665" y="-50230" z="-2829" heading="51969" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="50707" y="-49406" z="-2883" heading="13388" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
-		<npc id="21571" x="51392" y="-44092" z="-2976" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
+		<npc id="21571" x="51376" y="-44108" z="-2984" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="51849" y="-45290" z="-3454" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="52151" y="-43688" z="-2640" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="52329" y="-46261" z="-3389" heading="44923" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
@@ -420,7 +420,7 @@
 		<npc id="21573" x="47044" y="-42034" z="-1767" heading="45668" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="47762" y="-42531" z="-1884" heading="44170" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="48499" y="-48057" z="-3785" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
-		<npc id="21573" x="48467" y="-48041" z="-3632" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
+		<npc id="21573" x="50635" y="-47339" z="-3384" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="49559" y="-41630" z="-2272" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="49730" y="-40572" z="-2246" heading="15860" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="50567" y="-40479" z="-2278" heading="6452" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
@@ -644,7 +644,7 @@
 		<npc id="21588" x="49705" y="-37056" z="-1680" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="53670" y="-41355" z="-2712" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="54073" y="-40643" z="-2368" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
-		<npc id="21588" x="57889" y="-43060" z="-2912" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
+		<npc id="21588" x="57773" y="-43270" z="-3216" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="57873" y="-43092" z="-2904" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="46319" y="-37897" z="-1439" heading="51549" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="48595" y="-37438" z="-1660" heading="39650" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
@@ -714,7 +714,7 @@
 		<npc id="21599" x="57451" y="-49456" z="-3020" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Requiem Priest -->
 		<npc id="21599" x="57732" y="-48609" z="-2848" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Requiem Priest -->
 		<npc id="21599" x="58696" y="-49334" z="-2868" heading="454" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
-		<npc id="21599" x="58995" y="-47052" z="-2552" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
+		<npc id="21599" x="59043" y="-47052" z="-2592" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
 		<npc id="21599" x="58968" y="-47746" z="-2544" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
 		<npc id="21599" x="59792" y="-48594" z="-2747" heading="33511" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
 		<npc id="22136" x="35390" y="-49898" z="-763" heading="59534" respawnDelay="60" /> <!-- Gatekeeper Zombie -->

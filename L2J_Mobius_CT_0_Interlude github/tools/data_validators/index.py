@@ -48,18 +48,20 @@ def strip_comments(src):
     return "".join(out)
 
 
-def xml_elements(path, tag):
-    """(element, line) for every <tag> in an XML file; line found by matching the opening tags in order."""
+def xml_elements(path, tag, top=False):
+    """(element, line) for every <tag> in an XML file; line found by matching the opening tags in order.
+    top=True keeps only children of the root (an <npc> template, not an <npc id count> minion entry nested inside one)."""
     text = read(path)
     try:
         root = ET.fromstring(text)
     except ET.ParseError:
         return []
-    starts = [m.start() for m in re.finditer(rf"<{tag}[\s>/]", text)]
+    text_nc = re.sub(r"<!--.*?-->", lambda m: " " * len(m.group(0)), text, flags=re.S)
+    starts = [m.start() for m in re.finditer(rf"<{tag}[\s>/]", text_nc)]
     elems = list(root.iter(tag))
-    if len(starts) != len(elems):  # tag inside a comment or CDATA: fall back to no line numbers
-        return [(e, 0) for e in elems]
-    return [(e, line_of(text, p)) for e, p in zip(elems, starts)]
+    keep = set(map(id, root.findall(tag))) if top else None
+    pairs = [(e, line_of(text, p)) for e, p in zip(elems, starts)] if len(starts) == len(elems) else [(e, 0) for e in elems]
+    return [(e, ln) for e, ln in pairs if keep is None or id(e) in keep]
 
 
 def comment_after(text, pos):
@@ -90,7 +92,7 @@ class Index:
         """id -> {name, type, sets, skills [(id, level)], file, line}. Custom item folders included (the loader reads stats/items recursively)."""
         out = {}
         for f in sorted((self.data / "stats" / "items").rglob("*.xml")):
-            for e, line in xml_elements(f, "item"):
+            for e, line in xml_elements(f, "item", top=True):
                 if e.get("id") is None:
                     continue
                 sets = {s.get("name"): s.get("val") for s in e.findall("set")}
@@ -103,7 +105,7 @@ class Index:
         """id -> {name, type, level, elem, file, line}."""
         out = {}
         for f in sorted((self.data / "stats" / "npcs").rglob("*.xml")):
-            for e, line in xml_elements(f, "npc"):
+            for e, line in xml_elements(f, "npc", top=True):
                 if e.get("id") is None:
                     continue
                 out[int(e.get("id"))] = {"name": e.get("name", ""), "type": e.get("type", ""), "level": int(e.get("level", "0") or 0), "elem": e, "file": f, "line": line}
@@ -114,7 +116,7 @@ class Index:
         """id -> {name, levels, enchant (set of enchant level numbers, e.g. 101..), file, line}."""
         out = {}
         for f in sorted((self.data / "stats" / "skills").rglob("*.xml")):
-            for e, line in xml_elements(f, "skill"):
+            for e, line in xml_elements(f, "skill", top=True):
                 if e.get("id") is None or e.get("levels") is None:
                     continue
                 out[int(e.get("id"))] = {"name": e.get("name", ""), "levels": int(e.get("levels")), "elem": e, "file": f, "line": line}

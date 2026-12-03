@@ -143,6 +143,10 @@ public class Q00115_TheOtherSideOfTruth extends Quest
 				qs.set("talk", "1");
 				htmltext = "Sculpture-05.htm";
 				qs.set("" + npc.getId(), "1");
+				if (!hasQuestItems(player, TABLET))
+				{
+					giveItems(player, TABLET, 1);
+				}
 				break;
 			}
 			case "Sculpture-04a.htm":
@@ -152,14 +156,11 @@ public class Q00115_TheOtherSideOfTruth extends Quest
 				man.broadcastSay(ChatType.GENERAL, "This looks like the right place...");
 				startQuestTimer("1", 3700, man, player);
 				htmltext = "Sculpture-04.htm";
-				if ((qs.getInt("" + SCULPTURE1) == 0) && (qs.getInt("" + SCULPTURE2) == 0))
-				{
-					giveItems(player, TABLET, 1);
-				}
 				break;
 			}
 			case "Sculpture-05.htm":
 			{
+				qs.set("talk", "1");
 				qs.set("" + npc.getId(), "1");
 				break;
 			}
@@ -247,7 +248,8 @@ public class Q00115_TheOtherSideOfTruth extends Quest
 			{
 				htmltext = "32020-18.htm";
 				qs.exitQuest(false, true);
-				giveAdena(player, 60044, true);
+				giveAdena(player, 115673, true);
+				addExpAndSp(player, 493595, 40442);
 			}
 		}
 		else if (npcId == MISA)

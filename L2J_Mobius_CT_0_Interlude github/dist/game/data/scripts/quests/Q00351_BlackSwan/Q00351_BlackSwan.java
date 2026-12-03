@@ -100,7 +100,7 @@ public class Q00351_BlackSwan extends Quest
 			case "30969-06.htm":
 			{
 				// If no more quest items finish the quest for real, else send a "Return" type HTM.
-				if (!hasQuestItems(player, BARREL_OF_LEAGUE, LIZARD_FANG))
+				if (!hasAtLeastOneQuestItem(player, BARREL_OF_LEAGUE, LIZARD_FANG))
 				{
 					htmltext = "30969-07.htm";
 					st.exitQuest(true, true);

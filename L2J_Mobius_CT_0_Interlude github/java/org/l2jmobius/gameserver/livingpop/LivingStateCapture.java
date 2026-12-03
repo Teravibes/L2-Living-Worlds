@@ -524,6 +524,14 @@ final class LivingStateCapture
 
 	void captureForShutdown(ColdBot bot, Player player, long now)
 	{
+		final HotColdHandoff.Held drafted = _mgr._drafted.get(bot.getId());
+		if (drafted != null)
+		{
+			// In a PvP event: everything is captured except what the event makes false, the place and health the row had before it.
+			capture(bot, player, now);
+			drafted.place().restore(bot);
+			return;
+		}
 		final Signed signed = _mgr._olympiad.get(bot.getId());
 		if (signed != null)
 		{

@@ -277,6 +277,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/RecommendRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/FlagTrainRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/EventDraftPick.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChatter.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingLines.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
@@ -377,6 +378,7 @@ jobs:
           java -cp build/test-classes RecommendRulesTest
           java -cp build/test-classes PartyRoomRulesTest
           java -cp build/test-classes FlagTrainRulesTest
+          java -cp build/test-classes EventDraftPickTest
           java -cp build/test-classes LivingChatterTest
           java -cp build/test-classes LivingLinesTest
           java -cp build/test-classes ClanGrudgesTest

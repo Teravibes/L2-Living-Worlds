@@ -41,6 +41,7 @@ import org.l2jmobius.gameserver.data.xml.PetSkillData;
 import org.l2jmobius.gameserver.data.xml.PlayerTemplateData;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.handler.ItemHandler;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.managers.PhantomManager.*;
 import org.l2jmobius.gameserver.managers.PhantomWeaponSets.GearContext;
 import org.l2jmobius.gameserver.model.Location;
@@ -63,6 +64,7 @@ import org.l2jmobius.gameserver.modules.ModuleTeams;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.serverpackets.MagicSkillUse;
 import org.l2jmobius.gameserver.taskmanagers.AttackStanceTaskManager;
+import org.l2jmobius.gameserver.taskmanagers.AutoPlayTaskManager;
 import org.l2jmobius.gameserver.taskmanagers.AutoUseTaskManager;
 
 /** Phantoms in events: encounters, team fighters, arena duelists and the Olympiad. Bodies moved unchanged from {@link PhantomManager}; state stays in the manager. */
@@ -327,10 +329,148 @@ final class PhantomEventDriver
 		data.encounterPrepUntil = System.currentTimeMillis() + ENC_PREP_MS;
 	}
 
-	/** Takes a team fighter off its team and removes it. */
+	/**
+	 * Takes a living bot into a PvP event (ModuleTeams.draft): from here only the PvP tick drives it. It stops whatever it was doing (a hunt, a
+	 * fight with a player, fishing, a ride, a rest) and the hunter ticks leave it alone, as for a bot the module walks through town.
+	 * @return {@code false} if this is not a living bot of the population (a player's autopilot never is one)
+	 */
+	public boolean holdDrafted(Player bot)
+	{
+		final PhantomData data = (bot == null) ? null : _mgr._phantoms.get(bot.getObjectId());
+		if ((data == null) || (data.livingBotId == 0) || data.autopilot)
+		{
+			return false;
+		}
+		data.eventHeld = true; // first: the hunter tick stops driving it now
+		if (data.pvpTargetOid != 0)
+		{
+			_mgr.endPvp(bot, data, _mgr.resolvePvpTarget(data)); // a fight with a player, or a duel, is over
+		}
+		data.trainFleeUntil = 0;
+		data.resting = false;
+		data.dormant = false;
+		data.dispersing = false;
+		_mgr.livingStopFishing(bot);
+		_mgr.livingDismount(bot, System.currentTimeMillis(), true);
+		if (bot.isSitting())
+		{
+			bot.standUp();
+		}
+		bot.abortCast();
+		bot.abortAttack();
+		_mgr.setLivingIdle(bot, true); // no auto-hunt, no hunter tick
+		bot.setTarget(null);
+		bot.getAI().setIntention(Intention.IDLE);
+		return true;
+	}
+
+	/** @return {@code true} if this living bot is drafted into a PvP event (held, enlisted or not) */
+	public boolean isDrafted(Player bot)
+	{
+		final PhantomData data = (bot == null) ? null : _mgr._phantoms.get(bot.getObjectId());
+		return (data != null) && data.eventHeld;
+	}
+
+	/**
+	 * Makes a drafted bot a team fighter exactly like {@link PhantomManager#spawnTeamFighter} makes one, without the spawn and without the stocked
+	 * potions (it drinks its own): held, on its team, invulnerable and immobilized until a module releases it, in no party that crosses teams, fully
+	 * buffed as after a revive. {@code teamFighter} goes on last, so the PvP tick sees a finished fighter.
+	 * @return {@code false} if the bot is not drafted, or team fighters cannot run (fake players or phantom PvP are off)
+	 */
+	public boolean enlistDrafted(Player fighter, Team team, boolean solo)
+	{
+		final PhantomData data = (fighter == null) ? null : _mgr._phantoms.get(fighter.getObjectId());
+		if ((data == null) || !data.eventHeld || !FakePlayersConfig.FAKE_PLAYERS_ENABLED || !PhantomPvpManager.pvpEnabled() || (team == null) || (!solo && (team == Team.NONE)))
+		{
+			return false;
+		}
+		data.teamRally = null;
+		data.teamHold = true; // a module releases it when its event starts
+		data.encounterCpPotions = true; // it drinks the CP potions it carries
+		data.pvpTargetOid = 0;
+		fighter.setTeam(solo ? Team.NONE : team);
+		fighter.setOnEvent(true);
+		fighter.setOnSoloEvent(solo);
+		fighter.setInvul(true);
+		fighter.setImmobilized(true);
+		if (solo)
+		{
+			if (fighter.isInParty())
+			{
+				fighter.leaveParty(); // a free-for-all has no parties
+			}
+		}
+		else
+		{
+			ModuleTeams.leaveMixedParty(fighter);
+		}
+		data.encounterPrepDone.clear();
+		data.encounterPrepUntil = System.currentTimeMillis() + ENC_PREP_MS;
+		if (!fighter.isDead())
+		{
+			PhantomBuffs.applyFullBuffs(fighter, roleForClass(fighter.getPlayerClass()) == PartyRole.TANK);
+		}
+		AutoUseTaskManager.getInstance().startAutoUseTask(fighter); // the hold stopped it; the PvP tick's combat fires its skills through it
+		data.teamFighter = true; // last: the pvp tick treats it as a team fighter from here on
+		return true;
+	}
+
+	/**
+	 * First half of a drafted bot's release: the event flags come off as {@link #discardTeamFighter} takes them off a made fighter, but it is not
+	 * removed. It is revived if dead, its event buffs and fight tasks end. The hold stays until {@link #endDraftHold}, so the hunter does not touch it
+	 * while the module puts its place back.
+	 * @return {@code false} if the bot is not drafted
+	 */
+	public boolean endDraftEvent(Player fighter)
+	{
+		final PhantomData data = (fighter == null) ? null : _mgr._phantoms.get(fighter.getObjectId());
+		if ((data == null) || !data.eventHeld)
+		{
+			return false;
+		}
+		data.teamFighter = false;
+		data.teamHold = false;
+		data.pvpTargetOid = 0;
+		fighter.setInvul(false);
+		fighter.setImmobilized(false);
+		fighter.setOnEvent(false);
+		fighter.setOnSoloEvent(false);
+		fighter.setTeam(Team.NONE);
+		fighter.setAutoPlaying(false);
+		AutoPlayTaskManager.getInstance().stopAutoPlay(fighter);
+		AutoUseTaskManager.getInstance().stopAutoUseTask(fighter);
+		PhantomPartyManager.stopServitorCombat(fighter);
+		fighter.abortAttack();
+		fighter.abortCast();
+		fighter.setTarget(null);
+		if (fighter.isDead())
+		{
+			fighter.doRevive();
+		}
+		fighter.stopAllEffects(); // shortcut: the event's buffs go, and with them any buff it wore before; upgrade by recording what it wore at the draft
+		return true;
+	}
+
+	/** Last half of a drafted bot's release: the hunter and the life step drive it again. */
+	public void endDraftHold(Player fighter)
+	{
+		final PhantomData data = (fighter == null) ? null : _mgr._phantoms.get(fighter.getObjectId());
+		if (data != null)
+		{
+			fighter.getAI().setIntention(Intention.IDLE);
+			data.eventHeld = false; // livingIdle stays on: the life step puts the hunt on again, or goes on with its trip
+		}
+	}
+
+	/** Takes a team fighter off its team and removes it. A drafted living bot is released instead, and never removed. */
 	public void discardTeamFighter(Player fighter)
 	{
 		final PhantomData data = (fighter == null) ? null : _mgr._phantoms.get(fighter.getObjectId());
+		if ((data != null) && data.eventHeld)
+		{
+			LivingPopulationManager.getInstance().releaseDrafted(fighter);
+			return;
+		}
 		if (data != null)
 		{
 			data.teamFighter = false;

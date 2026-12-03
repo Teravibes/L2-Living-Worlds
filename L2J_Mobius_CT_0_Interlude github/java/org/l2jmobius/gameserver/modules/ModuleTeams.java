@@ -20,13 +20,19 @@
  */
 package org.l2jmobius.gameserver.modules;
 
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.managers.PhantomManager.PartyRole;
 import org.l2jmobius.gameserver.managers.PhantomPvpManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.creature.Team;
+import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 
 /**
  * The team-event extension point, handed to a module through {@link ModuleContext#teams()}. It puts players and
@@ -152,6 +158,98 @@ public class ModuleTeams
 			return null;
 		}
 		return track(PhantomManager.getInstance().spawnTeamFighter(Team.NONE, true, where, rally, level, role, enchant, name, classId));
+	}
+
+	/**
+	 * Borrows Living Population bots for an event, cold or hot, whatever they were doing: up to {@code count} bots whose level is within
+	 * {@code spread} of {@code level} and whose class passes {@code classOk}, the nearest level first and random among equals. Never taken: a player's
+	 * character on autopilot, a bot the platform keeps cold (busy, raiding, on a siege, logged off), one in a real Olympiad game or queue, one in a
+	 * player's party or store trade, one already drafted, one dead or in a duel. Each bot is made live where it stands (the live bot limit does not
+	 * apply) and held: nothing else moves, fights or cools it until {@link #release}. It keeps its own gear, shots and potions, and earns nothing
+	 * from the event but what its row would earn.
+	 * <p>
+	 * {@code ready} is called once, on a game thread, with the live characters that arrived: after all of them did, or after 10 seconds (a bot that is
+	 * late is let go at once). It gets an empty list when nobody could be drafted, so the event runs smaller or is skipped. Drafted bots are not on a
+	 * team yet: {@link #enlist} or {@link #enlistSolo} each one, and {@link #release} every one when the event ends.
+	 * @param level the level the event centres on
+	 * @param spread how many levels either side count
+	 * @param count how many bots at most
+	 * @param classOk which classes the event takes
+	 * @param ready told which bots came
+	 */
+	public void draft(int level, int spread, int count, Predicate<PlayerClass> classOk, Consumer<List<Player>> ready)
+	{
+		if (ready == null)
+		{
+			return;
+		}
+		if ((count <= 0) || (classOk == null) || !available() || !claim())
+		{
+			org.l2jmobius.commons.threads.ThreadPool.execute(() -> ready.accept(List.of()));
+			return;
+		}
+		LivingPopulationManager.getInstance().draftBots(level, spread, count, classId ->
+		{
+			final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
+			try
+			{
+				return (playerClass != null) && classOk.test(playerClass);
+			}
+			catch (RuntimeException e)
+			{
+				java.util.logging.Logger.getLogger("ModuleTeams").warning("ModuleTeams.draft: the class filter failed: " + e);
+				return false;
+			}
+		}, ready);
+	}
+
+	/**
+	 * Puts a drafted bot on a team, as {@link #spawn} does a made fighter: held at its place, invulnerable and immobilized until
+	 * {@link #hold} releases it, fully buffed, out of any party that crosses teams. It uses its own potions. {@link #revive}, {@link #hold},
+	 * {@link #setRally}, {@link #isFighter} and {@link #teamOf} then work on it as on a made fighter.
+	 * @param bot a bot {@link #draft} gave this module
+	 * @param blue {@code true} for the blue team, {@code false} for red
+	 * @return {@code false} if refused: not a drafted bot, another module's team event is running (FPC-259), or team fighters cannot run
+	 */
+	public boolean enlist(Player bot, boolean blue)
+	{
+		return enlist(bot, blue ? Team.BLUE : Team.RED, false);
+	}
+
+	/** Puts a drafted bot into a free-for-all, as {@link #spawnSolo} does a made fighter: on no team, an enemy of every other solo player. Same refusals as {@link #enlist}. */
+	public boolean enlistSolo(Player bot)
+	{
+		return enlist(bot, Team.NONE, true);
+	}
+
+	private boolean enlist(Player bot, Team team, boolean solo)
+	{
+		if ((bot == null) || !PhantomManager.getInstance().isDrafted(bot) || !claim())
+		{
+			return false;
+		}
+		if (!PhantomManager.getInstance().enlistDrafted(bot, team, solo))
+		{
+			return false;
+		}
+		track(bot);
+		return true;
+	}
+
+	/**
+	 * Gives a drafted bot back: off its team, revived if it died, its row saved once (the shots and potions it spent are real), then put back where it
+	 * was with the health it had, and let go. It cools by itself as usual once no player is near. Does nothing for a bot that is not drafted. Call it for
+	 * every drafted bot when the event ends, enlisted or not.
+	 */
+	public void release(Player bot)
+	{
+		if (bot == null)
+		{
+			return;
+		}
+		_members.remove(bot.getObjectId());
+		PARTICIPANTS.remove(bot.getObjectId());
+		LivingPopulationManager.getInstance().releaseDrafted(bot);
 	}
 
 	/**
@@ -298,7 +396,7 @@ public class ModuleTeams
 	 * FPC-271: a party member cannot attack another member (the party check comes before the event one), so a player
 	 * whose party holds anyone who is not on the same event team leaves it.
 	 */
-	private static void leaveMixedParty(Player player)
+	public static void leaveMixedParty(Player player)
 	{
 		if (!player.isInParty())
 		{
@@ -338,7 +436,7 @@ public class ModuleTeams
 		return player.getTeam() == Team.BLUE;
 	}
 
-	/** @return {@code true} if this player is a team fighter made through {@link #spawn} */
+	/** @return {@code true} if this player is a team fighter made through {@link #spawn} or a drafted bot put on a team by {@link #enlist} */
 	public boolean isFighter(Player player)
 	{
 		return PhantomManager.getInstance().isTeamFighter(player);
@@ -365,7 +463,7 @@ public class ModuleTeams
 		PhantomManager.getInstance().reviveTeamFighter(fighter, where);
 	}
 
-	/** Takes a fighter off its team and removes it. */
+	/** Takes a fighter off its team and removes it. A drafted bot is released instead ({@link #release}), never removed. */
 	public void discard(Player fighter)
 	{
 		if (fighter != null)

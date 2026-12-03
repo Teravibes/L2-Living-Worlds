@@ -442,13 +442,14 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 					{
 						if (cond == 2)
 						{
-							if ((talk == 0) && (st.getInt("talk1") == 0))
-							{
-								htmltext = "32047-01.htm";
-							}
-							else if ((talk == 1) && (st.getInt("talk1") == 1))
+							if ((talk == 1) && (st.getInt("talk1") == 1))
 							{
 								htmltext = "32047-04.htm";
+							}
+							else
+							{
+								// Only one of the two questions asked: offer the questions again (FPC-650).
+								htmltext = "32047-01.htm";
 							}
 						}
 						else if (cond == 3)
@@ -468,8 +469,9 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 								{
 									htmltext = "32047-10.htm";
 								}
-								else if (talk == 1)
+								else
 								{
+									// talk 1 or 2: Wendy picks up from her story (FPC-650).
 									htmltext = "32047-20.htm";
 								}
 							}

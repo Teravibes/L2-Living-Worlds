@@ -37,6 +37,9 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 	private static final int ROTTING_TREE = 20558;
 	private static final int SPORE_ZOMBIE = 20562;
 	
+	// Spores needed in each pouch
+	private static final int SPORES_NEEDED = 50;
+	
 	public Q00356_DigUpTheSeaOfSpores()
 	{
 		super(356, "Dig Up the Sea of Spores!");
@@ -56,15 +59,36 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 			return htmltext;
 		}
 		
+		// Reward and quit events check the pouches and the step, so a dialogue left open or a stray link pays nothing (FPC-652).
+		final long herbs = getQuestItemsCount(player, HERB_SPORE);
+		final long carns = getQuestItemsCount(player, CARN_SPORE);
 		switch (event)
 		{
 			case "30717-06.htm":
 			{
+				if (!st.isCreated())
+				{
+					return null;
+				}
+				
 				st.startQuest();
+				break;
+			}
+			case "30717-15.htm":
+			{
+				if (!st.isCond(3) || (herbs < SPORES_NEEDED) || (carns < SPORES_NEEDED))
+				{
+					return null;
+				}
 				break;
 			}
 			case "30717-16.htm":
 			{
+				if (!st.isCond(3) || (herbs < SPORES_NEEDED) || (carns < SPORES_NEEDED))
+				{
+					return null;
+				}
+				
 				takeItems(player, HERB_SPORE, -1);
 				takeItems(player, CARN_SPORE, -1);
 				giveAdena(player, 44000, true);
@@ -73,6 +97,11 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 			}
 			case "30717-14.htm":
 			{
+				if (!st.isCond(3) || (herbs < SPORES_NEEDED) || (carns < SPORES_NEEDED))
+				{
+					return null;
+				}
+				
 				takeItems(player, HERB_SPORE, -1);
 				takeItems(player, CARN_SPORE, -1);
 				addExpAndSp(player, 35000, 2600);
@@ -81,14 +110,32 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 			}
 			case "30717-12.htm":
 			{
+				if (!st.isCond(2) || (herbs < SPORES_NEEDED))
+				{
+					return null;
+				}
+				
 				takeItems(player, HERB_SPORE, -1);
 				addExpAndSp(player, 24500, 0);
+				setStep(st, carns >= SPORES_NEEDED ? 2 : 1);
 				break;
 			}
 			case "30717-13.htm":
 			{
+				if (!st.isCond(2) || (carns < SPORES_NEEDED))
+				{
+					return null;
+				}
+				
 				takeItems(player, CARN_SPORE, -1);
 				addExpAndSp(player, 0, 1820);
+				setStep(st, herbs >= SPORES_NEEDED ? 2 : 1);
+				break;
+			}
+			case "30717-17.htm":
+			{
+				// "I quit" after handing in one pouch ends the quest.
+				st.exitQuest(true, true);
 				break;
 			}
 		}
@@ -111,29 +158,28 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 			}
 			case State.STARTED:
 			{
-				final int cond = st.getCond();
-				if (cond == 1)
+				// The page follows the pouches, which also mends a quest moved to step 3 with one pouch by the old drop code (FPC-652).
+				final boolean herbsFull = getQuestItemsCount(player, HERB_SPORE) >= SPORES_NEEDED;
+				final boolean carnsFull = getQuestItemsCount(player, CARN_SPORE) >= SPORES_NEEDED;
+				if (herbsFull && carnsFull)
 				{
-					htmltext = "30717-07.htm";
-				}
-				else if (cond == 2)
-				{
-					if (getQuestItemsCount(player, HERB_SPORE) >= 50)
-					{
-						htmltext = "30717-08.htm";
-					}
-					else if (getQuestItemsCount(player, CARN_SPORE) >= 50)
-					{
-						htmltext = "30717-09.htm";
-					}
-					else
-					{
-						htmltext = "30717-07.htm";
-					}
-				}
-				else if (cond == 3)
-				{
+					setStep(st, 3);
 					htmltext = "30717-10.htm";
+				}
+				else if (herbsFull)
+				{
+					setStep(st, 2);
+					htmltext = "30717-08.htm";
+				}
+				else if (carnsFull)
+				{
+					setStep(st, 2);
+					htmltext = "30717-09.htm";
+				}
+				else
+				{
+					setStep(st, 1);
+					htmltext = "30717-07.htm";
 				}
 				break;
 			}
@@ -152,44 +198,70 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 			return;
 		}
 		
+		// Each pouch holds 50 spores. One full pouch moves the quest to step 2 (one pouch can be handed in),
+		// both full move it to step 3 (both handed in together). A full pouch takes no more spores (FPC-652).
 		final int cond = st.getCond();
-		if (cond < 3)
+		if (cond >= 3)
 		{
-			switch (npc.getId())
+			return;
+		}
+		
+		final int itemId;
+		switch (npc.getId())
+		{
+			case ROTTING_TREE:
 			{
-				case ROTTING_TREE:
+				if (getRandom(100) >= 63)
 				{
-					if (getRandom(100) < 63)
-					{
-						giveItems(player, HERB_SPORE, 1);
-						if (getQuestItemsCount(player, HERB_SPORE) < 50)
-						{
-							playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
-						}
-						else
-						{
-							st.setCond(cond == 2 ? 3 : 2, true);
-						}
-					}
-					break;
+					return;
 				}
-				case SPORE_ZOMBIE:
-				{
-					if (getRandom(100) < 76)
-					{
-						giveItems(player, CARN_SPORE, 1);
-						if (getQuestItemsCount(player, CARN_SPORE) < 50)
-						{
-							playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
-						}
-						else
-						{
-							st.setCond(cond == 2 ? 3 : 2, true);
-						}
-					}
-					break;
-				}
+				
+				itemId = HERB_SPORE;
+				break;
 			}
+			case SPORE_ZOMBIE:
+			{
+				if (getRandom(100) >= 76)
+				{
+					return;
+				}
+				
+				itemId = CARN_SPORE;
+				break;
+			}
+			default:
+			{
+				return;
+			}
+		}
+		
+		if (getQuestItemsCount(player, itemId) >= SPORES_NEEDED)
+		{
+			return;
+		}
+		
+		giveItems(player, itemId, 1);
+		final boolean herbsFull = getQuestItemsCount(player, HERB_SPORE) >= SPORES_NEEDED;
+		final boolean carnsFull = getQuestItemsCount(player, CARN_SPORE) >= SPORES_NEEDED;
+		if (herbsFull && carnsFull)
+		{
+			st.setCond(3, true);
+		}
+		else if ((herbsFull || carnsFull) && (cond == 1))
+		{
+			st.setCond(2, true);
+		}
+		else
+		{
+			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+		}
+	}
+	
+	private static void setStep(QuestState st, int cond)
+	{
+		if (!st.isCond(cond))
+		{
+			st.setCond(cond);
 		}
 	}
 }

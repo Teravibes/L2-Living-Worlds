@@ -269,7 +269,10 @@ public class Q00111_ElrokianHuntersProof extends Quest
 		if (qs != null)
 		{
 			final ItemChanceHolder item = MOBS_DROP_CHANCES.get(npc.getId());
-			if (item.getCount() == qs.getMemoState())
+			// Progress is kept in cond and memoState is never set, so the drop step comes from cond (FPC-649).
+			// The holder count marks the step: 4 for diary fragments, 11 for claws, bones and skins.
+			final int step = qs.isCond(4) ? 4 : (qs.isCond(10) ? 11 : 0);
+			if (item.getCount() == step)
 			{
 				if (qs.isCond(4) && giveItemRandomly(qs.getPlayer(), npc, item.getId(), 1, 50, item.getChance(), true))
 				{

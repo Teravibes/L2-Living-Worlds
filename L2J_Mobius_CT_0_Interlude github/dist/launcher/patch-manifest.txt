@@ -61,6 +61,20 @@ game/data/scripts/quests/Q00246_PossessorOfAPreciousSoul3/Q00246_PossessorOfAPre
 game/data/scripts/quests/Q00247_PossessorOfAPreciousSoul4/Q00247_PossessorOfAPreciousSoul4.java
 # Song of the Hunter (FPC-643): Guild Member Grey gives the quest, and the hunting, request lists and quitting work.
 game/data/scripts/quests/Q00335_TheSongOfTheHunter/Q00335_TheSongOfTheHunter.java
+# Quest fixes from a tester's list (FPC-644 to FPC-652): Bandit Stronghold registration button, Stolen Dignity bingo
+# rules, Harne's reply in An Adventure Begins, Last Imperial Prince without the brooch, Heart in Search of Power reward
+# without the gem, Elrokian Hunter's Proof drops, Wendy's questions in Resurrection of an Old Manager, Collector of
+# Jewels first turn-in, Dig Up the Sea of Spores pouches, rewards and quitting.
+game/data/scripts/quests/Q00504_CompetitionForTheBanditStronghold/35437-03.htm
+game/data/scripts/quests/Q00386_StolenDignity/Q00386_StolenDignity.java
+game/data/scripts/quests/Q00386_StolenDignity/30843-09.htm
+game/data/scripts/quests/Q00008_AnAdventureBegins/30144-03.htm
+game/data/scripts/quests/Q00119_LastImperialPrince/Q00119_LastImperialPrince.java
+game/data/scripts/quests/Q00627_HeartInSearchOfPower/Q00627_HeartInSearchOfPower.java
+game/data/scripts/quests/Q00111_ElrokianHuntersProof/Q00111_ElrokianHuntersProof.java
+game/data/scripts/quests/Q00114_ResurrectionOfAnOldManager/Q00114_ResurrectionOfAnOldManager.java
+game/data/scripts/quests/Q00369_CollectorOfJewels/Q00369_CollectorOfJewels.java
+game/data/scripts/quests/Q00356_DigUpTheSeaOfSpores/Q00356_DigUpTheSeaOfSpores.java
 # Cruma Marshlands hunting zones for living bots: the marsh itself (levels 25 to 35), so the Bounty Hunter and Warsmith
 # quests' ant and leech hunts are walked to (FPC-621).
 game/modules/living-population/data/zones.xml

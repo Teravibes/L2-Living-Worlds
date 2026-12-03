@@ -14,7 +14,7 @@ Test: `python3 -m unittest tests/test_dv_bots.py` (`-I` cannot import `tests` fr
 ## Group 2: Routes.xml route `gordon` targets an NPC that spawns nowhere (RETAIL? decide)
 - Check: ROUTE_TARGET, Routes.xml:219 (`<target id="29095" spawnX="147408" spawnY="-43552" spawnZ="-2328"/>`)
 - Evidence: `WalkingManager.parseDocument` (WalkingManager.java:171-184) registers the route against the NPC id; the route only starts from `WalkingManager.onSpawn` when `NpcRoutesHolder.getRouteName` finds the NPC's own spawn location equal to the target (NpcRoutesHolder.java:41-48, key `x-y-z`). No file under `dist/game/data/spawns` (enabled or not) mentions npc 29095, and `scripts/ai/others/Gordon.java` only registers AI, it never spawns him. `git log -S'29095'` over `data/spawns` shows no spawn ever added.
-- In-game effect: Gordon (the cursed-weapon hunter NPC) does not exist in the world, his route is never used. This is either a retail Interlude omission or a missing spawn; the code cannot tell which.
+- In-game effect: Gordon (Gordon.java makes him attack cursed-weapon wielders) does not exist in the world, his route is never used. This is either a retail Interlude omission or a missing spawn; the code cannot tell which.
 - Fix if he should exist: add `<npc id="29095" x="147408" y="-43552" z="-2328" heading="0" respawnDelay="60"/>` in a Goddard/Aden spawn file; otherwise leave. Not decided here.
 
 ## Group 3: Routes.xml route `rune_ghost1b` never attaches (RETAIL? decide)
@@ -54,5 +54,5 @@ Zero hits on most checks is the real result: the generated tables (armor ranks, 
 - Spawns made by scripts (`addSpawn`), grand/raid boss tables and module spawn folders are not in the spawn index, so `ZONES_NO_SPAWN` could miss a monster that only a script spawns and `ROUTE_TARGET` flags script-spawned NPCs (group 3).
 - `data/living/lines/*.txt` chat lines, `FakePlayerChatData.xml` answers, `quests.xml` drop chances and counts, `clans.ini` / `module.ini` values, `zone_combat.tsv` numbers and the `tools/combat_sim/*.tsv` tables are not read.
 - Gear rules code (GearRules/GearCatalog slot logic) is Java; only its data table `armor_ranks.tsv` is checked, and only for item existence, slot, grade, armor-set chest and name note.
-- Java ids: only constants and literals passed straight to skill/item/npc lookups in `livingpop/`, `Phantom*`, `FakePlayer*`, `BotClan*`; ids in `Set.of(...)` / arrays / switch labels (for example the class id sets in GearRules.java:200-205) are not checked.
+- Java ids: only constants and literals passed straight to skill/item/npc lookups in `livingpop/`, `Phantom*`, `FakePlayer*`, `BotClan*`; ids in `Set.of(...)` / arrays / switch labels (for example the HEALERS/BUFFERS/SUMMONERS class id sets in GearRules.java) are not checked.
 - Shortcuts in the check code: item/skill `agree()` compares names by shared words (a typo that keeps a shared word is missed); enchant skill levels over 100 are not checked (Index limit); `FakePlayerBehavior.xml` populations are not tested against geodata.

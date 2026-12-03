@@ -338,7 +338,7 @@ def gear_ranks(ix, w, out):
         if not line.strip():
             continue
         key = f"armor_ranks.tsv:{' '.join(part[:3])}"
-        if len(part) < 5 or part[0] not in roles or part[1][:1] not in "DCBAS" or not part[2].isdigit():
+        if len(part) < 5 or part[0] not in roles or part[1][:1] not in "DCBAS" or not part[2].isdigit() or not all(re.fullmatch(r"[+-]?\d+", v) for v in part[3:]):  # GearRules.java:145-150 Integer.parseInt every column from 3 on
             out.append(F(ix, "GEAR_RANK_ITEM", key, p, n, "line does not read (role grade chestId score score...), it is skipped silently"))
             continue
         cid = int(part[2])

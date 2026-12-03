@@ -107,6 +107,7 @@ class BotsTest(unittest.TestCase):
         a, rg, q = "dist/game/modules/living-population/data/armor_ranks.tsv", "dist/game/modules/living-population/data/recipe_goals.tsv", "dist/game/modules/living-population/data/fight/"
         self.case("GEAR_RANK_ITEM", a, "\t200\t", "\t999\t")
         self.case("GEAR_RANK_ITEM", a, "TANK\tD", "TANK\tA")
+        self.case("GEAR_RANK_ITEM", a, "\t100\t90", "\t100\tx90")
         self.case("RECIPE_GOAL", rg, "300\tD", "100\tD")
         self.case("RECIPE_GOAL", rg, "D\t1\tTown", "D\t1\tNowhere")
         self.case("QUEST_TSV_ID", q + "quest_steps.tsv", "\t2000\t", "\t2999\t")

@@ -287,7 +287,7 @@ public class Q00226_TestOfTheHealer extends Quest
 					}
 					case GUPU:
 					{
-						if ((st.getInt("gupu") == 1) && (cond != 9))
+						if ((st.getInt("gupu") == 1) && (cond >= 5) && (cond < 9))
 						{
 							htmltext = "30658-07.htm";
 							st.setCond(9, true);

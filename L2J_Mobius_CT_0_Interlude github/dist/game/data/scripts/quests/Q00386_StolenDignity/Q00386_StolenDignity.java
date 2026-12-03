@@ -166,7 +166,7 @@ public class Q00386_StolenDignity extends Quest
 			{
 				case 3:
 				{
-					return "30843-09a.html";
+					return "30843-09a.htm";
 				}
 				case 5:
 				{
@@ -179,7 +179,7 @@ public class Q00386_StolenDignity extends Quest
 				}
 				case 9:
 				{
-					return "30843-09.htm";
+					return "30843-09.html";
 				}
 				case 8:
 				{

@@ -55,11 +55,12 @@ class Fake:
         (g / "tools" / "build_living_zones.py").write_text((GAME / "tools" / "build_living_zones.py").read_text())
         self.ix = Index(g)
 
-    def geo(self, height):
-        """a flat region 16_24 (x -131072..-98304, y 196608..229376): every block flat at `height`."""
+    def geo(self, height, blocks=None):
+        """a flat region 16_24 (x -131072..-98304, y 196608..229376): every block flat at `height`, except `blocks` {(bx, by): height}."""
         d = self.ix.data / "geodata"
         d.mkdir(exist_ok=True)
-        (d / "16_24.l2j").write_bytes((b"\x00" + struct.pack("<h", height)) * 65536)
+        blocks = blocks or {}
+        (d / "16_24.l2j").write_bytes(b"".join(b"\x00" + struct.pack("<h", blocks.get((i // 256, i % 256), height)) for i in range(65536)))
         return self
 
     def checks(self):
@@ -117,6 +118,21 @@ class SpawnChecks(unittest.TestCase):
         self.assertIn("SPAWN_NO_FLOOR", Fake(row).geo(-1000).checks())
         self.assertNotIn("SPAWN_NO_FLOOR", Fake(row).geo(-3100).checks())
         self.assertNotIn("SPAWN_NO_FLOOR", Fake(spawn_file('<npc id="5" x="-100000" y="200000" z="-3000"/>')).geo(-1000).checks())  # flying
+
+    def test_no_floor_water(self):
+        # region-wide sea box reaching up under dry land
+        sea = '<list enabled="true"><zone name="sea" id="9" type="WaterZone" shape="Cuboid" minZ="-5000" maxZ="-3200"><node X="-131000" Y="196700"/><node X="-98400" Y="229000"/></zone></list>'
+        under = spawn_file('<npc id="1" x="-100000" y="200000" z="-3300"/>')
+        self.assertIn("SPAWN_NO_FLOOR", Fake(under, zones=sea).geo(-1000).checks())  # inside the box, floor above its top: underground
+        above = spawn_file('<npc id="1" x="-100000" y="200000" z="-3150"/>')
+        self.assertNotIn("SPAWN_NO_FLOOR", Fake(above, zones=sea).geo(-3500).checks())  # floor 350 away but inside the water zone
+
+    def test_no_floor_npc_reach(self):
+        npc = spawn_file('<npc id="2" x="-100000" y="200000" z="-3000"/>')
+        # the NPC's own block is a roof at -1000; the block 32 units east (bx 243, by 26) holds its floor
+        self.assertNotIn("SPAWN_NO_FLOOR", Fake(npc).geo(-1000, {(243, 26): -3000}).checks())  # floor at its own height, 32 away
+        self.assertIn("SPAWN_NO_FLOOR", Fake(npc).geo(-1000, {(243, 26): -3250}).checks())  # 3D distance sqrt(32^2+250^2) > 230
+        self.assertIn("SPAWN_NO_FLOOR", Fake(npc).geo(-1000).checks())  # roof only
 
     def test_snap_squared(self):
         f = Fake(spawn_file('<npc id="1" x="-100000" y="200000" z="-3000"/>')).geo(-3100)

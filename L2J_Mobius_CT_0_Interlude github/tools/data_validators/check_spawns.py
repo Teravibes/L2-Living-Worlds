@@ -14,6 +14,8 @@ AREA = "spawns"
 
 SPAWN_DATA = "data/xml/SpawnData.java"
 SPAWN = "model/spawns/Spawn.java"
+INTERACT = 230  # Npc.INTERACTION_DISTANCE (250) less a margin for the player's own position
+NEAR_XY = 224  # how far a player can stand from an NPC behind a counter and still reach it
 CHECKS = {
     "SPAWN_NPC_MISSING": f"spawn <npc id> with no template: {SPAWN_DATA}:164 logs 'non-existing NPC' and returns false, nothing spawns",
     "SPAWN_TYPE_SKIPPED": f"spawn of a RaidBoss/SiegeGuard type NPC: {SPAWN_DATA}:176 skips it, the entry is dead data (raid bosses spawn from raidboss_spawnlist, RaidBossSpawnManager.java:86)",
@@ -21,7 +23,7 @@ CHECKS = {
     "TERRITORY_INVALID": f"<territory> with the wrong node count for its shape (Cuboid 2, NPoly 3+, Cylinder 1 and rad>0) or an unknown shape: {SPAWN_DATA}:376-422 logs a warning and never registers it",
     "SPAWN_DUPLICATE": f"same NPC id twice within {{r}} units from two <npc> entries: each entry runs its own init ({SPAWN_DATA}:628, so both spawn) while SpawnTable's set (data/SpawnTable.java:88, Location.equals/hashCode) collapses equal ones",
     "SPAWN_IN_PEACE": "a monster-class spawn point inside a PeaceZone while config/NPC.ini AltMobAgroInPeaceZone is False (default True, config/NpcConfig.java:87): PeaceZone.java:50 sets ZoneId.PEACE and AttackableAI.java:329 then stops monsters aggroing players in PEACE+NO_PVP, so it never fights the town; with True nothing happens and the check stays quiet",
-    "SPAWN_NO_FLOOR": f"spawn point (or raid table row) with no geodata floor within 300 of its z: {SPAWN}:550-554 only snaps a monster to the geodata when closer than that and never moves other NPCs, so it stands off the ground (water zones and flying NPCs are skipped as {SPAWN}:550 does)",
+    "SPAWN_NO_FLOOR": f"spawn point (or raid table row) with no geodata floor within 300 of its z: {SPAWN}:550-554 only snaps a monster to the geodata when closer than that and never moves other NPCs. Monsters: skipped when the geodata floor they would snap to is itself inside a water zone (the region-wide 'sea' boxes in zones/water.xml reach up under dry land, so a spawn just under a box top over a higher floor is underground and is still checked; {SPAWN}:550 skips by the spawn point alone). Other NPCs: reported only when no geodata floor (any layer, cells within {NEAR_XY} units in 16-unit steps) lies within {INTERACT} units in 3D, because shopkeepers and warehouse keepers stand behind counters over a roof cell and a player only needs to be within 250 in 3D to talk (model/actor/Npc.java:148 INTERACTION_DISTANCE, :570 isInsideRadius3D in canInteract). Flying NPCs are skipped",
     "SPAWN_Z_SNAP_SQUARED": f"{SPAWN}:554 compares calculateDistance(..., includeZ=true, squared=true) (util/LocationUtil.java:146-149 returns x^2+y^2+z^2) with 300, so the 300 limit the comment at :552 states is really 17.3 units",
     "BOSS_TABLE_BAD_NPC": "raidboss_spawnlist row whose NPC is missing or not a RaidBoss class (RaidBossSpawnManager.java:90 new Spawn, :129 (RaidBoss) cast), or grandboss_data row with no NPC (GrandBossManager.java:95 getTemplate(bossId).getName() NullPointerException)",
     "BOSS_TABLE_DUPLICATE": "same boss_id twice in one INSERT IGNORE of a table whose primary key is boss_id (sql/game/raidboss_spawnlist.sql:1-14): the second row is silently dropped",
@@ -58,8 +60,8 @@ def _geo(ix, x, y):
     return _bz.geo_layers(x, y)
 
 
-def _floor_distance(ix, x, y, z):
-    """Distance from z to the floor GeoEngine.getHeight would answer; None when there is no geodata file; inf when the point is under every layer."""
+def _floor(ix, x, y, z):
+    """(distance from z to the floor GeoEngine.getHeight would answer, that floor's z); None when there is no geodata file; distance inf (floor z itself) when the point is under every layer."""
     found = _geo(ix, x, y)
     if found is None:
         return None
@@ -67,8 +69,29 @@ def _floor_distance(ix, x, y, z):
     best = min(layers, key=lambda h: abs(h - z))
     if kind == 2 and best - z > 1000:  # MultilayerBlock.getNearestZ: falls back to the next lower layer, worldZ itself when none
         lower = [h for h in layers if h <= z]
-        return abs(max(lower) - z) if lower else float("inf")
-    return abs(best - z)
+        return (abs(max(lower) - z), max(lower)) if lower else (float("inf"), z)
+    return abs(best - z), best
+
+
+def _floor_distance(ix, x, y, z):
+    f = _floor(ix, x, y, z)
+    return None if f is None else f[0]
+
+
+def _floor_near(ix, x, y, z):
+    """Smallest 3D distance from (x,y,z) to any layer of any cell within NEAR_XY (16-unit steps); None when there is no geodata file."""
+    best = None
+    for dx in range(-NEAR_XY, NEAR_XY + 1, 16):
+        for dy in range(-NEAR_XY, NEAR_XY + 1, 16):
+            if dx * dx + dy * dy > NEAR_XY * NEAR_XY:
+                continue
+            found = _geo(ix, x + dx, y + dy)
+            if found is None:
+                return None
+            for h in found[1]:
+                d = (dx * dx + dy * dy + (h - z) ** 2) ** 0.5
+                best = d if best is None else min(best, d)
+    return best
 
 
 def _classes(ix):
@@ -304,11 +327,18 @@ def scan(ix):
                 if _inside(zn, x, y, z):
                     add("SPAWN_IN_PEACE", f"{rel}:npc:{nid}:{p['line']}", p["file"], p["line"], f"{npcs[nid]['name']} ({nid}) at {x},{y},{z} is inside peace zone {zn[0]}")
                     break
-        if flying(nid) or (is_monster(nid) and in_water(x, y, z)):
+        if flying(nid):
             continue
-        d = _floor_distance(ix, x, y, z)
-        if d is not None and d >= GEO_LIMIT:
-            add("SPAWN_NO_FLOOR", f"{rel}:npc:{nid}:{p['line']}", p["file"], p["line"], f"{npcs[nid]['name']} ({nid}) at {x},{y},{z}: nearest geodata floor is {'below every layer' if d == float('inf') else str(int(d)) + ' away'}")
+        if not is_monster(nid):
+            n = _floor_near(ix, x, y, z)
+            if n is not None and n > INTERACT:
+                add("SPAWN_NO_FLOOR", f"{rel}:npc:{nid}:{p['line']}", p["file"], p["line"], f"{npcs[nid]['name']} ({nid}) at {x},{y},{z}: no geodata floor within {INTERACT} (3D) in {NEAR_XY} units around, nearest is {int(n)} away")
+            continue
+        fl = _floor(ix, x, y, z)
+        if fl is None or fl[0] < GEO_LIMIT or in_water(x, y, fl[1]):
+            continue
+        d = fl[0]
+        add("SPAWN_NO_FLOOR", f"{rel}:npc:{nid}:{p['line']}", p["file"], p["line"], f"{npcs[nid]['name']} ({nid}) at {x},{y},{z}: nearest geodata floor is {'below every layer' if d == float('inf') else str(int(d)) + ' away'}")
 
     # raid / grand boss tables
     seen_rows = {}

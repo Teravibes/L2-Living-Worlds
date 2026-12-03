@@ -69,18 +69,18 @@ public class Q00025_HidingBehindTheTruth extends Quest
 	{
 		String htmltext = event;
 		final QuestState qs = player.getQuestState(getName());
-		if (qs == null)
-		{
-			return htmltext;
-		}
-		
 		if (event.equals("triol_gone"))
 		{
-			if (qs.isStarted() && qs.isCond(7) && (qs.getInt("step") == 1))
+			if ((qs != null) && qs.isStarted() && qs.isCond(7) && (qs.getInt("step") == 1))
 			{
 				qs.set("step", "0");
 			}
 			return null;
+		}
+		
+		if (qs == null)
+		{
+			return htmltext;
 		}
 		
 		switch (event)

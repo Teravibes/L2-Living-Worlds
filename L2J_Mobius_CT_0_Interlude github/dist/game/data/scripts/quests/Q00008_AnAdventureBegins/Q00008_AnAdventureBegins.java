@@ -147,7 +147,7 @@ public class Q00008_AnAdventureBegins extends Quest
 						}
 						else if (cond == 3)
 						{
-							htmltext = "30144-03.htm";
+							htmltext = "30144-02.htm";
 						}
 						break;
 					}

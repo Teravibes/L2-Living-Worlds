@@ -766,6 +766,10 @@ public final class ClanQuests
 		final boolean[] stuck = { false };
 		if (!partyHunt(run, team, "graveguard", (killer, npc, at) ->
 		{
+			if (run.random.nextDouble() >= 0.15) // GRAVE_GUARD 150000: a Grave Guard brings a Keymaster only now and then
+			{
+				return false;
+			}
 			// The Grave Keymaster comes at the killer; the party fights it where it stands, from the moment the guard died.
 			if (fightSpawned(run, team, List.of(GRAVE_KEYMASTER)) == null)
 			{

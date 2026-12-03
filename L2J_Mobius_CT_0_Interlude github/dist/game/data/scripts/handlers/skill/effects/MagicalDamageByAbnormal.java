@@ -27,6 +27,7 @@ import org.l2jmobius.gameserver.model.item.enums.ShotType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.model.stats.Stat;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 
 /**
  * Magical damage by abnormal effect implementation.
@@ -92,6 +93,10 @@ public class MagicalDamageByAbnormal extends AbstractEffect
 				effected.reduceCurrentHp(damage, effector, skill);
 				effected.notifyDamageReceived(damage, effector, skill, mcrit, false);
 				effector.sendDamageMessage(effected, damage, mcrit, false, false);
+				if (ModuleDamage.outcomeActive())
+				{
+					ModuleDamage.outcome(effector, effected, skill, false, false, mcrit, shld);
+				}
 			}
 		}
 	}

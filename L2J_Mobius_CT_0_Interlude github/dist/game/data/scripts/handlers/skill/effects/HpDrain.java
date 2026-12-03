@@ -25,6 +25,7 @@ import org.l2jmobius.gameserver.model.item.enums.ShotType;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.Formulas;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 
 /**
  * HP Drain effect implementation.
@@ -96,6 +97,10 @@ public class HpDrain extends AbstractEffect
 			}
 			
 			effector.sendDamageMessage(effected, damage, mcrit, false, false);
+			if (ModuleDamage.outcomeActive())
+			{
+				ModuleDamage.outcome(effector, effected, skill, false, false, mcrit, shld);
+			}
 			effected.reduceCurrentHp(damage, effector, skill);
 			effected.notifyDamageReceived(damage, effector, skill, mcrit, false);
 		}

@@ -31,6 +31,7 @@ import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.BaseStat;
 import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.model.stats.Stat;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 
 /**
  * Energy Attack effect implementation.
@@ -55,7 +56,12 @@ public class EnergyDamage extends AbstractEffect
 	public boolean calcSuccess(Creature effector, Creature effected, Skill skill)
 	{
 		// TODO: Verify this on retail
-		return !Formulas.calcPhysicalSkillEvasion(effector, effected, skill);
+		final boolean success = !Formulas.calcPhysicalSkillEvasion(effector, effected, skill);
+		if (!success && ModuleDamage.outcomeActive())
+		{
+			ModuleDamage.outcome(effector, effected, skill, true, false, false, Formulas.SHIELD_DEFENSE_FAILED);
+		}
+		return success;
 	}
 	
 	@Override
@@ -81,9 +87,10 @@ public class EnergyDamage extends AbstractEffect
 		
 		double attack = attacker.getPAtk(effected);
 		double defence = effected.getPDef(attacker);
+		byte shield = Formulas.SHIELD_DEFENSE_FAILED;
 		if (!_ignoreShieldDefence)
 		{
-			final byte shield = Formulas.calcShldUse(attacker, effected, skill, true);
+			shield = Formulas.calcShldUse(attacker, effected, skill, true);
 			switch (shield)
 			{
 				case Formulas.SHIELD_DEFENSE_FAILED:
@@ -167,6 +174,10 @@ public class EnergyDamage extends AbstractEffect
 		if (damage > 0)
 		{
 			attacker.sendDamageMessage(effected, (int) damage, false, critical, false);
+			if (ModuleDamage.outcomeActive())
+			{
+				ModuleDamage.outcome(attacker, effected, skill, false, critical, false, shield);
+			}
 			effected.reduceCurrentHp(damage, attacker, skill);
 			effected.notifyDamageReceived(damage, attacker, skill, critical, false);
 			

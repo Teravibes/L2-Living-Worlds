@@ -303,6 +303,16 @@ SELF, PVE, PVP and CHANNELING scopes. Static/item skills and recovery herbs are 
 regeneration, HP redistribution and other non-HEAL effects. Each effect has its own attribution, so a multi-effect
 skill may produce more than one heal callback. HP changes on another thread are not credited to the skill.
 
+`context.damage().addOutcomeListener(listener)` reports how each hit attempt resolved:
+`onOutcome(attacker, target, skill, HitOutcome(miss, critical, magicCritical, shield, resisted))`, once per attempt, after
+the damage message (`skill` is null for an auto attack; each hit of a dual attack is its own call). `shield` is
+`Formulas.SHIELD_DEFENSE_FAILED`, `_SUCCEED` or `_PERFECT_BLOCK`. A skill that is evaded, or whose blow fails, or whose
+physical attack deals nothing, reports `miss = true`. Damage-over-time ticks report no outcome. `resisted` is set when
+the magic formula resisted that cast and is matched by attacker, target and skill on the same thread, so it can rarely
+be wrong for an identical triple. A custom effect handler must call `ModuleDamage.outcome(...)` itself to be counted. Known limits: cubic skills that run through a
+path other than the cubic damage casts report nothing, and Backstab and Fatal Blow always report a critical (the game
+always shows them as critical hits).
+
 Registrations are owned by the module's `ModuleHandles`, with owner-specific failure diagnostics. Listeners run
 on the native thread after resource changes, outside the status monitor; they must be quick and must not block.
 With no listeners, the platform allocates no capture and changes no combat rules. V1 disable/removal still takes

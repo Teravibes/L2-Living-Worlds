@@ -30,6 +30,7 @@ import org.l2jmobius.gameserver.model.item.enums.ShotType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.network.SystemMessageId;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 
 /**
  * Physical damage effect implementation.
@@ -45,7 +46,12 @@ public class PhysicalDamage extends AbstractEffect
 	@Override
 	public boolean calcSuccess(Creature effector, Creature effected, Skill skill)
 	{
-		return !Formulas.calcPhysicalSkillEvasion(effector, effected, skill);
+		final boolean success = !Formulas.calcPhysicalSkillEvasion(effector, effected, skill);
+		if (!success && ModuleDamage.outcomeActive())
+		{
+			ModuleDamage.outcome(effector, effected, skill, true, false, false, Formulas.SHIELD_DEFENSE_FAILED);
+		}
+		return success;
 	}
 	
 	@Override
@@ -89,6 +95,10 @@ public class PhysicalDamage extends AbstractEffect
 		if (damage > 0)
 		{
 			effector.sendDamageMessage(effected, damage, false, crit, false);
+			if (ModuleDamage.outcomeActive())
+			{
+				ModuleDamage.outcome(effector, effected, skill, false, crit, false, shld);
+			}
 			effected.reduceCurrentHp(damage, effector, skill);
 			effected.notifyDamageReceived(damage, effector, skill, crit, false);
 			
@@ -98,6 +108,10 @@ public class PhysicalDamage extends AbstractEffect
 		else
 		{
 			effector.sendPacket(SystemMessageId.YOUR_ATTACK_HAS_FAILED);
+			if (ModuleDamage.outcomeActive())
+			{
+				ModuleDamage.outcome(effector, effected, skill, true, false, false, shld);
+			}
 		}
 		
 		if (skill.isSuicideAttack())

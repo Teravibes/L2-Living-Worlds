@@ -46,6 +46,7 @@ import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import java.util.concurrent.atomic.AtomicLongFieldUpdater;
 import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
@@ -590,6 +591,10 @@ public class Cubic
 					else
 					{
 						_owner.sendDamageMessage(target, damage, mcrit, false, false);
+						if (ModuleDamage.outcomeActive())
+						{
+							ModuleDamage.outcome(_owner, target, skill, false, false, mcrit, shld);
+						}
 						target.reduceCurrentHp(damage, _owner, skill);
 					}
 				}
@@ -637,6 +642,10 @@ public class Cubic
 					}
 					
 					owner.sendDamageMessage(target, damage, mcrit, false, false);
+					if (ModuleDamage.outcomeActive())
+					{
+						ModuleDamage.outcome(owner, target, skill, false, false, mcrit, shld);
+					}
 				}
 			}
 		}

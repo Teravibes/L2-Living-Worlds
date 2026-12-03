@@ -122,12 +122,12 @@ public class Q00004_LongLiveThePaagrioLord extends Quest
 					final int i = NPC_GIFTS.get(npcId);
 					if (hasQuestItems(player, i))
 					{
-						htmltext = "30585-02.htm";
+						htmltext = npcId + "-02.htm";
 					}
 					else
 					{
 						giveItems(player, i, 1);
-						htmltext = "30585-01.htm";
+						htmltext = npcId + "-01.htm";
 						
 						int count = 0;
 						for (int item : NPC_GIFTS.values())

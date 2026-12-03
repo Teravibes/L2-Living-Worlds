@@ -371,7 +371,7 @@ public class Q00123_TheLeaderAndTheFollower extends Quest
 			{
 				case BRUIN_LIZARDMAN:
 				{
-					if (qs.isMemoState(1) && giveItemRandomly(killer, npc, BRUIN_LIZARDMAN_BLOOD, 1, 10, 7, true))
+					if (qs.isMemoState(1) && giveItemRandomly(killer, npc, BRUIN_LIZARDMAN_BLOOD, 1, 10, 0.6, true))
 					{
 						qs.setCond(2);
 					}
@@ -382,7 +382,7 @@ public class Q00123_TheLeaderAndTheFollower extends Quest
 					if (qs.isMemoState(4) && (killer.getSponsor() > 0))
 					{
 						final Player c0 = World.getInstance().getPlayer(killer.getSponsor());
-						if ((c0 != null) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, npc, c0, true) && giveItemRandomly(killer, npc, PICOT_ARANEIDS_LEG, 1, 8, 7, true))
+						if ((c0 != null) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, npc, c0, true) && giveItemRandomly(killer, npc, PICOT_ARANEIDS_LEG, 1, 8, 0.7, true))
 						{
 							qs.setCond(8);
 						}

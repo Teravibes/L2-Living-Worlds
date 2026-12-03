@@ -315,7 +315,7 @@ public class Q00330_AdeptOfTaste extends Quest
 							}
 							else
 							{
-								if ((getQuestItemsCount(player, RED_MANDRAGORA_ROOT) < 40) || (getQuestItemsCount(player, WHITE_MANDRAGORA_ROOT) < 40))
+								if ((getQuestItemsCount(player, RED_MANDRAGORA_ROOT) + getQuestItemsCount(player, WHITE_MANDRAGORA_ROOT)) < 40)
 								{
 									htmltext = "30062-02.htm";
 								}
@@ -424,7 +424,7 @@ public class Q00330_AdeptOfTaste extends Quest
 							}
 							else
 							{
-								if ((getQuestItemsCount(player, GREEN_MARSH_MOSS) < 20) || (getQuestItemsCount(player, BROWN_MARSH_MOSS) < 20))
+								if ((getQuestItemsCount(player, GREEN_MARSH_MOSS) + getQuestItemsCount(player, BROWN_MARSH_MOSS)) < 20)
 								{
 									htmltext = "30067-02.htm";
 								}

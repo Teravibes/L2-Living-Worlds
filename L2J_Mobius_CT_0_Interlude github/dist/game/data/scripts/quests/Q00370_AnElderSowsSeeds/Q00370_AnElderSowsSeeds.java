@@ -135,11 +135,7 @@ public class Q00370_AnElderSowsSeeds extends Quest
 			{
 				if (getRandom(100) < MOBS1.get(npcId))
 				{
-					final Player luckyPlayer = getRandomPartyMember(player, npc);
-					if (luckyPlayer != null)
-					{
-						giveItemRandomly(luckyPlayer, npc, SPELLBOOK_PAGE, 1, 0, 1, true);
-					}
+					giveItemRandomly(qs.getPlayer(), npc, SPELLBOOK_PAGE, 1, 0, 1, true);
 				}
 			}
 			else

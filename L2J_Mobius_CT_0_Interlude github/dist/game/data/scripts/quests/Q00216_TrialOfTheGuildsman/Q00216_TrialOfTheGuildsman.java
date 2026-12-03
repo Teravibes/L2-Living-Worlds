@@ -376,6 +376,10 @@ public class Q00216_TrialOfTheGuildsman extends Quest
 									}
 								}
 							}
+							else if (hasQuestItems(player, JOURNEYMAN_DECO_BEADS))
+							{
+								htmltext = "30298-08.htm";
+							}
 						}
 						else if (hasQuestItems(player, JOURNEYMAN_DECO_BEADS))
 						{

@@ -109,18 +109,21 @@ public class Q00222_TestOfTheDuelist extends Quest
 			}
 			case "30623-07.htm":
 			{
-				st.startQuest();
-				st.setCond(2);
-				giveItems(player, ORDER_GLUDIO, 1);
-				giveItems(player, ORDER_DION, 1);
-				giveItems(player, ORDER_GIRAN, 1);
-				giveItems(player, ORDER_OREN, 1);
-				giveItems(player, ORDER_ADEN, 1);
-				if (!player.getVariables().getBoolean("secondClassChange39", false))
+				if (st.isCreated())
 				{
-					htmltext = "30623-07a.htm";
-					giveItems(player, DIMENSIONAL_DIAMOND, DF_REWARD_39.get(player.getPlayerClass().getId()));
-					player.getVariables().set("secondClassChange39", true);
+					st.startQuest();
+					st.setCond(2);
+					giveItems(player, ORDER_GLUDIO, 1);
+					giveItems(player, ORDER_DION, 1);
+					giveItems(player, ORDER_GIRAN, 1);
+					giveItems(player, ORDER_OREN, 1);
+					giveItems(player, ORDER_ADEN, 1);
+					if (!player.getVariables().getBoolean("secondClassChange39", false))
+					{
+						htmltext = "30623-07a.htm";
+						giveItems(player, DIMENSIONAL_DIAMOND, DF_REWARD_39.get(player.getPlayerClass().getId()));
+						player.getVariables().set("secondClassChange39", true);
+					}
 				}
 				break;
 			}
@@ -186,7 +189,7 @@ public class Q00222_TestOfTheDuelist extends Quest
 				final int cond = st.getCond();
 				if (cond == 2)
 				{
-					htmltext = "30623-07a.htm";
+					htmltext = "30623-14.htm";
 				}
 				else if (cond == 3)
 				{

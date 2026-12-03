@@ -335,6 +335,11 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 			}
 			case "golemDespawn":
 			{
+				if (npc != null)
+				{
+					npc.deleteMe();
+				}
+				
 				st.unset("golemSpawned");
 				return null;
 			}
@@ -448,7 +453,6 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 							}
 							else
 							{
-								// Only one of the two questions asked: offer the questions again (FPC-650).
 								htmltext = "32047-01.htm";
 							}
 						}
@@ -469,10 +473,13 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 								{
 									htmltext = "32047-10.htm";
 								}
+								else if (talk == 1)
+								{
+									htmltext = "32047-20.htm";
+								}
 								else
 								{
-									// talk 1 or 2: Wendy picks up from her story (FPC-650).
-									htmltext = "32047-20.htm";
+									htmltext = "32047-30.htm";
 								}
 							}
 							else if (choice == 2)

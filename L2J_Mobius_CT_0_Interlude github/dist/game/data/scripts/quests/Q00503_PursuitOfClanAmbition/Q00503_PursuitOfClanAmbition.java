@@ -156,7 +156,7 @@ public class Q00503_PursuitOfClanAmbition extends Quest
 			}
 			case "30760-22.htm":
 			{
-				st.setCond(1);
+				st.setCond(13);
 				break;
 			}
 			case "30760-23.htm":
@@ -165,6 +165,14 @@ public class Q00503_PursuitOfClanAmbition extends Quest
 				giveItems(player, PROOF_ASPIRATION, 1);
 				addExpAndSp(player, 0, 250000);
 				st.exitQuest(false, true);
+				finishQuestToClan(player);
+				break;
+			}
+			case "30766-08.htm":
+			{
+				// Cleo breaks the scepter: the quest ends for the leader and the clan members without the Proof of Aspiration.
+				takeItems(player, SCEPTER_JUDGEMENT, -1);
+				st.exitQuest(true);
 				finishQuestToClan(player);
 				break;
 			}
@@ -386,7 +394,7 @@ public class Q00503_PursuitOfClanAmbition extends Quest
 							}
 							else if (memberCond == 13)
 							{
-								htmltext = "30766-24t.htm";
+								htmltext = "30760-24t.htm";
 							}
 						}
 						break;
@@ -714,7 +722,7 @@ public class Q00503_PursuitOfClanAmbition extends Quest
 							final Npc coffer = addSpawn(COFFER, npc.getX(), npc.getY(), npc.getZ(), npc.getHeading(), true, 180000);
 							coffer.broadcastPacket(new NpcSay(coffer, ChatType.NPC_GENERAL, "Curse of the gods on the one that defiles the property of the empire!"));
 						}
-						else if ((element[0] == GRAVE_GUARD) && (getQuestItemsCount(st.getPlayer(), IMP_KEYS) < 6) && (getRandom(50) < chance))
+						else if ((element[0] == GRAVE_GUARD) && (getQuestItemsCount(st.getPlayer(), IMP_KEYS) < 6) && (getRandom(1000000) < chance))
 						{
 							addSpawn(GRAVE_KEYMASTER, player.getX(), player.getY(), player.getZ(), player.getHeading(), true, 0);
 						}

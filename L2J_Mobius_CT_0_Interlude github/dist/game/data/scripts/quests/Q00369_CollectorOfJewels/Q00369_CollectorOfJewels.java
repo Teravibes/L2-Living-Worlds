@@ -157,10 +157,14 @@ public class Q00369_CollectorOfJewels extends Quest
 				final QuestState qs = getQuestState(luckyPlayer, false);
 				if (qs != null)
 				{
-					// memoState is never set, so the step comes from cond: 50 of each before the first turn-in, 200 after it (FPC-651).
-					final boolean firstStep = qs.getCond() < 3;
-					final int itemCount = (firstStep ? 50 : 200);
-					final int cond = (firstStep ? 2 : 4);
+					if (!qs.isCond(1) && !qs.isCond(3))
+					{
+						return;
+					}
+					
+					final boolean first = qs.isCond(1);
+					final int itemCount = first ? 50 : 200;
+					final int cond = first ? 2 : 4;
 					if (giveItemRandomly(luckyPlayer, npc, item.getId(), item.getCount(), itemCount, 1, true) //
 						&& (getQuestItemsCount(luckyPlayer, FLARE_SHARD, FREEZING_SHARD) >= (itemCount * 2)))
 					{

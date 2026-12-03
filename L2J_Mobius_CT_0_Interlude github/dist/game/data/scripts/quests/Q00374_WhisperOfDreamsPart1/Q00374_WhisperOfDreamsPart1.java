@@ -59,7 +59,7 @@ public class Q00374_WhisperOfDreamsPart1 extends Quest
 	public Q00374_WhisperOfDreamsPart1()
 	{
 		super(374, "Whisper of Dreams, Part 1");
-		registerQuestItems(DEATH_WAVE_LIGHT, CAVE_BEAST_TOOTH, SEALED_MYSTERIOUS_STONE, MYSTERIOUS_STONE);
+		registerQuestItems(DEATH_WAVE_LIGHT, CAVE_BEAST_TOOTH, SEALED_MYSTERIOUS_STONE);
 		addStartNpc(MANAKIA);
 		addTalkId(MANAKIA, TORAI);
 		addKillId(CAVE_BEAST, DEATH_WAVE);

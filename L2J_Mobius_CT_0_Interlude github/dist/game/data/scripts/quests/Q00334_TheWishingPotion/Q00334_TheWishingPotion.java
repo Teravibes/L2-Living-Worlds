@@ -381,7 +381,7 @@ public class Q00334_TheWishingPotion extends Quest
 						htmltext = "30738-05.htm";
 					}
 				}
-				else if (cond == 4)
+				else if ((cond == 3) || (cond == 4))
 				{
 					if (checkIngr(st, player))
 					{

@@ -98,6 +98,7 @@ public class Q00229_TestOfWitchcraft extends Quest
 	
 	// Misc
 	private static boolean _drevanulPrinceZeruel = false;
+	private static boolean _orimZeruel = false;
 	private static boolean _swordOfBinding = false;
 	
 	public Q00229_TestOfWitchcraft()
@@ -114,6 +115,18 @@ public class Q00229_TestOfWitchcraft extends Quest
 	public String onEvent(String event, Npc npc, Player player)
 	{
 		String htmltext = event;
+		if (event.equals("zeruel_cleanup"))
+		{
+			_drevanulPrinceZeruel = false;
+			return null;
+		}
+		
+		if (event.equals("orim_zeruel_cleanup"))
+		{
+			_orimZeruel = false;
+			return null;
+		}
+		
 		final QuestState st = getQuestState(player, false);
 		if (st == null)
 		{
@@ -147,6 +160,8 @@ public class Q00229_TestOfWitchcraft extends Quest
 				takeItems(player, ALEXANDRIA_BOOK, 1);
 				giveItems(player, BRIMSTONE_1, 1);
 				addSpawn(DREVANUL_PRINCE_ZERUEL, 70381, 109638, -3726, 0, false, 120000);
+				_orimZeruel = true;
+				startQuestTimer("orim_zeruel_cleanup", 120000, null, player, false);
 				break;
 			}
 			case "30630-16.htm":
@@ -261,11 +276,6 @@ public class Q00229_TestOfWitchcraft extends Quest
 				npc.decayMe();
 				return null;
 			}
-			case "zeruel_cleanup":
-			{
-				_drevanulPrinceZeruel = false;
-				return null;
-			}
 		}
 		
 		return htmltext;
@@ -318,6 +328,12 @@ public class Q00229_TestOfWitchcraft extends Quest
 						else if (cond == 4)
 						{
 							htmltext = "30630-14.htm";
+							if (!_orimZeruel)
+							{
+								addSpawn(DREVANUL_PRINCE_ZERUEL, 70381, 109638, -3726, 0, false, 120000);
+								_orimZeruel = true;
+								startQuestTimer("orim_zeruel_cleanup", 120000, null, player, false);
+							}
 						}
 						else if (cond == 5)
 						{

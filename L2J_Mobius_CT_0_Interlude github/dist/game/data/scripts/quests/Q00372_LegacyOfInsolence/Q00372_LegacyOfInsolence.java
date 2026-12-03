@@ -119,7 +119,11 @@ public class Q00372_LegacyOfInsolence extends Quest
 		}
 		else if (event.startsWith("30844-07-"))
 		{
-			checkAndRewardItems(player, 0, Integer.parseInt(event.substring(9, 10)), WALDERAL);
+			final String result = checkAndRewardItems(player, 0, Integer.parseInt(event.substring(9, 10)), WALDERAL);
+			if (result.endsWith("-07a.htm"))
+			{
+				htmltext = result;
+			}
 		}
 		else if (event.equals("30844-09.htm"))
 		{

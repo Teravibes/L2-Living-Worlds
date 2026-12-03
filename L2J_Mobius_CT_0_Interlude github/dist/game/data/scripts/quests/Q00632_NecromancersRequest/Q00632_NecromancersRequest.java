@@ -147,10 +147,14 @@ public class Q00632_NecromancersRequest extends Quest
 		final Player partyMember = st.getPlayer();
 		for (int undead : UNDEADS)
 		{
-			if ((undead == npc.getId()) && (getRandom(100) < 33))
+			if (undead == npc.getId())
 			{
-				giveItems(partyMember, ZOMBIE_BRAIN, 1);
-				playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+				if (getRandom(100) < 33)
+				{
+					giveItems(partyMember, ZOMBIE_BRAIN, 1);
+					playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+				}
+				
 				return;
 			}
 		}

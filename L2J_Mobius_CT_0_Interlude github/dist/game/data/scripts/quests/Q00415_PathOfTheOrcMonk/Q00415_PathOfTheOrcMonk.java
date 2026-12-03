@@ -326,6 +326,10 @@ public class Q00415_PathOfTheOrcMonk extends Quest
 							st.setCond(19, true);
 							takeItems(player, HORN_OF_BAAR_DRE_VANUL, -1);
 						}
+						else if (cond == 19)
+						{
+							htmltext = "32056-07.htm";
+						}
 						else if (cond == 20)
 						{
 							htmltext = "32056-09.htm";

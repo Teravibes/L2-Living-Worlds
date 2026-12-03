@@ -734,8 +734,8 @@ public class Q00230_TestOfTheSummoner extends Quest
 				if (st.getInt("Almors") == 3)
 				{
 					st.set("Almors", "4");
-					playSound(killer.asPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
-					giveItems(killer.asPlayer(), CRYSTAL_OF_DEFEAT_1, 1);
+					playSound(st.getPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
+					giveItems(st.getPlayer(), CRYSTAL_OF_DEFEAT_1, 1);
 				}
 				break;
 			}
@@ -744,8 +744,8 @@ public class Q00230_TestOfTheSummoner extends Quest
 				if (st.getInt("Camoniell") == 3)
 				{
 					st.set("Camoniell", "4");
-					playSound(killer.asPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
-					giveItems(killer.asPlayer(), CRYSTAL_OF_DEFEAT_2, 1);
+					playSound(st.getPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
+					giveItems(st.getPlayer(), CRYSTAL_OF_DEFEAT_2, 1);
 				}
 				break;
 			}
@@ -754,8 +754,8 @@ public class Q00230_TestOfTheSummoner extends Quest
 				if (st.getInt("Belthus") == 3)
 				{
 					st.set("Belthus", "4");
-					playSound(killer.asPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
-					giveItems(killer.asPlayer(), CRYSTAL_OF_DEFEAT_3, 1);
+					playSound(st.getPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
+					giveItems(st.getPlayer(), CRYSTAL_OF_DEFEAT_3, 1);
 				}
 				break;
 			}
@@ -764,8 +764,8 @@ public class Q00230_TestOfTheSummoner extends Quest
 				if (st.getInt("Basilla") == 3)
 				{
 					st.set("Basilla", "4");
-					playSound(killer.asPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
-					giveItems(killer.asPlayer(), CRYSTAL_OF_DEFEAT_4, 1);
+					playSound(st.getPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
+					giveItems(st.getPlayer(), CRYSTAL_OF_DEFEAT_4, 1);
 				}
 				break;
 			}
@@ -774,8 +774,8 @@ public class Q00230_TestOfTheSummoner extends Quest
 				if (st.getInt("Celestiel") == 3)
 				{
 					st.set("Celestiel", "4");
-					playSound(killer.asPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
-					giveItems(killer.asPlayer(), CRYSTAL_OF_DEFEAT_5, 1);
+					playSound(st.getPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
+					giveItems(st.getPlayer(), CRYSTAL_OF_DEFEAT_5, 1);
 				}
 				break;
 			}
@@ -784,8 +784,8 @@ public class Q00230_TestOfTheSummoner extends Quest
 				if (st.getInt("Brynthea") == 3)
 				{
 					st.set("Brynthea", "4");
-					playSound(killer.asPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
-					giveItems(killer.asPlayer(), CRYSTAL_OF_DEFEAT_6, 1);
+					playSound(st.getPlayer(), QuestSound.ITEMSOUND_QUEST_ITEMGET);
+					giveItems(st.getPlayer(), CRYSTAL_OF_DEFEAT_6, 1);
 				}
 				break;
 			}
@@ -1005,7 +1005,7 @@ public class Q00230_TestOfTheSummoner extends Quest
 			return;
 		}
 		
-		st.addNotifyOfDeath(npc);
+		st.addNotifyOfDeath(player);
 		
 		final int npcId = npc.getId();
 		

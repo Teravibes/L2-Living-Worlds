@@ -179,7 +179,7 @@ public class Q00386_StolenDignity extends Quest
 				}
 				case 9:
 				{
-					return "30843-09.htm";
+					return "30843-09.html";
 				}
 				case 8:
 				{
@@ -706,7 +706,7 @@ public class Q00386_StolenDignity extends Quest
 			{
 				case CRIMSON_DRAKE:
 				{
-					if (getRandom(1000) < 20.200001)
+					if (getRandom(1000) < 202)
 					{
 						giveItemRandomly(qs.getPlayer(), npc, Q_STOLEN_INF_ORE, 1, 0, 1, true);
 					}

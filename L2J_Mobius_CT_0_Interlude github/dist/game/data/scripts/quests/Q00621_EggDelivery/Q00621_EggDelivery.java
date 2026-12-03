@@ -172,7 +172,7 @@ public class Q00621_EggDelivery extends Quest
 				{
 					case JEREMY:
 					{
-						if (cond == 1)
+						if (cond < 6)
 						{
 							htmltext = "31521-04.htm";
 						}

@@ -321,16 +321,21 @@ public class Q00234_FatesWhisper extends Quest
 						}
 						else if (cond == 7)
 						{
-							if (hasQuestItems(player, PIPETTE_KNIFE) && !hasQuestItems(player, RED_PIPETTE_KNIFE))
-							{
-								htmltext = "30833-02.htm";
-							}
-							else
+							if (hasQuestItems(player, RED_PIPETTE_KNIFE))
 							{
 								htmltext = "30833-03.htm";
 								st.setCond(8, true);
 								takeItems(player, RED_PIPETTE_KNIFE, 1);
 								giveItems(player, REORIN_MOLD, 1);
+							}
+							else
+							{
+								if (!hasQuestItems(player, PIPETTE_KNIFE))
+								{
+									giveItems(player, PIPETTE_KNIFE, 1);
+								}
+								
+								htmltext = "30833-02.htm";
 							}
 						}
 						else if (cond > 7)

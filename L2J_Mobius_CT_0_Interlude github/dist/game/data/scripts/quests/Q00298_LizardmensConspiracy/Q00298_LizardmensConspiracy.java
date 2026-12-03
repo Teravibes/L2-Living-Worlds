@@ -153,12 +153,12 @@ public class Q00298_LizardmensConspiracy extends Quest
 			{
 				if (getRandom(100) < 40)
 				{
-					giveItems(player, WHITE_GEM, 1);
-					if (getQuestItemsCount(player, WHITE_GEM) < 50)
+					giveItems(partyMember, WHITE_GEM, 1);
+					if (getQuestItemsCount(partyMember, WHITE_GEM) < 50)
 					{
-						playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+						playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					}
-					else if (getQuestItemsCount(player, RED_GEM) >= 50)
+					else if (getQuestItemsCount(partyMember, RED_GEM) >= 50)
 					{
 						st.setCond(3, true);
 					}
@@ -169,12 +169,12 @@ public class Q00298_LizardmensConspiracy extends Quest
 			{
 				if (getRandom(100) < 45)
 				{
-					giveItems(player, WHITE_GEM, 1);
-					if (getQuestItemsCount(player, WHITE_GEM) < 50)
+					giveItems(partyMember, WHITE_GEM, 1);
+					if (getQuestItemsCount(partyMember, WHITE_GEM) < 50)
 					{
-						playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+						playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					}
-					else if (getQuestItemsCount(player, RED_GEM) >= 50)
+					else if (getQuestItemsCount(partyMember, RED_GEM) >= 50)
 					{
 						st.setCond(3, true);
 					}
@@ -185,12 +185,12 @@ public class Q00298_LizardmensConspiracy extends Quest
 			{
 				if (getRandom(100) < 35)
 				{
-					giveItems(player, WHITE_GEM, 1);
-					if (getQuestItemsCount(player, WHITE_GEM) < 50)
+					giveItems(partyMember, WHITE_GEM, 1);
+					if (getQuestItemsCount(partyMember, WHITE_GEM) < 50)
 					{
-						playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+						playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					}
-					else if (getQuestItemsCount(player, RED_GEM) >= 50)
+					else if (getQuestItemsCount(partyMember, RED_GEM) >= 50)
 					{
 						st.setCond(3, true);
 					}
@@ -202,12 +202,12 @@ public class Q00298_LizardmensConspiracy extends Quest
 			{
 				if (getRandom(100) < 40)
 				{
-					giveItems(player, RED_GEM, 1);
-					if (getQuestItemsCount(player, RED_GEM) < 50)
+					giveItems(partyMember, RED_GEM, 1);
+					if (getQuestItemsCount(partyMember, RED_GEM) < 50)
 					{
-						playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+						playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					}
-					else if (getQuestItemsCount(player, WHITE_GEM) >= 50)
+					else if (getQuestItemsCount(partyMember, WHITE_GEM) >= 50)
 					{
 						st.setCond(3, true);
 					}

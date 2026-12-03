@@ -149,7 +149,7 @@ public class Q00624_TheFinestIngredientsPart1 extends Quest
 				if (getQuestItemsCount(partyMember, TRUNK_OF_NEPENTHES) < 50)
 				{
 					giveItems(partyMember, TRUNK_OF_NEPENTHES, 1);
-					if ((getQuestItemsCount(partyMember, TRUNK_OF_NEPENTHES) >= 50) && (getQuestItemsCount(player, FOOT_OF_BANDERSNATCHLING) >= 50) && (getQuestItemsCount(player, SECRET_SPICE) >= 50))
+					if ((getQuestItemsCount(partyMember, TRUNK_OF_NEPENTHES) >= 50) && (getQuestItemsCount(partyMember, FOOT_OF_BANDERSNATCHLING) >= 50) && (getQuestItemsCount(partyMember, SECRET_SPICE) >= 50))
 					{
 						st.setCond(2, true);
 					}
@@ -166,7 +166,7 @@ public class Q00624_TheFinestIngredientsPart1 extends Quest
 				if (getQuestItemsCount(partyMember, SECRET_SPICE) < 50)
 				{
 					giveItems(partyMember, SECRET_SPICE, 1);
-					if ((getQuestItemsCount(partyMember, SECRET_SPICE) >= 50) && (getQuestItemsCount(player, TRUNK_OF_NEPENTHES) >= 50) && (getQuestItemsCount(player, FOOT_OF_BANDERSNATCHLING) >= 50))
+					if ((getQuestItemsCount(partyMember, SECRET_SPICE) >= 50) && (getQuestItemsCount(partyMember, TRUNK_OF_NEPENTHES) >= 50) && (getQuestItemsCount(partyMember, FOOT_OF_BANDERSNATCHLING) >= 50))
 					{
 						st.setCond(2, true);
 					}
@@ -182,7 +182,7 @@ public class Q00624_TheFinestIngredientsPart1 extends Quest
 				if (getQuestItemsCount(partyMember, FOOT_OF_BANDERSNATCHLING) < 50)
 				{
 					giveItems(partyMember, FOOT_OF_BANDERSNATCHLING, 1);
-					if ((getQuestItemsCount(partyMember, FOOT_OF_BANDERSNATCHLING) >= 50) && (getQuestItemsCount(player, TRUNK_OF_NEPENTHES) >= 50) && (getQuestItemsCount(player, SECRET_SPICE) >= 50))
+					if ((getQuestItemsCount(partyMember, FOOT_OF_BANDERSNATCHLING) >= 50) && (getQuestItemsCount(partyMember, TRUNK_OF_NEPENTHES) >= 50) && (getQuestItemsCount(partyMember, SECRET_SPICE) >= 50))
 					{
 						st.setCond(2, true);
 					}

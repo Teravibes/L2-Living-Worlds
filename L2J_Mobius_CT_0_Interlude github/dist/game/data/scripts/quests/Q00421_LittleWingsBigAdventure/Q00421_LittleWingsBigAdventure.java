@@ -238,7 +238,7 @@ public class Q00421_LittleWingsBigAdventure extends Quest
 							htmltext = "30747-18.htm";
 							
 							final Skill skill = SkillData.getInstance().getSkill(4167, 1);
-							if ((skill != null) && player.isAffectedBySkill(skill.getId()))
+							if ((skill != null) && !player.isAffectedBySkill(skill.getId()))
 							{
 								skill.applyEffects(npc, player);
 							}
@@ -313,7 +313,7 @@ public class Q00421_LittleWingsBigAdventure extends Quest
 		if ((getRandom(100) < 30) && (originalKiller != null))
 		{
 			final Skill skill = SkillData.getInstance().getSkill(4243, 1);
-			if ((skill != null) && originalKiller.isAffectedBySkill(skill.getId()))
+			if ((skill != null) && !originalKiller.isAffectedBySkill(skill.getId()))
 			{
 				skill.applyEffects(npc, originalKiller);
 			}

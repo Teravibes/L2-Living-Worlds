@@ -28,7 +28,7 @@
 		<npc id="20063" x="-12384" y="202940" z="-2800" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-12081" y="202406" z="-2776" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-12081" y="203118" z="-2870" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
-		<npc id="20063" x="-11954" y="202830" z="-3504" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
+		<npc id="20063" x="-11954" y="202830" z="-2856" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-11377" y="202228" z="-2852" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-9191" y="200230" z="-2960" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-8786" y="200789" z="-3123" heading="37852" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
@@ -50,8 +50,8 @@
 		<npc id="20066" x="-6387" y="198605" z="-3161" heading="53851" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-5171" y="202516" z="-3706" heading="23515" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-4602" y="200311" z="-3655" heading="7483" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20357" x="-31823" y="210182" z="-3720" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
-		<npc id="20357" x="-31723" y="210360" z="-3720" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
+		<npc id="20357" x="-31823" y="210182" z="-3368" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
+		<npc id="20357" x="-31723" y="210360" z="-3288" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-30062" y="212953" z="-3723" heading="2724" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-27841" y="213972" z="-3723" heading="4675" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-27283" y="211578" z="-3720" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->

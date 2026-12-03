@@ -9,41 +9,41 @@
 		<npc id="18266" x="-1568" y="167001" z="-3195" heading="816" respawnDelay="60" /> <!-- Treasure Chest -->
 		<npc id="18266" x="-1085" y="176786" z="-3661" heading="36711" respawnDelay="60" /> <!-- Treasure Chest -->
 		<npc id="18266" x="-245" y="169192" z="-3480" heading="50588" respawnDelay="60" /> <!-- Treasure Chest -->
-		<npc id="20059" x="-31594" y="164672" z="-3382" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
+		<npc id="20059" x="-31594" y="164672" z="-2928" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
 		<npc id="20059" x="-26423" y="165134" z="-2928" heading="15241" respawnDelay="20" /> <!-- Hungry Eye -->
-		<npc id="20059" x="-21927" y="167495" z="-3407" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
+		<npc id="20059" x="-21927" y="167495" z="-2944" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
 		<npc id="20059" x="-15397" y="164879" z="-2869" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
 		<npc id="20059" x="-11664" y="168373" z="-2486" heading="19109" respawnDelay="20" /> <!-- Hungry Eye -->
 		<npc id="20059" x="-11537" y="165443" z="-2692" heading="17721" respawnDelay="20" /> <!-- Hungry Eye -->
 		<npc id="20059" x="-11453" y="164455" z="-2480" heading="64872" respawnDelay="20" /> <!-- Hungry Eye -->
-		<npc id="20059" x="-10358" y="165207" z="-3167" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
+		<npc id="20059" x="-10358" y="165207" z="-2272" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
 		<npc id="20059" x="-9355" y="167521" z="-2567" heading="54287" respawnDelay="20" /> <!-- Hungry Eye -->
 		<npc id="20063" x="-27732" y="164516" z="-2928" heading="40701" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-26987" y="163905" z="-2917" heading="59310" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-24478" y="166883" z="-2928" heading="52254" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
-		<npc id="20063" x="-22129" y="168207" z="-3407" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
-		<npc id="20063" x="-21726" y="167495" z="-3407" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
+		<npc id="20063" x="-22129" y="168207" z="-3008" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
+		<npc id="20063" x="-21726" y="167495" z="-2952" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-19865" y="165216" z="-2954" heading="36707" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-16704" y="166527" z="-2452" heading="2508" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-14993" y="164167" z="-2869" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-12037" y="167544" z="-2314" heading="40308" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
-		<npc id="20063" x="-10660" y="166097" z="-3167" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
-		<npc id="20063" x="-9689" y="170725" z="-3427" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
+		<npc id="20063" x="-10660" y="166097" z="-2664" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
+		<npc id="20063" x="-9689" y="170725" z="-3032" heading="0" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
 		<npc id="20063" x="-8313" y="169005" z="-3223" heading="55399" respawnDelay="60" /> <!-- Ol Mahum Shooter -->
-		<npc id="20066" x="-31695" y="164138" z="-3382" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-31293" y="164850" z="-3382" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-31695" y="164138" z="-2928" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-31293" y="164850" z="-2928" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-26310" y="166125" z="-2943" heading="36304" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-25416" y="165677" z="-3363" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-21826" y="167673" z="-3407" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-21726" y="167851" z="-3407" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-21424" y="167317" z="-3407" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-18411" y="165073" z="-3233" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-18009" y="164005" z="-3233" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-25416" y="165677" z="-2928" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-21826" y="167673" z="-2952" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-21726" y="167851" z="-2960" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-21424" y="167317" z="-2968" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-18411" y="165073" z="-2792" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-18009" y="164005" z="-2544" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-13482" y="164994" z="-2625" heading="19325" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-12377" y="166904" z="-2162" heading="26920" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-10791" y="167312" z="-2954" heading="11481" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-10459" y="165385" z="-3167" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-10293" y="170013" z="-3427" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-10459" y="165385" z="-2288" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-10293" y="170013" z="-2880" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-10163" y="168575" z="-2760" heading="8361" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-9085" y="169657" z="-3427" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-8618" y="171272" z="-2812" heading="49548" respawnDelay="20" /> <!-- Ol Mahum Captain -->

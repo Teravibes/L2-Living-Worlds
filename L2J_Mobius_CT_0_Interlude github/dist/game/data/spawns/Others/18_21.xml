@@ -23,8 +23,8 @@
 		<npc id="20026" x="-59113" y="104131" z="-3735" heading="48237" respawnDelay="30" /> <!-- Ruin Zombie -->
 		<npc id="20026" x="-58830" y="109295" z="-3548" heading="47501" respawnDelay="30" /> <!-- Ruin Zombie -->
 		<npc id="20026" x="-57330" y="109304" z="-3624" heading="0" respawnDelay="30" /> <!-- Ruin Zombie -->
-		<npc id="20026" x="-50244" y="105636" z="-3552" heading="0" respawnDelay="30" /> <!-- Ruin Zombie -->
-		<npc id="20026" x="-49439" y="105280" z="-3552" heading="0" respawnDelay="30" /> <!-- Ruin Zombie -->
+		<npc id="20026" x="-50244" y="105636" z="-3240" heading="0" respawnDelay="30" /> <!-- Ruin Zombie -->
+		<npc id="20026" x="-49439" y="105280" z="-3136" heading="0" respawnDelay="30" /> <!-- Ruin Zombie -->
 		<npc id="20026" x="-48345" y="109735" z="-3571" heading="31358" respawnDelay="30" /> <!-- Ruin Zombie -->
 		<npc id="20026" x="-46175" y="112674" z="-3807" heading="3917" respawnDelay="30" /> <!-- Ruin Zombie -->
 		<npc id="20026" x="-43271" y="106861" z="-3275" heading="9602" respawnDelay="30" /> <!-- Ruin Zombie -->
@@ -46,7 +46,7 @@
 		<npc id="20029" x="-50581" y="121873" z="-2831" heading="17913" respawnDelay="30" /> <!-- Ruin Zombie Leader -->
 		<npc id="20029" x="-50043" y="105992" z="-3552" heading="0" respawnDelay="30" /> <!-- Ruin Zombie Leader -->
 		<npc id="20029" x="-49575" y="123213" z="-2843" heading="18882" respawnDelay="30" /> <!-- Ruin Zombie Leader -->
-		<npc id="20029" x="-49339" y="105458" z="-3552" heading="0" respawnDelay="30" /> <!-- Ruin Zombie Leader -->
+		<npc id="20029" x="-49339" y="105458" z="-3152" heading="0" respawnDelay="30" /> <!-- Ruin Zombie Leader -->
 		<npc id="20029" x="-48725" y="121904" z="-2899" heading="4715" respawnDelay="30" /> <!-- Ruin Zombie Leader -->
 		<npc id="20029" x="-48145" y="106713" z="-3335" heading="36293" respawnDelay="30" /> <!-- Ruin Zombie Leader -->
 		<npc id="20029" x="-47330" y="121950" z="-3002" heading="33882" respawnDelay="30" /> <!-- Ruin Zombie Leader -->
@@ -65,7 +65,7 @@
 		<npc id="20035" x="-57632" y="110194" z="-3624" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-57409" y="111004" z="-3334" heading="23529" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-57229" y="109838" z="-3624" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton -->
-		<npc id="20035" x="-57027" y="109838" z="-3624" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton -->
+		<npc id="20035" x="-57027" y="109838" z="-3304" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-57009" y="118233" z="-3039" heading="60737" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-56864" y="111003" z="-3274" heading="46330" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-56814" y="119938" z="-3003" heading="32397" respawnDelay="30" /> <!-- Tracker Skeleton -->
@@ -80,9 +80,9 @@
 		<npc id="20035" x="-51871" y="115010" z="-3588" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-50737" y="118563" z="-2948" heading="22284" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-49941" y="118709" z="-3014" heading="45445" respawnDelay="30" /> <!-- Tracker Skeleton -->
-		<npc id="20035" x="-49702" y="121490" z="-3508" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton -->
+		<npc id="20035" x="-49702" y="121490" z="-2896" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-49622" y="117407" z="-3250" heading="4527" respawnDelay="30" /> <!-- Tracker Skeleton -->
-		<npc id="20035" x="-48694" y="120066" z="-3508" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton -->
+		<npc id="20035" x="-48694" y="120066" z="-3120" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-48302" y="118773" z="-3133" heading="48643" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-47972" y="117861" z="-3264" heading="6854" respawnDelay="30" /> <!-- Tracker Skeleton -->
 		<npc id="20035" x="-47309" y="119580" z="-3190" heading="56332" respawnDelay="30" /> <!-- Tracker Skeleton -->
@@ -112,11 +112,11 @@
 		<npc id="20042" x="-51175" y="117863" z="-2988" heading="6696" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-51153" y="113702" z="-3572" heading="10663" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-51146" y="120328" z="-2934" heading="36292" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
-		<npc id="20042" x="-49841" y="105280" z="-3552" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
+		<npc id="20042" x="-49841" y="105280" z="-3064" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-49700" y="109466" z="-3569" heading="51384" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-49621" y="120566" z="-3008" heading="33653" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-49560" y="108195" z="-3785" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
-		<npc id="20042" x="-49238" y="105280" z="-3552" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
+		<npc id="20042" x="-49238" y="105280" z="-3160" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-48597" y="120641" z="-3129" heading="31187" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-48502" y="110705" z="-3572" heading="21976" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-47382" y="111853" z="-3630" heading="1458" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
@@ -132,13 +132,13 @@
 		<npc id="20042" x="-42317" y="109382" z="-3336" heading="17275" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-42248" y="107213" z="-3252" heading="48133" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-42156" y="108152" z="-3243" heading="45139" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
-		<npc id="20042" x="-41850" y="112188" z="-3264" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
+		<npc id="20042" x="-41850" y="112188" z="-2848" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-41348" y="112010" z="-3264" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-41182" y="111123" z="-3399" heading="62841" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
-		<npc id="20042" x="-41100" y="109074" z="-3484" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
+		<npc id="20042" x="-41100" y="109074" z="-3072" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-40737" y="110060" z="-3298" heading="35131" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-40407" y="114100" z="-3360" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
-		<npc id="20042" x="-40093" y="109074" z="-3484" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
+		<npc id="20042" x="-40093" y="109074" z="-2768" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-38560" y="112840" z="-3031" heading="57876" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20045" x="-59858" y="118062" z="-3352" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-59843" y="121388" z="-3132" heading="33120" respawnDelay="30" /> <!-- Skeleton Scout -->
@@ -162,11 +162,11 @@
 		<npc id="20045" x="-53913" y="107808" z="-3723" heading="8298" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-53706" y="113071" z="-3314" heading="46144" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-53525" y="113833" z="-3290" heading="52986" respawnDelay="30" /> <!-- Skeleton Scout -->
-		<npc id="20045" x="-51871" y="115366" z="-3588" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
-		<npc id="20045" x="-51772" y="116256" z="-3588" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
+		<npc id="20045" x="-51871" y="115366" z="-3272" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
+		<npc id="20045" x="-51772" y="116256" z="-3144" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-50720" y="117039" z="-3148" heading="61366" respawnDelay="30" /> <!-- Skeleton Scout -->
-		<npc id="20045" x="-50563" y="115900" z="-3588" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
-		<npc id="20045" x="-49198" y="120956" z="-3508" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
+		<npc id="20045" x="-50563" y="115900" z="-3248" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
+		<npc id="20045" x="-49198" y="120956" z="-3008" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-48073" y="120915" z="-3130" heading="27102" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-47360" y="120516" z="-3259" heading="34409" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-47265" y="109501" z="-3785" heading="42878" respawnDelay="30" /> <!-- Skeleton Scout -->
@@ -179,7 +179,7 @@
 		<npc id="20045" x="-44403" y="112344" z="-3807" heading="44850" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-43901" y="116860" z="-3570" heading="37112" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-42305" y="108767" z="-3219" heading="41035" respawnDelay="30" /> <!-- Skeleton Scout -->
-		<npc id="20045" x="-40899" y="109074" z="-3484" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
+		<npc id="20045" x="-40899" y="109074" z="-2928" heading="0" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-40882" y="110681" z="-3345" heading="60102" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-40429" y="115566" z="-3144" heading="14038" respawnDelay="30" /> <!-- Skeleton Scout -->
 		<npc id="20045" x="-39811" y="110330" z="-3321" heading="36614" respawnDelay="30" /> <!-- Skeleton Scout -->
@@ -204,12 +204,12 @@
 		<npc id="20051" x="-57338" y="111945" z="-3092" heading="21875" respawnDelay="30" /> <!-- Skeleton Bowman -->
 		<npc id="20051" x="-56528" y="109866" z="-3208" heading="50249" respawnDelay="30" /> <!-- Skeleton Bowman -->
 		<npc id="20051" x="-55980" y="120296" z="-2978" heading="20033" respawnDelay="30" /> <!-- Skeleton Bowman -->
-		<npc id="20051" x="-55971" y="111908" z="-3460" heading="0" respawnDelay="30" /> <!-- Skeleton Bowman -->
+		<npc id="20051" x="-55971" y="111908" z="-3136" heading="0" respawnDelay="30" /> <!-- Skeleton Bowman -->
 		<npc id="20051" x="-55561" y="114744" z="-3136" heading="24742" respawnDelay="30" /> <!-- Skeleton Bowman -->
 		<npc id="20051" x="-55467" y="110662" z="-3460" heading="0" respawnDelay="30" /> <!-- Skeleton Bowman -->
 		<npc id="20051" x="-54604" y="120774" z="-3116" heading="0" respawnDelay="30" /> <!-- Skeleton Bowman -->
 		<npc id="20051" x="-51468" y="115010" z="-3588" heading="0" respawnDelay="30" /> <!-- Skeleton Bowman -->
-		<npc id="20051" x="-51066" y="115366" z="-3588" heading="0" respawnDelay="30" /> <!-- Skeleton Bowman -->
+		<npc id="20051" x="-51066" y="115366" z="-3256" heading="0" respawnDelay="30" /> <!-- Skeleton Bowman -->
 		<npc id="20051" x="-50161" y="115544" z="-3588" heading="0" respawnDelay="30" /> <!-- Skeleton Bowman -->
 		<npc id="20051" x="-49499" y="116495" z="-3321" heading="53415" respawnDelay="30" /> <!-- Skeleton Bowman -->
 		<npc id="20054" x="-59658" y="110868" z="-3478" heading="46651" respawnDelay="30" /> <!-- Ruin Spartoi -->
@@ -217,7 +217,7 @@
 		<npc id="20054" x="-59221" y="114490" z="-3092" heading="36393" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-58352" y="114072" z="-3240" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-58169" y="112033" z="-3087" heading="25717" respawnDelay="30" /> <!-- Ruin Spartoi -->
-		<npc id="20054" x="-55769" y="111196" z="-3460" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
+		<npc id="20054" x="-55769" y="111196" z="-3152" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-55120" y="107052" z="-3720" heading="27972" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-54967" y="108015" z="-3731" heading="19808" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-54693" y="114431" z="-3222" heading="36607" respawnDelay="30" /> <!-- Ruin Spartoi -->
@@ -229,10 +229,10 @@
 		<npc id="20054" x="-52091" y="109146" z="-3718" heading="41064" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-51860" y="111150" z="-3585" heading="17614" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-51057" y="112756" z="-3572" heading="9097" respawnDelay="30" /> <!-- Ruin Spartoi -->
-		<npc id="20054" x="-50664" y="115722" z="-3588" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
+		<npc id="20054" x="-50664" y="115722" z="-3256" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-50462" y="115010" z="-3588" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-50008" y="108045" z="-3720" heading="61492" respawnDelay="30" /> <!-- Ruin Spartoi -->
-		<npc id="20054" x="-49640" y="105280" z="-3552" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
+		<npc id="20054" x="-49640" y="105280" z="-3064" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-49440" y="105636" z="-3552" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-49364" y="112180" z="-3571" heading="24295" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-49193" y="110501" z="-3637" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
@@ -252,7 +252,7 @@
 		<npc id="20054" x="-42938" y="118889" z="-3559" heading="36362" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-42179" y="111051" z="-3558" heading="54963" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-41664" y="110447" z="-3339" heading="47890" respawnDelay="30" /> <!-- Ruin Spartoi -->
-		<npc id="20054" x="-41649" y="112188" z="-3264" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
+		<npc id="20054" x="-41649" y="112188" z="-2872" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-41194" y="116113" z="-3157" heading="26108" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-41011" y="114456" z="-3360" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20059" x="-54548" y="130736" z="-3012" heading="65337" respawnDelay="20" /> <!-- Hungry Eye -->
@@ -308,9 +308,9 @@
 		<npc id="20359" x="-51889" y="125954" z="-3236" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-50926" y="125315" z="-3007" heading="42656" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-50406" y="127457" z="-2993" heading="10528" respawnDelay="20" /> <!-- Ratman Warrior -->
-		<npc id="20359" x="-49716" y="128867" z="-3156" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
+		<npc id="20359" x="-49716" y="128867" z="-2712" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-49531" y="125430" z="-2963" heading="5021" respawnDelay="20" /> <!-- Ratman Warrior -->
-		<npc id="20359" x="-49314" y="129223" z="-3156" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
+		<npc id="20359" x="-49314" y="129223" z="-2744" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-48112" y="123165" z="-2843" heading="54184" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-47999" y="128412" z="-2544" heading="62926" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-43741" y="127604" z="-2976" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->

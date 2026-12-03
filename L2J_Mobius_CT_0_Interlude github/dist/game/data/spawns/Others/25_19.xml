@@ -3,7 +3,7 @@
 	<spawn name="25_19">
 		<npc id="20679" x="164062" y="38216" z="-3430" heading="0" respawnDelay="27" /> <!-- Marsh Stalker -->
 		<npc id="20679" x="164667" y="38928" z="-3430" heading="0" respawnDelay="27" /> <!-- Marsh Stalker -->
-		<npc id="20679" x="165042" y="44228" z="-3860" heading="0" respawnDelay="27" /> <!-- Marsh Stalker -->
+		<npc id="20679" x="165042" y="44228" z="-3544" heading="0" respawnDelay="27" /> <!-- Marsh Stalker -->
 		<npc id="20679" x="165810" y="34604" z="-3789" heading="44425" respawnDelay="27" /> <!-- Marsh Stalker -->
 		<npc id="20679" x="166155" y="44182" z="-3634" heading="51181" respawnDelay="27" /> <!-- Marsh Stalker -->
 		<npc id="20679" x="166386" y="56890" z="-4142" heading="54001" respawnDelay="27" /> <!-- Marsh Stalker -->
@@ -33,14 +33,14 @@
 		<npc id="21017" x="165165" y="51617" z="-3907" heading="62197" respawnDelay="27" /> <!-- Fallen Orc -->
 		<npc id="21017" x="165445" y="44940" z="-3860" heading="0" respawnDelay="27" /> <!-- Fallen Orc -->
 		<npc id="21017" x="166527" y="46145" z="-3702" heading="13240" respawnDelay="27" /> <!-- Fallen Orc -->
-		<npc id="21017" x="166634" y="34096" z="-4044" heading="0" respawnDelay="27" /> <!-- Fallen Orc -->
+		<npc id="21017" x="166634" y="34096" z="-3376" heading="0" respawnDelay="27" /> <!-- Fallen Orc -->
 		<npc id="21017" x="168232" y="46882" z="-3924" heading="0" respawnDelay="27" /> <!-- Fallen Orc -->
 		<npc id="21017" x="169972" y="41996" z="-4854" heading="64290" respawnDelay="27" /> <!-- Fallen Orc -->
 		<npc id="21017" x="170886" y="43578" z="-4836" heading="40078" respawnDelay="27" /> <!-- Fallen Orc -->
 		<npc id="21017" x="171302" y="42115" z="-4938" heading="46933" respawnDelay="27" /> <!-- Fallen Orc -->
 		<npc id="21017" x="172558" y="41887" z="-4933" heading="27391" respawnDelay="27" /> <!-- Fallen Orc -->
 		<npc id="21017" x="173381" y="42700" z="-4927" heading="53050" respawnDelay="27" /> <!-- Fallen Orc -->
-		<npc id="21018" x="165713" y="50008" z="-4216" heading="0" respawnDelay="27" /> <!-- Ancient Gargoyle -->
+		<npc id="21018" x="165713" y="50008" z="-3808" heading="0" respawnDelay="27" /> <!-- Ancient Gargoyle -->
 		<npc id="21018" x="166629" y="53566" z="-4209" heading="19650" respawnDelay="27" /> <!-- Ancient Gargoyle -->
 		<npc id="21018" x="166983" y="50728" z="-4110" heading="42835" respawnDelay="27" /> <!-- Ancient Gargoyle -->
 		<npc id="21018" x="167296" y="49070" z="-3932" heading="324" respawnDelay="27" /> <!-- Ancient Gargoyle -->

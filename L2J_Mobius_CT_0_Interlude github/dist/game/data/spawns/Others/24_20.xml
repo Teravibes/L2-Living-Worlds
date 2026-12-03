@@ -62,7 +62,7 @@
 		<npc id="20633" x="144554" y="77826" z="-2712" heading="0" respawnDelay="23" /> <!-- Taik Orc Shaman -->
 		<npc id="20633" x="144947" y="73802" z="-3382" heading="10415" respawnDelay="23" /> <!-- Taik Orc Shaman -->
 		<npc id="20633" x="147085" y="77389" z="-3180" heading="20022" respawnDelay="23" /> <!-- Taik Orc Shaman -->
-		<npc id="20633" x="148050" y="73216" z="-3500" heading="0" respawnDelay="23" /> <!-- Taik Orc Shaman -->
+		<npc id="20633" x="148050" y="73216" z="-3032" heading="0" respawnDelay="23" /> <!-- Taik Orc Shaman -->
 		<npc id="20633" x="148267" y="76892" z="-3252" heading="19388" respawnDelay="23" /> <!-- Taik Orc Shaman -->
 		<npc id="20633" x="148638" y="74556" z="-3194" heading="47047" respawnDelay="23" /> <!-- Taik Orc Shaman -->
 		<npc id="20633" x="149551" y="74861" z="-3384" heading="16622" respawnDelay="23" /> <!-- Taik Orc Shaman -->
@@ -82,7 +82,7 @@
 		<npc id="20634" x="143850" y="78004" z="-2568" heading="0" respawnDelay="23" /> <!-- Taik Orc Captain -->
 		<npc id="20634" x="144253" y="78004" z="-2700" heading="0" respawnDelay="23" /> <!-- Taik Orc Captain -->
 		<npc id="20634" x="147965" y="75991" z="-3220" heading="29496" respawnDelay="23" /> <!-- Taik Orc Captain -->
-		<npc id="20634" x="148553" y="73750" z="-3500" heading="0" respawnDelay="23" /> <!-- Taik Orc Captain -->
+		<npc id="20634" x="148553" y="73750" z="-3088" heading="0" respawnDelay="23" /> <!-- Taik Orc Captain -->
 		<npc id="20634" x="148892" y="75985" z="-3342" heading="58122" respawnDelay="23" /> <!-- Taik Orc Captain -->
 		<npc id="20634" x="149460" y="72860" z="-3500" heading="0" respawnDelay="23" /> <!-- Taik Orc Captain -->
 		<npc id="20634" x="150166" y="73127" z="-3365" heading="51491" respawnDelay="23" /> <!-- Taik Orc Captain -->
@@ -114,7 +114,7 @@
 		<npc id="20636" x="135137" y="86903" z="-3540" heading="46522" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20636" x="135138" y="86117" z="-3389" heading="51061" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20636" x="135682" y="81857" z="-3523" heading="10213" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
-		<npc id="20636" x="135690" y="84692" z="-3736" heading="0" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
+		<npc id="20636" x="135690" y="84692" z="-2840" heading="0" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20636" x="135704" y="80515" z="-3607" heading="32392" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20636" x="139962" y="86019" z="-3467" heading="6638" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20636" x="140460" y="85185" z="-3368" heading="5612" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
@@ -153,7 +153,7 @@
 		<npc id="20639" x="138973" y="85654" z="-3480" heading="24240" respawnDelay="23" /> <!-- Mirror -->
 		<npc id="20639" x="139770" y="87056" z="-3480" heading="0" respawnDelay="23" /> <!-- Mirror -->
 		<npc id="20639" x="157666" y="67883" z="-3528" heading="39915" respawnDelay="23" /> <!-- Mirror -->
-		<npc id="20639" x="158294" y="66718" z="-3336" heading="37" respawnDelay="23" /> <!-- Mirror -->
+		<npc id="20639" x="158294" y="66718" z="-3696" heading="37" respawnDelay="23" /> <!-- Mirror -->
 		<npc id="20640" x="136942" y="93826" z="-3677" heading="59971" respawnDelay="23" /> <!-- Harit Lizardman -->
 		<npc id="20640" x="139382" y="93076" z="-3699" heading="57295" respawnDelay="23" /> <!-- Harit Lizardman -->
 		<npc id="20640" x="139466" y="91098" z="-3796" heading="0" respawnDelay="23" /> <!-- Harit Lizardman -->
@@ -198,7 +198,7 @@
 		<npc id="20641" x="150093" y="82895" z="-3469" heading="40619" respawnDelay="23" /> <!-- Harit Lizardman Grunt -->
 		<npc id="20641" x="150354" y="83776" z="-3453" heading="26729" respawnDelay="23" /> <!-- Harit Lizardman Grunt -->
 		<npc id="20641" x="151105" y="84802" z="-3358" heading="13995" respawnDelay="23" /> <!-- Harit Lizardman Grunt -->
-		<npc id="20641" x="157349" y="75504" z="-3057" heading="0" respawnDelay="23" /> <!-- Harit Lizardman Grunt -->
+		<npc id="20641" x="157349" y="75504" z="-3480" heading="0" respawnDelay="23" /> <!-- Harit Lizardman Grunt -->
 		<npc id="20641" x="158095" y="76306" z="-3195" heading="0" respawnDelay="23" /> <!-- Harit Lizardman Grunt -->
 		<npc id="20641" x="158815" y="76557" z="-3057" heading="0" respawnDelay="23" /> <!-- Harit Lizardman Grunt -->
 		<npc id="20641" x="159244" y="69873" z="-3234" heading="46009" respawnDelay="23" /> <!-- Harit Lizardman Grunt -->
@@ -297,7 +297,7 @@
 		<npc id="20645" x="154765" y="93096" z="-3728" heading="34508" respawnDelay="23" /> <!-- Harit Lizardman Matriarch -->
 		<npc id="20645" x="154785" y="92208" z="-3690" heading="47803" respawnDelay="23" /> <!-- Harit Lizardman Matriarch -->
 		<npc id="20645" x="154866" y="79690" z="-3183" heading="41365" respawnDelay="23" /> <!-- Harit Lizardman Matriarch -->
-		<npc id="20645" x="155587" y="77328" z="-3248" heading="0" respawnDelay="23" /> <!-- Harit Lizardman Matriarch -->
+		<npc id="20645" x="155587" y="77328" z="-2888" heading="0" respawnDelay="23" /> <!-- Harit Lizardman Matriarch -->
 		<npc id="20645" x="155789" y="92277" z="-3629" heading="1452" respawnDelay="23" /> <!-- Harit Lizardman Matriarch -->
 		<npc id="20645" x="156708" y="75744" z="-3522" heading="0" respawnDelay="23" /> <!-- Harit Lizardman Matriarch -->
 		<npc id="20645" x="157006" y="72607" z="-3668" heading="43600" respawnDelay="23" /> <!-- Harit Lizardman Matriarch -->

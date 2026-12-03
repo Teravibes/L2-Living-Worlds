@@ -56,3 +56,8 @@ Branch `fix/validator-data-bugs` (off main, one commit per bullet):
 9. multisell 600016.xml:100 -> 2395; 697.xml:168 -> 2391
 10. Seeds.xml 16 rows (conditional, see refs)
 Branch `fix/spawn-ground-snap` (off main): Spawn.java:554 squared true -> false.
+
+## Independent review
+- Batch A (config, sellbuff, chamberlain, Core cube, Keplon, Valakas, ground snap): all AGREE on the in-game path. Core cube matches retail (L2jBrasil teleporter/31842.htm: "Return to the 3rd floor" / "Go above ground"). Keplon matches retail (Quest-list button). Valakas: correct but latent (no page sends an empty `Script ValakasTeleporters` to those NPCs); PR text says so. Ground snap: concern on flyers checked by me: of the ~1307 moved points, 1092 sit 18-299 BELOW the floor (underground) and 215 above (Hungry Eye, winds, ghosts: server movement already puts them on the geodata floor once they move); only 3 RaidBoss points. Keep, with the PR note.
+- Batch B (spawn z/duplicate, Light weapons, multisell ids, Seeds rows): all AGREE. Retail confirms: L2jBrasil has no skill 3498 and no skills on "_light" weapons; its seeds.csv has none of the 16 removed seeds. Nit: three weapons keep an empty `<skills>` block (parses safely: DocumentItem.java:269-295, ItemTemplate.java:170) -> remove the empty element in the fix round.
+- RETAIL (new, for him): 14 retail Interlude seeds are missing from Seeds.xml on main (5045, 5679, 6735, 6740, 6746, 6752, 6761, 6766, 6772, 6778, 8523-8526), incl. castle 8's level 82/85 crops. Items exist.

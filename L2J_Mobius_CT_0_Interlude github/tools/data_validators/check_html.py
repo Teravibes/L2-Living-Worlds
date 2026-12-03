@@ -322,9 +322,11 @@ def _check(md, ix, add, line, cmd, owner, cls):
         toks = c.split()
         lst = toks[1] if len(toks) > 1 else "NORMAL"
         lists = md.teleports.get(owner, {})
-        if lst not in lists:
+        if word == "teleport" and (len(toks) != 3 or not toks[2].isdigit()):  # Teleporter.java:79-93: exactly two tokens after 'teleport', the index numeric (StringUtil.isNumeric)
+            add("TELEPORT_BAD", line, c, f"'{c}': teleport needs a list name and a non-negative numeric index, the server ignores the command")
+        elif lst not in lists:
             add("TELEPORT_BAD", line, c, f"'{c}': NPC {owner} has no teleport list '{lst}' (has {sorted(lists) or 'none'})")
-        elif word == "teleport" and len(toks) == 3 and _num(toks[2], -1) >= lists[lst]:
+        elif word == "teleport" and _num(toks[2], -1) >= lists[lst]:
             add("TELEPORT_BAD", line, c, f"'{c}': list '{lst}' of NPC {owner} has {lists[lst]} locations, index {toks[2]} is out of range")
     elif known and (("Doorman" in md.chain(cls) and word.startswith("tele")) or (cls == "DungeonGatekeeper" and word.startswith(("necro", "cata", "exit", "goto")))):
         toks = c.split()

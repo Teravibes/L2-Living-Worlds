@@ -125,9 +125,9 @@ class HtmlChecks(unittest.TestCase):
         self.fk.page("teleporter/300.htm", b("showTeleports"), b("teleport NORMAL 0"))
         self.fk.page("doorman/400.htm", b("tele 0"))
         self.assertNotIn("TELEPORT_BAD", {c for c, _ in self.fk.hits()})
-        self.fk.page("teleporter/300.htm", b("showTeleports X"), b("teleport NORMAL 4"))
+        self.fk.page("teleporter/300.htm", b("showTeleports X"), b("teleport NORMAL 4"), b("teleport NORMAL"), b("teleport NORMAL -1"))
         self.fk.page("doorman/400.htm", b("tele 3"))
-        self.assertEqual(len([1 for c, _ in self.fk.hits() if c == "TELEPORT_BAD"]), 3)
+        self.assertEqual(len([1 for c, _ in self.fk.hits() if c == "TELEPORT_BAD"]), 5)
 
     def test_command_unhandled(self):
         self.fk.page("default/100.htm", b("showTeleports"))

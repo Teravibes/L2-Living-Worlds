@@ -1743,9 +1743,10 @@ final class PhantomLivingAdapter
 	 * @param phantom the bot
 	 * @param itemId the piece
 	 * @param slot the slot the GM chose
+	 * @param enchant the enchant level of the new piece, set before it is equipped (0 for none)
 	 * @return null when it is worn, else why not (then nothing changed)
 	 */
-	public String livingGiveGear(Player phantom, int itemId, LivingGear.Slot slot)
+	public String livingGiveGear(Player phantom, int itemId, LivingGear.Slot slot, int enchant)
 	{
 		// Fishing or riding, its real weapon (and shield) are in the bag and come back on when it stops (livingStopFishing, livingDismount),
 		// pushing the gift off again, and the rod in its hands would be taken for the worn weapon and destroyed.
@@ -1809,6 +1810,10 @@ final class PhantomLivingAdapter
 		final Item given = inventory.addItem(ItemProcessType.REWARD, itemId, 1, phantom, null);
 		if (given != null)
 		{
+			if (enchant > 0)
+			{
+				given.setEnchantLevel(enchant); // before equipping, so the enchant bonuses apply on equip
+			}
 			inventory.equipItem(given);
 		}
 		if ((given == null) || !given.isEquipped())

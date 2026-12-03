@@ -85,8 +85,8 @@ public class Q00010_IntoTheWorld extends Quest
 			}
 			case "30533-05.htm":
 			{
-				giveItems(player, SOE_GIRAN, 1);
-				rewardItems(player, MARK_OF_TRAVELER, 1);
+				giveItems(player, MARK_OF_TRAVELER, 1);
+				rewardItems(player, SOE_GIRAN, 1);
 				st.exitQuest(false, true);
 				break;
 			}

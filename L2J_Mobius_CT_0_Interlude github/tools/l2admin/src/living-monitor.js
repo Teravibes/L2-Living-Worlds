@@ -182,7 +182,9 @@ async function lpRefresh(){
 }
 async function lpRenderFromHandle(fh){
   try{
-    const text = await (await fh.getFile()).text();
+    const file = await fh.getFile();
+    lpState.snapFileTime = file.lastModified; // wall time the server last wrote it (generatedAt is sim time: Give item's server-off check uses this)
+    const text = await file.text();
     lpState.market = null;
     await lpLoadMarket();
     lpRenderData(JSON.parse(text));

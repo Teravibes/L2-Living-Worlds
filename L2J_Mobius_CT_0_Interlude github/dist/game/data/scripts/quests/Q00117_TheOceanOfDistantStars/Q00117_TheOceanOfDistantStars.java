@@ -257,7 +257,7 @@ public class Q00117_TheOceanOfDistantStars extends Quest
 			return;
 		}
 		
-		if (giveItemRandomly(killer, npc, GREY_STAR, 1, 1, 0.2, true))
+		if (giveItemRandomly(qs.getPlayer(), npc, GREY_STAR, 1, 1, 0.2, true))
 		{
 			qs.setCond(8);
 		}

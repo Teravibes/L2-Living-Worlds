@@ -222,7 +222,7 @@ public class Q00212_TrialOfDuty extends Quest
 					{
 						if (cond == 10)
 						{
-							if (player.getLevel() < 35)
+							if (player.getLevel() < 36)
 							{
 								htmltext = "30655-01.htm";
 							}

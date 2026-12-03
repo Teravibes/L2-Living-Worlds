@@ -157,8 +157,14 @@ public class Q00369_CollectorOfJewels extends Quest
 				final QuestState qs = getQuestState(luckyPlayer, false);
 				if (qs != null)
 				{
-					final int itemCount = (qs.isMemoState(1) ? 50 : 200);
-					final int cond = (qs.isMemoState(1) ? 2 : 4);
+					if (!qs.isCond(1) && !qs.isCond(3))
+					{
+						return;
+					}
+					
+					final boolean first = qs.isCond(1);
+					final int itemCount = first ? 50 : 200;
+					final int cond = first ? 2 : 4;
 					if (giveItemRandomly(luckyPlayer, npc, item.getId(), item.getCount(), itemCount, 1, true) //
 						&& (getQuestItemsCount(luckyPlayer, FLARE_SHARD, FREEZING_SHARD) >= (itemCount * 2)))
 					{

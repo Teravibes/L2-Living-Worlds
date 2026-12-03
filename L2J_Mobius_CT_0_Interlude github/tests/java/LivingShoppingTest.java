@@ -2401,12 +2401,12 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final ColdLife.Context context = storageContext(20, null);
 		final ColdBot given = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
 		final ColdBot found = bot(15, "Near Woods", 4800L, 10L, 1L, 2000);
-		check("the Bag slot puts a simulated bot's material in its bag (BotItems)", (GiveItems.bagCold(given, IRON_ORE, 30L, true, false, context, new ArrayList<>()) == 30L) && (given.getItems().held(IRON_ORE) == 30L));
+		check("the Bag slot puts a simulated bot's material in its bag (BotItems)", (GiveItems.bagCold(given, IRON_ORE, 30L, true, false, context, new ArrayList<>(), 0) == 30L) && (given.getItems().held(IRON_ORE) == 30L));
 		found.getItems().takeIn(IRON_ORE, 30L);
 		check("a given material is kept no more than a found one", ColdLife.keep(given, context).getOrDefault(IRON_ORE, 0L).equals(ColdLife.keep(found, context).getOrDefault(IRON_ORE, 0L)));
 		final BotItems.Visit sold = given.getItems().visit(ColdLife.keep(given, context), 10, context.storage().catalog());
 		check("a town visit sells the given ore as it would a found one", (sold.sold().getOrDefault(IRON_ORE, 0L) == 30L) && (given.getItems().held(IRON_ORE) == 0L));
-		check("a stack stops at one stack, as its live character holds it", (GiveItems.bagCold(given, IRON_ORE, Integer.MAX_VALUE, true, false, context, new ArrayList<>()) == Integer.MAX_VALUE) && (GiveItems.bagCold(given, IRON_ORE, 5L, true, false, context, new ArrayList<>()) == 0L));
+		check("a stack stops at one stack, as its live character holds it", (GiveItems.bagCold(given, IRON_ORE, Integer.MAX_VALUE, true, false, context, new ArrayList<>(), 0) == Integer.MAX_VALUE) && (GiveItems.bagCold(given, IRON_ORE, 5L, true, false, context, new ArrayList<>(), 0) == 0L));
 	}
 
 	static void testGiveBagGearCheck() throws Exception
@@ -2418,12 +2418,12 @@ public class LivingShoppingTest extends LivingTestFixtures
 		bot.setGear("weapon:11,chest:22");
 		final String before = bot.getGear();
 		final List<DecisionLog.Event> events = new ArrayList<>();
-		GiveItems.bagCold(bot, 13, 1L, false, true, context, events);
+		GiveItems.bagCold(bot, 13, 1L, false, true, context, events, 0);
 		check("the given D sword is worn at once (was " + before + ", now " + bot.getGear() + ")", Integer.valueOf(13).equals(LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON)) && (bot.getItems().held(13) == 0L));
 		check("the sword it wore goes to its bag, and the change is logged", (bot.getItems().held(11) == 1L) && events.stream().anyMatch(e -> e.text().startsWith("Put on Sword of D")));
 		final ColdBot plain = bot(20, "Near Woods", 0L, 10L, 2L, 5000);
 		plain.setGear(before);
-		GiveItems.bagCold(plain, IRON_ORE, 5L, true, false, context, new ArrayList<>());
+		GiveItems.bagCold(plain, IRON_ORE, 5L, true, false, context, new ArrayList<>(), 0);
 		check("a material changes nothing it wears", before.equals(plain.getGear()));
 	}
 

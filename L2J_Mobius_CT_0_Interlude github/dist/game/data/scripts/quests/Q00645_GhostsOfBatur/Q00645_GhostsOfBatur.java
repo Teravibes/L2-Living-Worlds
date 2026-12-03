@@ -54,6 +54,7 @@ public class Q00645_GhostsOfBatur extends Quest
 	public Q00645_GhostsOfBatur()
 	{
 		super(645, "Ghosts of Batur");
+		registerQuestItems(CURSED_GRAVE_GOODS);
 		addStartNpc(KARUDA);
 		addTalkId(KARUDA);
 		addKillId(22007, 22009, 22010, 22011, 22012, 22013, 22014, 22015, 22016);
@@ -125,14 +126,14 @@ public class Q00645_GhostsOfBatur extends Quest
 		if ((player != null) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, npc, player, false) && (getRandom(100) < 75))
 		{
 			final QuestState qs = getQuestState(player, false);
-			giveItems(killer, CURSED_GRAVE_GOODS, 1);
-			if (qs.isCond(1) && (getQuestItemsCount(killer, CURSED_GRAVE_GOODS) >= 500))
+			giveItems(player, CURSED_GRAVE_GOODS, 1);
+			if (qs.isCond(1) && (getQuestItemsCount(player, CURSED_GRAVE_GOODS) >= 180))
 			{
 				qs.setCond(2, true);
 			}
 			else
 			{
-				playSound(killer, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+				playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 			}
 		}
 	}

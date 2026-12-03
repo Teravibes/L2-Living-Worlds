@@ -684,7 +684,7 @@ public class FakePlayerChatManager implements IXmlReader
 	// Called from ChatTrade when a real player uses trade (+) chat.
 	public void overheardTradeChat(Player speaker, String text)
 	{
-		if (SOCIAL_ENABLED && (speaker != null) && (text != null) && !text.isEmpty())
+		if (SOCIAL_ENABLED && (speaker != null) && !speaker.isBotIgnored() && (text != null) && !text.isEmpty())
 		{
 			// A WTS/WTB ad may make one relevant bot PM the player to set up a real trade. The responder
 			// calls the LLM (to read slang) so it runs off-thread; plain banter handles everything else.
@@ -1634,7 +1634,7 @@ public class FakePlayerChatManager implements IXmlReader
 	// Called from ChatGeneral when a real player uses normal (say) chat.
 	public void overheardSay(Player speaker, String text)
 	{
-		if (SOCIAL_ENABLED && (speaker != null) && (text != null) && !text.isEmpty())
+		if (SOCIAL_ENABLED && (speaker != null) && !speaker.isBotIgnored() && (text != null) && !text.isEmpty())
 		{
 			reactToChat(speaker, speaker.getName(), text, false, "SAY");
 		}
@@ -1645,7 +1645,7 @@ public class FakePlayerChatManager implements IXmlReader
 	// yet, so this is conversational fluff for now).
 	public void overheardShout(Player speaker, String text)
 	{
-		if (!SOCIAL_ENABLED || (speaker == null) || (text == null) || text.isEmpty())
+		if (!SOCIAL_ENABLED || (speaker == null) || speaker.isBotIgnored() || (text == null) || text.isEmpty())
 		{
 			return;
 		}
@@ -2495,7 +2495,7 @@ public class FakePlayerChatManager implements IXmlReader
 		{
 			false
 		};
-		World.getInstance().forEachVisibleObjectInRange(npc, Player.class, range, player -> found[0] = true);
+		World.getInstance().forEachVisibleObjectInRange(npc, Player.class, range, player -> found[0] |= !player.isBotIgnored());
 		return found[0];
 	}
 

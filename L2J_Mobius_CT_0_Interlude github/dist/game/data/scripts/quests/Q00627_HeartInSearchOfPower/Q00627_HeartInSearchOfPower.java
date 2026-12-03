@@ -139,7 +139,7 @@ public class Q00627_HeartInSearchOfPower extends Quest
 			}
 			else
 			{
-				htmltext = "31518-7.htm";
+				htmltext = "31518-04.htm";
 			}
 		}
 		

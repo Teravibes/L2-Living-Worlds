@@ -192,6 +192,15 @@ public abstract class AbstractEffect
 	}
 	
 	/**
+	 * Living World: whether this effect restores HP as a heal, so a module's heal listener is told about it (never drain, regeneration, CP or MP).
+	 * @return {@code true} for HEAL effects by default; heal scripts of another type (heal over time, HP by level) override it
+	 */
+	public boolean isHpHeal()
+	{
+		return getEffectType() == EffectType.HEAL;
+	}
+	
+	/**
 	 * Verify if the buff can start.<br>
 	 * Used for continuous effects.
 	 * @param effector

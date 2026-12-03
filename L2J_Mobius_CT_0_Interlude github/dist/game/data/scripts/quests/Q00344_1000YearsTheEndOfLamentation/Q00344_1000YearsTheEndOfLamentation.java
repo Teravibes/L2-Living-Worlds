@@ -194,8 +194,10 @@ public class Q00344_1000YearsTheEndOfLamentation extends Quest
 							}
 							else
 							{
-								rewards(st, npc.getId());
-								htmltext = npc.getId() + "-01.htm";
+								if (rewards(st, npc.getId()))
+								{
+									htmltext = npc.getId() + "-01.htm";
+								}
 							}
 						}
 						break;
@@ -208,7 +210,7 @@ public class Q00344_1000YearsTheEndOfLamentation extends Quest
 		return htmltext;
 	}
 	
-	private void rewards(QuestState st, int npcId)
+	private boolean rewards(QuestState st, int npcId)
 	{
 		final Player player = st.getPlayer();
 		switch (npcId)
@@ -310,6 +312,8 @@ public class Q00344_1000YearsTheEndOfLamentation extends Quest
 				break;
 			}
 		}
+		
+		return st.get("success") != null;
 	}
 	
 	@Override

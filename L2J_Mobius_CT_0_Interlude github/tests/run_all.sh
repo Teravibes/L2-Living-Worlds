@@ -71,6 +71,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
 	"java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
 	"java/org/l2jmobius/gameserver/modules/Json.java"
+	"java/org/l2jmobius/gameserver/modules/OutcomeResist.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleException.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleResourceType.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleResourceRegistry.java"
@@ -100,6 +101,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/RecommendRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/FlagTrainRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/EventDraftPick.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChatter.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingLines.java"
 	"java/org/l2jmobius/gameserver/livingpop/ClanLife.java"
@@ -215,6 +217,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/SkillPlanner.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingGear.java"
 	"java/org/l2jmobius/gameserver/livingpop/GiveItems.java"
+	"java/org/l2jmobius/gameserver/livingpop/EnchantValue.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCombat.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 )
@@ -251,6 +254,7 @@ JAVA_MAIN_CLASSES=(
 	"PhantomEncounterBuffsTest"
 	"PhantomSpotRulesTest"
 	"ModuleFrameworkTest"
+	"OutcomeResistTest"
 	"LivingPopulationTest"
 	"LivingTravelTest"
 	"LivingShoppingTest"
@@ -279,6 +283,7 @@ JAVA_MAIN_CLASSES=(
 	"RecommendRulesTest"
 	"PartyRoomRulesTest"
 	"FlagTrainRulesTest"
+	"EventDraftPickTest"
 	"LivingChatterTest"
 	"LivingTradeTest"
 	"LivingLinesTest"
@@ -289,6 +294,7 @@ JAVA_MAIN_CLASSES=(
 	"EnchantRatesTest"
 	"PlayerGearRulesTest"
 	"GiveItemsTest"
+	"EnchantValueTest"
 )
 
 failures=0

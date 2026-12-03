@@ -52,7 +52,7 @@ public class Q00635_IntoTheDimensionalRift extends Quest
 		new Location(172185, -17602, -4901), // Disciple's Necropolis
 		new Location(83000, 209213, -5439), // Saint's Necropolis
 		new Location(-19500, 13508, -4901), // Catacomb of Dark Omens
-		new Location(113865, 84543, -6541), // Catacomb of the Forbidden Path
+		new Location(12715, -248777, -9607), // Catacomb of the Forbidden Path (gatekeeper 31507)
 	};
 	
 	// Misc
@@ -61,7 +61,7 @@ public class Q00635_IntoTheDimensionalRift extends Quest
 	public Q00635_IntoTheDimensionalRift()
 	{
 		super(635, "In the Dimensional Rift");
-		for (int i = 31494; i <= 31508; i++)
+		for (int i = 31494; i <= 31507; i++)
 		{
 			addTalkId(i);
 			addStartNpc(i);
@@ -150,7 +150,7 @@ public class Q00635_IntoTheDimensionalRift extends Quest
 		{
 			if (id > 0)
 			{
-				player.teleToLocation(COORD[id], false);
+				player.teleToLocation(COORD[id - 1], false);
 				qs.unset("cond");
 				qs.setState(State.CREATED);
 				htmltext = "7.htm";

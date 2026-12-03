@@ -107,6 +107,15 @@ public class EnchantScroll extends AbstractEnchantItem
 		_items.put(itemId, scrollGroupId > -1 ? scrollGroupId : _scrollGroupId);
 	}
 	
+	/**
+	 * @param itemId an item
+	 * @return the scroll group this scroll uses for that item (the one getChance reads)
+	 */
+	public int getScrollGroupId(int itemId)
+	{
+		return _items.getOrDefault(itemId, _scrollGroupId);
+	}
+	
 	public Collection<Integer> getItems()
 	{
 		return _items.keySet();

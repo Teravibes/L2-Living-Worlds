@@ -61,6 +61,80 @@ game/data/scripts/quests/Q00246_PossessorOfAPreciousSoul3/Q00246_PossessorOfAPre
 game/data/scripts/quests/Q00247_PossessorOfAPreciousSoul4/Q00247_PossessorOfAPreciousSoul4.java
 # Song of the Hunter (FPC-643): Guild Member Grey gives the quest, and the hunting, request lists and quitting work.
 game/data/scripts/quests/Q00335_TheSongOfTheHunter/Q00335_TheSongOfTheHunter.java
+# Quest fixes from a tester's list (FPC-644 to FPC-652): Bandit Stronghold registration button, Stolen Dignity bingo
+# rules, Harne's reply in An Adventure Begins, Last Imperial Prince without the brooch, Heart in Search of Power reward
+# without the gem, Elrokian Hunter's Proof drops, Wendy's questions in Resurrection of an Old Manager, Collector of
+# Jewels first turn-in, Dig Up the Sea of Spores pouches, rewards and quitting.
+game/data/scripts/quests/Q00504_CompetitionForTheBanditStronghold/35437-03.htm
+game/data/scripts/quests/Q00386_StolenDignity/Q00386_StolenDignity.java
+game/data/scripts/quests/Q00119_LastImperialPrince/Q00119_LastImperialPrince.java
+game/data/scripts/quests/Q00627_HeartInSearchOfPower/Q00627_HeartInSearchOfPower.java
+game/data/scripts/quests/Q00111_ElrokianHuntersProof/Q00111_ElrokianHuntersProof.java
+game/data/scripts/quests/Q00114_ResurrectionOfAnOldManager/Q00114_ResurrectionOfAnOldManager.java
+game/data/scripts/quests/Q00369_CollectorOfJewels/Q00369_CollectorOfJewels.java
+game/data/scripts/quests/Q00356_DigUpTheSeaOfSpores/Q00356_DigUpTheSeaOfSpores.java
+# Quest script fixes from a full read of every quest (public PR 224): quests that got stuck, NPCs with no reply or
+# the wrong page, drops, counts and rewards, one-time quests that could be repeated, and Four Sepulchers teleports.
+game/data/scripts/ai/areas/ImperialTomb/FourSepulchers/31920.html
+game/data/scripts/quests/AbstractSagaQuest.java
+game/data/scripts/quests/Q00004_LongLiveThePaagrioLord/Q00004_LongLiveThePaagrioLord.java
+game/data/scripts/quests/Q00008_AnAdventureBegins/Q00008_AnAdventureBegins.java
+game/data/scripts/quests/Q00010_IntoTheWorld/Q00010_IntoTheWorld.java
+game/data/scripts/quests/Q00022_TragedyInVonHellmannForest/Q00022_TragedyInVonHellmannForest.java
+game/data/scripts/quests/Q00025_HidingBehindTheTruth/Q00025_HidingBehindTheTruth.java
+game/data/scripts/quests/Q00115_TheOtherSideOfTruth/Q00115_TheOtherSideOfTruth.java
+game/data/scripts/quests/Q00116_BeyondTheHillsOfWinter/Q00116_BeyondTheHillsOfWinter.java
+game/data/scripts/quests/Q00117_TheOceanOfDistantStars/Q00117_TheOceanOfDistantStars.java
+game/data/scripts/quests/Q00118_ToLeadAndBeLed/Q00118_ToLeadAndBeLed.java
+game/data/scripts/quests/Q00120_PavelsLastResearch/Q00120_PavelsLastResearch.java
+game/data/scripts/quests/Q00123_TheLeaderAndTheFollower/Q00123_TheLeaderAndTheFollower.java
+game/data/scripts/quests/Q00125_TheNameOfEvil1/Q00125_TheNameOfEvil1.java
+game/data/scripts/quests/Q00126_TheNameOfEvil2/Q00126_TheNameOfEvil2.java
+game/data/scripts/quests/Q00158_SeedOfEvil/Q00158_SeedOfEvil.java
+game/data/scripts/quests/Q00166_MassOfDarkness/Q00166_MassOfDarkness.java
+game/data/scripts/quests/Q00212_TrialOfDuty/Q00212_TrialOfDuty.java
+game/data/scripts/quests/Q00216_TrialOfTheGuildsman/Q00216_TrialOfTheGuildsman.java
+game/data/scripts/quests/Q00218_TestimonyOfLife/Q00218_TestimonyOfLife.java
+game/data/scripts/quests/Q00219_TestimonyOfFate/Q00219_TestimonyOfFate.java
+game/data/scripts/quests/Q00222_TestOfTheDuelist/Q00222_TestOfTheDuelist.java
+game/data/scripts/quests/Q00226_TestOfTheHealer/Q00226_TestOfTheHealer.java
+game/data/scripts/quests/Q00229_TestOfWitchcraft/Q00229_TestOfWitchcraft.java
+game/data/scripts/quests/Q00230_TestOfTheSummoner/Q00230_TestOfTheSummoner.java
+game/data/scripts/quests/Q00232_TestOfTheLord/Q00232_TestOfTheLord.java
+game/data/scripts/quests/Q00234_FatesWhisper/Q00234_FatesWhisper.java
+game/data/scripts/quests/Q00298_LizardmensConspiracy/Q00298_LizardmensConspiracy.java
+game/data/scripts/quests/Q00330_AdeptOfTaste/Q00330_AdeptOfTaste.java
+game/data/scripts/quests/Q00334_TheWishingPotion/Q00334_TheWishingPotion.java
+game/data/scripts/quests/Q00344_1000YearsTheEndOfLamentation/Q00344_1000YearsTheEndOfLamentation.java
+game/data/scripts/quests/Q00351_BlackSwan/Q00351_BlackSwan.java
+game/data/scripts/quests/Q00354_ConquestOfAlligatorIsland/Q00354_ConquestOfAlligatorIsland.java
+game/data/scripts/quests/Q00355_FamilyHonor/Q00355_FamilyHonor.java
+game/data/scripts/quests/Q00360_PlunderTheirSupplies/Q00360_PlunderTheirSupplies.java
+game/data/scripts/quests/Q00367_ElectrifyingRecharge/Q00367_ElectrifyingRecharge.java
+game/data/scripts/quests/Q00370_AnElderSowsSeeds/Q00370_AnElderSowsSeeds.java
+game/data/scripts/quests/Q00371_ShrieksOfGhosts/Q00371_ShrieksOfGhosts.java
+game/data/scripts/quests/Q00372_LegacyOfInsolence/Q00372_LegacyOfInsolence.java
+game/data/scripts/quests/Q00374_WhisperOfDreamsPart1/Q00374_WhisperOfDreamsPart1.java
+game/data/scripts/quests/Q00375_WhisperOfDreamsPart2/Q00375_WhisperOfDreamsPart2.java
+game/data/scripts/quests/Q00386_StolenDignity/30843-09.html
+game/data/scripts/quests/Q00402_PathOfTheHumanKnight/Q00402_PathOfTheHumanKnight.java
+game/data/scripts/quests/Q00403_PathOfTheRogue/Q00403_PathOfTheRogue.java
+game/data/scripts/quests/Q00405_PathOfTheCleric/Q00405_PathOfTheCleric.java
+game/data/scripts/quests/Q00409_PathOfTheElvenOracle/Q00409_PathOfTheElvenOracle.java
+game/data/scripts/quests/Q00415_PathOfTheOrcMonk/Q00415_PathOfTheOrcMonk.java
+game/data/scripts/quests/Q00418_PathOfTheArtisan/Q00418_PathOfTheArtisan.java
+game/data/scripts/quests/Q00419_GetAPet/Q00419_GetAPet.java
+game/data/scripts/quests/Q00421_LittleWingsBigAdventure/Q00421_LittleWingsBigAdventure.java
+game/data/scripts/quests/Q00503_PursuitOfClanAmbition/Q00503_PursuitOfClanAmbition.java
+game/data/scripts/quests/Q00505_BloodOffering/Q00505_BloodOffering.java
+game/data/scripts/quests/Q00621_EggDelivery/Q00621_EggDelivery.java
+game/data/scripts/quests/Q00624_TheFinestIngredientsPart1/Q00624_TheFinestIngredientsPart1.java
+game/data/scripts/quests/Q00632_NecromancersRequest/Q00632_NecromancersRequest.java
+game/data/scripts/quests/Q00635_IntoTheDimensionalRift/Q00635_IntoTheDimensionalRift.java
+game/data/scripts/quests/Q00636_TruthBeyondTheGate/Q00636_TruthBeyondTheGate.java
+game/data/scripts/quests/Q00639_GuardiansOfTheHolyGrail/Q00639_GuardiansOfTheHolyGrail.java
+game/data/scripts/quests/Q00645_GhostsOfBatur/Q00645_GhostsOfBatur.java
+game/data/scripts/quests/Q00663_SeductiveWhispers/Q00663_SeductiveWhispers.java
 # Cruma Marshlands hunting zones for living bots: the marsh itself (levels 25 to 35), so the Bounty Hunter and Warsmith
 # quests' ant and leech hunts are walked to (FPC-621).
 game/modules/living-population/data/zones.xml
@@ -91,6 +165,22 @@ game/modules/living-population/config/phase-example.txt
 # Own living bot names and clan titles (FPC-635): the server writes empty names.txt and titles.txt in the Living
 # Population config folder at its next start. They are never shipped, so a tester's lists are kept. MODULE.md and
 # LivingPopulationModule.java are already listed.
+# Public PRs #219 to #223 (module hooks and GM tools): Give item can carry an enchant level; modules can see how each
+# hit resolved (crit, miss, block, resist), mark a test character that bots ignore, draft Living Population bots into
+# their PvP events, and see every skill heal (potions, heal over time, herbs) and melee reflect. The changed skill effect
+# scripts ship below; tools/l2admin/index.html and the living-population MODULE.md are already listed.
+game/data/scripts/handlers/skill/effects/Backstab.java
+game/data/scripts/handlers/skill/effects/DeathLink.java
+game/data/scripts/handlers/skill/effects/EnergyDamage.java
+game/data/scripts/handlers/skill/effects/FatalBlow.java
+game/data/scripts/handlers/skill/effects/HealOverTime.java
+game/data/scripts/handlers/skill/effects/HpByLevel.java
+game/data/scripts/handlers/skill/effects/HpDrain.java
+game/data/scripts/handlers/skill/effects/MagicalDamage.java
+game/data/scripts/handlers/skill/effects/MagicalDamageByAbnormal.java
+game/data/scripts/handlers/skill/effects/PhysicalDamage.java
+game/data/scripts/handlers/skill/effects/PhysicalDamageHpLink.java
+game/data/scripts/handlers/skill/effects/StaticDamage.java
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

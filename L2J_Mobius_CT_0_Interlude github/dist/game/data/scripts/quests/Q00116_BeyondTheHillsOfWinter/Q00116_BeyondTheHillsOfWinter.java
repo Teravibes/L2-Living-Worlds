@@ -69,8 +69,18 @@ public class Q00116_BeyondTheHillsOfWinter extends Quest
 			}
 			case "30535-05.htm":
 			{
-				st.setCond(2, true);
-				giveItems(player, GOODS, 1);
+				if ((getQuestItemsCount(player, BANDAGE) >= 20) && (getQuestItemsCount(player, ENERGY_STONE) >= 5) && (getQuestItemsCount(player, THIEF_KEY) >= 10))
+				{
+					takeItems(player, BANDAGE, 20);
+					takeItems(player, ENERGY_STONE, 5);
+					takeItems(player, THIEF_KEY, 10);
+					st.setCond(2, true);
+					giveItems(player, GOODS, 1);
+				}
+				else
+				{
+					htmltext = "30535-04.htm";
+				}
 				break;
 			}
 			case "materials":
@@ -119,9 +129,6 @@ public class Q00116_BeyondTheHillsOfWinter extends Quest
 							if ((getQuestItemsCount(player, BANDAGE) >= 20) && (getQuestItemsCount(player, ENERGY_STONE) >= 5) && (getQuestItemsCount(player, THIEF_KEY) >= 10))
 							{
 								htmltext = "30535-03.htm";
-								takeItems(player, BANDAGE, 20);
-								takeItems(player, ENERGY_STONE, 5);
-								takeItems(player, THIEF_KEY, 10);
 							}
 							else
 							{

@@ -132,7 +132,7 @@ public class Q00166_MassOfDarkness extends Quest
 								playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 							}
 						}
-						else if (cond == 2)
+						else
 						{
 							htmltext = "30135-02.htm";
 						}
@@ -153,7 +153,7 @@ public class Q00166_MassOfDarkness extends Quest
 								playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 							}
 						}
-						else if (cond == 2)
+						else
 						{
 							htmltext = "30139-02.htm";
 						}
@@ -174,7 +174,7 @@ public class Q00166_MassOfDarkness extends Quest
 								playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 							}
 						}
-						else if (cond == 2)
+						else
 						{
 							htmltext = "30143-02.htm";
 						}

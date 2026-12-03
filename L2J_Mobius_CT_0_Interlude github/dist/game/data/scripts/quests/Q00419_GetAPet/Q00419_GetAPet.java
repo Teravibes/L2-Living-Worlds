@@ -152,6 +152,8 @@ public class Q00419_GetAPet extends Quest
 			case "test":
 			{
 				st.set("answers", "0");
+				st.unset("correct");
+				st.unset("wrong");
 				st.set("quiz", "20 21 22 23 24 25 26 27 28 29 30 31 32 33");
 				return checkQuestions(st);
 			}
@@ -248,7 +250,7 @@ public class Q00419_GetAPet extends Quest
 		}
 		
 		final int[] drop = DROPLIST.get(npc.getId());
-		if (hasQuestItems(player, drop[0] - 5))
+		if (hasQuestItems(player, drop[0] - 5) && (getRandom(1000000) < drop[1]))
 		{
 			if (getQuestItemsCount(player, drop[0]) < 50)
 			{

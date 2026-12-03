@@ -72,7 +72,7 @@ public class Q00119_LastImperialPrince extends Quest
 			{
 				if (!hasQuestItems(player, ANTIQUE_BROOCH))
 				{
-					htmltext = "31453-02a.htm";
+					htmltext = "32009-02a.htm";
 					st.exitQuest(true);
 				}
 				break;

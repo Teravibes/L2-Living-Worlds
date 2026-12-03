@@ -594,8 +594,16 @@ public class Q00218_TestimonyOfLife extends Quest
 					{
 						if (!hasQuestItems(player, itemId))
 						{
-							playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 							giveItems(player, itemId, 1);
+							if (hasQuestItems(player, TALINS_PIECES))
+							{
+								st.setCond(16, true);
+							}
+							else
+							{
+								playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
+							}
+							
 							return;
 						}
 					}

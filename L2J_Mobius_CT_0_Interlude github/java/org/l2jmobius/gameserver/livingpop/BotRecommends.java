@@ -181,7 +181,7 @@ public final class BotRecommends
 	/** Adds a character it partied with, once, when it is in the world and not the bot itself. */
 	private static void add(ColdBot bot, Player live, Player other, long togetherAt, long now, RelationRules.Settings rules, List<Player> targets, List<ColdBot> coldTargets, List<RecommendRules.Candidate> candidates)
 	{
-		if ((other == null) || (other == live) || !other.isOnline() || targets.contains(other))
+		if ((other == null) || (other == live) || other.isBotIgnored() || !other.isOnline() || targets.contains(other))
 		{
 			return;
 		}

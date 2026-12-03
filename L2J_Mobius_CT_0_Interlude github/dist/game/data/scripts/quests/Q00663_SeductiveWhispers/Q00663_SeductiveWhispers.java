@@ -255,7 +255,7 @@ public class Q00663_SeductiveWhispers extends Quest
 					final int param3 = (param1 * 10) + param2;
 					if (param1 == i2)
 					{
-						final int i3 = param1 + i1;
+						final int i3 = param2 + i1;
 						if (((i3 % 5) == 0) && (i3 != 10))
 						{
 							st.set("state", "1");
@@ -387,7 +387,7 @@ public class Q00663_SeductiveWhispers extends Quest
 					}
 					else
 					{
-						if ((param2 == 5) || (i2 == 5))
+						if ((param2 == 5) || (i1 == 5))
 						{
 							st.set("state", "1");
 							st.set("stateEx", "0");
@@ -421,7 +421,6 @@ public class Q00663_SeductiveWhispers extends Quest
 						{
 							st.set("state", "1");
 							st.set("stateEx", "0");
-							rewardItems(player, ADENA, 800);
 							htmltext = getHtm(player, "30846-29.htm", i0, param3, player.getName()).replace("%card1%", String.valueOf(i1));
 						}
 						else

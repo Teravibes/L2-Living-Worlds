@@ -36,6 +36,7 @@ import org.l2jmobius.gameserver.model.effects.EffectTickTask;
 import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.skill.enums.SkillFinishType;
 import org.l2jmobius.gameserver.model.stats.Formulas;
+import org.l2jmobius.gameserver.modules.ModuleDamage;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
@@ -341,7 +342,9 @@ public class BuffInfo
 		if (_isInUse)
 		{
 			// Callback for on action time event.
-			try (CombatCapture.Result combatFrame = CombatCapture.periodic(this))
+			// Living World: a heal-over-time tick reports the HP it restores to the module heal listeners.
+			try (ModuleDamage.Scope ignored = effect.isHpHeal() ? ModuleDamage.captureHeal(_effector, _effected, _skill, true) : null;
+				CombatCapture.Result combatFrame = CombatCapture.periodic(this))
 			{
 				continueForever = FermataHealing.runTick(effect, _effector, _effected, _skill);
 			}

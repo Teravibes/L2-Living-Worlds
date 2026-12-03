@@ -4012,7 +4012,9 @@ async function lpRefresh(){
 }
 async function lpRenderFromHandle(fh){
   try{
-    const text = await (await fh.getFile()).text();
+    const file = await fh.getFile();
+    lpState.snapFileTime = file.lastModified; // wall time the server last wrote it (generatedAt is sim time: Give item's server-off check uses this)
+    const text = await file.text();
     lpState.market = null;
     await lpLoadMarket();
     lpRenderData(JSON.parse(text));
@@ -5545,7 +5547,9 @@ const LP_GIVE_GRADES = ["No grade", "D", "C", "B", "A", "S"];
 const LP_GIVE_ARMOR_NAMES = { HEAVY: "Heavy", LIGHT: "Light", MAGIC: "Robe", NONE: "Any set" };
 const LP_GIVE_MAX_LIST = 150;
 const LP_GIVE_WAIT_MS = 60000; // how long after the snapshot moved on an unanswered request is given up
-const lpGive = { cat: null, catStamp: 0, g: null, sent: [], timer: null, asking: null };
+const LP_GIVE_STALE_MS = 30000; // a snapshot older than this: the server is taken to be off
+const LP_GIVE_ASK_MS = 30000; // how long the picker waits for the describe answer before saying the server is not answering
+const lpGive = { cat: null, catStamp: 0, g: null, sent: [], timer: null, asking: null, askTimer: null, waitMask: null };
 
 // The bot card's and bot page's "Give item" button (lpOnClick sends data-lp-act="give" here); none while the bot is being removed.
 function lpGiveButtonHtml(b){
@@ -5555,10 +5559,44 @@ function lpGiveName(id){
   const it = lpGive.cat && lpGive.cat.byId[id];
   return it ? it.n : (id ? "item " + id : "");
 }
+// The server is taken to be off when its newest snapshot is old: then the picker works from that snapshot and the catalog.
+function lpGiveOffline(){
+  // The server's wall clock in the snapshot (writtenAt), else the file's own time (an older server in a browser), never generatedAt (sim time, which a sped-up run leaves ahead).
+  const wrote = Number(lpState.data && lpState.data.writtenAt) || Number(lpState.snapFileTime) || 0;
+  return wrote > 0 && Date.now() - wrote > LP_GIVE_STALE_MS;
+}
+function lpGiveMaxEnchant(b){
+  // The bot's give data, else the item catalog's header (written at server start, so it is there with the server off); else null: no upper limit here, the server checks when it applies the gift.
+  return Math.floor(Number(b && b.give && b.give.maxEnchant)) || Math.floor(Number(lpGive.cat && lpGive.cat.maxEnchant)) || null;
+}
+// Gear that can carry an enchant: given to an equip slot, or to a live bot's bag.
+function lpGiveEnchantable(b, slot, item){
+  return !!(item && slot && item.c === "g" && (slot.kind === "equip" || (slot.kind === "bag" && (b.hot || (b.give && b.give.bag)))));
+}
+function lpGiveEnchantOf(g){
+  const n = Number(g.enchant);
+  return Number.isFinite(n) ? n : 0;
+}
+// "+6 Sword" when the gift carries an enchant.
+function lpGiveItemText(item, enchant){
+  return (Number(enchant) > 0 ? "+" + Number(enchant) + " " : "") + item.n;
+}
+// The snapshot's worn gear for a slot when the bot has no give data (single slots only; the paired ones are unknown).
+const LP_GIVE_DOLL_SLOT = { WEAPON: "weapon", SHIELD: "shield", HEAD: "head", LEGS: "legs", GLOVES: "gloves", FEET: "feet", NECK: "necklace" };
+function lpGiveWornName(b, key){
+  const eq = Array.isArray(b.equipment) ? b.equipment : [];
+  const w = eq.find(x => String(x.slot) === LP_GIVE_DOLL_SLOT[key] || (key === "CHEST" && (String(x.slot) === "chest" || String(x.slot) === "full armor")));
+  return w ? String(w.item) : null;
+}
 // What a bot has in a slot now, as text.
 function lpGiveCurrent(b, slot){
   const give = b.give || {};
-  if (slot.kind === "equip"){ const id = give.gear && give.gear[slot.key]; return id ? lpGiveName(id) : "empty"; }
+  if (slot.kind === "equip"){
+    const id = give.gear && give.gear[slot.key];
+    if (id) return lpGiveName(id);
+    const worn = give.gear ? null : lpGiveWornName(b, slot.key);
+    return worn || (give.gear ? "empty" : "unknown");
+  }
   if (slot.kind === "adena") return lpNum(b.adena) + " adena";
   if (slot.kind === "supply"){
     if (slot.key === "potion") return lpNum(b.potions) + " potions";
@@ -5571,14 +5609,14 @@ function lpGiveCurrent(b, slot){
 }
 // The slots to offer for a bot, with what it has there. Bag when the server says the bot keeps items ("bag" in its give object: a live bot,
 // or a simulated one while the server keeps simulated bots' items).
-function lpGiveSlots(b){
+function lpGiveSlots(b, offline){
   const slots = [];
   LP_GIVE_GEAR.forEach(s => slots.push({ key: s[0], label: s[1], kind: "equip", gk: s[2] }));
   LP_GIVE_SUPPLIES.forEach(s => slots.push({ key: s[0], label: s[1], kind: "supply" }));
   slots.push({ key: "adena", label: "Adena", kind: "adena" });
   slots.push({ key: "recipe", label: "Recipes (teach)", kind: "recipe" });
-  slots.push({ key: "bag", label: "Bag", kind: "bag", off: !(b.hot || (b.give && b.give.bag)), offWhy: "This server keeps no items for simulated bots. Make it live (.livingpop hot <name>) to fill its bag." });
-  slots.forEach(s => { s.now = lpGiveCurrent(b, s); });
+  slots.push({ key: "bag", label: "Bag", kind: "bag", off: !(b.hot || (b.give && b.give.bag) || offline), offWhy: "This server keeps no items for simulated bots. Make it live (.livingpop hot <name>) to fill its bag." });
+  slots.forEach(s => { s.now = lpGiveCurrent(b, s) + (offline ? " (at last snapshot)" : ""); });
   return slots;
 }
 // The narrowing step after grade: weapon type, armor kind, or the recipe book. null when the slot has none.
@@ -5600,7 +5638,7 @@ function lpGiveTypeLabel(slot, t){
 }
 // Every catalog item that could go in the slot: by default only what the server says this bot may take (the "legal" lists of its "give"
 // object, worked out by the same rules that apply the gift), everything of that kind with showAll. The picker keeps no rules of its own.
-function lpGiveCandidates(b, slot, showAll){
+function lpGiveCandidates(b, slot, showAll){ // showAll also when there is no give data (a server that is off sends none): only the running server works the legal lists out
   if (!lpGive.cat) return [];
   const give = b.give || {};
   const legal = new Set(slot.kind === "equip" ? ((give.legal || {})[slot.gk] || []) : slot.kind === "supply" ? (give.supplies || []) : slot.kind === "recipe" ? (give.recipeLegal || []) : []);
@@ -5626,7 +5664,7 @@ function lpGiveFilter(slot, list, grade, type, search){
   }).sort((a, b) => ((b.c === "r" ? b.pg : b.g) - (a.c === "r" ? a.pg : a.g)) || a.n.localeCompare(b.n));
 }
 // The sentence under the picker: exactly what Give will do.
-function lpGiveSentence(b, slot, item, count){
+function lpGiveSentence(b, slot, item, count, enchant){
   if (!slot) return "";
   const n = lpNum(count);
   if (slot.kind === "adena") return "Gives " + b.name + " " + n + " adena (it has " + lpNum(b.adena) + ").";
@@ -5640,7 +5678,7 @@ function lpGiveSentence(b, slot, item, count){
     if (gear[slot.key] && !(pair && !gear[pair])) off.push(lpGiveName(gear[slot.key])); // with the other side of the pair free it goes there
     if (slot.key === "WEAPON" && item.h && gear.SHIELD) off.push(lpGiveName(gear.SHIELD));
     if (slot.key === "CHEST" && item.f && gear.LEGS) off.push(lpGiveName(gear.LEGS));
-    return "Equips " + item.n + " on " + b.name + "" + (off.length ? "; " + off.join(", ") + (off.length > 1 ? " go" : " goes") + " to its bag" : "") + ".";
+    return "Equips " + lpGiveItemText(item, enchant) + " on " + b.name + "" + (off.length ? "; " + off.join(", ") + (off.length > 1 ? " go" : " goes") + " to its bag" : "") + ".";
   }
   if (slot.kind === "supply"){
     let extra = "";
@@ -5656,15 +5694,16 @@ function lpGiveSentence(b, slot, item, count){
   // Bag items are plain items the bot sells or uses. Gear is weighed at once by the bot's own bag look (simulated: wearSaved; live: wearPickedUp, unless in a fight).
   if (!b.hot && item.c === "s") return "Gives " + b.name + " " + n + " " + item.n + " (to its supplies, as the supply slots do)."; // GiveItems.coldKind: not into its bag
   if (item.c !== "g") return "Puts " + n + " " + item.n + " in " + b.name + "'s bag.";
-  return "Puts " + n + " " + item.n + " in " + b.name + "'s bag, and wears it at once if it beats what it wears.";
+  return "Puts " + n + " " + lpGiveItemText(item, enchant) + " in " + b.name + "'s bag, and wears it at once if it beats what it wears.";
 }
-function lpGiveEntry(b, slot, item, count, force){
+function lpGiveEntry(b, slot, item, count, force, enchant){
   if (!slot || (slot.kind !== "adena" && !item)) return null;
   const e = { id: "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), bot: Number(b.id), name: String(b.name),
     kind: slot.kind === "equip" ? "EQUIP" : slot.kind === "supply" ? "SUPPLY" : slot.kind === "adena" ? "ADENA" : slot.kind === "recipe" ? "RECIPE" : "BAG",
     count: slot.kind === "equip" || slot.kind === "recipe" ? 1 : Math.floor(Number(count)), force: !!force };
   if (slot.kind === "equip") e.slot = slot.key;
   if (slot.kind !== "adena") e.item = item.i;
+  if (lpGiveEnchantable(b, slot, item)) e.enchant = Math.floor(Number(enchant)) || 0;
   return e;
 }
 function lpGiveMaxCount(slot, item){
@@ -5683,7 +5722,7 @@ async function lpGiveLoadCatalog(){
     const data = JSON.parse(await file.text());
     const byId = {};
     (data.items || []).forEach(e => { byId[e.i] = e; });
-    lpGive.cat = { items: data.items || [], byId };
+    lpGive.cat = { items: data.items || [], byId, maxEnchant: data.maxEnchant }; // maxEnchant: the server's limit, absent in a catalog an older module wrote
     lpGive.catStamp = file.lastModified;
     return null;
   }catch(err){
@@ -5712,9 +5751,9 @@ async function lpCheckGive(){
   const ask = lpGive.asking;
   if (ask){
     const b = lpBotById(ask.id);
-    if (b && b.give && b.name === ask.name){ lpGive.asking = null; lpOpenGive(b); }
+    if (b && b.give && b.name === ask.name){ lpGiveStopWaiting(); lpOpenGive(b); }
     else if (lpGiveTimedOut(ask.snap)){
-      lpGive.asking = null;
+      lpGiveStopWaiting();
       toast("The server did not send give data for " + ask.name + " a minute after it read newer data. Is GiveItems on in the module settings, and is the module up to date?", true);
     }
   }
@@ -5784,7 +5823,21 @@ async function lpAskGive(b){
   catch(err){ toast("Could not write the request: " + err.message, true); return; }
   if (!ok) return;
   lpGive.asking = { id: String(b.id), name: String(b.name), snap: lpGiveSnapNow() };
-  toast("Asked the server for what " + b.name + " may be given; the picker opens with the next snapshot.", false);
+  const id = lpGive.asking.id;
+  lpGive.waitMask = psModal("Give item to " + b.name, '<p id="lpGiveWait">Waiting for the server&hellip;</p>', null, null);
+  clearTimeout(lpGive.askTimer);
+  lpGive.askTimer = setTimeout(() => { // no snapshot carrying the bot yet
+    if (!lpGive.asking || lpGive.asking.id !== id) return;
+    const msg = "The server isn't answering: is it running? Your request waits in the requests file and applies when it does.";
+    const el = lpGive.waitMask && lpGive.waitMask.querySelector("#lpGiveWait");
+    if (el) el.textContent = msg; else toast(msg, true);
+  }, LP_GIVE_ASK_MS);
+}
+// The picker is opening (or the wait is given up): drop the wait state.
+function lpGiveStopWaiting(){
+  lpGive.asking = null;
+  clearTimeout(lpGive.askTimer);
+  if (lpGive.waitMask){ lpGive.waitMask.remove(); lpGive.waitMask = null; }
 }
 
 // ---- the picker ----
@@ -5797,9 +5850,10 @@ function lpDd(name, options, value, open, disabled){
 }
 function lpOpenGive(b){
   if (!b) return;
-  if (!b.give){ lpAskGive(b); return; } // the server describes only the bots the monitor asks about
+  const offline = lpGiveOffline();
+  if (!b.give && !offline){ lpAskGive(b); return; } // the server describes only the bots the monitor asks about; a server that is off cannot, so the picker works from the last snapshot
   if (lpGive.g && lpGive.g.mask && lpGive.g.mask.isConnected) return; // one picker at a time
-  const g = { b, slotKey: "WEAPON", grade: "", type: "", search: "", item: null, count: 1, showAll: false, open: null };
+  const g = { b, slotKey: "WEAPON", grade: "", type: "", search: "", item: null, count: 1, enchant: 0, showAll: false, open: null, offline };
   lpGive.g = g;
   lpGiveLoadCatalog().then(problem => {
     g.problem = problem;
@@ -5815,10 +5869,10 @@ function lpOpenGive(b){
     lpGiveRender(g);
   });
 }
-function lpGiveSlot(g){ return lpGiveSlots(g.b).find(s => s.key === g.slotKey); }
+function lpGiveSlot(g){ return lpGiveSlots(g.b, g.offline).find(s => s.key === g.slotKey); }
 function lpGiveList(g){
   const slot = lpGiveSlot(g);
-  const cands = lpGiveCandidates(g.b, slot, g.showAll);
+  const cands = lpGiveCandidates(g.b, slot, g.showAll || g.offline || !g.b.give);
   return { slot, cands, shown: lpGiveFilter(slot, cands, g.grade, g.type, g.search) };
 }
 function lpGiveRender(g){
@@ -5826,17 +5880,18 @@ function lpGiveRender(g){
   if (!body) return;
   const b = g.b, slot = lpGiveSlot(g);
   const { cands } = lpGiveList(g);
-  const slotOpts = lpGiveSlots(b).map(s => ({ value: s.key, label: s.label, sub: s.off ? "no items kept" : s.now, off: s.off }));
+  const slotOpts = lpGiveSlots(b, g.offline).map(s => ({ value: s.key, label: s.label, sub: s.off ? "no items kept" : s.now, off: s.off }));
   const grades = [{ value: "", label: "Any grade" }].concat(lpGiveGradesOf(cands).map(x => ({ value: x, label: LP_GIVE_GRADES[x] || String(x) })));
   const typeSet = new Set();
   cands.forEach(e => (lpGiveTypes(slot, e) || []).forEach(t => typeSet.add(t)));
   const typeLabel = slot.kind === "recipe" ? "Recipe book" : slot.gk === "WEAPON" ? "Weapon type" : slot.kind === "equip" ? "Armor kind" : "Kind";
   const types = [{ value: "", label: "Any" }].concat([...typeSet].sort().map(t => ({ value: t, label: lpGiveTypeLabel(slot, t) })));
   const hasType = typeSet.size > 0;
-  const stale = lpState.data && lpState.data.generatedAt && (Date.now() - Number(lpState.data.generatedAt) > 60000);
+  const stale = lpState.data && lpState.data.generatedAt && !g.offline && (Date.now() - Number(lpState.data.generatedAt) > 60000);
   const needCount = slot.kind === "supply" || slot.kind === "adena" || slot.kind === "bag";
   body.innerHTML =
     '<p class="lp-give-who">' + escapeHtml(b.name) + ' &#183; Lv ' + escapeHtml(String(b.level)) + ' ' + escapeHtml(lpClassName(b.classId)) + ' &#183; ' + (b.hot ? 'live (a real character)' : 'simulated') + '</p>' +
+    (g.offline ? '<p class="lp-give-warn">The server looks off (the snapshot is old). Showing what the bot wore at the last snapshot, and every item: only the running server works out what this bot may take. A gift is queued and applies when the server starts.</p>' : '') +
     (stale ? '<p class="lp-give-warn">The server looks off (the snapshot is old). Requests wait in the file and are applied at the next start.</p>' : '') +
     (g.problem ? '<p class="lp-give-warn">' + escapeHtml(g.problem) + '</p>' : '') +
     '<div class="lp-give-row"><label>Slot</label>' + lpDd("slot", slotOpts, g.slotKey, g.open) + '</div>' +
@@ -5847,6 +5902,7 @@ function lpGiveRender(g){
       '<div class="lp-give-row"><label>Search</label><input type="search" id="lpGiveSearch" placeholder="Type to search the list..." autocomplete="off" value="' + escapeHtml(g.search) + '">' +
       '<label class="lp-give-l2">Item id</label><input type="number" id="lpGiveId" min="1" placeholder="id" value="' + (g.item ? escapeHtml(String(g.item.i)) : '') + '"></div>' +
       '<div id="lpGiveList" class="lp-give-list"></div>') +
+    '<div class="lp-give-row" id="lpGiveEnchRow" hidden><label>Enchant</label><input type="number" id="lpGiveEnchant" min="0" step="1" value="' + escapeHtml(String(g.enchant)) + '"></div>' +
     '<div class="lp-give-row">' + (needCount ? '<label>Count</label><input type="number" id="lpGiveCount" min="1" value="' + escapeHtml(String(g.count)) + '">' : '') +
       '<label class="lp-give-check"><input type="checkbox" id="lpGiveAll"' + (g.showAll ? ' checked' : '') + '> Show everything (lifts the class, level and grade filters)</label></div>' +
     '<div id="lpGiveSentence" class="lp-give-sentence"></div><div id="lpGiveSent" class="lp-give-sent"></div>';
@@ -5862,10 +5918,18 @@ function lpGiveRenderList(g){
       (shown.length > LP_GIVE_MAX_LIST ? '<p class="lp-muted">' + (shown.length - LP_GIVE_MAX_LIST) + ' more. Type in the search box to narrow it.</p>' : '')
       : '<p class="lp-muted">' + (cands.length ? 'Nothing matches.' : (lpGive.cat ? 'Nothing here for this bot. Show everything lifts the filters.' : 'No item catalog loaded.')) + '</p>';
   }
+  const enchantable = lpGiveEnchantable(g.b, slot, g.item);
+  const row = body.querySelector("#lpGiveEnchRow");
+  if (row){
+    row.hidden = !enchantable;
+    const box = row.querySelector("#lpGiveEnchant");
+    const top = lpGiveMaxEnchant(g.b);
+    if (box){ if (top) box.max = String(top); else box.removeAttribute("max"); }
+  }
   const sentence = body.querySelector("#lpGiveSentence");
-  if (sentence) sentence.textContent = lpGiveSentence(g.b, slot, g.item, g.count);
+  if (sentence) sentence.textContent = lpGiveSentence(g.b, slot, g.item, g.count, enchantable ? lpGiveEnchantOf(g) : 0);
   const sent = body.querySelector("#lpGiveSent");
-  if (sent) sent.innerHTML = lpGive.sent.slice(0, 6).map(s => '<div class="lp-give-' + s.state + '">' + escapeHtml(s.state === "waiting" ? "Waiting for the server: " + s.text : (s.state === "ok" ? "Done: " : "Refused: ") + s.message) + '</div>').join('');
+  if (sent) sent.innerHTML = lpGive.sent.slice(0, 6).map(s => '<div class="lp-give-' + s.state + '">' + escapeHtml(s.state === "waiting" ? (s.queued ? "Queued: applies when the server starts: " : "Waiting for the server: ") + s.text : (s.state === "ok" ? "Done: " : "Refused: ") + s.message) + '</div>').join('');
 }
 function lpGiveClick(g, ev){
   const t = ev.target;
@@ -5889,6 +5953,7 @@ function lpGiveInput(g, ev){
   const t = ev.target;
   if (t.id === "lpGiveSearch"){ g.search = t.value; lpGiveRenderList(g); }
   else if (t.id === "lpGiveCount"){ g.count = t.value; lpGiveRenderList(g); }
+  else if (t.id === "lpGiveEnchant"){ g.enchant = t.value; lpGiveRenderList(g); }
   else if (t.id === "lpGiveAll"){ g.showAll = t.checked; g.grade = ""; g.type = ""; g.item = null; lpGiveRender(g); }
   else if (t.id === "lpGiveId"){
     const id = Math.floor(Number(t.value));
@@ -5902,12 +5967,18 @@ async function lpGiveSend(g){
   const n = Math.floor(Number(g.count));
   const max = lpGiveMaxCount(slot, g.item);
   if ((slot.kind === "supply" || slot.kind === "adena" || slot.kind === "bag") && !(n >= 1 && n <= max)){ toast("The count must be 1 to " + lpNum(max) + ".", true); return; }
-  const entry = lpGiveEntry(g.b, slot, g.item, g.count, g.showAll);
+  const enchantable = lpGiveEnchantable(g.b, slot, g.item);
+  const enchant = enchantable ? lpGiveEnchantOf(g) : 0;
+  const maxEnchant = lpGiveMaxEnchant(g.b);
+  if (enchantable && !(Number.isInteger(enchant) && enchant >= 0 && (!maxEnchant || enchant <= maxEnchant))){ toast("The enchant must be a whole number from 0" + (maxEnchant ? " to " + maxEnchant : "") + ".", true); return; }
+  const entry = lpGiveEntry(g.b, slot, g.item, g.count, g.showAll, enchant);
   if (!entry){ toast("Pick an item first.", true); return; }
   try{
     if (!(await lpPutGive(entry))) return;
   }catch(err){ toast("Could not write the request: " + err.message, true); return; }
-  lpGive.sent.unshift({ id: entry.id, state: "waiting", text: lpGiveSentence(g.b, slot, g.item, g.count), snap: lpGiveSnapNow() });
+  const offline = lpGiveOffline();
+  lpGive.sent.unshift({ id: entry.id, state: "waiting", queued: offline, text: lpGiveSentence(g.b, slot, g.item, g.count, enchant), snap: lpGiveSnapNow() });
+  if (offline) toast("Queued: applies when the server starts.", false);
   lpGive.sent.length = Math.min(lpGive.sent.length, 20);
   lpGiveRenderList(g);
 }

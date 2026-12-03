@@ -166,7 +166,7 @@ public class Q00418_PathOfTheArtisan extends Quest
 				st.setCond(9, true);
 				break;
 			}
-			case "31963-04.htm":
+			case "31963-03.htm":
 			{
 				st.setCond(10, true);
 				break;

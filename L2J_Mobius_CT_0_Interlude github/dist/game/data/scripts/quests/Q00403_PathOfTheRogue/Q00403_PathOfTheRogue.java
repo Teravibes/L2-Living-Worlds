@@ -78,7 +78,7 @@ public class Q00403_PathOfTheRogue extends Quest
 				}
 				else if (player.getLevel() < 19)
 				{
-					htmltext = "30379-02.htm";
+					htmltext = "30379-03.htm";
 				}
 				else if (hasQuestItems(player, BEZIQUE_RECOMMENDATION))
 				{

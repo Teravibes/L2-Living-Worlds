@@ -51,6 +51,10 @@ public final class P110PartyPackets {
   }
   return true;
  }
+ /** CT0 has no command-channel matching rooms; send the P110 empty list shape. */
+ public static P110ServerPacket emptyCommandChannelRooms() {
+  return new P110ServerPacket(){@Override public void writeImpl(GameClient client,WritableBuffer b){P110GameplayPackets.opcode(b,0xFE9D);b.writeInt(0);b.writeInt(0);}};
+ }
  public static P110ServerPacket waiting(Player viewer,int page,int min,int max,Set<Integer> classes,String query) {
   return new P110ServerPacket(){@Override public void writeImpl(GameClient client,WritableBuffer b){writeWaiting(b,viewer,page,min,max,classes,query);}};
  }

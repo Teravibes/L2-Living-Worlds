@@ -65,7 +65,7 @@ ModuleContext
   encounters   send a phantom, or a group, after a player to fight them once (section 3.7)
   duels        duelists that stand at a spot, take duels and challenge players (section 3.8)
   damage       combat damage and instant healing notifications (section 3.9)
-  teams        blue and red event teams with phantom fighters that hunt the other side (section 3.10)
+  teams        blue and red event teams with phantom fighters, made or drafted from the Living Population, that hunt the other side (section 3.10)
   support      which heal, cleanse and buffs phantom healers and buffers use (section 3.11)
   config       generic typed access to the module's own configuration
   events       register game event listeners
@@ -175,6 +175,10 @@ Each returns a neutral value when empty, so the stock server is unaffected. Know
 
 These are added one at a time, only when a real module needs them, and always generic. A module-specific
 constant never enters a stock method.
+
+`Player.setBotIgnored(true)` marks a clientless test character (a target dummy) that no bot treats as a real player: not a PvP opponent
+(self defense, reaction, party and clan defense, duels, cursed-weapon seeking), not a grudge or kill-steal source, and not an observer that wakes a sleeping bot. It is not saved. Party assist is unchanged: on main, party bots only assist on monster targets, so they do not
+attack a bot-ignored player either.
 
 Every hook declares its composition rule and a deterministic order, so the result never depends on filesystem
 iteration:
@@ -299,6 +303,16 @@ SELF, PVE, PVP and CHANNELING scopes. Static/item skills and recovery herbs are 
 regeneration, HP redistribution and other non-HEAL effects. Each effect has its own attribution, so a multi-effect
 skill may produce more than one heal callback. HP changes on another thread are not credited to the skill.
 
+`context.damage().addOutcomeListener(listener)` reports how each hit attempt resolved:
+`onOutcome(attacker, target, skill, HitOutcome(miss, critical, magicCritical, shield, resisted))`, once per attempt, after
+the damage message (`skill` is null for an auto attack; each hit of a dual attack is its own call). `shield` is
+`Formulas.SHIELD_DEFENSE_FAILED`, `_SUCCEED` or `_PERFECT_BLOCK`. A skill that is evaded, or whose blow fails, or whose
+physical attack deals nothing, reports `miss = true`. Damage-over-time ticks report no outcome. `resisted` is set when
+the magic formula resisted that cast and is matched by attacker, target and skill on the same thread, so it can rarely
+be wrong for an identical triple. A custom effect handler must call `ModuleDamage.outcome(...)` itself to be counted. Known limits: cubic skills that run through a
+path other than the cubic damage casts report nothing, and Backstab and Fatal Blow always report a critical (the game
+always shows them as critical hits).
+
 Registrations are owned by the module's `ModuleHandles`, with owner-specific failure diagnostics. Listeners run
 on the native thread after resource changes, outside the status monitor; they must be quick and must not block.
 With no listeners, the platform allocates no capture and changes no combat rules. V1 disable/removal still takes
@@ -332,6 +346,31 @@ other, enemies can, players outside the event cannot attack them, a team circle 
   A held fighter is not a target for the other side. A healer-class fighter heals teammates below 90% HP and otherwise stays behind its team; melee fighters close in before using skills, and a fighter's auto skills only run with an enemy in reach. Event teammates cannot damage or debuff each other. `lock(player, true)` holds a real player in place and untouchable until freed; `leave` also frees a locked player. `damage().addHealListener(...)` reports the HP each instant heal skill restored (healer, target, amount, skill).
 - Scoring, respawns, prizes and when the event ends are the module's job. Listen to `OnCreatureDeath` for kills and use
   `damage()` for per-player damage.
+
+**Drafting living bots (no made fighters).** A module can borrow the server's Living Population bots instead of
+making fighters; they keep their own names, levels, gear, shots and potions, and the event pays them nothing.
+
+- `draft(level, spread, count, classOk, ready)` picks up to `count` bots whose level is within `level` plus or minus
+  `spread` and whose class passes `classOk` (a `Predicate<PlayerClass>`), nearest level first, random among equals. They
+  may be cold or live and are pulled away from whatever they were doing (hunting, travelling, partied with other bots).
+  Each is made live where it stands (the live bot limit `HandoffMaxHotBots` does not apply) and held: the life step, the
+  hunter, the stuck watchdog, dormancy and cooling leave it alone. Never drafted: a player's character on autopilot, a
+  bot the platform keeps cold (raiding, on a siege, logged off, in a quest hunt, busy), one in the real Olympiad
+  (queued or in a game), in a player's party, in a store trade or with a store open, dead, in a duel or an instance,
+  mid-teleport, on a wyvern trip, on a siege field, or already drafted. A slow sim (above 1x) drafts nobody.
+- `ready` is called once, on a game thread, with the live characters that arrived: after all did, or after 10 seconds
+  (a bot that is late is let go at once). It gets fewer than `count` bots, or none, when too few fit, so the event
+  runs smaller or is skipped. The bots are held but on no team until enlisted. `draft` is refused (empty list) while
+  another module's team event holds the slot (FPC-259) or `available()` is false.
+- `enlist(bot, blue)` and `enlistSolo(bot)` make a drafted bot a team fighter as `spawn` and `spawnSolo` do a made
+  one: held, on its team, invulnerable, fully buffed, out of a party that crosses teams, with no stocked potions.
+  Returns false if the bot is not drafted or the slot is refused. `hold`, `revive`, `setRally`, `isFighter`, `teamOf` and
+  `leave` then work on it as on a made fighter. `rally` starts empty: call `setRally`.
+- `release(bot)` gives it back: off its team, revived if dead, its row saved once (shots and potions spent are real),
+  then put back where it was with the health it had, and let go; it cools by itself once no player is near. Call it for
+  every drafted bot on every end path, enlisted or not. `discard(bot)` on a drafted bot does the same and never removes
+  it; so does switching phantom PvP off mid-event. Its decision log reads "Drafted into a PvP event" and "Back from a PvP event".
+- Release also ends every buff on the bot, the ones it wore before the draft included.
 
 ## 3.11 Support skills
 

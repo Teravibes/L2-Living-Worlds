@@ -107,7 +107,7 @@ public class Q00505_BloodOffering extends Quest
 		}
 		else if (npcId == 31135)
 		{
-			player.teleToLocation(-76945, 86602, 5153);
+			player.teleToLocation(-76945, 86602, -5153);
 			return "witch.htm";
 		}
 		else if (npcId == 31136)

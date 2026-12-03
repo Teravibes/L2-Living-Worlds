@@ -335,6 +335,11 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 			}
 			case "golemDespawn":
 			{
+				if (npc != null)
+				{
+					npc.deleteMe();
+				}
+				
 				st.unset("golemSpawned");
 				return null;
 			}
@@ -442,13 +447,13 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 					{
 						if (cond == 2)
 						{
-							if ((talk == 0) && (st.getInt("talk1") == 0))
-							{
-								htmltext = "32047-01.htm";
-							}
-							else if ((talk == 1) && (st.getInt("talk1") == 1))
+							if ((talk == 1) && (st.getInt("talk1") == 1))
 							{
 								htmltext = "32047-04.htm";
+							}
+							else
+							{
+								htmltext = "32047-01.htm";
 							}
 						}
 						else if (cond == 3)
@@ -471,6 +476,10 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 								else if (talk == 1)
 								{
 									htmltext = "32047-20.htm";
+								}
+								else
+								{
+									htmltext = "32047-30.htm";
 								}
 							}
 							else if (choice == 2)

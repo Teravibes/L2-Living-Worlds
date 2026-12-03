@@ -237,7 +237,7 @@ public class Q00639_GuardiansOfTheHolyGrail extends Quest
 	@Override
 	public void onKill(Npc npc, Player killer, boolean isSummon)
 	{
-		final QuestState qs = getRandomPartyMemberState(killer, 1, 3, npc);
+		final QuestState qs = getRandomPartyMemberState(killer, -1, 3, npc);
 		if ((qs != null) && (Rnd.get(1000000) < CHANCES.get(npc.getId())))
 		{
 			giveItemRandomly(qs.getPlayer(), npc, SCRIPTURE, 1, 0, 1, true);

@@ -438,10 +438,9 @@ public abstract class AbstractSagaQuest extends Quest
 				st.set("Quest1", String.valueOf(st.getInt("Quest1") + 1));
 				if ((st.getInt("Quest0") == 1) || (st.getInt("Quest0") == 2) || (st.getInt("Quest1") > 3))
 				{
+					final int quest0 = st.getInt("Quest0");
 					st.set("Quest0", "0");
-					
-					// TODO: This "if" will never be true.
-					if (st.getInt("Quest0") == 1)
+					if (quest0 == 1)
 					{
 						autoChat(npc, _text[11].replace("PLAYERNAME", player.getName()));
 					}

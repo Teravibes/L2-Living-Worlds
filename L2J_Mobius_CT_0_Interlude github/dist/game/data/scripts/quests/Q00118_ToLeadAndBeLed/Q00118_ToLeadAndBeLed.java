@@ -375,7 +375,7 @@ public class Q00118_ToLeadAndBeLed extends Quest
 				case MAILLE_LIZARDMAN_SCOUT:
 				case MAILLE_LIZARDMAN_GUARD:
 				{
-					if (qs.isMemoState(1) && giveItemRandomly(killer, npc, BLOOD_OF_MAILLE_LIZARDMAN, 1, 10, 7, true))
+					if (qs.isMemoState(1) && giveItemRandomly(killer, npc, BLOOD_OF_MAILLE_LIZARDMAN, 1, 10, 0.9, true))
 					{
 						qs.setCond(2);
 					}
@@ -386,7 +386,7 @@ public class Q00118_ToLeadAndBeLed extends Quest
 					if (qs.isMemoState(4) && (killer.getSponsor() > 0))
 					{
 						final Player c0 = World.getInstance().getPlayer(killer.getSponsor());
-						if ((c0 != null) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, npc, c0, true) && giveItemRandomly(killer, npc, LEG_OF_KING_ARANEID, 1, 8, 7, true))
+						if ((c0 != null) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, npc, c0, true) && giveItemRandomly(killer, npc, LEG_OF_KING_ARANEID, 1, 8, 1.0, true))
 						{
 							qs.setCond(8);
 						}

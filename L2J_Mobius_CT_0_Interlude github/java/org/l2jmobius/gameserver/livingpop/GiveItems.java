@@ -78,8 +78,9 @@ public final class GiveItems
 	 * @param itemId the item (recipe item for a recipe, 0 for adena)
 	 * @param count how many
 	 * @param force whether the launcher's "show everything" was on: the class and level filters are lifted
+	 * @param enchant the enchant level of the gift (0 for none; only gear given to a slot or a live bot's bag)
 	 */
-	public record Request(String id, long botId, String botName, Kind kind, LivingGear.Slot slot, int itemId, long count, boolean force)
+	public record Request(String id, long botId, String botName, Kind kind, LivingGear.Slot slot, int itemId, long count, boolean force, int enchant)
 	{
 	}
 
@@ -113,7 +114,7 @@ public final class GiveItems
 
 	/**
 	 * Reads one entry of the request file's give list:
-	 * {"id":"g1","bot":123,"name":"Ann","kind":"EQUIP","slot":"WEAPON","item":6370,"count":1,"force":false}.
+	 * {"id":"g1","bot":123,"name":"Ann","kind":"EQUIP","slot":"WEAPON","item":6370,"count":1,"force":false,"enchant":0}.
 	 * @param entry the entry as the JSON parser gives it
 	 * @return the request, or why it is not one (with the id when it had a usable one)
 	 */
@@ -169,7 +170,67 @@ public final class GiveItems
 		{
 			return new Parsed(null, id, "count must be 1 to " + max);
 		}
-		return new Parsed(new Request(id, bot, name, kind, slot, (kind == Kind.ADENA) ? 0 : item.intValue(), count, Boolean.TRUE.equals(map.get("force"))), id, null);
+		final Long enchant = (map.get("enchant") == null) ? Long.valueOf(0L) : whole(map.get("enchant"));
+		if ((enchant == null) || (enchant < 0L) || (enchant > Integer.MAX_VALUE))
+		{
+			return new Parsed(null, id, "enchant must be a whole number, 0 or more");
+		}
+		if ((enchant > 0L) && (kind != Kind.EQUIP) && (kind != Kind.BAG))
+		{
+			return new Parsed(null, id, "only gear can be enchanted (a weapon, armor piece, shield or jewelry given to a slot or a live bot's bag)");
+		}
+		if ((enchant > 0L) && (count != 1L))
+		{
+			return new Parsed(null, id, "an enchanted gift is one item at a time");
+		}
+		return new Parsed(new Request(id, bot, name, kind, slot, (kind == Kind.ADENA) ? 0 : item.intValue(), count, Boolean.TRUE.equals(map.get("force")), enchant.intValue()), id, null);
+	}
+
+	/**
+	 * @param enchant the enchant the GM asked for
+	 * @param max the server's highest enchant for a gift (LivingGiveItems.maxEnchant)
+	 * @param enchantable whether the game says the item can be enchanted (a weapon, armor or jewelry piece off the enchant blacklist)
+	 * @param name the item's name
+	 * @return null when the enchant is fine (0 always is), else why not
+	 */
+	public static String enchantRefusal(int enchant, int max, boolean enchantable, String name)
+	{
+		if (enchant <= 0)
+		{
+			return null;
+		}
+		if (!enchantable)
+		{
+			return name + " cannot be enchanted";
+		}
+		return (enchant > max) ? ("the highest enchant this server allows is +" + max) : null;
+	}
+
+	/**
+	 * A simulated bot keeps one enchant per item id (ColdBot), so an enchanted gift of an item it also wears in a slot the gift does not
+	 * replace (the other earring or ring) would change that copy's enchant too.
+	 * @param equip the accepted {@link #equipCold} for the gift
+	 * @param itemId the gift
+	 * @param enchant the gift's enchant
+	 * @param current the enchant the bot's record holds for that item id now
+	 * @param bot the bot's name
+	 * @param name the item's name
+	 * @return null when fine, else why not (nothing has changed yet)
+	 */
+	public static String otherCopyRefusal(Equip equip, int itemId, int enchant, int current, String bot, String name)
+	{
+		final long worn = equip.after().values().stream().filter(id -> id == itemId).count();
+		if ((enchant <= 0) || (worn < 2L) || (current == enchant))
+		{
+			return null;
+		}
+		return bot + " already wears another " + name + " (+" + current + "); a simulated bot keeps one enchant per item, so give it at +" + current + " or replace that one";
+	}
+
+	/** @return the item's name with its enchant in front when it has one: "+6 Sword of Valhalla" */
+	public static String enchanted(int enchant, String name)
+	{
+		return (enchant > 0) ? ("+" + enchant + " " + name) : name;
 	}
 
 	private static Long whole(Object value)
@@ -439,12 +500,22 @@ public final class GiveItems
 	 * @param bot the bot (the caller holds its lock)
 	 * @param equip an accepted {@link #equipCold}
 	 * @param shop the gear data (the gear tier follows the weapon)
+	 * @param itemId the given piece
+	 * @param enchant its enchant level (0 for none)
 	 */
-	public static void wearCold(ColdBot bot, Equip equip, ColdLife.GearShop shop)
+	public static void wearCold(ColdBot bot, Equip equip, ColdLife.GearShop shop, int itemId, int enchant)
 	{
 		for (int replaced : equip.replaced())
 		{
 			bot.getItems().takeIn(replaced, 1L);
+		}
+		if (enchant > 0)
+		{
+			if (equip.replaced().contains(itemId))
+			{
+				bot.getSpares().add(new BotSpares.Spare(itemId, bot.getEnchant(itemId), 0)); // the same item worn before: that copy keeps its own enchant in the bag
+			}
+			bot.setEnchant(itemId, enchant); // the bots' own Enchanting record; set before the swap, so the new piece takes no spare's enchant (ColdBot.moveSpares)
 		}
 		ColdLife.setGear(bot, equip.after(), shop);
 	}
@@ -510,14 +581,19 @@ public final class GiveItems
 	 * @param gear whether it is gear the bots wear (GearCatalog.piece)
 	 * @param context the bots' model for the gear check (null when travel is off: no gear check, as no town visit makes one)
 	 * @param events gets the gear check's "Put on ..." lines
+	 * @param enchant the enchant of a gear gift (one item): it is kept as the copy's spare (BotSpares), so the bot's own wear takes it at that level
 	 * @return how many went in (0 when its stack is full)
 	 */
-	public static long bagCold(ColdBot bot, int itemId, long count, boolean stackable, boolean gear, ColdLife.Context context, List<DecisionLog.Event> events)
+	public static long bagCold(ColdBot bot, int itemId, long count, boolean stackable, boolean gear, ColdLife.Context context, List<DecisionLog.Event> events, int enchant)
 	{
 		final long room = stackable ? stackRoom(bot.getItems().held(itemId), count) : count;
 		if (room > 0L)
 		{
 			bot.getItems().takeIn(itemId, room);
+			if (enchant > 0)
+			{
+				bot.getSpares().add(new BotSpares.Spare(itemId, enchant, 0)); // after the copy is held (a spare stands for one held copy)
+			}
 			if (gear && (context != null))
 			{
 				ColdLife.wearSaved(bot, context, events);

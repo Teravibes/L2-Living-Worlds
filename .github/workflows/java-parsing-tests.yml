@@ -158,6 +158,7 @@ jobs:
             "java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java" \
             "java/org/l2jmobius/commons/util/ConfigUpdates.java" \
             "java/org/l2jmobius/gameserver/modules/Json.java" \
+            "java/org/l2jmobius/gameserver/modules/OutcomeResist.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleException.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifest.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifestReader.java" \
@@ -227,6 +228,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/SkillPlanner.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingGear.java" \
             "java/org/l2jmobius/gameserver/livingpop/GiveItems.java" \
+            "java/org/l2jmobius/gameserver/livingpop/EnchantValue.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChat.java" \
             "java/org/l2jmobius/gameserver/livingpop/ZoneCombat.java" \
             "java/org/l2jmobius/gameserver/livingpop/ShotCrafting.java" \
@@ -275,6 +277,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/RecommendRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/FlagTrainRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/EventDraftPick.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChatter.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingLines.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
@@ -351,6 +354,7 @@ jobs:
           java -cp build/test-classes PhantomSpotRulesTest
           java -cp build/test-classes TradeAdParserTest
           java -cp build/test-classes ModuleFrameworkTest
+          java -cp build/test-classes OutcomeResistTest
           java -cp build/test-classes LivingPopulationTest
           java -cp build/test-classes LivingTravelTest
           java -cp build/test-classes EconomyLedgerTest
@@ -374,10 +378,12 @@ jobs:
           java -cp build/test-classes RecommendRulesTest
           java -cp build/test-classes PartyRoomRulesTest
           java -cp build/test-classes FlagTrainRulesTest
+          java -cp build/test-classes EventDraftPickTest
           java -cp build/test-classes LivingChatterTest
           java -cp build/test-classes LivingLinesTest
           java -cp build/test-classes ClanGrudgesTest
           java -cp build/test-classes GiveItemsTest
+          java -cp build/test-classes EnchantValueTest
           java -cp build/test-classes PhaseSnapshotTest
           java -cp build/test-classes CustomBotsTest
 

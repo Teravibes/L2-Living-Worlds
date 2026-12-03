@@ -141,7 +141,7 @@ final class PhantomHunterDriver
 			boolean realNear = false;
 			for (Player other : World.getInstance().getVisibleObjectsInRange(beast, Player.class, 900))
 			{
-				realNear |= (other != phantom) && (_mgr.livingBotIdOf(other) <= 0); // a real player, even on autopilot (isPhantom is true for that)
+				realNear |= (other != phantom) && !other.isBotIgnored() && (_mgr.livingBotIdOf(other) <= 0); // a real player, even on autopilot (isPhantom is true for that)
 			}
 			if (!BeastFeeding.feedNow(beast.getId(), feeds, raisedByUs, realNear, held.getCount()) || (!raisedByUs && phantom.isInCombat()))
 			{
@@ -1542,7 +1542,7 @@ final class PhantomHunterDriver
 	{
 		for (Player player : World.getInstance().getVisibleObjectsInRange(chest, Player.class, 1000))
 		{
-			if (!player.isInOfflineMode() && !isOwnSide(hunter, player) && (player.getTarget() == chest))
+			if (!player.isInOfflineMode() && !player.isBotIgnored() && !isOwnSide(hunter, player) && (player.getTarget() == chest))
 			{
 				return true;
 			}
@@ -2182,7 +2182,7 @@ final class PhantomHunterDriver
 		final List<Player> observers = new ArrayList<>();
 		for (Player player : World.getInstance().getPlayers())
 		{
-			if (!player.isInOfflineMode())
+			if (!player.isInOfflineMode() && !player.isBotIgnored()) // a module's test dummy never wakes a sleeping bot
 			{
 				observers.add(player);
 			}

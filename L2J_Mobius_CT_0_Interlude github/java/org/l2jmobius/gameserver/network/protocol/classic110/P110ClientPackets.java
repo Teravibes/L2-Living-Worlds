@@ -60,9 +60,10 @@ public final class P110ClientPackets
 	 * Classic requests with no Interlude counterpart, ignored on purpose (the Classic 2.5 server ignores the first two too):
 	 * user ban info, client ini upload, quest zone picker, key mapping and manor seed phase. Skill cool time (A6) and
 	 * manor list (D0:01) run in game; before EnterWorld they are dropped as on the Classic server (EnterWorld sends the
-	 * cool times itself). Logged at FINE only.
+	 * cool times itself). Clan recruitment info/applied/application-info queries also have no native service.
+	 * Logged at FINE only.
 	 */
-	private static final java.util.Set<Integer> KNOWN_IGNORED = java.util.Set.of(0x10138, 0x10104, 0x100FF, 0x10021, 0x10060, 0xA6, 0x10001);
+	private static final java.util.Set<Integer> KNOWN_IGNORED = java.util.Set.of(0x10138, 0x10104, 0x100FF, 0x10021, 0x10060, 0xA6, 0x10001, 0x100D3, 0x100D8, 0x100DE);
 	private static void recordUnsupported(int opcode,int bytes)
 	{
 		if(UNMAPPED.add(opcode))
@@ -87,9 +88,12 @@ public final class P110ClientPackets
 		{
 			return null;
 		}
+		int wireOpcode = -1;
+		final int packetBytes = buffer.remaining();
 		try
 		{
 			final int opcode = Byte.toUnsignedInt(buffer.readByte());
+			wireOpcode = opcode;
 			final ConnectionState state = client.getConnectionState();
 			if (opcode == PROTOCOL_VERSION)
 			{
@@ -121,7 +125,9 @@ public final class P110ClientPackets
 			}
 			if (opcode == EXTENDED)
 			{
-				return extended(client, state, buffer);
+				final int extendedOpcode = Short.toUnsignedInt(buffer.readShort());
+				wireOpcode = 0x10000 | extendedOpcode;
+				return extended(client, state, buffer, extendedOpcode);
 			}
 			if ((state == ConnectionState.ENTERING) && (opcode == 0x11))
 			{
@@ -174,7 +180,12 @@ public final class P110ClientPackets
 		}
 		catch (RuntimeException e)
 		{
-			client.rejectClassicProtocol("Malformed or out-of-state P110 input");
+			if ((client.getConnectionState() == ConnectionState.IN_GAME) && client.isProtocolOk() && client.isClassicCryptReady() && P110PartyInput.isRequest(wireOpcode))
+			{
+				java.util.logging.Logger.getLogger(P110ClientPackets.class.getName()).warning("P110 Party Matching action refused: opcode=" + Integer.toHexString(wireOpcode) + " bytes=" + packetBytes + " reason=" + e.getClass().getSimpleName());
+				return new Dispatch(ConnectionState.IN_GAME, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
+			}
+			client.rejectClassicProtocol("Malformed or out-of-state P110 input: opcode=" + Integer.toHexString(wireOpcode) + " bytes=" + packetBytes);
 			return null;
 		}
 	}
@@ -309,9 +320,8 @@ public final class P110ClientPackets
 		};
 	}
 
-	private static ReadablePacket<GameClient> extended(GameClient client, ConnectionState state, ReadableBuffer buffer)
+	private static ReadablePacket<GameClient> extended(GameClient client, ConnectionState state, ReadableBuffer buffer, int opcode)
 	{
-		final int opcode = Short.toUnsignedInt(buffer.readShort());
 		if (state == ConnectionState.AUTHENTICATED)
 		{
 			switch (opcode)
@@ -330,11 +340,32 @@ public final class P110ClientPackets
 		}
 		if (state == ConnectionState.IN_GAME)
 		{
+			if (opcode == 0x129)
+			{
+				final java.util.List<Integer> requested;
+				try
+				{
+					requested = P110RaidPackets.request(buffer.readBytes(buffer.remaining()));
+				}
+				catch (IllegalArgumentException e)
+				{
+					return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
+				}
+				return new Dispatch(state, () -> P110RaidPackets.reply(client, requested), false);
+			}
 			if(opcode==0x3A){requireEmpty(buffer);return new Dispatch(state,()->client.sendPacket(P110MapPackets.emptyFortresses()),false);}
+			if (opcode == 0x5A)
+			{
+				buffer.readInt(); // Page, location and level filters; native CT0 has no CC rooms.
+				buffer.readInt();
+				buffer.readInt();
+				requireEmpty(buffer);
+				return new Dispatch(state, () -> client.sendPacket(P110PartyPackets.emptyCommandChannelRooms()), false);
+			}
 			if (opcode == 0x31)
 			{
 				int page=buffer.readInt(),min=buffer.readInt(),max=buffer.readInt(),count=buffer.readInt();
-				if(page<0 || min<0 || max<min || count<0 || count>=128)throw new IllegalArgumentException("Invalid waiting-list filters");
+				if(page<0 || min<0 || max<min || count>=128)throw new IllegalArgumentException("Invalid waiting-list filters");
 				java.util.Set<Integer> classes=new java.util.HashSet<>();
 				for(int i=0;i<count;i++)classes.add(buffer.readInt());
 				String query=buffer.remaining()>0?P110LobbyInput.readString(buffer):"";requireEmpty(buffer);
@@ -398,7 +429,7 @@ public final class P110ClientPackets
 						return null;
 					}
 				}
-				if(opcode==0x0B){if(body.length!=4)throw new IllegalArgumentException("Invalid room withdrawal");body=java.util.Arrays.copyOf(body,8);}
+				body = P110PartyInput.extended(opcode, body);
 				if(opcode==0x06 || opcode==0x08 || opcode==0x0C || opcode==0x1B || opcode==0x2F)P110LobbyInput.readString(readable(body));
 				return new Dispatch(state,packet,body);
 			}

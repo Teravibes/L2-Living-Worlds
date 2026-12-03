@@ -103,6 +103,10 @@ final class LivingPopulationPlayerParties
 		{
 			return ""; // already answering an invite
 		}
+		if (_host.handoff().isDrafted(bot.getId()))
+		{
+			return "in an event rn, ask me after"; // drafted into a PvP event: only the event drives it
+		}
 		if (_host.resents(bot, player))
 		{
 			return RelationRules.partyRefusal(bot.getTraits(), java.util.concurrent.ThreadLocalRandom.current());

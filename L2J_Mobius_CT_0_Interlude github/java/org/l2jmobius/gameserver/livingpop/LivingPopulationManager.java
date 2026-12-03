@@ -50,6 +50,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 import java.util.function.IntToLongFunction;
 import java.util.stream.Collectors;
 import java.util.logging.Level;
@@ -1087,6 +1088,59 @@ public class LivingPopulationManager
 			return "The simulation is stopping.";
 		}
 		return hot ? ("Making " + bot.getName() + " live...") : ("Cooling " + bot.getName() + "...");
+	}
+
+	/**
+	 * Drafts live bots for a module's PvP event ({@code ModuleTeams.draft}): the pick, the going live and the holding run on the resolver thread exactly
+	 * as {@link #setBotHot} pins a bot for a GM. {@code ready} is called once, on a game thread, with the live characters that arrived (an empty list when
+	 * nobody could be drafted: the simulation is off or sped up, or no bot fits).
+	 * @param level the level the event centres on
+	 * @param spread the levels either side that count
+	 * @param count how many bots at most
+	 * @param classOk whether the event takes a class (by id)
+	 * @param ready told which bots came
+	 */
+	public void draftBots(int level, int spread, int count, IntPredicate classOk, Consumer<List<Player>> ready)
+	{
+		final AtomicBoolean told = new AtomicBoolean();
+		final Consumer<List<Player>> once = bots ->
+		{
+			if (told.compareAndSet(false, true))
+			{
+				ready.accept(bots);
+			}
+		};
+		final ScheduledExecutorService executor = _executor;
+		if ((executor == null) || _closing || (LivingClock.speed() > 1)) // no bot goes hot while the cold simulation runs sped up
+		{
+			ThreadPool.execute(() -> once.accept(List.of()));
+			return;
+		}
+		try
+		{
+			executor.execute(() ->
+			{
+				try
+				{
+					_handoff.draft(_bots, level, spread, count, classOk, once, LivingClock.now());
+				}
+				catch (Exception e)
+				{
+					LOGGER.log(Level.WARNING, "LivingPopulation: drafting bots for a PvP event failed: " + e.getMessage(), e);
+					ThreadPool.execute(() -> once.accept(List.of()));
+				}
+			});
+		}
+		catch (RejectedExecutionException e)
+		{
+			ThreadPool.execute(() -> once.accept(List.of())); // the simulation is stopping
+		}
+	}
+
+	/** Gives a drafted bot back from a PvP event (see {@link HotColdHandoff#releaseDraft}). Game thread. */
+	public void releaseDrafted(Player bot)
+	{
+		_handoff.releaseDraft(bot);
 	}
 
 	/** The gear each bot wore before a test set was put on it (the test-gear module), by bot id; saved so a release after a restart restores it. */

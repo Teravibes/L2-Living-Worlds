@@ -1283,6 +1283,7 @@ public class PhantomManager implements IXmlReader
 		volatile boolean arenaDuelist; // stands where it was put, takes duels from anyone and challenges on a module's say-so (ModuleDuels)
 		volatile boolean teamFighter; // fights the other team of a module's team event until a module says stop (ModuleTeams)
 		volatile boolean teamHold; // buffs but does not fight or move until released
+		volatile boolean eventHeld; // a living bot drafted into a module's PvP event (ModuleTeams.draft): only the PvP tick drives it, from the draft until its release
 		volatile Location teamRally; // where it heads when no enemy is in sight
 		long teamRetargetAt; // when it may pick a different enemy
 		int encounterEscapeChance; // percent chance to read a Blessed Scroll of Escape at low HP (0 = carries none)
@@ -3729,6 +3730,36 @@ public class PhantomManager implements IXmlReader
 		phantomEventDriver().discardTeamFighter(fighter);
 	}
 
+	/** See {@link PhantomEventDriver#holdDrafted}. */
+	public boolean holdDrafted(Player bot)
+	{
+		return phantomEventDriver().holdDrafted(bot);
+	}
+
+	/** See {@link PhantomEventDriver#enlistDrafted}. */
+	public boolean enlistDrafted(Player bot, Team team, boolean solo)
+	{
+		return phantomEventDriver().enlistDrafted(bot, team, solo);
+	}
+
+	/** See {@link PhantomEventDriver#isDrafted}. */
+	public boolean isDrafted(Player bot)
+	{
+		return phantomEventDriver().isDrafted(bot);
+	}
+
+	/** See {@link PhantomEventDriver#endDraftEvent}. */
+	public boolean endDraftEvent(Player bot)
+	{
+		return phantomEventDriver().endDraftEvent(bot);
+	}
+
+	/** See {@link PhantomEventDriver#endDraftHold}. */
+	public void endDraftHold(Player bot)
+	{
+		phantomEventDriver().endDraftHold(bot);
+	}
+
 	/**
 	 * FPC-245: with Phantom PvP switched off (a config reload) the PvP tick no longer drives team fighters, so they are
 	 * taken off their teams and removed instead of standing frozen. Shares the spawn lock like the encounter cleanup.
@@ -3737,7 +3768,7 @@ public class PhantomManager implements IXmlReader
 	{
 		for (PhantomData data : _phantoms.values())
 		{
-			if (!data.teamFighter)
+			if (!data.teamFighter && !data.eventHeld) // a drafted living bot is released, not removed (discardTeamFighter)
 			{
 				continue;
 			}
@@ -4155,6 +4186,17 @@ public class PhantomManager implements IXmlReader
 				// A live bot in a real Olympiad game is driven by PhantomOlympiadManager's tick (serviceLivingOlympian), not by the hunter logic.
 				if ((data.livingBotId != 0) && !data.autopilot && (data.olyInMatch || phantom.isInOlympiadMode()))
 				{
+					continue;
+				}
+
+				// A living bot drafted into a PvP event is driven only by the PvP tick (serviceTeamFighter) once enlisted: no hunt, rest, roam,
+				// dormancy, revival in place or party AI here, and it is never moved off its place.
+				if (data.eventHeld)
+				{
+					if (phantom.getAutoUseSettings().getAutoPotionItem() == 0)
+					{
+						livingPickPotion(phantom); // its own potions: when a kind runs out it moves on to the next it carries
+					}
 					continue;
 				}
 

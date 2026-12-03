@@ -65,17 +65,36 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 			}
 			case "30717-16.htm":
 			{
-				takeItems(player, HERB_SPORE, -1);
-				takeItems(player, CARN_SPORE, -1);
-				giveAdena(player, 44000, true);
-				st.exitQuest(true, true);
+				if ((getQuestItemsCount(player, HERB_SPORE) >= 50) && (getQuestItemsCount(player, CARN_SPORE) >= 50))
+				{
+					takeItems(player, HERB_SPORE, -1);
+					takeItems(player, CARN_SPORE, -1);
+					giveAdena(player, 44000, true);
+					st.exitQuest(true, true);
+				}
+				else
+				{
+					htmltext = "30717-07.htm";
+				}
 				break;
 			}
 			case "30717-14.htm":
 			{
-				takeItems(player, HERB_SPORE, -1);
-				takeItems(player, CARN_SPORE, -1);
-				addExpAndSp(player, 35000, 2600);
+				if ((getQuestItemsCount(player, HERB_SPORE) >= 50) && (getQuestItemsCount(player, CARN_SPORE) >= 50))
+				{
+					takeItems(player, HERB_SPORE, -1);
+					takeItems(player, CARN_SPORE, -1);
+					addExpAndSp(player, 35000, 2600);
+					st.exitQuest(true, true);
+				}
+				else
+				{
+					htmltext = "30717-07.htm";
+				}
+				break;
+			}
+			case "30717-17.htm":
+			{
 				st.exitQuest(true, true);
 				break;
 			}
@@ -159,7 +178,7 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 			{
 				case ROTTING_TREE:
 				{
-					if (getRandom(100) < 63)
+					if ((getQuestItemsCount(player, HERB_SPORE) < 50) && (getRandom(100) < 63))
 					{
 						giveItems(player, HERB_SPORE, 1);
 						if (getQuestItemsCount(player, HERB_SPORE) < 50)
@@ -168,14 +187,14 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 						}
 						else
 						{
-							st.setCond(cond == 2 ? 3 : 2, true);
+							st.setCond(getQuestItemsCount(player, CARN_SPORE) >= 50 ? 3 : 2, true);
 						}
 					}
 					break;
 				}
 				case SPORE_ZOMBIE:
 				{
-					if (getRandom(100) < 76)
+					if ((getQuestItemsCount(player, CARN_SPORE) < 50) && (getRandom(100) < 76))
 					{
 						giveItems(player, CARN_SPORE, 1);
 						if (getQuestItemsCount(player, CARN_SPORE) < 50)
@@ -184,7 +203,7 @@ public class Q00356_DigUpTheSeaOfSpores extends Quest
 						}
 						else
 						{
-							st.setCond(cond == 2 ? 3 : 2, true);
+							st.setCond(getQuestItemsCount(player, HERB_SPORE) >= 50 ? 3 : 2, true);
 						}
 					}
 					break;

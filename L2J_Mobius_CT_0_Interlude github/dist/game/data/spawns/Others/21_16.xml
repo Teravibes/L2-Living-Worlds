@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <list enabled="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../xsd/spawns.xsd">
 	<spawn name="21_16">
-		<npc id="18119" x="48801" y="-47523" z="-3785" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
-		<npc id="18119" x="48902" y="-48413" z="-3785" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
-		<npc id="18119" x="49305" y="-47345" z="-3785" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
-		<npc id="18119" x="49406" y="-47167" z="-3785" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
+		<npc id="18119" x="48801" y="-47523" z="-3208" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
+		<npc id="18119" x="48902" y="-48413" z="-3408" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
+		<npc id="18119" x="49305" y="-47345" z="-3392" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
+		<npc id="18119" x="49390" y="-47183" z="-3392" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="49707" y="-47378" z="-3392" heading="10858" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="49838" y="-49346" z="-3390" heading="51362" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="49961" y="-47068" z="-3392" heading="24576" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="49991" y="-49158" z="-3407" heading="9434" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="50255" y="-52100" z="-2888" heading="35194" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="50412" y="-46762" z="-3397" heading="36736" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
-		<npc id="18119" x="50613" y="-48591" z="-3785" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
+		<npc id="18119" x="50613" y="-48591" z="-3072" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="50633" y="-53271" z="-2832" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="50706" y="-52077" z="-2907" heading="22063" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="50835" y="-53627" z="-2848" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
@@ -33,7 +33,7 @@
 		<npc id="18119" x="53823" y="-56560" z="-3338" heading="2281" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="53959" y="-49528" z="-3040" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="54060" y="-48638" z="-3320" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
-		<npc id="18119" x="54161" y="-50952" z="-3762" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
+		<npc id="18119" x="54129" y="-50984" z="-3328" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="54206" y="-52052" z="-3080" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="54288" y="-56761" z="-3622" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="54308" y="-51518" z="-3064" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
@@ -67,7 +67,7 @@
 		<npc id="18119" x="56170" y="-53287" z="-3578" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="56270" y="-52041" z="-3208" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="56373" y="-50596" z="-3762" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
-		<npc id="18119" x="56375" y="-50240" z="-3762" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
+		<npc id="18119" x="56311" y="-50288" z="-3448" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="56775" y="-54355" z="-3578" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="56820" y="-53237" z="-3191" heading="53075" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="57356" y="-52370" z="-3188" heading="35990" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
@@ -101,7 +101,7 @@
 		<npc id="21548" x="48426" y="-57447" z="-2822" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
 		<npc id="21548" x="48729" y="-57625" z="-2822" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
 		<npc id="21548" x="49051" y="-57981" z="-2728" heading="13613" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
-		<npc id="21548" x="50668" y="-56789" z="-3099" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
+		<npc id="21548" x="50604" y="-56853" z="-2272" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
 		<npc id="21548" x="50750" y="-56306" z="-2635" heading="14089" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
 		<npc id="21548" x="50828" y="-54706" z="-3071" heading="11121" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
 		<npc id="21548" x="51070" y="-56789" z="-2576" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
@@ -335,7 +335,7 @@
 		<npc id="21568" x="50686" y="-47086" z="-3396" heading="63314" respawnDelay="30" periodOfDay="night" /> <!-- Devil Bat -->
 		<npc id="21568" x="50764" y="-50670" z="-2807" heading="24647" respawnDelay="30" periodOfDay="night" /> <!-- Devil Bat -->
 		<npc id="21568" x="51136" y="-53805" z="-2872" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Devil Bat -->
-		<npc id="21568" x="51338" y="-53449" z="-3195" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Devil Bat -->
+		<npc id="21568" x="51338" y="-53561" z="-2584" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Devil Bat -->
 		<npc id="21568" x="52186" y="-51010" z="-3100" heading="25830" respawnDelay="30" periodOfDay="night" /> <!-- Devil Bat -->
 		<npc id="21568" x="52192" y="-52408" z="-3104" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Devil Bat -->
 		<npc id="21568" x="52746" y="-51487" z="-3054" heading="30869" respawnDelay="30" periodOfDay="night" /> <!-- Devil Bat -->
@@ -385,10 +385,10 @@
 		<npc id="21571" x="50118" y="-47169" z="-3392" heading="8827" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="50227" y="-43097" z="-2632" heading="7288" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="50499" y="-43819" z="-2857" heading="41211" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
-		<npc id="21571" x="50513" y="-49481" z="-3785" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
+		<npc id="21571" x="50513" y="-49481" z="-2824" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="50665" y="-50230" z="-2829" heading="51969" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="50707" y="-49406" z="-2883" heading="13388" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
-		<npc id="21571" x="51344" y="-44044" z="-3454" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
+		<npc id="21571" x="51392" y="-44092" z="-2976" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="51849" y="-45290" z="-3454" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="52151" y="-43688" z="-2640" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
 		<npc id="21571" x="52329" y="-46261" z="-3389" heading="44923" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Rebellion Soldier -->
@@ -420,7 +420,7 @@
 		<npc id="21573" x="47044" y="-42034" z="-1767" heading="45668" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="47762" y="-42531" z="-1884" heading="44170" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="48499" y="-48057" z="-3785" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
-		<npc id="21573" x="48700" y="-48057" z="-3785" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
+		<npc id="21573" x="48700" y="-48057" z="-3392" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="49559" y="-41630" z="-2272" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="49730" y="-40572" z="-2246" heading="15860" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="50567" y="-40479" z="-2278" heading="6452" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
@@ -446,7 +446,7 @@
 		<npc id="21573" x="58056" y="-51381" z="-3175" heading="63635" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="58963" y="-48954" z="-2837" heading="6816" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="59573" y="-48458" z="-2776" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
-		<npc id="21573" x="59875" y="-47568" z="-3247" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
+		<npc id="21573" x="59875" y="-47568" z="-2712" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21573" x="60389" y="-46791" z="-2497" heading="4025" respawnDelay="30" periodOfDay="night" /> <!-- Atrox -->
 		<npc id="21574" x="46687" y="-40857" z="-1973" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Bone Grinder -->
 		<npc id="21574" x="46839" y="-42134" z="-1830" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Bone Grinder -->
@@ -475,7 +475,7 @@
 		<npc id="21576" x="49526" y="-40884" z="-2246" heading="26821" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21576" x="49555" y="-41317" z="-2253" heading="25377" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21576" x="49965" y="-43461" z="-2667" heading="28410" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
-		<npc id="21576" x="50365" y="-41274" z="-2919" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
+		<npc id="21576" x="50317" y="-41370" z="-2024" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21576" x="50467" y="-41699" z="-2200" heading="33449" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21576" x="51151" y="-44558" z="-3079" heading="29119" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21576" x="51997" y="-45109" z="-3230" heading="15690" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
@@ -490,7 +490,7 @@
 		<npc id="21576" x="55772" y="-49528" z="-3104" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21576" x="56174" y="-51308" z="-3072" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21576" x="58587" y="-48484" z="-2680" heading="5509" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
-		<npc id="21576" x="58968" y="-47390" z="-3247" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
+		<npc id="21576" x="59742" y="-47778" z="-2720" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21576" x="59424" y="-48753" z="-2788" heading="1027" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21576" x="59774" y="-47746" z="-2720" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
 		<npc id="21577" x="48226" y="-44998" z="-2440" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Ghost of Guillotine -->
@@ -587,7 +587,7 @@
 		<npc id="21582" x="55551" y="-45410" z="-2879" heading="36970" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21582" x="57749" y="-46971" z="-2657" heading="59183" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21582" x="58667" y="-47924" z="-2784" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
-		<npc id="21582" x="59976" y="-47390" z="-3247" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
+		<npc id="21582" x="59976" y="-47390" z="-2712" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21582" x="60077" y="-47212" z="-2712" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21582" x="61115" y="-48248" z="-2738" heading="39621" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21583" x="45907" y="-37365" z="-1657" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Bone Scavenger -->
@@ -644,17 +644,17 @@
 		<npc id="21588" x="49705" y="-37056" z="-1680" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="53670" y="-41355" z="-2712" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="54073" y="-40643" z="-2368" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
-		<npc id="21588" x="57773" y="-43270" z="-3216" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
+		<npc id="21588" x="57889" y="-43060" z="-2912" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="57873" y="-43092" z="-2904" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="46319" y="-37897" z="-1439" heading="51549" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="48595" y="-37438" z="-1660" heading="39650" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="49183" y="-36640" z="-1461" heading="34555" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="49362" y="-38394" z="-2094" heading="46786" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="55973" y="-45920" z="-3008" heading="21495" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
-		<npc id="21589" x="56564" y="-46896" z="-3465" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
+		<npc id="21589" x="56564" y="-46896" z="-2984" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="57068" y="-47074" z="-2904" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="57166" y="-47682" z="-2855" heading="45082" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
-		<npc id="21589" x="57974" y="-43270" z="-3216" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
+		<npc id="21589" x="58054" y="-43366" z="-2880" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="59332" y="-42507" z="-2999" heading="13497" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21590" x="49681" y="-35721" z="-1503" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Vampire Magister -->
 		<npc id="21591" x="46903" y="-39851" z="-1951" heading="61781" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Magister -->
@@ -683,7 +683,7 @@
 		<npc id="21595" x="56362" y="-46184" z="-2752" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Warlord -->
 		<npc id="21595" x="57044" y="-48114" z="-3029" heading="53626" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Warlord -->
 		<npc id="21595" x="57652" y="-45620" z="-2682" heading="45809" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Warlord -->
-		<npc id="21595" x="57873" y="-43448" z="-3216" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Warlord -->
+		<npc id="21595" x="57921" y="-43512" z="-2696" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Warlord -->
 		<npc id="21595" x="58453" y="-45145" z="-2527" heading="5776" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Warlord -->
 		<npc id="21595" x="60586" y="-42404" z="-2999" heading="655" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Warlord -->
 		<npc id="21596" x="50735" y="-49675" z="-2891" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Requiem Lord -->
@@ -714,7 +714,7 @@
 		<npc id="21599" x="57451" y="-49456" z="-3020" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Requiem Priest -->
 		<npc id="21599" x="57732" y="-48609" z="-2848" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Requiem Priest -->
 		<npc id="21599" x="58696" y="-49334" z="-2868" heading="454" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
-		<npc id="21599" x="58867" y="-47212" z="-3247" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
+		<npc id="21599" x="58835" y="-47116" z="-2536" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
 		<npc id="21599" x="58968" y="-47746" z="-2544" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
 		<npc id="21599" x="59792" y="-48594" z="-2747" heading="33511" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
 		<npc id="22136" x="35390" y="-49898" z="-763" heading="59534" respawnDelay="60" /> <!-- Gatekeeper Zombie -->

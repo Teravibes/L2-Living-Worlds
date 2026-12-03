@@ -16,9 +16,9 @@
 		<npc id="20630" x="139349" y="74126" z="-3535" heading="0" respawnDelay="23" /> <!-- Taik Orc -->
 		<npc id="20630" x="143284" y="65728" z="-3812" heading="0" respawnDelay="23" /> <!-- Taik Orc -->
 		<npc id="20630" x="146034" y="65676" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc -->
-		<npc id="20630" x="146437" y="66032" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc -->
+		<npc id="20630" x="146437" y="66032" z="-3360" heading="0" respawnDelay="23" /> <!-- Taik Orc -->
 		<npc id="20630" x="147142" y="66210" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc -->
-		<npc id="20630" x="147142" y="66566" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc -->
+		<npc id="20630" x="147142" y="66566" z="-3472" heading="0" respawnDelay="23" /> <!-- Taik Orc -->
 		<npc id="20631" x="134250" y="66912" z="-3544" heading="0" respawnDelay="23" /> <!-- Taik Orc Archer -->
 		<npc id="20631" x="134848" y="69690" z="-3497" heading="8904" respawnDelay="23" /> <!-- Taik Orc Archer -->
 		<npc id="20631" x="135189" y="70291" z="-3510" heading="19668" respawnDelay="23" /> <!-- Taik Orc Archer -->
@@ -29,9 +29,9 @@
 		<npc id="20631" x="138806" y="74917" z="-3589" heading="14217" respawnDelay="23" /> <!-- Taik Orc Archer -->
 		<npc id="20631" x="143385" y="66262" z="-3812" heading="0" respawnDelay="23" /> <!-- Taik Orc Archer -->
 		<npc id="20631" x="143787" y="65906" z="-3812" heading="0" respawnDelay="23" /> <!-- Taik Orc Archer -->
-		<npc id="20631" x="146336" y="65854" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc Archer -->
-		<npc id="20631" x="146438" y="66388" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc Archer -->
-		<npc id="20631" x="146639" y="66744" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc Archer -->
+		<npc id="20631" x="146336" y="65854" z="-3480" heading="0" respawnDelay="23" /> <!-- Taik Orc Archer -->
+		<npc id="20631" x="146438" y="66388" z="-3392" heading="0" respawnDelay="23" /> <!-- Taik Orc Archer -->
+		<npc id="20631" x="146639" y="66744" z="-3288" heading="0" respawnDelay="23" /> <!-- Taik Orc Archer -->
 		<npc id="20632" x="132217" y="66185" z="-3723" heading="43983" respawnDelay="23" /> <!-- Taik Orc Warrior -->
 		<npc id="20632" x="133370" y="68676" z="-3600" heading="12648" respawnDelay="23" /> <!-- Taik Orc Warrior -->
 		<npc id="20632" x="134350" y="66734" z="-3544" heading="0" respawnDelay="23" /> <!-- Taik Orc Warrior -->
@@ -45,9 +45,9 @@
 		<npc id="20632" x="139587" y="75119" z="-3544" heading="13442" respawnDelay="23" /> <!-- Taik Orc Warrior -->
 		<npc id="20632" x="140397" y="76188" z="-3438" heading="8344" respawnDelay="23" /> <!-- Taik Orc Warrior -->
 		<npc id="20632" x="143586" y="65906" z="-3812" heading="0" respawnDelay="23" /> <!-- Taik Orc Warrior -->
-		<npc id="20632" x="146236" y="66032" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc Warrior -->
-		<npc id="20632" x="146337" y="66566" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc Warrior -->
-		<npc id="20632" x="146538" y="66210" z="-3808" heading="0" respawnDelay="23" /> <!-- Taik Orc Warrior -->
+		<npc id="20632" x="146236" y="66032" z="-3440" heading="0" respawnDelay="23" /> <!-- Taik Orc Warrior -->
+		<npc id="20632" x="146337" y="66566" z="-3368" heading="0" respawnDelay="23" /> <!-- Taik Orc Warrior -->
+		<npc id="20632" x="146538" y="66210" z="-3424" heading="0" respawnDelay="23" /> <!-- Taik Orc Warrior -->
 		<npc id="20633" x="135222" y="77643" z="-3524" heading="23679" respawnDelay="23" /> <!-- Taik Orc Shaman -->
 		<npc id="20633" x="136488" y="74277" z="-3628" heading="52514" respawnDelay="23" /> <!-- Taik Orc Shaman -->
 		<npc id="20633" x="138443" y="76664" z="-3264" heading="0" respawnDelay="23" /> <!-- Taik Orc Shaman -->
@@ -140,7 +140,7 @@
 		<npc id="20638" x="138729" y="84823" z="-3480" heading="32537" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20638" x="139442" y="86675" z="-3480" heading="23427" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20638" x="154627" y="67484" z="-3513" heading="33243" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
-		<npc id="20638" x="156560" y="65648" z="-3820" heading="0" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
+		<npc id="20638" x="156560" y="65648" z="-3464" heading="0" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20638" x="156906" y="67184" z="-3566" heading="49414" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20638" x="157193" y="66465" z="-3616" heading="34926" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
 		<npc id="20638" x="159372" y="67894" z="-3474" heading="23009" respawnDelay="23" /> <!-- Forest of Mirrors Ghost -->
@@ -156,7 +156,7 @@
 		<npc id="20639" x="158294" y="66718" z="-3696" heading="37" respawnDelay="23" /> <!-- Mirror -->
 		<npc id="20640" x="136942" y="93826" z="-3677" heading="59971" respawnDelay="23" /> <!-- Harit Lizardman -->
 		<npc id="20640" x="139382" y="93076" z="-3699" heading="57295" respawnDelay="23" /> <!-- Harit Lizardman -->
-		<npc id="20640" x="139466" y="91098" z="-3796" heading="0" respawnDelay="23" /> <!-- Harit Lizardman -->
+		<npc id="20640" x="139466" y="91098" z="-2864" heading="0" respawnDelay="23" /> <!-- Harit Lizardman -->
 		<npc id="20640" x="139783" y="90583" z="-2678" heading="0" respawnDelay="23" /> <!-- Harit Lizardman -->
 		<npc id="20640" x="141798" y="91577" z="-3579" heading="39078" respawnDelay="23" /> <!-- Harit Lizardman -->
 		<npc id="20640" x="146113" y="87490" z="-3432" heading="0" respawnDelay="23" /> <!-- Harit Lizardman -->

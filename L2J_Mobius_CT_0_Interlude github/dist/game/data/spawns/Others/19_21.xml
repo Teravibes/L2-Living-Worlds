@@ -43,10 +43,10 @@
 		<npc id="20032" x="-1671" y="99491" z="-3727" heading="50583" respawnDelay="30" /> <!-- Pinrul -->
 		<npc id="20032" x="-1250" y="100219" z="-3727" heading="242" respawnDelay="30" /> <!-- Pinrul -->
 		<npc id="20055" x="-27296" y="130944" z="-3684" heading="21991" respawnDelay="20" /> <!-- Wandering Eye -->
-		<npc id="20358" x="-7043" y="109634" z="-3972" heading="0" respawnDelay="30" /> <!-- Ratman Hunter -->
+		<npc id="20358" x="-7043" y="109634" z="-3024" heading="0" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-6850" y="114634" z="-3354" heading="27017" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-6840" y="112488" z="-3292" heading="25268" respawnDelay="30" /> <!-- Ratman Hunter -->
-		<npc id="20358" x="-6742" y="108744" z="-3972" heading="0" respawnDelay="30" /> <!-- Ratman Hunter -->
+		<npc id="20358" x="-6742" y="108744" z="-3072" heading="0" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-6676" y="113029" z="-3356" heading="13314" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-5984" y="110715" z="-3259" heading="6924" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-5783" y="109895" z="-3236" heading="36700" respawnDelay="30" /> <!-- Ratman Hunter -->
@@ -75,11 +75,11 @@
 		<npc id="20359" x="-23089" y="130525" z="-3664" heading="47689" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20360" x="-6959" y="101607" z="-2869" heading="30244" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-6114" y="101550" z="-3038" heading="35154" respawnDelay="30" /> <!-- Ratman Spy -->
-		<npc id="20360" x="-5238" y="100204" z="-3916" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
+		<npc id="20360" x="-5238" y="100204" z="-3560" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-5148" y="100813" z="-3286" heading="38602" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-5073" y="104523" z="-2896" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-4936" y="103952" z="-2995" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
-		<npc id="20360" x="-4735" y="100382" z="-3916" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
+		<npc id="20360" x="-4735" y="100382" z="-3416" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-4678" y="102782" z="-3185" heading="2791" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-4634" y="103774" z="-3097" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-4458" y="99340" z="-3677" heading="23887" respawnDelay="30" /> <!-- Ratman Spy -->
@@ -423,7 +423,7 @@
 		<npc id="20926" x="-28869" y="107616" z="-3605" heading="24782" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28732" y="113744" z="-3413" heading="60611" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28626" y="120826" z="-3725" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
-		<npc id="20926" x="-28594" y="108550" z="-3713" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
+		<npc id="20926" x="-28594" y="108534" z="-3712" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28315" y="115334" z="-3673" heading="29592" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28177" y="121999" z="-3652" heading="28526" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28108" y="122783" z="-3622" heading="23917" respawnDelay="32" /> <!-- Poison Araneid -->
@@ -502,7 +502,7 @@
 		<npc id="21093" x="-6408" y="109488" z="-3144" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-6331" y="110410" z="-3177" heading="30954" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-6286" y="108872" z="-3156" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
-		<npc id="21093" x="-5781" y="115928" z="-3796" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
+		<npc id="21093" x="-5781" y="115928" z="-3344" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-5715" y="108708" z="-3201" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-5521" y="114886" z="-3347" heading="62586" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-5455" y="107626" z="-3157" heading="57133" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->

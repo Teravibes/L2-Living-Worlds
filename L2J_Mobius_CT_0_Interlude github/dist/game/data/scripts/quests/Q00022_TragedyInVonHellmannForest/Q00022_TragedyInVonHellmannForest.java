@@ -360,6 +360,7 @@ public class Q00022_TragedyInVonHellmannForest extends Quest
 						break;
 					}
 					case 1:
+					case 2:
 					case 3:
 					{
 						htmltext = "31334-05.htm";

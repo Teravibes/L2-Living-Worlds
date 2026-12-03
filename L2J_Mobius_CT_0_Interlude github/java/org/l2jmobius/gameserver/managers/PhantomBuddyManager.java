@@ -1447,14 +1447,14 @@ public class PhantomBuddyManager implements IXmlReader
 		}
 		// Self first (so Acumen etc. land and it casts the rest faster - only a couple of self buffs anyway),
 		// then the owner gets the full archetype-appropriate kit.
-		final Skill selfMissing = firstMissingBuff(buffs, buddy, buddy, PhantomBuffs.Tier.SELF);
+		final Skill selfMissing = firstMissingBuff(state, buffs, buddy, buddy, PhantomBuffs.Tier.SELF);
 		if (selfMissing != null)
 		{
 			return castBuff(buddy, buddy, selfMissing);
 		}
 		if (withOwner && (state.owner != null) && !state.owner.isDead())
 		{
-			final Skill missing = firstMissingBuff(buffs, buddy, state.owner, PhantomBuffs.Tier.LEADER);
+			final Skill missing = firstMissingBuff(state, buffs, buddy, state.owner, PhantomBuffs.Tier.LEADER);
 			if (missing != null)
 			{
 				return castBuff(buddy, state.owner, missing);
@@ -1469,7 +1469,7 @@ public class PhantomBuddyManager implements IXmlReader
 					{
 						continue;
 					}
-					final Skill gap = firstMissingBuff(buffs, buddy, member, PhantomBuffs.Tier.MEMBER);
+					final Skill gap = firstMissingBuff(state, buffs, buddy, member, PhantomBuffs.Tier.MEMBER);
 					if ((gap != null) && castBuff(buddy, member, gap))
 					{
 						return true;
@@ -1483,7 +1483,7 @@ public class PhantomBuddyManager implements IXmlReader
 				{
 					continue;
 				}
-				final Skill gap = firstMissingBuff(buffs, buddy, summon, PhantomBuffs.Tier.MEMBER);
+				final Skill gap = firstMissingBuff(state, buffs, buddy, summon, PhantomBuffs.Tier.MEMBER);
 				if ((gap != null) && castBuff(buddy, summon, gap))
 				{
 					return true;
@@ -1751,24 +1751,31 @@ public class PhantomBuddyManager implements IXmlReader
 		return false;
 	}
 
-	private Skill firstMissingBuff(List<Skill> buffs, Player buddy, Creature target, PhantomBuffs.Tier tier)
+	private Skill firstMissingBuff(Buddy state, List<Skill> buffs, Player buddy, Creature target, PhantomBuffs.Tier tier)
 	{
 		final boolean caster = PhantomBuffs.isCaster(target);
+		final List<Skill> corePick = new ArrayList<>();
 		for (Skill buff : buffs)
 		{
 			// Only the buffs this target's archetype/tier actually wants (a caster owner gets no Haste, etc.).
 			// Chant of Life is exempt - it is a situational HP-regen handled by the HP gate just below.
-			if (!PhantomBuffs.wanted(buff.getId(), caster, tier) && (buff.getId() != CHANT_OF_LIFE_ID))
+			if (PhantomBuffs.wanted(buff.getId(), caster, tier) || (buff.getId() == CHANT_OF_LIFE_ID))
 			{
-				continue;
+				corePick.add(buff);
 			}
-			if (buddy.getCurrentMp() < buff.getMpConsume())
-			{
-				continue;
-			}
-			// Out of the buff's item reagent (Spirit Ore for Greater Might/Shield/Clarity): skip it, don't loop
+		}
+		// A module may pick this target's buffs itself, even ones the core would not pick for its class (FPC-654).
+		for (Skill buff : PhantomBuffPlans.forTarget(buddy, target, corePick, knownBuffs(state, buddy)))
+		{
+			// Out of MP or of the buff's item reagent (Spirit Ore for Greater Might/Shield/Clarity): skip it, don't loop
 			// re-casting a buff the engine will reject every tick. Buffers are stocked at spawn, so this is a backstop.
-			if (!PhantomBuffs.canAffordReagent(buddy, buff))
+			// A module's free cast always passes (FPC-654).
+			if (!PhantomBuffPlans.canAfford(buddy, buff))
+			{
+				continue;
+			}
+			// A module may stop a party buff, for example so it does not replace a buff a player chose (FPC-654).
+			if (!PhantomBuffPlans.groupAllowed(buddy, buff))
 			{
 				continue;
 			}

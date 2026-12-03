@@ -780,6 +780,12 @@ final class PhantomPartySupport
 				traceOrder(state, song.getName() + " waits: skill disabled (reuse " + npc.getSkillRemainingReuseTime(song.getReuseHashCode()) + " ms, allSkillsDisabled=" + npc.isAllSkillsDisabled() + ")");
 				continue; // its short reuse is still running: keep it in the cycle and sing the next one first
 			}
+			if (!PhantomBuffPlans.groupAllowed(npc, song))
+			{
+				it.remove(); // a module stopped it for this cycle, for example so it does not replace a buff a player chose (FPC-654)
+				traceOrder(state, song.getName() + " skipped: a module stopped it");
+				continue;
+			}
 			// The real cost: every dance already running makes the next one dearer (DanceConsumeAdditionalMp), so a check on the
 			// base cost let a dance through that the server then refused, and the order silently lost it (FPC-626).
 			final int cost = npc.getStat().getMpConsume(song) + npc.getStat().getMpInitialConsume(song);
@@ -2556,11 +2562,20 @@ final class PhantomPartySupport
 		}
 		final boolean caster = PhantomBuffs.isCaster(target);
 		final boolean tank = isTankTarget(target);
+		final List<Skill> corePick = new ArrayList<>();
 		for (Skill buff : buffs(state))
 		{
-			if (!PhantomBuffs.wanted(buff.getId(), caster, tier) || (tank && PhantomBuffs.tankAvoids(buff.getId())) || (npc.getCurrentMp() < buff.getMpConsume()) || !PhantomBuffs.canAffordReagent(npc, buff))
+			if (PhantomBuffs.wanted(buff.getId(), caster, tier) && !(tank && PhantomBuffs.tankAvoids(buff.getId())))
 			{
-				continue; // wrong archetype, role-inappropriate (Berserker on a tank), out of MP, or out of reagent
+				corePick.add(buff); // the target's archetype kit, minus role-inappropriate buffs (Berserker on a tank)
+			}
+		}
+		// A module may pick this target's buffs itself, even ones the core would not pick for its class (FPC-654).
+		for (Skill buff : PhantomBuffPlans.forTarget(npc, target, corePick, knownBuffs(state)))
+		{
+			if (!PhantomBuffPlans.canAfford(npc, buff) || !PhantomBuffPlans.groupAllowed(npc, buff))
+			{
+				continue; // out of MP or reagent (a module's free cast always passes), or a module stopped this party buff
 			}
 			// Presence keys on the abnormal SLOT + LEVEL, not the skill id - see PhantomBuffs.needsBuff. Different
 			// buffer classes fill one slot with different skills (PD_UP is Shield 1040 / Chant of Shielding 1009 /

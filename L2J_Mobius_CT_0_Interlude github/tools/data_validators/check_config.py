@@ -1,11 +1,11 @@
 """config: every key the Java reads from a .ini vs every key the shipped .ini files define.
 
 Server behaviour modelled (all of it in java/org/l2jmobius/commons/util/ConfigReader.java):
-  - the file is read with java.util.Properties.load (:56): a key is case sensitive, '=' ':' or blank end it, the value keeps trailing blanks;
-  - a missing file only logs a warning (:50) and a missing key logs a warning and returns the call's default (getInt :200-217 and the same shape for every getter);
-  - a value that does not parse returns the default too (getInt :208-211); Boolean.parseBoolean never fails, it is true only for "true" (getBoolean :112).
+  - the file is read with java.util.Properties.load (:65): a key is case sensitive, '=' ':' or blank end it, the value keeps trailing blanks;
+  - a missing file only logs a warning (:58) and a missing key logs a warning and returns the call's default (getInt :208; the same shape in every getter);
+  - a value that does not parse returns the default too (getInt :199-205); Boolean.parseBoolean never fails, it is true only for "true" (getBoolean :115).
 Modules: ModuleManager.java:121-122 reads <module>/config/module.ini ("Enabled", default false); module scripts read the rest through context.config() -> ModuleConfig.java (same ConfigReader).
-shortcut: tools/ (Search, DatabaseInstaller) and dist/db_installer, dist/launcher are not modelled, upgrade when one of them reads a key that matters.
+shortcut: getStringPropertyNames (ConnectionConfig.java:85, Network.ini) counts as reading every key of that file; tools/ (Search, DatabaseInstaller) and dist/db_installer, dist/launcher are not modelled, upgrade when one of them reads a key that matters.
 """
 
 import difflib
@@ -19,12 +19,12 @@ from index import line_of, read, strip_comments  # noqa: E402
 
 AREA = "config"
 CHECKS = {
-    "INI_KEY_MISSING": "Java reads a key its shipped .ini does not define, so the call's default is used (ConfigReader.java:200-217: 'not found ... using default')",
+    "INI_KEY_MISSING": "Java reads a key its shipped .ini does not define, so the call's default is used (ConfigReader.java:208: 'not found ... using default')",
     "INI_KEY_UNREAD": "a shipped .ini key that no reader of that file asks for: dead or misspelled (ConfigReader only returns keys that are asked for, Properties is case sensitive)",
-    "INI_KEY_WRONG_FILE": "Java reads key K from file A, A lacks K, and K sits unread in another shipped .ini (ConfigReader.java:57 reads one file per reader)",
-    "INI_DEFAULT_CONFLICT": "one key read with two different literal defaults (ConfigReader.java:200-217: each call carries its own default)",
-    "INI_BAD_VALUE": "ini value that the getter cannot parse, or a boolean that is not true/false (ConfigReader.java:208-211 returns the default; :112 parseBoolean gives false)",
-    "INI_FILE_MISSING": "a ConfigReader opens a file that is not shipped (ConfigReader.java:50-54: warning, every key falls back to its default)",
+    "INI_KEY_WRONG_FILE": "Java reads key K from file A, A lacks K, and K sits unread in another shipped .ini (ConfigReader.java:65 loads one file per reader)",
+    "INI_DEFAULT_CONFLICT": "one key read with two different literal defaults (ConfigReader.java:208: each call returns its own default)",
+    "INI_BAD_VALUE": "ini value that the getter cannot parse, or a boolean that is not true/false (ConfigReader.java:199-205 returns the default; :115 parseBoolean gives false)",
+    "INI_FILE_MISSING": "a ConfigReader opens a file that is not shipped (ConfigReader.java:58: warning, every key falls back to its default)",
     "INI_FILE_UNREAD": "a shipped .ini that no ConfigReader opens",
 }
 REVIEWED = {

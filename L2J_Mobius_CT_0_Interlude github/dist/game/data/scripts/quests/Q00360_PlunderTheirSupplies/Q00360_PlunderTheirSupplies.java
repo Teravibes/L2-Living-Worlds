@@ -120,7 +120,7 @@ public class Q00360_PlunderTheirSupplies extends Quest
 	public void onKill(Npc npc, Player killer, boolean isPet)
 	{
 		final QuestState qs = getQuestState(killer, false);
-		if ((qs == null) || !LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, npc, killer, false))
+		if ((qs == null) || !qs.isStarted() || !LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, npc, killer, false))
 		{
 			return;
 		}

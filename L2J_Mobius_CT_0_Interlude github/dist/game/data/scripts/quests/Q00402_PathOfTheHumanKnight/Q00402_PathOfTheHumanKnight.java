@@ -381,6 +381,11 @@ public class Q00402_PathOfTheHumanKnight extends Quest
 						htmltext = "30653-01.htm";
 						break;
 					}
+					case SIR_COLLIN_WINDAWOOD:
+					{
+						htmltext = "30311-01.htm";
+						break;
+					}
 				}
 				break;
 			}

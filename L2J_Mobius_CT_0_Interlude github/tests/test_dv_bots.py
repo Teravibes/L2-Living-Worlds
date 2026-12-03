@@ -132,7 +132,8 @@ class BotsTest(unittest.TestCase):
             del FILES[sql]
 
     def test_java_consts(self):
-        self.case("JAVA_ID_CONST", "java/org/l2jmobius/gameserver/livingpop/Foo.java", "= 100;", "= 123456;")
+        self.case("JAVA_ID_CONST", "java/org/l2jmobius/gameserver/livingpop/Foo.java", "= 100;", "= 1234567;")  # 7 digits
+        self.case("JAVA_ID_CONST", "java/org/l2jmobius/gameserver/livingpop/Foo.java", "int ESC_ID = 100;", "int[] ESC_ID = { 100, 999 };")
 
 
 if __name__ == "__main__":

@@ -501,7 +501,8 @@ def populations(ix, w, out):
 
 # ---------------------------------------------------------------------------------------------------------------- java constants
 JAVA_DIRS = (("java/org/l2jmobius/gameserver/livingpop", None), ("java/org/l2jmobius/gameserver/managers", re.compile(r"(Phantom|FakePlayer|BotClan)")))
-CONST = re.compile(r"(?:static\s+final|final)\s+(?:int|long)\s+([A-Z][A-Z0-9_]*)\s*=\s*(\d{2,6})L?\s*;[ \t]*(?://\s*(.*))?")
+CONST = re.compile(r"(?:static\s+final|final)\s+(?:int|long)\s+([A-Z][A-Z0-9_]*)\s*=\s*(\d{2,})L?\s*;[ \t]*(?://\s*(.*))?")
+ARRAY_CONST = re.compile(r"(?:static\s+final|final)\s+(?:int|long)\s*\[\]\s+([A-Z][A-Z0-9_]*)\s*=\s*\{([^}]*)\}")
 SKILL_USE = re.compile(r"\b(getSkill|getKnownSkill|isAffectedBySkill|getSkillLevel|stopSkillEffects|SkillHolder|SkillData)\b")
 ITEM_USE = re.compile(r"\b(getItemByItemId|destroyItemByItemId|getInventoryItemCount|getItemsByItemId|ItemData|giveItems|takeItems|getQuestItemsCount)\b")
 NPC_USE = re.compile(r"\b(NpcData|addSpawn)\b")
@@ -517,11 +518,12 @@ def java_consts(ix, w, out):
             raw = read(f)
             src = strip_comments(raw)
             lines = src.splitlines()
-            for m in CONST.finditer(raw):
-                name, val = m.group(1), int(m.group(2))
+            found = [(m.start(), m.group(1), int(m.group(2)), m.group(3)) for m in CONST.finditer(raw)]
+            found += [(m.start(), m.group(1), int(v), None) for m in ARRAY_CONST.finditer(raw) for v in re.findall(r"\b(\d{2,})L?\b", m.group(2))]
+            for pos, name, val, cmt in found:
                 if re.search(r"(COUNT|_MS|MP|LEVEL|PERCENT|GAP|MINUTES|SECONDS|RANGE|SIZE|MAX|MIN|LIMIT|DELAY|CHANCE|TOP_|RADIUS|EVERY)", name):
                     continue
-                uses = [ln for ln in lines if re.search(r"\b%s\b" % name, ln) and not CONST.search(ln)]
+                uses = [ln for ln in lines if re.search(r"\b%s\b" % name, ln) and not CONST.search(ln) and not ARRAY_CONST.search(ln)]
                 kinds = {k for k, rx in (("skill", SKILL_USE), ("item", ITEM_USE), ("npc", NPC_USE)) if any(rx.search(ln) for ln in uses)}
                 if len(kinds) != 1:  # unused, or used for more than one thing: only an id-shaped name decides
                     kinds = set() if not re.search(r"(_ID|_ITEM|_SKILL|^ADENA|^LURE)$", name) else {"skill"} if "SKILL" in name else {"npc"} if "NPC" in name else {"item"} if re.search(r"(ITEM|SCROLL|POTION|ROD|CRYSTAL|ADENA|LURE|ESCAPE)", name) else set()
@@ -529,12 +531,12 @@ def java_consts(ix, w, out):
                     continue
                 kind = kinds.pop()
                 table = tables[kind]
-                line = line_of(raw, m.start())
+                line = line_of(raw, pos)
                 key = f"{f.name}:{name}"
                 if val not in table:
                     out.append(F(ix, "JAVA_ID_CONST", key, f, line, f"{name} = {val} is not a {kind} in the datapack"))
-                elif m.group(3) and len(m.group(3).split()) <= 4 and ".java" not in m.group(3) and not agree(re.sub(r"\(.*?\)", "", m.group(3)).split(" - ")[0].split(";")[0], table[val]["name"]) and not agree(m.group(3), table[val]["name"]):
-                    out.append(F(ix, "JAVA_ID_CONST", key + ":name", f, line, f"{name} = {val} is {kind} '{table[val]['name']}' but its comment says '{m.group(3).strip()}'"))
+                elif cmt and len(cmt.split()) <= 4 and ".java" not in cmt and not agree(re.sub(r"\(.*?\)", "", cmt).split(" - ")[0].split(";")[0], table[val]["name"]) and not agree(cmt, table[val]["name"]):
+                    out.append(F(ix, "JAVA_ID_CONST", key + ":name", f, line, f"{name} = {val} is {kind} '{table[val]['name']}' but its comment says '{cmt.strip()}'"))
             for m in LITERAL.finditer(src):
                 fn, num, cls, num2 = m.groups()
                 kind = ("skill" if "kill" in fn else "item") if fn else ("item" if cls == "ItemData" else "npc")

@@ -26,7 +26,9 @@
 # ---- next release (not released yet) ---------------------------------------
 # Town bots off by default (FPC-656): FakePlayers.ini FakePlayerTownCrowd and FakePlayerTradeChat now default to False,
 # new FakePlayerAAVendors (True) keeps the Giran Ancient Adena vendors. A tester who changed a setting keeps it.
-# FakePlayers.ini and tools/l2admin/index.html are already listed below.
+# FakePlayers.ini and tools/l2admin/index.html are already listed below. The stock fake player spawn (Evi in Giran) is
+# switched off:
+game/data/spawns/Others/FakePlayers.xml
 # Clan level 4 quest (Proof of Clan Alliance, FPC-617): Witch Athrea answers every sworn member, a failed attempt can
 # be retried, Kalis needs all four ingredients and the box game counts and clears its boxes.
 game/data/scripts/quests/Q00501_ProofOfClanAlliance/Q00501_ProofOfClanAlliance.java

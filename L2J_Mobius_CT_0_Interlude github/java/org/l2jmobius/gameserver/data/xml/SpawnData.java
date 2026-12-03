@@ -179,8 +179,7 @@ public class SpawnData implements IXmlReader
 			return false;
 		}
 		
-		// Datapack fake player spawns are town crowd: none while the crowd is off (FakePlayerTownCrowd).
-		if (npcTemplate.isFakePlayer() && (!FakePlayersConfig.FAKE_PLAYERS_ENABLED || !FakePlayersConfig.FAKE_PLAYER_TOWN_CROWD))
+		if (!FakePlayersConfig.FAKE_PLAYERS_ENABLED && npcTemplate.isFakePlayer())
 		{
 			return false;
 		}

@@ -20,7 +20,7 @@ CHECKS = {
     "SPAWN_NO_LOCATION": f"<npc> with no x/y and a zone no territory defines: {SPAWN_DATA}:563 needs coordinates or a zone, and {SPAWN}:515 'doesn't have spawn location' when the territory is null; also a territory element placed after its npcs ({SPAWN_DATA}:764 looks it up when the npc is read)",
     "TERRITORY_INVALID": f"<territory> with the wrong node count for its shape (Cuboid 2, NPoly 3+, Cylinder 1 and rad>0) or an unknown shape: {SPAWN_DATA}:376-422 logs a warning and never registers it",
     "SPAWN_DUPLICATE": f"same NPC id twice within {{r}} units from two <npc> entries: each entry runs its own init ({SPAWN_DATA}:628, so both spawn) while SpawnTable's set (data/SpawnTable.java:88, Location.equals/hashCode) collapses equal ones",
-    "SPAWN_IN_PEACE": "a monster-class spawn point inside a PeaceZone: the zone sets ZoneId.PEACE on every creature (model/zone/type/PeaceZone.java:50) and AttackableAI.java:329 stops monsters aggroing players standing in PEACE+NO_PVP, so it never fights the town",
+    "SPAWN_IN_PEACE": "a monster-class spawn point inside a PeaceZone while config/NPC.ini AltMobAgroInPeaceZone is False (default True, config/NpcConfig.java:87): PeaceZone.java:50 sets ZoneId.PEACE and AttackableAI.java:329 then stops monsters aggroing players in PEACE+NO_PVP, so it never fights the town; with True nothing happens and the check stays quiet",
     "SPAWN_NO_FLOOR": f"spawn point (or raid table row) with no geodata floor within 300 of its z: {SPAWN}:550-554 only snaps a monster to the geodata when closer than that and never moves other NPCs, so it stands off the ground (water zones and flying NPCs are skipped as {SPAWN}:550 does)",
     "SPAWN_Z_SNAP_SQUARED": f"{SPAWN}:554 compares calculateDistance(..., includeZ=true, squared=true) (util/LocationUtil.java:146-149 returns x^2+y^2+z^2) with 300, so the 300 limit the comment at :552 states is really 17.3 units",
     "BOSS_TABLE_BAD_NPC": "raidboss_spawnlist row whose NPC is missing or not a RaidBoss class (RaidBossSpawnManager.java:90 new Spawn, :129 (RaidBoss) cast), or grandboss_data row with no NPC (GrandBossManager.java:95 getTemplate(bossId).getName() NullPointerException)",
@@ -247,7 +247,9 @@ def scan(ix):
     raid_rows = _sql_rows(ix.game / RAID_SQL)
     grand_rows = _sql_rows(ix.game / GRAND_SQL)
     boss_ids = {r[1] for r in raid_rows} | {r[1] for r in grand_rows}
-    peace = _load_zones(ix, {"PeaceZone"})
+    npc_ini = ix.config / "NPC.ini"
+    mob_agro = re.search(r"^\s*AltMobAgroInPeaceZone\s*=\s*(\w+)", read(npc_ini), re.M) if npc_ini.is_file() else None
+    peace = _load_zones(ix, {"PeaceZone"}) if mob_agro and mob_agro.group(1).lower() == "false" else []
     water = _load_zones(ix, {"WaterZone"})
 
     for f, line, name, shape, count in bad_territories:

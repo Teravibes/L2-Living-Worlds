@@ -98,8 +98,14 @@ class SpawnChecks(unittest.TestCase):
         self.assertNotIn("SPAWN_DUPLICATE", Fake(spawn_file(far)).checks())
 
     def test_in_peace(self):
-        self.assertIn("SPAWN_IN_PEACE", Fake(spawn_file('<npc id="1" x="50" y="50" z="0"/>')).checks())
-        self.assertNotIn("SPAWN_IN_PEACE", Fake(spawn_file('<npc id="2" x="50" y="50" z="0"/><npc id="1" x="500" y="50" z="0"/>')).checks())
+        def fake(body, agro):
+            f = Fake(spawn_file(body))
+            f.ix.config.mkdir(parents=True, exist_ok=True)
+            (f.ix.config / "NPC.ini").write_text(f"AltMobAgroInPeaceZone = {agro}\n")
+            return f
+        self.assertIn("SPAWN_IN_PEACE", fake('<npc id="1" x="50" y="50" z="0"/>', "False").checks())
+        self.assertNotIn("SPAWN_IN_PEACE", fake('<npc id="1" x="50" y="50" z="0"/>', "True").checks())  # mobs may aggro in peace zones: no effect
+        self.assertNotIn("SPAWN_IN_PEACE", fake('<npc id="2" x="50" y="50" z="0"/><npc id="1" x="500" y="50" z="0"/>', "False").checks())
 
     def test_no_floor(self):
         row = spawn_file('<npc id="2" x="-100000" y="200000" z="-3000"/>')

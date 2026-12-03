@@ -168,6 +168,14 @@ public class Q00503_PursuitOfClanAmbition extends Quest
 				finishQuestToClan(player);
 				break;
 			}
+			case "30766-08.htm":
+			{
+				// Cleo breaks the scepter: the quest ends for the leader and the clan members without the Proof of Aspiration.
+				takeItems(player, SCEPTER_JUDGEMENT, -1);
+				st.exitQuest(true);
+				finishQuestToClan(player);
+				break;
+			}
 			case "30645-03.htm":
 			{
 				setQuestToClanMembers(player);

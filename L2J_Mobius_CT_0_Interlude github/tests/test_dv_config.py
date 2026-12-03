@@ -56,6 +56,10 @@ class ConfigChecks(unittest.TestCase):
         body = 'for (String n : NAMES) { R = config.getInt(n + "Max", 1); }'
         self.assertEqual([], scan(body, "AMax = 1\n"))
 
+    def test_key_in_local_variable_keeps_its_literal_part(self):
+        body = 'for (String n : NAMES) { final String k = n + "Max" + 1; R = config.getInt(k, 1); }'
+        self.assertEqual([("INI_KEY_UNREAD", "config/Foo.ini:Dead")], scan(body, "AMax1 = 1\nDead = 2\n"))
+
     def test_wrong_file(self):
         extra = {"dist/game/config/Bar.ini": "Else = 1\nRate = 1\n", "java/org/l2jmobius/gameserver/config/BarConfig.java": JAVA.replace("Foo", "Bar") % 'E = config.getInt("Else", 1);'}
         got = scan('R = config.getInt("Rate", 5);', "Other = 1\n", extra)

@@ -110,7 +110,11 @@ def reads_in_java(java, ini_roots, game):
             continue
         if not args:
             continue
-        k = key_of(args[0])
+        key_expr = args[0]
+        if re.fullmatch(r"\w+", key_expr):  # a key held in a local (SiegeManager.java:146 configKey = castle.getName() + "ControlTower" + i): use its last assignment
+            prev = re.findall(r"\b%s\s*=\s*([^;=]+);" % key_expr, text[:m.start()])
+            key_expr = prev[-1].strip() if prev else key_expr
+        k = key_of(key_expr)
         default = args[-1] if len(args) > 1 and getter not in ("getValue", "containsKey") else None
         yield {"path": path, "key": k[0], "pattern": k[1], "getter": getter, "default": default, "file": rel, "line": line_of(text, m.start())}
 

@@ -45,6 +45,7 @@ REVIEWED = {
         ("foreman.htm", "receive_report"), ("foreman.htm", "operate_door"), ("foreman.htm", "expel"), ("logistics-rewards.htm", "blood"),
         ("logistics-supplylvl.htm", "supply"), ("logistics.htm", "supplylvl"), ("logistics.htm", "rewards"))},
     ("COMMAND_UNKNOWN", "html/CommunityBoard/favorite/favorite_list.html:%fav_bypass%"): "placeholder the FavoriteBoard Java fills in before sending",
+    **{("COMMAND_UNHANDLED", f"scripts/ai/others/ClassMaster/test_server_helper001a.html:Buy{n}"): "latent: ClassMaster ships disabled (config/ClassMaster.xml:3), later-chronicle helper page" for n in range(8)},
 }
 
 # RequestBypassToServer.java:51-62 + 119-262: prefixes that never reach BypassHandler.

@@ -35,6 +35,7 @@ CHECKS = {
 # Hits read by hand and found correct: (check, key) -> reason.
 REVIEWED = {
     ("BUFFLIST_NAME_MISMATCH", "SellBuffData.xml:1393"): "1393 is Unholy Resistance (dark resist, SchemeBufferSkills.xml:89 says so); the later-chronicle name in the comment is the same buff",
+    ("ROUTE_TARGET", "Routes.xml:rune_ghost1b:31525"): "dead data: Q21 spawns the page elsewhere and walks it itself",
 }
 
 PLAYER_CLASS = "java/org/l2jmobius/gameserver/model/actor/enums/player/PlayerClass.java"

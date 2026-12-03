@@ -53,6 +53,14 @@ REVIEWED = {
     ("LINK_EVENT_UNHANDLED", "scripts/custom/events/Wedding/Instructions.html:Wedding:start"): "page unreferenced: its text was merged into Start.html",
     **{("MISSING_HTML", f"ai/areas/FrozenLabyrinth/Rafforty/Rafforty.java:32020-0{n}.html"): "Freya-era leftover: only a link in a page can send these events and 32020.html has none" for n in (1, 2, 4, 5, 7, 8)},
     **{("UNKNOWN_ITEM", f"ai/areas/FrozenLabyrinth/Rafforty/Rafforty.java:{m}:{i}"): "same dead Rafforty event branches" for m, i in (("giveItems", 16026), ("hasQuestItems", 16025), ("hasQuestItems", 16027), ("takeItems", 16025), ("takeItems", 16027))},
+    ("UNKNOWN_ITEM", 'ai/areas/BeastFarm/Tunatun/Tunatun.java:hasQuestItems:15473'): "Tunatun spawns nowhere (dead Gracia script)",
+    ("UNKNOWN_ITEM", 'ai/areas/BeastFarm/Tunatun/Tunatun.java:giveItems:15473'): "Tunatun spawns nowhere (dead Gracia script)",
+    ("UNKNOWN_ITEM", 'ai/others/CastleCourtMagician/CastleCourtMagician.java:getQuestItemsCount:9912'): "later-chronicle item; CastleWarehouse warehouse-04 is linked from no page, CastleCourtMagician epaulette exchange likewise, so unreachable (do not add the items)",
+    ("UNKNOWN_ITEM", 'ai/others/CastleCourtMagician/CastleCourtMagician.java:takeItems:9912'): "later-chronicle item; CastleWarehouse warehouse-04 is linked from no page, CastleCourtMagician epaulette exchange likewise, so unreachable (do not add the items)",
+    ("UNKNOWN_ITEM", 'ai/others/CastleWarehouse/CastleWarehouse.java:giveItems:9911'): "later-chronicle item; CastleWarehouse warehouse-04 is linked from no page, CastleCourtMagician epaulette exchange likewise, so unreachable (do not add the items)",
+    ("UNKNOWN_ITEM", 'ai/others/CastleWarehouse/CastleWarehouse.java:hasQuestItems:9911'): "later-chronicle item; CastleWarehouse warehouse-04 is linked from no page, CastleCourtMagician epaulette exchange likewise, so unreachable (do not add the items)",
+    ("UNKNOWN_ITEM", 'ai/others/CastleWarehouse/CastleWarehouse.java:takeItems:9911'): "later-chronicle item; CastleWarehouse warehouse-04 is linked from no page, CastleCourtMagician epaulette exchange likewise, so unreachable (do not add the items)",
+    ("UNKNOWN_ITEM", 'ai/others/CastleWarehouse/CastleWarehouse.java:giveItems:9910'): "later-chronicle item; CastleWarehouse warehouse-04 is linked from no page, CastleCourtMagician epaulette exchange likewise, so unreachable (do not add the items)",
 }
 
 NPC_REG = ("addStartNpc", "addTalkId", "addFirstTalkId", "addKillId", "addAttackId", "addSpawnId", "addSkillSeeId", "addSpellFinishedId", "addAggroRangeEnterId",

@@ -43,6 +43,24 @@ REVIEWED = {
     ("NAME_MISMATCH", "multisell/002.xml:002:production:7120"): "7117-7120 are the 'Scroll of Escape to <town>' series; the comment uses the older item 6663's wording",
     **{("NAME_MISMATCH", f"multisell/301660373.xml:301660373:production:{i}"): "the comment names the Sealed recipe (5744..5754, not in Recipes.xml); the produced 49xx recipe is the registered one and its own description says 'Sealed'"
        for i in (4953, 4959, 4958, 4998, 4992, 4993)},
+    **{("NAME_MISMATCH", k): "item 61 drop comments: stale label, the id is what drops" for k in (
+        'stats/npcs/20200-20299.xml:20216:drop group:61',
+        'stats/npcs/20600-20699.xml:20603:drop group:61',
+        'stats/npcs/20600-20699.xml:20631:drop group:61',
+        'stats/npcs/20800-20899.xml:20832:drop group:61',
+        'stats/npcs/20900-20999.xml:20937:drop group:61',
+        'stats/npcs/21600-21699.xml:21602:drop group:61',
+        'stats/npcs/21600-21699.xml:21603:drop group:61',
+        'stats/npcs/21600-21699.xml:21690:drop group:61',
+        'stats/npcs/21700-21799.xml:21704:drop group:61',
+        'stats/npcs/25000-25099.xml:25041:drop group:61',
+        'stats/npcs/25200-25299.xml:25223:drop group:61',
+        'stats/npcs/25300-25399.xml:25385:drop group:61',
+        'stats/npcs/25300-25399.xml:25391:drop group:61',
+    )},
+    ("RECIPE_REF_MISSING", "Recipes.xml:436:dup:5008"): "recipe 436 duplicates 138 (same recipe item 5008): harmless, recipe ids are saved in players' recipe books",
+    **{("ITEM_SKILL_MISSING", f"stats/items/05300-05399.xml:{i}:item skill:{s}:L1"): "items 5342/5343 are unobtainable, the skill is never given" for i, s in ((5342, 2584), (5343, 2585))},
+    ("RECIPE_ORPHAN_ITEM", "stats/items/03000-03099.xml:3038:orphan"): "3038 handler has no effect",
 }
 
 DROP_TYPES = ("drop", "spoil")  # DropType enum, J/model/actor/enums/npc/DropType.java

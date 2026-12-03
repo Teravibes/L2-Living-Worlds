@@ -8,7 +8,7 @@
 		<npc id="20338" x="176327" y="-172842" z="3185" heading="26241" respawnDelay="40" />
 		<npc id="20338" x="176808" y="-172936" z="3185" heading="18640" respawnDelay="40" />
 		<npc id="20338" x="177151" y="-174006" z="3185" heading="30710" respawnDelay="40" />
-		<npc id="20338" x="176807" y="-174837" z="3096" heading="0" respawnDelay="40" />
+		<npc id="20338" x="176871" y="-174837" z="3096" heading="0" respawnDelay="40" />
 		<npc id="20338" x="176856" y="-175495" z="2848" heading="0" respawnDelay="40" />
 		<npc id="20338" x="176212" y="-176219" z="2891" heading="3016" respawnDelay="40" />
 		<npc id="20338" x="175358" y="-176665" z="2885" heading="42938" respawnDelay="40" />
@@ -118,12 +118,12 @@
 		<npc id="20424" x="179091" y="-182114" z="-100" heading="0" respawnDelay="40" />
 		<npc id="20424" x="179087" y="-181365" z="112" heading="0" respawnDelay="40" />
 		<npc id="20424" x="178984" y="-180708" z="196" heading="0" respawnDelay="40" />
-		<npc id="20424" x="180143" y="-180352" z="248" heading="0" respawnDelay="40" />
+		<npc id="20424" x="179777" y="-179186" z="248" heading="0" respawnDelay="40" />
 		<npc id="20424" x="179809" y="-179154" z="255" heading="35289" respawnDelay="40" />
 		<npc id="20424" x="179185" y="-179284" z="196" heading="0" respawnDelay="40" />
-		<npc id="20424" x="178379" y="-179640" z="1040" heading="0" respawnDelay="40" />
+		<npc id="20424" x="178635" y="-179576" z="248" heading="0" respawnDelay="40" />
 		<npc id="21132" x="177613" y="-179436" z="2025" heading="57865" respawnDelay="40" />
-		<npc id="21132" x="176245" y="-180278" z="2016" heading="0" respawnDelay="40" />
+		<npc id="21132" x="176245" y="-180214" z="2016" heading="0" respawnDelay="40" />
 		<npc id="21132" x="176548" y="-179712" z="1984" heading="0" respawnDelay="40" />
 		<npc id="21132" x="176808" y="-179008" z="2025" heading="50779" respawnDelay="40" />
 		<npc id="21132" x="175931" y="-179722" z="2025" heading="42455" respawnDelay="40" />
@@ -163,7 +163,7 @@
 		<npc id="21132" x="175721" y="-174488" z="-320" heading="0" respawnDelay="40" />
 		<npc id="21132" x="175319" y="-173776" z="-320" heading="0" respawnDelay="40" />
 		<npc id="21132" x="175698" y="-175228" z="-320" heading="0" respawnDelay="40" />
-		<npc id="21132" x="176101" y="-175584" z="464" heading="0" respawnDelay="40" />
+		<npc id="21132" x="175829" y="-175888" z="-256" heading="0" respawnDelay="40" />
 		<npc id="21132" x="176574" y="-178138" z="-515" heading="60950" respawnDelay="40" />
 		<npc id="21132" x="175592" y="-178500" z="-564" heading="0" respawnDelay="40" />
 		<npc id="21132" x="175793" y="-178144" z="-564" heading="0" respawnDelay="40" />
@@ -220,7 +220,7 @@
 		<npc id="21134" x="177732" y="-179731" z="-1896" heading="52552" respawnDelay="40" />
 		<npc id="21134" x="177841" y="-179351" z="-1928" heading="0" respawnDelay="40" />
 		<npc id="21134" x="177223" y="-178246" z="-2064" heading="0" respawnDelay="40" />
-		<npc id="21134" x="176903" y="-176960" z="-2224" heading="0" respawnDelay="40" />
+		<npc id="21134" x="177127" y="-176960" z="-2224" heading="0" respawnDelay="40" />
 		<npc id="21134" x="177397" y="-176738" z="-2488" heading="0" respawnDelay="40" />
 		<npc id="21134" x="178486" y="-174858" z="-2418" heading="2343" respawnDelay="40" />
 		<npc id="21134" x="178602" y="-174985" z="-2418" heading="1316" respawnDelay="40" />
@@ -354,7 +354,7 @@
 		<npc id="21137" x="181503" y="-175710" z="-3567" heading="64381" respawnDelay="40" />
 		<npc id="21137" x="180826" y="-175380" z="-3567" heading="52329" respawnDelay="40" />
 		<npc id="21137" x="181027" y="-172791" z="-2844" heading="0" respawnDelay="40" />
-		<npc id="21137" x="181496" y="-172782" z="-2416" heading="0" respawnDelay="40" />
+		<npc id="21137" x="182088" y="-172782" z="-2928" heading="0" respawnDelay="40" />
 		<npc id="21137" x="182733" y="-172484" z="-2994" heading="62737" respawnDelay="40" />
 		<npc id="21137" x="183300" y="-172793" z="-3464" heading="0" respawnDelay="40" />
 		<npc id="21137" x="184723" y="-172579" z="-3567" heading="706" respawnDelay="40" />
@@ -379,7 +379,7 @@
 		<npc id="21137" x="184073" y="-181000" z="-3812" heading="0" respawnDelay="40" />
 		<npc id="21137" x="184778" y="-180466" z="-3812" heading="0" respawnDelay="40" />
 		<npc id="21137" x="185453" y="-181110" z="-3692" heading="0" respawnDelay="40" />
-		<npc id="21137" x="186258" y="-181466" z="-3692" heading="0" respawnDelay="40" />
+		<npc id="21137" x="186258" y="-181466" z="-3392" heading="0" respawnDelay="40" />
 		<npc id="21137" x="186762" y="-182356" z="-3296" heading="0" respawnDelay="40" />
 		<npc id="21137" x="186057" y="-181466" z="-3384" heading="0" respawnDelay="40" />
 		<npc id="21137" x="186057" y="-181822" z="-3320" heading="0" respawnDelay="40" />
@@ -457,7 +457,7 @@
 		<npc id="21138" x="180886" y="-185741" z="-3507" heading="1345" respawnDelay="40" />
 		<npc id="21138" x="180552" y="-186236" z="-3584" heading="0" respawnDelay="40" />
 		<npc id="21138" x="181962" y="-186236" z="-3584" heading="0" respawnDelay="40" />
-		<npc id="21138" x="178183" y="-184566" z="-3752" heading="0" respawnDelay="40" />
+		<npc id="21138" x="178877" y="-185161" z="-3616" heading="0" respawnDelay="40" />
 		<npc id="21138" x="175623" y="-185081" z="-3720" heading="8120" respawnDelay="40" />
 		<npc id="21138" x="176510" y="-184940" z="-3720" heading="37278" respawnDelay="40" />
 		<npc id="21138" x="175650" y="-186094" z="-3796" heading="0" respawnDelay="40" />
@@ -468,7 +468,7 @@
 		<npc id="21256" x="176448" y="-179178" z="1984" heading="0" respawnDelay="40" />
 		<npc id="21256" x="176648" y="-179890" z="1984" heading="0" respawnDelay="40" />
 		<npc id="21256" x="175559" y="-179616" z="2025" heading="31975" respawnDelay="40" />
-		<npc id="21256" x="176557" y="-177939" z="1888" heading="0" respawnDelay="40" />
+		<npc id="21256" x="176637" y="-177939" z="1888" heading="0" respawnDelay="40" />
 		<npc id="21256" x="176947" y="-177731" z="1684" heading="0" respawnDelay="40" />
 		<npc id="21256" x="177069" y="-175070" z="1354" heading="49203" respawnDelay="40" />
 		<npc id="21256" x="177555" y="-174987" z="1354" heading="17883" respawnDelay="40" />
@@ -507,7 +507,7 @@
 		<npc id="21256" x="175117" y="-173064" z="-320" heading="0" respawnDelay="40" />
 		<npc id="21256" x="175488" y="-174504" z="-232" heading="0" respawnDelay="40" />
 		<npc id="21256" x="175419" y="-173598" z="-320" heading="0" respawnDelay="40" />
-		<npc id="21256" x="176302" y="-175584" z="432" heading="0" respawnDelay="40" />
+		<npc id="21256" x="176110" y="-175952" z="-256" heading="0" respawnDelay="40" />
 		<npc id="21256" x="175894" y="-177966" z="-564" heading="0" respawnDelay="40" />
 		<npc id="21256" x="175823" y="-177091" z="-515" heading="58824" respawnDelay="40" />
 		<npc id="21256" x="175662" y="-178648" z="-512" heading="0" respawnDelay="40" />

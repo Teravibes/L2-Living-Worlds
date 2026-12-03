@@ -104,7 +104,7 @@ public class Q00158_SeedOfEvil extends Quest
 	public void onKill(Npc npc, Player killer, boolean isSummon)
 	{
 		final QuestState qs = getQuestState(killer, false);
-		if ((qs != null) && qs.isStarted() && qs.isCond(1) && !hasQuestItems(killer, CLAY_TABLET))
+		if ((qs != null) && qs.isStarted() && !hasQuestItems(killer, CLAY_TABLET))
 		{
 			giveItems(killer, CLAY_TABLET, 1);
 			qs.setCond(2, true);

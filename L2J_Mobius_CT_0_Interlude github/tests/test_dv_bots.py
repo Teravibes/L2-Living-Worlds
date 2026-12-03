@@ -49,6 +49,7 @@ FILES = {
     "dist/game/modules/living-population/data/fight/quest_steps.tsv": "quest_id\tnpc_id\tmonster_ids\titem_id\tgives\ttakes\treward_items\tclass_id\n1\t1000\t2000\t100\t100:1\t100:1\t100:1\t1\n",
     "dist/game/modules/living-population/data/fight/siege_waves.tsv": "castle_id\tcastle\twave\tnpc_id\tdoor_hp\n1\tG\t1\t555\t10.0\n1\tG\t2\t1000\t0\n",
 }
+RAID_SQL = "(3000,5,6,7,0,1,1,1,1);\n"
 PHANTOM_POP = '<list><population name="P" x="50" y="50" z="0" radius="10" count="1" minLevel="1" maxLevel="2" respawn="true"/></list>'
 
 
@@ -117,6 +118,17 @@ class BotsTest(unittest.TestCase):
         self.case("ZONES_NO_SPAWN", z, 'monster npcId="2000"', 'monster npcId="4000"')
         self.case("ZONES_NO_SPAWN", z, 'x="10" y="20" z="30"', 'x="11" y="20" z="30"')
         self.case("POPULATION_NO_MONSTER", "dist/game/data/PhantomPopulations.xml", 'x="50" y="50"', 'x="5000" y="5000"')
+
+    def test_raid_table_spawn_counts(self):
+        r = "dist/game/data/Routes.xml"
+        bad = swap(r, 'id="3000" spawnX="5" spawnY="6" spawnZ="7"', 'id="2000" spawnX="5" spawnY="6" spawnZ="7"')
+        self.assertIn("ROUTE_TARGET", checks(**bad))
+        sql = "dist/db_installer/sql/game/raidboss_spawnlist.sql"
+        FILES[sql] = "(2000,5,6,7,0,1,1,1,1);\n"
+        try:
+            self.assertNotIn("ROUTE_TARGET", checks(**bad))
+        finally:
+            del FILES[sql]
 
     def test_java_consts(self):
         self.case("JAVA_ID_CONST", "java/org/l2jmobius/gameserver/livingpop/Foo.java", "= 100;", "= 123456;")

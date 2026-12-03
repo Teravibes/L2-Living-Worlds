@@ -1,6 +1,6 @@
 # bots: findings ledger
 
-Run: `python3 -I tools/data_validators/run.py --only bots` (3 s). 31 open hits in 3 groups, 1 REVIEWED.
+Run: `python3 -I tools/data_validators/run.py --only bots` (3 s). 30 open hits in 2 groups, 1 REVIEWED.
 Test: `python3 -m unittest tests/test_dv_bots.py` (`-I` cannot import `tests` from the game folder; use `PYTHONPATH=.` or drop `-I`).
 
 ## Group 1: SellBuffData.xml lists 29 skills that do not exist (REAL BUG, low severity)
@@ -11,13 +11,7 @@ Test: `python3 -m unittest tests/test_dv_bots.py` (`-I` cannot import `tests` fr
 - In-game effect: none visible, the rows are dead weight (the sell-buff menu simply never lists them). It does show the list was copied from a later chronicle, so the Interlude buffs the list should hold may be missing; compare against the Interlude buff list when touching it.
 - Fix (data): delete the 29 lines above from `dist/game/data/SellBuffData.xml`. Nothing else changes.
 
-## Group 2: Routes.xml route `gordon` targets an NPC that spawns nowhere (RETAIL? decide)
-- Check: ROUTE_TARGET, Routes.xml:219 (`<target id="29095" spawnX="147408" spawnY="-43552" spawnZ="-2328"/>`)
-- Evidence: `WalkingManager.parseDocument` (WalkingManager.java:171-184) registers the route against the NPC id; the route only starts from `WalkingManager.onSpawn` when `NpcRoutesHolder.getRouteName` finds the NPC's own spawn location equal to the target (NpcRoutesHolder.java:41-48, key `x-y-z`). No file under `dist/game/data/spawns` (enabled or not) mentions npc 29095, and `scripts/ai/others/Gordon.java` only registers AI, it never spawns him. `git log -S'29095'` over `data/spawns` shows no spawn ever added.
-- In-game effect: Gordon (Gordon.java makes him attack cursed-weapon wielders) does not exist in the world, his route is never used. This is either a retail Interlude omission or a missing spawn; the code cannot tell which.
-- Fix if he should exist: add `<npc id="29095" x="147408" y="-43552" z="-2328" heading="0" respawnDelay="60"/>` in a Goddard/Aden spawn file; otherwise leave. Not decided here.
-
-## Group 3: Routes.xml route `rune_ghost1b` never attaches (RETAIL? decide)
+## Group 2: Routes.xml route `rune_ghost1b` never attaches (DESIGN, dead data)
 - Check: ROUTE_TARGET, Routes.xml:290 (`<target id="31525" spawnX="51446" spawnY="-54514" spawnZ="-3136"/>`)
 - Evidence: the Ghost of von Hellmann's Page (31525) has no spawn file entry; Q00021_HiddenTruth.java:359 creates it with `addSpawn(VON_HELLMAN_PAGE, 51608, -54520, -3168, ...)`. The route key (51446,-54514,-3136) differs from the spawn location (51608,-54520,-3168), so `NpcRoutesHolder.getRouteName` returns "" and the route is never started; the quest does not call `startMoving` either (grep for `rune_ghost`/`startMoving` in the quest finds nothing). The quest does its own `end_walk` handling by timers (:128, :226).
 - In-game effect: none for the quest as scripted (it does not depend on the route); the route is dead data. If the page is meant to walk the 5 points, the target coordinates would have to equal the script's spawn point.
@@ -37,7 +31,7 @@ Test: `python3 -m unittest tests/test_dv_bots.py` (`-I` cannot import `tests` fr
 | BUFFLIST_NAME_MISMATCH | 1 (REVIEWED) | 1 (same buff, renamed) |
 | BUFFLIST_DUPLICATE | 0 | 0 |
 | FPB_REF (profile, race, store, route, duplicate profile) | 0 | 0 |
-| ROUTE_TARGET | 2 | 0 wrong, both are dead data (groups 2, 3) |
+| ROUTE_TARGET | 1 | 1 at first: Gordon (29095) is spawned by `raidboss_spawnlist.sql:230` at the route target; the spawn index now reads that table (RaidBossSpawnManager.java:86-91). The remaining hit is dead data (group 2) |
 | BOTCLAN_REF | 0 | 3 at first: the check read the documentation example tags in the file header; comments are now blanked |
 | GEAR_RANK_ITEM | 0 | 147 at first: armor_ranks.tsv deliberately lists the previous grade's sets (`[D]`, `[NG]`) in each grade block (tools/gear_data/rank_sets.py:83-89), the check now accepts the item's grade or the one below |
 | RECIPE_GOAL | 0 | 0 |
@@ -51,7 +45,7 @@ Zero hits on most checks is the real result: the generated tables (armor ranks, 
 
 ## Not covered
 - Whether a population's monsters fit its level band, or whether a zone's spots still sit on spawn points (the spots are only checked to exist as part of the zone, not per spot against spawn territories); `POPULATION_NO_MONSTER` only tests that some enabled Monster spawn overlaps the area's bounding box.
-- Spawns made by scripts (`addSpawn`), grand/raid boss tables and module spawn folders are not in the spawn index, so `ZONES_NO_SPAWN` could miss a monster that only a script spawns and `ROUTE_TARGET` flags script-spawned NPCs (group 3).
+- Spawns made by scripts (`addSpawn`), the grandboss_data table and module spawn folders are not in the spawn index (raidboss_spawnlist.sql is), so `ZONES_NO_SPAWN` could miss a monster that only a script spawns and `ROUTE_TARGET` flags script-spawned NPCs (group 2).
 - `data/living/lines/*.txt` chat lines, `FakePlayerChatData.xml` answers, `quests.xml` drop chances and counts, `clans.ini` / `module.ini` values, `zone_combat.tsv` numbers and the `tools/combat_sim/*.tsv` tables are not read.
 - Gear rules code (GearRules/GearCatalog slot logic) is Java; only its data table `armor_ranks.tsv` is checked, and only for item existence, slot, grade, armor-set chest and name note.
 - Java ids: only constants and literals passed straight to skill/item/npc lookups in `livingpop/`, `Phantom*`, `FakePlayer*`, `BotClan*`; ids in `Set.of(...)` / arrays / switch labels (for example the HEALERS/BUFFERS/SUMMONERS class id sets in GearRules.java) are not checked.

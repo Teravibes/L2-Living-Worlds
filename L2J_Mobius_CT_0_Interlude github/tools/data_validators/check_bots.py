@@ -109,6 +109,12 @@ class World:
         """Enabled spawn files (SpawnData.parseDocument): npc ids that spawn, fixed (id,x,y,z), monster territories."""
         ix = self.ix
         self.spawned, self.fixed, self.territories = set(), set(), []
+        # RaidBossSpawnManager.java:86-91 spawns every raidboss_spawnlist row at loc_x/y/z (Spawn.getLocation is what NpcRoutesHolder keys on).
+        sql = ix.dist / "db_installer" / "sql" / "game" / "raidboss_spawnlist.sql"
+        if sql.is_file():
+            for m in re.finditer(r"^\((\d+),(-?\d+),(-?\d+),(-?\d+),", read(sql), re.M):
+                self.spawned.add(int(m.group(1)))
+                self.fixed.add(tuple(int(g) for g in m.groups()))
         for f in sorted((ix.data / "spawns").rglob("*.xml")):
             try:
                 root = ET.fromstring(read(f))

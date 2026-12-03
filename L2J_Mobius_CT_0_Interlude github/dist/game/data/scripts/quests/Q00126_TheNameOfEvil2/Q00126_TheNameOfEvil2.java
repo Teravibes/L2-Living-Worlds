@@ -460,7 +460,7 @@ public class Q00126_TheNameOfEvil2 extends Quest
 						}
 						else if (cond == 13)
 						{
-							htmltext = "32122-18.htm";
+							htmltext = "32122-17.htm";
 						}
 						else if (cond == 14)
 						{
@@ -561,7 +561,7 @@ public class Q00126_TheNameOfEvil2 extends Quest
 			st.unset("SOL");
 			st.unset("TI");
 			st.unset("SOL_2");
-			st.unset("FA3_2");
+			st.unset("FA_2");
 		}
 		
 		return htmltext;

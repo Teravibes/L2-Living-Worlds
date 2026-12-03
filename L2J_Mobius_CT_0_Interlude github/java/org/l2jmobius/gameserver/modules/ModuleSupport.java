@@ -84,6 +84,45 @@ public class ModuleSupport
 		SupportBand band(Player supporter, Player target, BandKind kind, boolean raid);
 	}
 
+	/**
+	 * Picks the buffs a supporter keeps up on one target (FPC-654). The server still decides when: it checks the slot,
+	 * the time left, range, reservations with other buffers and the cost, and casts one buff per tick.
+	 */
+	public interface BuffPlanner
+	{
+		/**
+		 * @param supporter the phantom buffer or support buddy
+		 * @param target who the buffs are for (a party member, the leader, the supporter itself or a pet)
+		 * @param chosen the buffs the server would keep up on this target, in order
+		 * @param known every buff the supporter knows, so a module can ask for one the server would not pick
+		 * @return the buffs to keep up on this target, in order, taken from {@code known}; {@code null} to leave it to the server
+		 */
+		List<Skill> plan(Player supporter, Creature target, List<Skill> chosen, List<Skill> known);
+	}
+
+	/** Lets a module stop a buff that reaches several people (party chants, songs, dances, clan buffs) (FPC-654). */
+	public interface GroupBuffCheck
+	{
+		/**
+		 * @param supporter the phantom buffer, singer, dancer or support buddy
+		 * @param buff the party or clan buff it is about to cast
+		 * @param reached the players the buff would reach (in its range), the supporter included
+		 * @return {@code false} to skip this cast for everyone, for example when it would replace a buff a player chose
+		 */
+		boolean allow(Player supporter, Skill buff, List<Player> reached);
+	}
+
+	/** Makes some casts cost nothing (FPC-654). */
+	public interface FreeCast
+	{
+		/**
+		 * @param caster who casts
+		 * @param skill the skill
+		 * @return {@code true} to cast it with no MP and no item cost
+		 */
+		boolean isFree(Creature caster, Skill skill);
+	}
+
 	/** Picks the support skill for one moment. */
 	public interface SkillChooser
 	{
@@ -115,9 +154,18 @@ public class ModuleSupport
 
 	private record BandsRegistration(ModuleHandles owner, SupportBands bands) { }
 
+	private record PlannerRegistration(ModuleHandles owner, BuffPlanner planner) { }
+
+	private record GroupCheckRegistration(ModuleHandles owner, GroupBuffCheck check) { }
+
+	private record FreeCastRegistration(ModuleHandles owner, FreeCast rule) { }
+
 	private static final List<ChooserRegistration> CHOOSERS = new CopyOnWriteArrayList<>();
 	private static final List<FilterRegistration> FILTERS = new CopyOnWriteArrayList<>();
 	private static final List<BandsRegistration> BANDS = new CopyOnWriteArrayList<>();
+	private static final List<PlannerRegistration> PLANNERS = new CopyOnWriteArrayList<>();
+	private static final List<GroupCheckRegistration> GROUP_CHECKS = new CopyOnWriteArrayList<>();
+	private static final List<FreeCastRegistration> FREE_CASTS = new CopyOnWriteArrayList<>();
 
 	private final ModuleHandles _handles;
 
@@ -145,6 +193,140 @@ public class ModuleSupport
 	{
 		BANDS.add(new BandsRegistration(_handles, Objects.requireNonNull(bands)));
 		_handles.record("support bands");
+	}
+
+	/** Let this module pick the buffs phantom supporters keep up on each target (see {@link BuffPlanner}). */
+	public void addBuffPlanner(BuffPlanner planner)
+	{
+		PLANNERS.add(new PlannerRegistration(_handles, Objects.requireNonNull(planner)));
+		_handles.record("support buff planner");
+	}
+
+	/** Let this module skip party and clan buffs phantom supporters are about to cast (see {@link GroupBuffCheck}). */
+	public void addGroupBuffCheck(GroupBuffCheck check)
+	{
+		GROUP_CHECKS.add(new GroupCheckRegistration(_handles, Objects.requireNonNull(check)));
+		_handles.record("support group buff check");
+	}
+
+	/** Let this module make casts cost no MP and no items (see {@link FreeCast}). Applies to any caster the rule names. */
+	public void addFreeCast(FreeCast rule)
+	{
+		FREE_CASTS.add(new FreeCastRegistration(_handles, Objects.requireNonNull(rule)));
+		_handles.record("free cast rule");
+	}
+
+	/** @return {@code true} if any module registered a buff planner */
+	public static boolean plannersActive()
+	{
+		return !PLANNERS.isEmpty();
+	}
+
+	/**
+	 * Core-only: the buffs a supporter keeps up on one target.
+	 * @return the first module's answer, kept to skills from {@code known} (matched by skill id, the supporter's own level used), or {@code null} for the server's pick
+	 */
+	public static List<Skill> planBuffs(Player supporter, Creature target, List<Skill> chosen, List<Skill> known)
+	{
+		if (PLANNERS.isEmpty() || (supporter == null) || (target == null) || (known == null))
+		{
+			return null;
+		}
+		final List<Skill> offeredChosen = Collections.unmodifiableList(new ArrayList<>(chosen));
+		final List<Skill> offeredKnown = Collections.unmodifiableList(new ArrayList<>(known));
+		for (PlannerRegistration registration : PLANNERS)
+		{
+			try
+			{
+				final List<Skill> answer = registration.planner().plan(supporter, target, offeredChosen, offeredKnown);
+				if (answer != null)
+				{
+					final List<Skill> kept = new ArrayList<>();
+					for (Skill skill : answer)
+					{
+						if (skill == null)
+						{
+							continue;
+						}
+						for (Skill own : known)
+						{
+							if ((own.getId() == skill.getId()) && !kept.contains(own))
+							{
+								kept.add(own);
+								break;
+							}
+						}
+					}
+					return kept;
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "Buff planner from module '" + registration.owner().getModuleId() + "' failed.", e);
+			}
+		}
+		return null;
+	}
+
+	/** @return {@code true} if any module registered a group buff check */
+	public static boolean groupChecksActive()
+	{
+		return !GROUP_CHECKS.isEmpty();
+	}
+
+	/**
+	 * Core-only: whether a party or clan buff may be cast now.
+	 * @return {@code false} as soon as one module says no; a check that throws has no say
+	 */
+	public static boolean allowGroupBuff(Player supporter, Skill buff, List<Player> reached)
+	{
+		if (GROUP_CHECKS.isEmpty())
+		{
+			return true;
+		}
+		final List<Player> offered = Collections.unmodifiableList(new ArrayList<>(reached));
+		for (GroupCheckRegistration registration : GROUP_CHECKS)
+		{
+			try
+			{
+				if (!registration.check().allow(supporter, buff, offered))
+				{
+					return false;
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "Group buff check from module '" + registration.owner().getModuleId() + "' failed.", e);
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Core-only: whether a cast costs no MP and no items.
+	 * @return {@code true} if any module rule says so
+	 */
+	public static boolean isFreeCast(Creature caster, Skill skill)
+	{
+		if (FREE_CASTS.isEmpty() || (caster == null) || (skill == null))
+		{
+			return false;
+		}
+		for (FreeCastRegistration registration : FREE_CASTS)
+		{
+			try
+			{
+				if (registration.rule().isFree(caster, skill))
+				{
+					return true;
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "Free cast rule from module '" + registration.owner().getModuleId() + "' failed.", e);
+			}
+		}
+		return false;
 	}
 
 	/** @return {@code true} if any module registered support bands, so the core can skip asking otherwise */

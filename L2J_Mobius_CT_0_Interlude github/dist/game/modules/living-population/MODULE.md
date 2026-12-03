@@ -327,7 +327,7 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   stock sells from "Town trader" stalls. `BotStallTowns` caps each town as town:sell:buy:trader (Giran 80, 40 and 30 by
   default); the bots with the most goods or orders get most spots, a fifth by chance, and the spots are dealt again every
   `BotStallRotateHours` (3). While it is on, the town crowd's SELL and BUY vendors are taken out; `FakePlayerTownCrowd = False`
-  in FakePlayers.ini takes out the rest of the crowd. Stalls hold nothing of their own: they are rebuilt from the saved
+  in FakePlayers.ini (the default) takes out the rest of the crowd, bar the Giran AA vendors (`FakePlayerAAVendors`). Stalls hold nothing of their own: they are rebuilt from the saved
   stock and orders. The Market view lists the standing stalls per town.
 - **Refining.** When the wanted material is something a dwarf makes from raw loot (Coke, Steel, Leather, Braided
   Hemp and the like, read from the dwarven recipes) and the crafter's craft level allows it, the crafter orders the

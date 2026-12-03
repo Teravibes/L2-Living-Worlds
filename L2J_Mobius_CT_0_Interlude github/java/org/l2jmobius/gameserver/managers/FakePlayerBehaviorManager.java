@@ -500,9 +500,9 @@ public class FakePlayerBehaviorManager implements IXmlReader
 		{
 			for (Population population : _populations)
 			{
-				if (!FakePlayersConfig.FAKE_PLAYER_TOWN_CROWD || ((population.storeType != null) && _storeKindsOff.contains(population.storeType)))
+				if (!crowdDeploys(population.storeType))
 				{
-					continue; // no town crowd, or bot stalls stand in for these vendors (FPC-593)
+					continue; // no town crowd (bar the AA vendors when kept), or bot stalls stand in for these vendors (FPC-593)
 				}
 				int groupDeployed = 0;
 				for (int i = 0; i < population.count; i++)
@@ -895,6 +895,24 @@ public class FakePlayerBehaviorManager implements IXmlReader
 	 * @param state its behavior state, or {@code null} for a bot with no profile (it only stands there)
 	 * @return the spawned bot, or {@code null} if the spawn failed
 	 */
+	/**
+	 * @param storeType a population's store kind, or null for walkers and crowds
+	 * @return whether that population stands: the town crowd only while FakePlayerTownCrowd is on, except the Giran AA
+	 *         vendors, which FakePlayerAAVendors keeps standing on their own
+	 */
+	private boolean crowdDeploys(String storeType)
+	{
+		if ((storeType != null) && _storeKindsOff.contains(storeType))
+		{
+			return false;
+		}
+		if (FakePlayersConfig.FAKE_PLAYER_TOWN_CROWD)
+		{
+			return true;
+		}
+		return FakePlayersConfig.FAKE_PLAYER_AA_VENDORS && ("AASELL".equals(storeType) || "AABUY".equals(storeType));
+	}
+
 	private Npc placeBot(Location loc, int heading, FakePlayerAppearance look, BotState state)
 	{
 		// Named shopkeepers can be placed before (or without) a deploy, so the base template may not be resolved yet.

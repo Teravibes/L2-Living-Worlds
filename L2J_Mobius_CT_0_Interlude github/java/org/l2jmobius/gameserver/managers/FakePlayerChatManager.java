@@ -1168,6 +1168,12 @@ public class FakePlayerChatManager implements IXmlReader
 				LOGGER.warning(getClass().getSimpleName() + ": living bot trade answer failed: " + e.getMessage());
 			}
 		}
+		// The town fakes' deals make their stock up from nothing, so they only answer while the town crowd stands
+		// (FakePlayerTownCrowd). With it off the living bots alone trade.
+		if (!FakePlayersConfig.FAKE_PLAYER_TOWN_CROWD)
+		{
+			return DealOutcome.NO_BOT;
+		}
 		// FPC-066: atomically claim the responder, so two concurrent trade ads cannot both select the same bot and set
 		// up two deals (with two ACTIVE_DEALS entries) against one reservation. setupDeal below supersedes the claim.
 		Npc bot = (preferredBot != null) ? FakePlayerBehaviorManager.getInstance().tryClaimSpecificTradeResponder(player, preferredBot) : null;

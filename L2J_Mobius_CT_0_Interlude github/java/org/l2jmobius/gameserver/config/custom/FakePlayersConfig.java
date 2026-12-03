@@ -35,6 +35,7 @@ public class FakePlayersConfig
 	public static int FAKE_PLAYER_DEPLOY_COUNT;
 	public static boolean FAKE_PLAYER_TOWN_FOLLOWS_LIVING_POPULATION;
 	public static boolean FAKE_PLAYER_TOWN_CROWD;
+	public static boolean FAKE_PLAYER_AA_VENDORS;
 	public static int FAKE_PLAYER_BASE_NPC_ID;
 	public static boolean FAKE_PLAYER_USE_SHOTS;
 	public static boolean FAKE_PLAYER_KILL_PVP;
@@ -145,7 +146,8 @@ public class FakePlayersConfig
 		FAKE_PLAYER_BEHAVIOR = config.getBoolean("FakePlayerBehavior", false);
 		FAKE_PLAYER_DEPLOY_COUNT = config.getInt("FakePlayerDeployCount", 0);
 		FAKE_PLAYER_TOWN_FOLLOWS_LIVING_POPULATION = config.getBoolean("FakePlayerTownFollowsLivingPopulation", true);
-		FAKE_PLAYER_TOWN_CROWD = config.getBoolean("FakePlayerTownCrowd", true);
+		FAKE_PLAYER_TOWN_CROWD = config.getBoolean("FakePlayerTownCrowd", false);
+		FAKE_PLAYER_AA_VENDORS = config.getBoolean("FakePlayerAAVendors", true);
 		FAKE_PLAYER_BASE_NPC_ID = config.getInt("FakePlayerBaseNpcId", 80000);
 		FAKE_PLAYER_USE_SHOTS = config.getBoolean("FakePlayerUseShots", false);
 		FAKE_PLAYER_KILL_PVP = config.getBoolean("FakePlayerKillsRewardPvP", false);
@@ -227,7 +229,7 @@ public class FakePlayersConfig
 		FAKE_PLAYER_AMBIENT_SHOUT_INTERVAL_SECONDS = config.getInt("FakePlayerAmbientShoutIntervalSeconds", 120);
 		FAKE_PLAYER_MAX_PUBLIC_CHATS_PER_MINUTE = config.getInt("FakePlayerMaxPublicChatsPerMinute", 8);
 		FAKE_PLAYER_PUBLIC_CHAT = config.getBoolean("FakePlayerPublicChat", false);
-		FAKE_PLAYER_TRADE_CHAT = config.getBoolean("FakePlayerTradeChat", true);
+		FAKE_PLAYER_TRADE_CHAT = config.getBoolean("FakePlayerTradeChat", false);
 		FAKE_PLAYER_BOT_CHAT_CHAIN_DEPTH = Math.max(0, config.getInt("FakePlayerBotChatChainDepth", 2));
 		FAKE_PLAYER_BOT_CHAT_REPLY_CHANCE = Math.min(100, Math.max(0, config.getInt("FakePlayerBotChatReplyChance", 15)));
 		TRADE_AD_PARSER_V2 = config.getBoolean("TradeAdParserV2", true);

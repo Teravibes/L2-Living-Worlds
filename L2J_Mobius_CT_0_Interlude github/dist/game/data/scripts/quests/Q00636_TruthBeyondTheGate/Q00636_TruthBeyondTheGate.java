@@ -107,10 +107,13 @@ public class Q00636_TruthBeyondTheGate extends Quest
 			}
 			else if (npcId == FLAURON)
 			{
-				if (cond == 1)
+				if ((cond == 1) || (cond == 2))
 				{
 					htmltext = "32010-01.htm";
-					qs.setCond(2);
+					if (cond == 1)
+					{
+						qs.setCond(2);
+					}
 				}
 				else
 				{

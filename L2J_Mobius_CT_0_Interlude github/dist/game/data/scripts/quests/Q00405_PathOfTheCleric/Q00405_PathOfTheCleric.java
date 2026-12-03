@@ -171,6 +171,10 @@ public class Q00405_PathOfTheCleric extends Quest
 								playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 								giveItems(player, NECKLACE_OF_MOTHER, 1);
 							}
+							else if (hasQuestItems(player, BOOK_OF_PRAGA))
+							{
+								htmltext = "30333-04.htm";
+							}
 							else if (!hasQuestItems(player, PENDANT_OF_MOTHER))
 							{
 								htmltext = "30333-02.htm";

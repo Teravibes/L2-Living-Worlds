@@ -1060,7 +1060,6 @@
 			<stat type="pAtkRange">40</stat>
 		</stats>
 		<skills>
-			<skill id="3498" level="1" />
 		</skills>
 	</item>
 	<item id="4684" type="Weapon" name="Shamshir - Guidance">

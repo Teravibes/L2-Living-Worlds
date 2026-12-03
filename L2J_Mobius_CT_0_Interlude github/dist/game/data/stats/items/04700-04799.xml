@@ -221,7 +221,6 @@
 			<stat type="pAtkRange">40</stat>
 		</stats>
 		<skills>
-			<skill id="3498" level="1" />
 		</skills>
 	</item>
 	<item id="4708" type="Weapon" name="Samurai Longsword - Focus">
@@ -389,7 +388,6 @@
 			<stat type="pAtkRange">40</stat>
 		</stats>
 		<skills>
-			<skill id="3498" level="1" />
 		</skills>
 	</item>
 	<item id="4714" type="Weapon" name="Keshanberk - Guidance">

@@ -479,7 +479,7 @@ public class Q00114_ResurrectionOfAnOldManager extends Quest
 								}
 								else
 								{
-									htmltext = "32047-20.htm";
+									htmltext = "32047-30.htm";
 								}
 							}
 							else if (choice == 2)

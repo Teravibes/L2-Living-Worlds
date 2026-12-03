@@ -72,6 +72,11 @@ INT_CONST = re.compile(r"\bstatic\s+final\s+int\s+(\w+)\s*=\s*(-?\d+)\s*;")
 INT_ARRAY = re.compile(r"\bstatic\s+(?:final\s+)?int\s*\[\]\s*(\w+)\s*=\s*(?:new\s+int\s*\[\]\s*)?\{([^}]*)\}")
 
 
+def receiver(src, pos, cls):
+    """True when the call at pos is `<cls>.getInstance().`, whitespace and line breaks allowed between the parts."""
+    return re.search(r"\b%s\s*\.\s*getInstance\s*\(\s*\)\s*\.\s*$" % cls, src[max(0, pos - 200):pos]) is not None
+
+
 def _load_qv(game):
     spec = importlib.util.spec_from_file_location("quest_validator", Path(game) / "tools" / "quest_validator.py")
     m = importlib.util.module_from_spec(spec)
@@ -263,11 +268,11 @@ def scan(ix):
                 if i not in npc_ids:
                     add("UNKNOWN_NPC", f"{s.rel}:addSpawn:{i}", s.java, line_of(src, pos), f"addSpawn(... {i} ...): no NPC with that id in stats/npcs, the spawn returns null")
         for pos, args in qv.calls(src, "getTemplate"):
-            if src[:pos].endswith("NpcData.getInstance()."):
+            if receiver(src, pos, "NpcData"):
                 for i in s.ids(args[0]) or [] if args else []:
                     if i not in npc_ids:
                         add("UNKNOWN_NPC", f"{s.rel}:getTemplate:{i}", s.java, line_of(src, pos), f"NpcData.getTemplate({i}): no NPC with that id")
-            elif src[:pos].endswith("ItemData.getInstance()."):
+            elif receiver(src, pos, "ItemData"):
                 for i in s.ids(args[0]) or [] if args else []:
                     if i > 0 and i not in item_ids:
                         add("UNKNOWN_ITEM", f"{s.rel}:getTemplate:{i}", s.java, line_of(src, pos), f"ItemData.getTemplate({i}): no item with that id in stats/items")
@@ -292,7 +297,7 @@ def scan(ix):
 
         # ---- doors and zones
         for pos, args in qv.calls(src, "getDoor"):
-            if src[:pos].endswith("DoorData.getInstance()."):
+            if receiver(src, pos, "DoorData"):
                 for i in s.ids(args[0]) or [] if args else []:
                     if i not in door_ids:
                         add("UNKNOWN_DOOR", f"{s.rel}:{i}", s.java, line_of(src, pos), f"getDoor({args[0]}) = {i}: no door with that id in Doors.xml")
@@ -323,7 +328,7 @@ def scan(ix):
 
         # ---- skills
         for pos, args in qv.calls(src, "getSkill"):
-            if src[:pos].endswith("SkillData.getInstance()."):
+            if receiver(src, pos, "SkillData"):
                 add_skill(ix, s, add, src, pos, args)
         for pos, args in qv.calls(src, "SkillHolder"):
             if src[max(0, pos - 4):pos] == "new ":

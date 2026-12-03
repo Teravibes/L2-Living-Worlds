@@ -130,6 +130,8 @@ class Scripts(unittest.TestCase):
         good = java("void a() { SkillData.getInstance().getSkill(4000, 3); }")
         self.assertEqual(len(self.run_check({"ai/t/T.java": bad}, check="UNKNOWN_SKILL")), 1)
         self.assertEqual(self.run_check({"ai/t/T.java": good}, check="UNKNOWN_SKILL"), [])
+        wrapped = java("void a() { SkillData\n\t\t.getInstance()\n\t\t.getSkill(4000, 4); }")
+        self.assertEqual(len(self.run_check({"ai/t/T.java": wrapped}, check="UNKNOWN_SKILL")), 1)
 
 
 if __name__ == "__main__":

@@ -55,6 +55,17 @@ public final class P110GameplayPackets
 		{
 			case CharSelectionInfo selection -> P110LobbyPackets.selection(selection, buffer);
 			case CharSelected selected -> P110LobbyPackets.selected(selected, buffer);
+			case SSQStatus status -> P110SmallWindowPackets.ssqStatus(status, client, buffer);
+			case MonRaceInfo race -> P110SmallWindowPackets.monRace(race, buffer);
+			case NetPing ping -> P110SmallWindowPackets.netPing(ping, buffer);
+			case ExGetBossRecord record -> P110SmallWindowPackets.bossRecord(record, buffer);
+			case ShowTownMap map -> P110SmallWindowPackets.townMap(map, buffer);
+			case Dice dice -> P110SmallWindowPackets.dice(dice, buffer);
+			case ShowCalculator calculator -> P110SmallWindowPackets.calculator(calculator, buffer);
+			case ExMailArrived ignored -> P110SmallWindowPackets.mailArrived(buffer);
+			case ExCursedWeaponList list -> P110SmallWindowPackets.cursedList(list, buffer);
+			case ExCursedWeaponLocation location -> P110SmallWindowPackets.cursedLocation(location, buffer);
+			case ExShowAgitInfo agit -> P110SmallWindowPackets.agitInfo(agit, buffer);
 			case NewCharacterSuccess templates -> P110LobbyPackets.newCharacter(templates, buffer);
 			case LoginFail fail ->
 			{

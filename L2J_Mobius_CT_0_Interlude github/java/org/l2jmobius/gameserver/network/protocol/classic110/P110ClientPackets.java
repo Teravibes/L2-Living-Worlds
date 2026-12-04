@@ -158,6 +158,7 @@ public final class P110ClientPackets
 			if (state == ConnectionState.IN_GAME && opcode == 0x7E) rawBody = P110GmPackets.request(rawBody);
 			if (state == ConnectionState.IN_GAME) rawBody = P110PetPackets.normalize(opcode, rawBody);
 			if ((state == ConnectionState.IN_GAME) && (opcode == 0xCD)) rawBody = P110MacroInput.normalize(rawBody);
+			if ((state == ConnectionState.IN_GAME) && (opcode == 0xC8)) P110SmallWindowPackets.ssqRequest(rawBody);
 			final byte[] normalizedBody = ((state == ConnectionState.IN_GAME) && (opcode == 0xB0)) ? P110MultisellPackets.choice(rawBody) : rawBody;
 			final byte[] framedBody = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, normalizedBody))), client))));
 			byte[] body = state == ConnectionState.IN_GAME ? P110ClanInput.normalize(opcode, framedBody) : framedBody;
@@ -295,6 +296,7 @@ public final class P110ClientPackets
 			case 0x6C -> new RequestShowMiniMap();
 			case 0x74 -> new org.l2jmobius.gameserver.network.clientpackets.SendBypassBuildCmd();
 			case 0x7F -> new org.l2jmobius.gameserver.network.clientpackets.RequestPartyMatchConfig();
+			case 0xC8 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSSQStatus();
 			case 0x80 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPartyMatchList();
 			case 0x81 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPartyMatchDetail();
 			case 0x7D -> new RequestRestartPoint();
@@ -427,6 +429,10 @@ public final class P110ClientPackets
 				case 0x24 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSaveInventoryOrder();
 				case 0x25 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExitPartyMatchingWaitingRoom();
 				case 0x2D -> new org.l2jmobius.gameserver.network.clientpackets.RequestExMPCCShowPartyMembersInfo();
+				case 0x2A -> new org.l2jmobius.gameserver.network.clientpackets.RequestCursedWeaponList();
+				case 0x2B -> new org.l2jmobius.gameserver.network.clientpackets.RequestCursedWeaponLocation();
+				case 0x3B -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllAgitInfo();
+				case 0x3D -> new org.l2jmobius.gameserver.network.clientpackets.RequestGetBossRecord();
 				case 0x2F -> new org.l2jmobius.gameserver.network.clientpackets.RequestAskJoinPartyRoom();
 				case 0x30 -> new org.l2jmobius.gameserver.network.clientpackets.AnswerJoinPartyRoom();
 				case 0x39 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllCastleInfo();
@@ -456,6 +462,7 @@ public final class P110ClientPackets
 						return null;
 					}
 				}
+				body = P110SmallWindowPackets.normalize(opcode, body);
 				body = P110PartyInput.extended(opcode, body);
 				body = P110ManorPackets.normalize(opcode, true, body);
 				if(opcode==0x06 || opcode==0x08 || opcode==0x0C || opcode==0x1B || opcode==0x2F)P110LobbyInput.readString(readable(body));

@@ -59,12 +59,16 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 		GearCrafting.Market snapshotMarket(double share, long forPlayer, long crafter);
 		List<GearCrafting.Recipe> gearRecipeList();
 		GearCrafting.Recipe gearRecipeOf(int productId);
+		/** @return the recipe of the gear, materials or shots a player can order from a gear crafter (FPC-659), or null */
+		GearCrafting.Recipe craftRecipeOf(int productId);
 		boolean anyCrafterCan(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market);
 		void postWants(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market, long now);
 		boolean isBotId(long id);
 		boolean chargeBot(long id, long adena);
 		Map<Integer, Long> toLongs(Map<Integer, Integer> ingredients);
 		void tell(long playerId, String text);
+		/** Whispers a real player as this crafter (nothing when it is a bot or offline). */
+		void tellAs(long playerId, String crafter, String text);
 		boolean completeTrade(long botId, String town, int productId, long paid);
 	}
 	private final Host _host;
@@ -359,6 +363,21 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 	}
 
 	@Override
+	public void tellPlayer(long playerId, String crafter, String text)
+	{
+		if (!_host.isBotId(playerId))
+		{
+			_host.tellAs(playerId, crafter, text);
+		}
+	}
+
+	@Override
+	public GearCrafting.Recipe orderRecipe(int productId)
+	{
+		return (gearParams() == null) ? null : _host.craftRecipeOf(productId);
+	}
+
+	@Override
 	public void gearWish(long botId, int botLevel, int productId, long budget, long now)
 	{
 		final GearCrafting.Recipe recipe = (gearParams() == null) ? null : _host.gearRecipeOf(productId);
@@ -632,14 +651,19 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 		final GearOrders.Order order = _host.gearOrders().ready(botId, town, now);
 		if ((order != null) && (order.crafter() != 0L))
 		{
-			final GearCrafting.Recipe recipe = _host.gearRecipeOf(order.productId());
-			// The piece is parked in the town's stock under its crafter's name; extra pieces of a craft stay for later orders.
-			_host.townStock().add(town, order.crafter(), order.productId(), (recipe == null) ? 1L : recipe.perCraft());
-			EconomyLedger.get().move(EconomyLedger.Move.CRAFTED, town, order.productId(), (recipe == null) ? 1L : recipe.perCraft(), 0L);
+			final GearCrafting.Recipe recipe = _host.craftRecipeOf(order.productId());
+			// The piece is parked in the town's stock under its crafter's name; extra pieces of a craft stay for later orders. A player's
+			// stack of materials or shots is all of what its crafts made (FPC-659).
+			final long made = Math.max(order.pieces(), (recipe == null) ? 1L : recipe.perCraft());
+			if ((recipe == null) || (_host.gearRecipeOf(order.productId()) != null))
+			{
+				_host.townStock().add(town, order.crafter(), order.productId(), made);
+			} // a player's materials or shots stay with the crafter until the trade, where no other craft can use them up (LivingPopulationOrders.completeTrade)
+			EconomyLedger.get().move(EconomyLedger.Move.CRAFTED, town, order.productId(), made, 0L);
 			if (!_host.isBotId(botId))
 			{
 				final ItemTemplate item = ItemData.getInstance().getTemplate(order.productId());
-				_host.tell(botId, "Your " + ((item == null) ? "piece" : item.getName()) + " is ready in " + town + ". Come to me there within " + (PlayerRequests.HOLD_MS / 60_000L) + " minutes, whisper me 'trade', and bring " + order.due() + " adena.");
+				_host.tell(botId, "Your " + ((order.pieces() > 1) ? (order.pieces() + " ") : "") + ((item == null) ? "piece" : item.getName()) + " is ready in " + town + ". Come to me there within " + (PlayerRequests.HOLD_MS / 60_000L) + " minutes, whisper me 'trade', and bring " + order.due() + " adena.");
 			}
 		}
 	}

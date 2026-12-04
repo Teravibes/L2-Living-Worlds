@@ -65,8 +65,8 @@ public partial class ServerCenterWindow : Window
         bool game = service == _game;
         ServiceTitle.Text = game ? "Game server" : "Login server";
         ServiceDetail.Text = game ? "World activity and runtime logs" : "Authentication and server connections";
-        GameButton.Background = Brush(game ? "#30466B" : "#202938");
-        LoginButton.Background = Brush(game ? "#202938" : "#30466B");
+        GameButton.Background = Brush(game ? "#29352B" : "#132121");
+        LoginButton.Background = Brush(game ? "#132121" : "#29352B");
         RenderMetrics();
         RenderLogs();
     }
@@ -144,7 +144,7 @@ public partial class ServerCenterWindow : Window
         GameState.Text = State(_game);
         LoginState.Text = State(_login);
         ServiceState.Text = State(_selected);
-        ServiceState.Foreground = Brush(_selected.Metrics == null ? "#98A6BB" : _selected.Metrics.Ready ? "#71D5A3" : "#EDC477");
+        ServiceState.Foreground = Brush(_selected.Metrics == null ? "#8FA79E" : _selected.Metrics.Ready ? "#7FC79B" : "#D9B45A");
         PlayersValue.Text = _game.Metrics?.Players?.ToString() ?? "--";
         LivingBotsValue.Text = _game.Metrics?.LivingBots?.ToString() ?? "--";
         var metrics = _selected.Metrics;

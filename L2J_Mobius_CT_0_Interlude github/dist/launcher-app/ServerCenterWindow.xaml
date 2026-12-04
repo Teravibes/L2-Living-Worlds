@@ -2,38 +2,38 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Living Worlds - Server center" Width="1080" Height="700" MinWidth="760" MinHeight="520"
-        Background="#11151C" Foreground="#E4EAF3" FontFamily="Segoe UI" FontSize="14"
+        Background="#0A1315" Foreground="#E3E9E4" FontFamily="Segoe UI" FontSize="14"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
-    <SolidColorBrush x:Key="Muted" Color="#98A6BB"/>
+    <SolidColorBrush x:Key="Muted" Color="#8FA79E"/>
     <Style TargetType="Button">
-      <Setter Property="Background" Value="#202938"/><Setter Property="Foreground" Value="#E4EAF3"/>
-      <Setter Property="BorderBrush" Value="#354359"/><Setter Property="Padding" Value="14,9"/>
+      <Setter Property="Background" Value="#132121"/><Setter Property="Foreground" Value="#E3E9E4"/>
+      <Setter Property="BorderBrush" Value="#2A3A34"/><Setter Property="Padding" Value="14,9"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
           <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#83AAFF"/></Trigger>
-          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#83AAFF"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#D6B86E"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#D6B86E"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style TargetType="TextBox"><Setter Property="Background" Value="#191F29"/><Setter Property="Foreground" Value="#E4EAF3"/><Setter Property="CaretBrush" Value="#E4EAF3"/><Setter Property="BorderBrush" Value="#354359"/><Setter Property="Padding" Value="10,8"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Background" Value="#0F1B1D"/><Setter Property="Foreground" Value="#E3E9E4"/><Setter Property="CaretBrush" Value="#E3E9E4"/><Setter Property="BorderBrush" Value="#2A3A34"/><Setter Property="Padding" Value="10,8"/></Style>
     <Style TargetType="ComboBoxItem">
-      <Setter Property="Foreground" Value="#E4EAF3"/><Setter Property="Background" Value="#191F29"/><Setter Property="Padding" Value="10,8"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="ItemSurface" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="#30466B"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+      <Setter Property="Foreground" Value="#E3E9E4"/><Setter Property="Background" Value="#0F1B1D"/><Setter Property="Padding" Value="10,8"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="ItemSurface" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="#29352B"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="ComboBox">
-      <Setter Property="Foreground" Value="#E4EAF3"/>
+      <Setter Property="Foreground" Value="#E3E9E4"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
         <Grid>
           <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-            <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="#191F29" BorderBrush="#354359" BorderThickness="1" CornerRadius="6"><TextBlock Text="v" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#98A6BB" Margin="0,0,10,0"/></Border></ControlTemplate></ToggleButton.Template>
+            <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="#0F1B1D" BorderBrush="#2A3A34" BorderThickness="1" CornerRadius="6"><TextBlock Text="v" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#8FA79E" Margin="0,0,10,0"/></Border></ControlTemplate></ToggleButton.Template>
           </ToggleButton>
           <ContentPresenter IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center" Margin="11,0,26,0"/>
           <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
-            <Border Background="#191F29" BorderBrush="#354359" BorderThickness="1" CornerRadius="6" Padding="3" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></Border>
+            <Border Background="#0F1B1D" BorderBrush="#2A3A34" BorderThickness="1" CornerRadius="6" Padding="3" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></Border>
           </Popup>
         </Grid>
       </ControlTemplate></Setter.Value></Setter>
@@ -41,18 +41,17 @@
     <Style x:Key="MetricLabel" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource Muted}"/><Setter Property="FontSize" Value="12"/></Style>
     <Style x:Key="MetricValue" TargetType="TextBlock"><Setter Property="FontSize" Value="23"/><Setter Property="Margin" Value="0,6,0,0"/></Style>
   </Window.Resources>
-  <Grid Background="#11151C">
+  <Grid Background="#0A1315">
     <Grid.RowDefinitions><RowDefinition Height="70"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <Border Background="#191F29" BorderBrush="#303949" BorderThickness="0,0,0,1" Padding="22,0">
+    <Border Background="#0B1517" BorderBrush="#1F2D2A" BorderThickness="0,0,0,1" Padding="22,0">
       <DockPanel VerticalAlignment="Center">
-        <Border Background="#83AAFF" CornerRadius="5" Padding="8,5" Margin="0,0,14,0"><TextBlock Text="LW" Foreground="#11151C" FontWeight="SemiBold"/></Border>
         <TextBlock Text="Living Worlds" FontWeight="SemiBold" VerticalAlignment="Center"/>
         <TextBlock Text="Server center" Foreground="{StaticResource Muted}" Margin="16,0,0,0" VerticalAlignment="Center"/>
       </DockPanel>
     </Border>
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions><ColumnDefinition Width="180"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Border Background="#191F29" BorderBrush="#303949" BorderThickness="0,0,1,0" Padding="14,24">
+      <Border Background="#0F1B1D" BorderBrush="#1F2D2A" BorderThickness="0,0,1,0" Padding="14,24">
         <StackPanel>
           <TextBlock Text="SERVICES" Foreground="{StaticResource Muted}" FontSize="11" Margin="10,0,0,14"/>
           <Button x:Name="GameButton" Content="Game server" HorizontalContentAlignment="Left" Margin="0,0,0,8"/>
@@ -66,9 +65,9 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <Grid Margin="0,0,0,24">
           <StackPanel><TextBlock x:Name="ServiceTitle" Text="Game server" FontSize="24" FontWeight="SemiBold"/><TextBlock x:Name="ServiceDetail" Text="World activity and runtime logs" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/></StackPanel>
-          <TextBlock x:Name="ServiceState" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#71D5A3"/>
+          <TextBlock x:Name="ServiceState" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#7FC79B"/>
         </Grid>
-        <Border Grid.Row="1" BorderBrush="#303949" BorderThickness="0,0,0,1" Padding="0,0,0,20" Margin="0,0,0,18">
+        <Border Grid.Row="1" BorderBrush="#1F2D2A" BorderThickness="0,0,0,1" Padding="0,0,0,20" Margin="0,0,0,18">
           <UniformGrid Columns="4">
             <StackPanel ToolTip="Real connected players, excluding phantoms and offline traders. World-wide."><TextBlock Text="Players online" Style="{StaticResource MetricLabel}"/><TextBlock x:Name="PlayersValue" Text="--" Style="{StaticResource MetricValue}"/></StackPanel>
             <StackPanel ToolTip="Living Population bots across the world, including live characters and cold simulated bots."><TextBlock Text="Living bots" Style="{StaticResource MetricLabel}"/><TextBlock x:Name="LivingBotsValue" Text="--" Style="{StaticResource MetricValue}"/></StackPanel>
@@ -85,9 +84,9 @@
           <Button x:Name="PauseButton" Grid.Column="4" Content="Pause view" ToolTip="Freeze the displayed logs. Servers and file logging continue."/>
           <Button x:Name="CollectButton" Grid.Column="6" Content="Collect logs" ToolTip="Save the current and previous run of both servers' logs as one .zip to attach to a bug report."/>
         </Grid>
-        <Border Grid.Row="3" Background="#191F29" BorderBrush="#303949" BorderThickness="1" CornerRadius="8" Padding="8">
+        <Border Grid.Row="3" Background="#0F1B1D" BorderBrush="#1F2D2A" BorderThickness="1" CornerRadius="8" Padding="8">
           <Grid>
-            <ListBox x:Name="LogList" Background="Transparent" Foreground="#E4EAF3" BorderThickness="0" SelectionMode="Extended"
+            <ListBox x:Name="LogList" Background="Transparent" Foreground="#E3E9E4" BorderThickness="0" SelectionMode="Extended"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Server logs">
               <ListBox.InputBindings><KeyBinding Key="C" Modifiers="Control" Command="ApplicationCommands.Copy"/></ListBox.InputBindings>
@@ -95,8 +94,8 @@
               <ListBox.ItemTemplate><DataTemplate>
                 <Grid TextElement.FontFamily="Consolas" TextElement.FontSize="12">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <TextBlock Text="{Binding Time}" Foreground="#98A6BB"/>
-                  <TextBlock Grid.Column="1" Text="{Binding Level}"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="#71D5A3"/><Style.Triggers><DataTrigger Binding="{Binding Level}" Value="WARN"><Setter Property="Foreground" Value="#EDC477"/></DataTrigger><DataTrigger Binding="{Binding Level}" Value="ERROR"><Setter Property="Foreground" Value="#F18C94"/></DataTrigger><DataTrigger Binding="{Binding Level}" Value="DEBUG"><Setter Property="Foreground" Value="#98A6BB"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                  <TextBlock Text="{Binding Time}" Foreground="#8FA79E"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Level}"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="#7FC79B"/><Style.Triggers><DataTrigger Binding="{Binding Level}" Value="WARN"><Setter Property="Foreground" Value="#D9B45A"/></DataTrigger><DataTrigger Binding="{Binding Level}" Value="ERROR"><Setter Property="Foreground" Value="#E6A294"/></DataTrigger><DataTrigger Binding="{Binding Level}" Value="DEBUG"><Setter Property="Foreground" Value="#8FA79E"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                   <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap"/>
                 </Grid>
               </DataTemplate></ListBox.ItemTemplate>

@@ -60,8 +60,60 @@ public class LivingCraftingTest extends LivingTestFixtures
 		testRecipeGoals();
 		testDualSmithing();
 		testMammonDualOrderedSwords();
+		testShopRequest();
 		System.out.println("LivingCraftingTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
+	}
+
+	/** A craft shop a player asked for (FPC-660): the crafter goes cold to the player's town, opens the shop live, and closes it in time. */
+	static void testShopRequest() throws Exception
+	{
+		final List<String> told = new ArrayList<>();
+		final ColdLife.Workshop shop = (ColdLife.Workshop) java.lang.reflect.Proxy.newProxyInstance(ColdLife.Workshop.class.getClassLoader(), new Class<?>[] { ColdLife.Workshop.class }, (proxy, method, args) ->
+		{
+			if (method.getName().equals("tellPlayer"))
+			{
+				told.add((String) args[2]);
+				return null;
+			}
+			if (method.isDefault())
+			{
+				return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+			}
+			final Class<?> type = method.getReturnType();
+			return (type == boolean.class) ? Boolean.FALSE : (type == long.class) ? Long.valueOf(0L) : (type == int.class) ? Integer.valueOf(0) : (type == double.class) ? Double.valueOf(0.0) : null;
+		});
+		final ColdLife.Context base = context(0);
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), shop, null);
+		final ColdBot smith = bot(30, "Near Woods", 100_000L, 50L, 5L, 2000);
+		smith.setName("Smith");
+		smith.setClassId(57);
+		smith.setTown("Alpha");
+		long now = 10_000_000L;
+		smith.setShop(9000L, "Beta", now + (30L * 60_000L), false); // the time it has to get there (ColdLifeCrafting.SHOP_REACH_MS)
+		check("a crafter asked for a craft shop is cold on its way", ColdLife.staysCold(smith, context));
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		ColdLife.advance(smith, now, 0L, context, events);
+		check("it takes the gatekeeper to the player's town", ColdLife.TO_TOWN.equals(smith.getActivity()) && "Beta".equals(smith.getTown()));
+		for (int step = 0; (step < 60) && !smith.isShopOpen(); step++)
+		{
+			now += 60_000L;
+			ColdLife.advance(smith, now, 0L, context, events);
+		}
+		check("there it opens the shop and tells the player", smith.isShopOpen() && ColdLife.AFK.equals(smith.getActivity()) && "Beta".equals(smith.getTown()) && told.stream().anyMatch(line -> line.startsWith("My craft shop is open in Beta")));
+		check("it sits in the shop live", !ColdLife.staysCold(smith, context));
+		final ColdBot reread = new ColdBot();
+		reread.setStatsJson(smith.getStatsJson());
+		check("the shop survives a restart", (reread.getShopFor() == 9000L) && "Beta".equals(reread.getShopTown()) && reread.isShopOpen() && (reread.getShopUntil() == smith.getShopUntil()));
+		ColdLife.advance(smith, smith.getShopUntil(), 0L, context, events);
+		check("it closes the shop in time and says so", (smith.getShopFor() == 0L) && !smith.isShopOpen() && told.stream().anyMatch(line -> line.startsWith("I'm closing my craft shop now")));
+		final ColdBot late = bot(30, "Near Woods", 100_000L, 50L, 5L, 2000);
+		late.setClassId(57);
+		late.setTown("Alpha");
+		late.setActivity(ColdLife.AFK); // idle in Alpha, so no hunt is planned around it
+		late.setShop(9001L, "Beta", now, false);
+		ColdLife.advance(late, now + 1L, 0L, context, events);
+		check("a crafter that cannot get there in time drops the request", (late.getShopFor() == 0L) && told.stream().anyMatch(line -> line.startsWith("I couldn't get to you in time")));
 	}
 
 	static void testGearCrafting()

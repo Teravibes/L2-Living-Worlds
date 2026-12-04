@@ -9,7 +9,7 @@
     * a FULL JDK 25 at  pack\jre\        (full JDK, not a JRE - the server compiles
                                           datapack scripts at runtime and needs javac)
     * a portable MariaDB at  pack\mariadb\
-    * the launcher (already part of dist\)
+    * the launcher at  pack\LivingWorldLauncher\  (a plain folder: LivingWorld.exe + its DLLs)
 
   RUN THIS ON your dev/live Windows PC (it needs JDK 25 + Ant to build the jars).
   The resulting zip is what you copy to the clean test VM.
@@ -27,6 +27,14 @@
   Pass -Version <tag> (the tag you publish, e.g. v0.1.12) so the pack records its
   version for the in-app update checker. The build still works without it, but the
   updater will then treat the install as older than any release.
+
+  The launcher has its own version (<Version> in dist\launcher-app\LivingWorld.csproj)
+  and its own release. Pass -BuildLauncher only when the launcher code changed (bump
+  that version first): it compiles the launcher folder and writes, next to the zips,
+  LivingWorld-launcher.zip, launcher-version.txt and the bridge LivingWorld.exe (the
+  same launcher as one file, which older installs swap in and which then moves them to
+  the folder layout). Without -BuildLauncher a full pack reuses the published launcher
+  (launcher.json on the update CDN), byte for byte, after checking its SHA-256.
 #>
 
 param(
@@ -37,12 +45,15 @@ param(
     [string]$OutDir     = '',                                 # where to write the final zip (default: repo root)
     [string]$Version    = '',                                 # release tag stamped into launcher\version.txt (e.g. v0.1.12)
     [switch]$SkipBuild,                                       # reuse an existing build\...zip instead of running ant
-    [switch]$SkipLauncherBuild,                               # do not compile LivingWorld.exe (ships script-only)
+    [switch]$SkipLauncherBuild,                               # put no launcher in the full pack (local test builds)
+    [switch]$BuildLauncher,                                   # compile a NEW launcher release (see above)
+    [string]$LauncherFeed = 'https://updates.l2livingworlds.space/launcher.json',  # published launcher, reused when not building one
     [ValidateSet('both','full','patch')]
     [string]$Build      = 'both'                              # what to produce: full pack, patch zip, or both
 )
 
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Info($t) { Write-Host "[build] $t" -ForegroundColor Cyan }
 function Ok($t)   { Write-Host "[ ok  ] $t" -ForegroundColor Green }
 function Die($t)  { Write-Host "[fail ] $t" -ForegroundColor Red; exit 1 }
@@ -175,7 +186,7 @@ foreach ($cfg in @('game\config\Database.ini','login\config\Database.ini')) {
             Set-Content -Path $p -NoNewline
     }
 }
-# Stamp the release version so the in-pack update checker (launcher\update.ps1)
+# Stamp the release version so the launcher's update checker
 # knows what this install is and can compare it against the public releases.
 #   - Pass -Version v0.1.15 to stamp a specific tag (overrides whatever is in the tree).
 #   - Otherwise keep the baseline version.txt committed under dist\launcher\ (shipped
@@ -195,8 +206,11 @@ if ($Version -ne '') {
 
 # a first-run marker must NOT be present in a shipped pack (empty DB must install)
 Remove-Item -Path (Join-Path $Pack 'launcher\.db_installed') -ErrorAction SilentlyContinue
-# strip the dev-only builder from the shipped pack so players only ever see Start-Server.bat
-foreach ($devFile in @('launcher\build-pack.ps1','launcher\build-pack.bat')) {
+# Strip the developer files and the script launchers from the shipped pack. Players use the compiled
+# launcher only; PowerShell scripts run with -ExecutionPolicy Bypass are what antivirus programs flag.
+foreach ($devFile in @('launcher\build-pack.ps1','launcher\build-pack.bat','launcher\publish-release.sh',
+                       'launcher\launcher.ps1','launcher\stop.ps1','launcher\update.ps1',
+                       'Start-Server.bat','Stop-Server.bat','scripts\Check-Updates.bat','LivingWorld.exe')) {
     Remove-Item -Path (Join-Path $Pack $devFile) -ErrorAction SilentlyContinue
 }
 Ok "pack configured"
@@ -266,7 +280,7 @@ Ok "brain bundled (optional; needs Python + a model or API key to run)"
 
 # ---- 6c. bundle the config control panel (visual .ini editor) into pack\tools -----
 # The launcher's Config Editor button opens tools\l2admin\index.html in an in-app
-# WebView2 window; the WebView2 DLLs ride inside LivingWorld.exe (see launcher-app),
+# WebView2 window; the WebView2 DLLs ship in LivingWorldLauncher\ next to the exe (see launcher-app),
 # so nothing extra is staged here.
 $adminSrc = Join-Path $ProjectRoot 'tools\l2admin'
 if (Test-Path $adminSrc) {
@@ -283,53 +297,66 @@ if (Test-Path $adminSrc) {
 # The admin tool's playstyle editor shows the same warnings inline, and in game
 # "//phantom playstyle check" reports parse problems.
 
-# ---- 6f. compile the one-click launcher (LivingWorld.exe) ------------------
-# The player entry point is a single self-contained exe (no .NET runtime and no
-# PowerShell needed to run it). It is built from dist\launcher-app with the .NET
-# SDK and dropped at the pack root next to Start-Server.bat. The PowerShell
-# scripts remain in the pack as a fallback. Build the exe from the SOURCE tree
-# (dist\launcher-app), not from the expanded pack, and strip that source from the
-# shipped pack so players only get the exe.
+# ---- 6f. the launcher (LivingWorldLauncher\) --------------------------------
+# The player entry point is LivingWorldLauncher\LivingWorld.exe: a plain self-contained folder (no .NET
+# runtime and no PowerShell needed), never packed into one compressed file. It has its own version and
+# release, so a server release reuses the exact same launcher bytes: -BuildLauncher makes a new one.
 $launcherAppSrc = Join-Path $DistDir 'launcher-app'
 $launcherCsproj = Join-Path $launcherAppSrc 'LivingWorld.csproj'
-if ($SkipLauncherBuild) {
-    Info "-SkipLauncherBuild set - shipping the PowerShell launcher only (no LivingWorld.exe)."
-} elseif (-not (Test-Path $launcherCsproj)) {
-    Info "launcher-app source not found at $launcherCsproj - shipping the PowerShell launcher only."
-} else {
-    $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
-    if (-not $dotnet) {
-        Info "the .NET SDK (dotnet) was not found on PATH - shipping the PowerShell launcher only."
-        Info "install .NET 8 SDK (https://dotnet.microsoft.com/download/dotnet/8.0) to ship LivingWorld.exe."
+foreach ($f in @('launcher-version.txt', 'LivingWorld-launcher.zip', 'LivingWorld.exe')) {
+    Remove-Item -Path (Join-Path $OutDir $f) -Force -ErrorAction SilentlyContinue
+}
+$launcherSource = $null
+if ($BuildLauncher) {
+    if (-not (Test-Path $launcherCsproj)) { Die "-BuildLauncher: launcher source not found at $launcherCsproj." }
+    if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+        Die "-BuildLauncher needs the .NET 8 SDK (https://dotnet.microsoft.com/download/dotnet/8.0) on PATH."
+    }
+    $launcherVersion = ([regex]::Match((Get-Content -Raw $launcherCsproj), '<Version>([^<]+)</Version>')).Groups[1].Value.Trim()
+    if ($launcherVersion -notmatch '^\d+\.\d+\.\d+$') { Die "LivingWorld.csproj <Version> must look like 1.2.3 (got '$launcherVersion')." }
+
+    Info "compiling the launcher $launcherVersion as a plain folder (dotnet publish) ..."
+    $folderOut = Join-Path $Staging 'launcher-folder'
+    & dotnet publish $launcherCsproj -c Release -o $folderOut | Out-Null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $folderOut 'LivingWorld.exe'))) { Die "the launcher build failed (dotnet publish)." }
+    Remove-Item -Path (Join-Path $folderOut '*.pdb') -Force -ErrorAction SilentlyContinue
+    $launcherSource = Join-Path $OutDir 'LivingWorld-launcher.zip'
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($folderOut, $launcherSource, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+
+    # The bridge: the same launcher as one self-contained file. Older launchers can only swap a single
+    # LivingWorld.exe at the install root; this one moves the install to LivingWorldLauncher\ on its
+    # first start. Not compressed. Published with the launcher release and offered to old installs.
+    Info "compiling the bridge exe for installs that still have the old launcher ..."
+    $bridgeOut = Join-Path $Staging 'launcher-bridge'
+    & dotnet publish $launcherCsproj -c Release -o $bridgeOut -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true | Out-Null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $bridgeOut 'LivingWorld.exe'))) { Die "the bridge build failed (dotnet publish)." }
+    Copy-Item (Join-Path $bridgeOut 'LivingWorld.exe') -Destination (Join-Path $OutDir 'LivingWorld.exe') -Force
+    Set-Content -Path (Join-Path $OutDir 'launcher-version.txt') -Value $launcherVersion -Encoding ASCII -NoNewline
+    Ok "launcher $launcherVersion built: LivingWorld-launcher.zip, bridge LivingWorld.exe, launcher-version.txt in $OutDir"
+} elseif ($wantFull -and -not $SkipLauncherBuild) {
+    Info "fetching the published launcher from $LauncherFeed ..."
+    try { $feed = Invoke-RestMethod -Uri $LauncherFeed -TimeoutSec 30 }
+    catch { Die "No published launcher at $LauncherFeed. Run with -BuildLauncher (first launcher release, or the launcher changed), or -SkipLauncherBuild for a local test pack." }
+    $launcherSource = Join-Path $Staging 'LivingWorld-launcher.zip'
+    try { Invoke-WebRequest -Uri $feed.folder.url -OutFile $launcherSource -UseBasicParsing -TimeoutSec 300 }
+    catch { Die "Could not download the published launcher from $($feed.folder.url)." }
+    $hash = (Get-FileHash -Algorithm SHA256 -Path $launcherSource).Hash.ToLowerInvariant()
+    if ($hash -ne "$($feed.folder.sha256)".ToLowerInvariant()) { Die "The published launcher does not match its SHA-256 in $LauncherFeed." }
+    Ok "using the published launcher $($feed.version) (checksum OK)"
+}
+if ($wantFull) {
+    if ($launcherSource) {
+        Expand-Archive -Path $launcherSource -DestinationPath (Join-Path $Pack 'LivingWorldLauncher') -Force
+        Ok "launcher placed at LivingWorldLauncher\LivingWorld.exe"
     } else {
-        Info "compiling the one-click launcher (dotnet publish) ..."
-        $pubDir = Join-Path $Staging 'launcher-build'
-        # Stamp the exe with the release version so the updater can tell an old
-        # launcher from a current one (via the exe's FileVersion). Fall back to the
-        # pack's version.txt; only pass a numeric version to dotnet.
-        $exeVerRaw = if ($Version -ne '') { $Version } elseif (Test-Path $versionFile) { (Get-Content -Raw $versionFile).Trim() } else { '' }
-        $exeVer = ($exeVerRaw -replace '^[vV]', '')
-        $publishArgs = @($launcherCsproj, '-c', 'Release', '-o', $pubDir)
-        if ($exeVer -match '^\d+(\.\d+){0,3}$') { $publishArgs += "-p:Version=$exeVer" }
-        & dotnet publish @publishArgs | Out-Null
-        $builtExe = Join-Path $pubDir 'LivingWorld.exe'
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $builtExe)) {
-            Die "the launcher build failed (dotnet publish). Fix it, or pass -SkipLauncherBuild to ship the scripts only."
-        }
-        Copy-Item $builtExe -Destination (Join-Path $Pack 'LivingWorld.exe') -Force
-        # Also emit the exe as a standalone artifact next to the zips so it can be
-        # attached to the release as its own asset. update.ps1 (and the compiled
-        # launcher) fetch this when an existing install has an old or missing exe -
-        # it is too large (bundled runtime) to ride the incremental patch.
-        Copy-Item $builtExe -Destination (Join-Path $OutDir 'LivingWorld.exe') -Force
-        Ok "LivingWorld.exe built (pack root + standalone asset in $OutDir)"
+        Info "-SkipLauncherBuild: this full pack has no launcher (local test build only)."
     }
 }
 # The compiled-launcher source and its dev build script are never shipped.
 Remove-Item -Path (Join-Path $Pack 'launcher-app') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path (Join-Path $Pack 'build-launcher.bat') -Force -ErrorAction SilentlyContinue
 
-# ---- 6f. record the config files as shipped --------------------------------
+# ---- 6g. record the config files as shipped --------------------------------
 # The servers keep a tester's own settings when a patch brings a new config file (ConfigUpdates.java). To tell a
 # setting the tester changed from an old default they compare with the file as we shipped it, kept under
 # config-backup\shipped with the same folders. A full pack carries that record for every config file.
@@ -361,7 +388,6 @@ foreach ($rel in (Get-ConfigFiles)) {
 Ok "shipped config record written to config-backup\shipped"
 
 # ---- 7. zip it -------------------------------------------------------------
-Add-Type -AssemblyName System.IO.Compression.FileSystem
 if ($wantFull) {
     $outZip = Join-Path $OutDir 'L2J-Offline-OneClick.zip'
     if (Test-Path $outZip) { Remove-Item $outZip -Force }
@@ -403,6 +429,8 @@ if (-not $wantPatch) {
     $missing = @()
     $staged = @{}
     foreach ($rel in ($entries | Select-Object -Unique)) {
+        # The launcher never rides a patch: it updates itself from its own release.
+        if ($rel -match '^(LivingWorldLauncher(\\|$)|LivingWorld\.exe$)') { Die "patch-manifest.txt lists '$rel': the launcher is released with -BuildLauncher, not in the patch." }
         $src = Join-Path $Pack $rel
         if (-not (Test-Path $src)) { $missing += $rel; continue }
         $dst = Join-Path $patchRoot $rel
@@ -467,19 +495,14 @@ backup folder lists what was kept.
 }
 
 Write-Host ""
-if (-not $wantFull) {
-    # patch only: no full pack this run
-} elseif (Test-Path (Join-Path $Pack 'LivingWorld.exe')) {
-    Write-Host "Full pack : unzip anywhere and double-click LivingWorld.exe (new testers)." -ForegroundColor Green
-    Write-Host "            Start-Server.bat remains as a script-only fallback." -ForegroundColor Green
-} else {
-    Write-Host "Full pack : unzip anywhere and double-click Start-Server.bat (new testers)." -ForegroundColor Green
+if ($wantFull) {
+    Write-Host "Full pack : unzip anywhere and open LivingWorldLauncher\LivingWorld.exe (new testers)." -ForegroundColor Green
 }
 if (Test-Path (Join-Path $OutDir 'L2J-Offline-Patch.zip')) {
-    Write-Host "Patch zip : existing testers unzip OVER their install to update, keeping their DB." -ForegroundColor Green
+    Write-Host "Patch zip : existing testers update from the launcher, keeping their DB." -ForegroundColor Green
 }
-if (Test-Path (Join-Path $OutDir 'LivingWorld.exe')) {
-    Write-Host "Launcher  : attach LivingWorld.exe to the release as an asset; the updater fetches it into existing installs." -ForegroundColor Green
+if (Test-Path (Join-Path $OutDir 'LivingWorld-launcher.zip')) {
+    Write-Host "Launcher  : publish LivingWorld-launcher.zip + bridge LivingWorld.exe + launcher-version.txt as a launcher release." -ForegroundColor Green
 }
 Write-Host "Cleaning staging..." -ForegroundColor Gray
 Remove-Item -Path $Staging -Recurse -Force -ErrorAction SilentlyContinue

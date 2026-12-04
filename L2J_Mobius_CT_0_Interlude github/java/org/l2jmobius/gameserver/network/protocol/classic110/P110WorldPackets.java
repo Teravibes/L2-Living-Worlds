@@ -15,7 +15,6 @@ import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
 import org.l2jmobius.gameserver.model.actor.holders.player.Macro;
-import org.l2jmobius.gameserver.model.actor.holders.player.MacroCmd;
 import org.l2jmobius.gameserver.model.actor.holders.player.Shortcut;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.item.Henna;
@@ -280,21 +279,7 @@ final class P110WorldPackets
 		buffer.writeByte(macro != null);
 		if (macro != null)
 		{
-			buffer.writeInt(macro.getId());
-			buffer.writeString(macro.getName());
-			buffer.writeString(macro.getDescr());
-			buffer.writeString(macro.getAcronym());
-			buffer.writeInt(macro.getIcon());
-			buffer.writeByte(macro.getCommands().size());
-			int index = 1;
-			for (MacroCmd command : macro.getCommands())
-			{
-				buffer.writeByte(index++);
-				buffer.writeByte(command.getType().ordinal());
-				buffer.writeInt(command.getD1());
-				buffer.writeByte(command.getD2());
-				buffer.writeString(command.getCmd());
-			}
+			P110MacroPackets.writeMacro(macro, buffer);
 		}
 	}
 

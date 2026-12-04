@@ -44,7 +44,7 @@ public class RequestMakeMacro extends ClientPacket
 		final String name = readString();
 		final String desc = readString();
 		final String acronym = readString();
-		final int icon = readByte();
+		final int icon = readIcon();
 		int count = readByte();
 		if (count > MAX_MACRO_LENGTH)
 		{
@@ -66,6 +66,12 @@ public class RequestMakeMacro extends ClientPacket
 		_macro = new Macro(id, icon, name, desc, acronym, commands);
 	}
 	
+	/** Protocol-specific icon width; native Interlude retains its byte field. */
+	protected int readIcon()
+	{
+		return readByte();
+	}
+
 	@Override
 	protected void runImpl()
 	{

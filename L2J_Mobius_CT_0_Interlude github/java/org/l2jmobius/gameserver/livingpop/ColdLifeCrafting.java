@@ -69,7 +69,8 @@ final class ColdLifeCrafting
 				}
 			}
 		}
-		final List<BotStores.Line> craft = BotStores.craftLines(crafts, BotStores.MAX_LINES);
+		final boolean asked = bot.isShopOpen() && bot.getTown() != null && bot.getTown().equals(bot.getShopTown()); // a shop a player asked for lists every recipe it knows (FPC-660)
+		final List<BotStores.Line> craft = BotStores.craftLines(crafts, asked ? SHOP_LINES : BotStores.MAX_LINES);
 		if (craft.isEmpty() || !storage.openWorkshop(bot, craft))
 		{
 			_storeRetryAt.put(bot.getId(), now + STORE_RETRY_MS); // nothing to list: it looks again in a minute, not on every step
@@ -77,6 +78,84 @@ final class ColdLifeCrafting
 		}
 		_storeRetryAt.remove(bot.getId());
 		events.add(new DecisionLog.Event(null, "Opened a dwarven manufacture store in " + bot.getTown() + " with " + craft.size() + " recipes"));
+	}
+
+	/** How long a craft shop a player asked for stays open (FPC-660). */
+	static final long SHOP_MS = 30L * 60_000L;
+	/** How long a crafter may take to reach the town of a craft shop a player asked for before it gives up (FPC-660). */
+	static final long SHOP_REACH_MS = 30L * 60_000L;
+	/** The most recipes a craft shop a player asked for lists (FPC-660). */
+	static final int SHOP_LINES = 100;
+
+	/**
+	 * A craft shop a player asked for (FPC-660, "open shop" whispered to a gear crafter): the crafter finishes what it cannot
+	 * drop (a craft, a buying trip, an errand at an NPC), then takes the gatekeeper to the player's town, sits there for
+	 * {@link #SHOP_MS} as a live character in a dwarven manufacture store listing every recipe it knows ({@link #tendWorkshop}),
+	 * and goes back to its life. It gives up when it cannot get there in {@link #SHOP_REACH_MS}, or when a party, a raid, a
+	 * siege or a festival takes it.
+	 */
+	static void tendShopRequest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events)
+	{
+		final long player = bot.getShopFor();
+		if (player == 0L)
+		{
+			return;
+		}
+		final Workshop shop = context.workshop();
+		final Town town = context.catalog().town(bot.getShopTown());
+		final String activity = bot.getActivity();
+		final boolean open = bot.isShopOpen();
+		final boolean sitting = open && (town != null) && town.name().equals(bot.getTown()) && AFK.equals(activity);
+		final boolean taken = (bot.getParty() != 0L) || RAIDING.equals(activity) || SIEGING.equals(activity) || CLAN_QUEST.equals(activity) || FESTIVAL.equals(activity);
+		if ((town == null) || taken || (now >= bot.getShopUntil()) || (open && !sitting))
+		{
+			final boolean timeUp = open && (now >= bot.getShopUntil());
+			bot.setShop(0L, null, 0L, false);
+			if (sitting && (bot.getLeg() != null) && !bot.getLeg().done(now))
+			{
+				bot.setLeg(TravelLeg.stay(point(bot), now, 0L)); // closed early ('close shop'): its break ends with the shop
+			}
+			if (shop != null)
+			{
+				shop.tellPlayer(player, bot.getName(), timeUp ? "I'm closing my craft shop now. Whisper me 'open shop' if you need me again." : open ? "Something came up, so I've closed my craft shop. Sorry." : "I couldn't get to you in time, so I've dropped your craft shop request.");
+			}
+			events.add(new DecisionLog.Event(null, timeUp ? "Closed the craft shop a player asked for" : "Dropped the craft shop a player asked for"));
+			return;
+		}
+		if (sitting)
+		{
+			return; // its manufacture store opens and stays open through tendStore while it is live (ColdLifeWorldActivities.tendStore)
+		}
+		if (town.name().equals(bot.getTown()) && (IN_TOWN.equals(activity) || AFK.equals(activity) || RESTING.equals(activity)))
+		{
+			final Storage storage = context.storage();
+			if ((storage != null) && storage.storeOpen(bot))
+			{
+				ColdLifeWorldActivities.closeStore(bot, storage, events); // a break store of a few recipes gives way to the full one
+			}
+			_storeRetryAt.remove(bot.getId());
+			bot.setActivity(AFK);
+			bot.setLeg(TravelLeg.stay(point(bot), now, SHOP_MS));
+			bot.setShop(player, town.name(), now + SHOP_MS, true);
+			if (shop != null)
+			{
+				shop.tellPlayer(player, bot.getName(), "My craft shop is open in " + town.name() + " for the next " + (SHOP_MS / 60_000L) + " minutes. Bring your materials and use my shop. Whisper me 'close shop' when you are done.");
+			}
+			events.add(new DecisionLog.Event(null, "Opened a craft shop in " + town.name() + " for a player, for " + (SHOP_MS / 60_000L) + " minutes"));
+			return;
+		}
+		if (TO_TOWN.equals(activity) && town.name().equals(bot.getTown()))
+		{
+			return; // on its way
+		}
+		if (!(isHunting(activity) || TO_ZONE.equals(activity) || IN_TOWN.equals(activity) || AFK.equals(activity) || RESTING.equals(activity)))
+		{
+			return; // a craft, a buying trip or an errand at an NPC is finished first
+		}
+		bot.setTown(town.name());
+		bot.setActivity(TO_TOWN);
+		bot.setLeg(TravelLeg.stay(town.arrival(), now, context.travel().escapeCastMs()));
+		events.add(new DecisionLog.Event(null, "Heads to " + town.name() + " to open a craft shop a player asked for"));
 	}
 
 	/**
@@ -116,6 +195,11 @@ final class ColdLifeCrafting
 			return false;
 		}
 		final String activity = bot.getActivity();
+		if (bot.getShopFor() != 0L)
+		{
+			// A craft shop a player asked for (FPC-660): cold on its way there, live while it sits in the shop.
+			return !(bot.isShopOpen() && AFK.equals(activity) && (bot.getTown() != null) && bot.getTown().equals(bot.getShopTown()));
+		}
 		if (isHunting(activity) || TO_ZONE.equals(activity))
 		{
 			return false;
@@ -394,21 +478,16 @@ final class ColdLifeCrafting
 		{
 			return null;
 		}
-		GearCrafting.Recipe recipe = null;
-		for (GearCrafting.Recipe candidate : shop.gearRecipes())
-		{
-			if (candidate.productId() == wish.productId())
-			{
-				recipe = candidate;
-				break;
-			}
-		}
-		final GearCrafting.Market market = (recipe == null) ? null : shop.gearMarket(share, wish.botId(), bot.getId()); // its own held materials count for it (FPC-592)
+		final GearCrafting.Recipe single = shop.orderRecipe(wish.productId());
+		final GearCrafting.Market market = (single == null) ? null : shop.gearMarket(share, wish.botId(), bot.getId()); // its own held materials count for it (FPC-592)
 		if (market == null)
 		{
 			return null;
 		}
-		final GearCrafting.Quote quote = GearCrafting.quote(recipe, bot.getLevel(), bot.getGearRecipes(), market, budget, surchargeShare);
+		// A player's stack of materials or shots (FPC-659) is one job of as many crafts as it takes, priced as a whole.
+		final boolean stack = wish.pieces() > 1;
+		final GearCrafting.Recipe recipe = stack ? single.lot((wish.pieces() + Math.max(1, single.perCraft()) - 1) / Math.max(1, single.perCraft())) : single;
+		final GearCrafting.Quote quote = stack ? GearCrafting.quoteWhole(recipe, bot.getLevel(), bot.getGearRecipes(), market, budget, surchargeShare) : GearCrafting.quote(recipe, bot.getLevel(), bot.getGearRecipes(), market, budget, surchargeShare);
 		if (quote == null)
 		{
 			return null;

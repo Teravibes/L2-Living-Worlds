@@ -314,7 +314,7 @@ public final class P110ClientPackets
 			case 0x72 -> new org.l2jmobius.gameserver.network.clientpackets.RequestHennaRemove();
 			case 0xC3 -> new org.l2jmobius.gameserver.network.clientpackets.RequestHennaItemList();
 			case 0xC4 -> new org.l2jmobius.gameserver.network.clientpackets.RequestHennaItemInfo();
-			case 0xCD -> new org.l2jmobius.gameserver.network.clientpackets.RequestMakeMacro();
+			case 0xCD -> new P110MacroInput();
 			case 0xCE -> new P110DeleteMacro();
 			default -> P110ClanInput.world(opcode);
 		};

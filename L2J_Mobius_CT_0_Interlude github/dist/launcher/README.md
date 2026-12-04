@@ -6,7 +6,7 @@ having **installed nothing** — no JDK, no XAMPP, no manual database setup.
 There are two roles:
 
 - **You (developer)** run `build-pack` once to produce `L2J-Offline-OneClick.zip`.
-- **The player** unzips it on any Windows PC and double-clicks `Start-Server.bat`.
+- **The player** unzips it on any Windows PC and opens `LivingWorldLauncher\LivingWorld.exe`.
 
 Nothing here changes game logic — it only orchestrates and bundles the pieces that already exist.
 
@@ -49,53 +49,79 @@ Useful switches: `-JdkHome <path>` (which JDK to bundle), `-MariaDbVersion 11.4.
 > The zip is large (~0.5 GB) because a JDK and a database engine are inside it. That's the price of
 > "installs nothing."
 
+## The launcher
+
+The player entry point is `LivingWorldLauncher\LivingWorld.exe` (source in `dist\launcher-app`). It is a plain
+self-contained folder: a small exe with the .NET runtime and its DLLs next to it. It is never packed into one
+compressed file, because packed single-file exes are what antivirus heuristics flag.
+
+The launcher has its own version (`<Version>` in `LivingWorld.csproj`) and its own release, separate from the
+server releases. One launcher version is one fixed set of bytes, reused by every server release until the
+launcher code changes, so antivirus reputation is not reset each release. Build a new launcher release only when
+the launcher changed: bump the version, then run `build-pack.ps1 -BuildLauncher` (or tick **launcher** in the
+workflow). Without it a full pack reuses the published launcher after checking its SHA-256.
+
+The script launchers (`Start-Server.bat`, `Stop-Server.bat`, `launcher.ps1`, `stop.ps1`) stay in the repository as
+developer fallbacks but are not shipped to players. The old `update.ps1` and `scripts\Check-Updates.bat` are gone.
+
 ## B. Run the pack (the player)
 
 1. Unzip `L2J-Offline-OneClick.zip` anywhere.
-2. Double-click **`Start-Server.bat`**.
-3. In the game client, log in as **`admin` / `admin`** — accounts are auto-created on first login
+2. Open **`LivingWorldLauncher\LivingWorld.exe`** and press Play. On its first start it offers a desktop
+   shortcut.
+3. In the game client, log in as **`admin` / `admin`**: accounts are auto-created on first login
    (`AutoCreateAccounts`), and every character on the `admin` account is automatically granted
    **master (GM) access** the moment it enters the world (hook in `EnterWorld.java`), so the player
    gets full admin commands (`//admin` etc.) without ever opening the database. Any other
    username/password works too and creates a normal player account.
 
 On first run it initializes the bundled MariaDB, imports the schema into an empty database, then
-launches the login and game servers. Later runs skip straight to launching. `Stop-Server.bat` shuts
+launches the login and game servers. Later runs skip straight to launching. The launcher's Stop button shuts
 the servers and the bundled DB down cleanly.
 
 ---
 
-## Checking for updates from inside the pack (automatic)
+## Updates
 
-The pack can update itself. Double-click **`scripts\Check-Updates.bat`** (or use the **Check for
-updates** button in the launcher). It:
+The launcher's **Check for updates** button reads two feeds on the update CDN:
 
-1. Reads `launcher\version.txt` (stamped at build time by `-Version`).
-2. Reads the release list (`releases.json`) from the update server to find the newest release. Each version is published
-   twice: `vX.Y.Z` (the full pack) and `vX.Y.Z-patch` (the overlay). The checker compares by version
-   number, ignoring the `-patch` suffix.
-3. If you are behind, it asks for confirmation, then **stops the server, downloads the `-patch` asset,
-   overlays it on your install, and stamps the new version.** Your `mariadb\` database is never touched
-   (the patch zip does not contain it). Changed config files are installed at the next server start, keeping
-   your own settings; see "Config files in a patch" below.
+- `releases.json`: server releases. Each version is published twice, `vX.Y.Z` (the full pack) and
+  `vX.Y.Z-patch` (the overlay). The launcher compares by version number, ignoring the `-patch` suffix. Every asset
+  carries its size and SHA-256.
+- `launcher.json`: the current launcher release, with the `LivingWorldLauncher` folder zip and its SHA-256.
 
-`update.ps1` is the single implementation behind both the `.bat` and the Control Panel button. It never
-applies anything without asking first.
+A server update downloads the `-patch` zip into `launcher\downloads`, checks its SHA-256, unpacks it, and only
+then stops the server and copies the files over the install. A damaged download changes nothing. The
+`mariadb\` database is never touched. Changed config files are installed at the next server start, keeping the
+player's own settings (see "Config files in a patch").
+
+A launcher update downloads and checks the new folder the same way, unpacks it next to the old one, and restarts
+into it. The new launcher swaps the folders once the old one has closed and keeps the old folder until the swap
+works. A running server keeps running while the launcher restarts.
+
+### Moving older installs (the bridge)
+
+Launchers from before the folder layout can only replace one `LivingWorld.exe` at the install root. Every server
+release therefore lists the current launcher's **bridge** as its `LivingWorld.exe` asset: the same launcher built
+as one file. The old launcher swaps it in as usual. On its first start the bridge downloads the launcher folder,
+checks it, puts it at `LivingWorldLauncher\` and starts it. The folder launcher then removes the root exe and the
+old script launchers (`Start-Server.bat`, `Stop-Server.bat`, `scripts\Check-Updates.bat`, `launcher\launcher.ps1`,
+`stop.ps1`, `update.ps1`) and offers a desktop shortcut. The tester only updates as usual and restarts once more.
 
 ## Updating an existing install (patch zip, manual)
 
-The automatic checker above downloads exactly this artifact. You can also apply it by hand. Alongside
+The launcher downloads exactly this artifact. It can also be applied by hand. Alongside
 the full `L2J-Offline-OneClick.zip`, the build produces a small **`L2J-Offline-Patch.zip`** containing
 only the files that changed this release (`libs\GameServer.jar` and `launcher\version.txt` plus whatever
 is listed in `patch-manifest.txt`). A tester who already has the pack installed can update **without
 losing their database**:
 
-1. `Stop-Server.bat`.
+1. Stop the server with the launcher.
 2. Unzip `L2J-Offline-Patch.zip` **over** the existing install folder, overwriting when asked.
-3. `Start-Server.bat`.
+3. Press Play again.
 
-The patch carries no `mariadb\` folder, so the player's database (characters, items, adena) is never
-touched.
+The patch carries no `mariadb\` folder and never the launcher, so the player's database (characters, items,
+adena) is never touched.
 
 ### Config files in a patch
 
@@ -147,7 +173,7 @@ choice as its **build** input.
    `setup_brain.bat --auto`, which starts the brain **only if it has already been configured**
    (an `.env` + `.venv` exist) and otherwise skips without prompting, so a normal boot never hangs.
 7. Optional **game client** (off by default). When `LaunchClient=true`, the launcher waits for the game
-   port, then opens `ClientExe`. Stop-Server leaves the client open.
+   port, then opens `ClientExe`. Stop leaves the client open.
 
 ## Optional AI brain (in-character bot chat)
 
@@ -174,17 +200,18 @@ The launcher can open your L2 client once the server is up, so a single start br
   `launcher\launcher.ini` (`[client] ClientExe=`) and ticks **Launch the game client with the server**.
   You can also set `ClientExe=` and `LaunchClient=true` by hand in the ini.
 - **On start:** the launcher waits for the game server to bind its port, then opens the client from its
-  own folder. **Stop-Server leaves the client open** (it just disconnects) — stopping only shuts down the
+  own folder. **Stop leaves the client open** (it just disconnects); stopping only shuts down the
   server and database.
 - **Note:** the launcher only *opens* the client. Making the client *connect* to your server is the
   client's own one-time setup (its server-list address in `l2.ini`), not something the launcher changes.
 
 ## Testing without the full pack (external DB path)
 
-You can also run the launcher against your own MySQL/XAMPP without building a pack: copy `launcher\`,
-`Start-Server.bat`, `Stop-Server.bat` into a `dist\` that has the built jars, leave `DataDir` blank,
-set `MysqlBin`/credentials in `launcher.ini`, and run. This is the quick smoke test; the bundled pack
-is the shippable end-user experience.
+You can also run the launcher against your own MySQL/XAMPP without building a pack: build it with
+`dist\build-launcher.bat` (it lands in `dist\LivingWorldLauncher\`) in a `dist\` that has the built jars, leave
+`DataDir` blank, set `MysqlBin`/credentials in `launcher.ini`, and run. The developer script fallbacks
+`Start-Server.bat` / `Stop-Server.bat` work the same way. This is the quick smoke test; the bundled pack is the
+shippable end-user experience.
 
 To reinstall the schema from scratch (empty DB only): delete `launcher\.db_installed`, drop the DB, run again.
 
@@ -192,6 +219,6 @@ To reinstall the schema from scratch (empty DB only): delete `launcher\.db_insta
 
 - The MariaDB **first-run init** is the least-tested step across MariaDB versions; the pack pins a
   version so behavior is known. If init ever misbehaves, check the DB console window.
-- A real `.exe` wrapper for `Start-Server.bat` (icon, no console flash) via Launch4j is a nice polish
-  step but not required — the `.bat` already gives the one-click experience.
+- A Windows installer (Inno Setup or NSIS) around the launcher folder, and code signing, are the next steps
+  against antivirus warnings.
 - Linux/macOS `.sh` equivalents are a straightforward port if ever needed.

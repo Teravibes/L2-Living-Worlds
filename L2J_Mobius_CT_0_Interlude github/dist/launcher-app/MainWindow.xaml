@@ -4,20 +4,57 @@
         Title="Living World Launcher" Height="640" Width="1000"
         WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        FontFamily="Segoe UI" TextOptions.TextFormattingMode="Ideal">
+        FontFamily="Segoe UI" FontSize="12.5" TextOptions.TextFormattingMode="Ideal">
 
   <Window.Resources>
-    <!-- Palette -->
-    <SolidColorBrush x:Key="Gold"      Color="#C9A15A"/>
-    <SolidColorBrush x:Key="GoldDim"   Color="#8A7448"/>
-    <SolidColorBrush x:Key="Ink"       Color="#EDE3D2"/>
-    <SolidColorBrush x:Key="InkDim"    Color="#9C9385"/>
-    <SolidColorBrush x:Key="Card"      Color="#CC15110C"/>
-    <SolidColorBrush x:Key="CardEdge"  Color="#33C9A15A"/>
+    <!-- Palette: teal and brass. The config editor (tools/l2admin) uses the same colours. -->
+    <SolidColorBrush x:Key="Bg"        Color="#0A1315"/>
+    <SolidColorBrush x:Key="Bar"       Color="#0B1517"/>
+    <SolidColorBrush x:Key="Line"      Color="#24C9B98A"/>
+    <SolidColorBrush x:Key="Ink"       Color="#E3E9E4"/>
+    <SolidColorBrush x:Key="InkDim"    Color="#8FA79E"/>
+    <SolidColorBrush x:Key="Faint"     Color="#5F786F"/>
+    <SolidColorBrush x:Key="Gold"      Color="#D6B86E"/>
+    <SolidColorBrush x:Key="GoldDim"   Color="#B29A5F"/>
+    <SolidColorBrush x:Key="Ok"        Color="#7FC79B"/>
+    <SolidColorBrush x:Key="Warn"      Color="#D9B45A"/>
+    <SolidColorBrush x:Key="Track"     Color="#25352D"/>
+    <SolidColorBrush x:Key="Quiet"     Color="#80132121"/>
+    <SolidColorBrush x:Key="QuietHover" Color="#1F322C"/>
+    <LinearGradientBrush x:Key="PanelBg" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#B30F1B1D" Offset="0"/>
+      <GradientStop Color="#FF0F1B1D" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrassFill" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#DFC88C" Offset="0"/>
+      <GradientStop Color="#B49B60" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrassFillHover" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#EDDAA8" Offset="0"/>
+      <GradientStop Color="#C5AF78" Offset="1"/>
+    </LinearGradientBrush>
 
-    <!-- Window chrome buttons (min / close) -->
+    <!-- Line icons (24 x 24), drawn like the config editor's. -->
+    <Geometry x:Key="IcoSettings">M12,9 A3,3 0 1 1 11.99,9 Z M12,2 V5 M12,19 V22 M2,12 H5 M19,12 H22 M5,5 L7,7 M17,17 L19,19 M5,19 L7,17 M17,7 L19,5</Geometry>
+    <Geometry x:Key="IcoConfig">M4,7 H20 M4,17 H20 M9,4 V10 M15,14 V20</Geometry>
+    <Geometry x:Key="IcoModules">M4,4 H11 V11 H4 Z M13,4 H20 V11 H13 Z M4,13 H11 V20 H4 Z M13,16.5 H20 M16.5,13 V20</Geometry>
+    <Geometry x:Key="IcoUpdate">M20,7 V12 H15 M4,17 V12 H9 M6,6 A8,8 0 0 1 19,9 M18,18 A8,8 0 0 1 5,15</Geometry>
+    <Geometry x:Key="IcoBackup">M4,8 H20 V20 H4 Z M3,4 H21 V8 H3 Z M9,12 H15</Geometry>
+    <Geometry x:Key="IcoRestore">M4,4 V10 H10 M5,10 A8,8 0 1 1 7,16</Geometry>
+
+    <Style x:Key="Icon" TargetType="Path">
+      <Setter Property="Stroke" Value="{StaticResource Gold}"/>
+      <Setter Property="StrokeThickness" Value="1.6"/>
+      <Setter Property="StrokeStartLineCap" Value="Round"/>
+      <Setter Property="StrokeEndLineCap" Value="Round"/>
+      <Setter Property="StrokeLineJoin" Value="Round"/>
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+    </Style>
+
+    <!-- Window chrome buttons (min / compact / close) -->
     <Style x:Key="Chrome" TargetType="Button">
-      <Setter Property="Foreground" Value="#D8CDBB"/>
+      <Setter Property="Foreground" Value="{StaticResource InkDim}"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
@@ -28,7 +65,8 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="b" Property="Background" Value="#33FFFFFF"/>
+                <Setter TargetName="b" Property="Background" Value="#1AFFFFFF"/>
+                <Setter Property="Foreground" Value="{StaticResource Ink}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -36,53 +74,29 @@
       </Setter>
     </Style>
 
-    <!-- Secondary (flat) buttons -->
-    <Style x:Key="Flat" TargetType="Button">
+    <!-- Quiet buttons: the tools in the server panel and Stop -->
+    <Style x:Key="QuietBtn" TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-      <Setter Property="Background" Value="#26120E08"/>
-      <Setter Property="BorderBrush" Value="{StaticResource CardEdge}"/>
+      <Setter Property="Background" Value="{StaticResource Quiet}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="Padding" Value="11,0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="b" CornerRadius="6" Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                    Padding="12,8">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="b" Property="Background" Value="#3A1D140B"/>
-                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Gold}"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.45"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <!-- Primary Play / Stop buttons -->
-    <Style x:Key="Hero" TargetType="Button">
-      <Setter Property="Foreground" Value="#F7EFDD"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FontFamily" Value="Georgia"/>
-      <Setter Property="FontSize" Value="21"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="b" CornerRadius="8" Background="{TemplateBinding Background}"
-                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="b" Property="Opacity" Value="0.88"/>
+                <Setter TargetName="b" Property="Background" Value="{StaticResource QuietHover}"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="#66B8AC6F"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.4"/>
@@ -93,203 +107,357 @@
       </Setter>
     </Style>
 
-    <!-- News item card -->
+    <!-- Primary Play button: solid brass -->
+    <Style x:Key="PlayBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#1F261A"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="7" Background="{StaticResource BrassFill}"
+                    BorderBrush="#88E2C684" BorderThickness="1">
+              <Border.Effect>
+                <DropShadowEffect x:Name="glow" Color="#B49B60" BlurRadius="20" ShadowDepth="3" Opacity="0.25"/>
+              </Border.Effect>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="b" Property="Background" Value="{StaticResource BrassFillHover}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Text links: Server center, the News / Log switch -->
+    <Style x:Key="LinkBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Gold}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="Transparent" Padding="2,4">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="#F0DBAA"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="TabBtn" TargetType="Button" BasedOn="{StaticResource LinkBtn}">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource Faint}"/>
+    </Style>
+
+    <!-- Slim 4 px bar -->
+    <Style x:Key="SlimBar" TargetType="ProgressBar">
+      <Setter Property="Height" Value="4"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid>
+              <Border x:Name="PART_Track" CornerRadius="2" Background="{StaticResource Track}"/>
+              <Border x:Name="PART_Indicator" CornerRadius="2" HorizontalAlignment="Left">
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#B29A5F" Offset="0"/>
+                    <GradientStop Color="#D6B86E" Offset="1"/>
+                  </LinearGradientBrush>
+                </Border.Background>
+              </Border>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="FactLabel" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="9.5"/>
+      <Setter Property="Foreground" Value="{StaticResource Faint}"/>
+      <Setter Property="Margin" Value="0,0,0,4"/>
+    </Style>
+    <Style x:Key="FactValue" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <!-- News item -->
     <DataTemplate x:Key="NewsTemplate">
-      <Border Background="#22000000" BorderBrush="{StaticResource CardEdge}" BorderThickness="1"
-              CornerRadius="6" Padding="14,10" Margin="0,0,0,10">
+      <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,11,0,11">
         <StackPanel>
           <DockPanel>
-            <TextBlock Text="{Binding DateText}" DockPanel.Dock="Right" Foreground="{StaticResource InkDim}"
-                       FontSize="11" VerticalAlignment="Center"/>
-            <TextBlock Text="{Binding Title}" Foreground="{StaticResource Gold}" FontFamily="Georgia"
-                       FontSize="15" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding DateText}" DockPanel.Dock="Right" Foreground="{StaticResource Faint}"
+                       FontSize="10.5" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding Title}" Foreground="{StaticResource Ink}" FontSize="13.5" FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
           </DockPanel>
-          <TextBlock Text="{Binding Body}" Foreground="{StaticResource Ink}" FontSize="12.5"
-                     TextWrapping="Wrap" Margin="0,6,0,0"/>
+          <TextBlock Text="{Binding Body}" Foreground="{StaticResource InkDim}" FontSize="12"
+                     TextWrapping="Wrap" Margin="0,4,0,0"/>
         </StackPanel>
       </Border>
     </DataTemplate>
   </Window.Resources>
 
-  <Border x:Name="RootShell" CornerRadius="10" ClipToBounds="True" Background="#0B0906"
-          BorderBrush="#55000000" BorderThickness="1">
+  <Border x:Name="RootShell" CornerRadius="10" ClipToBounds="True" Background="{StaticResource Bg}"
+          BorderBrush="{StaticResource Line}" BorderThickness="1">
     <Grid>
-      <!-- Artwork -->
-      <Image x:Name="BgImage" Stretch="UniformToFill" Panel.ZIndex="0"/>
-      <Border Panel.ZIndex="1">
-        <Border.Background>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#59000000" Offset="0"/>
-            <GradientStop Color="#8A0A0805" Offset="0.55"/>
-            <GradientStop Color="#F00A0805" Offset="1"/>
-          </LinearGradientBrush>
-        </Border.Background>
-      </Border>
-
-      <Grid x:Name="FullView" Panel.ZIndex="2" Margin="0">
+      <Grid x:Name="FullView" Margin="0">
         <Grid.RowDefinitions>
-          <RowDefinition Height="42"/>
+          <RowDefinition Height="40"/>
           <RowDefinition Height="*"/>
-          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="80"/>
         </Grid.RowDefinitions>
 
         <!-- Title bar -->
-        <Grid x:Name="TitleBar" Grid.Row="0" Background="#40000000">
-          <TextBlock Text="LIVING  WORLD" Margin="18,0,0,0" VerticalAlignment="Center"
-                     Foreground="{StaticResource Gold}" FontFamily="Georgia" FontSize="15"/>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="MinButton" Width="44" Style="{StaticResource Chrome}" FontSize="16" Content="&#8211;"/>
-            <Button x:Name="CompactButton" Width="44" Style="{StaticResource Chrome}" FontSize="14" Content="&#10063;"
-                    ToolTip="Compact view: server status and Play / Stop only"/>
-            <Button x:Name="CloseButton" Width="44" Style="{StaticResource Chrome}" FontSize="14" Content="&#10005;"/>
-          </StackPanel>
-        </Grid>
+        <Border x:Name="TitleBar" Grid.Row="0" Background="{StaticResource Bar}" BorderBrush="{StaticResource Line}"
+                BorderThickness="0,0,0,1" CornerRadius="10,10,0,0">
+          <Grid>
+            <StackPanel Orientation="Horizontal" Margin="18,0,0,0" VerticalAlignment="Center">
+              <TextBlock Text="Living World" Foreground="{StaticResource Ink}" FontSize="13" FontWeight="SemiBold"/>
+              <TextBlock x:Name="LauncherVersionText" Text="Launcher" Foreground="{StaticResource Faint}" FontSize="11"
+                         Margin="10,1,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                <Ellipse x:Name="StatusPillDot" Width="6" Height="6" Fill="{StaticResource Faint}" VerticalAlignment="Center">
+                  <Ellipse.Effect>
+                    <DropShadowEffect x:Name="StatusPillGlow" Color="#7FC79B" BlurRadius="10" ShadowDepth="0" Opacity="0"/>
+                  </Ellipse.Effect>
+                </Ellipse>
+                <TextBlock x:Name="StatusPillText" Text="Server offline" Foreground="{StaticResource InkDim}" FontSize="11"
+                           Margin="7,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+              <Button x:Name="MinButton" Width="40" Style="{StaticResource Chrome}" FontSize="14" Content="&#8211;"/>
+              <Button x:Name="CompactButton" Width="40" Style="{StaticResource Chrome}" FontSize="13" Content="&#10063;"
+                      ToolTip="Compact view: server status and Play / Stop only"/>
+              <Button x:Name="CloseButton" Width="40" Style="{StaticResource Chrome}" FontSize="12" Content="&#10005;"/>
+            </StackPanel>
+          </Grid>
+        </Border>
 
         <!-- Body -->
-        <Grid Grid.Row="1" Margin="18,10,18,6">
+        <Grid Grid.Row="1" Margin="18,16,18,16">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="18"/>
-            <ColumnDefinition Width="360"/>
+            <ColumnDefinition Width="16"/>
+            <ColumnDefinition Width="352"/>
           </Grid.ColumnDefinitions>
 
-          <!-- News -->
-          <Border Grid.Column="0" Background="{StaticResource Card}" BorderBrush="{StaticResource CardEdge}"
-                  BorderThickness="1" CornerRadius="8">
-            <Grid Margin="16,14">
+          <!-- What's new / launcher log -->
+          <Border Grid.Column="0" Background="{StaticResource PanelBg}" BorderBrush="{StaticResource Line}"
+                  BorderThickness="1" CornerRadius="10">
+            <Grid Margin="20,14,20,14">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
               </Grid.RowDefinitions>
-              <TextBlock Grid.Row="0" Text="NEWS" Foreground="{StaticResource GoldDim}" FontSize="12"
-                         FontWeight="Bold" Margin="2,0,0,10"/>
-              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+              <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                <Button x:Name="NewsTabButton" Style="{StaticResource TabBtn}" Content="What's new"/>
+                <Button x:Name="LogTabButton" Style="{StaticResource TabBtn}" Content="Launcher log" Margin="16,0,0,0"/>
+              </StackPanel>
+              <ScrollViewer x:Name="NewsPanel" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                   <ItemsControl x:Name="NewsList" ItemTemplate="{StaticResource NewsTemplate}"/>
-                  <TextBlock x:Name="NewsEmpty" Foreground="{StaticResource InkDim}" FontSize="12.5"
-                             TextWrapping="Wrap" Visibility="Collapsed"/>
+                  <TextBlock x:Name="NewsEmpty" Foreground="{StaticResource InkDim}" FontSize="12"
+                             TextWrapping="Wrap" Visibility="Collapsed" Margin="0,8,0,0"/>
                 </StackPanel>
               </ScrollViewer>
+              <Border x:Name="LogPanel" Grid.Row="1" Visibility="Collapsed" CornerRadius="7" Background="#0A1416"
+                      BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10,8">
+                <TextBox x:Name="LogBox" Background="Transparent" Foreground="#A9BDB2"
+                         BorderThickness="0" IsReadOnly="True" FontFamily="Consolas" FontSize="11.5"
+                         VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+              </Border>
             </Grid>
           </Border>
 
-          <!-- Right column -->
-          <Grid Grid.Column="2">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
+          <!-- Server panel -->
+          <Border Grid.Column="2" BorderBrush="#4D7FC79B" BorderThickness="1" CornerRadius="10" Padding="20,16">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#1C2E27" Offset="0"/>
+                <GradientStop Color="#132320" Offset="0.45"/>
+                <GradientStop Color="#101D1B" Offset="1"/>
+              </LinearGradientBrush>
+            </Border.Background>
+            <StackPanel>
+              <DockPanel Margin="0,0,0,12">
+                <Button x:Name="ServerCenterButton" DockPanel.Dock="Right" Style="{StaticResource LinkBtn}" Content="Server center &#8599;"/>
+                <TextBlock Text="Server" Foreground="{StaticResource Ink}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
 
-            <!-- Status -->
-            <Border Grid.Row="0" Background="{StaticResource Card}" BorderBrush="{StaticResource CardEdge}"
-                    BorderThickness="1" CornerRadius="8" Padding="16,14">
-              <StackPanel>
-                <TextBlock Text="SERVER STATUS" Foreground="{StaticResource GoldDim}" FontSize="12"
-                           FontWeight="Bold" Margin="0,0,0,10"/>
-                <Grid Margin="0,3">
-                  <Ellipse x:Name="DbDot" Width="10" Height="10" HorizontalAlignment="Left" Fill="#555"/>
-                  <TextBlock Text="Database" Margin="20,0,0,0" Foreground="{StaticResource Ink}" FontSize="13"/>
-                  <TextBlock x:Name="DbState" HorizontalAlignment="Right" Foreground="{StaticResource InkDim}" FontSize="12" Text="offline"/>
-                </Grid>
-                <Grid Margin="0,3">
-                  <Ellipse x:Name="LoginDot" Width="10" Height="10" HorizontalAlignment="Left" Fill="#555"/>
-                  <TextBlock Text="Login server" Margin="20,0,0,0" Foreground="{StaticResource Ink}" FontSize="13"/>
-                  <TextBlock x:Name="LoginState" HorizontalAlignment="Right" Foreground="{StaticResource InkDim}" FontSize="12" Text="offline"/>
-                </Grid>
-                <Grid Margin="0,3">
-                  <Ellipse x:Name="GameDot" Width="10" Height="10" HorizontalAlignment="Left" Fill="#555"/>
-                  <TextBlock Text="Game server" Margin="20,0,0,0" Foreground="{StaticResource Ink}" FontSize="13"/>
-                  <TextBlock x:Name="GameState" HorizontalAlignment="Right" Foreground="{StaticResource InkDim}" FontSize="12" Text="offline"/>
-                </Grid>
-                <Grid Margin="0,3">
-                  <Ellipse x:Name="BrainDot" Width="10" Height="10" HorizontalAlignment="Left" Fill="#555"/>
-                  <TextBlock Text="FPC brain" Margin="20,0,0,0" Foreground="{StaticResource Ink}" FontSize="13"/>
-                  <TextBlock x:Name="BrainState" HorizontalAlignment="Right" Foreground="{StaticResource InkDim}" FontSize="12" Text="offline"/>
-                </Grid>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                  <TextBlock Text="VERSION" Style="{StaticResource FactLabel}"/>
+                  <TextBlock x:Name="VersionText" Text="-" Style="{StaticResource FactValue}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="UPTIME" Style="{StaticResource FactLabel}"/>
+                  <TextBlock x:Name="UptimeText" Text="-" Style="{StaticResource FactValue}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="PLAYERS" Style="{StaticResource FactLabel}"/>
+                  <TextBlock x:Name="PlayersText" Text="-" Style="{StaticResource FactValue}"/>
+                </StackPanel>
+              </Grid>
+              <TextBlock x:Name="UpdateText" Foreground="{StaticResource Gold}" FontSize="11.5" Margin="0,8,0,0"
+                         TextWrapping="Wrap" Text=""/>
 
-                <Border Height="1" Background="{StaticResource CardEdge}" Margin="0,12,0,10"/>
-                <DockPanel>
-                  <TextBlock x:Name="VersionText" DockPanel.Dock="Left" Foreground="{StaticResource InkDim}" FontSize="12" Text="Version: -"/>
-                  <TextBlock x:Name="UpdateText" HorizontalAlignment="Right" Foreground="{StaticResource Gold}" FontSize="12" Text=""/>
-                </DockPanel>
-                <Grid Margin="0,12,0,0">
+              <DockPanel Margin="0,12,0,7">
+                <TextBlock x:Name="BotsText" DockPanel.Dock="Right" Text="-" Foreground="{StaticResource Ink}" FontSize="11.5"
+                           FontWeight="Medium"/>
+                <TextBlock Text="Living bots" Foreground="{StaticResource InkDim}" FontSize="11.5"/>
+              </DockPanel>
+              <ProgressBar x:Name="BotsBar" Style="{StaticResource SlimBar}" Minimum="0" Maximum="1" Value="0"/>
+
+              <!-- Service lights -->
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,10,0,0">
+                <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="8"/>
+                    <ColumnDefinition Width="14"/>
                     <ColumnDefinition Width="*"/>
                   </Grid.ColumnDefinitions>
-                  <Button x:Name="SettingsButton" Grid.Column="0" Style="{StaticResource Flat}" Content="Settings"/>
-                  <Button x:Name="UpdateButton" Grid.Column="2" Style="{StaticResource Flat}" Content="Check for updates"/>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <DockPanel Grid.Row="0" Grid.Column="0" Margin="0,3">
+                    <Ellipse x:Name="DbDot" Width="6" Height="6" Fill="#3E4F49" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="DbState" DockPanel.Dock="Right" Foreground="{StaticResource Faint}" FontSize="11" Text="offline"/>
+                    <TextBlock Text="Database" Margin="8,0,0,0" Foreground="{StaticResource InkDim}" FontSize="11.5"/>
+                  </DockPanel>
+                  <DockPanel Grid.Row="0" Grid.Column="2" Margin="0,3">
+                    <Ellipse x:Name="LoginDot" Width="6" Height="6" Fill="#3E4F49" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="LoginState" DockPanel.Dock="Right" Foreground="{StaticResource Faint}" FontSize="11" Text="offline"/>
+                    <TextBlock Text="Login server" Margin="8,0,0,0" Foreground="{StaticResource InkDim}" FontSize="11.5"/>
+                  </DockPanel>
+                  <DockPanel Grid.Row="1" Grid.Column="0" Margin="0,3">
+                    <Ellipse x:Name="GameDot" Width="6" Height="6" Fill="#3E4F49" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="GameState" DockPanel.Dock="Right" Foreground="{StaticResource Faint}" FontSize="11" Text="offline"/>
+                    <TextBlock Text="Game server" Margin="8,0,0,0" Foreground="{StaticResource InkDim}" FontSize="11.5"/>
+                  </DockPanel>
+                  <DockPanel Grid.Row="1" Grid.Column="2" Margin="0,3">
+                    <Ellipse x:Name="BrainDot" Width="6" Height="6" Fill="#3E4F49" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="BrainState" DockPanel.Dock="Right" Foreground="{StaticResource Faint}" FontSize="11" Text="offline"/>
+                    <TextBlock Text="FPC brain" Margin="8,0,0,0" Foreground="{StaticResource InkDim}" FontSize="11.5"/>
+                  </DockPanel>
                 </Grid>
-                <Grid Margin="0,8,0,0">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="8"/>
-                    <ColumnDefinition Width="*"/>
-                  </Grid.ColumnDefinitions>
-                  <Button x:Name="ConfigButton" Grid.Column="0" Style="{StaticResource Flat}" Content="Config Editor"/>
-                  <Button x:Name="ModulesButton" Grid.Column="2" Style="{StaticResource Flat}" Content="Modules"/>
-                </Grid>
-                <Grid Margin="0,8,0,0">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="8"/>
-                    <ColumnDefinition Width="*"/>
-                  </Grid.ColumnDefinitions>
-                  <Button x:Name="BackupButton" Grid.Column="0" Style="{StaticResource Flat}" Content="Back up progress"/>
-                  <Button x:Name="RestoreButton" Grid.Column="2" Style="{StaticResource Flat}" Content="Restore progress"/>
-                </Grid>
-              </StackPanel>
-            </Border>
+              </Border>
 
-            <!-- Log -->
-            <Border Grid.Row="2" Margin="0,12,0,0" Background="#CC0A0805" BorderBrush="{StaticResource CardEdge}"
-                    BorderThickness="1" CornerRadius="8">
-              <Grid Margin="14,12">
+              <!-- Tools -->
+              <Grid Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="8"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="*"/>
+                  <RowDefinition Height="8"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="8"/>
+                  <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                  <Button x:Name="ServerCenterButton" DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="Server center" Padding="8,3" HorizontalAlignment="Right"/>
-                  <TextBlock Text="LOG" Foreground="{StaticResource GoldDim}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
-                </DockPanel>
-                <TextBox x:Name="LogBox" Grid.Row="1" Background="Transparent" Foreground="#B7C7A6"
-                         BorderThickness="0" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
-                         VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+                <Button x:Name="SettingsButton" Grid.Row="0" Grid.Column="0" Style="{StaticResource QuietBtn}">
+                  <StackPanel Orientation="Horizontal">
+                    <Viewbox Width="15" Height="15"><Path Style="{StaticResource Icon}" Data="{StaticResource IcoSettings}"/></Viewbox>
+                    <TextBlock Text="Settings" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="ConfigButton" Grid.Row="0" Grid.Column="2" Style="{StaticResource QuietBtn}">
+                  <StackPanel Orientation="Horizontal">
+                    <Viewbox Width="15" Height="15"><Path Style="{StaticResource Icon}" Data="{StaticResource IcoConfig}"/></Viewbox>
+                    <TextBlock Text="Config editor" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="ModulesButton" Grid.Row="2" Grid.Column="0" Style="{StaticResource QuietBtn}">
+                  <StackPanel Orientation="Horizontal">
+                    <Viewbox Width="15" Height="15"><Path Style="{StaticResource Icon}" Data="{StaticResource IcoModules}"/></Viewbox>
+                    <TextBlock Text="Modules" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="UpdateButton" Grid.Row="2" Grid.Column="2" Style="{StaticResource QuietBtn}">
+                  <StackPanel Orientation="Horizontal">
+                    <Viewbox Width="15" Height="15"><Path Style="{StaticResource Icon}" Data="{StaticResource IcoUpdate}"/></Viewbox>
+                    <TextBlock x:Name="UpdateButtonText" Text="Check for updates" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="BackupButton" Grid.Row="4" Grid.Column="0" Style="{StaticResource QuietBtn}">
+                  <StackPanel Orientation="Horizontal">
+                    <Viewbox Width="15" Height="15"><Path Style="{StaticResource Icon}" Data="{StaticResource IcoBackup}"/></Viewbox>
+                    <TextBlock Text="Back up progress" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button x:Name="RestoreButton" Grid.Row="4" Grid.Column="2" Style="{StaticResource QuietBtn}">
+                  <StackPanel Orientation="Horizontal">
+                    <Viewbox Width="15" Height="15"><Path Style="{StaticResource Icon}" Data="{StaticResource IcoRestore}"/></Viewbox>
+                    <TextBlock Text="Restore progress" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
               </Grid>
-            </Border>
-          </Grid>
+            </StackPanel>
+          </Border>
         </Grid>
 
         <!-- Bottom bar -->
-        <Border Grid.Row="2" Background="#B3050403" BorderBrush="#33C9A15A" BorderThickness="0,1,0,0">
-          <Grid Margin="18,14,18,16">
+        <Border Grid.Row="2" Background="{StaticResource Bar}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0"
+                CornerRadius="0,0,10,10">
+          <Grid Margin="18,0">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
-              <ColumnDefinition Width="16"/>
+              <ColumnDefinition Width="24"/>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="10"/>
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-              <TextBlock x:Name="StageText" Foreground="{StaticResource Ink}" FontSize="13" Text="Ready to launch."/>
-              <ProgressBar x:Name="Progress" Height="10" Margin="0,8,0,0" Minimum="0" Maximum="1" Value="0"
-                           Background="#33000000" Foreground="{StaticResource Gold}" BorderThickness="0"/>
+              <StackPanel Orientation="Horizontal">
+                <Ellipse Width="5" Height="5" Fill="{StaticResource Gold}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="StageText" Foreground="{StaticResource Ink}" FontSize="12" Margin="8,0,0,0"
+                           TextTrimming="CharacterEllipsis" Text="Ready to launch."/>
+              </StackPanel>
+              <ProgressBar x:Name="Progress" Style="{StaticResource SlimBar}" Margin="0,9,0,0" Minimum="0" Maximum="1" Value="0"/>
             </StackPanel>
 
-            <Button x:Name="StopButton" Grid.Column="2" Width="128" Height="62" Content="Stop"
-                    Style="{StaticResource Hero}" Background="#4A2422" BorderBrush="#6A3030" IsEnabled="False"/>
-            <Button x:Name="PlayButton" Grid.Column="4" Width="210" Height="62" Content="PLAY"
-                    Style="{StaticResource Hero}" Background="#33582C" BorderBrush="#4E7B3C"/>
+            <Button x:Name="StopButton" Grid.Column="2" Height="44" Padding="20,0" Style="{StaticResource QuietBtn}"
+                    HorizontalContentAlignment="Center" Foreground="{StaticResource InkDim}" Background="Transparent"
+                    Content="Stop server" IsEnabled="False"/>
+            <Button x:Name="PlayButton" Grid.Column="4" Width="190" Height="44" Style="{StaticResource PlayBtn}">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="M0,0 L9,5.5 L0,11 Z" Fill="#1F261A" VerticalAlignment="Center"/>
+                <TextBlock Text="Play" Margin="10,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
           </Grid>
         </Border>
       </Grid>
 
-      <!-- Compact view: a small box with the status lights, who is playing, and Play / Stop -->
-      <Grid x:Name="MiniView" Panel.ZIndex="3" Visibility="Collapsed">
+      <!-- Compact view: status lights, who is playing, and Play / Stop -->
+      <Grid x:Name="MiniView" Visibility="Collapsed">
         <Grid.RowDefinitions>
           <RowDefinition Height="34"/>
           <RowDefinition Height="Auto"/>
@@ -297,18 +465,37 @@
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Grid x:Name="MiniTitleBar" Grid.Row="0" Background="#40000000">
-          <TextBlock Text="LIVING  WORLD" Margin="14,0,0,0" VerticalAlignment="Center"
-                     Foreground="{StaticResource Gold}" FontFamily="Georgia" FontSize="13"/>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="MiniMinButton" Width="36" Style="{StaticResource Chrome}" FontSize="14" Content="&#8211;"/>
-            <Button x:Name="MiniRestoreButton" Width="36" Style="{StaticResource Chrome}" FontSize="13" Content="&#10063;"
-                    ToolTip="Back to the full launcher"/>
-            <Button x:Name="MiniCloseButton" Width="36" Style="{StaticResource Chrome}" FontSize="12" Content="&#10005;"/>
-          </StackPanel>
-        </Grid>
+        <Border x:Name="MiniTitleBar" Grid.Row="0" Background="{StaticResource Bar}" BorderBrush="{StaticResource Line}"
+                BorderThickness="0,0,0,1" CornerRadius="10,10,0,0">
+          <Grid>
+            <TextBlock Text="Living World" Margin="14,0,0,0" VerticalAlignment="Center"
+                       Foreground="{StaticResource Ink}" FontSize="12.5" FontWeight="SemiBold"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button x:Name="MiniMinButton" Width="34" Style="{StaticResource Chrome}" FontSize="13" Content="&#8211;"/>
+              <Button x:Name="MiniRestoreButton" Width="34" Style="{StaticResource Chrome}" FontSize="12" Content="&#10063;"
+                      ToolTip="Back to the full launcher"/>
+              <Button x:Name="MiniCloseButton" Width="34" Style="{StaticResource Chrome}" FontSize="11" Content="&#10005;"/>
+            </StackPanel>
+          </Grid>
+        </Border>
 
-        <Grid Grid.Row="1" Margin="14,10,14,0">
+        <!-- Who is playing -->
+        <Border Grid.Row="1" Margin="14,12,14,0" Padding="12,8" CornerRadius="8" BorderBrush="#4D7FC79B" BorderThickness="1">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#1C2E27" Offset="0"/>
+              <GradientStop Color="#101D1B" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.Background>
+          <StackPanel>
+            <TextBlock x:Name="MiniPlayerName" Foreground="{StaticResource InkDim}" FontSize="14" FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" Text="Nobody is logged in"/>
+            <TextBlock x:Name="MiniPlayerDetail" Foreground="{StaticResource InkDim}" FontSize="11.5" Margin="0,2,0,0"
+                       TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+          </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="16,10,14,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="*"/>
@@ -318,44 +505,37 @@
             <RowDefinition Height="Auto"/>
           </Grid.RowDefinitions>
           <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Margin="0,2">
-            <Ellipse x:Name="MiniDbDot" Width="9" Height="9" Fill="#555" VerticalAlignment="Center"/>
-            <TextBlock Text="Database" Margin="8,0,0,0" Foreground="{StaticResource Ink}" FontSize="12"/>
+            <Ellipse x:Name="MiniDbDot" Width="6" Height="6" Fill="#3E4F49" VerticalAlignment="Center"/>
+            <TextBlock Text="Database" Margin="8,0,0,0" Foreground="{StaticResource InkDim}" FontSize="11.5"/>
           </StackPanel>
           <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,2">
-            <Ellipse x:Name="MiniLoginDot" Width="9" Height="9" Fill="#555" VerticalAlignment="Center"/>
-            <TextBlock Text="Login server" Margin="8,0,0,0" Foreground="{StaticResource Ink}" FontSize="12"/>
+            <Ellipse x:Name="MiniLoginDot" Width="6" Height="6" Fill="#3E4F49" VerticalAlignment="Center"/>
+            <TextBlock Text="Login server" Margin="8,0,0,0" Foreground="{StaticResource InkDim}" FontSize="11.5"/>
           </StackPanel>
           <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Margin="0,2">
-            <Ellipse x:Name="MiniGameDot" Width="9" Height="9" Fill="#555" VerticalAlignment="Center"/>
-            <TextBlock Text="Game server" Margin="8,0,0,0" Foreground="{StaticResource Ink}" FontSize="12"/>
+            <Ellipse x:Name="MiniGameDot" Width="6" Height="6" Fill="#3E4F49" VerticalAlignment="Center"/>
+            <TextBlock Text="Game server" Margin="8,0,0,0" Foreground="{StaticResource InkDim}" FontSize="11.5"/>
           </StackPanel>
           <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Margin="0,2">
-            <Ellipse x:Name="MiniBrainDot" Width="9" Height="9" Fill="#555" VerticalAlignment="Center"/>
-            <TextBlock Text="FPC brain" Margin="8,0,0,0" Foreground="{StaticResource Ink}" FontSize="12"/>
+            <Ellipse x:Name="MiniBrainDot" Width="6" Height="6" Fill="#3E4F49" VerticalAlignment="Center"/>
+            <TextBlock Text="FPC brain" Margin="8,0,0,0" Foreground="{StaticResource InkDim}" FontSize="11.5"/>
           </StackPanel>
         </Grid>
 
-        <!-- Who is playing: its own card so it reads at a glance -->
-        <Border Grid.Row="2" Margin="14,10,14,0" Padding="12,7" CornerRadius="6"
-                Background="#B3100C08" BorderBrush="{StaticResource GoldDim}" BorderThickness="1">
-          <StackPanel>
-            <TextBlock x:Name="MiniPlayerName" Foreground="{StaticResource InkDim}" FontFamily="Georgia"
-                       FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="Nobody is logged in"/>
-            <TextBlock x:Name="MiniPlayerDetail" Foreground="{StaticResource Ink}" FontSize="12.5" Margin="0,2,0,0"
-                       TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
-          </StackPanel>
-        </Border>
-
         <Grid Grid.Row="3" Margin="14,10,14,14" VerticalAlignment="Bottom">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="96"/>
+            <ColumnDefinition Width="8"/>
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
-          <Button x:Name="MiniStopButton" Grid.Column="0" Height="38" Content="Stop" FontSize="15"
-                  Style="{StaticResource Hero}" Background="#4A2422" BorderBrush="#6A3030" IsEnabled="False"/>
-          <Button x:Name="MiniPlayButton" Grid.Column="2" Height="38" Content="PLAY" FontSize="15"
-                  Style="{StaticResource Hero}" Background="#33582C" BorderBrush="#4E7B3C"/>
+          <Button x:Name="MiniStopButton" Grid.Column="0" Height="38" Content="Stop" Style="{StaticResource QuietBtn}"
+                  HorizontalContentAlignment="Center" Foreground="{StaticResource InkDim}" Background="Transparent" IsEnabled="False"/>
+          <Button x:Name="MiniPlayButton" Grid.Column="2" Height="38" Style="{StaticResource PlayBtn}" FontSize="13">
+            <StackPanel Orientation="Horizontal">
+              <Path Data="M0,0 L8,5 L0,10 Z" Fill="#1F261A" VerticalAlignment="Center"/>
+              <TextBlock Text="Play" Margin="9,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
         </Grid>
       </Grid>
     </Grid>

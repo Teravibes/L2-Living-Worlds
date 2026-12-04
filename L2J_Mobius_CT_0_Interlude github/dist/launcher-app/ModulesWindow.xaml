@@ -7,16 +7,16 @@
         FontFamily="Segoe UI">
 
   <Window.Resources>
-    <SolidColorBrush x:Key="Gold"     Color="#C9A15A"/>
-    <SolidColorBrush x:Key="GoldDim"  Color="#8A7448"/>
-    <SolidColorBrush x:Key="Ink"      Color="#EDE3D2"/>
-    <SolidColorBrush x:Key="InkDim"   Color="#9C9385"/>
-    <SolidColorBrush x:Key="CardEdge" Color="#33C9A15A"/>
+    <SolidColorBrush x:Key="Gold"     Color="#D6B86E"/>
+    <SolidColorBrush x:Key="GoldDim"  Color="#B29A5F"/>
+    <SolidColorBrush x:Key="Ink"      Color="#E3E9E4"/>
+    <SolidColorBrush x:Key="InkDim"   Color="#8FA79E"/>
+    <SolidColorBrush x:Key="CardEdge" Color="#2BC9B98A"/>
 
     <Style x:Key="Btn" TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-      <Setter Property="Background" Value="#2A1D140B"/>
-      <Setter Property="BorderBrush" Value="#3AC9A15A"/>
+      <Setter Property="Background" Value="#80132121"/>
+      <Setter Property="BorderBrush" Value="#2BC9B98A"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="12,6"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -43,7 +43,7 @@
     </Style>
   </Window.Resources>
 
-  <Border CornerRadius="10" Background="#0D0A07" BorderBrush="#55C9A15A" BorderThickness="1">
+  <Border CornerRadius="10" Background="#0A1315" BorderBrush="#24C9B98A" BorderThickness="1">
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="42"/>
@@ -53,13 +53,13 @@
       </Grid.RowDefinitions>
 
       <!-- Title bar -->
-      <Grid x:Name="TitleBar" Grid.Row="0" Background="#40000000">
-        <TextBlock Text="INSTALLED MODULES" Margin="18,0,0,0" VerticalAlignment="Center"
-                   Foreground="{StaticResource Gold}" FontFamily="Georgia" FontSize="14"/>
+      <Grid x:Name="TitleBar" Grid.Row="0" Background="#0B1517">
+        <TextBlock Text="Installed modules" Margin="18,0,0,0" VerticalAlignment="Center"
+                   Foreground="{StaticResource Gold}" FontSize="13" FontWeight="SemiBold"/>
       </Grid>
 
       <!-- Trust warning -->
-      <Border Grid.Row="1" Margin="20,14,20,4" Background="#2A3A2408" BorderBrush="#55C9A15A"
+      <Border Grid.Row="1" Margin="20,14,20,4" Background="#14D6B86E" BorderBrush="#40D6B86E"
               BorderThickness="1" CornerRadius="6" Padding="12,9">
         <TextBlock Foreground="{StaticResource Ink}" FontSize="12" TextWrapping="Wrap"
                    Text="Modules are executable code. Install modules only from sources you trust."/>
@@ -76,7 +76,7 @@
       </ScrollViewer>
 
       <!-- Footer -->
-      <Border Grid.Row="3" Background="#B3050403" BorderBrush="#33C9A15A" BorderThickness="0,1,0,0">
+      <Border Grid.Row="3" Background="#0B1517" BorderBrush="#24C9B98A" BorderThickness="0,1,0,0">
         <Grid Margin="20,12">
           <TextBlock x:Name="RestartNote" VerticalAlignment="Center" Foreground="{StaticResource Gold}"
                      FontSize="12" Visibility="Collapsed"

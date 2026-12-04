@@ -3,19 +3,23 @@ package org.l2jmobius.gameserver.network.protocol.classic110;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/** Classic macro icons are integers; native Interlude stores a single byte. */
-final class P110MacroInput
+import org.l2jmobius.gameserver.network.clientpackets.RequestMakeMacro;
+
+/** Validate Classic frames and preserve the complete icon through native macro handling. */
+public final class P110MacroInput extends RequestMakeMacro
 {
-	private P110MacroInput() { }
+	@Override
+	protected int readIcon()
+	{
+		return readInt();
+	}
 
 	static byte[] normalize(byte[] body)
 	{
 		final ByteBuffer input = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
 		input.getInt();
 		for (int i = 0; i < 3; i++) skipString(input);
-		final int iconPosition = input.position();
-		final int icon = input.getInt();
-		if ((icon < 0) || (icon > 255)) throw new IllegalArgumentException("Invalid macro icon");
+		input.getInt(); // All 32 bits belong to the client icon, including custom icon flags.
 		final int count = Byte.toUnsignedInt(input.get());
 		if (count > 12) throw new IllegalArgumentException("Too many macro commands");
 		for (int i = 0; i < count; i++)
@@ -27,11 +31,7 @@ final class P110MacroInput
 			skipString(input);
 		}
 		if (input.hasRemaining()) throw new IllegalArgumentException("Trailing macro data");
-		final byte[] nativeBody = new byte[body.length - 3];
-		System.arraycopy(body, 0, nativeBody, 0, iconPosition);
-		nativeBody[iconPosition] = (byte) icon;
-		System.arraycopy(body, iconPosition + 4, nativeBody, iconPosition + 1, body.length - iconPosition - 4);
-		return nativeBody;
+		return body;
 	}
 
 	private static void skipString(ByteBuffer input)

@@ -96,7 +96,7 @@ public final class P110SocialMacroTest
             check(!macros.containsKey(macroId)&&p.getAllShortcuts().stream().noneMatch(sc->sc.getId()==macroId),"native macro/shortcut deletion not executed");
             check(sql.stream().anyMatch(s->s.text.equals("DELETE FROM character_macroses WHERE charId=? AND id=?")&&s.values.get(1).equals(id)&&s.values.get(2).equals(macroId)),"native owner-scoped database deletion missing");
             for(ServerPacket packet:c.sent)body(packet,c);
-            var ack=body(c.sent.getLast(),c);check((ack.get()&255)==0xe8&&ack.get()==0&&ack.getInt()==macroId&&(ack.get()&255)==macros.size()&&ack.get()==1&&!ack.hasRemaining(),"explicit Classic deletion acknowledgement");
+            var ack=body(c.sent.getLast(),c);check((ack.get()&255)==0xe8&&ack.get()==0&&ack.getInt()==macroId&&(ack.get()&255)==0&&ack.get()==1&&!ack.hasRemaining(),"explicit Classic deletion acknowledgement");
             check(!c.closed&&!c.isClassicProtocolRejected(),"macro deletion/shortcut refresh disconnected Classic");
         }
         check(macros.isEmpty()&&p.getAllShortcuts().isEmpty(),"last macro/shortcut left behind");
@@ -107,7 +107,7 @@ public final class P110SocialMacroTest
         var queued=request(c,delete(1003));check(queued.read(),"queued request decode");c.setConnectionState(ConnectionState.AUTHENTICATED);queued.run();check(macros.containsKey(1003),"queued deletion escaped world-state gate");
         check(request(c,delete(1003)).packet()==null,"lobby accepts deletion");
         for(byte[] invalid:List.of(new byte[]{(byte)0xce},Arrays.copyOf(delete(1003),4),Arrays.copyOf(delete(1003),6))){var bad=classic(ConnectionState.IN_GAME);var req=request(bad,invalid);check(!req.read()&&bad.isClassicProtocolRejected(),"malformed deletion accepted");}
-        for(byte[] invalid:List.of(make(0,"Bad",256),make(0,"Bad",-1),Arrays.copyOf(make(0,"Bad",1),15),Arrays.copyOf(make(0,"Bad",1),make(0,"Bad",1).length+1))){var bad=classic(ConnectionState.IN_GAME);var req=request(bad,invalid);check(!req.read()&&bad.isClassicProtocolRejected(),"malformed creation accepted");}
+        for(byte[] invalid:List.of(Arrays.copyOf(make(0,"Bad",1),15),Arrays.copyOf(make(0,"Bad",1),make(0,"Bad",1).length+1))){var bad=classic(ConnectionState.IN_GAME);var req=request(bad,invalid);check(!req.read()&&bad.isClassicProtocolRejected(),"malformed creation accepted");}
         System.out.println("PASS native friend notifications and macro deletion: "+checks+" checks");
     }
 }

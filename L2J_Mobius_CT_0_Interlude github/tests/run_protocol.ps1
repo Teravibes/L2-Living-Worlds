@@ -18,6 +18,7 @@ $sources += Join-Path $project 'dist/game/data/scripts/handlers/items/EnchantScr
 if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
 $tests = @(
     'P110RaidStatusTest',
+    'P110PetTest',
     'P110PartyMatchingTest',
     'P110SchemeBufferLayoutTest',
     'P110PCCafeTest',

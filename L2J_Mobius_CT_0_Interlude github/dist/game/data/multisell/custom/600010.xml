@@ -5,7 +5,7 @@
 	</npcs>
 	<item>
 		<!-- Adena -->
-		<ingredient count="250000" id="57" />
+		<ingredient count="1719000" id="57" />
 		<!-- Ring of Seal -->
 		<production count="1" id="886" />
 		<production count="1" id="886" />
@@ -17,7 +17,7 @@
 	</item>
 	<item>
 		<!-- Adena -->
-		<ingredient count="500000" id="57" />
+		<ingredient count="2828000" id="57" />
 		<!-- Earring of Aid -->
 		<production count="1" id="873" />
 		<production count="1" id="873" />

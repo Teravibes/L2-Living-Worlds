@@ -3,7 +3,7 @@
 	<spawn name="17_23">
 		<npc id="20017" x="-76734" y="169397" z="-3714" heading="37483" respawnDelay="21" /> <!-- Vuku Orc Fighter -->
 		<npc id="20017" x="-75813" y="166985" z="-3602" heading="13975" respawnDelay="21" /> <!-- Vuku Orc Fighter -->
-		<npc id="20017" x="-75181" y="165028" z="-35924" heading="0" respawnDelay="21" /> <!-- Vuku Orc Fighter -->
+		<npc id="20017" x="-75181" y="165028" z="-3600" heading="0" respawnDelay="21" /> <!-- Vuku Orc Fighter -->
 		<npc id="20017" x="-74779" y="164316" z="-3588" heading="0" respawnDelay="21" /> <!-- Vuku Orc Fighter -->
 		<npc id="20017" x="-74578" y="163960" z="-3586" heading="0" respawnDelay="21" /> <!-- Vuku Orc Fighter -->
 		<npc id="20017" x="-74565" y="166708" z="-3695" heading="41717" respawnDelay="21" /> <!-- Vuku Orc Fighter -->

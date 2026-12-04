@@ -41,10 +41,10 @@
 		<npc id="20043" x="-66590" y="87385" z="-3632" heading="13252" respawnDelay="20" /> <!-- Arachnid Tracker -->
 		<npc id="20043" x="-66109" y="88840" z="-3560" heading="0" respawnDelay="20" /> <!-- Arachnid Tracker -->
 		<npc id="20078" x="-87093" y="81992" z="-2913" heading="55586" respawnDelay="26" /> <!-- Whispering Wind -->
-		<npc id="20078" x="-86964" y="80852" z="-3404" heading="0" respawnDelay="26" /> <!-- Whispering Wind -->
-		<npc id="20078" x="-86359" y="81920" z="-3404" heading="0" respawnDelay="26" /> <!-- Whispering Wind -->
-		<npc id="20078" x="-85789" y="77771" z="-3468" heading="0" respawnDelay="26" /> <!-- Whispering Wind -->
-		<npc id="20078" x="-85755" y="81208" z="-3404" heading="0" respawnDelay="26" /> <!-- Whispering Wind -->
+		<npc id="20078" x="-86964" y="80852" z="-2840" heading="0" respawnDelay="26" /> <!-- Whispering Wind -->
+		<npc id="20078" x="-86359" y="81920" z="-3056" heading="0" respawnDelay="26" /> <!-- Whispering Wind -->
+		<npc id="20078" x="-85789" y="77771" z="-3080" heading="0" respawnDelay="26" /> <!-- Whispering Wind -->
+		<npc id="20078" x="-85755" y="81208" z="-3072" heading="0" respawnDelay="26" /> <!-- Whispering Wind -->
 		<npc id="20078" x="-85351" y="83447" z="-3286" heading="18245" respawnDelay="26" /> <!-- Whispering Wind -->
 		<npc id="20078" x="-85141" y="78774" z="-3095" heading="48036" respawnDelay="26" /> <!-- Whispering Wind -->
 		<npc id="20078" x="-84994" y="85128" z="-3359" heading="9008" respawnDelay="26" /> <!-- Whispering Wind -->
@@ -84,12 +84,12 @@
 		<npc id="20776" x="-66595" y="80868" z="-3328" heading="18224" respawnDelay="20" /> <!-- Dark Succubus -->
 		<npc id="21023" x="-93819" y="97300" z="-3541" heading="24493" respawnDelay="26" /> <!-- Sobbing Wind -->
 		<npc id="21023" x="-93504" y="96117" z="-3547" heading="32718" respawnDelay="26" /> <!-- Sobbing Wind -->
-		<npc id="21023" x="-93216" y="91901" z="-3664" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
-		<npc id="21023" x="-92713" y="91367" z="-3664" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
-		<npc id="21023" x="-92310" y="91011" z="-3664" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
-		<npc id="21023" x="-92210" y="92257" z="-3664" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
+		<npc id="21023" x="-93216" y="91901" z="-3240" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
+		<npc id="21023" x="-92713" y="91367" z="-3224" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
+		<npc id="21023" x="-92310" y="91011" z="-3248" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
+		<npc id="21023" x="-92210" y="92257" z="-3304" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
 		<npc id="21023" x="-92165" y="97908" z="-3508" heading="64066" respawnDelay="26" /> <!-- Sobbing Wind -->
-		<npc id="21023" x="-91807" y="91545" z="-3664" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
+		<npc id="21023" x="-91807" y="91545" z="-3288" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
 		<npc id="21023" x="-82086" y="92164" z="-3608" heading="33135" respawnDelay="26" /> <!-- Sobbing Wind -->
 		<npc id="21023" x="-80847" y="89980" z="-3728" heading="0" respawnDelay="26" /> <!-- Sobbing Wind -->
 		<npc id="21023" x="-80736" y="91181" z="-3704" heading="51423" respawnDelay="26" /> <!-- Sobbing Wind -->
@@ -152,7 +152,7 @@
 		<npc id="21025" x="-93744" y="93572" z="-3386" heading="35442" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-92819" y="88055" z="-3649" heading="0" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-92346" y="89977" z="-3257" heading="28632" respawnDelay="26" /> <!-- Giggling Wind -->
-		<npc id="21025" x="-92014" y="88767" z="-3649" heading="0" respawnDelay="26" /> <!-- Giggling Wind -->
+		<npc id="21025" x="-92014" y="88767" z="-3344" heading="0" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-91498" y="89927" z="-3307" heading="42585" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-91413" y="93954" z="-3414" heading="58507" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-91141" y="92955" z="-3410" heading="17220" respawnDelay="26" /> <!-- Giggling Wind -->
@@ -171,7 +171,7 @@
 		<npc id="21025" x="-86807" y="88378" z="-3392" heading="18315" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-86466" y="90325" z="-3294" heading="16931" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-85857" y="87651" z="-3475" heading="32000" respawnDelay="26" /> <!-- Giggling Wind -->
-		<npc id="21025" x="-85757" y="80140" z="-3404" heading="0" respawnDelay="26" /> <!-- Giggling Wind -->
+		<npc id="21025" x="-85757" y="80140" z="-3000" heading="0" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-84958" y="90200" z="-3346" heading="12127" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-84398" y="82213" z="-3278" heading="0" respawnDelay="26" /> <!-- Giggling Wind -->
 		<npc id="21025" x="-84297" y="82391" z="-3278" heading="0" respawnDelay="26" /> <!-- Giggling Wind -->
@@ -203,11 +203,11 @@
 		<npc id="21026" x="-87110" y="83008" z="-3189" heading="0" respawnDelay="26" /> <!-- Singing Wind -->
 		<npc id="21026" x="-86747" y="85293" z="-3309" heading="52833" respawnDelay="26" /> <!-- Singing Wind -->
 		<npc id="21026" x="-86503" y="82889" z="-3132" heading="45430" respawnDelay="26" /> <!-- Singing Wind -->
-		<npc id="21026" x="-86359" y="80852" z="-3404" heading="0" respawnDelay="26" /> <!-- Singing Wind -->
+		<npc id="21026" x="-86359" y="80852" z="-2952" heading="0" respawnDelay="26" /> <!-- Singing Wind -->
 		<npc id="21026" x="-86187" y="84653" z="-3267" heading="53805" respawnDelay="26" /> <!-- Singing Wind -->
-		<npc id="21026" x="-85956" y="81564" z="-3404" heading="0" respawnDelay="26" /> <!-- Singing Wind -->
+		<npc id="21026" x="-85956" y="81564" z="-3072" heading="0" respawnDelay="26" /> <!-- Singing Wind -->
 		<npc id="21026" x="-85830" y="79214" z="-2978" heading="36123" respawnDelay="26" /> <!-- Singing Wind -->
-		<npc id="21026" x="-85655" y="81386" z="-3404" heading="0" respawnDelay="26" /> <!-- Singing Wind -->
+		<npc id="21026" x="-85655" y="81386" z="-3080" heading="0" respawnDelay="26" /> <!-- Singing Wind -->
 		<npc id="21026" x="-85184" y="77415" z="-3468" heading="0" respawnDelay="26" /> <!-- Singing Wind -->
 		<npc id="21026" x="-84424" y="79288" z="-3165" heading="13029" respawnDelay="26" /> <!-- Singing Wind -->
 		<npc id="21026" x="-84398" y="82925" z="-3278" heading="0" respawnDelay="26" /> <!-- Singing Wind -->

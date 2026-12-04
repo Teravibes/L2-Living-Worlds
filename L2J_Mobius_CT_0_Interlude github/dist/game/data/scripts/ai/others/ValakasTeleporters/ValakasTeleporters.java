@@ -189,7 +189,7 @@ public class ValakasTeleporters extends Script
 			}
 			default:
 			{
-				return npc.getId() + ".htm";
+				return "data/html/default/" + npc.getId() + ".htm";
 			}
 		}
 	}

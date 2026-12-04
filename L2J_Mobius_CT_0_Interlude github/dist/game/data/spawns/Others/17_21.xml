@@ -67,7 +67,7 @@
 		<npc id="20050" x="-72825" y="111166" z="-3194" heading="0" respawnDelay="21" /> <!-- Arachnid Predator -->
 		<npc id="20050" x="-72751" y="102008" z="-3890" heading="0" respawnDelay="21" /> <!-- Arachnid Predator -->
 		<npc id="20050" x="-72651" y="102186" z="-3891" heading="0" respawnDelay="21" /> <!-- Arachnid Predator -->
-		<npc id="20050" x="-72321" y="110988" z="-3194" heading="0" respawnDelay="21" /> <!-- Arachnid Predator -->
+		<npc id="20050" x="-72321" y="110988" z="-3544" heading="0" respawnDelay="21" /> <!-- Arachnid Predator -->
 		<npc id="20050" x="-71177" y="103594" z="-3826" heading="63582" respawnDelay="21" /> <!-- Arachnid Predator -->
 		<npc id="20335" x="-73252" y="98416" z="-3610" heading="32266" respawnDelay="25" /> <!-- Grizzly Bear -->
 		<npc id="20335" x="-72479" y="100018" z="-3655" heading="30515" respawnDelay="25" /> <!-- Grizzly Bear -->
@@ -109,14 +109,14 @@
 		<npc id="21095" x="-75453" y="114729" z="-2213" heading="0" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-74861" y="116173" z="-2888" heading="0" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-74773" y="104787" z="-3680" heading="4129" respawnDelay="25" /> <!-- Giant Poison Bee -->
-		<npc id="21095" x="-74136" y="118226" z="-3824" heading="0" respawnDelay="25" /> <!-- Giant Poison Bee -->
+		<npc id="21095" x="-74136" y="118226" z="-3480" heading="0" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-73892" y="102971" z="-3871" heading="53156" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-73229" y="111522" z="-3263" heading="0" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-73127" y="110988" z="-3194" heading="0" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-72934" y="104841" z="-3663" heading="7792" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-72846" y="117455" z="-3564" heading="55695" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-72732" y="120532" z="-3598" heading="9298" respawnDelay="25" /> <!-- Giant Poison Bee -->
-		<npc id="21095" x="-71616" y="111878" z="-3194" heading="0" respawnDelay="25" /> <!-- Giant Poison Bee -->
+		<npc id="21095" x="-71616" y="111878" z="-3640" heading="0" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-70468" y="111402" z="-3595" heading="63768" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21095" x="-67904" y="111914" z="-3483" heading="2900" respawnDelay="25" /> <!-- Giant Poison Bee -->
 		<npc id="21096" x="-77596" y="123341" z="-3600" heading="0" respawnDelay="25" /> <!-- Cloudy Beast -->
@@ -134,7 +134,7 @@
 		<npc id="21096" x="-74849" y="116509" z="-2856" heading="0" respawnDelay="25" /> <!-- Cloudy Beast -->
 		<npc id="21096" x="-72523" y="110632" z="-3194" heading="0" respawnDelay="25" /> <!-- Cloudy Beast -->
 		<npc id="21096" x="-71863" y="126233" z="-3620" heading="50249" respawnDelay="25" /> <!-- Cloudy Beast -->
-		<npc id="21096" x="-71617" y="111166" z="-3194" heading="0" respawnDelay="25" /> <!-- Cloudy Beast -->
+		<npc id="21096" x="-71617" y="111166" z="-3656" heading="0" respawnDelay="25" /> <!-- Cloudy Beast -->
 		<npc id="21096" x="-71209" y="104167" z="-3827" heading="45754" respawnDelay="25" /> <!-- Cloudy Beast -->
 		<npc id="21096" x="-70115" y="108037" z="-3691" heading="16064" respawnDelay="25" /> <!-- Cloudy Beast -->
 		<npc id="21096" x="-69556" y="109638" z="-3743" heading="44932" respawnDelay="25" /> <!-- Cloudy Beast -->
@@ -179,8 +179,8 @@
 		<npc id="21098" x="-74949" y="117043" z="-2912" heading="0" respawnDelay="25" /> <!-- Plain Grizzly -->
 		<npc id="21098" x="-74546" y="115263" z="-2632" heading="0" respawnDelay="25" /> <!-- Plain Grizzly -->
 		<npc id="21098" x="-72013" y="127093" z="-3649" heading="8014" respawnDelay="25" /> <!-- Plain Grizzly -->
-		<npc id="21098" x="-67632" y="109800" z="-4024" heading="0" respawnDelay="25" /> <!-- Plain Grizzly -->
-		<npc id="21098" x="-66827" y="109800" z="-4024" heading="0" respawnDelay="25" /> <!-- Plain Grizzly -->
+		<npc id="21098" x="-67632" y="109800" z="-3624" heading="0" respawnDelay="25" /> <!-- Plain Grizzly -->
+		<npc id="21098" x="-66827" y="109800" z="-3624" heading="0" respawnDelay="25" /> <!-- Plain Grizzly -->
 		<npc id="21099" x="-82976" y="130056" z="-3580" heading="51764" respawnDelay="25" /> <!-- Cloudy Beast Turen -->
 		<npc id="21099" x="-82161" y="125207" z="-3752" heading="0" respawnDelay="25" /> <!-- Cloudy Beast Turen -->
 		<npc id="21099" x="-82161" y="125563" z="-3752" heading="0" respawnDelay="25" /> <!-- Cloudy Beast Turen -->

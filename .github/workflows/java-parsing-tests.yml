@@ -39,6 +39,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/modules/**"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/handler/CommunityBoardOverrides.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/handler/StockBoard.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/commons/util/ConfigUpdates.java"
@@ -87,6 +89,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/modules/**"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/handler/CommunityBoardOverrides.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/handler/StockBoard.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/**"
       - "L2J_Mobius_CT_0_Interlude github/tests/java/**"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/commons/util/ConfigUpdates.java"
@@ -148,6 +152,8 @@ jobs:
             "java/org/l2jmobius/gameserver/managers/PhantomServitorRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomSupportBands.java" \
             "java/org/l2jmobius/gameserver/modules/SupportBand.java" \
+            "java/org/l2jmobius/gameserver/handler/StockBoard.java" \
+            "java/org/l2jmobius/gameserver/handler/CommunityBoardOverrides.java" \
             "java/org/l2jmobius/gameserver/managers/PlayerGearRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java" \
@@ -362,6 +368,7 @@ jobs:
           java -cp build/test-classes BotStallsTest
           java -cp build/test-classes LivingClockTest
           java -cp build/test-classes ColdKillOverrideTest
+          java -cp build/test-classes CommunityBoardOverridesTest
           java -cp build/test-classes MonsterLedgerTest
           java -cp build/test-classes SiegeCalendarTest
           java -cp build/test-classes SimExportTest

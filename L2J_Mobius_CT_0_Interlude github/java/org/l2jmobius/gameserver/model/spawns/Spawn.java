@@ -551,7 +551,7 @@ public class Spawn extends Location
 		{
 			// Do not correct Z distances greater than 300.
 			final int geoZ = GeoEngine.getInstance().getHeight(newlocx, newlocy, newlocz);
-			if (LocationUtil.calculateDistance(newlocx, newlocy, newlocz, newlocx, newlocy, geoZ, true, true) < 300)
+			if (LocationUtil.calculateDistance(newlocx, newlocy, newlocz, newlocx, newlocy, geoZ, true, false) < 300)
 			{
 				newlocz = geoZ;
 			}

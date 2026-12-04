@@ -99,6 +99,14 @@ public final class P110GameplayPackets
 				buffer.writeByte(1);
 			}
 			case TeleportToLocation ignored -> withTrailingZero(packet, client, buffer, 0x22);
+			case VehicleInfo ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case VehicleDeparture ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case VehicleStarted ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case GetOnVehicle ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case GetOffVehicle ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case MoveToLocationInVehicle ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case StopMoveInVehicle ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case ServerObjectInfo ignored -> P110VehiclePackets.write(packet, client, buffer);
 			case SocialAction action ->
 			{
 				buffer.writeByte(0x27);

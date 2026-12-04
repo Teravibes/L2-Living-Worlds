@@ -41,6 +41,7 @@ $tests = @(
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageTextTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageNativeTest',
     'P110RestartPointTest',
+    'P110VehicleTest',
     'P110InterludeCompatibilityTest', 'LoginProtocolCompatibilityTest', 'P110LoginConfigTest',
     'P110RoutingTest', 'P110GameplayWireTest', 'P110AdminTutorialTest', 'P110WarehouseTest',
     'P110RecommendationTest', 'P110ShortcutInputTest', 'P110ShortcutRegistrationTest',

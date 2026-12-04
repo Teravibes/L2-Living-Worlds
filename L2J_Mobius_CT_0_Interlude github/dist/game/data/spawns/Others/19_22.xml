@@ -108,7 +108,7 @@
 		<npc id="20401" x="-17147" y="143081" z="-3972" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear -->
 		<npc id="20401" x="-16235" y="141102" z="-3976" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear -->
 		<npc id="20401" x="-15530" y="141280" z="-3976" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear -->
-		<npc id="20401" x="-12848" y="137416" z="-3480" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear -->
+		<npc id="20401" x="-12848" y="137400" z="-3504" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear -->
 		<npc id="20401" x="-12345" y="137594" z="-3384" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear -->
 		<npc id="20401" x="-12042" y="138128" z="-3424" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear -->
 		<npc id="20401" x="-10706" y="140460" z="-3682" heading="42302" respawnDelay="30" /> <!-- Veelan Bugbear -->
@@ -120,7 +120,7 @@
 		<npc id="20402" x="-13050" y="138484" z="-3952" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear Warrior -->
 		<npc id="20402" x="-12848" y="137772" z="-3568" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear Warrior -->
 		<npc id="20402" x="-12747" y="138306" z="-3608" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear Warrior -->
-		<npc id="20402" x="-12647" y="137416" z="-3384" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear Warrior -->
+		<npc id="20402" x="-12678" y="137740" z="-3520" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear Warrior -->
 		<npc id="20402" x="-12646" y="137772" z="-3512" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear Warrior -->
 		<npc id="20402" x="-12646" y="138128" z="-3568" heading="0" respawnDelay="30" /> <!-- Veelan Bugbear Warrior -->
 		<npc id="20402" x="-11453" y="140335" z="-3697" heading="51340" respawnDelay="30" /> <!-- Veelan Bugbear Warrior -->

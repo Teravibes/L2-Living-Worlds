@@ -1316,7 +1316,7 @@
 		<spot x="-48212" y="149589" z="-3002" />
 		<spot x="-47930" y="147942" z="-2943" />
 		<spot x="-49656" y="148600" z="-2736" />
-		<spot x="-48067" y="146574" z="-2760" />
+		<spot x="-46292" y="145653" z="-3016" />
 		<monster npcId="20053" count="4" />
 		<monster npcId="20058" count="5" />
 		<monster npcId="20437" count="4" />
@@ -4931,7 +4931,7 @@
 
 	<zone name="Cursed Village: Area 5" minLevel="71" maxLevel="73" mobLevel="72.7" ground="Cursed Village">
 		<teleport town="Rune" x="52107" y="-54328" z="-3158" fee="1200" />
-		<spot x="57873" y="-43092" z="-2904" />
+		<spot x="57857" y="-43060" z="-2968" />
 		<spot x="60586" y="-42404" z="-2999" />
 		<spot x="59009" y="-42450" z="-2999" />
 		<spot x="58722" y="-43183" z="-2999" />

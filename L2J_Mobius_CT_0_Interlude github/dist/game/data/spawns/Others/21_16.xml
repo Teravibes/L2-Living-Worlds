@@ -19,7 +19,7 @@
 		<npc id="18119" x="51540" y="-53805" z="-3195" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="51641" y="-53627" z="-2856" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="51689" y="-51874" z="-3080" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
-		<npc id="18119" x="52091" y="-51518" z="-2960" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
+		<npc id="18119" x="52075" y="-51534" z="-3104" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="52445" y="-53627" z="-3195" heading="0" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="52494" y="-51713" z="-3037" heading="43883" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
 		<npc id="18119" x="52675" y="-51081" z="-3089" heading="11941" respawnDelay="60" periodOfDay="night" /> <!-- Corpse of Deadman -->
@@ -104,7 +104,7 @@
 		<npc id="21548" x="51244" y="-57445" z="-3040" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
 		<npc id="21548" x="50750" y="-56306" z="-2635" heading="14089" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
 		<npc id="21548" x="50828" y="-54706" z="-3071" heading="11121" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
-		<npc id="21548" x="51070" y="-56789" z="-2576" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
+		<npc id="21548" x="51138" y="-57355" z="-2904" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
 		<npc id="21548" x="51170" y="-57323" z="-3099" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Resurrected Knight -->
 		<npc id="21549" x="48085" y="-57568" z="-2578" heading="16933" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21549" x="48280" y="-58502" z="-2700" heading="45039" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
@@ -114,15 +114,15 @@
 		<npc id="21549" x="49971" y="-55948" z="-2643" heading="9114" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21549" x="50883" y="-59952" z="-2832" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21549" x="51150" y="-61008" z="-2746" heading="13444" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
-		<npc id="21549" x="51271" y="-56789" z="-2680" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
+		<npc id="21549" x="51271" y="-56805" z="-2704" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21549" x="51647" y="-58538" z="-3020" heading="34169" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
-		<npc id="21549" x="52499" y="-60914" z="-2824" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
+		<npc id="21549" x="52547" y="-60914" z="-2976" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21549" x="52608" y="-58211" z="-3106" heading="3125" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21549" x="53507" y="-60558" z="-3016" heading="46424" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21549" x="54408" y="-59942" z="-3080" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21549" x="54642" y="-60557" z="-3145" heading="45247" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21550" x="49774" y="-59182" z="-2686" heading="42477" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
-		<npc id="21550" x="50036" y="-61089" z="-2512" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
+		<npc id="21550" x="50068" y="-61057" z="-2600" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21550" x="50438" y="-58711" z="-2770" heading="29198" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21550" x="50540" y="-60959" z="-2658" heading="38664" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
 		<npc id="21550" x="51545" y="-61357" z="-2774" heading="49800" respawnDelay="30" periodOfDay="night" /> <!-- Corrupted Guard -->
@@ -303,7 +303,7 @@
 		<npc id="21565" x="58591" y="-56157" z="-3327" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Bone Animator -->
 		<npc id="21566" x="53535" y="-54784" z="-2928" heading="49152" respawnDelay="90" periodOfDay="night" /> <!-- Skull Animator -->
 		<npc id="21566" x="54087" y="-56761" z="-3622" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Skull Animator -->
-		<npc id="21566" x="54590" y="-55871" z="-3248" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Skull Animator -->
+		<npc id="21566" x="54590" y="-55887" z="-3288" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Skull Animator -->
 		<npc id="21566" x="54827" y="-54216" z="-3164" heading="5271" respawnDelay="90" periodOfDay="night" /> <!-- Skull Animator -->
 		<npc id="21566" x="54892" y="-56761" z="-3622" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Skull Animator -->
 		<npc id="21566" x="55263" y="-53109" z="-3578" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Skull Animator -->
@@ -569,7 +569,7 @@
 		<npc id="21582" x="48325" y="-44464" z="-2416" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21582" x="48627" y="-44642" z="-2712" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21582" x="48627" y="-44286" z="-2720" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
-		<npc id="21582" x="48628" y="-44998" z="-2576" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
+		<npc id="21582" x="48612" y="-44950" z="-2640" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21582" x="49031" y="-39083" z="-2171" heading="15427" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21582" x="49150" y="-40870" z="-2244" heading="32386" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
 		<npc id="21582" x="49826" y="-41138" z="-2246" heading="60184" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Soldier -->
@@ -645,7 +645,7 @@
 		<npc id="21588" x="53670" y="-41355" z="-2712" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="54073" y="-40643" z="-2368" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="57809" y="-43028" z="-2912" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
-		<npc id="21588" x="57873" y="-43092" z="-2904" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
+		<npc id="21588" x="57857" y="-43060" z="-2968" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="46319" y="-37897" z="-1439" heading="51549" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="48595" y="-37438" z="-1660" heading="39650" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="49183" y="-36640" z="-1461" heading="34555" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
@@ -709,7 +709,7 @@
 		<npc id="21599" x="55823" y="-48450" z="-3202" heading="14326" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
 		<npc id="21599" x="56195" y="-47341" z="-2988" heading="12786" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
 		<npc id="21599" x="56275" y="-51486" z="-3096" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
-		<npc id="21599" x="56475" y="-50062" z="-3280" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
+		<npc id="21599" x="56363" y="-49950" z="-3344" heading="0" respawnDelay="90" periodOfDay="night" /> <!-- Requiem Priest -->
 		<npc id="21599" x="57349" y="-46255" z="-2773" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Requiem Priest -->
 		<npc id="21599" x="57451" y="-49456" z="-3020" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Requiem Priest -->
 		<npc id="21599" x="57732" y="-48609" z="-2848" heading="0" respawnDelay="240" periodOfDay="day" /> <!-- Requiem Priest -->

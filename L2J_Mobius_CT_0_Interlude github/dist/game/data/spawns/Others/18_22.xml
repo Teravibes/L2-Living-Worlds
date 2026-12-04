@@ -13,7 +13,7 @@
 		<npc id="20050" x="-34298" y="135205" z="-3905" heading="63643" respawnDelay="21" /> <!-- Arachnid Predator -->
 		<npc id="20053" x="-49868" y="149683" z="-2743" heading="6444" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
 		<npc id="20053" x="-49354" y="148422" z="-2736" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
-		<npc id="20053" x="-48067" y="146574" z="-2760" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
+		<npc id="20053" x="-46292" y="145653" z="-3016" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
 		<npc id="20053" x="-47314" y="143340" z="-2888" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
 		<npc id="20053" x="-47218" y="141785" z="-2941" heading="53845" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
 		<npc id="20053" x="-47012" y="143874" z="-2848" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
@@ -184,7 +184,7 @@
 		<npc id="20439" x="-56960" y="140976" z="-2776" heading="0" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-56931" y="138292" z="-2704" heading="21862" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-56408" y="136122" z="-2730" heading="11315" respawnDelay="27" /> <!-- Ol Mahum Officer -->
-		<npc id="20439" x="-55888" y="139860" z="-2448" heading="0" respawnDelay="27" /> <!-- Ol Mahum Officer -->
+		<npc id="20439" x="-55904" y="139860" z="-2488" heading="0" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-55772" y="143391" z="-2549" heading="5729" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-55682" y="136774" z="-2774" heading="28842" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-55423" y="135714" z="-2734" heading="1481" respawnDelay="27" /> <!-- Ol Mahum Officer -->

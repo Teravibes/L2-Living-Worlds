@@ -132,7 +132,7 @@
 		<npc id="20042" x="-42317" y="109382" z="-3336" heading="17275" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-42248" y="107213" z="-3252" heading="48133" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-42156" y="108152" z="-3243" heading="45139" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
-		<npc id="20042" x="-41850" y="112188" z="-2848" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
+		<npc id="20042" x="-41380" y="111978" z="-3024" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-41348" y="112010" z="-3264" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-41182" y="111123" z="-3399" heading="62841" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
 		<npc id="20042" x="-41100" y="109074" z="-3072" heading="0" respawnDelay="30" /> <!-- Tracker Skeleton Leader -->
@@ -252,7 +252,7 @@
 		<npc id="20054" x="-42938" y="118889" z="-3559" heading="36362" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-42179" y="111051" z="-3558" heading="54963" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-41664" y="110447" z="-3339" heading="47890" respawnDelay="30" /> <!-- Ruin Spartoi -->
-		<npc id="20054" x="-41649" y="112188" z="-2872" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
+		<npc id="20054" x="-42211" y="111019" z="-3560" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-41194" y="116113" z="-3157" heading="26108" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20054" x="-41011" y="114456" z="-3360" heading="0" respawnDelay="30" /> <!-- Ruin Spartoi -->
 		<npc id="20059" x="-54548" y="130736" z="-3012" heading="65337" respawnDelay="20" /> <!-- Hungry Eye -->

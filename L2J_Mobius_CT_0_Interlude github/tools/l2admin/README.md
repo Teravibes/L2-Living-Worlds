@@ -7,7 +7,7 @@ fight**. No install, no build, no login, **no Python/Flask**: one self-contained
 ## Open it as an app (recommended, no browser)
 
 In the packaged server it runs as its own desktop window - **no browser at all**. Open it with the
-**Config Editor** button in the launcher (`LivingWorld.exe`).
+**Config Editor** button in the launcher (`LivingWorldLauncher\LivingWorld.exe`).
 
 The launcher hosts this page in a Microsoft WebView2 window (`ConfigEditorWindow` in the compiled
 launcher) and reads and writes your server files through the launcher itself, using normal Windows
@@ -17,7 +17,7 @@ straight to your server's `game` folder with no folder picker: the launcher hand
 
 Requirements: the **WebView2 Runtime**, which ships with Windows 11 and with any recent Microsoft
 Edge on Windows 10. If it is missing, the launcher shows the Microsoft download link. The WebView2
-DLLs ride inside `LivingWorld.exe`; nothing else to install.
+DLLs ship with the launcher in `LivingWorldLauncher\`; nothing else to install.
 
 The file bridge is `native-bridge.js`, injected by the launcher before the page loads. In a normal
 browser that file does nothing, so `index.html` still behaves exactly as documented below.

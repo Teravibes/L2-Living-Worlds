@@ -21,8 +21,12 @@ on:
         description: "Release tag to stamp into the pack (e.g. v0.1.12) so the in-app updater knows its version"
         required: false
         default: ""
+      launcher:
+        description: "Also build a NEW launcher release (only when launcher code changed; bump Version in LivingWorld.csproj first). Off: the pack reuses the published launcher"
+        type: boolean
+        default: false
       publish:
-        description: "Publish to the update server: upload to R2, update releases.json and announce on Discord (needs a version)"
+        description: "Publish to the update server: upload to R2, update releases.json (and launcher.json for a launcher build) and announce on Discord"
         type: boolean
         default: false
       notes:
@@ -84,11 +88,13 @@ jobs:
           $ver = "${{ github.event.inputs.version }}"
           $what = "${{ inputs.build }}"
           if ([string]::IsNullOrWhiteSpace($what)) { $what = "both" }
+          $extra = @()
+          if ("${{ inputs.launcher }}" -eq "true") { $extra += "-BuildLauncher" }
           powershell -ExecutionPolicy Bypass -File "dist/launcher/build-pack.ps1" `
             -JdkHome "$env:JAVA_HOME" `
             -Version "$ver" `
             -Build "$what" `
-            -OutDir "."
+            -OutDir "." @extra
 
       - name: Upload the pack
         if: inputs.build != 'patch'
@@ -112,15 +118,18 @@ jobs:
           if-no-files-found: ${{ inputs.build == 'patch' && 'error' || 'warn' }}
           retention-days: 30
 
-      # The standalone one-click launcher exe. It also ships inside the pack, but
-      # is uploaded on its own so it can be attached to the release as an asset -
-      # update.ps1 and the compiled launcher fetch it into existing installs.
-      - name: Upload the launcher exe
+      # A new launcher release (only with the "launcher" input): the LivingWorldLauncher folder zip, the
+      # bridge exe that moves older installs to it, and the launcher version. Published to launcher.json.
+      - name: Upload the launcher release
+        if: inputs.launcher == true || inputs.launcher == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: LivingWorld-launcher
-          path: "L2J_Mobius_CT_0_Interlude github/LivingWorld.exe"
-          if-no-files-found: warn
+          path: |
+            L2J_Mobius_CT_0_Interlude github/LivingWorld-launcher.zip
+            L2J_Mobius_CT_0_Interlude github/LivingWorld.exe
+            L2J_Mobius_CT_0_Interlude github/launcher-version.txt
+          if-no-files-found: error
           retention-days: 30
 
   # Publishes the build to the update CDN the launcher reads (see dist/launcher/publish-release.sh).

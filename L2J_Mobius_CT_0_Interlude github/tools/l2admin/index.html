@@ -11,18 +11,20 @@
 </script>
 <style>
   :root{
-    --bg:#121110; --bg-2:#171513; --panel:#1a1816; --panel-2:#211f1c; --panel-3:#28251f;
-    --ink:#ebe5da; --ink-soft:#b9b1a3; --stone:#8a8174; --stone-dim:#6b6459;
-    --gold:#d0a956; --gold-bright:#e2bf70; --ember:#d9785a; --good:#7fb27f; --warn:#d9a845;
-    --line:#2d2a26; --line-solid:#3a3631;
-    --accent-soft:#d0a95624; --shadow:0 14px 44px #000a; --top-h:57px;
-    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
-    --sans:ui-sans-serif,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    /* teal and brass, the same palette as the launcher (dist/launcher-app/MainWindow.xaml) */
+    --bg:#0a1315; --bg-2:#0c1719; --panel:#0f1b1d; --panel-2:#152422; --panel-3:#1b2b28;
+    --ink:#e3e9e4; --ink-soft:#b5c5ba; --stone:#8fa79e; --stone-dim:#5f786f;
+    --gold:#d6b86e; --gold-bright:#e4cb8b; --ember:#e6a294; --good:#7fc79b; --warn:#d9b45a;
+    --line:#c9b98a1a; --line-solid:#c9b98a2b;
+    --accent-soft:#d6b86e1c; --shadow:0 14px 40px #0009; --top-h:57px;
+    /* headings use the sans face too: the launcher and editor have no serif type */
+    --serif:"Segoe UI Variable Display","Segoe UI",Inter,ui-sans-serif,system-ui,Roboto,Helvetica,Arial,sans-serif;
+    --sans:"Segoe UI Variable Text","Segoe UI",Inter,ui-sans-serif,system-ui,Roboto,Helvetica,Arial,sans-serif;
     --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
     --page:var(--bg);
-    --top-bg:#121110f2;
+    --top-bg:#0b1517f2;
     --bar-bg:var(--panel);
-    --field:#151311;
+    --field:#0a1416;
     color-scheme:dark;
   }
   /* light theme */
@@ -909,6 +911,39 @@ body.show-keys .row-key{display:block}
 .lp-page .lp-hlegend span { display: inline-block; margin-right: 12px; font-size: 12px; color: var(--ink-soft); }
 .lp-page .lp-hlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 .lp-page .lp-hreadout { min-height: 1.3em; color: var(--stone); font-size: 12px; }
+
+/* ---- teal and brass look (matches the launcher) ----
+   Plain sans headings, hairline borders, softly shaded cards, a brass primary
+   button and a brass edge on changed settings. Dark theme only; the light theme
+   keeps its own colours. */
+:root:not([data-theme="light"]) body{background:radial-gradient(ellipse at 92% 0,#33413714,transparent 60%),var(--page)}
+h1,h2,h3{font-weight:600;letter-spacing:-.01em}
+.brand{font-family:var(--sans);font-size:14px;font-weight:600;letter-spacing:.01em;text-transform:none}
+.brand small{display:inline;margin:0 0 0 10px;font-size:11.5px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--stone-dim)}
+.brand .crest{display:none}
+.panel-head h2{font-size:1.6rem;font-weight:600;letter-spacing:-.02em}
+.btn{border-radius:7px}
+.btn-primary{color:#1f261a;border-color:#e2c68488;background:linear-gradient(120deg,#dfc88c,#b49b60);box-shadow:0 3px 14px #b49b6018}
+.btn-primary:hover{background:linear-gradient(120deg,#eddaa8,#c5af78);box-shadow:0 4px 20px #b49b6033}
+:root[data-theme="light"] .btn-primary{color:#fffaf0;background:var(--gold);box-shadow:none}
+:root:not([data-theme="light"]) .side{background:linear-gradient(170deg,#0f1c1e,#0b1517 70%)}
+:root:not([data-theme="light"]) .side .tab.active{background:linear-gradient(100deg,#29352b,#192722);color:#e4d0a2;box-shadow:inset 0 0 0 1px #d8b96d26}
+.side .tab{border-radius:7px}
+:root:not([data-theme="light"]) .list,
+:root:not([data-theme="light"]) .ov-card,
+:root:not([data-theme="light"]) .master{background:linear-gradient(130deg,#12202388,#0e1b1d);border-color:var(--line-solid);border-radius:10px}
+:root:not([data-theme="light"]) .ov-card:hover{border-color:#a88d4b66}
+:root:not([data-theme="light"]) .panel .note.guide{border-color:#d8b96d2e;background:radial-gradient(ellipse at 94% 10%,#a98b3f1c,transparent 60%),linear-gradient(125deg,#152623,#101d1b)}
+.row.modified{background:#d6b86e0d;box-shadow:inset 2px 0 0 var(--gold)}
+.row.modified input[type=text],.row.modified input[type=number],.row.modified select{border-color:#d6b86e66}
+:root:not([data-theme="light"]) input[type=text],:root:not([data-theme="light"]) input[type=number],:root:not([data-theme="light"]) select{background:var(--field);border-radius:6px}
+input:focus,select:focus{box-shadow:0 0 0 3px #d6b86e22}
+:root:not([data-theme="light"]) .toggle .track{background:#25352d;box-shadow:inset 0 0 0 1px var(--line-solid)}
+:root:not([data-theme="light"]) .toggle .thumb{background:#7f948b;box-shadow:none}
+:root:not([data-theme="light"]) .toggle input:checked ~ .track{background:#3f5a3d;box-shadow:inset 0 0 0 1px #83c59e55}
+:root:not([data-theme="light"]) .toggle input:checked ~ .thumb{background:var(--good)}
+:root:not([data-theme="light"]) .savebar{background:#0d1a1bf2;border-color:#d8b96d40;border-radius:11px;box-shadow:0 10px 30px #0008}
+.state-pill.on{box-shadow:0 0 10px #7fc79b33}
 </style>
 </head>
 <body>

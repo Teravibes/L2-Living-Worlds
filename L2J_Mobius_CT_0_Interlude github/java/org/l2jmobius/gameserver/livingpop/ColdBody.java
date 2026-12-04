@@ -139,7 +139,17 @@ public final class ColdBody
 	 */
 	public static boolean isIntact(Player body, int level)
 	{
-		return !body.isDead() && (body.getLevel() == Math.min(Math.max(1, level), ExperienceData.getInstance().getMaxLevel() - 1));
+		return !body.isDead() && isAtLevel(body, level);
+	}
+
+	/**
+	 * @param body a cached body
+	 * @param level the level its bot has now
+	 * @return whether the body is at that level (a dead one too: it can stand up again, FPC-666)
+	 */
+	public static boolean isAtLevel(Player body, int level)
+	{
+		return body.getLevel() == Math.min(Math.max(1, level), ExperienceData.getInstance().getMaxLevel() - 1);
 	}
 
 	private static Player dress(Player body, PlayerClass playerClass, int level, Map<Integer, Integer> skills, Iterable<Integer> gear, int augWeapon, int augId, Map<Integer, Integer> enchants)

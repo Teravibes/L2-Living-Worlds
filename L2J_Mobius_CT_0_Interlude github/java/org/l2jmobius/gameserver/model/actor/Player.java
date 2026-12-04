@@ -987,9 +987,13 @@ public class Player extends Playable
 	 * @param template the class template
 	 * @return the character
 	 */
+	/** Living World: a body made by {@link #createDetached}, which a measuring fight may kill: it takes no death penalty (FPC-666). */
+	private boolean _detachedBody;
+	
 	public static Player createDetached(PlayerTemplate template)
 	{
 		final Player player = new Player(IdManager.getInstance().getNextId(), template, "", new PlayerAppearance((byte) 0, (byte) 0, (byte) 0, false));
+		player._detachedBody = true; // a measuring fight that kills it takes no experience or level from it
 		player.stopVitalityTask();
 		player.getStatus().disableRegeneration(); // its HP and MP are the sim's to set
 		return player;
@@ -5334,7 +5338,7 @@ public class Player extends Playable
 					
 					// Should not penalize player when lucky, in a non siege PvP zone or is in an event.
 					// Charm of Courage prevents the exp loss when killed during a siege.
-					if (PlayerConfig.PLAYER_DELEVEL && !isLucky() && !charmedInSiege && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
+					if (PlayerConfig.PLAYER_DELEVEL && !_detachedBody && !isLucky() && !charmedInSiege && (insideSiegeZone || !insidePvpZone) && !isOnEvent())
 					{
 						// C5 patch notes: the war discount is for a mutual war, and academy members still take the full penalty.
 						final boolean mutualWar = (pk != null) && (pk.getClan() != null) && (getClan() != null) && !isAcademyMember() && !pk.isAcademyMember() && pk.getClan().isAtWarWith(_clanId) && getClan().isAtWarWith(pk.getClanId());

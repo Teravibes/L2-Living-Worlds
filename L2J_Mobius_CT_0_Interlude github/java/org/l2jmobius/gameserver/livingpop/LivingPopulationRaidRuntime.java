@@ -672,6 +672,14 @@ final class LivingPopulationRaidRuntime
 		final int[] pet = coldPet(bot);
 		final String key = coldBodyKey(bot, reagents, given, newbie, pet);
 		Player body = bodies.get(key);
+		if ((body != null) && body.isDead() && ColdBody.isAtLevel(body, bot.getLevel()))
+		{
+			// A measuring fight killed it. It takes no death penalty (Player.createDetached), so it is still the same body: it stands up again and keeps
+			// its rows and measures. Its buffs went with the death and are put back below. Before, every death rebuilt it: 36,134 rebuilt bodies in
+			// 8 hours of a 500 bot world, and almost no measures kept (FPC-666).
+			body.setDead(false);
+			body.setCurrentHpMp(body.getMaxHp(), body.getMaxMp());
+		}
 		if ((body != null) && (bodies == _coldBodies) && !ColdBody.isIntact(body, bot.getLevel()))
 		{
 			// A real debuff or damage put on the body in an earlier fight killed it, and the server's death penalty took its experience, its level and

@@ -4782,6 +4782,7 @@ public final class ColdLife
 	 */
 	static volatile GoalRoute.Params _goalRoute = GoalRoute.Params.defaults();
 	static volatile int _gradeSaveLevels = 0;
+	static volatile double _gradeSaveHours = 0.0; // GradeSaveHours: it saves for its next grade only what that much hunting earns (0 = any price, FPC-667)
 	static volatile GearRules.Params _gearRules; // GearRules: null (the default) keeps the planner as before
 	static volatile boolean _augments = true; // BotAugmentation: bots augment their weapon with a Life Stone
 
@@ -4821,6 +4822,12 @@ public final class ColdLife
 	{
 		_noGradeSoulshots = soulshots;
 		_noGradePotions = Math.max(0, potions);
+	}
+
+	/** @param hours GradeSaveHours: it holds back its next grade's piece only when its hunting earns what it lacks within this many hours (0 = any price) */
+	public static void setGradeSaveHours(double hours)
+	{
+		_gradeSaveHours = Math.max(0.0, hours);
 	}
 
 	public static void setGoals(GoalRoute.Params route, int gradeSaveLevels)

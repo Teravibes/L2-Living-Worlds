@@ -61,7 +61,7 @@ public partial class ModulesWindow : Window
         {
             Text = title + "  (" + modules.Count + ")",
             Foreground = Res("Gold"),
-            FontFamily = new FontFamily("Georgia"),
+            FontWeight = FontWeights.SemiBold,
             FontSize = 14,
             Margin = new Thickness(2, first ? 4 : 14, 0, 0)
         });
@@ -106,8 +106,8 @@ public partial class ModulesWindow : Window
         {
             Text = module.Name,
             Foreground = Res("Gold"),
-            FontFamily = new FontFamily("Georgia"),
-            FontSize = 15
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 14
         });
         if (module.Version.Length > 0)
             titleRow.Children.Add(new TextBlock
@@ -178,7 +178,7 @@ public partial class ModulesWindow : Window
         return new Border
         {
             CornerRadius = new CornerRadius(8),
-            Background = Hex("#22000000"),
+            Background = Hex("#B30F1B1D"),
             BorderBrush = Res("CardEdge"),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(14, 12, 14, 12),
@@ -199,7 +199,7 @@ public partial class ModulesWindow : Window
         else if (module.Enabled)
         {
             text = "Enabled";
-            fg = Hex("#8BC98B");
+            fg = Hex("#7FC79B");
         }
         else
         {

@@ -7,23 +7,23 @@
         FontFamily="Segoe UI">
 
   <Window.Resources>
-    <SolidColorBrush x:Key="Gold" Color="#C9A15A"/>
-    <SolidColorBrush x:Key="Ink"  Color="#EDE3D2"/>
-    <SolidColorBrush x:Key="InkDim" Color="#9C9385"/>
+    <SolidColorBrush x:Key="Gold" Color="#D6B86E"/>
+    <SolidColorBrush x:Key="Ink"  Color="#E3E9E4"/>
+    <SolidColorBrush x:Key="InkDim" Color="#8FA79E"/>
 
     <Style TargetType="TextBox">
-      <Setter Property="Background" Value="#1E140E08"/>
+      <Setter Property="Background" Value="#0A1416"/>
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-      <Setter Property="BorderBrush" Value="#3AC9A15A"/>
+      <Setter Property="BorderBrush" Value="#2BC9B98A"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="7,5"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="CaretBrush" Value="{StaticResource Ink}"/>
     </Style>
     <Style TargetType="PasswordBox">
-      <Setter Property="Background" Value="#1E140E08"/>
+      <Setter Property="Background" Value="#0A1416"/>
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-      <Setter Property="BorderBrush" Value="#3AC9A15A"/>
+      <Setter Property="BorderBrush" Value="#2BC9B98A"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="7,5"/>
       <Setter Property="FontSize" Value="13"/>
@@ -33,6 +33,34 @@
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="Margin" Value="0,6,0,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal" Background="Transparent">
+              <Border x:Name="box" Width="16" Height="16" CornerRadius="4" Background="#0A1416"
+                      BorderBrush="#40C9B98A" BorderThickness="1" VerticalAlignment="Center">
+                <Path x:Name="tick" Data="M3.5,8 L6.5,11 L12.5,5" Stroke="#7FC79B" StrokeThickness="1.8"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
+              </Border>
+              <ContentPresenter Margin="9,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="box" Property="Background" Value="#3F5A3D"/>
+                <Setter TargetName="box" Property="BorderBrush" Value="#8083C59E"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="box" Property="BorderBrush" Value="#D6B86E"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style x:Key="Field" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource InkDim}"/>
@@ -41,14 +69,14 @@
     </Style>
     <Style x:Key="Section" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource Gold}"/>
-      <Setter Property="FontFamily" Value="Georgia"/>
       <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Margin" Value="0,18,0,0"/>
     </Style>
     <Style x:Key="Btn" TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-      <Setter Property="Background" Value="#2A1D140B"/>
-      <Setter Property="BorderBrush" Value="#3AC9A15A"/>
+      <Setter Property="Background" Value="#80132121"/>
+      <Setter Property="BorderBrush" Value="#2BC9B98A"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="14,7"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -72,7 +100,7 @@
     </Style>
   </Window.Resources>
 
-  <Border CornerRadius="10" Background="#0D0A07" BorderBrush="#55C9A15A" BorderThickness="1">
+  <Border CornerRadius="10" Background="#0A1315" BorderBrush="#24C9B98A" BorderThickness="1">
     <Grid Margin="0">
       <Grid.RowDefinitions>
         <RowDefinition Height="42"/>
@@ -80,9 +108,9 @@
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
-      <Grid x:Name="TitleBar" Grid.Row="0" Background="#40000000">
-        <TextBlock Text="SETTINGS" Margin="18,0,0,0" VerticalAlignment="Center"
-                   Foreground="{StaticResource Gold}" FontFamily="Georgia" FontSize="14"/>
+      <Grid x:Name="TitleBar" Grid.Row="0" Background="#0B1517">
+        <TextBlock Text="Settings" Margin="18,0,0,0" VerticalAlignment="Center"
+                   Foreground="{StaticResource Gold}" FontSize="13" FontWeight="SemiBold"/>
       </Grid>
 
       <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="20,4,20,4">
@@ -161,15 +189,22 @@
           <TextBlock Style="{StaticResource Section}" Text="Start over"/>
           <TextBlock Style="{StaticResource Field}" TextWrapping="Wrap" Text="Wipe the server to start a fresh world: every character, clan, item and bot's progress is deleted. Settings and configs are kept, and a backup is saved to your Documents folder first."/>
           <Button x:Name="WipeButton" Style="{StaticResource Btn}" Content="Wipe server..." HorizontalAlignment="Left" Margin="0,4,0,8"
-                  Background="#4A2422" BorderBrush="#6A3030"/>
+                  Background="#432F29" BorderBrush="#4DA46D57" Foreground="#F1B5A3"/>
         </StackPanel>
       </ScrollViewer>
 
-      <Border Grid.Row="2" Background="#B3050403" BorderBrush="#33C9A15A" BorderThickness="0,1,0,0">
+      <Border Grid.Row="2" Background="#0B1517" BorderBrush="#24C9B98A" BorderThickness="0,1,0,0">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12">
           <Button x:Name="CancelButton" Style="{StaticResource Btn}" Content="Cancel" Margin="0,0,10,0"/>
-          <Button x:Name="SaveButton" Style="{StaticResource Btn}" Content="Save"
-                  Background="#33582C" BorderBrush="#4E7B3C"/>
+          <Button x:Name="SaveButton" Style="{StaticResource Btn}" Content="Save" Width="110" FontWeight="SemiBold"
+                  Foreground="#1F261A" BorderBrush="#88E2C684">
+            <Button.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#DFC88C" Offset="0"/>
+                <GradientStop Color="#B49B60" Offset="1"/>
+              </LinearGradientBrush>
+            </Button.Background>
+          </Button>
         </StackPanel>
       </Border>
     </Grid>

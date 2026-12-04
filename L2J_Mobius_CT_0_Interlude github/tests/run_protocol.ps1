@@ -37,7 +37,7 @@ $tests = @(
     'P110PotionLifecycleTest',
     'P110SkillRegenTest',
     'P110MultisellTest', 'P110NpcMultisellTest', 'P110BotCraftShopTest',
-    'P110InventoryOrderTest', 'P110InventoryWeightTest', 'P110StoreCancelTest', 'P110StoreSelectionTest',
+    'P110InventoryOrderTest', 'P110InventoryWeightTest', 'P110AdenaCountTest', 'P110StoreCancelTest', 'P110StoreSelectionTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageTextTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110DamageNativeTest',
     'P110RestartPointTest',

@@ -1,9 +1,10 @@
 # Living World Launcher (compiled)
 
-A real, compiled Windows launcher for the offline server. It is the single
-self-contained `LivingWorld.exe` the player runs: install nothing, no console
-windows, never touch PowerShell to install or launch. `Start-Server.bat` /
-`Stop-Server.bat` remain as a script-only fallback. It also hosts the config
+A real, compiled Windows launcher for the offline server. It is
+`LivingWorldLauncher\LivingWorld.exe` in the install: a plain self-contained folder
+(the exe plus the .NET runtime and DLLs, nothing packed or compressed), so the
+player installs nothing and never touches PowerShell. `Start-Server.bat` /
+`Stop-Server.bat` stay in the repository as developer fallbacks only. It also hosts the config
 editor (l2admin) in an in-app WebView2 window via its Config Editor button.
 
 ## What it does
@@ -29,8 +30,13 @@ editor (l2admin) in an in-app WebView2 window via its Config Editor button.
   characters and cold simulated bots are both included in the living bot count. Missing or stale
   metrics show `--`, never stale population numbers as live values.
 - **News**: the latest full releases from the public repo.
-- **Update**: downloads and applies the `-patch` overlay with a progress bar;
-  your database and customized configs are never touched.
+- **Update**: downloads the `-patch` overlay into `launcher\downloads`, checks its
+  SHA-256, then stops the server and applies it; your database and customized
+  configs are never touched. The launcher updates itself from its own release
+  (`launcher.json`): it checks the new folder's SHA-256, restarts into it and swaps
+  the folders after the old one closed (`Core/LauncherSelfUpdate.cs`). Older installs
+  with the single-file launcher are moved by the bridge (`Core/Bridge.cs`), see
+  `dist/launcher/README.md`.
 - **Settings**: edits `launcher.ini` in place (comments preserved), so no file
   needs to be hand-edited, and includes a **Set up / configure brain** button
   that runs the interactive `setup_brain.bat` (installs Python, pick Ollama or
@@ -54,15 +60,17 @@ retain the existing Swing windows and do not enable this bridge.
 
 Needs the .NET 8 SDK (build machine only): <https://dotnet.microsoft.com/download/dotnet/8.0>
 
-From the `dist` folder:
+For development, run `build-launcher.bat` from the `dist` folder. It runs
+`dotnet publish -c Release` into `dist\LivingWorldLauncher\`. Publish settings
+(self-contained win-x64 folder, no single file, no compression) live in
+`LivingWorld.csproj`.
 
-```bat
-build-launcher.bat
-```
-
-That runs `dotnet publish -c Release` and copies the result to
-`dist\LivingWorld.exe`. Publish settings (single file, self-contained, win-x64)
-live in `LivingWorld.csproj`.
+Releases: bump `<Version>` in `LivingWorld.csproj` only when the launcher changed,
+then run `build-pack.ps1 -BuildLauncher` (or the workflow's **launcher** input). It
+writes `LivingWorld-launcher.zip` (the folder), the bridge `LivingWorld.exe` (the
+same code as one file, for older installs) and `launcher-version.txt`, which the
+publish job puts in `launcher.json`. A published launcher version is never
+overwritten.
 
 ## Layout
 
@@ -85,7 +93,11 @@ launcher-app/
     ServerCenter.cs         bounded JSONL tail, per-service pause/filter state, live metrics
     ServerLogs.cs           old log cleanup on Play + Collect logs zip
     Boot.cs                 the Play sequence
-    Updater.cs              news feed + patch download/apply
+    Updater.cs              news feed + patch download/apply (SHA-256 checked)
+    Downloads.cs            checked downloads into launcher\downloads
+    LauncherSelfUpdate.cs   launcher.json, staged launcher update and folder swap, start-up cleanup
+    Bridge.cs               moves an old single-file install to LivingWorldLauncher\
+    Shortcut.cs             the optional desktop shortcut
 ```
 
 The Core classes are deliberately free of UI so the boot/stop/update logic can

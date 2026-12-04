@@ -31,6 +31,19 @@ public sealed class LauncherPaths
     public string GameJar => Path.Combine(LibsDir, "GameServer.jar");
     public string DbInstallerDir => Path.Combine(DistDir, "db_installer");
 
+    // The launcher itself: a plain folder at the install root (LivingWorldLauncher\LivingWorld.exe).
+    public const string AppFolderName = "LivingWorldLauncher";
+    public const string ExeName = "LivingWorld.exe";
+    public string AppDir => Path.Combine(DistDir, AppFolderName);
+    public string AppExe => Path.Combine(AppDir, ExeName);
+    // The single-file launcher of older installs (and the bridge that replaces it) sat at the root.
+    public string RootExe => Path.Combine(DistDir, ExeName);
+    // Downloads and staged updates stay inside the install, not in %TEMP%.
+    public string DownloadsDir => Path.Combine(LauncherDir, "downloads");
+    public string ShortcutOfferedMarker => Path.Combine(LauncherDir, ".shortcut_offered");
+    // A source checkout (dist\ with launcher-app\ next to it) is never cleaned or migrated.
+    public bool IsSourceCheckout => Directory.Exists(Path.Combine(DistDir, "launcher-app"));
+
     public LauncherPaths(string distDir) => DistDir = distDir;
 
     public static LauncherPaths Discover()

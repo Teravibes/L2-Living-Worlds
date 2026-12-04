@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly LauncherPaths _paths;
     private Config _cfg;
     private readonly Updater _updater;
+    private readonly LauncherSelfUpdate _launcherUpdate;
     private readonly DispatcherTimer _statusTimer;
     private readonly DiscordPresence _discord;
 
@@ -26,6 +27,7 @@ public partial class MainWindow : Window
     private bool _busy;
     private ServerCenterWindow? _serverCenter;
     private UpdateInfo? _pendingUpdate;
+    private LauncherRelease? _pendingLauncher;
 
     // Last port probe results, so UI code can read server state without probing
     // on the dispatcher thread. A closed loopback port takes the full 600 ms
@@ -46,12 +48,10 @@ public partial class MainWindow : Window
         _paths = LauncherPaths.Discover();
         _cfg = Config.Load(new Ini(_paths.IniPath));
         _updater = new Updater(_paths);
-
-        // Remove a leftover LivingWorld.exe.old from a previous self-update.
-        Updater.CleanupOldExe();
+        _launcherUpdate = new LauncherSelfUpdate(_paths);
 
         LoadBackground();
-        VersionText.Text = "Version: " + Coalesce(_updater.InstalledTag(), "unknown");
+        VersionText.Text = VersionLine(Coalesce(_updater.InstalledTag(), "unknown"));
 
         // Window chrome.
         TitleBar.MouseLeftButtonDown += (_, __) => { try { DragMove(); } catch { } };
@@ -88,6 +88,10 @@ public partial class MainWindow : Window
 
         Loaded += async (_, __) =>
         {
+            // Leftovers of a finished launcher update, the old root exe and the old script
+            // launchers. Can wait a few seconds for a closing bridge, so off the UI thread.
+            await Task.Run(() => LauncherSelfUpdate.CleanupAfterStart(_paths, UiLog));
+            OfferDesktopShortcut();
             await LoadNewsAsync();
             await CheckUpdatesAsync(verbose: false);
         };
@@ -470,23 +474,31 @@ public partial class MainWindow : Window
     {
         if (_busy) return;
 
-        if (_pendingUpdate == null)
+        if (_pendingUpdate == null && _pendingLauncher == null)
         {
             UpdateButton.IsEnabled = false;
-            var before = _pendingUpdate;
             await CheckUpdatesAsync(verbose: true);
             UpdateButton.IsEnabled = true;
-            if (_pendingUpdate == null || _pendingUpdate == before) return;
+            if (_pendingUpdate == null && _pendingLauncher == null) return;
         }
 
-        var info = _pendingUpdate;
-        if (info == null) return;
+        if (_pendingUpdate != null && !await ApplyServerUpdateAsync(_pendingUpdate))
+            return;
 
+        if (_pendingLauncher != null)
+            await ApplyLauncherUpdateAsync(_pendingLauncher);
+
+        ShowPendingUpdates();
+    }
+
+    // Returns false when the player cancelled or the update failed.
+    private async Task<bool> ApplyServerUpdateAsync(UpdateInfo info)
+    {
         var answer = MessageBox.Show(
             $"Update {info.InstalledTag}  ->  {info.LatestTag}?\n\n" +
-            "This stops the server, then overlays the patch. Your database is not touched. Changed config files are installed at the next server start: your old files are saved in config-backup and the settings you changed are kept.",
+            "The patch is downloaded and checked first, then the server is stopped and the patch applied. Your database is not touched. Changed config files are installed at the next server start: your old files are saved in config-backup and the settings you changed are kept.",
             "Living World Launcher", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return;
+        if (answer != MessageBoxResult.Yes) return false;
 
         SetBusy(true);
         LogBox.Clear();
@@ -496,31 +508,10 @@ public partial class MainWindow : Window
         try
         {
             await _updater.ApplyPatchAsync(info.LatestTag, progress, UiLog, stopServers);
-            VersionText.Text = "Version: " + info.LatestTag;
-
-            // The launcher exe ships as its own release asset (too large for the
-            // patch). If a newer one is published, swap it in for the next launch.
-            try
-            {
-                var exeUrl = await _updater.LauncherExeUpdateUrlAsync(info.LatestTag);
-                if (exeUrl != null)
-                {
-                    SetStage("Updating the launcher ...", 0);
-                    await _updater.RefreshLauncherExeAsync(exeUrl, progress, UiLog);
-                    MessageBox.Show(
-                        "The launcher itself was updated. Close and reopen LivingWorld.exe to run the new version.",
-                        "Living World Launcher", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log("[warn] launcher self-update skipped: " + ex.Message);
-            }
-
-            UpdateText.Text = "";
-            UpdateButton.Content = "Check for updates";
+            VersionText.Text = VersionLine(info.LatestTag);
             _pendingUpdate = null;
             SetStage("Update complete.", 1);
+            return true;
         }
         catch (LauncherException ex) { Log("[FAIL] " + ex.Message); SetStage("Update failed - see the log.", 0); }
         catch (Exception ex) { Log("[FAIL] " + ex.Message); SetStage("Update failed - see the log.", 0); }
@@ -529,31 +520,82 @@ public partial class MainWindow : Window
             SetBusy(false);
             RefreshStatus();
         }
+        return false;
+    }
+
+    // The launcher updates itself from its own release: download and check the new folder,
+    // then restart into it. The servers keep running while the launcher restarts.
+    private async Task ApplyLauncherUpdateAsync(LauncherRelease release)
+    {
+        var answer = MessageBox.Show(
+            $"A new launcher is available ({LauncherSelfUpdate.RunningVersion()}  ->  {release.Version}).\n\n" +
+            "Download it and restart the launcher now? A running server keeps running.",
+            "Living World Launcher", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+
+        SetBusy(true);
+        SetStage($"Updating the launcher to {release.Version} ...", 0);
+        var progress = new System.Progress<double>(v => Progress.Value = v);
+        try
+        {
+            var staged = await _launcherUpdate.StageAsync(release, progress, UiLog);
+            SetStage("Restarting the launcher ...", 1);
+            LauncherSelfUpdate.StartFinish(staged);
+            Application.Current.Shutdown();
+        }
+        catch (LauncherException ex) { Log("[FAIL] " + ex.Message); SetStage("Launcher update failed - see the log.", 0); SetBusy(false); }
+        catch (Exception ex) { Log("[FAIL] " + ex.Message); SetStage("Launcher update failed - see the log.", 0); SetBusy(false); }
     }
 
     private async Task CheckUpdatesAsync(bool verbose)
     {
+        string? error = null;
+        try { _pendingUpdate = await _updater.CheckAsync(); }
+        catch (Exception ex) { error = ex.Message; }
+        try { _pendingLauncher = await _launcherUpdate.CheckAsync(); }
+        catch (Exception ex) { if (_launcherUpdate.CanSelfUpdate) error ??= ex.Message; }
+
+        ShowPendingUpdates();
+        if (!verbose) return;
+        if (error != null)
+            MessageBox.Show("Could not check for updates:\n" + error, "Living World Launcher",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        else if (_pendingUpdate == null && _pendingLauncher == null)
+            MessageBox.Show("You are up to date.", "Living World Launcher",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void ShowPendingUpdates()
+    {
+        var parts = new List<string>();
+        if (_pendingUpdate != null) parts.Add("Update available: " + _pendingUpdate.LatestTag);
+        if (_pendingLauncher != null) parts.Add("New launcher: " + _pendingLauncher.Version);
+        UpdateText.Text = string.Join("   ", parts);
+        UpdateButton.Content = parts.Count > 0 ? "Update now" : "Check for updates";
+    }
+
+    private static string VersionLine(string serverTag) =>
+        $"Version: {serverTag}   Launcher: {LauncherSelfUpdate.RunningVersion()}";
+
+    // Once per install: the launcher lives in LivingWorldLauncher\, so offer a desktop shortcut.
+    private void OfferDesktopShortcut()
+    {
+        if (_paths.IsSourceCheckout || !LauncherSelfUpdate.SamePath(Environment.ProcessPath, _paths.AppExe)) return;
+        if (File.Exists(_paths.ShortcutOfferedMarker)) return;
+        try { File.WriteAllText(_paths.ShortcutOfferedMarker, DateTime.Now.ToString("s")); } catch { return; }
+
+        var lnk = Shortcut.DesktopPath();
+        if (File.Exists(lnk)) return;
+        var answer = MessageBox.Show(
+            "The launcher now lives in the LivingWorldLauncher folder of your server.\n\nPut a \"Living World\" shortcut on your desktop?",
+            "Living World Launcher", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
         try
         {
-            var info = await _updater.CheckAsync();
-            if (info != null)
-            {
-                _pendingUpdate = info;
-                UpdateText.Text = "Update available: " + info.LatestTag;
-                UpdateButton.Content = "Update now";
-            }
-            else if (verbose)
-            {
-                MessageBox.Show("You are up to date.", "Living World Launcher",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-            }
+            Shortcut.Create(lnk, _paths.AppExe, _paths.AppDir, "Living World Launcher");
+            Log("Desktop shortcut created.");
         }
-        catch (Exception ex)
-        {
-            if (verbose)
-                MessageBox.Show("Could not check for updates:\n" + ex.Message, "Living World Launcher",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        catch (Exception ex) { Log("[warn] Could not create the desktop shortcut: " + ex.Message); }
     }
 
     // ---- news -------------------------------------------------------------

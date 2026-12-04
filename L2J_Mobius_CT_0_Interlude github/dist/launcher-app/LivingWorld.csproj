@@ -1,15 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Living World Launcher - a compiled, self-contained Windows launcher for the
-    offline server. Build a no-install player exe with:
+    Living World Launcher - a compiled Windows launcher for the offline server.
 
-        dotnet publish -c Release
+    The player build is a plain folder (dotnet publish -c Release): a small
+    LivingWorld.exe with its .NET runtime and DLLs next to it, nothing packed or
+    compressed and nothing unpacked at run time. build-pack.ps1 -BuildLauncher
+    publishes it into LivingWorldLauncher\ and zips it as LivingWorld-launcher.zip.
 
-    which produces a single LivingWorld.exe (win-x64, bundled .NET runtime).
-    build-launcher.bat in the dist folder wraps this and copies the exe next to
-    game\ / login\ so a double-click boots the whole stack. No PowerShell is
-    involved in the player's install or launch path.
+    The launcher has its own version (Version below). Bump it only when the
+    launcher code changes: one version is one set of bytes, reused by every
+    server release until the next launcher release, so antivirus reputation is
+    not reset each release.
+
+    The bridge build (the same code as one self-contained file, for installs
+    whose old launcher can only swap a single LivingWorld.exe) is made with
+        dotnet publish -c Release -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+    It moves the install to the folder layout on its first start (Core/Bridge.cs).
   -->
 
   <PropertyGroup>
@@ -24,22 +31,25 @@
     <RootNamespace>LivingWorld</RootNamespace>
     <AssemblyTitle>Living World Launcher</AssemblyTitle>
     <Product>Living World Launcher</Product>
-    <Version>0.1.14</Version>
+    <Version>1.0.0</Version>
+    <Company>L2 Living Worlds</Company>
+    <Authors>L2 Living Worlds</Authors>
+    <Description>Living World Launcher: starts, stops and updates the L2 Living Worlds offline server.</Description>
+    <Copyright>L2 Living Worlds</Copyright>
     <ApplicationIcon>..\launcher\assets\launcher.ico</ApplicationIcon>
 
-    <!-- No-install player build: one self-contained exe with the runtime inside. -->
+    <!-- No-install player build: a self-contained folder with the runtime inside.
+         Not single file and never compressed (see the note above). -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishSingleFile>false</PublishSingleFile>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- Hosts tools\l2admin\index.html as the in-app Config Editor window. The
-         managed DLLs and the native WebView2Loader ride inside the published exe
-         (IncludeNativeLibrariesForSelfExtract), so nothing extra ships alongside.
+         managed DLLs and the native WebView2Loader are published next to the exe.
          The WebView2 Evergreen RUNTIME is still expected on the player's PC. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>

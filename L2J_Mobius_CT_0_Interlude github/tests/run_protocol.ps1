@@ -32,6 +32,7 @@ $tests = @(
     'P110FriendManagerTest',
     'P110OlympiadTest',
     'P110FriendInviteTest',
+    'P110ManorTest',
     'P110UnequipDragTest',
     'P110GmMenuTest',
     'P110Nov30Test',

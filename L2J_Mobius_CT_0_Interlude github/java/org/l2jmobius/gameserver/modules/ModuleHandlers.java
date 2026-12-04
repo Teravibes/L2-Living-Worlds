@@ -21,9 +21,11 @@
 package org.l2jmobius.gameserver.modules;
 
 import java.util.Arrays;
+import java.util.Objects;
 
 import org.l2jmobius.gameserver.handler.AdminCommandHandler;
 import org.l2jmobius.gameserver.handler.BypassHandler;
+import org.l2jmobius.gameserver.handler.CommunityBoardOverrides;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
 import org.l2jmobius.gameserver.handler.EffectHandler;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
@@ -33,6 +35,7 @@ import org.l2jmobius.gameserver.handler.IParseBoardHandler;
 import org.l2jmobius.gameserver.handler.ITargetTypeHandler;
 import org.l2jmobius.gameserver.handler.IVoicedCommandHandler;
 import org.l2jmobius.gameserver.handler.ItemHandler;
+import org.l2jmobius.gameserver.handler.StockBoard;
 import org.l2jmobius.gameserver.handler.TargetHandler;
 import org.l2jmobius.gameserver.handler.VoicedCommandHandler;
 import org.l2jmobius.gameserver.model.effects.AbstractEffect;
@@ -145,5 +148,33 @@ public class ModuleHandlers
 	{
 		CommunityBoardHandler.getInstance().addNavigationTab(label, bypass);
 		_handles.record("community board tab " + label);
+	}
+
+	/**
+	 * Replaces one of the stock Community Board navigation pages with the module's own. While any module replaced a
+	 * page its navigation button is hidden (whatever {@code CommunityHideDisabledButtons} says) and the stock commands
+	 * and {@code _bbstop;<page>/...} pages of it are refused. Register the module's own page with
+	 * {@link #registerBoard} and {@link #registerBoardTab}; its commands must not start with a refused stock command.
+	 * The stock board configuration is never changed. Inert until a module calls this.
+	 * @param page the stock page to replace
+	 */
+	public void replaceStockBoard(StockBoard page)
+	{
+		CommunityBoardOverrides.replace(Objects.requireNonNull(page));
+		_handles.record("replaces stock board " + page);
+	}
+
+	/**
+	 * Sets the module's Community Board home: the page Alt+B, the board window's Home tab and the navigation Home
+	 * button open instead of the stock home. First result: the first module by priority (higher first, then ascending
+	 * id) that sets one wins. It applies only while {@code BBSDefault} in General.ini is the stock {@code _bbshome};
+	 * an owner who changed it keeps their choice.
+	 * @param command the command of a board handler registered with {@link #registerBoard}
+	 * @throws IllegalArgumentException if the command is empty or is a stock home command
+	 */
+	public void setBoardHome(String command)
+	{
+		CommunityBoardOverrides.setHome(command);
+		_handles.record("community board home " + command);
 	}
 }

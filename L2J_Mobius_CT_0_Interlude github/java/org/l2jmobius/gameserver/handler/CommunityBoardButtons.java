@@ -29,6 +29,7 @@ import org.l2jmobius.gameserver.config.custom.PremiumSystemConfig;
  * <li>A button whose feature is switched off in CommunityBoard.ini is hidden when CommunityHideDisabledButtons is on
  * (Buffer when buffs and heal are off, Merchant when multisells are off, and so on).</li>
  * <li>A button named in CommunityHiddenButtons is always hidden. This covers module tabs too.</li>
+ * <li>A button for a stock page a module replaced is always hidden.</li>
  * </ul>
  * Hiding only removes the button. The feature itself is controlled by its own Enable setting.
  */
@@ -55,16 +56,24 @@ public final class CommunityBoardButtons
 	
 	/**
 	 * @param page the {@code _bbstop;} page the button opens, for example {@code buffer/main.html}
-	 * @return true when the feature behind that page is switched off and such buttons should be hidden
+	 * @return true when a module replaced that page, or its feature is switched off and such buttons should be hidden
 	 */
 	public static boolean isFeatureOff(String page)
 	{
-		if (!CommunityBoardConfig.COMMUNITY_HIDE_DISABLED_BUTTONS || (page == null))
+		if (page == null)
 		{
 			return false;
 		}
 		final int slash = page.indexOf('/');
 		if (slash < 0)
+		{
+			return false;
+		}
+		if (CommunityBoardOverrides.isReplaced(page.substring(0, slash)))
+		{
+			return true; // a module replaced this page: always hidden, whatever CommunityHideDisabledButtons says
+		}
+		if (!CommunityBoardConfig.COMMUNITY_HIDE_DISABLED_BUTTONS)
 		{
 			return false;
 		}

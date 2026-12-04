@@ -150,6 +150,15 @@ it must be created.
   when no module adds a tab, so a server without such modules is unchanged. The column only shows with
   `CustomCommunityBoard = True` (`config/Custom/CommunityBoard.ini`), which this pack ships on. A page built by a module should
   load `navigation.html` and replace its own `%navigation%` marker the way the stock board pages do.
+  `replaceStockBoard(StockBoard)` (`BUFFER`, `GATEKEEPER`, `MERCHANT`, `DELEVEL`, `PREMIUM`) replaces one of the stock
+  navigation pages: its button is hidden whatever `CommunityHideDisabledButtons` says, and its stock commands
+  (`_bbsbuff`, `_bbsheal`, `_bbsteleport`, `_bbsmultisell`, `_bbsexcmultisell`, `_bbssell`, `_bbsdelevel`,
+  `_bbspremium`) and `_bbstop;<page>/` pages are refused in `CommunityBoardHandler.handleParseCommand`. The stock
+  `CommunityBoardConfig` flags are never written. `setBoardHome(command)` sets the module's board home (first result:
+  the first module by priority, then ascending id). It applies only while `BBSDefault` is the stock `_bbshome`; then
+  Alt+B (`RequestShowBoard`), `_bbshome`, `_bbstop` and `_bbstop;home.html` (the navigation Home button) open the
+  module home through `CommunityBoardHandler.getHomeCommand()` and the reroute in `handleParseCommand`. Both are inert
+  until a module registers them.
 - Event listeners (available). The event system (`@RegisterEvent`, `ListenerRegisterType`, the `On*` holders)
   lets a module react to game moments without touching the class that fires them. This is the first tool to
   reach for. If an event exists, no platform change is needed. A module registers through `context.events()`,

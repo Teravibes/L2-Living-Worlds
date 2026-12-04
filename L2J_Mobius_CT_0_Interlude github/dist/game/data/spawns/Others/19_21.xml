@@ -17,7 +17,7 @@
 		<npc id="20011" x="-10563" y="100446" z="-2714" heading="60304" respawnDelay="30" /> <!-- Vuku Orc Archer -->
 		<npc id="20023" x="-20340" y="99086" z="-3727" heading="32882" respawnDelay="30" /> <!-- Shadow Beast -->
 		<npc id="20023" x="-18713" y="99023" z="-3714" heading="9864" respawnDelay="30" /> <!-- Shadow Beast -->
-		<npc id="20023" x="-15216" y="99452" z="-3632" heading="0" respawnDelay="30" /> <!-- Shadow Beast -->
+		<npc id="20023" x="-15216" y="99452" z="-3168" heading="0" respawnDelay="30" /> <!-- Shadow Beast -->
 		<npc id="20023" x="-13683" y="99116" z="-3158" heading="12669" respawnDelay="30" /> <!-- Shadow Beast -->
 		<npc id="20023" x="-11908" y="98839" z="-3169" heading="9162" respawnDelay="30" /> <!-- Shadow Beast -->
 		<npc id="20023" x="-11008" y="101107" z="-2727" heading="25578" respawnDelay="30" /> <!-- Shadow Beast -->
@@ -43,10 +43,10 @@
 		<npc id="20032" x="-1671" y="99491" z="-3727" heading="50583" respawnDelay="30" /> <!-- Pinrul -->
 		<npc id="20032" x="-1250" y="100219" z="-3727" heading="242" respawnDelay="30" /> <!-- Pinrul -->
 		<npc id="20055" x="-27296" y="130944" z="-3684" heading="21991" respawnDelay="20" /> <!-- Wandering Eye -->
-		<npc id="20358" x="-7043" y="109634" z="-3972" heading="0" respawnDelay="30" /> <!-- Ratman Hunter -->
+		<npc id="20358" x="-7043" y="109634" z="-3024" heading="0" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-6850" y="114634" z="-3354" heading="27017" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-6840" y="112488" z="-3292" heading="25268" respawnDelay="30" /> <!-- Ratman Hunter -->
-		<npc id="20358" x="-6742" y="108744" z="-3972" heading="0" respawnDelay="30" /> <!-- Ratman Hunter -->
+		<npc id="20358" x="-6742" y="108744" z="-3072" heading="0" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-6676" y="113029" z="-3356" heading="13314" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-5984" y="110715" z="-3259" heading="6924" respawnDelay="30" /> <!-- Ratman Hunter -->
 		<npc id="20358" x="-5783" y="109895" z="-3236" heading="36700" respawnDelay="30" /> <!-- Ratman Hunter -->
@@ -75,11 +75,11 @@
 		<npc id="20359" x="-23089" y="130525" z="-3664" heading="47689" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20360" x="-6959" y="101607" z="-2869" heading="30244" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-6114" y="101550" z="-3038" heading="35154" respawnDelay="30" /> <!-- Ratman Spy -->
-		<npc id="20360" x="-5238" y="100204" z="-3916" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
+		<npc id="20360" x="-5238" y="100204" z="-3560" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-5148" y="100813" z="-3286" heading="38602" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-5073" y="104523" z="-2896" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-4936" y="103952" z="-2995" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
-		<npc id="20360" x="-4735" y="100382" z="-3916" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
+		<npc id="20360" x="-4735" y="100382" z="-3416" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-4678" y="102782" z="-3185" heading="2791" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-4634" y="103774" z="-3097" heading="0" respawnDelay="30" /> <!-- Ratman Spy -->
 		<npc id="20360" x="-4458" y="99340" z="-3677" heading="23887" respawnDelay="30" /> <!-- Ratman Spy -->
@@ -137,7 +137,7 @@
 		<npc id="20919" x="-24366" y="122255" z="-3679" heading="39103" respawnDelay="32" /> <!-- Maille Lizardman -->
 		<npc id="20919" x="-23071" y="122420" z="-3616" heading="14355" respawnDelay="32" /> <!-- Maille Lizardman -->
 		<npc id="20919" x="-23057" y="122760" z="-3624" heading="4409" respawnDelay="32" /> <!-- Maille Lizardman -->
-		<npc id="20919" x="-22750" y="118068" z="-3398" heading="0" respawnDelay="32" /> <!-- Maille Lizardman -->
+		<npc id="20919" x="-22750" y="118068" z="-3896" heading="0" respawnDelay="32" /> <!-- Maille Lizardman -->
 		<npc id="20919" x="-22649" y="119314" z="-3398" heading="0" respawnDelay="32" /> <!-- Maille Lizardman -->
 		<npc id="20919" x="-22597" y="118882" z="-3668" heading="55860" respawnDelay="32" /> <!-- Maille Lizardman -->
 		<npc id="20919" x="-22140" y="123387" z="-3551" heading="1720" respawnDelay="32" /> <!-- Maille Lizardman -->
@@ -191,10 +191,10 @@
 		<npc id="20921" x="-31413" y="107838" z="-3408" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
 		<npc id="20921" x="-31333" y="113322" z="-2672" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
 		<npc id="20921" x="-31314" y="108728" z="-3564" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
-		<npc id="20921" x="-31033" y="112076" z="-2527" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
+		<npc id="20921" x="-31033" y="112076" z="-2968" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
 		<npc id="20921" x="-30761" y="106467" z="-3303" heading="46454" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
-		<npc id="20921" x="-30731" y="111898" z="-2527" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
-		<npc id="20921" x="-30530" y="112610" z="-2527" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
+		<npc id="20921" x="-30731" y="111898" z="-3136" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
+		<npc id="20921" x="-30530" y="112610" z="-2968" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
 		<npc id="20921" x="-30306" y="107304" z="-3447" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
 		<npc id="20921" x="-30104" y="106948" z="-3451" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
 		<npc id="20921" x="-30007" y="123594" z="-3398" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Guard -->
@@ -245,16 +245,16 @@
 		<npc id="20922" x="-31937" y="113322" z="-2527" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-31741" y="112378" z="-2688" heading="12040" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-31487" y="105866" z="-3032" heading="30885" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
-		<npc id="20922" x="-31458" y="103154" z="-3672" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
+		<npc id="20922" x="-31458" y="103154" z="-3096" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-31421" y="105362" z="-3018" heading="12500" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-31134" y="111542" z="-3077" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
-		<npc id="20922" x="-30954" y="103688" z="-3672" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
-		<npc id="20922" x="-30932" y="111898" z="-2288" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
+		<npc id="20922" x="-30954" y="103688" z="-3224" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
+		<npc id="20922" x="-30932" y="111898" z="-3080" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-30910" y="107660" z="-3458" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-30811" y="108194" z="-3561" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-30805" y="105715" z="-3178" heading="64554" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
-		<npc id="20922" x="-30752" y="104756" z="-3672" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
-		<npc id="20922" x="-30652" y="103510" z="-3672" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
+		<npc id="20922" x="-30752" y="104756" z="-3184" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
+		<npc id="20922" x="-30652" y="103510" z="-3296" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-30609" y="108906" z="-3593" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-30430" y="112788" z="-2973" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-30306" y="109084" z="-3621" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
@@ -285,11 +285,11 @@
 		<npc id="20922" x="-23175" y="99006" z="-3812" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20922" x="-23077" y="100325" z="-3622" heading="43412" respawnDelay="32" /> <!-- Maille Lizardman Warrior -->
 		<npc id="20923" x="-32138" y="104299" z="-2802" heading="5341" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
-		<npc id="20923" x="-31815" y="102134" z="-3916" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
-		<npc id="20923" x="-31660" y="103510" z="-3672" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
-		<npc id="20923" x="-31411" y="101778" z="-3916" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
+		<npc id="20923" x="-31815" y="102134" z="-3160" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
+		<npc id="20923" x="-31660" y="103510" z="-3008" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
+		<npc id="20923" x="-31411" y="101778" z="-3320" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
 		<npc id="20923" x="-31256" y="104222" z="-3069" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
-		<npc id="20923" x="-30808" y="101066" z="-3916" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
+		<npc id="20923" x="-30808" y="101066" z="-3512" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
 		<npc id="20923" x="-30752" y="103332" z="-3069" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
 		<npc id="20923" x="-30630" y="98409" z="-3727" heading="44218" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
 		<npc id="20923" x="-30606" y="102490" z="-3344" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Shaman -->
@@ -326,9 +326,9 @@
 		<npc id="20924" x="-32712" y="104766" z="-2693" heading="57603" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
 		<npc id="20924" x="-31458" y="103510" z="-3069" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
 		<npc id="20924" x="-31399" y="100346" z="-3614" heading="62916" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
-		<npc id="20924" x="-31311" y="102312" z="-3916" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
-		<npc id="20924" x="-30954" y="104400" z="-3672" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
-		<npc id="20924" x="-30606" y="101778" z="-3916" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
+		<npc id="20924" x="-31311" y="102312" z="-3248" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
+		<npc id="20924" x="-30954" y="104400" z="-3176" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
+		<npc id="20924" x="-30606" y="101778" z="-3416" heading="0" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
 		<npc id="20924" x="-30396" y="99271" z="-3726" heading="24382" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
 		<npc id="20924" x="-29984" y="102962" z="-3474" heading="29276" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
 		<npc id="20924" x="-29814" y="103963" z="-3428" heading="14602" respawnDelay="32" /> <!-- Maille Lizardman Matriarch -->
@@ -363,12 +363,12 @@
 		<npc id="20925" x="-32172" y="106412" z="-2914" heading="23584" respawnDelay="32" /> <!-- Giant Araneid -->
 		<npc id="20925" x="-31838" y="112076" z="-2688" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
 		<npc id="20925" x="-31736" y="112610" z="-2640" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
-		<npc id="20925" x="-31222" y="117672" z="-3702" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
+		<npc id="20925" x="-31222" y="117672" z="-3032" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
 		<npc id="20925" x="-31033" y="111720" z="-3055" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
 		<npc id="20925" x="-31033" y="112432" z="-2896" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
 		<npc id="20925" x="-30832" y="112432" z="-2952" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
-		<npc id="20925" x="-30820" y="116960" z="-3702" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
-		<npc id="20925" x="-30618" y="116604" z="-3702" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
+		<npc id="20925" x="-30820" y="116960" z="-3256" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
+		<npc id="20925" x="-30618" y="116604" z="-3304" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
 		<npc id="20925" x="-30306" y="108728" z="-3613" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
 		<npc id="20925" x="-29981" y="118408" z="-3589" heading="2437" respawnDelay="32" /> <!-- Giant Araneid -->
 		<npc id="20925" x="-29913" y="116070" z="-3702" heading="0" respawnDelay="32" /> <!-- Giant Araneid -->
@@ -403,14 +403,14 @@
 		<npc id="20926" x="-31938" y="111898" z="-2680" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-31938" y="114034" z="-2564" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-31636" y="112788" z="-2632" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
-		<npc id="20926" x="-31423" y="116604" z="-3702" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
-		<npc id="20926" x="-31423" y="116960" z="-3702" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
+		<npc id="20926" x="-31423" y="116604" z="-3032" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
+		<npc id="20926" x="-31423" y="116960" z="-3040" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-31033" y="112788" z="-2808" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-31011" y="108550" z="-3568" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-30997" y="112920" z="-2799" heading="7133" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-30782" y="118416" z="-3236" heading="39805" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-30687" y="106060" z="-3276" heading="31350" respawnDelay="32" /> <!-- Poison Araneid -->
-		<npc id="20926" x="-30329" y="112610" z="-2527" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
+		<npc id="20926" x="-30329" y="112610" z="-2984" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-30259" y="113645" z="-2999" heading="19232" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-30069" y="113184" z="-3045" heading="57687" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-29500" y="108372" z="-3656" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
@@ -423,7 +423,7 @@
 		<npc id="20926" x="-28869" y="107616" z="-3605" heading="24782" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28732" y="113744" z="-3413" heading="60611" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28626" y="120826" z="-3725" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
-		<npc id="20926" x="-28594" y="108550" z="-3713" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
+		<npc id="20926" x="-28594" y="108534" z="-3712" heading="0" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28315" y="115334" z="-3673" heading="29592" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28177" y="121999" z="-3652" heading="28526" respawnDelay="32" /> <!-- Poison Araneid -->
 		<npc id="20926" x="-28108" y="122783" z="-3622" heading="23917" respawnDelay="32" /> <!-- Poison Araneid -->
@@ -502,7 +502,7 @@
 		<npc id="21093" x="-6408" y="109488" z="-3144" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-6331" y="110410" z="-3177" heading="30954" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-6286" y="108872" z="-3156" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
-		<npc id="21093" x="-5781" y="115928" z="-3796" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
+		<npc id="21093" x="-5781" y="115928" z="-3344" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-5715" y="108708" z="-3201" heading="0" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-5521" y="114886" z="-3347" heading="62586" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->
 		<npc id="21093" x="-5455" y="107626" z="-3157" heading="57133" respawnDelay="30" /> <!-- Ratman Sub Chieftain -->

@@ -12,8 +12,8 @@
 		<npc id="20050" x="-35342" y="137644" z="-3604" heading="0" respawnDelay="21" /> <!-- Arachnid Predator -->
 		<npc id="20050" x="-34298" y="135205" z="-3905" heading="63643" respawnDelay="21" /> <!-- Arachnid Predator -->
 		<npc id="20053" x="-49868" y="149683" z="-2743" heading="6444" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
-		<npc id="20053" x="-49354" y="148422" z="-3164" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
-		<npc id="20053" x="-48067" y="146574" z="-3085" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
+		<npc id="20053" x="-49354" y="148422" z="-2736" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
+		<npc id="20053" x="-46292" y="145653" z="-3016" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
 		<npc id="20053" x="-47314" y="143340" z="-2888" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
 		<npc id="20053" x="-47218" y="141785" z="-2941" heading="53845" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
 		<npc id="20053" x="-47012" y="143874" z="-2848" heading="0" respawnDelay="27" /> <!-- Ol Mahum Patrol -->
@@ -28,12 +28,12 @@
 		<npc id="20055" x="-48057" y="135260" z="-2315" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-47534" y="134908" z="-2315" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-45070" y="135956" z="-2833" heading="22093" respawnDelay="20" /> <!-- Wandering Eye -->
-		<npc id="20055" x="-44573" y="131746" z="-3176" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
-		<npc id="20055" x="-44472" y="131568" z="-3176" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
+		<npc id="20055" x="-44573" y="131746" z="-2784" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
+		<npc id="20055" x="-44472" y="131568" z="-2776" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-43795" y="135045" z="-2894" heading="23863" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-42886" y="131376" z="-2837" heading="27370" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-42604" y="133643" z="-2968" heading="10234" respawnDelay="20" /> <!-- Wandering Eye -->
-		<npc id="20055" x="-36458" y="136158" z="-3536" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
+		<npc id="20055" x="-36458" y="136158" z="-3232" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-36015" y="133185" z="-3085" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-35919" y="131938" z="-2850" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-35858" y="134423" z="-3257" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
@@ -61,7 +61,7 @@
 		<npc id="20058" x="-50555" y="143460" z="-2889" heading="15531" respawnDelay="20" /> <!-- Ol Mahum Guard -->
 		<npc id="20058" x="-49994" y="150719" z="-2780" heading="23679" respawnDelay="20" /> <!-- Ol Mahum Guard -->
 		<npc id="20058" x="-49727" y="144522" z="-2640" heading="0" respawnDelay="20" /> <!-- Ol Mahum Guard -->
-		<npc id="20058" x="-49656" y="148600" z="-3164" heading="0" respawnDelay="20" /> <!-- Ol Mahum Guard -->
+		<npc id="20058" x="-49656" y="148600" z="-2736" heading="0" respawnDelay="20" /> <!-- Ol Mahum Guard -->
 		<npc id="20058" x="-49563" y="146998" z="-2791" heading="25321" respawnDelay="20" /> <!-- Ol Mahum Guard -->
 		<npc id="20058" x="-49360" y="143242" z="-2644" heading="0" respawnDelay="20" /> <!-- Ol Mahum Guard -->
 		<npc id="20058" x="-47930" y="147942" z="-2943" heading="28290" respawnDelay="20" /> <!-- Ol Mahum Guard -->
@@ -109,7 +109,7 @@
 		<npc id="20066" x="-58609" y="135970" z="-2437" heading="64902" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-58184" y="137488" z="-2784" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-58140" y="138730" z="-2747" heading="27575" respawnDelay="20" /> <!-- Ol Mahum Captain -->
-		<npc id="20066" x="-57300" y="134414" z="-2680" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
+		<npc id="20066" x="-57300" y="134414" z="-2000" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-54870" y="136354" z="-2747" heading="60916" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-54634" y="135848" z="-2904" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
 		<npc id="20066" x="-53724" y="140620" z="-2856" heading="0" respawnDelay="20" /> <!-- Ol Mahum Captain -->
@@ -131,7 +131,7 @@
 		<npc id="20359" x="-37233" y="135308" z="-3000" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-36695" y="134792" z="-3040" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-35066" y="132583" z="-3192" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
-		<npc id="20359" x="-34892" y="133080" z="-3968" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
+		<npc id="20359" x="-34892" y="133080" z="-3264" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-34331" y="131807" z="-3162" heading="0" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20359" x="-33223" y="134072" z="-3774" heading="37765" respawnDelay="20" /> <!-- Ratman Warrior -->
 		<npc id="20436" x="-60540" y="136909" z="-2339" heading="31046" respawnDelay="27" /> <!-- Ol Mahum Supplier -->
@@ -157,7 +157,7 @@
 		<npc id="20437" x="-49614" y="140172" z="-2874" heading="28319" respawnDelay="27" /> <!-- Ol Mahum Recruit -->
 		<npc id="20437" x="-49072" y="150020" z="-2824" heading="6279" respawnDelay="27" /> <!-- Ol Mahum Recruit -->
 		<npc id="20437" x="-48732" y="140400" z="-2808" heading="0" respawnDelay="27" /> <!-- Ol Mahum Recruit -->
-		<npc id="20437" x="-48549" y="148778" z="-3164" heading="0" respawnDelay="27" /> <!-- Ol Mahum Recruit -->
+		<npc id="20437" x="-48549" y="148778" z="-2824" heading="0" respawnDelay="27" /> <!-- Ol Mahum Recruit -->
 		<npc id="20437" x="-48212" y="149589" z="-3002" heading="54076" respawnDelay="27" /> <!-- Ol Mahum Recruit -->
 		<npc id="20437" x="-46938" y="147495" z="-2971" heading="1711" respawnDelay="27" /> <!-- Ol Mahum Recruit -->
 		<npc id="20437" x="-46407" y="144225" z="-2967" heading="61052" respawnDelay="27" /> <!-- Ol Mahum Recruit -->
@@ -184,7 +184,7 @@
 		<npc id="20439" x="-56960" y="140976" z="-2776" heading="0" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-56931" y="138292" z="-2704" heading="21862" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-56408" y="136122" z="-2730" heading="11315" respawnDelay="27" /> <!-- Ol Mahum Officer -->
-		<npc id="20439" x="-55888" y="139860" z="-2764" heading="0" respawnDelay="27" /> <!-- Ol Mahum Officer -->
+		<npc id="20439" x="-55904" y="139860" z="-2488" heading="0" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-55772" y="143391" z="-2549" heading="5729" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-55682" y="136774" z="-2774" heading="28842" respawnDelay="27" /> <!-- Ol Mahum Officer -->
 		<npc id="20439" x="-55423" y="135714" z="-2734" heading="1481" respawnDelay="27" /> <!-- Ol Mahum Officer -->
@@ -203,7 +203,7 @@
 		<npc id="20548" x="-53165" y="132698" z="-2905" heading="65025" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
 		<npc id="20548" x="-50312" y="133892" z="-2599" heading="4001" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
 		<npc id="20548" x="-50162" y="132380" z="-2892" heading="0" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
-		<npc id="20548" x="-49960" y="132024" z="-2892" heading="0" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
+		<npc id="20548" x="-49976" y="132040" z="-2752" heading="0" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
 		<npc id="20548" x="-49960" y="132380" z="-2892" heading="0" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
 		<npc id="20548" x="-35528" y="143318" z="-3262" heading="0" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
 		<npc id="20548" x="-34735" y="144384" z="-3373" heading="45441" respawnDelay="20" /> <!-- Ol Mahum Deserter -->

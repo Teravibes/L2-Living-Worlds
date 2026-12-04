@@ -169,7 +169,7 @@
 		<npc id="21104" x="8092" y="156727" z="-2824" heading="0" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
 		<npc id="21104" x="9583" y="163665" z="-3666" heading="26144" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
 		<npc id="21104" x="9752" y="157694" z="-2381" heading="40869" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
-		<npc id="21104" x="9906" y="150516" z="-3276" heading="63342" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
+		<npc id="21104" x="9906" y="150516" z="-3592" heading="63342" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
 		<npc id="21104" x="9969" y="154395" z="-2668" heading="44874" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
 		<npc id="21104" x="10662" y="152539" z="-3087" heading="54360" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
 		<npc id="21104" x="11120" y="158586" z="-2740" heading="49003" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
@@ -192,7 +192,7 @@
 		<npc id="21104" x="15842" y="153399" z="-3556" heading="14760" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
 		<npc id="21104" x="17070" y="160529" z="-3515" heading="64857" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
 		<npc id="21104" x="17354" y="154085" z="-3549" heading="59491" respawnDelay="30" /> <!-- Delu Lizardman Supplier -->
-		<npc id="21105" x="6941" y="155159" z="-3235" heading="46434" respawnDelay="30" /> <!-- Delu Lizardman Special Agent -->
+		<npc id="21105" x="6941" y="155159" z="-3920" heading="46434" respawnDelay="30" /> <!-- Delu Lizardman Special Agent -->
 		<npc id="21105" x="7293" y="157538" z="-3127" heading="10150" respawnDelay="30" /> <!-- Delu Lizardman Special Agent -->
 		<npc id="21105" x="8466" y="157565" z="-2748" heading="21057" respawnDelay="30" /> <!-- Delu Lizardman Special Agent -->
 		<npc id="21105" x="8573" y="155828" z="-2776" heading="17994" respawnDelay="30" /> <!-- Delu Lizardman Special Agent -->

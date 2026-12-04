@@ -24,14 +24,14 @@
 		<npc id="20038" x="-71697" y="163312" z="-3550" heading="45876" respawnDelay="20" /> <!-- Poison Spider -->
 		<npc id="20038" x="-65755" y="162618" z="-3695" heading="63110" respawnDelay="20" /> <!-- Poison Spider -->
 		<npc id="20043" x="-74050" y="163262" z="-3593" heading="45252" respawnDelay="20" /> <!-- Arachnid Tracker -->
-		<npc id="20310" x="-76679" y="159918" z="-3744" heading="0" respawnDelay="21" /> <!-- Brown Bear -->
+		<npc id="20310" x="-76679" y="159918" z="-3208" heading="0" respawnDelay="21" /> <!-- Brown Bear -->
 		<npc id="20310" x="-74598" y="160993" z="-3263" heading="14807" respawnDelay="21" /> <!-- Brown Bear -->
 		<npc id="20310" x="-74432" y="157204" z="-2148" heading="0" respawnDelay="21" /> <!-- Brown Bear -->
 		<npc id="20310" x="-73929" y="156670" z="-2148" heading="0" respawnDelay="21" /> <!-- Brown Bear -->
 		<npc id="20310" x="-73628" y="157204" z="-2148" heading="0" respawnDelay="21" /> <!-- Brown Bear -->
 		<npc id="20310" x="-73131" y="163650" z="-3676" heading="21818" respawnDelay="21" /> <!-- Brown Bear -->
 		<npc id="20310" x="-72742" y="157692" z="-2507" heading="21289" respawnDelay="21" /> <!-- Brown Bear -->
-		<npc id="20310" x="-71458" y="161503" z="-3744" heading="0" respawnDelay="21" /> <!-- Brown Bear -->
+		<npc id="20310" x="-71458" y="161503" z="-3256" heading="0" respawnDelay="21" /> <!-- Brown Bear -->
 		<npc id="20310" x="-69703" y="158961" z="-2606" heading="0" respawnDelay="21" /> <!-- Brown Bear -->
 		<npc id="20310" x="-69703" y="160029" z="-3097" heading="0" respawnDelay="21" /> <!-- Brown Bear -->
 		<npc id="20310" x="-69105" y="161646" z="-3430" heading="61289" respawnDelay="21" /> <!-- Brown Bear -->

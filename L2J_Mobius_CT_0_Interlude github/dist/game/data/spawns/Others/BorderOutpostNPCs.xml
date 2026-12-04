@@ -5,10 +5,10 @@
 		<npc id="31681" x="114656" y="-17824" z="-1856" heading="53000" respawnDelay="60" /> <!-- Frontier Guard -->
 		<npc id="31681" x="116942" y="-19646" z="-2451" heading="60000" respawnDelay="60" /> <!-- Frontier Guard -->
 		<npc id="31681" x="118604" y="-20412" z="-2832" heading="0" respawnDelay="60" /> <!-- Frontier Guard -->
-		<npc id="31681" x="118704" y="-20048" z="-3016" heading="3000" respawnDelay="60" /> <!-- Frontier Guard -->
-		<npc id="31681" x="118800" y="-20096" z="-3036" heading="3000" respawnDelay="60" /> <!-- Frontier Guard -->
-		<npc id="31681" x="118816" y="-19536" z="-2992" heading="50000" respawnDelay="60" /> <!-- Frontier Guard -->
-		<npc id="31681" x="118912" y="-19584" z="-3024" heading="50000" respawnDelay="60" /> <!-- Frontier Guard -->
+		<npc id="31681" x="118704" y="-20048" z="-2672" heading="3000" respawnDelay="60" /> <!-- Frontier Guard -->
+		<npc id="31681" x="118800" y="-20096" z="-2712" heading="3000" respawnDelay="60" /> <!-- Frontier Guard -->
+		<npc id="31681" x="118816" y="-19536" z="-2584" heading="50000" respawnDelay="60" /> <!-- Frontier Guard -->
+		<npc id="31681" x="118912" y="-19584" z="-2632" heading="50000" respawnDelay="60" /> <!-- Frontier Guard -->
 		<npc id="31681" x="119011" y="-19518" z="-2647" heading="60000" respawnDelay="60" /> <!-- Frontier Guard -->
 		<npc id="30883" x="111888" y="-17792" z="-1730" heading="16384" respawnDelay="60" /> <!-- Frontier Guard -->
 		<npc id="30886" x="111468" y="-12224" z="-1781" heading="20480" respawnDelay="60" /> <!-- Frontier Guard -->

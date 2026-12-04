@@ -16,7 +16,7 @@
 		<npc id="21647" x="193816" y="-63881" z="-2899" heading="52543" respawnDelay="45" /> <!-- Scavenger Scarab -->
 		<npc id="21647" x="193979" y="-62501" z="-2868" heading="40237" respawnDelay="45" /> <!-- Scavenger Scarab -->
 		<npc id="21648" x="185485" y="-63224" z="-3082" heading="0" respawnDelay="45" /> <!-- Grave Ant -->
-		<npc id="21648" x="186157" y="-64171" z="-3034" heading="0" respawnDelay="45" /> <!-- Grave Ant -->
+		<npc id="21648" x="186157" y="-64171" z="-2696" heading="0" respawnDelay="45" /> <!-- Grave Ant -->
 		<npc id="21648" x="189373" y="-59944" z="-2968" heading="21523" respawnDelay="45" /> <!-- Grave Ant -->
 		<npc id="21648" x="189734" y="-58698" z="-2938" heading="18116" respawnDelay="45" /> <!-- Grave Ant -->
 		<npc id="21648" x="189856" y="-62833" z="-2847" heading="40642" respawnDelay="45" /> <!-- Grave Ant -->

@@ -72,6 +72,17 @@ def main():
     if not re.fullmatch(r"v\d+\.\d+\.\d+", a.version):
         ap.error("--version must look like v1.2.3")
     assets = a.assets.resolve()
+    if not assets.is_dir():
+        ap.error(f"assets folder not found: {assets}")
+    known = ["L2J-Offline-Patch.zip", "L2J-Offline-OneClick.zip", "LivingWorld-launcher.zip"]
+    if not any((assets / n).exists() for n in known):
+        nested = sorted(str(p.relative_to(assets)) for n in known for p in assets.rglob(n))
+        hint = f" Found them one level deeper: {', '.join(nested)}. Move them up." if nested else ""
+        ap.error(f"no build files directly in {assets} (expected {', '.join(known)}).{hint}")
+    if (assets / "LivingWorld-launcher.zip").exists():
+        for n in ("LivingWorld.exe", "launcher-version.txt"):
+            if not (assets / n).exists():
+                ap.error(f"{n} is missing next to LivingWorld-launcher.zip")
     out = (a.out or assets.parent / "test-feed").resolve()
     if out == assets:
         ap.error("--out must not be the assets folder")

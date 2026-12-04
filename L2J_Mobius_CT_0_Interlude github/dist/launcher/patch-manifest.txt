@@ -150,7 +150,7 @@ game/modules/living-population/data/zone_combat.tsv
 # and wants, and answer players' trade chat ads (a bot in your town comes to you, otherwise its stall holds the item).
 # New module.ini settings (LivingTradeAds, LivingTradeAnswers, LivingTradeAdIntervalSeconds, LivingTradeAdBotCooldownMinutes,
 # LivingTradeAdMinValue, LivingTradeHoldMinutes, LivingTradeMeetMinutes). module.ini, MODULE.md,
-# LivingPopulationModule.java and the brain files are already listed below.
+# LivingPopulationModule.java and the brain_service folder are already listed below.
 # Quest item drops setting (FPC-631): items an NPC hands you in a quest always come in their normal amount, so a
 # raised QuestItemDropAmountMultiplier no longer leaves quests like Trial of the Guildsman unable to finish. Rates.ini
 # and the l2admin page explain it; tools/l2admin/index.html is already listed below.
@@ -247,94 +247,20 @@ game/data/scripts/handlers/bypass/npc/NpcViewMod.java
 game/data/FakePlayerChatData.xml
 # Clan tithe module events (FPC-664): ModuleClans in the jar, nothing else to ship.
 #
-# ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
-# The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that
-# ship with the server files; the new LivingWorld.exe (a release asset, not in the patch) reads it. Without it the
-# panel shows one list as before.
-game/modules/core-modules.txt
-# Config files: the servers install them at their next start and keep the tester's changed settings. The l2admin
-# page (tools/l2admin/index.html, listed below) has the new settings and defaults.
-# FakePlayers.ini: the town crowd uses the passive template 80000 (FakePlayerBaseNpcId, FPC-517) and the new
-# FakePlayerRecruitTownOnly (default False) lets phantoms answer party calls only in towns.
+# ---- files first listed for v0.4.11 that changed again in later releases ----
+# Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
+# FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option).
 game/config/Custom/FakePlayers.ini
-# PhantomOlympiad.ini: the Phantom Olympiad base roster defaults to 20 nobles (FPC-519).
-game/config/Custom/PhantomOlympiad.ini
-# CommunityBoard.ini: Community Board buttons hide while their service is off, plus a list of buttons to always hide
-# (FPC-523).
-game/config/Custom/CommunityBoard.ini
-# NpcStatMultipliers.ini: raid bosses and their minions keep 75% HP here; their attack and defense go back to 1.0
-# because NPC.ini now sets them (FPC-616; RaidMinion keys from FPC-572).
-game/config/Custom/NpcStatMultipliers.ini
-# module.ini: new RaidChecks, RaidCheck* and RaidFormulaFallback settings (FPC-573). module.ini, LivingPopulationModule.java and
-# tools/l2admin/index.html are already listed.
-# Also changed and already listed below: Player.ini (DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after
-# dismissing a member), living-population clans.ini and MODULE.md (clan goal budgets).
-#
-# KoboldCPP can be picked as the brain provider: the brain setup offers it as choice 7. The brain's changed
-# brain_service folder and fpc_brain.py are already listed below.
-brain/setup_brain.bat
-# Living Population module.ini: new HuntersOwnLoot (default False) and HunterListingHours (24): hunters keep their loot
-# as their own listings in the town stock (FPC-537). module.ini, MODULE.md and LivingPopulationModule.java are already
-# listed below. The new listed_at column of living_town_listings is added at the next start; install.sql is for new
-# installs only.
-# Living Population module.ini: new BuyOrders (default False), BuyOrderHours (24), BuyOrderPricePercent (100) and
-# BuyOrderBudgetPercent (50): crafters post buy orders that hunters sell into, and refine raw loot (FPC-539). module.ini,
-# MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed. The orders are saved to
-# LivingPopulation-buyorders.txt next to the status snapshot, written at the first snapshot.
-# Living Population module.ini: new GearFromBotsFirst (default False), GearTradePricePercent (100) and GearOrderHours
-# (6): bots buy gear from other bots before buying it from nowhere, and order graded pieces nobody sells from them first
-# (FPC-540). module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
-# Living Population module.ini: new ShotShops (default False) and ShotShopPricePercent (150): shot stalls sell bots what
-# the crafters' shelf lacks, in Gludio and Dion for D and Giran for C and better (FPC-541). module.ini, MODULE.md,
-# LivingPopulationModule.java and tools/l2admin/index.html are already listed.
-# Living Population module.ini: new UnsoldListingPricePercent (default 0 = as before): what the trader pays for an unsold
-# hunter listing (FPC-542). The l2admin Market view gains an "Economy health" block. module.ini, MODULE.md,
-# LivingPopulationModule.java and tools/l2admin/index.html are already listed.
-# Living Population module.ini: new MarketPrices (default False), MarketReviewHours (6), MarketStepPercent (5) and
-# MarketMaxPercent (200): town stock prices move with what sells (FPC-538). Saved to LivingPopulation-marketprices.txt
-# next to the status snapshot. module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are
-# already listed.
-# Living Population module.ini: new BotStalls (default False), BotStallTowns and BotStallRotateHours: living bots keep an
-# [Offline] store in town while they hunt (FPC-593). FakePlayers.ini: new FakePlayerTownCrowd (default True). Both files,
-# MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
-# Living Population module.ini: new MarketBoard (default True): the Community Board Market tab with item icons (FPC-594).
-# module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
-# Living Population module.ini: new PlayerBuyOrders (default False), PlayerBuyOrderMax (5), PlayerBuyOrderHours (48):
-# players post buy orders on the Market tab (FPC-598). New BotsAtPlayerStores (default False): bots go live and trade
-# at players' private stores (FPC-599). Files already listed.
-# Living Population module.ini: new TraderMinItemPrice (1000, cheap loot to the NPC vendor, FPC-603) and RaidLootToTrader
-# (False, rare raid loot into the raider's bag, FPC-605). Files already listed.
-# Living Population module.ini: HuntersOwnLoot, BuyOrders, PlayerBuyOrders, GearFromBotsFirst, MarketPrices, ShotShops,
-# BotStalls, BotsAtPlayerStores and AnalysisExport are now True by default (a tester who set one keeps it). Files already listed.
-# The Plains of Dion lizardmen no longer crash on a living bot with no name (FPC-554). Scripts load from the datapack.
-game/data/scripts/ai/areas/PlainsOfDion/PlainsOfDion.java
-# Living Population module.ini: new ZoneYieldLearning (default True), ZoneYieldMinKillsPerMinute (0.35),
-# ZoneYieldEvidenceMinutes (60) and ZoneYieldHalfLifeHours (3): bots share what they lately got out of each zone and skip
-# zones with almost nothing to fight (FPC-546). module.ini, MODULE.md, LivingPopulationModule.java and
-# tools/l2admin/index.html are already listed. The record is saved to LivingPopulation-zoneyield.txt next to the busy hours.
-# Living Population clans.ini: PlayerClanTithePercent may now be set up to 50 (was 10, FPC-610). clans.ini and
-# tools/l2admin/index.html (new Earned and Adena/h columns and the adena by grade table, FPC-611) are already listed.
-#
-#
-# Files first shipped in v0.4.9 or earlier that changed again in v0.4.10 or v0.4.11.
-# NPC.ini: the raid attack, defense and regen percents default to 75 (FPC-616).
-game/config/NPC.ini
-# The brain is fpc_brain.py plus the brain_service folder; both ship together with brain/setup_brain.bat (listed above).
-brain/fpc_brain.py
+# The brain's code (living bot trade chat, FPC-634; KoboldCPP provider).
 brain/brain_service
-# The control panel page: economy switches, adena by grade, Economy health and the raid settings.
+# The control panel page: every new setting and default since v0.4.11.
 tools/l2admin/index.html
-# Living Population module files and clans.ini (clan goals, tithe up to 50, economy, raid checks, zone yield).
+# Living Population module files (economy, raids, trade chat, crafting orders and the rest).
 game/modules/living-population/MODULE.md
 game/modules/living-population/config/module.ini
-game/modules/living-population/config/clans.ini
 game/modules/living-population/scripts/LivingPopulationModule.java
-# Player.ini: DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after dismissing a member (FPC-521).
+# Player.ini: DaysBeforeAcceptNewMemberWhenDismissed, the clan wait after dismissing a member (FPC-521), changed again since.
 game/config/Player.ini
-
-# Classic P110 login endpoint; existing Interlude settings are preserved during config update.
-login/config/Server.ini
-
 # Scheme Buffer NPC50008: explicit line flow and narrow category table for Classic.
 game/data/html/mods/SchemeBuffer/50008.htm
 game/data/html/mods/SchemeBuffer/50008-1.htm

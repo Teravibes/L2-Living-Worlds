@@ -340,6 +340,12 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			NearbyHealthService.beforePublication(this, packet);
 		}
 		
+		// Owner decision: these windows are not supported on Classic, so the player simply never receives them.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && org.l2jmobius.gameserver.network.protocol.classic110.P110SmallWindowPackets.UNSUPPORTED.contains(packet.getClass()))
+		{
+			return;
+		}
+
 		// Classic SellList must first open the combined merchant window.
 		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.SellList sell))
 		{

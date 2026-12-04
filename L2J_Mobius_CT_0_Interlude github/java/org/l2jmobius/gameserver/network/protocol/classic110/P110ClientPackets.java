@@ -401,6 +401,10 @@ public final class P110ClientPackets
 				case 0x24 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSaveInventoryOrder();
 				case 0x25 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExitPartyMatchingWaitingRoom();
 				case 0x2D -> new org.l2jmobius.gameserver.network.clientpackets.RequestExMPCCShowPartyMembersInfo();
+				case 0x2A -> new org.l2jmobius.gameserver.network.clientpackets.RequestCursedWeaponList();
+				case 0x2B -> new org.l2jmobius.gameserver.network.clientpackets.RequestCursedWeaponLocation();
+				case 0x3B -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllAgitInfo();
+				case 0x3D -> new org.l2jmobius.gameserver.network.clientpackets.RequestGetBossRecord();
 				case 0x2F -> new org.l2jmobius.gameserver.network.clientpackets.RequestAskJoinPartyRoom();
 				case 0x30 -> new org.l2jmobius.gameserver.network.clientpackets.AnswerJoinPartyRoom();
 				case 0x39 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllCastleInfo();
@@ -429,6 +433,7 @@ public final class P110ClientPackets
 						return null;
 					}
 				}
+				body = P110SmallWindowPackets.normalize(opcode, body);
 				body = P110PartyInput.extended(opcode, body);
 				if(opcode==0x06 || opcode==0x08 || opcode==0x0C || opcode==0x1B || opcode==0x2F)P110LobbyInput.readString(readable(body));
 				return new Dispatch(state,packet,body);

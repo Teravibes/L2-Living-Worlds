@@ -55,7 +55,7 @@ public final class CommunityBoardOverrides
 	 * @param command a module's home command; ignored when an earlier module already set one
 	 * @throws IllegalArgumentException if the command is empty or is a stock home command (that would loop)
 	 */
-	public static synchronized void setHome(String command)
+	public static synchronized String setHome(String command)
 	{
 		if ((command == null) || command.isBlank() || isStockHome(command))
 		{
@@ -65,6 +65,7 @@ public final class CommunityBoardOverrides
 		{
 			_home = command.trim();
 		}
+		return _home;
 	}
 	
 	/**

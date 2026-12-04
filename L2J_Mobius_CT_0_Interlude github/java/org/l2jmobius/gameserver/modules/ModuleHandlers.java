@@ -22,6 +22,7 @@ package org.l2jmobius.gameserver.modules;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.handler.AdminCommandHandler;
 import org.l2jmobius.gameserver.handler.BypassHandler;
@@ -50,6 +51,8 @@ import org.l2jmobius.gameserver.model.effects.AbstractEffect;
  */
 public class ModuleHandlers
 {
+	private static final Logger LOGGER = Logger.getLogger(ModuleHandlers.class.getName());
+	
 	private final ModuleHandles _handles;
 
 	ModuleHandlers(ModuleHandles handles)
@@ -174,7 +177,14 @@ public class ModuleHandlers
 	 */
 	public void setBoardHome(String command)
 	{
-		CommunityBoardOverrides.setHome(command);
-		_handles.record("community board home " + command);
+		final String home = CommunityBoardOverrides.setHome(command);
+		if (home.equals(command.trim()))
+		{
+			_handles.record("community board home " + home);
+		}
+		else
+		{
+			LOGGER.info("ModuleHandlers: board home " + command + " not used, a higher-priority module set " + home + ".");
+		}
 	}
 }

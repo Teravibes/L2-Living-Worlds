@@ -154,6 +154,7 @@ public final class P110ClientPackets
 				return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
 			if (state == ConnectionState.IN_GAME) rawBody = P110FriendInput.normalize(opcode,rawBody);
 			if (state == ConnectionState.IN_GAME && opcode == 0x7E) rawBody = P110GmPackets.request(rawBody);
+			if (state == ConnectionState.IN_GAME) rawBody = P110PetPackets.normalize(opcode, rawBody);
 			if ((state == ConnectionState.IN_GAME) && (opcode == 0xCD)) rawBody = P110MacroInput.normalize(rawBody);
 			final byte[] normalizedBody = ((state == ConnectionState.IN_GAME) && (opcode == 0xB0)) ? P110MultisellPackets.choice(rawBody) : rawBody;
 			final byte[] framedBody = normalizeCrest(opcode, state, normalizeTutorial(opcode, normalizeAdmin(opcode, P110PartyInput.normalize(opcode, P110TransactionInput.normalize(opcode, P110ShortcutInput.normalize(opcode, P110StoreInput.normalize(opcode, normalizedBody))), client))));
@@ -224,6 +225,11 @@ public final class P110ClientPackets
 			case 0x00 -> new Logout();
 			case 0x01, 0x32 -> new AttackRequest();
 			case 0x0F -> new MoveToLocation();
+			case 0x94 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPetUseItem();
+			case 0x95 -> new org.l2jmobius.gameserver.network.clientpackets.RequestGiveItemToPet();
+			case 0x2C -> new org.l2jmobius.gameserver.network.clientpackets.RequestGetItemFromPet();
+			case 0x93 -> new org.l2jmobius.gameserver.network.clientpackets.RequestChangePetName();
+			case 0x98 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPetGetItem();
 			case 0x14 -> new RequestItemList();
 			case 0xB0 -> new org.l2jmobius.gameserver.network.clientpackets.MultiSellChoose();
 			case 0x40 -> new org.l2jmobius.gameserver.network.clientpackets.RequestBuyItem();

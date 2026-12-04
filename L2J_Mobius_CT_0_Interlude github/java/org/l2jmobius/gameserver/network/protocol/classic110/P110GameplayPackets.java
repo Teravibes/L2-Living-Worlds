@@ -48,6 +48,7 @@ public final class P110GameplayPackets
 	{
 		if (P110AugmentationPackets.write(packet, client, buffer)) return true;
 		if (P110ClanPackets.write(packet, client, buffer)) return true;
+		if (P110PetPackets.write(packet, client, buffer)) return true;
 		if (P110PCCafePackets.write(packet, client, buffer)) return true;
 		if (P110LearnSkillPackets.write(packet, client, buffer)) return true;
 		switch (packet)

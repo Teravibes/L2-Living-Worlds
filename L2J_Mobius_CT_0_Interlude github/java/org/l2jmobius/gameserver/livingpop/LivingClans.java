@@ -78,6 +78,7 @@ import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAdd;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListDelete;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.modules.ModuleClans;
 
 /**
  * Real clans for the living bots (specs/clans.md, Phase C1). Leaders are appointed from the bots whose class path ends
@@ -874,20 +875,27 @@ public final class LivingClans
 	/** Puts the waiting tithes into the clans' warehouses (every snapshot, so a crash loses nothing beyond the last one). */
 	public synchronized void flush()
 	{
-		for (Map.Entry<Integer, Long> waiting : _pending.drain().entrySet())
+		for (Map.Entry<Integer, List<ClanRules.Pending.Share>> waiting : _pending.drainShares().entrySet())
 		{
 			final Clan clan = ClanTable.getInstance().getClan(waiting.getKey());
 			if (clan == null) // a dissolved clan's adena goes with it
 			{
 				continue;
 			}
+			final long total = waiting.getValue().stream().mapToLong(ClanRules.Pending.Share::adena).sum();
 			final Item held = clan.getWarehouse().getItemByItemId(Inventory.ADENA_ID);
 			final long room = Math.max(0L, PlayerConfig.MAX_ADENA - ((held == null) ? 0L : held.getCount()));
-			final int amount = (int) Math.min(Math.min(Integer.MAX_VALUE, room), waiting.getValue());
-			final long kept = waiting.getValue() - deposit(clan, Inventory.ADENA_ID, amount);
-			if (kept > 0L)
+			final int amount = (int) Math.min(Math.min(Integer.MAX_VALUE, room), total);
+			final int credited = deposit(clan, Inventory.ADENA_ID, amount);
+			final List<ClanRules.Pending.Share> left = new ArrayList<>();
+			final List<ClanRules.Pending.Share> paid = ClanRules.Pending.credit(waiting.getValue(), credited, left);
+			for (ClanRules.Pending.Share share : left)
 			{
-				_pending.add(waiting.getKey(), kept); // not taken this time (full treasury or a failed add): it waits for the next flush
+				_pending.add(waiting.getKey(), share.botId(), share.botName(), share.adena()); // not taken this time (full treasury or a failed add): it waits for the next flush
+			}
+			if (!paid.isEmpty())
+			{
+				ModuleClans.deposited(waiting.getKey(), credited, paid); // after the warehouse saved it, once per deposit
 			}
 		}
 	}

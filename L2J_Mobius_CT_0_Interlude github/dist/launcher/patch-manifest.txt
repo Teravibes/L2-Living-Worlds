@@ -238,6 +238,14 @@ game/data/stats/items/04700-04799.xml
 game/data/stats/items/04800-04899.xml
 game/data/stats/items/05600-05699.xml
 game/data/teleporters/chamberlain/35226.xml
+# Boss XP rate and spoil amounts (FPC-661, FPC-662): Rates.ini gets BossRateXp and BossRateSp (-1 = RateXp and RateSp)
+# and SpoilAmountMultiplierByItemId; recipes drop one at a time with DropAmountStackableOnly. Rates.ini and
+# tools/l2admin/index.html are already listed. The drop list pages show the per-item spoil amount:
+game/data/scripts/handlers/bypass/communityboard/DropSearchBoard.java
+game/data/scripts/handlers/bypass/npc/NpcViewMod.java
+# Custom replies (FPC-663): phantoms, buddies, friends and living bots answer from this list when the brain gives nothing.
+game/data/FakePlayerChatData.xml
+# Clan tithe module events (FPC-664): ModuleClans in the jar, nothing else to ship.
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

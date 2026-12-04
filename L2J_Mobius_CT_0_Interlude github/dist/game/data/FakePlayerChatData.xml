@@ -1,10 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Use lowercase for searchText and answers. -->
-<!-- You can use specific fpcName or ALL to use with all fpcs. -->
+<!--
+	Custom replies: what a bot says back when the AI brain is off or gives no answer.
+	Town bots, phantoms (whispers, party chat, buddies, friends) and living bots all use this list, so you can give them
+	answers of your own without an AI brain or an API key.
+
+	Each row:
+	  fpcName       a bot's name for a reply only that bot gives, or ALL for every bot. A row for the bot by name wins.
+	  searchMethod  EQUALS (the whole line), STARTS_WITH (the line starts with it) or CONTAINS (every word listed is in the line).
+	  searchText    what to look for, in lowercase. For CONTAINS, separate the words with ; (all of them must be in the line).
+	  answers       the replies, separated by ;. The bot says one of them at random.
+	The first row that matches is used, so put the more specific rows first. Use lowercase for searchText.
+	After editing, //reload fakeplayerchat applies the list without a restart.
+	Party orders (assist, follow, heal...) and trade talk are handled by the server first, so a row here never blocks them.
+-->
 <list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="xsd/FakePlayerChatData.xsd">
+	<fakePlayerChat fpcName="ALL" searchMethod="CONTAINS" searchText="wtf;doing" answers="sorry man, not my day;wife barged in the room, my bad;shut up and let me play;lagging hard, sry" />
+	<fakePlayerChat fpcName="ALL" searchMethod="CONTAINS" searchText="what are you doing" answers="just farming;grinding a bit;same old, killing stuff;nothing much, you?" />
+	<fakePlayerChat fpcName="ALL" searchMethod="STARTS_WITH" searchText="how are you" answers="fine;good, you?;tired but ok;all good" />
+	<fakePlayerChat fpcName="ALL" searchMethod="CONTAINS" searchText="you;afk" answers="nope, here;back;was getting coffee, sry" />
+	<fakePlayerChat fpcName="ALL" searchMethod="CONTAINS" searchText="you;bot" answers="lol no;haha what;beep boop;if i was a bot id level faster" />
+	<fakePlayerChat fpcName="ALL" searchMethod="CONTAINS" searchText="noob" answers="ok;whatever;we all start somewhere;rude" />
+	<fakePlayerChat fpcName="ALL" searchMethod="CONTAINS" searchText="sorry" answers="np;all good;no worries" />
+	<fakePlayerChat fpcName="ALL" searchMethod="CONTAINS" searchText="good job" answers="ty;thanks :);gj too" />
+	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="gj" answers="ty;thx;gj" />
+	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="gg" answers="gg;gg wp" />
+	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="lol" answers="lol;haha;xD" />
+	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="ty" answers="np;yw;anytime" />
+	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="thanks" answers="np;yw;anytime" />
+	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="thank you" answers="np;yw;anytime" />
+	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="bye" answers="bye;cya;see ya" />
+	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="cya" answers="cya;bye;later" />
 	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="hi" answers="hello;hi;hi there;hello there" />
 	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="hey" answers="hey hey;hey;hey there" />
 	<fakePlayerChat fpcName="ALL" searchMethod="EQUALS" searchText="hello" answers="hello;hi;hi there;hello there" />
+	<!-- Replies for one bot by name: put its rows anywhere, they win over the ALL rows. -->
 	<fakePlayerChat fpcName="Evi" searchMethod="EQUALS" searchText="here?" answers="yes;busy;i look for something" />
 	<fakePlayerChat fpcName="Evi" searchMethod="EQUALS" searchText="whats up?" answers="good;busy;i look for something" />
 	<fakePlayerChat fpcName="Evi" searchMethod="EQUALS" searchText="what?" answers="something :P;something for me" />

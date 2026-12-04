@@ -399,11 +399,12 @@ public class FakePlayerChatManager implements IXmlReader
 		if (FakePlayersConfig.FAKE_PLAYERS_ENABLED)
 		{
 			FakePlayerData.getInstance().report();
+			// The custom replies are read whatever FakePlayerChat says: phantoms and living bots answer with them too when the brain gives nothing.
+			MESSAGES.clear();
+			parseDatapackFile("data/FakePlayerChatData.xml");
+			LOGGER.info(getClass().getSimpleName() + ": Loaded " + MESSAGES.size() + " chat templates.");
 			if (FakePlayersConfig.FAKE_PLAYER_CHAT)
 			{
-				MESSAGES.clear();
-				parseDatapackFile("data/FakePlayerChatData.xml");
-				LOGGER.info(getClass().getSimpleName() + ": Loaded " + MESSAGES.size() + " chat templates.");
 				startSocial();
 			}
 		}
@@ -526,46 +527,86 @@ public class FakePlayerChatManager implements IXmlReader
 			}
 		}
 		
+		final String custom = customReply(fpcName, text);
+		if (custom != null)
+		{
+			sendChat(player, fpcName, custom);
+		}
+	}
+	
+	/**
+	 * A line from the custom replies (data/FakePlayerChatData.xml) for what a player said to a bot, for when the brain gives nothing: town bots, phantoms
+	 * (party, buddy, friend) and living bots all use it. A row for this bot by name wins over an ALL row, and the first row that matches is used.
+	 * @param botName the bot's name
+	 * @param message what the player said
+	 * @return one of the row's answers, or null when no row matches
+	 */
+	public static String customReply(String botName, String message)
+	{
+		if ((message == null) || MESSAGES.isEmpty())
+		{
+			return null;
+		}
+		final String text = message.toLowerCase().trim();
+		FakePlayerChatHolder found = null;
 		for (FakePlayerChatHolder chatHolder : MESSAGES)
 		{
-			if (!chatHolder.getFpcName().equals(fpcName) && !chatHolder.getFpcName().equals("ALL"))
+			final boolean own = chatHolder.getFpcName().equalsIgnoreCase(botName);
+			if ((!own && !chatHolder.getFpcName().equalsIgnoreCase("ALL")) || chatHolder.getAnswers().isEmpty() || !customMatches(chatHolder, text))
 			{
 				continue;
 			}
-			switch (chatHolder.getSearchMethod())
+			if (own)
 			{
-				case "EQUALS":
+				found = chatHolder;
+				break;
+			}
+			if (found == null)
+			{
+				found = chatHolder;
+			}
+		}
+		return (found == null) ? null : found.getAnswers().get(Rnd.get(found.getAnswers().size()));
+	}
+	
+	/**
+	 * @param botName the bot's name
+	 * @param message what the player said
+	 * @param otherwise the line to say when no custom reply matches
+	 * @return the custom reply, or {@code otherwise}
+	 */
+	public static String customOr(String botName, String message, String otherwise)
+	{
+		final String custom = customReply(botName, message);
+		return (custom != null) ? custom : otherwise;
+	}
+	
+	private static boolean customMatches(FakePlayerChatHolder chatHolder, String text)
+	{
+		switch (chatHolder.getSearchMethod())
+		{
+			case "EQUALS":
+			{
+				return text.equals(chatHolder.getSearchText().get(0));
+			}
+			case "STARTS_WITH":
+			{
+				return text.startsWith(chatHolder.getSearchText().get(0));
+			}
+			case "CONTAINS":
+			{
+				for (String word : chatHolder.getSearchText())
 				{
-					if (text.equals(chatHolder.getSearchText().get(0)))
+					if (!text.contains(word))
 					{
-						sendChat(player, fpcName, chatHolder.getAnswers().get(Rnd.get(chatHolder.getAnswers().size())));
+						return false;
 					}
-					break;
 				}
-				case "STARTS_WITH":
-				{
-					if (text.startsWith(chatHolder.getSearchText().get(0)))
-					{
-						sendChat(player, fpcName, chatHolder.getAnswers().get(Rnd.get(chatHolder.getAnswers().size())));
-					}
-					break;
-				}
-				case "CONTAINS":
-				{
-					boolean allFound = true;
-					for (String word : chatHolder.getSearchText())
-					{
-						if (!text.contains(word))
-						{
-							allFound = false;
-						}
-					}
-					if (allFound)
-					{
-						sendChat(player, fpcName, chatHolder.getAnswers().get(Rnd.get(chatHolder.getAnswers().size())));
-					}
-					break;
-				}
+				return true;
+			}
+			default:
+			{
+				return false;
 			}
 		}
 	}
@@ -2792,7 +2833,7 @@ public class FakePlayerChatManager implements IXmlReader
 			final String aiReply = callBridge(regularName, "FRIEND", playerName, "", message, nearestLocation(regular), "", BotIdentity.of(regular));
 			final String reply = ((aiReply != null) && !aiReply.isEmpty()) //
 				? aiReply //
-				: (Rnd.nextBoolean() ? "hey :)" : Rnd.nextBoolean() ? "sup" : "one sec, kinda busy");
+				: customOr(regularName, message, Rnd.nextBoolean() ? "hey :)" : Rnd.nextBoolean() ? "sup" : "one sec, kinda busy");
 			ThreadPool.schedule(() ->
 			{
 				if (player.isOnline())
@@ -2833,7 +2874,7 @@ public class FakePlayerChatManager implements IXmlReader
 			final String aiReply = callBridge(regularName, "FRIEND", playerName, "", message, nearestLocation(regular), "", BotIdentity.of(regular));
 			final String reply = ((aiReply != null) && !aiReply.isEmpty()) //
 				? aiReply //
-				: (Rnd.nextBoolean() ? "hey :)" : Rnd.nextBoolean() ? "sup" : "one sec, kinda busy");
+				: customOr(regularName, message, Rnd.nextBoolean() ? "hey :)" : Rnd.nextBoolean() ? "sup" : "one sec, kinda busy");
 			ThreadPool.schedule(() ->
 			{
 				if (player.isOnline())
@@ -2950,7 +2991,7 @@ public class FakePlayerChatManager implements IXmlReader
 			{
 				notePartyAgreed(playerName, botName);
 			}
-			String said = (clanYes && (refusal == null)) ? (Rnd.nextBoolean() ? "sure, lets go" : "k, on it") : !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, lets go" : "k, lets do it") : ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?");
+			String said = (clanYes && (refusal == null)) ? (Rnd.nextBoolean() ? "sure, lets go" : "k, on it") : !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, lets go" : "k, lets do it") : customOr(botName, message, ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?"));
 			if ((refusal != null) && !refusal.isEmpty())
 			{
 				said = refusal;

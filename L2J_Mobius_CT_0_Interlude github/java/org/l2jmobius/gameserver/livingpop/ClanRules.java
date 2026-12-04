@@ -952,35 +952,96 @@ public final class ClanRules
 	/** Tithes and items on their way to the clans' warehouses, by clan id: added as members earn, drained at every snapshot. */
 	public static final class Pending
 	{
-		private final Map<Integer, Long> _adena = new java.util.concurrent.ConcurrentHashMap<>();
+		/**
+		 * One member's tithe waiting for its clan's warehouse.
+		 * @param botId the member's id (0 when nobody is named)
+		 * @param botName the member's name ("" when nobody is named)
+		 * @param adena the adena it paid
+		 */
+		public record Share(long botId, String botName, long adena)
+		{
+		}
+
+		/** The members' shares, in the order they were paid, by clan id; the same member's tithes add up in its first share. */
+		private final Map<Integer, LinkedHashMap<Long, Share>> _shares = new java.util.HashMap<>();
 
 		public void add(int clanId, long adena)
 		{
+			add(clanId, 0L, "", adena);
+		}
+
+		/**
+		 * @param clanId the clan
+		 * @param botId the member that paid
+		 * @param botName its name
+		 * @param adena what it paid
+		 */
+		public synchronized void add(int clanId, long botId, String botName, long adena)
+		{
 			if (adena > 0L)
 			{
-				_adena.merge(clanId, adena, Long::sum);
+				_shares.computeIfAbsent(clanId, k -> new LinkedHashMap<>()).merge(botId, new Share(botId, (botName == null) ? "" : botName, adena), (old, more) -> new Share(old.botId(), old.botName(), old.adena() + more.adena()));
 			}
 		}
 
 		/** @return the adena waiting for one clan */
-		public long waiting(int clanId)
+		public synchronized long waiting(int clanId)
 		{
-			return _adena.getOrDefault(clanId, 0L);
+			final LinkedHashMap<Long, Share> shares = _shares.get(clanId);
+			return (shares == null) ? 0L : shares.values().stream().mapToLong(Share::adena).sum();
 		}
 
 		/** @return what waited, by clan id; the ledger is empty after */
 		public Map<Integer, Long> drain()
 		{
 			final Map<Integer, Long> taken = new java.util.HashMap<>();
-			for (Integer clanId : new ArrayList<>(_adena.keySet()))
+			for (Map.Entry<Integer, List<Share>> clan : drainShares().entrySet())
 			{
-				final Long amount = _adena.remove(clanId);
-				if ((amount != null) && (amount > 0L))
-				{
-					taken.put(clanId, amount);
-				}
+				taken.put(clan.getKey(), clan.getValue().stream().mapToLong(Share::adena).sum());
 			}
 			return taken;
+		}
+
+		/** @return each clan's waiting shares, in the order they were paid; the ledger is empty after */
+		public synchronized Map<Integer, List<Share>> drainShares()
+		{
+			final Map<Integer, List<Share>> taken = new java.util.HashMap<>();
+			for (Map.Entry<Integer, LinkedHashMap<Long, Share>> clan : _shares.entrySet())
+			{
+				if (!clan.getValue().isEmpty())
+				{
+					taken.put(clan.getKey(), new ArrayList<>(clan.getValue().values()));
+				}
+			}
+			_shares.clear();
+			return taken;
+		}
+
+		/**
+		 * Splits what a warehouse took from a clan's shares: the oldest shares are paid in first, and a share the deposit only partly covered is split.
+		 * @param shares the clan's shares, oldest first
+		 * @param credited the adena the warehouse took
+		 * @param left gets the shares (or the parts of them) still to pay in
+		 * @return the shares (or the parts of them) the deposit paid in
+		 */
+		public static List<Share> credit(List<Share> shares, long credited, List<Share> left)
+		{
+			final List<Share> paid = new ArrayList<>();
+			long rest = Math.max(0L, credited);
+			for (Share share : shares)
+			{
+				final long now = Math.min(rest, share.adena());
+				rest -= now;
+				if (now > 0L)
+				{
+					paid.add(new Share(share.botId(), share.botName(), now));
+				}
+				if (share.adena() > now)
+				{
+					left.add(new Share(share.botId(), share.botName(), share.adena() - now));
+				}
+			}
+			return paid;
 		}
 	}
 

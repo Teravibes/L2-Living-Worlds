@@ -244,6 +244,10 @@ each target, from every buff it knows; `addGroupBuffCheck((supporter, buff, reac
 chant, song or dance that would reach someone (return `false`); `addFreeCast((caster, skill) -> ...)` makes casts cost
 no MP and no items. The server still buffs on its own schedule. See `docs/MODULE_FRAMEWORK.md` section 3.11.
 
+`context.clans().onTithe(tithe -> ...)` is told of each clan bot's tithe (bot id and name, clan id, adena) and
+`context.clans().onDeposit(deposit -> ...)` of each payment into a clan warehouse, with an id that is never reused and
+each bot's share of it. See `docs/MODULE_FRAMEWORK.md` section 3.12.
+
 ## Listing the skills an AI can use
 
 A module that shows or toggles the skills of a phantom or an alt can ask the core the same questions the AI asks:

@@ -1824,8 +1824,9 @@ public final class RaidDirector
 		// numbers the experience split takes (one party: always it).
 		final int lastHit = won ? RaidPlanner.lastHitParty(partyShares(order, raid.team()), _random.nextDouble()) : -1;
 		// A sepulcher run also pays its rooms' monsters, credited as a raid boss is (template experience at the XP rate, the party bonus, no level gap).
-		final double expBoss = won ? ((boss.exp() + boss.waveExp()) * Math.max(0.01, org.l2jmobius.gameserver.config.RatesConfig.RATE_XP)) : 0.0;
-		final double spBoss = won ? (boss.sp() * Math.max(0.01, org.l2jmobius.gameserver.config.RatesConfig.RATE_SP)) : 0.0;
+		// The boss itself pays at the boss rate (Rates.ini BossRateXp/BossRateSp, else RateXp/RateSp), as Npc.getExpReward does for a raid; the sepulcher rooms' monsters at the plain rate.
+		final double expBoss = won ? ((boss.exp() * Math.max(0.0, org.l2jmobius.gameserver.config.RatesConfig.bossXpRate())) + (boss.waveExp() * Math.max(0.01, org.l2jmobius.gameserver.config.RatesConfig.RATE_XP))) : 0.0;
+		final double spBoss = won ? (boss.sp() * Math.max(0.0, org.l2jmobius.gameserver.config.RatesConfig.bossSpRate())) : 0.0;
 		// Sealed Boxes: Sepulchers.BOX_CHANCE of the room kills, each to one member on the quest (all of them are), opened at once at their expected payout.
 		// shortcut: boxes are opened on the spot (no walk to Wigoth) and only a won run pays them (a lost run's cleared rooms are not counted); upgrade with the dungeon runner.
 		final double boxesEach = (won && (boss.kind() == Kind.SEPULCHER)) ? ((Sepulchers.BOX_CHANCE * boss.boxKills()) / size) : 0.0;

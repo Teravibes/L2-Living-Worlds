@@ -212,7 +212,7 @@ public class DropSearchBoard implements IParseBoardHandler
 					if (cbDropHolder.isSpoil)
 					{
 						rateChance = RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER;
-						rateAmount = RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER;
+						rateAmount = RatesConfig.spoilAmountRate(cbDropHolder.itemId);
 						
 						// also check premium rates if available
 						if (PremiumSystemConfig.PREMIUM_SYSTEM_ENABLED && player.hasPremiumStatus())

@@ -990,7 +990,8 @@ final class PhantomPartyCommands
 			String reply = callBrain(s.npc, o.getName(), s.role, _mgr.isPartiedWith(s), "PARTY", message, partyLocationNote(s.npc, o));
 			if ((reply == null) || reply.isEmpty())
 			{
-				reply = "say: assist, attack freely, follow, hold, a place to tp, brb or bye";
+				// no brain answer: a custom reply (data/FakePlayerChatData.xml) when one matches, else the orders it knows
+				reply = FakePlayerChatManager.customOr(s.npc.getName(), message, "say: assist, attack freely, follow, hold, a place to tp, brb or bye");
 			}
 			else
 			{

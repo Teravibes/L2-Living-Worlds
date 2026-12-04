@@ -1257,6 +1257,11 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final DropYield.Yield boosted = DropYield.perKill(drops, List.of(), false, 20, 20, rated, ITEMS);
 		check("adena follows its own rates", near(boosted.adena(), 0.7 * 24 * 5));
 		check("other drops follow the drop rates", near(boosted.loot(), 0.1 * 3 * 100));
+		final List<DropYield.Drop> sweep = List.of(new DropYield.Drop(1, 100, 50, 2, 2));
+		final DropYield.Rates spoilThree = new DropYield.Rates(1, 1, 1, 3, Map.of(), Map.of(), 0, DropYield.Gap.NONE, DropYield.Gap.NONE);
+		final DropYield.Rates spoilOwn = new DropYield.Rates(1, 1, 1, 3, Map.of(), Map.of(), 0, DropYield.Gap.NONE, DropYield.Gap.NONE, Map.of(1, 1f));
+		check("a sweep follows the spoil amount rate", near(DropYield.perKill(List.of(), sweep, true, 20, 20, spoilThree, ITEMS).loot(), 0.5 * 2 * 3 * 100));
+		check("a SpoilAmountMultiplierByItemId entry replaces the spoil amount rate for its item", near(DropYield.perKill(List.of(), sweep, true, 20, 20, spoilOwn, ITEMS).loot(), 0.5 * 2 * 100));
 
 		final DropYield.Gap gap = new DropYield.Gap(5, 10, 10);
 		check("no gap penalty close in level", near(gap.chance(0), 100) && near(gap.chance(-5), 100));

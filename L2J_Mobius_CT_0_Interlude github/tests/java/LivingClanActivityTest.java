@@ -688,6 +688,15 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		check("the adena waiting for a clan can be read without draining it", (pending.waiting(7) == 150L) && (pending.waiting(9) == 0L) && (pending.waiting(42) == 0L));
 		final Map<Integer, Long> drained = pending.drain();
 		check("tithes wait and drain whole at the snapshot, then nothing is left to lose", drained.equals(Map.of(7, 150L, 8, 5L)) && pending.drain().isEmpty());
+		pending.add(7, 11L, "Ann", 30L);
+		pending.add(7, 12L, "Bob", 50L);
+		pending.add(7, 11L, "Ann", 20L);
+		check("each member's tithes add up in its own share, and the clan's total still reads whole", pending.waiting(7) == 100L);
+		final List<ClanRules.Pending.Share> shares = pending.drainShares().get(7);
+		check("the shares come oldest first", (shares.size() == 2) && (shares.get(0).botId() == 11L) && (shares.get(0).adena() == 50L) && (shares.get(1).botId() == 12L) && (shares.get(1).adena() == 50L) && pending.drainShares().isEmpty());
+		final List<ClanRules.Pending.Share> left = new java.util.ArrayList<>();
+		final List<ClanRules.Pending.Share> paid = ClanRules.Pending.credit(shares, 70L, left);
+		check("a partial deposit pays the oldest shares first and splits the one it only partly covers", (paid.size() == 2) && (paid.get(0).adena() == 50L) && (paid.get(1).botId() == 12L) && (paid.get(1).adena() == 20L) && (left.size() == 1) && (left.get(0).botId() == 12L) && (left.get(0).adena() == 30L));
 		check("a real player's clan gets a tithe in the middle band, 3 to 5 percent (MANUAL)", (ClanRules.PLAYER_CLAN_TITHE >= 3.0) && (ClanRules.PLAYER_CLAN_TITHE <= 5.0) && (ClanRules.tithe(100_000L, ClanRules.PLAYER_CLAN_TITHE, Long.MAX_VALUE) == 4_000L));
 		check("a hot leader's cost is judged on its live SP like a cold one's", (ClanRules.levelUpCost(0, 2, 30_000L, 650_000L, item -> false) != null) && (ClanRules.levelUpCost(0, 2, 29_999L, 650_000L, item -> false) == null));
 		final int[] cap = {10, 15, 20, 30, 40, 40}; // Clan.getMaxNrOfMembers(0) for levels 0 to 5 (Clan.java:617-654)

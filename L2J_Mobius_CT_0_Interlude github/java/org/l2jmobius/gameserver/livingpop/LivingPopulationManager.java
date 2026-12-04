@@ -5952,7 +5952,7 @@ public class LivingPopulationManager
 	{
 		final DropYield.Rates rates = dropRates();
 		final DropYield.Gap raidGap = new DropYield.Gap(RatesConfig.DROP_RAID_MIN_LEVEL_DIFFERENCE, RatesConfig.DROP_RAID_MAX_LEVEL_DIFFERENCE, RatesConfig.DROP_RAID_MIN_LEVEL_GAP_CHANCE);
-		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? 0 : RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, raidGap, raidGap);
+		return new DropYield.Rates(RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, rates.spoilChance(), rates.spoilAmount(), rates.chanceById(), rates.amountById(), RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? 0 : RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, raidGap, raidGap, rates.spoilAmountById());
 	}
 
 	/**

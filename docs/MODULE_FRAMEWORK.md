@@ -431,6 +431,24 @@ it and how urgent it is. A module only decides which skill.
 Inside the server, `PhantomPartyManager` and `PhantomBuddyManager` call `ModuleSupport` at their selection points.
 The service is inert while no module registers.
 
+## 3.12 Clan tithes
+
+`context.clans()` (FPC-664, Trello "Clan Bot Adena Contribution Event") follows the adena clan bots pay their clan, for
+example to show how much each bot gave a player's clan. It changes nothing in how the tithe is worked out or paid.
+
+- `onTithe(tithe -> ...)` is told of each member's tithe the moment it is taken from the bot: `botId`, `botName`,
+  `clanId` and `adena`, the final amount after rounding, the bot's own adena and the treasury's room.
+- `onDeposit(deposit -> ...)` is told of each payment into a clan warehouse after it is saved: an `id`, the `clanId`,
+  the `adena` the warehouse took and `shares`, each member's part (`botId`, `botName`, `adena`), adding up to the total.
+  The tithes wait per clan and are paid in at each Living Population snapshot. When the warehouse can take only part
+  (a full treasury), the oldest tithes are paid first and the rest waits for a later deposit with its own id. Every id
+  is told once and never used again, also across restarts, so a module that keeps the ids it counted never counts a
+  deposit twice.
+
+Listeners run on the thread that moved the money: keep them short. Adena the server adds without naming a bot has
+`botId` 0. Inside the server, `LivingClanWarehouse.tithe` and `LivingClans.flush` call `ModuleClans`. Inert while no
+module registers.
+
 ## 4. Lifecycle and the levels of removal
 
 The V1 lifecycle is restart-based. Flipping the enable flag prevents a module from registering at the next

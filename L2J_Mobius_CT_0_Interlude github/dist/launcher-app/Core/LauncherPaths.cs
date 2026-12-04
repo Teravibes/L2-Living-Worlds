@@ -21,7 +21,6 @@ public sealed class LauncherPaths
     public string L2AdminIndex => Path.Combine(L2AdminDir, "index.html");
     public string L2AdminBridge => Path.Combine(L2AdminDir, "native-bridge.js");
     public string WebView2UserData => Path.Combine(LauncherDir, "webview2", "userdata");
-    public string BackgroundPath => Path.Combine(AssetsDir, "background.png");
     public string IconPath => Path.Combine(AssetsDir, "launcher.ico");
     public string LibsDir => Path.Combine(DistDir, "libs");
     public string LoginDir => Path.Combine(DistDir, "login");

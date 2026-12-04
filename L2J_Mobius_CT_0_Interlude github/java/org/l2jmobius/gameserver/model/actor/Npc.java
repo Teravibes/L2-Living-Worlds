@@ -1134,10 +1134,14 @@ public class Npc extends Creature
 	
 	/**
 	 * @param level
-	 * @return the Exp Reward of this Npc (modified by RATE_XP, or from DynamicExpRates.xml if enabled).
+	 * @return the Exp Reward of this Npc (modified by RATE_XP, or from DynamicExpRates.xml if enabled). A raid or grand boss (not its minions) uses Rates.ini BossRateXp when it is set.
 	 */
 	public long getExpReward(int level)
 	{
+		if (isRaid() && !isRaidMinion() && (RatesConfig.RATE_BOSS_XP >= 0))
+		{
+			return (long) (getTemplate().getExp() * RatesConfig.RATE_BOSS_XP);
+		}
 		if (DynamicExpRateData.getInstance().isEnabled())
 		{
 			return (long) (getTemplate().getExp() * DynamicExpRateData.getInstance().getDynamicExpRate(level));
@@ -1148,10 +1152,14 @@ public class Npc extends Creature
 	
 	/**
 	 * @param level
-	 * @return the SP Reward of this Npc (modified by RATE_SP, or from DynamicExpRates.xml if enabled).
+	 * @return the SP Reward of this Npc (modified by RATE_SP, or from DynamicExpRates.xml if enabled). A raid or grand boss (not its minions) uses Rates.ini BossRateSp when it is set.
 	 */
 	public int getSpReward(int level)
 	{
+		if (isRaid() && !isRaidMinion() && (RatesConfig.RATE_BOSS_SP >= 0))
+		{
+			return (int) (getTemplate().getSP() * RatesConfig.RATE_BOSS_SP);
+		}
 		if (DynamicExpRateData.getInstance().isEnabled())
 		{
 			return (int) (getTemplate().getSP() * DynamicExpRateData.getInstance().getDynamicSpRate(level));

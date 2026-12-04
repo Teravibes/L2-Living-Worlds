@@ -118,6 +118,15 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	}
 	
 	/**
+	 * @return the command that opens the board home (Alt+B): the owner's {@code BBSDefault}, or a module's home while
+	 *         that setting is the stock home
+	 */
+	public String getHomeCommand()
+	{
+		return CommunityBoardOverrides.homeCommand(GeneralConfig.BBS_DEFAULT);
+	}
+	
+	/**
 	 * Parses a community board command.
 	 * @param command the command
 	 * @param player the player
@@ -135,14 +144,20 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 			return;
 		}
 		
-		final IParseBoardHandler cb = getHandler(command);
+		if (CommunityBoardOverrides.refuses(command))
+		{
+			return; // a module replaced this stock page
+		}
+		
+		final String routed = CommunityBoardOverrides.reroute(command, GeneralConfig.BBS_DEFAULT);
+		final IParseBoardHandler cb = getHandler(routed);
 		if (cb == null)
 		{
-			LOG.warning(CommunityBoardHandler.class.getSimpleName() + ": Couldn't find parse handler for command " + command + "!");
+			LOG.warning(CommunityBoardHandler.class.getSimpleName() + ": Couldn't find parse handler for command " + routed + "!");
 			return;
 		}
 		
-		cb.onCommand(command, player);
+		cb.onCommand(routed, player);
 	}
 	
 	/**

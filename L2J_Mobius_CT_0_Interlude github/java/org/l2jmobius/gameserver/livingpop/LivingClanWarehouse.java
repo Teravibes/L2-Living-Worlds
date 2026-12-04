@@ -34,6 +34,7 @@ import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.itemcontainer.ClanWarehouse;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
+import org.l2jmobius.gameserver.modules.ModuleClans;
 import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
 import org.l2jmobius.gameserver.model.options.Augmentation;
 
@@ -255,7 +256,11 @@ final class LivingClanWarehouse
 		final int clanId = (int) bot.getClanId();
 		final ClanRules.Entry entry = _mgr._book.get(clanId);
 		final long paid = Math.min(ClanRules.tithe(income, (entry != null) ? entry.roll().tithe() : SETTINGS.playerClanTithe(), held), treasuryRoom(clanId));
-		_mgr._pending.add(clanId, paid);
+		_mgr._pending.add(clanId, bot.getId(), bot.getName(), paid);
+		if (paid > 0L)
+		{
+			ModuleClans.tithed(bot.getId(), bot.getName(), clanId, paid); // modules see each member's tithe before it joins the clan's waiting total
+		}
 		return Math.max(0L, paid);
 	}
 

@@ -48,12 +48,24 @@ public final class P110GameplayPackets
 	{
 		if (P110AugmentationPackets.write(packet, client, buffer)) return true;
 		if (P110ClanPackets.write(packet, client, buffer)) return true;
+		if (P110PetPackets.write(packet, client, buffer)) return true;
 		if (P110PCCafePackets.write(packet, client, buffer)) return true;
 		if (P110LearnSkillPackets.write(packet, client, buffer)) return true;
 		switch (packet)
 		{
 			case CharSelectionInfo selection -> P110LobbyPackets.selection(selection, buffer);
 			case CharSelected selected -> P110LobbyPackets.selected(selected, buffer);
+			case SSQStatus status -> P110SmallWindowPackets.ssqStatus(status, client, buffer);
+			case MonRaceInfo race -> P110SmallWindowPackets.monRace(race, buffer);
+			case NetPing ping -> P110SmallWindowPackets.netPing(ping, buffer);
+			case ExGetBossRecord record -> P110SmallWindowPackets.bossRecord(record, buffer);
+			case ShowTownMap map -> P110SmallWindowPackets.townMap(map, buffer);
+			case Dice dice -> P110SmallWindowPackets.dice(dice, buffer);
+			case ShowCalculator calculator -> P110SmallWindowPackets.calculator(calculator, buffer);
+			case ExMailArrived ignored -> P110SmallWindowPackets.mailArrived(buffer);
+			case ExCursedWeaponList list -> P110SmallWindowPackets.cursedList(list, buffer);
+			case ExCursedWeaponLocation location -> P110SmallWindowPackets.cursedLocation(location, buffer);
+			case ExShowAgitInfo agit -> P110SmallWindowPackets.agitInfo(agit, buffer);
 			case NewCharacterSuccess templates -> P110LobbyPackets.newCharacter(templates, buffer);
 			case LoginFail fail ->
 			{
@@ -99,6 +111,14 @@ public final class P110GameplayPackets
 				buffer.writeByte(1);
 			}
 			case TeleportToLocation ignored -> withTrailingZero(packet, client, buffer, 0x22);
+			case VehicleInfo ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case VehicleDeparture ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case VehicleStarted ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case GetOnVehicle ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case GetOffVehicle ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case MoveToLocationInVehicle ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case StopMoveInVehicle ignored -> P110VehiclePackets.write(packet, client, buffer);
+			case ServerObjectInfo ignored -> P110VehiclePackets.write(packet, client, buffer);
 			case SocialAction action ->
 			{
 				buffer.writeByte(0x27);
@@ -108,6 +128,11 @@ public final class P110GameplayPackets
 				buffer.writeInt(0);
 			}
 			case NpcHtmlMessage ignored -> withTrailingZero(packet, client, buffer, 0x19);
+			case SiegeInfo info -> P110CastlePackets.info(info, buffer);
+			case SiegeAttackerList list -> P110CastlePackets.attackers(list, buffer);
+			case SiegeDefenderList list -> P110CastlePackets.defenders(list, buffer);
+			case ObservationEnter enter -> P110CastlePackets.observeEnter(enter, buffer);
+			case ObservationExit exit -> P110CastlePackets.observeExit(exit, buffer);
 			case JoinParty ignored -> withTrailingZero(packet, client, buffer, 0x3A);
 			case MyTargetSelected ignored -> withLeadingInt(packet, client, buffer, 0xB9, 1);
 			case MagicSkillLaunched ignored -> withLeadingInt(packet, client, buffer, 0x54, 0);
@@ -167,10 +192,24 @@ public final class P110GameplayPackets
 				client.getPlayer() != null ? client.getPlayer().getObjectId() : 0);
 			case Attack attack -> attack(attack, buffer);
 			case MagicSkillUse skill -> magicSkillUse(skill, buffer);
+			case ExShowSeedInfo ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowCropInfo ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowManorDefaultInfo ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowSeedSetting ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowCropSetting ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowSellCropList ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowProcureCropDetail ignored -> P110ManorPackets.write(packet, client, buffer);
+			case BuyListSeed ignored -> P110ManorPackets.write(packet, client, buffer);
+			case SellListProcure ignored -> P110ManorPackets.write(packet, client, buffer);
 			case CreatureSay say -> creatureSay(say, client, buffer);
 			case NpcSay say -> npcSay(say, buffer);
 			case SystemMessage message -> { if (!P110OlympiadPackets.systemMessage(message, client, buffer)) systemMessage(message, client, buffer); }
 			case ConfirmDlg dialog -> P110DialogPackets.write(dialog, buffer);
+			case Earthquake effect -> P110EffectPackets.write(effect, buffer);
+			case SpecialCamera effect -> P110EffectPackets.write(effect, buffer);
+			case ExUseSharedGroupItem effect -> P110EffectPackets.write(effect, buffer);
+			case ExFishingStart effect -> P110EffectPackets.write(effect, buffer);
+			case ExFishingEnd effect -> P110EffectPackets.write(effect, buffer);
 			case ExShowScreenMessage message -> screenMessage(message, client, buffer);
 			case ShortBuffStatusUpdate effect ->
 			{
@@ -187,6 +226,8 @@ public final class P110GameplayPackets
 			case DropItem drop -> P110ItemPackets.ground(drop, true, buffer);
 			case BuyList list -> P110ItemPackets.buy(list, client, buffer);
 			case SellList list -> P110ItemPackets.sell(list, client, buffer);
+			case ExEnchantSkillList list -> P110SkillEnchantPackets.list(list, client, buffer);
+			case ExEnchantSkillInfo info -> P110SkillEnchantPackets.info(info, client, buffer);
 			case PrivateStoreManageListSell list -> P110ItemPackets.manageSell(list, buffer);
 			case PrivateStoreManageListBuy list -> P110ItemPackets.manageBuy(list, buffer);
 			case PrivateStoreListSell list -> P110ItemPackets.privateSell(list, buffer);

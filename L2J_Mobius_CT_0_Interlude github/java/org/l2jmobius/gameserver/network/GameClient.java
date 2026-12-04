@@ -316,6 +316,8 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		return _sessionKey;
 	}
 	
+	private java.util.concurrent.ScheduledFuture<?> _p110AdenaTask;
+	
 	public void sendPacket(ServerPacket packet)
 	{
 		// Packet should never be null.
@@ -333,6 +335,14 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			return;
 		}
 
+		// Classic has no Interlude fishing-minigame packets; skip them before the writer (no disconnect, no log).
+		// shortcut: Classic fisher gets no minigame and the fish escapes on the native timer, upgrade when the owner picks refuse/auto-resolve/port
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && ((packet instanceof org.l2jmobius.gameserver.network.serverpackets.ExFishingStartCombat)
+			|| (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ExFishingHpRegen)))
+		{
+			return;
+		}
+
 		// Only a negotiated session pays for the Fermata nearby health publication checks.
 		final boolean nearbyHealth = hasFermataCapability(FermataProtocol.NEARBY_NPC_HEALTH);
 		if (nearbyHealth)
@@ -340,6 +350,12 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			NearbyHealthService.beforePublication(this, packet);
 		}
 		
+		// Owner decision: these windows are not supported on Classic, so the player simply never receives them.
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && org.l2jmobius.gameserver.network.protocol.classic110.P110SmallWindowPackets.UNSUPPORTED.contains(packet.getClass()))
+		{
+			return;
+		}
+
 		// Classic SellList must first open the combined merchant window.
 		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.SellList sell))
 		{
@@ -395,6 +411,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		{
 			var weight = org.l2jmobius.gameserver.network.protocol.classic110.P110InventoryWeight.companion(this, packet);
 			if (weight != null) writePacket(weight);
+			if ((packet instanceof org.l2jmobius.gameserver.network.serverpackets.ItemList) || (packet instanceof org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate)) scheduleP110Adena();
 			var friends = org.l2jmobius.gameserver.network.protocol.classic110.P110FriendPackets.companion(this, packet);
 			if (friends != null) writePacket(friends);
 			if (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ChooseInventoryItem)
@@ -423,6 +440,25 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 					writePacket(new org.l2jmobius.gameserver.network.protocol.classic110.P110BasicActions());
 				}
 			}
+		}
+	}
+	
+	/** Classic adena counter: 800 ms debounce like Zaken's updateAdenaAndWeight, snapshot taken when it fires. */
+	private synchronized void scheduleP110Adena()
+	{
+		if (_p110AdenaTask != null)
+		{
+			_p110AdenaTask.cancel(false);
+		}
+		_p110AdenaTask = ThreadPool.schedule(this::sendP110Adena, 800);
+	}
+	
+	void sendP110Adena()
+	{
+		final Player player = _player;
+		if ((player != null) && (getProtocolProfile() == ProtocolProfile.CLASSIC_110))
+		{
+			writePacket(new org.l2jmobius.gameserver.network.protocol.classic110.P110AdenaCount(player));
 		}
 	}
 	

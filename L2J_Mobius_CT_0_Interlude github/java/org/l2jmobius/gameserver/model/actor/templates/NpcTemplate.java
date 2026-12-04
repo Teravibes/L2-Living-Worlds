@@ -1312,7 +1312,7 @@ public class NpcTemplate extends CreatureTemplate
 				if ((Rnd.nextDouble() * 100) < (dropItem.getChance() * rateChance))
 				{
 					// amount is calculated after chance returned success
-					double rateAmount = RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER;
+					double rateAmount = RatesConfig.spoilAmountRate(dropItem.getItemId()); // a SpoilAmountMultiplierByItemId entry replaces SpoilDropAmountMultiplier for its item
 					
 					// premium amount
 					if (PremiumSystemConfig.PREMIUM_SYSTEM_ENABLED && (player != null) && player.hasPremiumStatus())

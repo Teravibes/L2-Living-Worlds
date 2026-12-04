@@ -549,11 +549,16 @@ public final class BotParties
 		}
 		final Map<String, Integer> questVotes = new HashMap<>();
 		final Map<String, Integer> huntVotes = new HashMap<>();
+		final Map<ColdBot, String> questZones = new HashMap<>(); // where each member's quest hunt is, for those on one
 		for (ColdBot member : cold)
 		{
 			huntVotes.merge(member.getZone(), 1, Integer::sum);
 			final ColdQuest.Task task = ((quests == null) || (member.getQuestSkipAt() > 0L)) ? null : ColdQuest.current(quests, ColdLife.questState(member, quests));
 			final ZoneCatalog.Zone questZone = ((task != null) && task.hunt() && (task.ground() != null)) ? ColdQuest.zoneOf(catalog, task.ground()) : null;
+			if (questZone != null)
+			{
+				questZones.put(member, questZone.name());
+			}
 			if ((questZone != null) && cold.stream().anyMatch(m -> m.getZone().equals(questZone.name())))
 			{
 				questVotes.merge(questZone.name(), 1, Integer::sum);
@@ -575,6 +580,13 @@ public final class BotParties
 		for (ColdBot member : cold)
 		{
 			if (member.getZone().equals(to.name()) || to.spots().isEmpty())
+			{
+				continue;
+			}
+			// FPC-665: a member hunting its quest's monsters in its quest's zone stays there. Walked over, it was outleveled where the party
+			// hunted, went back to town and paid its way back to its quest zone, joined the same party and was walked over again: 2,661 such
+			// round trips by 405 bots in one log, 13.3 million adena in gatekeeper fees, and the quest never moved on.
+			if (member.getZone().equals(questZones.get(member)))
 			{
 				continue;
 			}

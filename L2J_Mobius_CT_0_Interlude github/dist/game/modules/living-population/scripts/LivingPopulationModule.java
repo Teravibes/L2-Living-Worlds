@@ -408,6 +408,7 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setAugments(context.config().getBoolean("BotAugmentation", true));
 		GearCatalog.loadArmorTable(context.config().getString("ArmorRanksFile", "modules/living-population/data/armor_ranks.tsv"));
 		ColdLife.setGoals(new GoalRoute.Params(context.config().getBoolean("FarmForGoals", true), Math.max(1.0, context.config().getDouble("FarmFasterBy", 1.5)), Math.max(0.0, context.config().getDouble("FarmMinHours", 1.0))), context.config().getInt("GradeSaveLevels", 3));
+		ColdLife.setGradeSaveHours(context.config().getDouble("GradeSaveHours", 6.0));
 		LivingPopulationManager.getInstance().setWanted(new WantedList.Params(context.config().getBoolean("WantedList", true), Math.max(0.1, context.config().getDouble("WantedTargetHours", 4.0)), Math.max(1, context.config().getInt("WantedMaxChasers", 5)), Math.max(1.0, context.config().getDouble("WantedMaxHours", 24.0)), Math.max(1, context.config().getInt("RecipeGoalMinChasers", 3))));
 		LivingPopulationManager.getInstance().setGearTradeCraftable(context.config().getBoolean("GearTradeCraftable", true));
 		LivingPopulationManager.getInstance().setRecipeGoals(context.config().getString("RecipeGoalsFile", "modules/living-population/data/recipe_goals.tsv"), new RecipeGoals.Params(context.config().getBoolean("RecipeGoals", true), Math.max(0, context.config().getInt("RecipeGoalLeadLevels", 5)), Math.max(1, context.config().getInt("RecipeGoalMinBots", 3))));

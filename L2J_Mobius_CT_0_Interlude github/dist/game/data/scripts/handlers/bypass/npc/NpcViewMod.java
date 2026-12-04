@@ -450,7 +450,7 @@ public class NpcViewMod implements IBypassHandler
 			if (dropType == DropType.SPOIL)
 			{
 				rateChance = RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER;
-				rateAmount = RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER;
+				rateAmount = RatesConfig.spoilAmountRate(dropItem.getItemId());
 				
 				// also check premium rates if available
 				if (PremiumSystemConfig.PREMIUM_SYSTEM_ENABLED && player.hasPremiumStatus())

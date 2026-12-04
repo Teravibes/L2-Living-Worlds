@@ -21,7 +21,7 @@
 		<npc id="20055" x="-44837" y="206826" z="-3473" heading="17588" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-43521" y="204747" z="-3706" heading="31967" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20055" x="-40860" y="208633" z="-3176" heading="44382" respawnDelay="20" /> <!-- Wandering Eye -->
-		<npc id="20055" x="-39188" y="207870" z="-3782" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
+		<npc id="20055" x="-39188" y="207870" z="-3408" heading="0" respawnDelay="20" /> <!-- Wandering Eye -->
 		<npc id="20059" x="-42349" y="210640" z="-3344" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
 		<npc id="20059" x="-42249" y="211174" z="-3536" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
 		<npc id="20059" x="-42148" y="211352" z="-3567" heading="0" respawnDelay="20" /> <!-- Hungry Eye -->
@@ -43,7 +43,7 @@
 		<npc id="20356" x="-42934" y="210313" z="-3329" heading="2241" respawnDelay="20" /> <!-- Langk Lizardman Leader -->
 		<npc id="20356" x="-41177" y="211073" z="-3560" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Leader -->
 		<npc id="20356" x="-40976" y="210717" z="-3504" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Leader -->
-		<npc id="20357" x="-53512" y="210477" z="-3262" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
+		<npc id="20357" x="-53512" y="210477" z="-2584" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-52875" y="211582" z="-2758" heading="64912" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-50358" y="203384" z="-3582" heading="23813" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-50351" y="196941" z="-3719" heading="41403" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
@@ -69,7 +69,7 @@
 		<npc id="20357" x="-40489" y="206840" z="-3399" heading="57438" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-40263" y="209192" z="-3254" heading="19514" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-40219" y="214729" z="-3733" heading="21073" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
-		<npc id="20357" x="-39590" y="207870" z="-3782" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
+		<npc id="20357" x="-39590" y="207870" z="-3368" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-39381" y="203193" z="-2939" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-38642" y="211824" z="-3700" heading="30575" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
 		<npc id="20357" x="-37966" y="209507" z="-3697" heading="48678" respawnDelay="20" /> <!-- Langk Lizardman Lieutenant -->
@@ -88,7 +88,7 @@
 		<npc id="20548" x="-38393" y="206469" z="-3478" heading="60259" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
 		<npc id="20548" x="-37845" y="213979" z="-3722" heading="3038" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
 		<npc id="20548" x="-36434" y="212189" z="-3717" heading="0" respawnDelay="20" /> <!-- Ol Mahum Deserter -->
-		<npc id="21013" x="-39110" y="197220" z="-3399" heading="0" respawnDelay="25" /> <!-- Ol Mahum Van Archer -->
+		<npc id="21013" x="-39110" y="197220" z="-2824" heading="0" respawnDelay="25" /> <!-- Ol Mahum Van Archer -->
 		<npc id="21013" x="-37823" y="197083" z="-2841" heading="5004" respawnDelay="25" /> <!-- Ol Mahum Van Archer -->
 		<npc id="21100" x="-52961" y="202061" z="-3566" heading="27775" respawnDelay="20" /> <!-- Langk Lizardman Sentinel -->
 		<npc id="21100" x="-51812" y="196817" z="-3725" heading="37726" respawnDelay="20" /> <!-- Langk Lizardman Sentinel -->
@@ -113,7 +113,7 @@
 		<npc id="21100" x="-36844" y="206025" z="-3495" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Sentinel -->
 		<npc id="21101" x="-54102" y="211622" z="-2663" heading="31413" respawnDelay="20" /> <!-- Langk Lizardman Shaman -->
 		<npc id="21101" x="-53952" y="210939" z="-2598" heading="40537" respawnDelay="20" /> <!-- Langk Lizardman Shaman -->
-		<npc id="21101" x="-51611" y="210744" z="-3600" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Shaman -->
+		<npc id="21101" x="-51611" y="210744" z="-3032" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Shaman -->
 		<npc id="21101" x="-51479" y="211761" z="-2991" heading="65247" respawnDelay="20" /> <!-- Langk Lizardman Shaman -->
 		<npc id="21101" x="-50705" y="209854" z="-3600" heading="0" respawnDelay="20" /> <!-- Langk Lizardman Shaman -->
 		<npc id="21101" x="-49282" y="204885" z="-3732" heading="18635" respawnDelay="20" /> <!-- Langk Lizardman Shaman -->

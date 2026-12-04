@@ -79,6 +79,11 @@ public interface ModuleContext
 	ModuleSupport support();
 
 	/**
+	 * @return clan bots' adena on its way to their clan: each member's tithe and each payment into the clan warehouse
+	 */
+	ModuleClans clans();
+
+	/**
 	 * @return a logger scoped to this module, so its output is attributable
 	 */
 	Logger logging();

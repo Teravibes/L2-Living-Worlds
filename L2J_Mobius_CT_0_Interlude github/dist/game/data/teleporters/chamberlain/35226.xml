@@ -9,7 +9,7 @@
 			<location name="Near the frontier post" x="109721" y="7394" z="-2800" feeCount="500" />
 			<location name="Sea of Spores" x="64328" y="26803" z="-3768" feeCount="500" />
 			<location name="Enchanted Valley, Southern Region" x="124904" y="61992" z="-3973" feeCount="500" />
-			<location name="Ancient Battleground" x="118509" y="4779" z="-4000" feeCount="500" />
+			<location name="Ancient Battleground" x="118509" y="4779" z="-3384" feeCount="500" />
 		</teleport>
 	</npc>
 </list>

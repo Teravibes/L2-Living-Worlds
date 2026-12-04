@@ -28,6 +28,7 @@ import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
+import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
 
@@ -69,17 +70,17 @@ public final class DropRules
 	 * @param itemId the item
 	 * @param base the amount the drop list rolled (min to max)
 	 * @param rate the amount multipliers the server applies
-	 * @return how many drop: base times rate, but just base for an item that does not stack when DropAmountStackableOnly is on
+	 * @return how many drop: base times rate, but just base for an item that does not stack (or a recipe) when DropAmountStackableOnly is on
 	 */
 	public static int amount(int itemId, long base, double rate)
 	{
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return amount((item == null) || item.isStackable(), base, rate, RatesConfig.DROP_AMOUNT_STACKABLE_ONLY);
+		return amount((item == null) || (item.isStackable() && !isRecipe(item)), base, rate, RatesConfig.DROP_AMOUNT_STACKABLE_ONLY);
 	}
 
 	/**
 	 * @param itemId the item
-	 * @return whether it drops one copy whatever the amount rate (DropAmountStackableOnly on, and the item does not stack)
+	 * @return whether it drops one copy whatever the amount rate (DropAmountStackableOnly on, and the item does not stack or is a recipe)
 	 */
 	public static boolean single(int itemId)
 	{
@@ -88,7 +89,17 @@ public final class DropRules
 			return false;
 		}
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
-		return (item != null) && !item.isStackable();
+		return (item != null) && (!item.isStackable() || isRecipe(item));
+	}
+	
+	/**
+	 * A recipe stacks, but more than one copy of the same recipe is no use to anyone, so DropAmountStackableOnly drops it one at a time like gear.
+	 * @param item an item
+	 * @return whether it is a recipe
+	 */
+	private static boolean isRecipe(ItemTemplate item)
+	{
+		return item.getItemType() == EtcItemType.RECIPE;
 	}
 
 	/**

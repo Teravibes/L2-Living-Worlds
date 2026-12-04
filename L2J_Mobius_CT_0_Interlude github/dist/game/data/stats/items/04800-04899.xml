@@ -1077,7 +1077,6 @@
 		</stats>
 		<skills>
 			<skill id="3599" level="1" /> <!-- Polearm Multi-attack -->
-			<skill id="3498" level="1" />
 		</skills>
 	</item>
 	<item id="4837" type="Weapon" name="Orcish Glaive - Anger">
@@ -1342,7 +1341,6 @@
 		</stats>
 		<skills>
 			<skill id="3599" level="1" /> <!-- Polearm Multi-attack -->
-			<skill id="3498" level="1" />
 		</skills>
 	</item>
 	<item id="4846" type="Weapon" name="Scorpion - Anger">
@@ -1695,7 +1693,6 @@
 		</stats>
 		<skills>
 			<skill id="3599" level="1" /> <!-- Polearm Multi-attack -->
-			<skill id="3498" level="1" />
 		</skills>
 	</item>
 	<item id="4858" type="Weapon" name="Lance - Anger">

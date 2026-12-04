@@ -951,7 +951,26 @@ final class ColdLifeShopping
 			return noteDualWish(bot, shop, WISH_GRADE, null);
 		}
 		final LivingGear.Change wish = LivingGear.wish(gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), next), next, offers, withEnchants(bot, shop.items()));
-		return noteDualWish(bot, shop, WISH_GRADE, ((wish == null) || (wish.piece().grade() < LivingGear.allowedGrade(next))) ? null : wish);
+		return noteDualWish(bot, shop, WISH_GRADE, ((wish == null) || (wish.piece().grade() < LivingGear.allowedGrade(next)) || !withinSaving(bot, wish.price())) ? null : wish);
+	}
+
+	/**
+	 * FPC-667: whether a price is close enough to save for before its next grade: what it lacks is at most GradeSaveHours of what its hunting
+	 * earns (ColdBot income rate). A level 58 bot held back a 27 million A grade piece from every purchase and wore D armor on 1.4 million
+	 * adena, with 530 of 532 gear wishes at levels 58 to 60 reading "it can spend 0".
+	 * @param bot the bot
+	 * @param price the next grade's piece
+	 * @return true when it can reach the price within that time (always with GradeSaveHours 0)
+	 */
+	static boolean withinSaving(ColdBot bot, long price)
+	{
+		final double hours = ColdLife._gradeSaveHours;
+		if (hours <= 0.0)
+		{
+			return true;
+		}
+		final long shortBy = price - bot.getAdena();
+		return (shortBy <= 0L) || (shortBy <= (bot.getIncomeRate() * hours));
 	}
 
 	/**

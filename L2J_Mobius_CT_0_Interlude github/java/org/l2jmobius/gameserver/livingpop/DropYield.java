@@ -63,9 +63,16 @@ public final class DropYield
 	 * @param maxOccurrences how many chance-based drops one kill can give (0 or less: no cap)
 	 * @param adenaGap the level gap rule for adena
 	 * @param itemGap the level gap rule for other items
+	 * @param spoilAmountById per-item spoil amount multipliers (replace {@code spoilAmount}); may be empty
 	 */
-	public record Rates(double chance, double amount, double spoilChance, double spoilAmount, Map<Integer, Float> chanceById, Map<Integer, Float> amountById, int maxOccurrences, Gap adenaGap, Gap itemGap)
+	public record Rates(double chance, double amount, double spoilChance, double spoilAmount, Map<Integer, Float> chanceById, Map<Integer, Float> amountById, int maxOccurrences, Gap adenaGap, Gap itemGap, Map<Integer, Float> spoilAmountById)
 	{
+		/** The rates with no per-item spoil amounts. */
+		public Rates(double chance, double amount, double spoilChance, double spoilAmount, Map<Integer, Float> chanceById, Map<Integer, Float> amountById, int maxOccurrences, Gap adenaGap, Gap itemGap)
+		{
+			this(chance, amount, spoilChance, spoilAmount, chanceById, amountById, maxOccurrences, adenaGap, itemGap, Map.of());
+		}
+
 		/** x1 rates, a cap of 2 drops per kill and no level gap penalty, for tests. */
 		public static Rates plain()
 		{
@@ -137,7 +144,7 @@ public final class DropYield
 
 		/**
 		 * @param itemId an item
-		 * @return whether it drops one copy whatever the amount rate (Rates.ini DropAmountStackableOnly, an item that does not stack)
+		 * @return whether it drops one copy whatever the amount rate (Rates.ini DropAmountStackableOnly: an item that does not stack, or a recipe)
 		 */
 		default boolean single(int itemId)
 		{
@@ -194,7 +201,7 @@ public final class DropYield
 			{
 				if ((spoil.itemId() == ADENA) && !items.neverDrops(ADENA))
 				{
-					adena += Math.min(1.0, (spoil.chance() / 100.0) * rates.spoilChance()) * itemGap * average(spoil) * rates.spoilAmount();
+					adena += Math.min(1.0, (spoil.chance() / 100.0) * rates.spoilChance()) * itemGap * average(spoil) * spoilRate(spoil, rates, items);
 				}
 			}
 		}
@@ -237,11 +244,21 @@ public final class DropYield
 			{
 				if ((spoil.itemId() != ADENA) && !items.neverDrops(spoil.itemId()) && ((items.sellPrice(spoil.itemId()) > 0) || items.carried(spoil.itemId())))
 				{
-					counts.merge(spoil.itemId(), Math.min(1.0, (spoil.chance() / 100.0) * rates.spoilChance()) * itemGap * average(spoil) * (items.single(spoil.itemId()) ? 1.0 : rates.spoilAmount()), Double::sum);
+					counts.merge(spoil.itemId(), Math.min(1.0, (spoil.chance() / 100.0) * rates.spoilChance()) * itemGap * average(spoil) * spoilRate(spoil, rates, items), Double::sum);
 				}
 			}
 		}
 		return counts;
+	}
+
+	private static double spoilRate(Drop spoil, Rates rates, Items items)
+	{
+		if (items.single(spoil.itemId()))
+		{
+			return 1.0; // one copy whatever the rate (DropAmountStackableOnly)
+		}
+		final Float byId = rates.spoilAmountById().get(spoil.itemId());
+		return (byId != null) ? byId : rates.spoilAmount();
 	}
 
 	private static double amountRate(Drop drop, Rates rates, Items items)

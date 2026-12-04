@@ -744,11 +744,18 @@ public class PhantomBuddyManager implements IXmlReader
 			if ((reply == null) || reply.isEmpty())
 			{
 				// Brain was slow/offline or chose silence. Do not send a canned command-help line into live chat;
-				// it breaks immersion, especially for simple greetings like "hey man".
-				return;
+				// it breaks immersion, especially for simple greetings like "hey man". A custom reply the owner wrote
+				// (data/FakePlayerChatData.xml) is said when one matches.
+				reply = FakePlayerChatManager.customReply(state.npc.getName(), message);
+				if (reply == null)
+				{
+					return;
+				}
 			}
-
-			reply = applyBuddyTags(reply, state, ownerNow, state.npc, message);
+			else
+			{
+				reply = applyBuddyTags(reply, state, ownerNow, state.npc, message);
+			}
 			if (!reply.isEmpty())
 			{
 				// Answer on the same channel the order came in on.

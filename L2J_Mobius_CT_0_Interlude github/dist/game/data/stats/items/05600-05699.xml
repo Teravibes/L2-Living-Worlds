@@ -267,7 +267,6 @@
 		</stats>
 		<skills>
 			<skill id="3552" level="1" /> <!-- Special Ability: PvP Damage -->
-			<skill id="3498" level="1" />
 		</skills>
 	</item>
 	<item id="5609" type="Weapon" name="Carnage Bow - Critical Bleed">

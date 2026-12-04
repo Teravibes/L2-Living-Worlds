@@ -46,6 +46,12 @@ public class RatesConfig
 	// Constants
 	public static float RATE_XP;
 	public static float RATE_SP;
+	/** Rates.ini BossRateXp: the experience rate of raid and grand bosses, below 0 = RateXp. */
+	public static float RATE_BOSS_XP;
+	/** Rates.ini BossRateSp: the skill point rate of raid and grand bosses, below 0 = RateSp. */
+	public static float RATE_BOSS_SP;
+	/** Rates.ini SpoilAmountMultiplierByItemId: per item spoil amount multipliers, on top of SpoilDropAmountMultiplier. */
+	public static Map<Integer, Float> RATE_SPOIL_AMOUNT_BY_ID;
 	public static float RATE_PARTY_XP;
 	public static float RATE_PARTY_SP;
 	public static float RATE_EXTRACTABLE;
@@ -136,6 +142,8 @@ public class RatesConfig
 		final ConfigReader config = new ConfigReader(ratesConfigFile);
 		RATE_XP = config.getFloat("RateXp", 1);
 		RATE_SP = config.getFloat("RateSp", 1);
+		RATE_BOSS_XP = config.getFloat("BossRateXp", -1);
+		RATE_BOSS_SP = config.getFloat("BossRateSp", -1);
 		RATE_PARTY_XP = config.getFloat("RatePartyXp", 1);
 		RATE_PARTY_SP = config.getFloat("RatePartySp", 1);
 		RATE_EXTRACTABLE = config.getFloat("RateExtractable", 1);
@@ -220,6 +228,7 @@ public class RatesConfig
 				}
 			}
 		}
+		RATE_SPOIL_AMOUNT_BY_ID = parseItemRates(config.getString("SpoilAmountMultiplierByItemId", ""), "SpoilAmountMultiplierByItemId");
 		final String[] dropChanceMultiplier = config.getString("DropChanceMultiplierByItemId", "").split(";");
 		RATE_DROP_CHANCE_BY_ID = new HashMap<>(dropChanceMultiplier.length);
 		if (!dropChanceMultiplier[0].isEmpty())
@@ -318,5 +327,58 @@ public class RatesConfig
 		final int[] result = ids.stream().mapToInt(Integer::intValue).toArray();
 		Arrays.sort(result);
 		return result;
+	}
+	
+	/** @return the experience rate of a raid or grand boss: BossRateXp, or RateXp when BossRateXp is below 0 */
+	public static float bossXpRate()
+	{
+		return (RATE_BOSS_XP >= 0) ? RATE_BOSS_XP : RATE_XP;
+	}
+	
+	/** @return the skill point rate of a raid or grand boss: BossRateSp, or RateSp when BossRateSp is below 0 */
+	public static float bossSpRate()
+	{
+		return (RATE_BOSS_SP >= 0) ? RATE_BOSS_SP : RATE_SP;
+	}
+	
+	/**
+	 * @param itemId an item
+	 * @return the spoil amount rate of that item: its SpoilAmountMultiplierByItemId entry, else SpoilDropAmountMultiplier
+	 */
+	public static float spoilAmountRate(int itemId)
+	{
+		final Float byId = (RATE_SPOIL_AMOUNT_BY_ID == null) ? null : RATE_SPOIL_AMOUNT_BY_ID.get(itemId);
+		return (byId != null) ? byId : RATE_SPOIL_DROP_AMOUNT_MULTIPLIER;
+	}
+	
+	/**
+	 * @param value "id,rate;id,rate", empty for none
+	 * @param key the config key, for the warning
+	 * @return the rate of each item id
+	 */
+	private static Map<Integer, Float> parseItemRates(String value, String key)
+	{
+		final Map<Integer, Float> rates = new HashMap<>();
+		for (String item : value.split(";"))
+		{
+			if (item.isBlank())
+			{
+				continue;
+			}
+			final String[] itemSplit = item.trim().split(",");
+			try
+			{
+				if (itemSplit.length != 2)
+				{
+					throw new NumberFormatException();
+				}
+				rates.put(Integer.parseInt(itemSplit[0].trim()), Float.parseFloat(itemSplit[1].trim()));
+			}
+			catch (NumberFormatException nfe)
+			{
+				LOGGER.warning(StringUtil.concat("Config.load(): invalid config property -> ", key, " \"", item, "\""));
+			}
+		}
+		return rates;
 	}
 }

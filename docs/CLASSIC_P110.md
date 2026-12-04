@@ -53,8 +53,18 @@ Validated P110 paths include login/character selection, movement, combat, loot, 
 quest dialogue, tutorials, teleport, party buffs/phantoms, personal warehouse, private stores, shortcuts,
 recommendation feedback, clan and alliance crests and the admin-panel request. Protocol coverage is explicit rather than a claim that
 every later-chronicle window or GM command is implemented. Unsupported outgoing layouts are logged and the
-affected connection closes instead of receiving corrupt native bytes. Tactical Token markers, bookmarks and
-the full pet/summon lifecycle remain outside the tested coverage.
+affected connection closes instead of receiving corrupt native bytes. Tactical Token markers and bookmarks
+remain outside the tested coverage.
+
+Per-area Classic codecs (each doc lists what is converted, what is not, and the live checks):
+- Pets and servitors (owner windows, pet inventory, feeding, rename): docs/CLASSIC_PETS.md
+- Boats (see and ride) and zero-speed objects: docs/CLASSIC_BOATS.md
+- Boss/quest earthquakes and cameras, shared-group item reuse, fishing seen by others: docs/CLASSIC_EFFECTS.md
+- Castle siege windows, Olympiad and castle spectating: docs/CLASSIC_SIEGES.md
+- Skill enchanting (normal enchant only): docs/CLASSIC_SKILL_ENCHANT.md
+- Castle manor: docs/CLASSIC_MANOR.md
+- Monster Race, ping, boss record, town map, dice, calculator, mail notice, cursed weapons, clan hall
+  list, the no-kick guard and the experimental Seven Signs record: docs/CLASSIC_SMALL_WINDOWS.md
 
 ## Regression checks
 
@@ -161,6 +171,16 @@ withdrawal with leader and ordinary-member accounts after deploying.
 Known remaining protocol surfaces: large-crest chunk requests (D0:10/11), the GM clan inspection
 packet and Classic-only recruitment/bonus UI are not adapted. The Interlude core has no matching
 Classic recruitment or bonus service. These remain unsupported rather than bypassing native policies.
+
+Native packets with no Classic window are not sent to Classic recipients (no disconnect, the window
+does not open): the Interlude fishing minigame (ExFishingStartCombat, ExFishingHpRegen; a Classic
+fisher's catch escapes on the native timer), freight, try-on preview, large crest, Xmas seal, Kamael
+slideshow and the GM debug/snoop/sun/forge/fence packets. Lists: GameClient.sendPacket and
+P110SmallWindowPackets.UNSUPPORTED.
+
+Linux runner for these tests: bash tests/run_protocol.sh [TestName ...] (javac only, no server or
+database; skips P110PackagedRuntimeTest, which needs the ant-built jars). run_protocol.ps1 stays the
+full run.
 
 Deploy only the rebuilt GameServer.jar matching the server repository. No LoginServer.jar, client patch, database migration, configuration
 or datapack change is required. Live deployment and retesting remain pending.

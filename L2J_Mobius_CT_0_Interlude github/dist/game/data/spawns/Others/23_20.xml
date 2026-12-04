@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <list enabled="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../xsd/spawns.xsd">
 	<spawn name="23_20">
-		<npc id="20600" x="104228" y="81860" z="-3284" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
+		<npc id="20600" x="104228" y="81860" z="-2616" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="104281" y="80375" z="-2483" heading="29974" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="104694" y="80575" z="-2586" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
-		<npc id="20600" x="104933" y="83818" z="-3284" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
+		<npc id="20600" x="104933" y="83818" z="-2640" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="105132" y="80931" z="-2538" heading="20924" respawnDelay="25" /> <!-- Karul Bugbear -->
-		<npc id="20600" x="105135" y="82750" z="-3284" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
+		<npc id="20600" x="105135" y="82750" z="-2712" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="105521" y="79430" z="-2246" heading="57567" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="105803" y="82941" z="-2811" heading="597" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="105989" y="86007" z="-2896" heading="18166" respawnDelay="25" /> <!-- Karul Bugbear -->
@@ -27,7 +27,7 @@
 		<npc id="20600" x="124437" y="82454" z="-2912" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="125018" y="81905" z="-2533" heading="8318" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="125181" y="83018" z="-2387" heading="50643" respawnDelay="25" /> <!-- Karul Bugbear -->
-		<npc id="20600" x="125942" y="79668" z="-2948" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
+		<npc id="20600" x="125942" y="79668" z="-2256" heading="0" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="126020" y="80566" z="-2252" heading="16448" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="126250" y="83997" z="-2211" heading="6021" respawnDelay="25" /> <!-- Karul Bugbear -->
 		<npc id="20600" x="126276" y="82684" z="-2095" heading="46070" respawnDelay="25" /> <!-- Karul Bugbear -->
@@ -81,7 +81,7 @@
 		<npc id="20602" x="125023" y="86427" z="-2467" heading="18092" respawnDelay="25" /> <!-- Tamlin Orc Archer -->
 		<npc id="20602" x="125102" y="80619" z="-2447" heading="49123" respawnDelay="25" /> <!-- Tamlin Orc Archer -->
 		<npc id="20602" x="125536" y="78972" z="-2348" heading="62224" respawnDelay="25" /> <!-- Tamlin Orc Archer -->
-		<npc id="20602" x="125744" y="81920" z="-2912" heading="0" respawnDelay="25" /> <!-- Tamlin Orc Archer -->
+		<npc id="20602" x="125744" y="81920" z="-2248" heading="0" respawnDelay="25" /> <!-- Tamlin Orc Archer -->
 		<npc id="20602" x="126188" y="78881" z="-2182" heading="0" respawnDelay="25" /> <!-- Tamlin Orc Archer -->
 		<npc id="20602" x="126661" y="76956" z="-1982" heading="4909" respawnDelay="25" /> <!-- Tamlin Orc Archer -->
 		<npc id="20602" x="128475" y="82711" z="-1828" heading="16966" respawnDelay="25" /> <!-- Tamlin Orc Archer -->
@@ -106,11 +106,11 @@
 		<npc id="20603" x="122911" y="91782" z="-2476" heading="0" respawnDelay="25" /> <!-- Kronbe Spider -->
 		<npc id="20603" x="123012" y="90892" z="-2476" heading="0" respawnDelay="25" /> <!-- Kronbe Spider -->
 		<npc id="20603" x="123315" y="92138" z="-2476" heading="0" respawnDelay="25" /> <!-- Kronbe Spider -->
-		<npc id="20603" x="126548" y="88012" z="-2532" heading="0" respawnDelay="25" /> <!-- Kronbe Spider -->
-		<npc id="20603" x="126850" y="88190" z="-2532" heading="0" respawnDelay="25" /> <!-- Kronbe Spider -->
+		<npc id="20603" x="126548" y="88012" z="-2136" heading="0" respawnDelay="25" /> <!-- Kronbe Spider -->
+		<npc id="20603" x="126850" y="88190" z="-1976" heading="0" respawnDelay="25" /> <!-- Kronbe Spider -->
 		<npc id="20604" x="109156" y="90028" z="-2615" heading="34862" respawnDelay="25" /> <!-- Lakin -->
-		<npc id="20604" x="110240" y="87242" z="-3236" heading="0" respawnDelay="25" /> <!-- Lakin -->
-		<npc id="20604" x="110341" y="87064" z="-3236" heading="0" respawnDelay="25" /> <!-- Lakin -->
+		<npc id="20604" x="110240" y="87242" z="-2856" heading="0" respawnDelay="25" /> <!-- Lakin -->
+		<npc id="20604" x="110341" y="87064" z="-2856" heading="0" respawnDelay="25" /> <!-- Lakin -->
 		<npc id="20604" x="110620" y="87788" z="-2904" heading="33786" respawnDelay="25" /> <!-- Lakin -->
 		<npc id="20604" x="111330" y="86769" z="-2846" heading="46778" respawnDelay="25" /> <!-- Lakin -->
 		<npc id="20604" x="111383" y="87441" z="-2905" heading="34838" respawnDelay="25" /> <!-- Lakin -->
@@ -132,7 +132,7 @@
 		<npc id="20604" x="123716" y="90714" z="-2476" heading="0" respawnDelay="25" /> <!-- Lakin -->
 		<npc id="20604" x="123717" y="91070" z="-2476" heading="0" respawnDelay="25" /> <!-- Lakin -->
 		<npc id="20604" x="126346" y="88368" z="-2532" heading="0" respawnDelay="25" /> <!-- Lakin -->
-		<npc id="20604" x="126749" y="88012" z="-2532" heading="0" respawnDelay="25" /> <!-- Lakin -->
+		<npc id="20604" x="126749" y="88012" z="-1992" heading="0" respawnDelay="25" /> <!-- Lakin -->
 		<npc id="20605" x="106977" y="92672" z="-2128" heading="21759" respawnDelay="25" /> <!-- Weird Drake -->
 		<npc id="20605" x="108232" y="89242" z="-2497" heading="19252" respawnDelay="25" /> <!-- Weird Drake -->
 		<npc id="20605" x="109314" y="91405" z="-2549" heading="11051" respawnDelay="25" /> <!-- Weird Drake -->
@@ -156,7 +156,7 @@
 		<npc id="20605" x="123516" y="91070" z="-2476" heading="0" respawnDelay="25" /> <!-- Weird Drake -->
 		<npc id="20605" x="126144" y="88724" z="-2532" heading="0" respawnDelay="25" /> <!-- Weird Drake -->
 		<npc id="20605" x="126346" y="88724" z="-2532" heading="0" respawnDelay="25" /> <!-- Weird Drake -->
-		<npc id="20605" x="127052" y="88902" z="-2532" heading="0" respawnDelay="25" /> <!-- Weird Drake -->
+		<npc id="20605" x="127052" y="88902" z="-2072" heading="0" respawnDelay="25" /> <!-- Weird Drake -->
 		<npc id="20631" x="130550" y="66013" z="-3723" heading="32673" respawnDelay="23" /> <!-- Taik Orc Archer -->
 		<npc id="27185" x="113356" y="93848" z="-2072" heading="28672" respawnDelay="60" /> <!-- Fairy Tree of Wind -->
 		<npc id="27186" x="117733" y="94108" z="-2068" heading="57344" respawnDelay="60" /> <!-- Fairy Tree of Star -->

@@ -150,6 +150,15 @@ it must be created.
   when no module adds a tab, so a server without such modules is unchanged. The column only shows with
   `CustomCommunityBoard = True` (`config/Custom/CommunityBoard.ini`), which this pack ships on. A page built by a module should
   load `navigation.html` and replace its own `%navigation%` marker the way the stock board pages do.
+  `replaceStockBoard(StockBoard)` (`BUFFER`, `GATEKEEPER`, `MERCHANT`, `DELEVEL`, `PREMIUM`) replaces one of the stock
+  navigation pages: its button is hidden whatever `CommunityHideDisabledButtons` says, and its stock commands
+  (`_bbsbuff`, `_bbsheal`, `_bbsteleport`, `_bbsmultisell`, `_bbsexcmultisell`, `_bbssell`, `_bbsdelevel`,
+  `_bbspremium`) and `_bbstop;<page>/` pages are refused in `CommunityBoardHandler.handleParseCommand`. The stock
+  `CommunityBoardConfig` flags are never written. `setBoardHome(command)` sets the module's board home (first result:
+  the first module by priority, then ascending id). It applies only while `BBSDefault` is the stock `_bbshome`; then
+  Alt+B (`RequestShowBoard`), `_bbshome`, `_bbstop` and `_bbstop;home.html` (the navigation Home button) open the
+  module home through `CommunityBoardHandler.getHomeCommand()` and the reroute in `handleParseCommand`. Both are inert
+  until a module registers them.
 - Event listeners (available). The event system (`@RegisterEvent`, `ListenerRegisterType`, the `On*` holders)
   lets a module react to game moments without touching the class that fires them. This is the first tool to
   reach for. If an event exists, no platform change is needed. A module registers through `context.events()`,
@@ -421,6 +430,24 @@ it and how urgent it is. A module only decides which skill.
 
 Inside the server, `PhantomPartyManager` and `PhantomBuddyManager` call `ModuleSupport` at their selection points.
 The service is inert while no module registers.
+
+## 3.12 Clan tithes
+
+`context.clans()` (FPC-664, Trello "Clan Bot Adena Contribution Event") follows the adena clan bots pay their clan, for
+example to show how much each bot gave a player's clan. It changes nothing in how the tithe is worked out or paid.
+
+- `onTithe(tithe -> ...)` is told of each member's tithe the moment it is taken from the bot: `botId`, `botName`,
+  `clanId` and `adena`, the final amount after rounding, the bot's own adena and the treasury's room.
+- `onDeposit(deposit -> ...)` is told of each payment into a clan warehouse after it is saved: an `id`, the `clanId`,
+  the `adena` the warehouse took and `shares`, each member's part (`botId`, `botName`, `adena`), adding up to the total.
+  The tithes wait per clan and are paid in at each Living Population snapshot. When the warehouse can take only part
+  (a full treasury), the oldest tithes are paid first and the rest waits for a later deposit with its own id. Every id
+  is told once and never used again, also across restarts, so a module that keeps the ids it counted never counts a
+  deposit twice.
+
+Listeners run on the thread that moved the money: keep them short. Adena the server adds without naming a bot has
+`botId` 0. Inside the server, `LivingClanWarehouse.tithe` and `LivingClans.flush` call `ModuleClans`. Inert while no
+module registers.
 
 ## 4. Lifecycle and the levels of removal
 

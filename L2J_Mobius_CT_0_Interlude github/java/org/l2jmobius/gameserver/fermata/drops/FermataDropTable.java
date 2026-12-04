@@ -80,7 +80,7 @@ public final class FermataDropTable
 			{
 				if (template(drop) != null)
 				{
-					spoil.add(item(drop, RatesConfig.RATE_SPOIL_DROP_AMOUNT_MULTIPLIER, Math.min(CERTAIN, drop.getChance() * RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER)));
+					spoil.add(item(drop, RatesConfig.spoilAmountRate(drop.getItemId()), Math.min(CERTAIN, drop.getChance() * RatesConfig.RATE_SPOIL_DROP_CHANCE_MULTIPLIER)));
 				}
 			}
 			

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <list enabled="true" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../xsd/spawns.xsd">
 	<spawn name="23_18">
-		<npc id="20956" x="105236" y="420" z="-3836" heading="0" respawnDelay="37" /> <!-- Past Knight -->
+		<npc id="20956" x="105236" y="420" z="-3392" heading="0" respawnDelay="37" /> <!-- Past Knight -->
 		<npc id="20956" x="105568" y="2290" z="-3236" heading="14309" respawnDelay="37" /> <!-- Past Knight -->
 		<npc id="20956" x="106380" y="821" z="-3393" heading="38448" respawnDelay="37" /> <!-- Past Knight -->
 		<npc id="20956" x="107579" y="3337" z="-3142" heading="34223" respawnDelay="37" /> <!-- Past Knight -->

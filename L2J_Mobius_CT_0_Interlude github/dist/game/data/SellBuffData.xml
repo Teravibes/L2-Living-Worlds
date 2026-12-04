@@ -9,11 +9,7 @@
 	<skill id="1004" /> <!-- The Wisdom of Pa'agrio -->
 	<skill id="1261" /> <!-- Rage of Pa'agrio -->
 	<skill id="1249" /> <!-- The Vision of Pa'agrio -->
-	<skill id="1563" /> <!-- Fury of Pa'agrio -->
 	<skill id="1282" /> <!-- Pa'agrian Haste -->
-	<skill id="1536" /> <!-- Combat of Pa'agrio -->
-	<skill id="1538" /> <!-- Condition of Pa'agrio -->
-	<skill id="1537" /> <!-- Critical of Pa'agrio -->
 	<skill id="1364" /> <!-- Eye of Pa'agrio -->
 	<skill id="1365" /> <!-- Soul of Pa'agrio -->
 	<skill id="1415" /> <!-- Pa'agrio's Emblem -->
@@ -26,20 +22,15 @@
 	<skill id="1252" /> <!-- Chant of Evasion -->
 	<skill id="1308" /> <!-- Chant of Predator -->
 	<skill id="1253" /> <!-- Chant of Rage -->
-	<skill id="1562" /> <!-- Chant of Berserker -->
 	<skill id="1309" /> <!-- Chant of Eagle -->
 	<skill id="1251" /> <!-- Chant of Fury -->
 	<skill id="1391" /> <!-- Earth Chant -->
 	<skill id="1390" /> <!-- War Chant -->
 	<skill id="1284" /> <!-- Chant of Revenge -->
-	<skill id="1535" /> <!-- Chant of Movement -->
 	<skill id="1310" /> <!-- Chant of Vampire -->
-	<skill id="1519" /> <!-- Chant of Blood Awakening -->
-	<skill id="1549" /> <!-- Chant of Elements -->
 	<skill id="1362" /> <!-- Chant of Spirit -->
 	<skill id="1363" /> <!-- Chant of Victory -->
 	<skill id="1413" /> <!-- Magnus' Chant -->
-	<skill id="1461" /> <!-- Chant of Protection -->
 	<skill id="1078" /> <!-- Concentration -->
 	<skill id="1068" /> <!-- Might -->
 	<skill id="1040" /> <!-- Shield -->
@@ -49,8 +40,6 @@
 	<skill id="1304" /> <!-- Advanced Block -->
 	<skill id="1259" /> <!-- Resist Shock -->
 	<skill id="1397" /> <!-- Clarity -->
-	<skill id="1504" /> <!-- Improved Movement -->
-	<skill id="1503" /> <!-- Improved Shield Defense -->
 	<skill id="1303" /> <!-- Wild Magic -->
 	<skill id="1393" /> <!-- Resist Dark -->
 	<skill id="1033" /> <!-- Resist Poison -->
@@ -61,10 +50,7 @@
 	<skill id="1073" /> <!-- Kiss of Eva -->
 	<skill id="1354" /> <!-- Arcane Protection -->
 	<skill id="1353" /> <!-- Divine Protection -->
-	<skill id="1460" /> <!-- Mana Gain -->
 	<skill id="1355" /> <!-- Prophecy of Water -->
-	<skill id="1501" /> <!-- Improved Condition -->
-	<skill id="1499" /> <!-- Improved Combat -->
 	<skill id="1242" /> <!-- Death Whisper -->
 	<skill id="1045" /> <!-- Bless the Body -->
 	<skill id="1048" /> <!-- Bless the Soul -->
@@ -73,7 +59,6 @@
 	<skill id="1392" /> <!-- Resist Holy -->
 	<skill id="1182" /> <!-- Resist Aqua -->
 	<skill id="1189" /> <!-- Resist Wind -->
-	<skill id="1548" /> <!-- Resist Earth -->
 	<skill id="1191" /> <!-- Resist Fire -->
 	<skill id="1036" /> <!-- Magic Barrier -->
 	<skill id="1077" /> <!-- Focus -->
@@ -83,19 +68,10 @@
 	<skill id="1240" /> <!-- Guidance -->
 	<skill id="1032" /> <!-- Invigor -->
 	<skill id="1352" /> <!-- Elemental Protection -->
-	<skill id="1542" /> <!-- Counter Critical -->
 	<skill id="1356" /> <!-- Prophecy of Fire -->
-	<skill id="828" /> <!-- Case Harden -->
-	<skill id="830" /> <!-- Embroider -->
-	<skill id="829" /> <!-- Hard Tanning -->
-	<skill id="827" /> <!-- Restring -->
-	<skill id="825" /> <!-- Sharp Edge -->
-	<skill id="826" /> <!-- Spike -->
 	<skill id="1238" /> <!-- Freezing Skin -->
 	<skill id="1059" /> <!-- Empower -->
 	<skill id="1268" /> <!-- Vampiric Rage -->
-	<skill id="1502" /> <!-- Improved Critical Attack -->
-	<skill id="1500" /> <!-- Improved Magic -->
 	<skill id="1357" /> <!-- Prophecy of Wind -->
 	<skill id="307" /> <!-- Dance of Aqua Guard -->
 	<skill id="309" /> <!-- Dance of Earth Guard -->
@@ -109,8 +85,6 @@
 	<skill id="310" /> <!-- Dance of the Vampire -->
 	<skill id="271" /> <!-- Dance of the Warrior -->
 	<skill id="365" /> <!-- Dance of Siren -->
-	<skill id="530" /> <!-- Dance of Alignment -->
-	<skill id="915" /> <!-- Dance of Berserker -->
 	<skill id="264" /> <!-- Song of Earth -->
 	<skill id="306" /> <!-- Song of Flame Guard -->
 	<skill id="269" /> <!-- Song of Hunter -->
@@ -125,7 +99,4 @@
 	<skill id="364" /> <!-- Song of Champion -->
 	<skill id="363" /> <!-- Song of Meditation -->
 	<skill id="349" /> <!-- Song of Renewal -->
-	<skill id="529" /> <!-- Song of Elemental -->
-	<skill id="914" /> <!-- Song of Purification -->
-	<skill id="764" /> <!-- Song of Wind Storm -->
 </list>

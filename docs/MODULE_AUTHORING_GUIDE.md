@@ -176,6 +176,9 @@ Match your need to an extension point. Reach for the first row that fits.
 | Add a voiced command (a dot command in chat) | `context.handlers()` with an `IVoicedCommandHandler` | No |
 | Add an admin command | `context.handlers()` with an `IAdminCommandHandler` | No |
 | Add a custom skill effect or target type | `context.handlers()` with an effect or target handler | No |
+| Add a Community Board page and its navigation button | `context.handlers().registerBoard(handler)` and `registerBoardTab(label, bypass)` | No |
+| Replace a stock board page (Buffer, Gatekeeper, Merchant, Delevel, Premium) | `context.handlers().replaceStockBoard(StockBoard.X)` | No |
+| Make your page the board home | `context.handlers().setBoardHome(command)` | No |
 | Add an NPC, quest, or spawn behavior | A normal script in your `scripts/` directory | No |
 | Bring a saved character into a player's party, run by the party AI | `context.companions()` | No, the service exists |
 | Send a phantom, or a group, after a player to fight them once | `context.encounters()` | No, the service exists |
@@ -187,6 +190,13 @@ The last three rows are platform hooks. If the hook your feature needs does not 
 class to get the behavior. Ask the core team to add the generic hook. Once it exists, your module attaches to it
 like any other. If two modules attach to the same hook, order is by manifest `priority` (higher first), then by
 module id, so behavior is deterministic.
+
+## Community Board pages
+
+- Register a page with `registerBoard(handler)`. Commands are matched by prefix, so a command that starts with, or is the start of, a registered one is refused, and the module with it. Add its navigation button with `registerBoardTab(label, bypass)`; build the page from `navigation.html` and replace its `%navigation%` marker like the stock pages.
+- Replace a stock page with `replaceStockBoard(StockBoard.BUFFER | GATEKEEPER | MERCHANT | DELEVEL | PREMIUM)`. While any module replaced a page, its navigation button is hidden (whatever `CommunityHideDisabledButtons` says) and its stock commands and `_bbstop;<page>/` pages are refused: `_bbsbuff` and `_bbsheal`, `_bbsteleport`, `_bbsmultisell`, `_bbsexcmultisell` and `_bbssell`, `_bbsdelevel`, `_bbspremium`. Register your own page and tab as above, and do not give it a command that starts with one of those. Never flip the stock `CommunityBoard.ini` settings from a module.
+- Make your page the board home with `setBoardHome(command)`, the command of a page you registered. Alt+B, the window's Home tab and the navigation Home button then open it instead of the stock home. If several modules set one, the first by `priority` (higher first), then by module id, wins. It applies only while `BBSDefault` in `General.ini` is the stock `_bbshome`: an owner who changed it keeps their choice. Link back to your home from your pages with your own command.
+- Both calls do nothing until a module makes them; with none registered the board is stock.
 
 ## Reacting to game events
 
@@ -233,6 +243,10 @@ The server still picks the target over the whole party and the skill. See `docs/
 each target, from every buff it knows; `addGroupBuffCheck((supporter, buff, reached) -> ...)` can skip a party buff,
 chant, song or dance that would reach someone (return `false`); `addFreeCast((caster, skill) -> ...)` makes casts cost
 no MP and no items. The server still buffs on its own schedule. See `docs/MODULE_FRAMEWORK.md` section 3.11.
+
+`context.clans().onTithe(tithe -> ...)` is told of each clan bot's tithe (bot id and name, clan id, adena) and
+`context.clans().onDeposit(deposit -> ...)` of each payment into a clan warehouse, with an id that is never reused and
+each bot's share of it. See `docs/MODULE_FRAMEWORK.md` section 3.12.
 
 ## Listing the skills an AI can use
 

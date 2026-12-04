@@ -90,6 +90,7 @@ public partial class MainWindow : Window
         {
             // Leftovers of a finished launcher update, the old root exe and the old script
             // launchers. Can wait a few seconds for a closing bridge, so off the UI thread.
+            if (Updater.IsTestFeed) Log("[test] Updates come from " + Updater.UpdateBase + " (LIVINGWORLD_UPDATE_BASE).");
             await Task.Run(() => LauncherSelfUpdate.CleanupAfterStart(_paths, UiLog));
             OfferDesktopShortcut();
             await LoadNewsAsync();

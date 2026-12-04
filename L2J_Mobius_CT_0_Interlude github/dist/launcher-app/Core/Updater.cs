@@ -20,8 +20,20 @@ public sealed record UpdateInfo(string InstalledTag, string LatestTag);
 // anything is applied. The launcher itself updates separately (LauncherSelfUpdate).
 public sealed class Updater
 {
-    public const string UpdateBase = "https://updates.l2livingworlds.space";
-    public const string UpdateFeed = UpdateBase + "/releases.json";
+    public const string LiveUpdateBase = "https://updates.l2livingworlds.space";
+
+    // For testing only: the environment variable LIVINGWORLD_UPDATE_BASE points both feeds and their
+    // downloads at another address (tools/test_update_feed.py serves one on localhost), so a test
+    // never touches the feed players use. Set it in the console that starts the launcher.
+    public static readonly string UpdateBase = TestBase() ?? LiveUpdateBase;
+    public static readonly bool IsTestFeed = UpdateBase != LiveUpdateBase;
+    public static string UpdateFeed => UpdateBase + "/releases.json";
+
+    private static string? TestBase()
+    {
+        var v = Environment.GetEnvironmentVariable("LIVINGWORLD_UPDATE_BASE")?.Trim().TrimEnd('/');
+        return string.IsNullOrEmpty(v) ? null : v;
+    }
 
     private readonly LauncherPaths _paths;
 

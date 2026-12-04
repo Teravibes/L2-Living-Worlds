@@ -28,7 +28,7 @@ public sealed record LauncherRelease(string Version, string Notes, FeedAsset Fol
 //      LivingWorldLauncher\ (keeping the old folder until the swap succeeds) and starts it.
 public sealed class LauncherSelfUpdate
 {
-    public const string LauncherFeed = Updater.UpdateBase + "/launcher.json";
+    public static string LauncherFeed => Updater.UpdateBase + "/launcher.json";
     public const string FinishArg = "--finish-update";
 
     private readonly LauncherPaths _paths;

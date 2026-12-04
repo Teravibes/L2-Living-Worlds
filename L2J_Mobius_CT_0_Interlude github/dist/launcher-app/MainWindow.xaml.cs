@@ -21,8 +21,9 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _statusTimer;
     private readonly DiscordPresence _discord;
 
-    private static readonly SolidColorBrush DotOn = new(Color.FromRgb(0x6F, 0xBF, 0x5B));
-    private static readonly SolidColorBrush DotOff = new(Color.FromRgb(0x5A, 0x55, 0x4C));
+    private static readonly SolidColorBrush DotOn = new(Color.FromRgb(0x7F, 0xC7, 0x9B));
+    private static readonly SolidColorBrush DotOff = new(Color.FromRgb(0x3E, 0x4F, 0x49));
+    private static readonly SolidColorBrush DotBusy = new(Color.FromRgb(0xD9, 0xB4, 0x5A));
 
     private bool _busy;
     private ServerCenterWindow? _serverCenter;
@@ -50,8 +51,9 @@ public partial class MainWindow : Window
         _updater = new Updater(_paths);
         _launcherUpdate = new LauncherSelfUpdate(_paths);
 
-        LoadBackground();
+        LoadIcon();
         VersionText.Text = VersionLine(Coalesce(_updater.InstalledTag(), "unknown"));
+        LauncherVersionText.Text = "Launcher " + LauncherSelfUpdate.RunningVersion();
 
         // Window chrome.
         TitleBar.MouseLeftButtonDown += (_, __) => { try { DragMove(); } catch { } };
@@ -75,6 +77,9 @@ public partial class MainWindow : Window
         ServerCenterButton.Click += (_, _) => OpenServerCenter();
         BackupButton.Click += Backup_Click;
         RestoreButton.Click += Restore_Click;
+        NewsTabButton.Click += (_, _) => ShowLog(false);
+        LogTabButton.Click += (_, _) => ShowLog(true);
+        ShowLog(false);
 
         // Live status lights.
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -98,26 +103,28 @@ public partial class MainWindow : Window
         };
     }
 
-    // ---- artwork ----------------------------------------------------------
+    // ---- window icon ------------------------------------------------------
 
-    private void LoadBackground()
+    // The launcher has no background picture any more (the old one was official
+    // NCSoft art); only the window icon is loaded from the assets folder.
+    private void LoadIcon()
     {
         try
         {
-            if (!File.Exists(_paths.BackgroundPath)) return;
-            var bmp = new BitmapImage();
-            bmp.BeginInit();
-            bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
-            bmp.UriSource = new Uri(_paths.BackgroundPath);
-            bmp.EndInit();
-            bmp.Freeze();
-            BgImage.Source = bmp;
-
             if (File.Exists(_paths.IconPath))
                 Icon = BitmapFrame.Create(new Uri(_paths.IconPath));
         }
-        catch { /* artwork is optional - the gradient still looks fine */ }
+        catch { /* the icon is optional */ }
+    }
+
+    // ---- What's new / launcher log switch ------------------------------------
+
+    private void ShowLog(bool log)
+    {
+        NewsPanel.Visibility = log ? Visibility.Collapsed : Visibility.Visible;
+        LogPanel.Visibility = log ? Visibility.Visible : Visibility.Collapsed;
+        NewsTabButton.Foreground = (Brush)FindResource(log ? "Faint" : "Ink");
+        LogTabButton.Foreground = (Brush)FindResource(log ? "Ink" : "Faint");
     }
 
     // ---- compact view -----------------------------------------------------
@@ -572,11 +579,10 @@ public partial class MainWindow : Window
         if (_pendingUpdate != null) parts.Add("Update available: " + _pendingUpdate.LatestTag);
         if (_pendingLauncher != null) parts.Add("New launcher: " + _pendingLauncher.Version);
         UpdateText.Text = string.Join("   ", parts);
-        UpdateButton.Content = parts.Count > 0 ? "Update now" : "Check for updates";
+        UpdateButtonText.Text = parts.Count > 0 ? "Update now" : "Check for updates";
     }
 
-    private static string VersionLine(string serverTag) =>
-        $"Version: {serverTag}   Launcher: {LauncherSelfUpdate.RunningVersion()}";
+    private static string VersionLine(string serverTag) => serverTag;
 
     // Once per install: the launcher lives in LivingWorldLauncher\, so offer a desktop shortcut.
     private void OfferDesktopShortcut()
@@ -660,7 +666,9 @@ public partial class MainWindow : Window
                 var loginTask = Task.Run(() => Ports.IsOpen(Ports.Login));
                 var gameTask = Task.Run(() => Ports.IsOpen(Ports.Game));
                 var brainTask = Task.Run(() => Ports.IsOpen(Ports.Brain));
-                await Task.WhenAll(dbTask, loginTask, gameTask, brainTask);
+                var metricsTask = Task.Run(() => ServerMetrics.Read(_paths.GameDir));
+                var targetTask = Task.Run(ReadPopulationTarget);
+                await Task.WhenAll(dbTask, loginTask, gameTask, brainTask, metricsTask, targetTask);
 
                 bool db = dbTask.Result;
                 bool login = loginTask.Result;
@@ -678,8 +686,10 @@ public partial class MainWindow : Window
                 MiniGameDot.Fill = GameDot.Fill;
                 MiniBrainDot.Fill = BrainDot.Fill;
                 UpdatePlayerLine();
+                ShowWorldNumbers(metricsTask.Result, targetTask.Result);
 
                 bool anyServer = login || game || brain;
+                ShowStatusPill(game, anyServer);
                 if (!_busy)
                 {
                     PlayButton.IsEnabled = !anyServer;
@@ -698,6 +708,68 @@ public partial class MainWindow : Window
         }
     }
 
+    // The title bar pill: green when the game server answers, gold while the
+    // launcher is starting, stopping or updating, grey when nothing runs.
+    private void ShowStatusPill(bool game, bool anyServer)
+    {
+        string text;
+        SolidColorBrush color;
+        if (_busy) { text = "Working"; color = DotBusy; }
+        else if (game) { text = "Server running"; color = DotOn; }
+        else if (anyServer) { text = "Server starting"; color = DotBusy; }
+        else { text = "Server offline"; color = DotOff; }
+        StatusPillText.Text = text;
+        StatusPillText.Foreground = color == DotOff ? (Brush)FindResource("InkDim") : color;
+        StatusPillDot.Fill = color;
+        StatusPillGlow.Color = color.Color;
+        StatusPillGlow.Opacity = color == DotOff ? 0 : 0.9;
+    }
+
+    // Uptime, players and living bots from the game server's server-center.json
+    // (the same numbers Server center shows). Dashes while the server is down.
+    private void ShowWorldNumbers(ServerMetrics? metrics, int target)
+    {
+        if (metrics == null)
+        {
+            UptimeText.Text = "-";
+            PlayersText.Text = "-";
+            BotsText.Text = target > 0 ? "0 / " + target : "-";
+            BotsBar.Value = 0;
+            return;
+        }
+        var up = TimeSpan.FromMilliseconds(metrics.UptimeMs);
+        UptimeText.Text = up.TotalDays >= 1 ? $"{(int)up.TotalDays} d {up.Hours} h"
+            : up.TotalHours >= 1 ? $"{(int)up.TotalHours} h {up.Minutes} min" : $"{up.Minutes} min";
+        PlayersText.Text = metrics.Players is int p ? p + " online" : "-";
+        int bots = metrics.LivingBots ?? 0;
+        BotsText.Text = metrics.LivingBots == null ? "-" : target > 0 ? bots + " / " + target : bots.ToString();
+        BotsBar.Value = target > 0 ? Math.Min(1.0, bots / (double)target) : 0;
+    }
+
+    // PopulationSize from the Living Population module, or 0 when the module or
+    // the key is missing. The file has no sections, so it is read line by line.
+    private int ReadPopulationTarget()
+    {
+        try
+        {
+            var path = Path.Combine(_paths.ModulesDir, "living-population", "config", "module.ini");
+            if (!File.Exists(path)) return 0;
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(file);
+            string? line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                int eq = line.IndexOf('=');
+                if (eq < 0 || line.TrimStart().StartsWith('#')) continue;
+                if (!line[..eq].Trim().Equals("PopulationSize", StringComparison.OrdinalIgnoreCase)) continue;
+                return int.TryParse(line[(eq + 1)..].Trim(), out int n) && n > 0 ? n : 0;
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return 0;
+    }
+
     private static void SetDot(System.Windows.Shapes.Ellipse dot, System.Windows.Controls.TextBlock label, bool on)
     {
         dot.Fill = on ? DotOn : DotOff;
@@ -707,6 +779,8 @@ public partial class MainWindow : Window
     private void SetBusy(bool busy)
     {
         _busy = busy;
+        if (busy) ShowLog(true);
+        ShowStatusPill(_gameUp, _loginUp || _gameUp);
         PlayButton.IsEnabled = !busy;
         StopButton.IsEnabled = !busy && (_loginUp || _gameUp || File.Exists(_paths.RegistryPath));
         MiniPlayButton.IsEnabled = PlayButton.IsEnabled;

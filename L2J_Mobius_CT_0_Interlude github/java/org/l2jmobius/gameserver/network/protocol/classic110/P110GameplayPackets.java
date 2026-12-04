@@ -108,6 +108,11 @@ public final class P110GameplayPackets
 				buffer.writeInt(0);
 			}
 			case NpcHtmlMessage ignored -> withTrailingZero(packet, client, buffer, 0x19);
+			case SiegeInfo info -> P110CastlePackets.info(info, buffer);
+			case SiegeAttackerList list -> P110CastlePackets.attackers(list, buffer);
+			case SiegeDefenderList list -> P110CastlePackets.defenders(list, buffer);
+			case ObservationEnter enter -> P110CastlePackets.observeEnter(enter, buffer);
+			case ObservationExit exit -> P110CastlePackets.observeExit(exit, buffer);
 			case JoinParty ignored -> withTrailingZero(packet, client, buffer, 0x3A);
 			case MyTargetSelected ignored -> withLeadingInt(packet, client, buffer, 0xB9, 1);
 			case MagicSkillLaunched ignored -> withLeadingInt(packet, client, buffer, 0x54, 0);

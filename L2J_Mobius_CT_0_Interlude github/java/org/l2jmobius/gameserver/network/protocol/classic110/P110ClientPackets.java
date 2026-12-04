@@ -149,6 +149,7 @@ public final class P110ClientPackets
 				}
 			}
 			if (state == ConnectionState.IN_GAME) rawBody = P110LearnSkillPackets.normalize(opcode, rawBody);
+			if (state == ConnectionState.IN_GAME) rawBody = P110ManorPackets.normalize(opcode, false, rawBody);
 			if (state == ConnectionState.IN_GAME && opcode == 0x16 && (rawBody.length == 4 || rawBody.length == 8)
 				&& P110TransactionInput.unequipSlot(rawBody) < 0)
 				return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
@@ -291,6 +292,7 @@ public final class P110ClientPackets
 			case 0xBA -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopMessageSet();
 			case 0xBB -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopListSet();
 			case 0xBC -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopManageQuit();
+			case 0xC5 -> new org.l2jmobius.gameserver.network.clientpackets.RequestBuySeed();
 			case 0xBE -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopMakeInfo();
 			case 0xBF -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopMakeItem();
 			case 0xC0 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopManagePrev();
@@ -397,6 +399,9 @@ public final class P110ClientPackets
 				case 0xB -> new org.l2jmobius.gameserver.network.clientpackets.RequestWithdrawPartyRoom();
 				case 0xC -> new org.l2jmobius.gameserver.network.clientpackets.RequestChangePartyLeader();
 				case 0x1B -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelStart();
+				case 0x2 -> new org.l2jmobius.gameserver.network.clientpackets.RequestProcureCropList();
+				case 0x3 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSetSeed();
+				case 0x4 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSetCrop();
 				case 0x1C -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelAnswerStart();
 				case 0x24 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSaveInventoryOrder();
 				case 0x25 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExitPartyMatchingWaitingRoom();
@@ -430,6 +435,7 @@ public final class P110ClientPackets
 					}
 				}
 				body = P110PartyInput.extended(opcode, body);
+				body = P110ManorPackets.normalize(opcode, true, body);
 				if(opcode==0x06 || opcode==0x08 || opcode==0x0C || opcode==0x1B || opcode==0x2F)P110LobbyInput.readString(readable(body));
 				return new Dispatch(state,packet,body);
 			}

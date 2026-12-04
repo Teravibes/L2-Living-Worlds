@@ -167,6 +167,15 @@ public final class P110GameplayPackets
 				client.getPlayer() != null ? client.getPlayer().getObjectId() : 0);
 			case Attack attack -> attack(attack, buffer);
 			case MagicSkillUse skill -> magicSkillUse(skill, buffer);
+			case ExShowSeedInfo ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowCropInfo ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowManorDefaultInfo ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowSeedSetting ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowCropSetting ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowSellCropList ignored -> P110ManorPackets.write(packet, client, buffer);
+			case ExShowProcureCropDetail ignored -> P110ManorPackets.write(packet, client, buffer);
+			case BuyListSeed ignored -> P110ManorPackets.write(packet, client, buffer);
+			case SellListProcure ignored -> P110ManorPackets.write(packet, client, buffer);
 			case CreatureSay say -> creatureSay(say, client, buffer);
 			case NpcSay say -> npcSay(say, buffer);
 			case SystemMessage message -> { if (!P110OlympiadPackets.systemMessage(message, client, buffer)) systemMessage(message, client, buffer); }

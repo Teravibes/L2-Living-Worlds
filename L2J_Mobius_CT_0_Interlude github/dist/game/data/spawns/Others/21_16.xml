@@ -644,7 +644,7 @@
 		<npc id="21588" x="49705" y="-37056" z="-1680" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="53670" y="-41355" z="-2712" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="54073" y="-40643" z="-2368" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
-		<npc id="21588" x="57773" y="-43270" z="-3216" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
+		<npc id="21588" x="57809" y="-43028" z="-2912" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21588" x="57873" y="-43092" z="-2904" heading="0" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="46319" y="-37897" z="-1439" heading="51549" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->
 		<npc id="21589" x="48595" y="-37438" z="-1660" heading="39650" respawnDelay="30" periodOfDay="night" /> <!-- Vampire Wizard -->

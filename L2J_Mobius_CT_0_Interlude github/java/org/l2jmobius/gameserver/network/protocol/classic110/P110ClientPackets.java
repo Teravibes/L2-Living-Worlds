@@ -252,6 +252,10 @@ public final class P110ClientPackets
 			case 0x23 -> new RequestBypassToServer();
 			case 0x24 -> new org.l2jmobius.gameserver.network.clientpackets.RequestBBSwrite();
 			case 0x5E -> new org.l2jmobius.gameserver.network.clientpackets.RequestShowBoard();
+			case 0x53 -> new org.l2jmobius.gameserver.network.clientpackets.RequestGetOnVehicle();
+			case 0x54 -> new org.l2jmobius.gameserver.network.clientpackets.RequestGetOffVehicle();
+			case 0x75 -> new org.l2jmobius.gameserver.network.clientpackets.RequestMoveToLocationInVehicle();
+			case 0x76 -> new org.l2jmobius.gameserver.network.clientpackets.CannotMoveAnymoreInVehicle();
 			case 0x31 -> new SetPrivateStoreListSell();
 			case 0x42 -> new RequestJoinParty();
 			case 0x43 -> new RequestAnswerJoinParty();

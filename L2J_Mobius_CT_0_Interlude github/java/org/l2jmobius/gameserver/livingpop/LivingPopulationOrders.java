@@ -59,16 +59,28 @@ final class LivingPopulationOrders
 		Crafters.Trade tradeOf(ColdBot bot);
 		GearCrafting.Recipe gearRecipeOf(int productId);
 		List<GearCrafting.Recipe> gearRecipeList();
+		/** @return the gear, materials and shots a player can order (FPC-659), the gear first */
+		List<GearCrafting.Recipe> craftRecipeList();
+		/** @return the recipe of the gear, materials or shots a player can order (FPC-659), or null */
+		GearCrafting.Recipe craftRecipeOf(int productId);
 	}
 	private final Host _host;
 	private static final Logger LOGGER = Logger.getLogger(LivingPopulationManager.class.getName());
 	private final PlayerRequests _requests = new PlayerRequests(); // what real players asked the gear crafters for, and what they laid out on their orders (saved)
 	private final Map<Long, long[]> _blocked = new ConcurrentHashMap<>(); // hunters held up by stock a player's request set aside: bot id to {product, time}
 	private final GearOrders _gearOrders = new GearOrders(); // the book of gear orders the hunters and the Merchant share (saved)
-	private static final String HELP = "I craft gear to order. Whisper me: craft <exact item name or item id> (it has to be the exact name, I can't guess; use the item id if the name has odd characters) (the materials are set aside for you), cancel, status, trade (when I tell you it is ready). One request an hour.";
+	private static final String HELP = "I craft to order: gear, and materials and shots too. Whisper me: craft <exact item name or item id> (it has to be the exact name, I can't guess; use the item id if the name has odd characters), or craft <how many> <item> for materials and shots, like craft 50 Steel (the materials are set aside for you), cancel, status, trade (when I tell you it is ready). One request an hour.";
+	/** The most crafts one player's order of materials or shots may take (FPC-659). */
+	static final int MAX_CRAFTS = 100;
 	private static final double TRADE_RANGE = 3000.0;
 	private static final int PLAYER_PRIORITY = 998;
 	LivingPopulationOrders(Host host) { _host = host; }
+
+	/** @return whether a product is a player's materials or shots (FPC-659), not gear: kept by its crafter until the trade, never in the town stock */
+	boolean isGoods(int productId)
+	{
+		return (_host.gearRecipeOf(productId) == null) && (_host.craftRecipeOf(productId) != null);
+	}
 
 	/** @return whether this bot takes players' craft jobs: any crafter of the gear trade (FPC-636; before only the Merchant) */
 	boolean takesPlayerCrafts(ColdBot bot)
@@ -136,15 +148,16 @@ final class LivingPopulationOrders
 		final String where = (crafter == null) || (crafter.getTown() == null) ? "" : crafter.getTown();
 		final int productId = (order != null) ? order.productId() : request.productId();
 		final String name = (crafter == null) ? ShotCrafting.MERCHANT : crafter.getName();
+		final int pieces = (order == null) ? 1 : order.pieces();
 		if ((order == null) || (order.state() == GearOrders.State.WISH))
 		{
-			return new MarketBoard.CraftJob(productId, name, where, _requests.asked(playerId) ? "Waiting for your yes" : "Queued", 0L);
+			return new MarketBoard.CraftJob(productId, name, where, _requests.asked(playerId) ? "Waiting for your yes" : "Queued", 0L, pieces);
 		}
 		if (order.state() == GearOrders.State.CRAFTING)
 		{
-			return new MarketBoard.CraftJob(productId, name, where, "Being made", order.due());
+			return new MarketBoard.CraftJob(productId, name, where, "Being made", order.due(), pieces);
 		}
-		return new MarketBoard.CraftJob(productId, name, (order.town() == null) ? where : order.town(), "Ready, come and trade", order.due());
+		return new MarketBoard.CraftJob(productId, name, (order.town() == null) ? where : order.town(), "Ready, come and trade", order.due(), pieces);
 	}
 
 	/** @return whether this crafter is the one the player's job is with */
@@ -164,7 +177,21 @@ final class LivingPopulationOrders
 			return false;
 		}
 		final long crafter = order.crafter();
-		final List<TownStock.Listing> taken = (crafter == 0L) ? null : _host.townStock().take(town, crafter, productId, 1); // the crafter's own piece, never a hunter's or the trader's copy of it
+		if (isGoods(productId))
+		{
+			// A player's materials or shots (FPC-659) are never parked in the town stock, where another craft could use them up: the
+			// crafter hands them over from its own bag and is paid the whole price.
+			if (crafter == 0L)
+			{
+				return false;
+			}
+			_host.payOwner(crafter, Math.max(0L, paid), EconomyLedger.Flow.BOT_TRADE_IN, town);
+			EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, productId, order.pieces(), Math.max(0L, paid));
+			_gearOrders.remove(botId);
+			_requests.settle(botId);
+			return true;
+		}
+		final List<TownStock.Listing> taken = (crafter == 0L) ? null : _host.townStock().take(town, crafter, productId, order.pieces()); // the crafter's own piece (a player's whole stack, FPC-659), never a hunter's or the trader's copy of it
 		if (taken == null)
 		{
 			return false;
@@ -174,7 +201,7 @@ final class LivingPopulationOrders
 		{
 			_host.payOwner(taken.get(i).owner(), shares.get(i), EconomyLedger.Flow.BOT_TRADE_IN, town);
 		}
-		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, productId, 1L, Math.max(0L, paid));
+		EconomyLedger.get().move(EconomyLedger.Move.SOLD_TO_BOT, town, productId, order.pieces(), Math.max(0L, paid));
 		_gearOrders.remove(botId);
 		_requests.settle(botId);
 		// The pieces of the craft beyond the ones its other orders hold are excess once this trade is done: the crafter sells them to a vendor at half their reference price.
@@ -275,7 +302,7 @@ final class LivingPopulationOrders
 				EconomyLedger.get().money(EconomyLedger.Flow.ADVANCES_RETURNED, merchant, gone.town(), gone.advance());
 			}
 		}
-		final boolean piece = (gone.state() == GearOrders.State.READY) && (gone.town() != null) && (merchant != null) && (_host.townStock().take(gone.town(), merchant.getId(), gone.productId(), 1) != null);
+		final boolean piece = (gone.state() == GearOrders.State.READY) && (gone.town() != null) && (merchant != null) && (isGoods(gone.productId()) || (_host.townStock().take(gone.town(), merchant.getId(), gone.productId(), gone.pieces()) != null)); // a player's materials or shots are in the crafter's bag (FPC-659)
 		final PlayerRequests.Spent spent = _requests.settle(gone.botId());
 		if ((spent != null) && (merchant != null))
 		{
@@ -290,9 +317,9 @@ final class LivingPopulationOrders
 		else if (piece && (merchant != null))
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(gone.productId());
-			final long value = (item == null) ? 0L : Math.max(0L, item.getReferencePrice() / 2L);
+			final long value = (item == null) ? 0L : (gone.pieces() * Math.max(0L, item.getReferencePrice() / 2L));
 			_host.payOwner(merchant.getId(), value, EconomyLedger.Flow.VENDOR_SALES, gone.town());
-			EconomyLedger.get().move(EconomyLedger.Move.VENDORED, gone.town(), gone.productId(), 1L, value);
+			EconomyLedger.get().move(EconomyLedger.Move.VENDORED, gone.town(), gone.productId(), gone.pieces(), value);
 		}
 	}
 
@@ -422,7 +449,8 @@ final class LivingPopulationOrders
 				final PlayerRequests.Request request = _requests.of(id);
 				if (request != null)
 				{
-					_gearOrders.wish(id, PLAYER_PRIORITY, request.productId(), sender.getAdena(), now); // first in line now
+					final GearOrders.Order queued = _gearOrders.of(id);
+					_gearOrders.wish(id, PLAYER_PRIORITY, request.productId(), sender.getAdena(), now, (queued == null) ? 1 : queued.pieces()); // first in line now, for the same number (FPC-659)
 				}
 				answer = "Good, I'll start on it as soon as I'm free.";
 			}
@@ -455,7 +483,7 @@ final class LivingPopulationOrders
 			{
 				case WISH -> "Your request is in my queue.";
 				case CRAFTING -> "I'm making it now.";
-				case READY -> "It's ready in " + order.town() + ": whisper 'trade' when you are there with " + order.due() + " adena.";
+				case READY -> "It's ready in " + order.town() + ": whisper 'trade' when you are there with " + order.due() + " adena" + ((order.pieces() > 1) ? (" for all " + order.pieces() + ".") : ".");
 			};
 		}
 		else if (lower.equals("trade") || lower.equals("pay"))
@@ -488,25 +516,67 @@ final class LivingPopulationOrders
 		{
 			return "I can only take one request from you an hour. Ask me again in " + (wait / 60_000L + 1L) + " minutes.";
 		}
-		GearCrafting.Recipe recipe = null;
-		for (GearCrafting.Recipe candidate : _host.gearRecipeList())
+		// "craft 50 Steel" (FPC-659): a number first asks for that many of a material or shot, rounded up to whole crafts.
+		String name = what;
+		long wanted = 0L;
+		final java.util.regex.Matcher counted = java.util.regex.Pattern.compile("^(\\d{1,9})\\s+(.+)$").matcher(what);
+		if (counted.matches())
 		{
+			wanted = Long.parseLong(counted.group(1));
+			name = counted.group(2).trim();
+		}
+		GearCrafting.Recipe single = null;
+		boolean gear = false;
+		final List<GearCrafting.Recipe> list = _host.craftRecipeList();
+		final int gearCount = _host.gearRecipeList().size();
+		for (int i = 0; i < list.size(); i++)
+		{
+			final GearCrafting.Recipe candidate = list.get(i);
 			final ItemTemplate item = ItemData.getInstance().getTemplate(candidate.productId());
-			if ((item != null) && (what.equals(String.valueOf(candidate.productId())) || item.getName().equalsIgnoreCase(what)))
+			if ((item != null) && (name.equals(String.valueOf(candidate.productId())) || item.getName().equalsIgnoreCase(name)))
 			{
-				recipe = candidate;
+				single = candidate;
+				gear = i < gearCount;
 				break;
 			}
 		}
-		if (recipe == null)
+		if ((single == null) && (wanted > 0L) && !name.equals(what))
+		{
+			// An item whose name starts with a number: the whole line is its name.
+			for (GearCrafting.Recipe candidate : list)
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(candidate.productId());
+				if ((item != null) && item.getName().equalsIgnoreCase(what))
+				{
+					single = candidate;
+					wanted = 0L;
+					break;
+				}
+			}
+		}
+		if (single == null)
 		{
 			return "I can only work from the exact item name, spelled exactly as the game shows it, or its item id; I can't guess. If the name has unusual characters or several items share it, give me the item id instead. I don't know a piece called that.";
 		}
+		if (gear && (wanted > 1L))
+		{
+			return "I make gear one piece at a time. Ask me for one, without a number.";
+		}
+		// Gear is one piece; materials and shots are whole crafts: what was asked for, rounded up, one craft when no number was given.
+		final int perCraft = Math.max(1, single.perCraft());
+		final int crafts = gear ? 1 : (int) Math.max(1L, Math.min(MAX_CRAFTS, (Math.max(1L, wanted) + perCraft - 1L) / perCraft));
+		if (!gear && (wanted > ((long) MAX_CRAFTS * perCraft)))
+		{
+			return "That's more than I can take on in one job. I can make up to " + ((long) MAX_CRAFTS * perCraft) + " at once.";
+		}
+		final int pieces = gear ? 1 : (crafts * perCraft);
+		final boolean stack = pieces > 1;
+		final GearCrafting.Recipe recipe = stack ? single.lot(crafts) : single;
 		final GearCrafting.Market market = _host.snapshotMarket(0.7, id, merchant.getId()); // as the crafter will see it when it takes the job (LivingPopulationWorkshop.gearAccept)
-		final GearCrafting.Quote quote = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, sender.getAdena(), GearCrafting.SURCHARGE_MAX);
+		final GearCrafting.Quote quote = stack ? GearCrafting.quoteWhole(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, sender.getAdena(), GearCrafting.SURCHARGE_MAX) : GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, sender.getAdena(), GearCrafting.SURCHARGE_MAX);
 		if (quote == null)
 		{
-			final boolean possible = GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX) != null;
+			final boolean possible = (stack ? GearCrafting.quoteWhole(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX) : GearCrafting.quote(recipe, merchant.getLevel(), merchant.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX)) != null;
 			_requests.deny(id, now);
 			return (possible ? "That would cost more than you have on you." : "I can't make that right now.") + " You can ask me again in " + (PlayerRequests.DENIED_COOLDOWN_MS / 60_000L) + " minutes.";
 		}
@@ -527,9 +597,10 @@ final class LivingPopulationOrders
 			}
 		}
 		_requests.open(id, sender.getName(), sender.getLevel(), recipe.productId(), mats, now, ShotCrafting.MERCHANT.equalsIgnoreCase(merchant.getName()) ? 0L : merchant.getId());
-		_gearOrders.wish(id, PLAYER_PRIORITY, recipe.productId(), sender.getAdena(), now); // a player's own request goes ahead of the hunters' queue
+		_gearOrders.wish(id, PLAYER_PRIORITY, recipe.productId(), sender.getAdena(), now, pieces); // a player's own request goes ahead of the hunters' queue
 		final boolean busy = (_gearOrders.crafting(merchant.getId()) != null) || (merchant.getActivity() != null && merchant.getActivity().startsWith("gear_"));
-		return "I can make that for about " + quote.price() + " adena. I've set the materials aside for you. "
+		final ItemTemplate product = ItemData.getInstance().getTemplate(recipe.productId());
+		return (stack ? ("I can make " + pieces + " " + ((product == null) ? "of them" : product.getName()) + ((pieces != wanted) && (wanted > 0L) ? (" (" + crafts + " craft" + ((crafts > 1) ? "s" : "") + ", each makes " + perCraft + ")") : "") + " for about " + quote.price() + " adena in all. ") : ("I can make that for about " + quote.price() + " adena. ")) + "I've set the materials aside for you. "
 			+ (busy ? "I'm busy with another job right now; I'll message you when I'm done with it and start yours. " : "I'll start as soon as I'm next free and whisper you. ")
 			+ "When it's ready, come to me and whisper 'trade'. Keep the adena on you: I check that you can pay when I start and again when you trade. If you haven't paid within " + (PlayerRequests.HOLD_MS / 60_000L) + " minutes of it being ready, I cancel the order (any advance goes back to you) and keep the materials. Whisper 'cancel' to drop it before I start.";
 	}
@@ -572,7 +643,7 @@ final class LivingPopulationOrders
 			_host.payOwner(id, order.due(), EconomyLedger.Flow.REFUNDS, order.town());
 			return "I couldn't find your piece. Try again in a moment.";
 		}
-		sender.addItem(ItemProcessType.REWARD, order.productId(), 1, null, true);
+		sender.addItem(ItemProcessType.REWARD, order.productId(), order.pieces(), null, true);
 		return "Pleasure doing business. Take care of it.";
 	}
 

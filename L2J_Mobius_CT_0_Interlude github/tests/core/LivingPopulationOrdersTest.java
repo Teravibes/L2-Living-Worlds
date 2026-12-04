@@ -44,7 +44,7 @@ public class LivingPopulationOrdersTest
 		Path root = Path.of(System.getProperty("lw.test.root")); Manager manager = manager(root); freezeTime(NOW); EconomyLedger.get().clear(); ItemData.items.clear();
 		var params = new GearCrafting.Params(10000, 0.5, 1, 1, 1, 0.5, 0.7, 1000, 1000);
 		set(manager, "_merchant", new LivingPopulationManager.MerchantConfig(ShotCrafting.Prices.standard(), 100, 1, 10, 1, 1, params, 0));
-		ColdBot merchant = bot(1); merchant.setName(ShotCrafting.MERCHANT); merchant.setLevel(40); merchant.addGearRecipe(900); bots(manager).add(merchant);
+		ColdBot merchant = bot(1); merchant.setName(ShotCrafting.MERCHANT); merchant.setClassId(57); merchant.setLevel(40); merchant.addGearRecipe(900); bots(manager).add(merchant); // a Warsmith: only gear crafters take jobs (FPC-636)
 		var recipe = new GearCrafting.Recipe(900, 501, 1, Map.of(100, 2), 1, 1); set(manager, "_gearRecipeList", List.of(recipe));
 		item(100, "Material", 100); item(501, "Test Blade", 1000);
 		TownStock stock = (TownStock) get(manager, "_townStock"); stock.add("Test", 1, 100, 2);
@@ -54,7 +54,7 @@ public class LivingPopulationOrdersTest
 		check(answer(manager, player, merchant, "status").equals("You have nothing with me."), "empty status wording");
 		check(answer(manager, player, merchant, "trade").equals("Nothing of yours is ready."), "empty trade wording");
 		check(answer(manager, player, merchant, "cancel").equals("You have no request with me."), "empty cancel wording");
-		check(answer(manager, player, merchant, "craft").startsWith("I craft gear to order."), "help wording");
+		check(answer(manager, player, merchant, "craft").startsWith("I craft to order: gear, and materials and shots too."), "help wording");
 		check(answer(manager, player, merchant, "craft unknown").contains("I don't know a piece called that."), "exact name required");
 		String opened = answer(manager, player, merchant, "craft 501"); check(opened.startsWith("I can make that for about "), "request creation succeeds");
 		check(requests.reserved(-1).equals(Map.of(100, 2L)) && orders.of(9000).state() == GearOrders.State.WISH, "player materials reserved and wish queued");
@@ -94,6 +94,28 @@ public class LivingPopulationOrdersTest
 		try { call(manager, "wipeMarket"); } finally { logger.removeHandler(observer); }
 		check(owedBeforeOrdersFailure[0], "reset saves owed requests before failed order write");
 		check(orders.all().isEmpty() && requests.owed().get(9000L) == 170L && requests.all().isEmpty(), "reset keeps offline debt but clears requests and orders");
+		// Materials and shots (FPC-659): ordered by number, whole crafts, never gear by number.
+		var steel = new GearCrafting.Recipe(901, 600, 1, Map.of(100, 1), 1, 1); item(600, "Test Steel", 500); merchant.addGearRecipe(901);
+		var cord = new GearCrafting.Recipe(902, 601, 20, Map.of(100, 1), 1, 1); item(601, "Test Cord", 50); merchant.addGearRecipe(902);
+		set(manager, "_materialRecipeList", List.of(steel, cord)); set(manager, "_materialRecipeVersion", org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getVersion());
+		stock.add("Test", 1, 100, 10);
+		Player crafterBuyer = allocate(Player.class); set(crafterBuyer, "_objectId", 9001); set(crafterBuyer, "_name", "StackPlayer");
+		Funds stackFunds = new Funds(crafterBuyer); stackFunds.funds = 100000; set(crafterBuyer, "_inventory", stackFunds); PlayerStat stackStats = new PlayerStat(crafterBuyer); set(stackStats, "_level", (byte) 20); set(crafterBuyer, "_stat", stackStats);
+		check(answer(manager, crafterBuyer, merchant, "craft 2 Test Blade").equals("I make gear one piece at a time. Ask me for one, without a number."), "gear is not ordered by number");
+		String stack = answer(manager, crafterBuyer, merchant, "craft 3 Test Steel");
+		check(stack.startsWith("I can make 3 Test Steel for about ") && stack.contains(" adena in all."), "material stack quoted as a whole");
+		check(orders.of(9001).pieces() == 3 && requests.of(9001).mats().equals(Map.of(100, 3L)), "stack wish holds its pieces and sets aside every craft's materials");
+		check(orders.encode().contains("|3\n"), "stack pieces are saved");
+		GearOrders reread = new GearOrders(); reread.decode(orders.encode()); check(reread.of(9001).pieces() == 3, "stack pieces survive a restart");
+		reread.decode("1|2|3|4|WISH|0|0||0|0|0\n"); check(reread.of(1).pieces() == 1, "orders saved before stacks read as one piece");
+		check(answer(manager, crafterBuyer, merchant, "cancel").equals("Done, I've released the materials."), "stack request cancels");
+		Player cordBuyer = allocate(Player.class); set(cordBuyer, "_objectId", 9002); set(cordBuyer, "_name", "CordPlayer");
+		Funds cordFunds = new Funds(cordBuyer); cordFunds.funds = 100000; set(cordBuyer, "_inventory", cordFunds); PlayerStat cordStats = new PlayerStat(cordBuyer); set(cordStats, "_level", (byte) 20); set(cordBuyer, "_stat", cordStats);
+		String cords = answer(manager, cordBuyer, merchant, "craft 30 Test Cord");
+		check(cords.startsWith("I can make 40 Test Cord (2 crafts, each makes 20) for about "), "a number rounds up to whole crafts");
+		check(orders.of(9002).pieces() == 40 && requests.of(9002).mats().equals(Map.of(100, 2L)), "two crafts of cord set aside two crafts of materials");
+		orders.accept(9002, 1, 1000, 0, 100, "Test", LivingClock.now()); orders.ready(9002, "Test", LivingClock.now());
+		check(orders.ready(601, 1L) == 40, "ready stack counts all its pieces");
 		System.out.println("OBS:orders:" + opened + ":owed=" + requests.owed().get(9000L) + ":reserved=" + requests.reserved(-1));
 		System.out.println("Orders: " + checks + " checks passed");
 	}

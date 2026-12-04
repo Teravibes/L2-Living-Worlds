@@ -57,9 +57,16 @@ public final class GearOrders
 	 * @param craftMs how long she crafts it (CRAFTING)
 	 * @param at when the order last changed state or was refreshed
 	 * @param crafter the crafter that took it (0 while it is a wish)
+	 * @param pieces how many of the product the order hands over: 1 for a piece of gear, a player's whole stack of materials or
+	 *            shots (FPC-659)
 	 */
-	public record Order(long botId, int botLevel, int productId, long budget, State state, long price, long advance, String town, long craftMs, long at, long crafter)
+	public record Order(long botId, int botLevel, int productId, long budget, State state, long price, long advance, String town, long craftMs, long at, long crafter, int pieces)
 	{
+		public Order(long botId, int botLevel, int productId, long budget, State state, long price, long advance, String town, long craftMs, long at, long crafter)
+		{
+			this(botId, botLevel, productId, budget, state, price, advance, town, craftMs, at, crafter, 1);
+		}
+
 		public Order(long botId, int botLevel, int productId, long budget, State state, long price, long advance, String town, long craftMs, long at)
 		{
 			this(botId, botLevel, productId, budget, state, price, advance, town, craftMs, at, 0L);
@@ -81,12 +88,21 @@ public final class GearOrders
 	 */
 	public synchronized void wish(long botId, int botLevel, int productId, long budget, long now)
 	{
+		wish(botId, botLevel, productId, budget, now, 1);
+	}
+
+	/**
+	 * A wish for a number of the product (a player's stack of materials or shots, FPC-659). A wish already being crafted or ready stays as it is.
+	 * @param pieces how many it hands over
+	 */
+	public synchronized void wish(long botId, int botLevel, int productId, long budget, long now, int pieces)
+	{
 		final Order old = _orders.get(botId);
 		if ((old != null) && (old.state() != State.WISH))
 		{
 			return;
 		}
-		_orders.put(botId, new Order(botId, botLevel, productId, budget, State.WISH, 0L, 0L, null, 0L, now));
+		_orders.put(botId, new Order(botId, botLevel, productId, budget, State.WISH, 0L, 0L, null, 0L, now, 0L, Math.max(1, pieces)));
 		_dirty = true;
 	}
 
@@ -133,24 +149,24 @@ public final class GearOrders
 		return count;
 	}
 
-	/** @return how many orders for a piece are ready (parked, reserved for their hunters) */
+	/** @return how many of a piece the ready orders hold (parked, reserved for their hunters and players) */
 	public synchronized int ready(int productId)
 	{
 		int count = 0;
 		for (Order order : _orders.values())
 		{
-			count += ((order.state() == State.READY) && (order.productId() == productId)) ? 1 : 0;
+			count += ((order.state() == State.READY) && (order.productId() == productId)) ? order.pieces() : 0;
 		}
 		return count;
 	}
 
-	/** @return how many orders for a piece one crafter has ready (its own pieces parked for their hunters) */
+	/** @return how many of a piece one crafter's ready orders hold (its own pieces parked for their hunters and players) */
 	public synchronized int ready(int productId, long crafter)
 	{
 		int count = 0;
 		for (Order order : _orders.values())
 		{
-			count += ((order.state() == State.READY) && (order.productId() == productId) && (order.crafter() == crafter)) ? 1 : 0;
+			count += ((order.state() == State.READY) && (order.productId() == productId) && (order.crafter() == crafter)) ? order.pieces() : 0;
 		}
 		return count;
 	}
@@ -177,7 +193,7 @@ public final class GearOrders
 			final Order o = entry.getValue();
 			if ((o.state() != State.WISH) && (o.crafter() == 0L))
 			{
-				entry.setValue(new Order(o.botId(), o.botLevel(), o.productId(), o.budget(), o.state(), o.price(), o.advance(), o.town(), o.craftMs(), o.at(), crafter));
+				entry.setValue(new Order(o.botId(), o.botLevel(), o.productId(), o.budget(), o.state(), o.price(), o.advance(), o.town(), o.craftMs(), o.at(), crafter, o.pieces()));
 				_dirty = true;
 			}
 		}
@@ -196,7 +212,7 @@ public final class GearOrders
 		{
 			return null;
 		}
-		final Order order = new Order(botId, old.botLevel(), old.productId(), old.budget(), State.CRAFTING, price, advance, route, craftMs, now, crafter);
+		final Order order = new Order(botId, old.botLevel(), old.productId(), old.budget(), State.CRAFTING, price, advance, route, craftMs, now, crafter, old.pieces());
 		_orders.put(botId, order);
 		_dirty = true;
 		return order;
@@ -210,7 +226,7 @@ public final class GearOrders
 		{
 			return null;
 		}
-		final Order order = new Order(botId, old.botLevel(), old.productId(), old.budget(), State.READY, old.price(), old.advance(), town, 0L, now, old.crafter());
+		final Order order = new Order(botId, old.botLevel(), old.productId(), old.budget(), State.READY, old.price(), old.advance(), town, 0L, now, old.crafter(), old.pieces());
 		_orders.put(botId, order);
 		_dirty = true;
 		return order;
@@ -299,7 +315,7 @@ public final class GearOrders
 		final StringBuilder sb = new StringBuilder();
 		for (Order o : _orders.values())
 		{
-			sb.append(o.botId()).append('|').append(o.botLevel()).append('|').append(o.productId()).append('|').append(o.budget()).append('|').append(o.state()).append('|').append(o.price()).append('|').append(o.advance()).append('|').append((o.town() == null) ? "" : o.town()).append('|').append(o.craftMs()).append('|').append(o.at()).append('|').append(o.crafter()).append('\n');
+			sb.append(o.botId()).append('|').append(o.botLevel()).append('|').append(o.productId()).append('|').append(o.budget()).append('|').append(o.state()).append('|').append(o.price()).append('|').append(o.advance()).append('|').append((o.town() == null) ? "" : o.town()).append('|').append(o.craftMs()).append('|').append(o.at()).append('|').append(o.crafter()).append('|').append(o.pieces()).append('\n');
 		}
 		_dirty = false;
 		return sb.toString();
@@ -319,7 +335,7 @@ public final class GearOrders
 			{
 				final String[] p = line.split("\\|", -1);
 				final long botId = Long.parseLong(p[0]);
-				_orders.put(botId, new Order(botId, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Long.parseLong(p[3]), State.valueOf(p[4]), Long.parseLong(p[5]), Long.parseLong(p[6]), p[7].isEmpty() ? null : p[7], Long.parseLong(p[8]), Long.parseLong(p[9]), (p.length > 10) ? Long.parseLong(p[10]) : 0L));
+				_orders.put(botId, new Order(botId, Integer.parseInt(p[1]), Integer.parseInt(p[2]), Long.parseLong(p[3]), State.valueOf(p[4]), Long.parseLong(p[5]), Long.parseLong(p[6]), p[7].isEmpty() ? null : p[7], Long.parseLong(p[8]), Long.parseLong(p[9]), (p.length > 10) ? Long.parseLong(p[10]) : 0L, (p.length > 11) ? Math.max(1, Integer.parseInt(p[11])) : 1));
 			}
 			catch (RuntimeException e)
 			{

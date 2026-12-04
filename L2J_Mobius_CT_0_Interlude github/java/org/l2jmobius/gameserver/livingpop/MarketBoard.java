@@ -75,9 +75,14 @@ final class MarketBoard
 	 * @param town where it waits when ready, else where the crafter is (empty when unknown)
 	 * @param state what it is doing: queued, waiting for the player's yes, being made, ready
 	 * @param due what the player pays at the trade (0 while not known yet)
+	 * @param pieces how many of it the job hands over (a stack of materials or shots, FPC-659)
 	 */
-	record CraftJob(int productId, String crafter, String town, String state, long due)
+	record CraftJob(int productId, String crafter, String town, String state, long due, int pieces)
 	{
+		CraftJob(int productId, String crafter, String town, String state, long due)
+		{
+			this(productId, crafter, town, state, due, 1);
+		}
 	}
 
 	/**
@@ -87,9 +92,14 @@ final class MarketBoard
 	 * @param crafterId the crafter
 	 * @param crafter its name
 	 * @param town where it is (empty when unknown)
+	 * @param pieces how many one craft makes, all of them in the price (materials and shots, FPC-659); 1 for gear
 	 */
-	record Quote(int productId, long price, long crafterId, String crafter, String town)
+	record Quote(int productId, long price, long crafterId, String crafter, String town, int pieces)
 	{
+		Quote(int productId, long price, long crafterId, String crafter, String town)
+		{
+			this(productId, price, crafterId, crafter, town, 1);
+		}
 	}
 
 	/**
@@ -377,7 +387,7 @@ final class MarketBoard
 
 	private static void craftPage(StringBuilder html, List<Quote> quotes, View view)
 	{
-		bar(html, view, 2, null, null, 1);
+		bar(html, view, 2, null, null, 0); // materials and shots have no grade or one of their own (FPC-659)
 		craftRows(html, quotes, view);
 	}
 
@@ -401,11 +411,13 @@ final class MarketBoard
 		rows.sort((view.sort() == 2) ? byName : (view.sort() == 1) ? Comparator.comparingLong(Quote::price).reversed().thenComparing(byName) : Comparator.comparingLong(Quote::price).thenComparing(byName));
 		final int pages = Math.max(1, (rows.size() + ROWS - 1) / ROWS);
 		final int page = Math.min(view.page(), pages - 1);
+		// How many to order (FPC-659): blank is one craft. The client fills $amount in only standing alone between spaces, so a "|" follows it.
+		html.append("<table width=610><tr><td width=300><font color=\"808080\">Materials and shots: how many you want (blank for one craft)</font></td><td width=70><edit var=\"amount\" width=60 height=13></td><td width=240></td></tr></table>");
 		html.append("<table width=610><tr><td width=36></td><td width=230>Crafters can make now</td><td width=90 align=right>About</td><td width=10></td><td width=170>Crafter</td><td width=74></td></tr>");
 		for (Quote quote : rows.subList(page * ROWS, Math.min(rows.size(), (page + 1) * ROWS)))
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(quote.productId());
-			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", quote.price())).append("</font></td><td></td><td>").append(clean(quote.crafter())).append(quote.town().isEmpty() ? "" : (" (" + clean(shortTown(quote.town())) + ")")).append("</td><td><button value=\"Order\" action=\"bypass ").append(COMMAND).append(" order ").append(quote.productId()).append('_').append(quote.crafterId()).append(' ').append(view.with(2, view.town(), view.grade(), view.sort(), page).args()).append("\" width=60 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr>");
+			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append((quote.pieces() > 1) ? (" x" + quote.pieces()) : "").append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", quote.price())).append("</font></td><td></td><td>").append(clean(quote.crafter())).append(quote.town().isEmpty() ? "" : (" (" + clean(shortTown(quote.town())) + ")")).append("</td><td><button value=\"Order\" action=\"bypass ").append(COMMAND).append(" order ").append(quote.productId()).append('_').append(quote.crafterId()).append(" $amount | ").append(view.with(2, view.town(), view.grade(), view.sort(), page).args()).append("\" width=60 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr>");
 		}
 		html.append("</table>");
 		if (rows.isEmpty())
@@ -413,7 +425,7 @@ final class MarketBoard
 			html.append("<br><table width=610><tr><td align=center>No crafter can make anything that matches right now: they need the materials in town stock and the recipe.</td></tr></table>");
 		}
 		pager(html, view, page, pages, rows.size());
-		html.append("<br><table width=610><tr><td><font color=\"808080\">Order goes to the crafter shown: it sets the materials aside and puts you first in its queue, the same as whispering it 'craft' and the item name. Any gear crafter takes jobs that way. It whispers you when it is ready; pay when you trade with it. One job at a time, one request an hour.</font></td></tr></table>");
+		html.append("<br><table width=610><tr><td><font color=\"808080\">Order goes to the crafter shown: it sets the materials aside and puts you first in its queue, the same as whispering it 'craft' and the item name (or 'craft 50 Steel' for a number of materials or shots). Any gear crafter takes jobs that way. Gear is made one piece at a time; materials and shots in whole crafts, the price shown is for one craft. It whispers you when it is ready; pay when you trade with it. One job at a time, one request an hour.</font></td></tr></table>");
 	}
 
 	/** The player's own buy orders (FPC-598): a form to post one, the open ones with Cancel, and what waits to be collected. */
@@ -476,7 +488,7 @@ final class MarketBoard
 		if (job != null)
 		{
 			final ItemTemplate item = ItemData.getInstance().getTemplate(job.productId());
-			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td>").append(clean(job.crafter())).append(job.town().isEmpty() ? "" : (" (" + clean(shortTown(job.town())) + ")")).append("</td><td>").append(clean(job.state())).append("</td><td align=right><font color=\"LEVEL\">").append((job.due() > 0L) ? String.format(Locale.ROOT, "%,d", job.due()) : "-").append("</font></td></tr>");
+			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append((job.pieces() > 1) ? (" x" + job.pieces()) : "").append("</td><td>").append(clean(job.crafter())).append(job.town().isEmpty() ? "" : (" (" + clean(shortTown(job.town())) + ")")).append("</td><td>").append(clean(job.state())).append("</td><td align=right><font color=\"LEVEL\">").append((job.due() > 0L) ? String.format(Locale.ROOT, "%,d", job.due()) : "-").append("</font></td></tr>");
 		}
 		html.append("</table>");
 		html.append("<table width=610><tr><td").append((job == null) ? " align=center>You have no craft job. Order one on the Craft tab, or whisper a gear crafter 'craft' and the item name." : "><font color=\"808080\">Whisper the crafter 'status' for news, 'cancel' to drop it before it starts, 'trade' in its town when it is ready.</font>").append("</td></tr></table><img src=\"L2UI.SquareGray\" width=610 height=1>");

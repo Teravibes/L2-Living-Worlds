@@ -111,6 +111,7 @@ import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
+import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
@@ -2413,6 +2414,8 @@ public class LivingPopulationManager
 		@Override public Crafters.Trade tradeOf(ColdBot bot) { return LivingPopulationManager.this.tradeOf(bot); }
 		@Override public GearCrafting.Recipe gearRecipeOf(int productId) { return LivingPopulationManager.this.gearRecipeOf(productId); }
 		@Override public List<GearCrafting.Recipe> gearRecipeList() { return LivingPopulationManager.this.gearRecipeList(); }
+		@Override public List<GearCrafting.Recipe> craftRecipeList() { return LivingPopulationManager.this.craftRecipeList(); }
+		@Override public GearCrafting.Recipe craftRecipeOf(int productId) { return LivingPopulationManager.this.craftRecipeOf(productId); }
 	});
 	private final WantedList _wanted = new WantedList(); // what the crafters lack, for the hunters to find (in memory)
 	/** Who a recipe goal's want is posted by: nobody, the server wants it. */
@@ -2527,6 +2530,7 @@ public class LivingPopulationManager
 			@Override public GearCrafting.Market snapshotMarket(double share, long forPlayer, long crafter) { return LivingPopulationManager.this.snapshotMarket(share, forPlayer, crafter); }
 			@Override public List<GearCrafting.Recipe> gearRecipeList() { return LivingPopulationManager.this.gearRecipeList(); }
 			@Override public GearCrafting.Recipe gearRecipeOf(int productId) { return LivingPopulationManager.this.gearRecipeOf(productId); }
+			@Override public GearCrafting.Recipe craftRecipeOf(int productId) { return LivingPopulationManager.this.craftRecipeOf(productId); }
 			@Override public boolean anyCrafterCan(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market) { return LivingPopulationManager.this.anyCrafterCan(recipe, wisher, market); }
 			@Override public void postWants(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market, long now) { LivingPopulationManager.this.postWants(recipe, wisher, market, now); }
 			@Override public boolean isBotId(long id) { return LivingPopulationManager.this.isBotId(id); }
@@ -2895,6 +2899,90 @@ public class LivingPopulationManager
 		return null;
 	}
 
+	private volatile List<GearCrafting.Recipe> _materialRecipeList;
+	private volatile int _materialRecipeVersion; // RecipeData.getVersion() the list was built at
+
+	/**
+	 * @return what a player can order from a gear crafter (FPC-659): the gear of {@link #gearRecipeList()}, then the materials,
+	 *         shots, arrows and other goods Recipes.xml makes (anything that is not worn), each with a recipe item, a reference
+	 *         price, and ingredients that all have one. The bots' own wishes and wants stay on the gear list.
+	 */
+	private List<GearCrafting.Recipe> craftRecipeList()
+	{
+		final List<GearCrafting.Recipe> gear = gearRecipeList();
+		final List<GearCrafting.Recipe> goods = materialRecipeList();
+		if (goods.isEmpty())
+		{
+			return gear;
+		}
+		final List<GearCrafting.Recipe> all = new ArrayList<>(gear.size() + goods.size());
+		all.addAll(gear);
+		all.addAll(goods);
+		return all;
+	}
+
+	/** @return the recipe of the gear, materials or shots a player can order (FPC-659), or null */
+	private GearCrafting.Recipe craftRecipeOf(int productId)
+	{
+		final GearCrafting.Recipe piece = gearRecipeOf(productId);
+		if (piece != null)
+		{
+			return piece;
+		}
+		for (GearCrafting.Recipe recipe : materialRecipeList())
+		{
+			if (recipe.productId() == productId)
+			{
+				return recipe;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * @return the recipes of everything Recipes.xml makes that is not worn (materials, shots, arrows and the like, FPC-659). Their
+	 *         grade is the product's crystal grade, D for the no-grade goods, so the crafter needs the level for D grade work.
+	 */
+	private List<GearCrafting.Recipe> materialRecipeList()
+	{
+		final List<GearCrafting.Recipe> list = _materialRecipeList;
+		final int version = org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getVersion();
+		if ((list != null) && (_materialRecipeVersion == version))
+		{
+			return list;
+		}
+		final List<GearCrafting.Recipe> built = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.item.recipe.RecipeList recipe : org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().getAllRecipes())
+		{
+			if (org.l2jmobius.gameserver.data.xml.RecipeData.getInstance().isBotExcluded(recipe.getId()))
+			{
+				continue;
+			}
+			final ItemTemplate product = ItemData.getInstance().getTemplate(recipe.getItemId());
+			final ItemTemplate scroll = ItemData.getInstance().getTemplate(recipe.getRecipeId());
+			if ((product == null) || (scroll == null) || (scroll.getReferencePrice() <= 0) || (product.getReferencePrice() <= 0) || !product.isTradeable() || (product instanceof Weapon) || (product instanceof Armor))
+			{
+				continue; // worn gear is the gear list's, or no gear at all (no grade, shadow)
+			}
+			final Map<Integer, Integer> ingredients = new java.util.LinkedHashMap<>();
+			boolean priced = true;
+			for (org.l2jmobius.gameserver.data.holders.RecipeHolder part : recipe.getRecipes())
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(part.getItemId());
+				priced &= (item != null) && (item.getReferencePrice() > 0);
+				ingredients.merge(part.getItemId(), part.getQuantity(), Integer::sum);
+			}
+			if (priced && !ingredients.isEmpty())
+			{
+				built.add(new GearCrafting.Recipe(recipe.getRecipeId(), product.getId(), Math.max(1, recipe.getCount()), Map.copyOf(ingredients), Math.max(1, Math.min(5, product.getCrystalType().ordinal())), recipe.getLevel()));
+			}
+		}
+		final List<GearCrafting.Recipe> done = List.copyOf(built);
+		_materialRecipeVersion = version;
+		_materialRecipeList = done;
+		return done;
+	}
+
 	/**
 	 * What a bot stall or a town trader's store leaves out (FPC-639): the crafters' shots, sold at the shot shops, everywhere; the gear the crafters
 	 * make only on a gear crafter's own stall, where its finished order pieces are parked. Before, every stall left that gear out, so a hunter's or the
@@ -3200,13 +3288,20 @@ public class LivingPopulationManager
 					continue;
 				}
 				final GearCrafting.Market market = snapshotMarket(0.7, playerId, crafter.getId());
-				for (GearCrafting.Recipe recipe : gearRecipeList())
+				// Gear by the piece; materials and shots (FPC-659) by the craft, priced for all one craft makes.
+				final List<List<GearCrafting.Recipe>> lists = List.of(gearRecipeList(), materialRecipeList());
+				for (int kind = 0; kind < lists.size(); kind++)
 				{
-					final GearCrafting.Quote quote = GearCrafting.quote(recipe, crafter.getLevel(), crafter.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX);
-					final MarketBoard.Quote held = best.get(recipe.productId());
-					if ((quote != null) && ((held == null) || (quote.price() < held.price())))
+					final boolean goods = kind > 0;
+					for (GearCrafting.Recipe recipe : lists.get(kind))
 					{
-						best.put(recipe.productId(), new MarketBoard.Quote(recipe.productId(), quote.price(), crafter.getId(), crafter.getName(), (crafter.getTown() == null) ? "" : crafter.getTown()));
+						final int pieces = goods ? Math.max(1, recipe.perCraft()) : 1;
+						final GearCrafting.Quote quote = (pieces > 1) ? GearCrafting.quoteWhole(recipe, crafter.getLevel(), crafter.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX) : GearCrafting.quote(recipe, crafter.getLevel(), crafter.getGearRecipes(), market, Long.MAX_VALUE, GearCrafting.SURCHARGE_MAX);
+						final MarketBoard.Quote held = best.get(recipe.productId());
+						if ((quote != null) && ((held == null) || (quote.price() < held.price())))
+						{
+							best.put(recipe.productId(), new MarketBoard.Quote(recipe.productId(), quote.price(), crafter.getId(), crafter.getName(), (crafter.getTown() == null) ? "" : crafter.getTown(), pieces));
+						}
 					}
 				}
 			}
@@ -3277,7 +3372,15 @@ public class LivingPopulationManager
 		else if ((parts.length >= 2) && parts[0].equals("order"))
 		{
 			rest = (parts.length > 2) ? parts[2] : "";
-			notice = boardOrder(player, parts[1]);
+			// "order productId_crafterId amount | view" (FPC-659): the amount box may come back blank; a page drawn before has no "|".
+			String amount = "";
+			final int bar = rest.indexOf('|');
+			if (bar >= 0)
+			{
+				amount = rest.substring(0, bar).trim();
+				rest = rest.substring(bar + 1).trim();
+			}
+			notice = boardOrder(player, parts[1], amount);
 		}
 		else if ((parts.length >= 1) && (parts[0].equals("post") || parts[0].equals("cancel") || parts[0].equals("collect")))
 		{
@@ -3323,9 +3426,10 @@ public class LivingPopulationManager
 	 * Sends a player's craft order to the crafter the Craft tab offered it from (FPC-636), answered as a whisper on the population thread like one made
 	 * in chat.
 	 * @param token "productId_crafterId" (a bare product id, from a page drawn before FPC-636, goes to the Merchant)
+	 * @param amount how many of a material or shot the player typed (FPC-659), blank for one craft
 	 * @return the line the page shows
 	 */
-	private String boardOrder(Player player, String token)
+	private String boardOrder(Player player, String token, String amount)
 	{
 		final String[] bits = token.split("_", 2);
 		final String productId = bits[0];
@@ -3341,11 +3445,12 @@ public class LivingPopulationManager
 		}
 		final ColdBot asked = crafter;
 		final String name = asked.getName();
+		final String what = amount.matches("\\d{1,9}") ? (amount + " " + productId) : productId;
 		executor.execute(() ->
 		{
 			try
 			{
-				whisper(player, name, playerRequest(player, asked, productId, LivingClock.now()));
+				whisper(player, name, playerRequest(player, asked, what, LivingClock.now()));
 			}
 			catch (Exception e)
 			{

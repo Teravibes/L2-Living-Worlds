@@ -903,6 +903,22 @@ public final class ColdLife
 			return List.of();
 		}
 
+		/**
+		 * @return the recipe an order is crafted from: the gear recipes, and for a player's order also the materials and shots a
+		 *         gear crafter can make (FPC-659); null when there is none
+		 */
+		default GearCrafting.Recipe orderRecipe(int productId)
+		{
+			for (GearCrafting.Recipe recipe : gearRecipes())
+			{
+				if (recipe.productId() == productId)
+				{
+					return recipe;
+				}
+			}
+			return null;
+		}
+
 		/** Puts a hunter's wish in the book of orders; counted only when the Merchant can craft the piece now, else dropped. */
 		default void gearWish(long botId, int botLevel, int productId, long budget, long now)
 		{

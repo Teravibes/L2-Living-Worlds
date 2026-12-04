@@ -394,21 +394,16 @@ final class ColdLifeCrafting
 		{
 			return null;
 		}
-		GearCrafting.Recipe recipe = null;
-		for (GearCrafting.Recipe candidate : shop.gearRecipes())
-		{
-			if (candidate.productId() == wish.productId())
-			{
-				recipe = candidate;
-				break;
-			}
-		}
-		final GearCrafting.Market market = (recipe == null) ? null : shop.gearMarket(share, wish.botId(), bot.getId()); // its own held materials count for it (FPC-592)
+		final GearCrafting.Recipe single = shop.orderRecipe(wish.productId());
+		final GearCrafting.Market market = (single == null) ? null : shop.gearMarket(share, wish.botId(), bot.getId()); // its own held materials count for it (FPC-592)
 		if (market == null)
 		{
 			return null;
 		}
-		final GearCrafting.Quote quote = GearCrafting.quote(recipe, bot.getLevel(), bot.getGearRecipes(), market, budget, surchargeShare);
+		// A player's stack of materials or shots (FPC-659) is one job of as many crafts as it takes, priced as a whole.
+		final boolean stack = wish.pieces() > 1;
+		final GearCrafting.Recipe recipe = stack ? single.lot((wish.pieces() + Math.max(1, single.perCraft()) - 1) / Math.max(1, single.perCraft())) : single;
+		final GearCrafting.Quote quote = stack ? GearCrafting.quoteWhole(recipe, bot.getLevel(), bot.getGearRecipes(), market, budget, surchargeShare) : GearCrafting.quote(recipe, bot.getLevel(), bot.getGearRecipes(), market, budget, surchargeShare);
 		if (quote == null)
 		{
 			return null;

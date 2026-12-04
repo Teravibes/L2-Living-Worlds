@@ -39,21 +39,18 @@ final class P110EffectPackets
         }
         if (packet instanceof ExFishingStart)
         {
-            // Classic sends a byte type before the bait position and a byte rank after it (0 newbie, 1 normal, 2 night).
-            // Native carries the fish group (not what Classic means) and a night-lure flag, so both bytes are night ? 2 : 1.
-            // shortcut: newbie lures are not distinguished, upgrade when a live Classic check shows the type byte drives a visible difference
-            final int type = P110Fields.boolValue(packet, "_isNightLure") ? 2 : 1;
+            // Copied from Zaken: its only caller (Fishing.java) passes type -1 and the writer hard-codes the trailing byte to 1, for every lure.
             b.writeByte(0xfe);
             b.writeShort(0x1e);
             b.writeInt(creatureId(packet));
-            b.writeByte(type);
+            b.writeByte(-1);
             ints(packet, b, "_x", "_y", "_z");
-            b.writeByte(type);
+            b.writeByte(1);
             return true;
         }
         if (packet instanceof ExFishingEnd)
         {
-            // Classic reason byte: 0 lose, 1 win (2 would be stop, which native never sends).
+            // Zaken FishingEndReason: LOSE=0, WIN=1, STOP=2 (native never sends stop).
             b.writeByte(0xfe);
             b.writeShort(0x1f);
             b.writeInt(creatureId(packet));

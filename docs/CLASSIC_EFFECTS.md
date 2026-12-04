@@ -3,7 +3,7 @@
 ## Converted for Classic clients (GameServer.jar only)
 - `Earthquake` 0xD3, `SpecialCamera` 0xD6 (11 ints, same fields as native), `ExUseSharedGroupItem` 0xFE 0x4B (elixir / Ancient Book cooldown, also on login).
 - `ExFishingStart` 0xFE 0x1E and `ExFishingEnd` 0xFE 0x1F, so a Classic player near a fishing player or fishing bot is no longer kicked.
-  - Type byte (before the bait position) and rank byte (after it): night lure = 2, any other lure = 1. Native fish group is not sent.
+  - Copied from Zaken: type byte -1, x, y, z, rank byte 1, for every lure (native fish group and night flag are not sent).
   - End reason byte: win = 1, lose = 0.
 - Interlude bytes are unchanged.
 
@@ -14,6 +14,5 @@
 // shortcut: Classic fisher gets no minigame and the fish escapes on the native timer, upgrade when the owner picks refuse/auto-resolve/port
 
 ## Live Classic check still needed
-- Fishing byte values (2 night / 1 other, end 1 win / 0 lose) come from the Zaken layout comments, not a live client.
 - Cast a line as Classic: cast animation shows, minigame never opens, fish escapes after the native timer.
 - Watch a fishing bot from a Classic client; trigger an elixir cooldown and relog while on cooldown; watch a Baium/Antharas camera and quake.

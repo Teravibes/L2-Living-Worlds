@@ -80,8 +80,8 @@ public final class P110EffectTest
 
         both(c, new ExUseSharedGroupItem(1539, 7, 5000L, 30000), hex((byte) 0xfe, (short) 0x4b, 1539, 7, 5, 30), hex((byte) 0xfe, (short) 0x49, 1539, 7, 5, 30));
 
-        both(c, new ExFishingStart(p, 3, 10, 20, 30, false), hex((byte) 0xfe, (short) 0x1e, id, B1, 10, 20, 30, B1), hex((byte) 0xfe, (short) 0x13, id, 3, 10, 20, 30, B0, B0));
-        both(c, new ExFishingStart(p, -1, 10, 20, 30, true), hex((byte) 0xfe, (short) 0x1e, id, B2, 10, 20, 30, B2), hex((byte) 0xfe, (short) 0x13, id, -1, 10, 20, 30, B1, B0));
+        both(c, new ExFishingStart(p, 3, 10, 20, 30, false), hex((byte) 0xfe, (short) 0x1e, id, (byte) -1, 10, 20, 30, B1), hex((byte) 0xfe, (short) 0x13, id, 3, 10, 20, 30, B0, B0));
+        both(c, new ExFishingStart(p, -1, 10, 20, 30, true), hex((byte) 0xfe, (short) 0x1e, id, (byte) -1, 10, 20, 30, B1), hex((byte) 0xfe, (short) 0x13, id, -1, 10, 20, 30, B1, B0));
         both(c, new ExFishingEnd(true, p), hex((byte) 0xfe, (short) 0x1f, id, B1), hex((byte) 0xfe, (short) 0x14, id, B1));
         both(c, new ExFishingEnd(false, p), hex((byte) 0xfe, (short) 0x1f, id, B0), hex((byte) 0xfe, (short) 0x14, id, B0));
 

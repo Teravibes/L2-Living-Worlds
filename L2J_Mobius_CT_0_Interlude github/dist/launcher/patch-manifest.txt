@@ -189,6 +189,55 @@ game/data/scripts/handlers/skill/effects/StaticDamage.java
 # Players order materials and shots from crafters (FPC-659): the Craft tab and the craft whisper take Steel, Cord,
 # shots and the like by number. Craft shops on request (FPC-660): whisper a crafter 'open shop' and it comes to your
 # town and opens a craft shop for 30 minutes. The code is in the jar; MODULE.md is already listed.
+# Public PRs #227 to #237. Datapack fixes found by the new data validators (#227): about 400 monsters that spawned
+# inside the ground or in the air now stand on the floor (Mithril Mines, Forest of the Dead and more), Mennon and four
+# Border Outpost guards can be reached, the Oren chamberlain's Ancient Battleground teleport no longer lands under the
+# ground, Jewels C-S sets on the Community Board cost what their pieces do, two leather set multisells give the right
+# armor, dead sell-buff rows, crop rows and Light weapon skills are gone, and a few broken NPC page links work.
+# General.ini and Player.ini only lose a trailing blank (Player.ini and zones.xml are already listed). Four raid bosses
+# move in raidboss_spawnlist.sql, which the patch does not touch: existing servers need the UPDATE lines from the
+# release notes. #228 to #237 (module board hooks, Classic pets, boats, effects, sieges, skill enchanting, manor,
+# small windows, adena counter) are in the jar.
+game/config/General.ini
+game/data/Seeds.xml
+game/data/SellBuffData.xml
+game/data/html/default/30949.htm
+game/data/multisell/697.xml
+game/data/multisell/custom/600010.xml
+game/data/multisell/custom/600016.xml
+game/data/scripts/ai/bosses/Core/899099.html
+game/data/scripts/ai/others/CastleChamberlain/35555-du.html
+game/data/scripts/ai/others/CastleChamberlain/chamberlain-23.html
+game/data/scripts/ai/others/ValakasTeleporters/ValakasTeleporters.java
+game/data/spawns/DwarvenTerritory/MithrilMines.xml
+game/data/spawns/Others/17_20.xml
+game/data/spawns/Others/17_21.xml
+game/data/spawns/Others/17_22.xml
+game/data/spawns/Others/17_23.xml
+game/data/spawns/Others/18_21.xml
+game/data/spawns/Others/18_22.xml
+game/data/spawns/Others/18_23.xml
+game/data/spawns/Others/18_24.xml
+game/data/spawns/Others/19_21.xml
+game/data/spawns/Others/19_22.xml
+game/data/spawns/Others/19_23.xml
+game/data/spawns/Others/19_24.xml
+game/data/spawns/Others/20_22.xml
+game/data/spawns/Others/21_16.xml
+game/data/spawns/Others/23_15.xml
+game/data/spawns/Others/23_17.xml
+game/data/spawns/Others/23_18.xml
+game/data/spawns/Others/23_20.xml
+game/data/spawns/Others/24_20.xml
+game/data/spawns/Others/25_16.xml
+game/data/spawns/Others/25_19.xml
+game/data/spawns/Others/BorderOutpostNPCs.xml
+game/data/spawns/Rune/StakatoNest.xml
+game/data/stats/items/04600-04699.xml
+game/data/stats/items/04700-04799.xml
+game/data/stats/items/04800-04899.xml
+game/data/stats/items/05600-05699.xml
+game/data/teleporters/chamberlain/35226.xml
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

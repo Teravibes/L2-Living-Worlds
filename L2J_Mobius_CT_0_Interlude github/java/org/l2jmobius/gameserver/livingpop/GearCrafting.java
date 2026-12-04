@@ -105,6 +105,23 @@ public final class GearCrafting
 		{
 			return (grade <= 1) ? D_TOWN : C_TOWN;
 		}
+
+		/**
+		 * A player's order of several crafts in one job (a stack of materials or shots, FPC-659): the materials of every craft and
+		 * everything they make, under the same recipe.
+		 * @param runs how many crafts, 1 at least
+		 * @return the recipe of the whole job (this one for a single craft)
+		 */
+		public Recipe lot(int runs)
+		{
+			if (runs <= 1)
+			{
+				return this;
+			}
+			final Map<Integer, Integer> all = new java.util.LinkedHashMap<>();
+			ingredients.forEach((item, count) -> all.put(item, count * runs));
+			return new Recipe(recipeItemId, productId, perCraft * runs, Map.copyOf(all), grade, craftLevel);
+		}
 	}
 
 	/** What the world holds and charges. */
@@ -305,6 +322,21 @@ public final class GearCrafting
 	 */
 	public static Quote quote(Recipe recipe, int level, Set<Integer> known, Market market, long budget, double surchargeShare)
 	{
+		return quote(recipe, level, known, market, budget, surchargeShare, false);
+	}
+
+	/**
+	 * What she would charge for everything one job of the recipe makes (a player's stack of materials or shots, FPC-659), or null
+	 * when she cannot or should not craft it. The same rules as {@link #quote(Recipe, int, Set, Market, long, double)}, but the
+	 * price and the budget are for the whole output, and each piece must still come in under its reference and vendor price.
+	 */
+	public static Quote quoteWhole(Recipe recipe, int level, Set<Integer> known, Market market, long budget, double surchargeShare)
+	{
+		return quote(recipe, level, known, market, budget, surchargeShare, true);
+	}
+
+	private static Quote quote(Recipe recipe, int level, Set<Integer> known, Market market, long budget, double surchargeShare, boolean whole)
+	{
 		if ((recipe.grade() < 1) || (recipe.grade() > LivingSupplies.gradeFor(level)) || (recipe.craftLevel() > craftLevelFor(level)))
 		{
 			return null;
@@ -315,7 +347,8 @@ public final class GearCrafting
 		{
 			return null;
 		}
-		final double unit = materials / (double) Math.max(1, recipe.perCraft());
+		final int pieces = Math.max(1, recipe.perCraft());
+		final double unit = whole ? materials : (materials / (double) pieces);
 		long surcharge = recipeCost;
 		long price = priceOf(unit, surcharge);
 		if ((recipeCost > 0L) && (price > budget))
@@ -330,7 +363,8 @@ public final class GearCrafting
 		// It has to beat what a hunter pays anyway: the piece at its reference price (the trade stand-in), and the vendor shops of every town.
 		final long reference = market.referencePrice(recipe.productId());
 		final long vendor = market.vendorPrice(recipe.productId());
-		if (((reference > 0L) && (price >= reference)) || ((vendor > 0L) && (price >= vendor)))
+		final double each = whole ? (price / (double) pieces) : price;
+		if (((reference > 0L) && (each >= reference)) || ((vendor > 0L) && (each >= vendor)))
 		{
 			return null;
 		}

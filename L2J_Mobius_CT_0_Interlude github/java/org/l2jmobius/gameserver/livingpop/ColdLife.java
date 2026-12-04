@@ -897,10 +897,31 @@ public final class ColdLife
 			return null;
 		}
 
+		/** Whispers a real player as this crafter (FPC-660; nothing for a bot or a player offline). */
+		default void tellPlayer(long playerId, String crafter, String text)
+		{
+		}
+
 		/** @return the gear recipes she could use */
 		default List<GearCrafting.Recipe> gearRecipes()
 		{
 			return List.of();
+		}
+
+		/**
+		 * @return the recipe an order is crafted from: the gear recipes, and for a player's order also the materials and shots a
+		 *         gear crafter can make (FPC-659); null when there is none
+		 */
+		default GearCrafting.Recipe orderRecipe(int productId)
+		{
+			for (GearCrafting.Recipe recipe : gearRecipes())
+			{
+				if (recipe.productId() == productId)
+				{
+					return recipe;
+				}
+			}
+			return null;
 		}
 
 		/** Puts a hunter's wish in the book of orders; counted only when the Merchant can craft the piece now, else dropped. */
@@ -1101,6 +1122,7 @@ public final class ColdLife
 	 */
 	public static void advance(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
+		ColdLifeCrafting.tendShopRequest(bot, now, context, events); // a craft shop a player asked for (FPC-660) comes before its own store
 		tendStore(bot, now, context, events);
 		if (questErrands(bot, now, context))
 		{

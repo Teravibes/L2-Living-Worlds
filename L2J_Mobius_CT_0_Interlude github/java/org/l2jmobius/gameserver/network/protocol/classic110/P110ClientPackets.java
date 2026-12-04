@@ -409,6 +409,9 @@ public final class P110ClientPackets
 				case 0x1 -> new org.l2jmobius.gameserver.network.clientpackets.RequestManorList();
 				case 0x6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExAskJoinMPCC();
 				case 0x7 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExAcceptJoinMPCC();
+				case 0xE -> P110SkillEnchantPackets.infoRequest();
+				case 0xF -> P110SkillEnchantPackets.enchantRequest();
+				case 0x43 -> P110SkillEnchantPackets.detailRequest();
 				case 0x8 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExOustFromMPCC();
 				case 0x9 -> new org.l2jmobius.gameserver.network.clientpackets.RequestOustFromPartyRoom();
 				case 0xA -> new org.l2jmobius.gameserver.network.clientpackets.RequestDismissPartyRoom();
@@ -438,6 +441,7 @@ public final class P110ClientPackets
 					if (count < 0 || count > 125 || body.length != Integer.BYTES + count * 2 * Integer.BYTES)
 						throw new IllegalArgumentException("Invalid inventory order count/length");
 				}
+				body = P110SkillEnchantPackets.normalize(opcode, body);
 				if(opcode==0x0D)
 				{
 					try { body=P110AutoShots.normalize(body); }

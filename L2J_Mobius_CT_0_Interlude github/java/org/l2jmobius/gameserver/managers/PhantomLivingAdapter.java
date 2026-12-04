@@ -530,7 +530,7 @@ final class PhantomLivingAdapter
 		return 0;
 	}
 
-	/** Creates the stored character of a Living Population bot (not spawned): a woman for the Merchant, a man for the owner's and Zion's bots, a coin toss for the rest. */
+	/** Creates the stored character of a Living Population bot (not spawned) with its fixed look (BotLook): a woman for the Merchant, a man for the owner's and Zion's bots, a coin toss for the rest. */
 	private static Player createLivingCharacter(PlayerTemplate template, String name)
 	{
 		final int[] designed = org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().customLook(name); // a custom bot wears its design's sex and look
@@ -538,8 +538,8 @@ final class PhantomLivingAdapter
 		{
 			return Player.create(template, ACCOUNT_NAME_LIVINGPOP, name, new PlayerAppearance((byte) designed[1], (byte) designed[3], (byte) designed[2], designed[0] == 1), true);
 		}
-		final boolean female = org.l2jmobius.gameserver.livingpop.ShotCrafting.MERCHANT.equalsIgnoreCase(name) || (!org.l2jmobius.gameserver.livingpop.ColdSeedPlan.OWNER.equalsIgnoreCase(name) && !org.l2jmobius.gameserver.livingpop.ColdSeedPlan.ZION.equalsIgnoreCase(name) && Rnd.nextBoolean()); // the Merchant, Sateya, is a woman; aiSateriok and aiSonOfZion are men
-		final PlayerAppearance appearance = new PlayerAppearance((byte) Rnd.get(0, 2), (byte) Rnd.get(0, 3), (byte) Rnd.get(0, 2), female);
+		final int[] look = org.l2jmobius.gameserver.livingpop.BotLook.of(name); // fixed by the name, so its stall figures wore the same look before it had a character (FPC-668)
+		final PlayerAppearance appearance = new PlayerAppearance((byte) look[1], (byte) look[3], (byte) look[2], look[0] == 1);
 		return Player.create(template, ACCOUNT_NAME_LIVINGPOP, name, appearance, true);
 	}
 

@@ -21,6 +21,7 @@ import org.l2jmobius.gameserver.network.clientpackets.RequestCursedWeaponList;
 import org.l2jmobius.gameserver.network.clientpackets.RequestCursedWeaponLocation;
 import org.l2jmobius.gameserver.network.clientpackets.RequestGetBossRecord;
 import org.l2jmobius.gameserver.network.clientpackets.RequestNetPing;
+import org.l2jmobius.gameserver.network.clientpackets.RequestSSQStatus;
 import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.network.protocol.classic110.P110ClientPackets;
 import org.l2jmobius.gameserver.network.protocol.classic110.P110SmallWindowPackets;
@@ -169,6 +170,27 @@ public final class P110SmallWindowTest
 		return String.format("%02x", value).repeat(count);
 	}
 
+
+	private static String b(int v) { return String.format("%02x", v); }
+	private static String i(int v) { return hex(v); }
+	private static String sh(int v) { return String.format("%02x%02x", v & 0xFF, v >> 8); }
+	private static String l(long v) { return HexFormat.of().formatHex(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(v).array()); }
+
+	/** The native body is supplied directly: the real writer needs the Seven Signs database singleton. */
+	private static void ssq(int page, String nativeBody, String classicBody) throws Exception
+	{
+		final byte[] bytes = HexFormat.of().parseHex(nativeBody);
+		final var packet = new SSQStatus(1, page)
+		{
+			@Override
+			public void writeImpl(GameClient client, org.l2jmobius.commons.network.WritableBuffer buffer)
+			{
+				buffer.writeBytes(bytes);
+			}
+		};
+		wire(packet, classicBody, nativeBody);
+	}
+
 	public static void main(String[] args) throws Exception
 	{
 		// MonRaceInfo: Classic has no trailing int per racer.
@@ -234,8 +256,35 @@ public final class P110SmallWindowTest
 		final var ping = new Recorder(ProtocolProfile.CLASSIC_110);
 		check(route(ping, 0xB1, 0, none) instanceof RequestNetPing, "Classic ping request not routed");
 
+		// Seven Signs record (experimental): High Five layout under the Classic slot 0xFB.
+		ssq(1, "f5" + b(1) + b(2) + i(5) + i(1177) + i(1183) + b(1) + b(2) + i(300) + i(4000) + i(100) + i(200) + i(300) + b(40) + i(400) + i(500) + i(900) + b(60),
+			"fb" + b(1) + b(2) + i(5) + i(1177) + i(1183) + b(1) + b(2) + l(300) + l(4000) + l(100) + l(200) + l(300) + b(40) + l(400) + l(500) + l(900) + b(60));
+		final StringBuilder festivalNative = new StringBuilder("f5" + b(2) + b(3) + sh(1) + b(5));
+		final StringBuilder festivalClassic = new StringBuilder("fb" + b(2) + b(3) + sh(1) + b(5));
+		for (int k = 0; k < 5; k++)
+		{
+			final String head = b(k + 1) + i(500 * (k + 1));
+			final String duskNames = b(2) + str("Ann") + str("Bo");
+			final String dawnNames = b(1) + str("Cy");
+			festivalNative.append(head).append(i(1000 + k)).append(duskNames).append(i(2000 + k)).append(dawnNames);
+			festivalClassic.append(head).append(l(1000 + k)).append(duskNames).append(l(2000 + k)).append(dawnNames);
+		}
+		ssq(2, festivalNative.toString(), festivalClassic.toString());
+		final String seals = b(10) + b(35) + b(3) + b(1) + b(2) + b(40) + b(60) + b(2) + b(1) + b(0) + b(100) + b(3) + b(0) + b(50) + b(50);
+		ssq(3, "f5" + b(3) + b(4) + seals, "fb" + b(3) + b(4) + seals);
+		ssq(4, "f5" + b(4) + b(3) + b(2) + b(3) + b(1) + b(2) + sh(1286) + b(2) + b(0) + sh(1292) + b(3) + b(1) + sh(1177),
+			"fb" + b(4) + b(3) + b(2) + b(3) + b(1) + b(2) + i(1286) + b(2) + b(0) + i(1292) + b(3) + b(1) + i(1177));
+		final var ssqClient = new Recorder(ProtocolProfile.CLASSIC_110);
+		check(route(ssqClient, 0xC8, 0, new byte[] {2}) instanceof RequestSSQStatus, "Classic Seven Signs request not routed");
+		for (byte[] bad : new byte[][] {none, {0}, {5}, {1, 1}})
+		{
+			final var rejected = new Recorder(ProtocolProfile.CLASSIC_110);
+			check(route(rejected, 0xC8, 0, bad) == null && rejected.isClassicProtocolRejected(), "Malformed Seven Signs request accepted");
+		}
+		check(!P110SmallWindowPackets.UNSUPPORTED.contains(SSQStatus.class), "SSQStatus is still guarded");
+
 		// No-kick guard: every unsupported class produces nothing on Classic and is sent unchanged to Interlude.
-		check(P110SmallWindowPackets.UNSUPPORTED.size() == 14, "Unsupported list size changed");
+		check(P110SmallWindowPackets.UNSUPPORTED.size() == 13, "Unsupported list size changed");
 		for (Class<?> type : P110SmallWindowPackets.UNSUPPORTED)
 		{
 			final var packet = (ServerPacket) allocate(type);

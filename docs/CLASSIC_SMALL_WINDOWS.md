@@ -18,14 +18,17 @@ For a Classic player these packets are dropped in `GameClient.sendPacket`: no fr
 - Freight: `PackageSendableList`, `PackageToList`
 - Try-on: `ShopPreviewList`, `ShopPreviewInfo`
 - Large clan crest: `ExPledgeEmblem`
-- Seven Signs record: `SSQStatus`
 - Christmas seal: `ShowXMasSeal`
 - Kamael slideshow: `ExShowSlideshowKamael`
 - GM tools: `ExServerPrimitive`, `Snoop`, `SunRise`, `SunSet`, `AdminForgePacket`, `ExColosseumFenceInfo`
 
 These stay listed by the P110 coverage script (no codec); the guard is what keeps them from kicking.
 
+## Experimental: Seven Signs record
+Classic reserves the slot (server 0xFB, request 0xC8) but no Classic server implements it. `SSQStatus` is sent with High Five's layout under those opcodes (pages 1 to 4; the native writer runs once and its bytes are widened: stone contribution, adena to collect and every page 1 and festival score become longs, page 4 seal message ids become ints). The request must be one byte, page 1 to 4. A live test decides. If the client misbehaves, revert the commit that added this to put `SSQStatus` back on the not-supported list.
+
 ## Still needs a live Classic check
 - Race track: stand in the zone through a full race.
 - Ping, boss record, cursed weapon windows, clan hall list, town map, dice, calculator, mail marker.
+- The Seven Signs record window, all four pages.
 - That each unsupported window simply does not open.

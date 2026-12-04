@@ -54,6 +54,7 @@ public final class P110GameplayPackets
 		{
 			case CharSelectionInfo selection -> P110LobbyPackets.selection(selection, buffer);
 			case CharSelected selected -> P110LobbyPackets.selected(selected, buffer);
+			case SSQStatus status -> P110SmallWindowPackets.ssqStatus(status, client, buffer);
 			case MonRaceInfo race -> P110SmallWindowPackets.monRace(race, buffer);
 			case NetPing ping -> P110SmallWindowPackets.netPing(ping, buffer);
 			case ExGetBossRecord record -> P110SmallWindowPackets.bossRecord(record, buffer);

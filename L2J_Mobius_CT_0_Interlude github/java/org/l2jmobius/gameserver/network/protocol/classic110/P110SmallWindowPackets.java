@@ -23,7 +23,7 @@ public final class P110SmallWindowPackets
 	 */
 	public static final Set<Class<?>> UNSUPPORTED = Set.of(
 		PackageSendableList.class, PackageToList.class, ShopPreviewList.class, ShopPreviewInfo.class,
-		ExPledgeEmblem.class, SSQStatus.class, ShowXMasSeal.class, ExShowSlideshowKamael.class,
+		ExPledgeEmblem.class, ShowXMasSeal.class, ExShowSlideshowKamael.class,
 		ExServerPrimitive.class, Snoop.class, SunRise.class, SunSet.class, AdminForgePacket.class, ExColosseumFenceInfo.class);
 
 	private P110SmallWindowPackets()
@@ -176,6 +176,92 @@ public final class P110SmallWindowPackets
 			buffer.writeString(owner == null ? "" : owner[0]);
 			buffer.writeString(owner == null ? "" : owner[1]);
 			buffer.writeInt(hall.getGrade() < 1 ? 1 : 0);
+		}
+	}
+
+	/**
+	 * Experimental owner decision: Classic reserves the Seven Signs record slot (0xFB, request 0xC8) but no Classic server implements it.
+	 * The layout is High Five's, which uses the same opcodes: the native packet is written once (so values and logic stay native)
+	 * and transcoded. Widened to long: stone contribution, adena to collect and every page 1 score and page 2 festival score.
+	 * Page 4 seal message ids become ints. A live Classic test decides; revert the commit that added this to guard the packet again.
+	 */
+	public static void ssqStatus(SSQStatus packet, org.l2jmobius.gameserver.network.GameClient client, WritableBuffer buffer) throws Exception
+	{
+		buffer.writeBytes(ssqTranscode(org.l2jmobius.gameserver.network.protocol.classic110.P110Support.legacyBody(packet, client)));
+	}
+
+	/** Native body (with its 0xF5 opcode) to the Classic body (0xFB). */
+	public static byte[] ssqTranscode(byte[] nativeBody)
+	{
+		final java.nio.ByteBuffer in = java.nio.ByteBuffer.wrap(nativeBody).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+		final java.nio.ByteBuffer out = java.nio.ByteBuffer.allocate((nativeBody.length * 2) + 16).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+		in.get();
+		out.put((byte) 0xFB);
+		final int page = in.get(in.position());
+		out.put(in.get()).put(in.get()); // page, period
+		switch (page)
+		{
+			case 1:
+			{
+				for (int i = 0; i < 3; i++) out.putInt(in.getInt()); // cycle, two message ids
+				out.put(in.get()).put(in.get()); // player cabal, seal
+				out.putLong(in.getInt()).putLong(in.getInt()); // stones turned in, adena to collect
+				for (int side = 0; side < 2; side++)
+				{
+					for (int i = 0; i < 3; i++) out.putLong(in.getInt()); // stone score, festival score, total score
+					out.put(in.get()); // percent
+				}
+				break;
+			}
+			case 2:
+			{
+				out.putShort(in.getShort()).put(in.get());
+				for (int festival = 0; festival < 5; festival++)
+				{
+					out.put(in.get()).putInt(in.getInt()); // festival id, level limit
+					for (int side = 0; side < 2; side++)
+					{
+						out.putLong(in.getInt());
+						final int members = Byte.toUnsignedInt(in.get());
+						out.put((byte) members);
+						for (int i = 0; i < members; i++)
+						{
+							char c;
+							do
+							{
+								c = in.getChar();
+								out.putChar(c);
+							}
+							while (c != 0);
+						}
+					}
+				}
+				break;
+			}
+			case 4:
+			{
+				out.put(in.get()); // predicted winner
+				final int seals = Byte.toUnsignedInt(in.get());
+				out.put((byte) seals);
+				for (int i = 0; i < seals; i++)
+				{
+					out.put(in.get()).put(in.get()).putInt(Short.toUnsignedInt(in.getShort())); // seal, owner, message id
+				}
+				break;
+			}
+			default:
+				break; // Page 3 is identical.
+		}
+		out.put(in); // Remaining native bytes, if any, unchanged.
+		return java.util.Arrays.copyOf(out.array(), out.position());
+	}
+
+	/** Request 0xC8: exactly one page byte, 1 to 4 (anything else would make the native writer send a truncated record). */
+	public static void ssqRequest(byte[] body)
+	{
+		if ((body.length != 1) || (body[0] < 1) || (body[0] > 4))
+		{
+			throw new IllegalArgumentException("Invalid P110 Seven Signs record request");
 		}
 	}
 

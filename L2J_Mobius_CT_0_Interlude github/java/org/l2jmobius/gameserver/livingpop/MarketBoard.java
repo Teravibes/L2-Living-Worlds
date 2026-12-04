@@ -425,7 +425,7 @@ final class MarketBoard
 			html.append("<br><table width=610><tr><td align=center>No crafter can make anything that matches right now: they need the materials in town stock and the recipe.</td></tr></table>");
 		}
 		pager(html, view, page, pages, rows.size());
-		html.append("<br><table width=610><tr><td><font color=\"808080\">Order goes to the crafter shown: it sets the materials aside and puts you first in its queue, the same as whispering it 'craft' and the item name (or 'craft 50 Steel' for a number of materials or shots). Any gear crafter takes jobs that way. Gear is made one piece at a time; materials and shots in whole crafts, the price shown is for one craft. It whispers you when it is ready; pay when you trade with it. One job at a time, one request an hour.</font></td></tr></table>");
+		html.append("<br><table width=610><tr><td><font color=\"808080\">Order goes to the crafter shown: it sets the materials aside and puts you first in its queue, the same as whispering it 'craft' and the item name (or 'craft 50 Steel' for a number of materials or shots). Any gear crafter takes jobs that way. Gear is made one piece at a time; materials and shots in whole crafts, the price shown is for one craft. It whispers you when it is ready; pay when you trade with it. One job at a time, one request an hour. Whisper a crafter 'open shop' to have it open a craft shop in your town for 30 minutes.</font></td></tr></table>");
 	}
 
 	/** The player's own buy orders (FPC-598): a form to post one, the open ones with Cancel, and what waits to be collected. */

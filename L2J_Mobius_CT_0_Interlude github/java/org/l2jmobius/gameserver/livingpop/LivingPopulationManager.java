@@ -2531,6 +2531,7 @@ public class LivingPopulationManager
 			@Override public List<GearCrafting.Recipe> gearRecipeList() { return LivingPopulationManager.this.gearRecipeList(); }
 			@Override public GearCrafting.Recipe gearRecipeOf(int productId) { return LivingPopulationManager.this.gearRecipeOf(productId); }
 			@Override public GearCrafting.Recipe craftRecipeOf(int productId) { return LivingPopulationManager.this.craftRecipeOf(productId); }
+			@Override public void tellAs(long playerId, String crafter, String text) { LivingPopulationManager.this.tellAs(playerId, crafter, text); }
 			@Override public boolean anyCrafterCan(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market) { return LivingPopulationManager.this.anyCrafterCan(recipe, wisher, market); }
 			@Override public void postWants(GearCrafting.Recipe recipe, long wisher, GearCrafting.Market market, long now) { LivingPopulationManager.this.postWants(recipe, wisher, market, now); }
 			@Override public boolean isBotId(long id) { return LivingPopulationManager.this.isBotId(id); }

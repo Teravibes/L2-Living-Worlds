@@ -116,6 +116,16 @@ public class LivingPopulationOrdersTest
 		check(orders.of(9002).pieces() == 40 && requests.of(9002).mats().equals(Map.of(100, 2L)), "two crafts of cord set aside two crafts of materials");
 		orders.accept(9002, 1, 1000, 0, 100, "Test", LivingClock.now()); orders.ready(9002, "Test", LivingClock.now());
 		check(orders.ready(601, 1L) == 40, "ready stack counts all its pieces");
+		// Craft shops on request (FPC-660): who may open one, and closing it.
+		check(answer(manager, cordBuyer, merchant, "open shop").startsWith("I can't leave my shot business"), "the Merchant keeps to her shot business");
+		ColdBot smith = bot(2); smith.setName("Smith"); smith.setClassId(57); smith.setLevel(40); bots(manager).add(smith);
+		check(answer(manager, cordBuyer, smith, "open shop").startsWith("I don't know any recipes yet"), "a crafter with no recipes opens no shop");
+		smith.addGearRecipe(902);
+		check(answer(manager, cordBuyer, smith, "close shop").equals("I'm not keeping a craft shop for you."), "nothing to close");
+		smith.setShop(9002, "Test", LivingClock.now() + 60_000L, true);
+		check(answer(manager, cordBuyer, smith, "open shop").startsWith("My craft shop is open in Test."), "asking again reads the open shop");
+		check(answer(manager, crafterBuyer, smith, "open shop").startsWith("I'm already keeping a craft shop for someone else."), "one player's shop at a time");
+		check(answer(manager, cordBuyer, smith, "close shop").startsWith("Alright, I'm closing up.") && smith.getShopFor() == 0L, "the player closes the shop");
 		System.out.println("OBS:orders:" + opened + ":owed=" + requests.owed().get(9000L) + ":reserved=" + requests.reserved(-1));
 		System.out.println("Orders: " + checks + " checks passed");
 	}

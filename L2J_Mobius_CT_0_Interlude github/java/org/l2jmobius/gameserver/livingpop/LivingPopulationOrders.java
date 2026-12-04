@@ -69,7 +69,97 @@ final class LivingPopulationOrders
 	private final PlayerRequests _requests = new PlayerRequests(); // what real players asked the gear crafters for, and what they laid out on their orders (saved)
 	private final Map<Long, long[]> _blocked = new ConcurrentHashMap<>(); // hunters held up by stock a player's request set aside: bot id to {product, time}
 	private final GearOrders _gearOrders = new GearOrders(); // the book of gear orders the hunters and the Merchant share (saved)
-	private static final String HELP = "I craft to order: gear, and materials and shots too. Whisper me: craft <exact item name or item id> (it has to be the exact name, I can't guess; use the item id if the name has odd characters), or craft <how many> <item> for materials and shots, like craft 50 Steel (the materials are set aside for you), cancel, status, trade (when I tell you it is ready). One request an hour.";
+	private static final String HELP = "I craft to order: gear, and materials and shots too. Whisper me: craft <exact item name or item id> (it has to be the exact name, I can't guess; use the item id if the name has odd characters), or craft <how many> <item> for materials and shots, like craft 50 Steel (the materials are set aside for you), cancel, status, trade (when I tell you it is ready). One request an hour. Or whisper me 'open shop' and I'll come to your town and open a craft shop for 30 minutes, for you to craft with your own materials.";
+	/** What a player whispers a gear crafter to have it open a craft shop in the player's town (FPC-660), and to close it. */
+	static final Set<String> SHOP_OPEN = Set.of("open shop", "open a shop", "open craft shop", "open a craft shop", "craft shop");
+	static final Set<String> SHOP_CLOSE = Set.of("close shop", "close the shop", "close craft shop", "close your shop");
+
+	/**
+	 * A player asks a gear crafter for a craft shop (FPC-660): the crafter goes to the player's town (the nearest one when the
+	 * player is out in the field) and sits in a dwarven manufacture store there with every recipe it knows ({@link ColdLifeCrafting#tendShopRequest}).
+	 * @return what the crafter answers
+	 */
+	String openShop(Player sender, ColdBot bot, long now)
+	{
+		final long id = sender.getObjectId();
+		if (!(ColdLife._craftersHot && ColdLife._privateStores && ColdLife._manufactureStores))
+		{
+			return "Craft shops are not open on this server, sorry.";
+		}
+		if (ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()))
+		{
+			return "I can't leave my shot business for a craft shop. Ask another crafter.";
+		}
+		if (bot.getShopFor() == id)
+		{
+			return bot.isShopOpen() ? ("My craft shop is open in " + bot.getShopTown() + ". Whisper me 'close shop' when you are done.") : ("I'm on my way to " + bot.getShopTown() + " to open your craft shop.");
+		}
+		if (bot.getShopFor() != 0L)
+		{
+			return "I'm already keeping a craft shop for someone else. Ask me again later.";
+		}
+		for (ColdBot other : _host.bots())
+		{
+			if (other.getShopFor() == id)
+			{
+				return "You already have a craft shop with " + other.getName() + ". One at a time.";
+			}
+		}
+		if ((bot.getRecipes() == 0) && bot.getGearRecipes().isEmpty())
+		{
+			return "I don't know any recipes yet, so I'd have nothing to offer in a shop.";
+		}
+		final String activity = bot.getActivity();
+		if ((bot.getParty() != 0L) || ColdLife.RAIDING.equals(activity) || ColdLife.SIEGING.equals(activity) || ColdLife.CLAN_QUEST.equals(activity) || ColdLife.FESTIVAL.equals(activity))
+		{
+			return "I'm busy with my group right now. Ask me again later.";
+		}
+		final ColdLife.Context life = _host.handoff().life();
+		ZoneCatalog.Town town = null;
+		if (life != null)
+		{
+			final ZoneCatalog.Point here = new ZoneCatalog.Point(sender.getX(), sender.getY(), sender.getZ());
+			double best = Double.MAX_VALUE;
+			for (ZoneCatalog.Town candidate : life.catalog().towns())
+			{
+				final double distance = candidate.arrival().distance(here);
+				if (distance < best)
+				{
+					best = distance;
+					town = candidate;
+				}
+			}
+		}
+		if (town == null)
+		{
+			return "I can't tell where you are. Try again in a town.";
+		}
+		bot.setShop(id, town.name(), now + ColdLifeCrafting.SHOP_REACH_MS, false);
+		final boolean busy = (_gearOrders.crafting(bot.getId()) != null) || ((activity != null) && activity.startsWith("gear_"));
+		return "Alright, I'll come to " + town.name() + " and open a craft shop there for " + (ColdLifeCrafting.SHOP_MS / 60_000L) + " minutes" + (busy ? ", once I've finished the job I'm on" : "") + ". I'll whisper you when it's open. Bring your own materials.";
+	}
+
+	/** @return what the crafter answers when the player asks it to close (or not open) the player's craft shop (FPC-660) */
+	String closeShop(Player sender, ColdBot bot, long now)
+	{
+		final long id = sender.getObjectId();
+		if (bot.getShopFor() != id)
+		{
+			return "I'm not keeping a craft shop for you.";
+		}
+		if (!bot.isShopOpen())
+		{
+			bot.setShop(0L, null, 0L, false);
+			return "Alright, I won't come then.";
+		}
+		bot.setShop(0L, null, 0L, false);
+		if (ColdLife.AFK.equals(bot.getActivity()) && (bot.getLeg() != null) && !bot.getLeg().done(now))
+		{
+			bot.setLeg(TravelLeg.stay(new ZoneCatalog.Point(bot.getX(), bot.getY(), bot.getZ()), now, 0L)); // its break there ends with the shop
+		}
+		return "Alright, I'm closing up. Good luck with your crafts.";
+	}
+
 	/** The most crafts one player's order of materials or shots may take (FPC-659). */
 	static final int MAX_CRAFTS = 100;
 	private static final double TRADE_RANGE = 3000.0;
@@ -401,12 +491,12 @@ final class LivingPopulationOrders
 		final String line = text.trim();
 		final String lower = line.toLowerCase(java.util.Locale.ROOT);
 		final long id = sender.getObjectId();
-		final boolean command = _requests.asked(id) ? (lower.equals("yes") || lower.equals("no") || lower.equals("y") || lower.equals("n")) : (lower.startsWith("craft ") || lower.startsWith("order ") || lower.equals("craft") || lower.equals("cancel") || lower.equals("status") || lower.equals("trade") || lower.equals("pay"));
+		final boolean command = _requests.asked(id) ? (lower.equals("yes") || lower.equals("no") || lower.equals("y") || lower.equals("n")) : (lower.startsWith("craft ") || lower.startsWith("order ") || lower.equals("craft") || lower.equals("cancel") || lower.equals("status") || lower.equals("trade") || lower.equals("pay") || SHOP_OPEN.contains(lower) || SHOP_CLOSE.contains(lower));
 		if (!command)
 		{
 			return false;
 		}
-		if (!ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && !lower.startsWith("craft") && !lower.startsWith("order ") && !isPlayersCrafter(id, bot))
+		if (!ShotCrafting.MERCHANT.equalsIgnoreCase(bot.getName()) && !lower.startsWith("craft") && !lower.startsWith("order ") && !SHOP_OPEN.contains(lower) && !SHOP_CLOSE.contains(lower) && !isPlayersCrafter(id, bot))
 		{
 			return false; // a bare "cancel", "trade" or "status" to another crafter is for its other talk (a trade chat deal), unless the player's job is with it
 		}
@@ -435,6 +525,10 @@ final class LivingPopulationOrders
 	{
 		final long id = sender.getObjectId();
 		final long now = LivingClock.now();
+		if (!_requests.asked(id) && (SHOP_OPEN.contains(lower) || SHOP_CLOSE.contains(lower)))
+		{
+			return SHOP_OPEN.contains(lower) ? openShop(sender, bot, now) : closeShop(sender, bot, now); // a craft shop is not a craft job (FPC-660)
+		}
 		final long with = crafterIdOf(id);
 		if ((with >= 0L) && !isPlayersCrafter(id, bot))
 		{

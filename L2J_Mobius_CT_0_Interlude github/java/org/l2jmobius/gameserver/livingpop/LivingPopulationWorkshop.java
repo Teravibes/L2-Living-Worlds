@@ -67,6 +67,8 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 		boolean chargeBot(long id, long adena);
 		Map<Integer, Long> toLongs(Map<Integer, Integer> ingredients);
 		void tell(long playerId, String text);
+		/** Whispers a real player as this crafter (nothing when it is a bot or offline). */
+		void tellAs(long playerId, String crafter, String text);
 		boolean completeTrade(long botId, String town, int productId, long paid);
 	}
 	private final Host _host;
@@ -358,6 +360,15 @@ final class LivingPopulationWorkshop implements ColdLife.Workshop
 	public List<GearCrafting.Recipe> gearRecipes()
 	{
 		return (gearParams() == null) ? List.of() : _host.gearRecipeList();
+	}
+
+	@Override
+	public void tellPlayer(long playerId, String crafter, String text)
+	{
+		if (!_host.isBotId(playerId))
+		{
+			_host.tellAs(playerId, crafter, text);
+		}
 	}
 
 	@Override

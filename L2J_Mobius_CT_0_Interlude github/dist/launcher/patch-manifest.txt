@@ -182,7 +182,8 @@ game/data/scripts/handlers/skill/effects/PhysicalDamage.java
 game/data/scripts/handlers/skill/effects/PhysicalDamageHpLink.java
 game/data/scripts/handlers/skill/effects/StaticDamage.java
 # Players order materials and shots from crafters (FPC-659): the Craft tab and the craft whisper take Steel, Cord,
-# shots and the like by number. The code is in the jar; MODULE.md is already listed.
+# shots and the like by number. Craft shops on request (FPC-660): whisper a crafter 'open shop' and it comes to your
+# town and opens a craft shop for 30 minutes. The code is in the jar; MODULE.md is already listed.
 #
 # ---- current release: v0.4.11 (with the files of v0.4.10, so a tester one release behind catches up) ----
 # The launcher's Modules panel splits modules into User modules and Core modules. This list names the modules that

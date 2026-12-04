@@ -171,6 +171,11 @@ public final class P110GameplayPackets
 			case NpcSay say -> npcSay(say, buffer);
 			case SystemMessage message -> { if (!P110OlympiadPackets.systemMessage(message, client, buffer)) systemMessage(message, client, buffer); }
 			case ConfirmDlg dialog -> P110DialogPackets.write(dialog, buffer);
+			case Earthquake effect -> P110EffectPackets.write(effect, buffer);
+			case SpecialCamera effect -> P110EffectPackets.write(effect, buffer);
+			case ExUseSharedGroupItem effect -> P110EffectPackets.write(effect, buffer);
+			case ExFishingStart effect -> P110EffectPackets.write(effect, buffer);
+			case ExFishingEnd effect -> P110EffectPackets.write(effect, buffer);
 			case ExShowScreenMessage message -> screenMessage(message, client, buffer);
 			case ShortBuffStatusUpdate effect ->
 			{

@@ -333,6 +333,14 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 			return;
 		}
 
+		// Classic has no Interlude fishing-minigame packets; skip them before the writer (no disconnect, no log).
+		// shortcut: Classic fisher gets no minigame and the fish escapes on the native timer, upgrade when the owner picks refuse/auto-resolve/port
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && ((packet instanceof org.l2jmobius.gameserver.network.serverpackets.ExFishingStartCombat)
+			|| (packet instanceof org.l2jmobius.gameserver.network.serverpackets.ExFishingHpRegen)))
+		{
+			return;
+		}
+
 		// Only a negotiated session pays for the Fermata nearby health publication checks.
 		final boolean nearbyHealth = hasFermataCapability(FermataProtocol.NEARBY_NPC_HEALTH);
 		if (nearbyHealth)

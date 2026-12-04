@@ -187,6 +187,8 @@ public final class P110GameplayPackets
 			case DropItem drop -> P110ItemPackets.ground(drop, true, buffer);
 			case BuyList list -> P110ItemPackets.buy(list, client, buffer);
 			case SellList list -> P110ItemPackets.sell(list, client, buffer);
+			case ExEnchantSkillList list -> P110SkillEnchantPackets.list(list, client, buffer);
+			case ExEnchantSkillInfo info -> P110SkillEnchantPackets.info(info, client, buffer);
 			case PrivateStoreManageListSell list -> P110ItemPackets.manageSell(list, buffer);
 			case PrivateStoreManageListBuy list -> P110ItemPackets.manageBuy(list, buffer);
 			case PrivateStoreListSell list -> P110ItemPackets.privateSell(list, buffer);

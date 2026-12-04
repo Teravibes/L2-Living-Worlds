@@ -148,6 +148,7 @@ public final class P110ClientPackets
 					return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
 				}
 			}
+			if (state == ConnectionState.IN_GAME) rawBody = P110CastlePackets.normalize(opcode, rawBody);
 			if (state == ConnectionState.IN_GAME) rawBody = P110LearnSkillPackets.normalize(opcode, rawBody);
 			if (state == ConnectionState.IN_GAME && opcode == 0x16 && (rawBody.length == 4 || rawBody.length == 8)
 				&& P110TransactionInput.unequipSlot(rawBody) < 0)
@@ -242,6 +243,13 @@ public final class P110ClientPackets
 			case 0x19 -> P110EnchantPackets.use();
 			case 0x5F -> P110EnchantPackets.confirm();
 			case 0x73 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAcquireSkillInfo();
+			case 0xAA -> new org.l2jmobius.gameserver.network.clientpackets.RequestSiegeInfo();
+			case 0xAB -> new org.l2jmobius.gameserver.network.clientpackets.RequestSiegeAttackerList();
+			case 0xAC -> new org.l2jmobius.gameserver.network.clientpackets.RequestSiegeDefenderList();
+			case 0xAD -> new org.l2jmobius.gameserver.network.clientpackets.RequestJoinSiege();
+			case 0xAE -> new org.l2jmobius.gameserver.network.clientpackets.RequestConfirmSiegeWaitingList();
+			case 0xAF -> new org.l2jmobius.gameserver.network.clientpackets.RequestSetCastleSiegeTime();
+			case 0xC1 -> new org.l2jmobius.gameserver.network.clientpackets.ObserverReturn();
 			case 0x7C -> P110LearnSkillPackets.acquireRequest();
 			case 0x1A -> new org.l2jmobius.gameserver.network.clientpackets.TradeRequest();
 			case 0x1B -> new org.l2jmobius.gameserver.network.clientpackets.AddTradeItem();

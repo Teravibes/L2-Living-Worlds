@@ -252,7 +252,8 @@ game/data/FakePlayerChatData.xml
 
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
-# FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option).
+# FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and
+# the EnableFakePlayers note: keep it on, use FakePlayerTownCrowd to hide town bots (FPC-669).
 game/config/Custom/FakePlayers.ini
 # The brain's code (living bot trade chat, FPC-634; KoboldCPP provider).
 brain/brain_service

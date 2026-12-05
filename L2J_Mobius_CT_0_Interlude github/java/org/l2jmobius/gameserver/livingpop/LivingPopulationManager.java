@@ -1179,6 +1179,24 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Where a living bot's character is in the world while no live character stands for it (a cold bot): its last known spot.
+	 * The cursed weapon map asks this for a sword a cold bot took up (CursedWeapon.getWorldPosition).
+	 * @param objectId a character's object id
+	 * @return its living bot's last known spot, or null when it is no living bot or has no spot yet
+	 */
+	public Location coldPosition(int objectId)
+	{
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getCharId() == objectId)
+			{
+				return ((bot.getX() == 0) && (bot.getY() == 0)) ? null : new Location(bot.getX(), bot.getY(), bot.getZ());
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * Puts a full test set on living bots and holds it: each wears the best piece of the grade in every slot for its class
 	 * and buys, puts on and wishes for no other gear until {@link #testGearRelease}. Runs on the population thread.
 	 * @param grade the grade (0 no grade to 5 S), or -1 for the grade each bot's level allows

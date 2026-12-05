@@ -249,6 +249,11 @@ game/data/FakePlayerChatData.xml
 #
 # Log review fixes (FPC-665 to 667): new module.ini setting GradeSaveHours (default 6). module.ini,
 # LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
+#
+# Shadow D grade two-handed sword icon (FPC-671): item 8821 names the shadow icon, and the config editor's icon list
+# shows it. The Classic death penalty debuff, Shyness emote and cursed sword map fixes ride in the jar.
+game/data/stats/items/08800-08899.xml
+tools/l2admin/item-icons.js
 
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).

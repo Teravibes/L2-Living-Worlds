@@ -98,7 +98,8 @@ public final class P110GameplayWireTest
         assertWire((ServerPacket)InterludeWireFixtures.allocate(org.l2jmobius.gameserver.network.serverpackets.ExOpenMPCC.class),"fe1200");
         assertWire((ServerPacket)InterludeWireFixtures.allocate(org.l2jmobius.gameserver.network.serverpackets.ExCloseMPCC.class),"fe1300");
         assertWire(new org.l2jmobius.gameserver.network.serverpackets.RecipeBookItemList(false,20),"dc010000001400000000000000");
-        assertWire((ServerPacket)InterludeWireFixtures.allocate(WireRecipeManage.class),"de07000000090000000100000000000000010000006400000001000000000000000100000064000000000000000300000000000000");
+        assertWire((ServerPacket)InterludeWireFixtures.allocate(WireRecipeManage.class),"de0700000009000000010000000100000064000000010000000100000064000000000000000300000000000000");
+        assertWire((ServerPacket)InterludeWireFixtures.allocate(WireRecipeManageEmpty.class),"de0700000009000000000000000000000000000000");
         assertWire((ServerPacket)InterludeWireFixtures.allocate(WireRecipeSell.class),"df070000000a0000001400000009000000000000000100000064000000000000000300000000000000");
         assertWire(org.l2jmobius.gameserver.network.protocol.classic110.P110MapPackets.castleInfo(java.util.List.of()),"fe140000000000");
         assertWire(org.l2jmobius.gameserver.network.protocol.classic110.P110MapPackets.castleInfo(java.util.List.of(new org.l2jmobius.gameserver.network.protocol.classic110.P110MapPackets.CastleStatus(7,"A",10,123,true))),"fe14000100000007000000410000000a0000007b00000001");
@@ -123,7 +124,12 @@ public final class P110GameplayWireTest
 
     private static final class WireRecipeManage extends org.l2jmobius.gameserver.network.serverpackets.RecipeShopManageList {
         private WireRecipeManage(){super(null,false);}
-        @Override public void writeImpl(GameClient c,WritableBuffer b){b.writeByte(0xde);for(int n:new int[]{7,9,1,0,1,100,1,0,1,100,0,3})b.writeInt(n);}
+        @Override public void writeImpl(GameClient c,WritableBuffer b){b.writeByte(0xde);for(int n:new int[]{7,9,1,1,100,1,1,100,0,3})b.writeInt(n);}
+    }
+    /** A Warsmith with an empty Dwarven book and no shop yet: the first open of the workshop window. */
+    private static final class WireRecipeManageEmpty extends org.l2jmobius.gameserver.network.serverpackets.RecipeShopManageList {
+        private WireRecipeManageEmpty(){super(null,true);}
+        @Override public void writeImpl(GameClient c,WritableBuffer b){b.writeByte(0xde);for(int n:new int[]{7,9,0,0,0})b.writeInt(n);}
     }
     private static final class WireRecipeSell extends org.l2jmobius.gameserver.network.serverpackets.RecipeShopSellList {
         private WireRecipeSell(){super(null,null);}

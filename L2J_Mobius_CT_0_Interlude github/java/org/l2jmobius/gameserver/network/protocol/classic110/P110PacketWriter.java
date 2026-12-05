@@ -10,6 +10,7 @@ import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 public final class P110PacketWriter
 {
  private static final Logger LOGGER=Logger.getLogger(P110PacketWriter.class.getName());
+ private static final java.util.Set<Class<?>> FAILED=java.util.concurrent.ConcurrentHashMap.newKeySet();
  private P110PacketWriter(){}
  public static InternalWritableBuffer writeData(ServerPacket packet,GameClient client) throws Exception
  {
@@ -26,7 +27,13 @@ public final class P110PacketWriter
     }
    }
    b.mark();return b;
-  }catch(Exception error){b.releaseResources();throw error;}
+  }catch(Exception error){
+   b.releaseResources();
+   // The network layer drops a failed write without a word, so name each broken codec once.
+   if(!(error instanceof IllegalArgumentException && String.valueOf(error.getMessage()).startsWith("P110 codec unavailable")) && FAILED.add(packet.getClass()))
+    LOGGER.warning("P110 codec failed: "+packet.getClass().getSimpleName()+" ("+error+")");
+   throw error;
+  }
   finally {long elapsed=(System.nanoTime()-started)/1000000;if(elapsed>=100)LOGGER.warning("P110 serialization slow: "+packet.getClass().getSimpleName()+" "+elapsed+"ms");}
  }
 }

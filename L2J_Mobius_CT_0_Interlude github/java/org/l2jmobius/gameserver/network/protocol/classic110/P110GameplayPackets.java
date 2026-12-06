@@ -289,7 +289,6 @@ public final class P110GameplayPackets
 			case PrivateStoreMsgSell ignored -> 0xA2; // D seller, S text
 			case PrivateStoreMsgBuy ignored -> 0xBF; // D buyer, S text
 			case RecipeShopMsg ignored -> 0xE1; // D crafter, S text
-			case SkillCoolTime ignored -> 0xC7; // D count, then DDDD per reuse, CT0 has no shared reuse group
 			case ServerClose ignored -> 0x20; // empty
 			case StartRotation ignored -> 0x7A; // D object, D degree, D side, D speed.
 			case RestartResponse ignored -> 0x71; // D result

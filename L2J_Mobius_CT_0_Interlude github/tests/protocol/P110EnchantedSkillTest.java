@@ -104,6 +104,14 @@ public final class P110EnchantedSkillTest
 			final var in = ByteBuffer.wrap(P110ShortcutInput.normalize(0x3d, shortcutRequest(base, s[1]))).order(ByteOrder.LITTLE_ENDIAN);
 			check(in.getInt() == 2 && in.getInt() == 5 && in.getInt() == 401 && in.getInt() == s[0], "shortcut input native level for sub " + s[1]);
 		}
+		// Cooldown list: enchanted level goes out as the base level, the rest of the row is unchanged.
+		final var owner = (org.l2jmobius.gameserver.model.actor.Player) allocate(org.l2jmobius.gameserver.model.actor.Player.class);
+		field(owner, "_reuseTimeStampsSkills", new java.util.concurrent.ConcurrentHashMap<Integer, org.l2jmobius.gameserver.model.actor.holders.creature.TimeStamp>());
+		final var enchantedSkill = SkillData.getInstance().getSkill(401, 115);
+		check(enchantedSkill != null, "fixture skill 401 level 115 missing");
+		owner.addTimeStamp(enchantedSkill, 60000);
+		final var cool = body(new SkillCoolTime(owner), classic());
+		check((cool.get() & 255) == 0xC7 && cool.getInt() == 1 && cool.getInt() == 401 && cool.getInt() == base && cool.getInt() == 60 && cool.getInt() > 0 && !cool.hasRemaining(), "cooldown row level");
 		// A plain level with a plain skill is untouched, and unknown sub levels are still rejected.
 		for (int sub : new int[] {1, 999, 1031, 4001, 1000, 2000})
 		{

@@ -46,6 +46,7 @@ final class P110WorldPackets
 				shortcut((Shortcut) value(register, "_shortcut"), buffer, true);
 			}
 			case SkillList skills -> skillList(skills, client, buffer);
+			case SkillCoolTime cooldowns -> skillCoolTime(cooldowns, client, buffer);
 			case HennaInfo hens -> hennaInfo(hens, buffer);
 			case QuestList quests -> questList(quests, buffer);
 			case EtcStatusUpdate status -> etcStatus(status, buffer);
@@ -145,6 +146,23 @@ final class P110WorldPackets
 				}
 			}
 			default -> buffer.writeInt(1);
+		}
+	}
+
+	/** D count, then DDDD per reuse (id, level, reuse, remaining); Zaken has no sub level here, so the level is the base level. */
+	private static void skillCoolTime(SkillCoolTime packet, GameClient client, WritableBuffer buffer) throws Exception
+	{
+		final ByteBuffer data = nativeData(packet, client);
+		buffer.writeByte(0xC7);
+		final int count = data.getInt();
+		buffer.writeInt(count);
+		for (int index = 0; index < count; index++)
+		{
+			final int id = data.getInt();
+			buffer.writeInt(id);
+			buffer.writeInt(P110EnchantedSkillPackets.level(id, data.getInt()));
+			buffer.writeInt(data.getInt());
+			buffer.writeInt(data.getInt());
 		}
 	}
 

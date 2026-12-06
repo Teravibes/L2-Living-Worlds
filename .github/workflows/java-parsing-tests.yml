@@ -168,6 +168,8 @@ jobs:
             "java/org/l2jmobius/gameserver/modules/ModuleException.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifest.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifestReader.java" \
+            "java/org/l2jmobius/gameserver/modules/ModuleHandles.java" \
+            "java/org/l2jmobius/gameserver/modules/ModuleClans.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleIdRange.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleResourceType.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleResourceRegistry.java" \
@@ -393,6 +395,7 @@ jobs:
           java -cp build/test-classes EnchantValueTest
           java -cp build/test-classes PhaseSnapshotTest
           java -cp build/test-classes CustomBotsTest
+          java -cp build/test-classes ModuleClanTitheTest
 
       - name: Set up Node
         uses: actions/setup-node@v4

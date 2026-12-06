@@ -22,6 +22,7 @@ package org.l2jmobius.gameserver.modules;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
@@ -42,6 +43,9 @@ import org.l2jmobius.gameserver.livingpop.ClanRules;
  * is never used again, also across restarts, so a module counts each one once.</li>
  * </ul>
  * Listeners run on the thread that moved the money: keep them short and hand slow work off.
+ * <p>
+ * A module can also set the tithe percent for one clan ({@link #setTithePercent}). It takes effect at once, for cold and hot bots alike, and clans
+ * without an override keep the server's own tithe. 0 means that clan pays no tithe.
  */
 public class ModuleClans
 {
@@ -56,6 +60,8 @@ public class ModuleClans
 	/** Makes the deposit ids: the server's start time, so ids of different runs never meet, then a count. */
 	private static final long RUN = System.currentTimeMillis();
 	private static final AtomicLong NEXT_DEPOSIT = new AtomicLong();
+	/** Tithe percent a module set for a clan (clan id to percent); a clan not in here keeps the server's tithe. */
+	private static final ConcurrentHashMap<Integer, Double> TITHE_OVERRIDES = new ConcurrentHashMap<>();
 
 	/**
 	 * One clan member's tithe.
@@ -120,6 +126,35 @@ public class ModuleClans
 	{
 		DEPOSITS.add(new Registration<>(_handles, Objects.requireNonNull(listener)));
 		_handles.record("clan deposit listener");
+	}
+
+	/**
+	 * Sets the tithe percent for one clan, a player's clan or a living clan, from now on. A value below 0 becomes 0 (no tithe) and one above
+	 * {@link ClanRules#PLAYER_CLAN_TITHE_MAX} becomes that maximum.
+	 * @param clanId the clan
+	 * @param percent the share of a member's income it pays its clan
+	 * @throws IllegalArgumentException if {@code percent} is not a number
+	 */
+	public void setTithePercent(int clanId, double percent)
+	{
+		if (Double.isNaN(percent))
+		{
+			throw new IllegalArgumentException("Tithe percent is not a number.");
+		}
+		TITHE_OVERRIDES.put(clanId, Math.max(0.0, Math.min(ClanRules.PLAYER_CLAN_TITHE_MAX, percent)));
+		_handles.record("clan tithe override");
+	}
+
+	/** Takes back the tithe percent set for this clan; it pays the server's tithe again. */
+	public void clearTithePercent(int clanId)
+	{
+		TITHE_OVERRIDES.remove(clanId);
+	}
+
+	/** @return the tithe percent a module set for this clan, or null when it has none (called by the living clans) */
+	public static Double tithePercent(int clanId)
+	{
+		return TITHE_OVERRIDES.get(clanId);
 	}
 
 	/** Called by the living clans when a member pays its tithe. */

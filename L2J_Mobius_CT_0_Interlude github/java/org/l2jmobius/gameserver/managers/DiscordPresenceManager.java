@@ -79,7 +79,16 @@ public class DiscordPresenceManager
 		try
 		{
 			Files.writeString(TEMP, json, StandardCharsets.UTF_8);
-			Files.move(TEMP, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			try
+			{
+				Files.move(TEMP, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+			}
+			catch (IOException e)
+			{
+				// On Windows the swap fails while the launcher is reading the file; overwrite it in place instead.
+				Files.writeString(FILE, json, StandardCharsets.UTF_8);
+				Files.deleteIfExists(TEMP);
+			}
 			_warned = false;
 		}
 		catch (IOException e)

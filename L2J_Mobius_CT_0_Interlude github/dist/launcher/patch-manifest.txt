@@ -303,6 +303,20 @@ game/data/scripts/quests/Q00659_IdRatherBeCollectingFairyBreath/Q00659_IdRatherB
 game/data/scripts/quests/Q00660_AidingTheFloranVillage/Q00660_AidingTheFloranVillage.java
 game/data/scripts/quests/Q00661_MakingTheHarvestGroundsSafe/Q00661_MakingTheHarvestGroundsSafe.java
 game/data/scripts/quests/Q00688_DefeatTheElrokianRaiders/Q00688_DefeatTheElrokianRaiders.java
+#
+# Tutorial Book (FPC-677): each help page keeps one "Back to the List" link, at the bottom.
+game/data/html/help/tutorial/5588-1.htm
+game/data/html/help/tutorial/5588-2.htm
+game/data/html/help/tutorial/5588-3.htm
+game/data/html/help/tutorial/5588-4.htm
+game/data/html/help/tutorial/5588-5.htm
+game/data/html/help/tutorial/5588-6.htm
+game/data/html/help/tutorial/5588-7.htm
+game/data/html/help/tutorial/5588-8.htm
+game/data/html/help/tutorial/5588-9.htm
+game/data/html/help/tutorial/5588-10.htm
+game/data/html/help/tutorial/5588-11.htm
+game/data/html/help/tutorial/5588-12.htm
 
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).

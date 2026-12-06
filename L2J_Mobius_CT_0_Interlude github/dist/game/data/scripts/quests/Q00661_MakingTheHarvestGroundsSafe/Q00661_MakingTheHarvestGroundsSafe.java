@@ -133,7 +133,7 @@ public class Q00661_MakingTheHarvestGroundsSafe extends Quest
 		
 		if (getRandomBoolean())
 		{
-			giveItems(player, npc.getId() - 12812, 1);
+			giveQuestDrop(player, npc, npc.getId() - 12812, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

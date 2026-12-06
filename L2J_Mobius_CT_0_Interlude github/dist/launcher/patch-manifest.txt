@@ -261,10 +261,48 @@ game/data/scripts/quests/Q00999_T0Tutorial/Q00999_T0Tutorial.java
 # Herbs with no picture in the monster drop list (FPC-674): items 8600 to 8607 now name a herb icon.
 game/data/stats/items/08600-08699.xml
 #
-# Monster info window (FPC-675): plain HP/MP bars with the numbers beside them, stats in left aligned columns. The
-# Cleric heal choice fix (FPC-673) rides in the jar.
+# Monster info window (FPC-675): plain HP/MP bars with the numbers beside them, stats in left aligned columns.
+# NpcViewMod.java is already listed above. The Cleric heal choice fix (FPC-673) rides in the jar.
 game/data/html/mods/NpcView/Info.htm
-game/data/scripts/handlers/bypass/npc/NpcViewMod.java
+#
+# Repeatable farm quests (FPC-676): their monster drops follow QuestItemDropAmountMultiplier and the champion reward
+# amount. Quest.giveQuestDrop is in the new GameServer.jar, which these scripts need. Q00351, Q00360 and Q00632 are
+# already listed above.
+game/data/scripts/quests/Q00257_TheGuardIsBusy/Q00257_TheGuardIsBusy.java
+game/data/scripts/quests/Q00260_OrcHunting/Q00260_OrcHunting.java
+game/data/scripts/quests/Q00263_OrcSubjugation/Q00263_OrcSubjugation.java
+game/data/scripts/quests/Q00265_BondsOfSlavery/Q00265_BondsOfSlavery.java
+game/data/scripts/quests/Q00267_WrathOfVerdure/Q00267_WrathOfVerdure.java
+game/data/scripts/quests/Q00273_InvadersOfTheHolyLand/Q00273_InvadersOfTheHolyLand.java
+game/data/scripts/quests/Q00274_SkirmishWithTheWerewolves/Q00274_SkirmishWithTheWerewolves.java
+game/data/scripts/quests/Q00292_BrigandsSweep/Q00292_BrigandsSweep.java
+game/data/scripts/quests/Q00293_TheHiddenVeins/Q00293_TheHiddenVeins.java
+game/data/scripts/quests/Q00296_TarantulasSpiderSilk/Q00296_TarantulasSpiderSilk.java
+game/data/scripts/quests/Q00306_CrystalOfFireAndIce/Q00306_CrystalOfFireAndIce.java
+game/data/scripts/quests/Q00316_DestroyPlagueCarriers/Q00316_DestroyPlagueCarriers.java
+game/data/scripts/quests/Q00317_CatchTheWind/Q00317_CatchTheWind.java
+game/data/scripts/quests/Q00325_GrimCollector/Q00325_GrimCollector.java
+game/data/scripts/quests/Q00326_VanquishRemnants/Q00326_VanquishRemnants.java
+game/data/scripts/quests/Q00327_RecoverTheFarmland/Q00327_RecoverTheFarmland.java
+game/data/scripts/quests/Q00328_SenseForBusiness/Q00328_SenseForBusiness.java
+game/data/scripts/quests/Q00329_CuriosityOfADwarf/Q00329_CuriosityOfADwarf.java
+game/data/scripts/quests/Q00331_ArrowOfVengeance/Q00331_ArrowOfVengeance.java
+game/data/scripts/quests/Q00333_HuntOfTheBlackLion/Q00333_HuntOfTheBlackLion.java
+game/data/scripts/quests/Q00338_AlligatorHunter/Q00338_AlligatorHunter.java
+game/data/scripts/quests/Q00345_MethodToRaiseTheDead/Q00345_MethodToRaiseTheDead.java
+game/data/scripts/quests/Q00352_HelpRoodRaiseANewPet/Q00352_HelpRoodRaiseANewPet.java
+game/data/scripts/quests/Q00353_PowerOfDarkness/Q00353_PowerOfDarkness.java
+game/data/scripts/quests/Q00385_YokeOfThePast/Q00385_YokeOfThePast.java
+game/data/scripts/quests/Q00510_AClansPrestige/Q00510_AClansPrestige.java
+game/data/scripts/quests/Q00633_InTheForgottenVillage/Q00633_InTheForgottenVillage.java
+game/data/scripts/quests/Q00634_InSearchOfFragmentsOfDimension/Q00634_InSearchOfFragmentsOfDimension.java
+game/data/scripts/quests/Q00643_RiseAndFallOfTheElrokiTribe/Q00643_RiseAndFallOfTheElrokiTribe.java
+game/data/scripts/quests/Q00648_AnIceMerchantsDream/Q00648_AnIceMerchantsDream.java
+game/data/scripts/quests/Q00650_ABrokenDream/Q00650_ABrokenDream.java
+game/data/scripts/quests/Q00659_IdRatherBeCollectingFairyBreath/Q00659_IdRatherBeCollectingFairyBreath.java
+game/data/scripts/quests/Q00660_AidingTheFloranVillage/Q00660_AidingTheFloranVillage.java
+game/data/scripts/quests/Q00661_MakingTheHarvestGroundsSafe/Q00661_MakingTheHarvestGroundsSafe.java
+game/data/scripts/quests/Q00688_DefeatTheElrokianRaiders/Q00688_DefeatTheElrokianRaiders.java
 
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).

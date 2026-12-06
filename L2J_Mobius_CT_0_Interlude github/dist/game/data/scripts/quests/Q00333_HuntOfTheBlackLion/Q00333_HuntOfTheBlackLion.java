@@ -790,13 +790,13 @@ public class Q00333_HuntOfTheBlackLion extends Quest
 				boolean playSound = false;
 				if (getRandom(1000000) < info[3])
 				{
-					giveItems(player, info[2], 1);
+					giveQuestDrop(player, npc, info[2], 1);
 					playSound = true;
 				}
 				
 				if (getRandom(1000000) < info[5])
 				{
-					giveItems(player, info[4], 1);
+					giveQuestDrop(player, npc, info[4], 1);
 					playSound = true;
 				}
 				

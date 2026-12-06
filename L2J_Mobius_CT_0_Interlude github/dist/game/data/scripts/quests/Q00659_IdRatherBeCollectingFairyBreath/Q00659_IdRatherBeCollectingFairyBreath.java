@@ -127,7 +127,7 @@ public class Q00659_IdRatherBeCollectingFairyBreath extends Quest
 		
 		if (getRandom(10) < 9)
 		{
-			giveItems(player, FAIRY_BREATH, 1);
+			giveQuestDrop(player, npc, FAIRY_BREATH, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

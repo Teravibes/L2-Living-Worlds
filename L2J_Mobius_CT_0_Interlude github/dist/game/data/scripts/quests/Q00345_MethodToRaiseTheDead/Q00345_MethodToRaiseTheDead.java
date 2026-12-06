@@ -264,6 +264,6 @@ public class Q00345_MethodToRaiseTheDead extends Quest
 		}
 		
 		playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
-		giveItems(player, USELESS_BONE_PIECES, 1);
+		giveQuestDrop(player, npc, USELESS_BONE_PIECES, 1);
 	}
 }

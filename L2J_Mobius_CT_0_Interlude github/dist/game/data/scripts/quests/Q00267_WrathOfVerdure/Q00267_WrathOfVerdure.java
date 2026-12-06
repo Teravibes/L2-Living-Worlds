@@ -127,7 +127,7 @@ public class Q00267_WrathOfVerdure extends Quest
 		
 		if (getRandomBoolean())
 		{
-			giveItems(player, GOBLIN_CLUB, 1);
+			giveQuestDrop(player, npc, GOBLIN_CLUB, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

@@ -107,7 +107,7 @@ public class Q00353_PowerOfDarkness extends Quest
 		
 		if (st.isCond(1) && (Rnd.get(100) < ((npc.getId() == 20244) || (npc.getId() == 20283) ? 48 : 50)))
 		{
-			giveItems(killer, STONE, 1);
+			giveQuestDrop(killer, npc, STONE, 1);
 		}
 	}
 }

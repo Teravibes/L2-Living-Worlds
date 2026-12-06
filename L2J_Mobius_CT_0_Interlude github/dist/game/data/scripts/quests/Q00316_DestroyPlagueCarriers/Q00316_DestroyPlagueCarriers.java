@@ -140,7 +140,7 @@ public class Q00316_DestroyPlagueCarriers extends Quest
 			{
 				if (getRandom(10) < 4)
 				{
-					giveItems(player, WERERAT_FANG, 1);
+					giveQuestDrop(player, npc, WERERAT_FANG, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;

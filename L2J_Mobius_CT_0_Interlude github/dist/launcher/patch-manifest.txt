@@ -257,6 +257,14 @@ tools/l2admin/item-icons.js
 #
 # Tutorial Blue Gemstone (FPC-672): no new gem after the turn-in, and the Newbie Helper takes a leftover one.
 game/data/scripts/quests/Q00999_T0Tutorial/Q00999_T0Tutorial.java
+#
+# Herbs with no picture in the monster drop list (FPC-674): items 8600 to 8607 now name a herb icon.
+game/data/stats/items/08600-08699.xml
+#
+# Monster info window (FPC-675): plain HP/MP bars with the numbers beside them, stats in left aligned columns. The
+# Cleric heal choice fix (FPC-673) rides in the jar.
+game/data/html/mods/NpcView/Info.htm
+game/data/scripts/handlers/bypass/npc/NpcViewMod.java
 
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).

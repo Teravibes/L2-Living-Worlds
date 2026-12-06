@@ -25,7 +25,7 @@ $tests = @(
     'P110PCCafeTest',
     'P110LearnSkillsTest',
     'P110ConnectionsTest',
-    'P110SkillEnchantTest',
+    'P110SkillEnchantTest', 'P110EnchantedSkillTest',
     'P110EnchantTest',
     'P110AugmentationTest',
     'P110AugmentationItemTest',

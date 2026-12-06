@@ -133,8 +133,8 @@ final class P110WorldPackets
 			}
 			case SKILL ->
 			{
-				buffer.writeShort(shortcut.getLevel());
-				buffer.writeShort(0);
+				buffer.writeShort(P110EnchantedSkillPackets.level(shortcut.getId(), shortcut.getLevel()));
+				buffer.writeShort(P110EnchantedSkillPackets.sub(shortcut.getLevel()));
 				buffer.writeInt(-1);
 				buffer.writeByte(0);
 				buffer.writeInt(1);
@@ -157,9 +157,11 @@ final class P110WorldPackets
 		for (int index = 0; index < count; index++)
 		{
 			buffer.writeInt(data.getInt()); // Passive.
-			buffer.writeShort(data.getInt());
-			buffer.writeShort(0); // CT0 has one skill level.
-			buffer.writeInt(data.getInt());
+			final int level = data.getInt();
+			final int id = data.getInt();
+			buffer.writeShort(P110EnchantedSkillPackets.level(id, level));
+			buffer.writeShort(P110EnchantedSkillPackets.sub(level));
+			buffer.writeInt(id);
 			buffer.writeInt(-1); // Classic sentinel for independent native skill reuse.
 			buffer.writeByte(data.get());
 			buffer.writeByte(false); // Enchanting through the P110 client requires its own handler.
@@ -316,8 +318,8 @@ final class P110WorldPackets
 	{
 			final var skill = effect.getSkill();
 			buffer.writeInt(skill.getDisplayId());
-			buffer.writeShort(skill.getDisplayLevel());
-			buffer.writeShort(0);
+			buffer.writeShort(P110EnchantedSkillPackets.level(skill.getDisplayId(), skill.getDisplayLevel()));
+			buffer.writeShort(P110EnchantedSkillPackets.sub(skill.getDisplayLevel()));
 			buffer.writeInt(P110AbnormalTypes.clientId(skill.getAbnormalType()));
 			final int time = skill.isToggle() ? -1 : effect.getTime();
 			buffer.writeShort(Math.min(time, Short.MAX_VALUE));

@@ -274,7 +274,7 @@ public class Q00660_AidingTheFloranVillage extends Quest
 			{
 				if (getRandom(100) < 79)
 				{
-					giveItems(partyMember, WATCHING_EYES, 1);
+					giveQuestDrop(partyMember, npc, WATCHING_EYES, 1);
 					playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;
@@ -283,7 +283,7 @@ public class Q00660_AidingTheFloranVillage extends Quest
 			{
 				if (getRandom(100) < 75)
 				{
-					giveItems(partyMember, GOLEM_SHARD, 1);
+					giveQuestDrop(partyMember, npc, GOLEM_SHARD, 1);
 					playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;
@@ -295,7 +295,7 @@ public class Q00660_AidingTheFloranVillage extends Quest
 			{
 				if (getRandom(100) < 67)
 				{
-					giveItems(partyMember, LIZARDMEN_SCALE, 1);
+					giveQuestDrop(partyMember, npc, LIZARDMEN_SCALE, 1);
 					playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;

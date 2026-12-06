@@ -57,6 +57,8 @@ public final class P110TransactionInput {
    return out.array();
   }
   if(opcode==0xBB){
+   // An empty list (Start with no recipe added) is how the client closes the workshop; the native packet does the same.
+   if(body.length==4 && ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN).getInt()==0)return body;
    ByteBuffer in=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);int count=in.getInt();
    if(count<1 || count>org.l2jmobius.gameserver.config.PlayerConfig.MAX_ITEM_IN_PACKET || (long)count*12!=in.remaining())throw new IllegalArgumentException("Invalid workshop rows");
    ByteBuffer out=ByteBuffer.allocate(4+8*count).order(ByteOrder.LITTLE_ENDIAN).putInt(count);

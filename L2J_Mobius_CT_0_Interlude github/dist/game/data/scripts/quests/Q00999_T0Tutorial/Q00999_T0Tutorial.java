@@ -264,6 +264,12 @@ public class Q00999_T0Tutorial extends Script
 			st = newQuestState(player);
 		}
 		
+		// A gem picked up after the turn-in (one left on the ground) has no use any more: the helper takes it back.
+		if ((st.getInt("step") >= 2) && hasQuestItems(player, BLUE_GEM))
+		{
+			takeItems(player, BLUE_GEM, -1);
+		}
+		
 		final QuestState qs = player.getQuestState("Q00255_Tutorial");
 		if ((qs == null) || qs.isCompleted())
 		{
@@ -394,6 +400,13 @@ public class Q00999_T0Tutorial extends Script
 	{
 		final QuestState st = player.getQuestState(getName());
 		if (st == null)
+		{
+			return;
+		}
+		
+		// The gem was already turned in. A tutorial question mark can set Ex back below 2, which used to drop a new gem
+		// and send the step back to 1 (a second gem, and a second shot reward).
+		if (st.getInt("step") >= 2)
 		{
 			return;
 		}

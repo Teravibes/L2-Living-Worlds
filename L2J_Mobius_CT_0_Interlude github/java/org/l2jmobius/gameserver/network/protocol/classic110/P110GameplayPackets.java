@@ -124,7 +124,7 @@ public final class P110GameplayPackets
 				buffer.writeByte(0x27);
 				buffer.writeInt(intValue(action, "_objectId"));
 				final int id = intValue(action, "_actionId");
-				buffer.writeInt(id == SocialAction.LEVEL_UP ? 2122 : id);
+				buffer.writeInt(((id == SocialAction.LEVEL_UP) && !action.isEmote()) ? 2122 : id); // Shyness is emote 15 too: only the real level up becomes Classic's level up effect
 				buffer.writeInt(0);
 			}
 			case NpcHtmlMessage ignored -> withTrailingZero(packet, client, buffer, 0x19);

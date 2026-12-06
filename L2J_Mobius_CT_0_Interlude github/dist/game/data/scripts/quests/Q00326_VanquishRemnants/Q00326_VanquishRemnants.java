@@ -139,7 +139,7 @@ public class Q00326_VanquishRemnants extends Quest
 			{
 				if (getRandom(100) < 33)
 				{
-					giveItems(player, RED_CROSS_BADGE, 1);
+					giveQuestDrop(player, npc, RED_CROSS_BADGE, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;
@@ -151,7 +151,7 @@ public class Q00326_VanquishRemnants extends Quest
 			{
 				if (getRandom(100) < 16)
 				{
-					giveItems(player, BLUE_CROSS_BADGE, 1);
+					giveQuestDrop(player, npc, BLUE_CROSS_BADGE, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;
@@ -161,7 +161,7 @@ public class Q00326_VanquishRemnants extends Quest
 			{
 				if (getRandom(100) < 12)
 				{
-					giveItems(player, BLACK_CROSS_BADGE, 1);
+					giveQuestDrop(player, npc, BLACK_CROSS_BADGE, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;

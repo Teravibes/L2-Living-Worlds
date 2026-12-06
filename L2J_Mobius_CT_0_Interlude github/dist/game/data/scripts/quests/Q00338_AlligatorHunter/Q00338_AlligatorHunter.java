@@ -113,7 +113,7 @@ public class Q00338_AlligatorHunter extends Quest
 			return;
 		}
 		
-		giveItems(player, ALLIGATOR_PELT, 1);
+		giveQuestDrop(player, npc, ALLIGATOR_PELT, 1);
 		playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 	}
 }

@@ -32,6 +32,7 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.data.xml.SkillData;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.LivingStockClock;
 import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
 import org.l2jmobius.gameserver.managers.IdManager;
@@ -866,6 +867,22 @@ public class CursedWeapon
 		if (_isActivated && (_player != null))
 		{
 			return _player.getLocation();
+		}
+		
+		if (_isActivated && (_playerId > 0))
+		{
+			// A living bot that took the sword up while cold has no live character (activateOffline): its character in the
+			// world when it went hot since, else the bot's last known spot.
+			final Player holder = World.getInstance().getPlayer(_playerId);
+			if (holder != null)
+			{
+				return holder.getLocation();
+			}
+			final Location cold = LivingPopulationManager.getInstance().coldPosition(_playerId);
+			if (cold != null)
+			{
+				return cold;
+			}
 		}
 		
 		if (_isDropped && (_item != null))

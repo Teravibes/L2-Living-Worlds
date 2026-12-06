@@ -134,13 +134,13 @@ public class Q00328_SenseForBusiness extends Quest
 			final int rnd = getRandom(100);
 			if (rnd < (chance + 1))
 			{
-				giveItems(player, rnd < chance ? MONSTER_EYE_CARCASS : MONSTER_EYE_LENS, 1);
+				giveQuestDrop(player, npc, rnd < chance ? MONSTER_EYE_CARCASS : MONSTER_EYE_LENS, 1);
 				playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 			}
 		}
 		else if (getRandom(1000000) < chance)
 		{
-			giveItems(player, BASILISK_GIZZARD, 1);
+			giveQuestDrop(player, npc, BASILISK_GIZZARD, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

@@ -721,3 +721,11 @@ Deploy GameServer.jar only after stopping the server. No datapack, configuration
 database schema, patch-manifest entries or client files change for augmentation.
 For an installed server with additional local changes, preserve them when building
 or applying the compatibility update; do not overwrite it with an older full JAR.
+
+### Death penalty debuff and Shyness emote (2026-12-05)
+
+P110-INT-050: Classic has no death penalty field in EtcStatusUpdate, and Interlude's death penalty is the passive skill
+5076 with no effect. The self buff list (AbnormalStatusUpdate) now ends with a 5076 row at the owner's penalty level,
+abnormal type DEATH_PENALTY (271) and no timer, and a penalty change resends the list. The client's art and name for
+5076 still need an in-game look. P110-INT-051: player emotes are sent as `SocialAction.emote`, so Shyness (social 15)
+stays 15 and only the real level up (also 15 natively) becomes Classic's 2122. Deploy GameServer.jar only.

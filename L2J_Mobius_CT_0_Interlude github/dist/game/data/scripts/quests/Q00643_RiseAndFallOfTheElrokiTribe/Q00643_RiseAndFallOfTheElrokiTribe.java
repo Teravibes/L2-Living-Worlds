@@ -140,7 +140,7 @@ public class Q00643_RiseAndFallOfTheElrokiTribe extends Quest
 		if (getRandom(100) < 75)
 		{
 			final Player partyMember = st.getPlayer();
-			giveItems(partyMember, BONES, 1);
+			giveQuestDrop(partyMember, npc, BONES, 1);
 			playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

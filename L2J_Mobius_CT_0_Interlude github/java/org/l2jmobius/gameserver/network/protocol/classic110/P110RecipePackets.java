@@ -13,18 +13,24 @@ public final class P110RecipePackets {
    case RecipeItemMakeInfo ignored -> {P110GameplayPackets.copy(packet,client,b,0xDD);b.writeByte(0);b.writeLong(0);}
    case RecipeShopItemInfo ignored -> {P110GameplayPackets.copy(packet,client,b,0xE0);b.writeLong(0);b.writeByte(0);b.writeLong(0);}
    case FakePlayerRecipeShopItemInfo ignored -> {P110GameplayPackets.copy(packet,client,b,0xE0);b.writeLong(0);b.writeByte(0);b.writeLong(0);}
-   case RecipeShopManageList ignored -> {
-    ByteBuffer d=P110GameplayPackets.nativeData(packet,client);b.writeByte(0xDE);
-    P110GameplayPackets.append(b,d,16);int count=d.getInt();b.writeInt(count);
-    P110GameplayPackets.append(b,d,Math.multiplyExact(count,8));b.writeInt(d.getInt());count=d.getInt();b.writeInt(count);
-    for(int i=0;i<count;i++){b.writeInt(d.getInt());b.writeInt(d.getInt());b.writeLong(d.getInt());}
-    if(d.hasRemaining())throw new IllegalArgumentException("Unexpected recipe management fields");
-   }
+   case RecipeShopManageList ignored -> manageList(packet,client,b);
    case RecipeShopSellList ignored -> sellList(packet,client,b);
    case FakePlayerRecipeShopSellList ignored -> sellList(packet,client,b);
    default -> {return false;}
   }
   return true;
+ }
+ /** CT0 body: seller, adena, common flag, book count + (recipe, slot) rows, shop count + (recipe, 0, int cost) rows. P110 widens only the cost. */
+ private static void manageList(ServerPacket packet,GameClient client,WritableBuffer b) throws Exception {
+  ByteBuffer d=P110GameplayPackets.nativeData(packet,client);b.writeByte(0xDE);
+  P110GameplayPackets.append(b,d,12);
+  int count=d.getInt();
+  if(count<0 || (long)count*8+4>d.remaining())throw new IllegalArgumentException("Unexpected recipe book rows");
+  b.writeInt(count);P110GameplayPackets.append(b,d,count*8);
+  count=d.getInt();
+  if(count<0 || (long)count*12!=d.remaining())throw new IllegalArgumentException("Unexpected recipe management rows");
+  b.writeInt(count);
+  for(int i=0;i<count;i++){b.writeInt(d.getInt());b.writeInt(d.getInt());b.writeLong(d.getInt());}
  }
  private static void sellList(ServerPacket packet,GameClient client,WritableBuffer b) throws Exception {
   ByteBuffer d=P110GameplayPackets.nativeData(packet,client);b.writeByte(0xDF);

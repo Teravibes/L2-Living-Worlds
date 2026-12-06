@@ -18,6 +18,8 @@ public final class P110TransactionInputTest {
   }
 
   byte[] invalidRecipe=ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).putInt(1).putInt(100).putLong(2147483648L).array();reject(0xbb,invalidRecipe);
+  byte[] emptyWorkshop=ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(0).array();if(P110TransactionInput.normalize(0xbb,emptyWorkshop)!=emptyWorkshop)throw new AssertionError("Empty workshop list closes natively");
+  reject(0xbb,ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(-1).array());
   byte[] invalidBuy=ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN).putInt(100).putInt(1).putInt(200).putLong(1).putLong(-1).array();reject(0x83,invalidBuy);
   System.out.println("PASS audited trade/shop/workshop/item bounds and narrowing checks");
  }

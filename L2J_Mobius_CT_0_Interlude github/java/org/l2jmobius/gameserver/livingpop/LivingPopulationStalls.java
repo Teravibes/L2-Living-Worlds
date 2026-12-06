@@ -264,6 +264,10 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 				}
 				_stalls.put(key, npc);
 			}
+			else if (dress(npc.getFakePlayerAppearance(), bot))
+			{
+				vendors.refreshStall(npc); // the bot changed its gear, level, class or clan since the figure was placed (FPC-668)
+			}
 			vendors.restockShopkeeper(npc, lines, key.buy());
 			keep.add(key);
 		}
@@ -434,7 +438,7 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 		return new Location(town.arrival().x() + Rnd.get(-400, 400), town.arrival().y() + Rnd.get(-400, 400), town.arrival().z());
 	}
 
-	/** @return a figure that looks like the bot: its name, class, race, face and hair, level and worn gear, titled [Offline] */
+	/** @return a figure that looks like the bot: its name, class, race, face and hair, level, worn gear and clan, titled [Offline] */
 	private FakePlayerAppearance look(ColdBot bot)
 	{
 		final PlayerClass playerClass = PlayerClass.getPlayerClass(bot.getClassId());
@@ -443,26 +447,62 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 		final FakePlayerAppearance look = (race == null) ? FakePlayerAppearanceFactory.generate(level, level) : FakePlayerAppearanceFactory.generate(level, level, race, true);
 		look.setName(bot.getName());
 		look.setTitle(OFFLINE_TITLE);
+		dress(look, bot);
+		return look;
+	}
+
+	/**
+	 * Puts the bot's own look on a figure (FPC-668): its face, hair and sex (its character's, else its custom design's, else the fixed
+	 * look its character will be made with, so every stall of the bot matches it), its level and class, its worn gear and its clan crest.
+	 * @param look the figure's look
+	 * @param bot the bot
+	 * @return whether anything shown changed
+	 */
+	private boolean dress(FakePlayerAppearance look, ColdBot bot)
+	{
+		if (look == null)
+		{
+			return false;
+		}
+		final String before = shown(look);
+		final int level = Math.max(1, bot.getLevel());
 		look.setLevel(level);
+		final PlayerClass playerClass = PlayerClass.getPlayerClass(bot.getClassId());
 		if (playerClass != null)
 		{
 			look.setPlayerClass(playerClass);
 		}
-		final int[] dna = (bot.getCharId() > 0L) ? _looks.computeIfAbsent(bot.getId(), id -> _host.dao().looks(bot.getCharId())) : null;
-		if (dna != null)
-		{
-			look.setFemale(dna[0] == 1);
-			look.setFace(dna[1]);
-			look.setHairStyle(dna[2]);
-			look.setHairColor(dna[3]);
-		}
+		final int[] dna = _looks.computeIfAbsent(bot.getId(), id -> dnaOf(bot));
+		look.setFemale(dna[0] == 1);
+		look.setFace(dna[1]);
+		look.setHairStyle(dna[2]);
+		look.setHairColor(dna[3]);
 		final Map<LivingGear.Slot, Integer> worn = LivingGear.decode(bot.getGear());
 		if (worn != null)
 		{
 			look.setWeapon(worn.getOrDefault(LivingGear.Slot.WEAPON, 0), worn.getOrDefault(LivingGear.Slot.SHIELD, 0));
 			look.setArmor(worn.getOrDefault(LivingGear.Slot.HEAD, 0), worn.getOrDefault(LivingGear.Slot.CHEST, 0), worn.getOrDefault(LivingGear.Slot.LEGS, 0), worn.getOrDefault(LivingGear.Slot.GLOVES, 0), worn.getOrDefault(LivingGear.Slot.FEET, 0), 0);
 		}
-		return look;
+		look.setClanId((int) bot.getClanId());
+		return !before.equals(shown(look));
+	}
+
+	/** @return the bot's {sex, face, hair style, hair color}: its character's, else its custom design's, else its fixed look (BotLook) */
+	private int[] dnaOf(ColdBot bot)
+	{
+		final int[] stored = (bot.getCharId() > 0L) ? _host.dao().looks(bot.getCharId()) : null;
+		if (stored != null)
+		{
+			return stored;
+		}
+		final int[] designed = LivingPopulationManager.getInstance().customLook(bot.getName());
+		return (designed != null) ? designed : BotLook.of(bot.getName());
+	}
+
+	/** @return what a figure shows of the bot, to tell when it changed */
+	private static String shown(FakePlayerAppearance look)
+	{
+		return look.getLevel() + "/" + look.getPlayerClass() + "/" + look.isFemale() + "/" + look.getFace() + "/" + look.getHairStyle() + "/" + look.getHairColor() + "/" + look.getEquipRHand() + "/" + look.getEquipLHand() + "/" + look.getEquipHead() + "/" + look.getEquipChest() + "/" + look.getEquipLegs() + "/" + look.getEquipGloves() + "/" + look.getEquipFeet() + "/" + look.getClanId();
 	}
 
 	@Override

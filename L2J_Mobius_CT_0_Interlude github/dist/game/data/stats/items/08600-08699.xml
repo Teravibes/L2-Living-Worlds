@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../xsd/items.xsd">
 	<item id="8600" type="EtcItem" name="Herb of Life">
+		<set name="icon" val="icon.etc_herb_red_i00" />
 		<set name="immediate_effect" val="true" />
 		<set name="ex_immediate_effect" val="true" />
 		<set name="material" val="PAPER" />
@@ -12,6 +13,7 @@
 		</skills>
 	</item>
 	<item id="8601" type="EtcItem" name="Greater Herb of Life">
+		<set name="icon" val="icon.etc_herb_red_i00" />
 		<set name="immediate_effect" val="true" />
 		<set name="ex_immediate_effect" val="true" />
 		<set name="material" val="PAPER" />
@@ -23,6 +25,7 @@
 		</skills>
 	</item>
 	<item id="8602" type="EtcItem" name="Superior Herb of Life">
+		<set name="icon" val="icon.etc_herb_red_i00" />
 		<set name="immediate_effect" val="true" />
 		<set name="ex_immediate_effect" val="true" />
 		<set name="material" val="PAPER" />
@@ -34,6 +37,7 @@
 		</skills>
 	</item>
 	<item id="8603" type="EtcItem" name="Herb of Mana">
+		<set name="icon" val="icon.etc_herb_blue_i00" />
 		<set name="immediate_effect" val="true" />
 		<set name="ex_immediate_effect" val="true" />
 		<set name="material" val="PAPER" />
@@ -45,6 +49,7 @@
 		</skills>
 	</item>
 	<item id="8604" type="EtcItem" name="Greater Herb of Mana">
+		<set name="icon" val="icon.etc_herb_blue_i00" />
 		<set name="immediate_effect" val="true" />
 		<set name="ex_immediate_effect" val="true" />
 		<set name="material" val="PAPER" />
@@ -56,6 +61,7 @@
 		</skills>
 	</item>
 	<item id="8605" type="EtcItem" name="Superior Herb of Mana">
+		<set name="icon" val="icon.etc_herb_blue_i00" />
 		<set name="immediate_effect" val="true" />
 		<set name="ex_immediate_effect" val="true" />
 		<set name="material" val="PAPER" />
@@ -67,6 +73,7 @@
 		</skills>
 	</item>
 	<item id="8606" type="EtcItem" name="Herb of Power">
+		<set name="icon" val="icon.etc_herb_green_i00" />
 		<set name="immediate_effect" val="true" />
 		<set name="ex_immediate_effect" val="true" />
 		<set name="material" val="PAPER" />
@@ -78,6 +85,7 @@
 		</skills>
 	</item>
 	<item id="8607" type="EtcItem" name="Herb of Magic">
+		<set name="icon" val="icon.etc_herb_green_i00" />
 		<set name="immediate_effect" val="true" />
 		<set name="ex_immediate_effect" val="true" />
 		<set name="material" val="PAPER" />

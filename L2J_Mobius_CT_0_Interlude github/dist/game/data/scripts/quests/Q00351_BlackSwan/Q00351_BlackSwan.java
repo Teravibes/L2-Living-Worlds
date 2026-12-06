@@ -164,16 +164,16 @@ public class Q00351_BlackSwan extends Quest
 		final int random = getRandom(4);
 		if (random < 3)
 		{
-			giveItems(player, LIZARD_FANG, random < 2 ? 1 : 2);
+			giveQuestDrop(player, npc, LIZARD_FANG, random < 2 ? 1 : 2);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 			if (getRandomBoolean())
 			{
-				giveItems(player, BARREL_OF_LEAGUE, 1);
+				giveQuestDrop(player, npc, BARREL_OF_LEAGUE, 1);
 			}
 		}
 		else if (getRandom(10) < (npc.getId() > 20785 ? 3 : 4))
 		{
-			giveItems(player, BARREL_OF_LEAGUE, 1);
+			giveQuestDrop(player, npc, BARREL_OF_LEAGUE, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

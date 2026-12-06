@@ -178,7 +178,7 @@ public class Q00260_OrcHunting extends Quest
 			{
 				if (Rnd.get(10) < 5)
 				{
-					giveItems(player, ORC_AMULET, 1);
+					giveQuestDrop(player, npc, ORC_AMULET, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;
@@ -189,7 +189,7 @@ public class Q00260_OrcHunting extends Quest
 			{
 				if (Rnd.get(10) < 5)
 				{
-					giveItems(player, ORC_NECKLACE, 1);
+					giveQuestDrop(player, npc, ORC_NECKLACE, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				break;

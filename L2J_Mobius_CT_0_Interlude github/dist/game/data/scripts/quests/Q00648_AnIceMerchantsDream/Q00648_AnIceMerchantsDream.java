@@ -288,13 +288,13 @@ public class Q00648_AnIceMerchantsDream extends Quest
 		final int[] chance = CHANCES.get(npc.getId());
 		if (getRandom(1000000) < chance[0])
 		{
-			giveItems(partyMember, SILVER_ICE_CRYSTAL, 1);
+			giveQuestDrop(partyMember, npc, SILVER_ICE_CRYSTAL, 1);
 			playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 		
 		if (st.isCond(2) && (chance[1] > 0) && (getRandom(1000000) < chance[1]))
 		{
-			giveItems(partyMember, SILVER_HEMOCYTE, 1);
+			giveQuestDrop(partyMember, npc, SILVER_HEMOCYTE, 1);
 			playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

@@ -203,13 +203,26 @@ public class NpcViewMod implements IBypassHandler
 		return COMMANDS;
 	}
 	
+	private static final int BAR_WIDTH = 160;
+	
+	/** A bar image as wide as the filled share of {@link #BAR_WIDTH}, or an empty cell when nothing is left. */
+	private static String bar(String image, double current, int max)
+	{
+		final int width = max <= 0 ? 0 : (int) ((Math.max(0, Math.min(current, max)) / max) * BAR_WIDTH);
+		return width <= 0 ? "" : "<img src=\"" + image + "\" width=" + width + " height=12>";
+	}
+	
 	public static void sendNpcView(Player player, Npc npc)
 	{
 		final NpcHtmlMessage html = new NpcHtmlMessage();
 		html.setFile(player, "data/html/mods/NpcView/Info.htm");
 		html.replace("%name%", npc.getName());
-		html.replace("%hpGauge%", HtmlUtil.getHpGauge(250, (long) npc.getCurrentHp(), npc.getMaxHp(), false));
-		html.replace("%mpGauge%", HtmlUtil.getMpGauge(250, (long) npc.getCurrentMp(), npc.getMaxMp(), false));
+		// Plain bar plus the numbers in their own cell: the overlay gauge relies on negative cell spacing, which
+		// the Interlude client draws with the numbers on top of the bar.
+		html.replace("%hpBar%", bar("L2UI_CH3.br_bar1_hp", npc.getCurrentHp(), npc.getMaxHp()));
+		html.replace("%mpBar%", bar("L2UI_CH3.br_bar1_mp", npc.getCurrentMp(), npc.getMaxMp()));
+		html.replace("%hp%", (long) Math.min(npc.getCurrentHp(), npc.getMaxHp()) + " / " + npc.getMaxHp());
+		html.replace("%mp%", (long) Math.min(npc.getCurrentMp(), npc.getMaxMp()) + " / " + npc.getMaxMp());
 		
 		final Spawn npcSpawn = npc.getSpawn();
 		if ((npcSpawn == null) || (npcSpawn.getRespawnMinDelay() == 0))

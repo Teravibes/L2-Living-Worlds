@@ -820,7 +820,7 @@ public class RequestActionUse extends ClientPacket
 		
 		if (player.canMakeSocialAction())
 		{
-			player.broadcastPacket(new SocialAction(player.getObjectId(), id));
+			player.broadcastPacket(SocialAction.emote(player.getObjectId(), id));
 		}
 	}
 }

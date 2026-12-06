@@ -172,7 +172,7 @@ public class Q00633_InTheForgottenVillage extends Quest
 			if (getRandom(1000000) < UNDEADS.get(npcId))
 			{
 				final Player partyMember = st.getPlayer();
-				giveItems(partyMember, ZOMBIE_LIVER, 1);
+				giveQuestDrop(partyMember, npc, ZOMBIE_LIVER, 1);
 				playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 			}
 		}

@@ -151,7 +151,7 @@ public class Q00632_NecromancersRequest extends Quest
 			{
 				if (getRandom(100) < 33)
 				{
-					giveItems(partyMember, ZOMBIE_BRAIN, 1);
+					giveQuestDrop(partyMember, npc, ZOMBIE_BRAIN, 1);
 					playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				}
 				

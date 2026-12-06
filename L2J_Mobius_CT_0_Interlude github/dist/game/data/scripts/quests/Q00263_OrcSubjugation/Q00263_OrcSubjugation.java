@@ -129,7 +129,7 @@ public class Q00263_OrcSubjugation extends Quest
 		
 		if (getRandomBoolean())
 		{
-			giveItems(player, (npc.getId() == 20385) ? ORC_AMULET : ORC_NECKLACE, 1);
+			giveQuestDrop(player, npc, (npc.getId() == 20385) ? ORC_AMULET : ORC_NECKLACE, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

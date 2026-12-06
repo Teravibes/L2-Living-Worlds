@@ -728,6 +728,15 @@ public class FakePlayerBehaviorManager implements IXmlReader
 	}
 
 	/**
+	 * Re-sends a bot stall to the players near it after its look changed (FPC-668).
+	 * @param npc the stall from {@link #placeStall}
+	 */
+	public void refreshStall(Npc npc)
+	{
+		refreshFakePlayerVisual(npc);
+	}
+
+	/**
 	 * Places a vendor with a given look (a bot stall, FPC-593): it takes no part in the town crowd's behavior, and its store
 	 * opens at its first restock.
 	 * @param where where it sits

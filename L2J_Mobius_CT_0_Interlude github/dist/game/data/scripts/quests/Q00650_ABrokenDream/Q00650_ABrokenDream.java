@@ -128,7 +128,7 @@ public class Q00650_ABrokenDream extends Quest
 		
 		if (getRandom(100) < 25)
 		{
-			giveItems(player, DREAM_FRAGMENT, 1);
+			giveQuestDrop(player, npc, DREAM_FRAGMENT, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

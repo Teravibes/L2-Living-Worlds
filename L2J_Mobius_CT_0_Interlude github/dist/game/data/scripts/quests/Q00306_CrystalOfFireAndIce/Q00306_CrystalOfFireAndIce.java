@@ -133,7 +133,7 @@ public class Q00306_CrystalOfFireAndIce extends Quest
 			{
 				if (getRandom(1000000) < drop[2])
 				{
-					giveItems(player, drop[1], 1);
+					giveQuestDrop(player, npc, drop[1], 1);
 				}
 				break;
 			}

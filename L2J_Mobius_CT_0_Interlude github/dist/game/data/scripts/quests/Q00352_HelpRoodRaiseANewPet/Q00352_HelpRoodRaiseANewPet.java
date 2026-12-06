@@ -132,12 +132,12 @@ public class Q00352_HelpRoodRaiseANewPet extends Quest
 		final int chance = ((npcId == 20786) || (npcId == 21644)) ? 44 : 58;
 		if (random < chance)
 		{
-			giveItems(player, LIENRIK_EGG_1, 1);
+			giveQuestDrop(player, npc, LIENRIK_EGG_1, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 		else if (random < (chance + 4))
 		{
-			giveItems(player, LIENRIK_EGG_2, 1);
+			giveQuestDrop(player, npc, LIENRIK_EGG_2, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

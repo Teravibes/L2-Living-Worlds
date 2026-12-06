@@ -12978,6 +12978,7 @@ public class Player extends Playable
 		_deathPenaltyBuffLevel++;
 		addSkill(SkillData.getInstance().getSkill(5076, getDeathPenaltyBuffLevel()), false);
 		sendPacket(new EtcStatusUpdate(this));
+		updateEffectIcons(); // the Classic client shows the death penalty in the buff bar (P110WorldPackets.abnormalStatus)
 		final SystemMessage sm = new SystemMessage(SystemMessageId.YOUR_DEATH_PENALTY_IS_NOW_LEVEL_S1);
 		sm.addInt(_deathPenaltyBuffLevel);
 		sendPacket(sm);
@@ -12997,6 +12998,7 @@ public class Player extends Playable
 		}
 		
 		_deathPenaltyBuffLevel--;
+		updateEffectIcons(); // the Classic client shows the death penalty in the buff bar (P110WorldPackets.abnormalStatus)
 		
 		if (_deathPenaltyBuffLevel > 0)
 		{

@@ -260,6 +260,7 @@ JAVA_MAIN_CLASSES=(
 	"LivingPopulationTest"
 	"LivingTravelTest"
 	"LivingShoppingTest"
+	"BotPurseTest"
 	"LivingCraftingTest"
 	"LivingQuestProgressionTest"
 	"LivingPartyRulesTest"

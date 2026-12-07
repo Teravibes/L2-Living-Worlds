@@ -88,10 +88,14 @@ final class ColdLifeShopping
 		return (line == null) ? List.of() : List.of(line);
 	}
 
-	/** Adena plus what its loot and the items it does not keep will sell for: its purse once it has sold up in town. */
-	static long purse(ColdBot bot)
+	/**
+	 * Adena plus what the town pays at the visit: the mixed loot lot, and the items it does not keep only when they go to
+	 * the trader. With hunters owning their loot those items are listed and paid when they sell, so they are not cash.
+	 */
+	static long purse(ColdBot bot, Context context)
 	{
-		return Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + Math.max(0L, bot.getLoot()) + bot.getItemsWorth());
+		final boolean listed = (context.storage() != null) && context.storage().huntersOwnLoot();
+		return ColdEconomy.cashAtVisit(bot.getAdena(), bot.getLoot(), bot.getItemsWorth(), listed);
 	}
 
 	/** Buys supplies at the grocer with what is left after {@code hold}, which stays in the purse. */
@@ -426,8 +430,8 @@ final class ColdLifeShopping
 			return new String[2];
 		}
 		final long price = Math.max(1L, context.priceBook().listPrice(arrow));
-		final long spendable = SupplyPlanner.spendable(purse(bot), SupplyPlanner.reserve(bot.getLevel(), purse(bot), context.supply()));
-		final long affordable = Math.max(spendable / price, Math.min(batch / 2, purse(bot) / price)); // up to half a batch out of the reserve (buyArrows)
+		final long spendable = SupplyPlanner.spendable(purse(bot, context), SupplyPlanner.reserve(bot.getLevel(), purse(bot, context), context.supply()));
+		final long affordable = Math.max(spendable / price, Math.min(batch / 2, purse(bot, context) / price)); // up to half a batch out of the reserve (buyArrows)
 		// With no arrows at all any it can buy beats the bow it cannot fire (FPC-478); low but not out, a trip is worth a quarter of a batch.
 		final long worthATrip = (held <= 0L) ? 1L : (batch / 4);
 		final String blocker = (affordable >= worthATrip) ? null : "it could only buy " + DecisionLog.num(affordable) + " (" + DecisionLog.num(price) + " each, it can spend " + DecisionLog.num(spendable) + ")";
@@ -794,7 +798,7 @@ final class ColdLifeShopping
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Workshop made = context.workshop();
 		final GearOrders.Order order = ((made == null) || (made.gearParams() == null) || isMerchant(bot)) ? null : made.gearOrder(bot.getId());
-		if ((order != null) && (order.state() == GearOrders.State.READY) && (order.due() <= rawUpgradeBudget(bot, purse(bot), context)))
+		if ((order != null) && (order.state() == GearOrders.State.READY) && (order.due() <= rawUpgradeBudget(bot, purse(bot, context), context)))
 		{
 			// Early exit: the save and grade wish notes stay from the last look on purpose; the next full pass below refreshes them.
 			final LivingGear.Piece piece = shop.items().piece(order.productId());
@@ -824,8 +828,8 @@ final class ColdLifeShopping
 		final SupplyPlanner.Params supply = supplyFor(bot, context);
 		final SupplyPlanner.Prices prices = plannedPrices(bot, context);
 		final long escapesLeft = usesEscape(bot, town, context) ? (bot.getEscapes() - 1) : bot.getEscapes();
-		final SupplyPlanner.Purchase supplies = SupplyPlanner.shop(bot.getLevel(), purse(bot), Math.max(0L, escapesLeft), bot.getPotions(), bot.getSoulshots(), bot.getGearTier(), bot.isRewardClaimed(), prices, supply);
-		final long adena = Math.max(0L, purse(bot) - supplies.cost());
+		final SupplyPlanner.Purchase supplies = SupplyPlanner.shop(bot.getLevel(), purse(bot, context), Math.max(0L, escapesLeft), bot.getPotions(), bot.getSoulshots(), bot.getGearTier(), bot.isRewardClaimed(), prices, supply);
+		final long adena = Math.max(0L, purse(bot, context) - supplies.cost());
 		final long full = upgradeBudget(bot, adena, context);
 		// A few levels before its next grade it holds back the price of that grade's piece: no gear bought now eats it.
 		final LivingGear.Change ahead = nextGradeWish(bot, shop, wishes);

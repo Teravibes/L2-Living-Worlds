@@ -578,6 +578,12 @@ public final class ColdLife
 			return false;
 		}
 
+		/** @return true when {@link #listLoot} lists what hunters bring (paid when it sells), so their items are not cash at the visit */
+		default boolean huntersOwnLoot()
+		{
+			return false;
+		}
+
 		/**
 		 * Sells what a hunter brought to town into other bots' buy orders for it, the oldest first (FPC-539). The items go
 		 * into the town stock of each order, under its buyer's name, written with the hunter's next row save; the hunter's
@@ -1710,9 +1716,9 @@ public final class ColdLife
 	}
 
 	/** See {@link ColdLifeShopping#purse}. */
-	static long purse(ColdBot bot)
+	static long purse(ColdBot bot, Context context)
 	{
-		return ColdLifeShopping.purse(bot);
+		return ColdLifeShopping.purse(bot, context);
 	}
 
 	/** See {@link ColdLifeWorldActivities#dies}. */

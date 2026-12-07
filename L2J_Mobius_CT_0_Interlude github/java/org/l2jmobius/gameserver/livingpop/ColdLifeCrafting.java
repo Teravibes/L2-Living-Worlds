@@ -516,7 +516,7 @@ final class ColdLifeCrafting
 			return true;
 		}
 		final boolean resting = now < bot.getGearRestUntil();
-		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot), context), context);
+		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot, context), context), context);
 		final long levelFund = (lesson == null) ? 0L : Math.max(0L, lesson.adena());
 		final double share = (params.shareMin() + params.shareMax()) / 2.0;
 		final double surchargeShare = (GearCrafting.SURCHARGE_MIN + GearCrafting.SURCHARGE_MAX) / 2.0;
@@ -564,7 +564,7 @@ final class ColdLifeCrafting
 			bot.setGearStreak(0, params.streakFor(random.nextDouble())); // a new streak: this many orders in a row
 		}
 		// Her own leveling comes first: what the next lessons cost (books) stays out of what she lays out on a craft.
-		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot), context), context);
+		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot, context), context), context);
 		final long levelFund = (lesson == null) ? 0L : Math.max(0L, lesson.adena());
 		for (GearOrders.Order wish : ClanHooks.clanmatesFirst(bot, shop.gearWishes()))
 		{

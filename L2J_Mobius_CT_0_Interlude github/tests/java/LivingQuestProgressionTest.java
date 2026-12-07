@@ -71,6 +71,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		testSpecialAbilities();
 		testEnchantedPairsAndChests();
 		testSideQuestPicking();
+		testNoobShotQuests();
 		testSideQuestReview();
 		testPetQuest();
 		testClassChangeFirst();
@@ -2501,6 +2502,112 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 	}
 
 	/** Side quests: raid stops wait on the raid party, side gates close a quest, the best of a reward choice, and the pick weighed by pay an hour and the quester trait. */
+	/** Quests 257 (beginner shots, village), 101 (beginner shots, weapon) and 9501 (a made-up quest: no grade shots in its plan, no beginner shots) as one-visit side quests for levels 6 to 25, plus a plain adena quest 9500. */
+	private static ColdLife.Context noobContext(Set<Integer> ids, ColdLife.PriceBook prices) throws Exception
+	{
+		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item");
+		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("noobpick");
+		java.nio.file.Files.write(dir.resolve("quest_steps.tsv"), List.of(header));
+		java.nio.file.Files.write(dir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests"));
+		final ColdQuest.Data data = ColdQuest.load(dir, id -> false);
+		final String levels = "\t6\t25\t\t\tyes\t\t\t\t";
+		final Map<Integer, String> rewards = Map.of(257, "57:100", 101, "57:100", 9501, "57:100;1835:1000", 9500, "57:100");
+		final List<String> rows = new ArrayList<>(List.of(header + "\tadena\tside_min\tside_max\tside_races\tside_mage\tside_repeat\tside_after\tside_classes\tside_gate\treward_choice"));
+		for (int id : new java.util.TreeSet<>(ids))
+		{
+			rows.add(questRow("quest_id", String.valueOf(id), "quest_name", "Noob Quest " + id, "quest_run", "yes", "task", "1", "kind", "deliver", "npc_id", "79501", "npc_name", "Near Seer", "npc_spawns", "79501@0,500,0", "next_step", "done", "reward_items", rewards.get(id), "reward_exp", "0") + levels);
+		}
+		java.nio.file.Files.write(dir.resolve("side_quests.tsv"), rows);
+		ColdQuest.loadPlans(data, dir.resolve("side_quests.tsv"), id -> false);
+		ColdLife.setNewbieRewards(QuestBook.load(java.nio.file.Path.of("dist/game/modules/living-population/data/quests.xml"), java.nio.file.Path.of("dist/game/modules/living-population/data/quest_places.xml")), ids);
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		return new ColdLife.Context(catalog(), supply(), travel, prices, new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, data, 80);
+	}
+
+	/** Noob shot quests: a bot below level 20 takes them first (beginner shots, then no grade shots), and they are priced at what the shots cost to buy. */
+	static void testNoobShotQuests() throws Exception
+	{
+		final ColdLife.PriceBook shop = new ColdLife.PriceBook()
+		{
+			@Override
+			public SupplyPlanner.Prices prices(int level, int gearTier)
+			{
+				return LivingTestFixtures.prices();
+			}
+
+			@Override
+			public long listPrice(int itemId)
+			{
+				return (itemId == 1835) ? 2L : ((itemId == 2509) ? 3L : 0L);
+			}
+		};
+		ColdLife.setSideQuestChance(0.0);
+		final java.util.function.Function<Integer, ColdBot> young = level ->
+		{
+			final ColdBot b = bot(level, "Near Woods", 20_000L, 10L, 2L, 5000);
+			b.setClassId(0); // a Human Fighter
+			return b;
+		};
+		// A level 8 bot takes a beginner shot quest on its first visit, with no chance roll.
+		ColdLife.Context context = noobContext(Set.of(257, 9500), shop);
+		ColdBot eight = young.apply(8);
+		List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.progressSideQuest(eight, 0L, context, log, true);
+		check("a level 8 bot takes the open shot quest at once with SideQuestChance 0", (eight.getSideRun() != null) && (ColdQuest.State.decode(eight.getSideRun()).quests().get(0) == 257) && log.stream().anyMatch(e -> e.text().equals("Takes the quest Noob Quest 257 for its shots")));
+		// The quest with beginner shots it has not had comes before one paying no grade shots.
+		context = noobContext(Set.of(101, 9501, 9500), shop);
+		boolean always = true;
+		for (long id = 1L; id <= 12L; id++)
+		{
+			final ColdBot b = young.apply(8);
+			b.setId(id);
+			ColdLife.progressSideQuest(b, 0L, context, new ArrayList<>(), true);
+			always &= (b.getSideRun() != null) && (ColdQuest.State.decode(b.getSideRun()).quests().get(0) == 101);
+		}
+		check("beginner shots it has not had come before no grade shots (12 bots all take 101, not 9501)", always);
+		final ColdBot had = young.apply(8);
+		had.getQuests().newbiePaid();
+		had.getQuests().newbiePaid();
+		ColdLife.progressSideQuest(had, 0L, context, new ArrayList<>(), true);
+		check("a bot that had its beginner shots takes the quest paying no grade shots instead", (had.getSideRun() != null) && (ColdQuest.State.decode(had.getSideRun()).quests().get(0) == 9501));
+		// No priority at level 20, none with a class change under way, none for a quest without shots.
+		final ColdBot twenty = young.apply(20);
+		ColdLife.progressSideQuest(twenty, 0L, context, new ArrayList<>(), true);
+		check("a level 20 bot gets no priority (chance 0: nothing taken)", twenty.getSideRun() == null);
+		final ColdBot changing = young.apply(8);
+		changing.setQuest(new ClassPath.Quest(ClassPath.Stage.RETURN, 2, 0L));
+		ColdLife.progressSideQuest(changing, 0L, context, new ArrayList<>(), true);
+		check("a bot with a class change under way takes no side quest", changing.getSideRun() == null);
+		final ColdBot autopilot = young.apply(8);
+		autopilot.setId(-5L);
+		ColdLife.progressSideQuest(autopilot, 0L, noobContext(Set.of(257), shop), new ArrayList<>(), true);
+		check("an autopilot row keeps the old rules (no priority)", autopilot.getSideRun() == null);
+		ColdLife.progressSideQuest(young.apply(8), 0L, noobContext(Set.of(9500), shop), log = new ArrayList<>(), true);
+		check("no quest pays shots: nothing is taken", log.stream().noneMatch(e -> e.text().startsWith("Takes the quest")));
+		// The hand-in pays the beginner shots once, counted on the bot.
+		context = noobContext(Set.of(257), shop);
+		final ColdBot payee = young.apply(8);
+		payee.setSideRun(new ColdQuest.State(List.of(257), 0, new HashMap<>()).encode());
+		final List<DecisionLog.Event> payLog = new ArrayList<>();
+		LivingTravelTest.runUntil(payee, 0L, context, payLog, b -> payLog.stream().anyMatch(e -> e.text().startsWith("Finished the quest Noob Quest 257")));
+		check("the hand-in of a shot quest pays the beginner shots and counts the payout", (payee.getQuests().newbie() == 1) && payLog.stream().anyMatch(e -> e.text().startsWith("The quest Noob Quest 257 gave")));
+		// Worth: the beginner shots are priced as the no grade shot of their kind (3,000 at most x 2 adena), not 0.
+		context = noobContext(Set.of(257, 9500), shop);
+		final ColdBot judge = young.apply(8);
+		judge.setIncomeRate(6000.0);
+		judge.setKillRate(1.0);
+		final double shots = ColdLife.sideWorthRatio(judge, 257, context);
+		final double plain = ColdLife.sideWorthRatio(judge, 9500, context);
+		check("a beginner shot quest is worth the capped shots at their price: (100 + 6,000) / 16.67 = 366, a plain quest 100 adena 6 (" + shots + ", " + plain + ")", (Math.abs(shots - 366.0) < 0.01) && (Math.abs(plain - 6.0) < 0.01));
+		final ColdBot caster = young.apply(8);
+		caster.setClassId(10);
+		caster.setIncomeRate(6000.0);
+		caster.setKillRate(1.0);
+		check("a mystic's beginner spiritshots are priced as spiritshots: (100 + 3,000 x 3) / 16.67 = 546", Math.abs(ColdLife.sideWorthRatio(caster, 257, context) - 546.0) < 0.01);
+		final double ngPlan = ColdLife.sideWorthRatio(judge, 9501, noobContext(Set.of(9501), shop));
+		check("no grade shots in a plan are priced at the shop too: (100 + 1,000 x 2) / 16.67 = 126 (" + ngPlan + ")", Math.abs(ngPlan - 126.0) < 0.01);
+	}
+
 	static void testSideQuestPicking() throws Exception
 	{
 		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item");

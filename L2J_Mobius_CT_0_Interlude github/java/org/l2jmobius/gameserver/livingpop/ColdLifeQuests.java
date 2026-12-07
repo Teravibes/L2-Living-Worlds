@@ -1409,6 +1409,10 @@ final class ColdLifeQuests
 		{
 			return; // a bot with this many PKs goes to the Black Judge before anything else
 		}
+		if ((bot.getId() >= 0) && (bot.getLevel() < NOOB_SHOT_LEVEL) && takeNoobShotQuest(bot, context, events))
+		{
+			return; // a young bot's beginner shots come before the chance roll and the worth weighing
+		}
 		if (context.random().nextDouble() >= _sideQuestChance)
 		{
 			return;
@@ -1422,7 +1426,7 @@ final class ColdLifeQuests
 		boolean wantsFragments = false;
 		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
 		{
-			if ((side.getKey() != Q_FATE) && (side.getKey() != Q_MIMIR) && side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
+			if (mayStart(bot, side.getKey(), side.getValue(), mystic, context))
 			{
 				if (side.getKey() == ColdLife.FRAGMENT_QUEST)
 				{
@@ -1466,6 +1470,105 @@ final class ColdLifeQuests
 		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " for its reward"));
 	}
 
+	/** Bots below this level take the quests that pay shots first (see {@link #takeNoobShotQuest}). */
+	static final int NOOB_SHOT_LEVEL = 20;
+
+	/** The beginner shot rewards of the quests the runner walks (its plans carry none: the starter book paid them), by quest. Set once at load. */
+	private static volatile Map<Integer, List<QuestBook.Reward>> _newbieRewards = Map.of();
+
+	/**
+	 * Keeps the beginner shot rewards (newbie="village" or "weapon" in quests.xml) of the quests the runner walks, before the starter book drops them.
+	 * @param book the starter quest book
+	 * @param walked the quest numbers the runner walks
+	 */
+	static void setNewbieRewards(QuestBook book, Set<Integer> walked)
+	{
+		final Map<Integer, List<QuestBook.Reward>> found = new HashMap<>();
+		if (book != null)
+		{
+			for (QuestBook.Quest quest : book.quests().values())
+			{
+				final List<QuestBook.Reward> newbie = quest.rewards().stream().filter(r -> r.newbie() != null).toList();
+				if (walked.contains(quest.id()) && !newbie.isEmpty())
+				{
+					found.put(quest.id(), newbie);
+				}
+			}
+		}
+		_newbieRewards = found;
+	}
+
+	/** @return the beginner shots this quest would pay the bot now (its class, and fewer payouts so far than the script's limit), empty for none or for an autopilot row */
+	static List<QuestBook.Reward> newbiePayable(ColdBot bot, int quest)
+	{
+		final List<QuestBook.Reward> listed = _newbieRewards.get(quest);
+		if ((listed == null) || (bot.getId() < 0))
+		{
+			return List.of();
+		}
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		return listed.stream().filter(r -> r.fits(mystic) && (bot.getQuests().newbie() < ("weapon".equals(r.newbie()) ? QuestBook.NEWBIE_WEAPON_LIMIT : QuestBook.NEWBIE_VILLAGE_LIMIT))).toList();
+	}
+
+	/** @return whether the bot may start this side quest now: its level, race, class and gates, the adena its visits cost, a reachable raid */
+	private static boolean mayStart(ColdBot bot, int quest, ColdQuest.Side side, boolean mystic, Context context)
+	{
+		return (quest != Q_FATE) && (quest != Q_MIMIR) && side.allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, quest, gate -> questGate(bot, gate)) && (context.quests().totalCost(quest) <= bot.getAdena()) && raidsReachable(context.quests().plan(quest), bot.getLevel());
+	}
+
+	/** @return 0 when the quest pays beginner shots the bot has not had yet, 1 when its plan pays no grade shots, else 2 */
+	static int shotPriority(ColdBot bot, int quest, Context context)
+	{
+		if (!newbiePayable(bot, quest).isEmpty())
+		{
+			return 0;
+		}
+		final ColdQuest.Plan plan = context.quests().plan(quest);
+		final ColdQuest.Task last = ((plan == null) || plan.tasks().isEmpty()) ? null : plan.tasks().get(plan.tasks().size() - 1);
+		if ((last != null) && ((last.reward() != null) && last.reward().keySet().stream().anyMatch(id -> ColdLife.noGradeShot(id) != 0)))
+		{
+			return 1;
+		}
+		return 2;
+	}
+
+	/**
+	 * A living bot below level 20 with no other quest under way takes an open quest that pays shots at once (no SideQuestChance roll, no worth weighing):
+	 * the one with beginner shots it has not had yet first, then the ones paying no grade shots; the rest stay with the weighed pick.
+	 * @return whether it took one
+	 */
+	private static boolean takeNoobShotQuest(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		final List<Integer> best = new ArrayList<>();
+		int rank = 2;
+		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
+		{
+			if ((side.getKey() == ColdLife.FRAGMENT_QUEST) || !mayStart(bot, side.getKey(), side.getValue(), mystic, context))
+			{
+				continue;
+			}
+			final int priority = shotPriority(bot, side.getKey(), context);
+			if (priority < rank)
+			{
+				rank = priority;
+				best.clear();
+			}
+			if (priority == rank)
+			{
+				best.add(side.getKey());
+			}
+		}
+		if ((rank >= 2) || best.isEmpty())
+		{
+			return false;
+		}
+		final ColdQuest.State state = new ColdQuest.State(List.of(best.get(context.random().nextInt(best.size()))), 0, new HashMap<>());
+		bot.setSideRun(state.encode());
+		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " for its shots"));
+		return true;
+	}
+
 	/**
 	 * A bot's quester trait: fixed for its id (its id mixed into a number from 0 to 1, bits apart from the pet picks), spread evenly on a log scale from
 	 * {@link ColdLife#QUESTER_MIN} to {@link ColdLife#QUESTER_MAX}, so half the bots take quests that pay less than hunting and half want more. Not saved: it comes back the same.
@@ -1497,7 +1600,11 @@ final class ColdLifeQuests
 		final double perExp = adenaPerExp(bot, context);
 		final double hunt = bot.getIncomeRate() * (Double.isNaN(perExp) ? 1.0 : (1.0 + POTION_EXP_WEIGHT));
 		final ColdQuest.Task last = plan.tasks().get(plan.tasks().size() - 1);
-		final double reward = rewardWorth(bot, context).applyAsDouble(ColdQuest.best(last, rewardWorth(bot, context)));
+		double reward = rewardWorth(bot, context).applyAsDouble(ColdQuest.best(last, rewardWorth(bot, context)));
+		for (QuestBook.Reward shots : newbiePayable(bot, quest)) // the beginner shots the plan does not carry
+		{
+			reward += itemWorth(bot, shots.itemId(), shots.rated() ? ColdQuest.rewardItem(shots.itemId(), shots.count()) : shots.count(), context);
+		}
 		if (Double.isNaN(reward))
 		{
 			return Double.NaN;
@@ -1642,10 +1749,40 @@ final class ColdLifeQuests
 			double worth = (reward.exp() <= 0L) ? 0.0 : (ColdQuest.rewardExp(reward.exp()) * perExp);
 			for (Map.Entry<Integer, Integer> item : reward.items().entrySet())
 			{
-				worth += (double) saleWorth(item.getKey(), context) * ColdQuest.rewardItem(item.getKey(), Math.max(0, item.getValue())); // at the server's quest reward rates
+				worth += itemWorth(bot, item.getKey(), ColdQuest.rewardItem(item.getKey(), Math.max(0, item.getValue())), context); // at the server's quest reward rates
 			}
 			return worth;
 		};
+	}
+
+	/**
+	 * What a stack of a reward item is worth to the bot: an item it uses itself (the no grade shot of its kind, a healing potion, a Scroll of Escape) at the
+	 * shop price it would pay, for as many as it carries at most (shots {@link SupplyPlanner#SOULSHOT_MAX_STOCK}, potions and scrolls the planner's stock), the
+	 * rest and every other item at its sale price. Beginner shots (5789, 5790) count as the no grade shot of the same kind.
+	 * shortcut: shots are priced even where the bot buys none (NoGradeSoulshots off below D grade): the cap is the planner's top stock, not the bot's real use; upgrade by pricing the shots it would fire in the level band.
+	 */
+	static double itemWorth(ColdBot bot, int itemId, long count, Context context)
+	{
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		final int shot = ColdLife.noGradeShot(itemId);
+		long cap = 0L;
+		int priced = itemId;
+		if ((shot != 0) && ((shot == 2509) == mystic))
+		{
+			cap = SupplyPlanner.SOULSHOT_MAX_STOCK;
+			priced = shot;
+		}
+		else if (LivingSupplies.healOf(itemId) > 0.0)
+		{
+			cap = context.supply().potionStock();
+		}
+		else if (itemId == LivingSupplies.SCROLL_OF_ESCAPE)
+		{
+			cap = context.supply().escapeStock();
+		}
+		final long buy = (context.priceBook() == null) ? 0L : context.priceBook().listPrice(priced);
+		final long own = (buy > 0L) ? Math.min(count, cap) : 0L;
+		return ((double) own * buy) + ((double) (count - own) * saleWorth(itemId, context));
 	}
 
 	/** @return the quest items of the bot's side quest (empty without one) */
@@ -2493,6 +2630,15 @@ final class ColdLifeQuests
 			{
 				items.put(item.getKey(), count);
 			}
+		}
+		final List<QuestBook.Reward> newbie = newbiePayable(bot, step.done()); // the beginner shots, once or twice a bot (the starter book's rule)
+		for (QuestBook.Reward shots : newbie)
+		{
+			items.merge(shots.itemId(), shots.rated() ? ColdQuest.rewardItem(shots.itemId(), shots.count()) : shots.count(), Long::sum);
+		}
+		if (!newbie.isEmpty())
+		{
+			bot.getQuests().newbiePaid();
 		}
 		if (step.done() == REPENT_QUEST)
 		{

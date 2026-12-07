@@ -3010,6 +3010,12 @@ public final class ColdLife
 		ColdLifeQuests.progressSideQuest(bot, now, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#setNewbieRewards}. */
+	public static void setNewbieRewards(QuestBook book, Set<Integer> walked)
+	{
+		ColdLifeQuests.setNewbieRewards(book, walked);
+	}
+
 	/** See {@link ColdLifeQuests#progressSideQuest}. */
 	public static void progressSideQuest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{

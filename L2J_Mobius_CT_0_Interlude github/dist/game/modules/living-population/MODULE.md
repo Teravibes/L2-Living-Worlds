@@ -501,6 +501,8 @@ step by step, the starter quest book drops each quest the runner has when the se
 counts it as done for the runner too, so it is never taken twice; a book quest under way when the runner takes it over is
 dropped on the bot's next town visit. The text below describes the book for quests the runner does not have.
 
+Noob shot quests (0.5.14): a living bot below level 20 (not an autopilot row) with no class change, pet quest or other side quest under way takes an open quest that pays shots at once, with no `SideQuestChance` roll and no worth weighing: first one whose beginner shots (the book's `newbie="village"` / `newbie="weapon"` rewards, read at start before the book drops the quest) it has not had yet, then one whose plan pays no grade shots (item 1835 or 2509), then the rest by the weighed pick. The runner pays the beginner shots at the hand-in under the book's rule (a village quest while the bot has had fewer than 1 payout, a race weapon quest fewer than 2) and counts them on the bot. In the weighing, an item the bot uses itself is priced at its shop price, not its sale price: the no grade shot of its kind (beginner shots count as it) up to 3,000 (`SupplyPlanner.SOULSHOT_MAX_STOCK`), a healing potion up to its potion stock, a Scroll of Escape up to its escape stock; the rest and every other item stay at the sale price.
+
 - **Which.** `data/quests.xml` lists 39 quests, written by hand from the server's quest scripts: the race weapon
   quests (101 to 108), the starter armor, shield and jewelry quests, the one-time adena quests and the repeatable
   ones paid per item. `tools/build_living_quests.py` places them in `data/quest_places.xml`: each start NPC's town,

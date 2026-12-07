@@ -490,6 +490,11 @@ final class LivingPopulationLifecycle
 		_host.setGear((_host.travel() && _host.travelConfig().gearSlots()) ? new GearCatalog(_host.travelConfig().gearTrade(), config.gearTierLevelStep()) : null);
 		if (_host.gear() != null)
 		{
+			final Path weaponsFile = Path.of(_host.travelConfig().zonesFile()).resolveSibling("class_weapons.tsv");
+			if (!WeaponRules.load(weaponsFile))
+			{
+				LOGGER.severe("LivingPopulation: could not read " + weaponsFile + "; bots use a magic weapon only if they are a mage class, whatever their class trains.");
+			}
 			_host.gear().setTradeBlocked((id, buyer) -> !_host.gearTradeCraftable() && _host.craftedByOther(id, buyer));
 			_host.gear().setOrderable(_host::orderableBy);
 			_host.gear().setStockFirst(_host::stockFirstGear); // FPC-540: gear other bots sell is not offered "from another player" too

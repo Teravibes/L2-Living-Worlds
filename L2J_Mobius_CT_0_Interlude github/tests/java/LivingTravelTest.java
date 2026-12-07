@@ -388,7 +388,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testTownCrowd();
 		testCrowdRules();
 		testDecisionGuardrails();
-		testBridgeWeapon();
+		testUnarmedWeaponVisit();
 		testRateZoneAfterRestart();
 		testIslands();
 		testGiranOverflow();
@@ -2128,8 +2128,8 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("a different zone after that still starts fresh", restarted.getKillRate() == 0.0);
 	}
 
-	/** The bridge weapon of an unarmed bot, through the whole town visit (buyBridge, bridgeChange, bridgeHold, shopGear's quest gate). */
-	static void testBridgeWeapon() throws Exception
+	/** The weapon an unarmed bot buys, through the whole town visit (weaponOffer, weaponHold, the paid quest stop). */
+	static void testUnarmedWeaponVisit() throws Exception
 	{
 		final ColdLife.Context context = gearContext(); // no exchange in any town; the shop sells a Long Sword (5,000) and a Sword of D (50,000)
 		// Little money: the cheapest usable weapon, even out of its reserve; the grocer does not spend its price on potions.
@@ -2137,37 +2137,21 @@ public class LivingTravelTest extends LivingTestFixtures
 		stocked.setGear("chest:24,shield:30,ring1:41,ring2:41,neck:41");
 		final List<DecisionLog.Event> stockedLog = new ArrayList<>();
 		ColdLife.advance(stocked, 0L, 0L, context, stockedLog);
-		check("an unarmed bot with potions still goes to town for a weapon it can afford", ColdLife.ESCAPING.equals(stocked.getActivity()) && stockedLog.stream().anyMatch(e -> e.text().contains("Wears no weapon: can afford Long Sword")));
+		check("an unarmed bot with potions still goes to town for a weapon it can afford", ColdLife.ESCAPING.equals(stocked.getActivity()) && stockedLog.stream().anyMatch(e -> e.text().contains("Can afford a better weapon: Long Sword")));
 		final ColdBot poor = bot(15, "Near Woods", 5_300L, 0L, 2L, 5000);
 		poor.setGear("chest:22,legs:23");
 		final List<DecisionLog.Event> poorLog = new ArrayList<>();
 		ColdLife.advance(poor, 0L, 0L, context, poorLog);
 		runUntil(poor, 0L, context, poorLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		check("it buys it before the grocer's potions use the money", poor.getGear().contains("weapon:11") && poorLog.stream().anyMatch(e -> e.text().startsWith("Wore no weapon: bought Long Sword") && e.text().contains("out of its reserve")));
+		check("it buys it before the grocer's potions use the money, retail", poor.getGear().contains("weapon:11") && poorLog.stream().anyMatch(e -> e.text().startsWith("Bought Long Sword") && e.text().contains("for 5,000 adena")));
 
-		// BridgeWeapon off: the same poor bot buys no weapon at all and waits for its wish.
-		ColdLife.setBridgeWeapon(false);
-		try
-		{
-			final ColdBot off = bot(15, "Near Woods", 5_300L, 0L, 2L, 5000);
-			off.setGear("chest:22,legs:23");
-			final List<DecisionLog.Event> offLog = new ArrayList<>();
-			ColdLife.advance(off, 0L, 0L, context, offLog);
-			runUntil(off, 0L, context, offLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()) || ColdLife.HUNTING.equals(b.getActivity()));
-			check("with BridgeWeapon off an unarmed bot buys no stop-gap weapon", !off.getGear().contains("weapon:") && offLog.stream().noneMatch(e -> e.text().startsWith("Wore no weapon")));
-		}
-		finally
-		{
-			ColdLife.setBridgeWeapon(true);
-		}
-
-		// Enough money for its wish: the wish, not a bridge.
-		final ColdBot rich = bot(25, "Near Woods", 200_000L, 10L, 2L, 5000);
+		// Plenty of money: still only a retail weapon (the Sword of D is another player's offer in this fixture, and a D weapon besides).
+		final ColdBot rich = bot(40, "Near Woods", 200_000L, 10L, 2L, 5000);
 		rich.setGear("chest:22,legs:23");
 		final List<DecisionLog.Event> richLog = new ArrayList<>();
 		ColdLife.advance(rich, 0L, 0L, context, richLog);
 		runUntil(rich, 0L, context, richLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		check("with the money it buys the weapon it wished for", rich.getGear().contains("weapon:13"));
+		check("with the money it buys the strongest retail weapon, not the player's Sword of D", rich.getGear().contains("weapon:11") && !rich.getGear().contains("weapon:13"));
 
 		// A coupon holder in a town with no exchange buys the cheapest weapon, not the best.
 		final ColdBot coupons = bot(25, "Near Woods", 200_000L, 10L, 2L, 5000);
@@ -2186,7 +2170,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		final List<DecisionLog.Event> swapLog = new ArrayList<>();
 		ColdLife.advance(swapper, 0L, 0L, exchange, swapLog);
 		runUntil(swapper, 0L, exchange, swapLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		check("where the exchange swaps a coupon it buys no bridge", swapper.getGear().contains("weapon:16") && swapLog.stream().noneMatch(e -> e.text().startsWith("Wore no weapon")));
+		check("where the exchange swaps a coupon it buys no bridge", swapper.getGear().contains("weapon:16") && swapLog.stream().noneMatch(e -> e.text().startsWith("Bought Long Sword")));
 
 		// Second-hand stock gone and no shop sells it at that price: nothing bought as a bridge, nothing lost.
 		ColdLife.setGearRules(GearRules.Params.defaults());
@@ -2210,7 +2194,7 @@ public class LivingTravelTest extends LivingTestFixtures
 			final List<DecisionLog.Event> lateLog = new ArrayList<>();
 			ColdLife.advance(late, 0L, 0L, goneContext, lateLog);
 			runUntil(late, 0L, goneContext, lateLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-			check("a second-hand weapon that is gone is not charged: the shop's one is bought instead", lateLog.stream().noneMatch(e -> e.text().contains("second-hand")) && lateLog.stream().anyMatch(e -> e.text().startsWith("Wore no weapon: bought Long Sword") && e.text().contains("for 5,000 adena")) && late.getGear().contains("weapon:11") && (stock.get("Alpha").get(11) == 1L));
+			check("a second-hand weapon that is gone is not charged: the shop's one is bought instead", lateLog.stream().noneMatch(e -> e.text().contains("second-hand")) && lateLog.stream().anyMatch(e -> e.text().startsWith("Bought Long Sword") && e.text().contains("for 5,000 adena")) && late.getGear().contains("weapon:11") && (stock.get("Alpha").get(11) == 1L));
 		}
 		finally
 		{

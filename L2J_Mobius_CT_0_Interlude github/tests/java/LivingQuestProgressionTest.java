@@ -3058,7 +3058,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("no coupon where Miss Queen does not stand", "weapon:10,chest:20,legs:21".equals(bot.getGear()) && !bot.getQuests().hadCoupon(1));
 		ColdLife.couponWeapons(bot, giran, context, events);
 		check("a fighter takes the sword of her list, not the bow or the staff", (LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) == 11) && bot.getQuests().hadCoupon(1));
-		check("its old weapon is loot to sell", bot.getLoot() == PIECES.get(10).sellPrice());
+		check("its old weapon is in its bag, weaker than the new one, and the sale does not keep it (rule 4)", (bot.getItems().held().getOrDefault(10, 0L) == 1L) && !ColdLife.keep(bot, storageContext(10, null)).containsKey(10));
 		check("only the trainee coupon before the first class change", !bot.getQuests().hadCoupon(2));
 		check("the decision log says where the weapon came from", events.stream().anyMatch(e -> e.text().contains("Miss Queen")));
 		check("the coupon is saved with its quests", QuestBook.State.decode(bot.getQuests().encode(), null).hadCoupon(1));
@@ -3066,22 +3066,15 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		ColdLife.couponWeapons(bot, giran, context, events);
 		check("a second visit gives nothing more", (LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) == 11) && (bot.getLoot() == loot));
 
-		final ColdBot archer = bot(15, "Hunt", 1000L, 10L, 2L, 5000);
-		archer.setGear("weapon:12,chest:20,legs:21");
-		archer.getQuests().takeCoupon(1);
-		ColdLife.couponWeapons(archer, giran, context, new ArrayList<>());
-		check("a coupon weapon that does not suit it is traded back for one that does", LivingGear.decode(archer.getGear()).get(LivingGear.Slot.WEAPON) == 11);
-		check("the returned coupon weapon is not sold", archer.getLoot() == 0L);
-
 		final ColdBot old = bot(30, "Hunt", 1000L, 10L, 2L, 5000);
 		old.setGear("weapon:10,chest:20,legs:21");
 		ColdLife.couponWeapons(old, giran, context, new ArrayList<>());
 		check("no coupon above level 25", !old.getQuests().hadCoupon(1) && "weapon:10,chest:20,legs:21".equals(old.getGear()));
 
 		final ColdBot armed = bot(15, "Hunt", 1000L, 10L, 2L, 5000);
-		armed.setGear("weapon:13,chest:20,legs:21");
+		armed.setGear("weapon:15,chest:20,legs:21");
 		ColdLife.couponWeapons(armed, giran, context, new ArrayList<>());
-		check("a bot whose weapon is better waits for its coupon", !armed.getQuests().hadCoupon(1) && (LivingGear.decode(armed.getGear()).get(LivingGear.Slot.WEAPON) == 13));
+		check("a bot whose weapon is stronger takes the free coupon weapon (rule 2) and keeps wearing its own (rule 1), then sells the weaker one", armed.getQuests().hadCoupon(1) && (LivingGear.decode(armed.getGear()).get(LivingGear.Slot.WEAPON) == 15) && (armed.getItems().held().getOrDefault(11, 0L) == 1L) && !ColdLife.keep(armed, storageContext(10, null)).containsKey(11));
 	}
 
 	static void testShadowCoupons() throws Exception
@@ -3178,7 +3171,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		spare.getItems().takeIn(10, 1L); // Short Sword, the weaker one
 		final ColdLife.Context stored = storageContext(10, null); // what it keeps is weighed where it can store
 		final Map<Integer, Long> kept = ColdLife.keep(spare, stored);
-		check("the best spare weapon is kept while it wears a shadow one", (kept.getOrDefault(11, 0L) == 1L) && !kept.containsKey(10));
+		check("a weaker spare weapon is sold while it wears a shadow one (rule 4)", !kept.containsKey(11) && !kept.containsKey(10));
 		final ColdBot noShadow = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
 		noShadow.setGear("weapon:13,chest:20,legs:21");
 		noShadow.getItems().takeIn(11, 1L);
@@ -3199,7 +3192,8 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		better.getItems().takeIn(ColdLife.COUPON_D, 15L);
 		final List<DecisionLog.Event> keeps = new ArrayList<>();
 		ColdLife.advance(better, 0L, 0L, context, keeps);
-		check("a weapon better than the shadow one keeps its coupons", keeps.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (better.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
+		LivingTravelTest.runUntil(better, 0L, context, keeps, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a weapon as strong as the shadow one still takes the free shadow weapon (rule 2) but keeps wearing the permanent one (rule 5)", (better.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L) && (better.getItems().held().getOrDefault(16, 0L) == 1L) && better.getGear().contains("weapon:13"));
 		final ColdBot past = bot(45, "Near Woods", 30_000L, 10L, 2L, 5000);
 		past.setGear("weapon:10,chest:20,legs:21");
 		past.getItems().takeIn(ColdLife.COUPON_D, 15L);
@@ -3209,12 +3203,8 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
 		final ColdBot saver = bot(38, "Near Woods", 30_000L, 10L, 2L, 5000);
 		saver.setGear("weapon:10,chest:20,legs:21");
-		final List<LivingGear.Offer> dSword = List.of(new LivingGear.Offer(LivingTestFixtures.PIECES.get(13), 20_000L, false));
-		check("a below-grade weapon holds back its grade's weapon", ColdLife.weaponReserve(saver, alpha, context, dSword) == 20_000L);
-		saver.setGradeReserve(500_000L);
-		check("and still does while a grade reserve is held", ColdLife.weaponReserve(saver, alpha, context, dSword) == 20_000L);
-		saver.setGear("weapon:13,chest:20,legs:21");
-		check("none once it wears a weapon of its grade", ColdLife.weaponReserve(saver, alpha, context, dSword) == 0L);
+		final List<LivingGear.Offer> dSword = List.of(new LivingGear.Offer(LivingTestFixtures.PIECES.get(13), 20_000L, true));
+		check("below D grade nothing is held back (rule 6 holds the shadow weapon's price from C grade on)", ColdLife.weaponReserve(saver, alpha, context, dSword) == 0L);
 
 		// FPC-533: a bot past D grade still swaps a D coupon while it wears a no-grade weapon, and keeps them once it wears a D one.
 		LivingTravelTest.runUntil(past, 0L, context, pastLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
@@ -3224,15 +3214,8 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		pastD.getItems().takeIn(ColdLife.COUPON_D, 15L);
 		final List<DecisionLog.Event> pastDLog = new ArrayList<>();
 		ColdLife.advance(pastD, 0L, 0L, context, pastDLog);
-		check("a bot past D grade wearing a D weapon does not spend its coupons on a D weapon", pastDLog.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (pastD.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
-
-		// FPC-548: the earnings estimate caps kills at the zone's respawn share, so armed and unarmed can earn the same (a level 27
-		// mystic in Mithril Mines: 10.8 kills a minute unarmed, 17.9 with the shadow weapon, both over a cap of 6). That tie must not
-		// stop a bot with no weapon, or a lower grade one, from swapping its coupon.
-		check("a capped estimate does not stop an unarmed bot's swap", !ColdLife.couponValuationVetoes(360.0, 360.0, 1, -1));
-		check("nor a no-grade weapon's swap for a D one", !ColdLife.couponValuationVetoes(360.0, 360.0, 1, 0));
-		check("but a same grade weapon that earns no more is still passed over", ColdLife.couponValuationVetoes(360.0, 360.0, 1, 1));
-		check("and a same grade weapon that earns more is taken", !ColdLife.couponValuationVetoes(400.0, 360.0, 1, 1));
+		LivingTravelTest.runUntil(pastD, 0L, context, pastDLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a bot past D grade wearing a D weapon still takes the free D shadow weapon (rule 2) and wears the permanent one (rule 5)", (pastD.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L) && pastD.getGear().contains("weapon:13"));
 	}
 
 	/** The Newbie Helper: the set by level and class, the trip to a guide town at no fee, and the hour. */

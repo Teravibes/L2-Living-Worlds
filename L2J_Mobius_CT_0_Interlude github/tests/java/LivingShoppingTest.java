@@ -63,7 +63,6 @@ public class LivingShoppingTest extends LivingTestFixtures
 {
 	public static void main(String[] args) throws Exception
 	{
-		testWeaponOrderOverShadow();
 		testSaleReservationsAndAmmo();
 		testGearSources();
 		testSupplies();
@@ -93,6 +92,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testTownTraders();
 		testGearShopSafety();
 		testNotPlayerWeaponSold();
+		testWeaponRules();
 		testHeldGearKept();
 		testGearTripBudget();
 		testBotStores();
@@ -363,17 +363,6 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final LivingGear.Change next = LivingGear.gapWish(gear("weapon:13,chest:60"), WARRIOR, 40, window, items, Set.of());
 		check("a D chest at level 40 saves for the C chest", (next != null) && (next.piece().itemId() == 61));
 		check("a locked slot is no gap this visit", LivingGear.gapWish(gear("weapon:13,chest:60"), WARRIOR, 40, window, items, Set.of(LivingGear.Slot.CHEST)) == null);
-
-		// An unarmed bot whose wish (the 25,000 D sword) is out of reach buys the weapon it can afford now, of any grade; the wish replaces it later.
-		final Map<LivingGear.Slot, Integer> bare = gear("chest:22,legs:23");
-		final LivingGear.Change stopGap = LivingGear.bridgeWeapon(bare, WARRIOR, 25, 0L, 3000L, window, items);
-		check("an unarmed bot out of reserve still buys the cheapest usable weapon it can afford", (stopGap != null) && (stopGap.piece().itemId() == 11) && (bare.get(LivingGear.Slot.WEAPON) == 11));
-		check("with no money for any weapon it buys none", LivingGear.bridgeWeapon(gear("chest:22"), WARRIOR, 25, 1000L, 1000L, window, items) == null);
-		final LivingGear.Change rich = LivingGear.bridgeWeapon(gear("chest:22"), WARRIOR, 25, 30_000L, 30_000L, window, items);
-		check("within its reserve it buys the best weapon it can afford (the D sword)", (rich != null) && (rich.piece().itemId() == 13));
-		check("an armed bot gets no bridge", LivingGear.bridgeWeapon(gear("weapon:10"), WARRIOR, 25, 30_000L, 30_000L, window, items) == null);
-		final List<LivingGear.Change> later = LivingGear.fillGaps(bare, WARRIOR, 25, 30_000L, window, items, Set.of());
-		check("the wish replaces the bridge once it is affordable, selling the bridge", later.stream().anyMatch(c -> (c.slot() == LivingGear.Slot.WEAPON) && (c.piece().itemId() == 13) && c.removed().contains(11)));
 	}
 
 	/** FPC-351: after the payback picks, the money left buys any other good upgrade it can afford, within its grade. */
@@ -586,7 +575,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		shotStock.clear(); // the hunters want shots again
 		final ColdLife.Context armory = new ColdLife.Context(catalog, supply(), travel, (level, tier) -> prices(), new HashMap<>(), new Random(7), null, level -> 0L, null, null, gearContext().gear(), null, workshop);
 		final ColdBot unarmed = bot(25, "Hunt", 100_000L, 10L, 2L, 0);
-		unarmed.setClassId(56);
+		unarmed.setClassId(118); // a crafter whose class row trains swords: the class table decides the weapon types, and an Artisan's blunt and pole weapons are not in this shop
 		unarmed.setName("Sateya");
 		unarmed.setRecipes(ShotCrafting.bit(ssD));
 		unarmed.setTown("Giran");
@@ -595,7 +584,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		unarmed.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
 		final List<DecisionLog.Event> unarmedLog = new ArrayList<>();
 		LivingTravelTest.runUntil(unarmed, 1L, armory, unarmedLog, b -> ColdLife.DELIVERING.equals(b.getActivity()));
-		final int boughtAt = indexOf(unarmedLog, "Wore no weapon: bought");
+		final int boughtAt = indexOf(unarmedLog, "Bought Long Sword");
 		final int craftedAt = indexOf(unarmedLog, "Crafted ");
 		check("an unarmed crafter buys a stop-gap weapon first", unarmed.getGear().contains("weapon:") && (boughtAt >= 0));
 		check("and still crafts with the rest", (craftedAt > boughtAt) && (unarmed.getCarryCount() > 0L));
@@ -1832,16 +1821,6 @@ public class LivingShoppingTest extends LivingTestFixtures
 		lag.put(LivingGear.Slot.CHEST, 10);
 		check("a slot two grades behind goes first", GearRules.order(lag, 45, items).get(0) == LivingGear.Slot.CHEST);
 
-		// Coupon cover: a coupon weapon it wears goes to the end of the list; spare shadow coupons take the weapon off it;
-		// with no cover the weapon is back at the front.
-		final List<LivingGear.Slot> wornOrder = GearRules.order(new java.util.EnumMap<>(atD), 22, items, GearRules.Cover.WORN);
-		check("a worn coupon weapon goes last", wornOrder.get(wornOrder.size() - 1) == LivingGear.Slot.WEAPON);
-		check("spare coupons take the weapon off the list", !GearRules.order(new java.util.EnumMap<>(atD), 22, items, GearRules.Cover.COUPONS).contains(LivingGear.Slot.WEAPON));
-		check("no cover: the usual order, weapon first among the slots that do not lag", GearRules.order(new java.util.EnumMap<>(atD), 22, items, GearRules.Cover.NONE).equals(GearRules.order(new java.util.EnumMap<>(atD), 22, items)) && GearRules.order(lag, 25, items, GearRules.Cover.NONE).indexOf(LivingGear.Slot.WEAPON) < GearRules.order(lag, 25, items, GearRules.Cover.WORN).indexOf(LivingGear.Slot.WEAPON));
-		check("spare coupons: no weapon bought for adena", GearRules.basket(new java.util.EnumMap<>(atD), fighter, heavy, 22, 25_000L, withD, items, Set.of(), rules, GearRules.NO_TABLE, resale, null, GearRules.Cover.COUPONS).stream().noneMatch(c -> c.slot() == LivingGear.Slot.WEAPON));
-		check("spare coupons: the wish is not the weapon", (GearRules.wish(new java.util.EnumMap<>(atD), fighter, heavy, 22, 25_000L, withD, items, rules, GearRules.NO_TABLE, resale, null, GearRules.Cover.COUPONS) == null) || (GearRules.wish(new java.util.EnumMap<>(atD), fighter, heavy, 22, 25_000L, withD, items, rules, GearRules.NO_TABLE, resale, null, GearRules.Cover.COUPONS).slot() != LivingGear.Slot.WEAPON));
-		check("a worn coupon weapon is still upgraded with money left", GearRules.basket(new java.util.EnumMap<>(atD), fighter, heavy, 22, 25_000L, withD, items, Set.of(), rules, GearRules.NO_TABLE, resale, null, GearRules.Cover.WORN).stream().anyMatch(c -> c.piece().itemId() == 30));
-
 		// Jewelry gate: with the first sword and chest, the better ring waits until sword and chest are a step ahead.
 		final Map<LivingGear.Slot, Integer> low = new java.util.EnumMap<>(LivingGear.Slot.class);
 		low.put(LivingGear.Slot.WEAPON, 1);
@@ -1945,7 +1924,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		poor.setGear("weapon:10,chest:22,legs:23");
 		final List<DecisionLog.Event> wait = new ArrayList<>();
 		ColdLife.advance(poor, 0L, 0L, context, wait);
-		check("saves up for a better weapon", ColdLife.HUNTING.equals(poor.getActivity()) && wait.stream().anyMatch(e -> e.text().contains("Wants a better weapon: Long Sword but it costs 5,000 and it can spend 250")));
+		check("it does not save up for a weapon it cannot afford (rule 3 buys only what it can pay now)", ColdLife.HUNTING.equals(poor.getActivity()) && wait.stream().noneMatch(e -> e.text().contains("Wants a better weapon")));
 		// With the gear rules, the clan's gear goal for a member is the step its own town visit saves for.
 		ColdLife.setGearRules(GearRules.Params.defaults());
 		try
@@ -2036,6 +2015,92 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("with no warehouse room, ore the trader cannot take goes to the vendor", (sold == 80L) && packed.getItems().warehouse().equals(Map.of(13, 1L)) && packed.getItems().carried().isEmpty() && (fullStock.get("Alpha").get(IRON_ORE) == 20L));
 	}
 
+	/** The weapon rules through a town visit and a sale: what it keeps, what it sells, what it buys, what it holds back. */
+	static void testWeaponRules() throws Exception
+	{
+		final ColdLife.Context stored = storageContext(10, null);
+
+		// An unsellable Traveler weapon (Miss Queen's, no sell price) stays in the bag when a shadow D weapon is swapped in over it.
+		final ColdLife.Context coupons = couponContext(0L);
+		final ColdBot traveler = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		traveler.setGear("weapon:7820,chest:20,legs:21");
+		traveler.getItems().takeIn(ColdLife.COUPON_D, 3L);
+		final List<DecisionLog.Event> travelerLog = new ArrayList<>();
+		ColdLife.advance(traveler, 0L, 0L, coupons, travelerLog);
+		LivingTravelTest.runUntil(traveler, 0L, coupons, travelerLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("it swaps a coupon for the shadow weapon and wears it, the stronger one", traveler.getGear().contains("weapon:16") && (traveler.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 2L));
+		check("the Traveler weapon it took off stays in its bag", traveler.getItems().held().getOrDefault(7820, 0L) == 1L);
+		check("and the sale keeps it, though it is weaker and sells for nothing", ColdLife.keep(traveler, stored).getOrDefault(7820, 0L) == 1L);
+
+		// A weapon above the grade of its level is no match for what it owns: it does not block a coupon swap, and it is kept for later.
+		final ColdBot above = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		above.setGear("weapon:10,chest:20,legs:21");
+		above.getItems().takeIn(17, 1L); // a C weapon, stronger than the shadow D one, at level 20
+		above.getItems().takeIn(ColdLife.COUPON_D, 3L);
+		final List<DecisionLog.Event> aboveLog = new ArrayList<>();
+		ColdLife.advance(above, 0L, 0L, coupons, aboveLog);
+		LivingTravelTest.runUntil(above, 0L, coupons, aboveLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("an above-grade weapon in its bag does not block the coupon swap", above.getGear().contains("weapon:16") && (above.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 2L));
+		check("and the sale keeps it for when its grade comes", ColdLife.keep(above, stored).getOrDefault(17, 0L) == 1L);
+
+		// A weaker weapon it found or took off is sold, a stronger one it wears is not.
+		final ColdBot found = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		found.setGear("weapon:13,chest:20,legs:21");
+		found.getItems().takeIn(10, 1L);
+		found.getItems().takeIn(11, 1L);
+		final Map<Integer, Long> kept = ColdLife.keep(found, stored);
+		check("the weaker weapons in its bag are sold", !kept.containsKey(10) && !kept.containsKey(11));
+		check("a stronger weapon it wears is of course not sold", ColdLife.keep(found, stored).getOrDefault(13, 0L) == 0L); // worn: not in the bag at all
+		final ColdBot stronger = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		stronger.setGear("weapon:10,chest:20,legs:21");
+		stronger.getItems().takeIn(13, 1L);
+		check("a stronger weapon in its bag is kept to be worn, the one it wears is the weaker", ColdLife.keep(stronger, stored).getOrDefault(13, 0L) == 1L);
+
+		// A PK bot may not wear Miss Queen's weapon: with adena and no other weapon it buys one, as a bot without a PK count would not.
+		final ColdLife.Context shop = gearContext();
+		final ColdBot clean = bot(15, "Near Woods", 30_000L, 10L, 2L, 5000);
+		clean.setGear("chest:22,legs:23");
+		clean.getItems().takeIn(7820, 1L);
+		final List<DecisionLog.Event> cleanLog = new ArrayList<>();
+		ColdLife.advance(clean, 0L, 0L, shop, cleanLog);
+		LivingTravelTest.runUntil(clean, 0L, shop, cleanLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a bot with no PK count wears the Traveler weapon and buys no weapon", clean.getGear().contains("weapon:7820") && cleanLog.stream().noneMatch(e -> e.text().startsWith("Bought Long Sword")));
+		final ColdBot pk = bot(15, "Near Woods", 30_000L, 10L, 2L, 5000);
+		pk.setPkKills(3);
+		pk.setGear("chest:22,legs:23");
+		pk.getItems().takeIn(7820, 1L);
+		final List<DecisionLog.Event> pkLog = new ArrayList<>();
+		ColdLife.advance(pk, 0L, 0L, shop, pkLog);
+		LivingTravelTest.runUntil(pk, 0L, shop, pkLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a PK bot with adena and no usable weapon buys one", pk.getGear().contains("weapon:11") && pkLog.stream().anyMatch(e -> e.text().startsWith("Bought Long Sword")));
+		check("and keeps the Traveler weapon it may not wear", pk.getItems().held().getOrDefault(7820, 0L) == 1L);
+
+		// From C grade on it holds back the price of the cheapest shadow weapon of its grade: armor and jewelry spend only what is above it,
+		// the supplies for the next hunt are not limited by it.
+		final List<LivingGear.Offer> shadowC = List.of(new LivingGear.Offer(PIECES.get(18), 40_000L, true));
+		final ColdLife.Context withShadow = gearContext(Set.of(), shadowC);
+		final ColdBot held = bot(45, "Near Woods", 45_000L, 0L, 2L, 5000);
+		held.setGear("weapon:13,chest:20,legs:21");
+		final List<DecisionLog.Event> heldLog = new ArrayList<>();
+		ColdLife.advance(held, 0L, 0L, withShadow, heldLog);
+		LivingTravelTest.runUntil(held, 0L, withShadow, heldLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		final ColdBot free = bot(45, "Near Woods", 45_000L, 0L, 2L, 5000);
+		free.setGear("weapon:13,chest:20,legs:21");
+		final ColdLife.Context noShadow = gearContext();
+		final List<DecisionLog.Event> freeLog = new ArrayList<>();
+		ColdLife.advance(free, 0L, 0L, noShadow, freeLog);
+		LivingTravelTest.runUntil(free, 0L, noShadow, freeLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("with no shadow weapon to hold back for, it buys the Full Plate", free.getGear().contains("chest:24"));
+		check("the C grade bot keeps the shadow weapon's price: the Full Plate waits", !held.getGear().contains("chest:24") && (held.getAdena() >= 40_000L));
+		check("the potions are bought all the same", held.getPotions() > 0L);
+		final ColdBot low = bot(35, "Near Woods", 45_000L, 0L, 2L, 5000);
+		low.setGear("weapon:13,chest:20,legs:21");
+		final List<DecisionLog.Event> lowLog = new ArrayList<>();
+		ColdLife.advance(low, 0L, 0L, withShadow, lowLog);
+		LivingTravelTest.runUntil(low, 0L, withShadow, lowLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a D grade bot holds nothing back", low.getGear().contains("chest:24"));
+	}
+
 	/** Gear rules, Fix 4: outgrown pieces go to the town trader, and the next bot buys them there second-hand. */
 	static void testSecondHandGear() throws Exception
 	{
@@ -2070,7 +2135,8 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final List<DecisionLog.Event> log = new ArrayList<>();
 		ColdLife.advance(bot, 0L, 0L, context, log);
 		LivingTravelTest.runUntil(bot, 0L, context, log, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		check("a second-hand piece in the town's stock is bought when it is the cheaper step", bot.getGear().startsWith("weapon:11") && log.stream().anyMatch(e -> e.text().equals("Bought Long Sword (weapon, no grade, P.Atk 30, +10) second-hand in Alpha for 4,000 adena")) && (stock.get("Alpha").get(11) == 0L));
+		// Rule 3: a weapon is bought retail only (a second-hand one has no sell price to prove it is not a rip-off, and a trader's stock may be a shadow one).
+		check("a weapon in the town's second-hand stock is not bought: the shop's one is", bot.getGear().startsWith("weapon:11") && log.stream().anyMatch(e -> e.text().equals("Bought Long Sword (weapon, no grade, P.Atk 30, +10) in Alpha for 5,000 adena")) && log.stream().noneMatch(e -> e.text().contains("Long Sword") && e.text().contains("second-hand")) && (stock.get("Alpha").get(11) == 1L));
 		// One second-hand ring in stock and two empty ring slots: the second pick finds it gone, is refunded and buys nothing.
 		final Map<String, Map<Integer, Long>> oneRing = new HashMap<>();
 		oneRing.put("Alpha", new HashMap<>(Map.of(40, 1L)));
@@ -2977,58 +3043,5 @@ public class LivingShoppingTest extends LivingTestFixtures
 			}
 		}
 		return -1;
-	}
-
-	/** FPC-580: a weapon a crafter made for the bot is taken over a shadow weapon (that wears out), and a coupon is not spent while it waits here. */
-	static void testWeaponOrderOverShadow() throws Exception
-	{
-		final ColdLife.Context base = couponContext(0L);
-		final ColdBot hunter = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
-		final ZoneCatalog.Town alpha = base.catalog().town("Alpha");
-		final GearOrders.Order[] order = { new GearOrders.Order(hunter.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L) };
-		final ColdLife.Workshop orders = orderWorkshop(order, new GearCrafting.Recipe(RECIPE, 13, 1, Map.of(IRON_ORE, 30), 1, 20));
-		final boolean[] traded = { false };
-		final ColdLife.Workshop workshop = (ColdLife.Workshop) java.lang.reflect.Proxy.newProxyInstance(ColdLife.Workshop.class.getClassLoader(), new Class<?>[] { ColdLife.Workshop.class }, (proxy, method, args) ->
-		{
-			switch (method.getName())
-			{
-				case "gearTrade":
-				{
-					traded[0] = true;
-					return true;
-				}
-				case "crafterName":
-				{
-					return "Sateya";
-				}
-				default:
-				{
-					return method.invoke(orders, args);
-				}
-			}
-		});
-		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), workshop, base.storage());
-		hunter.setGear("weapon:16,chest:20,legs:21");
-		hunter.getItems().takeIn(ColdLife.COUPON_D, 5L);
-		final List<DecisionLog.Event> log = new ArrayList<>();
-		check("FPC-580: a bot wearing a shadow weapon takes the weapon it ordered", ColdLife.takeWeaponOrder(hunter, alpha, context, log) && traded[0] && hunter.getGear().contains("weapon:13") && !hunter.getGear().contains("weapon:16"));
-		check("and pays what it owes", hunter.getAdena() == 18_000L);
-		check("and says so", log.stream().anyMatch(e -> e.text().startsWith("Took the Sword of D Sateya made for it in Alpha for 12,000 adena and put away its Shadow Item: Crimson Sword")));
-		final ColdBot unarmed = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
-		order[0] = new GearOrders.Order(unarmed.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L);
-		unarmed.setGear("chest:20,legs:21");
-		check("an unarmed bot takes it too", ColdLife.takeWeaponOrder(unarmed, alpha, context, new ArrayList<>()) && unarmed.getGear().contains("weapon:13"));
-		final ColdBot poor = bot(25, "Near Woods", 5_000L, 10L, 2L, 5000);
-		order[0] = new GearOrders.Order(poor.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L);
-		poor.setGear("weapon:16,chest:20,legs:21");
-		check("one that cannot pay yet keeps its shadow weapon", !ColdLife.takeWeaponOrder(poor, alpha, context, new ArrayList<>()) && poor.getGear().contains("weapon:16"));
-		final ColdBot armed = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
-		order[0] = new GearOrders.Order(armed.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Alpha", 0L, 0L, 99L);
-		armed.setGear("weapon:11,chest:20,legs:21");
-		check("one wearing a real weapon leaves it to its shopping", !ColdLife.takeWeaponOrder(armed, alpha, context, new ArrayList<>()));
-		final ColdBot elsewhere = bot(25, "Near Woods", 30_000L, 10L, 2L, 5000);
-		order[0] = new GearOrders.Order(elsewhere.getId(), 25, 13, 20_000L, GearOrders.State.READY, 12_000L, 0L, "Beta", 0L, 0L, 99L);
-		elsewhere.setGear("weapon:16,chest:20,legs:21");
-		check("and none is taken in another town", !ColdLife.takeWeaponOrder(elsewhere, alpha, context, new ArrayList<>()));
 	}
 }

@@ -1334,6 +1334,10 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			{
 				pAtk = Math.max(pAtk, value);
 			}
+			else if ((function.getStat() == Stat.POWER_ATTACK_SPEED) && (kind == LivingGear.Kind.WEAPON))
+			{
+				WeaponRules.setSpeed(item.getId(), value); // a weapon's strength is its P.Atk times this over 330 (WeaponRules.strength)
+			}
 			else if (function.getStat() == Stat.MAGIC_ATTACK)
 			{
 				mAtk = Math.max(mAtk, value);

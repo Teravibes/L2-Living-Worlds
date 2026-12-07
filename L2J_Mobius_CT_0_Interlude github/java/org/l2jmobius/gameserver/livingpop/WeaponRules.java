@@ -266,9 +266,9 @@ public final class WeaponRules
 	}
 
 	/**
-	 * The weapon a bot buys: of the shop's weapons it can afford, that its class may wear at its level and that are stronger than what it wears
+	 * The weapon a bot buys: of the supply's weapons (shops, second-hand stock, other bots' and crafters' offers) it can afford, that its class may wear at its level and that are stronger than what it wears
 	 * (never an equal one) and than what its coupons would give, the strongest; a tie goes to the cheaper, then the permanent one.
-	 * @param offers what the shops sell
+	 * @param offers what it can buy (shop offers and the rest of the supply)
 	 * @param budget what it may spend
 	 * @param worn the weapon it wears (the strongest it owns), or null
 	 * @param couponStrength the strength of the weapon its coupons give (below 0 for none): it buys none that is not stronger
@@ -280,7 +280,7 @@ public final class WeaponRules
 		for (LivingGear.Offer offer : offers)
 		{
 			final LivingGear.Piece piece = offer.piece();
-			if (!offer.shop() || (offer.price() <= 0L) || (offer.price() > budget) || !wearable(classId, mage, pk, level, piece) || !beatsStrictly(piece, worn) || (strength(piece) <= couponStrength))
+			if ((offer.price() <= 0L) || (offer.price() > budget) || !wearable(classId, mage, pk, level, piece) || !beatsStrictly(piece, worn) || (strength(piece) <= couponStrength))
 			{
 				continue;
 			}
@@ -293,7 +293,7 @@ public final class WeaponRules
 	}
 
 	/** @return whether a is stronger than b (an equal weapon is not an upgrade, even for a shadow one); a null b is beaten by any weapon */
-	private static boolean beatsStrictly(LivingGear.Piece a, LivingGear.Piece b)
+	public static boolean beatsStrictly(LivingGear.Piece a, LivingGear.Piece b)
 	{
 		return (b == null) || (strength(a) > strength(b));
 	}

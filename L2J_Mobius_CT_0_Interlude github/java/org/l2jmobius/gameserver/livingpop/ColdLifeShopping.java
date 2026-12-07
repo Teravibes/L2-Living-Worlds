@@ -834,7 +834,7 @@ final class ColdLifeShopping
 		final long budget = Math.max(0L, full - bot.getGradeReserve());
 		final GearPlanner.Valuation value = gearValue(bot, context);
 		// Rule 3: a weapon upgrade it can afford comes first (an unarmed bot's errand does not wait: it cannot hunt well without one, FPC-509).
-		final LivingGear.Offer weaponBuy = weaponOffer(bot, town, context, gearOf(bot), fit, budget);
+		final LivingGear.Offer weaponBuy = weaponOffer(bot, town, context, gearOf(bot), fit, withCrafted(withUsed(inShops, town, context, shop), bot, context.workshop(), town, shop), budget);
 		if (weaponBuy != null)
 		{
 			noteDualWish(bot, shop, WISH_SAVE, null);
@@ -1308,7 +1308,7 @@ final class ColdLifeShopping
 
 	/**
 	 * Rule 2 of the weapon rules for the Shadow Item Exchange Coupons: the weapon a bot swaps one of its coupons for in this town, C coupons
-	 * before D ones. From the coupon's list it takes the strongest weapon its class may wear at its level (a tie: a type its goal class's
+	 * before D ones, and only when it is strictly stronger than the best weapon it owns and may wear (a coupon is never spent on an equal weapon). From the coupon's list it takes the strongest weapon its class may wear at its level (a tie: a type its goal class's
 	 * row lists, then the lower id), and only when it owns none of it yet (worn or in its bag): a shadow weapon wears out and the next coupon
 	 * replaces it. It goes in the bag, and the weapon it wears is what rule 1 decides.
 	 * @return the weapon and the coupon, or null when it has no coupon, the town has no exchange or it takes nothing
@@ -1332,9 +1332,9 @@ final class ColdLifeShopping
 				continue;
 			}
 			final LivingGear.Piece pick = WeaponRules.couponPick(shop.exchange(town, coupon), bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel(), goal);
-			if ((pick != null) && !owns(bot, gear, pick.itemId()))
+			if ((pick != null) && !owns(bot, gear, pick.itemId()) && WeaponRules.beatsStrictly(pick, bestOwned(bot, shop, gear, withEnchants(bot, shop.items()))))
 			{
-				return new CouponSwap(pick, coupon);
+				return new CouponSwap(pick, coupon); // a coupon is spent only on a weapon stronger than the best it owns and may wear: none wasted on an equal one
 			}
 		}
 		return null;
@@ -1492,13 +1492,13 @@ final class ColdLifeShopping
 			// Rule 3 of the weapon rules: the weapon upgrade comes before armor and jewelry in the budget (while it saves for a paid quest stop, only an unarmed bot buys one).
 			final List<LivingGear.Change> bought = new ArrayList<>();
 			long weaponCost = 0L;
-			final LivingGear.Offer weapon = (locked.contains(LivingGear.Slot.WEAPON) || (bridgeOnly && (gear.get(LivingGear.Slot.WEAPON) != null))) ? null : weaponOffer(bot, town, context, gear, fit, open);
+			final LivingGear.Offer weapon = (locked.contains(LivingGear.Slot.WEAPON) || (bridgeOnly && (gear.get(LivingGear.Slot.WEAPON) != null))) ? null : weaponOffer(bot, town, context, gear, fit, offers, open);
 			if (weapon != null)
 			{
 				final LivingGear.Items view = withEnchants(bot, shop.items());
 				final LivingGear.Piece wornNow = view.worn(gear, LivingGear.Slot.WEAPON);
 				final int gain = (int) Math.max(1L, Math.round(WeaponRules.strength(weapon.piece()) - ((wornNow == null) ? 0.0 : WeaponRules.strength(wornNow))));
-				bought.add(new LivingGear.Change(LivingGear.Slot.WEAPON, weapon.piece(), weapon.price(), true, gain, true, LivingGear.put(gear, LivingGear.Slot.WEAPON, weapon.piece(), view)));
+				bought.add(new LivingGear.Change(LivingGear.Slot.WEAPON, weapon.piece(), weapon.price(), weapon.shop(), gain, true, LivingGear.put(gear, LivingGear.Slot.WEAPON, weapon.piece(), view)));
 				weaponCost = weapon.price();
 			}
 			if (!bridgeOnly)
@@ -2040,12 +2040,14 @@ final class ColdLifeShopping
 	}
 
 	/**
-	 * Rule 3 of the weapon rules: the weapon a bot buys in this town, or null. The strongest shop weapon (retail sources only: no second-hand,
-	 * crafted or traded one) it can afford that its class may wear at its level and that is stronger than the weapon it wears, and than what its
-	 * coupons would give.
+	 * Rule 3 of the weapon rules: the weapon a bot buys in this town, or null. The strongest weapon of the supply (the shops, the trader's
+	 * second-hand stock, other bots' and crafters' offers: not the Community Board, custom shops or Mr. Cat) it can afford that its class may
+	 * wear at its level and that is stronger than the weapon it wears, and than what its coupons would give. A permanent weapon bought this way
+	 * may use the whole budget: it replaces the shadow floor, so the reserve of rule 6 does not apply to it.
+	 * @param supply the weapon offers it can buy here
 	 * @param cash what it can spend (an unarmed bot spends its reserve too: it never hunts without a weapon)
 	 */
-	static LivingGear.Offer weaponOffer(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long cash)
+	static LivingGear.Offer weaponOffer(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, List<LivingGear.Offer> supply, long cash)
 	{
 		final GearShop shop = context.gear();
 		if ((shop == null) || (town == null) || (fit == LivingGear.HELD) || !weaponRules(bot) || ColdHeroes.isWeapon(gear.get(LivingGear.Slot.WEAPON)))
@@ -2054,7 +2056,7 @@ final class ColdLifeShopping
 		}
 		final boolean unarmed = gear.get(LivingGear.Slot.WEAPON) == null;
 		final long budget = unarmed ? Math.max(cash, weaponCash(bot, bot.getAdena(), context)) : cash;
-		return WeaponRules.upgrade(weapons(offersIn(shop, town, bot.getId()), true), budget, bestOwned(bot, shop, gear, withEnchants(bot, shop.items())), couponStrength(bot, context), bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel());
+		return WeaponRules.upgrade(weapons(supply, true), budget, bestOwned(bot, shop, gear, withEnchants(bot, shop.items())), couponStrength(bot, context), bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel());
 	}
 
 	/** @return what the weapon rules keep for armor and jewelry: nothing when the bot is not under them */

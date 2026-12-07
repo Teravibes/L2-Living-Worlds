@@ -133,7 +133,8 @@ public class WeaponRulesTest
 		check("with more adena the dearer, stronger one", WeaponRules.upgrade(shop, 10_000L, worn, -1.0, WARRIOR, false, 0, 10).piece() == dear);
 		check("an equal weapon is never an upgrade", WeaponRules.upgrade(List.of(new LivingGear.Offer(same, 100L, true)), 1000L, worn, -1.0, WARRIOR, false, 0, 10) == null);
 		check("nothing is bought while a coupon gives a weapon at least as strong", WeaponRules.upgrade(shop, 1000L, worn, WeaponRules.strength(better), WARRIOR, false, 0, 10) == null);
-		check("a weapon that is not a retail offer (another player's) is not bought", WeaponRules.upgrade(List.of(new LivingGear.Offer(better, 500L, false)), 1000L, worn, -1.0, WARRIOR, false, 0, 10) == null);
+		check("a supply offer (second-hand, another bot's or a crafter's) is bought like a shop one", WeaponRules.upgrade(List.of(new LivingGear.Offer(better, 500L, false)), 1000L, worn, -1.0, WARRIOR, false, 0, 10).piece() == better);
+		check("on equal strength the cheaper offer wins, then the permanent weapon", WeaponRules.upgrade(List.of(new LivingGear.Offer(better, 900L, true), new LivingGear.Offer(weapon(26, "Better Twin", 0, "SWORD", false, 40, 0, 100L), 700L, false)), 1000L, worn, -1.0, WARRIOR, false, 0, 10).piece().itemId() == 26);
 		check("a bot with no weapon buys the strongest it can afford", WeaponRules.upgrade(shop, 1000L, null, -1.0, WARRIOR, false, 0, 10).piece() == better);
 	}
 

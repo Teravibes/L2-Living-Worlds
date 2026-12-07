@@ -584,7 +584,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		unarmed.setLeg(TravelLeg.stay(new Point(0, 0, 0), 0L, 0L));
 		final List<DecisionLog.Event> unarmedLog = new ArrayList<>();
 		LivingTravelTest.runUntil(unarmed, 1L, armory, unarmedLog, b -> ColdLife.DELIVERING.equals(b.getActivity()));
-		final int boughtAt = indexOf(unarmedLog, "Bought Long Sword");
+		final int boughtAt = indexOf(unarmedLog, "Bought ");
 		final int craftedAt = indexOf(unarmedLog, "Crafted ");
 		check("an unarmed crafter buys a stop-gap weapon first", unarmed.getGear().contains("weapon:") && (boughtAt >= 0));
 		check("and still crafts with the rest", (craftedAt > boughtAt) && (unarmed.getCarryCount() > 0L));
@@ -2075,6 +2075,28 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("a PK bot with adena and no usable weapon buys one", pk.getGear().contains("weapon:11") && pkLog.stream().anyMatch(e -> e.text().startsWith("Bought Long Sword")));
 		check("and keeps the Traveler weapon it may not wear", pk.getItems().held().getOrDefault(7820, 0L) == 1L);
 
+		// The supply counts: a second-hand weapon (here another player's Sword of D) stronger than the one it wears is bought; from C grade on a
+		// permanent C weapon from the supply is bought over a shadow C that is no stronger, with the adena above its shadow reserve not needed.
+		final ColdBot supplyD = bot(20, "Near Woods", 100_000L, 10L, 2L, 5000);
+		supplyD.setGear("weapon:11,chest:20,legs:21");
+		final List<DecisionLog.Event> supplyLog = new ArrayList<>();
+		ColdLife.advance(supplyD, 0L, 0L, shop, supplyLog);
+		LivingTravelTest.runUntil(supplyD, 0L, shop, supplyLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a stronger weapon from another player is bought", supplyD.getGear().contains("weapon:13") && supplyLog.stream().anyMatch(e -> e.text().startsWith("Bought Sword of D") && e.text().contains("from another player")));
+		final ColdLife.Context supplyC = gearContext(Set.of(), List.of(new LivingGear.Offer(PIECES.get(18), 40_000L, true), new LivingGear.Offer(PIECES.get(17), 30_000L, false)));
+		final ColdBot permanent = bot(45, "Near Woods", 45_000L, 10L, 2L, 5000);
+		permanent.setGear("weapon:13,chest:20,legs:21");
+		final List<DecisionLog.Event> permanentLog = new ArrayList<>();
+		ColdLife.advance(permanent, 0L, 0L, supplyC, permanentLog);
+		LivingTravelTest.runUntil(permanent, 0L, supplyC, permanentLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a C bot buys the stronger permanent C weapon from the supply, its reserve not applying to it", permanent.getGear().contains("weapon:17") && permanentLog.stream().anyMatch(e -> e.text().startsWith("Bought Sword of C")));
+		final ColdBot noSupply = bot(45, "Near Woods", 45_000L, 10L, 2L, 5000);
+		noSupply.setGear("weapon:13,chest:20,legs:21");
+		final ColdLife.Context shadowOnly = gearContext(Set.of(), List.of(new LivingGear.Offer(PIECES.get(18), 40_000L, true)));
+		ColdLife.advance(noSupply, 0L, 0L, shadowOnly, new ArrayList<>());
+		LivingTravelTest.runUntil(noSupply, 0L, shadowOnly, new ArrayList<>(), b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a shadow C weapon that is no stronger than the one it wears is not rebought", noSupply.getGear().contains("weapon:13"));
+
 		// From C grade on it holds back the price of the cheapest shadow weapon of its grade: armor and jewelry spend only what is above it,
 		// the supplies for the next hunt are not limited by it.
 		final List<LivingGear.Offer> shadowC = List.of(new LivingGear.Offer(PIECES.get(18), 40_000L, true));
@@ -2135,8 +2157,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final List<DecisionLog.Event> log = new ArrayList<>();
 		ColdLife.advance(bot, 0L, 0L, context, log);
 		LivingTravelTest.runUntil(bot, 0L, context, log, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		// Rule 3: a weapon is bought retail only (a second-hand one has no sell price to prove it is not a rip-off, and a trader's stock may be a shadow one).
-		check("a weapon in the town's second-hand stock is not bought: the shop's one is", bot.getGear().startsWith("weapon:11") && log.stream().anyMatch(e -> e.text().equals("Bought Long Sword (weapon, no grade, P.Atk 30, +10) in Alpha for 5,000 adena")) && log.stream().noneMatch(e -> e.text().contains("Long Sword") && e.text().contains("second-hand")) && (stock.get("Alpha").get(11) == 1L));
+				check("a second-hand weapon in the town's stock, cheaper than the shop's equal one, is bought", bot.getGear().startsWith("weapon:11") && log.stream().anyMatch(e -> e.text().equals("Bought Long Sword (weapon, no grade, P.Atk 30, +10) second-hand in Alpha for 4,000 adena")) && (stock.get("Alpha").get(11) == 0L));
 		// One second-hand ring in stock and two empty ring slots: the second pick finds it gone, is refunded and buys nothing.
 		final Map<String, Map<Integer, Long>> oneRing = new HashMap<>();
 		oneRing.put("Alpha", new HashMap<>(Map.of(40, 1L)));

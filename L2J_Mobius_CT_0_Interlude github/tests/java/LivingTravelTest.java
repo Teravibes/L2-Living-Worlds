@@ -2145,22 +2145,22 @@ public class LivingTravelTest extends LivingTestFixtures
 		runUntil(poor, 0L, context, poorLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 		check("it buys it before the grocer's potions use the money, retail", poor.getGear().contains("weapon:11") && poorLog.stream().anyMatch(e -> e.text().startsWith("Bought Long Sword") && e.text().contains("for 5,000 adena")));
 
-		// Plenty of money: still only a retail weapon (the Sword of D is another player's offer in this fixture, and a D weapon besides).
+		// Plenty of money: the strongest weapon on sale, the Sword of D from another player, not the shop's Long Sword.
 		final ColdBot rich = bot(40, "Near Woods", 200_000L, 10L, 2L, 5000);
 		rich.setGear("chest:22,legs:23");
 		final List<DecisionLog.Event> richLog = new ArrayList<>();
 		ColdLife.advance(rich, 0L, 0L, context, richLog);
 		runUntil(rich, 0L, context, richLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		check("with the money it buys the strongest retail weapon, not the player's Sword of D", rich.getGear().contains("weapon:11") && !rich.getGear().contains("weapon:13"));
+		check("with the money it buys the strongest weapon on sale, the player's Sword of D", rich.getGear().contains("weapon:13"));
 
-		// A coupon holder in a town with no exchange buys the cheapest weapon, not the best.
+		// A coupon holder in a town with no exchange (and no coupon weapon to compare) buys the strongest weapon on sale.
 		final ColdBot coupons = bot(25, "Near Woods", 200_000L, 10L, 2L, 5000);
 		coupons.setGear("chest:22,legs:23");
 		coupons.getItems().takeIn(ColdLife.COUPON_D, 3L);
 		final List<DecisionLog.Event> couponLog = new ArrayList<>();
 		ColdLife.advance(coupons, 0L, 0L, context, couponLog);
 		runUntil(coupons, 0L, context, couponLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		check("a coupon holder in a town that cannot swap bridges with the cheapest weapon", coupons.getGear().contains("weapon:11") && !coupons.getGear().contains("weapon:13") && (coupons.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 3L));
+		check("a coupon holder in a town that cannot swap buys the strongest weapon on sale", coupons.getGear().contains("weapon:13") && (coupons.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 3L));
 
 		// Where it can swap a coupon, it swaps and buys no bridge.
 		final ColdLife.Context exchange = couponContext(0L);
@@ -2194,7 +2194,7 @@ public class LivingTravelTest extends LivingTestFixtures
 			final List<DecisionLog.Event> lateLog = new ArrayList<>();
 			ColdLife.advance(late, 0L, 0L, goneContext, lateLog);
 			runUntil(late, 0L, goneContext, lateLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-			check("a second-hand weapon that is gone is not charged: the shop's one is bought instead", lateLog.stream().noneMatch(e -> e.text().contains("second-hand")) && lateLog.stream().anyMatch(e -> e.text().startsWith("Bought Long Sword") && e.text().contains("for 5,000 adena")) && late.getGear().contains("weapon:11") && (stock.get("Alpha").get(11) == 1L));
+			check("a second-hand weapon that is gone is not charged: nothing is bought this visit, the shop's one on the next", lateLog.stream().noneMatch(e -> e.text().contains("second-hand")) && !late.getGear().contains("weapon:") && (late.getAdena() >= 5_300L - 2_000L));
 		}
 		finally
 		{

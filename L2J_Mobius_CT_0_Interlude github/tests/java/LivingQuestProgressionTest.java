@@ -3193,7 +3193,15 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final List<DecisionLog.Event> keeps = new ArrayList<>();
 		ColdLife.advance(better, 0L, 0L, context, keeps);
 		LivingTravelTest.runUntil(better, 0L, context, keeps, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		check("a weapon as strong as the shadow one still takes the free shadow weapon (rule 2) but keeps wearing the permanent one (rule 5)", (better.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L) && (better.getItems().held().getOrDefault(16, 0L) == 1L) && better.getGear().contains("weapon:13"));
+		check("a weapon as strong as the shadow one keeps all its coupons and wears on", (better.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L) && (better.getItems().held().getOrDefault(16, 0L) == 0L) && better.getGear().contains("weapon:13"));
+		// Its permanent weapon is lost (a shadow weapon worn out is the same): the next coupon is then used, once.
+		final ColdBot lost = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		lost.setGear("weapon:10,chest:20,legs:21");
+		lost.getItems().takeIn(ColdLife.COUPON_D, 15L);
+		final List<DecisionLog.Event> lostLog = new ArrayList<>();
+		ColdLife.advance(lost, 0L, 0L, context, lostLog);
+		LivingTravelTest.runUntil(lost, 0L, context, lostLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a weaker weapon is replaced by one coupon", lost.getGear().contains("weapon:16") && (lost.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L));
 		final ColdBot past = bot(45, "Near Woods", 30_000L, 10L, 2L, 5000);
 		past.setGear("weapon:10,chest:20,legs:21");
 		past.getItems().takeIn(ColdLife.COUPON_D, 15L);
@@ -3215,7 +3223,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final List<DecisionLog.Event> pastDLog = new ArrayList<>();
 		ColdLife.advance(pastD, 0L, 0L, context, pastDLog);
 		LivingTravelTest.runUntil(pastD, 0L, context, pastDLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		check("a bot past D grade wearing a D weapon still takes the free D shadow weapon (rule 2) and wears the permanent one (rule 5)", (pastD.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L) && pastD.getGear().contains("weapon:13"));
+		check("a bot past D grade wearing a D weapon keeps all its D coupons", (pastD.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L) && pastD.getGear().contains("weapon:13"));
 	}
 
 	/** The Newbie Helper: the set by level and class, the trip to a guide town at no fee, and the hour. */

@@ -72,6 +72,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		testEnchantedPairsAndChests();
 		testSideQuestPicking();
 		testNoobShotQuests();
+		testRewardRatesAndShotPlans();
 		testSideQuestReview();
 		testPetQuest();
 		testClassChangeFirst();
@@ -2502,6 +2503,60 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 	}
 
 	/** Side quests: raid stops wait on the raid party, side gates close a quest, the best of a reward choice, and the pick weighed by pay an hour and the quester trait. */
+	/** A reward the script gives with giveItems is not scaled by the quest reward rate (reward_unrated), one it gives with rewardItems is; Q333 pays its D shots by class. */
+	static void testRewardRatesAndShotPlans() throws Exception
+	{
+		final ColdLife.PriceBook shop = new ColdLife.PriceBook()
+		{
+			@Override
+			public SupplyPlanner.Prices prices(int level, int gearTier)
+			{
+				return LivingTestFixtures.prices();
+			}
+
+			@Override
+			public long listPrice(int itemId)
+			{
+				return (itemId == 1835) ? 2L : 0L;
+			}
+		};
+		ColdQuest.setRewardItemRate((itemId, count) -> count * 3L); // the server pays 3x on rated rewards
+		try
+		{
+			final ColdLife.Context context = noobContext(Set.of(9501, 9503), shop);
+			final long[] adena = new long[2];
+			final String[] gave = new String[2];
+			final int[] quests = {9501, 9503};
+			for (int k = 0; k < 2; k++)
+			{
+				final ColdBot b = bot(8, "Near Woods", 20_000L, 10L, 2L, 5000);
+				b.setClassId(0);
+				b.setSideRun(new ColdQuest.State(List.of(quests[k]), 0, new HashMap<>()).encode());
+				final List<DecisionLog.Event> log = new ArrayList<>();
+				final int quest = quests[k];
+				LivingTravelTest.runUntil(b, 0L, context, log, x -> log.stream().anyMatch(e -> e.text().startsWith("Finished the quest Noob Quest " + quest)));
+				adena[k] = b.getAdena();
+				gave[k] = log.stream().filter(e -> e.text().startsWith("The quest Noob Quest " + quest + " gave")).map(DecisionLog.Event::text).findFirst().orElse("");
+			}
+			check("a rewardItems reward takes the quest reward rate (3 x 1,000 soulshots), a giveItems one does not (1,000): " + gave[0] + " / " + gave[1], gave[0].contains("3,000") && gave[1].contains("1,000") && !gave[1].contains("3,000"));
+			check("giveItems adena is not scaled either: 100 against 300 (" + adena[0] + ", " + adena[1] + ")", adena[0] - adena[1] == 200L);
+			final ColdBot judge = bot(8, "Near Woods", 20_000L, 10L, 2L, 5000);
+			judge.setIncomeRate(6000.0);
+			judge.setKillRate(1.0);
+			check("the worth weighing uses the same counts: (300 + 3,000 x 2) / 16.67 against (100 + 1,000 x 2) / 16.67", Math.abs(ColdLife.sideWorthRatio(judge, 9501, noobContext(Set.of(9501), shop)) - ((300.0 + 6000.0) / 16.6667)) < 0.5 && Math.abs(ColdLife.sideWorthRatio(judge, 9503, noobContext(Set.of(9503), shop)) - ((100.0 + 2000.0) / 16.6667)) < 0.5);
+		}
+		finally
+		{
+			ColdQuest.setRewardItemRate(null);
+		}
+
+		// Q333 Hunt of the Black Lion pays D shots by class (the table's reward_mystic), as its script's isMageClass branches do.
+		final ColdQuest.Data real = noobContext(Set.of(), shop).quests();
+		ColdQuest.loadPlans(real, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
+		final ColdQuest.Task last = (real.plan(333) == null) ? null : real.plan(333).tasks().get(real.plan(333).tasks().size() - 1);
+		check("Q333's last stop pays a fighter 1463 D soulshots and a mystic 2510 D spiritshots, unrated", (last != null) && (real.forClass(333, ColdQuest.best(last, null), false).items().getOrDefault(1463, 0) > 0) && (real.forClass(333, ColdQuest.best(last, null), true).items().getOrDefault(2510, 0) > 0) && !real.forClass(333, ColdQuest.best(last, null), true).items().containsKey(1463) && (real.rewarded(333, 1463, 3L) == 3L));
+	}
+
 	/** Quests 257 (beginner shots, village), 101 (beginner shots, weapon) and 9501 (made-up quests 9501 (soulshots for fighters, spiritshots for mystics) and 9502 (soulshots only), no beginner shots) as one-visit side quests for levels 6 to 25, plus a plain adena quest 9500. */
 	private static ColdLife.Context noobContext(Set<Integer> ids, ColdLife.PriceBook prices) throws Exception
 	{
@@ -2511,12 +2566,13 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		java.nio.file.Files.write(dir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests"));
 		final ColdQuest.Data data = ColdQuest.load(dir, id -> false);
 		final String levels = "\t6\t25\t\t\tyes\t\t\t\t";
-		final Map<Integer, String> rewards = Map.of(257, "57:100", 101, "57:100", 9501, "57:100;1835:1000", 9502, "57:100;1835:1000", 9500, "57:100");
+		final Map<Integer, String> rewards = Map.of(257, "57:100", 101, "57:100", 9501, "57:100;1835:1000", 9502, "57:100;1835:1000", 9503, "57:100;1835:1000", 9500, "57:100");
+		final Map<Integer, String> unrated = Map.of(9503, "57;1835"); // the script gives these with giveItems: the quest reward rate does not scale them
 		final Map<Integer, String> mystics = Map.of(9501, "1835:0;2509:500"); // the script's isMageClass branch: spiritshots instead of soulshots
-		final List<String> rows = new ArrayList<>(List.of(header + "\tadena\tside_min\tside_max\tside_races\tside_mage\tside_repeat\tside_after\tside_classes\tside_gate\treward_choice\treward_mystic"));
+		final List<String> rows = new ArrayList<>(List.of(header + "\tadena\tside_min\tside_max\tside_races\tside_mage\tside_repeat\tside_after\tside_classes\tside_gate\treward_choice\treward_mystic\treward_unrated"));
 		for (int id : new java.util.TreeSet<>(ids))
 		{
-			rows.add(questRow("quest_id", String.valueOf(id), "quest_name", "Noob Quest " + id, "quest_run", "yes", "task", "1", "kind", "deliver", "npc_id", "79501", "npc_name", "Near Seer", "npc_spawns", "79501@0,500,0", "next_step", "done", "reward_items", rewards.get(id), "reward_exp", "0") + levels + "\t" + mystics.getOrDefault(id, ""));
+			rows.add(questRow("quest_id", String.valueOf(id), "quest_name", "Noob Quest " + id, "quest_run", "yes", "task", "1", "kind", "deliver", "npc_id", "79501", "npc_name", "Near Seer", "npc_spawns", "79501@0,500,0", "next_step", "done", "reward_items", rewards.get(id), "reward_exp", "0") + levels + "\t" + mystics.getOrDefault(id, "") + "\t" + unrated.getOrDefault(id, ""));
 		}
 		java.nio.file.Files.write(dir.resolve("side_quests.tsv"), rows);
 		ColdQuest.loadPlans(data, dir.resolve("side_quests.tsv"), id -> false);

@@ -1602,7 +1602,8 @@ final class ColdLifeQuests
 		final double perExp = adenaPerExp(bot, context);
 		final double hunt = bot.getIncomeRate() * (Double.isNaN(perExp) ? 1.0 : (1.0 + POTION_EXP_WEIGHT));
 		final ColdQuest.Task last = plan.tasks().get(plan.tasks().size() - 1);
-		double reward = rewardWorth(bot, context).applyAsDouble(context.quests().forClass(quest, ColdQuest.best(last, rewardWorth(bot, context)), LivingSupplies.isMystic(bot.getClassId())));
+		final java.util.function.ToDoubleFunction<ColdQuest.Reward> worth = rewardWorth(bot, context, quest);
+		double reward = worth.applyAsDouble(context.quests().forClass(quest, ColdQuest.best(last, worth), LivingSupplies.isMystic(bot.getClassId())));
 		for (QuestBook.Reward shots : newbiePayable(bot, quest)) // the beginner shots the plan does not carry
 		{
 			reward += itemWorth(bot, shots.itemId(), shots.rated() ? ColdQuest.rewardItem(shots.itemId(), shots.count()) : shots.count(), context);
@@ -1745,13 +1746,19 @@ final class ColdLifeQuests
 	 */
 	static java.util.function.ToDoubleFunction<ColdQuest.Reward> rewardWorth(ColdBot bot, Context context)
 	{
+		return rewardWorth(bot, context, 0);
+	}
+
+	/** As {@link #rewardWorth(ColdBot, Context)} for one quest's reward: an item its script gives unrated is not scaled by the quest reward rate. */
+	static java.util.function.ToDoubleFunction<ColdQuest.Reward> rewardWorth(ColdBot bot, Context context, int quest)
+	{
 		final double perExp = adenaPerExp(bot, context);
 		return reward ->
 		{
 			double worth = (reward.exp() <= 0L) ? 0.0 : (ColdQuest.rewardExp(reward.exp()) * perExp);
 			for (Map.Entry<Integer, Integer> item : reward.items().entrySet())
 			{
-				worth += itemWorth(bot, item.getKey(), ColdQuest.rewardItem(item.getKey(), Math.max(0, item.getValue())), context); // at the server's quest reward rates
+				worth += itemWorth(bot, item.getKey(), (context.quests() == null) ? ColdQuest.rewardItem(item.getKey(), Math.max(0, item.getValue())) : context.quests().rewarded(quest, item.getKey(), Math.max(0, item.getValue())), context); // at the server's quest reward rates, where the script applies them
 			}
 			return worth;
 		};
@@ -2218,7 +2225,7 @@ final class ColdLifeQuests
 				bot.setQuestSkipAt(0L);
 				bot.setQuestStall(null, 0L);
 				events.add(new DecisionLog.Event(null, "Finished the " + questKind(bot) + " " + ColdQuest.name(context.quests(), state) + " on the timer"));
-				questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context)), context, events);
+				questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context, state.quests().isEmpty() ? 0 : state.quests().get(0))), context, events);
 			}
 			return;
 		}
@@ -2258,7 +2265,7 @@ final class ColdLifeQuests
 		// FPC-586 (Nick): the hours already hunted on the step are its wait. It used to wait the whole flat quest timer (ClassQuestMinutes) on top, so a
 		// second class quest that gave up after 3 hours of hunting took 6.
 		events.add(new DecisionLog.Event(null, "Gave up walking the " + questKind(bot) + " " + name + " at step " + (state.task() + 1) + " (still not done after " + minutes(stalled) + " of hunting on it): finishes it now as if walked"));
-		questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context)), context, events);
+		questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context, state.quests().isEmpty() ? 0 : state.quests().get(0))), context, events);
 	}
 
 	/**
@@ -2515,7 +2522,7 @@ final class ColdLifeQuests
 			EconomyLedger.get().money(EconomyLedger.Flow.CRAFT_MATERIALS, bot, (bot.getTown() == null) ? "" : bot.getTown(), cost);
 		}
 		events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for the " + questKind(bot) + " " + ColdQuest.name(context.quests(), state) + ((cost > 0L) ? (" (paid " + DecisionLog.num(cost) + " adena for the materials)") : "")));
-		questAdvanced(bot, state, ColdQuest.visit(context.quests(), state, rewardWorth(bot, context)), context, events);
+		questAdvanced(bot, state, ColdQuest.visit(context.quests(), state, rewardWorth(bot, context, state.quests().isEmpty() ? 0 : state.quests().get(0))), context, events);
 		return true;
 	}
 
@@ -2531,7 +2538,7 @@ final class ColdLifeQuests
 		final ColdQuest.State state = questState(bot, context);
 		if ((state != null) && !killed.isEmpty())
 		{
-			final ColdQuest.Advance step = ColdQuest.kills(context.quests(), state, killed, context.random(), rewardWorth(bot, context));
+			final ColdQuest.Advance step = ColdQuest.kills(context.quests(), state, killed, context.random(), rewardWorth(bot, context, state.quests().isEmpty() ? 0 : state.quests().get(0)));
 			if (step.state().finished() || (step.state().task() != state.task()))
 			{
 				events.add(new DecisionLog.Event(null, "Has what the quest " + ColdQuest.name(context.quests(), state) + " asks of the hunt"));
@@ -2558,7 +2565,7 @@ final class ColdLifeQuests
 			}
 			return;
 		}
-		bot.setQuestRun(paidAdena(bot, step).state().encode());
+		bot.setQuestRun(paidAdena(bot, step, null).state().encode());
 		rewardExp(bot, before, step, context, events);
 		if (step.state().finished())
 		{
@@ -2571,9 +2578,9 @@ final class ColdLifeQuests
 	 * The reward's adena (57 in reward_items, as the Sagas' 5,000,000, at RateQuestRewardAdena) is money, not a quest item: paid to the bot (a hot bot's live character is given it).
 	 * @return the step with the adena out of its bag
 	 */
-	private static ColdQuest.Advance paidAdena(ColdBot bot, ColdQuest.Advance step)
+	private static ColdQuest.Advance paidAdena(ColdBot bot, ColdQuest.Advance step, ColdQuest.Data quests)
 	{
-		final long adena = (step.done() != 0) ? ColdQuest.rewardItem(57, step.state().bag().getOrDefault(57, 0)) : 0L; // giveAdena(..., true): RateQuestRewardAdena
+		final long adena = (step.done() == 0) ? 0L : ((quests == null) ? ColdQuest.rewardItem(57, step.state().bag().getOrDefault(57, 0)) : quests.rewarded(step.done(), 57, step.state().bag().getOrDefault(57, 0))); // giveAdena(..., true): RateQuestRewardAdena
 		if (adena <= 0L)
 		{
 			return step;
@@ -2603,7 +2610,7 @@ final class ColdLifeQuests
 			bot.setSideRun(step.state().encode());
 			return;
 		}
-		paidAdena(bot, step);
+		paidAdena(bot, step, context.quests());
 		rewardExp(bot, before, step, context, events);
 		if (step.done() == Q_NOBLESSE)
 		{
@@ -2628,7 +2635,7 @@ final class ColdLifeQuests
 			{
 				continue;
 			}
-			final long count = (item.getKey() == DimensionalRifts.FRAGMENT) ? item.getValue() : ColdQuest.rewardItem(item.getKey(), item.getValue()); // fragments are drops in the script (no quest reward rate)
+			final long count = (item.getKey() == DimensionalRifts.FRAGMENT) ? item.getValue() : context.quests().rewarded(step.done(), item.getKey(), item.getValue()); // fragments are drops in the script (no quest reward rate)
 			if (count > 0L)
 			{
 				items.put(item.getKey(), count);

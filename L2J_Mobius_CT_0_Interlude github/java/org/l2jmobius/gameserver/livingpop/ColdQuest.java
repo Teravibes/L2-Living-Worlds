@@ -384,6 +384,19 @@ public final class ColdQuest
 		}
 
 		private final Map<Integer, Plan> _plans = new HashMap<>();
+		private final Map<Integer, Set<Integer>> _unrated = new HashMap<>(); // quest -> the reward items its script gives with giveItems (no quest reward rate)
+
+		/**
+		 * @param quest a quest
+		 * @param item a reward item (57 for adena)
+		 * @param count the count the plan gives
+		 * @return the count the server gives: the script's rewardItems / giveAdena(.., true) take the quest reward rate, giveItems does not (reward_unrated)
+		 */
+		public long rewarded(int quest, int item, long count)
+		{
+			return _unrated.getOrDefault(quest, Set.of()).contains(item) ? count : rewardItem(item, count);
+		}
+
 		private final Map<Integer, Map<Integer, Integer>> _mystic = new HashMap<>(); // quest -> what a mystic's reward changes (item -> count, 0 takes it out)
 
 		/**
@@ -594,6 +607,15 @@ public final class ColdQuest
 			final int quest = Integer.parseInt(r.get("quest_id"));
 			names.put(quest, r.get("quest_name"));
 			byQuest.computeIfAbsent(quest, k -> new HashMap<>()).computeIfAbsent(Integer.parseInt(r.get("task")), k -> new ArrayList<>()).add(r);
+			if (!r.getOrDefault("reward_unrated", "").isEmpty())
+			{
+				final Set<Integer> unrated = new HashSet<>();
+				for (String id : r.get("reward_unrated").split(";"))
+				{
+					unrated.add(Integer.parseInt(id.trim()));
+				}
+				data._unrated.put(quest, unrated);
+			}
 			if (!r.getOrDefault("reward_mystic", "").isEmpty())
 			{
 				data._mystic.put(quest, items(r.get("reward_mystic")));

@@ -165,6 +165,7 @@ jobs:
             "java/org/l2jmobius/commons/util/ConfigUpdates.java" \
             "java/org/l2jmobius/gameserver/modules/Json.java" \
             "java/org/l2jmobius/gameserver/modules/OutcomeResist.java" \
+            "java/org/l2jmobius/gameserver/modules/LootShareRules.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleException.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifest.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifestReader.java" \
@@ -361,6 +362,7 @@ jobs:
           java -cp build/test-classes TradeAdParserTest
           java -cp build/test-classes ModuleFrameworkTest
           java -cp build/test-classes OutcomeResistTest
+          java -cp build/test-classes ModuleLootShareTest
           java -cp build/test-classes LivingPopulationTest
           java -cp build/test-classes LivingTravelTest
           java -cp build/test-classes EconomyLedgerTest

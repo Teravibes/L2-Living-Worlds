@@ -218,34 +218,27 @@ final class ColdLifeQuests
 	}
 
 	/**
-	 * Miss Queen, the Adventurers' Guide, in the towns her script spawns her in: once per character she gives a bot of
-	 * levels 6 to 25 a weapon exchange coupon for trainees before its first class change and one for travelers after it,
-	 * and it takes the weapon of her list that suits its class, when that beats what it wears (else it comes back later).
-	 * A bot that wears a weapon of her list trades it back for a new coupon and takes another one of the list when that
-	 * suits it better (after a class change, say). A coupon weapon cannot be sold, so a returned one is simply gone.
+	 * Rule 2 of the weapon rules for Miss Queen, the Adventurers' Guide, in the towns her script spawns her in: once per character she gives a
+	 * bot of levels 6 to 25 a weapon exchange coupon for trainees before its first class change and one for travelers after it. It takes the
+	 * strongest weapon of her list its class may use (a tie: a type its goal class's row lists, then the lower id) and puts it in its bag,
+	 * worn or not (the Traveler weapon is its free failsafe); rule 1 then wears the strongest weapon it owns. A bot with a PK count may use
+	 * none of her weapons: it does not take the coupon, and may come back.
 	 */
 	public static void couponWeapons(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final Quests quests = context.starterQuests();
 		final GearShop shop = context.gear();
-		if ((quests == null) || (quests.book() == null) || (shop == null) || (town == null))
+		if ((quests == null) || (quests.book() == null) || (shop == null) || (town == null) || !weaponRules(bot) || (fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()) == LivingGear.HELD))
 		{
 			return;
 		}
 		final QuestBook book = quests.book();
 		final QuestBook.State state = bot.getQuests();
 		final int tier = ClassPath.tier(bot.getClassId());
+		final int goal = ClassPath.gearClass(bot.getClassId(), bot.getId());
 		for (QuestBook.Coupon coupon : book.coupons())
 		{
-			if (!coupon.towns().contains(town.name()))
-			{
-				continue;
-			}
-			final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-			final Integer worn = gear.get(LivingGear.Slot.WEAPON);
-			final boolean swap = (worn != null) && coupon.weapons().contains(worn);
-			final boolean fresh = !state.hadCoupon(coupon.id()) && coupon.gives(tier, bot.getLevel());
-			if (!fresh && !swap)
+			if (!coupon.towns().contains(town.name()) || state.hadCoupon(coupon.id()) || !coupon.gives(tier, bot.getLevel()))
 			{
 				continue;
 			}
@@ -253,60 +246,20 @@ final class ColdLifeQuests
 			for (int itemId : coupon.weapons())
 			{
 				final LivingGear.Piece piece = shop.items().piece(itemId);
-				if ((piece != null) && ((worn == null) || (itemId != worn)) && shop.wearable(itemId))
+				if ((piece != null) && shop.wearable(itemId))
 				{
 					choices.add(piece);
 				}
 			}
-			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
-			// Only the best weapon of the list, and only into the weapon slot: work it out on a copy first.
-			final List<LivingGear.Change> trial = LivingGear.wearDrops(new EnumMap<>(gear), choices, fit, bot.getLevel(), withEnchants(bot, shop.items()));
-			if (trial.isEmpty() || (trial.get(0).slot() != LivingGear.Slot.WEAPON))
+			final LivingGear.Piece chosen = WeaponRules.couponPick(choices, bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel(), goal);
+			if (chosen == null)
 			{
 				continue;
 			}
-			final LivingGear.Piece chosen = trial.get(0).piece();
-			final List<LivingGear.Change> changes = LivingGear.wearDrops(gear, List.of(chosen), fit, bot.getLevel(), withEnchants(bot, shop.items()));
-			if (changes.isEmpty())
-			{
-				continue;
-			}
-			final Map<Integer, Long> takenOff = new TreeMap<>();
-			for (int itemId : changes.get(0).removed())
-			{
-				if (book.couponOf(itemId) == null)
-				{
-					takenOff.merge(itemId, 1L, Long::sum); // its own weapon goes into its bag; a coupon weapon goes back to her
-				}
-			}
-			setGear(bot, gear, shop);
-			if (fresh)
-			{
-				state.takeCoupon(coupon.id());
-				events.add(new DecisionLog.Event(null, "Got the " + coupon.name() + " from Miss Queen in " + town.name() + " and took " + LivingGear.describe(changes.get(0), fit) + " from the Adventurers' Guild"));
-			}
-			else
-			{
-				final LivingGear.Piece old = shop.items().piece(worn);
-				events.add(new DecisionLog.Event(null, "Traded " + ((old == null) ? "its coupon weapon" : old.name()) + " back to Miss Queen in " + town.name() + " for a new coupon and took " + LivingGear.describe(changes.get(0), fit)));
-			}
-			if (!takenOff.isEmpty())
-			{
-				if (context.storage() != null)
-				{
-					pickUp(bot, takenOff, context, events);
-				}
-				else
-				{
-					long value = 0L;
-					for (int itemId : takenOff.keySet())
-					{
-						final LivingGear.Piece piece = shop.items().piece(itemId);
-						value += (piece == null) ? 0L : piece.sellPrice();
-					}
-					bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + value));
-				}
-			}
+			state.takeCoupon(coupon.id());
+			bot.getItems().takeIn(chosen.itemId(), 1L);
+			events.add(new DecisionLog.Event(null, "Got the " + coupon.name() + " from Miss Queen in " + town.name() + " and took " + chosen.name() + " from the Adventurers' Guild"));
+			wearSaved(bot, context, events);
 		}
 	}
 
@@ -910,11 +863,24 @@ final class ColdLifeQuests
 		final Map<LivingGear.Slot, Integer> worn = ((gear == null) || gear.isEmpty()) ? new EnumMap<>(LivingGear.Slot.class) : LivingGear.decode(gear);
 		final Map<LivingGear.Slot, Integer> filled = (worn == null) ? new EnumMap<>(LivingGear.Slot.class) : worn;
 		long cost = 0L;
-		for (LivingGear.Change change : LivingGear.fillGaps(filled, fitOf(shop, subClass, bot.getId(), level), level, Long.MAX_VALUE, offersIn(shop, town, bot.getId()), shop.items(), Set.of()))
+		// The weapon is the weapon rules' (not a gap to fill): the cheapest weapon its subclass may wear at its level is what an unarmed bot needs at least.
+		for (LivingGear.Change change : LivingGear.fillGaps(filled, fitOf(shop, subClass, bot.getId(), level), level, Long.MAX_VALUE, offersIn(shop, town, bot.getId()), shop.items(), java.util.EnumSet.of(LivingGear.Slot.WEAPON)))
 		{
 			cost += change.price();
 		}
-		return filled.containsKey(LivingGear.Slot.WEAPON) ? cost : Long.MAX_VALUE;
+		if (filled.containsKey(LivingGear.Slot.WEAPON))
+		{
+			return cost;
+		}
+		long cheapest = Long.MAX_VALUE;
+		for (LivingGear.Offer offer : weapons(offersIn(shop, town, bot.getId()), true))
+		{
+			if (offer.shop() && (offer.price() > 0L) && (offer.price() < cheapest) && WeaponRules.wearable(subClass, LivingSupplies.isMystic(subClass), bot.getPkKills(), level, offer.piece()))
+			{
+				cheapest = offer.price();
+			}
+		}
+		return (cheapest == Long.MAX_VALUE) ? Long.MAX_VALUE : cost + cheapest;
 	}
 
 	/**

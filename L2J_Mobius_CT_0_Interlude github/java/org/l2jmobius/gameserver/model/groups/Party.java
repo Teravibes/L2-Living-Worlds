@@ -910,10 +910,14 @@ public class Party extends AbstractPlayerGroup
 			}
 		}
 		
-		// If no members are eligible or there is no adena to distribute, exit early.
-		if (toReward.isEmpty() || (adena <= 0))
+		if (adena <= 0)
 		{
 			return;
+		}
+		// Nobody eligible (module loot rules can exclude every member): the looter keeps it, as the item picks do, rather than it vanishing.
+		if (toReward.isEmpty())
+		{
+			toReward.add(player);
 		}
 		
 		final int baseShare = adena / toReward.size(); // Calculate the base share of adena each eligible member will receive.

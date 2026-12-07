@@ -40,7 +40,6 @@
 	<coupon id="2" name="Adventurer's Weapon Exchange Coupon" item="7833" classTier="1" minLevel="6" maxLevel="25" multisell="317606003" towns="Talking Island Village,Elven Village,Dark Elf Village,Orc Village,Dwarven Village,Gludin Village,Gludio">
 		<weapon item="7822" /><!-- Traveler's Mace -->
 		<weapon item="7823" /><!-- Traveler's Dark Elven Bow -->
-		<weapon item="7824" /><!-- Traveler's Long Bow -->
 		<weapon item="7825" /><!-- Traveler's Staff -->
 		<weapon item="7826" /><!-- Traveler's Bastard Sword -->
 		<weapon item="7827" /><!-- Traveler's Wand -->

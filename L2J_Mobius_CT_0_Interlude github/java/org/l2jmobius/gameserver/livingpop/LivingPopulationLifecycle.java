@@ -592,6 +592,7 @@ final class LivingPopulationLifecycle
 		if ((_host.questBook() != null) && (_host.quests() != null) && !_host.quests().sides().isEmpty())
 		{
 			final int before = _host.questBook().quests().size();
+			ColdLife.setNewbieRewards(_host.questBook(), _host.quests().sides().keySet()); // the runner's plans carry no beginner shots
 			_host.setQuestBook(_host.questBook().without(_host.quests().sides().keySet()));
 			LOGGER.info("LivingPopulation: " + (before - _host.questBook().quests().size()) + " starter quests are walked by the quest runner instead; " + _host.questBook().quests().size() + " stay in the starter quest book.");
 		}

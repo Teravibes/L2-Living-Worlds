@@ -384,6 +384,48 @@ public final class ColdQuest
 		}
 
 		private final Map<Integer, Plan> _plans = new HashMap<>();
+		private final Map<Integer, Set<Integer>> _unrated = new HashMap<>(); // quest -> the reward items its script gives with giveItems (no quest reward rate)
+
+		/**
+		 * @param quest a quest
+		 * @param item a reward item (57 for adena)
+		 * @param count the count the plan gives
+		 * @return the count the server gives: the script's rewardItems / giveAdena(.., true) take the quest reward rate, giveItems does not (reward_unrated)
+		 */
+		public long rewarded(int quest, int item, long count)
+		{
+			return _unrated.getOrDefault(quest, Set.of()).contains(item) ? count : rewardItem(item, count);
+		}
+
+		private final Map<Integer, Map<Integer, Integer>> _mystic = new HashMap<>(); // quest -> what a mystic's reward changes (item -> count, 0 takes it out)
+
+		/**
+		 * @param quest a quest
+		 * @param reward the reward the plan gives (a fighter's)
+		 * @param mystic whether the bot is a mystic (the script's isMageClass)
+		 * @return the reward for that bot: a mystic's reward changes the items the table's reward_mystic column lists (spiritshots for soulshots, a staff for a sword)
+		 */
+		public Reward forClass(int quest, Reward reward, boolean mystic)
+		{
+			final Map<Integer, Integer> changes = mystic ? _mystic.get(quest) : null;
+			if ((changes == null) || (reward == null))
+			{
+				return reward;
+			}
+			final Map<Integer, Integer> items = new LinkedHashMap<>(reward.items());
+			changes.forEach((item, count) ->
+			{
+				if (count > 0)
+				{
+					items.put(item, count);
+				}
+				else
+				{
+					items.remove(item);
+				}
+			});
+			return new Reward(items, reward.exp(), reward.sp());
+		}
 		private final Map<Integer, String> _timers = new HashMap<>();
 		private final Map<Long, List<Integer>> _changes = new HashMap<>();
 		private final Map<Long, Long> _costs = new HashMap<>();
@@ -565,6 +607,19 @@ public final class ColdQuest
 			final int quest = Integer.parseInt(r.get("quest_id"));
 			names.put(quest, r.get("quest_name"));
 			byQuest.computeIfAbsent(quest, k -> new HashMap<>()).computeIfAbsent(Integer.parseInt(r.get("task")), k -> new ArrayList<>()).add(r);
+			if (!r.getOrDefault("reward_unrated", "").isEmpty())
+			{
+				final Set<Integer> unrated = new HashSet<>();
+				for (String id : r.get("reward_unrated").split(";"))
+				{
+					unrated.add(Integer.parseInt(id.trim()));
+				}
+				data._unrated.put(quest, unrated);
+			}
+			if (!r.getOrDefault("reward_mystic", "").isEmpty())
+			{
+				data._mystic.put(quest, items(r.get("reward_mystic")));
+			}
 			if (!r.getOrDefault("adena", "").isEmpty())
 			{
 				data._costs.put(key(quest, Integer.parseInt(r.get("task")) - 1), Long.parseLong(r.get("adena")));

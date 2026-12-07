@@ -79,6 +79,9 @@ def convert(plan_rows):
                 row.update({"reward_exp": r["reward_exp"] or "0", "reward_sp": r["reward_sp"] or "0", "next_step": "done", "reward_items": r["reward_items"]})
         if last and r.get("reward_choice"):
             row["reward_choice"] = r["reward_choice"]
+        for extra in ("reward_mystic", "reward_unrated"):
+            if last and r.get(extra):
+                row[extra] = r[extra]
         rows.append(row)
     # The runner fights a task on one ground, its first row's (ColdQuest.plan). A task whose drops live on different grounds is split into one task per
     # ground, in the plan's order (the drops are collected one ground after another): the drops (rows of one item stay together) are placed greedily, each
@@ -129,7 +132,7 @@ def convert(plan_rows):
     for qid in sorted({k[0] for k in split}):
         quest_rows = [r for r in rows if r["quest_id"] == qid]
         last = quest_rows[-1]
-        reward = {c: last.get(c) for c in ("next_step", "reward_items", "reward_exp", "reward_sp", "reward_choice") if c in last}
+        reward = {c: last.get(c) for c in ("next_step", "reward_items", "reward_exp", "reward_sp", "reward_choice", "reward_mystic", "reward_unrated") if c in last}
         shift, number = 0, {}
         for t in sorted({int(r["task"]) for r in quest_rows}):
             number[t] = t + shift

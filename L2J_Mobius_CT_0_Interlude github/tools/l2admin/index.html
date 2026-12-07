@@ -4517,7 +4517,7 @@ function lpClanHtml(c){
     '</div>' +
     '<div class="lp-cols">' +
       '<div>' + lpClanGoalsHtml(c) + '<div class="lp-section"><h4>Clan</h4>' + lpKvHtml([
-        ["Rolled size", c.size], ["Aims for level", c.ambition], ["Tithe", (c.tithe == null) ? null : (c.tithe + '%')], ["Stance", c.stance], ["Alliance", c.ally], ["Crest set", c.crest]
+        ["Rolled size", c.size], ["Aims for level", c.ambition], ["Tithe", (c.tithe == null) ? null : (c.tithe + '%' + (c.titheSet ? ' (set by a module)' : ''))], ["Stance", c.stance], ["Alliance", c.ally], ["Crest set", c.crest]
       ]) + '</div></div>' +
       '<div><div class="lp-section"><h4>Members</h4>' + roster + '</div></div>' +
     '</div>' +

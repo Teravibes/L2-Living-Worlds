@@ -45,7 +45,8 @@ import org.l2jmobius.gameserver.livingpop.ClanRules;
  * Listeners run on the thread that moved the money: keep them short and hand slow work off.
  * <p>
  * A module can also set the tithe percent for one clan ({@link #setTithePercent}). It takes effect at once, for cold and hot bots alike, and clans
- * without an override keep the server's own tithe. 0 means that clan pays no tithe.
+ * without an override keep the server's own tithe. 0 means that clan pays no tithe. An override lasts until it is cleared or the server
+ * restarts (modules are only enabled and disabled at a restart, so it never outlives the module that set it).
  */
 public class ModuleClans
 {

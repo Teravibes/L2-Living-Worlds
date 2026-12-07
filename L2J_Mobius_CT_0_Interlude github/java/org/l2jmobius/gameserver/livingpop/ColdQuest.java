@@ -384,6 +384,35 @@ public final class ColdQuest
 		}
 
 		private final Map<Integer, Plan> _plans = new HashMap<>();
+		private final Map<Integer, Map<Integer, Integer>> _mystic = new HashMap<>(); // quest -> what a mystic's reward changes (item -> count, 0 takes it out)
+
+		/**
+		 * @param quest a quest
+		 * @param reward the reward the plan gives (a fighter's)
+		 * @param mystic whether the bot is a mystic (the script's isMageClass)
+		 * @return the reward for that bot: a mystic's reward changes the items the table's reward_mystic column lists (spiritshots for soulshots, a staff for a sword)
+		 */
+		public Reward forClass(int quest, Reward reward, boolean mystic)
+		{
+			final Map<Integer, Integer> changes = mystic ? _mystic.get(quest) : null;
+			if ((changes == null) || (reward == null))
+			{
+				return reward;
+			}
+			final Map<Integer, Integer> items = new LinkedHashMap<>(reward.items());
+			changes.forEach((item, count) ->
+			{
+				if (count > 0)
+				{
+					items.put(item, count);
+				}
+				else
+				{
+					items.remove(item);
+				}
+			});
+			return new Reward(items, reward.exp(), reward.sp());
+		}
 		private final Map<Integer, String> _timers = new HashMap<>();
 		private final Map<Long, List<Integer>> _changes = new HashMap<>();
 		private final Map<Long, Long> _costs = new HashMap<>();
@@ -565,6 +594,10 @@ public final class ColdQuest
 			final int quest = Integer.parseInt(r.get("quest_id"));
 			names.put(quest, r.get("quest_name"));
 			byQuest.computeIfAbsent(quest, k -> new HashMap<>()).computeIfAbsent(Integer.parseInt(r.get("task")), k -> new ArrayList<>()).add(r);
+			if (!r.getOrDefault("reward_mystic", "").isEmpty())
+			{
+				data._mystic.put(quest, items(r.get("reward_mystic")));
+			}
 			if (!r.getOrDefault("adena", "").isEmpty())
 			{
 				data._costs.put(key(quest, Integer.parseInt(r.get("task")) - 1), Long.parseLong(r.get("adena")));

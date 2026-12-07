@@ -2502,7 +2502,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 	}
 
 	/** Side quests: raid stops wait on the raid party, side gates close a quest, the best of a reward choice, and the pick weighed by pay an hour and the quester trait. */
-	/** Quests 257 (beginner shots, village), 101 (beginner shots, weapon) and 9501 (a made-up quest: no grade shots in its plan, no beginner shots) as one-visit side quests for levels 6 to 25, plus a plain adena quest 9500. */
+	/** Quests 257 (beginner shots, village), 101 (beginner shots, weapon) and 9501 (made-up quests 9501 (soulshots for fighters, spiritshots for mystics) and 9502 (soulshots only), no beginner shots) as one-visit side quests for levels 6 to 25, plus a plain adena quest 9500. */
 	private static ColdLife.Context noobContext(Set<Integer> ids, ColdLife.PriceBook prices) throws Exception
 	{
 		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item");
@@ -2511,11 +2511,12 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		java.nio.file.Files.write(dir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests"));
 		final ColdQuest.Data data = ColdQuest.load(dir, id -> false);
 		final String levels = "\t6\t25\t\t\tyes\t\t\t\t";
-		final Map<Integer, String> rewards = Map.of(257, "57:100", 101, "57:100", 9501, "57:100;1835:1000", 9500, "57:100");
-		final List<String> rows = new ArrayList<>(List.of(header + "\tadena\tside_min\tside_max\tside_races\tside_mage\tside_repeat\tside_after\tside_classes\tside_gate\treward_choice"));
+		final Map<Integer, String> rewards = Map.of(257, "57:100", 101, "57:100", 9501, "57:100;1835:1000", 9502, "57:100;1835:1000", 9500, "57:100");
+		final Map<Integer, String> mystics = Map.of(9501, "1835:0;2509:500"); // the script's isMageClass branch: spiritshots instead of soulshots
+		final List<String> rows = new ArrayList<>(List.of(header + "\tadena\tside_min\tside_max\tside_races\tside_mage\tside_repeat\tside_after\tside_classes\tside_gate\treward_choice\treward_mystic"));
 		for (int id : new java.util.TreeSet<>(ids))
 		{
-			rows.add(questRow("quest_id", String.valueOf(id), "quest_name", "Noob Quest " + id, "quest_run", "yes", "task", "1", "kind", "deliver", "npc_id", "79501", "npc_name", "Near Seer", "npc_spawns", "79501@0,500,0", "next_step", "done", "reward_items", rewards.get(id), "reward_exp", "0") + levels);
+			rows.add(questRow("quest_id", String.valueOf(id), "quest_name", "Noob Quest " + id, "quest_run", "yes", "task", "1", "kind", "deliver", "npc_id", "79501", "npc_name", "Near Seer", "npc_spawns", "79501@0,500,0", "next_step", "done", "reward_items", rewards.get(id), "reward_exp", "0") + levels + "\t" + mystics.getOrDefault(id, ""));
 		}
 		java.nio.file.Files.write(dir.resolve("side_quests.tsv"), rows);
 		ColdQuest.loadPlans(data, dir.resolve("side_quests.tsv"), id -> false);
@@ -2606,6 +2607,32 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("a mystic's beginner spiritshots are priced as spiritshots: (100 + 3,000 x 3) / 16.67 = 546", Math.abs(ColdLife.sideWorthRatio(caster, 257, context) - 546.0) < 0.01);
 		final double ngPlan = ColdLife.sideWorthRatio(judge, 9501, noobContext(Set.of(9501), shop));
 		check("no grade shots in a plan are priced at the shop too: (100 + 1,000 x 2) / 16.67 = 126 (" + ngPlan + ")", Math.abs(ngPlan - 126.0) < 0.01);
+	
+		// A mystic fires spiritshots: it gets the priority only for a quest that pays it some, and is paid them in place of the soulshots.
+		final ColdBot mage = young.apply(8);
+		mage.setClassId(10);
+		ColdLife.progressSideQuest(mage, 0L, noobContext(Set.of(9502), shop), new ArrayList<>(), true);
+		check("a mystic gets no priority for a quest that pays only soulshots", mage.getSideRun() == null);
+		final ColdBot mage2 = young.apply(8);
+		mage2.setClassId(10);
+		ColdLife.progressSideQuest(mage2, 0L, noobContext(Set.of(9501, 9502), shop), new ArrayList<>(), true);
+		check("a mystic takes the quest whose mystic branch pays spiritshots", (mage2.getSideRun() != null) && (ColdQuest.State.decode(mage2.getSideRun()).quests().get(0) == 9501));
+		final ColdLife.Context shotContext = noobContext(Set.of(9501), shop);
+		final ColdBot mageJudge = young.apply(8);
+		mageJudge.setClassId(10);
+		mageJudge.setIncomeRate(6000.0);
+		mageJudge.setKillRate(1.0);
+		check("a mystic's quest pays 500 spiritshots at 3 adena: (100 + 1,500) / 16.67 = 96 (not 126 for the fighter's 1,000 soulshots)", Math.abs(ColdLife.sideWorthRatio(mageJudge, 9501, shotContext) - 96.0) < 0.01);
+		for (int classId : new int[] {0, 10})
+		{
+			final ColdBot got = young.apply(8);
+			got.setClassId(classId);
+			got.setSideRun(new ColdQuest.State(List.of(9501), 0, new HashMap<>()).encode());
+			final List<DecisionLog.Event> gotLog = new ArrayList<>();
+			LivingTravelTest.runUntil(got, 0L, shotContext, gotLog, b -> gotLog.stream().anyMatch(e -> e.text().startsWith("Finished the quest Noob Quest 9501")));
+			final String gave = gotLog.stream().filter(e -> e.text().startsWith("The quest Noob Quest 9501 gave")).map(DecisionLog.Event::text).findFirst().orElse("");
+			check("the hand-in pays " + ((classId == 0) ? "a fighter 1,000 soulshots" : "a mystic 500 spiritshots") + " (" + gave + ")", gave.contains(((classId == 0) ? "1,000" : "500")) && !gave.contains((classId == 0) ? "500 " : "1,000"));
+		}
 	}
 
 	static void testSideQuestPicking() throws Exception

@@ -1,6 +1,6 @@
 """Side quests for the quest runner: every quest script that is not a class change, a Saga or a pet quest, read by build_quest_steps.py's reader
 (the same reader as the class quests) with who may start it read by quest_eligibility.py. Writes side_quests.tsv (the class_quests.tsv columns plus
-side_min, side_max, side_races, side_mage, side_repeat, side_after, side_classes, side_gate, and reward_choice on the reward row) into the module's data/fight folder, where the server loads it after the Sagas
+side_min, side_max, side_races, side_mage, side_repeat, side_after, side_classes, side_gate, reward_choice and reward_mystic on the reward row) into the module's data/fight folder, where the server loads it after the Sagas
 (ColdQuest.loadPlans): a bot with nothing else to do takes one of these at random among those it may start (ColdLife.progressSideQuest).
 A quest is written only when the reader walks it (quest_run yes) and its start branch tests nothing beyond level and race; the others, with why, go to
 side_quest_todo.tsv for hand folding (side_quest_plans.tsv, read here too: hand-folded rows win over the reader's).
@@ -34,7 +34,7 @@ TODO = os.path.join(HERE, "side_quest_todo.tsv")
 HAND = os.path.join(HERE, "side_quest_plans.tsv")
 RACES = {"HUMAN": "Human", "ELF": "Elf", "DARK_ELF": "DarkElf", "ORC": "Orc", "DWARF": "Dwarf"}
 SIDE = ["side_min", "side_max", "side_races", "side_mage", "side_repeat", "side_after", "side_classes", "side_gate"]
-COLS = bpq.COLS + ["drop_pool"] + SIDE + ["reward_choice"]
+COLS = bpq.COLS + ["drop_pool"] + SIDE + ["reward_choice", "reward_mystic"]
 READER_SECONDS = 10  # a script the reader has not finished in this long is folded by hand (two loop the reader today)
 
 

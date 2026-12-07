@@ -1,4 +1,4 @@
-quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	chance	count_rule	equip_item	requires	drop_pool	ground	spawn_at	next_step	reward_items	reward_exp	reward_sp	adena	side_min	side_max	side_races	side_mage	side_repeat	side_after	side_classes	src	note	side_gate	reward_choice
+quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	chance	count_rule	equip_item	requires	drop_pool	ground	spawn_at	next_step	reward_items	reward_exp	reward_sp	adena	side_min	side_max	side_races	side_mage	side_repeat	side_after	side_classes	src	note	side_gate	reward_choice	reward_mystic
 1	Letters of Love	1	talk	30048	687:1																	2				no			L64-66			
 1	Letters of Love	2	talk	30006	688:1	687:1																2				no			L120-123			
 1	Letters of Love	3	talk	30048	1079:1	688:1																2				no			L98-101			
@@ -308,7 +308,7 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 102	Sea of Spores Fever	7	talk	30219		1132:1																12		Elf		no			L242-249			
 102	Sea of Spores Fever	8	talk	30221		1133:1																12		Elf		no			L251-258			
 102	Sea of Spores Fever	9	talk	30285		1134:1																12		Elf		no			L260-267			
-102	Sea of Spores Fever	10	talk	30284		746:1											done	743:1;1835:1000;1060:100;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		12		Elf		no			L149-195	shortcut: fighter reward (743 Sword of Sentinel + 1835:1000 soulshots); mystics get 744 Staff of Sentinel + 2509:500. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted		
+102	Sea of Spores Fever	10	talk	30284		746:1											done	743:1;1835:1000;1060:100;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		12		Elf		no			L149-195	fighter reward here; the mystic branch is in reward_mystic. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted			743:0;1835:0;744:1;2509:500
 103	Spirit of Craftsman	1	talk	30307	968:1																	11		DarkElf		no			L81-85;L98-111			
 103	Spirit of Craftsman	2	talk	30132	969:1	968:1																11		DarkElf		no			L175-181			
 103	Spirit of Craftsman	3	talk	30144	970:1	969:1																11		DarkElf		no			L212-218			
@@ -317,23 +317,23 @@ quest_id	quest_name	task	kind	npc_id	gives	takes	monster_ids	item_id	need_count	
 103	Spirit of Craftsman	6	talk	30132	972:1	971:1																11		DarkElf		no			L186-192			
 103	Spirit of Craftsman	7	hunt				20015;20020	973	1	0.5	1		has 972		spawn							11		DarkElf		no			L264-273	getRandom(10)<5 per kill; the oil 972 is used up on drop		
 103	Spirit of Craftsman	8	talk	30132	974:1	973:1																11		DarkElf		no			L197-203			
-103	Spirit of Craftsman	9	talk	30307		974:1											done	975:1;1835:1000;1060:100;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		11		DarkElf		no			L125-170	shortcut: fighter reward (1835:1000 soulshots); mystics get 2509:500. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted		
+103	Spirit of Craftsman	9	talk	30307		974:1											done	975:1;1835:1000;1060:100;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		11		DarkElf		no			L125-170	fighter reward here; the mystic branch is in reward_mystic. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted			1835:0;2509:500
 104	Spirit of Mirrors	1	talk	30017	748:3																	10		Human		no			L81-87;L98-113			
 104	Spirit of Mirrors	2	hunt				27003	1135	1	1	1	748			spawn							10		Human		no			L212-262	the oak wand 748 must be wielded in the right hand; each kill uses up one wand. Talking to Arnold/Johnstone/Kenyos (cond 2) is not needed for the kills or the hand-in		
 104	Spirit of Mirrors	2	hunt				27004	1136	1	1	1	748			spawn							10		Human		no			L212-262	the oak wand 748 must be wielded in the right hand; each kill uses up one wand. Talking to Arnold/Johnstone/Kenyos (cond 2) is not needed for the kills or the hand-in		
 104	Spirit of Mirrors	2	hunt				27005	1137	1	1	1	748			spawn							10		Human		no			L212-262	the oak wand 748 must be wielded in the right hand; each kill uses up one wand. Talking to Arnold/Johnstone/Kenyos (cond 2) is not needed for the kills or the hand-in		
-104	Spirit of Mirrors	3	talk	30017		1135:-1;1136:-1;1137:-1											done	747:1;1060:100;1835:1000;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		10		Human		no			L127-176	shortcut: fighter reward (1835:1000 soulshots); mystics get 2509:500. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted		
+104	Spirit of Mirrors	3	talk	30017		1135:-1;1136:-1;1137:-1											done	747:1;1060:100;1835:1000;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		10		Human		no			L127-176	fighter reward here; the mystic branch is in reward_mystic. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted			1835:0;2509:500
 105	Skirmish with the Orcs	1	talk	30218	1836:1																	10		Elf		no			L87-91;L104-119	shortcut: the script hands one of orders 1836-1839 at random (equal chances); plan takes the first, 1836 = Kaboo Chief Uoph 27059		
 105	Skirmish with the Orcs	2	hunt				27059	1844	1	1	1		has 1836		spawn							10		Elf		no			L214-225	every kill of the matching chief gives the torc (cond 1)		
 105	Skirmish with the Orcs	3	talk	30218	1840:1	1844:1;1836:1																10		Elf		no			L127-137	shortcut: the script hands one of orders 1840-1843 at random (equal chances); plan takes the first, 1840 = Kaboo Chief Turel 27064		
 105	Skirmish with the Orcs	4	hunt				27064	1845	1	1	1		has 1840		spawn							10		Elf		no			L226-235	every kill of the matching chief gives the torc (cond 3)		
-105	Skirmish with the Orcs	5	talk	30218		1845:1;1840:1											done	981:1;1060:100;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		10		Elf		no			L142-190	shortcut: fighter reward (981 Red Sunset Sword); mystics get 754 Red Sunset Staff. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted		
+105	Skirmish with the Orcs	5	talk	30218		1845:1;1840:1											done	981:1;1060:100;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		10		Elf		no			L142-190	fighter reward here; the mystic branch is in reward_mystic. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted			981:0;754:1
 106	Forgotten Truth	1	talk	30358	984:1																	10		DarkElf		no			L80-84;L97-111			
 106	Forgotten Truth	2	talk	30133	985:1	984:1																10		DarkElf		no			L182-188			
 106	Forgotten Truth	3	hunt				27070	986	1	0.2	1		has 985;lacks 986		spawn							10		DarkElf		no			L221-238	getRandom(100)<20 per kill, cond 2; first success gives the scroll, the next the tablet		
 106	Forgotten Truth	3	hunt				27070	987	1	0.2	1		has 985;has 986;lacks 987		spawn							10		DarkElf		no			L221-238	second success of the same 20% roll		
 106	Forgotten Truth	4	talk	30133	988:1	985:1;986:1;987:1																10		DarkElf		no			L193-201			
-106	Forgotten Truth	5	talk	30358		988:1											done	989:1;1060:100;1835:1000;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		10		DarkElf		no			L132-176	shortcut: fighter reward (1835:1000 soulshots); mystics get 2509:500. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted		
+106	Forgotten Truth	5	talk	30358		988:1											done	989:1;1060:100;1835:1000;4412:10;4413:10;4414:10;4415:10;4416:10	0	0		10		DarkElf		no			L132-176	fighter reward here; the mystic branch is in reward_mystic. newbie shots (5789:7000 / 5790:3000, only when player.isNewbie) not counted			1835:0;2509:500
 107	Merciless Punishment	1	talk	30568	1553:1																	12		Orc		no			L77-82;L115-129			
 107	Merciless Punishment	2	talk	30580																		12		Orc		no			L188-196	needed to reach cond 2		
 107	Merciless Punishment	3	hunt				27041	1557	1	1	1		has 1553		spawn							12		Orc		no			L219-224	any kill of the messenger while cond 2 gives the letter		

@@ -1525,7 +1525,9 @@ final class ColdLifeQuests
 		}
 		final ColdQuest.Plan plan = context.quests().plan(quest);
 		final ColdQuest.Task last = ((plan == null) || plan.tasks().isEmpty()) ? null : plan.tasks().get(plan.tasks().size() - 1);
-		if ((last != null) && ((last.reward() != null) && last.reward().keySet().stream().anyMatch(id -> ColdLife.noGradeShot(id) != 0)))
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		final ColdQuest.Reward paid = (last == null) ? null : context.quests().forClass(quest, ColdQuest.best(last, null), mystic);
+		if ((paid != null) && paid.items().keySet().stream().anyMatch(id -> (ColdLife.noGradeShot(id) != 0) && ((ColdLife.noGradeShot(id) == 2509) == mystic))) // only the shots it fires
 		{
 			return 1;
 		}
@@ -1600,7 +1602,7 @@ final class ColdLifeQuests
 		final double perExp = adenaPerExp(bot, context);
 		final double hunt = bot.getIncomeRate() * (Double.isNaN(perExp) ? 1.0 : (1.0 + POTION_EXP_WEIGHT));
 		final ColdQuest.Task last = plan.tasks().get(plan.tasks().size() - 1);
-		double reward = rewardWorth(bot, context).applyAsDouble(ColdQuest.best(last, rewardWorth(bot, context)));
+		double reward = rewardWorth(bot, context).applyAsDouble(context.quests().forClass(quest, ColdQuest.best(last, rewardWorth(bot, context)), LivingSupplies.isMystic(bot.getClassId())));
 		for (QuestBook.Reward shots : newbiePayable(bot, quest)) // the beginner shots the plan does not carry
 		{
 			reward += itemWorth(bot, shots.itemId(), shots.rated() ? ColdQuest.rewardItem(shots.itemId(), shots.count()) : shots.count(), context);
@@ -2619,7 +2621,8 @@ final class ColdLifeQuests
 			events.add(new DecisionLog.Event(null, "Earned its clan " + points + " reputation"));
 		}
 		final Map<Integer, Long> items = new TreeMap<>();
-		for (Map.Entry<Integer, Integer> item : step.reward().entrySet()) // the reward it got (the best of a choice)
+		final ColdQuest.Reward given = context.quests().forClass(step.done(), new ColdQuest.Reward(step.reward(), 0L, 0L), LivingSupplies.isMystic(bot.getClassId())); // a mystic's shots and staff, as the script's isMageClass gives them
+		for (Map.Entry<Integer, Integer> item : given.items().entrySet()) // the reward it got (the best of a choice)
 		{
 			if ((item.getKey() == 57) || (item.getValue() <= 0))
 			{

@@ -322,6 +322,7 @@ jobs:
           java -cp build/test-classes PhantomRaidRingTest
           java -cp build/test-classes PhantomAlliedRulesTest
           java -cp build/test-classes LivingShoppingTest
+          java -cp build/test-classes BotPurseTest
           java -cp build/test-classes LivingCraftingTest
           java -cp build/test-classes LivingTradeTest
           java -cp build/test-classes LivingListsTest

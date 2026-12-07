@@ -599,7 +599,7 @@ final class ColdLifeQuests
 	 */
 	static String[] skillErrand(ColdBot bot, Town town, Context context)
 	{
-		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot), context), context);
+		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot, context), context), context);
 		if ((lesson == null) || (lesson.learned().size() < SKILL_TRIP_MIN) || !skillTripDue(bot, lesson))
 		{
 			return new String[2];
@@ -675,7 +675,7 @@ final class ColdLifeQuests
 		}
 		// A bot the gatekeepers teleport for free needs no money for the way. Otherwise the fees of the whole route leave at
 		// least the reserve floor, the money it leaves the master's town with for the way back out.
-		if ((route != null) && (freeTeleport(bot, context) || ((route.fee() + context.supply().reserveFloor()) <= purse(bot))))
+		if ((route != null) && (freeTeleport(bot, context) || ((route.fee() + context.supply().reserveFloor()) <= purse(bot, context))))
 		{
 			return null;
 		}
@@ -2717,7 +2717,7 @@ final class ColdLifeQuests
 			return null;
 		}
 		final ZoneCatalog.Route route = context.catalog().guideRoute(town);
-		final boolean reachable = (route != null) && (freeTeleport(bot, context) || ((route.fee() + context.supply().reserveFloor()) <= purse(bot)));
+		final boolean reachable = (route != null) && (freeTeleport(bot, context) || ((route.fee() + context.supply().reserveFloor()) <= purse(bot, context)));
 		return reachable ? ("get the Newbie Helper's buffs at level " + bot.getLevel()) : null;
 	}
 

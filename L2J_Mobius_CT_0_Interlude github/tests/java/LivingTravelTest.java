@@ -2172,7 +2172,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		runUntil(swapper, 0L, exchange, swapLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
 		check("where the exchange swaps a coupon it buys no bridge", swapper.getGear().contains("weapon:16") && swapLog.stream().noneMatch(e -> e.text().startsWith("Bought Long Sword")));
 
-		// Second-hand stock gone and no shop sells it at that price: nothing bought as a bridge, nothing lost.
+		// Second-hand stock gone and no shop sells it at that price: nothing is charged for it, and the visit plans again without it.
 		ColdLife.setGearRules(GearRules.Params.defaults());
 		try
 		{
@@ -2194,7 +2194,7 @@ public class LivingTravelTest extends LivingTestFixtures
 			final List<DecisionLog.Event> lateLog = new ArrayList<>();
 			ColdLife.advance(late, 0L, 0L, goneContext, lateLog);
 			runUntil(late, 0L, goneContext, lateLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-			check("a second-hand weapon that is gone is not charged: nothing is bought this visit, the shop's one on the next", lateLog.stream().noneMatch(e -> e.text().contains("second-hand")) && !late.getGear().contains("weapon:") && (late.getAdena() >= 5_300L - 2_000L));
+			check("a second-hand weapon that is gone is not charged: the visit re-plans without it and buys the shop's one at once", lateLog.stream().noneMatch(e -> e.text().contains("second-hand")) && late.getGear().contains("weapon:11") && lateLog.stream().anyMatch(e -> e.text().equals("Bought Long Sword (weapon, no grade, P.Atk 30, +30) in Alpha for 5,000 adena")) && (late.getAdena() == 300L));
 		}
 		finally
 		{

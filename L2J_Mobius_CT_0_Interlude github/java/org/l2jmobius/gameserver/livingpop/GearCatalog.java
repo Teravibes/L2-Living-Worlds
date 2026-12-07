@@ -531,6 +531,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 
 	/** The shadow weapons each town's exchange gives, by town and coupon. */
 	private final Map<String, List<LivingGear.Piece>> _exchanges = new ConcurrentHashMap<>();
+	private final Map<String, ArmorRules.Graph> _graphs = new ConcurrentHashMap<>(); // the no grade armor exchange chains: per town name, "" for every town's together
 
 	/**
 	 * Drops every cache built from the gear allow-list, the shop lists or the spawns when FakePlayerGearFilter has been invalidated
@@ -552,6 +553,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 				_offers.clear();
 				_wishOffers.clear();
 				_exchanges.clear();
+				_graphs.clear();
 				_tradePool = null;
 				_smithings = null;
 				_unseals = null;
@@ -561,6 +563,95 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 				_filterVersion = version;
 			}
 		}
+	}
+
+	/** The multisell of the weapon, armor and accessory merchants that exchanges a no grade piece and adena for the next one. */
+	private static final int NG_EXCHANGE_LIST = 3;
+
+	private static volatile ArmorRules.Targets TARGETS;
+
+	/**
+	 * Reads the D grade armor and jewelry targets (gear_targets.tsv).
+	 * @param file the table, or null or blank for none (a D grade bot then buys no armor by them)
+	 */
+	public static void loadTargets(String file)
+	{
+		ArmorRules.Targets table = null;
+		if ((file != null) && !file.isBlank())
+		{
+			try
+			{
+				table = ArmorRules.Targets.parse(java.nio.file.Files.readAllLines(java.nio.file.Path.of(file), java.nio.charset.StandardCharsets.UTF_8));
+			}
+			catch (Exception e)
+			{
+				LOGGER.warning("LivingPopulation: could not read the gear targets " + file + ": " + e.getMessage());
+			}
+		}
+		TARGETS = table;
+	}
+
+	@Override
+	public ArmorRules.Targets armorTargets()
+	{
+		return TARGETS;
+	}
+
+	/**
+	 * The no grade armor and jewelry exchange chains (multisell 3), read once per town: a piece and adena for the next piece up. Weapons are left out
+	 * (the weapon rules decide them).
+	 * @param town the town whose exchange merchants are meant, or null for every town's (the price caps use that one)
+	 * @return the chains, with the lowest NPC shop price behind each piece
+	 */
+	@Override
+	public ArmorRules.Graph exchangeGraph(Town town)
+	{
+		syncFilter();
+		return ready() ? _graphs.computeIfAbsent((town == null) ? "" : town.name(), name -> buildGraph(town)) : buildGraph(town); // not kept while the allow-list is still loading
+	}
+
+	private ArmorRules.Graph buildGraph(Town town)
+	{
+		final List<ArmorRules.Exchange> found = new ArrayList<>();
+		for (ListContainer list : MultisellData.getInstance().getLists())
+		{
+			if ((list.getListId() != NG_EXCHANGE_LIST) || (list.getNpcsAllowed() == null) || ((town != null) && !near(merchantSpots(list.getNpcsAllowed()), town)))
+			{
+				continue;
+			}
+			for (Entry entry : list.getEntries())
+			{
+				if ((entry.getIngredients().size() != 2) || (entry.getProducts().size() != 1))
+				{
+					continue;
+				}
+				final int first = entry.getIngredients().get(0).getItemId();
+				final int second = entry.getIngredients().get(1).getItemId();
+				final int from = (second == 57) ? first : second;
+				final long adena = entry.getIngredients().get((second == 57) ? 1 : 0).getItemCount();
+				final int to = entry.getProducts().get(0).getItemId();
+				final LivingGear.Piece piece = piece(from);
+				if (((first != 57) && (second != 57)) || (piece == null) || (piece.kind() == LivingGear.Kind.WEAPON) || (piece.grade() != 0) || !wearable(to) || (piece(to).kind() == LivingGear.Kind.WEAPON))
+				{
+					continue;
+				}
+				found.add(new ArmorRules.Exchange(from, to, adena));
+			}
+		}
+		return new ArmorRules.Graph(found, this::vendorPrice);
+	}
+
+	/** @return what a no grade armor or jewelry piece costs through the NPC shops and the exchange (the dearest a second-hand one may be priced), 0 for any other piece */
+	public long exchangeCost(int itemId)
+	{
+		final ArmorRules.Graph graph = exchangeGraph(null);
+		return graph.has(itemId) ? graph.cost(itemId) : 0L;
+	}
+
+	/** @return what a second-hand price of a piece comes to once held to the NPC route's cost (no grade armor and jewelry in the exchange chains; anything else unchanged) */
+	public long capSecondHand(int itemId, long price)
+	{
+		return exchangeGraph(null).cap(itemId, price);
 	}
 
 	@Override
@@ -770,7 +861,8 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		{
 			if (!listed.contains(piece.itemId()))
 			{
-				offers.add(new LivingGear.Offer(piece, tradePrice(ItemData.getInstance().getTemplate(piece.itemId())), false));
+				final long price = tradePrice(ItemData.getInstance().getTemplate(piece.itemId()));
+				offers.add(new LivingGear.Offer(piece, (price <= 0L) ? price : capSecondHand(piece.itemId(), price), false));
 			}
 		}
 		return List.copyOf(offers);
@@ -1005,7 +1097,8 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			if (!sold.containsKey(piece.itemId()))
 			{
 				final long price = tradePrice(ItemData.getInstance().getTemplate(piece.itemId()));
-				offers.add(new LivingGear.Offer(piece, ((_tradePercent == 100) || (price <= 0L)) ? price : Math.max(1L, (price / 100L) * _tradePercent + ((price % 100L) * _tradePercent) / 100L), false)); // GearTradePricePercent (FPC-540)
+				final long asked = ((_tradePercent == 100) || (price <= 0L)) ? price : Math.max(1L, (price / 100L) * _tradePercent + ((price % 100L) * _tradePercent) / 100L); // GearTradePricePercent (FPC-540)
+				offers.add(new LivingGear.Offer(piece, (asked <= 0L) ? asked : capSecondHand(piece.itemId(), asked), false)); // a no grade piece costs no more than the exchange route
 			}
 		}
 		return offers;

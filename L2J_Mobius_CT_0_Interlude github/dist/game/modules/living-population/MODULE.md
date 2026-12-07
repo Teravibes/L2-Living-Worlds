@@ -409,6 +409,32 @@ decides, not its final one. If the table fails to load the server logs an error 
 
 Dual swords (the blacksmith's, not shadow) are pursued only by classes whose row trains `DUAL`; shadow duals follow the rules above.
 
+## Armor and jewelry rules
+
+One rule set decides every living bot's armor and jewelry, by the grade its level allows (`ArmorRules`; a real player's character on autopilot keeps
+the older planner below). The same visit order always holds: supplies for the next hunt, then the weapon rules' weapon, then armor, then jewelry.
+
+- **No grade (levels 1 to 19):** the cheapest route to the top piece of each slot, through the NPC exchange (`multisell/003.xml`, the weapon,
+  armor and accessory merchants: the worn piece and adena for the next piece up). Several steps a visit when it can pay them. The only shortcut is
+  a chain piece bought from another bot or a crafter (second-hand) below what the exchange would cost, exchanged up from there; an NPC shop sells
+  it a starting piece only when it has no lower piece to trade in. No weapon exchanges (the weapon rules and the adventurer's weapon cover it);
+  armor before jewelry. The exchanged piece is given up, not sold. A town without these merchants buys the best good upgrade, as before.
+- **Price cap:** no second-hand no grade piece is priced above what it costs through the NPCs (its shop price, or the cost of the piece it is
+  exchanged from plus the exchange's adena, recursively): the "from another player" price, the trader's stock price and bot listings.
+- **D grade (20 to 39), in this order:** (1) supplies; (2) armor targets, bought straight to the target slot by slot with no piece on the way:
+  chest and legs of the value set (heavy: Mithril Breastplate and Gaiters; light: Mithril Banded Mail and Gaiters; robe: Tunic and Stockings of
+  Knowledge; a tank wears the heavy set), helmet, gloves, boots and shield (a class that carries one) the top D piece an NPC shop sells; a mage's
+  second-hand Gloves of Knowledge count; (3) a D weapon stronger than its shadow D only after the armor targets (a bot with no usable weapon buys
+  first), and it saves for none in the last 3 levels before C; (4) jewelry last, one piece per town visit, the most M.Def for each adena, target the
+  Elven Necklace, Earring and Ring; (5) a luxury chest or legs piece (Brigandine, Manticore Skin, Elven Mithril) only when wealthy: the targets
+  are done and after supplies, the weapon reserve and the next grade's cheapest shadow weapon the money still covers it. One luxury piece at a
+  time. The targets are `data/gear_targets.tsv`, written by `tools/gear_data/gear_targets.py` (every target is a shop item).
+- **C grade and up:** armor and jewelry only from supply (crafters, second-hand, other bots, drops), only as upgrades, only with money above the
+  weapon reserve. Never from an NPC shop. A living bot holds no money for the next grade's armor (`GradeSaveLevels` still serves autopilot rows).
+- **Every grade:** it wears the best piece it owns for its role and sells what it replaced. The second-hand market (the town trader's stock) is
+  always open to living bots; it no longer depends on `GearRules`.
+- **A second-hand piece gone at purchase** (another bot took it): the visit plans again without it, so the next best is bought in the same visit.
+
 ## Smoothed supply rates (`SmoothSupplyRates`)
 
 The rates a cold bot plans its stock by (kills a minute, potions wanted and drunk an hour, shots a kill, adena an hour) are running
@@ -446,7 +472,8 @@ Field phantoms have no saved gear; they rebuild it from the same allow-list at e
 
 ## Gear rules (`GearRules`)
 
-How a bot chooses its gear the way a player does. **Off by default** (`GearRules = False`): bots then buy as before
+How a real player's character on autopilot chooses what to buy (a living bot's shopping follows the armor and weapon rules above instead, and it always
+has the second-hand market; with this switch on, a living bot's pick-up of dropped armor still weighs chests by role as below). **Off by default** (`GearRules = False`): the autopilot row then buys as before
 (the gear milestone, payback within a horizon, then the stat rule). On, the rules take the place of that planner:
 
 - **One shopping list a town visit:** weapon first, then armor (chest, legs, head, gloves, feet, shield), then jewelry.

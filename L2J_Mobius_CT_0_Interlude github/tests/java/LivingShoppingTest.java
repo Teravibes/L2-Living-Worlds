@@ -2131,11 +2131,12 @@ public class LivingShoppingTest extends LivingTestFixtures
 		offStock.put("Alpha", new HashMap<>(Map.of(11, 1L)));
 		final ColdLife.Context offContext = traderContext(100, offStock, 20L);
 		final ColdBot offBot = bot(15, "Near Woods", 30_000L, 10L, 2L, 5000);
+		offBot.setId(-1L); // an autopilot row: a living bot always has the second-hand market, only an autopilot row follows the GearRules switch
 		offBot.setGear("weapon:10,chest:20,legs:21");
 		final List<DecisionLog.Event> offLog = new ArrayList<>();
 		ColdLife.advance(offBot, 0L, 0L, offContext, offLog);
 		LivingTravelTest.runUntil(offBot, 0L, offContext, offLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		check("with the gear rules off no bot buys second-hand", offLog.stream().noneMatch(e -> e.text().contains("second-hand")));
+		check("with the gear rules off no autopilot row buys second-hand", offLog.stream().noneMatch(e -> e.text().contains("second-hand")));
 		ColdLife.setGearRules(GearRules.Params.defaults());
 		try
 		{
@@ -2160,7 +2161,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 				check("a second-hand weapon in the town's stock, cheaper than the shop's equal one, is bought", bot.getGear().startsWith("weapon:11") && log.stream().anyMatch(e -> e.text().equals("Bought Long Sword (weapon, no grade, P.Atk 30, +10) second-hand in Alpha for 4,000 adena")) && (stock.get("Alpha").get(11) == 0L));
 		// One second-hand ring in stock and two empty ring slots: the second pick finds it gone, is refunded and buys nothing.
 		final Map<String, Map<Integer, Long>> oneRing = new HashMap<>();
-		oneRing.put("Alpha", new HashMap<>(Map.of(40, 1L)));
+		oneRing.put("Alpha", new HashMap<>(Map.of(41, 1L))); // the better ring: a living bot picks the best M.Def it can afford, so the stocked ring must be the one both slots want
 		final ColdLife.Context ringContext = traderContext(100, oneRing, 20L);
 		final ColdBot ringer = bot(15, "Near Woods", 30_000L, 10L, 2L, 5000);
 		ringer.setGear("weapon:11,chest:24");
@@ -2168,9 +2169,9 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final List<DecisionLog.Event> ringLog = new ArrayList<>();
 		ColdLife.advance(ringer, 0L, 0L, ringContext, ringLog);
 		LivingTravelTest.runUntil(ringer, 0L, ringContext, ringLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
-		final long ringsWorn = java.util.Arrays.stream(ringer.getGear().split(",")).filter(pair -> pair.endsWith(":40")).count();
+		final long ringsWorn = java.util.Arrays.stream(ringer.getGear().split(",")).filter(pair -> pair.endsWith(":41")).count();
 		final long usedBuys = ringLog.stream().filter(e -> e.text().contains("second-hand")).count();
-		check("a second-hand piece already taken this visit is not bought from nothing", (oneRing.get("Alpha").get(40) == 0L) && (usedBuys == 1L) && (ringsWorn >= 1L) && (ringer.getAdena() <= ringerBefore)); // shortcut: the refund's amount is not pinned (a shop ring and supplies move the purse too); pin it with a ledger check if this path changes
+		check("a second-hand piece already taken this visit is not bought from nothing", (oneRing.get("Alpha").get(41) == 0L) && (usedBuys == 1L) && (ringsWorn >= 1L) && (ringer.getAdena() <= ringerBefore)); // shortcut: the refund's amount is not pinned (a shop ring and supplies move the purse too); pin it with a ledger check if this path changes
 		check("the pieces it outgrew go to the trader, the vendor-only one to the vendor", (stock.get("Alpha").getOrDefault(20, 0L) == 1L) && (stock.get("Alpha").getOrDefault(21, 0L) == 1L) && !stock.get("Alpha").containsKey(10));
 	}
 

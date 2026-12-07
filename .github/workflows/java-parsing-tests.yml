@@ -300,6 +300,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/Augments.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/WeaponRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ArmorRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownWalks.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownErrands.java" \
             "java/org/l2jmobius/gameserver/config/EnchantRates.java" \
@@ -379,6 +380,7 @@ jobs:
           java -cp build/test-classes PlayerGearRulesTest
           java -cp build/test-classes QuestBookTest
           java -cp build/test-classes WeaponRulesTest
+          java -cp build/test-classes ArmorRulesTest
           java -cp build/test-classes ResolverShutdownTest
           java -cp build/test-classes LivingShoutsTest
           java -cp build/test-classes RelationshipsTest

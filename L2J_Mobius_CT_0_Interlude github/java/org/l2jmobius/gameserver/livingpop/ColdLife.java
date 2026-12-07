@@ -330,6 +330,21 @@ public final class ColdLife
 			return GearRules.NO_TABLE;
 		}
 
+		/** @return the D grade armor and jewelry targets (gear_targets.tsv), or null when none is loaded */
+		default ArmorRules.Targets armorTargets()
+		{
+			return null;
+		}
+
+		/**
+		 * @param town a town, or null for every town together
+		 * @return the no grade armor and jewelry exchange chains of the town's exchange merchants (multisell 3)
+		 */
+		default ArmorRules.Graph exchangeGraph(Town town)
+		{
+			return new ArmorRules.Graph(List.of(), id -> 0L);
+		}
+
 		/** @return the server's augmentation rules, or null when bots do not augment (no item data) */
 		default Augments.Rules augments()
 		{
@@ -2195,7 +2210,7 @@ public final class ColdLife
 			return false;
 		}
 		final long budget = upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve(); // what its gear shopping may spend (shopGear)
-		for (LivingGear.Offer offer : withUsed(offersIn(shop, town, bot.getId()), town, context, shop))
+		for (LivingGear.Offer offer : withUsed(bot, offersIn(shop, town, bot.getId()), town, context, shop))
 		{
 			if ((offer.piece().itemId() == weapon.itemId()) && (offer.price() > 0L) && (offer.price() <= budget))
 			{
@@ -4139,9 +4154,9 @@ public final class ColdLife
 	}
 
 	/** See {@link ColdLifeShopping#withUsed}. */
-	static List<LivingGear.Offer> withUsed(List<LivingGear.Offer> base, Town town, Context context, GearShop shop)
+	static List<LivingGear.Offer> withUsed(ColdBot bot, List<LivingGear.Offer> base, Town town, Context context, GearShop shop)
 	{
-		return ColdLifeShopping.withUsed(base, town, context, shop);
+		return ColdLifeShopping.withUsed(bot, base, town, context, shop);
 	}
 
 	/** See {@link ColdLifeShopping#wearDrops}. */

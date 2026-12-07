@@ -418,7 +418,7 @@ the older planner below). The same visit order always holds: supplies for the ne
   armor and accessory merchants: the worn piece and adena for the next piece up). Several steps a visit when it can pay them. The only shortcut is
   a chain piece bought from another bot or a crafter (second-hand) below what the exchange would cost, exchanged up from there; an NPC shop sells
   it a starting piece only when it has no lower piece to trade in. No weapon exchanges (the weapon rules and the adventurer's weapon cover it);
-  armor before jewelry. The exchanged piece is given up, not sold. A town without these merchants buys the best good upgrade, as before.
+  armor before jewelry. The exchanged piece is given up, not sold. A town without these merchants (all but the five starter villages, Gludin and Gludio) buys the best good upgrade, as before.
 - **Price cap:** no second-hand no grade piece is priced above what it costs through the NPCs (its shop price, or the cost of the piece it is
   exchanged from plus the exchange's adena, recursively): the "from another player" price, the trader's stock price and bot listings.
 - **D grade (20 to 39), in this order:** (1) supplies; (2) armor targets, bought straight to the target slot by slot with no piece on the way:
@@ -428,7 +428,7 @@ the older planner below). The same visit order always holds: supplies for the ne
   first), and it saves for none in the last 3 levels before C; (4) jewelry last, one piece per town visit, the most M.Def for each adena, target the
   Elven Necklace, Earring and Ring; (5) a luxury chest or legs piece (Brigandine, Manticore Skin, Elven Mithril) only when wealthy: the targets
   are done and after supplies, the weapon reserve and the next grade's cheapest shadow weapon the money still covers it. One luxury piece at a
-  time. The targets are `data/gear_targets.tsv`, written by `tools/gear_data/gear_targets.py` (every target is a shop item).
+  time. The targets are `data/gear_targets.tsv`, written by `tools/gear_data/gear_targets.py` (every target is a shop item); without that file (an error at start) a D grade bot shops by the older rule.
 - **C grade and up:** armor and jewelry only from supply (crafters, second-hand, other bots, drops), only as upgrades, only with money above the
   weapon reserve. Never from an NPC shop. A living bot holds no money for the next grade's armor (`GradeSaveLevels` still serves autopilot rows).
 - **Every grade:** it wears the best piece it owns for its role and sells what it replaced. The second-hand market (the town trader's stock) is

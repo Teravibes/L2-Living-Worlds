@@ -585,7 +585,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			}
 			catch (Exception e)
 			{
-				LOGGER.warning("LivingPopulation: could not read the gear targets " + file + ": " + e.getMessage());
+				LOGGER.severe("LivingPopulation: could not read the gear targets " + file + " (" + e.getMessage() + "); D grade bots shop by the older rule until it is fixed.");
 			}
 		}
 		TARGETS = table;
@@ -795,7 +795,8 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		syncFilter();
 		final List<LivingGear.Offer> all = (town == null) ? tradeOffers(Map.of()) : townOffers(town);
 		final TradeBlock blocked = _tradeBlocked;
-		final Set<Integer> stocked = (town == null) ? Set.of() : _stockFirst.apply(town.name());
+		final boolean autopilot = (buyer < 0L) && (buyer != NO_BUYER) && (ColdLife._gearRules == null); // an autopilot row has no second-hand offers without GearRules, so the stock hides nothing from it
+		final Set<Integer> stocked = ((town == null) || autopilot) ? Set.of() : _stockFirst.apply(town.name());
 		final List<LivingGear.Offer> open = new ArrayList<>(all.size());
 		for (LivingGear.Offer offer : all)
 		{

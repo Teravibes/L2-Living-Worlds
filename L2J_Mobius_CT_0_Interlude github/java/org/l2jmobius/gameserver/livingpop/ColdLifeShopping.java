@@ -784,8 +784,8 @@ final class ColdLifeShopping
 
 	/**
 	 * What a living bot buys or exchanges for armor and jewelry (ArmorRules), by the grade its level allows: no grade, the exchange chains; D, the
-	 * targets and then jewelry and luxury; C and up, supply only above the weapon reserve. Without the exchange merchants in the town, or without
-	 * the targets file, it shops as the older rule did (the best good upgrade it can afford).
+	 * targets and then jewelry and luxury; C and up, supply only above the weapon reserve. In a town without the exchange merchants (all but the
+	 * starter villages, Gludin and Gludio), or without the targets file (an install error, logged at load), it shops by the older rule.
 	 * @param exchanges receives the changes that are exchanges (the old piece is given up, not sold, and nothing is bought)
 	 * @return what it bought, in order
 	 */
@@ -820,7 +820,7 @@ final class ColdLifeShopping
 		}
 		if (plan == null)
 		{
-			return LivingGear.shop(gear, fit, bot.getLevel(), budget, armor, items, locked);
+			return LivingGear.shop(gear, fit, bot.getLevel(), budget, armor, items, locked); // no exchange merchant in this town, or no targets table (an install error, logged at load): the older rule
 		}
 		final List<LivingGear.Change> changes = new ArrayList<>();
 		for (ArmorRules.Step step : plan.steps())
@@ -862,7 +862,7 @@ final class ColdLifeShopping
 			final ArmorRules.Graph graph = shop.exchangeGraph(town);
 			if (graph.nodes().isEmpty())
 			{
-				return LivingGear.wish(gear, fit, bot.getLevel(), armor, items, maxPrice);
+				return LivingGear.wish(gear, fit, bot.getLevel(), armor, items, maxPrice); // no exchange merchant here (outside the starter villages, Gludin and Gludio): the older wish
 			}
 			final List<ArmorRules.Step> steps = ArmorRules.ng(graph, copy, fit, Long.MAX_VALUE / 4L, armor, retailIn(offersIn(shop, town, bot.getId())), items, Set.of()).steps();
 			return steps.isEmpty() ? null : steps.get(0).change();
@@ -874,7 +874,7 @@ final class ColdLifeShopping
 		final ArmorRules.Targets targets = shop.armorTargets();
 		if (targets == null)
 		{
-			return LivingGear.wish(gear, fit, bot.getLevel(), armor, items, maxPrice);
+			return LivingGear.wish(gear, fit, bot.getLevel(), armor, items, maxPrice); // no targets table (an install error, logged at load): the older wish
 		}
 		final ArmorRules.Plan plan = ArmorRules.d(targets, copy, fit, Long.MAX_VALUE / 4L, 0L, armor, items, Set.of());
 		for (ArmorRules.Step step : plan.steps())

@@ -758,10 +758,11 @@ function lpOverviewHtml(){
     lpTileHtml("Live now", lpNum(bots.filter(b => b.hot).length), 'near a player') +
     '</div>';
   const top = bots.slice().sort(LP_SORTS.level.cmp).slice(0, 6);
+  // The gear sits on its own line under the name: beside it, 8 icons left a narrow card almost no room for the name.
   const leaders = '<div class="lp-card lp-section"><h4>Highest level</h4><div class="lp-roster">' + top.map((b, i) =>
     '<div class="lp-row" data-lp-bot="' + escapeHtml(String(b.id)) + '"><div class="lp-rank' + (i < 3 ? ' top' + (i + 1) : '') + '">' + (i + 1) + '</div>' +
-    '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(b.name)) + '</div><div class="lp-row-sub">' + escapeHtml(lpClassName(b.classId)) + '</div></div>' +
-    '<div class="lp-rank-gear">' + lpGearStripHtml(b, 8) + '</div><div class="lp-row-lv">Lv ' + escapeHtml(String(b.level)) + '</div></div>').join('') + '</div>' +
+    '<div class="lp-row-main"><div class="lp-row-name">' + escapeHtml(String(b.name)) + '</div><div class="lp-row-sub">' + escapeHtml(lpClassName(b.classId)) + '</div>' +
+    '<div class="lp-row-gear">' + lpGearStripHtml(b, 8) + '</div></div><div class="lp-row-lv">Lv ' + escapeHtml(String(b.level)) + '</div></div>').join('') + '</div>' +
     '<button type="button" class="btn btn-ghost lp-btn" data-go="__lp_rank">All rankings</button></div>';
   const all = bots.length;
   const manage = '<div class="lp-card lp-section"><h4>Number of bots</h4>' +

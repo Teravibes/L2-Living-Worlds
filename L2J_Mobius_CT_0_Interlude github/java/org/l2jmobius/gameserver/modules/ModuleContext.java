@@ -84,6 +84,11 @@ public interface ModuleContext
 	ModuleClans clans();
 
 	/**
+	 * @return which party members share the party's loot: rules that keep a member in or out of the item picks and the adena split
+	 */
+	ModuleLoot loot();
+
+	/**
 	 * @return a logger scoped to this module, so its output is attributable
 	 */
 	Logger logging();

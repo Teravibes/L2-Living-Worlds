@@ -52,6 +52,7 @@ import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.sevensigns.DimensionalRift;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSignsFestival;
 import org.l2jmobius.gameserver.model.stats.Stat;
+import org.l2jmobius.gameserver.modules.ModuleLoot;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ExCloseMPCC;
 import org.l2jmobius.gameserver.network.serverpackets.ExOpenMPCC;
@@ -165,13 +166,15 @@ public class Party extends AbstractPlayerGroup
 	 * buddies) are excluded by default so drops and adena stay with the real player(s); opt them in with
 	 * FakePlayerPartyLootShare. A real player on autopilot and a Living Population bot (which lives on its own loot)
 	 * always take their share.
+	 * Modules can overrule this through ModuleLoot.
 	 * @param member the party member to test
+	 * @param itemId the item being shared (Inventory.ADENA_ID for the adena split)
 	 * @return {@code true} if the member is loot-eligible
 	 */
-	private boolean isLootEligible(Player member)
+	private boolean isLootEligible(Player member, int itemId)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
-		return FakePlayersConfig.FAKE_PLAYER_PARTY_LOOT_SHARE || !phantoms.isPhantom(member) || phantoms.isAutopilot(member) || phantoms.isLivingPopulation(member);
+		return ModuleLoot.mayShare(member, this, itemId, FakePlayersConfig.FAKE_PLAYER_PARTY_LOOT_SHARE || !phantoms.isPhantom(member) || phantoms.isAutopilot(member) || phantoms.isLivingPopulation(member));
 	}
 
 	/**
@@ -185,7 +188,7 @@ public class Party extends AbstractPlayerGroup
 		final List<Player> availableMembers = new ArrayList<>();
 		for (Player member : getMembers())
 		{
-			if (isLootEligible(member) && member.getInventory().validateCapacityByItemId(itemId) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, target, member, true))
+			if (isLootEligible(member, itemId) && member.getInventory().validateCapacityByItemId(itemId) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, target, member, true))
 			{
 				availableMembers.add(member);
 			}
@@ -213,7 +216,7 @@ public class Party extends AbstractPlayerGroup
 			try
 			{
 				member = getMembers().get(_itemLastLoot);
-				if (isLootEligible(member) && member.getInventory().validateCapacityByItemId(itemId) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, target, member, true))
+				if (isLootEligible(member, itemId) && member.getInventory().validateCapacityByItemId(itemId) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, target, member, true))
 				{
 					return member;
 				}
@@ -901,16 +904,20 @@ public class Party extends AbstractPlayerGroup
 		// Iterate over all party members to find those within the allowed party range of the target.
 		for (Player member : getMembers())
 		{
-			if (isLootEligible(member) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, target, member, true))
+			if (isLootEligible(member, Inventory.ADENA_ID) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, target, member, true))
 			{
 				toReward.add(member); // Add eligible member to the reward list.
 			}
 		}
 		
-		// If no members are eligible or there is no adena to distribute, exit early.
-		if (toReward.isEmpty() || (adena <= 0))
+		if (adena <= 0)
 		{
 			return;
+		}
+		// Nobody eligible (module loot rules can exclude every member): the looter keeps it, as the item picks do, rather than it vanishing.
+		if (toReward.isEmpty())
+		{
+			toReward.add(player);
 		}
 		
 		final int baseShare = adena / toReward.size(); // Calculate the base share of adena each eligible member will receive.

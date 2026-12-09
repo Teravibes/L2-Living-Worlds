@@ -213,7 +213,8 @@ final class ColdLifeTravel
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
 		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot) && !onClassQuest(bot)) ? offDutyUntil(bot, now) : 0L; // a cursed weapon's bearer, or a bot on its class change quest, takes no off-hours
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
-		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip && !emergency) || (town == null) || (bot.isHoldTrip() && !emergency)) // a flagged hot bot plans all but the trip
+		final boolean olympiad = bot.isOlympiadTrip(); // a hot noble picked for the Olympiad goes to town to sign up, by the usual rule for a scroll or a walk
+		if (HandoffPolicy.huntsOn(plan.chosen().goal() == GoalPlanner.Goal.HUNT, offTrip, emergency, olympiad) || (town == null) || (bot.isHoldTrip() && !emergency)) // a flagged hot bot plans all but the trip
 		{
 			return;
 		}
@@ -223,6 +224,10 @@ final class ColdLifeTravel
 		{
 			events.add(new DecisionLog.Event(null, "Ran from a train of monsters: heads to " + visit.name() + " now"));
 		}
+		else if (olympiad && (plan.chosen().goal() == GoalPlanner.Goal.HUNT))
+		{
+			events.add(new DecisionLog.Event(null, "Heads to " + visit.name() + " to sign up for the Grand Olympiad"));
+		}
 		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
 		{
 			events.add(new DecisionLog.Event(null, "Its off-hours: stops hunting and heads to " + visit.name() + " to hang out for about " + minutes(offUntil - now)));
@@ -230,6 +235,7 @@ final class ColdLifeTravel
 
 		final Point from = point(bot);
 		bot.setTown(visit.name());
+		bot.setOlympiadTrip(false); // the visit is planned
 		// On foot a bot heads straight for the shops; a scroll lands it at the town's arrival point.
 		final Point shops = shopsOf(visit);
 		final boolean viaGatekeeper = (home != null) && usesEscape(bot, visit, context); // not the walk home (a town that close is reached on foot)

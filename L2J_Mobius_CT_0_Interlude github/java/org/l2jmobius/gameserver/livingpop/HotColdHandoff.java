@@ -3441,6 +3441,7 @@ public class HotColdHandoff
 		{
 			return; // in a PvP event: it cools once the event releases it
 		}
+		bot.setOlympiadTrip(false); // a cooled bot is the cold paper round's again: no town trip is asked of it
 		final Signed signed = _olympiad.get(bot.getId());
 		if (signed != null)
 		{
@@ -3732,6 +3733,7 @@ public class HotColdHandoff
 					{
 						entry._olympiadWanted = wantsClassed;
 						entry._olympiadWantedAt = System.currentTimeMillis();
+						bot.setOlympiadTrip(true); // its next plan out of a fight is a visit to this town
 						bot.getDecisions().add(LivingClock.now(), "olympiad", "Means to sign up for the Grand Olympiad at the manager on its next visit to " + town.name());
 						return;
 					}
@@ -3752,6 +3754,7 @@ public class HotColdHandoff
 		if ((wanted != null) && ((System.currentTimeMillis() - entry._olympiadWantedAt) > OLYMPIAD_ERRAND_WAIT_MS))
 		{
 			entry._olympiadWanted = null;
+			entry._bot.setOlympiadTrip(false);
 			return null;
 		}
 		return wanted;
@@ -3762,6 +3765,7 @@ public class HotColdHandoff
 	{
 		final Boolean classed = entry._olympiadWanted;
 		entry._olympiadWanted = null;
+		bot.setOlympiadTrip(false);
 		entry._olympiadStop = null;
 		if ((classed == null) || _drafted.containsKey(bot.getId()) || !HotOlympiad.maySignUp(bot.isNoble(), bot.isOnSub(), ColdLife.IN_TOWN.equals(bot.getActivity()), !player.isDead(), _olympiad.containsKey(bot.getId()), _pilots.contains(bot.getId()) || (bot.getId() <= 0), _partied.contains(bot.getId()) || (bot.getParty() != 0L), ColdLife.staysCold(bot, _life)))
 		{

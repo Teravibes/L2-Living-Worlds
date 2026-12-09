@@ -402,6 +402,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testNearestSpot();
 		testPaidGatekeeperHop();
 		testOlympiadStop();
+		testOlympiadTrip();
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -2411,6 +2412,15 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("the manager comes before the gatekeeper", plan.equals(List.of(grocer, mine, gatekeeper)));
 		check("it is not added twice", TownErrands.withStop(plan, mine, gatekeeper).equals(plan));
 		check("with no gatekeeper stop it goes last", TownErrands.withStop(List.of(grocer), mine, null).equals(List.of(grocer, mine)));
+	}
+
+	static void testOlympiadTrip() throws Exception
+	{
+		// A pick makes the next out-of-fight plan a town visit; without one nothing changes.
+		check("a hunter with nothing asked keeps hunting", HandoffPolicy.huntsOn(true, false, false, false));
+		check("a pick for the Olympiad sends it to town", !HandoffPolicy.huntsOn(true, false, false, true));
+		check("off-hours and emergencies still send it", !HandoffPolicy.huntsOn(true, true, false, false) && !HandoffPolicy.huntsOn(true, false, true, false));
+		check("a plan that is not a hunt is not changed by it", !HandoffPolicy.huntsOn(false, false, false, false));
 	}
 
 	static void testTownErrands() throws Exception

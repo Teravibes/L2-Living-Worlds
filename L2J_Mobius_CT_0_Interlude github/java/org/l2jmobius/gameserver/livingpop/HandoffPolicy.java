@@ -122,6 +122,18 @@ public final class HandoffPolicy
 		return (index < 0) ? null : left.get(index);
 	}
 
+	/**
+	 * @param huntGoal the plan chose to go on hunting
+	 * @param offTrip its off-hours send it to town
+	 * @param emergency an emergency trip is asked
+	 * @param olympiadPick it was picked for the Olympiad: its next plan is a town visit to the manager
+	 * @return whether the plan leaves it hunting (no town visit planned)
+	 */
+	public static boolean huntsOn(boolean huntGoal, boolean offTrip, boolean emergency, boolean olympiadPick)
+	{
+		return huntGoal && !offTrip && !emergency && !olympiadPick;
+	}
+
 	/** What the stuck watchdog does to a hot bot that has not moved for its threshold. */
 	public enum StuckAction
 	{

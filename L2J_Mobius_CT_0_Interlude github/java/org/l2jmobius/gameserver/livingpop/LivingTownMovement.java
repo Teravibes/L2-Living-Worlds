@@ -215,6 +215,7 @@ final class LivingTownMovement
 			else
 			{
 				entry._olympiadWanted = null; // this town has none: the pick lapses
+				bot.setOlympiadTrip(false);
 			}
 		}
 	}

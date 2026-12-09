@@ -620,6 +620,18 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		walker.setQuestRun(new ColdQuest.State(List.of(9002), 0, new HashMap<>()).encode());
 		check("a quest hunt on the spot stays cold, one at the monsters' spawns does not", ColdLife.staysCold(spawner, context) && !ColdLife.staysCold(walker, context) && !ColdLife.staysCold(bot(20, "Near Woods", 0L, 0L, 0L, 0), context));
 
+		// Once the script's spawn is known (quest_script_spawns.tsv) the live character plays that hunt: it is not forced cold, the walker unchanged.
+		final java.nio.file.Path spawnTable = java.nio.file.Files.createTempFile("quest_script_spawns", ".tsv");
+		java.nio.file.Files.writeString(spawnTable, "quest\ttask\tmonster\tx\ty\tz\tdespawn_ms\n9006\t1\t20120\t0\t0\t0\t120000\n");
+		ColdLife.setScriptSpawns(org.l2jmobius.gameserver.livingpop.QuestScriptSpawns.load(spawnTable));
+		check("a hunt whose script spawn is known is played live, not cold", !ColdLife.staysCold(spawner, context) && (ColdLife.liveHunt(spawner, context) != null) && (ColdLife.liveHunt(spawner, context).spawns().get(0).despawnMs() == 120000L) && (ColdLife.liveHunt(walker, context) == null));
+		spawner.setParty(77L, 0L);
+		check("a party member on an H hunt is still played live (the party fights the spawn)", !ColdLife.staysCold(spawner, context) && (ColdLife.liveHunt(spawner, context) != null));
+		spawner.setParty(0L, 0L);
+		ColdLife.setScriptSpawns(null);
+		java.nio.file.Files.delete(spawnTable);
+		check("without the table it stays cold again", ColdLife.staysCold(spawner, context) && (ColdLife.liveHunt(spawner, context) == null));
+
 		// A row whose quest place is gone is not stuck on the runner, and gets no free class change: the flat timer finishes it.
 		final ColdBot lost = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
 		lost.setClassId(200);

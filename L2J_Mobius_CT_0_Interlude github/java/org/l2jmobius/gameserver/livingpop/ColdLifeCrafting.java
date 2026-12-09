@@ -185,9 +185,9 @@ final class ColdLifeCrafting
 			return true; // its main class record is damaged: its character's base class cannot be told, so it does not go live
 		}
 		final ColdQuest.Task hunt = (context == null) ? null : questHunt(bot, context);
-		if ((hunt != null) && isHunting(bot.getActivity()) && questOnSpot(hunt, context.catalog()))
+		if ((hunt != null) && isHunting(bot.getActivity()) && questOnSpot(hunt, context.catalog()) && (ColdLifeQuests.liveHunt(bot, context) == null))
 		{
-			// shortcut: a quest hunt a live character cannot fight where it hunts (monsters the script spawns at its feet, or spawns out of its zone's reach) is played cold, upgrade by spawning or walking to them for the live character.
+			// shortcut: a quest hunt a live character cannot fight where it hunts is played cold unless it is one HotQuestSpawns plays live (the script's spawns in quest_script_spawns.tsv, or real spawns across the water); upgrade by adding the hunt's script spawns to that table.
 			return true;
 		}
 		if ((context != null) && isHunting(bot.getActivity()) && ColdLifeQuests.starterHuntStalls(bot, context))

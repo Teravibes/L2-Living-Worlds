@@ -2337,17 +2337,70 @@ final class ColdLifeQuests
 	 */
 	public static boolean questOnSpot(ColdQuest.Task task, ZoneCatalog catalog)
 	{
+		return questWayOf(task, catalog) != QuestScriptSpawns.Way.ORDINARY;
+	}
+
+	/**
+	 * How a quest hunt is played where it is fought: its real spawns (ORDINARY), the quest script's spawns ('H' at the player's feet, or monsters with no spawn
+	 * of their own: FPC-601), or real spawns across the water from every zone (TELEPORT: the walk is a swim). questOnSpot is every way but ORDINARY.
+	 * @param task a quest hunt
+	 * @param catalog the zones
+	 * @return the way
+	 */
+	public static QuestScriptSpawns.Way questWayOf(ColdQuest.Task task, ZoneCatalog catalog)
+	{
 		final ColdQuest.Ground ground = task.ground();
 		if ((ground == null) || (ground.kind() == 'H') || (ground.at() == null))
 		{
-			return true;
-		}
-		if (onlyScriptSpawned(ground))
-		{
-			return true; // FPC-601: the quest script spawns them when the player talks or acts; walking to the point finds none (Elven Oracle's lizardmen)
+			return QuestScriptSpawns.wayOf(ground, false, false);
 		}
 		final Zone zone = ColdQuest.zoneOf(catalog, ground);
-		return (zone == null) || zone.spots().stream().noneMatch(spot -> catalog.sameLand(spot, ground.at())); // across the water the walk is a swim
+		return QuestScriptSpawns.wayOf(ground, onlyScriptSpawned(ground), (zone != null) && zone.spots().stream().anyMatch(spot -> catalog.sameLand(spot, ground.at()))); // across the water the walk is a swim
+	}
+
+	/** What the quest scripts spawn (quest_script_spawns.tsv), set at start; empty until then, so these hunts stay cold. */
+	private static volatile QuestScriptSpawns.Table _scriptSpawns = new QuestScriptSpawns.Table();
+
+	/** @param table what the quest scripts spawn, or null for none known */
+	public static void setScriptSpawns(QuestScriptSpawns.Table table)
+	{
+		_scriptSpawns = (table == null) ? new QuestScriptSpawns.Table() : table;
+	}
+
+	/**
+	 * A quest hunt a live character plays itself (see {@link QuestScriptSpawns}).
+	 * @param quest the quest
+	 * @param task its task number
+	 * @param way SPAWN or TELEPORT
+	 * @param spawns what the script spawns for it (SPAWN)
+	 * @param ground where the hunt is fought
+	 */
+	public record LiveHunt(int quest, int task, QuestScriptSpawns.Way way, List<QuestScriptSpawns.Spawn> spawns, ColdQuest.Ground ground)
+	{
+	}
+
+	/**
+	 * @param bot the bot
+	 * @param context the world
+	 * @return the hunt the bot is on when it is one a live character plays by spawning what the script spawns, or by going to its ground; null for an ordinary hunt,
+	 *         and for one whose spawns the table does not know (those stay cold)
+	 */
+	public static LiveHunt liveHunt(ColdBot bot, Context context)
+	{
+		final ColdQuest.Task task = questHunt(bot, context);
+		final ColdQuest.State state = (task == null) ? null : questState(bot, context);
+		if ((task == null) || (state == null) || state.quests().isEmpty() || (context.catalog() == null))
+		{
+			return null;
+		}
+		final QuestScriptSpawns.Way way = questWayOf(task, context.catalog());
+		final int quest = state.quests().get(0);
+		final List<QuestScriptSpawns.Spawn> spawns = (way == QuestScriptSpawns.Way.SPAWN) ? _scriptSpawns.of(quest, task.number()) : List.of();
+		if (!QuestScriptSpawns.live(way, spawns, bot.getParty() != 0L) || ((way == QuestScriptSpawns.Way.TELEPORT) && (ColdQuest.zoneOf(context.catalog(), task.ground()) == null)))
+		{
+			return null;
+		}
+		return new LiveHunt(quest, task.number(), way, spawns, task.ground());
 	}
 
 	/** Whether a monster type has a spawn in the world's spawn data, set from the server at start; every type counts as spawned until then (FPC-601). */

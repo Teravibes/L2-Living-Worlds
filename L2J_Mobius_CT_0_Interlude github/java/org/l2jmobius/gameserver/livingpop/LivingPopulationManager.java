@@ -3701,7 +3701,7 @@ public class LivingPopulationManager
 			final NpcTemplate template = NpcData.getInstance().getTemplate(id);
 			if (template != null)
 			{
-				final Consumer<OnAttackableKill> kill = event -> _handoff.questKill(event.getAttacker(), id);
+				final Consumer<OnAttackableKill> kill = event -> _handoff.questKill(event.getAttacker(), id, event.getTarget());
 				_questKillListeners.add(template.addListener(new ConsumerEventListener(template, EventType.ON_ATTACKABLE_KILL, kill, this)));
 			}
 		}

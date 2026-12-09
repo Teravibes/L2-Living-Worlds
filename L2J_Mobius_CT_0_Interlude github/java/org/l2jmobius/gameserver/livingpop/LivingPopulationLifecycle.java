@@ -566,6 +566,15 @@ final class LivingPopulationLifecycle
 			{
 				LOGGER.warning("LivingPopulation: the Saga steps could not be read, the Sagas run on the flat timer: " + e.getMessage());
 			}
+			try
+			{
+				ColdLifeQuests.setScriptSpawns(QuestScriptSpawns.load(Path.of(_host.QUEST_DIR()).resolve("quest_script_spawns.tsv"))); // what the quest scripts spawn, which a live bot's hunt spawns too
+			}
+			catch (IOException | RuntimeException e)
+			{
+				ColdLifeQuests.setScriptSpawns(null);
+				LOGGER.warning("LivingPopulation: the quest script spawns could not be read, those quest hunts stay cold: " + e.getMessage());
+			}
 			final java.util.Set<Integer> off = _host.questsOff(Path.of(_host.QUESTS_INI()));
 			_host.quests().disable(off);
 			if (!off.isEmpty())
@@ -902,6 +911,7 @@ final class LivingPopulationLifecycle
 		if (config.handoffEnabled())
 		{
 			_host.handoff().configure(config.handoffParams(), config.gearTierLevelStep());
+			_host.handoff().setLiveStepMs(config.handoffIntervalMs());
 			_host.executor().scheduleWithFixedDelay(_host::safeHandoffTick, config.handoffIntervalMs(), config.handoffIntervalMs(), TimeUnit.MILLISECONDS);
 			// Live bots walking keep going from one waypoint to the next between the scans (FPC-348).
 			_host.executor().scheduleWithFixedDelay(_host::safeMoveTick, _host.MOVE_TICK_MS(), _host.MOVE_TICK_MS(), TimeUnit.MILLISECONDS);

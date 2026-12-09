@@ -3500,6 +3500,18 @@ public final class ColdLife
 		ColdLifeQuests.questHunted(bot, huntedMs, now, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#setScriptSpawns}. */
+	public static void setScriptSpawns(QuestScriptSpawns.Table table)
+	{
+		ColdLifeQuests.setScriptSpawns(table);
+	}
+
+	/** See {@link ColdLifeQuests#liveHunt}. */
+	public static ColdLifeQuests.LiveHunt liveHunt(ColdBot bot, Context context)
+	{
+		return ColdLifeQuests.liveHunt(bot, context);
+	}
+
 	/** See {@link ColdLifeQuests#setSpawnedMonsters}. */
 	public static void setSpawnedMonsters(java.util.function.IntPredicate spawned)
 	{

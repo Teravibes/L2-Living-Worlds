@@ -301,6 +301,7 @@ public class HotColdHandoff
 		private int _wyvern; // a castle lord's wyvern trip: 0 none, 1 riding its strider to the Wyvern Manager, 2 flying
 		private long _wyvernSince; // when that stage began
 		long _deadSince; // when the live character died (0 = alive)
+		long _questLookAt; // when its hunting time was last fed to the quest stall timer (0: not hunting)
 		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
 		private volatile boolean _planNow; // a spot dispute sent it away: it plans even in a fight, once
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
@@ -497,6 +498,15 @@ public class HotColdHandoff
 	 * @param params the handoff tuning
 	 * @param gearTierLevelStep levels per owned gear tier, used to gate a materialized bot's gear to what it has bought
 	 */
+	/** How often a live bot's life step runs, in ms (the handoff scan); the quest stall timer counts at most twice that between two looks. */
+	private volatile long _liveStepMs = 5_000L;
+
+	/** @param ms the handoff scan interval */
+	public void setLiveStepMs(long ms)
+	{
+		_liveStepMs = Math.max(1L, ms);
+	}
+
 	public void configure(HandoffPolicy.Params params, int gearTierLevelStep)
 	{
 		_params = params;
@@ -1690,6 +1700,8 @@ public class HotColdHandoff
 		}
 		if (player.isDead())
 		{
+			HotQuestSpawns.release(bot.getId()); // the quest's monsters it was fighting go with it
+			entry._questLookAt = 0L;
 			// Like a player: lie there a moment, then stand up in the nearest town and recover there.
 			phantoms.claimLivingDeath(player);
 			if (player.isReviveRequested())
@@ -1739,6 +1751,11 @@ public class HotColdHandoff
 			entry._applied = null;
 			return;
 		}
+		if (!ColdLife.isHunting(activity))
+		{
+			HotQuestSpawns.release(bot.getId()); // a quest hunt's spawns last while it hunts
+			entry._questLookAt = 0L;
+		}
 		final StoreVisitor visitor = _storeVisitor;
 		if ((visitor != null) && _visiting.contains(bot.getId()) && visitor.visit(bot, player, now, spot -> walkInTown(entry, player, bot, spot, now, 60.0)))
 		{
@@ -1747,7 +1764,7 @@ public class HotColdHandoff
 		tendLiveStore(player, bot);
 		if (ColdLife.isHunting(activity))
 		{
-			if (!ColdLife.HUNTING.equals(entry._applied))
+			if (!ColdLife.HUNTING.equals(entry._applied) && !HotQuestSpawns.WALK.equals(entry._applied))
 			{
 				phantoms.setLivingIdle(player, false);
 				entry._applied = ColdLife.HUNTING;
@@ -1755,6 +1772,14 @@ public class HotColdHandoff
 			if (backIntoDungeon(player, bot, life, now))
 			{
 				return;
+			}
+			if (!_pilots.contains(bot.getId()))
+			{
+				questHunted(entry, player, bot, life, now);
+			}
+			if (!_pilots.contains(bot.getId()) && HotQuestSpawns.tick(this, entry, player, bot, life, now))
+			{
+				return; // walking to where the quest script spawns its monsters, or taken to their ground
 			}
 			// Never plan a trip in the middle of a fight, nor right after going hot: every bot that went hot in one scan
 			// planned in the same tick, so a whole crowd read its Scroll of Escape together in front of the player. An archer
@@ -2079,13 +2104,36 @@ public class HotColdHandoff
 	}
 
 	/**
+	 * The stuck-quest give-up timer (ColdLife.questHunted, FPC-434) counts a hot bot's hunting time on its quest step as it counts a cold one's, so both give
+	 * up after the same minutes: each look adds the time since the last look, at most twice the life step interval (a gap is not hunting time). The cold
+	 * resolver skips a hot row and cooling resets its resolve clock, so no minute is counted twice.
+	 */
+	private void questHunted(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
+	{
+		final long last = entry._questLookAt;
+		entry._questLookAt = now;
+		final long span = QuestScriptSpawns.lookSpan(last, now, _liveStepMs);
+		if (span <= 0L)
+		{
+			return;
+		}
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		ColdLife.questHunted(bot, span, now, life, events);
+		if (!events.isEmpty())
+		{
+			giveQuestReward(player, bot); // a quest it gave up walking finishes as if walked: its reward goes to the character
+			bot.getDecisions().addTick(now, events);
+		}
+	}
+
+	/**
 	 * A live bot killed a monster a class quest hunt or one of its starter quests collects from: the runner rolls the quest drop on its row, and each starter
 	 * quest that needs the monster moves along by that kill, as the cold sim does for a cold bot's kills (item 17C). Runs on the event thread, under the row's lock like the hot refresh.
 	 * shortcut: the live character holds no real quest items and the quest scripts are not driven, upgrade by driving the scripts' QuestState for it.
 	 * @param killer the player that killed it
 	 * @param npcId the monster
 	 */
-	public void questKill(Player killer, int npcId)
+	public void questKill(Player killer, int npcId, org.l2jmobius.gameserver.model.actor.Npc target)
 	{
 		final ColdLife.Context life = _life;
 		if ((life == null) || (killer == null))
@@ -2101,7 +2149,7 @@ public class HotColdHandoff
 			}
 			synchronized (bot)
 			{
-				if (_hot.get(bot.getId()) == entry)
+				if ((_hot.get(bot.getId()) == entry) && HotQuestSpawns.mayCredit(target, bot.getId())) // never a monster spawned for another bot
 				{
 					final List<DecisionLog.Event> events = new ArrayList<>();
 					if (life.quests() != null)
@@ -3476,6 +3524,7 @@ public class HotColdHandoff
 				}
 			}
 		}
+		HotQuestSpawns.release(bot.getId()); // a quest hunt's spawned monsters go with it
 		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
 		PhantomManager.getInstance().livingDismount(player, now); // and the strider's rider gets its weapon and shield back
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
@@ -3564,6 +3613,7 @@ public class HotColdHandoff
 	 */
 	private void releaseGone(ColdBot bot, Player player)
 	{
+		HotQuestSpawns.release(bot.getId());
 		_pinned.remove(bot.getId());
 		_drafted.remove(bot.getId()); // the event lost its character: nothing is held any more
 		_hot.remove(bot.getId());
@@ -4190,6 +4240,7 @@ public class HotColdHandoff
 		_pinned.clear();
 		_visiting.clear();
 		_stuck = List.of();
+		HotQuestSpawns.releaseAll(); // the module stops: no quest monster stays in the world
 		_olympiad.keySet().removeIf(id -> !_hot.containsKey(id));
 		for (Long id : _hot.keySet())
 		{

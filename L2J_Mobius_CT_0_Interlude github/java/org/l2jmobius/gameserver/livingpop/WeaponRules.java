@@ -266,6 +266,34 @@ public final class WeaponRules
 	}
 
 	/**
+	 * The weapon an unarmed bot buys in the last levels before its next grade: the cheapest one it can afford that its class may wear at its
+	 * level and that is stronger than what its coupons would give. The next grade's weapon replaces it soon, so it keeps its money for that
+	 * one instead of spending it on the strongest weapon of the grade it is leaving. A tie in price goes to the stronger, then the permanent
+	 * one, then the lower item id.
+	 * @param offers what it can buy (shop offers and the rest of the supply)
+	 * @param budget what it may spend
+	 * @param couponStrength the strength of the weapon its coupons give (below 0 for none): it buys none that is not stronger
+	 * @return the offer, or null
+	 */
+	public static LivingGear.Offer cheapest(Collection<LivingGear.Offer> offers, long budget, double couponStrength, int classId, boolean mage, int pk, int level)
+	{
+		LivingGear.Offer best = null;
+		for (LivingGear.Offer offer : offers)
+		{
+			final LivingGear.Piece piece = offer.piece();
+			if ((offer.price() <= 0L) || (offer.price() > budget) || !wearable(classId, mage, pk, level, piece) || (strength(piece) <= couponStrength))
+			{
+				continue;
+			}
+			if ((best == null) || (offer.price() < best.price()) || ((offer.price() == best.price()) && ((strength(piece) > strength(best.piece())) || ((strength(piece) == strength(best.piece())) && ((best.piece().shadow() && !piece.shadow()) || ((best.piece().shadow() == piece.shadow()) && (piece.itemId() < best.piece().itemId())))))))
+			{
+				best = offer;
+			}
+		}
+		return best;
+	}
+	
+	/**
 	 * The weapon a bot buys: of the supply's weapons (shops, second-hand stock, other bots' and crafters' offers) it can afford, that its class may wear at its level and that are stronger than what it wears
 	 * (never an equal one) and than what its coupons would give, the strongest; a tie goes to the cheaper, then the permanent one.
 	 * @param offers what it can buy (shop offers and the rest of the supply)

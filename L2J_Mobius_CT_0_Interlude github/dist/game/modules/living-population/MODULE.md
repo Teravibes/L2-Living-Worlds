@@ -401,7 +401,8 @@ decides, not its final one. If the table fails to load the server logs an error 
    Community Board, custom shops or Mr. Cat) that it can afford now, that its class may use, within its
    grade, and that is stronger than the one it wears, never an equal one, and not while its coupons (or a Miss Queen coupon it can still take)
    give a weapon at least as strong. Weapon upgrades come before armor and jewelry in the budget and may use all of it (a permanent weapon replaces the shadow floor, so rule
-   6's reserve does not apply to it). It never saves up for a weapon it cannot pay now. An unarmed bot spends its reserve too.
+   6's reserve does not apply to it). It never saves up for a weapon it cannot pay now. An unarmed bot spends its reserve too. In the last 3 levels
+   before its next grade an unarmed bot buys the cheapest weapon that does instead of the strongest, so its money stays for the next grade's weapon.
 4. It sells any weapon weaker than the one it wears; weapons no shop pays for (Miss Queen's, the shadow ones) stay in its bag.
 5. Of two weapons equally strong it wears the permanent one over the shadow one.
 6. From C grade on it always holds back the price of the cheapest shadow weapon of its grade its class may use (from the traders' list, so it

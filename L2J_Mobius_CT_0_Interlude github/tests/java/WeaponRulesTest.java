@@ -54,6 +54,7 @@ public class WeaponRulesTest
 		testBest();
 		testCoupon();
 		testUpgrade();
+		testCheapest();
 		testReserve();
 		testNoTable();
 		System.out.println("WeaponRulesTest: " + (checks - failures) + "/" + checks + " checks passed.");
@@ -136,6 +137,20 @@ public class WeaponRulesTest
 		check("a supply offer (second-hand, another bot's or a crafter's) is bought like a shop one", WeaponRules.upgrade(List.of(new LivingGear.Offer(better, 500L, false)), 1000L, worn, -1.0, WARRIOR, false, 0, 10).piece() == better);
 		check("on equal strength the cheaper offer wins, then the permanent weapon", WeaponRules.upgrade(List.of(new LivingGear.Offer(better, 900L, true), new LivingGear.Offer(weapon(26, "Better Twin", 0, "SWORD", false, 40, 0, 100L), 700L, false)), 1000L, worn, -1.0, WARRIOR, false, 0, 10).piece().itemId() == 26);
 		check("a bot with no weapon buys the strongest it can afford", WeaponRules.upgrade(shop, 1000L, null, -1.0, WARRIOR, false, 0, 10).piece() == better);
+	}
+
+	private static void testCheapest()
+	{
+		// FPC-680: an unarmed bot a few levels before its next grade buys the cheapest weapon that does, keeping its money for that grade.
+		final LivingGear.Piece plain = weapon(30, "Plain Sword", 1, "SWORD", false, 40, 0, 100L);
+		final LivingGear.Piece fine = weapon(31, "Fine Sword", 1, "SWORD", false, 60, 0, 100L);
+		final LivingGear.Piece twin = weapon(32, "Plain Twin", 1, "SWORD", false, 45, 0, 100L);
+		final LivingGear.Piece bow = weapon(33, "Cheap Bow", 1, "BOW", false, 50, 0, 100L);
+		final List<LivingGear.Offer> shop = List.of(new LivingGear.Offer(fine, 5000L, true), new LivingGear.Offer(plain, 800L, true), new LivingGear.Offer(bow, 100L, true));
+		check("it buys the cheapest weapon it may wear, not the strongest and not one its class does not train", WeaponRules.cheapest(shop, 10_000L, -1.0, WARRIOR, false, 0, 37).piece() == plain);
+		check("on an equal price the stronger one", WeaponRules.cheapest(List.of(new LivingGear.Offer(plain, 800L, true), new LivingGear.Offer(twin, 800L, false)), 10_000L, -1.0, WARRIOR, false, 0, 37).piece() == twin);
+		check("none it cannot afford", WeaponRules.cheapest(shop, 500L, -1.0, WARRIOR, false, 0, 37) == null);
+		check("a weapon its coupon matches or beats is skipped for the next cheapest", WeaponRules.cheapest(shop, 10_000L, WeaponRules.strength(plain), WARRIOR, false, 0, 37).piece() == fine);
 	}
 
 	private static void testReserve()

@@ -2246,7 +2246,8 @@ final class ColdLifeShopping
 	 * Rule 3 of the weapon rules: the weapon a bot buys in this town, or null. The strongest weapon of the supply (the shops, the trader's
 	 * second-hand stock, other bots' and crafters' offers: not the Community Board, custom shops or Mr. Cat) it can afford that its class may
 	 * wear at its level and that is stronger than the weapon it wears, and than what its coupons would give. A permanent weapon bought this way
-	 * may use the whole budget: it replaces the shadow floor, so the reserve of rule 6 does not apply to it.
+	 * may use the whole budget: it replaces the shadow floor, so the reserve of rule 6 does not apply to it. An unarmed bot in the last
+	 * levels before its next grade buys the cheapest such weapon instead (FPC-680).
 	 * @param supply the weapon offers it can buy here
 	 * @param cash what it can spend (an unarmed bot spends its reserve too: it never hunts without a weapon)
 	 */
@@ -2263,6 +2264,12 @@ final class ColdLifeShopping
 			return null;
 		}
 		final long budget = unarmed ? Math.max(cash, weaponCash(bot, bot.getAdena(), context)) : cash;
+		final int next = LivingGear.nextGradeLevel(bot.getLevel());
+		if (unarmed && (next > 0) && (bot.getLevel() >= (next - NO_WEAPON_SAVING_LEVELS)))
+		{
+			// FPC-680: a few levels before the next grade an unarmed bot buys the cheapest weapon that does, not the strongest: it keeps its money for the next grade's weapon.
+			return WeaponRules.cheapest(weapons(supply, true), budget, couponStrength(bot, context), bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel());
+		}
 		return WeaponRules.upgrade(weapons(supply, true), budget, bestOwned(bot, shop, gear, withEnchants(bot, shop.items())), couponStrength(bot, context), bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel());
 	}
 
@@ -2276,7 +2283,7 @@ final class ColdLifeShopping
 		return armorRules(bot) && (targets != null) && (LivingGear.allowedGrade(bot.getLevel()) == 1) && (bestOwned(bot, shop, gear, withEnchants(bot, shop.items())) != null) && !ArmorRules.armorDone(targets, gear, fit, withEnchants(bot, shop.items()));
 	}
 
-	/** The levels before the next grade in which a D grade bot saves for no D weapon: a shadow weapon of the next grade is near. */
+	/** The levels before the next grade in which a D grade bot saves for no D weapon, and an unarmed bot of any grade buys the cheapest weapon (FPC-680): the next grade's weapon is near. */
 	private static final int NO_WEAPON_SAVING_LEVELS = 3;
 
 	/**

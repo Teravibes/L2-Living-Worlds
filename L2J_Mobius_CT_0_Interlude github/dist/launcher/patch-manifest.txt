@@ -317,6 +317,15 @@ game/data/html/help/tutorial/5588-9.htm
 game/data/html/help/tutorial/5588-10.htm
 game/data/html/help/tutorial/5588-11.htm
 game/data/html/help/tutorial/5588-12.htm
+#
+# Bot gear rules (public PR 247) and the unarmed near-grade weapon (FPC-680). The two new tables must ship: without them the
+# server logs an error and bots fall back to the older weapon and armor choices. module.ini, MODULE.md and
+# LivingPopulationModule.java are already listed below (BridgeWeapon is gone from module.ini).
+game/modules/living-population/module.json
+game/modules/living-population/data/class_weapons.tsv
+game/modules/living-population/data/gear_targets.tsv
+game/modules/living-population/data/armor_ranks.tsv
+game/modules/living-population/data/fight/side_quests.tsv
 
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).

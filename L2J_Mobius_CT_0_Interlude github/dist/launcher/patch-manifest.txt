@@ -440,6 +440,9 @@ game/data/stats/skills/04400-04499.xml
 #
 # Class change at the class master (FPC-683): new module.ini switch ClassChangeAtMaster (off by default) and its config
 # editor row. module.ini, LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
+# Miss Queen no longer offers the Traveler's Long Bow for a coupon (public PR 242), and bots no longer pick it.
+game/data/multisell/317606003.xml
+game/modules/living-population/data/quests.xml
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and

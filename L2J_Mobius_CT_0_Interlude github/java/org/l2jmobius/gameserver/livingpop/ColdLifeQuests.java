@@ -2325,7 +2325,7 @@ final class ColdLifeQuests
 		final QuestScriptSpawns.Way way = questWayOf(task, context.catalog());
 		final int quest = state.quests().get(0);
 		final List<QuestScriptSpawns.Spawn> spawns = (way == QuestScriptSpawns.Way.SPAWN) ? _scriptSpawns.of(quest, task.number()) : List.of();
-		if (!QuestScriptSpawns.live(way, spawns) || ((way == QuestScriptSpawns.Way.TELEPORT) && (ColdQuest.zoneOf(context.catalog(), task.ground()) == null)))
+		if (!QuestScriptSpawns.live(way, spawns, bot.getParty() != 0L) || ((way == QuestScriptSpawns.Way.TELEPORT) && (ColdQuest.zoneOf(context.catalog(), task.ground()) == null)))
 		{
 			return null;
 		}

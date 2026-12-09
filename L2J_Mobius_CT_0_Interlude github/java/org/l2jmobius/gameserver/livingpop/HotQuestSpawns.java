@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
+import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.livingpop.HotColdHandoff.HotEntry;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
@@ -49,6 +50,9 @@ final class HotQuestSpawns
 	/** How close to the script's spawn point the bot stands when it spawns them. */
 	private static final double ARRIVE_RANGE = 250.0;
 
+	/** How long a walk to the script's point may take before it spawns where it stands (as the town errand walks, ERRAND_OVERTIME_MS). */
+	private static final long WALK_OVERTIME_MS = 180_000L;
+
 	/** How far from a spawn a real player's fight stops it from spawning. */
 	private static final int PLAYER_FIGHT_RANGE = 1500;
 
@@ -60,6 +64,8 @@ final class HotQuestSpawns
 		final List<Npc> _mobs = new ArrayList<>();
 		long _goneAt; // when its last group was seen gone (0: never spawned)
 		boolean _teleported; // taken to its ground already (TELEPORT)
+		long _walkSince; // when its walk to the script's point began (0: not walking)
+		boolean _gaveUp; // its walk ran out and the point cannot be spawned at from here: it hunts normally for this step
 
 		State(int quest, int task)
 		{
@@ -155,7 +161,15 @@ final class HotQuestSpawns
 		}
 		synchronized (state._mobs)
 		{
-			if (state._mobs.removeIf(npc -> npc.isDead() || !npc.isSpawned()) && state._mobs.isEmpty())
+			if (state._mobs.removeIf(npc ->
+			{
+				final boolean gone = npc.isDead() || !npc.isSpawned();
+				if (gone)
+				{
+					OWNERS.remove(npc.getObjectId()); // object ids are reused: a later monster must not be taken for this bot's
+				}
+				return gone;
+			}) && state._mobs.isEmpty())
 			{
 				state._goneAt = now; // the last one died or despawned: the script's next trigger comes after the gap
 			}
@@ -168,27 +182,44 @@ final class HotQuestSpawns
 		{
 			return false;
 		}
+		if (state._gaveUp)
+		{
+			return false;
+		}
 		final QuestScriptSpawns.Spawn first = hunt.spawns().get(0);
-		if (!first.here())
+		boolean atFeet = first.here();
+		if (!atFeet)
 		{
 			final Point point = new Point(first.x(), first.y(), first.z());
 			if (HandoffPolicy.planarDistance(player.getX(), player.getY(), point.x(), point.y()) > ARRIVE_RANGE)
 			{
-				if (!life.catalog().sameLand(new Point(player.getX(), player.getY(), player.getZ()), point))
+				final boolean sameLand = life.catalog().sameLand(new Point(player.getX(), player.getY(), player.getZ()), point);
+				if (!sameLand)
 				{
 					return teleportTo(handoff, entry, player, bot, state, point, now); // across the water: the walk is a swim
 				}
-				phantoms.setLivingIdle(player, true);
-				entry._applied = WALK;
-				handoff.walkToward(entry, player, point, now, ARRIVE_RANGE);
-				return true;
+				if (state._walkSince == 0L)
+				{
+					state._walkSince = now;
+				}
+				if ((now - state._walkSince) <= WALK_OVERTIME_MS)
+				{
+					phantoms.setLivingIdle(player, true);
+					entry._applied = WALK;
+					handoff.walkToward(entry, player, point, now, ARRIVE_RANGE);
+					return true;
+				}
+				// The walk never arrived (terrain): the group comes up where it stands, on the point's land.
+				bot.getDecisions().add(now, null, "Could not reach the quest monsters' spawn point in " + (WALK_OVERTIME_MS / 60_000L) + " minutes: the script's monsters appear where it stands");
+				atFeet = true;
 			}
 		}
+		state._walkSince = 0L;
 		if (realPlayerFightsNear(player))
 		{
 			return false; // never on top of a real player's fight: it tries again next step
 		}
-		spawn(player, bot, state, hunt, now);
+		spawn(player, bot, state, hunt, atFeet, now);
 		return false;
 	}
 
@@ -211,9 +242,10 @@ final class HotQuestSpawns
 	private static boolean realPlayerFightsNear(Player player)
 	{
 		final boolean[] fight = new boolean[1];
+		final PhantomManager mgr = PhantomManager.getInstance();
 		World.getInstance().forEachVisibleObjectInRange(player, Player.class, PLAYER_FIGHT_RANGE, other ->
 		{
-			if ((other != player) && !PhantomManager.getInstance().isLivingPopulation(other) && !PhantomManager.getInstance().isPhantom(other) && other.isInCombat())
+			if ((other != player) && other.isInCombat() && (mgr.isAutopilot(other) || (!mgr.isPhantom(other) && (mgr.livingBotIdOf(other) <= 0)))) // a real player, or a real player's character on autopilot; not a living bot or a field phantom
 			{
 				fight[0] = true;
 			}
@@ -221,14 +253,18 @@ final class HotQuestSpawns
 		return fight[0];
 	}
 
-	private static void spawn(Player player, ColdBot bot, State state, ColdLifeQuests.LiveHunt hunt, long now)
+	private static void spawn(Player player, ColdBot bot, State state, ColdLifeQuests.LiveHunt hunt, boolean atFeet, long now)
 	{
 		int made = 0;
 		synchronized (state._mobs)
 		{
 			for (QuestScriptSpawns.Spawn spawn : hunt.spawns())
 			{
-				final Npc npc = spawn.here() ? Quest.addSpawn(spawn.npcId(), player.getX(), player.getY(), player.getZ(), player.getHeading(), true, spawn.despawnMs()) : Quest.addSpawn(spawn.npcId(), spawn.x(), spawn.y(), spawn.z(), 0, false, spawn.despawnMs());
+				if ((spawn.chance() < 100) && (Rnd.get(100) >= spawn.chance()))
+				{
+					continue; // the script rolled it out this time
+				}
+				final Npc npc = (spawn.here() || atFeet) ? Quest.addSpawn(spawn.npcId(), player.getX(), player.getY(), player.getZ(), player.getHeading(), true, spawn.despawnMs()) : Quest.addSpawn(spawn.npcId(), spawn.x(), spawn.y(), spawn.z(), 0, false, spawn.despawnMs());
 				if (npc == null)
 				{
 					LOGGER.warning("LivingPopulation: could not spawn quest monster " + spawn.npcId() + " for " + bot.getName());

@@ -623,6 +623,9 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		java.nio.file.Files.writeString(spawnTable, "quest\ttask\tmonster\tx\ty\tz\tdespawn_ms\n9006\t1\t20120\t0\t0\t0\t120000\n");
 		ColdLife.setScriptSpawns(org.l2jmobius.gameserver.livingpop.QuestScriptSpawns.load(spawnTable));
 		check("a hunt whose script spawn is known is played live, not cold", !ColdLife.staysCold(spawner, context) && (ColdLife.liveHunt(spawner, context) != null) && (ColdLife.liveHunt(spawner, context).spawns().get(0).despawnMs() == 120000L) && (ColdLife.liveHunt(walker, context) == null));
+		spawner.setParty(77L, 0L);
+		check("a party member on an H hunt is still played live (the party fights the spawn)", !ColdLife.staysCold(spawner, context) && (ColdLife.liveHunt(spawner, context) != null));
+		spawner.setParty(0L, 0L);
 		ColdLife.setScriptSpawns(null);
 		java.nio.file.Files.delete(spawnTable);
 		check("without the table it stays cold again", ColdLife.staysCold(spawner, context) && (ColdLife.liveHunt(spawner, context) == null));

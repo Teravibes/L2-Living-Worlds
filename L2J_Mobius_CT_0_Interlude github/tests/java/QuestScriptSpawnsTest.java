@@ -38,8 +38,11 @@ public class QuestScriptSpawnsTest
 		check("Q220's four Enku stand at four points", (table.of(220, 14).size() == 4) && table.of(220, 14).stream().noneMatch(QuestScriptSpawns.Spawn::here));
 		check("a script that gives no delay gets the default", table.of(223, 7).get(0).despawnMs() == QuestScriptSpawns.DEFAULT_DESPAWN_MS);
 		check("a hunt the table does not know has no spawns", table.of(999, 1).isEmpty());
-		check("a spawn hunt is live only when the table knows its spawns", !QuestScriptSpawns.live(Way.SPAWN, List.of()) && QuestScriptSpawns.live(Way.SPAWN, table.of(212, 3)));
-		check("a teleport hunt is live with no table", QuestScriptSpawns.live(Way.TELEPORT, List.of()) && !QuestScriptSpawns.live(Way.ORDINARY, table.of(212, 3)));
+		check("a spawn hunt is live only when the table knows its spawns", !QuestScriptSpawns.live(Way.SPAWN, List.of(), false) && QuestScriptSpawns.live(Way.SPAWN, table.of(212, 3), false));
+		check("a teleport hunt is live with no table", QuestScriptSpawns.live(Way.TELEPORT, List.of(), false) && !QuestScriptSpawns.live(Way.ORDINARY, table.of(212, 3), false));
+		check("a party member plays only spawns at its own feet", QuestScriptSpawns.live(Way.SPAWN, table.of(212, 3), true) && !QuestScriptSpawns.live(Way.SPAWN, table.of(220, 14), true) && !QuestScriptSpawns.live(Way.TELEPORT, List.of(), true));
+		check("Q220 tasks 9 and 10 spawn both sons of Voltar together, Q223 rolls its second monster at 30%", (table.of(220, 9).size() == 2) && (table.of(220, 10).size() == 2) && (table.of(223, 7).size() == 2) && (table.of(223, 7).get(0).chance() == 100) && (table.of(223, 7).get(1).chance() == 30));
+		check("the sagas, Q226, Q227 and Q229 are in the table", !table.of(70, 16).isEmpty() && (table.of(100, 31).size() == 1) && (table.of(226, 19).size() == 3) && !table.of(227, 17).isEmpty() && !table.of(229, 25).isEmpty() && table.of(73, 11).isEmpty());
 
 		check("the first group spawns at once", QuestScriptSpawns.mayRespawn(true, 0, 1_000L, 0L));
 		check("none while a spawned one stands", !QuestScriptSpawns.mayRespawn(true, 1, 1_000_000L, 0L));

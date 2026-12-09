@@ -57,8 +57,9 @@ public final class QuestScriptSpawns
 	 * @param y where
 	 * @param z where
 	 * @param despawnMs how long it stays
+	 * @param chance the percent chance the script spawns it with its group (a script that rolls a second monster at 30%)
 	 */
-	public record Spawn(int npcId, int x, int y, int z, long despawnMs)
+	public record Spawn(int npcId, int x, int y, int z, long despawnMs, int chance)
 	{
 		/** @return whether it spawns at the player's feet */
 		public boolean here()
@@ -106,10 +107,16 @@ public final class QuestScriptSpawns
 	/**
 	 * @param way how the hunt is played
 	 * @param spawns what the table says the script spawns for it
-	 * @return whether a live character plays it: a spawn needs the script's spawns known, a teleport needs nothing
+	 * @param partied whether the bot is in a party of living bots (its party AI drives its hunting)
+	 * @return whether a live character plays it: a spawn needs the script's spawns known, a teleport needs nothing; a party member only plays spawns at its own
+	 *         feet (the party fights them together), never a walk or a teleport away from its party
 	 */
-	public static boolean live(Way way, List<Spawn> spawns)
+	public static boolean live(Way way, List<Spawn> spawns, boolean partied)
 	{
+		if (partied)
+		{
+			return (way == Way.SPAWN) && !spawns.isEmpty() && spawns.stream().allMatch(Spawn::here);
+		}
 		return (way == Way.TELEPORT) || ((way == Way.SPAWN) && !spawns.isEmpty());
 	}
 
@@ -126,7 +133,7 @@ public final class QuestScriptSpawns
 	}
 
 	/**
-	 * @param file quest_script_spawns.tsv: quest, task, monster, x, y, z, despawn_ms (x and y 0: at the player's feet; despawn 0: the default)
+	 * @param file quest_script_spawns.tsv: quest, task, monster, x, y, z, despawn_ms, chance (x and y 0: at the player's feet; despawn 0: the default; chance blank: always)
 	 * @return the table
 	 * @throws IOException when it cannot be read
 	 */
@@ -145,7 +152,7 @@ public final class QuestScriptSpawns
 				}
 				final String[] c = line.split("\t", -1);
 				final long despawn = Long.parseLong(c[6].trim());
-				table._spawns.computeIfAbsent(Table.key(Integer.parseInt(c[0].trim()), Integer.parseInt(c[1].trim())), k -> new ArrayList<>()).add(new Spawn(Integer.parseInt(c[2].trim()), Integer.parseInt(c[3].trim()), Integer.parseInt(c[4].trim()), Integer.parseInt(c[5].trim()), (despawn > 0) ? despawn : DEFAULT_DESPAWN_MS));
+				table._spawns.computeIfAbsent(Table.key(Integer.parseInt(c[0].trim()), Integer.parseInt(c[1].trim())), k -> new ArrayList<>()).add(new Spawn(Integer.parseInt(c[2].trim()), Integer.parseInt(c[3].trim()), Integer.parseInt(c[4].trim()), Integer.parseInt(c[5].trim()), (despawn > 0) ? despawn : DEFAULT_DESPAWN_MS, ((c.length > 7) && !c[7].isBlank()) ? Integer.parseInt(c[7].trim()) : 100));
 			}
 		}
 		return table;

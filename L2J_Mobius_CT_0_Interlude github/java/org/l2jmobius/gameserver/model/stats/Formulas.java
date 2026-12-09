@@ -725,7 +725,7 @@ public class Formulas
 		
 		// Add soulshot boost.
 		final int ssBoost = ss ? 2 : 1;
-		damage = (skill != null) ? ((damage * ssBoost) + skill.getPower(attacker, target, isPvP, isPvE)) : (damage * ssBoost);
+		damage = (skill != null) ? ((damage + skill.getPower(attacker, target, isPvP, isPvE)) * ssBoost) : (damage * ssBoost);
 		if (crit)
 		{
 			// H5 Damage Formula

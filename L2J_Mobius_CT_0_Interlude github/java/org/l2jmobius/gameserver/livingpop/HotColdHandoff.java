@@ -752,7 +752,7 @@ public class HotColdHandoff
 				final Long pulledAt = _pulled.get(member.getId());
 				if (pulledAt != null)
 				{
-					final Point beside = joinSpot(members);
+					final Point beside = joinSpot(members, member);
 					// shortcut: waits 60 s for a calm live member, then goes hot at its cold spot; upgrade to a walk-in from the cold spot if that proves far
 					if ((beside == null) && ((now - pulledAt) < PULL_WAIT_MS))
 					{
@@ -2851,22 +2851,24 @@ public class HotColdHandoff
 
 	/**
 	 * @param members the members of one party of living bots
-	 * @return where a bot joining that party goes live: beside a hunting live member that is standing out of a fight, or
-	 *         null when there is none now (the bot waits cold in the party)
+	 * @param joining the bot that joins them
+	 * @return where a bot joining that party goes live: beside the hunting live member standing out of a fight that is nearest to the bot's own cold
+	 *         position, or null when there is none now (the bot waits cold in the party)
 	 */
-	private Point joinSpot(List<ColdBot> members)
+	private Point joinSpot(List<ColdBot> members, ColdBot joining)
 	{
-		// shortcut: takes the first calm live member, no check of terrain or of where the fight is; upgrade to the nearest one to the bot's cold spot
+		final List<Point> calm = new ArrayList<>();
 		for (ColdBot member : members)
 		{
 			final HotEntry entry = _hot.get(member.getId());
 			final Player player = (entry == null) ? null : entry._player;
 			if ((player != null) && ColdLife.isHunting(member.getActivity()) && !player.isDead() && !player.isInCombat() && (World.getInstance().findObject(player.getObjectId()) != null))
 			{
-				return new Point(player.getX(), player.getY(), player.getZ());
+				calm.add(new Point(player.getX(), player.getY(), player.getZ()));
 			}
 		}
-		return null;
+		final int nearest = HandoffPolicy.nearestSpot(joining.getX(), joining.getY(), calm);
+		return (nearest < 0) ? null : calm.get(nearest);
 	}
 
 	/**

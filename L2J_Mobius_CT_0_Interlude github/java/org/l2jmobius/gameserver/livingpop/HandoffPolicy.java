@@ -18,6 +18,8 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.util.List;
+
 /**
  * The pure decisions behind the Phase 3 hot/cold handoff: whether a cold bot should go hot because a real player is near,
  * and whether a hot bot should cool back because no player has been near for long enough. It is deliberately free of any
@@ -58,6 +60,28 @@ public final class HandoffPolicy
 		final double dx = (double) x1 - x2;
 		final double dy = (double) y1 - y2;
 		return Math.sqrt((dx * dx) + (dy * dy));
+	}
+
+	/**
+	 * @param x the x to measure from
+	 * @param y the y to measure from
+	 * @param spots the candidate spots
+	 * @return the index of the spot nearest (planar) to x/y, the first on a tie, or -1 when there are none
+	 */
+	public static int nearestSpot(int x, int y, List<ZoneCatalog.Point> spots)
+	{
+		int best = -1;
+		double bestDistance = Double.MAX_VALUE;
+		for (int i = 0; i < spots.size(); i++)
+		{
+			final double distance = planarDistance(x, y, spots.get(i).x(), spots.get(i).y());
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = i;
+			}
+		}
+		return best;
 	}
 
 	/** What the stuck watchdog does to a hot bot that has not moved for its threshold. */

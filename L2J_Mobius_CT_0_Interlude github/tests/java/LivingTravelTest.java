@@ -399,6 +399,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testTownErrands();
 		testFreeTeleports();
 		testStuckLadder();
+		testNearestSpot();
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -2360,6 +2361,15 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("still stuck after the hop does nothing before a second threshold", HandoffPolicy.stuckAction(1, t - 1, t) == HandoffPolicy.StuckAction.NONE);
 		check("a second threshold after the hop escapes", HandoffPolicy.stuckAction(1, t, t) == HandoffPolicy.StuckAction.ESCAPE);
 		check("a watchdog that is off never acts", HandoffPolicy.stuckAction(1, 10 * t, 0) == HandoffPolicy.StuckAction.NONE);
+	}
+
+	static void testNearestSpot() throws Exception
+	{
+		// A bot joining a party goes live beside the calm member nearest its own cold position, not the first in the list.
+		final List<Point> calm = List.of(new Point(10_000, 0, 0), new Point(1_000, 500, 0), new Point(-3_000, 0, 0));
+		check("the nearest calm member to the bot's cold spot is chosen", HandoffPolicy.nearestSpot(0, 0, calm) == 1);
+		check("from the other side it is a different one", HandoffPolicy.nearestSpot(-5_000, 0, calm) == 2);
+		check("no calm member gives none", HandoffPolicy.nearestSpot(0, 0, List.of()) == -1);
 	}
 
 	static void testTownErrands() throws Exception

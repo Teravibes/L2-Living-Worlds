@@ -611,6 +611,7 @@ final class PhantomPartyCommands
 		{
 			_mgr.clearRaidRelease(owner);
 			_mgr._focusBoss.remove(owner.getObjectId());
+			_mgr._spreadAdds.remove(owner.getObjectId());
 			state.pullOrdered = false;
 			state.rescueHold.block(_mgr.engagedRaids(state).stream().map(Monster::getObjectId).toList());
 			if (_mgr.actsAsTank(state))
@@ -708,6 +709,7 @@ final class PhantomPartyCommands
 			// "focus boss" (FPC-608): the DPS stay on the raid boss and leave the adds until the fight ends or another
 			// order. It does not release the pull: before the tank has the boss it waits for that as always.
 			_mgr._focusBoss.add(owner.getObjectId());
+			_mgr._spreadAdds.remove(owner.getObjectId());
 			_mgr.stopCamp(owner);
 			setFree(state, false);
 			state.following = true;
@@ -717,9 +719,25 @@ final class PhantomPartyCommands
 			}
 			return true;
 		}
+		if ((combatOrder == PhantomPartyCommandRules.Order.FREE_HUNT) && _mgr.raidEngaged(state))
+		{
+			// "attack freely" in a raid fight (FPC-682): the party keeps its raid rules (tank, pull gate, AoE step-out) but each DPS
+			// takes the nearest add nobody else is on, rather than all on the boss's healers first. Ends with the fight or another order.
+			_mgr._spreadAdds.add(owner.getObjectId());
+			_mgr._focusBoss.remove(owner.getObjectId());
+			_mgr.stopCamp(owner);
+			setFree(state, false);
+			state.following = true;
+			if (addressed || (state == partyVoice(owner)))
+			{
+				deliver(state, "k, spreading out on the adds");
+			}
+			return true;
+		}
 		if (combatOrder == PhantomPartyCommandRules.Order.FREE_HUNT)
 		{
 			_mgr._focusBoss.remove(owner.getObjectId());
+			_mgr._spreadAdds.remove(owner.getObjectId());
 			_mgr.stopCamp(owner); // a movement/targeting order breaks camp
 			setFree(state, true);
 			deliver(state, "k, hunting on my own");
@@ -727,6 +745,7 @@ final class PhantomPartyCommands
 		}
 		if (combatOrder == PhantomPartyCommandRules.Order.ASSIST)
 		{
+			_mgr._spreadAdds.remove(owner.getObjectId());
 			_mgr.stopCamp(owner);
 			setFree(state, false);
 			state.following = true;

@@ -330,6 +330,21 @@ public final class ColdLife
 			return GearRules.NO_TABLE;
 		}
 
+		/** @return the D grade armor and jewelry targets (gear_targets.tsv), or null when none is loaded */
+		default ArmorRules.Targets armorTargets()
+		{
+			return null;
+		}
+
+		/**
+		 * @param town a town, or null for every town together
+		 * @return the no grade armor and jewelry exchange chains of the town's exchange merchants (multisell 3)
+		 */
+		default ArmorRules.Graph exchangeGraph(Town town)
+		{
+			return new ArmorRules.Graph(List.of(), id -> 0L);
+		}
+
 		/** @return the server's augmentation rules, or null when bots do not augment (no item data) */
 		default Augments.Rules augments()
 		{
@@ -574,6 +589,12 @@ public final class ColdLife
 		 * @return false when hunters sell to the trader instead (nothing was listed)
 		 */
 		default boolean listLoot(ColdBot bot, String town, int itemId, long count)
+		{
+			return false;
+		}
+
+		/** @return true when {@link #listLoot} lists what hunters bring (paid when it sells), so their items are not cash at the visit */
+		default boolean huntersOwnLoot()
 		{
 			return false;
 		}
@@ -1710,9 +1731,9 @@ public final class ColdLife
 	}
 
 	/** See {@link ColdLifeShopping#purse}. */
-	static long purse(ColdBot bot)
+	static long purse(ColdBot bot, Context context)
 	{
-		return ColdLifeShopping.purse(bot);
+		return ColdLifeShopping.purse(bot, context);
 	}
 
 	/** See {@link ColdLifeWorldActivities#dies}. */
@@ -2195,7 +2216,7 @@ public final class ColdLife
 			return false;
 		}
 		final long budget = upgradeBudget(bot, bot.getAdena(), context) - bot.getGradeReserve(); // what its gear shopping may spend (shopGear)
-		for (LivingGear.Offer offer : withUsed(offersIn(shop, town, bot.getId()), town, context, shop))
+		for (LivingGear.Offer offer : withUsed(bot, offersIn(shop, town, bot.getId()), town, context, shop))
 		{
 			if ((offer.piece().itemId() == weapon.itemId()) && (offer.price() > 0L) && (offer.price() <= budget))
 			{
@@ -2272,7 +2293,7 @@ public final class ColdLife
 		// A paid quest stop (a pet quest's weapon for Waters, Maria's materials) is saved for out of the gear money, not out of its supplies: a
 		// 409,000 hold left a bot with 100,000 buying no Scroll of Escape, potion or shot until it had it all (FPC-511).
 		final long hold = classTripHold(bot, town, context);
-		final long weaponHold = bridgeHold(bot, town, context); // an unarmed bot's weapon money is not spent on shots
+		final long weaponHold = weaponHold(bot, town, context); // an unarmed bot's weapon money is not spent on shots
 		if (hold > 0L)
 		{
 			shopAtGrocer(bot, town, context, events, hold + weaponHold);
@@ -2324,10 +2345,10 @@ public final class ColdLife
 
 		// Its soul crystal goes into its weapon when it is ready; while it saves for the blacksmith (a fee within reach) it buys no gear from the shops.
 		final boolean savingForAbility = specialAbility(bot, town, context, events);
-		// Gear, piece by piece, with what is left after supplies (while it saves for a paid quest stop, only a stop-gap weapon, or none with BridgeWeapon off).
+		// Gear, piece by piece, with what is left after supplies (while it saves for a paid quest stop, only a weapon for an unarmed bot).
 		final boolean saving = questCost(bot, context) > 0L;
 		final boolean buysGear = !saving && !savingForAbility; // (its scrolls and its second shopping wait for the gear money the quest's stop or the blacksmith's fee leaves)
-		if ((_bridgeWeapon || !saving) && !savingForAbility)
+		if (!savingForAbility)
 		{
 			shopGear(bot, town, context, events, now, saving);
 			if (!saving) // the quest's adena and its stop-gap weapon come first: no dyes, and no augment on a weapon it means to replace
@@ -2347,10 +2368,7 @@ public final class ColdLife
 		{
 			wearSaved(bot, context, events); // a broken weapon: a better piece in its bag goes on first
 			final boolean stillSaving = questCost(bot, context) > 0L;
-			if (_bridgeWeapon || !stillSaving) // (even while it saves for the blacksmith: it does not hunt without the piece; while it saves for a quest stop, a stop-gap one)
-			{
-				shopGear(bot, town, context, events, now, stillSaving);
-			}
+			shopGear(bot, town, context, events, now, stillSaving); // (even while it saves for the blacksmith: it does not hunt without the piece; while it saves for a quest stop, a weapon for an unarmed bot)
 		}
 		sellOldShots(bot, town, context, events); // a weapon bought just now may have made its shots useless
 		ColdLifeShopping.loadHeldShots(bot, context, events); // and shots it holds of the new kind its supply
@@ -2518,14 +2536,6 @@ public final class ColdLife
 	public static boolean dropUnwearable(ColdBot bot, GearShop shop, List<DecisionLog.Event> events)
 	{
 		return ColdLifeShopping.dropUnwearable(bot, shop, events);
-	}
-
-	static volatile boolean _bridgeWeapon = true; // BridgeWeapon: a bot with no weapon buys a stop-gap one it can afford
-
-	/** @param on BridgeWeapon: an unarmed bot buys a stop-gap weapon before armor and jewelry, even out of its reserve; off = it waits for its wished weapon */
-	public static void setBridgeWeapon(boolean on)
-	{
-		_bridgeWeapon = on;
 	}
 
 	static volatile boolean _testShotsAtCost; // TestShotsAtCost: every bot buys its shots in town at their price (testing)
@@ -3010,6 +3020,12 @@ public final class ColdLife
 		ColdLifeQuests.progressSideQuest(bot, now, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#setNewbieRewards}. */
+	public static void setNewbieRewards(QuestBook book, Set<Integer> walked)
+	{
+		ColdLifeQuests.setNewbieRewards(book, walked);
+	}
+
 	/** See {@link ColdLifeQuests#progressSideQuest}. */
 	public static void progressSideQuest(ColdBot bot, long now, Context context, List<DecisionLog.Event> events, boolean inTown)
 	{
@@ -3224,6 +3240,18 @@ public final class ColdLife
 	public static ColdFishing.Trip fishFor(int item, int lures, Random random)
 	{
 		return ColdLifeWorldActivities.fishFor(item, lures, random);
+	}
+
+	/** @param atMaster module.ini ClassChangeAtMaster: bots change class at the class master with no class change quest (FPC-683) */
+	public static void setClassChangeAtMaster(boolean atMaster)
+	{
+		ColdLifeQuests.classChangeAtMaster = atMaster;
+	}
+
+	/** @return whether bots change class at the class master with no class change quest (module.ini ClassChangeAtMaster) */
+	public static boolean classChangeAtMaster()
+	{
+		return ColdLifeQuests.classChangeAtMaster;
 	}
 
 	/** @param percent the share of bots, in percent, that pursue a pet (module.ini PetQuestChance) */
@@ -4005,43 +4033,34 @@ public final class ColdLife
 		return GearRules.wearer(gearClass, classFit, ClassPath.tank(gearClass));
 	}
 
-	/**
-	 * Gear rules: what the bot's coupons do for its weapon this visit, so the shopping list does not spend adena on a weapon
-	 * the coupons supply. Worked out fresh each time, so the weapon goes back to the front of the list once the coupons
-	 * are gone, the coupon weapon wears out or falls a grade behind, or the exchange has nothing better for it.
-	 * @param town the town it is in or heads for (null: none known)
-	 * @return {@link GearRules.Cover#COUPONS} while it holds Shadow Item Exchange Coupons of its grade and the town either has
-	 *         no exchange (the next one swaps them) or its exchange gives a better weapon; else {@link GearRules.Cover#WORN}
-	 *         while it wears a Miss Queen coupon weapon or a shadow weapon of its grade; else {@link GearRules.Cover#NONE}
-	 */
-	static GearRules.Cover weaponCover(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit)
-	{
-		final GearShop shop = context.gear();
-		if (shop == null)
-		{
-			return GearRules.Cover.NONE;
-		}
-		final int allowed = LivingGear.allowedGrade(bot.getLevel());
-		final int coupon = (allowed == 1) ? COUPON_D : ((allowed == 2) ? COUPON_C : 0);
-		if ((coupon != 0) && (bot.getItems().held().getOrDefault(coupon, 0L) > 0L) && ((town == null) || shop.exchange(town, coupon).isEmpty() || (couponPick(bot, town, context, gear, fit) != null)))
-		{
-			return GearRules.Cover.COUPONS;
-		}
-		final Integer worn = gear.get(LivingGear.Slot.WEAPON);
-		final LivingGear.Piece piece = (worn == null) ? null : shop.items().piece(worn);
-		if ((piece == null) || (piece.grade() != allowed))
-		{
-			return GearRules.Cover.NONE;
-		}
-		final Quests quests = context.starterQuests();
-		final boolean couponWeapon = piece.shadow() || ((quests != null) && (quests.book() != null) && (quests.book().couponOf(worn) != null));
-		return couponWeapon ? GearRules.Cover.WORN : GearRules.Cover.NONE;
-	}
-
 	/** See {@link ColdLifeShopping#gearErrand}. */
 	static String[] gearErrand(ColdBot bot, Town town, Context context)
 	{
 		return ColdLifeShopping.gearErrand(bot, town, context);
+	}
+
+	/** See {@link ColdLifeShopping#weaponRules}. */
+	static boolean weaponRules(ColdBot bot)
+	{
+		return ColdLifeShopping.weaponRules(bot);
+	}
+
+	/** See {@link ColdLifeShopping#mageOf}. */
+	static boolean mageOf(ColdBot bot)
+	{
+		return ColdLifeShopping.mageOf(bot);
+	}
+
+	/** See {@link ColdLifeShopping#bestOwned}. */
+	static LivingGear.Piece bestOwned(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear, LivingGear.Items items)
+	{
+		return ColdLifeShopping.bestOwned(bot, shop, gear, items);
+	}
+
+	/** See {@link ColdLifeCrafting#duals}. */
+	static boolean duals(ColdBot bot, LivingGear.Fit fit)
+	{
+		return ColdLifeCrafting.duals(bot, fit);
 	}
 
 	/** See {@link ColdLifeShopping#nextGradeWish}. */
@@ -4110,12 +4129,6 @@ public final class ColdLife
 	{
 	}
 
-	/** See {@link ColdLifeShopping#valuationVetoes}. */
-	public static boolean couponValuationVetoes(double score, double now, int pieceGrade, int wornGrade)
-	{
-		return ColdLifeShopping.valuationVetoes(score, now, pieceGrade, wornGrade);
-	}
-
 	/** See {@link ColdLifeShopping#couponPick}. */
 	private static CouponSwap couponPick(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit)
 	{
@@ -4126,13 +4139,6 @@ public final class ColdLife
 	static void takeFateWeapon(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		ColdLifeShopping.takeFateWeapon(bot, town, context, events);
-	}
-
-	/** See {@link ColdLifeShopping#takeWeaponOrder}: its gear and fit read from the bot (for the tests). */
-	public static boolean takeWeaponOrder(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
-	{
-		final GearShop shop = context.gear();
-		return (shop != null) && ColdLifeShopping.takeWeaponOrder(bot, town, context, gearOf(bot), fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()), events);
 	}
 
 	/** See {@link ColdLifeShopping#wearShadowWeapon}. */
@@ -4147,10 +4153,10 @@ public final class ColdLife
 		ColdLifeShopping.shopGear(bot, town, context, events, now, bridgeOnly);
 	}
 
-	/** See {@link ColdLifeShopping#bridgeHold}. */
-	private static long bridgeHold(ColdBot bot, Town town, Context context)
+	/** See {@link ColdLifeShopping#weaponHold}. */
+	private static long weaponHold(ColdBot bot, Town town, Context context)
 	{
-		return ColdLifeShopping.bridgeHold(bot, town, context);
+		return ColdLifeShopping.weaponHold(bot, town, context);
 	}
 
 	/** See {@link ColdLifeShopping#dropHennas}. */
@@ -4172,9 +4178,9 @@ public final class ColdLife
 	}
 
 	/** See {@link ColdLifeShopping#withUsed}. */
-	static List<LivingGear.Offer> withUsed(List<LivingGear.Offer> base, Town town, Context context, GearShop shop)
+	static List<LivingGear.Offer> withUsed(ColdBot bot, List<LivingGear.Offer> base, Town town, Context context, GearShop shop)
 	{
-		return ColdLifeShopping.withUsed(base, town, context, shop);
+		return ColdLifeShopping.withUsed(bot, base, town, context, shop);
 	}
 
 	/** See {@link ColdLifeShopping#wearDrops}. */

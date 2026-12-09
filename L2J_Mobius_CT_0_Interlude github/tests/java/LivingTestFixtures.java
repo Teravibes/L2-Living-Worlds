@@ -374,6 +374,9 @@ class LivingTestFixtures
 			weapon(14, "Staff", 0, "BLUNT", true, true, 10, 30, 1000), //
 			weapon(15, "Two-Hander", 0, "SWORD", false, true, 50, 20, 3000), //
 			weapon(16, "Shadow Item: Crimson Sword", 1, "SWORD", false, false, 60, 30, 0), //
+			weapon(17, "Sword of C", 2, "SWORD", false, false, 90, 40, 1000), // above the grade of a level 20 to 39 bot
+			weapon(18, "Shadow Item: Tallum Blade", 2, "SWORD", false, false, 60, 40, 0), // a C shadow weapon, as strong as the Sword of D
+			weapon(7820, "Traveler Sword", 0, "SWORD", false, false, 35, 10, 0), // Miss Queen's, unsellable
 			armor(20, "Shirt", LivingGear.Kind.CHEST, "LIGHT", false, 10, 0, 10), //
 			armor(21, "Pants", LivingGear.Kind.LEGS, "LIGHT", false, 6, 0, 10), //
 			armor(22, "Plate", LivingGear.Kind.CHEST, "HEAVY", false, 30, 0, 4000), //
@@ -389,6 +392,26 @@ class LivingTestFixtures
 	}
 
 	static final LivingGear.Items GEAR_ITEMS = PIECES::get;
+
+	/**
+	 * The real class table, except that the two base fighters the fixture bots default to (0 and 18) wear swords only: the fixture shop
+	 * stocks a bow beside its swords, so a bot that may wear anything would pick the bow. A class decides the weapons now, not the shop's fit.
+	 */
+	static
+	{
+		try
+		{
+			final List<String> lines = new java.util.ArrayList<>(java.nio.file.Files.readAllLines(java.nio.file.Path.of("dist/game/modules/living-population/data/class_weapons.tsv")));
+			lines.add("0\tFixtureHuman\t0\t-1\tSWORD\t0\t0");
+			lines.add("18\tFixtureElf\t0\t-1\tSWORD\t0\t0");
+			org.l2jmobius.gameserver.livingpop.WeaponRules.setTable(org.l2jmobius.gameserver.livingpop.WeaponRules.parse(lines));
+		}
+		catch (java.io.IOException e)
+		{
+			throw new IllegalStateException(e);
+		}
+	}
+
 	static final LivingGear.Fit WARRIOR = new LivingGear.Fit("HEAVY", Set.of("SWORD"), false, true, 0);
 
 	static Map<LivingGear.Slot, Integer> gear(String text)
@@ -423,7 +446,8 @@ class LivingTestFixtures
 		new LivingGear.Offer(PIECES.get(30), 3000L, true), //
 		new LivingGear.Offer(PIECES.get(40), 1000L, true), //
 		new LivingGear.Offer(PIECES.get(41), 2000L, false), //
-		new LivingGear.Offer(PIECES.get(50), 1500L, true));
+		new LivingGear.Offer(PIECES.get(50), 1500L, true), //
+		new LivingGear.Offer(PIECES.get(14), 4000L, true)); // a retail staff: a mage class has a weapon to buy, now that the class decides the types
 
 	static ColdLife.Context gearContext() throws Exception
 	{
@@ -433,6 +457,14 @@ class LivingTestFixtures
 	/** @param notPlayer the weapons the gear filter now knows are not player gear */
 	static ColdLife.Context gearContext(Set<Integer> notPlayer) throws Exception
 	{
+		return gearContext(notPlayer, List.of());
+	}
+
+	/** @param extra offers the shops sell besides the usual ones */
+	static ColdLife.Context gearContext(Set<Integer> notPlayer, List<LivingGear.Offer> extra) throws Exception
+	{
+		final List<LivingGear.Offer> sold = new ArrayList<>(OFFERS);
+		sold.addAll(extra);
 		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
 		final ColdLife.GearShop shop = new ColdLife.GearShop()
 		{
@@ -451,7 +483,7 @@ class LivingTestFixtures
 			@Override
 			public List<LivingGear.Offer> offers(ZoneCatalog.Town town)
 			{
-				return OFFERS;
+				return sold;
 			}
 
 			@Override

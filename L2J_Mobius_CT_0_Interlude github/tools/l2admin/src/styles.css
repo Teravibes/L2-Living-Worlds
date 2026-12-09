@@ -645,6 +645,7 @@ body.lp-active { overflow-x: hidden; }
 .lp-page .lp-podium-name { font-family: var(--serif); font-size: 19px; color: var(--ink); }
 .lp-page .lp-podium-value { color: var(--gold-bright); font-weight: 600; margin-bottom: 4px; }
 .lp-page .lp-rank-gear { flex: none; }
+.lp-page .lp-row-gear { margin-top: 4px; }
 .lp-doc > .lp-body > .lp-roster { background: var(--panel); border: 1px solid var(--line-solid); border-radius: 12px; padding: 8px; }
 @media (max-width: 900px){
   .lp-page .lp-split { grid-template-columns: minmax(0, 1fr); }

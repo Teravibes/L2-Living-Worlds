@@ -49,7 +49,7 @@ $tests = @(
     'P110RestartPointTest',
     'P110VehicleTest',
     'P110InterludeCompatibilityTest', 'LoginProtocolCompatibilityTest', 'P110LoginConfigTest',
-    'P110RoutingTest', 'P110GameplayWireTest', 'P110AdminTutorialTest', 'P110WarehouseTest',
+    'P110RoutingTest', 'P110SpawnHeadingTest', 'P110GameplayWireTest', 'P110AdminTutorialTest', 'P110WarehouseTest',
     'P110RecommendationTest', 'P110ShortcutInputTest', 'P110ShortcutRegistrationTest',
     'P110AutoShotsTest', 'P110BoardLayoutTest', 'P110CommunityBoardTest', 'P110NpcShopTest', 'P110TransactionInputTest', 'P110ActionCatalogTest', 'P110OfflineShopTest', 'P110InventoryLifecycleTest', 'P110StoreInputTest',
     'P110ClanHallTest', 'P110ClanTest', 'P110ClanInputTest', 'P110ClanWarehouseTest', 'P110FamilyStateTest', 'P110PartySpelledTest', 'P110CrestTest', 'P110WorldRequestsTest',

@@ -901,6 +901,10 @@ final class PhantomPartyRaidCoordinator
 	 */
 	Monster raidKillOrderTarget(Member state, Monster bossTarget)
 	{
+		if (spreading(state))
+		{
+			return spreadAddTarget(state, bossTarget);
+		}
 		final Monster healer = healerAddTarget(state);
 		if ((healer != null) && (healer != bossTarget) && mayAttackRaid(state, healer))
 		{
@@ -934,6 +938,14 @@ final class PhantomPartyRaidCoordinator
 	 */
 	Monster raidFallbackTarget(Member state)
 	{
+		if (spreading(state))
+		{
+			final Monster add = spreadAddTarget(state, null);
+			if (add != null)
+			{
+				return add;
+			}
+		}
 		final Monster healer = healerAddTarget(state);
 		if ((healer != null) && mayAttackRaid(state, healer))
 		{
@@ -956,6 +968,59 @@ final class PhantomPartyRaidCoordinator
 		}
 		return best;
 	}
+
+	/** @return {@code true} while this member's leader has told the party to attack freely in the raid fight (FPC-682) */
+	private boolean spreading(Member state)
+	{
+		return (state.owner != null) && _mgr._spreadAdds.contains(state.owner.getObjectId());
+	}
+
+	/**
+	 * "Attack freely" in a raid (FPC-682): the add this DPS member takes. Of the raid minions it may legally attack (tank-held or
+	 * released, {@link #mayAttackRaid}), not the boss: the nearest one no other member of the party is on, else the nearest one.
+	 * A healer add (Queen Ant's Nurse Ants) is taken only when nothing else is up, since it never fights back.
+	 * @param bossTarget the boss to leave alone, or {@code null}
+	 * @return the add, or {@code null} to stay on the boss
+	 */
+	private Monster spreadAddTarget(Member state, Monster bossTarget)
+	{
+		final Set<Integer> taken = new HashSet<>();
+		for (Member other : _mgr._members.values())
+		{
+			if ((other != state) && (other.owner == state.owner) && !other.npc.isDead() && (other.npc.getTarget() instanceof Monster mob))
+			{
+				taken.add(mob.getObjectId());
+			}
+		}
+		Monster best = null;
+		double bestScore = Double.MAX_VALUE;
+		for (Monster raid : engagedRaids(state))
+		{
+			if (raid.isDead() || !raid.isRaidMinion() || (raid == bossTarget) || !mayAttackRaid(state, raid))
+			{
+				continue;
+			}
+			double score = state.npc.calculateDistance2D(raid);
+			if (taken.contains(raid.getObjectId()) && (state.npc.getTarget() != raid))
+			{
+				score += SPREAD_TAKEN_PENALTY; // someone else is on it: another add first, if there is one
+			}
+			if (isHealerAdd(state, raid))
+			{
+				score += SPREAD_HEALER_PENALTY; // it never fights: last
+			}
+			if (score < bestScore)
+			{
+				bestScore = score;
+				best = raid;
+			}
+		}
+		return best;
+	}
+
+	/** Spread order: added distance for an add another member already fights, and for a healer add (FPC-682). */
+	private static final double SPREAD_TAKEN_PENALTY = 1000;
+	private static final double SPREAD_HEALER_PENALTY = 100000;
 
 	/** A raid mob near the party currently mid-cast of a telegraphed AoE/teleport, or {@code null}. */
 	private Monster dangerousCaster(Member state)

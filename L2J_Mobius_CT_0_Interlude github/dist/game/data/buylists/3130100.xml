@@ -14,6 +14,7 @@
 	<item id="87" /> <!-- Iron Hammer -->
 	<item id="16" /> <!-- Long Spear -->
 	<item id="123" /> <!-- Saber -->
+	<item id="7880" /> <!-- Steel Sword -->
 	<item id="220" /> <!-- Crafted Dagger -->
 	<item id="221" /> <!-- Assassin Knife -->
 	<item id="274" /> <!-- Strengthened Bow -->
@@ -43,6 +44,8 @@
 	<item id="1660" /> <!-- Cursed Maingauche -->
 	<item id="279" /> <!-- Strengthened Long Bow -->
 	<item id="158" /> <!-- Tarbar -->
+	<item id="7881" /> <!-- Titan Sword -->
+	<item id="7896" /> <!-- Titan Hammer -->
 	<item id="172" /> <!-- Heavy Bone Club -->
 	<item id="294" /> <!-- War Pick -->
 	<item id="93" /> <!-- Winged Spear -->

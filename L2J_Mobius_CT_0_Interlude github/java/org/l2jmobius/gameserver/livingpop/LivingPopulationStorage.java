@@ -736,6 +736,12 @@ final class LivingPopulationStorage implements ColdLife.Storage
 	}
 
 	@Override
+	public boolean huntersOwnLoot()
+	{
+		return _host.huntersOwnLoot();
+	}
+
+	@Override
 	public boolean listLoot(ColdBot bot, String town, int itemId, long count)
 	{
 		if (!_host.huntersOwnLoot())

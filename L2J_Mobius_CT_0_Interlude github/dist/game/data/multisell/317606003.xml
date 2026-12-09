@@ -17,12 +17,6 @@
 		<production id="7823" count="1" />
 	</item>
 
-	<!-- [Traveler's Long Bow] -->
-	<item>
-		<ingredient id="7833" count="1" />
-		<production id="7824" count="1" />
-	</item>
-
 	<!-- [Traveler's Staff] -->
 	<item>
 		<ingredient id="7833" count="1" />

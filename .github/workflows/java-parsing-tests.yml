@@ -165,9 +165,12 @@ jobs:
             "java/org/l2jmobius/commons/util/ConfigUpdates.java" \
             "java/org/l2jmobius/gameserver/modules/Json.java" \
             "java/org/l2jmobius/gameserver/modules/OutcomeResist.java" \
+            "java/org/l2jmobius/gameserver/modules/LootShareRules.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleException.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifest.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleManifestReader.java" \
+            "java/org/l2jmobius/gameserver/modules/ModuleHandles.java" \
+            "java/org/l2jmobius/gameserver/modules/ModuleClans.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleIdRange.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleResourceType.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleResourceRegistry.java" \
@@ -299,6 +302,8 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/RecipeGoals.java" \
             "java/org/l2jmobius/gameserver/livingpop/Augments.java" \
             "java/org/l2jmobius/gameserver/livingpop/GearRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/WeaponRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ArmorRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownWalks.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownErrands.java" \
             "java/org/l2jmobius/gameserver/config/EnchantRates.java" \
@@ -322,6 +327,7 @@ jobs:
           java -cp build/test-classes PhantomRaidRingTest
           java -cp build/test-classes PhantomAlliedRulesTest
           java -cp build/test-classes LivingShoppingTest
+          java -cp build/test-classes BotPurseTest
           java -cp build/test-classes LivingCraftingTest
           java -cp build/test-classes LivingTradeTest
           java -cp build/test-classes LivingListsTest
@@ -361,6 +367,7 @@ jobs:
           java -cp build/test-classes TradeAdParserTest
           java -cp build/test-classes ModuleFrameworkTest
           java -cp build/test-classes OutcomeResistTest
+          java -cp build/test-classes ModuleLootShareTest
           java -cp build/test-classes LivingPopulationTest
           java -cp build/test-classes LivingTravelTest
           java -cp build/test-classes EconomyLedgerTest
@@ -377,6 +384,8 @@ jobs:
           java -cp build/test-classes EnchantRatesTest
           java -cp build/test-classes PlayerGearRulesTest
           java -cp build/test-classes QuestBookTest
+          java -cp build/test-classes WeaponRulesTest
+          java -cp build/test-classes ArmorRulesTest
           java -cp build/test-classes ResolverShutdownTest
           java -cp build/test-classes LivingShoutsTest
           java -cp build/test-classes RelationshipsTest
@@ -393,6 +402,7 @@ jobs:
           java -cp build/test-classes EnchantValueTest
           java -cp build/test-classes PhaseSnapshotTest
           java -cp build/test-classes CustomBotsTest
+          java -cp build/test-classes ModuleClanTitheTest
 
       - name: Set up Node
         uses: actions/setup-node@v4

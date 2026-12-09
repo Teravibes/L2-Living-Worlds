@@ -437,6 +437,14 @@ public class LivingCraftingTest extends LivingTestFixtures
 		check("what each trade makes", Crafters.Trade.SHOTS.shots() && !Crafters.Trade.SHOTS.gear() && Crafters.Trade.GEAR.gear() && !Crafters.Trade.GEAR.shots() && Crafters.Trade.BOTH.shots() && Crafters.Trade.BOTH.gear());
 	}
 
+	/** A bot of a class that trains dual swords (a Duelist): only such a class has duals made, by the class table. */
+	static ColdBot duelist(int level, String zone, long adena, long potions, long escapes, int x)
+	{
+		final ColdBot bot = bot(level, zone, adena, potions, escapes, x);
+		bot.setClassId(88);
+		return bot;
+	}
+
 	/** A dual wielder has the blacksmith make its dual: a sword from its bag, one bought, its own crystals then the stock's, and the fee. */
 	static void testDualSmithing() throws Exception
 	{
@@ -543,7 +551,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 		};
 		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), shop, base.combat(), null, storage);
 		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
-		final ColdBot bot = bot(45, "Hunt", 500_000L, 10L, 2L, 5000);
+		final ColdBot bot = duelist(45, "Hunt", 500_000L, 10L, 2L, 5000);
 		bot.setGear("weapon:10,chest:20,legs:21");
 		bot.getItems().takeIn(13, 1L);
 		bot.getItems().takeIn(1458, 4L);
@@ -597,7 +605,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 		bot.getItems().remove(SevenSignsRules.ANCIENT_ADENA, 1000L);
 		check("only the duals it can have made now are offered", ColdLife.smithOffers(bot, alpha, context, dualFit, true).stream().map(o -> o.piece().itemId()).toList().equals(List.of(61)));
 		check("it keeps the sword and the crystals for the blacksmith", (ColdLife.keep(bot, context).getOrDefault(13, 0L) == 1L) && (ColdLife.keep(bot, context).getOrDefault(1458, 0L) == 4L));
-		check("a bot that does not wield duals is offered none", ColdLife.smithOffers(bot, alpha, context, WARRIOR, true).isEmpty());
+		check("a bot that does not wield duals is offered none", ColdLife.smithOffers(bot(45, "Hunt", 500_000L, 10L, 2L, 5000), alpha, context, dualFit, true).isEmpty()); // a class whose row trains no DUAL, though the shop's fit lists it
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
 		final Map<LivingGear.Slot, Integer> gear = LivingGear.decode(bot.getGear());
@@ -606,12 +614,12 @@ public class LivingCraftingTest extends LivingTestFixtures
 		check("it paid the sword, the stock's crystals and the fee", (bot.getAdena() == (500_000L - 56_800L)) && (stock[0] == 0L));
 		check("the log says the blacksmith made it", events.stream().anyMatch(e -> e.text().contains("blacksmith in Alpha make Sword of D*Sword of D")));
 
-		final ColdBot short_ = bot(45, "Hunt", 500_000L, 10L, 2L, 5000);
+		final ColdBot short_ = duelist(45, "Hunt", 500_000L, 10L, 2L, 5000);
 		short_.setGear("weapon:10,chest:20,legs:21");
 		check("with the stock out of crystals it waits", ColdLife.smithPlan(short_, alpha, context, smithing, true) == null);
 
 		// Mammon open: a dual wielder keeps only the Ancient Adena of the Mammon dual it would have made, sells the rest, has it made, and the ledger shows it.
-		final ColdBot rich = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+		final ColdBot rich = duelist(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
 		rich.setTown("Alpha");
 		rich.setGear("weapon:10,chest:20,legs:21");
 		rich.getItems().takeIn(13, 1L);
@@ -641,12 +649,12 @@ public class LivingCraftingTest extends LivingTestFixtures
 		try
 		{
 			check("it keeps the 1,000 Ancient Adena of the Mammon dual it would have made, not all 5,000", ColdLife.keep(rich, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 1000L);
-			final ColdBot saving = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			final ColdBot saving = duelist(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
 			saving.setTown("Alpha");
 			saving.setGear("weapon:10,chest:20,legs:21");
 			saving.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 400L);
 			check("short of his price it keeps all it has toward it (400)", ColdLife.keep(saving, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) >= 400L);
-			final ColdBot poor = bot(45, "Hunt", 1_000L, 10L, 2L, 5000);
+			final ColdBot poor = duelist(45, "Hunt", 1_000L, 10L, 2L, 5000);
 			poor.setTown("Alpha");
 			poor.setGear("weapon:10,chest:20,legs:21");
 			poor.setIncomeRate(1.0); // what it saves up for a wish stays far below the 550,000 adena of the swords, fee and stamp
@@ -658,22 +666,22 @@ public class LivingCraftingTest extends LivingTestFixtures
 			check("with an income figure that saves up for the dual's adena, it keeps the 1,000 Ancient Adena", ColdLife.keep(poor, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 1000L);
 			// The town blacksmith's dual to be had now (crystals in stock) and the planner's cheaper pick: the sale comes before the visit makes it, so
 			// the Ancient Adena of Mammon's stays kept until it is made. Made and worn, Mammon's dual (95 P.Atk over its 90, now with both swords to buy) is
-			// still offered but no longer the planner's pick over it: no longer needed, they sell.
-			final ColdBot cheaper = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			// no upgrade any more: no longer needed, they sell. (Both are makeable here, and the weapon rules take the stronger, Mammon's.)
+			final ColdBot cheaper = duelist(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
 			cheaper.setTown("Alpha");
 			cheaper.setGear("weapon:10,chest:20,legs:21");
 			cheaper.getItems().takeIn(13, 1L);
 			cheaper.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
 			stock[0] = 10L;
 			final long cheaperKeeps = ColdLife.keep(cheaper, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
+			final boolean mammonOffered = ColdLife.smithOffers(cheaper, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 62);
 			final boolean cheaperMade = ColdLife.smithDual(cheaper, alpha, context, LivingGear.decode(cheaper.getGear()), dualFit, Math.max(0L, 2_000_000L), new ArrayList<>());
 			final long cheaperKeepsAfter = ColdLife.keep(cheaper, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L);
-			final boolean mammonOffered = ColdLife.smithOffers(cheaper, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 62);
-			check("the town dual makeable and the pick, it keeps the 1,000 Ancient Adena of Mammon's until it is made; made, it sells them (" + cheaperKeeps + ", " + cheaperKeepsAfter + ", made " + cheaper.getGear() + ")", cheaperMade && (LivingGear.decode(cheaper.getGear()).get(LivingGear.Slot.WEAPON) == 61) && (cheaperKeeps == 1000L) && mammonOffered && (cheaperKeepsAfter == 0L));
+			check("the town dual makeable but Mammon's the stronger one (the weapon rules take the strongest it can afford), it keeps the 1,000 Ancient Adena of Mammon's until it is made; made, it sells them (" + cheaperKeeps + ", " + cheaperKeepsAfter + ", made " + cheaper.getGear() + ")", cheaperMade && (LivingGear.decode(cheaper.getGear()).get(LivingGear.Slot.WEAPON) == 62) && (cheaperKeeps == 1000L) && mammonOffered && (cheaperKeepsAfter == 0L));
 			stock[0] = 0L;
 			// The town dual looks makeable at the sale, but its town visit never reaches the smith (shopGear does not run) and another bot buys the
 			// crystals: it still holds Mammon's Ancient Adena, so its next visit has his dual made rather than leaving it with neither.
-			final ColdBot skipped = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			final ColdBot skipped = duelist(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
 			skipped.setTown("Alpha");
 			skipped.setGear("weapon:10,chest:20,legs:21");
 			skipped.getItems().takeIn(13, 1L);
@@ -727,7 +735,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 				}
 			};
 			final ColdLife.Context betterContext = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), betterShop, base.combat(), null, storage);
-			final ColdBot better = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			final ColdBot better = duelist(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
 			better.setTown("Alpha");
 			better.setGear("weapon:10,chest:20,legs:21");
 			better.getItems().takeIn(13, 1L);
@@ -740,7 +748,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 			check("a better town dual: Mammon's Ancient Adena kept until it is made, sold once it is worn (" + betterKeeps + ", " + betterKeepsAfter + ")", betterMade && (betterKeeps == 1000L) && (betterKeepsAfter == 0L));
 			// The town blacksmith's crystals are out of stock (the stock's price stays, as in production, so it is still a wish): it is not the pick
 			// over Mammon's, whose Ancient Adena is kept.
-			final ColdBot outOfStock = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			final ColdBot outOfStock = duelist(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
 			outOfStock.setTown("Alpha");
 			outOfStock.setGear("weapon:10,chest:20,legs:21");
 			outOfStock.getItems().takeIn(13, 1L);
@@ -750,7 +758,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 			final List<Integer> wishedDuals = ColdLife.smithOffers(outOfStock, alpha, context, dualFit, false).stream().map(o -> o.piece().itemId()).toList();
 			check("with the town dual's crystals out of stock, the wish offers Mammon's dual, not the town one (" + wishedDuals + ")", wishedDuals.equals(List.of(62)));
 			// A town dual it already wishes for stays its wish while the crystals are out, so its order and reserve do not churn with the stock.
-			final ColdBot wisher = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot wisher = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			wisher.setTown("Alpha");
 			wisher.setGear("weapon:10,chest:20,legs:21");
 			wisher.setIncomeRate(1_000_000_000.0);
@@ -763,7 +771,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 			check("a town dual wished while in stock stays wished out of stock (" + inStockKey + ", " + outOfStockKey + ")", "gear-61".equals(inStockKey) && "gear-61".equals(outOfStockKey) && stillWished && wisher.isWishedDual(61) && (wisher.getWishedDual(ColdLife.WISH_SAVE) == 61));
 			// The wish is saved with the bot: reloaded while the crystals are still out, it still wishes for the town dual. A row from before the field has
 			// no wished dual, so out of stock it is no new wish there.
-			final ColdBot reloaded = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot reloaded = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			reloaded.setTown("Alpha");
 			reloaded.setGear("weapon:10,chest:20,legs:21");
 			reloaded.setIncomeRate(1_000_000_000.0);
@@ -772,7 +780,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 			reloaded.setStatsJson(savedStats);
 			final String reloadedKey = ColdLife.needsOf(reloaded, alpha, context, 0L).gearErrand()[2];
 			final boolean reloadedWished = ColdLife.smithOffers(reloaded, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
-			final ColdBot olderRow = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot olderRow = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			olderRow.setTown("Alpha");
 			olderRow.setGear("weapon:10,chest:20,legs:21");
 			olderRow.getItems().takeIn(13, 1L);
@@ -794,7 +802,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 			final long hourMs = 3_600_000L;
 			final long capMs = 2L * ColdLife.GEAR_WISH_REFRESH_MS;
 			final long horizonMs = (long) (ColdLife.GEAR_HORIZON_MAX * hourMs);
-			final ColdBot waiter = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot waiter = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			waiter.setTown("Alpha");
 			waiter.setGear("weapon:10,chest:20,legs:21");
 			waiter.setIncomeRate(1_000_000_000.0);
@@ -823,7 +831,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 			// refreshWish looks once 20 minutes or more have passed, so real gaps run just over 20 minutes: gaps of 40 minutes count in full and the
 			// horizon is reached in about horizon/40 minutes of looks, not twice as many.
 			final long fortyMs = 40L * 60_000L;
-			final ColdBot gapper = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot gapper = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			gapper.setTown("Alpha");
 			gapper.setGear("weapon:10,chest:20,legs:21");
 			gapper.getItems().takeIn(13, 1L);
@@ -882,7 +890,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 				}
 			};
 			final ColdLife.Context noSwordsContext = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), noSwords, base.combat(), null, storage);
-			final ColdBot planless = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot planless = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			planless.setTown("Alpha");
 			planless.setGear("weapon:10,chest:20,legs:21");
 			planless.getItems().takeIn(13, 1L);
@@ -914,13 +922,13 @@ public class LivingCraftingTest extends LivingTestFixtures
 			final boolean steadyOffered = ColdLife.smithOffers(waiter, alpha, context, dualFit, false).stream().anyMatch(o -> o.piece().itemId() == 61);
 			check("steady looks 10 minutes apart add up to the horizon, and the next look drops the dual (" + steadyWaited + ")", (steadyWaited == (horizonMs + (10L * 60_000L))) && steadyNoted && !steadyOffered && !waiter.isWishedDual(61) && (waiter.getDualWait(61) == null));
 			// Saved and reloaded, the wait stands; a row from before it (with the old start time, or nothing) starts the wait again on its next look.
-			final ColdBot saver = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot saver = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			saver.setWishedDual(ColdLife.WISH_SAVE, 61);
 			saver.setDualWait(61, new ColdBot.DualWait("Alpha", 5L * hourMs, 1234L));
 			final String saverStats = saver.getStatsJson();
-			final ColdBot saverReloaded = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot saverReloaded = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			saverReloaded.setStatsJson(saverStats);
-			final ColdBot saverOlder = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot saverOlder = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			saverOlder.setStatsJson(saverStats.replaceAll(",\"dualWaits\":\\{.*?\\}\\}", ",\"dualOutSince\":{\"61\":1234}"));
 			check("the wait is saved with the note and reloaded; an older row with only a start time has none (" + saverStats + ")", saverStats.contains("\"dualWaits\":{\"61\":{\"town\":\"Alpha\",\"waited\":" + (5L * hourMs) + ",\"at\":1234}}") && new ColdBot.DualWait("Alpha", 5L * hourMs, 1234L).equals(saverReloaded.getDualWait(61)) && saverReloaded.isWishedDual(61) && saverOlder.isWishedDual(61) && (saverOlder.getDualWait(61) == null) && !steadyStats.contains("dualOutSince"));
 			// The stock comes back in its town: the wait ends; out again, it starts from nothing.
@@ -977,7 +985,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 			final long horizonExp = 1_000_000L; // experience to each next level: the next grade (level 52) is some hours of hunting away
 			horizonModel.setExpModel(level -> horizonExp, 1.0);
 			final ColdLife.Context horizonContext = new ColdLife.Context(context.catalog(), context.supply(), context.travel(), context.priceBook(), context.occupancy(), context.random(), context.risk(), level -> horizonExp, context.classQuestMs(), context.skills(), context.gear(), horizonModel, null, storage);
-			final ColdBot timed = bot(45, "Near Woods", 10_000L, 10L, 2L, 5000);
+			final ColdBot timed = duelist(45, "Near Woods", 10_000L, 10L, 2L, 5000);
 			timed.setTown("Alpha");
 			timed.setGear("weapon:10,chest:20,legs:21");
 			timed.getItems().takeIn(13, 1L);
@@ -991,7 +999,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 			check("a computed gear horizon (" + timedHours + " hours, under the cap) bounds the wait: just under it stays wished, just over it drops", (timedHours > ColdLife.GEAR_HORIZON_MIN) && (timedHours < ColdLife.GEAR_HORIZON_MAX) && timedWithin && timedPast);
 			// Crystals in stock, but the town dual is beyond what it can pay on this visit (its income would save up for it): it is not made now, so the
 			// Ancient Adena of Mammon's stays kept (by its reach every bot would sell it, and the first to buy the crystals would leave the rest with neither).
-			final ColdBot shortNow = bot(45, "Hunt", 10_000L, 10L, 2L, 5000);
+			final ColdBot shortNow = duelist(45, "Hunt", 10_000L, 10L, 2L, 5000);
 			shortNow.setTown("Alpha");
 			shortNow.setGear("weapon:10,chest:20,legs:21");
 			shortNow.setIncomeRate(1_000_000_000.0);
@@ -1049,7 +1057,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 				}
 			};
 			final ColdLife.Context orderContext = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), orderShop, base.combat(), null, storage);
-			final ColdBot toOrder = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			final ColdBot toOrder = duelist(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
 			toOrder.setTown("Alpha");
 			toOrder.setGear("weapon:10,chest:20,legs:21");
 			toOrder.getItems().takeIn(SevenSignsRules.ANCIENT_ADENA, 5000L);
@@ -1251,7 +1259,7 @@ public class LivingCraftingTest extends LivingTestFixtures
 		});
 		try
 		{
-			final ColdBot bot = bot(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
+			final ColdBot bot = duelist(45, "Hunt", 2_000_000L, 10L, 2L, 5000);
 			bot.setId(401L);
 			bot.setTown("Alpha");
 			bot.setGear("weapon:10,chest:20,legs:21");

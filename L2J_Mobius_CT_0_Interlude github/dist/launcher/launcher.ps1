@@ -172,6 +172,7 @@ $dbName    = Get-Ini $ini 'database' 'Database' 'l2jmobiusinterlude'
 $mysqlBin  = Get-Ini $ini 'database' 'MysqlBin' 'C:\xampp\mysql\bin'
 $dataDir   = Get-Ini $ini 'database' 'DataDir'  ''
 $autoMysql = Is-True (Get-Ini $ini 'database' 'AutoStartMysql' 'true')
+$dbBind    = (Get-Ini $ini 'database' 'BindAddress' '127.0.0.1,::1').Trim()
 $startLogin= Is-True (Get-Ini $ini 'servers'  'StartLogin' 'true')
 $startGame = Is-True (Get-Ini $ini 'servers'  'StartGame'  'true')
 $startBrain= Is-True (Get-Ini $ini 'servers'  'StartBrain' 'false')
@@ -285,6 +286,7 @@ if (Test-Port $dbPort) {
         # with an ARRAY does not quote elements, so a data dir path containing spaces
         # (e.g. "New folder") gets split and mysqld fails to start. Quoting fixes that.
         $mysqldArgLine = "--datadir=`"$dataDir`" --port=$dbPort --skip-name-resolve --console"
+        if ($dbBind) { $mysqldArgLine += " --bind-address=$dbBind" } # only this PC can reach the database (BindAddress in launcher.ini)
         Start-Process -FilePath $mysqldExe -WorkingDirectory $mysqlBin `
             -ArgumentList $mysqldArgLine -WindowStyle $dbWindowStyle | Out-Null
     } else {

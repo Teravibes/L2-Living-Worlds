@@ -31,7 +31,7 @@
     <RootNamespace>LivingWorld</RootNamespace>
     <AssemblyTitle>Living World Launcher</AssemblyTitle>
     <Product>Living World Launcher</Product>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Company>L2 Living Worlds</Company>
     <Authors>L2 Living Worlds</Authors>
     <Description>Living World Launcher: starts, stops and updates the L2 Living Worlds offline server.</Description>

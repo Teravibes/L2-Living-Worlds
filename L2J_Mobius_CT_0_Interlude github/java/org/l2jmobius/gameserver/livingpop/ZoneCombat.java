@@ -452,7 +452,7 @@ public final class ZoneCombat
 		final double dex = (role == Role.BOW) ? 40.0 : (role == Role.MELEE) ? 33.0 : (role == Role.TANK) ? 30.0 : 25.0;
 		final double monsterAccuracy = (6.0 * Math.sqrt(30.0)) + zone.mobLevel() + zone.accuracy(); // base accuracy of a monster: level + 6 x sqrt(DEX 30) + its template bonus
 		final double evasion = level + (6.0 * Math.sqrt(dex));
-		return Math.max(0.2, Math.min(0.98, (80.0 + (2.0 * (monsterAccuracy - evasion))) / 100.0));
+		return Math.max(0.275, Math.min(0.98, (88.0 + (2.0 * (monsterAccuracy - evasion))) / 100.0));
 	}
 
 	/** Spoil (skill 254) mana by skill level; a spoiler learns the levels at these character levels. */

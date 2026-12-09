@@ -155,6 +155,7 @@ jobs:
             "java/org/l2jmobius/gameserver/handler/StockBoard.java" \
             "java/org/l2jmobius/gameserver/handler/CommunityBoardOverrides.java" \
             "java/org/l2jmobius/gameserver/managers/PlayerGearRules.java" \
+            "java/org/l2jmobius/gameserver/model/stats/HitChance.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java" \
@@ -368,6 +369,7 @@ jobs:
           java -cp build/test-classes BotStallsTest
           java -cp build/test-classes LivingClockTest
           java -cp build/test-classes ColdKillOverrideTest
+          java -cp build/test-classes HitChanceTest
           java -cp build/test-classes CommunityBoardOverridesTest
           java -cp build/test-classes MonsterLedgerTest
           java -cp build/test-classes SiegeCalendarTest

@@ -22,6 +22,7 @@ package org.l2jmobius.gameserver.model.stats;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.config.GeneralConfig;
@@ -91,6 +92,15 @@ import org.l2jmobius.gameserver.fermata.combatmeter.CombatCapture;
  */
 public class Formulas
 {
+	/** Retail Interlude list of physical skills whose power soulshots also double: (P.Atk + power) x 2. Source: https://www.legacy-lineage2.com/news/interlude_03.html#existing */
+	private static final Set<Integer> SOULSHOT_DOUBLED_POWER_SKILLS = Set.of(1, 3, 19, 24, 29, 48, 56, 81, 84, 98, 100, 101, 120, 190, 223, 245, 255, 260, 280, 281, 315, 325, 343, 345, 346, 347, 348, 354, 362, 369, 400, 401, 407, 408);
+
+	/** @return true if soulshots double this skill's power as well as the P.Atk (retail Interlude list). */
+	public static boolean soulshotDoublesSkillPower(Skill skill)
+	{
+		return (skill != null) && SOULSHOT_DOUBLED_POWER_SKILLS.contains(skill.getId());
+	}
+
 	/** Regeneration Task period. */
 	private static final int HP_REGENERATE_PERIOD = 3000; // 3 secs
 	
@@ -725,7 +735,18 @@ public class Formulas
 		
 		// Add soulshot boost.
 		final int ssBoost = ss ? 2 : 1;
-		damage = (skill != null) ? ((damage + skill.getPower(attacker, target, isPvP, isPvE)) * ssBoost) : (damage * ssBoost);
+		if (skill == null)
+		{
+			damage *= ssBoost;
+		}
+		else if (soulshotDoublesSkillPower(skill))
+		{
+			damage = (damage + skill.getPower(attacker, target, isPvP, isPvE)) * ssBoost;
+		}
+		else
+		{
+			damage = (damage * ssBoost) + skill.getPower(attacker, target, isPvP, isPvE);
+		}
 		if (crit)
 		{
 			// H5 Damage Formula

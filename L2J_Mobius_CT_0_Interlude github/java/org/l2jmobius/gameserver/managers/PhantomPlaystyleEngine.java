@@ -650,7 +650,7 @@ public class PhantomPlaystyleEngine
 					npc.getCurrentMp(), npc.getMaxMp(), npc.getCurrentHp(), npc.getMaxHp(), reserve);
 				final double shots = npc.isChargedShot(ShotType.SOULSHOTS) ? 2 : 1;
 				final double ordinaryHit = 76 * npc.getPAtk(focus) * shots / Math.max(1, focus.getPDef(npc));
-				final double builderHit = (target == npc) ? 0 : ordinaryHit + 76 * Math.max(0, prepare.getPower(npc, focus, focus instanceof Player, focus instanceof Monster)) * shots / Math.max(1, focus.getPDef(npc));
+				final double builderHit = (target == npc) ? 0 : ordinaryHit + 76 * Math.max(0, prepare.getPower(npc, focus, focus instanceof Player, focus instanceof Monster)) * (Formulas.soulshotDoublesSkillPower(prepare) ? shots : 1) / Math.max(1, focus.getPDef(npc));
 				final boolean survivesSetup = (plan != null) && PhantomChargePlanner.survivesSetup(focus.getCurrentHp(), ordinaryHit * plan.casts(), builderHit * plan.casts());
 				if (!PhantomChargePlanner.preferPlan(plan, readySpender, state.playstyle.entries.indexOf(spender), immediateOrder, survivesSetup))
 				{

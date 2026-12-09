@@ -196,6 +196,7 @@ final class LivingTownMovement
 		entry._loiterSpot = null;
 		entry._loiterUntil = 0L;
 		entry._gatekeeperTown = null;
+		entry._fishTried = null;
 		final Town town = (bot.getTown() == null) ? null : life.catalog().town(bot.getTown());
 		entry._errands = ColdLife.IN_TOWN.equals(bot.getActivity()) ? TownErrands.plan(town, ColdLife.visitStops(bot, town, life), ThreadLocalRandom.current()) : List.of(); // the shops it buys from first (what it buys is still settled at the end of the visit)
 	}

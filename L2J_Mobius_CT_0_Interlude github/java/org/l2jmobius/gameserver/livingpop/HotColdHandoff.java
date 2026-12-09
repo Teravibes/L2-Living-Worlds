@@ -341,6 +341,7 @@ public class HotColdHandoff
 		private long _watchExp;
 		private String _watchActivity;
 		private boolean _watchLogged;
+		List<Point> _fishTried; // the fishing spots this trip gave up on (null = none yet); new on every visit
 		private OlympiadWalk _olympiadWalk; // a hunter walking to the Grand Olympiad Manager before it signs up (null = not walking); game thread, under the bot's lock
 		private int _stuckStage; // 0 = not acted on, 1 = hopped once: still stuck a threshold later it goes to town
 		private long _hopAt; // when the watchdog hopped it (0 = none): the hop's own move is not a sign of life for a few seconds
@@ -360,6 +361,8 @@ public class HotColdHandoff
 	private static final int FISH_SPOT_RANGE = 300;
 	/** How long a hot bot may take to walk to its fishing spot before the trip is given up. */
 	private static final long FISH_WALK_LIMIT_MS = 600_000L;
+	/** How many fishing spots a hot bot gives up on before it ends the trip as if it had fished. */
+	private static final int FISH_SPOT_TRIES = 3;
 	final ConcurrentHashMap<Long, HotEntry> _hot = new ConcurrentHashMap<>();
 	// Bots serving in a player's party: they stay live however far from players, and the party drives them (no life step).
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
@@ -1918,7 +1921,32 @@ public class HotColdHandoff
 						{
 							if ((now - leg.startAt()) > FISH_WALK_LIMIT_MS)
 							{
-								bot.setLeg(TravelLeg.stay(stand, now, 0L)); // shortcut: a spot it cannot reach ends the trip as if fished there; upgrade to a fresh spot pick when that shows
+								// A spot it cannot reach: the next nearest one it has not tried this trip, up to FISH_SPOT_TRIES spots.
+								if (entry._fishTried == null)
+								{
+									entry._fishTried = new ArrayList<>();
+								}
+								entry._fishTried.add(stand);
+								Point next = null;
+								if (entry._fishTried.size() < FISH_SPOT_TRIES)
+								{
+									final List<Point> spots = new ArrayList<>();
+									for (FishingSpots.Spot each : FishingSpots.all())
+									{
+										spots.add(new Point(each.x(), each.y(), each.z()));
+									}
+									next = HandoffPolicy.nearestUntried(player.getX(), player.getY(), spots, entry._fishTried);
+								}
+								clearRoute(entry);
+								if (next != null)
+								{
+									bot.setLeg(new TravelLeg(leg.from(), next, now, now + leg.durationMs())); // walks to the new spot; the fishing time still starts on arrival
+									bot.getDecisions().add(now, null, "Could not reach its fishing spot: tries another one");
+								}
+								else
+								{
+									bot.setLeg(TravelLeg.stay(stand, now, 0L)); // shortcut: after 3 spots it cannot reach the trip ends as if fished there; upgrade to a trip back to town for another water when that shows
+								}
 							}
 							break;
 						}

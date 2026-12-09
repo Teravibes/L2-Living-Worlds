@@ -99,6 +99,27 @@ public final class HandoffPolicy
 		return (before != null) && IN_TOWN_ACTIVITIES.contains(before) && (townBefore != null) && !townBefore.equals(townAfter);
 	}
 
+	/**
+	 * @param x the x to measure from
+	 * @param y the y to measure from
+	 * @param spots the candidate spots
+	 * @param tried the spots already tried
+	 * @return the spot nearest (planar) to x/y that is not among those tried, or null when none is left
+	 */
+	public static ZoneCatalog.Point nearestUntried(int x, int y, List<ZoneCatalog.Point> spots, java.util.Collection<ZoneCatalog.Point> tried)
+	{
+		final List<ZoneCatalog.Point> left = new java.util.ArrayList<>();
+		for (ZoneCatalog.Point spot : spots)
+		{
+			if (!tried.contains(spot))
+			{
+				left.add(spot);
+			}
+		}
+		final int index = nearestSpot(x, y, left);
+		return (index < 0) ? null : left.get(index);
+	}
+
 	/** What the stuck watchdog does to a hot bot that has not moved for its threshold. */
 	public enum StuckAction
 	{

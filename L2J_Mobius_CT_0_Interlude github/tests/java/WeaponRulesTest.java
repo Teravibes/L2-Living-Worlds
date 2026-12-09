@@ -33,7 +33,10 @@ public class WeaponRulesTest
 {
 	private static final Path TABLE = Path.of("dist/game/modules/living-population/data/class_weapons.tsv");
 	private static final int WARRIOR = 1; // BLUNT, POLE, SWORD
-	private static final int HAWKEYE = 9; // BOW, DAGGER
+	private static final int HAWKEYE = 9; // BOW
+	private static final int ROGUE = 7; // BOW, DAGGER (a first class: its path decides which)
+	private static final int TREASURE_HUNTER = 8; // DAGGER
+	private static final int WARLORD = 3; // BLUNT, POLE, SWORD
 	private static final int MYSTIC = 10; // human mystic (a mage row)
 	private static final int DUELIST = 88; // trains DUAL
 	private static final int HUMAN_FIGHTER = 0; // a base fighter: any non-magic weapon
@@ -51,6 +54,7 @@ public class WeaponRulesTest
 		check("the class table loads", WeaponRules.load(TABLE) && (WeaponRules.table() != null));
 		testStrength();
 		testUsable();
+		testPath();
 		testBest();
 		testCoupon();
 		testUpgrade();
@@ -93,6 +97,26 @@ public class WeaponRulesTest
 		check("an armor piece is no weapon", !WeaponRules.usable(WARRIOR, false, 0, new LivingGear.Piece(5, "Shirt", LivingGear.Kind.CHEST, 0, "LIGHT", false, false, false, 0, 0, 10, 0, 10L)));
 		final LivingGear.Piece dWeapon = weapon(6, "D Sword", 1, "SWORD", false, 60, 0, 100L);
 		check("the grade is the level's: a D weapon is not wearable at 19, is at 20", !WeaponRules.wearable(WARRIOR, false, 0, 19, dWeapon) && WeaponRules.wearable(WARRIOR, false, 0, 20, dWeapon));
+	}
+
+	private static void testPath()
+	{
+		final LivingGear.Piece sword = weapon(41, "Short Sword", 0, "SWORD", false, 8, 0, 100L);
+		final LivingGear.Piece bow = weapon(42, "Bow", 0, "BOW", false, 23, 0, 100L);
+		final LivingGear.Piece dagger = weapon(43, "Dagger", 0, "DAGGER", false, 9, 0, 100L);
+		WeaponRules.setSpeed(41, 379);
+		WeaponRules.setSpeed(42, 293);
+		WeaponRules.setSpeed(43, 433);
+		check("the bow out-scores the sword by P.Atk (why the path has to decide)", WeaponRules.strength(bow) > WeaponRules.strength(sword));
+		check("a base fighter on its way to Warlord wears the sword, not the stronger bow", WeaponRules.best(List.of(sword, bow), HUMAN_FIGHTER, WARLORD, false, 0, 10) == sword);
+		check("a base fighter on its way to Warlord takes no dagger either", !WeaponRules.usable(HUMAN_FIGHTER, WARLORD, false, 0, dagger));
+		check("a base fighter on its way to Hawkeye takes the bow", WeaponRules.best(List.of(sword, bow), HUMAN_FIGHTER, HAWKEYE, false, 0, 10) == bow);
+		check("a rogue on its way to Treasure Hunter takes the dagger, not the bow", WeaponRules.best(List.of(dagger, bow), ROGUE, TREASURE_HUNTER, false, 0, 30) == dagger);
+		check("a rogue on its way to Hawkeye takes the bow, not the dagger", WeaponRules.best(List.of(dagger, bow), ROGUE, HAWKEYE, false, 0, 30) == bow);
+		check("second class rows: a treasure hunter trains the dagger only, a hawkeye the bow only", WeaponRules.usable(TREASURE_HUNTER, false, 0, dagger) && !WeaponRules.usable(TREASURE_HUNTER, false, 0, bow) && !WeaponRules.usable(HAWKEYE, false, 0, dagger));
+		check("buying follows the path: a future warlord buys the sword, not the bow", WeaponRules.upgrade(List.of(new LivingGear.Offer(bow, 100L, true), new LivingGear.Offer(sword, 100L, true)), 1000L, null, -1.0, HUMAN_FIGHTER, WARLORD, false, 0, 10).piece() == sword);
+		check("a coupon list follows the goal class: a future warlord takes the sword", WeaponRules.couponPick(List.of(bow, sword), HUMAN_FIGHTER, false, 0, 10, WARLORD) == sword);
+		check("without a path (the same class) the old rule holds: a base fighter may use the bow", WeaponRules.usable(HUMAN_FIGHTER, false, 0, bow));
 	}
 
 	private static void testBest()

@@ -814,7 +814,7 @@ final class ColdLifeShopping
 			if (targets != null)
 			{
 				// Wealthy: what is left after the luxury piece still covers the cheapest shadow weapon of the next grade it may wear.
-				final long floor = WeaponRules.reserve(inShops, bot.getClassId(), mageOf(bot), bot.getPkKills(), LivingGear.gradeLevel(2));
+				final long floor = WeaponRules.reserve(inShops, bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), LivingGear.gradeLevel(2));
 				plan = ArmorRules.d(targets, gear, fit, budget, floor, armor, items, locked);
 			}
 		}
@@ -1057,7 +1057,7 @@ final class ColdLifeShopping
 		{
 			return 0L;
 		}
-		return WeaponRules.reserve(offers, bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel());
+		return WeaponRules.reserve(offers, bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel());
 	}
 
 	/** @return the budget left for armor and jewelry once a weapon reserve is held back */
@@ -2124,8 +2124,8 @@ final class ColdLifeShopping
 			return null; // (its gear held for a test; a hero keeps the Monument's weapon until its period ends)
 		}
 		final LivingGear.Piece worn = items.worn(gear, LivingGear.Slot.WEAPON);
-		final LivingGear.Piece standing = ((worn != null) && WeaponRules.wearable(bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel(), worn)) ? worn : null;
-		final LivingGear.Piece pick = WeaponRules.best(weapons, bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel());
+		final LivingGear.Piece standing = ((worn != null) && WeaponRules.wearable(bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel(), worn)) ? worn : null;
+		final LivingGear.Piece pick = WeaponRules.best(weapons, bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel());
 		if ((pick == null) || !WeaponRules.beats(pick, standing) || ((standing != null) && items.ability(standing.itemId()) && (pick.grade() <= standing.grade())))
 		{
 			return null; // (a weapon with a special ability is kept until a higher grade one replaces it: its fee would be lost)
@@ -2138,6 +2138,12 @@ final class ColdLifeShopping
 	static boolean weaponRules(ColdBot bot)
 	{
 		return bot.getId() >= 0;
+	}
+
+	/** @return the class its path ends in: the weapon rules give a bow only to a future archer and a dagger only to a future dagger class */
+	static int pathOf(ColdBot bot)
+	{
+		return ClassPath.gearClass(bot.getClassId(), bot.getId());
 	}
 
 	/** @return whether its class is a mage class (the weapon rules' fallback when class_weapons.tsv does not know the class) */
@@ -2185,7 +2191,7 @@ final class ColdLifeShopping
 		{
 			owned.removeIf(piece -> (piece.itemId() != worn.itemId()) && (piece.grade() <= worn.grade()));
 		}
-		return WeaponRules.best(owned, bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel());
+		return WeaponRules.best(owned, bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel());
 	}
 
 	/**
@@ -2268,9 +2274,9 @@ final class ColdLifeShopping
 		if (unarmed && (next > 0) && (bot.getLevel() >= (next - NO_WEAPON_SAVING_LEVELS)))
 		{
 			// FPC-680: a few levels before the next grade an unarmed bot buys the cheapest weapon that does, not the strongest: it keeps its money for the next grade's weapon.
-			return WeaponRules.cheapest(weapons(supply, true), budget, couponStrength(bot, context), bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel());
+			return WeaponRules.cheapest(weapons(supply, true), budget, couponStrength(bot, context), bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel());
 		}
-		return WeaponRules.upgrade(weapons(supply, true), budget, bestOwned(bot, shop, gear, withEnchants(bot, shop.items())), couponStrength(bot, context), bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel());
+		return WeaponRules.upgrade(weapons(supply, true), budget, bestOwned(bot, shop, gear, withEnchants(bot, shop.items())), couponStrength(bot, context), bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel());
 	}
 
 	/**
@@ -2306,7 +2312,7 @@ final class ColdLifeShopping
 		for (LivingGear.Offer offer : weapons(offers, true))
 		{
 			final LivingGear.Piece piece = offer.piece();
-			if ((offer.price() <= 0L) || !WeaponRules.wearable(bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel(), piece) || !WeaponRules.beatsStrictly(piece, owned) || (WeaponRules.strength(piece) <= coupon))
+			if ((offer.price() <= 0L) || !WeaponRules.wearable(bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel(), piece) || !WeaponRules.beatsStrictly(piece, owned) || (WeaponRules.strength(piece) <= coupon))
 			{
 				continue;
 			}
@@ -2380,7 +2386,7 @@ final class ColdLifeShopping
 		LivingGear.Offer cheapest = null;
 		for (LivingGear.Offer offer : weapons(offersIn(shop, town, bot.getId()), true))
 		{
-			if (offer.shop() && (offer.price() > 0L) && (offer.price() <= weaponCash(bot, bot.getAdena(), context)) && WeaponRules.wearable(bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel(), offer.piece()) && ((cheapest == null) || (offer.price() < cheapest.price())))
+			if (offer.shop() && (offer.price() > 0L) && (offer.price() <= weaponCash(bot, bot.getAdena(), context)) && WeaponRules.wearable(bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel(), offer.piece()) && ((cheapest == null) || (offer.price() < cheapest.price())))
 			{
 				cheapest = offer;
 			}

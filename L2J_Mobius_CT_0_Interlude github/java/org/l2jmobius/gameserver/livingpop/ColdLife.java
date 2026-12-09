@@ -4051,6 +4051,12 @@ public final class ColdLife
 		return ColdLifeShopping.mageOf(bot);
 	}
 
+	/** See {@link ColdLifeShopping#pathOf}. */
+	static int pathOf(ColdBot bot)
+	{
+		return ColdLifeShopping.pathOf(bot);
+	}
+
 	/** See {@link ColdLifeShopping#bestOwned}. */
 	static LivingGear.Piece bestOwned(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear, LivingGear.Items items)
 	{

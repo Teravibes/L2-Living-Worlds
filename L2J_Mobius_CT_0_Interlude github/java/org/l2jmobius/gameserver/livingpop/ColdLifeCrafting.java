@@ -889,7 +889,7 @@ final class ColdLifeCrafting
 		final GearShop shop = context.gear();
 		final List<LivingGear.Offer> asked = new ArrayList<>();
 		duals.forEach(offer -> asked.add(new LivingGear.Offer(offer.piece(), offer.price(), true))); // (a wish's dual is weighed as one to buy)
-		final LivingGear.Offer pick = WeaponRules.upgrade(asked, budget, bestOwned(bot, shop, gear, ColdLife.withEnchants(bot, shop.items())), -1.0, bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel()); // its +N weapon counts at its enchanted stats
+		final LivingGear.Offer pick = WeaponRules.upgrade(asked, budget, bestOwned(bot, shop, gear, ColdLife.withEnchants(bot, shop.items())), -1.0, bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel()); // its +N weapon counts at its enchanted stats
 		if (pick == null)
 		{
 			return null;
@@ -1299,6 +1299,6 @@ final class ColdLifeCrafting
 		{
 			return false;
 		}
-		return WeaponRules.wearable(bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel(), dual) && WeaponRules.beats(dual, bestOwned(bot, shop, gear, ColdLife.withEnchants(bot, shop.items())));
+		return WeaponRules.wearable(bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel(), dual) && WeaponRules.beats(dual, bestOwned(bot, shop, gear, ColdLife.withEnchants(bot, shop.items())));
 	}
 }

@@ -36,7 +36,8 @@ public final class P110PotionLifecycleTest
     }
     public static void main(String[] args)throws Exception {
         run("short-buff apply/restore/reset exact Classic and unchanged Interlude frames",()->{
-            for(var state:new ConnectionState[]{ConnectionState.IN_GAME,ConnectionState.ENTERING}) for(int level:new int[]{0,1,255,65535}) {
+            // Plain levels only: a native level above 100 is an enchanted level and goes out as base level + sub level (P110EnchantedSkillPackets).
+            for(var state:new ConnectionState[]{ConnectionState.IN_GAME,ConnectionState.ENTERING}) for(int level:new int[]{0,1,2,100}) {
                 var c=classic(state);var p=level==0?ShortBuffStatusUpdate.RESET_SHORT_BUFF:new ShortBuffStatusUpdate(2031,level,120);
                 var b=body(wire(p,c,false));check(b.remaining()==13 && (b.get()&255)==0xfa,"missing short-buff opcode/layout");
                 check(b.getInt()==(level==0?0:2031) && Short.toUnsignedInt(b.getShort())==level && b.getShort()==0,"skill/level/sublevel shifted");

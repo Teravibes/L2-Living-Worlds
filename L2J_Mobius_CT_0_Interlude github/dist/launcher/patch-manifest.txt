@@ -445,6 +445,9 @@ game/data/multisell/317606003.xml
 game/modules/living-population/data/quests.xml
 # Combat formulas (public PR 248): hit chance 88% (floor 27.5%), shields block bows x2.5, soulshots double physical
 # skill power, Skill Mastery fixed. Player.ini: MaxAbnormalStateSuccessRate default 25 -> 95 (debuffs land up to 95%).
+# Public PRs 250 to 254: module map edits, Classic enchanted skills, quest payout event, spread respawns, proc and dye hooks.
+# The dye schema has the new listed attribute. content-forge-state/hunting_areas.json is left out on purpose.
+game/data/xsd/hennaList.xsd
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and

@@ -81,6 +81,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		testSkillPlanner();
 		testTrainerVisit();
 		testCouponWeapons();
+		testStarterLiveKills();
 		testShadowCoupons();
 		testNewbieHelper();
 		System.out.println("LivingQuestProgressionTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
@@ -3272,6 +3273,39 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("it walks to the guild master in its town", ColdLife.TRAINER.equals(local.getActivity()) && (local.getLeg().to().y() == 900) && "Alpha".equals(local.getTown()));
 		LivingTravelTest.runUntil(local, now, home, localLog, b -> !ColdLife.TRAINER.equals(b.getActivity()));
 		check("and learns there", "100:1,101:2,102:1,104:1".equals(local.getSkills()) && localLog.stream().anyMatch(e -> e.text().startsWith("Learned 5 skill levels from its trainer in Alpha")));
+	}
+
+	/** A live bot's kill of a monster its starter quest needs moves that quest along, and a hunt whose monsters have no spawn stays cold. */
+	static void testStarterLiveKills() throws Exception
+	{
+		final ColdLife.Context base = gearContext();
+		final QuestBook book = QuestBook.load(java.nio.file.Path.of("dist/game/modules/living-population/data/quests.xml"), java.nio.file.Path.of("dist/game/modules/living-population/data/quest_places.xml"));
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), base.workshop(), null, new ColdLife.Quests(book, 3, 0.25));
+		final ColdBot bot = bot(10, "Hunt", 1000L, 10L, 2L, 5000);
+		bot.getQuests().take(book.quest(260)); // Orc Hunting: hand in at 10 items
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		ColdLife.killQuests(bot, 99999, context, events);
+		check("a kill of a monster no quest needs changes nothing", (QuestBook.collected(bot.getQuests().progress(260)) == 0) && events.isEmpty());
+		for (int i = 0; i < 80; i++)
+		{
+			ColdLife.killQuests(bot, 20468, context, events);
+		}
+		check("kills of its monster roll the quest item", QuestBook.collected(bot.getQuests().progress(260)) >= 10);
+		check("it says once that the quest is ready", events.stream().filter(e -> "quest-ready-260".equals(e.key())).count() == 1);
+		check("the book's monsters are what the live kill listens on", ColdLife.bookMonsters(book).contains(20468) && !ColdLife.bookMonsters(book).contains(99999));
+		final ColdBot open = bot(10, "Open", 1000L, 10L, 2L, 5000);
+		open.getQuests().take(book.quest(260));
+		check("an open quest whose monsters are spawned does not keep it cold", !ColdLife.staysCold(open, context));
+		ColdLife.setSpawnedMonsters(id -> false);
+		try
+		{
+			check("an open quest whose monsters have no spawn is played cold", ColdLife.staysCold(open, context));
+			check("a bot with no quest open is not held cold by it", !ColdLife.staysCold(bot(10, "Free", 1000L, 10L, 2L, 5000), context));
+		}
+		finally
+		{
+			ColdLife.setSpawnedMonsters(null);
+		}
 	}
 
 	/** Miss Queen's weapon exchange coupons: once each, the weapon of her list that suits the class, and a swap. */

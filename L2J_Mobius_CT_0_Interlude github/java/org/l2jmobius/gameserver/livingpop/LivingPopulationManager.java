@@ -3684,10 +3684,19 @@ public class LivingPopulationManager
 		_give.setEnabled(enabled);
 	}
 
-	/** Listens on the templates of the quest monsters, as a quest script's addKillId does, so the game reports their kills without listening to every kill. */
+	/**
+	 * Listens on the templates of the quest monsters, as a quest script's addKillId does, so the game reports their kills without listening to every kill:
+	 * the class quest runner's monsters and those the starter quest book's quests hunt. One listener per template, one entry point ({@link HotColdHandoff#questKill}),
+	 * so a monster both cover is not counted twice.
+	 */
 	private void listenForQuestKills(ColdQuest.Data quests)
 	{
-		for (int id : quests.monsters())
+		final java.util.Set<Integer> ids = new java.util.TreeSet<>(ColdLifeQuests.bookMonsters(_questBook));
+		if (quests != null)
+		{
+			ids.addAll(quests.monsters());
+		}
+		for (int id : ids)
 		{
 			final NpcTemplate template = NpcData.getInstance().getTemplate(id);
 			if (template != null)

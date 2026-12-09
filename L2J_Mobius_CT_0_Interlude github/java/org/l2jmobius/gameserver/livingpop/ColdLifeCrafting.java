@@ -190,6 +190,10 @@ final class ColdLifeCrafting
 			// shortcut: a quest hunt a live character cannot fight where it hunts (monsters the script spawns at its feet, or spawns out of its zone's reach) is played cold, upgrade by spawning or walking to them for the live character.
 			return true;
 		}
+		if ((context != null) && isHunting(bot.getActivity()) && ColdLifeQuests.starterHuntStalls(bot, context))
+		{
+			return true; // a starter quest hunt whose monsters have no spawn cannot be fought live: it is played cold
+		}
 		if (tradeOf(bot, context) == null)
 		{
 			return false;

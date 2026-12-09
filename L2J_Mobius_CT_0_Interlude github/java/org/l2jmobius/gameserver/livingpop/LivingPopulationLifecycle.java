@@ -573,7 +573,6 @@ final class LivingPopulationLifecycle
 				LOGGER.info("LivingPopulation: quests set False in " + _host.QUESTS_INI() + " are not run by bots: " + new java.util.TreeSet<>(off));
 			}
 			LOGGER.info("LivingPopulation: " + classQuests + " generated class quest plans and " + (_host.quests().planned().size() - classQuests) + " written ones (pet quests, hand-folded class quests and the Sagas) are walked step by step; the other class quests run on the flat quest timer.");
-			_host.listenForQuestKills(_host.quests());
 			ColdLife.setFishing((level, group) ->
 			{
 				final List<ColdFishing.Fish> fish = new ArrayList<>();
@@ -596,6 +595,7 @@ final class LivingPopulationLifecycle
 			_host.setQuestBook(_host.questBook().without(_host.quests().sides().keySet()));
 			LOGGER.info("LivingPopulation: " + (before - _host.questBook().quests().size()) + " starter quests are walked by the quest runner instead; " + _host.questBook().quests().size() + " stay in the starter quest book.");
 		}
+		_host.listenForQuestKills(_host.quests()); // after the book is trimmed to the quests the runner does not walk: only their monsters are listened on
 		loadCombat(config, List.of());
 
 		_host.loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards

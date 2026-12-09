@@ -450,7 +450,7 @@ final class ColdLifeQuests
 	/**
 	 * Moves a hunting bot's quests along by the kills of a stretch: each monster of its zone is killed as often as it spawns
 	 * there, the quest monsters the quest tool added to the zone with them, and every kill of one its quests needs rolls
-	 * the item. Called by the resolver for cold bots only, so a hot bot's quests wait while it plays live.
+	 * the item. Called by the resolver for cold bots only; a hot bot's live kills move its quests through {@link #killQuests}.
 	 * @param bot the bot
 	 * @param kills the stretch's kills (its share, in a party)
 	 * @param context the world
@@ -469,7 +469,29 @@ final class ColdLifeQuests
 			return;
 		}
 		final QuestBook book = quests.book();
-		final Map<Integer, Double> perMonster = questKills(zone, kills, book);
+		progressBook(bot, book, questKills(zone, kills, book), context, events);
+	}
+
+	/**
+	 * A live bot's kill of one monster: moves every starter quest of its that needs that monster along by that one kill (it rolls the item), as
+	 * a cold stretch does. Under the bot's lock; a monster none of its quests needs changes nothing.
+	 * @param bot the bot
+	 * @param npcId the monster it killed
+	 * @param context the world
+	 * @param events receives a quest that has everything it needs
+	 */
+	public static void killQuests(ColdBot bot, int npcId, Context context, List<DecisionLog.Event> events)
+	{
+		final Quests quests = context.starterQuests();
+		if ((quests == null) || (quests.book() == null) || (bot.getQuests().count() == 0))
+		{
+			return;
+		}
+		progressBook(bot, quests.book(), Map.of(npcId, 1.0), context, events);
+	}
+
+	private static void progressBook(ColdBot bot, QuestBook book, Map<Integer, Double> perMonster, Context context, List<DecisionLog.Event> events)
+	{
 		for (Map.Entry<Integer, int[]> entry : bot.getQuests().active().entrySet())
 		{
 			final QuestBook.Quest quest = book.quest(entry.getKey());
@@ -485,6 +507,55 @@ final class ColdLifeQuests
 				events.add(new DecisionLog.Event("quest-ready-" + quest.id(), "Has what it needs for " + quest.name() + ((town == null) ? "" : (": hands it in on its next visit to " + town))));
 			}
 		}
+	}
+
+	/** @return every monster id the starter quests hunt: the templates a live kill listens on */
+	public static java.util.Set<Integer> bookMonsters(QuestBook book)
+	{
+		final java.util.Set<Integer> out = new java.util.TreeSet<>();
+		if (book != null)
+		{
+			for (QuestBook.Quest quest : book.quests().values())
+			{
+				for (QuestBook.Step step : quest.steps())
+				{
+					for (QuestBook.Source source : step.sources())
+					{
+						out.add(source.npcId());
+					}
+				}
+			}
+		}
+		return out;
+	}
+
+	/**
+	 * @return whether a hunting bot has starter quests open and none of what they still need has a spawn in the world: a live character could
+	 *         never kill it, so the quest hunt is played cold (the same stall the quest runner's {@link #onlyScriptSpawned} guards)
+	 */
+	static boolean starterHuntStalls(ColdBot bot, Context context)
+	{
+		final Quests quests = context.starterQuests();
+		if ((quests == null) || (quests.book() == null) || (bot.getQuests().count() == 0))
+		{
+			return false;
+		}
+		final java.util.function.IntPredicate spawned = _spawned;
+		boolean open = false;
+		for (Map.Entry<Integer, int[]> entry : bot.getQuests().active().entrySet())
+		{
+			final QuestBook.Quest quest = quests.book().quest(entry.getKey());
+			if ((quest == null) || (bot.getLevel() > quest.maxLevel()) || QuestBook.ready(quest, entry.getValue()))
+			{
+				continue;
+			}
+			open = true;
+			if (QuestBook.targets(quest, entry.getValue()).stream().anyMatch(spawned::test))
+			{
+				return false;
+			}
+		}
+		return open;
 	}
 
 	/** @return how many of each monster a stretch of kills in a zone met, its own monsters and the quest monsters added to it */

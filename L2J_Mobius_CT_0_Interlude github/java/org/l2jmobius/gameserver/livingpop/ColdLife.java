@@ -2728,6 +2728,18 @@ public final class ColdLife
 		ColdLifeQuests.huntQuests(bot, kills, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#bookMonsters}. */
+	public static Set<Integer> bookMonsters(QuestBook book)
+	{
+		return ColdLifeQuests.bookMonsters(book);
+	}
+
+	/** See {@link ColdLifeQuests#killQuests}. */
+	public static void killQuests(ColdBot bot, int npcId, Context context, List<DecisionLog.Event> events)
+	{
+		ColdLifeQuests.killQuests(bot, npcId, context, events);
+	}
+
 	/** See {@link ColdLifeQuests#questKills}. */
 	static Map<Integer, Double> questKills(Zone zone, double kills, QuestBook book)
 	{

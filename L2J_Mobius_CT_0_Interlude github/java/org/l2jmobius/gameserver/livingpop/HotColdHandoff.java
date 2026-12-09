@@ -2024,8 +2024,8 @@ public class HotColdHandoff
 	}
 
 	/**
-	 * A live bot killed a monster a class quest hunt collects from: the runner rolls the quest drop on its row, as the cold sim does for a cold bot's kills
-	 * (item 17C). Runs on the event thread, under the row's lock like the hot refresh.
+	 * A live bot killed a monster a class quest hunt or one of its starter quests collects from: the runner rolls the quest drop on its row, and each starter
+	 * quest that needs the monster moves along by that kill, as the cold sim does for a cold bot's kills (item 17C). Runs on the event thread, under the row's lock like the hot refresh.
 	 * shortcut: the live character holds no real quest items and the quest scripts are not driven, upgrade by driving the scripts' QuestState for it.
 	 * @param killer the player that killed it
 	 * @param npcId the monster
@@ -2033,7 +2033,7 @@ public class HotColdHandoff
 	public void questKill(Player killer, int npcId)
 	{
 		final ColdLife.Context life = _life;
-		if ((life == null) || (life.quests() == null) || (killer == null))
+		if ((life == null) || (killer == null))
 		{
 			return;
 		}
@@ -2049,7 +2049,14 @@ public class HotColdHandoff
 				if (_hot.get(bot.getId()) == entry)
 				{
 					final List<DecisionLog.Event> events = new ArrayList<>();
-					ColdLife.questKills(bot, List.of(npcId), life, events);
+					if (life.quests() != null)
+					{
+						ColdLife.questKills(bot, List.of(npcId), life, events);
+					}
+					if (!_pilots.contains(bot.getId()))
+					{
+						ColdLife.killQuests(bot, npcId, life, events); // an autopilot's character keeps main's behaviour: no starter quests
+					}
 					giveQuestReward(entry._player, bot);
 					bot.getDecisions().addTick(System.currentTimeMillis(), events);
 				}

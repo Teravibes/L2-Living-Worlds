@@ -851,7 +851,7 @@ public class LivingPopulationManager
 	Set<Integer> stockFirstGear(String town)
 	{
 		final ColdLife.Storage storage = _storage;
-		return (_gearFromBots && (ColdLife._gearRules != null) && (storage != null)) ? storage.usedGear(town).keySet() : Set.of(); // with the gear rules, as the second-hand offers that replace them
+		return (_gearFromBots && (storage != null)) ? storage.usedGear(town).keySet() : Set.of(); // as the second-hand offers that replace them
 	}
 
 	/** @return GearTradePricePercent */
@@ -1176,6 +1176,24 @@ public class LivingPopulationManager
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Where a living bot's character is in the world while no live character stands for it (a cold bot): its last known spot.
+	 * The cursed weapon map asks this for a sword a cold bot took up (CursedWeapon.getWorldPosition).
+	 * @param objectId a character's object id
+	 * @return its living bot's last known spot, or null when it is no living bot or has no spot yet
+	 */
+	public Location coldPosition(int objectId)
+	{
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getCharId() == objectId)
+			{
+				return ((bot.getX() == 0) && (bot.getY() == 0)) ? null : new Location(bot.getX(), bot.getY(), bot.getZ());
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -1880,7 +1898,7 @@ public class LivingPopulationManager
 		final long shop = (gear == null) ? 0L : gear.vendorPrice(itemId);
 		if (shop <= 0L)
 		{
-			return 0L;
+			return (gear == null) ? 0L : marketPrice(itemId, gear.exchangeCost(itemId)); // a no grade piece only the exchange gives: asked at what that route costs (0: the store prices it as before)
 		}
 		final double share = (_shopPriceMin + (_random.nextDouble() * (_shopPriceMax - _shopPriceMin))) / 100.0;
 		final ItemTemplate item = ItemData.getInstance().getTemplate(itemId);
@@ -7493,6 +7511,13 @@ public class LivingPopulationManager
 	 *         shop price (or MarketMaxPercent of base for an item no shop sells); base itself while the market is off, and for shots
 	 */
 	long marketPrice(int itemId, long base)
+	{
+		final long price = movedPrice(itemId, base);
+		final GearCatalog gear = _gear;
+		return ((gear == null) || (price <= 0L)) ? price : gear.capSecondHand(itemId, price); // no grade armor and jewelry never cost more than the NPC exchange route (ArmorRules.Graph.cap)
+	}
+
+	private long movedPrice(int itemId, long base)
 	{
 		if (!_marketPrices || (base <= 0L) || (ShotCrafting.byShot(itemId) != null))
 		{

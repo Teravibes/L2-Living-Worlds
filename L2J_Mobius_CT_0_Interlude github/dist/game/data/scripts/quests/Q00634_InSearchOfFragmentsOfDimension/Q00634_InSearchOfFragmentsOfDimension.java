@@ -107,7 +107,7 @@ public class Q00634_InSearchOfFragmentsOfDimension extends Quest
 		if (getRandom(100) < 8)
 		{
 			final Player partyMember = st.getPlayer();
-			giveItems(partyMember, DIMENSION_FRAGMENT, (int) ((npc.getLevel() * 0.15) + 2.6));
+			giveQuestDrop(partyMember, npc, DIMENSION_FRAGMENT, (int) ((npc.getLevel() * 0.15) + 2.6));
 			playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

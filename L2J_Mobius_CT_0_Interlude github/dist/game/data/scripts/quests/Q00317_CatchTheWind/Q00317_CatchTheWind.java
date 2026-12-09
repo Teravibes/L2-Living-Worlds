@@ -115,7 +115,7 @@ public class Q00317_CatchTheWind extends Quest
 		
 		if (getRandomBoolean())
 		{
-			giveItems(player, WIND_SHARD, 1);
+			giveQuestDrop(player, npc, WIND_SHARD, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

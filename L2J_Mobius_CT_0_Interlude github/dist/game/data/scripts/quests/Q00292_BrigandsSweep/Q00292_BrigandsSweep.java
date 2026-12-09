@@ -202,19 +202,19 @@ public class Q00292_BrigandsSweep extends Quest
 				case GOBLIN_SNOOPER:
 				case GOBLIN_BRIGAND_LIEUTENANT:
 				{
-					giveItems(player, GOBLIN_NECKLACE, 1);
+					giveQuestDrop(player, npc, GOBLIN_NECKLACE, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					break;
 				}
 				case GOBLIN_BRIGAND_LEADER:
 				{
-					giveItems(player, GOBLIN_PENDANT, 1);
+					giveQuestDrop(player, npc, GOBLIN_PENDANT, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					break;
 				}
 				case GOBLIN_LORD:
 				{
-					giveItems(player, GOBLIN_LORD_PENDANT, 1);
+					giveQuestDrop(player, npc, GOBLIN_LORD_PENDANT, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					break;
 				}

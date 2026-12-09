@@ -630,7 +630,7 @@
 	</item>
 	<item id="8821" type="Weapon" name="Shadow Item: Two Handed Sword">
 		<!-- This Shadow Item contains the mirrored power of a Two-Handed Sword. It cannot be traded, dropped or given other functions. -->
-		<set name="icon" val="icon.weapon_two_handed_sword_i00" />
+		<set name="icon" val="icon.time_weapon_two_handed_sword_i00" />
 		<set name="default_action" val="EQUIP" />
 		<set name="weapon_type" val="SWORD" />
 		<set name="bodypart" val="lrhand" />

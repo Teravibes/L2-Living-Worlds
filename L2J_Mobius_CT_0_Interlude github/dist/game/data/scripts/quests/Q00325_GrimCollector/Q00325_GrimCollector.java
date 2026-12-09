@@ -223,7 +223,7 @@ public class Q00325_GrimCollector extends Quest
 			{
 				if (chance < drop.getCount())
 				{
-					giveItems(player, drop.getId(), 1);
+					giveQuestDrop(player, npc, drop.getId(), 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					break;
 				}

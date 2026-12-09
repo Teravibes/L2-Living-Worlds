@@ -137,7 +137,7 @@ public class Q00274_SkirmishWithTheWerewolves extends Quest
 		
 		if (getRandom(100) < 6)
 		{
-			giveItems(player, MARAKU_WOLFMEN_TOTEM, 1);
+			giveQuestDrop(player, npc, MARAKU_WOLFMEN_TOTEM, 1);
 		}
 	}
 }

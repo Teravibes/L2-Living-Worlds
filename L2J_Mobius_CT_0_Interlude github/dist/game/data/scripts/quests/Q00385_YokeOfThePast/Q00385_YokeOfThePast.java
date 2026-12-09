@@ -195,7 +195,7 @@ public class Q00385_YokeOfThePast extends Quest
 		if (getRandom(1000000) < CHANCES.get(npc.getId()))
 		{
 			final Player partyMember = st.getPlayer();
-			giveItems(partyMember, ANCIENT_SCROLL, 1);
+			giveQuestDrop(partyMember, npc, ANCIENT_SCROLL, 1);
 			playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

@@ -208,7 +208,7 @@ public class Q00293_TheHiddenVeins extends Quest
 		final int chance = getRandom(100);
 		if (chance > 50)
 		{
-			giveItems(player, CHRYSOLITE_ORE, 1);
+			giveQuestDrop(player, npc, CHRYSOLITE_ORE, 1);
 		}
 		else if (chance < 5)
 		{

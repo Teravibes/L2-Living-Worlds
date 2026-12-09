@@ -450,12 +450,12 @@ public class Q00327_RecoverTheFarmland extends Quest
 		{
 			if (npcData[0] == npc.getId())
 			{
-				giveItems(player, npcData[2], 1);
+				giveQuestDrop(player, npc, npcData[2], 1);
 				playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 				
 				if (getRandom(1000000) < npcData[1])
 				{
-					giveItems(player, getRandom(1848, 1851), 1);
+					giveQuestDrop(player, npc, getRandom(1848, 1851), 1);
 				}
 				break;
 			}

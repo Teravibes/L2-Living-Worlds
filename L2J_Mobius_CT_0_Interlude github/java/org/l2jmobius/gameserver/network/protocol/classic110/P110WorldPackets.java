@@ -19,6 +19,7 @@ import org.l2jmobius.gameserver.model.actor.holders.player.Shortcut;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.item.Henna;
 import org.l2jmobius.gameserver.model.script.QuestState;
+import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.network.GameClient;
@@ -27,6 +28,9 @@ import org.l2jmobius.gameserver.network.serverpackets.*;
 /** Login initialization, party status and reusable UI state packets. */
 final class P110WorldPackets
 {
+	/** The death penalty passive skill of Interlude (Player.increaseDeathPenaltyBuffLevel). */
+	private static final int DEATH_PENALTY_SKILL = 5076;
+	
 	private P110WorldPackets()
 	{
 	}
@@ -75,7 +79,7 @@ final class P110WorldPackets
 				}
 			}
 			case SendMacroList macros -> macroList(macros, buffer);
-			case AbnormalStatusUpdate status -> abnormalStatus(status, buffer);
+			case AbnormalStatusUpdate status -> abnormalStatus(status, client, buffer);
 			case PartySmallWindowAll party -> partyAll(party, buffer);
 			case PartySmallWindowAdd party ->
 			{
@@ -284,14 +288,26 @@ final class P110WorldPackets
 	}
 
 	@SuppressWarnings("unchecked")
-	private static void abnormalStatus(AbnormalStatusUpdate packet, WritableBuffer buffer) throws Exception
+	private static void abnormalStatus(AbnormalStatusUpdate packet, GameClient client, WritableBuffer buffer) throws Exception
 	{
 		final List<BuffInfo> effects = ((List<BuffInfo>) value(packet, "_effects")).stream().filter(Objects::nonNull).filter(BuffInfo::isInUse).toList();
+		// Interlude shows the death penalty in the status bar (EtcStatusUpdate), which P110 no longer has: Classic shows it as
+		// a debuff, so the owner's death penalty (the passive skill 5076, no effect of its own) is added as a row without a timer.
+		final Player player = client.getPlayer();
+		final int deathPenalty = (player == null) ? 0 : player.getDeathPenaltyBuffLevel();
 		buffer.writeByte(0x85);
-		buffer.writeShort(effects.size());
+		buffer.writeShort(effects.size() + ((deathPenalty > 0) ? 1 : 0));
 		for (BuffInfo effect : effects)
 		{
 			buffRow(effect, buffer);
+		}
+		if (deathPenalty > 0)
+		{
+			buffer.writeInt(DEATH_PENALTY_SKILL);
+			buffer.writeShort(deathPenalty);
+			buffer.writeShort(0);
+			buffer.writeInt(P110AbnormalTypes.clientId(AbnormalType.DEATH_PENALTY));
+			buffer.writeShort(-1); // lasts until it is lifted
 		}
 	}
 

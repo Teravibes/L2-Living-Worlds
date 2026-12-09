@@ -45,6 +45,21 @@ public final class ColdEconomy
 	}
 
 	/**
+	 * What a bot can plan to spend once it has sold up in town: its adena and mixed loot lot, plus the worth of the items it
+	 * does not keep only when the trader pays for them at the visit. Items listed for sale (hunters own their loot) are paid when
+	 * they sell, so they are not cash.
+	 * @param adena the adena it holds
+	 * @param loot its mixed loot lot, vendored at once
+	 * @param itemsWorth the worth of the carried items it will not keep
+	 * @param itemsListed true when those items are listed for sale and paid later
+	 * @return the purse, capped at the game's adena limit
+	 */
+	public static long cashAtVisit(long adena, long loot, long itemsWorth, boolean itemsListed)
+	{
+		return Math.min(MAX_ADENA, adena + Math.max(0L, loot) + (itemsListed ? 0L : itemsWorth));
+	}
+
+	/**
 	 * Economy tuning, injected from the module config. Kept here in the pure layer so {@link LivingPopulationConfig} can
 	 * build it without a game dependency.
 	 * @param adenaPerMobLevel adena a level-appropriate kill yields, per mob level (adena/min = level * this * killsPerMinute)

@@ -38,6 +38,7 @@ class DefaultModuleContext implements ModuleContext
 	private final ModuleTeams _teams = new ModuleTeams();
 	private final ModuleSupport _support;
 	private final ModuleClans _clans;
+	private final ModuleLoot _loot;
 	private final Logger _logger;
 
 	DefaultModuleContext(String moduleId, ModuleConfig config, ModuleHandlers handlers, ModuleEvents events, ModuleHandles handles)
@@ -49,6 +50,7 @@ class DefaultModuleContext implements ModuleContext
 		_duels = new ModuleDuels(handles);
 		_support = new ModuleSupport(handles);
 		_clans = new ModuleClans(handles);
+		_loot = new ModuleLoot(handles);
 		_logger = Logger.getLogger("module." + moduleId);
 	}
 
@@ -116,5 +118,11 @@ class DefaultModuleContext implements ModuleContext
 	public ModuleClans clans()
 	{
 		return _clans;
+	}
+
+	@Override
+	public ModuleLoot loot()
+	{
+		return _loot;
 	}
 }

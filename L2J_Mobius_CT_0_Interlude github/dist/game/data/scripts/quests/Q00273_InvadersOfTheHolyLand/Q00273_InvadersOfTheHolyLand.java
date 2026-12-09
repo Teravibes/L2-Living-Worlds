@@ -165,11 +165,11 @@ public class Q00273_InvadersOfTheHolyLand extends Quest
 		
 		if (getRandom(100) <= probability)
 		{
-			giveItems(player, BLACK_SOULSTONE, 1);
+			giveQuestDrop(player, npc, BLACK_SOULSTONE, 1);
 		}
 		else
 		{
-			giveItems(player, RED_SOULSTONE, 1);
+			giveQuestDrop(player, npc, RED_SOULSTONE, 1);
 		}
 		
 		playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);

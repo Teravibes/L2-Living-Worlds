@@ -157,7 +157,7 @@ public class Q00265_BondsOfSlavery extends Quest
 		
 		if (Rnd.get(10) < (npc.getId() == 20004 ? 5 : 6))
 		{
-			giveItems(player, SHACKLE, 1);
+			giveQuestDrop(player, npc, SHACKLE, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

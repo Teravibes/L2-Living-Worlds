@@ -1326,9 +1326,9 @@ final class LivingPopulationSocial
 
 	boolean handleWhisper(Player sender, String name, String text)
 	{
-		if ((_host.executor() == null) || (sender == null) || (name == null) || !FakePlayersConfig.FAKE_PLAYERS_ENABLED || !FakePlayersConfig.FAKE_PLAYER_CHAT)
+		if ((_host.executor() == null) || (sender == null) || (name == null) || !FakePlayersConfig.FAKE_PLAYER_CHAT)
 		{
-			return false;
+			return false; // only FakePlayerChat decides: EnableFakePlayers is the town fake switch, and with it off a whisper fell to "offline mode" (FPC-669)
 		}
 		final ColdBot bot = _host.botNamed(name);
 		if (bot == null)

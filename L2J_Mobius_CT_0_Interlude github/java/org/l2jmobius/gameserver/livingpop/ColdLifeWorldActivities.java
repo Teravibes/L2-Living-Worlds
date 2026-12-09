@@ -320,7 +320,7 @@ final class ColdLifeWorldActivities
 		}
 		final SupplyPlanner.Prices listed = pricesFor(bot, context);
 		final SupplyPlanner.Prices prices = new SupplyPlanner.Prices(listed.potion(), gradedShots(bot, context) ? NO_GROCER_SHOTS : listed.soulshot(), listed.escape(), NO_GROCER_SHOTS);
-		final long adena = purse(bot);
+		final long adena = purse(bot, context);
 		final SupplyPlanner.Purchase bought = SupplyPlanner.shop(bot.getLevel(), adena, bot.getEscapes(), bot.getPotions(), bot.getSoulshots(), bot.getGearTier(), bot.isRewardClaimed(), prices, supply);
 		return !SupplyPlanner.potionsLow(bot.getPotions() + bought.potions(), supply);
 	}

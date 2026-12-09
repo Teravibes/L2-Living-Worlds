@@ -132,7 +132,7 @@ final class ColdLifeQuests
 		if (quest == null)
 		{
 			// On its way to a pet quest NPC it finishes that stop first: a class change set now would be taken at that NPC's town.
-			if (bot.isOnSub() || CLASS_MASTER.equals(bot.getActivity()) || !(ClassPath.due(bot.getClassId(), bot.getLevel()) || ((ClassPath.tier(bot.getClassId()) == 1) && (bot.getLevel() >= EARLIEST_CLASS_QUEST)))) // a subclass takes no class change
+			if (bot.isOnSub() || CLASS_MASTER.equals(bot.getActivity()) || !(ClassPath.due(bot.getClassId(), bot.getLevel()) || (!classChangeAtMaster && (ClassPath.tier(bot.getClassId()) == 1) && (bot.getLevel() >= EARLIEST_CLASS_QUEST)))) // a subclass takes no class change
 			{
 				return;
 			}
@@ -143,6 +143,21 @@ final class ColdLifeQuests
 			}
 			bot.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, target, 0L));
 			events.add(new DecisionLog.Event(null, "Reached level " + bot.getLevel() + ": time to become a " + ClassPath.name(target) + ". Needs the quest from a class master"));
+		}
+		else if (classChangeAtMaster && ((quest.stage() == ClassPath.Stage.HUNT) || (quest.stage() == ClassPath.Stage.RUN) || ((quest.stage() == ClassPath.Stage.TAKE) && !ClassPath.due(bot.getClassId(), bot.getLevel()))))
+		{
+			// Switched on while it was on its class quests: the quests end. With the level it goes to the master to change; below it, it waits for the level.
+			bot.setQuestRun(null);
+			if (ClassPath.due(bot.getClassId(), bot.getLevel()))
+			{
+				bot.setQuest(new ClassPath.Quest(ClassPath.Stage.RETURN, quest.target(), 0L));
+				events.add(new DecisionLog.Event(null, "Class changes at the master are on: stops its quests for " + ClassPath.name(quest.target()) + " and goes to a class master"));
+			}
+			else
+			{
+				bot.setQuest(null);
+				events.add(new DecisionLog.Event(null, "Class changes at the master are on: stops its quests for " + ClassPath.name(quest.target()) + " until level " + changeLevel(bot)));
+			}
 		}
 		else if ((quest.stage() == ClassPath.Stage.HUNT) && (now >= quest.endAt()))
 		{
@@ -218,34 +233,27 @@ final class ColdLifeQuests
 	}
 
 	/**
-	 * Miss Queen, the Adventurers' Guide, in the towns her script spawns her in: once per character she gives a bot of
-	 * levels 6 to 25 a weapon exchange coupon for trainees before its first class change and one for travelers after it,
-	 * and it takes the weapon of her list that suits its class, when that beats what it wears (else it comes back later).
-	 * A bot that wears a weapon of her list trades it back for a new coupon and takes another one of the list when that
-	 * suits it better (after a class change, say). A coupon weapon cannot be sold, so a returned one is simply gone.
+	 * Rule 2 of the weapon rules for Miss Queen, the Adventurers' Guide, in the towns her script spawns her in: once per character she gives a
+	 * bot of levels 6 to 25 a weapon exchange coupon for trainees before its first class change and one for travelers after it. It takes the
+	 * strongest weapon of her list its class may use (a tie: a type its goal class's row lists, then the lower id) and puts it in its bag,
+	 * worn or not (the Traveler weapon is its free failsafe); rule 1 then wears the strongest weapon it owns. A bot with a PK count may use
+	 * none of her weapons: it does not take the coupon, and may come back.
 	 */
 	public static void couponWeapons(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
 		final Quests quests = context.starterQuests();
 		final GearShop shop = context.gear();
-		if ((quests == null) || (quests.book() == null) || (shop == null) || (town == null))
+		if ((quests == null) || (quests.book() == null) || (shop == null) || (town == null) || !weaponRules(bot) || (fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel()) == LivingGear.HELD))
 		{
 			return;
 		}
 		final QuestBook book = quests.book();
 		final QuestBook.State state = bot.getQuests();
 		final int tier = ClassPath.tier(bot.getClassId());
+		final int goal = ClassPath.gearClass(bot.getClassId(), bot.getId());
 		for (QuestBook.Coupon coupon : book.coupons())
 		{
-			if (!coupon.towns().contains(town.name()))
-			{
-				continue;
-			}
-			final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
-			final Integer worn = gear.get(LivingGear.Slot.WEAPON);
-			final boolean swap = (worn != null) && coupon.weapons().contains(worn);
-			final boolean fresh = !state.hadCoupon(coupon.id()) && coupon.gives(tier, bot.getLevel());
-			if (!fresh && !swap)
+			if (!coupon.towns().contains(town.name()) || state.hadCoupon(coupon.id()) || !coupon.gives(tier, bot.getLevel()))
 			{
 				continue;
 			}
@@ -253,60 +261,20 @@ final class ColdLifeQuests
 			for (int itemId : coupon.weapons())
 			{
 				final LivingGear.Piece piece = shop.items().piece(itemId);
-				if ((piece != null) && ((worn == null) || (itemId != worn)) && shop.wearable(itemId))
+				if ((piece != null) && shop.wearable(itemId))
 				{
 					choices.add(piece);
 				}
 			}
-			final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
-			// Only the best weapon of the list, and only into the weapon slot: work it out on a copy first.
-			final List<LivingGear.Change> trial = LivingGear.wearDrops(new EnumMap<>(gear), choices, fit, bot.getLevel(), withEnchants(bot, shop.items()));
-			if (trial.isEmpty() || (trial.get(0).slot() != LivingGear.Slot.WEAPON))
+			final LivingGear.Piece chosen = WeaponRules.couponPick(choices, bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel(), goal);
+			if (chosen == null)
 			{
 				continue;
 			}
-			final LivingGear.Piece chosen = trial.get(0).piece();
-			final List<LivingGear.Change> changes = LivingGear.wearDrops(gear, List.of(chosen), fit, bot.getLevel(), withEnchants(bot, shop.items()));
-			if (changes.isEmpty())
-			{
-				continue;
-			}
-			final Map<Integer, Long> takenOff = new TreeMap<>();
-			for (int itemId : changes.get(0).removed())
-			{
-				if (book.couponOf(itemId) == null)
-				{
-					takenOff.merge(itemId, 1L, Long::sum); // its own weapon goes into its bag; a coupon weapon goes back to her
-				}
-			}
-			setGear(bot, gear, shop);
-			if (fresh)
-			{
-				state.takeCoupon(coupon.id());
-				events.add(new DecisionLog.Event(null, "Got the " + coupon.name() + " from Miss Queen in " + town.name() + " and took " + LivingGear.describe(changes.get(0), fit) + " from the Adventurers' Guild"));
-			}
-			else
-			{
-				final LivingGear.Piece old = shop.items().piece(worn);
-				events.add(new DecisionLog.Event(null, "Traded " + ((old == null) ? "its coupon weapon" : old.name()) + " back to Miss Queen in " + town.name() + " for a new coupon and took " + LivingGear.describe(changes.get(0), fit)));
-			}
-			if (!takenOff.isEmpty())
-			{
-				if (context.storage() != null)
-				{
-					pickUp(bot, takenOff, context, events);
-				}
-				else
-				{
-					long value = 0L;
-					for (int itemId : takenOff.keySet())
-					{
-						final LivingGear.Piece piece = shop.items().piece(itemId);
-						value += (piece == null) ? 0L : piece.sellPrice();
-					}
-					bot.setLoot(Math.min(ColdEconomy.MAX_ADENA, bot.getLoot() + value));
-				}
-			}
+			state.takeCoupon(coupon.id());
+			bot.getItems().takeIn(chosen.itemId(), 1L);
+			events.add(new DecisionLog.Event(null, "Got the " + coupon.name() + " from Miss Queen in " + town.name() + " and took " + chosen.name() + " from the Adventurers' Guild"));
+			wearSaved(bot, context, events);
 		}
 	}
 
@@ -599,7 +567,7 @@ final class ColdLifeQuests
 	 */
 	static String[] skillErrand(ColdBot bot, Town town, Context context)
 	{
-		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot), context), context);
+		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot, context), context), context);
 		if ((lesson == null) || (lesson.learned().size() < SKILL_TRIP_MIN) || !skillTripDue(bot, lesson))
 		{
 			return new String[2];
@@ -675,7 +643,7 @@ final class ColdLifeQuests
 		}
 		// A bot the gatekeepers teleport for free needs no money for the way. Otherwise the fees of the whole route leave at
 		// least the reserve floor, the money it leaves the master's town with for the way back out.
-		if ((route != null) && (freeTeleport(bot, context) || ((route.fee() + context.supply().reserveFloor()) <= purse(bot))))
+		if ((route != null) && (freeTeleport(bot, context) || ((route.fee() + context.supply().reserveFloor()) <= purse(bot, context))))
 		{
 			return null;
 		}
@@ -910,11 +878,24 @@ final class ColdLifeQuests
 		final Map<LivingGear.Slot, Integer> worn = ((gear == null) || gear.isEmpty()) ? new EnumMap<>(LivingGear.Slot.class) : LivingGear.decode(gear);
 		final Map<LivingGear.Slot, Integer> filled = (worn == null) ? new EnumMap<>(LivingGear.Slot.class) : worn;
 		long cost = 0L;
-		for (LivingGear.Change change : LivingGear.fillGaps(filled, fitOf(shop, subClass, bot.getId(), level), level, Long.MAX_VALUE, offersIn(shop, town, bot.getId()), shop.items(), Set.of()))
+		// The weapon is the weapon rules' (not a gap to fill): the cheapest weapon its subclass may wear at its level is what an unarmed bot needs at least.
+		for (LivingGear.Change change : LivingGear.fillGaps(filled, fitOf(shop, subClass, bot.getId(), level), level, Long.MAX_VALUE, offersIn(shop, town, bot.getId()), shop.items(), java.util.EnumSet.of(LivingGear.Slot.WEAPON)))
 		{
 			cost += change.price();
 		}
-		return filled.containsKey(LivingGear.Slot.WEAPON) ? cost : Long.MAX_VALUE;
+		if (filled.containsKey(LivingGear.Slot.WEAPON))
+		{
+			return cost;
+		}
+		long cheapest = Long.MAX_VALUE;
+		for (LivingGear.Offer offer : weapons(offersIn(shop, town, bot.getId()), true))
+		{
+			if (offer.shop() && (offer.price() > 0L) && (offer.price() < cheapest) && WeaponRules.wearable(subClass, LivingSupplies.isMystic(subClass), bot.getPkKills(), level, offer.piece()))
+			{
+				cheapest = offer.price();
+			}
+		}
+		return (cheapest == Long.MAX_VALUE) ? Long.MAX_VALUE : cost + cheapest;
 	}
 
 	/**
@@ -1409,6 +1390,10 @@ final class ColdLifeQuests
 		{
 			return; // a bot with this many PKs goes to the Black Judge before anything else
 		}
+		if ((bot.getId() >= 0) && (bot.getLevel() < NOOB_SHOT_LEVEL) && takeNoobShotQuest(bot, context, events))
+		{
+			return; // a young bot's beginner shots come before the chance roll and the worth weighing
+		}
 		if (context.random().nextDouble() >= _sideQuestChance)
 		{
 			return;
@@ -1422,7 +1407,7 @@ final class ColdLifeQuests
 		boolean wantsFragments = false;
 		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
 		{
-			if ((side.getKey() != Q_FATE) && (side.getKey() != Q_MIMIR) && side.getValue().allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, side.getKey(), gate -> questGate(bot, gate)) && (context.quests().totalCost(side.getKey()) <= bot.getAdena()) && raidsReachable(context.quests().plan(side.getKey()), bot.getLevel()))
+			if (mayStart(bot, side.getKey(), side.getValue(), mystic, context))
 			{
 				if (side.getKey() == ColdLife.FRAGMENT_QUEST)
 				{
@@ -1466,6 +1451,107 @@ final class ColdLifeQuests
 		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " for its reward"));
 	}
 
+	/** Bots below this level take the quests that pay shots first (see {@link #takeNoobShotQuest}). */
+	static final int NOOB_SHOT_LEVEL = 20;
+
+	/** The beginner shot rewards of the quests the runner walks (its plans carry none: the starter book paid them), by quest. Set once at load. */
+	private static volatile Map<Integer, List<QuestBook.Reward>> _newbieRewards = Map.of();
+
+	/**
+	 * Keeps the beginner shot rewards (newbie="village" or "weapon" in quests.xml) of the quests the runner walks, before the starter book drops them.
+	 * @param book the starter quest book
+	 * @param walked the quest numbers the runner walks
+	 */
+	static void setNewbieRewards(QuestBook book, Set<Integer> walked)
+	{
+		final Map<Integer, List<QuestBook.Reward>> found = new HashMap<>();
+		if (book != null)
+		{
+			for (QuestBook.Quest quest : book.quests().values())
+			{
+				final List<QuestBook.Reward> newbie = quest.rewards().stream().filter(r -> r.newbie() != null).toList();
+				if (walked.contains(quest.id()) && !newbie.isEmpty())
+				{
+					found.put(quest.id(), newbie);
+				}
+			}
+		}
+		_newbieRewards = found;
+	}
+
+	/** @return the beginner shots this quest would pay the bot now (its class, and fewer payouts so far than the script's limit), empty for none or for an autopilot row */
+	static List<QuestBook.Reward> newbiePayable(ColdBot bot, int quest)
+	{
+		final List<QuestBook.Reward> listed = _newbieRewards.get(quest);
+		if ((listed == null) || (bot.getId() < 0))
+		{
+			return List.of();
+		}
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		return listed.stream().filter(r -> r.fits(mystic) && (bot.getQuests().newbie() < ("weapon".equals(r.newbie()) ? QuestBook.NEWBIE_WEAPON_LIMIT : QuestBook.NEWBIE_VILLAGE_LIMIT))).toList();
+	}
+
+	/** @return whether the bot may start this side quest now: its level, race, class and gates, the adena its visits cost, a reachable raid */
+	private static boolean mayStart(ColdBot bot, int quest, ColdQuest.Side side, boolean mystic, Context context)
+	{
+		return (quest != Q_FATE) && (quest != Q_MIMIR) && side.allows(bot.getLevel(), bot.getRace(), mystic, bot.getClassId(), bot::questDone, quest, gate -> questGate(bot, gate)) && (context.quests().totalCost(quest) <= bot.getAdena()) && raidsReachable(context.quests().plan(quest), bot.getLevel());
+	}
+
+	/** @return 0 when the quest pays beginner shots the bot has not had yet, 1 when its plan pays no grade shots, else 2 */
+	static int shotPriority(ColdBot bot, int quest, Context context)
+	{
+		if (!newbiePayable(bot, quest).isEmpty())
+		{
+			return 0;
+		}
+		final ColdQuest.Plan plan = context.quests().plan(quest);
+		final ColdQuest.Task last = ((plan == null) || plan.tasks().isEmpty()) ? null : plan.tasks().get(plan.tasks().size() - 1);
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		final ColdQuest.Reward paid = (last == null) ? null : context.quests().forClass(quest, ColdQuest.best(last, null), mystic);
+		if ((paid != null) && paid.items().keySet().stream().anyMatch(id -> (ColdLife.noGradeShot(id) != 0) && ((ColdLife.noGradeShot(id) == 2509) == mystic))) // only the shots it fires
+		{
+			return 1;
+		}
+		return 2;
+	}
+
+	/**
+	 * A living bot below level 20 with no other quest under way takes an open quest that pays shots at once (no SideQuestChance roll, no worth weighing):
+	 * the one with beginner shots it has not had yet first, then the ones paying no grade shots; the rest stay with the weighed pick.
+	 * @return whether it took one
+	 */
+	private static boolean takeNoobShotQuest(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		final List<Integer> best = new ArrayList<>();
+		int rank = 2;
+		for (Map.Entry<Integer, ColdQuest.Side> side : context.quests().sides().entrySet())
+		{
+			if ((side.getKey() == ColdLife.FRAGMENT_QUEST) || !mayStart(bot, side.getKey(), side.getValue(), mystic, context))
+			{
+				continue;
+			}
+			final int priority = shotPriority(bot, side.getKey(), context);
+			if (priority < rank)
+			{
+				rank = priority;
+				best.clear();
+			}
+			if (priority == rank)
+			{
+				best.add(side.getKey());
+			}
+		}
+		if ((rank >= 2) || best.isEmpty())
+		{
+			return false;
+		}
+		final ColdQuest.State state = new ColdQuest.State(List.of(best.get(context.random().nextInt(best.size()))), 0, new HashMap<>());
+		bot.setSideRun(state.encode());
+		events.add(new DecisionLog.Event(null, "Takes the quest " + ColdQuest.name(context.quests(), state) + " for its shots"));
+		return true;
+	}
+
 	/**
 	 * A bot's quester trait: fixed for its id (its id mixed into a number from 0 to 1, bits apart from the pet picks), spread evenly on a log scale from
 	 * {@link ColdLife#QUESTER_MIN} to {@link ColdLife#QUESTER_MAX}, so half the bots take quests that pay less than hunting and half want more. Not saved: it comes back the same.
@@ -1497,7 +1583,12 @@ final class ColdLifeQuests
 		final double perExp = adenaPerExp(bot, context);
 		final double hunt = bot.getIncomeRate() * (Double.isNaN(perExp) ? 1.0 : (1.0 + POTION_EXP_WEIGHT));
 		final ColdQuest.Task last = plan.tasks().get(plan.tasks().size() - 1);
-		final double reward = rewardWorth(bot, context).applyAsDouble(ColdQuest.best(last, rewardWorth(bot, context)));
+		final java.util.function.ToDoubleFunction<ColdQuest.Reward> worth = rewardWorth(bot, context, quest);
+		double reward = worth.applyAsDouble(context.quests().forClass(quest, ColdQuest.best(last, worth), LivingSupplies.isMystic(bot.getClassId())));
+		for (QuestBook.Reward shots : newbiePayable(bot, quest)) // the beginner shots the plan does not carry
+		{
+			reward += itemWorth(bot, shots.itemId(), shots.rated() ? ColdQuest.rewardItem(shots.itemId(), shots.count()) : shots.count(), context);
+		}
 		if (Double.isNaN(reward))
 		{
 			return Double.NaN;
@@ -1636,16 +1727,52 @@ final class ColdLifeQuests
 	 */
 	static java.util.function.ToDoubleFunction<ColdQuest.Reward> rewardWorth(ColdBot bot, Context context)
 	{
+		return rewardWorth(bot, context, 0);
+	}
+
+	/** As {@link #rewardWorth(ColdBot, Context)} for one quest's reward: an item its script gives unrated is not scaled by the quest reward rate. */
+	static java.util.function.ToDoubleFunction<ColdQuest.Reward> rewardWorth(ColdBot bot, Context context, int quest)
+	{
 		final double perExp = adenaPerExp(bot, context);
 		return reward ->
 		{
 			double worth = (reward.exp() <= 0L) ? 0.0 : (ColdQuest.rewardExp(reward.exp()) * perExp);
 			for (Map.Entry<Integer, Integer> item : reward.items().entrySet())
 			{
-				worth += (double) saleWorth(item.getKey(), context) * ColdQuest.rewardItem(item.getKey(), Math.max(0, item.getValue())); // at the server's quest reward rates
+				worth += itemWorth(bot, item.getKey(), (context.quests() == null) ? ColdQuest.rewardItem(item.getKey(), Math.max(0, item.getValue())) : context.quests().rewarded(quest, item.getKey(), Math.max(0, item.getValue())), context); // at the server's quest reward rates, where the script applies them
 			}
 			return worth;
 		};
+	}
+
+	/**
+	 * What a stack of a reward item is worth to the bot: an item it uses itself (the no grade shot of its kind, a healing potion, a Scroll of Escape) at the
+	 * shop price it would pay, for as many as it carries at most (shots {@link SupplyPlanner#SOULSHOT_MAX_STOCK}, potions and scrolls the planner's stock), the
+	 * rest and every other item at its sale price. Beginner shots (5789, 5790) count as the no grade shot of the same kind.
+	 * shortcut: shots are priced even where the bot buys none (NoGradeSoulshots off below D grade): the cap is the planner's top stock, not the bot's real use; upgrade by pricing the shots it would fire in the level band.
+	 */
+	static double itemWorth(ColdBot bot, int itemId, long count, Context context)
+	{
+		final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
+		final int shot = ColdLife.noGradeShot(itemId);
+		long cap = 0L;
+		int priced = itemId;
+		if ((shot != 0) && ((shot == 2509) == mystic))
+		{
+			cap = SupplyPlanner.SOULSHOT_MAX_STOCK;
+			priced = shot;
+		}
+		else if (LivingSupplies.healOf(itemId) > 0.0)
+		{
+			cap = context.supply().potionStock();
+		}
+		else if (itemId == LivingSupplies.SCROLL_OF_ESCAPE)
+		{
+			cap = context.supply().escapeStock();
+		}
+		final long buy = (context.priceBook() == null) ? 0L : context.priceBook().listPrice(priced);
+		final long own = (buy > 0L) ? Math.min(count, cap) : 0L;
+		return ((double) own * buy) + ((double) (count - own) * saleWorth(itemId, context));
 	}
 
 	/** @return the quest items of the bot's side quest (empty without one) */
@@ -1796,6 +1923,12 @@ final class ColdLifeQuests
 
 	/** The lowest level in CLASS_QUEST_LEVELS: below it no second class quest opens. */
 	static final int EARLIEST_CLASS_QUEST = 36;
+
+	/**
+	 * module.ini ClassChangeAtMaster (FPC-683): True changes a bot's class on its first visit to the class master once it has the level, with no
+	 * class change quest walked or timed (the master's coupons are still handed over). False (the default) keeps the quests.
+	 */
+	static volatile boolean classChangeAtMaster;
 
 	private static Map<Integer, Integer> classQuestLevels()
 	{
@@ -2079,7 +2212,7 @@ final class ColdLifeQuests
 				bot.setQuestSkipAt(0L);
 				bot.setQuestStall(null, 0L);
 				events.add(new DecisionLog.Event(null, "Finished the " + questKind(bot) + " " + ColdQuest.name(context.quests(), state) + " on the timer"));
-				questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context)), context, events);
+				questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context, state.quests().isEmpty() ? 0 : state.quests().get(0))), context, events);
 			}
 			return;
 		}
@@ -2119,7 +2252,7 @@ final class ColdLifeQuests
 		// FPC-586 (Nick): the hours already hunted on the step are its wait. It used to wait the whole flat quest timer (ClassQuestMinutes) on top, so a
 		// second class quest that gave up after 3 hours of hunting took 6.
 		events.add(new DecisionLog.Event(null, "Gave up walking the " + questKind(bot) + " " + name + " at step " + (state.task() + 1) + " (still not done after " + minutes(stalled) + " of hunting on it): finishes it now as if walked"));
-		questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context)), context, events);
+		questAdvanced(bot, state, ColdQuest.skip(context.quests(), state, rewardWorth(bot, context, state.quests().isEmpty() ? 0 : state.quests().get(0))), context, events);
 	}
 
 	/**
@@ -2376,7 +2509,7 @@ final class ColdLifeQuests
 			EconomyLedger.get().money(EconomyLedger.Flow.CRAFT_MATERIALS, bot, (bot.getTown() == null) ? "" : bot.getTown(), cost);
 		}
 		events.add(new DecisionLog.Event(null, "Saw " + step.npcName() + " for the " + questKind(bot) + " " + ColdQuest.name(context.quests(), state) + ((cost > 0L) ? (" (paid " + DecisionLog.num(cost) + " adena for the materials)") : "")));
-		questAdvanced(bot, state, ColdQuest.visit(context.quests(), state, rewardWorth(bot, context)), context, events);
+		questAdvanced(bot, state, ColdQuest.visit(context.quests(), state, rewardWorth(bot, context, state.quests().isEmpty() ? 0 : state.quests().get(0))), context, events);
 		return true;
 	}
 
@@ -2392,7 +2525,7 @@ final class ColdLifeQuests
 		final ColdQuest.State state = questState(bot, context);
 		if ((state != null) && !killed.isEmpty())
 		{
-			final ColdQuest.Advance step = ColdQuest.kills(context.quests(), state, killed, context.random(), rewardWorth(bot, context));
+			final ColdQuest.Advance step = ColdQuest.kills(context.quests(), state, killed, context.random(), rewardWorth(bot, context, state.quests().isEmpty() ? 0 : state.quests().get(0)));
 			if (step.state().finished() || (step.state().task() != state.task()))
 			{
 				events.add(new DecisionLog.Event(null, "Has what the quest " + ColdQuest.name(context.quests(), state) + " asks of the hunt"));
@@ -2419,7 +2552,7 @@ final class ColdLifeQuests
 			}
 			return;
 		}
-		bot.setQuestRun(paidAdena(bot, step).state().encode());
+		bot.setQuestRun(paidAdena(bot, step, null).state().encode());
 		rewardExp(bot, before, step, context, events);
 		if (step.state().finished())
 		{
@@ -2432,9 +2565,9 @@ final class ColdLifeQuests
 	 * The reward's adena (57 in reward_items, as the Sagas' 5,000,000, at RateQuestRewardAdena) is money, not a quest item: paid to the bot (a hot bot's live character is given it).
 	 * @return the step with the adena out of its bag
 	 */
-	private static ColdQuest.Advance paidAdena(ColdBot bot, ColdQuest.Advance step)
+	private static ColdQuest.Advance paidAdena(ColdBot bot, ColdQuest.Advance step, ColdQuest.Data quests)
 	{
-		final long adena = (step.done() != 0) ? ColdQuest.rewardItem(57, step.state().bag().getOrDefault(57, 0)) : 0L; // giveAdena(..., true): RateQuestRewardAdena
+		final long adena = (step.done() == 0) ? 0L : ((quests == null) ? ColdQuest.rewardItem(57, step.state().bag().getOrDefault(57, 0)) : quests.rewarded(step.done(), 57, step.state().bag().getOrDefault(57, 0))); // giveAdena(..., true): RateQuestRewardAdena
 		if (adena <= 0L)
 		{
 			return step;
@@ -2464,7 +2597,7 @@ final class ColdLifeQuests
 			bot.setSideRun(step.state().encode());
 			return;
 		}
-		paidAdena(bot, step);
+		paidAdena(bot, step, context.quests());
 		rewardExp(bot, before, step, context, events);
 		if (step.done() == Q_NOBLESSE)
 		{
@@ -2482,17 +2615,27 @@ final class ColdLifeQuests
 			events.add(new DecisionLog.Event(null, "Earned its clan " + points + " reputation"));
 		}
 		final Map<Integer, Long> items = new TreeMap<>();
-		for (Map.Entry<Integer, Integer> item : step.reward().entrySet()) // the reward it got (the best of a choice)
+		final ColdQuest.Reward given = context.quests().forClass(step.done(), new ColdQuest.Reward(step.reward(), 0L, 0L), LivingSupplies.isMystic(bot.getClassId())); // a mystic's shots and staff, as the script's isMageClass gives them
+		for (Map.Entry<Integer, Integer> item : given.items().entrySet()) // the reward it got (the best of a choice)
 		{
 			if ((item.getKey() == 57) || (item.getValue() <= 0))
 			{
 				continue;
 			}
-			final long count = (item.getKey() == DimensionalRifts.FRAGMENT) ? item.getValue() : ColdQuest.rewardItem(item.getKey(), item.getValue()); // fragments are drops in the script (no quest reward rate)
+			final long count = (item.getKey() == DimensionalRifts.FRAGMENT) ? item.getValue() : context.quests().rewarded(step.done(), item.getKey(), item.getValue()); // fragments are drops in the script (no quest reward rate)
 			if (count > 0L)
 			{
 				items.put(item.getKey(), count);
 			}
+		}
+		final List<QuestBook.Reward> newbie = newbiePayable(bot, step.done()); // the beginner shots, once or twice a bot (the starter book's rule)
+		for (QuestBook.Reward shots : newbie)
+		{
+			items.merge(shots.itemId(), shots.rated() ? ColdQuest.rewardItem(shots.itemId(), shots.count()) : shots.count(), Long::sum);
+		}
+		if (!newbie.isEmpty())
+		{
+			bot.getQuests().newbiePaid();
 		}
 		if (step.done() == REPENT_QUEST)
 		{
@@ -2616,7 +2759,11 @@ final class ColdLifeQuests
 			return;
 		}
 		final String where = (bot.getTown() == null) ? "town" : bot.getTown();
-		if (quest.stage() == ClassPath.Stage.TAKE)
+		if (classChangeAtMaster && !ClassPath.due(bot.getClassId(), bot.getLevel()))
+		{
+			return; // set out early (a second class quest from level 36) before the switch: no change below the level
+		}
+		if ((quest.stage() == ClassPath.Stage.TAKE) && !classChangeAtMaster)
 		{
 			if (startQuestRun(bot, quest, where, context, events))
 			{
@@ -2717,7 +2864,7 @@ final class ColdLifeQuests
 			return null;
 		}
 		final ZoneCatalog.Route route = context.catalog().guideRoute(town);
-		final boolean reachable = (route != null) && (freeTeleport(bot, context) || ((route.fee() + context.supply().reserveFloor()) <= purse(bot)));
+		final boolean reachable = (route != null) && (freeTeleport(bot, context) || ((route.fee() + context.supply().reserveFloor()) <= purse(bot, context)));
 		return reachable ? ("get the Newbie Helper's buffs at level " + bot.getLevel()) : null;
 	}
 

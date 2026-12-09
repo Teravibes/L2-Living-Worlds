@@ -125,19 +125,19 @@ public class Q00331_ArrowOfVengeance extends Quest
 			{
 				case 20145:
 				{
-					giveItems(player, HARPY_FEATHER, 1);
+					giveQuestDrop(player, npc, HARPY_FEATHER, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					break;
 				}
 				case 20158:
 				{
-					giveItems(player, MEDUSA_VENOM, 1);
+					giveQuestDrop(player, npc, MEDUSA_VENOM, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					break;
 				}
 				case 20176:
 				{
-					giveItems(player, WYRM_TOOTH, 1);
+					giveQuestDrop(player, npc, WYRM_TOOTH, 1);
 					playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 					break;
 				}

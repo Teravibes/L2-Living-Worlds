@@ -69,7 +69,7 @@ public class QuestBookTest
 		check("Orc Hunting pays per item", book.quest(260).paidPerItem() && book.quest(260).repeat());
 		final java.util.regex.Matcher huntZone = java.util.regex.Pattern.compile("<hunt zone=\"([^\"]+)\"").matcher(java.nio.file.Files.readString(DATA.resolve("quest_places.xml"))); // the zone names are the generator's: take the first one
 		check("quest monsters are added to zones", huntZone.find() && !book.hunts(huntZone.group(1).replace("&apos;", "'")).isEmpty());
-		check("Miss Queen's two coupons load", (book.coupons().size() == 2) && (book.coupons().get(0).weapons().size() == 6) && (book.coupons().get(1).weapons().size() == 10));
+		check("Miss Queen's two coupons load", (book.coupons().size() == 2) && (book.coupons().get(0).weapons().size() == 6) && (book.coupons().get(1).weapons().size() == 9));
 		check("the trainee coupon is for the first class, the traveler one after the change", book.coupons().get(0).gives(0, 6) && !book.coupons().get(0).gives(1, 20) && book.coupons().get(1).gives(1, 20) && !book.coupons().get(1).gives(1, 26));
 		check("a coupon weapon is known by its list", (book.couponOf(7826) == book.coupons().get(1)) && (book.couponOf(738) == null));
 	}

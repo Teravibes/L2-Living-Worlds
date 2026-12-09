@@ -138,6 +138,15 @@ public class Spawn extends Location
 	}
 	
 	/**
+	 * Keeps -1 (random heading on every spawn): {@link Location#setHeading} clamps to 0..65535, which turned every "no heading" spawn into heading 0, so all monsters stood facing the same way.
+	 */
+	@Override
+	public void setHeading(int heading)
+	{
+		_heading = Math.clamp(heading, -1, 65535);
+	}
+	
+	/**
 	 * @return the maximum number of Npc that this Spawn can manage.
 	 */
 	public int getAmount()

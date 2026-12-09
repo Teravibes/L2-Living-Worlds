@@ -293,6 +293,7 @@ public final class P110ClientPackets
 			case 0x5B -> new StartRotating();
 			case 0x5C -> new FinishRotating();
 			case 0x62 -> new RequestQuestList();
+			case 0x63 -> new org.l2jmobius.gameserver.network.clientpackets.RequestQuestAbort();
 			case 0x6C -> new RequestShowMiniMap();
 			case 0x74 -> new org.l2jmobius.gameserver.network.clientpackets.SendBypassBuildCmd();
 			case 0x7F -> new org.l2jmobius.gameserver.network.clientpackets.RequestPartyMatchConfig();

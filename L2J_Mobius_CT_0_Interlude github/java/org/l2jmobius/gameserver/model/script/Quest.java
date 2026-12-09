@@ -4860,6 +4860,31 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	}
 	
 	/**
+	 * Gives a monster drop of a repeatable farm quest (items the quest pays for per piece, with no count to reach), with
+	 * QuestItemDropAmountMultiplier applied and, for a champion, the champion reward amount. The script still rolls its own
+	 * drop chance. Quests that need an exact count keep using {@link #giveItems(Player, int, int)}.
+	 * @param player the player to give the items to
+	 * @param npc the monster that dropped them (can be null)
+	 * @param itemId the ID of the item to give
+	 * @param count the amount the quest drops before rates
+	 */
+	public static void giveQuestDrop(Player player, Npc npc, int itemId, int count)
+	{
+		if (count <= 0)
+		{
+			return;
+		}
+		
+		double amount = count * (double) RatesConfig.QUEST_ITEM_DROP_AMOUNT_MULTIPLIER;
+		if ((npc != null) && ChampionMonstersConfig.CHAMPION_ENABLE && npc.isChampion())
+		{
+			amount *= ChampionMonstersConfig.CHAMPION_REWARDS_AMOUNT;
+		}
+		
+		giveItems(player, itemId, (int) Math.max(1, Math.min(Integer.MAX_VALUE, amount)));
+	}
+	
+	/**
 	 * Give the specified player a set amount of items if he is lucky enough.<br>
 	 * Not recommended to use this for non-stacking items.
 	 * @param player the player to give the item(s) to

@@ -137,7 +137,7 @@ public class Q00688_DefeatTheElrokianRaiders extends Quest
 		if (getRandomBoolean())
 		{
 			final Player partyMember = st.getPlayer();
-			giveItems(partyMember, DINOSAUR_FANG_NECKLACE, 1);
+			giveQuestDrop(partyMember, npc, DINOSAUR_FANG_NECKLACE, 1);
 			playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

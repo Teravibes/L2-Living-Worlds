@@ -141,7 +141,7 @@ public class Q00510_AClansPrestige extends Quest
 		final Player clanLeader = st.getPlayer();
 		if (npc.calculateDistance3D(clanLeader) < PlayerConfig.ALT_PARTY_RANGE)
 		{
-			giveItems(clanLeader, CLAW, 1);
+			giveQuestDrop(clanLeader, npc, CLAW, 1);
 			playSound(clanLeader, QuestSound.ITEMSOUND_QUEST_MIDDLE);
 		}
 	}

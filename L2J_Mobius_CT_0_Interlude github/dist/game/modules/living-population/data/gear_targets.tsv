@@ -1,0 +1,29 @@
+# kind type slot itemId (D grade targets; written by tools/gear_data/gear_targets.py, do not edit by hand)
+VALUE	HEAVY	chest	58	# Mithril Breastplate
+VALUE	HEAVY	legs	59	# Mithril Gaiters
+VALUE	LIGHT	chest	393	# Mithril Banded Mail
+VALUE	LIGHT	legs	415	# Mithril Banded Gaiters
+VALUE	MAGIC	chest	436	# Tunic of Knowledge
+VALUE	MAGIC	legs	469	# Stockings of Knowledge
+LUXURY	HEAVY	chest	352	# Brigandine Tunic
+LUXURY	HEAVY	legs	2378	# Brigandine Gaiters
+LUXURY	LIGHT	chest	395	# Manticore Skin Shirt
+LUXURY	LIGHT	legs	417	# Manticore Skin Gaiters
+LUXURY	MAGIC	chest	2396	# Elven Mithril Tunic
+LUXURY	MAGIC	legs	2401	# Elven Mithril Stockings
+TOP	HEAVY	head	47	# Helmet
+TOP	HEAVY	gloves	606	# Rip Gauntlets
+TOP	HEAVY	feet	1124	# Boots of Power
+TOP	HEAVY	shield	626	# Bronze Shield
+TOP	LIGHT	head	46	# Bronze Helmet
+TOP	LIGHT	gloves	606	# Rip Gauntlets
+TOP	LIGHT	feet	1124	# Boots of Power
+TOP	LIGHT	shield	626	# Bronze Shield
+TOP	MAGIC	head	46	# Bronze Helmet
+TOP	MAGIC	gloves	606	# Rip Gauntlets
+TOP	MAGIC	feet	1124	# Boots of Power
+TOP	MAGIC	shield	626	# Bronze Shield
+ALT	MAGIC	gloves	2447	# Gloves of Knowledge
+JEWEL	NONE	neck	913	# Elven Necklace
+JEWEL	NONE	ear	850	# Elven Earring
+JEWEL	NONE	ring	881	# Elven Ring

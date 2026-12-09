@@ -110,12 +110,12 @@ public class Q00329_CuriosityOfADwarf extends Quest
 		final int chance = getRandom(100);
 		if (chance < 2)
 		{
-			giveItems(player, GOLEM_HEARTSTONE, 1);
+			giveQuestDrop(player, npc, GOLEM_HEARTSTONE, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 		else if (chance < ((npc.getId() == 20083) ? 44 : 50))
 		{
-			giveItems(player, BROKEN_HEARTSTONE, 1);
+			giveQuestDrop(player, npc, BROKEN_HEARTSTONE, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

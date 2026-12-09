@@ -516,7 +516,7 @@ final class ColdLifeCrafting
 			return true;
 		}
 		final boolean resting = now < bot.getGearRestUntil();
-		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot), context), context);
+		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot, context), context), context);
 		final long levelFund = (lesson == null) ? 0L : Math.max(0L, lesson.adena());
 		final double share = (params.shareMin() + params.shareMax()) / 2.0;
 		final double surchargeShare = (GearCrafting.SURCHARGE_MIN + GearCrafting.SURCHARGE_MAX) / 2.0;
@@ -564,7 +564,7 @@ final class ColdLifeCrafting
 			bot.setGearStreak(0, params.streakFor(random.nextDouble())); // a new streak: this many orders in a row
 		}
 		// Her own leveling comes first: what the next lessons cost (books) stays out of what she lays out on a craft.
-		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot), context), context);
+		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot, context), context), context);
 		final long levelFund = (lesson == null) ? 0L : Math.max(0L, lesson.adena());
 		for (GearOrders.Order wish : ClanHooks.clanmatesFirst(bot, shop.gearWishes()))
 		{
@@ -842,7 +842,7 @@ final class ColdLifeCrafting
 		}
 		final LivingGear.Fit fit = fitOf(shop, bot.getClassId(), bot.getId(), bot.getLevel());
 		final Town town = (bot.getTown() != null) ? context.catalog().town(bot.getTown()) : context.catalog().nearestTown(point(bot));
-		if ((town == null) || !fit.weapons().contains("DUAL"))
+		if ((town == null) || !duals(bot, fit))
 		{
 			return 0L;
 		}
@@ -880,22 +880,25 @@ final class ColdLifeCrafting
 	}
 
 	/**
-	 * The gear planner's pick for the weapon slot on a town visit: {@link ColdLife#shopPieces} over the town's shop offers and these duals, the other slots locked.
+	 * The weapon rules' pick among the duals a bot could have made on a town visit: the strongest it can afford and its class may wear that beats the weapon it owns.
 	 * {@link #smithDual} has the dual made when this is one; {@link #mammonDualSaving} keeps Ancient Adena only when it would be Mammon's.
-	 * @return the weapon it would take, or null for none
+	 * @return the dual it would take, or null for none
 	 */
 	private static LivingGear.Change weaponPick(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long budget, List<LivingGear.Offer> duals)
 	{
 		final GearShop shop = context.gear();
-		final List<LivingGear.Offer> offers = new ArrayList<>(offersIn(shop, town, bot.getId()));
-		offers.addAll(duals);
-		final Set<LivingGear.Slot> others = EnumSet.allOf(LivingGear.Slot.class);
-		others.remove(LivingGear.Slot.WEAPON);
-		for (LivingGear.Change change : shopPieces(bot, town, context, new HashMap<>(gear), fit, budget, offers, ColdLife.withEnchants(bot, shop.items()), others)) // its +N weapon counts at its enchanted stats
+		final List<LivingGear.Offer> asked = new ArrayList<>();
+		duals.forEach(offer -> asked.add(new LivingGear.Offer(offer.piece(), offer.price(), true))); // (a wish's dual is weighed as one to buy)
+		final LivingGear.Offer pick = WeaponRules.upgrade(asked, budget, bestOwned(bot, shop, gear, ColdLife.withEnchants(bot, shop.items())), -1.0, bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel()); // its +N weapon counts at its enchanted stats
+		if (pick == null)
 		{
-			if (change.slot() == LivingGear.Slot.WEAPON)
+			return null;
+		}
+		for (LivingGear.Offer offer : duals)
+		{
+			if ((offer.piece().itemId() == pick.piece().itemId()) && (offer.price() == pick.price()))
 			{
-				return change;
+				return new LivingGear.Change(LivingGear.Slot.WEAPON, offer.piece(), offer.price(), offer.shop(), 1, true, List.of());
 			}
 		}
 		return null;
@@ -1022,7 +1025,7 @@ final class ColdLifeCrafting
 	 */
 	public static List<LivingGear.Offer> smithOffers(ColdBot bot, Town town, Context context, LivingGear.Fit fit, boolean now)
 	{
-		return fit.weapons().contains("DUAL") ? smithOffers(bot, town, context, fit, now, freeAncientAdena(bot, context)) : List.of(); // no unseal plan worked out for a bot that wields no duals
+		return duals(bot, fit) ? smithOffers(bot, town, context, fit, now, freeAncientAdena(bot, context)) : List.of(); // no unseal plan worked out for a bot that wields no duals
 	}
 
 	/** @param ancientAdena see {@link #smithPlan(ColdBot, Town, Context, LivingGear.Smithing, boolean, SmithLook, long)} */
@@ -1052,7 +1055,7 @@ final class ColdLifeCrafting
 	static List<SmithPlan> smithPlans(ColdBot bot, Town town, Context context, LivingGear.Fit fit, boolean now, long ancientAdena)
 	{
 		final GearShop shop = context.gear();
-		if ((shop == null) || (town == null) || !fit.weapons().contains("DUAL"))
+		if ((shop == null) || (town == null) || !duals(bot, fit))
 		{
 			return List.of();
 		}
@@ -1065,7 +1068,7 @@ final class ColdLifeCrafting
 		for (LivingGear.Smithing smithing : shop.smithings())
 		{
 			final LivingGear.Piece piece = shop.items().piece(smithing.productId());
-			if ((piece == null) || (LivingGear.target(gear, piece, fit, bot.getLevel(), ColdLife.withEnchants(bot, shop.items())) == null))
+			if ((piece == null) || !dualUpgrade(bot, shop, gear, piece))
 			{
 				continue; // not an upgrade it may wear (a plain C or B dual from level 40 is not: the shadow ones are)
 			}
@@ -1145,7 +1148,7 @@ final class ColdLifeCrafting
 	 */
 	public static boolean smithDual(ColdBot bot, Town town, Context context, Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, long budget, List<DecisionLog.Event> events)
 	{
-		final long ancientAdena = fit.weapons().contains("DUAL") ? freeAncientAdena(bot, context) : 0L; // its unsealings' share is not for a dual (none offered without duals)
+		final long ancientAdena = duals(bot, fit) ? freeAncientAdena(bot, context) : 0L; // its unsealings' share is not for a dual (none offered without duals)
 		final List<LivingGear.Offer> duals = smithOffers(bot, town, context, fit, true, ancientAdena);
 		if (!duals.isEmpty())
 		{
@@ -1261,7 +1264,7 @@ final class ColdLifeCrafting
 	static boolean smithPart(ColdBot bot, Context context, LivingGear.Fit fit, int itemId)
 	{
 		final GearShop shop = context.gear();
-		if ((shop == null) || !fit.weapons().contains("DUAL"))
+		if ((shop == null) || !duals(bot, fit))
 		{
 			return false;
 		}
@@ -1280,6 +1283,22 @@ final class ColdLifeCrafting
 	static boolean smithable(ColdBot bot, GearShop shop, LivingGear.Fit fit, Map<LivingGear.Slot, Integer> gear, LivingGear.Smithing smithing)
 	{
 		final LivingGear.Piece dual = shop.items().piece(smithing.productId());
-		return (dual != null) && mammonOpen(bot, smithing) && (LivingGear.target(gear, dual, fit, bot.getLevel(), ColdLife.withEnchants(bot, shop.items())) != null);
+		return (dual != null) && mammonOpen(bot, smithing) && dualUpgrade(bot, shop, gear, dual);
+	}
+
+	/** @return whether a bot's class row trains dual swords (the non-shadow duals are pursued by those classes only; the table's fallback is the class's fit) */
+	static boolean duals(ColdBot bot, LivingGear.Fit fit)
+	{
+		return WeaponRules.trainsDual(bot.getClassId(), fit.weapons().contains("DUAL"));
+	}
+
+	/** @return whether a dual is a weapon its class may wear at its level and is stronger than the best weapon it owns (a plain C or B dual from level 40 is not wanted: the shadow ones are) */
+	static boolean dualUpgrade(ColdBot bot, GearShop shop, Map<LivingGear.Slot, Integer> gear, LivingGear.Piece dual)
+	{
+		if (!dual.shadow() && (bot.getLevel() >= LivingGear.SHADOW_FROM_LEVEL) && ((dual.grade() == 2) || (dual.grade() == 3)))
+		{
+			return false;
+		}
+		return WeaponRules.wearable(bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel(), dual) && WeaponRules.beats(dual, bestOwned(bot, shop, gear, ColdLife.withEnchants(bot, shop.items())));
 	}
 }

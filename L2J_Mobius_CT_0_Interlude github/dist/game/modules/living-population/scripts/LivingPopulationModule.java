@@ -181,6 +181,8 @@ public class LivingPopulationModule implements GameModule
 
 		// Bot pets: the share of bots that run a pet quest (a wolf or a hatchling) and keep the pet.
 		ColdLife.setPetQuestChance(context.config().getDouble("PetQuestChance", 7.0));
+		// Class changes at the class master with no class change quest (FPC-683).
+		ColdLife.setClassChangeAtMaster(context.config().getBoolean("ClassChangeAtMaster", false));
 		ColdLife.setStriders(context.config().getBoolean("BotStriders", true));
 		ColdLife.setBabyPetShare(context.config().getDouble("BabyPetShare", 25.0));
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));
@@ -351,7 +353,6 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setCrafterTrades(Crafters.Weights.parse(context.config().getString("CrafterTrades", "shots:1,gear:1,both:1")));
 		ColdLife.setZoneMoneyWeight(context.config().getDouble("ZoneMoneyWeight", 0.6));
 		ColdLife.setTestShotsAtCost(context.config().getBoolean("TestShotsAtCost", false));
-		ColdLife.setBridgeWeapon(context.config().getBoolean("BridgeWeapon", true));
 		ColdBot.setSmoothRates(context.config().getBoolean("SmoothSupplyRates", true));
 		ColdLife.setNoGradeSupplies(context.config().getBoolean("NoGradeSoulshots", false), context.config().getInt("NoGradePotionStock", 5));
 		ColdLife.setGearRules(context.config().getBoolean("GearRules", false) ? new GearRules.Params(Math.max(0, context.config().getInt("GearJewelrySharePercent", 10)) / 100.0, Math.max(0, context.config().getInt("GearHorizonLevels", 3)), Math.max(0, context.config().getInt("GearSmallSharePercent", 10)) / 100.0, Math.max(0, context.config().getInt("GearArmorTie", 3))) : null);

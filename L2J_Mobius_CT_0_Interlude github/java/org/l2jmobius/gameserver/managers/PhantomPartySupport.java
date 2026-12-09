@@ -2860,12 +2860,25 @@ final class PhantomPartySupport
 
 	/**
 	 * The best STRONG heal for a big, non-critical gap where there's time to cast: Greater Battle Heal, then Major
-	 * Heal (MP-cheap; also the low-MP fallback), then Greater Heal. Falls back to a fast heal if it knows no big one.
+	 * Heal (MP-cheap; also the low-MP fallback), then Greater Heal. A support that knows no big heal (a Cleric under 40)
+	 * casts its plain heal for a non-critical gap: Battle Heal is kept for targets under the critical line.
 	 */
 	private Skill strongHeal(Member state)
 	{
 		final Skill s = firstCastable(state, strongHealKit(state));
-		return (s != null) ? s : emergencyHeal(state);
+		if (s != null)
+		{
+			return s;
+		}
+		if (strongHealKit(state).isEmpty())
+		{
+			final Skill light = lightHeal(state);
+			if (light != null)
+			{
+				return light;
+			}
+		}
+		return emergencyHeal(state);
 	}
 
 	/** The cheapest heal this support knows (for small top-offs); falls back to a fast heal if it knows no cheap one. */

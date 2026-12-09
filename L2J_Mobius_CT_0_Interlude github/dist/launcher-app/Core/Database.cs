@@ -50,6 +50,8 @@ public sealed class Database
             InitBundledIfNeeded();
             _log($"Starting bundled MariaDB (port {port}) ...");
             var args = $"--datadir=\"{_dataDir}\" --port={port} --skip-name-resolve --console";
+            if (!string.IsNullOrEmpty(_cfg.BindAddress))
+                args += $" --bind-address={_cfg.BindAddress}"; // only this PC can reach the database (BindAddress in launcher.ini)
             Proc.StartHidden(_mysqldExe, args, _mysqlBin);
         }
         else

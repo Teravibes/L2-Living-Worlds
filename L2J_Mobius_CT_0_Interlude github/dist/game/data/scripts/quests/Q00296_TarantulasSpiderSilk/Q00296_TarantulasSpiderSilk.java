@@ -162,12 +162,12 @@ public class Q00296_TarantulasSpiderSilk extends Quest
 		final int rnd = getRandom(100);
 		if (rnd > 95)
 		{
-			giveItems(player, TARANTULA_SPINNERETTE, 1);
+			giveQuestDrop(player, npc, TARANTULA_SPINNERETTE, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 		else if (rnd > 45)
 		{
-			giveItems(player, TARANTULA_SPIDER_SILK, 1);
+			giveQuestDrop(player, npc, TARANTULA_SPIDER_SILK, 1);
 			playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);
 		}
 	}

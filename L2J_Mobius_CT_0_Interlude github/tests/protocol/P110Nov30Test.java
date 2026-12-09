@@ -72,6 +72,7 @@ public final class P110Nov30Test
                 var b=body(new SocialAction(123,action),c);check((b.get()&255)==0x27&&b.getInt()==123&&b.getInt()==(action==15?2122:action)&&b.getInt()==0&&!b.hasRemaining(),"Classic social/level effect");
                 var old=body(new SocialAction(123,action),legacy);check((old.get()&255)==0x2d&&old.getInt()==123&&old.getInt()==action&&!old.hasRemaining(),"Interlude social changed");
             }
+            var shy=body(SocialAction.emote(123,15),c);check((shy.get()&255)==0x27&&shy.getInt()==123&&shy.getInt()==15&&shy.getInt()==0&&!shy.hasRemaining(),"Classic Shyness emote became the level up effect");
             var nickname=(NicknameChanged)allocate(NicknameChanged.class);field(nickname,"_objectId",123);field(nickname,"_title","Title");
             var n=body(nickname,c);check((n.get()&255)==0xcc&&n.getInt()==123&&string(n).equals("Title")&&!n.hasRemaining(),"title reply");
             field(p,"_noble",true);c.clear();var titleRequest=route(c,0x0b,"Leader\0New title\0".getBytes(java.nio.charset.StandardCharsets.UTF_16LE));titleRequest.run();

@@ -93,7 +93,8 @@ public class RequestBypassToServer extends ClientPacket
 			return;
 		}
 		
-		boolean requiresBypassValidation = true;
+		// The Classic target window's drop button sends this exact command: the monster info page for the player's own target, as shift-click opens it.
+		boolean requiresBypassValidation = !_command.equals("NpcViewMod view");
 		for (String possibleNonHtmlCommand : _possibleNonHtmlCommands)
 		{
 			if (_command.startsWith(possibleNonHtmlCommand))

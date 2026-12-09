@@ -48,7 +48,7 @@ for f in glob.glob(os.path.join(D, 'armorsets/*.xml')):
         covered = set(); pdef = mp = price = 0
         for p in parts:
             it = items[p]; pdef += it['pdef']; mp += it['mp']; price += it['price']
-            covered |= {'chest', 'legs'} if it['part'] == 'fullarmor' else {it['part']}
+            covered |= {'chest', 'legs'} if it['part'] in ('fullarmor', 'onepiece') else {it['part']}
         stat = {k.upper(): int(x.get('val')) for x in s if x.tag in ('str', 'dex', 'con', 'int', 'wit', 'men') for k in [x.tag]}
         eff = [e for sk in s.findall('skill') for e in skills.get(sk.get('id'), [])]
         sets.append(dict(chest=parts[0], covered=covered, name=ch['name'], grade=grade, atype=ch['atype'], pdef=pdef, mp=mp, price=price,

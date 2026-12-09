@@ -2341,7 +2341,7 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 			try
 			{
 				final ColdBot both = mammonBot(314L); // a sealed piece (900, 100 Ancient Adena to unseal) and 150 Ancient Adena
-				both.setClassId(3); // a class whose gear is the shop's fit (no dual wielder's early sword, no tank roll)
+				both.setClassId(88); // a class whose row trains DUAL (Duelist): since the weapon rules only dual classes pursue Mammon's dual
 				both.getItems().takeIn(10, 2L); // the two swords of Mammon's dual (100 Ancient Adena)
 				final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
 				check("Mammon: it keeps the Ancient Adena of the unsealing and of the dual (200)", ColdLife.keep(both, context).getOrDefault(SevenSignsRules.ANCIENT_ADENA, 0L) == 200L);

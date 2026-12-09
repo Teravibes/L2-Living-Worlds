@@ -299,7 +299,7 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   waits in the order's town under the buyer's name and goes into its bag on its next town visit, anywhere, where it is
   worn if it is better. An order unfilled after `GearOrderHours` (6, living clock) gives its adena back, and the bot buys
   that piece the old way for as long again. No grade gear is never ordered (only the NPC vendor takes it), and an
-  unarmed bot's stop-gap weapon is bought at once as before. `GearTradePricePercent` (100) is what gear "from another
+  unarmed bot's weapon (rule 3 of the weapon rules) is bought at once. `GearTradePricePercent` (100) is what gear "from another
   player" costs, in percent of its reference price; 150 makes the other bots' gear the cheaper buy. The Market view's
   "Gear bought from other bots" line sits next to the GearTrade line.
 - **Market prices** (`MarketPrices`, on by default). The town stock's prices move with what sells. Every item starts
@@ -385,16 +385,55 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
   visit. With `MerchantCrafting = False` nobody makes shots, so the grocer sells them at their price, as before.
   `TestShotsAtCost = True` (testing only) has every bot buy whatever shots it fires in town at their price.
 
-## Stop-gap weapon (`BridgeWeapon`)
+## Weapon rules
 
-A bot whose weapon is gone (a shadow weapon wore out) while its wished weapon is still out of reach does not hunt unarmed.
-On a town visit, before armor and jewelry spend the money, it buys the best weapon its class uses and its level allows that it
-can afford above its reserve, else the cheapest one it can pay for out of the reserve (a player never hunts without a weapon).
-A Shadow Item Exchange Coupon is swapped first where the town has an exchange; a coupon holder in a town that cannot swap buys
-the cheapest weapon only, so it spends no real money before it reaches one. The grocer run holds back that weapon's price, above
-the first Scroll of Escape and the potion floor, and a bot saving for a paid quest stop still buys it. The wish stays on its list
-and replaces the stop-gap through the normal upgrade path (the stop-gap is sold like any replaced piece).
-`BridgeWeapon = False` brings the old behavior back: an unarmed bot waits until it can afford its wish.
+One rule set decides every living bot's weapon (a real player's character on autopilot keeps main's pick-up). A weapon's strength is its
+M.Atk when it is a magic weapon, else its P.Atk times its attack speed over 330. A mage class (`MAGIC` in `data/class_weapons.tsv`) uses magic
+weapons only; any other class the non-magic weapon types its current class row lists (a base fighter: any non-magic one). Its current class
+decides, not its final one. If the table fails to load the server logs an error and a bot uses a magic weapon only when it is a mage class.
+
+1. It wears the strongest weapon it owns (worn or in its bag) that its class may use, at or below the grade its level allows. Weapons above its
+   grade are ignored everywhere (never worn, never compared) and kept for later. A bot with a PK count wears no Miss Queen weapon.
+2. It takes every free weapon: Miss Queen's coupon 1 (base class) and 2 (first class: the Traveler weapon), the D coupons (shadow D) and the C
+   coupons (shadow C). From a coupon's list it takes the strongest weapon its class may use (a tie: a type its goal class lists, then the lower
+   id). Coupon weapons go in the bag and rule 1 decides what is worn; the Traveler weapon is taken even when not worn (the free failsafe).
+3. It buys only an upgrade: the strongest weapon on sale (the shops, the trader's second-hand stock, other bots' and crafters' offers; not the
+   Community Board, custom shops or Mr. Cat) that it can afford now, that its class may use, within its
+   grade, and that is stronger than the one it wears, never an equal one, and not while its coupons (or a Miss Queen coupon it can still take)
+   give a weapon at least as strong. Weapon upgrades come before armor and jewelry in the budget and may use all of it (a permanent weapon replaces the shadow floor, so rule
+   6's reserve does not apply to it). It never saves up for a weapon it cannot pay now. An unarmed bot spends its reserve too.
+4. It sells any weapon weaker than the one it wears; weapons no shop pays for (Miss Queen's, the shadow ones) stay in its bag.
+5. Of two weapons equally strong it wears the permanent one over the shadow one.
+6. From C grade on it always holds back the price of the cheapest shadow weapon of its grade its class may use (from the traders' list, so it
+   follows any adena rate). Armor, jewelry and the rest spend only above it; shots and potions for the next hunt are not limited by it.
+
+Dual swords (the blacksmith's, not shadow) are pursued only by classes whose row trains `DUAL`; shadow duals follow the rules above.
+
+## Armor and jewelry rules
+
+One rule set decides every living bot's armor and jewelry, by the grade its level allows (`ArmorRules`; a real player's character on autopilot keeps
+the older planner below). The same visit order always holds: supplies for the next hunt, then the weapon rules' weapon, then armor, then jewelry.
+
+- **No grade (levels 1 to 19):** the cheapest route to the top piece of each slot, through the NPC exchange (`multisell/003.xml`, the weapon,
+  armor and accessory merchants: the worn piece and adena for the next piece up). Several steps a visit when it can pay them. The only shortcut is
+  a chain piece bought from another bot or a crafter (second-hand) below what the exchange would cost, exchanged up from there; an NPC shop sells
+  it a starting piece only when it has no lower piece to trade in. No weapon exchanges (the weapon rules and the adventurer's weapon cover it);
+  armor before jewelry. The exchanged piece is given up, not sold. A town without these merchants (all but the five starter villages, Gludin and Gludio) buys the best good upgrade, as before.
+- **Price cap:** no second-hand no grade piece is priced above what it costs through the NPCs (its shop price, or the cost of the piece it is
+  exchanged from plus the exchange's adena, recursively): the "from another player" price, the trader's stock price and bot listings.
+- **D grade (20 to 39), in this order:** (1) supplies; (2) armor targets, bought straight to the target slot by slot with no piece on the way:
+  chest and legs of the value set (heavy: Mithril Breastplate and Gaiters; light: Mithril Banded Mail and Gaiters; robe: Tunic and Stockings of
+  Knowledge; a tank wears the heavy set), helmet, gloves, boots and shield (a class that carries one) the top D piece an NPC shop sells; a mage's
+  second-hand Gloves of Knowledge count; (3) a D weapon stronger than its shadow D only after the armor targets (a bot with no usable weapon buys
+  first), and it saves for none in the last 3 levels before C; (4) jewelry last, one piece per town visit, the most M.Def for each adena, target the
+  Elven Necklace, Earring and Ring; (5) a luxury chest or legs piece (Brigandine, Manticore Skin, Elven Mithril) only when wealthy: the targets
+  are done and after supplies, the weapon reserve and the next grade's cheapest shadow weapon the money still covers it. One luxury piece at a
+  time. The targets are `data/gear_targets.tsv`, written by `tools/gear_data/gear_targets.py` (every target is a shop item); without that file (an error at start) a D grade bot shops by the older rule.
+- **C grade and up:** armor and jewelry only from supply (crafters, second-hand, other bots, drops), only as upgrades, only with money above the
+  weapon reserve. Never from an NPC shop. A living bot holds no money for the next grade's armor (`GradeSaveLevels` still serves autopilot rows).
+- **Every grade:** it wears the best piece it owns for its role and sells what it replaced. The second-hand market (the town trader's stock) is
+  always open to living bots; it no longer depends on `GearRules`.
+- **A second-hand piece gone at purchase** (another bot took it): the visit plans again without it, so the next best is bought in the same visit.
 
 ## Smoothed supply rates (`SmoothSupplyRates`)
 
@@ -433,7 +472,8 @@ Field phantoms have no saved gear; they rebuild it from the same allow-list at e
 
 ## Gear rules (`GearRules`)
 
-How a bot chooses its gear the way a player does. **Off by default** (`GearRules = False`): bots then buy as before
+How a real player's character on autopilot chooses what to buy (a living bot's shopping follows the armor and weapon rules above instead, and it always
+has the second-hand market; with this switch on, a living bot's pick-up of dropped armor still weighs chests by role as below). **Off by default** (`GearRules = False`): the autopilot row then buys as before
 (the gear milestone, payback within a horizon, then the stat rule). On, the rules take the place of that planner:
 
 - **One shopping list a town visit:** weapon first, then armor (chest, legs, head, gloves, feet, shield), then jewelry.
@@ -460,12 +500,9 @@ How a bot chooses its gear the way a player does. **Off by default** (`GearRules
 - **Second-hand gear (with town traders on):** the pieces it takes off go to the town trader while there is room (the
   vendor otherwise), and other bots buy them out of the trader's stock at the stores' price, as a cheaper step. A piece a
   crafter parked for a hunter is never sold this way.
-- **Coupon weapons:** while a bot still holds Shadow Item Exchange Coupons of its grade that give it a better weapon, it
-  buys no weapon for adena (the coupons supply it). While it wears a coupon weapon of its grade (Miss Queen's Traveler's
-  or Apprentice's weapon, or a shadow weapon), the weapon moves to the end of the list, after armor and jewelry. Both
-  are checked again on every visit, so the weapon is back at the front once the coupons run out, the coupon weapon wears
-  out, or the bot reaches the next grade. The same coupon check applies with `GearRules` off: the older planner leaves the
-  weapon out while spare coupons cover it, and buys for a worn coupon weapon only with what armor and jewelry leave.
+- **Coupon weapons:** a bot buys no weapon for adena while the coupons it holds (or a Miss Queen coupon it can still take) give a weapon at
+  least as strong (weapon rule 3 above); the coupon weapons themselves are taken as weapon rule 2 says. A worn coupon weapon does not move the
+  weapon down the list: a stronger weapon on sale is bought first.
 - Not changed by the rules: the grade save (`GradeSaveLevels`), shadow weapon coupons, crafter orders, clan hand-me-downs,
   the trip gate, class fit and the weapon rules by class.
 
@@ -500,6 +537,8 @@ step by step, the starter quest book drops each quest the runner has when the se
 (none today). The book then only gives Miss Queen's coupons (below). A bot that finished a starter quest from the book
 counts it as done for the runner too, so it is never taken twice; a book quest under way when the runner takes it over is
 dropped on the bot's next town visit. The text below describes the book for quests the runner does not have.
+
+Noob shot quests (0.5.14): a living bot below level 20 (not an autopilot row) with no class change, pet quest or other side quest under way takes an open quest that pays shots at once, with no `SideQuestChance` roll and no worth weighing: first one whose beginner shots (the book's `newbie="village"` / `newbie="weapon"` rewards, read at start before the book drops the quest) it has not had yet, then one whose plan pays no grade shots (item 1835 or 2509), then the rest by the weighed pick. The runner pays the beginner shots at the hand-in under the book's rule (a village quest while the bot has had fewer than 1 payout, a race weapon quest fewer than 2) and counts them on the bot. In the weighing, an item the bot uses itself is priced at its shop price, not its sale price: the no grade shot of its kind (beginner shots count as it) up to 3,000 (`SupplyPlanner.SOULSHOT_MAX_STOCK`), a healing potion up to its potion stock, a Scroll of Escape up to its escape stock; the rest and every other item stay at the sale price.
 
 - **Which.** `data/quests.xml` lists 39 quests, written by hand from the server's quest scripts: the race weapon
   quests (101 to 108), the starter armor, shield and jewelry quests, the one-time adena quests and the repeatable
@@ -1194,9 +1233,8 @@ class becomes one exactly as a player does; nothing extra feeds the points.
 
 **Q620 sepulcher runs are a temporary shortcut; the Four Sepulchers dungeon runner needs to be built later to replace it.** Four Goblets is walked: start Q620 and Q619 (whose kills drop the Entrance Passes, 30%), hunt 4 passes, then one raid stop for the four Halisha shadows. A run (`RaidDirector` SEPULCHER, `Sepulchers`) takes 4 or more bots on that stop, each with a pass (the script's party rule), enters at minute 55-59 of the hour into a hall with no players (bots wait otherwise), takes one pass and the Chapel Keys from each (a Used Grave Pass given unless it holds the brooch), fights the hall's rooms (`FourSepulchers.xml` waves 1-6, each wave as one boss with the rest as its minions) and then the shadow (spawned by the director in the hall and taken out after) on paper, within the 50 minutes the script allows from entry. A win gives each member its goblet (through its quest runner), the room monsters' experience as a raid boss's is credited, the shadow's drops at the normal rates, and the Sealed Boxes: 30% of the room kills, shared out, each opened at once at its expected payout from the script's box table. A lost run spends the passes; a bot with no pass left goes back to hunt passes. Shortcuts: the key chests, doors, room 3 victim, room 4 charms, poison and regeneration zones and statue guards are plain waves or ignored, the rooms' monster skills are not modeled, the after-fight reward chests (wave 8) are not fought, boxes are paid only on a won run and opened on the spot, every wave starts with full shots and mana, a cold party only, and the script's weight check at entry (leader at 80% of its weight limit) is not modelled. Entry, rooms and the time limit follow the wall clock as the script does, and a run whose entry tick comes after the window closed waits for the next window without spending passes. A bot waits at the stop for the time another quester of its strength needs to hunt the passes (the pass hunt's expected kills at its kill rate) plus one hour for the next window and the director's checks; a run or a goblet starts that clock again, and a bot whose raid director is not running (no zone model or gear data) drops the stop as with raids off. A reward choice (`reward_choice`) is taken by worth: the option whose items sell for most plus its experience (the first when experience cannot be priced). The reward goes to the bot: experience, SP, adena and items (a live bot's character is given them). A class change or pet quest that falls due comes first; the side quest waits. A repeatable "paid per item" quest is one hand-in of a batch (the script's count or bonus threshold, else 10), and a gamble is folded as its expected payout: each such fold is marked `shortcut:` in the plan's note. |
 | `SkillTraining` | Bots earn SP and learn skills at their trainer (the class masters of their line), paying SP and buying spellbooks at real prices, instead of knowing every skill of their level. |
-| `GearSlots` | Bots keep gear per slot and gear up piece by piece: on a town visit they buy, slot by slot, the best piece their class uses, their level allows and they can afford, and they wear the better weapon and armor drops (cold bots roll their zone's real drops, hot bots what they pick up). False keeps whole gear tiers. **Gear milestone first:** from level 20 a bot owes itself D grade weapon and armor, from 40 C grade, and so on. A weapon or armor slot that is empty or below that grade is a gap; weapon first, then chest, legs, helmet, gloves, boots and shield, it buys the cheapest piece of the full grade it can afford, or the cheapest D piece as a bridge while the slot is still below D. A weapon it cannot afford yet never holds back armor it can buy, but while a gap is left it buys nothing else and saves for it. Jewelry is never a gap. **Which piece next** (once the milestone is met, when the zone model and an income figure are available): each candidate piece is put on a copy of the gear and the whole set is valued by the zone model (kills an hour with that gear, each worth the zone's adena and loot plus its experience, less the experience its deaths cost at that defence). The bot buys, within its money, the piece that pays its price back soonest (price less what the old piece sells for, over the hourly gain), and names the best-paying piece it cannot afford yet as what it saves for (that is also what the Merchant is asked to craft). Only pieces that pay back inside the time they are worth count first: the hours until the next grade opens up at the bot's net experience an hour (4 to 200). Then, with the money left, it buys any other piece at least 15 percent better that it can afford in the slots not bought yet, so a slow-paying weapon or armor upgrade within its grade is never left on the shelf while it has the money. Without a valuation (no income figure yet: a bot that has never hunted cold; the last cold figure is saved with the bot, so a hot spell or a restart keeps it; or an unknown zone) the old rule alone applies. |
+| `GearSlots` | Bots keep gear per slot and gear up piece by piece: on a town visit they buy, slot by slot, the best piece their class uses, their level allows and they can afford, and they wear the better weapon and armor drops (cold bots roll their zone's real drops, hot bots what they pick up). False keeps whole gear tiers. **Gear milestone first:** from level 20 a bot owes itself D grade weapon and armor, from 40 C grade, and so on. A weapon or armor slot that is empty or below that grade is a gap; weapon first, then chest, legs, helmet, gloves, boots and shield, it buys the cheapest piece of the full grade it can afford, or the cheapest D piece as a bridge while the slot is still below D. A weapon it cannot afford yet never holds back armor it can buy and it does not save for one (see the weapon rules). Jewelry is never a gap. **Which piece next** (once the milestone is met, when the zone model and an income figure are available): each candidate piece is put on a copy of the gear and the whole set is valued by the zone model (kills an hour with that gear, each worth the zone's adena and loot plus its experience, less the experience its deaths cost at that defence). The bot buys, within its money, the piece that pays its price back soonest (price less what the old piece sells for, over the hourly gain), and names the best-paying piece it cannot afford yet as what it saves for (that is also what the Merchant is asked to craft). Only pieces that pay back inside the time they are worth count first: the hours until the next grade opens up at the bot's net experience an hour (4 to 200). Then, with the money left, it buys any other piece at least 15 percent better that it can afford in the slots not bought yet, so a slow-paying weapon or armor upgrade within its grade is never left on the shelf while it has the money. Without a valuation (no income figure yet: a bot that has never hunted cold; the last cold figure is saved with the bot, so a hot spell or a restart keeps it; or an unknown zone) the old rule alone applies. |
 | `GearTrade` | Gear no shop in the bot's town sells (town shops stop at D grade) can be bought as if from another player, at the item's reference price. A stand-in until bots trade with each other (`GearCatalog.tradePrice`); with it off, better gear comes only from drops. |
-| `BridgeWeapon` | On by default. A bot with no weapon (its shadow weapon wore out) and a wished weapon out of reach buys a stop-gap weapon in town before armor and jewelry; see Stop-gap weapon above. Off = it waits until it can afford its wish. |
 | `SmoothSupplyRates` | On by default. The rates a bot plans its stock by are running averages over about an hour of hunting; see Smoothed supply rates above. Off = each hunting span replaces them. |
 | `FreeTeleportLevel` | The highest level at which gatekeepers teleport a bot for free. -1 (the default) follows the server's `MaxFreeTeleportLevel` (40); 0 makes every bot pay. Bots above it pay the listed fee. |
 | `MaxLevel` | Level at which cold progression stops. |

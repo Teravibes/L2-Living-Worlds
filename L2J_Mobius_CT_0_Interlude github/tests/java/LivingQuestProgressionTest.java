@@ -71,6 +71,8 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		testSpecialAbilities();
 		testEnchantedPairsAndChests();
 		testSideQuestPicking();
+		testNoobShotQuests();
+		testRewardRatesAndShotPlans();
 		testSideQuestReview();
 		testPetQuest();
 		testClassChangeFirst();
@@ -2501,6 +2503,194 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 	}
 
 	/** Side quests: raid stops wait on the raid party, side gates close a quest, the best of a reward choice, and the pick weighed by pay an hour and the quester trait. */
+	/** A reward the script gives with giveItems is not scaled by the quest reward rate (reward_unrated), one it gives with rewardItems is; Q333 pays its D shots by class. */
+	static void testRewardRatesAndShotPlans() throws Exception
+	{
+		final ColdLife.PriceBook shop = new ColdLife.PriceBook()
+		{
+			@Override
+			public SupplyPlanner.Prices prices(int level, int gearTier)
+			{
+				return LivingTestFixtures.prices();
+			}
+
+			@Override
+			public long listPrice(int itemId)
+			{
+				return (itemId == 1835) ? 2L : 0L;
+			}
+		};
+		ColdQuest.setRewardItemRate((itemId, count) -> count * 3L); // the server pays 3x on rated rewards
+		try
+		{
+			final ColdLife.Context context = noobContext(Set.of(9501, 9503), shop);
+			final long[] adena = new long[2];
+			final String[] gave = new String[2];
+			final int[] quests = {9501, 9503};
+			for (int k = 0; k < 2; k++)
+			{
+				final ColdBot b = bot(8, "Near Woods", 20_000L, 10L, 2L, 5000);
+				b.setClassId(0);
+				b.setSideRun(new ColdQuest.State(List.of(quests[k]), 0, new HashMap<>()).encode());
+				final List<DecisionLog.Event> log = new ArrayList<>();
+				final int quest = quests[k];
+				LivingTravelTest.runUntil(b, 0L, context, log, x -> log.stream().anyMatch(e -> e.text().startsWith("Finished the quest Noob Quest " + quest)));
+				adena[k] = b.getAdena();
+				gave[k] = log.stream().filter(e -> e.text().startsWith("The quest Noob Quest " + quest + " gave")).map(DecisionLog.Event::text).findFirst().orElse("");
+			}
+			check("a rewardItems reward takes the quest reward rate (3 x 1,000 soulshots), a giveItems one does not (1,000): " + gave[0] + " / " + gave[1], gave[0].contains("3,000") && gave[1].contains("1,000") && !gave[1].contains("3,000"));
+			check("giveItems adena is not scaled either: 100 against 300 (" + adena[0] + ", " + adena[1] + ")", adena[0] - adena[1] == 200L);
+			final ColdBot judge = bot(8, "Near Woods", 20_000L, 10L, 2L, 5000);
+			judge.setIncomeRate(6000.0);
+			judge.setKillRate(1.0);
+			check("the worth weighing uses the same counts: (300 + 3,000 x 2) / 16.67 against (100 + 1,000 x 2) / 16.67", Math.abs(ColdLife.sideWorthRatio(judge, 9501, noobContext(Set.of(9501), shop)) - ((300.0 + 6000.0) / 16.6667)) < 0.5 && Math.abs(ColdLife.sideWorthRatio(judge, 9503, noobContext(Set.of(9503), shop)) - ((100.0 + 2000.0) / 16.6667)) < 0.5);
+		}
+		finally
+		{
+			ColdQuest.setRewardItemRate(null);
+		}
+
+		// Q333 Hunt of the Black Lion pays D shots by class (the table's reward_mystic), as its script's isMageClass branches do.
+		final ColdQuest.Data real = noobContext(Set.of(), shop).quests();
+		ColdQuest.loadPlans(real, java.nio.file.Path.of("dist/game/modules/living-population/data/fight/side_quests.tsv"), id -> true);
+		final ColdQuest.Task last = (real.plan(333) == null) ? null : real.plan(333).tasks().get(real.plan(333).tasks().size() - 1);
+		check("Q333's last stop pays a fighter 1463 D soulshots and a mystic 2510 D spiritshots, unrated", (last != null) && (real.forClass(333, ColdQuest.best(last, null), false).items().getOrDefault(1463, 0) > 0) && (real.forClass(333, ColdQuest.best(last, null), true).items().getOrDefault(2510, 0) > 0) && !real.forClass(333, ColdQuest.best(last, null), true).items().containsKey(1463) && (real.rewarded(333, 1463, 3L) == 3L));
+	}
+
+	/** Quests 257 (beginner shots, village), 101 (beginner shots, weapon) and 9501 (made-up quests 9501 (soulshots for fighters, spiritshots for mystics) and 9502 (soulshots only), no beginner shots) as one-visit side quests for levels 6 to 25, plus a plain adena quest 9500. */
+	private static ColdLife.Context noobContext(Set<Integer> ids, ColdLife.PriceBook prices) throws Exception
+	{
+		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item");
+		final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("noobpick");
+		java.nio.file.Files.write(dir.resolve("quest_steps.tsv"), List.of(header));
+		java.nio.file.Files.write(dir.resolve("quest_classes.tsv"), List.of("tier\tclass_id\tclass\tfrom_class_id\tfrom_class\tmark_items\tmaster_script\tquests"));
+		final ColdQuest.Data data = ColdQuest.load(dir, id -> false);
+		final String levels = "\t6\t25\t\t\tyes\t\t\t\t";
+		final Map<Integer, String> rewards = Map.of(257, "57:100", 101, "57:100", 9501, "57:100;1835:1000", 9502, "57:100;1835:1000", 9503, "57:100;1835:1000", 9500, "57:100");
+		final Map<Integer, String> unrated = Map.of(9503, "57;1835"); // the script gives these with giveItems: the quest reward rate does not scale them
+		final Map<Integer, String> mystics = Map.of(9501, "1835:0;2509:500"); // the script's isMageClass branch: spiritshots instead of soulshots
+		final List<String> rows = new ArrayList<>(List.of(header + "\tadena\tside_min\tside_max\tside_races\tside_mage\tside_repeat\tside_after\tside_classes\tside_gate\treward_choice\treward_mystic\treward_unrated"));
+		for (int id : new java.util.TreeSet<>(ids))
+		{
+			rows.add(questRow("quest_id", String.valueOf(id), "quest_name", "Noob Quest " + id, "quest_run", "yes", "task", "1", "kind", "deliver", "npc_id", "79501", "npc_name", "Near Seer", "npc_spawns", "79501@0,500,0", "next_step", "done", "reward_items", rewards.get(id), "reward_exp", "0") + levels + "\t" + mystics.getOrDefault(id, "") + "\t" + unrated.getOrDefault(id, ""));
+		}
+		java.nio.file.Files.write(dir.resolve("side_quests.tsv"), rows);
+		ColdQuest.loadPlans(data, dir.resolve("side_quests.tsv"), id -> false);
+		ColdLife.setNewbieRewards(QuestBook.load(java.nio.file.Path.of("dist/game/modules/living-population/data/quests.xml"), java.nio.file.Path.of("dist/game/modules/living-population/data/quest_places.xml")), ids);
+		final ColdLife.Params travel = new ColdLife.Params(100.0, 20_000L, 10_000L, 0, 60_000L, 60_000L, 0.0, 8, 300_000L, 2500.0);
+		return new ColdLife.Context(catalog(), supply(), travel, prices, new HashMap<>(), new Random(7), null, level -> 100_000L, new long[] {600_000L, 1_200_000L, 1_800_000L}, null, null, null, null, null, data, 80);
+	}
+
+	/** Noob shot quests: a bot below level 20 takes them first (beginner shots, then no grade shots), and they are priced at what the shots cost to buy. */
+	static void testNoobShotQuests() throws Exception
+	{
+		final ColdLife.PriceBook shop = new ColdLife.PriceBook()
+		{
+			@Override
+			public SupplyPlanner.Prices prices(int level, int gearTier)
+			{
+				return LivingTestFixtures.prices();
+			}
+
+			@Override
+			public long listPrice(int itemId)
+			{
+				return (itemId == 1835) ? 2L : ((itemId == 2509) ? 3L : 0L);
+			}
+		};
+		ColdLife.setSideQuestChance(0.0);
+		final java.util.function.Function<Integer, ColdBot> young = level ->
+		{
+			final ColdBot b = bot(level, "Near Woods", 20_000L, 10L, 2L, 5000);
+			b.setClassId(0); // a Human Fighter
+			return b;
+		};
+		// A level 8 bot takes a beginner shot quest on its first visit, with no chance roll.
+		ColdLife.Context context = noobContext(Set.of(257, 9500), shop);
+		ColdBot eight = young.apply(8);
+		List<DecisionLog.Event> log = new ArrayList<>();
+		ColdLife.progressSideQuest(eight, 0L, context, log, true);
+		check("a level 8 bot takes the open shot quest at once with SideQuestChance 0", (eight.getSideRun() != null) && (ColdQuest.State.decode(eight.getSideRun()).quests().get(0) == 257) && log.stream().anyMatch(e -> e.text().equals("Takes the quest Noob Quest 257 for its shots")));
+		// The quest with beginner shots it has not had comes before one paying no grade shots.
+		context = noobContext(Set.of(101, 9501, 9500), shop);
+		boolean always = true;
+		for (long id = 1L; id <= 12L; id++)
+		{
+			final ColdBot b = young.apply(8);
+			b.setId(id);
+			ColdLife.progressSideQuest(b, 0L, context, new ArrayList<>(), true);
+			always &= (b.getSideRun() != null) && (ColdQuest.State.decode(b.getSideRun()).quests().get(0) == 101);
+		}
+		check("beginner shots it has not had come before no grade shots (12 bots all take 101, not 9501)", always);
+		final ColdBot had = young.apply(8);
+		had.getQuests().newbiePaid();
+		had.getQuests().newbiePaid();
+		ColdLife.progressSideQuest(had, 0L, context, new ArrayList<>(), true);
+		check("a bot that had its beginner shots takes the quest paying no grade shots instead", (had.getSideRun() != null) && (ColdQuest.State.decode(had.getSideRun()).quests().get(0) == 9501));
+		// No priority at level 20, none with a class change under way, none for a quest without shots.
+		final ColdBot twenty = young.apply(20);
+		ColdLife.progressSideQuest(twenty, 0L, context, new ArrayList<>(), true);
+		check("a level 20 bot gets no priority (chance 0: nothing taken)", twenty.getSideRun() == null);
+		final ColdBot changing = young.apply(8);
+		changing.setQuest(new ClassPath.Quest(ClassPath.Stage.RETURN, 2, 0L));
+		ColdLife.progressSideQuest(changing, 0L, context, new ArrayList<>(), true);
+		check("a bot with a class change under way takes no side quest", changing.getSideRun() == null);
+		final ColdBot autopilot = young.apply(8);
+		autopilot.setId(-5L);
+		ColdLife.progressSideQuest(autopilot, 0L, noobContext(Set.of(257), shop), new ArrayList<>(), true);
+		check("an autopilot row keeps the old rules (no priority)", autopilot.getSideRun() == null);
+		ColdLife.progressSideQuest(young.apply(8), 0L, noobContext(Set.of(9500), shop), log = new ArrayList<>(), true);
+		check("no quest pays shots: nothing is taken", log.stream().noneMatch(e -> e.text().startsWith("Takes the quest")));
+		// The hand-in pays the beginner shots once, counted on the bot.
+		context = noobContext(Set.of(257), shop);
+		final ColdBot payee = young.apply(8);
+		payee.setSideRun(new ColdQuest.State(List.of(257), 0, new HashMap<>()).encode());
+		final List<DecisionLog.Event> payLog = new ArrayList<>();
+		LivingTravelTest.runUntil(payee, 0L, context, payLog, b -> payLog.stream().anyMatch(e -> e.text().startsWith("Finished the quest Noob Quest 257")));
+		check("the hand-in of a shot quest pays the beginner shots and counts the payout", (payee.getQuests().newbie() == 1) && payLog.stream().anyMatch(e -> e.text().startsWith("The quest Noob Quest 257 gave")));
+		// Worth: the beginner shots are priced as the no grade shot of their kind (3,000 at most x 2 adena), not 0.
+		context = noobContext(Set.of(257, 9500), shop);
+		final ColdBot judge = young.apply(8);
+		judge.setIncomeRate(6000.0);
+		judge.setKillRate(1.0);
+		final double shots = ColdLife.sideWorthRatio(judge, 257, context);
+		final double plain = ColdLife.sideWorthRatio(judge, 9500, context);
+		check("a beginner shot quest is worth the capped shots at their price: (100 + 6,000) / 16.67 = 366, a plain quest 100 adena 6 (" + shots + ", " + plain + ")", (Math.abs(shots - 366.0) < 0.01) && (Math.abs(plain - 6.0) < 0.01));
+		final ColdBot caster = young.apply(8);
+		caster.setClassId(10);
+		caster.setIncomeRate(6000.0);
+		caster.setKillRate(1.0);
+		check("a mystic's beginner spiritshots are priced as spiritshots: (100 + 3,000 x 3) / 16.67 = 546", Math.abs(ColdLife.sideWorthRatio(caster, 257, context) - 546.0) < 0.01);
+		final double ngPlan = ColdLife.sideWorthRatio(judge, 9501, noobContext(Set.of(9501), shop));
+		check("no grade shots in a plan are priced at the shop too: (100 + 1,000 x 2) / 16.67 = 126 (" + ngPlan + ")", Math.abs(ngPlan - 126.0) < 0.01);
+	
+		// A mystic fires spiritshots: it gets the priority only for a quest that pays it some, and is paid them in place of the soulshots.
+		final ColdBot mage = young.apply(8);
+		mage.setClassId(10);
+		ColdLife.progressSideQuest(mage, 0L, noobContext(Set.of(9502), shop), new ArrayList<>(), true);
+		check("a mystic gets no priority for a quest that pays only soulshots", mage.getSideRun() == null);
+		final ColdBot mage2 = young.apply(8);
+		mage2.setClassId(10);
+		ColdLife.progressSideQuest(mage2, 0L, noobContext(Set.of(9501, 9502), shop), new ArrayList<>(), true);
+		check("a mystic takes the quest whose mystic branch pays spiritshots", (mage2.getSideRun() != null) && (ColdQuest.State.decode(mage2.getSideRun()).quests().get(0) == 9501));
+		final ColdLife.Context shotContext = noobContext(Set.of(9501), shop);
+		final ColdBot mageJudge = young.apply(8);
+		mageJudge.setClassId(10);
+		mageJudge.setIncomeRate(6000.0);
+		mageJudge.setKillRate(1.0);
+		check("a mystic's quest pays 500 spiritshots at 3 adena: (100 + 1,500) / 16.67 = 96 (not 126 for the fighter's 1,000 soulshots)", Math.abs(ColdLife.sideWorthRatio(mageJudge, 9501, shotContext) - 96.0) < 0.01);
+		for (int classId : new int[] {0, 10})
+		{
+			final ColdBot got = young.apply(8);
+			got.setClassId(classId);
+			got.setSideRun(new ColdQuest.State(List.of(9501), 0, new HashMap<>()).encode());
+			final List<DecisionLog.Event> gotLog = new ArrayList<>();
+			LivingTravelTest.runUntil(got, 0L, shotContext, gotLog, b -> gotLog.stream().anyMatch(e -> e.text().startsWith("Finished the quest Noob Quest 9501")));
+			final String gave = gotLog.stream().filter(e -> e.text().startsWith("The quest Noob Quest 9501 gave")).map(DecisionLog.Event::text).findFirst().orElse("");
+			check("the hand-in pays " + ((classId == 0) ? "a fighter 1,000 soulshots" : "a mystic 500 spiritshots") + " (" + gave + ")", gave.contains(((classId == 0) ? "1,000" : "500")) && !gave.contains((classId == 0) ? "500 " : "1,000"));
+		}
+	}
+
 	static void testSideQuestPicking() throws Exception
 	{
 		final String header = String.join("\t", "quest_id", "quest_name", "quest_run", "quest_timer_reason", "task", "kind", "npc_id", "npc_name", "npc_spawns", "spawn_at", "monster_ids", "item_id", "need_count", "chance", "count_rule", "gives", "takes", "next_step", "reward_items", "reward_exp", "reward_sp", "equip_item", "requires", "ground", "sp_per_item");
@@ -3058,7 +3248,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("no coupon where Miss Queen does not stand", "weapon:10,chest:20,legs:21".equals(bot.getGear()) && !bot.getQuests().hadCoupon(1));
 		ColdLife.couponWeapons(bot, giran, context, events);
 		check("a fighter takes the sword of her list, not the bow or the staff", (LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) == 11) && bot.getQuests().hadCoupon(1));
-		check("its old weapon is loot to sell", bot.getLoot() == PIECES.get(10).sellPrice());
+		check("its old weapon is in its bag, weaker than the new one, and the sale does not keep it (rule 4)", (bot.getItems().held().getOrDefault(10, 0L) == 1L) && !ColdLife.keep(bot, storageContext(10, null)).containsKey(10));
 		check("only the trainee coupon before the first class change", !bot.getQuests().hadCoupon(2));
 		check("the decision log says where the weapon came from", events.stream().anyMatch(e -> e.text().contains("Miss Queen")));
 		check("the coupon is saved with its quests", QuestBook.State.decode(bot.getQuests().encode(), null).hadCoupon(1));
@@ -3066,22 +3256,15 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		ColdLife.couponWeapons(bot, giran, context, events);
 		check("a second visit gives nothing more", (LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON) == 11) && (bot.getLoot() == loot));
 
-		final ColdBot archer = bot(15, "Hunt", 1000L, 10L, 2L, 5000);
-		archer.setGear("weapon:12,chest:20,legs:21");
-		archer.getQuests().takeCoupon(1);
-		ColdLife.couponWeapons(archer, giran, context, new ArrayList<>());
-		check("a coupon weapon that does not suit it is traded back for one that does", LivingGear.decode(archer.getGear()).get(LivingGear.Slot.WEAPON) == 11);
-		check("the returned coupon weapon is not sold", archer.getLoot() == 0L);
-
 		final ColdBot old = bot(30, "Hunt", 1000L, 10L, 2L, 5000);
 		old.setGear("weapon:10,chest:20,legs:21");
 		ColdLife.couponWeapons(old, giran, context, new ArrayList<>());
 		check("no coupon above level 25", !old.getQuests().hadCoupon(1) && "weapon:10,chest:20,legs:21".equals(old.getGear()));
 
 		final ColdBot armed = bot(15, "Hunt", 1000L, 10L, 2L, 5000);
-		armed.setGear("weapon:13,chest:20,legs:21");
+		armed.setGear("weapon:15,chest:20,legs:21");
 		ColdLife.couponWeapons(armed, giran, context, new ArrayList<>());
-		check("a bot whose weapon is better waits for its coupon", !armed.getQuests().hadCoupon(1) && (LivingGear.decode(armed.getGear()).get(LivingGear.Slot.WEAPON) == 13));
+		check("a bot whose weapon is stronger takes the free coupon weapon (rule 2) and keeps wearing its own (rule 1), then sells the weaker one", armed.getQuests().hadCoupon(1) && (LivingGear.decode(armed.getGear()).get(LivingGear.Slot.WEAPON) == 15) && (armed.getItems().held().getOrDefault(11, 0L) == 1L) && !ColdLife.keep(armed, storageContext(10, null)).containsKey(11));
 	}
 
 	static void testShadowCoupons() throws Exception
@@ -3178,7 +3361,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		spare.getItems().takeIn(10, 1L); // Short Sword, the weaker one
 		final ColdLife.Context stored = storageContext(10, null); // what it keeps is weighed where it can store
 		final Map<Integer, Long> kept = ColdLife.keep(spare, stored);
-		check("the best spare weapon is kept while it wears a shadow one", (kept.getOrDefault(11, 0L) == 1L) && !kept.containsKey(10));
+		check("a weaker spare weapon is sold while it wears a shadow one (rule 4)", !kept.containsKey(11) && !kept.containsKey(10));
 		final ColdBot noShadow = bot(20, "Near Woods", 30_000L, 0L, 2L, 5000);
 		noShadow.setGear("weapon:13,chest:20,legs:21");
 		noShadow.getItems().takeIn(11, 1L);
@@ -3199,7 +3382,16 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		better.getItems().takeIn(ColdLife.COUPON_D, 15L);
 		final List<DecisionLog.Event> keeps = new ArrayList<>();
 		ColdLife.advance(better, 0L, 0L, context, keeps);
-		check("a weapon better than the shadow one keeps its coupons", keeps.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (better.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
+		LivingTravelTest.runUntil(better, 0L, context, keeps, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a weapon as strong as the shadow one keeps all its coupons and wears on", (better.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L) && (better.getItems().held().getOrDefault(16, 0L) == 0L) && better.getGear().contains("weapon:13"));
+		// Its permanent weapon is lost (a shadow weapon worn out is the same): the next coupon is then used, once.
+		final ColdBot lost = bot(20, "Near Woods", 30_000L, 10L, 2L, 5000);
+		lost.setGear("weapon:10,chest:20,legs:21");
+		lost.getItems().takeIn(ColdLife.COUPON_D, 15L);
+		final List<DecisionLog.Event> lostLog = new ArrayList<>();
+		ColdLife.advance(lost, 0L, 0L, context, lostLog);
+		LivingTravelTest.runUntil(lost, 0L, context, lostLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a weaker weapon is replaced by one coupon", lost.getGear().contains("weapon:16") && (lost.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 14L));
 		final ColdBot past = bot(45, "Near Woods", 30_000L, 10L, 2L, 5000);
 		past.setGear("weapon:10,chest:20,legs:21");
 		past.getItems().takeIn(ColdLife.COUPON_D, 15L);
@@ -3209,12 +3401,8 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
 		final ColdBot saver = bot(38, "Near Woods", 30_000L, 10L, 2L, 5000);
 		saver.setGear("weapon:10,chest:20,legs:21");
-		final List<LivingGear.Offer> dSword = List.of(new LivingGear.Offer(LivingTestFixtures.PIECES.get(13), 20_000L, false));
-		check("a below-grade weapon holds back its grade's weapon", ColdLife.weaponReserve(saver, alpha, context, dSword) == 20_000L);
-		saver.setGradeReserve(500_000L);
-		check("and still does while a grade reserve is held", ColdLife.weaponReserve(saver, alpha, context, dSword) == 20_000L);
-		saver.setGear("weapon:13,chest:20,legs:21");
-		check("none once it wears a weapon of its grade", ColdLife.weaponReserve(saver, alpha, context, dSword) == 0L);
+		final List<LivingGear.Offer> dSword = List.of(new LivingGear.Offer(LivingTestFixtures.PIECES.get(13), 20_000L, true));
+		check("below D grade nothing is held back (rule 6 holds the shadow weapon's price from C grade on)", ColdLife.weaponReserve(saver, alpha, context, dSword) == 0L);
 
 		// FPC-533: a bot past D grade still swaps a D coupon while it wears a no-grade weapon, and keeps them once it wears a D one.
 		LivingTravelTest.runUntil(past, 0L, context, pastLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
@@ -3224,15 +3412,8 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		pastD.getItems().takeIn(ColdLife.COUPON_D, 15L);
 		final List<DecisionLog.Event> pastDLog = new ArrayList<>();
 		ColdLife.advance(pastD, 0L, 0L, context, pastDLog);
-		check("a bot past D grade wearing a D weapon does not spend its coupons on a D weapon", pastDLog.stream().noneMatch(e -> e.text().contains("Exchange Coupon")) && (pastD.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L));
-
-		// FPC-548: the earnings estimate caps kills at the zone's respawn share, so armed and unarmed can earn the same (a level 27
-		// mystic in Mithril Mines: 10.8 kills a minute unarmed, 17.9 with the shadow weapon, both over a cap of 6). That tie must not
-		// stop a bot with no weapon, or a lower grade one, from swapping its coupon.
-		check("a capped estimate does not stop an unarmed bot's swap", !ColdLife.couponValuationVetoes(360.0, 360.0, 1, -1));
-		check("nor a no-grade weapon's swap for a D one", !ColdLife.couponValuationVetoes(360.0, 360.0, 1, 0));
-		check("but a same grade weapon that earns no more is still passed over", ColdLife.couponValuationVetoes(360.0, 360.0, 1, 1));
-		check("and a same grade weapon that earns more is taken", !ColdLife.couponValuationVetoes(400.0, 360.0, 1, 1));
+		LivingTravelTest.runUntil(pastD, 0L, context, pastDLog, b -> ColdLife.TO_ZONE.equals(b.getActivity()));
+		check("a bot past D grade wearing a D weapon keeps all its D coupons", (pastD.getItems().held().getOrDefault(ColdLife.COUPON_D, 0L) == 15L) && pastD.getGear().contains("weapon:13"));
 	}
 
 	/** The Newbie Helper: the set by level and class, the trip to a guide town at no fee, and the hour. */

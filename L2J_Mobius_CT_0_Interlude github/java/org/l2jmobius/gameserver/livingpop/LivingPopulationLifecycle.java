@@ -490,6 +490,12 @@ final class LivingPopulationLifecycle
 		_host.setGear((_host.travel() && _host.travelConfig().gearSlots()) ? new GearCatalog(_host.travelConfig().gearTrade(), config.gearTierLevelStep()) : null);
 		if (_host.gear() != null)
 		{
+			final Path weaponsFile = Path.of(_host.travelConfig().zonesFile()).resolveSibling("class_weapons.tsv");
+			if (!WeaponRules.load(weaponsFile))
+			{
+				LOGGER.severe("LivingPopulation: could not read " + weaponsFile + "; bots use a magic weapon only if they are a mage class, whatever their class trains.");
+			}
+			GearCatalog.loadTargets(weaponsFile.resolveSibling("gear_targets.tsv").toString());
 			_host.gear().setTradeBlocked((id, buyer) -> !_host.gearTradeCraftable() && _host.craftedByOther(id, buyer));
 			_host.gear().setOrderable(_host::orderableBy);
 			_host.gear().setStockFirst(_host::stockFirstGear); // FPC-540: gear other bots sell is not offered "from another player" too
@@ -586,6 +592,7 @@ final class LivingPopulationLifecycle
 		if ((_host.questBook() != null) && (_host.quests() != null) && !_host.quests().sides().isEmpty())
 		{
 			final int before = _host.questBook().quests().size();
+			ColdLife.setNewbieRewards(_host.questBook(), _host.quests().sides().keySet()); // the runner's plans carry no beginner shots
 			_host.setQuestBook(_host.questBook().without(_host.quests().sides().keySet()));
 			LOGGER.info("LivingPopulation: " + (before - _host.questBook().quests().size()) + " starter quests are walked by the quest runner instead; " + _host.questBook().quests().size() + " stay in the starter quest book.");
 		}

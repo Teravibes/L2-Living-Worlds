@@ -771,6 +771,12 @@ public final class QuestBook
 			}
 		}
 
+		/** Counts one newbie shot payout made by a quest the runner walks (the book's own hand-in counts it in {@link #finish}). */
+		public synchronized void newbiePaid()
+		{
+			_newbie++;
+		}
+
 		/**
 		 * Drops a quest under way that is no longer in the book (left out in the settings or gone from the file).
 		 * @param id the quest id

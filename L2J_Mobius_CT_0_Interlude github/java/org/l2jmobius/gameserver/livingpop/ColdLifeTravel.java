@@ -102,7 +102,7 @@ final class ColdLifeTravel
 		boolean lastResort = false; // betterZone is a walk-fallback pick made while too poor: not worth holding the bot to later
 		if (town != null)
 		{
-			final long budget = SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor());
+			final long budget = SupplyPlanner.spendable(purse(bot, context), context.supply().reserveFloor());
 			final String farmedBefore = bot.getFarming();
 			final ZoneChooser.Situation here = situation(bot, zone, town, budget, now, context);
 			final ZoneChooser.Choice choice = ZoneChooser.choose(here, catalog, null);
@@ -172,7 +172,7 @@ final class ColdLifeTravel
 		final String[] bagErrand = bagErrand(bot, context);
 		final String[] arrowErrand = arrowErrand(bot, context);
 		final String newbieErrand = newbieErrand(bot, town, now, context);
-		final GoalPlanner.View view = new GoalPlanner.View(bot.getLevel(), purse(bot), bot.getPotions(), bot.getSoulshots(), bot.getEscapes(), bot.getGearTier(), bot.isRewardClaimed(), (zone == null) ? null : zone.name(), (zone == null) ? 0 : zone.minLevel(), (zone == null) ? 0 : zone.maxLevel(), betterZone, classErrand[0], classErrand[1], skillErrand[0], skillErrand[1], gearErrand[0], gearErrand[1], gearErrand[2], (zone == null) ? 0 : zone.lastLevel(), craftErrand[0], craftErrand[1], bagErrand[0], bagErrand[1], arrowErrand[0], arrowErrand[1], (arrowErrand[0] != null) && ((bot.getArrows() == 0L) || (bot.getArrowItem() != arrowFor(bot, context))), moveReason, newbieErrand);
+		final GoalPlanner.View view = new GoalPlanner.View(bot.getLevel(), purse(bot, context), bot.getPotions(), bot.getSoulshots(), bot.getEscapes(), bot.getGearTier(), bot.isRewardClaimed(), (zone == null) ? null : zone.name(), (zone == null) ? 0 : zone.minLevel(), (zone == null) ? 0 : zone.maxLevel(), betterZone, classErrand[0], classErrand[1], skillErrand[0], skillErrand[1], gearErrand[0], gearErrand[1], gearErrand[2], (zone == null) ? 0 : zone.lastLevel(), craftErrand[0], craftErrand[1], bagErrand[0], bagErrand[1], arrowErrand[0], arrowErrand[1], (arrowErrand[0] != null) && ((bot.getArrows() == 0L) || (bot.getArrowItem() != arrowFor(bot, context))), moveReason, newbieErrand);
 		final GoalPlanner.Plan alone = GoalPlanner.plan(view, prices, supplyFor(bot, context), LivingSupplies.isMystic(bot.getClassId()));
 		final GoalPlanner.Plan plan = (bot.getParty() != 0L) ? GoalPlanner.inParty(alone) : alone; // routine errands wait while it hunts with a party
 		final boolean relocating = plan.chosen().goal() == GoalPlanner.Goal.RELOCATE;
@@ -325,7 +325,7 @@ final class ColdLifeTravel
 			return false;
 		}
 		final ZoneCatalog catalog = context.catalog();
-		final ZoneChooser.Situation here = situation(bot, zone, townFor(bot, zone, catalog), SupplyPlanner.spendable(purse(bot), context.supply().reserveFloor()), now, context);
+		final ZoneChooser.Situation here = situation(bot, zone, townFor(bot, zone, catalog), SupplyPlanner.spendable(purse(bot, context), context.supply().reserveFloor()), now, context);
 		if (mustLeave(here, zone))
 		{
 			return false;

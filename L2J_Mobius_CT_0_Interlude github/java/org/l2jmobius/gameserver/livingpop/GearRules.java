@@ -339,19 +339,13 @@ public final class GearRules
 	 */
 	public static List<LivingGear.Change> basket(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked, Params params, Armor armor, Resale resale, GearPlanner.Valuation value)
 	{
-		return basket(gear, fit, wearer, level, budget, offers, items, locked, params, armor, resale, value, Cover.NONE);
-	}
-
-	/** @param cover what its coupons do for its weapon ({@link Cover}) */
-	public static List<LivingGear.Change> basket(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Set<LivingGear.Slot> locked, Params params, Armor armor, Resale resale, GearPlanner.Valuation value, Cover cover)
-	{
 		final List<LivingGear.Change> bought = new ArrayList<>();
 		if (fit == LivingGear.HELD)
 		{
 			return bought; // its gear is held for a test
 		}
 		long left = Math.max(0L, budget);
-		for (LivingGear.Slot slot : order(gear, level, items, cover))
+		for (LivingGear.Slot slot : order(gear, level, items))
 		{
 			if (locked.contains(slot))
 			{
@@ -381,13 +375,7 @@ public final class GearRules
 	/** @param value the gear valuation for the tie between pieces the rules rank the same, or null */
 	public static LivingGear.Change wish(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Params params, Armor armor, Resale resale, GearPlanner.Valuation value)
 	{
-		return wish(gear, fit, wearer, level, budget, offers, items, params, armor, resale, value, Cover.NONE);
-	}
-
-	/** @param cover what its coupons do for its weapon ({@link Cover}) */
-	public static LivingGear.Change wish(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Params params, Armor armor, Resale resale, GearPlanner.Valuation value, Cover cover)
-	{
-		return firstLine(gear, fit, wearer, level, budget, offers, items, params, armor, resale, false, value, cover);
+		return firstLine(gear, fit, wearer, level, budget, offers, items, params, armor, resale, false, value);
 	}
 
 	/**
@@ -402,23 +390,17 @@ public final class GearRules
 	/** @param value the gear valuation for the tie between pieces the rules rank the same, or null */
 	public static LivingGear.Change goal(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Params params, Armor armor, Resale resale, GearPlanner.Valuation value)
 	{
-		return goal(gear, fit, wearer, level, budget, offers, items, params, armor, resale, value, Cover.NONE);
+		return firstLine(gear, fit, wearer, level, budget, offers, items, params, armor, resale, true, value);
 	}
 
-	/** @param cover what its coupons do for its weapon ({@link Cover}) */
-	public static LivingGear.Change goal(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Params params, Armor armor, Resale resale, GearPlanner.Valuation value, Cover cover)
-	{
-		return firstLine(gear, fit, wearer, level, budget, offers, items, params, armor, resale, true, value, cover);
-	}
-
-	private static LivingGear.Change firstLine(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Params params, Armor armor, Resale resale, boolean best, GearPlanner.Valuation value, Cover cover)
+	private static LivingGear.Change firstLine(Map<LivingGear.Slot, Integer> gear, LivingGear.Fit fit, Wearer wearer, int level, long budget, List<LivingGear.Offer> offers, LivingGear.Items items, Params params, Armor armor, Resale resale, boolean best, GearPlanner.Valuation value)
 	{
 		if (fit == LivingGear.HELD)
 		{
 			return null; // its gear is held for a test
 		}
 		final LivingGear.Fit worn = wornFit(gear, fit, wearer, level, items, armor);
-		for (LivingGear.Slot slot : order(gear, level, items, cover))
+		for (LivingGear.Slot slot : order(gear, level, items))
 		{
 			final List<Pick> picks = candidates(gear, slot, worn, fit, wearer, level, Math.max(0L, budget), offers, items, params, armor, resale, value);
 			if (picks.isEmpty())
@@ -444,25 +426,7 @@ public final class GearRules
 	 */
 	public static List<LivingGear.Slot> order(Map<LivingGear.Slot, Integer> gear, int level, LivingGear.Items items)
 	{
-		return order(gear, level, items, Cover.NONE);
-	}
-
-	/**
-	 * The list's order with the weapon's coupon cover applied: a weapon its coupons still supply is left off the list
-	 * ({@link Cover#COUPONS}), and a coupon weapon of its grade it wears goes to the end ({@link Cover#WORN}).
-	 */
-	public static List<LivingGear.Slot> order(Map<LivingGear.Slot, Integer> gear, int level, LivingGear.Items items, Cover cover)
-	{
-		final List<LivingGear.Slot> list = new ArrayList<>(baseOrder(gear, level, items));
-		if (cover != Cover.NONE)
-		{
-			list.remove(LivingGear.Slot.WEAPON);
-			if (cover == Cover.WORN)
-			{
-				list.add(LivingGear.Slot.WEAPON);
-			}
-		}
-		return list;
+		return baseOrder(gear, level, items);
 	}
 
 	private static List<LivingGear.Slot> baseOrder(Map<LivingGear.Slot, Integer> gear, int level, LivingGear.Items items)
@@ -498,20 +462,6 @@ public final class GearRules
 		final Integer id = gear.get(LivingGear.Slot.CHEST);
 		final LivingGear.Piece chest = (id == null) ? null : items.piece(id);
 		return (chest != null) && chest.fullBody();
-	}
-
-	/**
-	 * What a bot's coupons do for its weapon. Worked out by the caller each visit, so the weapon goes back to the front of the
-	 * list on its own once the coupons run out, the coupon weapon wears out, or the bot reaches the next grade.
-	 */
-	public enum Cover
-	{
-		/** Nothing: the weapon comes first, as usual. */
-		NONE,
-		/** It wears a coupon weapon of its grade (Miss Queen's, or a shadow weapon): armor and jewelry first, the weapon last. */
-		WORN,
-		/** It still holds Shadow Item Exchange Coupons of its grade that give it a better weapon: it buys no weapon for adena. */
-		COUPONS
 	}
 
 	/** A piece it may buy for a slot. */

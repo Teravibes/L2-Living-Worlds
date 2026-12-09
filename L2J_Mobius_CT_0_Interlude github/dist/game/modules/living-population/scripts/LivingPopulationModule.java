@@ -181,6 +181,8 @@ public class LivingPopulationModule implements GameModule
 
 		// Bot pets: the share of bots that run a pet quest (a wolf or a hatchling) and keep the pet.
 		ColdLife.setPetQuestChance(context.config().getDouble("PetQuestChance", 7.0));
+		// Class changes at the class master with no class change quest (FPC-683).
+		ColdLife.setClassChangeAtMaster(context.config().getBoolean("ClassChangeAtMaster", false));
 		ColdLife.setStriders(context.config().getBoolean("BotStriders", true));
 		ColdLife.setBabyPetShare(context.config().getDouble("BabyPetShare", 25.0));
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));

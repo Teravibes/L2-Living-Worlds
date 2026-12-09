@@ -63,6 +63,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 	{
 		testClassPath();
 		testClassChange();
+		testClassChangeAtMaster();
 		testColdQuest();
 		testColdQuestShortcuts();
 		testNoblessePath();
@@ -346,6 +347,49 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 	}
 
 	/** The whole trip worked out before setting out, potions on the way, a class change that cuts a break short, and zones reached through chains of gatekeepers. */
+	static void testClassChangeAtMaster() throws Exception
+	{
+		// module.ini ClassChangeAtMaster (FPC-683): the change happens on the first visit, no quest.
+		ColdLife.setClassChangeAtMaster(true);
+		try
+		{
+			final ColdLife.Context context = classContext();
+			final ColdBot bot = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
+			bot.setClassId(18);
+			final int target = ClassPath.next(18, bot.getId());
+			final List<DecisionLog.Event> events = new ArrayList<>();
+			ColdLife.advance(bot, 0L, 0L, context, events);
+			check("at master: reaching 20 still sends it to a class master", (bot.getQuest() != null) && (bot.getQuest().stage() == ClassPath.Stage.TAKE));
+			long now = LivingTravelTest.runUntil(bot, 0L, context, events, b -> ColdLife.CLASS_MASTER.equals(b.getActivity()));
+			now = LivingTravelTest.runUntil(bot, now, context, events, b -> !ColdLife.CLASS_MASTER.equals(b.getActivity()));
+			check("at master: changes class on the first visit with no quest", (bot.getClassId() == target) && (bot.getQuest() == null) && (bot.getQuestRun() == null) && events.stream().noneMatch(e -> e.text().startsWith("Took the quest")) && events.stream().anyMatch(e -> e.text().equals("Became a " + ClassPath.name(target) + " at the class master in Alpha")));
+
+			// No early second class quests at 36.
+			final ColdBot early = bot(36, "Near Woods", 20_000L, 10L, 2L, 5000);
+			early.setClassId(target);
+			ColdLife.advance(early, 0L, 0L, context, new ArrayList<>());
+			check("at master: a first class bot of 36 does not set out early", early.getQuest() == null);
+
+			// A bot on its quests when the switch goes on: below the level it stops them, with the level it goes to the master.
+			final ColdBot below = bot(38, "Near Woods", 20_000L, 10L, 2L, 5000);
+			below.setClassId(target);
+			below.setQuest(new ClassPath.Quest(ClassPath.Stage.HUNT, ClassPath.next(target, below.getId()), Long.MAX_VALUE));
+			ColdLife.advance(below, 0L, 0L, context, new ArrayList<>());
+			check("at master: a quest under way below the level stops", below.getQuest() == null);
+			final ColdBot due = bot(40, "Near Woods", 20_000L, 10L, 2L, 5000);
+			due.setClassId(target);
+			final int second = ClassPath.next(target, due.getId());
+			due.setQuest(new ClassPath.Quest(ClassPath.Stage.HUNT, second, Long.MAX_VALUE));
+			final List<DecisionLog.Event> dueLog = new ArrayList<>();
+			now = LivingTravelTest.runUntil(due, 0L, context, dueLog, b -> (b.getQuest() == null));
+			check("at master: a quest under way at the level ends at the master with the change", (due.getClassId() == second) && dueLog.stream().anyMatch(e -> e.text().startsWith("Class changes at the master are on: stops its quests")));
+		}
+		finally
+		{
+			ColdLife.setClassChangeAtMaster(false);
+		}
+	}
+
 	static void testClassTripSafety() throws Exception
 	{
 		final String master = "ElfHumanFighterChange2";

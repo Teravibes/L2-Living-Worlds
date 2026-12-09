@@ -132,7 +132,7 @@ final class ColdLifeQuests
 		if (quest == null)
 		{
 			// On its way to a pet quest NPC it finishes that stop first: a class change set now would be taken at that NPC's town.
-			if (bot.isOnSub() || CLASS_MASTER.equals(bot.getActivity()) || !(ClassPath.due(bot.getClassId(), bot.getLevel()) || ((ClassPath.tier(bot.getClassId()) == 1) && (bot.getLevel() >= EARLIEST_CLASS_QUEST)))) // a subclass takes no class change
+			if (bot.isOnSub() || CLASS_MASTER.equals(bot.getActivity()) || !(ClassPath.due(bot.getClassId(), bot.getLevel()) || (!classChangeAtMaster && (ClassPath.tier(bot.getClassId()) == 1) && (bot.getLevel() >= EARLIEST_CLASS_QUEST)))) // a subclass takes no class change
 			{
 				return;
 			}
@@ -143,6 +143,21 @@ final class ColdLifeQuests
 			}
 			bot.setQuest(new ClassPath.Quest(ClassPath.Stage.TAKE, target, 0L));
 			events.add(new DecisionLog.Event(null, "Reached level " + bot.getLevel() + ": time to become a " + ClassPath.name(target) + ". Needs the quest from a class master"));
+		}
+		else if (classChangeAtMaster && ((quest.stage() == ClassPath.Stage.HUNT) || (quest.stage() == ClassPath.Stage.RUN) || ((quest.stage() == ClassPath.Stage.TAKE) && !ClassPath.due(bot.getClassId(), bot.getLevel()))))
+		{
+			// Switched on while it was on its class quests: the quests end. With the level it goes to the master to change; below it, it waits for the level.
+			bot.setQuestRun(null);
+			if (ClassPath.due(bot.getClassId(), bot.getLevel()))
+			{
+				bot.setQuest(new ClassPath.Quest(ClassPath.Stage.RETURN, quest.target(), 0L));
+				events.add(new DecisionLog.Event(null, "Class changes at the master are on: stops its quests for " + ClassPath.name(quest.target()) + " and goes to a class master"));
+			}
+			else
+			{
+				bot.setQuest(null);
+				events.add(new DecisionLog.Event(null, "Class changes at the master are on: stops its quests for " + ClassPath.name(quest.target()) + " until level " + changeLevel(bot)));
+			}
 		}
 		else if ((quest.stage() == ClassPath.Stage.HUNT) && (now >= quest.endAt()))
 		{
@@ -1909,6 +1924,12 @@ final class ColdLifeQuests
 	/** The lowest level in CLASS_QUEST_LEVELS: below it no second class quest opens. */
 	static final int EARLIEST_CLASS_QUEST = 36;
 
+	/**
+	 * module.ini ClassChangeAtMaster (FPC-683): True changes a bot's class on its first visit to the class master once it has the level, with no
+	 * class change quest walked or timed (the master's coupons are still handed over). False (the default) keeps the quests.
+	 */
+	static volatile boolean classChangeAtMaster;
+
 	private static Map<Integer, Integer> classQuestLevels()
 	{
 		final Map<Integer, Integer> levels = new HashMap<>();
@@ -2738,7 +2759,11 @@ final class ColdLifeQuests
 			return;
 		}
 		final String where = (bot.getTown() == null) ? "town" : bot.getTown();
-		if (quest.stage() == ClassPath.Stage.TAKE)
+		if (classChangeAtMaster && !ClassPath.due(bot.getClassId(), bot.getLevel()))
+		{
+			return; // set out early (a second class quest from level 36) before the switch: no change below the level
+		}
+		if ((quest.stage() == ClassPath.Stage.TAKE) && !classChangeAtMaster)
 		{
 			if (startQuestRun(bot, quest, where, context, events))
 			{

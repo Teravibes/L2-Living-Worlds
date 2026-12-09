@@ -3242,6 +3242,18 @@ public final class ColdLife
 		return ColdLifeWorldActivities.fishFor(item, lures, random);
 	}
 
+	/** @param atMaster module.ini ClassChangeAtMaster: bots change class at the class master with no class change quest (FPC-683) */
+	public static void setClassChangeAtMaster(boolean atMaster)
+	{
+		ColdLifeQuests.classChangeAtMaster = atMaster;
+	}
+
+	/** @return whether bots change class at the class master with no class change quest (module.ini ClassChangeAtMaster) */
+	public static boolean classChangeAtMaster()
+	{
+		return ColdLifeQuests.classChangeAtMaster;
+	}
+
 	/** @param percent the share of bots, in percent, that pursue a pet (module.ini PetQuestChance) */
 	public static void setPetQuestChance(double percent)
 	{

@@ -109,5 +109,11 @@ af = SK[(1230, 1)] if (1230, 1) in SK else None
 ws = SK[(1177, 1)]            # Wind Strike 1
 check("Wind Strike dmg", C.skill_dmg(ws, M, D), 91 * math.sqrt(1000 * 4) / 300 * ws.power * (0.9 + 0.1 * 4))
 check("Wind Strike cast ms", C.cast_ms(ws, M), max((ws.hit + ws.cool) / 500 * 333 * 0.7, 550))
+# Soulshots double the power only for the retail list (Formulas.soulshotDoublesSkillPower): Power Strike (3) vs Whirlwind (36)
+Z2 = C.Actor(patk=1000, patk_spd=400, matk=1, matk_spd=333, mp_max=1000, mp_regen_3s=0, weapon="SWORD", crit=0.0, str_bonus=0.0)
+psk = [v for (i, _), v in SK.items() if i == 3][0]
+wwk = [v for (i, _), v in SK.items() if i == 36][0]
+check("Power Strike ss: (PAtk+power)*2", C.skill_dmg(psk, Z2, D), 76 * (1000 + psk.power) * 2 / 400)
+check("Whirlwind ss: PAtk*2+power", C.skill_dmg(wwk, Z2, D), 76 * (1000 * 2 + wwk.power) / 400)
 print("FAILED: %s" % fails if fails else "all passed")
 sys.exit(1 if fails else 0)

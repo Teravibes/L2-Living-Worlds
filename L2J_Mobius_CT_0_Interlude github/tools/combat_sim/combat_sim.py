@@ -1,7 +1,8 @@
 """Single-target PvE combat simulator for L2J Mobius Interlude, using the server's own formulas and timings.
 
 Mechanics mirrored from the server source (Formulas.calcPhysDam / calcMagicDam / calcAtkSpd, Creature.useMagic):
-  physical skill  dmg = 76 * (PAtk + power) * shot * prox / PDef        (shot = 2 with soulshots)
+  physical skill  dmg = 76 * (PAtk * shot + power) * prox / PDef        (shot = 2 with soulshots); the retail list SHOT_DOUBLES_POWER
+                  gets 76 * (PAtk + power) * shot * prox / PDef instead (Formulas.soulshotDoublesSkillPower)
   physical auto   dmg = 76 * PAtk * shot * prox / PDef
   magic skill     dmg = 91 * sqrt(MAtk * shot) / MDef * power           (shot = 2 spirit, 4 blessed)
   crit            physical about x2, magic x4
@@ -103,6 +104,10 @@ def energy_dmg(skill, actor, dummy, charges):
     return base * (1 - crit) + (base * 2 + actor.crit_add) * crit
 
 
+# Retail Interlude physical skills whose power soulshots also double (Formulas.SOULSHOT_DOUBLED_POWER_SKILLS)
+SHOT_DOUBLES_POWER = {1, 3, 19, 24, 29, 48, 56, 81, 84, 98, 100, 101, 120, 190, 223, 245, 255, 260, 280, 281, 315, 325, 343, 345, 346, 347, 348, 354, 362, 369, 400, 401, 407, 408}
+
+
 def skill_dmg(skill, actor, dummy, boost=1.0):
     """Expected damage of one cast (crit-weighted)."""
     if skill.energy:
@@ -118,7 +123,10 @@ def skill_dmg(skill, actor, dummy, boost=1.0):
         base = 91 * math.sqrt(actor.matk * shot) / dummy.mdef * skill.power
         return base * (1 - actor.mcrit) + base * 4 * actor.mcrit_mul * actor.mcrit
     shot = 2 if actor.soulshot else 1
-    base = 76 * (actor.patk + skill.power) * shot * actor.prox / dummy.pdef
+    if skill.id in SHOT_DOUBLES_POWER:
+        base = 76 * (actor.patk + skill.power) * shot * actor.prox / dummy.pdef
+    else:
+        base = 76 * (actor.patk * shot + skill.power) * actor.prox / dummy.pdef
     # physical skills roll crit from the skill's own baseCritRate and STR (Formulas.calcCrit), not weapon crit or Focus
     crit = min(1.0, skill.base_crit * 10 * actor.str_bonus / 1000.0)
     return base * (1 - crit) + (base * 2 * actor.crit_mul * actor.crit_pos + actor.crit_add * 77 / dummy.pdef) * crit

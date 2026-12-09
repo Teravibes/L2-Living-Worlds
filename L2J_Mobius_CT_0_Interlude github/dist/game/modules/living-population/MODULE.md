@@ -390,7 +390,9 @@ exactly what Giran gains, nobody is paid again, and nothing ever moves back.
 One rule set decides every living bot's weapon (a real player's character on autopilot keeps main's pick-up). A weapon's strength is its
 M.Atk when it is a magic weapon, else its P.Atk times its attack speed over 330. A mage class (`MAGIC` in `data/class_weapons.tsv`) uses magic
 weapons only; any other class the non-magic weapon types its current class row lists (a base fighter: any non-magic one). Its current class
-decides, not its final one. If the table fails to load the server logs an error and a bot uses a magic weapon only when it is a mage class.
+decides, not its final one, except for bows and daggers: those also need the class the bot is heading for to train them. So only a future
+archer (Hawkeye, Silver Ranger, Phantom Ranger and their third classes) takes a bow, and only a future dagger class takes a dagger, even
+though a bow has the highest P.Atk at every grade. From the second class on each of those lines trains only its own one. If the table fails to load the server logs an error and a bot uses a magic weapon only when it is a mage class.
 
 1. It wears the strongest weapon it owns (worn or in its bag) that its class may use, at or below the grade its level allows. Weapons above its
    grade are ignored everywhere (never worn, never compared) and kept for later. A bot with a PK count wears no Miss Queen weapon.

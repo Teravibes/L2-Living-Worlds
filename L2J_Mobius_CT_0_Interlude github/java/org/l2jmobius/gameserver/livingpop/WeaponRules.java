@@ -34,7 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * The rules that decide a living bot's weapon (the weapon rules of the L2 Living Worlds design). A weapon's strength is its M.Atk when it is a
  * magic weapon, else its P.Atk times its attack speed over 330. A mage class (MAGIC in class_weapons.tsv) uses magic weapons only; any other
  * class the non-magic weapon types its current class row lists (a base fighter: any non-magic one). The current class decides, not the final
- * one. A weapon above the grade the bot's level allows is ignored. A bot with a PK count wears no Miss Queen weapon. Pure: item facts come in
+ * one, with one exception: a bow or a dagger also needs the row of the class the bot is heading for (its path class) to list it, so only a
+ * future archer takes a bow and only a future dagger class takes a dagger, whatever P.Atk says. A weapon above the grade the bot's level allows is ignored. A bot with a PK count wears no Miss Queen weapon. Pure: item facts come in
  * as {@link LivingGear.Piece}.
  */
 public final class WeaponRules
@@ -171,6 +172,19 @@ public final class WeaponRules
 	 */
 	public static boolean usable(int classId, boolean mage, int pk, LivingGear.Piece piece)
 	{
+		return usable(classId, classId, mage, pk, piece);
+	}
+
+	/**
+	 * @param classId the bot's current class
+	 * @param pathClassId the class its path ends in ({@link ClassPath#gearClass}); a bow or a dagger needs that class's row to list it too
+	 * @param mage whether it is a mage class (only the fallback when the table has no row for the class)
+	 * @param pk its PK count
+	 * @param piece a piece
+	 * @return whether the class may use this weapon, whatever its grade
+	 */
+	public static boolean usable(int classId, int pathClassId, boolean mage, int pk, LivingGear.Piece piece)
+	{
 		if ((piece.kind() != LivingGear.Kind.WEAPON) || ((pk > 0) && missQueen(piece.itemId())))
 		{
 			return false;
@@ -184,13 +198,34 @@ public final class WeaponRules
 		{
 			return piece.magic();
 		}
-		return !piece.magic() && (row.types().isEmpty() || row.types().contains(piece.type()));
+		return !piece.magic() && (row.types().isEmpty() || row.types().contains(piece.type())) && pathAllows(classId, pathClassId, piece.type());
+	}
+
+	/**
+	 * A bow or a dagger is the weapon of one path only: a base fighter's or a Rogue's row allows both, but its strongest pick by P.Atk would be a
+	 * bow for every one of them. So a bow or a dagger also needs the row of the class the bot is heading for to list it.
+	 * @return whether the path class allows this weapon type (always, for any other type, or when the path class has no usable row)
+	 */
+	static boolean pathAllows(int classId, int pathClassId, String type)
+	{
+		if ((pathClassId == classId) || (pathClassId < 0) || !("BOW".equals(type) || "DAGGER".equals(type)))
+		{
+			return true;
+		}
+		final Row path = (_table == null) ? null : _table.row(pathClassId);
+		return (path == null) || path.magic() || path.types().isEmpty() || path.types().contains(type);
 	}
 
 	/** @return whether the class may use the weapon and its level allows its grade */
 	public static boolean wearable(int classId, boolean mage, int pk, int level, LivingGear.Piece piece)
 	{
-		return (piece.grade() <= LivingGear.allowedGrade(level)) && usable(classId, mage, pk, piece);
+		return wearable(classId, classId, mage, pk, level, piece);
+	}
+
+	/** @return whether the class may use the weapon on its path ({@link #usable(int, int, boolean, int, LivingGear.Piece)}) and its level allows its grade */
+	public static boolean wearable(int classId, int pathClassId, boolean mage, int pk, int level, LivingGear.Piece piece)
+	{
+		return (piece.grade() <= LivingGear.allowedGrade(level)) && usable(classId, pathClassId, mage, pk, piece);
 	}
 
 	/** @return whether the class's row trains dual swords ({@code fallback} when the table does not know the class) */
@@ -221,10 +256,16 @@ public final class WeaponRules
 	 */
 	public static LivingGear.Piece best(Collection<LivingGear.Piece> pieces, int classId, boolean mage, int pk, int level)
 	{
+		return best(pieces, classId, classId, mage, pk, level);
+	}
+
+	/** @return {@link #best(Collection, int, boolean, int, int)} for a bot on its way to pathClassId */
+	public static LivingGear.Piece best(Collection<LivingGear.Piece> pieces, int classId, int pathClassId, boolean mage, int pk, int level)
+	{
 		LivingGear.Piece best = null;
 		for (LivingGear.Piece piece : pieces)
 		{
-			if (wearable(classId, mage, pk, level, piece) && ((best == null) || beats(piece, best) || (!beats(best, piece) && (piece.itemId() < best.itemId()))))
+			if (wearable(classId, pathClassId, mage, pk, level, piece) && ((best == null) || beats(piece, best) || (!beats(best, piece) && (piece.itemId() < best.itemId()))))
 			{
 				best = piece;
 			}
@@ -244,7 +285,7 @@ public final class WeaponRules
 		LivingGear.Piece best = null;
 		for (LivingGear.Piece piece : list)
 		{
-			if (!wearable(classId, mage, pk, level, piece))
+			if (!wearable(classId, goalClassId, mage, pk, level, piece))
 			{
 				continue;
 			}
@@ -277,11 +318,17 @@ public final class WeaponRules
 	 */
 	public static LivingGear.Offer cheapest(Collection<LivingGear.Offer> offers, long budget, double couponStrength, int classId, boolean mage, int pk, int level)
 	{
+		return cheapest(offers, budget, couponStrength, classId, classId, mage, pk, level);
+	}
+
+	/** @return {@link #cheapest(Collection, long, double, int, boolean, int, int)} for a bot on its way to pathClassId */
+	public static LivingGear.Offer cheapest(Collection<LivingGear.Offer> offers, long budget, double couponStrength, int classId, int pathClassId, boolean mage, int pk, int level)
+	{
 		LivingGear.Offer best = null;
 		for (LivingGear.Offer offer : offers)
 		{
 			final LivingGear.Piece piece = offer.piece();
-			if ((offer.price() <= 0L) || (offer.price() > budget) || !wearable(classId, mage, pk, level, piece) || (strength(piece) <= couponStrength))
+			if ((offer.price() <= 0L) || (offer.price() > budget) || !wearable(classId, pathClassId, mage, pk, level, piece) || (strength(piece) <= couponStrength))
 			{
 				continue;
 			}
@@ -304,11 +351,17 @@ public final class WeaponRules
 	 */
 	public static LivingGear.Offer upgrade(Collection<LivingGear.Offer> offers, long budget, LivingGear.Piece worn, double couponStrength, int classId, boolean mage, int pk, int level)
 	{
+		return upgrade(offers, budget, worn, couponStrength, classId, classId, mage, pk, level);
+	}
+
+	/** @return {@link #upgrade(Collection, long, LivingGear.Piece, double, int, boolean, int, int)} for a bot on its way to pathClassId */
+	public static LivingGear.Offer upgrade(Collection<LivingGear.Offer> offers, long budget, LivingGear.Piece worn, double couponStrength, int classId, int pathClassId, boolean mage, int pk, int level)
+	{
 		LivingGear.Offer best = null;
 		for (LivingGear.Offer offer : offers)
 		{
 			final LivingGear.Piece piece = offer.piece();
-			if ((offer.price() <= 0L) || (offer.price() > budget) || !wearable(classId, mage, pk, level, piece) || !beatsStrictly(piece, worn) || (strength(piece) <= couponStrength))
+			if ((offer.price() <= 0L) || (offer.price() > budget) || !wearable(classId, pathClassId, mage, pk, level, piece) || !beatsStrictly(piece, worn) || (strength(piece) <= couponStrength))
 			{
 				continue;
 			}
@@ -333,6 +386,12 @@ public final class WeaponRules
 	 */
 	public static long reserve(Collection<LivingGear.Offer> offers, int classId, boolean mage, int pk, int level)
 	{
+		return reserve(offers, classId, classId, mage, pk, level);
+	}
+
+	/** @return {@link #reserve(Collection, int, boolean, int, int)} for a bot on its way to pathClassId */
+	public static long reserve(Collection<LivingGear.Offer> offers, int classId, int pathClassId, boolean mage, int pk, int level)
+	{
 		final int allowed = LivingGear.allowedGrade(level);
 		if (allowed < 2)
 		{
@@ -342,7 +401,7 @@ public final class WeaponRules
 		for (LivingGear.Offer offer : offers)
 		{
 			final LivingGear.Piece piece = offer.piece();
-			if (offer.shop() && (offer.price() > 0L) && piece.shadow() && (piece.grade() == allowed) && usable(classId, mage, pk, piece) && ((cheapest == 0L) || (offer.price() < cheapest)))
+			if (offer.shop() && (offer.price() > 0L) && piece.shadow() && (piece.grade() == allowed) && usable(classId, pathClassId, mage, pk, piece) && ((cheapest == 0L) || (offer.price() < cheapest)))
 			{
 				cheapest = offer.price();
 			}

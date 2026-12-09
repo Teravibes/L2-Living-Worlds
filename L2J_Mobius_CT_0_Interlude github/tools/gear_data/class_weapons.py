@@ -3,7 +3,8 @@
 included. Writes the table the bot weapon ladder reads. Run: cd dist/game && python3 ../../tools/gear_data/class_weapons.py data
 > modules/living-population/data/class_weapons.tsv
 Columns: classId, name, tier (0 start .. 3 third class), parentId (-1 none), weapon types (comma list, MAGIC for casters,
-empty when the class trains none), twoHanded (1 when a mastery asks for a two-handed weapon), shield (1 with Shield Mastery)."""
+empty when the class trains none; from the second class on a line keeps only the bow or the dagger its own masteries
+train), twoHanded (1 when a mastery asks for a two-handed weapon), shield (1 with Shield Mastery)."""
 import glob, os, re, sys
 
 D = sys.argv[1] if len(sys.argv) > 1 else 'data'
@@ -49,4 +50,9 @@ for c in sorted(classes):
 			weapons |= passive[i][0]
 			two |= passive[i][1]
 			shield |= passive[i][2]
+		if tier >= 2 and {'BOW', 'DAGGER'} <= weapons:
+			# the first class (Rogue, Elven Scout, Assassin) trains both; from the second class on the line is either an
+			# archer or a dagger class, so keep only the one its own second and third class masteries train
+			own = set().union(*(passive[i][0] for x in chain(c) if classes[x][1] >= 2 for i in classes[x][3] & passive.keys()))
+			weapons -= {'BOW', 'DAGGER'} - own
 	print(f"{c}\t{name}\t{tier}\t{parent}\t{','.join(sorted(weapons))}\t{int(two)}\t{int(shield)}")

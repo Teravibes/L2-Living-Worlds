@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -50,6 +51,7 @@ import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
 import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
+import org.l2jmobius.gameserver.modules.MapEdits;
 import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
 import org.l2jmobius.gameserver.modules.ModuleResourceType;
 import org.l2jmobius.gameserver.model.World;
@@ -78,6 +80,7 @@ public class SpawnData implements IXmlReader
 	private final Map<Integer, String> _spawnTemplates = new ConcurrentHashMap<>();
 	private final Set<String> _parsedFiles = ConcurrentHashMap.newKeySet();
 	private int _spawnCount = 0;
+	private volatile MapEdits _mapEdits = MapEdits.NONE; // the mapedits files of enabled modules, read once per load
 	
 	protected SpawnData()
 	{
@@ -101,6 +104,13 @@ public class SpawnData implements IXmlReader
 			SpawnGroupTaskManager.getInstance().clear();
 			
 			LOGGER.info(getClass().getSimpleName() + ": Initializing spawns...");
+			final ModuleResourceRegistry registry = ModuleResourceRegistry.getInstance();
+			_mapEdits = MapEdits.read(registry.moduleFiles(ModuleResourceType.MAPEDITS, true).stream().filter(f -> f.getName().toLowerCase().endsWith(".xml")).collect(Collectors.toList()), registry::ownerOf);
+			for (String warning : _mapEdits.warnings())
+			{
+				LOGGER.warning(getClass().getSimpleName() + ": mapedits " + warning + ".");
+			}
+			
 			parseDatapackDirectory("data/spawns", true);
 			
 			// Spawn directories contributed by enabled modules. Empty when no module is installed or enabled, so stock
@@ -119,6 +129,16 @@ public class SpawnData implements IXmlReader
 			if (!SpawnGroupTable.getInstance().getGroups().isEmpty())
 			{
 				LOGGER.info(getClass().getSimpleName() + ": " + SpawnGroupTable.getInstance().getGroups().size() + " spawn groups initialized.");
+			}
+			
+			for (String line : _mapEdits.summaries(true))
+			{
+				LOGGER.info(getClass().getSimpleName() + ": " + line + ".");
+			}
+			
+			for (String line : _mapEdits.unmatched(true))
+			{
+				LOGGER.warning(getClass().getSimpleName() + ": mapedits " + line + ".");
 			}
 			
 			LOGGER.info(getClass().getSimpleName() + ": " + _parsedFiles.size() + " spawn files parsed.");
@@ -191,6 +211,8 @@ public class SpawnData implements IXmlReader
 	public void parseDocument(Document document, File file)
 	{
 		_parsedFiles.add(file.getAbsolutePath());
+		final MapEdits mapEdits = _mapEdits;
+		final String ownerModule = mapEdits.isEmpty() ? null : ModuleResourceRegistry.getInstance().ownerOf(file);
 		
 		NamedNodeMap attrs;
 		for (Node list = document.getFirstChild(); list != null; list = list.getNextSibling())
@@ -228,6 +250,7 @@ public class SpawnData implements IXmlReader
 						
 						// Check, if a territory list is specified. Only spawn groups use it, one slot per territory.
 						String[] territoryNames = null;
+						String zonesValue = null; // the whole zones string, what a mapedits zone names for a group block
 						if (attrs.getNamedItem("zones") != null)
 						{
 							if (territoryName != null)
@@ -237,6 +260,7 @@ public class SpawnData implements IXmlReader
 							else
 							{
 								territoryNames = parseString(attrs, "zones").split(";");
+								zonesValue = parseString(attrs, "zones");
 								territoryName = territoryNames[0];
 							}
 						}
@@ -563,6 +587,12 @@ public class SpawnData implements IXmlReader
 								if ((x == 0) && (y == 0) && (territoryName == null)) // Both coordinates and zone are unspecified.
 								{
 									LOGGER.warning("XML Spawnlist: Spawn could not be initialized, both coordinates and zone are unspecified for ID " + templateId);
+									continue;
+								}
+								
+								// A module's mapedits file can skip this line (never its own lines); its territories above still registered.
+								if (!mapEdits.isEmpty() && mapEdits.skipsSpawn(templateId, x, y, z, territoryNames != null ? zonesValue : territoryName, ownerModule))
+								{
 									continue;
 								}
 								

@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import java.util.logging.Logger;
 
 import org.w3c.dom.Document;
@@ -32,6 +33,7 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.enums.player.TeleportType;
 import org.l2jmobius.gameserver.model.teleporter.TeleportHolder;
+import org.l2jmobius.gameserver.modules.MapEdits;
 import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
 import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
@@ -70,8 +72,43 @@ public class TeleporterData implements IXmlReader
 				}
 			}
 		}
+		applyMapEdits();
 		_teleporters = _loading;
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _teleporters.size() + " npc teleporters.");
+	}
+	
+	/** The teleport entries of the enabled modules' mapedits files: move or delete a location of a loaded list. Nothing happens without such a file. */
+	private void applyMapEdits()
+	{
+		final ModuleResourceRegistry registry = ModuleResourceRegistry.getInstance();
+		final MapEdits edits = MapEdits.read(registry.moduleFiles(ModuleResourceType.MAPEDITS, true).stream().filter(f -> f.getName().toLowerCase().endsWith(".xml")).collect(Collectors.toList()), registry::ownerOf);
+		if (edits.isEmpty())
+		{
+			return;
+		}
+		
+		// A list shared through <npcs> is one holder under several npc ids: a patch names one npc, so it is applied once.
+		for (Map.Entry<Integer, Map<String, TeleportHolder>> npc : _loading.entrySet())
+		{
+			for (Map.Entry<String, TeleportHolder> list : npc.getValue().entrySet())
+			{
+				list.getValue().rebuild(location ->
+				{
+					final MapEdits.TeleportPatch patch = edits.teleportPatch(npc.getKey(), list.getKey(), location.getX(), location.getY(), location.getZ());
+					return patch == null ? null : (patch.delete ? new int[0] : new int[] {patch.toX, patch.toY, patch.toZ});
+				});
+			}
+		}
+		
+		for (String line : edits.summaries(false))
+		{
+			LOGGER.info(getClass().getSimpleName() + ": " + line + ".");
+		}
+		
+		for (String line : edits.unmatched(false))
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": mapedits " + line + ".");
+		}
 	}
 	
 	@Override

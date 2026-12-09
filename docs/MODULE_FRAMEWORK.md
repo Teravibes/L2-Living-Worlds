@@ -130,7 +130,7 @@ it must be created.
 - Module resource roots (build). Data loaders must be given the enabled modules' resource roots in addition to
   the stock datapack roots, so a module's own item, skill, NPC, spawn, multisell, buy list, teleport list and enchant
   scroll, henna, pet, zone and walking route files load. The item, skill, npc, spawn, multisell, `buylists`, `teleporters`,
-  `enchantscrolls`, `hennas`, `pets`, `zones` and `routes` loaders are wired: each scans the enabled modules' roots from `ModuleResourceRegistry` after its stock folders, and contributes
+  `enchantscrolls`, `hennas`, `pets`, `zones`, `routes` and `mapedits` loaders are wired (`mapedits` is read by the spawn and teleporter loaders, see the authoring guide): each scans the enabled modules' roots from `ModuleResourceRegistry` after its stock folders, and contributes
   nothing when no module is enabled. For multisell lists, buy lists, teleport lists, enchant scrolls, hennas, pets, zones and routes a module entry with the same key
   as a stock one (multisell list id; buy list id; npc id plus teleport list name; scroll item id; henna dye id; pet npc id, pet skill npc id plus skill id and level; zone id and spawn territory name; walking route name) is skipped (stock always wins), and the
   server log names the module and both files. Between modules the higher priority wins (module roots are read lowest priority first,

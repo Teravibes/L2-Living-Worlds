@@ -43,7 +43,8 @@ public enum ModuleResourceType
 	HENNAS("hennas"),
 	PETS("pets"),
 	ZONES("zones"),
-	ROUTES("routes");
+	ROUTES("routes"),
+	MAPEDITS("mapedits");
 
 	private final String _key;
 

@@ -170,6 +170,7 @@ jobs:
             "java/org/l2jmobius/gameserver/modules/ModuleManifestReader.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleIdRange.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleResourceType.java" \
+            "java/org/l2jmobius/gameserver/modules/MapEdits.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleResourceRegistry.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleValidator.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleDatabaseSpec.java" \
@@ -360,6 +361,7 @@ jobs:
           java -cp build/test-classes PhantomSpotRulesTest
           java -cp build/test-classes TradeAdParserTest
           java -cp build/test-classes ModuleFrameworkTest
+          java -cp build/test-classes MapEditsTest
           java -cp build/test-classes OutcomeResistTest
           java -cp build/test-classes LivingPopulationTest
           java -cp build/test-classes LivingTravelTest

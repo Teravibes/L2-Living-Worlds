@@ -354,7 +354,8 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
     "hennas": ["data/hennas"],
     "pets": ["data/pets"],
     "zones": ["data/zones"],
-    "routes": ["data/routes"]
+    "routes": ["data/routes"],
+    "mapedits": ["data/mapedits"]
   },
   "reserves": { "items": [[9400, 9419]], "skills": [[9400, 9409]] },
   "database": { "install": "sql/install.sql", "remove": "sql/remove.sql", "tables": ["fishing_log"] },
@@ -369,7 +370,7 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
 - `dependencies`, `conflicts`: startup validation, as above.
 - `resources`: your data directories, relative to your directory, given to the data loaders. Each entry is a
   folder (for example `data/items`), and the loader scans the `.xml` files in it. Glob patterns are not supported
-  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, pets, zones and routes loaders read these today.
+  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, pets, zones, routes and mapedits loaders read these today.
   HTML is not wired as a resource root yet: build dialogue as a string in your script (`NpcHtmlMessage.setHtml`) for
   now. The data types below use the stock file formats:
   - `buylists`: one file per list, named by the list id like `data/buylists` (`1234.xml` or `0001234.xml`), with
@@ -387,6 +388,13 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
   - `routes`: NPC walking routes like `data/Routes.xml` (`<routes><route name repeat repeatStyle>`, with `<target>`
     rows), any `.xml` name, subfolders scanned. Key: the route name; a skipped route skips its targets too. This is not
     the bot route folder `data/routes` read by `RouteData`.
+  - `mapedits`: `<mapEdits>` files (no xsd), any `.xml` name, subfolders scanned, that hide or move stock data:
+    `<skipSpawn npc x y z/>` (one fixed spawn line, exact coordinates), `<skipSpawn npc zone/>` (that npc's lines in a spawn
+    block with this `zone`, or for a `zones="a;b;c"` group block its whole `zones` string), `<skipArea zone/>` (every npc
+    line of every block with that zone), `<teleport npc list x y z toX toY toZ/>` (move that location of a stock list) and
+    `<teleport npc list x y z delete="true"/>`. A skip never touches the spawn files of the module that declares it; zone
+    outlines still register. An entry that matches nothing, an unknown element or a missing attribute logs a warning and
+    is ignored. With no module declaring `mapedits`, spawns and teleporters load exactly as stock.
   - `enchantscrolls`: `<enchant id targetGrade maxEnchant ...>` rows like `data/EnchantItemData.xml`, any `.xml`
     name. The scroll item must exist and be an enchant scroll type (`SCRL_ENCHANT_WP` and the like).
   The server validates these files against the stock xsd, so start each with the stock header and a schema path

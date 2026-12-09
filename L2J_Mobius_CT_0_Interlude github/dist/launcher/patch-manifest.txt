@@ -326,6 +326,30 @@ game/modules/living-population/data/class_weapons.tsv
 game/modules/living-population/data/gear_targets.tsv
 game/modules/living-population/data/armor_ranks.tsv
 game/modules/living-population/data/fight/side_quests.tsv
+#
+# Trello fixes (public PR 246 without its melee and loot changes): monster spawn facing and the Classic NPC height ride in the
+# jar. Miss Queen's coupon page names each coupon's own requirement.
+game/data/scripts/custom/MissQueen/31760.htm
+# Town weapon shops: Zweihander moves from the five starter-village shops to the six second-tier shops, and shops missing
+# weapons all their peers sell get them.
+game/data/buylists/3000100.xml
+game/data/buylists/3013500.xml
+game/data/buylists/3014700.xml
+game/data/buylists/3051600.xml
+game/data/buylists/3055800.xml
+game/data/buylists/3006000.xml
+game/data/buylists/3020700.xml
+game/data/buylists/3017900.xml
+game/data/buylists/3032100.xml
+game/data/buylists/3068400.xml
+game/data/buylists/3083700.xml
+game/data/buylists/3020701.xml
+game/data/buylists/3130000.xml
+game/data/buylists/3130100.xml
+game/data/buylists/3194500.xml
+game/data/buylists/3194600.xml
+# Classic target window drop button: NpcViewMod view refuses dead and fake-player NPCs (NpcViewMod.java is already listed
+# above); the bypass rule rides in the jar.
 
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).

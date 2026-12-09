@@ -95,7 +95,7 @@ public class NpcViewMod implements IBypassHandler
 				}
 				
 				final Npc npc = target instanceof Npc ? target.asNpc() : null;
-				if (npc == null)
+				if ((npc == null) || npc.isFakePlayer() || npc.isDead()) // same targets as shift-click
 				{
 					return false;
 				}

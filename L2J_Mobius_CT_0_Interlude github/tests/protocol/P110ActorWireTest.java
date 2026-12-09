@@ -170,6 +170,16 @@ public class P110ActorWireTest
 		final int second = 14 + Byte.toUnsignedInt(n.readByte(13));
 		check(n.readShort(second) == n.position() - second - 2, "NPC mask size matches written payload");
 		check(n.readInt(second + 2) == 1070001, "NPC template display ID");
+
+		// ValidateLocation: plain Z for a targeted NPC (matches its NpcInfo), +16 only for the recipient's own character.
+		npc.setXYZ(100, 200, -3000);
+		final var v = buffer();
+		check(P110GameplayPackets.write(new org.l2jmobius.gameserver.network.serverpackets.ValidateLocation(npc), client, v), "NPC ValidateLocation handled");
+		check(v.readByte(0) == 0x79 && v.readInt(1) == npc.getObjectId() && v.readInt(13) == -3000, "NPC ValidateLocation keeps plain Z");
+		recipient.setXYZ(100, 200, -3000);
+		final var s = buffer();
+		check(P110GameplayPackets.write(new org.l2jmobius.gameserver.network.serverpackets.ValidateLocation(recipient), client, s), "self ValidateLocation handled");
+		check(s.readInt(1) == recipient.getObjectId() && s.readInt(13) == -2984, "own ValidateLocation keeps +16");
 	}
 
 	public static void main(String[] args) throws Exception

@@ -1,0 +1,66 @@
+# Combat recorder
+
+Records how real players fight, as training data for a future learned combat helper for hot bots (the plan in
+the project's combat AI notes). Off by default.
+
+## For testers
+
+1. Set `Enabled = True` in `config/module.ini` and restart the server.
+2. Play normally: hunt, party, raid. Play by hand; the server's auto play and auto use are marked in the files and
+   are not useful for training.
+3. The files are in `game/log/combat-recordings` as `combat-<date>-<part>.jsonl.gz`. Send those files.
+4. Do not send `recorder-id.txt`. Keep it: it gives the same character the same id in every recording.
+
+Recording stops by itself when the folder reaches `MaxTotalMegabytes`. Send the files and delete them to record
+again. No account names, character names or chat are written.
+
+## Who is recorded
+
+Only real, connected players. Phantoms, living bots, autopilot characters, party companions and offline traders
+are skipped. Game masters are recorded unless `RecordGameMasters = False`.
+
+## What is written
+
+One JSON object per line. The field `r` says what the line is.
+
+| r | When | Content |
+|---|---|---|
+| `head` | start of every file | schema version, module version, random install id |
+| `act` | a player decision: a skill, an item skill such as a potion, the start of an attack, a move click in a fight | the action, the state before it, the options the player had, the last 6 actions |
+| `tick` | once a second in a fight | what the player was busy with (`casting`, `attacking`, `moving`, `disabled`, `sitting`, `dead` or `free`) and the state; options only when `free` |
+| `out` | `OutcomeSeconds` after an `act` | damage dealt (and by the pet) and taken, kills, death, HP/MP/CP change, the target's HP change |
+| `fight` | when a fight ends (`quiet`, `died`, `logout`) | length, damage, kills, death, experience gained, number of monsters, raid, PvP |
+| `stats` | every 5 minutes | records written and dropped, queue size |
+
+Fields of an `act`:
+
+- `ctrl`: `manual`, `autoplay` (the server's auto play is on), `autouse` (the skill is on the auto use list) or
+  `autopotion?` (an item skill while auto potions are on). Client macros cannot be told apart from playing by hand.
+- `act`: `kind` (`skill`, `item`, `attack`, `move`), `skill` and `lvl`, `tgt` (`self`, `monster`, `monster_other`,
+  `raid`, `minion`, `party`, `player`, `pet`, `own_pet`, `npc`, `none`), `switch` (a different target than the last
+  attack), and for moves the step (`dx`, `dy`, `dz`) and the target distance before and after.
+- `self`: class, race, level, HP/MP/CP and their maximums, attack and defence stats, speeds, weapon (id, enchant,
+  grade, type), chest piece, shots, charges, sitting, casting, attacking, moving, stun, sleep, root, paralysis, fear,
+  silence, buffs and debuffs (`id`, `lvl`, seconds `left`), pet, position, heading, zones, PvP flag, karma.
+- `target`: distance, level, HP %, casting, hitting the player, and the monster id with raid/minion flags and stats,
+  or the other player's class, bot flag, PvP flag, karma, CP and MP.
+- `around`: monsters near (count, how many hit the player, the nearest 12), the nearest raid boss (HP, distance,
+  who it hits: `me`, `party`, `other`, `none`, and `angle`: 0 is in front of it, 180 behind), party members, and
+  other players that are flagged, red or targeting the player.
+- `opts`: every active skill with `ready` (not on cooldown), `reuse` left in ms, `mp` cost and `mpOk`, range,
+  magic, debuff, toggle and whether the toggle is on. The skill the player chose is always in this list.
+- `potions`: potions and elixirs in the bag with count and reuse left.
+- `hist`: the last 6 actions with how many ms ago.
+- `ctx`: `olympiad`, `pvp`, `raid`, `party` or `solo`.
+
+Rows are joined by `ses` (one login), `p` (the character's pseudonym), `fight` and `seq`.
+
+## Notes
+
+- An attack is one decision when it starts or switches target. Further swings on the same target, and the attack
+  resuming by itself after a skill, are not new decisions.
+- Potions arrive through their item skill (`kind` `item`); the item id is not in the event, the skill id is.
+- Files are written by one background thread with a bounded queue; when the queue is full records are dropped and
+  counted in `stats`.
+- `tools/combat_recordings_summary.py` prints a short summary of one or more files to check a recording.
+- Change `SCHEMA` in the script when a field changes meaning.

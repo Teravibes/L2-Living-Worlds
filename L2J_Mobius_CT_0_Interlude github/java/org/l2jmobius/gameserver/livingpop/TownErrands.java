@@ -86,6 +86,36 @@ public final class TownErrands
 		return Collections.unmodifiableList(stops);
 	}
 
+	/**
+	 * The stops of a visit whose purchases are known: the shops it buys from first (whatever order), at most one random extra stop to browse, then the
+	 * gatekeeper. A visit that buys nothing it knows of is {@link #plan(Town, RandomGenerator)}.
+	 * @param town the town
+	 * @param buys the shop points it buys from this visit (a point the town's gatekeeper stands at is left to the last stop)
+	 * @param random the dice
+	 * @return the NPC positions to visit in order
+	 */
+	public static List<Point> plan(Town town, List<Point> buys, RandomGenerator random)
+	{
+		if ((town == null) || buys.isEmpty())
+		{
+			return plan(town, random);
+		}
+		final List<Point> stops = new ArrayList<>(new LinkedHashSet<>(buys));
+		stops.remove(town.gatekeeper());
+		final List<Point> pool = extras(town);
+		pool.removeAll(stops);
+		if (!pool.isEmpty() && (random.nextInt(100) >= NO_EXTRA_PERCENT))
+		{
+			stops.add(pool.remove(random.nextInt(pool.size())));
+		}
+		Collections.shuffle(stops, random);
+		if (town.gatekeeper() != null)
+		{
+			stops.add(town.gatekeeper());
+		}
+		return Collections.unmodifiableList(stops);
+	}
+
 	/** @return the town's shops, class masters and trainers near its grocer or gatekeeper, each once, without those two */
 	public static List<Point> extras(Town town)
 	{

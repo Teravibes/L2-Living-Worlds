@@ -232,6 +232,16 @@ public final class ColdLife
 			return wishable(town);
 		}
 
+		/**
+		 * @param town a town
+		 * @param weapons true for the merchants that sell weapons, false for armor, shields and jewelry
+		 * @return where those merchants of the town stand
+		 */
+		default List<Point> merchantsSelling(Town town, boolean weapons)
+		{
+			return List.of();
+		}
+
 		/** @return the blacksmiths' exchanges of two swords for a dual sword */
 		default List<LivingGear.Smithing> smithings()
 		{
@@ -1728,6 +1738,12 @@ public final class ColdLife
 		}
 		bot.setActivity(IN_TOWN);
 		bot.setLeg(TravelLeg.stay(at, now, duration));
+	}
+
+	/** See {@link ColdLifeShopping#visitStops}. */
+	public static List<Point> visitStops(ColdBot bot, Town town, Context context)
+	{
+		return ColdLifeShopping.visitStops(bot, town, context);
 	}
 
 	/** See {@link ColdLifeShopping#purse}. */

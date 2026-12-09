@@ -2411,6 +2411,20 @@ public class LivingTravelTest extends LivingTestFixtures
 		}
 		check("a town with nothing but the grocer always visits the grocer", always);
 		check("no town gives no stops", TownErrands.plan(null, random).isEmpty());
+		// A visit that buys from known shops goes to them, browses at most one other place, and ends at the gatekeeper.
+		boolean buysFirst = true;
+		boolean browsesOne = true;
+		int browsed = 0;
+		for (int i = 0; i < 500; i++)
+		{
+			final List<Point> plan = TownErrands.plan(town, List.of(weapons, grocer), random);
+			buysFirst &= plan.contains(weapons) && plan.contains(grocer) && plan.get(plan.size() - 1).equals(gatekeeper) && !plan.contains(far) && (new java.util.HashSet<>(plan).size() == plan.size());
+			browsesOne &= (plan.size() >= 3) && (plan.size() <= 4);
+			browsed += (plan.size() == 4) ? 1 : 0;
+		}
+		check("a visit that buys at the weapon shop and grocer goes to both, no far shop, gatekeeper last", buysFirst);
+		check("and browses at most one other place (" + browsed + " of 500 did)", browsesOne && (browsed > 250) && (browsed < 450));
+		check("a visit with no known purchase is the usual random one", TownErrands.plan(town, List.of(), random).size() >= 2);
 
 		// Two streets of nearly the same length round a block: the plain walk always takes the shorter one, while visit seeds
 		// send bots both ways.

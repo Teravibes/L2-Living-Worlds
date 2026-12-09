@@ -99,6 +99,68 @@ final class ColdLifeShopping
 		return ColdEconomy.cashAtVisit(bot.getAdena(), bot.getLoot(), bot.getItemsWorth(), listed);
 	}
 
+	/** How near a town's shop point has to be to a merchant's spawn for the merchant to be the one there. */
+	private static final double SHOP_MATCH_RANGE = 150.0;
+	/** The start of the reason a gear errand gives for a piece the bot can afford at a shop (see {@link #gearErrand}). */
+	static final String AFFORD_PREFIX = "Can afford a better ";
+
+	/**
+	 * The shops a bot's town visit goes to because it will buy there: the grocer when it will buy supplies or arrows, the weapon merchant when it can
+	 * afford a better weapon, the armor merchant when it can afford a better armor piece or jewel. A prediction at the start of the visit, from the
+	 * planners' own reads (the purchases themselves happen at the end of the visit, in {@link ColdLife#finishErrands}); nothing is bought or changed here.
+	 * @return the shops' points in the town's list (the grocer's, the town's shop points); empty when it will buy nothing it knows of yet
+	 */
+	static List<Point> visitStops(ColdBot bot, Town town, Context context)
+	{
+		final List<Point> stops = new ArrayList<>();
+		if (town == null)
+		{
+			return stops;
+		}
+		final SupplyPlanner.Purchase supplies = SupplyPlanner.shop(bot.getLevel(), purse(bot, context), bot.getEscapes(), bot.getPotions(), bot.getSoulshots(), bot.getGearTier(), bot.isRewardClaimed(), pricesFor(bot, context), supplyFor(bot, context));
+		if ((supplies.any() || (arrowErrand(bot, context)[0] != null)) && (town.grocer() != null))
+		{
+			stops.add(town.grocer());
+		}
+		final GearShop shop = context.gear();
+		final String[] errand = (shop == null) ? new String[3] : gearErrand(bot, town, context);
+		if ((errand[0] != null) && (errand[1] == null) && errand[0].startsWith(AFFORD_PREFIX) && (errand[2] != null))
+		{
+			final boolean weapon = errand[2].startsWith(GoalPlanner.WEAPON_KEY) || errand[2].startsWith(GoalPlanner.GRADE_WEAPON_KEY) || isWeaponKey(shop, errand[2]);
+			final Point here = point(bot);
+			Point best = null;
+			for (Point merchant : shop.merchantsSelling(town, weapon))
+			{
+				for (Point point : town.shops())
+				{
+					if ((point.distance(merchant) <= SHOP_MATCH_RANGE) && ((best == null) || (point.distance(here) < best.distance(here))))
+					{
+						best = point; // the nearest of the shop points that sell it
+					}
+				}
+			}
+			if ((best != null) && !stops.contains(best))
+			{
+				stops.add(best);
+			}
+		}
+		return stops;
+	}
+
+	/** @return whether a "gear-ID" errand key names a weapon */
+	private static boolean isWeaponKey(GearShop shop, String key)
+	{
+		try
+		{
+			final LivingGear.Piece piece = shop.items().piece(Integer.parseInt(key.substring(key.lastIndexOf('-') + 1)));
+			return (piece != null) && (piece.kind() == LivingGear.Kind.WEAPON);
+		}
+		catch (NumberFormatException e)
+		{
+			return false;
+		}
+	}
+
 	/** Buys supplies at the grocer with what is left after {@code hold}, which stays in the purse. */
 	static void shopAtGrocer(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events, long hold)
 	{
@@ -994,7 +1056,7 @@ final class ColdLifeShopping
 			final String key = (gearOf(bot).get(LivingGear.Slot.WEAPON) == null) ? GoalPlanner.WEAPON_KEY : (belowGradeWeapon(bot, shop, gearOf(bot)) ? GoalPlanner.GRADE_WEAPON_KEY : "gear-");
 			return new String[]
 			{
-				"Can afford a better weapon: " + weaponBuy.piece().name() + " for " + DecisionLog.num(weaponBuy.price()) + " adena",
+				AFFORD_PREFIX + "weapon: " + weaponBuy.piece().name() + " for " + DecisionLog.num(weaponBuy.price()) + " adena",
 				null,
 				key + weaponBuy.piece().itemId()
 			};
@@ -1016,7 +1078,7 @@ final class ColdLifeShopping
 				bot.setSaving(null, 0L);
 				return new String[]
 				{
-					"Can afford a better " + change.slot().label() + ": " + change.piece().name() + " for " + DecisionLog.num(change.price()) + " adena",
+					AFFORD_PREFIX + change.slot().label() + ": " + change.piece().name() + " for " + DecisionLog.num(change.price()) + " adena",
 					null,
 					(((change.slot() == LivingGear.Slot.WEAPON) && belowGradeWeapon(bot, shop, gearOf(bot))) ? GoalPlanner.GRADE_WEAPON_KEY : "gear-") + change.piece().itemId()
 				};

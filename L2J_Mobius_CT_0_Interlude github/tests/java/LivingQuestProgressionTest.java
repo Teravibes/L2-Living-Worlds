@@ -82,6 +82,7 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		testTrainerVisit();
 		testCouponWeapons();
 		testStarterLiveKills();
+		testVisitStops();
 		testShadowCoupons();
 		testNewbieHelper();
 		System.out.println("LivingQuestProgressionTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
@@ -3306,6 +3307,18 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		{
 			ColdLife.setSpawnedMonsters(null);
 		}
+	}
+
+	/** The shops a town visit goes to because it buys there: the grocer for supplies. */
+	static void testVisitStops() throws Exception
+	{
+		final ColdLife.Context context = gearContext();
+		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
+		final ColdBot needy = bot(15, "Needy", 50_000L, 0L, 0L, 5000); // no potions, no shots, money to buy them
+		check("a bot short of supplies with money visits the grocer", ColdLife.visitStops(needy, alpha, context).contains(alpha.grocer()));
+		final ColdBot broke = bot(15, "Broke", 0L, 0L, 0L, 5000);
+		check("a bot with nothing to spend visits no shop for supplies", !ColdLife.visitStops(broke, alpha, context).contains(alpha.grocer()));
+		check("no town gives no stops", ColdLife.visitStops(needy, null, context).isEmpty());
 	}
 
 	/** Miss Queen's weapon exchange coupons: once each, the weapon of her list that suits the class, and a swap. */

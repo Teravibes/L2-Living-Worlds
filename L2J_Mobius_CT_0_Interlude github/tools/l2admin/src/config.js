@@ -1609,7 +1609,7 @@ const state = {
 "KeyboardMovement":"True",
 "LifeCrystalNeeded":"True",
 "MagicFailures":"True",
-"MaxAbnormalStateSuccessRate":"25",
+"MaxAbnormalStateSuccessRate":"95",
 "MaxAdena":"2000000000",
 "MaxBuffAmount":"20",
 "MaxDanceAmount":"12",

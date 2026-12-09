@@ -120,6 +120,7 @@ import org.l2jmobius.gameserver.model.item.enums.ShotType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
+import org.l2jmobius.gameserver.model.item.ProcSkillOverride;
 import org.l2jmobius.gameserver.model.options.OptionSkillHolder;
 import org.l2jmobius.gameserver.model.options.OptionSkillType;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
@@ -5394,7 +5395,7 @@ public abstract class Creature extends WorldObject
 				{
 					if (((!crit && (holder.getSkillType() == OptionSkillType.ATTACK)) || ((holder.getSkillType() == OptionSkillType.CRITICAL) && crit)) && (Rnd.get(100) < holder.getChance()))
 					{
-						makeTriggerCast(holder.getSkill(), target);
+						makeTriggerCast(ProcSkillOverride.Hook.resolve(this, holder.getSkill()), target);
 					}
 				}
 			}
@@ -6234,7 +6235,7 @@ public abstract class Creature extends WorldObject
 						{
 							if (((skill.isMagic() && (holder.getSkillType() == OptionSkillType.MAGIC)) || (skill.isPhysical() && (holder.getSkillType() == OptionSkillType.ATTACK))) && (Rnd.get(100) < holder.getChance()))
 							{
-								makeTriggerCast(holder.getSkill(), target);
+								makeTriggerCast(ProcSkillOverride.Hook.resolve(this, holder.getSkill()), target);
 							}
 						}
 					}

@@ -179,7 +179,7 @@ public class HennaData implements IXmlReader
 		final List<Henna> list = new ArrayList<>();
 		for (Henna henna : _hennaList.values())
 		{
-			if (henna.isAllowedClass(playerClass))
+			if (henna.isListed() && henna.isAllowedClass(playerClass))
 			{
 				list.add(henna);
 			}

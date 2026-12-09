@@ -443,6 +443,8 @@ game/data/stats/skills/04400-04499.xml
 # Miss Queen no longer offers the Traveler's Long Bow for a coupon (public PR 242), and bots no longer pick it.
 game/data/multisell/317606003.xml
 game/modules/living-population/data/quests.xml
+# Combat formulas (public PR 248): hit chance 88% (floor 27.5%), shields block bows x2.5, soulshots double physical
+# skill power, Skill Mastery fixed. Player.ini: MaxAbnormalStateSuccessRate default 25 -> 95 (debuffs land up to 95%).
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and

@@ -1935,7 +1935,9 @@ public class HotColdHandoff
 									{
 										spots.add(new Point(each.x(), each.y(), each.z()));
 									}
-									next = HandoffPolicy.nearestUntried(player.getX(), player.getY(), spots, entry._fishTried);
+									final Point here = new Point(player.getX(), player.getY(), player.getZ());
+									final double reach = Math.max(3000.0, HandoffPolicy.planarDistance(leg.from().x(), leg.from().y(), entry._fishTried.get(0).x(), entry._fishTried.get(0).y())); // as far as its first spot was, or 3000
+									next = HandoffPolicy.nearestUntried(player.getX(), player.getY(), spots, entry._fishTried, reach, each2 -> life.catalog().sameLand(here, each2)); // only spots on its own land
 								}
 								clearRoute(entry);
 								if (next != null)

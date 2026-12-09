@@ -104,14 +104,16 @@ public final class HandoffPolicy
 	 * @param y the y to measure from
 	 * @param spots the candidate spots
 	 * @param tried the spots already tried
-	 * @return the spot nearest (planar) to x/y that is not among those tried, or null when none is left
+	 * @param maxDistance the farthest (planar) a spot may be
+	 * @param reachable whether a spot is on the bot's own land
+	 * @return the spot nearest (planar) to x/y that is not among those tried, within reach, or null when none is left
 	 */
-	public static ZoneCatalog.Point nearestUntried(int x, int y, List<ZoneCatalog.Point> spots, java.util.Collection<ZoneCatalog.Point> tried)
+	public static ZoneCatalog.Point nearestUntried(int x, int y, List<ZoneCatalog.Point> spots, java.util.Collection<ZoneCatalog.Point> tried, double maxDistance, java.util.function.Predicate<ZoneCatalog.Point> reachable)
 	{
 		final List<ZoneCatalog.Point> left = new java.util.ArrayList<>();
 		for (ZoneCatalog.Point spot : spots)
 		{
-			if (!tried.contains(spot))
+			if (!tried.contains(spot) && (planarDistance(x, y, spot.x(), spot.y()) <= maxDistance) && reachable.test(spot))
 			{
 				left.add(spot);
 			}

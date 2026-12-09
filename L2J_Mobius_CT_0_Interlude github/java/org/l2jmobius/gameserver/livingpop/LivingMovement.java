@@ -260,6 +260,9 @@ final class LivingMovement
 	 * toward the nearest spot of its zone. Never into water, up a wall, or inside a town walk. Game thread, under the bot's lock.
 	 * @return whether it was moved
 	 */
+	/** The most a hop's ground may differ from both the bot's height and its aim's: one floor. */
+	private static final int STUCK_HOP_FLOOR = 800;
+
 	boolean stuckHop(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		if ((entry._townWalkTarget != null) || (life == null))
@@ -306,8 +309,18 @@ final class LivingMovement
 		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
 		for (double turn : WAYPOINT_TURNS)
 		{
-			final Point hop = waypoint(player, aim, distance, Math.min(WAYPOINT_STEP, Math.max(300.0, distance)), turn);
-			if (!terrain.water(hop.x(), hop.y(), terrain.height(hop.x(), hop.y(), hop.z())) && !upWall(player, terrain, hop.x(), hop.y(), hop.z()))
+			final Point guess = waypoint(player, aim, distance, Math.min(WAYPOINT_STEP, Math.max(300.0, distance)), turn);
+			if (!terrain.known(guess.x(), guess.y()))
+			{
+				continue; // no geodata there: its height is a guess
+			}
+			final int ground = terrain.height(guess.x(), guess.y(), guess.z()); // the ground at that spot, not the line between the two heights
+			if ((Math.abs(ground - player.getZ()) > STUCK_HOP_FLOOR) && (Math.abs(ground - aim.z()) > STUCK_HOP_FLOOR))
+			{
+				continue; // another floor than the bot's and the aim's
+			}
+			final Point hop = new Point(guess.x(), guess.y(), ground);
+			if (!terrain.water(hop.x(), hop.y(), hop.z()) && !upWall(player, terrain, hop.x(), hop.y(), hop.z()))
 			{
 				PhantomManager.getInstance().livingTeleport(player, hop.x(), hop.y(), hop.z());
 				clearRoute(entry); // plans again from where it landed

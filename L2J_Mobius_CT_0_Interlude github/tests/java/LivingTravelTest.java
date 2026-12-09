@@ -2376,10 +2376,12 @@ public class LivingTravelTest extends LivingTestFixtures
 		final Point lakeB = new Point(900, 0, 0);
 		final Point lakeC = new Point(5_000, 0, 0);
 		final List<Point> lakes = List.of(lakeC, lakeB, lakeA);
-		check("with none tried the nearest spot is picked", HandoffPolicy.nearestUntried(0, 0, lakes, List.of()).equals(lakeA));
-		check("a tried spot is skipped for the next nearest", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA)).equals(lakeB));
-		check("two tried leave the far one", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA, lakeB)).equals(lakeC));
-		check("every spot tried gives none", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA, lakeB, lakeC)) == null);
+		check("with none tried the nearest spot is picked", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(), 9_000.0, p -> true).equals(lakeA));
+		check("a tried spot is skipped for the next nearest", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA), 9_000.0, p -> true).equals(lakeB));
+		check("two tried leave the far one", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA, lakeB), 9_000.0, p -> true).equals(lakeC));
+		check("a spot beyond the walk distance is not taken", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA, lakeB), 3_000.0, p -> true) == null);
+		check("a spot across the water (not on its land) is not taken", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA), 9_000.0, p -> !p.equals(lakeB)).equals(lakeC));
+		check("every spot tried gives none", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA, lakeB, lakeC), 9_000.0, p -> true) == null);
 	}
 
 	static void testPaidGatekeeperHop() throws Exception

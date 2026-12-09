@@ -725,7 +725,7 @@ public class Formulas
 		
 		// Add soulshot boost.
 		final int ssBoost = ss ? 2 : 1;
-		damage = (skill != null) ? ((damage * ssBoost) + skill.getPower(attacker, target, isPvP, isPvE)) : (damage * ssBoost);
+		damage = (skill != null) ? ((damage + skill.getPower(attacker, target, isPvP, isPvE)) * ssBoost) : (damage * ssBoost);
 		if (crit)
 		{
 			// H5 Damage Formula
@@ -1220,13 +1220,8 @@ public class Formulas
 	 */
 	public static boolean calcHitMiss(Creature attacker, Creature target)
 	{
-		int chance = (80 + (2 * (attacker.getAccuracy() - target.getEvasionRate(attacker)))) * 10;
-		
 		// Get additional bonus from the conditions when you are attacking
-		chance *= HitConditionBonusData.getInstance().getConditionBonus(attacker, target);
-		
-		chance = Math.max(chance, 200);
-		chance = Math.min(chance, 980);
+		final int chance = HitChance.permille(attacker.getAccuracy() - target.getEvasionRate(attacker), HitConditionBonusData.getInstance().getConditionBonus(attacker, target));
 		
 		return chance < Rnd.get(1000);
 	}
@@ -1269,11 +1264,11 @@ public class Formulas
 		
 		byte shldSuccess = SHIELD_DEFENSE_FAILED;
 		
-		// if attacker use bow and target wear shield, shield block rate is multiplied by 1.3 (30%)
+		// if attacker use bow and target wear shield, shield block rate is multiplied by 2.5 (+30 on a +20 base in the community formula guides)
 		final Weapon atWeapon = attacker.getActiveWeaponItem();
 		if ((atWeapon != null) && (atWeapon.getItemType() == WeaponType.BOW))
 		{
-			shldRate *= 1.3;
+			shldRate *= 2.5;
 		}
 		
 		// A perfect block is a share of successful blocks, so it follows the shield rate (it used to be a flat pre-roll that ignored it).
@@ -1676,21 +1671,8 @@ public class Formulas
 			return false;
 		}
 		
-		double chance = 0;
-		switch (val)
-		{
-			case 1:
-			{
-				chance = (BaseStat.STR).calcBonus(actor);
-				break;
-			}
-			case 4:
-			{
-				chance = (BaseStat.INT).calcBonus(actor);
-				break;
-			}
-		}
-		
+		// Skills 330/331 add 2 to SKILL_CRITICAL; the chance is that value times the STR (or INT for mages) bonus, in percent.
+		double chance = val * (actor.asPlayer().isMageClass() ? BaseStat.INT : BaseStat.STR).calcBonus(actor);
 		chance *= actor.getStat().calcStat(Stat.SKILL_CRITICAL_PROBABILITY, 1, null, null);
 		return (Rnd.get(100) < (chance * ClassBalanceConfig.SKILL_MASTERY_CHANCE_MULTIPLIERS[actor.asPlayer().getPlayerClass().getId()]));
 	}

@@ -37,7 +37,11 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.managers.WalkingManager;
 import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.WorldObject;
+import org.l2jmobius.gameserver.model.WorldRegion;
 import org.l2jmobius.gameserver.model.actor.Npc;
+import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSignsFestival;
 import org.l2jmobius.gameserver.model.zone.type.NpcSpawnTerritory;
@@ -55,6 +59,11 @@ import org.l2jmobius.gameserver.util.LocationUtil;
 public class Spawn extends Location
 {
 	protected static final Logger LOGGER = Logger.getLogger(Spawn.class.getName());
+	
+	/** A territory (re)spawn is re-rolled while a live monster stands within this many units. */
+	private static final int MIN_SPAWN_DISTANCE = 150;
+	/** Rolls per territory (re)spawn; the last roll is used when none is clear. */
+	private static final int SPAWN_TRIES = 10;
 	
 	/** String identifier of this spawn */
 	private String _name;
@@ -497,6 +506,45 @@ public class Spawn extends Location
 	}
 	
 	/**
+	 * Rolls the territory up to {@link #SPAWN_TRIES} times for a point with no other live monster of the same instance within {@link #MIN_SPAWN_DISTANCE}.
+	 * @param npc the npc being placed, never counted as its own neighbour
+	 * @return the first clear roll, else the last roll
+	 */
+	private Location spreadPoint(Npc npc)
+	{
+		Location loc = null;
+		for (int i = 0; i < SPAWN_TRIES; i++)
+		{
+			loc = _spawnTerritory.getRandomPoint();
+			if (!hasCloseMonster(loc, npc))
+			{
+				break;
+			}
+		}
+		return loc;
+	}
+	
+	private boolean hasCloseMonster(Location loc, Npc npc)
+	{
+		final WorldRegion region = World.getInstance().getRegion(loc.getX(), loc.getY(), loc.getZ());
+		if (region == null)
+		{
+			return false;
+		}
+		for (WorldRegion near : region.getSurroundingRegions())
+		{
+			for (WorldObject object : near.getVisibleObjects())
+			{
+				if ((object != npc) && (object instanceof Monster) && !((Monster) object).isDead() && object.isSpawned() && (object.getInstanceId() == getInstanceId()) && SpawnSpread.tooClose(loc.getX(), loc.getY(), object.getX(), object.getY(), MIN_SPAWN_DISTANCE))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+	
+	/**
 	 * Where a (re)spawned npc of this spawn stands: its territory's random point or the exact spawn point, shifted by the random spawn setting, at the
 	 * geodata's height. The part of {@link #initializeNpc} that picks the place, so the cold bot sim's monster ledger can give a monster it keeps alive the place a
 	 * real respawn would.
@@ -512,7 +560,7 @@ public class Spawn extends Location
 		// If Locx and Locy are not defined, the Npc must be spawned in an area defined by location or spawn territory.
 		if (_spawnTerritory != null)
 		{
-			final Location loc = _spawnTerritory.getRandomPoint();
+			final Location loc = spreadPoint(npc);
 			newlocx = loc.getX();
 			newlocy = loc.getY();
 			newlocz = loc.getZ();

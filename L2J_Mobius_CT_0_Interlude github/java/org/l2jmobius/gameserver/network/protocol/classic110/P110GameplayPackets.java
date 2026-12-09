@@ -218,8 +218,8 @@ public final class P110GameplayPackets
 			{
 				buffer.writeByte(0xFA);
 				buffer.writeInt(intValue(effect, "_skillId"));
-				buffer.writeShort(intValue(effect, "_skillLevel"));
-				buffer.writeShort(0); // Native Interlude has no skill sublevel.
+				buffer.writeShort(P110EnchantedSkillPackets.level(intValue(effect, "_skillId"), intValue(effect, "_skillLevel")));
+				buffer.writeShort(P110EnchantedSkillPackets.sub(intValue(effect, "_skillLevel")));
 				buffer.writeInt(intValue(effect, "_duration"));
 			}
 			case MultiSellList list -> P110MultisellPackets.list(list, buffer);
@@ -292,7 +292,6 @@ public final class P110GameplayPackets
 			case PrivateStoreMsgSell ignored -> 0xA2; // D seller, S text
 			case PrivateStoreMsgBuy ignored -> 0xBF; // D buyer, S text
 			case RecipeShopMsg ignored -> 0xE1; // D crafter, S text
-			case SkillCoolTime ignored -> 0xC7; // D count, then DDDD per reuse, CT0 has no shared reuse group
 			case ServerClose ignored -> 0x20; // empty
 			case StartRotation ignored -> 0x7A; // D object, D degree, D side, D speed.
 			case RestartResponse ignored -> 0x71; // D result
@@ -412,7 +411,7 @@ public final class P110GameplayPackets
 		buffer.writeInt(caster.getObjectId());
 		buffer.writeInt(target.getObjectId());
 		buffer.writeInt(intValue(packet, "_skillId"));
-		buffer.writeInt(intValue(packet, "_skillLevel"));
+		buffer.writeInt(P110EnchantedSkillPackets.level(intValue(packet, "_skillId"), intValue(packet, "_skillLevel"))); // Classic has no sub level field here.
 		buffer.writeInt(intValue(packet, "_hitTime"));
 		buffer.writeInt(-1); // Classic sentinel: this cast does not share another skill's reuse.
 		buffer.writeInt(intValue(packet, "_reuseDelay"));

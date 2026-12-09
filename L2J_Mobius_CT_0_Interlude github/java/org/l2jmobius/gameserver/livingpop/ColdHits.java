@@ -32,6 +32,7 @@ import org.l2jmobius.gameserver.model.skill.EffectScope;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.BaseStat;
 import org.l2jmobius.gameserver.model.stats.Formulas;
+import org.l2jmobius.gameserver.model.stats.HitChance;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.util.LocationUtil;
 
@@ -77,13 +78,11 @@ public final class ColdHits
 	}
 
 	/**
-	 * @return the chance an auto-attack lands (Formulas.calcHitMiss: (80 + 2 x (accuracy - evasion)) x 10, with the condition bonus, clamped 200 to 980, against a roll of 0 to 999)
+	 * @return the chance an auto-attack lands (Formulas.calcHitMiss: (88 + 2 x (accuracy - evasion)) x 10, with the condition bonus, clamped 275 to 980, against a roll of 0 to 999)
 	 */
 	public static double hitChance(Creature attacker, Creature target)
 	{
-		double chance = (80 + (2 * (attacker.getAccuracy() - target.getEvasionRate(attacker)))) * 10;
-		chance *= HitConditionBonusData.getInstance().getConditionBonus(attacker, target, ColdWorld.isNight()); // the sim's game clock above speed 1
-		chance = Math.max(200, Math.min(980, (int) chance));
+		final int chance = HitChance.permille(attacker.getAccuracy() - target.getEvasionRate(attacker), HitConditionBonusData.getInstance().getConditionBonus(attacker, target, ColdWorld.isNight())); // the sim's game clock above speed 1
 		return (chance + 1) / 1000.0;
 	}
 

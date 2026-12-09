@@ -19,9 +19,9 @@ def check(name, got, want, tol=1e-6):
 A = C.Actor(patk=1000, patk_spd=400, matk=1, matk_spd=333, mp_max=1000, mp_regen_3s=0, weapon="SWORD", crit=0.0, str_bonus=1.0)
 D = C.Dummy(pdef=400, mdef=300)
 fs = SK[(190, 37)]          # Fatal Strike 37: power 3044, mp 83, hit 1080, cool 720, reuse 13000
-# damage: 76 * (PAtk*2 + power) / PDef    (calcPhysDam: soulshot x2 on PAtk, power added, then 76*x*proximity/def)
+# damage: 76 * (PAtk + power) * 2 / PDef    (calcPhysDam: power added to PAtk, soulshot x2 on the sum, then 76*x*proximity/def)
 check("auto dmg", C.auto_dmg(A, D), 76 * 1000 * 2 / 400)
-check("Fatal Strike dmg (no crit)", C.skill_dmg(fs, A, D), 76 * (1000 * 2 + 3044) / 400)
+check("Fatal Strike dmg (no crit)", C.skill_dmg(fs, A, D), 76 * (1000 + 3044) * 2 / 400)
 # skill time: (hit+cool)/PAtkSpd*300 = 1800/400*300; reuse: 13000*333/400
 check("Fatal Strike cast ms", C.cast_ms(fs, A), 1800 / 400 * 300)
 check("Fatal Strike reuse ms", C.reuse_ms(fs, A), 13000 * 333 / 400)
@@ -29,7 +29,7 @@ check("auto interval", 500000 / 400, 1250)
 # Armor Crush: baseCritRate 20 -> crit chance = 20*10*STRbonus/1000 ; crit doubles damage
 ac = SK[(362, 1)]
 A2 = C.Actor(patk=1000, patk_spd=400, matk=1, matk_spd=333, mp_max=1000, mp_regen_3s=0, weapon="SWORD", str_bonus=1.24)
-base = 76 * (1000 * 2 + 2565) / 400
+base = 76 * (1000 + 2565) * 2 / 400
 chance = 20 * 10 * 1.24 / 1000
 check("Armor Crush expected dmg", C.skill_dmg(ac, A2, D), base * (1 - chance) + base * 2 * chance)
 assert ac.debuff == (0.7, 0.7, 9000.0, 0.4), ac.debuff
@@ -50,7 +50,7 @@ C.simulate(A4, D, {362: ac}, pol, 9000, timeline=tl)
 up = 1 + 0.4 * (1 / 0.7 - 1)
 auto = C.auto_dmg(A4, D)
 check("hit after debuff", tl[1][1] - tl[0][1], auto * up)
-check("own hit not boosted", tl[0][1], 76 * (1000 * 2 + 2565) / 400)
+check("own hit not boosted", tl[0][1], 76 * (1000 + 2565) * 2 / 400)
 # HP cost: with 50% reserve a 338 HP skill is refused when HP 600/1000 (600-338 < 500)
 A5 = C.Actor(patk=1000, patk_spd=400, matk=1, matk_spd=333, mp_max=1000, mp_regen_3s=0, weapon="SWORD", crit=0.0, hp_max=1000, hp_reserve=0.5)
 tot, _, casts = C.simulate(A5, D, {362: ac}, C.Policy((362,), 0), 20000)

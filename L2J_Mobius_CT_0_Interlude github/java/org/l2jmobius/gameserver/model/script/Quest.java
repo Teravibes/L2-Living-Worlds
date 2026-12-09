@@ -85,6 +85,7 @@ import org.l2jmobius.gameserver.model.actor.instance.Trap;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.events.Containers;
+import org.l2jmobius.gameserver.model.events.EventDispatcher;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.ListenerRegisterType;
 import org.l2jmobius.gameserver.model.events.ListenersContainer;
@@ -121,6 +122,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLogin;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLogout;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerProfessionCancel;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerProfessionChange;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerQuestPayout;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerSkillLearn;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerSummonSpawn;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerSummonTalk;
@@ -673,6 +675,9 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 		}
 	}
 	
+	/** The quest script running for the current notifyTalk/notifyEvent call, and whether that call already sent its payout event. */
+	private static final ThreadLocal<Object[]> PAYOUT_CALL = new ThreadLocal<>();
+	
 	/**
 	 * @param event
 	 * @param npc
@@ -681,6 +686,8 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	public void notifyEvent(String event, Npc npc, Player player)
 	{
 		String res = null;
+		final Object[] previous = PAYOUT_CALL.get();
+		PAYOUT_CALL.set(new Object[] { this, Boolean.FALSE });
 		try
 		{
 			res = onEvent(event, npc, player);
@@ -689,6 +696,10 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 		{
 			showError(player, e);
 			return;
+		}
+		finally
+		{
+			restorePayoutCall(previous);
 		}
 		
 		showResult(player, res, npc);
@@ -701,6 +712,8 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	public void notifyTalk(Npc npc, Player player)
 	{
 		String res = null;
+		final Object[] previous = PAYOUT_CALL.get();
+		PAYOUT_CALL.set(new Object[] { this, Boolean.FALSE });
 		try
 		{
 			final String startConditionHtml = getStartConditionHtml(player);
@@ -717,6 +730,10 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 		{
 			showError(player, e);
 			return;
+		}
+		finally
+		{
+			restorePayoutCall(previous);
 		}
 		
 		player.setLastQuestNpcObject(npc.getObjectId());
@@ -4599,6 +4616,38 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 		return enchantedItem.getEnchantLevel();
 	}
 	
+	/** Puts back the payout-call state that was current before a notifyTalk/notifyEvent call. */
+	private static void restorePayoutCall(Object[] previous)
+	{
+		if (previous == null)
+		{
+			PAYOUT_CALL.remove();
+		}
+		else
+		{
+			PAYOUT_CALL.set(previous);
+		}
+	}
+	
+	/** Marks the player as rewarded and, once per talk/event call, tells listeners a started quest paid out. */
+	private static void markPayout(Player player)
+	{
+		QuestState.markRewarded(player);
+		final Object[] call = PAYOUT_CALL.get();
+		if ((call == null) || (call[1] == Boolean.TRUE) || (player == null))
+		{
+			return;
+		}
+		
+		final Quest quest = (Quest) call[0];
+		final QuestState qs = player.getQuestState(quest.getName());
+		if ((qs != null) && qs.isStarted() && EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_QUEST_PAYOUT, player))
+		{
+			call[1] = Boolean.TRUE;
+			EventDispatcher.getInstance().notifyEventAsync(new OnPlayerQuestPayout(player, quest.getId(), quest.getName()), player);
+		}
+	}
+	
 	/**
 	 * Give Adena to the player.
 	 * @param player the player to whom to give the Adena
@@ -4607,7 +4656,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	 */
 	public static void giveAdena(Player player, int count, boolean applyRates)
 	{
-		QuestState.markRewarded(player);
+		markPayout(player);
 		if (applyRates)
 		{
 			rewardItems(player, Inventory.ADENA_ID, count);
@@ -4636,7 +4685,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	 */
 	public static void rewardItems(Player player, int itemId, int countValue)
 	{
-		QuestState.markRewarded(player);
+		markPayout(player);
 		if (countValue <= 0)
 		{
 			return;
@@ -5096,7 +5145,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	 */
 	public static void addExpAndSp(Player player, long exp, int sp)
 	{
-		QuestState.markRewarded(player);
+		markPayout(player);
 		long addExp = exp;
 		int addSp = sp;
 		

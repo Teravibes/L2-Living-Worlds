@@ -35,6 +35,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/spawns/SpawnSpread.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java"
@@ -85,6 +86,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/spawns/SpawnSpread.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java"
@@ -155,8 +157,10 @@ jobs:
             "java/org/l2jmobius/gameserver/handler/StockBoard.java" \
             "java/org/l2jmobius/gameserver/handler/CommunityBoardOverrides.java" \
             "java/org/l2jmobius/gameserver/managers/PlayerGearRules.java" \
+            "java/org/l2jmobius/gameserver/model/stats/HitChance.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java" \
+            "java/org/l2jmobius/gameserver/model/spawns/SpawnSpread.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomAlliedRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomCombatPotions.java" \
@@ -173,6 +177,7 @@ jobs:
             "java/org/l2jmobius/gameserver/modules/ModuleClans.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleIdRange.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleResourceType.java" \
+            "java/org/l2jmobius/gameserver/modules/MapEdits.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleResourceRegistry.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleValidator.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleDatabaseSpec.java" \
@@ -357,6 +362,7 @@ jobs:
           java -cp build/test-classes PhantomPartyDowntimeTest
           java -cp build/test-classes PhantomPartyCommandRulesTest
           java -cp build/test-classes PhantomMoveAsideTest
+          java -cp build/test-classes SpawnSpreadTest
           java -cp build/test-classes PhantomRaidRingTest
           java -cp build/test-classes PhantomAlliedRulesTest
           java -cp build/test-classes PhantomCasterPositioningTest
@@ -366,6 +372,7 @@ jobs:
           java -cp build/test-classes PhantomSpotRulesTest
           java -cp build/test-classes TradeAdParserTest
           java -cp build/test-classes ModuleFrameworkTest
+          java -cp build/test-classes MapEditsTest
           java -cp build/test-classes OutcomeResistTest
           java -cp build/test-classes ModuleLootShareTest
           java -cp build/test-classes LivingPopulationTest
@@ -375,6 +382,7 @@ jobs:
           java -cp build/test-classes BotStallsTest
           java -cp build/test-classes LivingClockTest
           java -cp build/test-classes ColdKillOverrideTest
+          java -cp build/test-classes HitChanceTest
           java -cp build/test-classes CommunityBoardOverridesTest
           java -cp build/test-classes MonsterLedgerTest
           java -cp build/test-classes SiegeCalendarTest

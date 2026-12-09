@@ -18,7 +18,9 @@ package org.l2jmobius.gameserver.model.teleporter;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.HashMap;
 import java.util.List;
+import java.util.function.Function;
 import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.config.PlayerConfig;
@@ -45,6 +47,7 @@ public class TeleportHolder
 	private final String _name;
 	private final TeleportType _type;
 	private final List<TeleportLocation> _teleportData = new ArrayList<>();
+	private final List<StatSet> _locationSets = new ArrayList<>(); // what each location was built from, kept for rebuild
 	
 	/**
 	 * Constructor
@@ -82,6 +85,42 @@ public class TeleportHolder
 	public void registerLocation(StatSet locData)
 	{
 		_teleportData.add(new TeleportLocation(_teleportData.size(), locData));
+		_locationSets.add(locData);
+	}
+	
+	/**
+	 * Rebuilds the locations in order with fresh ids (a location's id is its list index): used by module map edits at load time, before the
+	 * holder is in use.
+	 * @param edit asked for each location: {@code null} keeps it, an empty array deletes it, {@code {x, y, z}} moves it
+	 * @return how many locations were moved or deleted
+	 */
+	public int rebuild(Function<TeleportLocation, int[]> edit)
+	{
+		final List<StatSet> old = new ArrayList<>(_locationSets);
+		final List<TeleportLocation> oldLocations = new ArrayList<>(_teleportData);
+		_teleportData.clear();
+		_locationSets.clear();
+		int changed = 0;
+		for (int i = 0; i < old.size(); i++)
+		{
+			final int[] change = edit.apply(oldLocations.get(i));
+			if (change == null)
+			{
+				registerLocation(old.get(i));
+				continue;
+			}
+			
+			changed++;
+			if (change.length == 3)
+			{
+				final StatSet moved = new StatSet(new HashMap<>(old.get(i).getSet()));
+				moved.set("x", change[0]);
+				moved.set("y", change[1]);
+				moved.set("z", change[2]);
+				registerLocation(moved);
+			}
+		}
+		return changed;
 	}
 	
 	/**

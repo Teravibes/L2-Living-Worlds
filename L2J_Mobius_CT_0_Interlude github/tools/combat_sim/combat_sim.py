@@ -1,7 +1,7 @@
 """Single-target PvE combat simulator for L2J Mobius Interlude, using the server's own formulas and timings.
 
 Mechanics mirrored from the server source (Formulas.calcPhysDam / calcMagicDam / calcAtkSpd, Creature.useMagic):
-  physical skill  dmg = 76 * (PAtk * shot + power) * prox / PDef        (shot = 2 with soulshots)
+  physical skill  dmg = 76 * (PAtk + power) * shot * prox / PDef        (shot = 2 with soulshots)
   physical auto   dmg = 76 * PAtk * shot * prox / PDef
   magic skill     dmg = 91 * sqrt(MAtk * shot) / MDef * power           (shot = 2 spirit, 4 blessed)
   crit            physical about x2, magic x4
@@ -118,7 +118,7 @@ def skill_dmg(skill, actor, dummy, boost=1.0):
         base = 91 * math.sqrt(actor.matk * shot) / dummy.mdef * skill.power
         return base * (1 - actor.mcrit) + base * 4 * actor.mcrit_mul * actor.mcrit
     shot = 2 if actor.soulshot else 1
-    base = 76 * (actor.patk * shot + skill.power) * actor.prox / dummy.pdef
+    base = 76 * (actor.patk + skill.power) * shot * actor.prox / dummy.pdef
     # physical skills roll crit from the skill's own baseCritRate and STR (Formulas.calcCrit), not weapon crit or Focus
     crit = min(1.0, skill.base_crit * 10 * actor.str_bonus / 1000.0)
     return base * (1 - crit) + (base * 2 * actor.crit_mul * actor.crit_pos + actor.crit_add * 77 / dummy.pdef) * crit

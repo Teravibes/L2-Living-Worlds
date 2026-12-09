@@ -368,7 +368,13 @@ public class Weapon extends ItemTemplate
 			return;
 		}
 		
-		if (!onCritSkill.checkCondition(caster, target, false))
+		final Skill castSkill = ProcSkillOverride.Hook.resolve(caster, onCritSkill);
+		if (castSkill == null)
+		{
+			return;
+		}
+		
+		if (!castSkill.checkCondition(caster, target, false))
 		{
 			// Skill condition not met
 			return;
@@ -376,7 +382,7 @@ public class Weapon extends ItemTemplate
 		
 		try (CombatCapture.Trigger combatTrigger = CombatCapture.trigger())
 		{
-			onCritSkill.activateSkill(caster, Collections.singletonList(target));
+			castSkill.activateSkill(caster, Collections.singletonList(target));
 		}
 	}
 	
@@ -392,16 +398,16 @@ public class Weapon extends ItemTemplate
 			return;
 		}
 		
-		final Skill onMagicSkill = _skillsOnMagic.getSkill();
+		final Skill stockMagicSkill = _skillsOnMagic.getSkill();
 		
 		// Trigger only if both are good or bad magic.
-		if (trigger.hasNegativeEffect() != onMagicSkill.hasNegativeEffect())
+		if (trigger.hasNegativeEffect() != stockMagicSkill.hasNegativeEffect())
 		{
 			return;
 		}
 		
 		// No Trigger if not Magic Skill
-		if (!trigger.isMagic() && !onMagicSkill.isMagic())
+		if (!trigger.isMagic() && !stockMagicSkill.isMagic())
 		{
 			return;
 		}
@@ -416,9 +422,15 @@ public class Weapon extends ItemTemplate
 			return;
 		}
 		
-		if ((_skillsOnMagicCondition != null) && !_skillsOnMagicCondition.test(caster, target, onMagicSkill))
+		if ((_skillsOnMagicCondition != null) && !_skillsOnMagicCondition.test(caster, target, stockMagicSkill))
 		{
 			// Chance not met
+			return;
+		}
+		
+		final Skill onMagicSkill = ProcSkillOverride.Hook.resolve(caster, stockMagicSkill);
+		if (onMagicSkill == null)
+		{
 			return;
 		}
 		

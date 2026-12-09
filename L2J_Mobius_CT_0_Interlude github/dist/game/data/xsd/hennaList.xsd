@@ -41,6 +41,7 @@
 						<xs:attribute name="dyeName" type="xs:token" />
 						<xs:attribute name="dyeItemId" type="xs:positiveInteger" />
 						<xs:attribute name="dyeLevel" type="xs:positiveInteger" />
+						<xs:attribute name="listed" type="xs:boolean" />
 					</xs:complexType>
 				</xs:element>
 			</xs:sequence>

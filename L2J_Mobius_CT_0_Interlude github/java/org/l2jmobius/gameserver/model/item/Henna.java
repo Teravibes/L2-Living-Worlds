@@ -41,6 +41,7 @@ public class Henna
 	private final int _wearCount;
 	private final int _cancelFee;
 	private final int _cancelCount;
+	private final boolean _listed;
 	private final Set<PlayerClass> _wearClass;
 	
 	public Henna(StatSet set)
@@ -57,6 +58,7 @@ public class Henna
 		_wearCount = set.getInt("wear_count");
 		_cancelFee = set.getInt("cancel_fee");
 		_cancelCount = set.getInt("cancel_count");
+		_listed = set.getBoolean("listed", true);
 		_wearClass = new HashSet<>();
 	}
 	
@@ -154,6 +156,14 @@ public class Henna
 	public int getCancelCount()
 	{
 		return _cancelCount;
+	}
+	
+	/**
+	 * @return {@code false} if the dye is hidden from the Symbol Maker and bot dye lists (it can still be drawn by id).
+	 */
+	public boolean isListed()
+	{
+		return _listed;
 	}
 	
 	/**

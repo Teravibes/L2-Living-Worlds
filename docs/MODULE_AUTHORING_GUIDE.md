@@ -389,9 +389,10 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
     rows), any `.xml` name, subfolders scanned. Key: the route name; a skipped route skips its targets too. This is not
     the bot route folder `data/routes` read by `RouteData`.
   - `mapedits`: `<mapEdits>` files (no xsd), any `.xml` name, subfolders scanned, that hide or move stock data:
-    `<skipSpawn npc x y z/>` (one fixed spawn line, exact coordinates), `<skipSpawn npc zone/>` (that npc's lines in a spawn
-    block with this `zone`, or for a `zones="a;b;c"` group block its whole `zones` string), `<skipArea zone/>` (every npc
-    line of every block with that zone), `<teleport npc list x y z toX toY toZ/>` (move that location of a stock list) and
+    `<skipSpawn npc x y z/>` (one fixed spawn line, written with x, y, z: the only entry that skips a fixed line, even
+    inside a zoned block), `<skipSpawn npc zone/>` (that npc's area lines, written without x, y, z, in a spawn block with
+    this `zone`, or for a `zones="a;b;c"` group block its whole `zones` string), `<skipArea zone/>` (every area line of
+    every block with that zone; fixed lines in the block stay), `<teleport npc list x y z toX toY toZ/>` (move that location of a stock list) and
     `<teleport npc list x y z delete="true"/>`. A skip never touches the spawn files of the module that declares it; zone
     outlines still register. An entry that matches nothing, an unknown element or a missing attribute logs a warning and
     is ignored. With no module declaring `mapedits`, spawns and teleporters load exactly as stock.

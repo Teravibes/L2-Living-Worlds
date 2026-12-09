@@ -67,27 +67,31 @@ public class MapEditsTest
 		// Bad elements: unknown element, missing x/y/z, bad number, teleport without destination: one warning each, the good entry still loads.
 		check("four warnings", edits.warnings().size() == 4);
 		check("warning names file and line", edits.warnings().get(0).startsWith("b.xml:3:") && edits.warnings().get(1).startsWith("b.xml:4:"));
-		check("good entry after bad ones loads", edits.skipsSpawn(1, 1, 1, 1, "ok", null));
+		check("good entry after bad ones loads", edits.skipsSpawn(1, false, 1, 1, 1, "ok", null));
 
 		// Fixed match: exact npc and coordinates, from a stock file.
-		check("fixed match", edits.skipsSpawn(20015, 10, 20, 30, null, null));
-		check("fixed: other z does not match", !edits.skipsSpawn(20015, 10, 20, 31, null, null));
-		check("fixed: other npc does not match", !edits.skipsSpawn(20017, 10, 20, 30, null, null));
-		check("fixed match applies to another module's file", edits.skipsSpawn(20015, 10, 20, 30, null, "other"));
-		check("a line that matches twice is skipped twice", edits.skipsSpawn(20015, 10, 20, 30, null, null));
+		check("fixed match", edits.skipsSpawn(20015, true, 10, 20, 30, null, null));
+		check("fixed: other z does not match", !edits.skipsSpawn(20015, true, 10, 20, 31, null, null));
+		check("fixed: other npc does not match", !edits.skipsSpawn(20017, true, 10, 20, 30, null, null));
+		check("fixed match applies to another module's file", edits.skipsSpawn(20015, true, 10, 20, 30, null, "other"));
+		check("a line that matches twice is skipped twice", edits.skipsSpawn(20015, true, 10, 20, 30, null, null));
 
 		// Zone match, npc plus zone.
-		check("zone match", edits.skipsSpawn(20016, 0, 0, 0, "z1", null));
-		check("zone match needs the npc", !edits.skipsSpawn(20018, 0, 0, 0, "z1", null));
-		check("zone match needs the zone", !edits.skipsSpawn(20016, 0, 0, 0, "z2", null));
+		check("zone match", edits.skipsSpawn(20016, false, 0, 0, 0, "z1", null));
+		check("zone match needs the npc", !edits.skipsSpawn(20018, false, 0, 0, 0, "z1", null));
+		check("zone match needs the zone", !edits.skipsSpawn(20016, false, 0, 0, 0, "z2", null));
 
 		// Area and group zones: the whole zones string.
-		check("group zones match as a whole string", edits.skipsSpawn(555, 0, 0, 0, "a;b;c", null));
-		check("a single member of a group string does not match", !edits.skipsSpawn(555, 0, 0, 0, "a", null));
+		check("group zones match as a whole string", edits.skipsSpawn(555, false, 0, 0, 0, "a;b;c", null));
+		check("a single member of a group string does not match", !edits.skipsSpawn(555, false, 0, 0, 0, "a", null));
+
+		// A fixed line inside a zoned block survives zone and area skips; only the exact x, y, z entry hits it.
+		check("fixed line in a zoned block survives skipArea and npc+zone skips", !edits.skipsSpawn(20016, true, 5, 5, 5, "z1", null) && !edits.skipsSpawn(555, true, 5, 5, 5, "a;b;c", null));
+		check("the xyz skip still hits a fixed line in a zoned block", edits.skipsSpawn(20015, true, 10, 20, 30, "z1", null));
 
 		// Own module exemption.
-		check("a module's own line is never skipped", !edits.skipsSpawn(20015, 10, 20, 30, null, "pack"));
-		check("own zone line is never skipped", !edits.skipsSpawn(555, 0, 0, 0, "a;b;c", "pack"));
+		check("a module's own line is never skipped", !edits.skipsSpawn(20015, true, 10, 20, 30, null, "pack"));
+		check("own zone line is never skipped", !edits.skipsSpawn(555, false, 0, 0, 0, "a;b;c", "pack"));
 
 		// Teleports: move, delete, no match.
 		final MapEdits.TeleportPatch move = edits.teleportPatch(30006, "Other", 1, 2, 3);
@@ -101,7 +105,7 @@ public class MapEditsTest
 		check("one unmatched teleport entry", edits.unmatched(false).size() == 1 && edits.unmatched(false).get(0).contains("list=Gone"));
 
 		// Counts per module.
-		check("spawn summary counts lines and areas", edits.summaries(true).equals(List.of("Module 'pack' skipped 4 spawn lines, 2 areas")));
+		check("spawn summary counts lines and areas", edits.summaries(true).equals(List.of("Module 'pack' skipped 5 spawn lines, 2 areas")));
 		check("teleport summary", edits.summaries(false).equals(List.of("Module 'pack' 2 teleports moved or deleted")));
 
 		if (failures > 0)

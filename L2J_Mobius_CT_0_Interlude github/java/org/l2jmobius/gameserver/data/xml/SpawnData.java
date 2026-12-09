@@ -572,6 +572,7 @@ public class SpawnData implements IXmlReader
 								int x = 0;
 								int y = 0;
 								int z = 0;
+								boolean fixedLine = true; // written with x, y and z, as opposed to an area line inside the block's zone
 								
 								try
 								{
@@ -582,6 +583,7 @@ public class SpawnData implements IXmlReader
 								catch (NullPointerException npe)
 								{
 									// x, y, z can be unspecified, if this spawn is territory based, do nothing.
+									fixedLine = false;
 								}
 								
 								if ((x == 0) && (y == 0) && (territoryName == null)) // Both coordinates and zone are unspecified.
@@ -591,7 +593,7 @@ public class SpawnData implements IXmlReader
 								}
 								
 								// A module's mapedits file can skip this line (never its own lines); its territories above still registered.
-								if (!mapEdits.isEmpty() && mapEdits.skipsSpawn(templateId, x, y, z, territoryNames != null ? zonesValue : territoryName, ownerModule))
+								if (!mapEdits.isEmpty() && mapEdits.skipsSpawn(templateId, fixedLine, x, y, z, territoryNames != null ? zonesValue : territoryName, ownerModule))
 								{
 									continue;
 								}

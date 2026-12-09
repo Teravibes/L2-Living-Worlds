@@ -302,16 +302,22 @@ public final class MapEdits
 	/**
 	 * Asks whether a stock or foreign spawn line is skipped, and records the match.
 	 * @param npc the line's npc id
-	 * @param x the line's x ({@code 0} for a zone line)
+	 * @param fixed {@code true} when the line was written with x, y and z (not inferred from zero): zone and area entries never skip such a line
+	 * @param x the line's x
 	 * @param y the line's y
 	 * @param z the line's z
 	 * @param zone the block's {@code zone} attribute, or the whole {@code zones} string of a group block, {@code null} for none
 	 * @param ownerModule the module whose file holds the line, {@code null} for a stock file: a module never skips its own lines
 	 * @return {@code true} if the line is skipped
 	 */
-	public boolean skipsSpawn(int npc, int x, int y, int z, String zone, String ownerModule)
+	public boolean skipsSpawn(int npc, boolean fixed, int x, int y, int z, String zone, String ownerModule)
 	{
-		boolean skipped = hit(_fixed.get(npc + ":" + x + ":" + y + ":" + z), ownerModule);
+		if (fixed)
+		{
+			return hit(_fixed.get(npc + ":" + x + ":" + y + ":" + z), ownerModule); // a fixed line is skipped only by an exact x, y, z entry
+		}
+		
+		boolean skipped = false;
 		if (zone != null)
 		{
 			skipped |= hit(_byNpcZone.get(npc + ":" + zone), ownerModule);

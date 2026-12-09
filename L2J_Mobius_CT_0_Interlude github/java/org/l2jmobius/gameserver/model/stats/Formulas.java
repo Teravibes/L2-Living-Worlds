@@ -1676,21 +1676,8 @@ public class Formulas
 			return false;
 		}
 		
-		double chance = 0;
-		switch (val)
-		{
-			case 1:
-			{
-				chance = (BaseStat.STR).calcBonus(actor);
-				break;
-			}
-			case 4:
-			{
-				chance = (BaseStat.INT).calcBonus(actor);
-				break;
-			}
-		}
-		
+		// Skills 330/331 add 2 to SKILL_CRITICAL; the chance is that value times the STR (or INT for mages) bonus, in percent.
+		double chance = val * (actor.asPlayer().isMageClass() ? BaseStat.INT : BaseStat.STR).calcBonus(actor);
 		chance *= actor.getStat().calcStat(Stat.SKILL_CRITICAL_PROBABILITY, 1, null, null);
 		return (Rnd.get(100) < (chance * ClassBalanceConfig.SKILL_MASTERY_CHANCE_MULTIPLIERS[actor.asPlayer().getPlayerClass().getId()]));
 	}

@@ -11,8 +11,8 @@ the project's combat AI notes). Off by default.
 3. The files are in `game/log/combat-recordings` as `combat-<date>-<part>.jsonl.gz`. Send those files.
 4. Do not send `recorder-id.txt`. Keep it: it gives the same character the same id in every recording.
 
-Recording stops by itself when the folder reaches `MaxTotalMegabytes`. Send the files and delete them to record
-again. No account names, character names or chat are written.
+Recording pauses by itself when the folder reaches `MaxTotalMegabytes` (nothing is captured while paused). Send
+the files and delete them: recording resumes within a minute. No account names, character names or chat are written.
 
 ## Who is recorded
 
@@ -25,8 +25,8 @@ One JSON object per line. The field `r` says what the line is.
 
 | r | When | Content |
 |---|---|---|
-| `head` | start of every file | schema version, module version, random install id |
-| `act` | a player decision: a skill, an item skill such as a potion, the start of an attack, a move click in a fight | the action, the state before it, the options the player had, the last 6 actions |
+| `head` | start of every file | schema version, module version, random install id, pack version (`game`, from the launcher's `version.txt`) and `jarTime` (when GameServer.jar was built) |
+| `act` | a player decision: a skill, an item skill such as a potion, the start of an attack, a move click in a fight or, before the pull, while targeting a live monster close by | the action, the state before it, the options the player had, the last 6 actions |
 | `tick` | once a second in a fight | what the player was busy with (`casting`, `attacking`, `moving`, `disabled`, `sitting`, `dead` or `free`) and the state; options only when `free` |
 | `out` | `OutcomeSeconds` after an `act` | damage dealt (and by the pet) and taken, kills, death, HP/MP/CP change, the target's HP change |
 | `fight` | when a fight ends (`quiet`, `died`, `logout`) | length, damage, kills, death, experience gained, number of monsters, raid, PvP |
@@ -48,21 +48,32 @@ Fields of an `act`:
   who it hits: `me`, `party`, `other`, `none`, and `angle`: 0 is in front of it, 180 behind), party members, and
   other players that are flagged, red or targeting the player.
 - `opts`: every active skill with `ready` (not on cooldown), `reuse` left in ms, `mp` cost and `mpOk`, range,
-  magic, debuff, toggle and whether the toggle is on. The skill the player chose is always in this list.
+  magic, debuff, toggle and whether the toggle is on, and `use`: whether it could be used on the action's target (self
+  skills on the player) right now, from the same check the bots use (`PhantomCombatActions.availability`): `now`,
+  `approach` (after walking closer or into sight), `no` (cooldown, MP, HP, charges, reagent, silence, weapon or the
+  skill's conditions), `no_target` or `unknown`. The skill the player chose is always in this list.
 - `potions`: potions and elixirs in the bag with count and reuse left.
 - `hist`: the last 6 actions with how many ms ago.
 - `ctx`: `olympiad`, `pvp`, `raid`, `party` or `solo`.
 
 Rows are joined by `ses` (one login), `p` (the character's pseudonym), `fight` and `seq`.
 
+Every monster, party member, other player and pet in a record has an `eid`: a short salted id that stays the same for
+the whole server run, so the action's target (`act.eid`) can be found among the nearby monsters, party members and
+players (the candidate targets). Those entries also carry `dx` and `dy`, their position relative to the player, so a
+move can be read as away from or into the pack.
+
 ## Notes
 
-- An attack is one decision when it starts or switches target. Further swings on the same target, and the attack
+- An attack is one decision when it starts or switches target (an approximation: the attack request itself has no
+  module event). Further swings on the same target, and the attack
   resuming by itself after a skill, are not new decisions.
 - Potions arrive through their item skill (`kind` `item`); the item id is looked up from the skill. Herbs are
   `kind` `herb` with `ctrl` `pickup`: they are not decisions.
 - A monster counts as fighting the player (`onMe`) when the player is its target, its attack target or its most hated.
-- Files are written by one background thread with a bounded queue; when the queue is full records are dropped and
+- The skill event fires when the cast begins, before its cooldown and MP are taken, so the state is the one the player
+  decided in. Rejected requests and interrupted casts are not recorded (no module event for them).
+- Files are written by one background thread with a bounded queue (5,000 records, about 10 MB); when the queue is full records are dropped and
   counted in `stats`.
 - `tools/combat_recordings_summary.py` prints a short summary of one or more files to check a recording.
 - Change `SCHEMA` in the script when a field changes meaning.

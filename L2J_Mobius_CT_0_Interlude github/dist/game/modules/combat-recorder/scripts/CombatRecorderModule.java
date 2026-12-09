@@ -53,6 +53,8 @@ import java.util.zip.GZIPOutputStream;
 
 import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.data.xml.ItemData;
+import org.l2jmobius.gameserver.managers.PhantomCombatActions;
+import org.l2jmobius.gameserver.managers.PhantomCombatPolicy;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
@@ -73,6 +75,7 @@ import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
+import org.l2jmobius.gameserver.model.skill.targets.TargetType;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.modules.GameModule;
 import org.l2jmobius.gameserver.modules.ModuleContext;
@@ -98,8 +101,8 @@ import org.l2jmobius.gameserver.taskmanagers.AutoPotionTaskManager;
 public class CombatRecorderModule implements GameModule
 {
 	private static final Logger LOGGER = Logger.getLogger(CombatRecorderModule.class.getName());
-	private static final String SCHEMA = "combat-recorder/2";
-	private static final String MODULE_VERSION = "0.1.2";
+	private static final String SCHEMA = "combat-recorder/3";
+	private static final String MODULE_VERSION = "0.1.3";
 	private static final Path DIR = Paths.get("log", "combat-recordings");
 	private static final int HISTORY = 6;
 	private static final int MAX_NEAR_MONSTERS = 12;
@@ -121,7 +124,13 @@ public class CombatRecorderModule implements GameModule
 	/** Item skill id to the item it comes from, and whether that item is a herb (used by itself on pick up). */
 	private static final Map<Integer, Integer> ITEM_OF_SKILL = new ConcurrentHashMap<>();
 	private static final Map<Integer, Boolean> HERB_SKILL = new ConcurrentHashMap<>();
-	private static final BlockingQueue<String> QUEUE = new LinkedBlockingQueue<>(50000);
+	private static final BlockingQueue<String> QUEUE = new LinkedBlockingQueue<>(5000); // about 10 MB at most
+	/** Entity ids: object id to a short salted id, the same for the whole server run. */
+	private static final Map<Integer, String> EIDS = new ConcurrentHashMap<>();
+	/** The recordings folder is full: nothing is captured until files are removed. */
+	private static volatile boolean _full;
+	private static String _gameVersion = "unknown";
+	private static long _jarTime;
 	private static final AtomicLong WRITTEN = new AtomicLong();
 	private static final AtomicLong DROPPED = new AtomicLong();
 	private static final AtomicLong FIGHTS = new AtomicLong();
@@ -219,6 +228,7 @@ public class CombatRecorderModule implements GameModule
 			return;
 		}
 		_serverSession = shortId();
+		readGameVersion();
 		for (ItemTemplate template : ItemData.getInstance().getAllItems())
 		{
 			if ((template == null) || (template.getSkills() == null))
@@ -272,7 +282,7 @@ public class CombatRecorderModule implements GameModule
 	/** @return the player if it is a real, connected player that is not driven by any bot logic; otherwise null */
 	private static Player human(Creature creature)
 	{
-		if ((creature == null) || !creature.isPlayer())
+		if (_full || (creature == null) || !creature.isPlayer())
 		{
 			return null;
 		}
@@ -400,17 +410,22 @@ public class CombatRecorderModule implements GameModule
 		{
 			return;
 		}
-		final Rec rec = RECS.get(player.getObjectId());
-		if (rec == null)
-		{
-			return;
-		}
+		final Rec rec = rec(player);
 		final long now = System.currentTimeMillis();
 		synchronized (rec)
 		{
-			if ((rec.fightId == 0) || ((now - rec.lastMoveTime) < MOVE_REPEAT_MS))
+			if ((now - rec.lastMoveTime) < MOVE_REPEAT_MS)
 			{
 				return;
+			}
+			if (rec.fightId == 0)
+			{
+				// Before the pull: kept only while the player targets a live monster close by (stepping into or out of position).
+				final WorldObject aim = player.getTarget();
+				if ((aim == null) || !aim.isAttackable() || aim.asAttackable().isDead() || (player.calculateDistance2D(aim) > _nearRadius))
+				{
+					return;
+				}
 			}
 			rec.lastMoveTime = now;
 			final WorldObject focus = player.getTarget();
@@ -594,6 +609,10 @@ public class CombatRecorderModule implements GameModule
 			}
 		}
 		a.str("tgt", relation(player, target));
+		if ((target != null) && (target != player))
+		{
+			a.str("eid", eid(target));
+		}
 		if (((kind == K_ATTACK) || (kind == K_SKILL)) && hostile(target, player))
 		{
 			a.bool("switch", isSwitch(rec, player, target));
@@ -606,7 +625,7 @@ public class CombatRecorderModule implements GameModule
 		j.obj("self", self(player));
 		j.obj("target", targetOf(player, target));
 		j.obj("around", around(player));
-		j.arr("opts", options(player));
+		j.arr("opts", options(player, target));
 		j.arr("potions", potions(player));
 		j.arr("hist", history(rec, now));
 		j.str("ctx", context(player, target));
@@ -833,6 +852,7 @@ public class CombatRecorderModule implements GameModule
 		{
 			return t;
 		}
+		t.str("eid", eid(target)).num("dx", target.getX() - player.getX()).num("dy", target.getY() - player.getY());
 		t.num("dist", Math.round(player.calculateDistance2D(target))).num("lvl", target.getLevel()).num("hp", pct(target.getCurrentHp(), target.getMaxHp()));
 		t.bool("casting", target.isCastingNow()).bool("onMe", target.isAttackable() ? hitsMe(target.asAttackable(), player) : (target.getTarget() == player)).bool("dead", target.isDead());
 		if (target.isAttackable())
@@ -881,7 +901,7 @@ public class CombatRecorderModule implements GameModule
 			}
 			if (list.size() < MAX_NEAR_MONSTERS)
 			{
-				list.add(new J().num("npc", m.getId()).num("lvl", m.getLevel()).num("hp", pct(m.getCurrentHp(), m.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(m))).bool("onMe", hitsMe(m, player)).bool("fighting", m.isInCombat()).bool("raid", m.isRaid()));
+				list.add(new J().str("eid", eid(m)).num("npc", m.getId()).num("dx", m.getX() - player.getX()).num("dy", m.getY() - player.getY()).num("lvl", m.getLevel()).num("hp", pct(m.getCurrentHp(), m.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(m))).bool("onMe", hitsMe(m, player)).bool("fighting", m.isInCombat()).bool("raid", m.isRaid()));
 			}
 		}
 		a.num("mobs", mobs.size()).num("mobsOnMe", onMe).num("mobsFighting", fighting).arr("near", list);
@@ -905,7 +925,7 @@ public class CombatRecorderModule implements GameModule
 			final double facing = (raid.getHeading() / 65536.0) * 360.0;
 			final double toMe = Math.toDegrees(Math.atan2(player.getY() - raid.getY(), player.getX() - raid.getX()));
 			double diff = Math.abs(((toMe - facing) % 360 + 540) % 360 - 180);
-			a.obj("raid", new J().num("npc", raid.getId()).num("hp", pct(raid.getCurrentHp(), raid.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(raid))).str("on", on).num("angle", Math.round(diff)).bool("casting", raid.isCastingNow()));
+			a.obj("raid", new J().str("eid", eid(raid)).num("npc", raid.getId()).num("hp", pct(raid.getCurrentHp(), raid.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(raid))).str("on", on).num("angle", Math.round(diff)).bool("casting", raid.isCastingNow()));
 		}
 		final Party party = player.getParty();
 		if (party != null)
@@ -917,7 +937,7 @@ public class CombatRecorderModule implements GameModule
 				{
 					continue;
 				}
-				members.add(new J().num("cls", m.getPlayerClass().getId()).num("lvl", m.getLevel()).num("hp", pct(m.getCurrentHp(), m.getMaxHp())).num("mp", pct(m.getCurrentMp(), m.getMaxMp())).num("dist", Math.round(player.calculateDistance2D(m))).bool("dead", m.isDead()).bool("bot", PhantomManager.getInstance().isPhantom(m)).bool("leader", party.getLeader() == m));
+				members.add(new J().str("eid", eid(m)).num("cls", m.getPlayerClass().getId()).num("dx", m.getX() - player.getX()).num("dy", m.getY() - player.getY()).num("lvl", m.getLevel()).num("hp", pct(m.getCurrentHp(), m.getMaxHp())).num("mp", pct(m.getCurrentMp(), m.getMaxMp())).num("dist", Math.round(player.calculateDistance2D(m))).bool("dead", m.isDead()).bool("bot", PhantomManager.getInstance().isPhantom(m)).bool("leader", party.getLeader() == m));
 			}
 			a.arr("party", members);
 		}
@@ -931,7 +951,7 @@ public class CombatRecorderModule implements GameModule
 				{
 					break;
 				}
-				list2.add(new J().num("cls", o.getPlayerClass().getId()).num("lvl", o.getLevel()).num("hp", pct(o.getCurrentHp(), o.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(o))).bool("onMe", o.getTarget() == player).bool("bot", PhantomManager.getInstance().isPhantom(o)).num("flag", o.getPvpFlag()).num("karma", o.getKarma()));
+				list2.add(new J().str("eid", eid(o)).num("cls", o.getPlayerClass().getId()).num("dx", o.getX() - player.getX()).num("dy", o.getY() - player.getY()).num("lvl", o.getLevel()).num("hp", pct(o.getCurrentHp(), o.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(o))).bool("onMe", o.getTarget() == player).bool("bot", PhantomManager.getInstance().isPhantom(o)).num("flag", o.getPvpFlag()).num("karma", o.getKarma()));
 			}
 			a.arr("players", list2);
 		}
@@ -939,7 +959,7 @@ public class CombatRecorderModule implements GameModule
 	}
 
 	/** @return every active skill the player knows, with whether it could be used right now */
-	private static List<J> options(Player player)
+	private static List<J> options(Player player, Creature target)
 	{
 		final List<J> list = new ArrayList<>();
 		final double mp = player.getCurrentMp();
@@ -957,9 +977,37 @@ public class CombatRecorderModule implements GameModule
 			{
 				o.bool("on", player.isAffectedBySkill(sk.getId()));
 			}
+			o.str("use", usable(player, target, sk));
 			list.add(o);
 		}
 		return list;
+	}
+
+	/**
+	 * @return whether the skill could be used on this target right now: now (castable here), approach (castable after
+	 *         walking closer or into sight), no (cooldown, MP, HP, charges, reagent, silence, weapon or target rules),
+	 *         no_target (needs a target and there is none) or unknown (the check failed)
+	 */
+	private static String usable(Player player, Creature target, Skill skill)
+	{
+		try
+		{
+			final Creature on = (skill.getTargetType() == TargetType.SELF) ? player : target;
+			if (on == null)
+			{
+				return "no_target";
+			}
+			final PhantomCombatPolicy.Availability availability = PhantomCombatActions.availability(player, on, skill, player.getCharges());
+			if (availability == PhantomCombatPolicy.Availability.READY_NOW)
+			{
+				return "now";
+			}
+			return (availability == PhantomCombatPolicy.Availability.APPROACHABLE) ? "approach" : "no";
+		}
+		catch (Exception e)
+		{
+			return "unknown";
+		}
 	}
 
 	private static List<J> potions(Player player)
@@ -1025,6 +1073,10 @@ public class CombatRecorderModule implements GameModule
 
 	private static void tick()
 	{
+		if (_full)
+		{
+			return;
+		}
 		final long now = System.currentTimeMillis();
 		for (Iterator<Rec> it = RECS.values().iterator(); it.hasNext();)
 		{
@@ -1070,7 +1122,7 @@ public class CombatRecorderModule implements GameModule
 					if ("free".equals(busy))
 					{
 						// Only a free player could have acted but chose not to: the options show what was available.
-						j.arr("opts", options(live)).arr("potions", potions(live));
+						j.arr("opts", options(live, target)).arr("potions", potions(live));
 					}
 					j.arr("hist", history(rec, now)).str("ctx", context(live, target));
 					emit(j);
@@ -1171,10 +1223,21 @@ public class CombatRecorderModule implements GameModule
 		int part = 0;
 		final String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss").format(new Date());
 		boolean full = false;
+		long fullCheck = 0;
 		while (true)
 		{
 			try
 			{
+				if (full && ((System.currentTimeMillis() - fullCheck) > 60000))
+				{
+					fullCheck = System.currentTimeMillis();
+					if (folderBytes() < _maxTotalBytes)
+					{
+						full = false;
+						_full = false;
+						LOGGER.info("Combat recorder: " + DIR + " has room again, recording resumed.");
+					}
+				}
 				final String line = QUEUE.poll(1, TimeUnit.SECONDS);
 				if (line == null)
 				{
@@ -1203,15 +1266,17 @@ public class CombatRecorderModule implements GameModule
 					if (folderBytes() >= _maxTotalBytes)
 					{
 						full = true;
+						_full = true;
+						fullCheck = System.currentTimeMillis();
 						DROPPED.incrementAndGet();
-						LOGGER.warning("Combat recorder: " + DIR + " reached MaxTotalMegabytes, recording stopped. Send the files and delete them to record more.");
+						LOGGER.warning("Combat recorder: " + DIR + " reached MaxTotalMegabytes, recording paused. Send the files and delete them; recording resumes within a minute.");
 						continue;
 					}
 					part++;
 					final Path file = DIR.resolve("combat-" + stamp + "-" + part + ".jsonl.gz");
 					counter = new Counting(Files.newOutputStream(file));
 					writer = new BufferedWriter(new OutputStreamWriter(new GZIPOutputStream(counter, 65536, true), StandardCharsets.UTF_8), 65536);
-					final J head = new J().str("r", "head").str("schema", SCHEMA).str("module", MODULE_VERSION).str("install", _installId).str("srv", _serverSession).num("part", part).num("t", System.currentTimeMillis());
+					final J head = new J().str("r", "head").str("schema", SCHEMA).str("module", MODULE_VERSION).str("install", _installId).str("srv", _serverSession).str("game", _gameVersion).num("jarTime", _jarTime).num("part", part).num("t", System.currentTimeMillis());
 					writer.write(head.toString());
 					writer.write('\n');
 				}
@@ -1276,6 +1341,50 @@ public class CombatRecorderModule implements GameModule
 	// ---------------------------------------------------------------------
 	// Ids
 
+	/** The pack's version (launcher version.txt) and the time GameServer.jar was built, so recordings of different builds are not mixed. */
+	private static void readGameVersion()
+	{
+		for (String name : new String[]
+		{
+			"../launcher/version.txt",
+			"../LivingWorldLauncher/version.txt",
+			"../version.txt",
+			"version.txt"
+		})
+		{
+			try
+			{
+				final Path file = Paths.get(name);
+				if (Files.isRegularFile(file))
+				{
+					final String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).trim();
+					if (!text.isEmpty() && (text.length() < 64))
+					{
+						_gameVersion = text;
+						break;
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				// try the next place
+			}
+		}
+		for (String name : new String[]
+		{
+			"../libs/GameServer.jar",
+			"libs/GameServer.jar"
+		})
+		{
+			final File jar = new File(name);
+			if (jar.isFile())
+			{
+				_jarTime = jar.lastModified();
+				break;
+			}
+		}
+	}
+
 	/** Loads (or creates) this install's random id and the salt that turns character ids into pseudonyms. */
 	private static void loadIdentity() throws IOException
 	{
@@ -1323,6 +1432,16 @@ public class CombatRecorderModule implements GameModule
 		{
 			return "x" + Integer.toHexString(objectId ^ 0x5bd1e995);
 		}
+	}
+
+	/** @return a short id for a monster, player or pet, the same for the whole server run and salted like the pseudonyms */
+	private static String eid(WorldObject object)
+	{
+		if (EIDS.size() > 50000)
+		{
+			EIDS.clear();
+		}
+		return EIDS.computeIfAbsent(object.getObjectId(), id -> pseudonym(id ^ 0x2f6b3a91).substring(0, 8));
 	}
 
 	private static String shortId()

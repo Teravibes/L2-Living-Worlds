@@ -341,6 +341,7 @@ public class HotColdHandoff
 		private long _watchExp;
 		private String _watchActivity;
 		private boolean _watchLogged;
+		private OlympiadWalk _olympiadWalk; // a hunter walking to the Grand Olympiad Manager before it signs up (null = not walking); game thread, under the bot's lock
 		private int _stuckStage; // 0 = not acted on, 1 = hopped once: still stuck a threshold later it goes to town
 		private long _hopAt; // when the watchdog hopped it (0 = none): the hop's own move is not a sign of life for a few seconds
 		private volatile boolean _unstuckPending; // the watchdog sent it to town: the next live step plans that trip, with or without a scroll
@@ -1732,6 +1733,10 @@ public class HotColdHandoff
 			bot.getDecisions().addTick(now, events);
 			entry._applied = null;
 			return;
+		}
+		if ((entry._olympiadWalk != null) && olympiadWalk(entry, player, bot, now))
+		{
+			return; // walking to the Grand Olympiad Manager to sign up
 		}
 		final StoreVisitor visitor = _storeVisitor;
 		if ((visitor != null) && _visiting.contains(bot.getId()) && visitor.visit(bot, player, now, spot -> walkInTown(entry, player, bot, spot, now, 60.0)))
@@ -3613,12 +3618,53 @@ public class HotColdHandoff
 		LivingStateCapture.captureOlympiadTokens(bot, player);
 	}
 
+	/** The Grand Olympiad Manager's NPC id. */
+	private static final int OLYMPIAD_MANAGER_ID = 31688;
+	/** A hunter registers at the manager only if it stands this near one (planar): it hunts around its town. */
+	static final double OLYMPIAD_WALK_RANGE = 4000.0;
+
+	/** A hot noble walking to the Olympiad Manager before it signs up: the manager, which match it wants, the town it walks in, and since when (sim time). */
+	private static final class OlympiadWalk
+	{
+		private final Point _manager;
+		private final boolean _classed;
+		private final String _town;
+		private final long _since;
+		private boolean _idled;
+
+		private OlympiadWalk(Point manager, boolean classed, String town, long since)
+		{
+			_manager = manager;
+			_classed = classed;
+			_town = town;
+			_since = since;
+		}
+	}
+
+	/** @return the Grand Olympiad Manager's spawn nearest the character within {@link #OLYMPIAD_WALK_RANGE}, or null when none stands that near */
+	private static Point olympiadManagerNear(Player player)
+	{
+		Point best = null;
+		double bestDistance = OLYMPIAD_WALK_RANGE;
+		for (org.l2jmobius.gameserver.model.spawns.Spawn spawn : org.l2jmobius.gameserver.data.SpawnTable.getInstance().getSpawns(OLYMPIAD_MANAGER_ID))
+		{
+			final double distance = HandoffPolicy.planarDistance(player.getX(), player.getY(), spawn.getX(), spawn.getY());
+			if (distance <= bestDistance)
+			{
+				bestDistance = distance;
+				best = new Point(spawn.getX(), spawn.getY(), spawn.getZ());
+			}
+		}
+		return best;
+	}
+
 	/**
 	 * Signs a hot noble up in the REAL Olympiad queue as a player does (the stock registration, on the game thread), for the match its cold plan
 	 * picked. The server matches it with whoever else is queued; the points and results are the server's. It stays hot until its game ends or the queue
 	 * drops it ({@link HotOlympiad}). Refused for a bot in a party, a pilot, or one the cold model keeps cold (a raid, a siege, a clan quest, logged off).
-	 * There is no festival flag on a bot, so none is checked.<br>
-	 * shortcut: it signs up where it stands (no walk to an Olympiad Manager); upgrade when bots visit one.
+	 * There is no festival flag on a bot, so none is checked. A hunter with a Grand Olympiad Manager near it first walks to the manager's front and signs up
+	 * there ({@link #olympiadWalk}); one with none near registers where it stands.<br>
+	 * shortcut: a hunter far from every manager (out in the field) registers where it stands, no trip to town; upgrade by sending it to town first.
 	 * @param bot a hot bot
 	 * @param wantsClassed its pick, as the cold round's dice give it
 	 */
@@ -3634,16 +3680,20 @@ public class HotColdHandoff
 		{
 			try
 			{
-				if ((_hot.get(bot.getId()) != entry) || player.isDead() || _olympiad.containsKey(bot.getId()) || (HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)] != HotOlympiad.Stage.IDLE))
+				synchronized (bot)
 				{
-					return;
-				}
-				final int points = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.points(player.getObjectId(), bot.getClassId(), bot.getName());
-				final ColdOlympiad.MatchKind kind = ColdOlympiad.matchKind(points, wantsClassed);
-				if ((kind != ColdOlympiad.MatchKind.NONE) && PhantomOlympiadBridge.register(player, kind == ColdOlympiad.MatchKind.CLASSED))
-				{
-					_olympiad.put(bot.getId(), new Signed());
-					bot.getDecisions().add(LivingClock.now(), "olympiad", "Signed up for " + ((kind == ColdOlympiad.MatchKind.CLASSED) ? "a class match" : "a non-class match") + " in the real Grand Olympiad (stays live until its game ends)");
+					if ((_hot.get(bot.getId()) != entry) || player.isDead() || _olympiad.containsKey(bot.getId()) || (entry._olympiadWalk != null) || (HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)] != HotOlympiad.Stage.IDLE))
+					{
+						return;
+					}
+					final Point manager = (bot.getTown() == null) ? null : olympiadManagerNear(player);
+					if (manager == null)
+					{
+						registerOlympiad(bot, entry, player, wantsClassed);
+						return;
+					}
+					entry._olympiadWalk = new OlympiadWalk(manager, wantsClassed, bot.getTown(), LivingClock.now());
+					bot.getDecisions().add(LivingClock.now(), "olympiad", "Walks to the Grand Olympiad Manager to sign up");
 				}
 			}
 			catch (Exception e)
@@ -3651,6 +3701,63 @@ public class HotColdHandoff
 				LOGGER.log(Level.WARNING, "LivingPopulation: Olympiad sign-up failed for bot " + bot.getId() + ": " + e.getMessage(), e);
 			}
 		});
+	}
+
+	/** The registration itself, once the bot stands where it signs up. Game thread, under the bot's lock. */
+	private void registerOlympiad(ColdBot bot, HotEntry entry, Player player, boolean wantsClassed)
+	{
+		if ((_hot.get(bot.getId()) != entry) || player.isDead() || _olympiad.containsKey(bot.getId()) || (HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)] != HotOlympiad.Stage.IDLE))
+		{
+			return;
+		}
+		final int points = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.points(player.getObjectId(), bot.getClassId(), bot.getName());
+		final ColdOlympiad.MatchKind kind = ColdOlympiad.matchKind(points, wantsClassed);
+		if ((kind != ColdOlympiad.MatchKind.NONE) && PhantomOlympiadBridge.register(player, kind == ColdOlympiad.MatchKind.CLASSED))
+		{
+			_olympiad.put(bot.getId(), new Signed());
+			bot.getDecisions().add(LivingClock.now(), "olympiad", "Signed up for " + ((kind == ColdOlympiad.MatchKind.CLASSED) ? "a class match" : "a non-class match") + " in the real Grand Olympiad (stays live until its game ends)");
+		}
+	}
+
+	/**
+	 * One tick of a hunter's walk to the Grand Olympiad Manager: it stops hunting, walks to its own place in front of the manager like it does to a class
+	 * master, stands there a while and signs up; a fight, a death or the errand overtime ends the walk (a fight without signing up, the overtime with it).
+	 * Game thread, under the bot's lock.
+	 * @return whether the walk holds the bot this tick
+	 */
+	private boolean olympiadWalk(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		final OlympiadWalk walk = entry._olympiadWalk;
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		if (player.isDead() || !ColdLife.isHunting(bot.getActivity()) || PhantomManager.isLivingUnderAttack(player))
+		{
+			entry._olympiadWalk = null; // a death, a trip or a fight comes first; the next Olympiad round asks again
+			entry._applied = null;
+			entry._dwellUntil = 0L;
+			clearRoute(entry);
+			entry._townWalkTarget = null;
+			return false;
+		}
+		if (!walk._idled)
+		{
+			walk._idled = true;
+			phantoms.setLivingIdle(player, true); // stops the hunt: it walks, it does not fight on the way
+			entry._applied = null;
+		}
+		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+		final Point front = frontSpot(seed(entry, bot), walk._manager, terrain);
+		final boolean there = standingAt(player, front, terrain) || walkInTown(entry, player, bot, walk._town, front, now, ERRAND_SPOT_RANGE);
+		if (!dwelled(entry, there, now) && ((now - walk._since) <= ERRAND_OVERTIME_MS))
+		{
+			return true;
+		}
+		entry._olympiadWalk = null;
+		entry._dwellUntil = 0L;
+		clearRoute(entry);
+		entry._townWalkTarget = null;
+		registerOlympiad(bot, entry, player, walk._classed); // at the manager, or where the overtime left it
+		entry._applied = null; // hunts again from where it stands, signed up or not
+		return false;
 	}
 
 	/**

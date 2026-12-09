@@ -1264,11 +1264,11 @@ public class Formulas
 		
 		byte shldSuccess = SHIELD_DEFENSE_FAILED;
 		
-		// if attacker use bow and target wear shield, shield block rate is multiplied by 1.3 (30%)
+		// if attacker use bow and target wear shield, shield block rate is multiplied by 3
 		final Weapon atWeapon = attacker.getActiveWeaponItem();
 		if ((atWeapon != null) && (atWeapon.getItemType() == WeaponType.BOW))
 		{
-			shldRate *= 1.3;
+			shldRate *= 3;
 		}
 		
 		// A perfect block is a share of successful blocks, so it follows the shield rate (it used to be a flat pre-roll that ignored it).

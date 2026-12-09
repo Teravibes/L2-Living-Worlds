@@ -919,6 +919,8 @@ public class PhantomPartyManager
 	final Set<Long> _releasedRaidTargets = ConcurrentHashMap.newKeySet();
 	/** Owners whose party was told to focus the raid boss (FPC-608): DPS stay on the boss instead of clearing the adds first, until the fight ends or a stop, hold fire or free hunt order. */
 	final Set<Integer> _focusBoss = ConcurrentHashMap.newKeySet();
+	/** Owners whose party was told "attack freely" during a raid fight (FPC-682): DPS spread over the nearest adds instead of all taking the boss's healers first, until the fight ends or another order. */
+	final Set<Integer> _spreadAdds = ConcurrentHashMap.newKeySet();
 	/** Raid ring: each boss template's danger profile, read once from its skills (FPC-474). */
 	final Map<Integer, PhantomRaidRing.Danger> _raidDanger = new ConcurrentHashMap<>();
 	// ownerId -> first tick a raid check found no living tank. Cleared once a tank exists again or the raid
@@ -2066,6 +2068,7 @@ public class PhantomPartyManager
 					state.rescueHold.clear();
 					clearRaidRelease(owner);
 					_focusBoss.remove(owner.getObjectId()); // the boss focus lasts one fight (FPC-608)
+					_spreadAdds.remove(owner.getObjectId()); // so does spreading over the adds (FPC-682)
 				}
 				else if (_noTankSince.containsKey(owner.getObjectId()) && (engagedRaid(state) == null))
 				{
@@ -2649,6 +2652,7 @@ public class PhantomPartyManager
 		stopCamp(owner);
 		clearRaidRelease(owner);
 		_focusBoss.remove(owner.getObjectId());
+		_spreadAdds.remove(owner.getObjectId());
 		state.pullOrdered = false;
 		setFree(state, false);
 		state.following = !holdPosition;

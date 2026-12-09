@@ -2381,11 +2381,13 @@ public final class LivingClans
 			sb.append(",\"cap\":").append((entry == null) ? clan.getMaxNrOfMembers(0) : memberCap(clan));
 			sb.append(",\"treasury\":").append(clan.getWarehouse().getAdena());
 			sb.append(",\"waiting\":").append(_pending.waiting(clanId));
+			final Double titheSet = ModuleClans.tithePercent(clanId); // what its members actually pay: a module's percent wins
+			sb.append(",\"tithe\":").append((titheSet != null) ? titheSet : ((entry != null) ? entry.roll().tithe() : SETTINGS.playerClanTithe()));
+			sb.append(",\"titheSet\":").append(titheSet != null);
 			if (entry != null)
 			{
 				sb.append(",\"size\":").append(entry.roll().size());
 				sb.append(",\"ambition\":").append(entry.roll().ambition());
-				sb.append(",\"tithe\":").append(entry.roll().tithe());
 				sb.append(",\"stance\":").append(ColdBotStatus.quote(entry.roll().stance().name().toLowerCase()));
 				sb.append(",\"crest\":").append(ColdBotStatus.quote(entry.crest()));
 			}

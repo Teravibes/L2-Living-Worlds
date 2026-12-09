@@ -240,8 +240,8 @@ final class LivingClanWarehouse
 	}
 
 	/**
-	 * A member's tithe on income it was just credited: the rolled tithe of its living clan, or {@link ClanRules#PLAYER_CLAN_TITHE} for a
-	 * real player's clan.
+	 * A member's tithe on income it was just credited: the percent a module set for its clan, else the rolled tithe of its living clan, or
+	 * {@link ClanRules#PLAYER_CLAN_TITHE} for a real player's clan.
 	 * @param bot the member
 	 * @param income what it earned
 	 * @param held the adena it holds
@@ -255,7 +255,9 @@ final class LivingClanWarehouse
 		}
 		final int clanId = (int) bot.getClanId();
 		final ClanRules.Entry entry = _mgr._book.get(clanId);
-		final long paid = Math.min(ClanRules.tithe(income, (entry != null) ? entry.roll().tithe() : SETTINGS.playerClanTithe(), held), treasuryRoom(clanId));
+		final Double override = ModuleClans.tithePercent(clanId); // a module's percent for this clan wins over the rolled or player tithe
+		final double percent = (override != null) ? override : ((entry != null) ? entry.roll().tithe() : SETTINGS.playerClanTithe());
+		final long paid = Math.min(ClanRules.tithe(income, percent, held), treasuryRoom(clanId));
 		_mgr._pending.add(clanId, bot.getId(), bot.getName(), paid);
 		if (paid > 0L)
 		{

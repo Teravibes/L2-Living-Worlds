@@ -255,6 +255,69 @@ final class LivingMovement
 		return true;
 	}
 
+	/**
+	 * The stuck watchdog's hop: places a stuck bot one waypoint ahead along its route, toward its walk target or leg target, or (a hunter)
+	 * toward the nearest spot of its zone. Never into water, up a wall, or inside a town walk. Game thread, under the bot's lock.
+	 * @return whether it was moved
+	 */
+	boolean stuckHop(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
+	{
+		if ((entry._townWalkTarget != null) || (life == null))
+		{
+			return false; // a town walk is never hopped
+		}
+		Point aim = null;
+		if ((entry._route != null) && (entry._routeIndex < entry._route.size()))
+		{
+			aim = entry._route.get(entry._routeIndex);
+		}
+		else if (entry._routeTarget != null)
+		{
+			aim = entry._routeTarget;
+		}
+		else if ((bot.getLeg() != null) && (bot.getLeg().to() != null))
+		{
+			aim = bot.getLeg().to();
+		}
+		else if (ColdLife.isHunting(bot.getActivity()))
+		{
+			final ZoneCatalog.Zone zone = life.catalog().zone(bot.getZone());
+			if (zone != null)
+			{
+				final Point here = new Point(player.getX(), player.getY(), player.getZ());
+				for (Point spot : zone.spots())
+				{
+					if ((aim == null) || (spot.distance(here) < aim.distance(here)))
+					{
+						aim = spot;
+					}
+				}
+			}
+		}
+		if (aim == null)
+		{
+			return false;
+		}
+		final double distance = HandoffPolicy.planarDistance(player.getX(), player.getY(), aim.x(), aim.y());
+		if (distance < 1.0)
+		{
+			return false;
+		}
+		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+		for (double turn : WAYPOINT_TURNS)
+		{
+			final Point hop = waypoint(player, aim, distance, Math.min(WAYPOINT_STEP, Math.max(300.0, distance)), turn);
+			if (!terrain.water(hop.x(), hop.y(), terrain.height(hop.x(), hop.y(), hop.z())) && !upWall(player, terrain, hop.x(), hop.y(), hop.z()))
+			{
+				PhantomManager.getInstance().livingTeleport(player, hop.x(), hop.y(), hop.z());
+				clearRoute(entry); // plans again from where it landed
+				resetProgress(entry, now);
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** @return whether the engine's pathfinding has a way from the character to the target (or it can walk there straight) */
 	private static boolean enginePath(Player player, Point target)
 	{

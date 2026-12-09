@@ -60,6 +60,32 @@ public final class HandoffPolicy
 		return Math.sqrt((dx * dx) + (dy * dy));
 	}
 
+	/** What the stuck watchdog does to a hot bot that has not moved for its threshold. */
+	public enum StuckAction
+	{
+		NONE,
+		HOP,
+		ESCAPE
+	}
+
+	/**
+	 * The stuck watchdog's ladder: the first time a bot passes the threshold it is hopped forward, and if it is still stuck one
+	 * more threshold later it goes to town. The caller sets its stage to 1 after a hop and back to 0 after the escape (or when
+	 * the bot moves on its own).
+	 * @param stage 0 before any hop, 1 after a hop
+	 * @param stuckMs how long it has been stuck since the last action
+	 * @param thresholdMs the watchdog's threshold
+	 * @return the action to take now
+	 */
+	public static StuckAction stuckAction(int stage, long stuckMs, long thresholdMs)
+	{
+		if ((thresholdMs <= 0) || (stuckMs < thresholdMs))
+		{
+			return StuckAction.NONE;
+		}
+		return (stage <= 0) ? StuckAction.HOP : StuckAction.ESCAPE;
+	}
+
 	/**
 	 * Whether a cold bot should be materialized. True when a real player is within the activation radius of the bot.
 	 * @param nearestPlayerDistance the distance to the nearest real player, or a negative value when none are online

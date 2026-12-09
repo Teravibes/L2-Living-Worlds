@@ -341,6 +341,9 @@ public class HotColdHandoff
 		private long _watchExp;
 		private String _watchActivity;
 		private boolean _watchLogged;
+		private int _stuckStage; // 0 = not acted on, 1 = hopped once: still stuck a threshold later it goes to town
+		private long _hopAt; // when the watchdog hopped it (0 = none): the hop's own move is not a sign of life for a few seconds
+		private volatile boolean _unstuckPending; // the watchdog sent it to town: the next live step plans that trip, with or without a scroll
 		private double _watchTargetHp;
 
 		private HotEntry(ColdBot bot)
@@ -887,9 +890,22 @@ public class HotColdHandoff
 			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity)) || org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isDormant(player); // dormant: no player near, rightly parked
 			final long dx = player.getX() - entry._watchX;
 			final long dy = player.getY() - entry._watchY;
+			if (entry._hopAt != 0L)
+			{
+				if ((now - entry._hopAt) < STUCK_HOP_GRACE_MS)
+				{
+					continue; // the hop is still landing
+				}
+				entry._hopAt = 0L;
+				entry._watchSince = 0L; // new baseline from where the hop put it; the stage stays
+			}
 			final boolean changed = (entry._watchSince == 0) || still || (((dx * dx) + (dy * dy)) > ((long) STUCK_MOVE * STUCK_MOVE)) || (player.getExp() != entry._watchExp) || (targetHp != entry._watchTargetHp) || !java.util.Objects.equals(activity, entry._watchActivity); // a long fight wears its target down
 			if (changed)
 			{
+				if (entry._watchSince != 0L)
+				{
+					entry._stuckStage = 0; // it moved, fought or changed activity on its own: the ladder starts over
+				}
 				entry._watchSince = now;
 				entry._watchX = player.getX();
 				entry._watchY = player.getY();
@@ -916,8 +932,61 @@ public class HotColdHandoff
 				bot.getDecisions().add(now, null, text);
 				LOGGER.warning("LivingPopulation: hot bot " + bot.getName() + ": " + text);
 			}
+			final HandoffPolicy.StuckAction action = HandoffPolicy.stuckAction(entry._stuckStage, now - entry._watchSince, threshold);
+			if (action == HandoffPolicy.StuckAction.HOP)
+			{
+				entry._stuckStage = 1;
+				entry._hopAt = now;
+				dispatch(() -> hopStuck(entry, player, bot, now));
+			}
+			else if (action == HandoffPolicy.StuckAction.ESCAPE)
+			{
+				entry._stuckStage = 0;
+				entry._watchSince = 0L; // the trip's own activity changes start a new watch
+				escapeStuck(entry, bot, now);
+			}
 		}
 		_stuck = stuck;
+	}
+
+	/** How long after a hop the watchdog leaves the bot alone, so the hop itself is not read as it moving. */
+	private static final long STUCK_HOP_GRACE_MS = 10_000L;
+
+	/** The watchdog's first step: puts the stuck bot a short way ahead along its route or toward its target. Game thread. */
+	private void hopStuck(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		final boolean hopped;
+		synchronized (bot)
+		{
+			hopped = livingMovement().stuckHop(entry, player, bot, _life, now);
+		}
+		bot.getDecisions().add(now, null, hopped ? "Stuck: hopped it a little way ahead" : "Stuck: no safe spot ahead to hop to; it goes to town if it stays so");
+	}
+
+	/**
+	 * The watchdog's second step: the bot goes to town the way a player would, by Scroll of Escape or, with none, the server's return.
+	 * It plans that trip through the emergency path on its next live step. Only a hunter or a walker is sent; any other activity is left alone.
+	 */
+	private void escapeStuck(HotEntry entry, ColdBot bot, long now)
+	{
+		synchronized (bot)
+		{
+			final String activity = bot.getActivity();
+			final boolean walker = ColdLife.WALKING_TO_TOWN.equals(activity) || (ColdLife.TO_ZONE.equals(activity) && (entry._gatekeeperTown == null));
+			if (!walker && !ColdLife.isHunting(activity))
+			{
+				bot.getDecisions().add(now, null, "Stuck while " + activity + ": nothing to do for it, the activity ends it");
+				return;
+			}
+			if (walker)
+			{
+				bot.setActivity(ColdLife.HUNTING); // the trip is planned from its hunting state
+				bot.setLeg(null);
+				entry._applied = null;
+			}
+			entry._unstuckPending = true;
+			bot.getDecisions().add(now, null, "Stuck still: goes to town " + ((bot.getEscapes() > 0) ? "with a Scroll of Escape" : "by the server's return (no scroll)"));
+		}
 	}
 
 	/**
@@ -1692,6 +1761,15 @@ public class HotColdHandoff
 			if (phantoms.takeLivingTrainEscape(player))
 			{
 				bot.setEmergencyTrip(true); // it ran from a train and has a scroll: the next plan takes it to town whatever it planned
+				entry._planAfter = now;
+			}
+			if (entry._unstuckPending)
+			{
+				entry._unstuckPending = false;
+				LivingMovement.clearRoute(entry);
+				bot.setEmergencyTrip(true); // the stuck watchdog's trip: the same path as a train escape, with or without a scroll
+				bot.setUnstuckTrip(true);
+				entry._planNow = true;
 				entry._planAfter = now;
 			}
 			final boolean emergency = bot.isEmergencyTrip();

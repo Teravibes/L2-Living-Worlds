@@ -47,6 +47,7 @@ import org.l2jmobius.gameserver.livingpop.CrowdRules;
 import org.l2jmobius.gameserver.livingpop.ZoneYield;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.TownCrowd;
+import org.l2jmobius.gameserver.livingpop.HandoffPolicy;
 import org.l2jmobius.gameserver.livingpop.TownErrands;
 import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
@@ -397,6 +398,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testTownWalks();
 		testTownErrands();
 		testFreeTeleports();
+		testStuckLadder();
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -2349,6 +2351,17 @@ public class LivingTravelTest extends LivingTestFixtures
 	}
 
 	/** FPC-333: live bots follow a town's street walks to the shops. */
+	static void testStuckLadder() throws Exception
+	{
+		// The stuck watchdog: a hop at the first threshold, the escape one threshold later, nothing before.
+		final long t = 180_000L;
+		check("not stuck long enough does nothing", HandoffPolicy.stuckAction(0, t - 1, t) == HandoffPolicy.StuckAction.NONE);
+		check("the first threshold hops", HandoffPolicy.stuckAction(0, t, t) == HandoffPolicy.StuckAction.HOP);
+		check("still stuck after the hop does nothing before a second threshold", HandoffPolicy.stuckAction(1, t - 1, t) == HandoffPolicy.StuckAction.NONE);
+		check("a second threshold after the hop escapes", HandoffPolicy.stuckAction(1, t, t) == HandoffPolicy.StuckAction.ESCAPE);
+		check("a watchdog that is off never acts", HandoffPolicy.stuckAction(1, 10 * t, 0) == HandoffPolicy.StuckAction.NONE);
+	}
+
 	static void testTownErrands() throws Exception
 	{
 		// FPC-349: each town visit has its own order of stops, the grocer on most visits and the gatekeeper last.

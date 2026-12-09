@@ -58,7 +58,7 @@ final class P110GmPackets
             b.writeByte(0x97); b.writeString(p.getName()); b.writeInt(skills.size());
             for (Skill skill : skills)
             {
-                b.writeInt(skill.isPassive()); b.writeShort(skill.getDisplayLevel()); b.writeShort(0);
+                b.writeInt(skill.isPassive()); b.writeShort(P110EnchantedSkillPackets.level(skill.getDisplayId(), skill.getDisplayLevel())); b.writeShort(P110EnchantedSkillPackets.sub(skill.getDisplayLevel()));
                 b.writeInt(skill.getDisplayId()); b.writeInt(-1);
                 b.writeByte(p.getClan()!=null && p.getClan().getReputationScore()<0 && skill.isClanSkill());
                 b.writeByte(false); // Inspection only; Classic skill-enchant actions need their own handler.

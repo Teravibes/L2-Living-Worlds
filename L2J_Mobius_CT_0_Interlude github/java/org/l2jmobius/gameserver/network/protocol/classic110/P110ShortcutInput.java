@@ -30,8 +30,8 @@ public final class P110ShortcutInput
 		// Only skills use the sublevel. Actions/items/macros/recipes use sentinel metadata.
 		// Some client action records carry neutral owner metadata, including Recommend.
 		final boolean playerOwned = (characterType == 1) || ((type == 3) && (characterType == 0));
-		if ((type < 1) || (type > 5) || (id < 0) || ((type == 1) && (id == 0)) || ((type == 2) && (subLevel != 0)) || !playerOwned) throw new IllegalArgumentException("Unsupported P110 shortcut fields");
-		return ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).putInt(type).putInt(slot).putInt(id).putInt(type == 2 ? level : -1).array();
+		if ((type < 1) || (type > 5) || (id < 0) || ((type == 1) && (id == 0)) || ((type == 2) && (subLevel != 0) && (P110SkillEnchantPackets.nativeLevel(subLevel) < 0)) || !playerOwned) throw new IllegalArgumentException("Unsupported P110 shortcut fields");
+		return ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).putInt(type).putInt(slot).putInt(id).putInt(type == 2 ? (subLevel != 0 ? P110SkillEnchantPackets.nativeLevel(subLevel) : level) : -1).array();
 	}
 	private static void validateSlot(int slot)
 	{

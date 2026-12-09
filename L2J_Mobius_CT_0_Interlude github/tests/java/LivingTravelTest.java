@@ -401,6 +401,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testStuckLadder();
 		testNearestSpot();
 		testPaidGatekeeperHop();
+		testOlympiadStop();
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -2393,6 +2394,23 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("a bot in the field with no scroll does not (it has no town to walk in)", !HandoffPolicy.paidGatekeeperHop(ColdLife.HUNTING, "Alpha", "Alpha") && !HandoffPolicy.paidGatekeeperHop(ColdLife.HUNTING, "Alpha", "Beta"));
 		check("a trip that stays in the same town is not a gatekeeper hop", !HandoffPolicy.paidGatekeeperHop(ColdLife.IN_TOWN, "Alpha", "Alpha"));
 		check("a scroll's cast is not one", !HandoffPolicy.paidGatekeeperHop(ColdLife.ESCAPING, "Alpha", "Beta") && !HandoffPolicy.paidGatekeeperHop(null, "Alpha", "Beta"));
+	}
+
+	static void testOlympiadStop() throws Exception
+	{
+		// The Grand Olympiad Manager of the town is a stop before the gatekeeper; a manager of another town is not.
+		final Point grocer = new Point(0, 0, 0);
+		final Point gatekeeper = new Point(800, 0, 0);
+		final Point mine = new Point(1_500, 0, 0);
+		final Point other = new Point(60_000, 0, 0);
+		final ZoneCatalog.Town town = new ZoneCatalog.Town("Town", grocer, gatekeeper, grocer, Map.of(), Map.of());
+		check("the manager standing in the town is found", mine.equals(TownErrands.managerNear(town, List.of(other, mine))));
+		check("a manager of another town is not", TownErrands.managerNear(town, List.of(other)) == null);
+		check("a town with no manager keeps the old behaviour (none)", TownErrands.managerNear(town, List.of()) == null);
+		final List<Point> plan = TownErrands.withStop(List.of(grocer, gatekeeper), mine, gatekeeper);
+		check("the manager comes before the gatekeeper", plan.equals(List.of(grocer, mine, gatekeeper)));
+		check("it is not added twice", TownErrands.withStop(plan, mine, gatekeeper).equals(plan));
+		check("with no gatekeeper stop it goes last", TownErrands.withStop(List.of(grocer), mine, null).equals(List.of(grocer, mine)));
 	}
 
 	static void testTownErrands() throws Exception

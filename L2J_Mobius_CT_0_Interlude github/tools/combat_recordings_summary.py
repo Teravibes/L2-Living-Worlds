@@ -49,6 +49,8 @@ def summarize(paths):
     busy = collections.Counter()
     schemas = collections.Counter()
     missing_option = 0
+    chosen_use = collections.Counter()
+    games = collections.Counter()
     skill_acts = 0
     chars = collections.defaultdict(lambda: {"classes": set(), "levels": set(), "acts": 0, "fights": 0, "died": 0})
     dropped = 0
@@ -58,6 +60,7 @@ def summarize(paths):
             types[kind] += 1
             if kind == "head":
                 schemas[rec.get("schema")] += 1
+                games[rec.get("game", "?")] += 1
             elif kind == "act":
                 control[rec.get("ctrl")] += 1
                 contexts[rec.get("ctx")] += 1
@@ -70,9 +73,11 @@ def summarize(paths):
                 char["levels"].add(me.get("lvl"))
                 if act.get("kind") == "skill":
                     skill_acts += 1
-                    ids = {o.get("id") for o in rec.get("opts", [])}
-                    if act.get("skill") not in ids:
+                    chosen = [o for o in rec.get("opts", []) if o.get("id") == act.get("skill")]
+                    if not chosen:
                         missing_option += 1
+                    elif "use" in chosen[0]:
+                        chosen_use[chosen[0]["use"]] += 1
             elif kind == "tick":
                 busy[rec.get("busy")] += 1
             elif kind == "fight":
@@ -84,6 +89,7 @@ def summarize(paths):
                 dropped = max(dropped, rec.get("dropped", 0))
     print("files:", len(paths))
     print("schemas:", dict(schemas))
+    print("pack versions:", dict(games))
     print("records:", dict(types))
     print("dropped (highest stats line):", dropped)
     print("acts by control:", dict(control))
@@ -92,6 +98,8 @@ def summarize(paths):
     print("ticks by busy:", dict(busy))
     if skill_acts:
         print("skill acts whose skill was not in the options: %d of %d" % (missing_option, skill_acts))
+        if chosen_use:
+            print("chosen skill's 'use' (expect mostly now):", dict(chosen_use))
     print("characters:")
     for pid, c in sorted(chars.items(), key=lambda kv: -kv[1]["acts"]):
         levels = sorted(v for v in c["levels"] if v is not None)

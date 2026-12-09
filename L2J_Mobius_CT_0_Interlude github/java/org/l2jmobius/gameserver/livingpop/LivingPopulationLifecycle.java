@@ -911,6 +911,7 @@ final class LivingPopulationLifecycle
 		if (config.handoffEnabled())
 		{
 			_host.handoff().configure(config.handoffParams(), config.gearTierLevelStep());
+			_host.handoff().setLiveStepMs(config.handoffIntervalMs());
 			_host.executor().scheduleWithFixedDelay(_host::safeHandoffTick, config.handoffIntervalMs(), config.handoffIntervalMs(), TimeUnit.MILLISECONDS);
 			// Live bots walking keep going from one waypoint to the next between the scans (FPC-348).
 			_host.executor().scheduleWithFixedDelay(_host::safeMoveTick, _host.MOVE_TICK_MS(), _host.MOVE_TICK_MS(), TimeUnit.MILLISECONDS);

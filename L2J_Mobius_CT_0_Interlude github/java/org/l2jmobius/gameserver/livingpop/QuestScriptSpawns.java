@@ -58,8 +58,9 @@ public final class QuestScriptSpawns
 	 * @param z where
 	 * @param despawnMs how long it stays
 	 * @param chance the percent chance the script spawns it with its group (a script that rolls a second monster at 30%)
+	 * @param helper whether it is an NPC the script spawns beside the group (no kill credit, no hate), not a monster of the hunt
 	 */
-	public record Spawn(int npcId, int x, int y, int z, long despawnMs, int chance)
+	public record Spawn(int npcId, int x, int y, int z, long despawnMs, int chance, boolean helper)
 	{
 		/** @return whether it spawns at the player's feet */
 		public boolean here()
@@ -115,9 +116,20 @@ public final class QuestScriptSpawns
 	{
 		if (partied)
 		{
-			return (way == Way.SPAWN) && !spawns.isEmpty() && spawns.stream().allMatch(Spawn::here);
+			return (way == Way.SPAWN) && !spawns.isEmpty() && spawns.stream().allMatch(sp -> sp.here() || sp.helper());
 		}
 		return (way == Way.TELEPORT) || ((way == Way.SPAWN) && !spawns.isEmpty());
+	}
+
+	/**
+	 * @param last when its hunting time was last counted (0: not yet)
+	 * @param now the clock
+	 * @param stepMs the life step interval
+	 * @return the hunting time to add to the quest stall timer now: since the last look, at most two steps (a gap is not hunting time), 0 at the first look
+	 */
+	public static long lookSpan(long last, long now, long stepMs)
+	{
+		return (last == 0L) ? 0L : Math.max(0L, Math.min(now - last, 2L * stepMs));
 	}
 
 	/**
@@ -133,7 +145,7 @@ public final class QuestScriptSpawns
 	}
 
 	/**
-	 * @param file quest_script_spawns.tsv: quest, task, monster, x, y, z, despawn_ms, chance (x and y 0: at the player's feet; despawn 0: the default; chance blank: always)
+	 * @param file quest_script_spawns.tsv: quest, task, monster, x, y, z, despawn_ms, chance, helper (x and y 0: at the player's feet; despawn 0: the default; chance blank: always; helper 1: an NPC beside the group)
 	 * @return the table
 	 * @throws IOException when it cannot be read
 	 */
@@ -152,7 +164,7 @@ public final class QuestScriptSpawns
 				}
 				final String[] c = line.split("\t", -1);
 				final long despawn = Long.parseLong(c[6].trim());
-				table._spawns.computeIfAbsent(Table.key(Integer.parseInt(c[0].trim()), Integer.parseInt(c[1].trim())), k -> new ArrayList<>()).add(new Spawn(Integer.parseInt(c[2].trim()), Integer.parseInt(c[3].trim()), Integer.parseInt(c[4].trim()), Integer.parseInt(c[5].trim()), (despawn > 0) ? despawn : DEFAULT_DESPAWN_MS, ((c.length > 7) && !c[7].isBlank()) ? Integer.parseInt(c[7].trim()) : 100));
+				table._spawns.computeIfAbsent(Table.key(Integer.parseInt(c[0].trim()), Integer.parseInt(c[1].trim())), k -> new ArrayList<>()).add(new Spawn(Integer.parseInt(c[2].trim()), Integer.parseInt(c[3].trim()), Integer.parseInt(c[4].trim()), Integer.parseInt(c[5].trim()), (despawn > 0) ? despawn : DEFAULT_DESPAWN_MS, ((c.length > 7) && !c[7].isBlank()) ? Integer.parseInt(c[7].trim()) : 100, (c.length > 8) && "1".equals(c[8].trim())));
 			}
 		}
 		return table;

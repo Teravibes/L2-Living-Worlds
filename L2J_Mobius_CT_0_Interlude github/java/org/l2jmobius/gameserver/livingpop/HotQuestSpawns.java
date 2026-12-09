@@ -61,11 +61,12 @@ final class HotQuestSpawns
 	{
 		final int _quest;
 		final int _task;
-		final List<Npc> _mobs = new ArrayList<>();
+		final List<Npc> _mobs = new ArrayList<>(); // the hunt's monsters, aimed at the bot
+		final List<Npc> _helpers = new ArrayList<>(); // the NPCs the script spawns beside them: despawned with them, never counted as monsters alive
 		long _goneAt; // when its last group was seen gone (0: never spawned)
 		boolean _teleported; // taken to its ground already (TELEPORT)
 		long _walkSince; // when its walk to the script's point began (0: not walking)
-		boolean _gaveUp; // its walk ran out and the point cannot be spawned at from here: it hunts normally for this step
+		boolean _overtimeNoted; // the walk's overtime was logged
 
 		State(int quest, int task)
 		{
@@ -108,6 +109,8 @@ final class HotQuestSpawns
 				npc.deleteMe();
 			}
 			state._mobs.clear();
+			state._helpers.forEach(Npc::deleteMe);
+			state._helpers.clear();
 		}
 	}
 
@@ -173,6 +176,7 @@ final class HotQuestSpawns
 			{
 				state._goneAt = now; // the last one died or despawned: the script's next trigger comes after the gap
 			}
+			state._helpers.removeIf(npc -> npc.isDead() || !npc.isSpawned());
 			if (!state._mobs.isEmpty())
 			{
 				return false; // they are on it: its normal combat fights them
@@ -182,11 +186,7 @@ final class HotQuestSpawns
 		{
 			return false;
 		}
-		if (state._gaveUp)
-		{
-			return false;
-		}
-		final QuestScriptSpawns.Spawn first = hunt.spawns().get(0);
+		final QuestScriptSpawns.Spawn first = hunt.spawns().stream().filter(sp -> !sp.helper()).findFirst().orElse(hunt.spawns().get(0));
 		boolean atFeet = first.here();
 		if (!atFeet)
 		{
@@ -210,11 +210,14 @@ final class HotQuestSpawns
 					return true;
 				}
 				// The walk never arrived (terrain): the group comes up where it stands, on the point's land.
-				bot.getDecisions().add(now, null, "Could not reach the quest monsters' spawn point in " + (WALK_OVERTIME_MS / 60_000L) + " minutes: the script's monsters appear where it stands");
+				if (!state._overtimeNoted)
+				{
+					state._overtimeNoted = true;
+					bot.getDecisions().add(now, null, "Could not reach the quest monsters' spawn point in " + (WALK_OVERTIME_MS / 60_000L) + " minutes: the script's monsters appear where it stands");
+				}
 				atFeet = true;
 			}
 		}
-		state._walkSince = 0L;
 		if (realPlayerFightsNear(player))
 		{
 			return false; // never on top of a real player's fight: it tries again next step
@@ -258,6 +261,8 @@ final class HotQuestSpawns
 		int made = 0;
 		synchronized (state._mobs)
 		{
+			state._helpers.forEach(Npc::deleteMe); // the last group's helpers go before the next group's
+			state._helpers.clear();
 			for (QuestScriptSpawns.Spawn spawn : hunt.spawns())
 			{
 				if ((spawn.chance() < 100) && (Rnd.get(100) >= spawn.chance()))
@@ -268,6 +273,11 @@ final class HotQuestSpawns
 				if (npc == null)
 				{
 					LOGGER.warning("LivingPopulation: could not spawn quest monster " + spawn.npcId() + " for " + bot.getName());
+					continue;
+				}
+				if (spawn.helper())
+				{
+					state._helpers.add(npc); // an NPC the player sees: no hate, no kill credit, not counted as a monster alive
 					continue;
 				}
 				state._mobs.add(npc);
@@ -286,6 +296,8 @@ final class HotQuestSpawns
 			state._goneAt = now; // nothing came up: it waits the gap before it tries again
 			return;
 		}
+		state._walkSince = 0L; // the group is up: the next one walks afresh
+		state._overtimeNoted = false;
 		bot.getDecisions().add(now, null, "The quest's monsters appear (" + made + "), as the script spawns them");
 	}
 }

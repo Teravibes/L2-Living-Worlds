@@ -42,12 +42,15 @@ public class QuestScriptSpawnsTest
 		check("a teleport hunt is live with no table", QuestScriptSpawns.live(Way.TELEPORT, List.of(), false) && !QuestScriptSpawns.live(Way.ORDINARY, table.of(212, 3), false));
 		check("a party member plays only spawns at its own feet", QuestScriptSpawns.live(Way.SPAWN, table.of(212, 3), true) && !QuestScriptSpawns.live(Way.SPAWN, table.of(220, 14), true) && !QuestScriptSpawns.live(Way.TELEPORT, List.of(), true));
 		check("Q220 tasks 9 and 10 spawn both sons of Voltar together, Q223 rolls its second monster at 30%", (table.of(220, 9).size() == 2) && (table.of(220, 10).size() == 2) && (table.of(223, 7).size() == 2) && (table.of(223, 7).get(0).chance() == 100) && (table.of(223, 7).get(1).chance() == 30));
-		check("the sagas, Q226, Q227 and Q229 are in the table", !table.of(70, 16).isEmpty() && (table.of(100, 31).size() == 1) && (table.of(226, 19).size() == 3) && !table.of(227, 17).isEmpty() && !table.of(229, 25).isEmpty() && table.of(73, 11).isEmpty());
+		check("the sagas, Q226, Q227 and Q229 are in the table", !table.of(70, 16).isEmpty() && (table.of(100, 31).stream().filter(sp -> !sp.helper()).count() == 1) && (table.of(226, 19).size() == 3) && !table.of(227, 17).isEmpty() && !table.of(229, 25).isEmpty() && table.of(73, 11).isEmpty());
 
 		check("the first group spawns at once", QuestScriptSpawns.mayRespawn(true, 0, 1_000L, 0L));
 		check("none while a spawned one stands", !QuestScriptSpawns.mayRespawn(true, 1, 1_000_000L, 0L));
 		check("none once the step needs no more kills", !QuestScriptSpawns.mayRespawn(false, 0, 1_000_000L, 0L));
 		check("not before the gap since the last group went", !QuestScriptSpawns.mayRespawn(true, 0, 10_000L + QuestScriptSpawns.RESPAWN_GAP_MS - 1, 10_000L) && QuestScriptSpawns.mayRespawn(true, 0, 10_000L + QuestScriptSpawns.RESPAWN_GAP_MS, 10_000L));
+
+		check("the stall timer counts the time since the last look, at most two steps, nothing at the first look", (QuestScriptSpawns.lookSpan(0L, 50_000L, 5_000L) == 0L) && (QuestScriptSpawns.lookSpan(40_000L, 45_000L, 5_000L) == 5_000L) && (QuestScriptSpawns.lookSpan(10_000L, 500_000L, 5_000L) == 10_000L));
+		check("a Saga's helper NPC and Q227's pilgrim are helpers beside the group, not monsters", table.of(70, 32).stream().filter(QuestScriptSpawns.Spawn::helper).count() == 1 && (table.of(70, 32).stream().filter(sp -> sp.helper()).findFirst().get().despawnMs() == 60_000L) && table.of(227, 7).stream().anyMatch(sp -> sp.helper() && (sp.npcId() == 30732)) && table.of(212, 3).stream().noneMatch(QuestScriptSpawns.Spawn::helper));
 
 		System.out.println("QuestScriptSpawnsTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0)

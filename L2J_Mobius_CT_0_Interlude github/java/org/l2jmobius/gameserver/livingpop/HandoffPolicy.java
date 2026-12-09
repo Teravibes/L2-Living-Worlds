@@ -84,6 +84,21 @@ public final class HandoffPolicy
 		return best;
 	}
 
+	/** Activities in which a bot stands in a town, where a TO_TOWN decision means it takes that town's gatekeeper. */
+	private static final java.util.Set<String> IN_TOWN_ACTIVITIES = java.util.Set.of(ColdLife.IN_TOWN, ColdLife.AFK, ColdLife.RESTING, ColdLife.CLASS_MASTER, ColdLife.VILLAGE_MASTER, ColdLife.TRAINER, ColdLife.NEWBIE_GUIDE, ColdLife.SIGNS_PRIEST);
+
+	/**
+	 * @param before the activity it had before the decision
+	 * @param townBefore the town its row was in before it
+	 * @param townAfter the town its row is in after it
+	 * @return whether a TO_TOWN decision is a paid gatekeeper teleport from the town it stands in to another one (not a scroll or escape cast, not the free ride back
+	 *         from the race track, not a bot in the field)
+	 */
+	public static boolean paidGatekeeperHop(String before, String townBefore, String townAfter)
+	{
+		return (before != null) && IN_TOWN_ACTIVITIES.contains(before) && (townBefore != null) && !townBefore.equals(townAfter);
+	}
+
 	/** What the stuck watchdog does to a hot bot that has not moved for its threshold. */
 	public enum StuckAction
 	{

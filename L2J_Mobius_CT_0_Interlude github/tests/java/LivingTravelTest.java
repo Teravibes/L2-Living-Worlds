@@ -400,6 +400,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testFreeTeleports();
 		testStuckLadder();
 		testNearestSpot();
+		testPaidGatekeeperHop();
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -2370,6 +2371,17 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("the nearest calm member to the bot's cold spot is chosen", HandoffPolicy.nearestSpot(0, 0, calm) == 1);
 		check("from the other side it is a different one", HandoffPolicy.nearestSpot(-5_000, 0, calm) == 2);
 		check("no calm member gives none", HandoffPolicy.nearestSpot(0, 0, List.of()) == -1);
+	}
+
+	static void testPaidGatekeeperHop() throws Exception
+	{
+		// A TO_TOWN decision walks to the gatekeeper only when it is a paid teleport from a town to another one.
+		check("a bot in a town that pays the gatekeeper to another town walks to the gatekeeper", HandoffPolicy.paidGatekeeperHop(ColdLife.IN_TOWN, "Alpha", "Beta"));
+		check("so does one on a break or at a master", HandoffPolicy.paidGatekeeperHop(ColdLife.AFK, "Alpha", "Beta") && HandoffPolicy.paidGatekeeperHop(ColdLife.CLASS_MASTER, "Alpha", "Beta"));
+		check("the free ride back from the race track does not", !HandoffPolicy.paidGatekeeperHop(ColdLife.RACE_TRACK, "Alpha", "Alpha"));
+		check("a bot in the field with no scroll does not (it has no town to walk in)", !HandoffPolicy.paidGatekeeperHop(ColdLife.HUNTING, "Alpha", "Alpha") && !HandoffPolicy.paidGatekeeperHop(ColdLife.HUNTING, "Alpha", "Beta"));
+		check("a trip that stays in the same town is not a gatekeeper hop", !HandoffPolicy.paidGatekeeperHop(ColdLife.IN_TOWN, "Alpha", "Alpha"));
+		check("a scroll's cast is not one", !HandoffPolicy.paidGatekeeperHop(ColdLife.ESCAPING, "Alpha", "Beta") && !HandoffPolicy.paidGatekeeperHop(null, "Alpha", "Beta"));
 	}
 
 	static void testTownErrands() throws Exception

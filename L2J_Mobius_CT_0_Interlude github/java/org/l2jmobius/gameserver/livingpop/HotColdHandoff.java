@@ -2012,6 +2012,28 @@ public class HotColdHandoff
 				}
 				break;
 			}
+			case ColdLife.TO_TOWN:
+			{
+				if (entry._gatekeeperTown != null)
+				{
+					// A paid gatekeeper trip from a town: walk up to the gatekeeper before it is sent, and not before the cast time is up.
+					final Town town = life.catalog().town(entry._gatekeeperTown);
+					final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+					final Point spot = ((town == null) || (town.gatekeeper() == null)) ? null : frontSpot(seed(entry, bot), town.gatekeeper(), terrain);
+					if (!((spot == null) || standingAt(player, spot, terrain) || walkInTown(entry, player, bot, entry._gatekeeperTown, spot, now, ERRAND_SPOT_RANGE) || ((now - entry._gatekeeperSince) > ERRAND_OVERTIME_MS)))
+					{
+						break;
+					}
+				}
+				if (leg.done(now))
+				{
+					entry._gatekeeperTown = null;
+					clearRoute(entry);
+					entry._townWalkTarget = null;
+					step(entry, player, bot, life, now); // the step puts it at the arrival point of the new town
+				}
+				break;
+			}
 			default:
 			{
 				if (ColdLife.DEAD.equals(activity))
@@ -2307,10 +2329,22 @@ public class HotColdHandoff
 				case ColdLife.NEWBIE_GUIDE:
 				case ColdLife.SIGNS_PRIEST:
 				case ColdLife.RACE_TRACK:
+				{
+					phantoms.setLivingIdle(player, true);
+					phantoms.livingSit(player, false);
+					break;
+				}
 				case ColdLife.TO_TOWN:
 				{
 					phantoms.setLivingIdle(player, true);
 					phantoms.livingSit(player, false);
+					final Town from = (townBefore == null) ? null : life.catalog().town(townBefore);
+					if (HandoffPolicy.paidGatekeeperHop(before, townBefore, bot.getTown()) && (leg != null) && teleportPending(player, leg) && (from != null) && (from.gatekeeper() != null))
+					{
+						// Paid the gatekeeper of the town it stands in: it walks up to the gatekeeper first and is sent from there (the live step), as on the way to a zone.
+						entry._gatekeeperTown = from.name();
+						entry._gatekeeperSince = now;
+					}
 					break;
 				}
 				case ColdLife.MAMMON:

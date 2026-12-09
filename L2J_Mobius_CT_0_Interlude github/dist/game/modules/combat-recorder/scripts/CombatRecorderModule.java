@@ -52,6 +52,7 @@ import java.util.logging.Logger;
 import java.util.zip.GZIPOutputStream;
 
 import org.l2jmobius.commons.threads.ThreadPool;
+import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
@@ -65,11 +66,13 @@ import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDe
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerMoveRequest;
 import org.l2jmobius.gameserver.model.groups.Party;
+import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 import org.l2jmobius.gameserver.modules.GameModule;
 import org.l2jmobius.gameserver.modules.ModuleContext;
@@ -95,8 +98,8 @@ import org.l2jmobius.gameserver.taskmanagers.AutoPotionTaskManager;
 public class CombatRecorderModule implements GameModule
 {
 	private static final Logger LOGGER = Logger.getLogger(CombatRecorderModule.class.getName());
-	private static final String SCHEMA = "combat-recorder/1";
-	private static final String MODULE_VERSION = "0.1.0";
+	private static final String SCHEMA = "combat-recorder/2";
+	private static final String MODULE_VERSION = "0.1.1";
 	private static final Path DIR = Paths.get("log", "combat-recordings");
 	private static final int HISTORY = 6;
 	private static final int MAX_NEAR_MONSTERS = 12;
@@ -115,6 +118,9 @@ public class CombatRecorderModule implements GameModule
 	private static boolean _recordGms;
 
 	private static final Map<Integer, Rec> RECS = new ConcurrentHashMap<>();
+	/** Item skill id to the item it comes from, and whether that item is a herb (used by itself on pick up). */
+	private static final Map<Integer, Integer> ITEM_OF_SKILL = new ConcurrentHashMap<>();
+	private static final Map<Integer, Boolean> HERB_SKILL = new ConcurrentHashMap<>();
 	private static final BlockingQueue<String> QUEUE = new LinkedBlockingQueue<>(50000);
 	private static final AtomicLong WRITTEN = new AtomicLong();
 	private static final AtomicLong DROPPED = new AtomicLong();
@@ -186,6 +192,7 @@ public class CombatRecorderModule implements GameModule
 	private static final int K_ITEM = 2;
 	private static final int K_ATTACK = 3;
 	private static final int K_MOVE = 4;
+	private static final int K_HERB = 5;
 
 	@Override
 	public void onEnable(ModuleContext context)
@@ -212,6 +219,25 @@ public class CombatRecorderModule implements GameModule
 			return;
 		}
 		_serverSession = shortId();
+		for (ItemTemplate template : ItemData.getInstance().getAllItems())
+		{
+			if ((template == null) || (template.getSkills() == null))
+			{
+				continue;
+			}
+			for (SkillHolder holder : template.getSkills())
+			{
+				if (holder == null)
+				{
+					continue;
+				}
+				ITEM_OF_SKILL.putIfAbsent(holder.getSkillId(), template.getId());
+				if (template.hasExImmediateEffect())
+				{
+					HERB_SKILL.put(holder.getSkillId(), Boolean.TRUE);
+				}
+			}
+		}
 
 		context.events().<OnCreatureSkillUse> onPlayers(EventType.ON_CREATURE_SKILL_USE, CombatRecorderModule::onSkill);
 		context.events().<OnCreatureAttack> onPlayers(EventType.ON_CREATURE_ATTACK, CombatRecorderModule::onAttack);
@@ -331,8 +357,10 @@ public class CombatRecorderModule implements GameModule
 					return;
 				}
 			}
-			final boolean item = event.isSimultaneously() || skill.isSimultaneousCast();
-			act(rec, player, item ? K_ITEM : K_SKILL, skill.getId(), skill, target, now);
+			final boolean item = event.isSimultaneously() || skill.isSimultaneousCast() || ITEM_OF_SKILL.containsKey(skill.getId());
+			// A herb works by itself when picked up: written for context, but it is not a decision.
+			final int kind = HERB_SKILL.containsKey(skill.getId()) ? K_HERB : (item ? K_ITEM : K_SKILL);
+			act(rec, player, kind, skill.getId(), skill, target, now);
 		}
 	}
 
@@ -559,9 +587,14 @@ public class CombatRecorderModule implements GameModule
 		if (skill != null)
 		{
 			a.num("skill", skill.getId()).num("lvl", skill.getLevel());
+			final Integer itemId = ITEM_OF_SKILL.get(skill.getId());
+			if ((itemId != null) && ((kind == K_ITEM) || (kind == K_HERB)))
+			{
+				a.num("item", itemId);
+			}
 		}
 		a.str("tgt", relation(player, target));
-		if (target != null)
+		if (((kind == K_ATTACK) || (kind == K_SKILL)) && hostile(target, player))
 		{
 			a.bool("switch", isSwitch(rec, player, target));
 		}
@@ -634,6 +667,8 @@ public class CombatRecorderModule implements GameModule
 				return "item";
 			case K_ATTACK:
 				return "attack";
+			case K_HERB:
+				return "herb";
 			default:
 				return "move";
 		}
@@ -642,6 +677,10 @@ public class CombatRecorderModule implements GameModule
 	/** @return who chose this action: the player by hand, or one of the server's auto features */
 	private static String control(Player player, int kind, int id, Skill skill)
 	{
+		if (kind == K_HERB)
+		{
+			return "pickup";
+		}
 		if (player.isAutoPlaying())
 		{
 			return "autoplay";
@@ -678,7 +717,7 @@ public class CombatRecorderModule implements GameModule
 			{
 				return "minion";
 			}
-			return (player.getTarget() == target) || (mob.getTarget() == player) ? "monster" : "monster_other";
+			return (player.getTarget() == target) || hitsMe(mob, player) ? "monster" : "monster_other";
 		}
 		if (target.isPlayer())
 		{
@@ -694,6 +733,20 @@ public class CombatRecorderModule implements GameModule
 			return target.asSummon().getOwner() == player ? "own_pet" : "pet";
 		}
 		return "npc";
+	}
+
+	/** @return whether the monster is fighting the player: its target, its attack target or its most hated */
+	private static boolean hitsMe(Attackable mob, Player player)
+	{
+		if (mob.getTarget() == player)
+		{
+			return true;
+		}
+		if (mob.hasAI() && (mob.getAI().getAttackTarget() == player))
+		{
+			return true;
+		}
+		return mob.getMostHated() == player;
 	}
 
 	private static String context(Player player, Creature target)
@@ -779,7 +832,7 @@ public class CombatRecorderModule implements GameModule
 			return t;
 		}
 		t.num("dist", Math.round(player.calculateDistance2D(target))).num("lvl", target.getLevel()).num("hp", pct(target.getCurrentHp(), target.getMaxHp()));
-		t.bool("casting", target.isCastingNow()).bool("onMe", target.getTarget() == player).bool("dead", target.isDead());
+		t.bool("casting", target.isCastingNow()).bool("onMe", target.isAttackable() ? hitsMe(target.asAttackable(), player) : (target.getTarget() == player)).bool("dead", target.isDead());
 		if (target.isAttackable())
 		{
 			final Attackable mob = target.asAttackable();
@@ -806,7 +859,7 @@ public class CombatRecorderModule implements GameModule
 		int fighting = 0;
 		for (Attackable m : mobs)
 		{
-			if (m.getTarget() == player)
+			if (hitsMe(m, player))
 			{
 				onMe++;
 			}
@@ -826,7 +879,7 @@ public class CombatRecorderModule implements GameModule
 			}
 			if (list.size() < MAX_NEAR_MONSTERS)
 			{
-				list.add(new J().num("npc", m.getId()).num("lvl", m.getLevel()).num("hp", pct(m.getCurrentHp(), m.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(m))).bool("onMe", m.getTarget() == player).bool("fighting", m.isInCombat()).bool("raid", m.isRaid()));
+				list.add(new J().num("npc", m.getId()).num("lvl", m.getLevel()).num("hp", pct(m.getCurrentHp(), m.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(m))).bool("onMe", hitsMe(m, player)).bool("fighting", m.isInCombat()).bool("raid", m.isRaid()));
 			}
 		}
 		a.num("mobs", mobs.size()).num("mobsOnMe", onMe).num("mobsFighting", fighting).arr("near", list);

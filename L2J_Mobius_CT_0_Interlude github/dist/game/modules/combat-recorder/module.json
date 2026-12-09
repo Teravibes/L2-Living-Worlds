@@ -1,7 +1,7 @@
 {
   "id": "combat-recorder",
   "name": "Combat recorder",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "apiVersion": "1",
   "entrypoint": "modules.combatrecorder.CombatRecorderModule",
   "description": "Records how real players fight (situation, options, choice and what happened next) to log/combat-recordings, as training data for a future learned combat helper for hot bots. Off by default. No names or chat are written.",

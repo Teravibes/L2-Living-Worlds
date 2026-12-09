@@ -99,7 +99,7 @@ public class CombatRecorderModule implements GameModule
 {
 	private static final Logger LOGGER = Logger.getLogger(CombatRecorderModule.class.getName());
 	private static final String SCHEMA = "combat-recorder/2";
-	private static final String MODULE_VERSION = "0.1.1";
+	private static final String MODULE_VERSION = "0.1.2";
 	private static final Path DIR = Paths.get("log", "combat-recordings");
 	private static final int HISTORY = 6;
 	private static final int MAX_NEAR_MONSTERS = 12;
@@ -157,7 +157,7 @@ public class CombatRecorderModule implements GameModule
 		boolean fightPvp;
 		final List<Integer> fightNpcs = new ArrayList<>();
 		// Recent actions, newest last.
-		final ArrayDeque<long[]> history = new ArrayDeque<>(); // {kindCode, id, time}
+		final ArrayDeque<long[]> history = new ArrayDeque<>(); // {kindCode, id, time, enemy target object id or 0}
 		int lastAttackTarget;
 		long lastAttackTime;
 		long lastMoveTime;
@@ -616,7 +616,8 @@ public class CombatRecorderModule implements GameModule
 		{
 			kind,
 			id,
-			now
+			now,
+			(((kind == K_ATTACK) || (kind == K_SKILL)) && hostile(target, player)) ? target.getObjectId() : 0
 		};
 		rec.history.addLast(h);
 		while (rec.history.size() > HISTORY)
@@ -644,14 +645,15 @@ public class CombatRecorderModule implements GameModule
 		rec.pending.add(p);
 	}
 
+	/** @return whether the last attack or skill on an enemy was aimed at a different enemy than this one */
 	private static boolean isSwitch(Rec rec, Player player, Creature target)
 	{
 		for (Iterator<long[]> it = rec.history.descendingIterator(); it.hasNext();)
 		{
 			final long[] h = it.next();
-			if (h[0] == K_ATTACK)
+			if (h[3] != 0)
 			{
-				return h[1] != target.getObjectId();
+				return h[3] != target.getObjectId();
 			}
 		}
 		return false;

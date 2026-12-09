@@ -38,7 +38,7 @@ Fields of an `act`:
   `autopotion?` (an item skill while auto potions are on) or `pickup` (a herb, used by itself when picked up). Client macros cannot be told apart from playing by hand.
 - `act`: `kind` (`skill`, `item`, `herb`, `attack`, `move`), `skill` and `lvl`, `item` (the item id of an item skill), `tgt` (`self`, `monster`, `monster_other`,
   `raid`, `minion`, `party`, `player`, `pet`, `own_pet`, `npc`, `none`), `switch` (attacks and skills on an enemy: a different
-  target than the last attack), and for moves the step (`dx`, `dy`, `dz`) and the target distance before and after.
+  enemy than the last attack or skill on an enemy), and for moves the step (`dx`, `dy`, `dz`) and the target distance before and after.
 - `self`: class, race, level, HP/MP/CP and their maximums, attack and defence stats, speeds, weapon (id, enchant,
   grade, type), chest piece, shots, charges, sitting, casting, attacking, moving, stun, sleep, root, paralysis, fear,
   silence, buffs and debuffs (`id`, `lvl`, seconds `left`), pet, position, heading, zones, PvP flag, karma.

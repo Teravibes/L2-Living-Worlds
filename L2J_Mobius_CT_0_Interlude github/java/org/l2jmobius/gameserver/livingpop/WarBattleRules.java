@@ -110,6 +110,12 @@ public final class WarBattleRules
 	public static final double MID_MARGIN = 100;
 	/** Back band stands this far beyond the nearest enemy melee reach. */
 	public static final double BACK_MARGIN = 300;
+	/** A healer walking to a patient stays this far beyond every enemy's melee reach (a stride's room, less than the back band's margin). */
+	public static final double HEALER_APPROACH_MARGIN = 100;
+	/** One step of the healer's approach search, and how far inside the cast range it stops. */
+	public static final double APPROACH_STEP = 50;
+	/** A routing bot has no enemy this close: it may read a Scroll of Escape. */
+	public static final double ROUT_ESCAPE_CLEARANCE = 900;
 	/** SONG stands this much inside the edge of its song radius, measured from the front line. */
 	public static final double SONG_EDGE_MARGIN = 50;
 	/** Sideways spacing between bots in a band. */
@@ -699,6 +705,108 @@ public final class WarBattleRules
 			}
 		}
 		return id;
+	}
+
+	/**
+	 * Where a healer stands to reach a patient that is out of cast range: the farthest point along the line from the healer toward the patient
+	 * that is still at least {@code meleeReach + HEALER_APPROACH_MARGIN} from every standing enemy, stopping at the first point inside {@code castRange}
+	 * of the patient. Null when the healer cannot get any closer safely (or is already in range).
+	 * @param castRange the heal's cast range (plus the caster's radius)
+	 * @param meleeReach the longest melee reach among the enemies
+	 */
+	public static double[] approachPoint(double healerX, double healerY, double patientX, double patientY, double castRange, double meleeReach, List<Fighter> enemies)
+	{
+		final double total = Math.hypot(patientX - healerX, patientY - healerY);
+		if (total <= castRange)
+		{
+			return null;
+		}
+		final double ux = (patientX - healerX) / total;
+		final double uy = (patientY - healerY) / total;
+		final double safe = meleeReach + HEALER_APPROACH_MARGIN;
+		double[] last = null;
+		for (double d = APPROACH_STEP; d <= total; d += APPROACH_STEP)
+		{
+			final double x = healerX + (ux * d);
+			final double y = healerY + (uy * d);
+			for (Fighter e : enemies)
+			{
+				if (e.standing() && (e.distanceTo(x, y) < safe))
+				{
+					return last;
+				}
+			}
+			last = new double[]
+			{
+				x,
+				y
+			};
+			if (Math.hypot(patientX - x, patientY - y) <= castRange)
+			{
+				return last;
+			}
+		}
+		return last;
+	}
+
+	/**
+	 * Where a routing bot walks: {@code step} away from the enemy's centre, along the line from the centre through the bot (+x when they coincide).
+	 */
+	public static double[] routPoint(double botX, double botY, double enemyCx, double enemyCy, double step)
+	{
+		double dx = botX - enemyCx;
+		double dy = botY - enemyCy;
+		final double length = Math.hypot(dx, dy);
+		if (length < 1e-9)
+		{
+			dx = 1;
+			dy = 0;
+		}
+		else
+		{
+			dx /= length;
+			dy /= length;
+		}
+		return new double[]
+		{
+			botX + (dx * step),
+			botY + (dy * step)
+		};
+	}
+
+	/** Whether any standing enemy is within {@code range} of the point. */
+	public static boolean enemyWithin(List<Fighter> enemies, double x, double y, double range)
+	{
+		for (Fighter e : enemies)
+		{
+			if (e.standing() && (e.distanceTo(x, y) <= range))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** The standing enemies' centre as {x, y}; null when none stand. */
+	public static double[] centre(List<Fighter> enemies)
+	{
+		double x = 0;
+		double y = 0;
+		int n = 0;
+		for (Fighter e : enemies)
+		{
+			if (e.standing())
+			{
+				x += e.x();
+				y += e.y();
+				n++;
+			}
+		}
+		return (n == 0) ? null : new double[]
+		{
+			x / n,
+			y / n
+		};
 	}
 
 	/** Group heal when at least {@link #GROUP_HEAL_MIN_MEMBERS} standing party members are under the percent. */

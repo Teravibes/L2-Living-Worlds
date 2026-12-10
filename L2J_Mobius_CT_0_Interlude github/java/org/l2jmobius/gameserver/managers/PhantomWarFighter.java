@@ -18,13 +18,13 @@ package org.l2jmobius.gameserver.managers;
 
 import static org.l2jmobius.gameserver.managers.PhantomManager.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
-import org.l2jmobius.gameserver.data.xml.MapRegionData;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.WarBattleRules;
@@ -35,12 +35,15 @@ import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
-import org.l2jmobius.gameserver.model.actor.enums.player.TeleportWhereType;
 import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageReceived;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDeath;
 import org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener;
+import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.handler.IItemHandler;
+import org.l2jmobius.gameserver.handler.ItemHandler;
+import org.l2jmobius.gameserver.modules.ModuleSupport;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.taskmanagers.AutoUseTaskManager;
 
@@ -61,7 +64,9 @@ final class PhantomWarFighter
 	private static final int RES_CLAIM_MS = 6000;
 	private static final long HIT_MEMORY_MS = 3000; // "fight back only when hit": a hit this recent counts
 	private static final int HEALER_FIGHT_BACK_RANGE = 250; // an enemy this close to a healer with nobody to heal is fought, as on a team
-	private static final int ROUT_STEP = 800; // one walk step of a rout toward the nearest town
+	private static final int ROUT_STEP = 800; // one walk step of a rout, away from the enemy
+	private static final double[] ROUT_TURNS = {0, 0.7854, -0.7854, 1.5708, -1.5708}; // radians off straight away: tried in turn when geodata blocks the way
+	private static final double MIN_ROUT_PROGRESS = 100; // a valid destination nearer than this is a wall: try the next turn
 	private static final int REBUFF_REFRESH_SECONDS = 30;
 	private static final int REBUFF_CLEAR_RANGE = 900; // no enemy within this: the party may rebuff
 
@@ -211,7 +216,7 @@ final class PhantomWarFighter
 		{
 			phantom.setAutoPlaying(false);
 			PhantomPartyManager.stopServitorCombat(phantom);
-			routAway(phantom);
+			routAway(phantom, enemies);
 			return;
 		}
 		if ((order.stance() == WarBattleRules.Stance.REGROUP) && rebuff(phantom, party, enemies))
@@ -343,26 +348,65 @@ final class PhantomWarFighter
 		phantom.getAI().setIntention(Intention.MOVE_TO, destination);
 	}
 
-	/** A rout: no fight, one step at a time toward the nearest town (the battle releases it soon after). */
-	private static void routAway(Player phantom)
+	/**
+	 * A rout: no fight. The bot walks away from the enemy's centre (a destination made valid with geodata, re-issued each time it stops); once no
+	 * enemy is within {@link WarBattleRules#ROUT_ESCAPE_CLEARANCE} it reads a Scroll of Escape if it carries one, as a player clan routs. With no
+	 * scroll it keeps walking away until the battle releases it.
+	 */
+	private static void routAway(Player phantom, List<Fighter> enemies)
 	{
-		if (phantom.isMoving() || phantom.isCastingNow())
+		if (phantom.isCastingNow())
 		{
 			return;
 		}
-		final Location town = MapRegionData.getInstance().getTeleToLocation(phantom, TeleportWhereType.TOWN);
-		if (town == null)
+		if (!WarBattleRules.enemyWithin(enemies, phantom.getX(), phantom.getY(), WarBattleRules.ROUT_ESCAPE_CLEARANCE) && readEscape(phantom))
 		{
 			return;
 		}
-		final double dx = town.getX() - phantom.getX();
-		final double dy = town.getY() - phantom.getY();
-		final double length = Math.max(1, Math.hypot(dx, dy));
-		final double step = Math.min(ROUT_STEP, length);
-		final Location destination = GeoEngine.getInstance().getValidLocation(phantom, new Location((int) (phantom.getX() + ((dx / length) * step)), (int) (phantom.getY() + ((dy / length) * step)), phantom.getZ()));
+		if (phantom.isMoving())
+		{
+			return;
+		}
+		final double[] centre = WarBattleRules.centre(enemies);
+		if (centre == null)
+		{
+			return; // nobody left to run from
+		}
+		final double[] away = WarBattleRules.routPoint(phantom.getX(), phantom.getY(), centre[0], centre[1], ROUT_STEP);
+		final double dx = away[0] - phantom.getX();
+		final double dy = away[1] - phantom.getY();
+		Location destination = null;
+		for (double turn : ROUT_TURNS)
+		{
+			final double cos = Math.cos(turn);
+			final double sin = Math.sin(turn);
+			final Location valid = GeoEngine.getInstance().getValidLocation(phantom, new Location((int) (phantom.getX() + ((dx * cos) - (dy * sin))), (int) (phantom.getY() + ((dx * sin) + (dy * cos))), phantom.getZ()));
+			if (Math.hypot(valid.getX() - phantom.getX(), valid.getY() - phantom.getY()) >= MIN_ROUT_PROGRESS)
+			{
+				destination = valid;
+				break;
+			}
+		}
+		if (destination == null)
+		{
+			return; // walled in on every side tried: it stands (the battle's rout release still frees it)
+		}
 		phantom.setTarget(null);
 		phantom.setRunning();
 		phantom.getAI().setIntention(Intention.MOVE_TO, destination);
+	}
+
+	/** Reads one Scroll of Escape through its item handler, as a player does. @return whether the read started */
+	private static boolean readEscape(Player phantom)
+	{
+		final Item scroll = phantom.getInventory().getItemByItemId(LIVING_ESCAPE_ID);
+		final IItemHandler handler = (scroll == null) ? null : ItemHandler.getInstance().getHandler(scroll.getEtcItem());
+		if ((handler == null) || !handler.onItemUse(phantom, scroll, false))
+		{
+			return false;
+		}
+		phantom.setTarget(null);
+		return true;
 	}
 
 	// ------------------------------------------------------------------ support
@@ -394,6 +438,10 @@ final class PhantomWarFighter
 			{
 				return true;
 			}
+			if ((patient != null) && (patient != healer) && approachPatient(healer, patient, enemies))
+			{
+				return true;
+			}
 		}
 		final int recharge = WarBattleRules.rechargeTarget(party);
 		if ((recharge != 0) && (recharge != healer.getObjectId()) && castRecharge(healer, World.getInstance().getPlayer(recharge)))
@@ -401,6 +449,56 @@ final class PhantomWarFighter
 			return true;
 		}
 		return tryRez(healer, data, party, side, enemies);
+	}
+
+	/** The longest cast range among the single heals the healer knows (with its radius), or 0 when it knows none. */
+	private static double healRange(Player healer)
+	{
+		double range = 0;
+		for (int id : TEAM_HEAL_SKILLS)
+		{
+			final Skill skill = healer.getKnownSkill(id);
+			if (skill != null)
+			{
+				range = Math.max(range, skill.getCastRange() + healer.getTemplate().getCollisionRadius());
+			}
+		}
+		return range;
+	}
+
+	/**
+	 * A patient out of cast range: the healer walks toward it, stopping in range and never inside an enemy's melee reach plus a margin.
+	 * @return whether it is walking (or already moving) toward the patient
+	 */
+	private static boolean approachPatient(Player healer, Player patient, List<Fighter> enemies)
+	{
+		final double range = healRange(healer);
+		if ((range <= 0) || (healer.calculateDistance3D(patient) <= range))
+		{
+			return false; // no heal known, or in range (the cast failed for another reason)
+		}
+		if (healer.isMoving())
+		{
+			return true;
+		}
+		double reach = WarBattleRules.DEFAULT_MELEE_REACH;
+		for (Fighter e : enemies)
+		{
+			final Player enemy = e.standing() && e.role().isMelee() ? World.getInstance().getPlayer(e.id()) : null;
+			if (enemy != null)
+			{
+				reach = Math.max(reach, enemy.getPhysicalAttackRange());
+			}
+		}
+		final double[] point = WarBattleRules.approachPoint(healer.getX(), healer.getY(), patient.getX(), patient.getY(), range - 50, reach, enemies); // 50 inside range: the patient moves
+		if (point == null)
+		{
+			return false; // no safe step closer: it holds and does its other work
+		}
+		final Location destination = GeoEngine.getInstance().getValidLocation(healer, new Location((int) point[0], (int) point[1], patient.getZ()));
+		healer.setRunning();
+		healer.getAI().setIntention(Intention.MOVE_TO, destination);
+		return true;
 	}
 
 	private static boolean castHeal(Player healer, Player patient)
@@ -427,19 +525,26 @@ final class PhantomWarFighter
 		return false;
 	}
 
+	/** The group heal the party support code would pick: the strongest castable one, or the module's choice among them. */
 	private static boolean castGroupHeal(Player healer)
 	{
+		final List<Skill> options = new ArrayList<>();
 		for (int id : PhantomPartyManager.GROUP_HEAL_PRIORITY)
 		{
 			final Skill skill = healer.getKnownSkill(id);
-			if ((skill != null) && (healer.getCurrentMp() >= skill.getMpConsume()) && PhantomBuffs.canAffordReagent(healer, skill) && PhantomPartyManager.canCastSupportSkill(healer, skill, healer))
+			if ((skill != null) && !healer.isSkillDisabled(skill) && (healer.getCurrentMp() >= skill.getMpConsume()) && PhantomBuffs.canAffordReagent(healer, skill) && PhantomPartyManager.canCastSupportSkill(healer, skill, healer))
 			{
-				healer.setTarget(healer); // a party heal resolves the whole party from the caster
-				healer.doCast(skill);
-				return true;
+				options.add(skill);
 			}
 		}
-		return false;
+		if (options.isEmpty())
+		{
+			return false;
+		}
+		final Skill skill = ModuleSupport.choose(healer, healer, ModuleSupport.Category.GROUP_HEAL, options.get(0), options);
+		healer.setTarget(healer); // a party heal resolves the whole party from the caster
+		healer.doCast(skill);
+		return true;
 	}
 
 	private static boolean castRecharge(Player healer, Player mage)
@@ -531,11 +636,31 @@ final class PhantomWarFighter
 			{
 				continue;
 			}
-			for (Skill buff : buffer.getAllSkills())
+			// The party support's plan for a member's buffs: its archetype kit (no tank-avoided buffs), the module's filter and plan, then MP/reagent,
+			// the party-buff check and the shared reservations.
+			final boolean caster = PhantomBuffs.isCaster(target);
+			final boolean tank = PhantomPartyManager.isTankTarget(target);
+			final List<Skill> known = new ArrayList<>();
+			for (Skill skill : buffer.getAllSkills())
 			{
-				if (buff.isPassive() || !buff.isContinuous() || buff.hasNegativeEffect() || !PhantomBuffs.wanted(buff.getId(), PhantomBuffs.isCaster(target), PhantomBuffs.Tier.MEMBER) //
-					|| !PhantomBuffs.needsBuff(target, buff, REBUFF_REFRESH_SECONDS) || PhantomBuffs.coveredByOtherBuffer(target, buff) || !PhantomBuffs.canAffordReagent(buffer, buff) //
-					|| !PhantomPartyManager.canCastSupportSkill(buffer, buff, target))
+				if (PhantomPartySupport.isBuffSkill(skill))
+				{
+					known.add(skill);
+				}
+			}
+			final List<Skill> kit = ModuleSupport.buffs(buffer, known);
+			final List<Skill> corePick = new ArrayList<>();
+			for (Skill buff : kit)
+			{
+				if (PhantomBuffs.wanted(buff.getId(), caster, PhantomBuffs.Tier.MEMBER) && !(tank && PhantomBuffs.tankAvoids(buff.getId())))
+				{
+					corePick.add(buff);
+				}
+			}
+			for (Skill buff : PhantomBuffPlans.forTarget(buffer, target, corePick, known))
+			{
+				if (!PhantomBuffPlans.canAfford(buffer, buff) || !PhantomBuffPlans.groupAllowed(buffer, buff) || !PhantomBuffs.needsBuff(target, buff, REBUFF_REFRESH_SECONDS) //
+					|| PhantomBuffs.coveredByOtherBuffer(target, buff) || buffer.isSkillDisabled(buff) || !PhantomPartyManager.canCastSupportSkill(buffer, buff, target))
 				{
 					continue;
 				}
@@ -543,7 +668,7 @@ final class PhantomWarFighter
 				{
 					continue; // another buffer is landing it
 				}
-				buffer.setTarget(target);
+				buffer.setTarget(PhantomBuffPlans.isGroupBuff(buff) ? buffer : target); // a party or clan buff resolves its reach from the caster
 				buffer.doCast(buff);
 				return true;
 			}

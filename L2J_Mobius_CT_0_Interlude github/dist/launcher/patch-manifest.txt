@@ -24,6 +24,13 @@
 #     stale path can't ship a broken patch.
 #
 # ---- next release (not released yet) ---------------------------------------
+# Combat recorder module (new, off by default): records how real players fight, for a future learned combat helper.
+# Its module.ini is a new config file. core-modules.txt lists it as a core module.
+game/modules/combat-recorder/module.json
+game/modules/combat-recorder/MODULE.md
+game/modules/combat-recorder/config/module.ini
+game/modules/combat-recorder/scripts/CombatRecorderModule.java
+game/modules/core-modules.txt
 # Town bots off by default (FPC-656): FakePlayers.ini FakePlayerTownCrowd and FakePlayerTradeChat now default to False,
 # new FakePlayerAAVendors (True) keeps the Giran Ancient Adena vendors. A tester who changed a setting keeps it.
 # FakePlayers.ini and tools/l2admin/index.html are already listed below. The stock fake player spawn (Evi in Giran) is

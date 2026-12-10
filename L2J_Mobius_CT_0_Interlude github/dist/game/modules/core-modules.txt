@@ -8,6 +8,7 @@ alt-companion
 autopilot
 bot-siege
 combat-measure
+combat-recorder
 custom-item
 hello-world
 living-measure

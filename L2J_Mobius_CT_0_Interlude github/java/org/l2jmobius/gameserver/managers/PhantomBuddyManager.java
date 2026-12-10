@@ -1811,7 +1811,7 @@ public class PhantomBuddyManager implements IXmlReader
 	private static boolean isExpiringById(Creature target, int skillId)
 	{
 		final BuffInfo info = target.getEffectList().getBuffInfoBySkillId(skillId);
-		return (info == null) || (!info.isKeptNoEnd() && (info.getTime() <= BUFF_REFRESH_SECONDS));
+		return (info == null) || (info.getTime() <= BUFF_REFRESH_SECONDS);
 	}
 
 	/**

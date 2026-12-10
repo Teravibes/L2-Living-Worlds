@@ -40,14 +40,13 @@ import org.l2jmobius.gameserver.model.actor.Summon;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
-import org.l2jmobius.gameserver.model.skill.EffectScope;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.enums.SkillFinishType;
 
 /**
  * FreeBuffSuite with templates (config/bot_buffs.txt, {@link BuffTemplates}): the buffs a bot gets for its class, hot on the live character and cold on
- * its fight body. The suite's buffs have no end time while the option is on (a death takes them, and the next check puts them back); with the option off
- * the next check of a hot bot takes off the no-end buffs that are in its class's template. A class with no row (or no file) keeps the phantoms' pre-buff
+ * its fight body. The suite's buffs last 12 hours ({@link #SUITE_SECONDS}) and are put back when missing or run out (a death takes them); with the option off
+ * the next check of a hot bot takes off the buffs that are in its class's template and have exactly that duration. A class with no row (or no file) keeps the phantoms' pre-buff
  * kit as before ({@link PhantomBuffs#applyFullBuffs}).
  */
 public final class BotBuffSuite
@@ -56,7 +55,7 @@ public final class BotBuffSuite
 
 	private static volatile boolean _on;
 	private static volatile boolean _extended;
-	private static volatile boolean _everOn; // set when configure sees the option on; stays for the run: only then can a bot wear no-end suite buffs
+	private static volatile boolean _everOn; // set when configure sees the option on; stays for the run: only then can a bot wear 12-hour suite buffs
 	private static volatile BuffTemplates _templates; // null: no file
 	private static volatile Path _file;
 	private static volatile long _fileStamp; // the modified time the templates were read at
@@ -64,6 +63,8 @@ public final class BotBuffSuite
 	private static volatile long _nextCheckAt; // wall clock: the file's modified time is looked at once a minute
 	private static volatile int _generation; // counts the reloads; the cold body key carries it, so bodies are built again with the new rows
 	private static final long CHECK_MS = 60_000L;
+	/** How long a suite buff lasts (12 hours); no stock skill has this abnormal time, so it also marks the buffs the suite put on. */
+	static final int SUITE_SECONDS = 12 * 3600;
 	private static final Map<String, List<Skill>> RESOLVED = new ConcurrentHashMap<>(); // "classId|x" -> the row's skills that exist; an empty list is a row with none
 	private static final Set<Integer> UNKNOWN = ConcurrentHashMap.newKeySet(); // skills the file names that the server has not, logged once
 
@@ -208,13 +209,13 @@ public final class BotBuffSuite
 		return true;
 	}
 
-	/** Hot, option off: takes off the no-end buffs of the class's template (and of the servitor kit) that an earlier run with the option on left. */
+	/** Hot, option off: takes off the 12-hour buffs of the class's template (and of the servitor kit) that an earlier run with the option on left. */
 	public static void clearHot(Player player)
 	{
 		final BuffTemplates templates = _templates;
 		if (!_everOn || (templates == null))
 		{
-			return; // the option was never on this run: nothing here put a no-end buff on a bot
+			return; // the option was never on this run: nothing here put a 12-hour suite buff on a bot
 		}
 		checkReload();
 		if (!player.getEffectList().getEffects().isEmpty())
@@ -226,7 +227,7 @@ public final class BotBuffSuite
 		{
 			for (BuffInfo info : pet.getEffectList().getEffects())
 			{
-				if (noEnd(info) && isIn(servitorKit(), info.getSkill().getId()))
+				if (isSuiteBuff(info) && isIn(servitorKit(), info.getSkill().getId()))
 				{
 					pet.stopSkillEffects(SkillFinishType.REMOVED, info.getSkill().getId());
 				}
@@ -235,7 +236,7 @@ public final class BotBuffSuite
 	}
 
 	/**
-	 * Cold: the class's buffs on a fight body, kept (no end time, so no upkeep). A class with no row gets the pre-buff kit, as a hot bot does.
+	 * Cold: the class's buffs on a fight body, kept (12 hours, put back when missing, so no upkeep). A class with no row gets the pre-buff kit, as a hot bot does.
 	 * Call only with the option on.
 	 */
 	static void onBody(Player body, int classId)
@@ -341,29 +342,11 @@ public final class BotBuffSuite
 					continue; // it holds the slot as strong or stronger: ours would be turned away every check
 				}
 			}
-			putNoEnd(target, skill);
+			skill.applyEffects(target, target, false, SUITE_SECONDS);
 		}
 	}
 
-	/** Puts a buff on the target as {@link Skill#applyEffects(Creature, Creature)} does, but with no end time (-1, as a toggle has). */
-	private static void putNoEnd(Creature target, Skill skill)
-	{
-		if (!skill.isContinuous())
-		{
-			skill.applyEffects(target, target);
-			return;
-		}
-		final BuffInfo info = new BuffInfo(target, target, skill);
-		info.setAbnormalTime(-1);
-		skill.applyEffectScope(EffectScope.GENERAL, info, true, true);
-		if (target.isPlayable())
-		{
-			skill.applyEffectScope(EffectScope.PVP, info, true, true);
-		}
-		target.getEffectList().add(info);
-	}
-
-	/** Takes off the no-end buffs the class's template (both sets) names that are not in {@code keep}: the other set's, after the set was changed. */
+	/** Takes off the suite buffs (12 hours) the class's template (both sets) names that are not in {@code keep}: the other set's, after the set was changed. */
 	private static void stripOthers(Player player, int classId, List<Skill> keep)
 	{
 		final BuffTemplates templates = _templates;
@@ -388,16 +371,16 @@ public final class BotBuffSuite
 		for (BuffInfo info : player.getEffectList().getEffects())
 		{
 			final int id = info.getSkill().getId();
-			if (noEnd(info) && named.contains(id) && !mine.contains(id))
+			if (isSuiteBuff(info) && named.contains(id) && !mine.contains(id))
 			{
 				player.stopSkillEffects(SkillFinishType.REMOVED, id);
 			}
 		}
 	}
 
-	private static boolean noEnd(BuffInfo info)
+	private static boolean isSuiteBuff(BuffInfo info)
 	{
-		return info.isKeptNoEnd();
+		return (info.getAbnormalTime() == SUITE_SECONDS) && !info.getSkill().isToggle() && !info.getSkill().isPassive();
 	}
 
 	private static boolean isIn(List<Skill> skills, int id)

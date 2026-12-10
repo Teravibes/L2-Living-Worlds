@@ -878,6 +878,32 @@ public final class WarBattleRules
 		return false;
 	}
 
+	// ---------------------------------------------------------------- 9b. releasing fighters early
+
+	/** A body further than this from its retreating party's standing centre cannot be reached by a rez. */
+	public static final double REZ_REACH = 900;
+	/** A routed party's members are released this long after the rout began at the latest. */
+	public static final long ROUT_RELEASE_MILLIS = 30_000;
+
+	/**
+	 * A dead fighter lies for a rez only while its side holds or regroups near it: it is released when its party routs, when its party retreats
+	 * (FALL_BACK or REGROUP) and the body is further than {@link #REZ_REACH} from the party's standing centre, or when its side has nobody standing who knows Resurrection.
+	 */
+	public static boolean shouldReleaseDead(Stance partyStance, double bodyDistanceToPartyCentre, boolean sideHasResurrector)
+	{
+		if (!sideHasResurrector || (partyStance == Stance.ROUT))
+		{
+			return true;
+		}
+		return ((partyStance == Stance.FALL_BACK) || (partyStance == Stance.REGROUP)) && (bodyDistanceToPartyCentre > REZ_REACH);
+	}
+
+	/** A routed party's member is released once it is beyond {@link #BATTLE_RADIUS} of the battle centre, or {@link #ROUT_RELEASE_MILLIS} after the rout began. */
+	public static boolean shouldReleaseRouted(long nowMillis, long routSinceMillis, double distanceToBattleCentre)
+	{
+		return (distanceToBattleCentre > BATTLE_RADIUS) || ((nowMillis - routSinceMillis) >= ROUT_RELEASE_MILLIS);
+	}
+
 	// ---------------------------------------------------------------- 10. output history
 
 	/** Amounts recorded with their time, summed over a trailing window; thread-safe (damage events come from game threads, the tick reads). */

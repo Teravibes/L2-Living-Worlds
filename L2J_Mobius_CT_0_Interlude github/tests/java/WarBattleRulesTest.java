@@ -66,6 +66,7 @@ public class WarBattleRulesTest
 		testBattleEnd();
 		testTemperamentAndOrders();
 		testWindowAndMedian();
+		testEarlyRelease();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -401,6 +402,20 @@ public class WarBattleRulesTest
 		eq(0L, WarBattleRules.median(List.of()), "no values, no median");
 		eq(5L, WarBattleRules.median(List.of(9L, 1L, 5L)), "odd count takes the middle");
 		eq(4L, WarBattleRules.median(List.of(2L, 6L, 1L, 9L)), "even count takes the mean of the middle two");
+	}
+
+	/** Dead fighters and routed parties are let go by the rules, not held to the cap. */
+	private static void testEarlyRelease()
+	{
+		eq(false, WarBattleRules.shouldReleaseDead(Stance.ENGAGE, 5000, true), "an engaged party keeps its dead for a rez, however far");
+		eq(false, WarBattleRules.shouldReleaseDead(Stance.HOLD, 5000, true), "a holding party keeps them");
+		eq(false, WarBattleRules.shouldReleaseDead(Stance.REGROUP, 800, true), "a regrouping party keeps a body within rez reach");
+		eq(true, WarBattleRules.shouldReleaseDead(Stance.FALL_BACK, 901, true), "a falling-back party drops a body beyond rez reach");
+		eq(true, WarBattleRules.shouldReleaseDead(Stance.ROUT, 0, true), "a routed party drops every body");
+		eq(true, WarBattleRules.shouldReleaseDead(Stance.HOLD, 0, false), "no resurrector standing on the side, no rez");
+		eq(false, WarBattleRules.shouldReleaseRouted(10_000, 0, 100), "a fresh rout nearby is not released yet");
+		eq(true, WarBattleRules.shouldReleaseRouted(10_000, 0, WarBattleRules.BATTLE_RADIUS + 1), "beyond the battle radius it is released");
+		eq(true, WarBattleRules.shouldReleaseRouted(WarBattleRules.ROUT_RELEASE_MILLIS, 0, 100), "30 s after the rout it is released");
 	}
 
 	private static boolean near(double a, double b)

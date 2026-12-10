@@ -132,6 +132,7 @@ public final class WarBattles
 		final EnumMap<WarBattleRules.CcKind, Integer> ccSkills = new EnumMap<>(WarBattleRules.CcKind.class);
 		final boolean hasTaunt;
 		final boolean hasAoe;
+		final boolean hasRez;
 		final List<AbstractEventListener> listeners = new ArrayList<>();
 		volatile Order order;
 		volatile int side;
@@ -151,11 +152,16 @@ public final class WarBattles
 			magic = player.getPlayerClass().isMage();
 			boolean taunt = false;
 			boolean aoe = false;
+			boolean rez = false;
 			for (Skill skill : player.getAllSkills())
 			{
 				if ((skill == null) || skill.isPassive() || skill.isToggle())
 				{
 					continue;
+				}
+				if (skill.hasEffectType(EffectType.RESURRECTION, EffectType.RESURRECTION_SPECIAL))
+				{
+					rez = true;
 				}
 				if (skill.hasEffectType(EffectType.AGGRESSION))
 				{
@@ -173,6 +179,7 @@ public final class WarBattles
 			}
 			hasTaunt = taunt;
 			hasAoe = aoe;
+			hasRez = rez;
 		}
 
 		boolean driven()
@@ -1233,6 +1240,34 @@ public final class WarBattles
 		else
 		{
 			ps.focusOid = 0;
+		}
+
+		// Early release: the dead nobody can rez any more, and a routed party that has walked away.
+		boolean sideRezzer = false;
+		for (WarBattleRules.Fighter f : snap.sides().get(ps.side))
+		{
+			final Member sm = b.members.get(f.id());
+			sideRezzer |= f.standing() && (sm != null) && sm.hasRez;
+		}
+		for (Member m : new ArrayList<>(b.members.values()))
+		{
+			if (m.party != ps.idx)
+			{
+				continue;
+			}
+			final String where = " near " + b.town + ": ";
+			final String tail = "Fought for clan " + clanName(b.clan[m.side]) + " against clan " + clanName(b.clan[1 - m.side]) + where;
+			if (m.player.isDead())
+			{
+				if (WarBattleRules.shouldReleaseDead(stance, Math.hypot(m.player.getX() - pcx, m.player.getY() - pcy), sideRezzer))
+				{
+					removeMember(b, m, tail + "fell"); // noteDeath already counted it
+				}
+			}
+			else if ((stance == WarBattleRules.Stance.ROUT) && WarBattleRules.shouldReleaseRouted(now, ps.stanceSince, Math.hypot(m.player.getX() - b.cx, m.player.getY() - b.cy)))
+			{
+				removeMember(b, m, tail + "fled");
+			}
 		}
 
 		// Peels: a melee fighter takes an enemy that is on our back band.

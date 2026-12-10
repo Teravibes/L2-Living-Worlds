@@ -56,6 +56,7 @@ public final class BotBuffSuite
 
 	private static volatile boolean _on;
 	private static volatile boolean _extended;
+	private static volatile boolean _everOn; // set when configure sees the option on; stays for the run: only then can a bot wear no-end suite buffs
 	private static volatile BuffTemplates _templates; // null: no file
 	private static final Map<String, List<Skill>> RESOLVED = new ConcurrentHashMap<>(); // "classId|x" -> the row's skills that exist; an empty list is a row with none
 	private static final Set<Integer> UNKNOWN = ConcurrentHashMap.newKeySet(); // skills the file names that the server has not, logged once
@@ -73,6 +74,7 @@ public final class BotBuffSuite
 	public static void configure(boolean on, String set, String file)
 	{
 		_on = on;
+		_everOn |= on;
 		_extended = "extended".equalsIgnoreCase((set == null) ? "" : set.trim());
 		RESOLVED.clear();
 		UNKNOWN.clear();
@@ -89,7 +91,7 @@ public final class BotBuffSuite
 			{
 				final Skill skill = SkillData.getInstance().getSkill(id, 1);
 				return (skill != null) && skill.isDance();
-			}, PlayerConfig.BUFFS_MAX_AMOUNT, PlayerConfig.DANCES_MAX_AMOUNT, message -> LOGGER.warning("LivingPopulation: " + message));
+			}, (PlayerConfig.BUFFS_MAX_AMOUNT > 0) ? PlayerConfig.BUFFS_MAX_AMOUNT : 20, (PlayerConfig.DANCES_MAX_AMOUNT > 0) ? PlayerConfig.DANCES_MAX_AMOUNT : 12, message -> LOGGER.warning("LivingPopulation: " + message));
 		}
 		catch (Exception e)
 		{
@@ -134,9 +136,9 @@ public final class BotBuffSuite
 	public static void clearHot(Player player)
 	{
 		final BuffTemplates templates = _templates;
-		if (templates == null)
+		if (!_everOn || (templates == null))
 		{
-			return;
+			return; // the option was never on this run: nothing here put a no-end buff on a bot
 		}
 		if (!player.getEffectList().getEffects().isEmpty())
 		{

@@ -75,19 +75,10 @@ public final class WarBattleRules
 	public static final double RALLY_DISTANCE = 1200;
 	/** A party is "at the rally point" when its centre is within this of it. */
 	public static final double RALLY_SLACK = 300;
-	/** Reach used for a caster (the casts it picks are not known ahead). */
-	public static final double CASTER_REACH = 600;
-	/** The song/dance radius of a SONG role. */
-	public static final double SONG_RADIUS = 900;
 	/** Melee reach assumed for an enemy with no better reading. */
 	public static final double DEFAULT_MELEE_REACH = 100;
-	/** Casts per second of a mage with the standard cast speed (a typical nuke takes about this long). */
-	public static final double SECONDS_PER_CAST = 3.0;
-	/** The standard attack/cast speed the speed stats are measured against. */
-	public static final double STANDARD_PHYSICAL_SPEED = 500.0;
-	public static final double STANDARD_MAGIC_SPEED = 333.0;
-	/** Healing a heal cast is credited with when its skill has no power of its own. */
-	public static final double DEFAULT_HEAL_POWER = 200;
+	/** A front-band melee fighter within this of the focus takes the focus; further away it takes the nearest enemy in front of it. */
+	public static final double OFF_FOCUS_RANGE = 300;
 	/** Boldness the clan temperaments give (positive = bolder, see {@link StanceInput#temperamentShift}). */
 	public static final double PEACEFUL_SHIFT = -0.10;
 	public static final double AGGRESSIVE_SHIFT = 0.05;
@@ -338,6 +329,48 @@ public final class WarBattleRules
 	public static double estimatedDps(double attack, double attacksPerSecond, double targetDefense)
 	{
 		return (attack * DAMAGE_FACTOR / Math.max(1, targetDefense)) * attacksPerSecond;
+	}
+
+	/** Damage of one magic cast, from the server's own formula (Formulas.calcMagicDam): 91 x sqrt(M.Atk) x skill power / M.Def. */
+	public static double estimatedCastDamage(double mAtk, double skillPower, double targetMDef)
+	{
+		return (91 * Math.sqrt(Math.max(0, mAtk)) * skillPower) / Math.max(1, targetMDef);
+	}
+
+	/** Seconds one cast cycle takes: the skill is used again when both its cast time and its reuse are over (the reuse runs from the start of the cast). */
+	public static double castCycleSeconds(double castMillis, double reuseMillis)
+	{
+		return Math.max(1, Math.max(castMillis, reuseMillis)) / 1000.0;
+	}
+
+	/**
+	 * The target of a front-band melee fighter that is not peeling: the focus when it is within {@link #OFF_FOCUS_RANGE}, else the nearest standing
+	 * enemy in front of it (in the half of the field toward the enemy, {@code faceX/faceY} pointing at the enemy), else the focus.
+	 * @param focus the party's focus, may be null
+	 * @return the enemy's object id, 0 = none
+	 */
+	public static int pickMeleeTarget(Fighter self, Fighter focus, List<Fighter> enemies, double faceX, double faceY)
+	{
+		if ((focus != null) && focus.standing() && !focus.invulnerable() && (self.distanceTo(focus.x(), focus.y()) <= OFF_FOCUS_RANGE))
+		{
+			return focus.id();
+		}
+		int best = 0;
+		double bestDistance = Double.MAX_VALUE;
+		for (Fighter e : enemies)
+		{
+			if (!e.standing() || e.invulnerable() || ((((e.x() - self.x()) * faceX) + ((e.y() - self.y()) * faceY)) <= 0))
+			{
+				continue;
+			}
+			final double d = self.distanceTo(e.x(), e.y());
+			if (d < bestDistance)
+			{
+				bestDistance = d;
+				best = e.id();
+			}
+		}
+		return (best != 0) ? best : ((focus != null) ? focus.id() : 0);
 	}
 
 	/** Own/enemy strength; a side with nothing left against an enemy with nothing is 1. */

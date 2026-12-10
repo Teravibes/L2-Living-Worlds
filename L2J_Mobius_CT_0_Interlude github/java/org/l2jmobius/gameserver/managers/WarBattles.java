@@ -18,7 +18,6 @@ package org.l2jmobius.gameserver.managers;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -48,11 +47,15 @@ import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageReceived;
-import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse;
 import org.l2jmobius.gameserver.model.events.listeners.AbstractEventListener;
 import org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.skill.targets.TargetType;
+import org.l2jmobius.gameserver.model.stats.Formulas;
+import org.l2jmobius.gameserver.model.stats.Stat;
+import org.l2jmobius.gameserver.livingpop.ColdHits;
+import org.l2jmobius.gameserver.model.item.enums.ShotType;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 
@@ -110,9 +113,13 @@ public final class WarBattles
 		RECRUIT
 	}
 
-	/** A party that may fight, as found by a scan. */
+	/** A party that may fight, as found by a scan; a real player with no party is a one-man candidate ({@code party} null, he is the leader). */
 	private record Candidate(Party party, Player leader, boolean playerLed, Map<Integer, Player> clanReps)
 	{
+		List<Player> members()
+		{
+			return (party == null) ? List.of(leader) : party.getMembers();
+		}
 	}
 
 	/** One fighter of a battle. */
@@ -133,6 +140,10 @@ public final class WarBattles
 		final boolean hasTaunt;
 		final boolean hasAoe;
 		final boolean hasRez;
+		/** The main magic damage skill (null = none known), the reach the character fights from and the song/dance radius, all from its own skills. */
+		final Skill nuke;
+		final double reach;
+		final double songRadius;
 		final List<AbstractEventListener> listeners = new ArrayList<>();
 		volatile Order order;
 		volatile int side;
@@ -153,6 +164,11 @@ public final class WarBattles
 			boolean taunt = false;
 			boolean aoe = false;
 			boolean rez = false;
+			Skill bestNuke = null;
+			double bestNukeRate = 0;
+			Skill bestHeal = null;
+			int longestBuff = 0;
+			int widestSong = 0;
 			for (Skill skill : player.getAllSkills())
 			{
 				if ((skill == null) || skill.isPassive() || skill.isToggle())
@@ -176,7 +192,54 @@ public final class WarBattles
 				{
 					ccSkills.putIfAbsent(cc, skill.getId());
 				}
+				if (skill.isDance())
+				{
+					widestSong = Math.max(widestSong, skill.getAffectRange());
+				}
+				if (skill.isMagic() && skill.hasEffectType(EffectType.MAGICAL_ATTACK) && (skill.getPower() > 0))
+				{
+					final double rate = skill.getPower() / castCycleSeconds(player, skill);
+					if (rate > bestNukeRate)
+					{
+						bestNukeRate = rate;
+						bestNuke = skill;
+					}
+				}
+				else if (skill.hasEffectType(EffectType.HEAL) && (skill.getCastRange() > 0) && ((bestHeal == null) || (skill.getPower() > bestHeal.getPower()) || ((skill.getPower() == bestHeal.getPower()) && (skill.getMpConsume() > bestHeal.getMpConsume()))))
+				{
+					bestHeal = skill;
+				}
+				else if (skill.isContinuous() && !skill.isDebuff() && (skill.getTargetType() != TargetType.SELF))
+				{
+					longestBuff = Math.max(longestBuff, skill.getCastRange());
+				}
 			}
+			nuke = bestNuke;
+			songRadius = widestSong;
+			int castReach = 0;
+			switch (role)
+			{
+				case NUKER:
+				{
+					castReach = (bestNuke == null) ? 0 : bestNuke.getCastRange();
+					break;
+				}
+				case HEALER:
+				{
+					castReach = (bestHeal == null) ? 0 : bestHeal.getCastRange();
+					break;
+				}
+				case BUFFER:
+				{
+					castReach = longestBuff;
+					break;
+				}
+				default:
+				{
+					break;
+				}
+			}
+			reach = (castReach > 0) ? castReach : player.getPhysicalAttackRange();
 			hasTaunt = taunt;
 			hasAoe = aoe;
 			hasRez = rez;
@@ -193,7 +256,8 @@ public final class WarBattles
 	{
 		final int idx;
 		final int side;
-		final Party party;
+		final Party party; // null for a one-man player candidate
+		final Player solo; // that player
 		final boolean playerLed;
 		final boolean called;
 		volatile WarBattleRules.Stance playerOrder;
@@ -208,14 +272,20 @@ public final class WarBattles
 		int startingCount;
 		final Map<Integer, Integer> peels = new HashMap<>(); // threat oid -> peeler oid
 
-		PartyState(int idx, int side, Party party, boolean playerLed, boolean called, long now)
+		PartyState(int idx, int side, Party party, Player solo, boolean playerLed, boolean called, long now)
 		{
 			this.idx = idx;
 			this.side = side;
 			this.party = party;
+			this.solo = solo;
 			this.playerLed = playerLed;
 			this.called = called;
 			stanceSince = now;
+		}
+
+		Player leader()
+		{
+			return (party == null) ? solo : party.getLeader();
 		}
 	}
 
@@ -453,7 +523,7 @@ public final class WarBattles
 		}
 		for (PartyState ps : b.parties)
 		{
-			if ((ps.idx == m.party) && ps.playerLed && (ps.party.getLeader() == speaker))
+			if ((ps.idx == m.party) && ps.playerLed && (ps.leader() == speaker))
 			{
 				ps.playerOrder = order;
 				speaker.sendMessage("[War] Your party: " + order.name().toLowerCase().replace('_', ' ') + ".");
@@ -587,6 +657,19 @@ public final class WarBattles
 			}
 		}
 		final List<Candidate> out = new ArrayList<>();
+		if (LivingClans.warFightPlayers())
+		{
+			for (Player p : World.getInstance().getPlayers())
+			{
+				// A real player with no party is a one-man candidate: his side is his clan, nothing of his is moved, his target is his own focus.
+				if (!p.isInParty() && !PhantomManager.getInstance().isPhantom(p) && !p.isDead() && (p.getClanId() > 0) && hasWars(p.getClanId()) && !PhantomPvpDriver.warBusy(p))
+				{
+					final Map<Integer, Player> reps = new LinkedHashMap<>();
+					reps.put(p.getClanId(), p);
+					out.add(new Candidate(null, p, true, reps));
+				}
+			}
+		}
 		for (Party party : parties.keySet())
 		{
 			final Player leader = party.getLeader();
@@ -623,7 +706,7 @@ public final class WarBattles
 
 	private boolean inABattle(Candidate c)
 	{
-		for (Player m : c.party().getMembers())
+		for (Player m : c.members())
 		{
 			if (_byOid.containsKey(m.getObjectId()))
 			{
@@ -646,7 +729,7 @@ public final class WarBattles
 			for (int j = i + 1; j < candidates.size(); j++)
 			{
 				final Candidate b = candidates.get(j);
-				if (inABattle(a) || inABattle(b) || (a.leader().calculateDistance2D(b.leader()) > WarBattleRules.START_RANGE) || (a.leader().getInstanceId() != b.leader().getInstanceId()) || !GeoEngine.getInstance().canSeeTarget(a.leader(), b.leader()))
+				if (inABattle(a) || inABattle(b) || !inSight(a, b))
 				{
 					continue;
 				}
@@ -658,6 +741,26 @@ public final class WarBattles
 				}
 			}
 		}
+	}
+
+	/** @return whether any standing member of one candidate is within {@link WarBattleRules#START_RANGE} of, and sees, any standing member of the other (stops at the first pair) */
+	private static boolean inSight(Candidate a, Candidate b)
+	{
+		for (Player pa : a.members())
+		{
+			if (pa.isDead())
+			{
+				continue;
+			}
+			for (Player pb : b.members())
+			{
+				if (!pb.isDead() && (pa.getInstanceId() == pb.getInstanceId()) && (pa.calculateDistance2D(pb) <= WarBattleRules.START_RANGE) && GeoEngine.getInstance().canSeeTarget(pa, pb))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private static int[] mutualClans(Candidate a, Candidate b)
@@ -701,13 +804,13 @@ public final class WarBattles
 
 	private boolean joinParty(Battle b, Candidate c, int side, long now, boolean called)
 	{
-		final PartyState ps = new PartyState(_partyIds.incrementAndGet(), side, c.party(), c.playerLed(), called, now);
+		final PartyState ps = new PartyState(_partyIds.incrementAndGet(), side, c.party(), (c.party() == null) ? c.leader() : null, c.playerLed(), called, now);
 		b.parties.add(ps);
 		int added = 0;
 		double sx = 0;
 		double sy = 0;
 		double sz = 0;
-		for (Player p : c.party().getMembers())
+		for (Player p : c.members())
 		{
 			if (addMember(b, ps, p, c.leader(), now))
 			{
@@ -766,11 +869,8 @@ public final class WarBattles
 		}
 		final Member m = new Member(p, kind, ps.side, ps.idx, now);
 		final ConsumerEventListener hit = new ConsumerEventListener(p, EventType.ON_CREATURE_DAMAGE_RECEIVED, (OnCreatureDamageReceived e) -> onDamage(m, e), this);
-		final ConsumerEventListener cast = new ConsumerEventListener(p, EventType.ON_CREATURE_SKILL_USE, (OnCreatureSkillUse e) -> onCast(m, e), this);
 		p.addListener(hit);
-		p.addListener(cast);
 		m.listeners.add(hit);
-		m.listeners.add(cast);
 		b.members.put(m.oid, m);
 		_byOid.put(m.oid, m);
 		_battleOf.put(m.oid, b);
@@ -844,18 +944,29 @@ public final class WarBattles
 		victim.taken.add(now, event.getDamage());
 	}
 
-	// shortcut: a heal is credited when the cast starts (power x targets), not when it lands; upgrade with a stock hook on the heal effect when core changes are allowed.
-	private void onCast(Member caster, OnCreatureSkillUse event)
+	/**
+	 * Called by the heal effects ({@code Heal}, {@code HealPercent}, {@code HealOverTime}) right after they restore HP: credits the HP actually restored to
+	 * the healer's output window when both stand in the same battle. Returns at once for a target in no battle.
+	 * @param amount the HP the target really gained (overheal not counted)
+	 */
+	public static void onHealed(Creature healer, Creature target, double amount)
 	{
-		final Skill skill = event.getSkill();
-		if ((skill == null) || !skill.hasEffectType(EffectType.HEAL))
+		final WarBattles w = getInstance();
+		if ((amount <= 0) || (target == null) || (healer == null) || w._battleOf.isEmpty())
 		{
 			return;
 		}
-		final Collection<WorldObject> targets = event.getTargets();
-		final int n = (targets == null) ? 1 : Math.max(1, targets.size());
-		final double power = skill.getPower() > 0 ? skill.getPower() : WarBattleRules.DEFAULT_HEAL_POWER;
-		caster.healed.add(System.currentTimeMillis(), power * n);
+		final Battle battle = w._battleOf.get(target.getObjectId());
+		if (battle == null)
+		{
+			return;
+		}
+		final Player actor = actingPlayer(healer);
+		final Member m = (actor == null) ? null : w._byOid.get(actor.getObjectId());
+		if ((m != null) && (w._battleOf.get(m.oid) == battle))
+		{
+			m.healed.add(System.currentTimeMillis(), amount);
+		}
 	}
 
 	// ---------------------------------------------------------------- one battle, one tick
@@ -913,7 +1024,7 @@ public final class WarBattles
 			PartyState known = null;
 			for (PartyState ps : b.parties)
 			{
-				if (ps.party == c.party())
+				if ((ps.party == c.party()) && ((c.party() != null) || (ps.solo == c.leader())))
 				{
 					known = ps;
 					break;
@@ -921,7 +1032,7 @@ public final class WarBattles
 			}
 			if (known != null)
 			{
-				for (Player p : c.party().getMembers())
+				for (Player p : c.members())
 				{
 					addMember(b, known, p, c.leader(), now);
 				}
@@ -996,21 +1107,10 @@ public final class WarBattles
 		}
 	}
 
+	/** @return how far a fighter reaches: a caster the cast range of its main nuke (healer: main heal, buffer: longest buff), the rest their weapon */
 	private static double ownRange(Member m)
 	{
-		switch (m.role)
-		{
-			case NUKER:
-			case HEALER:
-			case BUFFER:
-			{
-				return WarBattleRules.CASTER_REACH;
-			}
-			default:
-			{
-				return m.player.getPhysicalAttackRange();
-			}
-		}
+		return m.reach;
 	}
 
 	/** Fills one {@link WarBattleRules.Fighter} per fighter, with the output windows and, for the first 10 s, the stat estimate. */
@@ -1077,7 +1177,11 @@ public final class WarBattles
 		b.snap = new Snapshot(frozen, List.of(Collections.unmodifiableList(sides.get(0)), Collections.unmodifiableList(sides.get(1))));
 	}
 
-	/** Output over a full window from the live stats: attack (P.Atk or M.Atk) and hits or casts per second against the enemy's average defence. Healers and buffers deal none. */
+	/**
+	 * Output over a full window against the enemy's average defence, from the server's own formulas. Physical: P.Atk and the weapon's real swing time
+	 * ({@link ColdHits#swingMs}, the bow's reuse included). Magic: the main nuke's power with {@code Formulas.calcMagicDam}'s base, over its cast cycle
+	 * (cast time at the fighter's M.Atk speed, or its reuse if longer). Healers and buffers deal none; a magic fighter with no attack spell gets none.
+	 */
 	private static double estimatedOutput(Member m, double enemyDefence)
 	{
 		if ((m.role == WarBattleRules.Role.HEALER) || (m.role == WarBattleRules.Role.BUFFER))
@@ -1085,9 +1189,38 @@ public final class WarBattles
 			return 0;
 		}
 		final Player p = m.player;
-		final double perSecond = m.magic ? ((p.getMAtkSpd() / WarBattleRules.STANDARD_MAGIC_SPEED) / WarBattleRules.SECONDS_PER_CAST) : (p.getPAtkSpd() / WarBattleRules.STANDARD_PHYSICAL_SPEED);
-		final double attack = m.magic ? p.getMAtk(null, null) : p.getPAtk(null);
-		return WarBattleRules.estimatedDps(attack, perSecond, enemyDefence) * WarBattleRules.OUTPUT_WINDOW_SECONDS;
+		if (m.magic)
+		{
+			if (m.nuke == null)
+			{
+				return 0;
+			}
+			final double perCast = WarBattleRules.estimatedCastDamage(p.getMAtk(null, null), m.nuke.getPower(), enemyDefence);
+			return (perCast / castCycleSeconds(p, m.nuke)) * WarBattleRules.OUTPUT_WINDOW_SECONDS;
+		}
+		return WarBattleRules.estimatedDps(p.getPAtk(null), 1000.0 / Math.max(1, ColdHits.swingMs(p)), enemyDefence) * WarBattleRules.OUTPUT_WINDOW_SECONDS;
+	}
+
+	/** @return seconds between two uses of a magic skill: its cast time (Creature.beginCast) or its reuse (Creature.beginCast's reuse), whichever is longer */
+	private static double castCycleSeconds(Player p, Skill skill)
+	{
+		int castMs = skill.getHitTime() + skill.getCoolTime();
+		if (!skill.isStatic())
+		{
+			castMs = Formulas.calcAtkSpd(p, skill, castMs);
+		}
+		if (p.isChargedShot(ShotType.SPIRITSHOTS) || p.isChargedShot(ShotType.BLESSED_SPIRITSHOTS))
+		{
+			castMs = (int) (0.7 * castMs);
+		}
+		castMs = Math.max(550, castMs);
+		double reuseMs = skill.getReuseDelay();
+		if (!skill.isStaticReuse() && !skill.isStatic())
+		{
+			reuseMs = (int) (reuseMs * p.calcStat(Stat.MAGIC_REUSE_RATE, 1, null, null));
+			reuseMs *= 333f / p.getMAtkSpd();
+		}
+		return WarBattleRules.castCycleSeconds(castMs, reuseMs);
 	}
 
 	// ---------------------------------------------------------------- commander and tacticians
@@ -1205,7 +1338,7 @@ public final class WarBattles
 		faceY = uy;
 
 		// Hold point (a player-led party stands where its leader stands) and the rally point behind it.
-		final Player leader = ps.party.getLeader();
+		final Player leader = ps.leader();
 		if (ps.playerLed && (leader != null) && !leader.isDead() && b.members.containsKey(leader.getObjectId()))
 		{
 			ps.holdX = leader.getX();
@@ -1335,13 +1468,13 @@ public final class WarBattles
 			}
 		}
 		final Map<Integer, Integer> peelerThreat = new HashMap<>(); // peeler oid -> threat oid
+		final Map<Integer, WarBattleRules.Fighter> enemyById = new HashMap<>();
+		for (WarBattleRules.Fighter e : enemies)
+		{
+			enemyById.put(e.id(), e);
+		}
 		if (!retreat)
 		{
-			final Map<Integer, WarBattleRules.Fighter> enemyById = new HashMap<>();
-			for (WarBattleRules.Fighter e : enemies)
-			{
-				enemyById.put(e.id(), e);
-			}
 			ps.peels.entrySet().removeIf(e -> WarBattleRules.shouldReleasePeel(enemyById.get(e.getKey()), back) || !byId.containsKey(e.getValue()) || !byId.get(e.getValue()).standing());
 			final Set<Integer> busy = new HashSet<>(ps.peels.values());
 			for (WarBattleRules.Fighter threat : WarBattleRules.threats(enemies, back))
@@ -1405,7 +1538,7 @@ public final class WarBattles
 			for (int i = 0; i < group.size(); i++)
 			{
 				final Member m = group.get(i);
-				final double distance = retreat ? 0 : WarBattleRules.desiredDistance(m.role, ownRange(m), meleeReach, WarBattleRules.SONG_RADIUS);
+				final double distance = retreat ? 0 : WarBattleRules.desiredDistance(m.role, ownRange(m), meleeReach, m.songRadius);
 				final double[] xy = WarBattleRules.slotPosition(anchorX, anchorY, faceX, faceY, distance, i, group.size(), spacing);
 				slots.put(m.oid, new double[]
 				{
@@ -1452,7 +1585,12 @@ public final class WarBattles
 					}
 				}
 			}
-			m.order = new Order(b.id, retreat ? 0 : ((peelThreat != 0) ? peelThreat : focus), focus, m.role.band(), stance, (int) slot[0], (int) slot[1], (int) slot[2], (int) rallyX, (int) rallyY, (int) rallyZ, ccTarget, ccSkill, !retreat && (peelThreat != 0));
+			int target = retreat ? 0 : ((peelThreat != 0) ? peelThreat : focus);
+			if (!retreat && (peelThreat == 0) && (self != null) && self.standing() && m.role.isMelee() && (m.role.band() == WarBattleRules.Band.FRONT))
+			{
+				target = WarBattleRules.pickMeleeTarget(self, enemyById.get(focus), enemies, faceX, faceY); // in range of the focus it takes it, else the nearest enemy in front of it
+			}
+			m.order = new Order(b.id, target, focus, m.role.band(), stance, (int) slot[0], (int) slot[1], (int) slot[2], (int) rallyX, (int) rallyY, (int) rallyZ, ccTarget, ccSkill, !retreat && (peelThreat != 0));
 		}
 		return (before != WarBattleRules.Stance.FALL_BACK) && (stance == WarBattleRules.Stance.FALL_BACK);
 	}

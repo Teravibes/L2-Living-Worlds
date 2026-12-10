@@ -1293,6 +1293,27 @@ public class EffectList
 	}
 	
 	/**
+	 * @param skill the incoming skill
+	 * @return {@code true} if the skill is a sleep, hold or paralysis and this list already has an in-use effect of the same retail chain-CC group
+	 */
+	public boolean isMezHeld(Skill skill)
+	{
+		final int mezGroup = skill.getAbnormalType().mezGroup();
+		if (mezGroup == 0)
+		{
+			return false;
+		}
+		for (BuffInfo active : _stackedEffects.values())
+		{
+			if (active.isInUse() && (active.getSkill().getAbnormalType().mezGroup() == mezGroup))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+	
+	/**
 	 * Adds a set of effects to this effect list.
 	 * @param info the buff info
 	 */
@@ -1351,16 +1372,9 @@ public class EffectList
 		}
 		
 		// Retail chain-CC: a sleep/hold/paralysis does nothing while the target is already under one of the same group.
-		final int mezGroup = skill.getAbnormalType().mezGroup();
-		if (mezGroup != 0)
+		if (isMezHeld(skill))
 		{
-			for (BuffInfo active : _stackedEffects.values())
-			{
-				if (active.isInUse() && (active.getSkill().getAbnormalType().mezGroup() == mezGroup))
-				{
-					return; // dropped before it was added or initialized, so nothing of it runs
-				}
-			}
+			return; // dropped before it was added or initialized, so nothing of it runs
 		}
 		
 		// A lesser buff that lands while a herb covers its abnormal type waits hidden under the herb (see below).

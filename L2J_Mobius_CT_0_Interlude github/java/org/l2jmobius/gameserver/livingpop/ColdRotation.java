@@ -787,7 +787,7 @@ public final class ColdRotation
 						}
 						swing = swings ? ColdHits.swing(body, mob, shots.soulshots()) : ColdHits.Hit.NONE; // a buff can move its attack
 					}
-					if (skill.hasNegativeEffect() && (skill.getAbnormalType() != AbnormalType.NONE) && (skill.getAbnormalTime() > 0))
+					if (skill.hasNegativeEffect() && (skill.getAbnormalType() != AbnormalType.NONE) && (skill.getAbnormalTime() > 0) && !mob.getEffectList().isMezHeld(skill))
 					{
 						// A debuff, control or DoT on the monster (alone or riding a damage skill), with the server's land chance:
 						// it is put on the monster's body for real (its stats move, the engine sees it there) for its duration

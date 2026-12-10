@@ -308,15 +308,16 @@ public final class WarBattleRules
 			}
 			case REGROUP:
 			{
-				if (ratio >= engage)
+				if (in.regroupMillis() >= REGROUP_LIMIT_MILLIS)
 				{
-					return ((in.avgHpShare() > REGROUP_HEALED_SHARE) || (in.regroupMillis() >= REGROUP_LIMIT_MILLIS)) ? Stance.ENGAGE : Stance.REGROUP;
+					// At the limit: strong enough engages, an even fight rejoins the line, weaker routs.
+					return ratio >= engage ? Stance.ENGAGE : (ratio >= fallBack ? Stance.HOLD : Stance.ROUT);
 				}
-				return in.regroupMillis() >= REGROUP_LIMIT_MILLIS ? Stance.ROUT : Stance.REGROUP;
+				return ((ratio >= engage) && (in.avgHpShare() > REGROUP_HEALED_SHARE)) ? Stance.ENGAGE : Stance.REGROUP;
 			}
 			default:
 			{
-				if ((ratio < fallBack) || in.healersDownOrDry())
+				if ((ratio < fallBack) || (in.healersDownOrDry() && (ratio < engage)))
 				{
 					return Stance.FALL_BACK;
 				}
@@ -429,7 +430,7 @@ public final class WarBattleRules
 				}
 			}
 			// Out-healed focus: drop it from the running (the next best takes over).
-			if (isCurrent && (currentFocusMillis >= OUT_HEALED_MIN_FOCUS_MILLIS) && (e.hpCp() >= e.hpCp3sAgo()))
+			if (isCurrent && (currentFocusMillis >= OUT_HEALED_MIN_FOCUS_MILLIS) && (e.damageTaken3s() > 0) && (e.hpCp() >= e.hpCp3sAgo()))
 			{
 				current = null;
 				continue;

@@ -90,6 +90,11 @@ public class WarBattleRulesTest
 		return new Fighter(o.id(), o.side(), o.party(), o.role(), o.x(), o.y(), hp, o.maxHp(), o.cp(), o.maxCp(), o.mp(), o.maxMp(), o.pDef(), o.mDef(), o.magic(), o.targetId(), o.casting(), o.dead(), o.invulnerable(), o.damageDealt10s(), o.healingDone10s(), o.damageTaken3s(), hpCp3sAgo);
 	}
 
+	private static Fighter withTaken(Fighter o, double taken)
+	{
+		return new Fighter(o.id(), o.side(), o.party(), o.role(), o.x(), o.y(), o.hp(), o.maxHp(), o.cp(), o.maxCp(), o.mp(), o.maxMp(), o.pDef(), o.mDef(), o.magic(), o.targetId(), o.casting(), o.dead(), o.invulnerable(), o.damageDealt10s(), o.healingDone10s(), taken, o.hpCp3sAgo());
+	}
+
 	private static Fighter dead(Fighter o)
 	{
 		return new Fighter(o.id(), o.side(), o.party(), o.role(), o.x(), o.y(), 0, o.maxHp(), 0, o.maxCp(), o.mp(), o.maxMp(), o.pDef(), o.mDef(), o.magic(), 0, false, true, false, o.damageDealt10s(), o.healingDone10s(), o.damageTaken3s(), o.hpCp3sAgo());
@@ -130,7 +135,8 @@ public class WarBattleRulesTest
 		eq(Stance.ENGAGE, WarBattleRules.nextStance(st(Stance.HOLD, 1.3, 1, 0, false, false, 1, 0, 5, 5)), "ratio over the engage line engages");
 		eq(Stance.HOLD, WarBattleRules.nextStance(st(Stance.ENGAGE, 1.0, 1, 0, false, false, 1, 0, 5, 5)), "between the lines holds");
 		eq(Stance.FALL_BACK, WarBattleRules.nextStance(st(Stance.ENGAGE, 0.7, 1, 0, false, false, 1, 0, 5, 5)), "ratio under the fall-back line falls back");
-		eq(Stance.FALL_BACK, WarBattleRules.nextStance(st(Stance.HOLD, 1.5, 1, 0, true, false, 1, 0, 5, 5)), "no healer left (or all dry) falls back even when strong");
+		eq(Stance.FALL_BACK, WarBattleRules.nextStance(st(Stance.HOLD, 1.0, 1, 0, true, false, 1, 0, 5, 5)), "no healer left (or all dry) falls back in an even fight");
+		eq(Stance.ENGAGE, WarBattleRules.nextStance(st(Stance.HOLD, 1.5, 1, 0, true, false, 1, 0, 5, 5)), "...but a side winning by far keeps engaging without healers");
 		eq(Stance.HOLD, WarBattleRules.nextStance(st(Stance.HOLD, 0.7, 1, 0.15, false, false, 1, 0, 5, 5)), "a bold temperament shifts the fall-back line down");
 		eq(Stance.FALL_BACK, WarBattleRules.nextStance(st(Stance.HOLD, 0.9, 1, -0.15, false, false, 1, 0, 5, 5)), "a timid temperament shifts it up");
 		eq(Stance.FALL_BACK, WarBattleRules.nextStance(st(Stance.FALL_BACK, 1.5, 1, 0, false, false, 1, 0, 5, 5)), "FALL_BACK holds until the rally point");
@@ -144,7 +150,9 @@ public class WarBattleRulesTest
 	/** After the regroup limit without a clear ratio, or too few standing, the party routs; ROUT is final. */
 	private static void testStanceRout()
 	{
-		eq(Stance.ROUT, WarBattleRules.nextStance(st(Stance.REGROUP, 0.9, 1, 0, false, true, 1, WarBattleRules.REGROUP_LIMIT_MILLIS, 5, 5)), "cannot re-engage after the limit -> ROUT");
+		eq(Stance.HOLD, WarBattleRules.nextStance(st(Stance.REGROUP, 1.0, 1, 0, false, true, 1, WarBattleRules.REGROUP_LIMIT_MILLIS, 5, 5)), "at the limit an even fight rejoins the line (HOLD)");
+		eq(Stance.REGROUP, WarBattleRules.nextStance(st(Stance.REGROUP, 1.0, 1, 0, false, true, 1, 1000, 5, 5)), "before the limit an even fight keeps regrouping");
+		eq(Stance.ROUT, WarBattleRules.nextStance(st(Stance.REGROUP, 0.5, 1, 0, false, true, 1, WarBattleRules.REGROUP_LIMIT_MILLIS, 5, 5)), "cannot re-engage after the limit -> ROUT");
 		eq(Stance.ROUT, WarBattleRules.nextStance(st(Stance.ENGAGE, 2, 1, 0, false, false, 1, 0, 1, 5)), "under the standing share of the start count -> ROUT");
 		eq(Stance.ROUT, WarBattleRules.nextStance(st(Stance.ROUT, 9, 1, 0, false, true, 1, 0, 5, 5)), "ROUT is final");
 		eq(Stance.ENGAGE, WarBattleRules.nextStance(st(Stance.HOLD, 1, 0, 0, false, false, 1, 0, 5, 5)), "an enemy with no strength is ratio infinity");
@@ -173,11 +181,13 @@ public class WarBattleRulesTest
 	{
 		final List<Fighter> dealers = List.of(f(1, 0, Role.MELEE, 0, 1000, 1000, 0));
 		final Map<Integer, Double> r = reach(dealers, 5000);
-		final Fighter stuck = withHp(f(10, 1, Role.MELEE, 400, 300, 0, 0), 300, 300); // would score far best
+		final Fighter stuck = withTaken(withHp(f(10, 1, Role.MELEE, 400, 300, 0, 0), 300, 300), 200); // took damage, healed back: would score far best
 		final Fighter other = f(11, 1, Role.MELEE, 400, 900, 0, 0);
 		eq(11, WarBattleRules.chooseFocus(dealers, r, List.of(stuck, other), 10, 5000), "out-healed focus switches to the next best");
 		final Fighter dropping = withHp(f(10, 1, Role.MELEE, 400, 300, 0, 0), 300, 500);
 		eq(10, WarBattleRules.chooseFocus(dealers, r, List.of(dropping, other), 10, 5000), "a falling focus is kept");
+		final Fighter untouched = withHp(f(10, 1, Role.MELEE, 400, 300, 0, 0), 300, 300); // nobody hit it yet
+		eq(10, WarBattleRules.chooseFocus(dealers, r, List.of(untouched, other), 10, 5000), "a focus nobody has damaged yet is not out-healed");
 		eq(10, WarBattleRules.chooseFocus(dealers, r, List.of(stuck, other), 10, 500), "a focus younger than 3 s is not judged out-healed yet");
 	}
 

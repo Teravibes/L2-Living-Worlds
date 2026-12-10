@@ -372,7 +372,7 @@ public final class PhantomBuffs
 		{
 			// Slotless buff: independent stack, key on the skill's own id.
 			final BuffInfo info = target.getEffectList().getBuffInfoBySkillId(buff.getId());
-			return (info == null) || (info.getTime() <= refreshSeconds);
+			return (info == null) || (!info.isKeptNoEnd() && (info.getTime() <= refreshSeconds));
 		}
 		final BuffInfo info = target.getEffectList().getBuffInfoByAbnormalType(slot);
 		if (info == null)
@@ -389,7 +389,7 @@ public final class PhantomBuffs
 		{
 			return true; // upgrade the weaker effect in the slot
 		}
-		return info.getTime() <= refreshSeconds; // same strength: only refresh when it is about to drop
+		return !info.isKeptNoEnd() && (info.getTime() <= refreshSeconds); // same strength: only refresh when it is about to drop
 	}
 
 	/**
@@ -538,7 +538,7 @@ public final class PhantomBuffs
 		{
 			return have > want;
 		}
-		return (info.getTime() * 2) > info.getAbnormalTime();
+		return info.isKeptNoEnd() || ((info.getTime() * 2) > info.getAbnormalTime());
 	}
 
 	/**

@@ -58,6 +58,12 @@ public final class BotBuffSuite
 	private static volatile boolean _extended;
 	private static volatile boolean _everOn; // set when configure sees the option on; stays for the run: only then can a bot wear no-end suite buffs
 	private static volatile BuffTemplates _templates; // null: no file
+	private static volatile Path _file;
+	private static volatile long _fileStamp; // the modified time the templates were read at
+	private static volatile long _brokenStamp = -1L; // the modified time of a broken file already logged
+	private static volatile long _nextCheckAt; // wall clock: the file's modified time is looked at once a minute
+	private static volatile int _generation; // counts the reloads; the cold body key carries it, so bodies are built again with the new rows
+	private static final long CHECK_MS = 60_000L;
 	private static final Map<String, List<Skill>> RESOLVED = new ConcurrentHashMap<>(); // "classId|x" -> the row's skills that exist; an empty list is a row with none
 	private static final Set<Integer> UNKNOWN = ConcurrentHashMap.newKeySet(); // skills the file names that the server has not, logged once
 
@@ -79,23 +85,92 @@ public final class BotBuffSuite
 		RESOLVED.clear();
 		UNKNOWN.clear();
 		_templates = null;
-		final Path path = Path.of(file);
-		if (!Files.isRegularFile(path))
+		_file = Path.of(file);
+		_fileStamp = 0L;
+		_brokenStamp = -1L;
+		_generation = 0;
+		_nextCheckAt = System.currentTimeMillis() + CHECK_MS;
+		if (!Files.isRegularFile(_file))
 		{
 			LOGGER.info("LivingPopulation: no " + file + ": the free buff suite uses the phantoms' pre-buff kit for every class");
 			return;
 		}
+		load(false);
+	}
+
+	/** Reads the file; {@code reload}: the earlier templates stay when the file is broken. */
+	private static void load(boolean reload)
+	{
+		final Path path = _file;
 		try
 		{
-			_templates = BuffTemplates.parse(Files.readAllLines(path, StandardCharsets.UTF_8), id ->
+			final long stamp = Files.getLastModifiedTime(path).toMillis();
+			final List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+			final java.util.function.IntPredicate dance = id ->
 			{
 				final Skill skill = SkillData.getInstance().getSkill(id, 1);
 				return (skill != null) && skill.isDance();
-			}, (PlayerConfig.BUFFS_MAX_AMOUNT > 0) ? PlayerConfig.BUFFS_MAX_AMOUNT : 20, (PlayerConfig.DANCES_MAX_AMOUNT > 0) ? PlayerConfig.DANCES_MAX_AMOUNT : 12, message -> LOGGER.warning("LivingPopulation: " + message));
+			};
+			final int buffs = (PlayerConfig.BUFFS_MAX_AMOUNT > 0) ? PlayerConfig.BUFFS_MAX_AMOUNT : 20;
+			final int dances = (PlayerConfig.DANCES_MAX_AMOUNT > 0) ? PlayerConfig.DANCES_MAX_AMOUNT : 12;
+			final BuffTemplates next = BuffTemplates.reload(_templates, lines, dance, buffs, dances, message -> LOGGER.warning("LivingPopulation: " + message));
+			_fileStamp = stamp;
+			if (next != _templates)
+			{
+				_templates = next;
+				RESOLVED.clear();
+				UNKNOWN.clear();
+				if (reload)
+				{
+					_generation++;
+					LOGGER.info("LivingPopulation: " + path + " changed: its buff templates are read again (" + next.size() + " rows)");
+				}
+			}
+			else if (reload)
+			{
+				_brokenStamp = stamp; // kept the old rows: do not read this version again
+			}
 		}
 		catch (Exception e)
 		{
-			LOGGER.log(Level.WARNING, "LivingPopulation: " + file + " could not be read, the free buff suite uses the pre-buff kit: " + e.getMessage(), e);
+			if (!reload || (_brokenStamp != _fileStamp))
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: " + path + " could not be read" + (reload ? ", the earlier templates stay: " : ", the free buff suite uses the pre-buff kit: ") + e.getMessage(), e);
+			}
+			_brokenStamp = _fileStamp;
+		}
+	}
+
+	/** Once a minute at most, from the hot wear check: reads the template file again when its modified time changed. A broken file keeps the last good rows. */
+	private static void checkReload()
+	{
+		final long now = System.currentTimeMillis();
+		if ((now < _nextCheckAt) || (_file == null))
+		{
+			return;
+		}
+		synchronized (BotBuffSuite.class)
+		{
+			if (now < _nextCheckAt)
+			{
+				return;
+			}
+			_nextCheckAt = now + CHECK_MS;
+			try
+			{
+				if (Files.isRegularFile(_file))
+				{
+					final long stamp = Files.getLastModifiedTime(_file).toMillis();
+					if ((stamp != _fileStamp) && (stamp != _brokenStamp))
+					{
+						load(true);
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				// the next minute looks again
+			}
 		}
 	}
 
@@ -108,7 +183,7 @@ public final class BotBuffSuite
 	/** @return what the cold fight body's key must carry for the suite (nothing with the option off, so the keys are main's) */
 	static String keySuffix(int classId)
 	{
-		return !_on ? "" : (row(classId) == null) ? "/suiteKit" : (_extended ? "/suiteX" : "/suiteN");
+		return !_on ? "" : ((row(classId) == null) ? "/suiteKit" : (_extended ? "/suiteX" : "/suiteN")) + ((_generation == 0) ? "" : ("g" + _generation));
 	}
 
 	/**
@@ -117,6 +192,7 @@ public final class BotBuffSuite
 	 */
 	public static boolean keepHot(Player player)
 	{
+		checkReload();
 		final List<Skill> row = row(player.getPlayerClass().getId());
 		if (row == null)
 		{
@@ -140,6 +216,7 @@ public final class BotBuffSuite
 		{
 			return; // the option was never on this run: nothing here put a no-end buff on a bot
 		}
+		checkReload();
 		if (!player.getEffectList().getEffects().isEmpty())
 		{
 			stripOthers(player, player.getPlayerClass().getId(), List.of());
@@ -167,12 +244,25 @@ public final class BotBuffSuite
 		if (row != null)
 		{
 			putMissing(body, row);
-			return;
 		}
-		if (PhantomBuffs.lacksFullBuffs(body))
+		else if (PhantomBuffs.lacksFullBuffs(body))
 		{
 			final PlayerClass playerClass = PlayerClass.getPlayerClass(classId);
 			PhantomBuffs.applyFullBuffs(body, (playerClass != null) && (PhantomManager.roleForClass(playerClass) == PhantomManager.PartyRole.TANK));
+		}
+		// Its servitor (the one its summon skill calls, kept once per template and shared by the bodies that call it) wears the servitor kit as the live one does.
+		final ColdRotation.Summoned summon = ColdRotation.summoned(body);
+		final Summon shape = (summon == null) ? null : ColdBody.servitor(summon.npcId(), body);
+		if (shape != null)
+		{
+			if (row != null)
+			{
+				putMissing(shape, servitorKit());
+			}
+			else if (PhantomBuffs.lacksFullBuffs(shape))
+			{
+				PhantomBuffs.applyFullBuffsToServitor(shape);
+			}
 		}
 	}
 
@@ -307,8 +397,7 @@ public final class BotBuffSuite
 
 	private static boolean noEnd(BuffInfo info)
 	{
-		final Skill skill = info.getSkill();
-		return (info.getAbnormalTime() <= 0) && !skill.isToggle() && !skill.isPassive();
+		return info.isKeptNoEnd();
 	}
 
 	private static boolean isIn(List<Skill> skills, int id)

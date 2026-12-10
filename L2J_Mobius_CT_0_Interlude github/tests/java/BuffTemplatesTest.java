@@ -55,6 +55,12 @@ public class BuffTemplatesTest
 		check(templates.forClass(10, true).size() == 39, "an Extended row is not cut");
 		check(warnings.size() == 7, "one warning for each of 5 bad lines, the repeat and the cut (" + warnings.size() + ")");
 		check(BuffTemplates.parse(List.of(), id -> false, 20, 12, warnings::add).forClass(0, false) == null, "an empty file has no rows");
+		// A reload: good rows replace the old ones; a file with lines but no usable row keeps the last good rows; a file with only comments reads as none.
+		final BuffTemplates edited = BuffTemplates.reload(templates, List.of("4|Normal|1204:2"), id -> false, 20, 12, warnings::add);
+		check((edited != templates) && (edited.forClass(4, false).size() == 1) && (edited.forClass(10, false) == null), "a reload takes the new rows");
+		check(BuffTemplates.reload(edited, List.of("garbage", "4|Normal|"), id -> false, 20, 12, warnings::add) == edited, "a broken file keeps the last good templates");
+		check(BuffTemplates.reload(edited, List.of("# nothing left"), id -> false, 20, 12, warnings::add).size() == 0, "a comments-only file reads as no rows");
+		check(BuffTemplates.reload(null, List.of("garbage"), id -> false, 20, 12, warnings::add).size() == 0, "with nothing before, a broken file is no rows");
 		System.out.println("BuffTemplatesTest: " + (failures == 0 ? "ok" : failures + " failed"));
 		if (failures > 0)
 		{

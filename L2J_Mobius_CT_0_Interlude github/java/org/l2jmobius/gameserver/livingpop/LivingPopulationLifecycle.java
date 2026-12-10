@@ -791,6 +791,7 @@ final class LivingPopulationLifecycle
 				_host.combat().setRotationTtk(_host.rotationTtk());
 				_host.combat().setRest(_host.zoneRest());
 				_host.combat().setStartingBuffs(_host.startingBuffs());
+				_host.combat().setSuiteBuffs(BotBuffSuite.isOn());
 				_host.combat().setRangedWalk(_host.rangedWalk());
 				_host.combat().setRotationWindow(_host.rotationWindow());
 				_host.combat().setHpDeaths(_host.hpDeaths()[0] > 0.0, _host.hpDeaths()[1], _host.travelConfig().deathsPerHour());

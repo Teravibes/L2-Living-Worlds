@@ -182,6 +182,15 @@ public class BuffInfo
 	}
 	
 	/**
+	 * @return whether this is a buff that was put on with no end time (the Living World free buff suite): a negative abnormal time on a skill that is not a toggle or a passive.
+	 *         The stock data has none, so it is {@code false} for every buff the server itself applies.
+	 */
+	public boolean isKeptNoEnd()
+	{
+		return (_abnormalTime < 0) && !_skill.isToggle() && !_skill.isPassive();
+	}
+	
+	/**
 	 * Verify if this buff info has been cancelled.
 	 * @return {@code true} if this buff info has been cancelled, {@code false} otherwise
 	 */

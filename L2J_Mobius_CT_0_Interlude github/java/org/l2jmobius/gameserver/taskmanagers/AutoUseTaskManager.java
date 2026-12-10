@@ -388,7 +388,7 @@ public class AutoUseTaskManager
 			{
 				if (buffInfo != null)
 				{
-					return (abnormalBuffInfo.getSkill().getId() == buffInfo.getSkill().getId()) && ((buffInfo.getTime() <= REUSE_MARGIN_TIME) || (buffInfo.getSkill().getLevel() < skill.getLevel()));
+					return (abnormalBuffInfo.getSkill().getId() == buffInfo.getSkill().getId()) && ((!buffInfo.isKeptNoEnd() && (buffInfo.getTime() <= REUSE_MARGIN_TIME)) || (buffInfo.getSkill().getLevel() < skill.getLevel()));
 				}
 				
 				return (abnormalBuffInfo.getSkill().getAbnormalLevel() < skill.getAbnormalLevel()) || abnormalBuffInfo.isAbnormalType(AbnormalType.NONE);

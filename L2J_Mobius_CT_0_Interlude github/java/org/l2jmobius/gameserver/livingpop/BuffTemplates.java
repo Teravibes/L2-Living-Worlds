@@ -91,6 +91,35 @@ public final class BuffTemplates
 		return out;
 	}
 
+	/** @return how many rows were read */
+	public int size()
+	{
+		return _rows.size();
+	}
+
+	/**
+	 * Reads the file again after an edit: the new rows, unless the file now has lines but none of them is a row (it is broken) and there are good rows from
+	 * before, which then stay. A file with only comments reads as no rows (every class falls back to the kit).
+	 * @param last the rows in use, or null
+	 * @return the rows to use from now on
+	 */
+	public static BuffTemplates reload(BuffTemplates last, Iterable<String> lines, IntPredicate isDance, int maxBuffs, int maxDances, Consumer<String> warn)
+	{
+		final BuffTemplates parsed = parse(lines, isDance, maxBuffs, maxDances, warn);
+		boolean anyLine = false;
+		for (String line : lines)
+		{
+			final String trimmed = line.trim();
+			anyLine |= !trimmed.isEmpty() && !trimmed.startsWith("#");
+		}
+		if (anyLine && (parsed.size() == 0) && (last != null))
+		{
+			warn.accept("bot_buffs.txt has no usable row now: the earlier templates stay");
+			return last;
+		}
+		return parsed;
+	}
+
 	/** @return the buffs of the class in the set (the extended set when {@code extended}), or {@code null} when the file has no row for it */
 	public List<Buff> forClass(int classId, boolean extended)
 	{

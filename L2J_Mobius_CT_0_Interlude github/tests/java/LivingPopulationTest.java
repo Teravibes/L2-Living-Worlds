@@ -807,6 +807,10 @@ public class LivingPopulationTest
 		check("buffs: a level without a row has no effect", Math.abs(buffed.killsPerMinute("Mid", 2, 41, 2, 2, 1.0) - model.killsPerMinute("Mid", 2, 41, 2, 2, 1.0)) < 1e-9);
 		buffed.setBuffShares(null);
 		check("buffs: shares cleared returns to the baseline", Math.abs(buffed.killsPerMinute("Mid", 2, 40, 2, 2, 1.0) - unbuffedKills) < 1e-9);
+		buffed.setSuiteBuffs(true);
+		check("buffs: the free buff suite gives every bot the full buffer set, with no share set", buffed.killsPerMinute("Mid", 2, 40, 2, 2, 1.0) > unbuffedKills);
+		buffed.setSuiteBuffs(false);
+		check("buffs: the suite off returns to the baseline", Math.abs(buffed.killsPerMinute("Mid", 2, 40, 2, 2, 1.0) - unbuffedKills) < 1e-9);
 		final double noShots = model.killsPerMinute("Mid", 2, 40, 2, 2, 1.0, 0.0);
 		final double halfShots = model.killsPerMinute("Mid", 2, 40, 2, 2, 1.0, 0.5);
 		check("shots: a bot with none kills slower", noShots < fitted);

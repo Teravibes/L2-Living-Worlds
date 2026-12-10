@@ -436,6 +436,16 @@ public final class PhantomBuffs
 		applyBuffs(pet, PREBUFF_BERSERKER);
 	}
 
+	/** @return the skill ids {@link #applyFullBuffsToServitor} gives (the livingpop buff suite puts the same ones on with no end time) */
+	public static int[] servitorKit()
+	{
+		final int[] out = new int[PREBUFF_COMMON.length + PREBUFF_MELEE.length + PREBUFF_BERSERKER.length];
+		System.arraycopy(PREBUFF_COMMON, 0, out, 0, PREBUFF_COMMON.length);
+		System.arraycopy(PREBUFF_MELEE, 0, out, PREBUFF_COMMON.length, PREBUFF_MELEE.length);
+		System.arraycopy(PREBUFF_BERSERKER, 0, out, PREBUFF_COMMON.length + PREBUFF_MELEE.length, PREBUFF_BERSERKER.length);
+		return out;
+	}
+
 	private static void applyBuffs(org.l2jmobius.gameserver.model.actor.Creature target, int[] ids)
 	{
 		for (int id : ids)

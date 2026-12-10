@@ -1314,7 +1314,14 @@ public class HotColdHandoff
 									wearPickedUp(bot, player, now); // party members too, whose life step the party runs
 									if (_freeBuffSuite)
 									{
-										keepBuffSuite(player);
+										if (!BotBuffSuite.keepHot(player)) // its class's template; a class with none keeps the pre-buff kit
+										{
+											keepBuffSuite(player);
+										}
+									}
+									else
+									{
+										BotBuffSuite.clearHot(player); // no-end suite buffs an earlier run with the option on left
 									}
 								}
 								if (!_partied.contains(bot.getId()))

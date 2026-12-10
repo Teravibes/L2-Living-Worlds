@@ -635,7 +635,7 @@ final class LivingPopulationRaidRuntime
 	static String coldBodyKey(ColdBot bot, Map<Integer, Long> reagents, List<org.l2jmobius.gameserver.model.skill.Skill> given, int[] newbie, int[] pet)
 	{
 		final List<Integer> gear = (bot.getGear() != null) ? LivingGear.items(ColdLife.gearOf(bot)) : List.of();
-		return coldKey(bot, gear, coldShots(bot), reagents, newbie, pet) + (given.isEmpty() ? "" : ("/buffs" + given.stream().map(b -> b.getId() + "-" + b.getLevel()).sorted().toList()));
+		return coldKey(bot, gear, coldShots(bot), reagents, newbie, pet) + (given.isEmpty() ? "" : ("/buffs" + given.stream().map(b -> b.getId() + "-" + b.getLevel()).sorted().toList())) + BotBuffSuite.keySuffix(bot.getClassId()); // "" with FreeBuffSuite off: the key is main's
 	}
 
 	/**
@@ -747,6 +747,10 @@ final class LivingPopulationRaidRuntime
 			{
 				buff.applyEffects(body, body);
 			}
+		}
+		if (BotBuffSuite.isOn())
+		{
+			BotBuffSuite.onBody(body, bot.getClassId()); // FreeBuffSuite: its class's template, kept on the body
 		}
 		for (org.l2jmobius.gameserver.model.skill.Skill buff : given)
 		{

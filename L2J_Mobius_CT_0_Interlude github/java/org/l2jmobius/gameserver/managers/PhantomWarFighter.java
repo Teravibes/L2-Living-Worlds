@@ -53,6 +53,8 @@ import org.l2jmobius.gameserver.taskmanagers.AutoUseTaskManager;
  */
 final class PhantomWarFighter
 {
+	/** pvpTargetOid while a war fighter has no target: non-zero (engaged), and never an object id, so resolvePvpTarget finds nothing. */
+	static final int WAR_NO_TARGET = -1;
 	private static final int SUPPORT_RANGE = 900;
 	private static final int RES_SKILL_ID = 1016;
 	private static final int RECHARGE_SKILL_ID = 1013;
@@ -106,8 +108,8 @@ final class PhantomWarFighter
 		data.encounterPrepDone.clear();
 		data.encounterPrepUntil = System.currentTimeMillis() + ENC_PREP_MS; // prepareEncounterActor: summon, servitor buffs
 		// Engaged for good: pvpTargetOid != 0 makes the party tick stand aside (the party itself stays, so exp share and party chat go on). The
-		// 60 s cap never ends it: the war branch in pvpCombat runs before continuePvp. It holds the battle id until a target is chosen.
-		PhantomPvpDriver.claimEngagement(data, battleId, Long.MAX_VALUE, DUEL_NONE);
+		// 60 s cap never ends it: the war branch in pvpCombat runs before continuePvp. WAR_NO_TARGET holds it until a target is chosen.
+		PhantomPvpDriver.claimEngagement(data, WAR_NO_TARGET, Long.MAX_VALUE, DUEL_NONE);
 		bot.setAutoPlaying(false);
 		AutoUseTaskManager.getInstance().startAutoUseTask(bot); // the PvP tick's combat fires its skills through it
 		data.warHitListener = new ConsumerEventListener(bot, EventType.ON_CREATURE_DAMAGE_RECEIVED, (OnCreatureDamageReceived event) -> data.warHitAt = System.currentTimeMillis(), _mgr);
@@ -185,32 +187,31 @@ final class PhantomWarFighter
 			final Integer reviver = REZ_BY.remove(oid);
 			battles.onRez(oid, (reviver == null) ? 0 : reviver);
 		}
+		PhantomEventDriver.drinkEncounterPotions(phantom, data);
+		final List<Fighter> party = battles.partyOf(oid);
+		final List<Fighter> side = battles.sideOf(oid);
+		final List<Fighter> enemies = battles.enemiesOf(oid);
+		final boolean healer = PhantomEventDriver.isTeamHealer(phantom);
+		// A healer looks after its party before its own preparation (a healer joining a fight under way heals at once); a rout comes first of all.
+		if ((order.stance() != WarBattleRules.Stance.ROUT) && tendAllies(phantom, data, party, side, enemies, healer))
+		{
+			phantom.setAutoPlaying(false);
+			return;
+		}
 		if (_mgr.prepareEncounterActor(phantom, data, now))
 		{
 			return; // casting its buffs or summoning
 		}
-		PhantomEventDriver.drinkEncounterPotions(phantom, data);
 		if (_mgr.tendHunterServitor(phantom, data, null))
 		{
 			return; // calling, healing, recharging or buffing its servitor
 		}
 		noteStance(phantom, data, order.stance());
-		final List<Fighter> party = battles.partyOf(oid);
-		final List<Fighter> side = battles.sideOf(oid);
-		final List<Fighter> enemies = battles.enemiesOf(oid);
-		final boolean healer = PhantomEventDriver.isTeamHealer(phantom);
-
 		if (order.stance() == WarBattleRules.Stance.ROUT)
 		{
 			phantom.setAutoPlaying(false);
 			PhantomPartyManager.stopServitorCombat(phantom);
 			routAway(phantom);
-			return;
-		}
-		// Healing, recharge and rez come before anything else, as a team healer's heal does.
-		if (tendAllies(phantom, data, party, side, enemies, healer))
-		{
-			phantom.setAutoPlaying(false);
 			return;
 		}
 		if ((order.stance() == WarBattleRules.Stance.REGROUP) && rebuff(phantom, party, enemies))
@@ -225,64 +226,40 @@ final class PhantomWarFighter
 		}
 		final Player target = chooseTarget(phantom, data, order, now);
 		followTarget(phantom, data, order, target);
-		final double reach = reachOf(phantom, data);
-		final boolean inReach = (target != null) && (phantom.calculateDistance2D(target) <= reach);
+		final boolean inReach = (target != null) && (phantom.calculateDistance2D(target) <= reachOf(phantom, data));
+		final boolean hit = hitRecently(data, now);
 		// The native auto-skill task fires area skills whenever the phantom is auto-playing, target or not: only with an enemy in reach.
-		phantom.setAutoPlaying(inReach && !healer && ((order.stance() == WarBattleRules.Stance.ENGAGE) || (order.stance() == WarBattleRules.Stance.HOLD) || hitRecently(data, now)));
-
-		switch (order.stance())
+		phantom.setAutoPlaying(inReach && !healer && ((order.stance() == WarBattleRules.Stance.ENGAGE) || (order.stance() == WarBattleRules.Stance.HOLD) || hit));
+		final boolean hasSlot = (order.slotX() != 0) || (order.slotY() != 0);
+		final double slotDistance = hasSlot ? phantom.calculateDistance2D(order.slotX(), order.slotY(), order.slotZ()) : 0;
+		final boolean enemyClose = (target != null) && (phantom.calculateDistance2D(target) < HEALER_FIGHT_BACK_RANGE);
+		switch (WarBattleRules.fightAction(order.stance(), order.band(), order.peel(), healer, target != null, inReach, hasSlot, slotDistance, phantom.isCastingNow(), hit, enemyClose))
 		{
-			case FALL_BACK, REGROUP ->
+			case FIGHT ->
 			{
-				// To the rally point; it fights back only when hit, from where it stands (an archer kites, a mage holds at range).
-				if (hitRecently(data, now) && (target != null) && !healer)
+				if (healer)
+				{
+					_mgr.engageTarget(phantom, target);
+				}
+				else
 				{
 					_mgr.pvpStandCombat(phantom, data, target);
-					return;
 				}
+			}
+			case TO_SLOT ->
+			{
 				phantom.setTarget(null);
 				PhantomPartyManager.stopServitorCombat(phantom);
 				walkToSlot(phantom, order.slotX(), order.slotY(), order.slotZ());
 			}
-			default -> engage(phantom, data, order, target, healer, inReach);
-		}
-	}
-
-	/** ENGAGE and HOLD: fight the target; stand on the band slot when there is nothing to chase or the slot says to stay. */
-	private void engage(Player phantom, PhantomData data, WarBattles.Order order, Player target, boolean healer, boolean inReach)
-	{
-		final boolean hasSlot = (order.slotX() != 0) || (order.slotY() != 0);
-		final double slotDistance = hasSlot ? phantom.calculateDistance2D(order.slotX(), order.slotY(), order.slotZ()) : 0;
-		if (healer)
-		{
-			// Nothing to heal: it holds its back slot, and fights only what comes right at it.
-			if ((target != null) && (phantom.calculateDistance2D(target) < HEALER_FIGHT_BACK_RANGE))
+			case STAND ->
 			{
-				_mgr.engageTarget(phantom, target);
-				return;
-			}
-			phantom.setTarget(null);
-			walkToSlot(phantom, order.slotX(), order.slotY(), order.slotZ());
-			return;
-		}
-		if (target == null)
-		{
-			PhantomPartyManager.stopServitorCombat(phantom); // no enemy: the servitor stands down too
-			walkToSlot(phantom, order.slotX(), order.slotY(), order.slotZ());
-			return;
-		}
-		// The front band (and a peeler) chases its target. Everyone else keeps its slot: out of the slot's slack it goes back to it first.
-		final boolean chases = order.peel() || (order.band() == WarBattleRules.Band.FRONT);
-		final boolean hold = order.stance() == WarBattleRules.Stance.HOLD;
-		if (hasSlot && WarBattleRules.shouldMove(slotDistance, phantom.isCastingNow()) && (hold || !chases))
-		{
-			if (!(hold && inReach))
-			{
-				walkToSlot(phantom, order.slotX(), order.slotY(), order.slotZ()); // HOLD: no chasing past the slot; a target already in reach is fought
-				return;
+				if (target == null)
+				{
+					PhantomPartyManager.stopServitorCombat(phantom); // no enemy: the servitor stands down too
+				}
 			}
 		}
-		_mgr.pvpStandCombat(phantom, data, target);
 	}
 
 	// ------------------------------------------------------------------ targets
@@ -322,7 +299,7 @@ final class PhantomWarFighter
 		}
 		else
 		{
-			data.pvpTargetOid = data.warBattleId;
+			data.pvpTargetOid = WAR_NO_TARGET;
 		}
 	}
 

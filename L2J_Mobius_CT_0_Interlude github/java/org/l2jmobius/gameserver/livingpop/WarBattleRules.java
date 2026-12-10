@@ -531,6 +531,51 @@ public final class WarBattleRules
 		return !casting && (distanceToSlot > SLOT_SLACK);
 	}
 
+	/** What a war fighter does with its movement and weapon this tick. */
+	public enum FightAction
+	{
+		/** Attack the target (a healer only swings at what is on top of it). */
+		FIGHT,
+		/** Walk to the slot (the band slot, or the rally point while falling back). */
+		TO_SLOT,
+		/** Stay where it is: no target to fight and already on the slot. */
+		STAND
+	}
+
+	/**
+	 * The war fighter's decision for a tick, once healing, rez and crowd control are done. A band that does not chase (MID, BACK, a healer) fights only a
+	 * target already in reach, else it holds its slot; the front band and a peeler chase, except in HOLD, which never chases past the slot. FALL_BACK
+	 * and REGROUP fight back only when hit. ROUT is walked by the loop itself, so it stands here.
+	 * @param healerEnemyClose a healer with nothing to heal fights an enemy this close
+	 */
+	public static FightAction fightAction(Stance stance, Band band, boolean peel, boolean healer, boolean hasTarget, boolean targetInReach, boolean hasSlot, double slotDistance, boolean casting, boolean hitRecently, boolean healerEnemyClose)
+	{
+		if (stance == Stance.ROUT)
+		{
+			return FightAction.STAND;
+		}
+		final boolean toSlot = hasSlot && shouldMove(slotDistance, casting);
+		final FightAction slot = toSlot ? FightAction.TO_SLOT : FightAction.STAND;
+		if ((stance == Stance.FALL_BACK) || (stance == Stance.REGROUP))
+		{
+			return (!healer && hasTarget && hitRecently) ? FightAction.FIGHT : slot;
+		}
+		if (healer)
+		{
+			return (hasTarget && healerEnemyClose) ? FightAction.FIGHT : slot;
+		}
+		if (!hasTarget)
+		{
+			return slot;
+		}
+		final boolean chases = peel || (band == Band.FRONT);
+		if (chases && (stance != Stance.HOLD))
+		{
+			return FightAction.FIGHT;
+		}
+		return targetInReach ? FightAction.FIGHT : slot;
+	}
+
 	// ---------------------------------------------------------------- 5. healer triage
 
 	/** Missing HP share + damage taken over 3 s / max HP. */

@@ -310,6 +310,11 @@ final class PhantomPvpDriver
 			}
 			try
 			{
+				if (data.warBattleId != 0)
+				{
+					_mgr.leaveWarBattle(data.player); // PvP switched off: the war fighter leaves its battle cleanly, not just its engagement
+					continue;
+				}
 				if (data.duelPhase != DUEL_NONE)
 				{
 					if (data.player.isInDuel())

@@ -65,6 +65,34 @@ public final class WarBattleRules
 	/** Rough L2 hit formula factor: damage per hit = attack * this / defense (used by {@link #estimatedDps}). */
 	public static final double DAMAGE_FACTOR = 70.0;
 
+	/** At most one clan call per side per this long. */
+	public static final long CALL_INTERVAL_MILLIS = 60_000;
+	/** A party joins a battle when it is within this of the battle centre. */
+	public static final double JOIN_RANGE = 2000;
+	/** Two parties start a battle when they are within this of each other. */
+	public static final double START_RANGE = 1500;
+	/** The rally point is this far behind the hold point, away from the enemy. */
+	public static final double RALLY_DISTANCE = 1200;
+	/** A party is "at the rally point" when its centre is within this of it. */
+	public static final double RALLY_SLACK = 300;
+	/** Reach used for a caster (the casts it picks are not known ahead). */
+	public static final double CASTER_REACH = 600;
+	/** The song/dance radius of a SONG role. */
+	public static final double SONG_RADIUS = 900;
+	/** Melee reach assumed for an enemy with no better reading. */
+	public static final double DEFAULT_MELEE_REACH = 100;
+	/** Casts per second of a mage with the standard cast speed (a typical nuke takes about this long). */
+	public static final double SECONDS_PER_CAST = 3.0;
+	/** The standard attack/cast speed the speed stats are measured against. */
+	public static final double STANDARD_PHYSICAL_SPEED = 500.0;
+	public static final double STANDARD_MAGIC_SPEED = 333.0;
+	/** Healing a heal cast is credited with when its skill has no power of its own. */
+	public static final double DEFAULT_HEAL_POWER = 200;
+	/** Boldness the clan temperaments give (positive = bolder, see {@link StanceInput#temperamentShift}). */
+	public static final double PEACEFUL_SHIFT = -0.10;
+	public static final double AGGRESSIVE_SHIFT = 0.05;
+	public static final double BLOODTHIRSTY_SHIFT = 0.15;
+
 	/** Window the runtime uses for dealt/healed output, seconds (DPS = damage / this). */
 	public static final double OUTPUT_WINDOW_SECONDS = 10.0;
 	/** A focus further than this from our dealers' centre is dropped. */
@@ -233,6 +261,62 @@ public final class WarBattleRules
 	}
 
 	// ---------------------------------------------------------------- 2. strength and stance
+
+	/** @param temperament the living clan's war temperament name (PEACEFUL, AGGRESSIVE, BLOODTHIRSTY) @return the stance shift for it; 0 for any other */
+	public static double temperamentShift(String temperament)
+	{
+		if (temperament == null)
+		{
+			return 0;
+		}
+		switch (temperament)
+		{
+			case "PEACEFUL":
+			{
+				return PEACEFUL_SHIFT;
+			}
+			case "AGGRESSIVE":
+			{
+				return AGGRESSIVE_SHIFT;
+			}
+			case "BLOODTHIRSTY":
+			{
+				return BLOODTHIRSTY_SHIFT;
+			}
+			default:
+			{
+				return 0;
+			}
+		}
+	}
+
+	/** A player's party-chat order for his party's stance: a whole-line "push" (ENGAGE), "hold" (HOLD) or "fall back" (FALL_BACK); null for any other line. */
+	public static Stance parseOrder(String line)
+	{
+		if (line == null)
+		{
+			return null;
+		}
+		switch (line.toLowerCase().trim().replaceAll("\\s+", " "))
+		{
+			case "push":
+			{
+				return Stance.ENGAGE;
+			}
+			case "hold":
+			{
+				return Stance.HOLD;
+			}
+			case "fall back":
+			{
+				return Stance.FALL_BACK;
+			}
+			default:
+			{
+				return null;
+			}
+		}
+	}
 
 	/** Lanchester square: (sum of DPS) x (sum of HP + CP) over the standing fighters. */
 	public static double strength(List<Fighter> side)
@@ -792,6 +876,66 @@ public final class WarBattleRules
 			}
 		}
 		return false;
+	}
+
+	// ---------------------------------------------------------------- 10. output history
+
+	/** Amounts recorded with their time, summed over a trailing window; thread-safe (damage events come from game threads, the tick reads). */
+	public static final class Window
+	{
+		private final java.util.ArrayDeque<long[]> _entries = new java.util.ArrayDeque<>();
+		private final long _keepMillis;
+
+		public Window(long keepMillis)
+		{
+			_keepMillis = keepMillis;
+		}
+
+		public synchronized void add(long nowMillis, double amount)
+		{
+			_entries.addLast(new long[]
+			{
+				nowMillis,
+				Math.round(amount)
+			});
+			prune(nowMillis);
+		}
+
+		/** @return the sum of the amounts recorded in the last {@code windowMillis} */
+		public synchronized double sum(long nowMillis, long windowMillis)
+		{
+			prune(nowMillis);
+			double total = 0;
+			for (long[] e : _entries)
+			{
+				if (e[0] > (nowMillis - windowMillis))
+				{
+					total += e[1];
+				}
+			}
+			return total;
+		}
+
+		private void prune(long nowMillis)
+		{
+			while (!_entries.isEmpty() && (_entries.peekFirst()[0] <= (nowMillis - _keepMillis)))
+			{
+				_entries.removeFirst();
+			}
+		}
+	}
+
+	/** @return the median of the values (the mean of the middle two for an even count); 0 for none */
+	public static long median(List<Long> values)
+	{
+		if (values.isEmpty())
+		{
+			return 0;
+		}
+		final List<Long> sorted = new ArrayList<>(values);
+		java.util.Collections.sort(sorted);
+		final int n = sorted.size();
+		return (n % 2) == 1 ? sorted.get(n / 2) : (sorted.get((n / 2) - 1) + sorted.get(n / 2)) / 2;
 	}
 
 	// ---------------------------------------------------------------- 9. battle end

@@ -364,6 +364,14 @@ public class HotColdHandoff
 	private final Set<Long> _visiting = ConcurrentHashMap.newKeySet(); // live for a visit to a player's store (FPC-599)
 	/** Bots drafted into a module's PvP event ({@code ModuleTeams.draft}), by bot id: live and left alone by the life step, the row capture and cooling until released. */
 	final ConcurrentHashMap<Long, Held> _drafted = new ConcurrentHashMap<>();
+	/** Bots in a war battle ({@code WarBattles}), by bot id: live and left alone by the life step, the row capture and cooling until released. */
+	private final Set<Long> _warHeld = ConcurrentHashMap.newKeySet();
+	/** @return whether the bot is held live: drafted into a PvP event or in a war battle */
+	private boolean held(long id)
+	{
+		return _drafted.containsKey(id) || _warHeld.contains(id);
+	}
+
 	/** How long a draft waits for its bots to be live before it goes on with those that came (real time). */
 	private static final long DRAFT_WAIT_MS = 10_000L;
 	private static final long DRAFT_POLL_MS = 250L;
@@ -395,7 +403,7 @@ public class HotColdHandoff
 	 */
 	boolean goLiveForVisit(ColdBot bot, long now)
 	{
-		if ((bot == null) || (_storeVisitor == null) || _drafted.containsKey(bot.getId()))
+		if ((bot == null) || (_storeVisitor == null) || held(bot.getId()))
 		{
 			return false;
 		}
@@ -650,7 +658,7 @@ public class HotColdHandoff
 			}
 
 			final double nearest = params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ());
-			if (_partied.contains(bot.getId()) || _pinned.contains(bot.getId()) || _visiting.contains(bot.getId()) || _drafted.containsKey(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())) || olympiadHolds(bot, player))
+			if (_partied.contains(bot.getId()) || _pinned.contains(bot.getId()) || _visiting.contains(bot.getId()) || held(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())) || olympiadHolds(bot, player))
 			{
 				entry._lastNearAt = now;
 				continue;
@@ -877,7 +885,7 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot bot = entry._bot;
-			if ((player == null) || (bot == null) || _partied.contains(bot.getId()) || (bot.getParty() != 0L) || _pilots.contains(bot.getId()) || _drafted.containsKey(bot.getId()))
+			if ((player == null) || (bot == null) || _partied.contains(bot.getId()) || (bot.getParty() != 0L) || _pilots.contains(bot.getId()) || held(bot.getId()))
 			{
 				continue; // a party member follows its leader, who may rightly stand still; an autopilot is a GM at the keys; a drafted bot stands where its event put it
 			}
@@ -1252,6 +1260,69 @@ public class HotColdHandoff
 	}
 
 	/**
+	 * Holds a hot living bot for a war battle: the life step, the row capture and cooling leave it alone until {@link #releaseWar}. Game thread.
+	 * @param player the bot's live character
+	 * @return whether it is held (false for a character that is not a hot living bot)
+	 */
+	public boolean holdForWar(Player player)
+	{
+		final long id = PhantomManager.getInstance().livingBotIdOf(player);
+		final HotEntry entry = (id <= 0L) ? null : _hot.get(id);
+		if ((entry == null) || (entry._player != player) || _drafted.containsKey(id))
+		{
+			return false;
+		}
+		_warHeld.add(id);
+		return true;
+	}
+
+	/**
+	 * Lets a war-held bot go: its row is captured once (what the battle spent), then the life step carries on from where it stands, with no teleport and no
+	 * revive (a bot released dead goes through {@link #live}'s normal death path: a moment on the ground, then town). Game thread.
+	 * @param player the bot's live character
+	 */
+	public void releaseWar(Player player)
+	{
+		final long id = PhantomManager.getInstance().livingBotIdOf(player);
+		if ((id <= 0L) || !_warHeld.contains(id))
+		{
+			return;
+		}
+		final HotEntry entry = _hot.get(id);
+		final ColdBot bot = (entry == null) ? null : entry._bot;
+		if (bot == null)
+		{
+			_warHeld.remove(id);
+			return;
+		}
+		synchronized (bot)
+		{
+			try
+			{
+				final long now = LivingClock.now();
+				if ((entry._player == player) && (World.getInstance().findObject(player.getObjectId()) != null))
+				{
+					capture(bot, player, now); // what the battle spent
+					entry._applied = null; // it puts its hunt (or its trip) on again from here
+					entry._lastNearAt = now; // the cooling grace counts from now
+					entry._deadSince = 0; // a dead bot lies its moment from here
+					clearRoute(entry);
+					resetProgress(entry, now);
+					_dao.update(bot);
+				}
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not give " + bot.getName() + " back from a war battle cleanly: " + e.getMessage(), e);
+			}
+			finally
+			{
+				_warHeld.remove(id);
+			}
+		}
+	}
+
+	/**
 	 * Refreshes hot bots from their live characters and, with travel on, runs their life step. Dispatched to the game
 	 * thread (it reads and drives {@link Player} state). Without travel it only keeps the monitoring fields (level,
 	 * sub-level exp, adena) current and writes a row only when a value changed. It never touches the hot lock: the
@@ -1291,9 +1362,9 @@ public class HotColdHandoff
 							{
 								continue; // cooled or re-tracked since this run began
 							}
-							if (_drafted.containsKey(bot.getId()))
+							if (held(bot.getId()))
 							{
-								continue; // in a PvP event: its place and health are the event's, the row is written once it is released
+								continue; // in a PvP event or a war battle: its place and health are the event's, the row is written once it is released
 							}
 							final Signed inGame = _olympiad.get(bot.getId());
 							if ((inGame != null) && (olympiadStage(inGame, player) == HotOlympiad.Stage.IN_GAME))
@@ -1425,7 +1496,7 @@ public class HotColdHandoff
 				{
 					final Player player = entry._player;
 					final ColdBot bot = entry._bot;
-					if ((player == null) || (bot == null) || (entry._applied == null) || !walksBetweenScans(bot.getActivity()) || _drafted.containsKey(bot.getId()) || (World.getInstance().findObject(player.getObjectId()) == null))
+					if ((player == null) || (bot == null) || (entry._applied == null) || !walksBetweenScans(bot.getActivity()) || held(bot.getId()) || (World.getInstance().findObject(player.getObjectId()) == null))
 					{
 						continue;
 					}
@@ -1473,7 +1544,7 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot bot = entry._bot;
-			if ((player != null) && (bot != null) && !_pilots.contains(bot.getId()) && !_drafted.containsKey(bot.getId()) && (World.getInstance().findObject(player.getObjectId()) != null))
+			if ((player != null) && (bot != null) && !_pilots.contains(bot.getId()) && !held(bot.getId()) && (World.getInstance().findObject(player.getObjectId()) != null))
 			{
 				hot.add(new BotPartyRooms.Hot(bot, player, _partied.contains(bot.getId())));
 			}
@@ -1493,7 +1564,7 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot bot = entry._bot;
-			if ((player == null) || (bot == null) || (World.getInstance().findObject(player.getObjectId()) == null) || _partied.contains(bot.getId()) || _pilots.contains(bot.getId()) || _drafted.containsKey(bot.getId()))
+			if ((player == null) || (bot == null) || (World.getInstance().findObject(player.getObjectId()) == null) || _partied.contains(bot.getId()) || _pilots.contains(bot.getId()) || held(bot.getId()))
 			{
 				continue; // an autopilot keeps the party its player made; a drafted bot keeps the one its event made
 			}
@@ -1605,9 +1676,9 @@ public class HotColdHandoff
 	void live(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
-		if (_drafted.containsKey(bot.getId()))
+		if (held(bot.getId()))
 		{
-			return; // in a PvP event: the PvP tick drives it, and nothing here moves it
+			return; // in a PvP event or a war battle: the PvP tick drives it, and nothing here moves it
 		}
 		if (olympiadTend(entry, player, bot))
 		{
@@ -3283,9 +3354,9 @@ public class HotColdHandoff
 		{
 			return; // a real player's character on autopilot: never cooled
 		}
-		if (_drafted.containsKey(bot.getId()))
+		if (held(bot.getId()))
 		{
-			return; // in a PvP event: it cools once the event releases it
+			return; // in a PvP event or a war battle: it cools once the event releases it
 		}
 		final Signed signed = _olympiad.get(bot.getId());
 		if (signed != null)
@@ -3411,6 +3482,7 @@ public class HotColdHandoff
 	{
 		_pinned.remove(bot.getId());
 		_drafted.remove(bot.getId()); // the event lost its character: nothing is held any more
+		_warHeld.remove(bot.getId());
 		_hot.remove(bot.getId());
 		final long generation = _generation.get(); // this run's token: the task below must not join a later run
 		dispatch(() ->
@@ -3490,7 +3562,7 @@ public class HotColdHandoff
 	/** @return whether the bot is signed up in the real Olympiad (queued or in a game) or drafted into a PvP event; the cold paper Olympiad and every cold PvP feature leave it alone */
 	public boolean olympiadHeld(long id)
 	{
-		return _olympiad.containsKey(id) || _drafted.containsKey(id);
+		return _olympiad.containsKey(id) || held(id);
 	}
 
 	/** @return where the server has the bot's character: in no queue, waiting in one, or picked for a game (the stage clock restarts when it changes) */
@@ -4029,6 +4101,7 @@ public class HotColdHandoff
 		drainCompletions();
 		_pending.clear();
 		_partied.clear();
+		_warHeld.clear();
 		_drafted.clear(); // every held bot was captured with its place put back (captureForShutdown) and cooled above
 		_olympiad.clear(); // the server drops a logged-out noble from its queue itself; every bot was unregistered above or is in a game that ends with the character
 		_retryAfter.clear();

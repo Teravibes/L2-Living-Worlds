@@ -64,6 +64,8 @@ public class WarBattleRulesTest
 		testClaims();
 		testPeel();
 		testBattleEnd();
+		testTemperamentAndOrders();
+		testWindowAndMedian();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -369,6 +371,36 @@ public class WarBattleRulesTest
 		eq(true, WarBattleRules.isOver(70_000, 0, cap, WarBattleRules.NOT_EMPTY, 10_000), "either side");
 		eq(false, WarBattleRules.isOver(cap - 1, 0, cap, WarBattleRules.NOT_EMPTY, WarBattleRules.NOT_EMPTY), "both present, before the cap");
 		eq(true, WarBattleRules.isOver(cap, 0, cap, WarBattleRules.NOT_EMPTY, WarBattleRules.NOT_EMPTY), "past the cap is over");
+	}
+
+	/** The clan temperament maps to a clamped boldness; party-chat orders are whole-line matches. */
+	private static void testTemperamentAndOrders()
+	{
+		eq(true, WarBattleRules.temperamentShift("PEACEFUL") < 0, "peaceful clans are more careful");
+		eq(true, WarBattleRules.temperamentShift("BLOODTHIRSTY") > WarBattleRules.temperamentShift("AGGRESSIVE"), "bloodthirsty is bolder than aggressive");
+		eq(true, Math.abs(WarBattleRules.temperamentShift("BLOODTHIRSTY")) <= WarBattleRules.MAX_TEMPERAMENT_SHIFT, "no temperament passes the clamp");
+		eq(0.0, WarBattleRules.temperamentShift("nonsense"), "an unknown name shifts nothing");
+		eq(Stance.ENGAGE, WarBattleRules.parseOrder(" Push "), "push is ENGAGE");
+		eq(Stance.HOLD, WarBattleRules.parseOrder("HOLD"), "hold is HOLD");
+		eq(Stance.FALL_BACK, WarBattleRules.parseOrder("fall   back"), "fall back is FALL_BACK");
+		eq(true, WarBattleRules.parseOrder("hold the door") == null, "a longer line is chat");
+		eq(true, WarBattleRules.parseOrder(null) == null, "null is no order");
+	}
+
+	/** The trailing window sums only what is inside it; the median takes the middle. */
+	private static void testWindowAndMedian()
+	{
+		final WarBattleRules.Window w = new WarBattleRules.Window(10_000);
+		w.add(1_000, 100);
+		w.add(5_000, 50);
+		w.add(9_000, 25);
+		eq(175.0, w.sum(9_500, 10_000), "all three inside ten seconds");
+		eq(75.0, w.sum(9_500, 5_000), "only the last two inside five seconds");
+		eq(75.0, w.sum(12_000, 10_000), "the first has aged out of the ring");
+		eq(0.0, w.sum(30_000, 10_000), "everything aged out");
+		eq(0L, WarBattleRules.median(List.of()), "no values, no median");
+		eq(5L, WarBattleRules.median(List.of(9L, 1L, 5L)), "odd count takes the middle");
+		eq(4L, WarBattleRules.median(List.of(2L, 6L, 1L, 9L)), "even count takes the mean of the middle two");
 	}
 
 	private static boolean near(double a, double b)

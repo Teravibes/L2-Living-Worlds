@@ -144,7 +144,7 @@
 		<icon>icon.skill0302</icon>
 		<operateType>A1</operateType>
 		<targetType>AREA</targetType>
-		<affectLimit>9-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<castRange>40</castRange>
 		<effectPoint>#effectPoints</effectPoint>
@@ -1677,7 +1677,7 @@
 		<icon>icon.skill0320</icon>
 		<operateType>A1</operateType>
 		<targetType>FRONT_AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>80</affectRange>
 		<castRange>40</castRange>
 		<coolTime>720</coolTime>
@@ -2375,7 +2375,7 @@
 		<icon>icon.skill0347</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<baseCritRate>15</baseCritRate> <!-- Epilogue Modification -->
 		<effectPoint>-679</effectPoint>
@@ -2797,7 +2797,7 @@
 		<abnormalType>STUN</abnormalType>
 		<abnormalVisualEffect>STUN</abnormalVisualEffect>
 		<activateRate>40</activateRate>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<baseCritRate>20</baseCritRate>
 		<basicProperty>CON</basicProperty>
@@ -2970,7 +2970,7 @@
 		<abnormalType>TURN_STONE</abnormalType>
 		<abnormalVisualEffect>FLESH_STONE</abnormalVisualEffect>
 		<activateRate>40</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>-666</effectPoint>
@@ -2997,7 +2997,7 @@
 		<abnormalLevel>3</abnormalLevel>
 		<abnormalTime>30</abnormalTime>
 		<abnormalType>PD_UP_SPECIAL</abnormalType>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>-3992</effectPoint>
 		<hitTime>1000</hitTime>

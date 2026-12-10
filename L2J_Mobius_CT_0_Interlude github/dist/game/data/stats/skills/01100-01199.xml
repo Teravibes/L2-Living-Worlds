@@ -54,7 +54,7 @@
 		<abnormalType>DOT_ATTR</abnormalType>
 		<abnormalVisualEffect>DOT_BLEEDING</abnormalVisualEffect>
 		<activateRate>35</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>#effectPoints</effectPoint>
@@ -193,7 +193,7 @@
 		<abnormalTime>15</abnormalTime>
 		<abnormalType>ATTACK_TIME_UP</abnormalType>
 		<activateRate>60</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>450</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>#effectPoints</effectPoint>
@@ -296,7 +296,7 @@
 		<abnormalType>DOT_ATTR</abnormalType>
 		<abnormalVisualEffect>DOT_BLEEDING</abnormalVisualEffect>
 		<activateRate>55</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>450</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>#effectPoints</effectPoint>
@@ -1848,6 +1848,7 @@
 		<icon>icon.skill1155</icon>
 		<operateType>A1</operateType>
 		<targetType>AREA_CORPSE_MOB</targetType>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<castRange>400</castRange>
 		<effectPoint>#effectPoints</effectPoint>
@@ -2316,7 +2317,7 @@
 		<abnormalType>POISON</abnormalType>
 		<abnormalVisualEffect>DOT_POISON</abnormalVisualEffect>
 		<activateRate>35</activateRate>
-		<affectLimit>9-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<basicProperty>CON</basicProperty>
 		<castRange>500</castRange>
@@ -2603,7 +2604,7 @@
 		<icon>icon.skill1171</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<element>0</element> <!-- Fire -->
@@ -2752,7 +2753,7 @@
 		<icon>icon.skill1174</icon>
 		<operateType>A1</operateType>
 		<targetType>FRONT_AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<castRange>40</castRange>
 		<effectPoint>#effectPoints</effectPoint>
@@ -2898,7 +2899,7 @@
 		<icon>icon.skill1176</icon>
 		<operateType>A1</operateType>
 		<targetType>AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<castRange>500</castRange>
 		<effectPoint>#effectPoints</effectPoint>
@@ -2996,7 +2997,7 @@
 		<icon>icon.skill1181</icon>
 		<operateType>A1</operateType>
 		<targetType>AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<castRange>500</castRange>
 		<effectPoint>#effectPoints</effectPoint>

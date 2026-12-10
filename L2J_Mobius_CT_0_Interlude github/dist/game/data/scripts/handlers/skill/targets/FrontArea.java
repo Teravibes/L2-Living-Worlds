@@ -97,7 +97,7 @@ public class FrontArea implements ITargetTypeHandler
 					return;
 				}
 				
-				if ((maxTargets > 0) && (targetList.size() >= maxTargets))
+				if (Skill.isAreaCapReached(creature, obj, targetList, maxTargets))
 				{
 					return;
 				}

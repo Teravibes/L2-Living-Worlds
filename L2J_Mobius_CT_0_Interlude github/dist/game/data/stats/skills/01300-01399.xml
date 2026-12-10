@@ -1157,7 +1157,7 @@
 		<icon>icon.skill1326</icon>
 		<operateType>A1</operateType>
 		<targetType>AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>100</affectRange>
 		<castRange>700</castRange>
 		<effectPoint>-3000</effectPoint>
@@ -1181,7 +1181,7 @@
 		<icon>icon.skill1327</icon>
 		<operateType>A1</operateType>
 		<targetType>AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<castRange>700</castRange>
 		<effectPoint>-4800</effectPoint>
@@ -1931,7 +1931,7 @@
 		<icon>icon.skill1344</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>-666</effectPoint>
 		<hitTime>4000</hitTime>
@@ -1952,7 +1952,7 @@
 		<icon>icon.skill1345</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>-669</effectPoint>
 		<hitTime>4000</hitTime>
@@ -2389,7 +2389,7 @@
 		<abnormalTime>30</abnormalTime>
 		<abnormalType>PD_UP</abnormalType>
 		<activateRate>80</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>-666</effectPoint>
@@ -2416,7 +2416,7 @@
 		<abnormalTime>30</abnormalTime>
 		<abnormalType>SPEED_UP</abnormalType>
 		<activateRate>80</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>-669</effectPoint>
@@ -2549,7 +2549,7 @@
 		<abnormalTime>120</abnormalTime>
 		<abnormalType>ULTIMATE_DEBUFF</abnormalType>
 		<activateRate>40</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>-669</effectPoint>

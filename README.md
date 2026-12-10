@@ -1,251 +1,172 @@
-# Interlude: Living World - an offline/solo Lineage 2 server
+# Interlude: Living World
 
-A fork of **L2J Mobius CT_0 Interlude** turned into a single-player **"Living World"**:
-you log in and the server *feels* populated - towns full of NPCs, working private
-shops, trade chat, field hunters, and recruitable combat parties - without any other
-humans online. Play the classic Interlude chronicle solo, at your own pace, on your own
-machine.
+An offline, single-player Lineage 2 Interlude server where the world plays itself.
 
-> Lineage 2 and all related assets are trademarks of NCSOFT. This is a non-commercial
-> fan project and is not affiliated with or endorsed by NCSOFT.
+Log in alone and the towns are still full. Hundreds of living bots start at level 1 and play the game
+around you: they hunt, quest, craft, keep stalls in town, found clans and take castles. The world keeps
+moving while you are away, and everything is saved across restarts.
 
----
+Built on **L2J Mobius CT_0 Interlude**. Free, non-commercial, and in active development.
 
-## What makes it a "Living World"
+**[Download](https://livingworlds.pages.dev/download.html)** · **[Wiki](https://livingworlds.pages.dev/wiki.html)** · **[Modules](https://livingworlds.pages.dev/modules.html)** · **[Discord](https://discord.gg/6KTyDG55PA)**
 
-- **Populated towns** - data-driven NPC "fake players" wander the cities with procedural
-  identities and run **functional private shops** you can actually buy from.
-- **Field hunters** - clientless phantom characters auto-hunt the field zones, so the
-  world outside town isn't empty either.
-- **Recruitable parties** - shout *Looking for Members / Looking for Party* and a
-  level-matched party spawns, walks over, and joins you.
-- **Personal support buddy** - party a phantom as your own dedicated buffer/healer.
-- **Living chat (optional)** - an optional LLM "brain" lets bots hold in-character
-  whisper / say / trade / shout conversations. Fully optional; the server runs without it.
-
-Everything else is stock **Interlude (Chronicle 6 / CT_0)** gameplay from the L2J Mobius
-core - augmentation, Seven Signs, sieges, raids, the full quest and skill set.
+> Lineage 2 and all related assets are trademarks of NCSOFT. This is a non-commercial fan project and is
+> not affiliated with or endorsed by NCSOFT. The game client is not included.
 
 ---
 
-## Community & support
+## What is in the world
 
-For help with installation, to report bugs, or to share your experience and
-suggestions, join our [L2 Living Worlds Discord](https://discord.gg/6KTyDG55PA).
+**Living Population.** 500 bots by default, or any number you set. Each is born at level 1 in its race's
+starting village, hunts zones that fit its level, buys potions, shots and gear, saves up for upgrades,
+does its class changes and travels to its next spot. Strong bots team up and take on raid bosses.
 
-For in-game available commands and features please see the wiki [L2 Living Worlds wiki](https://livingworlds.pages.dev/wiki) 
+**Living clans.** Bots found clans, recruit, raise the clan level, learn clan skills and run academies.
+They bid for clan halls, hold castles, set taxes and fight sieges, each with its own crest.
 
----
+**A real market.** Bots keep offline stalls with the loot they hunted and the gear they crafted, and post
+buy orders for what they need. The Market tab on the Community Board lists every stall with search and
+filters. Open your own store or buy order and the bots come to trade with you.
 
-## Quick start (Windows, install nothing)
+**Crafters on order.** Dwarf crafters work at their own level and learn the recipes they find. Whisper a
+crafter to craft an item, order materials and shots, or ask one to open shop in your town.
 
-The easiest way to play. You do **not** need Java, a database, or any setup.
+**Quests and class changes.** Bots do the real quests, class change quests included, and hunt the quest
+monsters for them.
 
-1. Download the latest **`version release`** from the
-   [**Releases**](../../releases) page. DO NOT download the patch if it's your first download. Download the normal version.
-2. Unzip it anywhere.
-3. Double-click **`LivingWorld.exe`** and press **Play**.
+**Trade chat that means it.** Bots post WTS and WTB ads for goods they really own or need, and answer
+yours.
 
-`LivingWorld.exe` is the launcher and the only thing you run: one **Play** button walks
-through the whole start sequence (database, first-run setup, login and game servers, and
-the optional chat brain) behind a progress bar, with a status light for each piece. On
-first run it initializes a bundled, portable MariaDB, imports the schema, then starts the
-servers - a bundled JDK and database are inside the zip, so there's nothing to install.
-Later runs start straight up. The launcher also carries a **Config Editor** and a
-**Modules** panel (see [Configuration](#configuration)) and a one-click **Update** that
-never touches your database or your customized config. Use the launcher's **Stop** button
-(or `Stop-Server.bat`) to shut everything down cleanly.
+**Parties when you want one.** Shout LFM or LFP and a level-matched phantom party walks over and joins
+you. Lead it from party chat: assist, hold, pull, raid orders, buffs on request and more. Type `.alt`
+and the name of one of your own characters to bring it into your party, played by the party AI.
 
-**`WARNING`**
-If the server did not close down gracefully, it might have leftover items that prevent it from starting again. If that happens, you need to delete the **`.processes.json`** in the launcher folder. It is a hidden file, so make sure you can see hidden files through Windows settings.
+**The solo endgame.** Grand Olympiad with a roster of nobles every evening, Seven Signs on your own
+schedule, raid bosses raced by bot clans, PvP and duels where phantoms fight back with their class
+playstyle.
 
-Then connect your **Interlude game client** to the server (see
-[Connecting the client](#connecting-the-client) below) and log in:
+**The chat brain (optional).** An LLM gives the bots their voices in whisper, trade and shout, and they
+remember the players they meet. Run it locally with Ollama or KoboldCPP, or online with DeepSeek,
+OpenAI, Groq, OpenRouter or Mistral. The server plays fully without it.
 
-- Accounts are **auto-created on first login** - just type any username and password.
-- Log in with the username **`admin`** (any password) to get a **GM account**: every
-  character on the `admin` account is automatically granted master access on entering the
-  world, so admin commands (`//admin`, etc.) work out of the box - no database editing.
-- **Any other username** creates a **normal player account** with no admin rights.
-
-> The pack is large (~0.5 GB) because a full JDK and a database engine are bundled
-> inside it. That is the price of "installs nothing."
-
-### Connecting the client
-
-You need a **Lineage 2 Interlude** client (the server does not ship one).
-
-- **Easiest - pre-configured L2.exe:** find and download an interlude client and then
-  download the ready-to-play l2.exe from **[here](https://www.mediafire.com/file/4rom0v9yuc7za4y/L2.exe/file)**. It's already
-  set to connect to `127.0.0.1`, so just run it and log in.
-  WARNING - Rename the existing "L2.exe" of your client to "L2.bin" and replace it with the new "L2.exe" from the link provided above.
-- **Manual** - if you don't want the provided l2.exe point your client at the local server by editing the
-  client's `system/l2.ini` so the login server host is `127.0.0.1` (or add a `hosts`
-  entry mapping the login server's hostname to `127.0.0.1`). Then launch and log in.
-
-> The Lineage 2 client is NCSOFT's property; distribute or download it at your own
-> discretion, the same as any fan project.
+Everything else is stock Interlude (Chronicle 6) gameplay from the L2J Mobius core.
 
 ---
 
-## Optional: the LLM chat brain
+## Quick start (Windows)
 
-The bots work fully without this. If you want them to hold natural, in-character
-conversations, run the small Python "brain" alongside the server. It's a local Flask
-service the game server calls over HTTP.
+You do not need to install Java or a database. Both come inside the pack.
 
-It needs a model to think with - a **local model via [Ollama](https://ollama.com)** (no
-API key, runs on your machine) or a hosted API. **Python is installed automatically** if
-you don't already have it.
+1. Download the **full pack** from the [download page](https://livingworlds.pages.dev/download.html).
+   A patch on its own is not a complete installation.
+2. Extract the whole ZIP to a folder you can write to, for example `C:\Games\LivingWorld`.
+3. Open `LivingWorld.exe` and press **Play**. The first start takes longer while the database is set
+   up. Wait for the Ready message.
+4. Point your game client at `127.0.0.1` (see below) and log in.
 
-**If you're using the launcher:** the brain is bundled at `dist\brain\`. Just go to settings
-in the launcher and click "set up / configure brain..." and the guide to set it up will come up.
-Alternative you can also double-click `dist\brain\setup_brain.bat` - which does the same thing and 
-sets everything up.
+Accounts are created on first login. Any username gives a normal player account. The username `admin`
+gives a GM account: its characters get master access in game, so `//admin` works with no database
+editing.
 
-**If you cloned the source repo:** on Linux/macOS the one-step script does everything:
+Use **Stop** in the launcher when you finish, so the server shuts down cleanly. Updates come through
+**Check for updates** in the launcher and keep your world and your changed settings.
+
+### The game client
+
+You need your own **Lineage 2 Interlude** client. Either use the
+[pre-configured L2.exe](https://www.mediafire.com/file/4rom0v9yuc7za4y/L2.exe/file) (rename your
+client's `system/L2.exe` to `L2.bin` first, then put the new `L2.exe` in its place), or set the login
+server in `system/l2.ini` to `127.0.0.1` with an Interlude config editor.
+
+A compatible **Classic** client also works and plays the same Interlude world. Ask on the
+[Discord](https://discord.gg/6KTyDG55PA) for it. Server side details are in
+[docs/CLASSIC_P110.md](docs/CLASSIC_P110.md).
+
+---
+
+## Make it yours
+
+**Launcher.** One window starts the database, login server, game server and the optional chat brain,
+with a status light for each. It also backs up and restores your world, and updates the server.
+
+**Config editor.** Over two thousand settings without opening a file: rates and drops, the bot
+population, phantom playstyles, bot clans and crests. A save changes only the values you touched.
+Every setting also lives in plain `.ini` files under `dist/game/config/` if you prefer.
+
+**Modules.** Optional features packaged as a folder in `game/modules/`: buffers, shops, quest and
+recipe books, events, taming and more, written by players. Enable, disable or remove them from the
+launcher's Modules window. Reviewed modules are listed in the
+[module catalog](https://livingworlds.pages.dev/modules.html). Modules run as code on your server, so
+only install ones you trust. To write your own, see
+[docs/MODULE_AUTHORING_GUIDE.md](docs/MODULE_AUTHORING_GUIDE.md).
+
+---
+
+## Optional: the chat brain
+
+In the launcher, open **Settings** and choose **Set up / configure brain...**, or run
+`brain\setup_brain.bat` inside the pack. The setup installs Python if needed and lets you pick a local
+model (Ollama, KoboldCPP) or an online provider with an API key. Then turn on
+**Start the FPC brain with the server** in Settings.
+
+From source on Linux or macOS:
 
 ```bash
 cd "L2J_Mobius_CT_0_Interlude github"
-./setup_brain.sh          # installs Ollama, pulls a model, sets up a venv, launches
+./setup_brain.sh
 ```
-
-On Windows use `setup_brain.bat`. To run it manually:
-
-```bash
-cd "L2J_Mobius_CT_0_Interlude github"
-python3 -m venv .venv && source .venv/bin/activate   # (Windows: .venv\Scripts\activate)
-pip install -r requirements.txt
-python fpc_brain.py       # serves http://127.0.0.1:5000
-```
-
-Configure it with a `.env` file in that folder:
-
-```ini
-# Local model (recommended, no key needed):
-PROVIDER=ollama
-OLLAMA_MODEL=gamma3:12b
-
-# - or - a hosted provider:
-# PROVIDER=deepseek
-# DEEPSEEK_API_KEY=your-key-here
-```
-
-Then set `StartBrain=true` in `dist/launcher/launcher.ini` (or start it yourself) so the
-server talks to it.
 
 ---
 
-## Building from source (maintainers / developers)
+## Building from source
 
-You only need this if you want to change the Java server or rebuild the one-click pack.
-
-**Requirements:** a full **JDK 25** (not a JRE - the server compiles datapack scripts at
-runtime and needs `javac`) and **Apache Ant**.
-
-Build the server jars:
+For developers who want to change the server. You need a full **JDK 25** (the server compiles
+datapack scripts at runtime) and **Apache Ant**.
 
 ```bash
 cd "L2J_Mobius_CT_0_Interlude github"
 ant
 ```
 
-### Producing the one-click pack
+To build the full Windows pack locally, run `dist/launcher/build-pack.bat`. See
+[dist/launcher/README.md](L2J_Mobius_CT_0_Interlude%20github/dist/launcher/README.md) for launcher
+options and running against your own MySQL or MariaDB.
 
-Two ways:
-
-- **In the cloud (no local JDK/Ant needed):** run the **"Build one-click pack"** GitHub
-  Action from the repository's **Actions** tab ("Run workflow"). When it finishes,
-  download the `L2J-Offline-OneClick` artifact and publish it on the Releases page.
-  The **build** choice picks what it makes: `both` (default), `full` (only the full pack)
-  or `patch` (only the patch zip, which is much faster).
-- **Locally on Windows:** from `L2J_Mobius_CT_0_Interlude github/dist/launcher/` run
-  `build-pack.bat` (or `build-pack.ps1` with options). It builds the jars, bundles a full
-  JDK 25 and a portable MariaDB, and produces `L2J-Offline-OneClick.zip`.
-
-See `dist/launcher/README.md` for the full build-and-run details, launcher options, and
-the external-database path (running against your own MySQL/XAMPP instead of the bundled
-DB).
-
----
-
-## Configuration
-
-The easy way is built into the launcher. Click **Config Editor** and a visual panel opens
-as its own window, already pointed at your server files, so every tab is ready with no
-setup: **rates and server settings**, phantom playstyles, bot clans, and the fake-player
-**population map**. You change things without editing a single file, and a save rewrites
-only the values you touched while keeping your comments and layout intact. The **Modules**
-button enables, disables, or removes optional feature modules the same way (see [Modules](#modules)).
-
-Prefer to edit by hand? Every setting still lives in plain files: standard L2J Mobius
-`.ini` files under `L2J_Mobius_CT_0_Interlude github/dist/game/config/`, the custom
-"Living World" options under `config/Custom/` (e.g. `FakePlayers.ini`), and the XML
-behaviour/route files under `dist/game/data/`. Rates, spawns, and the fake-player
-populations are all adjustable there too.
-
----
-
-## Modules
-
-The server supports **modules**: optional features packaged as a self-contained folder that you add
-without rebuilding anything. Examples are an NPC buffer, a class master, a GM shop, or extra menus for
-calling phantoms into your party.
-
-Reviewed modules are published in the
-[**L2 Living Worlds Modules**](https://github.com/pixelplayerone/Living_worlds_modules) repository,
-which lists each one with its author and a short description.
-
-To install a module:
-
-1. Copy its folder into your server's `game/modules/` directory, so you end up with
-   `game/modules/<module-id>/`.
-2. Open the launcher's **Modules** panel and make sure the module is enabled.
-3. Restart the server. The module takes effect on the next start.
-
-To remove one, disable it in the launcher and delete its folder.
-
-> Modules are executable code and run with your server's permissions. Only the modules in the
-> modules repository have been reviewed. Install modules from anywhere else at your own risk.
-
-Want to write your own? See [docs/MODULE_AUTHORING_GUIDE.md](docs/MODULE_AUTHORING_GUIDE.md) and
-[docs/MODULE_FRAMEWORK.md](docs/MODULE_FRAMEWORK.md), then submit it through the server's Discord
-as described in the modules repository.
-
----
-
-## Repository layout
+### Repository layout
 
 ```
-L2J_Mobius_CT_0_Interlude github/   # the server project (note the space in the folder name)
-  java/org/l2jmobius/                # game/login server source (JDK 25 + Ant build)
-  dist/                              # runnable server: config, data, scripts, launcher
-  fpc_brain.py                       # optional Python LLM chat service
-  knowledge/                         # fact files that ground the chat brain
-  tools/l2admin/                     # visual Config Editor: rates, playstyles, bot clans, populations
-  build.xml                          # Ant build
-fpc data/                            # geodata + world map assets for the editor
-.github/workflows/                   # CI: pack build + regression tests
+L2J_Mobius_CT_0_Interlude github/   the server project (the folder name has a space)
+  java/                             game and login server source
+  dist/game/                        config, data, datapack scripts and modules
+  dist/launcher/                    pack builder and updater
+  dist/launcher-app/                LivingWorld.exe launcher source (.NET 8)
+  fpc_brain.py, brain_service/      the optional chat brain
+  tools/l2admin/                    the config editor
+  tests/                            Java, Python and JavaScript tests
+docs/                               Classic client notes, module framework and guides
+fpc data/                           geodata and world map assets for the editor
 ```
 
 ---
-## Support the project
 
-This is a free, non-commercial fan project. If you enjoy it and want to help,
-you can buy me a coffee. Totally optional!
+## Community and support
 
-[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/industrialeve)
+Questions, bug reports and suggestions go to the [Discord](https://discord.gg/6KTyDG55PA). Guides for
+in-game commands and features are in the [wiki](https://livingworlds.pages.dev/wiki.html).
 
+This repository is a copy of the project's main branch. New releases and patch notes are posted on the
+[website](https://livingworlds.pages.dev) and the Discord.
+
+If you enjoy it and want to help with hosting costs, you can
+[buy me a coffee](https://buymeacoffee.com/industrialeve). Always optional.
 
 ---
 
-## Credits & license
+## Credits and license
 
-This project is a fork of the **[L2J Mobius](https://l2jmobius.org/)** project
-(CT_0 Interlude), which provides the Lineage 2 server core. Huge thanks to the L2J Mobius
-team and the wider L2J community.
+A fork of **[L2J Mobius](https://l2jmobius.org/)** (CT_0 Interlude), which provides the server core.
+Thanks to the L2J Mobius team, the wider L2J community, and the testers and module authors of Living
+World.
 
-Licensed under the **GNU General Public License v3.0** - the same license as L2J Mobius.
-See [`LICENSE`](LICENSE). You are free to use, modify, and redistribute it under the terms
-of the GPL v3; if you distribute it, you must make your source available under the same
-license.
+Licensed under the **GNU General Public License v3.0**, the same as L2J Mobius. See [LICENSE](LICENSE).
+If you distribute it, you must make your source available under the same license.

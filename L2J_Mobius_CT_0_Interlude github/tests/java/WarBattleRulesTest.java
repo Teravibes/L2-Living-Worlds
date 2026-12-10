@@ -28,6 +28,7 @@ import org.l2jmobius.gameserver.livingpop.WarBattleRules;
 import org.l2jmobius.gameserver.livingpop.WarBattleRules.Band;
 import org.l2jmobius.gameserver.livingpop.WarBattleRules.CcClaims;
 import org.l2jmobius.gameserver.livingpop.WarBattleRules.CcKind;
+import org.l2jmobius.gameserver.livingpop.WarBattleRules.FightAction;
 import org.l2jmobius.gameserver.livingpop.WarBattleRules.Fighter;
 import org.l2jmobius.gameserver.livingpop.WarBattleRules.Role;
 import org.l2jmobius.gameserver.livingpop.WarBattleRules.Stance;
@@ -58,6 +59,7 @@ public class WarBattleRulesTest
 		testFocusHealerOutranks();
 		testFocusReach();
 		testBandsAndSlots();
+		testFightAction();
 		testTriage();
 		testResurrect();
 		testCc();
@@ -258,6 +260,30 @@ public class WarBattleRulesTest
 		eq(false, WarBattleRules.shouldMove(500, true), "no moving mid-cast");
 		eq(false, WarBattleRules.shouldMove(WarBattleRules.SLOT_SLACK, false), "inside the slack stays put");
 		eq(true, WarBattleRules.shouldMove(WarBattleRules.SLOT_SLACK + 1, false), "outside the slack moves");
+	}
+
+	/** The war fighter's per-tick decision: stance by band table. Args: stance, band, peel, healer, hasTarget, inReach, hasSlot, slotDist, casting, hit, healerEnemyClose. */
+	private static void testFightAction()
+	{
+		final double far = WarBattleRules.SLOT_SLACK + 100;
+		final double on = 0;
+		eq(FightAction.TO_SLOT, WarBattleRules.fightAction(Stance.ENGAGE, Band.BACK, false, false, true, false, true, far, false, false, false), "a back band target out of reach: back to the slot, no chase");
+		eq(FightAction.STAND, WarBattleRules.fightAction(Stance.ENGAGE, Band.MID, false, false, true, false, true, on, false, false, false), "a mid band target out of reach, on the slot: it stands (does not walk toward the target)");
+		eq(FightAction.FIGHT, WarBattleRules.fightAction(Stance.ENGAGE, Band.MID, false, false, true, true, true, far, false, false, false), "a mid band target in reach: fight");
+		eq(FightAction.FIGHT, WarBattleRules.fightAction(Stance.ENGAGE, Band.FRONT, false, false, true, false, true, on, false, false, false), "the front band chases");
+		eq(FightAction.FIGHT, WarBattleRules.fightAction(Stance.ENGAGE, Band.BACK, true, false, true, false, true, on, false, false, false), "a peeler chases whatever its band");
+		eq(FightAction.STAND, WarBattleRules.fightAction(Stance.HOLD, Band.FRONT, false, false, true, false, true, on, false, false, false), "HOLD never chases past the slot");
+		eq(FightAction.TO_SLOT, WarBattleRules.fightAction(Stance.HOLD, Band.FRONT, true, false, true, false, true, far, false, false, false), "HOLD, target out of reach, off the slot: back to it");
+		eq(FightAction.FIGHT, WarBattleRules.fightAction(Stance.HOLD, Band.FRONT, false, false, true, true, true, far, false, false, false), "HOLD fights a target in reach");
+		eq(FightAction.TO_SLOT, WarBattleRules.fightAction(Stance.ENGAGE, Band.FRONT, false, false, false, false, true, far, false, false, false), "no target: to the slot");
+		eq(FightAction.STAND, WarBattleRules.fightAction(Stance.ENGAGE, Band.FRONT, false, false, false, false, true, far, true, false, false), "no moving mid-cast");
+		eq(FightAction.STAND, WarBattleRules.fightAction(Stance.ENGAGE, Band.FRONT, false, false, false, false, false, far, false, false, false), "no slot given: it stays");
+		eq(FightAction.TO_SLOT, WarBattleRules.fightAction(Stance.ENGAGE, Band.BACK, false, true, true, true, true, far, false, false, false), "a healer with nothing to heal holds its slot");
+		eq(FightAction.FIGHT, WarBattleRules.fightAction(Stance.ENGAGE, Band.BACK, false, true, true, true, true, far, false, false, true), "a healer fights an enemy on top of it");
+		eq(FightAction.TO_SLOT, WarBattleRules.fightAction(Stance.FALL_BACK, Band.FRONT, false, false, true, true, true, far, false, false, false), "falling back: walk, not hit");
+		eq(FightAction.FIGHT, WarBattleRules.fightAction(Stance.FALL_BACK, Band.FRONT, false, false, true, true, true, far, false, true, false), "falling back and hit: fight back");
+		eq(FightAction.TO_SLOT, WarBattleRules.fightAction(Stance.REGROUP, Band.BACK, false, true, true, true, true, far, false, true, true), "a regrouping healer never fights back");
+		eq(FightAction.STAND, WarBattleRules.fightAction(Stance.ROUT, Band.FRONT, false, false, true, true, true, far, false, true, false), "a rout is walked by the loop");
 	}
 
 	/** Urgency, CP waiting, party before side, group heal, recharge. */

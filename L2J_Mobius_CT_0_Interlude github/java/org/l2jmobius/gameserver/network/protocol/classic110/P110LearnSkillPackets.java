@@ -224,7 +224,13 @@ public final class P110LearnSkillPackets
                     if (type == AcquireSkillType.CLASS)
                     {
                         // Match Folk.showSkillList, including alternate learning classes and native module policy.
-                        if (!trainer.getTemplate().canTeach(player.getLearningClass()) || trainer.getTemplate().getTeachInfo().isEmpty()) return;
+                        if (!trainer.getTemplate().canTeach(player.getLearningClass()) || trainer.getTemplate().getTeachInfo().isEmpty())
+                        {
+                            // Any Folk counts as last NPC (merchants too): this one cannot teach, so the Alt+K window request goes to the hook.
+                            final BiPredicate<Player, int[]> window = _skillWindowLearn;
+                            if (window != null) window.test(player, new int[]{intValue(this, "_id"), intValue(this, "_level")});
+                            return;
+                        }
                         offered = SkillTreeData.getInstance().getAvailableSkills(player, player.getLearningClass(), false, false);
                     }
                     else

@@ -93,6 +93,9 @@ public final class P110SkillWindowTest
                 verify(p.getSkillLevel(id)<level&&p.getSp()==10000000&&c.packets.isEmpty(),"core changed state on a hooked request");
                 // A valid trainer keeps the native path: the hook is not called.
                 p.setXYZ(trainer.getX(),trainer.getY(),trainer.getZ());p.setLastFolkNPC(trainer);template.getTeachInfo().clear();template.addTeachInfo(List.of(cls));calls.clear();run(c,0x7c,id,level,0);verify(calls.isEmpty(),"valid trainer request went to the hook");
+                // A Folk in range that cannot teach this class (merchant) is the last NPC: the request still reaches the hook; hook off it stays refused.
+                template.getTeachInfo().clear();calls.clear();p.setLastFolkNPC(trainer);p.setSp(10000000);c.clear();run(c,0x7c,id,level,0);verify(calls.size()==1&&calls.get(0)[0]==id&&calls.get(0)[1]==level,"non-teaching Folk request did not reach the hook");
+                P110LearnSkillPackets.setSkillWindowLearning(null);calls.clear();run(c,0x7c,id,level,0);verify(calls.isEmpty()&&p.getSkillLevel(id)<level&&p.getSp()==10000000&&c.packets.isEmpty(),"hook off: non-teaching Folk request changed state");P110LearnSkillPackets.setSkillWindowLearning(hook);
                 // Class change in progress sends an empty list.
                 field(p,"_subclassLock",true);p.setLastFolkNPC(null);c.clear();p.sendSkillList();settle(pool);var e=frame(c,0x90);verify((e.get()&255)==0x90&&e.getShort()==0&&!e.hasRemaining(),"changing class must send an empty list");field(p,"_subclassLock",false);
                 // Interlude client never gets 0x90.

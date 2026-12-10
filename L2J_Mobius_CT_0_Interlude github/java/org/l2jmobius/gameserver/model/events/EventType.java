@@ -80,6 +80,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerProfes
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPvPChanged;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPvPKill;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerRestore;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerSubclassRemove;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerSelect;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerSkillLearn;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerSummonSpawn;
@@ -226,6 +227,7 @@ public enum EventType
 	ON_PLAYER_MOVE_REQUEST(OnPlayerMoveRequest.class, void.class, TerminateReturn.class),
 	ON_PLAYER_PROFESSION_CHANGE(OnPlayerProfessionChange.class, void.class),
 	ON_PLAYER_PROFESSION_CANCEL(OnPlayerProfessionCancel.class, void.class),
+	ON_PLAYER_SUBCLASS_REMOVE(OnPlayerSubclassRemove.class, void.class),
 	ON_PLAYER_PVP_CHANGED(OnPlayerPvPChanged.class, void.class),
 	ON_PLAYER_PVP_KILL(OnPlayerPvPKill.class, void.class),
 	ON_PLAYER_RESTORE(OnPlayerRestore.class, void.class),

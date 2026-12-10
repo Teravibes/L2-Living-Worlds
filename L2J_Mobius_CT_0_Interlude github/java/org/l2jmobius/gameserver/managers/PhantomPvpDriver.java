@@ -178,6 +178,12 @@ final class PhantomPvpDriver
 					_mgr.serviceTeamFighter(phantom, data, now);
 					continue;
 				}
+				// A war fighter runs its battle order (WarBattles); the 60 s engagement cap never ends it.
+				if (data.warBattleId != 0)
+				{
+					_mgr.phantomWarFighter().service(phantom, data, now);
+					continue;
+				}
 				// An arena duelist does nothing on its own: it only plays out the duel it was sent to or asked into.
 				if (data.arenaDuelist)
 				{
@@ -1480,6 +1486,10 @@ final class PhantomPvpDriver
 		else if (data.teamFighter && phantom.getPlayerClass().isSummoner())
 		{
 			commandTeamPet(phantom, data, target);
+		}
+		else if ((data.warBattleId != 0) && phantom.getPlayerClass().isSummoner())
+		{
+			commandPetAttack(phantom, data, target, true);
 		}
 		if (data.mage)
 		{

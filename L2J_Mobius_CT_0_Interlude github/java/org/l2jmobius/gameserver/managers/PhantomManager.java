@@ -87,6 +87,7 @@ import org.l2jmobius.gameserver.livingpop.DimensionalRifts;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.Enchanting;
+import org.l2jmobius.gameserver.livingpop.WarBattleRules;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingGifts;
 import org.l2jmobius.gameserver.livingpop.LivingManor;
@@ -1286,6 +1287,18 @@ public class PhantomManager implements IXmlReader
 		volatile boolean eventHeld; // a living bot drafted into a module's PvP event (ModuleTeams.draft): only the PvP tick drives it, from the draft until its release
 		volatile Location teamRally; // where it heads when no enemy is in sight
 		long teamRetargetAt; // when it may pick a different enemy
+		volatile int warBattleId; // the war battle ({@link WarBattles}) it fights in; 0 = none. The PvP tick runs the war fighter loop while it is set (PhantomWarFighter)
+		long warReactionMs; // how long it waits before acting on a new target of its order (0 = at once)
+		int warSeenTargetOid; // the order's target as of the last tick
+		int warActiveTargetOid; // the target it acts on (the order's, once the reaction delay has passed)
+		int warLoggedFocus; // the focus it last logged "Took the call" for
+		long warActAt; // when it may act on warSeenTargetOid
+		long warHitAt; // when something last hit it in the battle (wall clock)
+		int warKillerOid; // who last killed it in the battle
+		boolean warWasDead; // died in the battle and not yet rezzed: onDeath was told
+		WarBattleRules.Stance warStance; // its stance as of the last tick, to log a change once
+		AbstractEventListener warHitListener; // damage taken in the battle
+		AbstractEventListener warDeathListener; // who killed it in the battle
 		int encounterEscapeChance; // percent chance to read a Blessed Scroll of Escape at low HP (0 = carries none)
 		boolean encounterCpPotions; // carries and drinks CP potions (the strong encounters); the others use only HP and MP potions
 		long encounterPrepUntil; // until then it may cast its self-buffs and summon its servitor before the fight
@@ -3193,11 +3206,20 @@ public class PhantomManager implements IXmlReader
 	 */
 	public void enterWarBattle(Player bot, int battleId)
 	{
+		phantomWarFighter().enter(bot, battleId);
 	}
 
 	/** Takes a bot out of its war battle: its party, hunt and life step carry on from where it stands. (Builder F.) */
 	public void leaveWarBattle(Player bot)
 	{
+		phantomWarFighter().leave(bot);
+	}
+
+	private final PhantomWarFighter _phantomWarFighter = new PhantomWarFighter(this);
+
+	PhantomWarFighter phantomWarFighter()
+	{
+		return _phantomWarFighter;
 	}
 
 	/** See {@link PhantomPvpDriver#hostilePvpAttacker}. */

@@ -265,21 +265,50 @@ public final class PhantomSiege
 			{
 				continue;
 			}
-			if (member.getClan() == clan)
+			if (joinClan(member, clan))
 			{
 				joined++;
-				continue;
 			}
-			if (member.getClan() != null)
-			{
-				continue; // a bot-clan phantom keeps its flavour clan; party phantoms normally have none
-			}
-			clan.addBotMember(new ClanMember(clan, member));
-			member.setClan(clan);
-			JOINED.put(member.getObjectId(), clan);
-			joined++;
 		}
 		return joined;
+	}
+	
+	/**
+	 * Puts one phantom into a clan as a runtime member, so the server's war rules (no karma for a war kill) cover it.
+	 * @return {@code true} if it is in the clan now (already, or just joined); {@code false} if it keeps another clan
+	 */
+	public static boolean joinClan(Player member, Clan clan)
+	{
+		if (member.getClan() == clan)
+		{
+			return true;
+		}
+		if (member.getClan() != null)
+		{
+			return false; // a bot-clan phantom keeps its flavour clan; party phantoms normally have none
+		}
+		clan.addBotMember(new ClanMember(clan, member));
+		member.setClan(clan);
+		JOINED.put(member.getObjectId(), clan);
+		return true;
+	}
+	
+	/** Takes one phantom this class put into a clan out again (the per-phantom form of {@link #leaveClans}); a clan it was already in is left alone. */
+	public static void leaveClan(Player phantom)
+	{
+		final Clan clan = JOINED.remove(phantom.getObjectId());
+		if (clan == null)
+		{
+			return;
+		}
+		clan.removeBotMember(phantom.getObjectId());
+		if (phantom.getClan() == clan)
+		{
+			phantom.setClan(null);
+			phantom.setSiegeState((byte) 0);
+			phantom.setSiegeSide(0);
+			phantom.setInSiege(false);
+		}
 	}
 	
 	/** Removes every phantom this class put into a clan, and any runtime member whose player has gone. */

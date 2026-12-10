@@ -79,8 +79,9 @@ public class AutoPotionTaskManager implements Runnable
 						if ((hpPotion != null) && (hpPotion.getCount() > 0))
 						{
 							success = true;
-							if (restoreHP && ItemHandler.getInstance().getHandler(hpPotion.getEtcItem()).onItemUse(player, hpPotion, false))
+							if (restoreHP)
 							{
+								ItemHandler.getInstance().getHandler(hpPotion.getEtcItem()).onItemUse(player, hpPotion, false);
 								break HP;
 							}
 						}
@@ -96,8 +97,9 @@ public class AutoPotionTaskManager implements Runnable
 						if ((cpPotion != null) && (cpPotion.getCount() > 0))
 						{
 							success = true;
-							if (restoreCP && ItemHandler.getInstance().getHandler(cpPotion.getEtcItem()).onItemUse(player, cpPotion, false))
+							if (restoreCP)
 							{
+								ItemHandler.getInstance().getHandler(cpPotion.getEtcItem()).onItemUse(player, cpPotion, false);
 								break CP;
 							}
 						}
@@ -113,8 +115,9 @@ public class AutoPotionTaskManager implements Runnable
 						if ((mpPotion != null) && (mpPotion.getCount() > 0))
 						{
 							success = true;
-							if (restoreMP && ItemHandler.getInstance().getHandler(mpPotion.getEtcItem()).onItemUse(player, mpPotion, false))
+							if (restoreMP)
 							{
+								ItemHandler.getInstance().getHandler(mpPotion.getEtcItem()).onItemUse(player, mpPotion, false);
 								break MP;
 							}
 						}

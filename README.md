@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/banner.jpg" alt="Living Worlds, Lineage II" width="100%">
+</p>
+
 # Interlude: Living World
 
 An offline, single-player Lineage 2 Interlude server where the world plays itself.

@@ -72,6 +72,7 @@ public class WarBattleRulesTest
 		testApproachAndRout();
 		testMeleeTarget();
 		testEstimates();
+		testPlayerLedNeverRouts();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -491,6 +492,14 @@ public class WarBattleRulesTest
 		eq(true, near(WarBattleRules.estimatedCastDamage(10000, 100, 500), 91 * 100 * 100 / 500.0), "cast damage = 91 x sqrt(M.Atk) x power / M.Def");
 		eq(true, near(WarBattleRules.castCycleSeconds(2000, 1000), 2.0), "the cast time sets the cycle when it is longer");
 		eq(true, near(WarBattleRules.castCycleSeconds(1000, 6000), 6.0), "the reuse sets the cycle when it is longer");
+	}
+
+	/** A player-led party is never routed by the commander: ROUT becomes FALL_BACK; everything else is unchanged. */
+	private static void testPlayerLedNeverRouts()
+	{
+		eq(Stance.FALL_BACK, WarBattleRules.commanderStance(Stance.ROUT, true), "player-led: rout becomes fall back");
+		eq(Stance.ROUT, WarBattleRules.commanderStance(Stance.ROUT, false), "bot-led: rout stays");
+		eq(Stance.ENGAGE, WarBattleRules.commanderStance(Stance.ENGAGE, true), "player-led: other stances unchanged");
 	}
 
 	private static boolean near(double a, double b)

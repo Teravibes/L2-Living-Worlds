@@ -1360,7 +1360,7 @@ public final class WarBattles
 		else
 		{
 			final boolean atRally = Math.hypot(pcx - rallyX, pcy - rallyY) <= WarBattleRules.RALLY_SLACK;
-			next = WarBattleRules.nextStance(new WarBattleRules.StanceInput(ps.stance, ownStrength, enemyStrength, shift, WarBattleRules.healersDownOrDry(party), atRally, hpShare, (ps.stance == WarBattleRules.Stance.REGROUP) ? (now - ps.stanceSince) : 0, standing.size(), ps.startingCount));
+			next = WarBattleRules.commanderStance(WarBattleRules.nextStance(new WarBattleRules.StanceInput(ps.stance, ownStrength, enemyStrength, shift, WarBattleRules.healersDownOrDry(party), atRally, hpShare, (ps.stance == WarBattleRules.Stance.REGROUP) ? (now - ps.stanceSince) : 0, standing.size(), ps.startingCount)), ps.playerLed);
 		}
 		if (next != before)
 		{

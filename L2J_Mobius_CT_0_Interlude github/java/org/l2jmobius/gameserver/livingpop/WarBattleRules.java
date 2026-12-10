@@ -331,6 +331,12 @@ public final class WarBattleRules
 		return dps * pool;
 	}
 
+	/** The commander never routs a party a real player leads (the player decides when to leave): a ROUT becomes FALL_BACK for it. */
+	public static Stance commanderStance(Stance next, boolean playerLed)
+	{
+		return (playerLed && (next == Stance.ROUT)) ? Stance.FALL_BACK : next;
+	}
+
 	/** DPS from stats, for the start of a battle: hits (or casts) per second x damage per hit against the target defense. */
 	public static double estimatedDps(double attack, double attacksPerSecond, double targetDefense)
 	{

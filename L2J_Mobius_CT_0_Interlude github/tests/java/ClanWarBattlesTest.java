@@ -59,6 +59,28 @@ public class ClanWarBattlesTest
 		final int middle = ClanWarBattles.fallen(ids, 0.5, new Random(7)).size();
 		check((middle > 0) && (middle < 10), "chance 0.5 with this seed: some, not all");
 
+		// A battle waiting for its parties' numbers: kept while both parties qualify, dropped after a few passes or when they no longer do.
+		final ClanWarBattles.Pending pending = new ClanWarBattles.Pending();
+		final ClanWarBattles.Pair pair = new ClanWarBattles.Pair(10, 20, "gludio", 100, 200);
+		check(pending.next(10, 20, p -> true) == null, "nothing waits at first");
+		check(pending.waited(pair) && (pending.size() == 1), "the pair waits");
+		check(pair.equals(pending.next(10, 20, p -> true)), "it is still there on the next pass while both qualify");
+		check(pending.next(10, 20, p -> false) == null && (pending.size() == 0), "no longer qualifying: dropped");
+		for (int i = 1; i <= ClanWarBattles.MAX_WAIT_PASSES; i++)
+		{
+			check(pending.waited(pair), "waits pass " + i);
+		}
+		check(!pending.waited(pair) && (pending.size() == 0), "dropped after the most passes");
+		check(pending.waited(pair), "it may wait afresh after a drop");
+		pending.done(10, 20);
+		check(pending.size() == 0, "fought: forgotten");
+		pending.waited(pair);
+		pending.keepOnly(Set.of(ClanWarBattles.Pending.keyOf(11, 21)));
+		check(pending.size() == 0, "a clan pair not looked at this pass loses its waiting battle");
+		pending.waited(pair);
+		pending.waited(new ClanWarBattles.Pair(10, 20, "gludio", 101, 200));
+		check(pending.size() == 1 && new ClanWarBattles.Pair(10, 20, "gludio", 101, 200).equals(pending.next(10, 20, p -> true)), "a different pair of the same clans replaces the waiting one");
+
 		System.out.println("ClanWarBattlesTest: " + checks + " checks passed");
 	}
 }

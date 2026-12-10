@@ -64,6 +64,7 @@ final class ClanWars
 	/** A bot in a hot clan war fight is claimed this long (the gap between hot war fights). */
 	static final long HOT_FIGHT_MS = 120_000L;
 
+	private final ClanWarBattles.Pending _pending = new ClanWarBattles.Pending(); // party battles waiting for their parties' numbers (no claims held)
 	private final PvpReferee _referee; // a bot in a hot war fight is claimed here, so no cold PvP feature touches it either
 
 	/** Members of two clans in one party count toward the clans liking each other at most this often. */
@@ -403,6 +404,7 @@ final class ClanWars
 		}
 		final java.util.Set<Integer> clanIds = new java.util.TreeSet<>(hunters.keySet());
 		clanIds.addAll(squads.keySet());
+		final java.util.Set<Long> visited = new java.util.HashSet<>();
 		for (int clanId : clanIds)
 		{
 			final Clan clan = ClanTable.getInstance().getClan(clanId);
@@ -425,13 +427,28 @@ final class ClanWars
 				shared.retainAll(hunters.getOrDefault(otherId, Map.of()).keySet());
 				final List<String> sharedParty = new ArrayList<>(squads.getOrDefault(clanId, Map.of()).keySet());
 				sharedParty.retainAll(squads.getOrDefault(otherId, Map.of()).keySet());
-				if ((shared.isEmpty() && sharedParty.isEmpty()) || ((_random.nextDouble() * 100.0) >= settings.skirmishPercent()))
+				visited.add(ClanWarBattles.Pending.keyOf(clanId, otherId));
+				final ClanWarBattles.Pair waiting = LivingClans.warBattlesEnabled() ? _pending.next(clanId, otherId, p -> has(squads.get(clanId), p.ground(), p.partyA()) && has(squads.get(otherId), p.ground(), p.partyB())) : null;
+				if (((shared.isEmpty() && sharedParty.isEmpty()) && (waiting == null)) || ((waiting == null) && ((_random.nextDouble() * 100.0) >= settings.skirmishPercent())))
 				{
 					continue;
 				}
-				if (LivingClans.warBattlesEnabled() && !sharedParty.isEmpty() && battle(now, sharedParty.get(_random.nextInt(sharedParty.size())), clan, other, squads.get(clanId), squads.get(otherId), byId, life, host))
+				if (LivingClans.warBattlesEnabled() && ((waiting != null) || !sharedParty.isEmpty()))
 				{
-					continue; // one fight pair per clan pair per pass: the parties met
+					final ClanWarBattles.Pair pair = (waiting != null) ? waiting : pick(sharedParty.get(_random.nextInt(sharedParty.size())), clanId, otherId, squads.get(clanId), squads.get(otherId));
+					final Battle result = battle(now, pair, clan, other, squads.get(clanId), squads.get(otherId), byId, life, host);
+					if (result == Battle.WAITING)
+					{
+						_pending.waited(pair); // no claim is held; it fights on a later pass, as long as both parties still qualify
+					}
+					else
+					{
+						_pending.done(clanId, otherId);
+					}
+					if (result == Battle.FOUGHT)
+					{
+						continue; // one fight pair per clan pair per pass: the parties met
+					}
 				}
 				if (shared.isEmpty())
 				{
@@ -455,6 +472,26 @@ final class ClanWars
 				skirmished(winner, loser, winnerClan, loserClan, zone, now, life);
 			}
 		}
+		_pending.keepOnly(visited);
+	}
+
+	private static boolean has(Map<String, Map<Long, List<Long>>> grounds, String ground, long party)
+	{
+		return (grounds != null) && grounds.containsKey(ground) && grounds.get(ground).containsKey(party);
+	}
+
+	/** @return a random party of each clan in the ground, as the pair to fight */
+	private ClanWarBattles.Pair pick(String ground, int clanA, int clanB, Map<String, Map<Long, List<Long>>> groundsA, Map<String, Map<Long, List<Long>>> groundsB)
+	{
+		final List<Long> keysA = new ArrayList<>(groundsA.get(ground).keySet());
+		final List<Long> keysB = new ArrayList<>(groundsB.get(ground).keySet());
+		return new ClanWarBattles.Pair(clanA, clanB, ground, keysA.get(_random.nextInt(keysA.size())), keysB.get(_random.nextInt(keysB.size())));
+	}
+
+	/** How a party battle went: fought, not fought and the solo skirmish may go on, or waiting for the parties' numbers to be measured. */
+	private enum Battle
+	{
+		FOUGHT, NONE, WAITING
 	}
 
 	/**
@@ -463,20 +500,17 @@ final class ClanWars
 	 * rolled from the fight ({@link ClanWarBattles}), as a siege's clash is.<br>
 	 * shortcut: the numbers are the cold 4.0 raid measure on a reference boss (no 2.0 fallback, no party buffs gain: the buffers' multiple), as a duel's; upgrade with a measure on the
 	 * parties' own bodies.
-	 * @return whether the battle was fought (false: nothing was claimed or changed, the solo skirmish may go on)
+	 * @return how it went: nothing is claimed or changed unless it was fought
 	 */
-	private boolean battle(long now, String ground, Clan clanA, Clan clanB, Map<String, Map<Long, List<Long>>> groundsA, Map<String, Map<Long, List<Long>>> groundsB, Map<Long, ColdBot> byId, ColdLife.Context life, ClanGoalDirector.Host host)
+	private Battle battle(long now, ClanWarBattles.Pair pair, Clan clanA, Clan clanB, Map<String, Map<Long, List<Long>>> groundsA, Map<String, Map<Long, List<Long>>> groundsB, Map<Long, ColdBot> byId, ColdLife.Context life, ClanGoalDirector.Host host)
 	{
 		if (host == null)
 		{
-			return false;
+			return Battle.NONE;
 		}
-		final Map<Long, List<Long>> partiesA = groundsA.get(ground);
-		final Map<Long, List<Long>> partiesB = groundsB.get(ground);
-		final List<Long> keysA = new ArrayList<>(partiesA.keySet());
-		final List<Long> keysB = new ArrayList<>(partiesB.keySet());
-		final List<ColdBot> sideA = bots(partiesA.get(keysA.get(_random.nextInt(keysA.size()))), byId);
-		final List<ColdBot> sideB = bots(partiesB.get(keysB.get(_random.nextInt(keysB.size()))), byId);
+		final String ground = pair.ground();
+		final List<ColdBot> sideA = bots(groundsA.get(ground).get(pair.partyA()), byId); // the pair qualified this pass: both parties are in the ready squads
+		final List<ColdBot> sideB = bots(groundsB.get(ground).get(pair.partyB()), byId);
 		int top = 0;
 		for (ColdBot bot : sideA)
 		{
@@ -489,13 +523,13 @@ final class ClanWars
 		final PartyMeasure measure = host.partyMeasure(top);
 		if (measure == null)
 		{
-			return false;
+			return Battle.NONE;
 		}
 		final List<ColdBot> everyone = new ArrayList<>(sideA);
 		everyone.addAll(sideB);
 		if (!_referee.claim(now, everyone))
 		{
-			return false; // one of them took another fight or penalty in this pass
+			return Battle.NONE; // one of them took another fight or penalty in this pass
 		}
 		final List<RaidPlanner.Member> teamA = new ArrayList<>();
 		final List<RaidPlanner.Member> teamB = new ArrayList<>();
@@ -505,7 +539,7 @@ final class ClanWars
 			if (member == null)
 			{
 				_referee.release(everyone);
-				return false; // shortcut: a party whose numbers are still being measured does not fight this pass, no claim kept; upgrade by keeping the pair for the measure to finish
+				return Battle.WAITING; // its numbers are still being measured: no claim kept, the pair waits for a later pass
 			}
 			(sideA.contains(bot) ? teamA : teamB).add(member);
 		}
@@ -524,7 +558,7 @@ final class ClanWars
 		final List<Long> winnersDead = ClanWarBattles.fallen(ids(winners), ClanWarBattles.winnerFall(won.ratio(), timedOut), _random);
 		final List<Long> losersDead = ClanWarBattles.fallen(ids(losers), ClanWarBattles.loserFall(winnerStrength, loserStrength), _random);
 		battled(now, ground, aWins ? clanA : clanB, aWins ? clanB : clanA, winners, losers, winnersDead, losersDead, everyone, life);
-		return true;
+		return Battle.FOUGHT;
 	}
 
 	/** Applies a party battle's result: a death for each who fell, a line for every member, one grudge for the losing clan, the clans' logs. */

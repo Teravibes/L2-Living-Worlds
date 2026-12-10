@@ -19,12 +19,14 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The pure rules of a cold clan war battle between two parties (ClanWars): who of a party may fight, who wins and who falls. No game types, so a
@@ -37,6 +39,9 @@ public final class ClanWarBattles
 
 	/** The share of the winning side that falls when it had no kill time to go by (a time out decided by damage). */
 	public static final double TIMEOUT_FALL = 0.5;
+
+	/** How many passes a battle waits for its parties' numbers to be measured before it is dropped. */
+	public static final int MAX_WAIT_PASSES = 4;
 
 	private ClanWarBattles()
 	{
@@ -53,6 +58,76 @@ public final class ClanWarBattles
 	 */
 	public record Fighter(long id, int clanId, long party, String ground, boolean hot, boolean ready)
 	{
+	}
+
+	/** The two parties picked to fight: {@code partyA} is the lower clan id's. */
+	public record Pair(int clanA, int clanB, String ground, long partyA, long partyB)
+	{
+	}
+
+	/** The battles waiting for a measure, one per clan pair. No claims are held for them. */
+	public static final class Pending
+	{
+		private final Map<Long, Pair> _pairs = new HashMap<>();
+		private final Map<Long, Integer> _waited = new HashMap<>();
+
+		private static long key(int clanA, int clanB)
+		{
+			return (((long) clanA) << 32) | (clanB & 0xFFFFFFFFL);
+		}
+
+		/** @return the clan pair's waiting battle when it still qualifies (else it is forgotten and null comes back); it stays waiting until {@link #done} */
+		public Pair next(int clanA, int clanB, Predicate<Pair> qualifies)
+		{
+			final long key = key(clanA, clanB);
+			final Pair pair = _pairs.get(key);
+			if ((pair != null) && !qualifies.test(pair))
+			{
+				done(clanA, clanB);
+				return null;
+			}
+			return pair;
+		}
+
+		/** Records that the pair could not fight this pass. @return whether it keeps waiting (false: it waited {@link #MAX_WAIT_PASSES} passes and is dropped) */
+		public boolean waited(Pair pair)
+		{
+			final long key = key(pair.clanA(), pair.clanB());
+			final int passes = pair.equals(_pairs.get(key)) ? (_waited.get(key) + 1) : 1;
+			if (passes > MAX_WAIT_PASSES)
+			{
+				done(pair.clanA(), pair.clanB());
+				return false;
+			}
+			_pairs.put(key, pair);
+			_waited.put(key, passes);
+			return true;
+		}
+
+		/** Forgets the clan pair's waiting battle (it was fought, or cannot be). */
+		public void done(int clanA, int clanB)
+		{
+			final long key = key(clanA, clanB);
+			_pairs.remove(key);
+			_waited.remove(key);
+		}
+
+		/** Forgets every waiting battle whose clan pair was not looked at this pass (its parties are no longer both there). */
+		public void keepOnly(Set<Long> visited)
+		{
+			_pairs.keySet().removeIf(k -> !visited.contains(k));
+			_waited.keySet().retainAll(_pairs.keySet());
+		}
+
+		public static long keyOf(int clanA, int clanB)
+		{
+			return key(clanA, clanB);
+		}
+
+		public int size()
+		{
+			return _pairs.size();
+		}
 	}
 
 	/** @return the parties with a hot-locked member (the whole party is skipped), whatever clan that member is in */

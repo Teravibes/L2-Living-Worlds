@@ -2722,7 +2722,7 @@
 		<abnormalTime>30</abnormalTime>
 		<abnormalType>HERO_DEBUFF</abnormalType>
 		<activateRate>80</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>450</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<blockedInOlympiad>true</blockedInOlympiad>
@@ -2759,7 +2759,7 @@
 		<abnormalType>HERO_DEBUFF</abnormalType>
 		<abnormalVisualEffect>TURN_FLEE</abnormalVisualEffect>
 		<activateRate>80</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>450</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<blockedInOlympiad>true</blockedInOlympiad>

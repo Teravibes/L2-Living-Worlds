@@ -70,6 +70,8 @@ public class WarBattleRulesTest
 		testWindowAndMedian();
 		testEarlyRelease();
 		testApproachAndRout();
+		testMeleeTarget();
+		testEstimates();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -466,6 +468,29 @@ public class WarBattleRulesTest
 		eq(false, WarBattleRules.shouldReleaseRouted(10_000, 0, 100), "a fresh rout nearby is not released yet");
 		eq(true, WarBattleRules.shouldReleaseRouted(10_000, 0, WarBattleRules.BATTLE_RADIUS + 1), "beyond the battle radius it is released");
 		eq(true, WarBattleRules.shouldReleaseRouted(WarBattleRules.ROUT_RELEASE_MILLIS, 0, 100), "30 s after the rout it is released");
+	}
+
+	/** Front-band melee: the focus within 300 of it, else the nearest standing enemy in front of it (toward the enemy), else the focus. */
+	private static void testMeleeTarget()
+	{
+		final Fighter self = f(1, 0, Role.MELEE, 0, 1000, 1000, 0); // at x = 0, facing +x
+		final Fighter nearFocus = f(10, 1, Role.MELEE, 250, 1000, 1000, 0);
+		final Fighter farFocus = f(11, 1, Role.NUKER, 900, 1000, 1000, 0);
+		final Fighter closeEnemy = f(12, 1, Role.MELEE, 120, 1000, 1000, 0);
+		final Fighter behind = f(13, 1, Role.MELEE, -50, 1000, 1000, 0);
+		eq(10, WarBattleRules.pickMeleeTarget(self, nearFocus, List.of(nearFocus, closeEnemy), 1, 0), "the focus within 300 is taken even with a nearer enemy");
+		eq(12, WarBattleRules.pickMeleeTarget(self, farFocus, List.of(farFocus, closeEnemy), 1, 0), "a focus out of reach: the nearest enemy in front");
+		eq(11, WarBattleRules.pickMeleeTarget(self, farFocus, List.of(farFocus, behind), 1, 0), "an enemy behind is not picked, the focus stays");
+		eq(12, WarBattleRules.pickMeleeTarget(self, farFocus, List.of(farFocus, dead(f(14, 1, Role.MELEE, 60, 1000, 1000, 0)), closeEnemy), 1, 0), "the dead are skipped");
+		eq(0, WarBattleRules.pickMeleeTarget(self, null, List.of(behind), 1, 0), "no focus and nobody in front: none");
+	}
+
+	/** The estimates the opening damage uses: the server's magic damage base and the cast cycle (cast time or reuse, whichever is longer). */
+	private static void testEstimates()
+	{
+		eq(true, near(WarBattleRules.estimatedCastDamage(10000, 100, 500), 91 * 100 * 100 / 500.0), "cast damage = 91 x sqrt(M.Atk) x power / M.Def");
+		eq(true, near(WarBattleRules.castCycleSeconds(2000, 1000), 2.0), "the cast time sets the cycle when it is longer");
+		eq(true, near(WarBattleRules.castCycleSeconds(1000, 6000), 6.0), "the reuse sets the cycle when it is longer");
 	}
 
 	private static boolean near(double a, double b)

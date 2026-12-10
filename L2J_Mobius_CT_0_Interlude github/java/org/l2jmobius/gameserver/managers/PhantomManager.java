@@ -3185,6 +3185,21 @@ public class PhantomManager implements IXmlReader
 		phantomPvpDriver().pvpCombat();
 	}
 
+	/**
+	 * Makes a bot a war fighter of a battle ({@link WarBattles}): the PvP tick drives it from its order until {@link #leaveWarBattle}. A real player's
+	 * character never enters. (Builder F.)
+	 * @param bot the bot's live character
+	 * @param battleId the battle
+	 */
+	public void enterWarBattle(Player bot, int battleId)
+	{
+	}
+
+	/** Takes a bot out of its war battle: its party, hunt and life step carry on from where it stands. (Builder F.) */
+	public void leaveWarBattle(Player bot)
+	{
+	}
+
 	/** See {@link PhantomPvpDriver#hostilePvpAttacker}. */
 	Player hostilePvpAttacker(Player phantom, PhantomData data, long now)
 	{

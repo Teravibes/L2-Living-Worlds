@@ -1,0 +1,85 @@
+name: Mirror main to the public GitHub copy
+
+# Copies main of this repository to the public copy on GitHub every time main changes (a push or a
+# merged PR). The copy is overwritten so it always matches this main exactly.
+#
+# Setup (once):
+#   1. ssh-keygen -t ed25519 -N "" -C "mirror deploy key" -f mirror_key
+#   2. In the public copy: Settings -> Deploy keys -> Add deploy key, paste mirror_key.pub and tick
+#      "Allow write access".
+#   3. In this repository: Settings -> Secrets and variables -> Actions -> New repository secret named
+#      MIRROR_DEPLOY_KEY, paste the whole of mirror_key (the private half). Then delete both key files.
+# Without the secret the job skips with a notice.
+#
+# Release tag (one off): Actions -> this workflow -> Run workflow, type the tag in "tag". It syncs main
+# and pushes that tag, on the current main commit, to the public copy only. An existing tag there is
+# never moved.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional: push this tag (for example v0.6.0) on the current main to the public copy. Leave empty for a plain sync."
+        required: false
+        default: ""
+
+# One mirror run at a time, in order, so an older run can never push an older main over a newer one.
+concurrency:
+  group: mirror-public-copy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    # The workflow file is copied to the public copy too; this keeps it from running there.
+    if: github.repository_owner == 'projectLW'
+    runs-on: ubuntu-latest
+    env:
+      MIRROR_URL: git@github.com:Teravibes/L2-Living-Worlds.git
+    steps:
+      - name: Check out the full history of main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Push main (and the optional tag) to the public copy
+        env:
+          MIRROR_KEY: ${{ secrets.MIRROR_DEPLOY_KEY }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MIRROR_KEY}" ]; then
+            echo "::notice::MIRROR_DEPLOY_KEY is not set, nothing mirrored."
+            exit 0
+          fi
+          if [ -n "${TAG}" ] && ! git check-ref-format "refs/tags/${TAG}"; then
+            echo "::error::'${TAG}' is not a valid tag name."
+            exit 1
+          fi
+
+          mkdir -p ~/.ssh
+          printf '%s\n' "${MIRROR_KEY}" > ~/.ssh/mirror_key
+          chmod 600 ~/.ssh/mirror_key
+          # GitHub's host keys as GitHub publishes them over HTTPS, instead of trusting whatever answers on port 22.
+          curl -fsSL https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com " + .' > ~/.ssh/known_hosts
+          test -s ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o StrictHostKeyChecking=yes"
+
+          # Read main again right before pushing, so a run that waited in the queue pushes the newest main.
+          git fetch --quiet origin main
+          SHA=$(git rev-parse FETCH_HEAD)
+          echo "Mirroring main ${SHA}"
+          git push --force "${MIRROR_URL}" "${SHA}:refs/heads/main"
+
+          if [ -n "${TAG}" ]; then
+            echo "Pushing tag ${TAG} on ${SHA}"
+            git push "${MIRROR_URL}" "${SHA}:refs/tags/${TAG}"
+          fi
+
+          rm -f ~/.ssh/mirror_key

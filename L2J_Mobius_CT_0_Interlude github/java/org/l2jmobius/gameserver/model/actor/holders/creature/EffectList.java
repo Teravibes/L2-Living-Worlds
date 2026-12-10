@@ -1350,6 +1350,19 @@ public class EffectList
 			return;
 		}
 		
+		// Retail chain-CC: a sleep/hold/paralysis does nothing while the target is already under one of the same group.
+		final int mezGroup = skill.getAbnormalType().mezGroup();
+		if (mezGroup != 0)
+		{
+			for (BuffInfo active : _stackedEffects.values())
+			{
+				if (active.isInUse() && (active.getSkill().getAbnormalType().mezGroup() == mezGroup))
+				{
+					return; // dropped before it was added or initialized, so nothing of it runs
+				}
+			}
+		}
+		
 		// A lesser buff that lands while a herb covers its abnormal type waits hidden under the herb (see below).
 		boolean hideUnderHerb = false;
 		

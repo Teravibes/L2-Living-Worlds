@@ -69,6 +69,7 @@ public class WarBattleRulesTest
 		testTemperamentAndOrders();
 		testWindowAndMedian();
 		testEarlyRelease();
+		testApproachAndRout();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -428,6 +429,29 @@ public class WarBattleRulesTest
 		eq(0L, WarBattleRules.median(List.of()), "no values, no median");
 		eq(5L, WarBattleRules.median(List.of(9L, 1L, 5L)), "odd count takes the middle");
 		eq(4L, WarBattleRules.median(List.of(2L, 6L, 1L, 9L)), "even count takes the mean of the middle two");
+	}
+
+	/** A healer's approach to a far patient stops in range and short of the enemy; a rout runs away from the enemy's centre. */
+	private static void testApproachAndRout()
+	{
+		final List<Fighter> none = List.of();
+		double[] p = WarBattleRules.approachPoint(0, 0, 1000, 0, 600, 100, none);
+		eq(true, (p != null) && (p[0] >= 400) && (p[0] <= 450) && (p[1] == 0), "no enemy: it walks until the patient is in cast range");
+		eq(true, WarBattleRules.approachPoint(0, 0, 500, 0, 600, 100, none) == null, "already in range: nothing to approach");
+		final List<Fighter> wall = List.of(f(9, 1, Role.MELEE, 700, 1000, 0, 0));
+		p = WarBattleRules.approachPoint(0, 0, 1000, 0, 200, 100, wall);
+		eq(true, (p != null) && (p[0] <= (700 - 100 - WarBattleRules.HEALER_APPROACH_MARGIN)) && (p[0] > 0), "an enemy in the way: it stops short of reach plus margin");
+		eq(true, WarBattleRules.approachPoint(0, 0, 1000, 0, 200, 100, List.of(f(9, 1, Role.MELEE, 120, 1000, 0, 0))) == null, "an enemy right ahead: no safe step, it holds");
+		eq(true, WarBattleRules.approachPoint(0, 0, 1000, 0, 200, 100, List.of(dead(f(9, 1, Role.MELEE, 700, 1000, 0, 0)))) [0] > 700, "a dead enemy does not block");
+
+		final double[] away = WarBattleRules.routPoint(100, 0, 0, 0, 800);
+		eq(true, (Math.abs(away[0] - 900) < 1e-6) && (Math.abs(away[1]) < 1e-6), "rout destination is on the far side from the enemy centre");
+		eq(true, WarBattleRules.routPoint(5, 5, 5, 5, 800)[0] == 805, "on the enemy centre it still picks a direction");
+		final double[] c = WarBattleRules.centre(List.of(f(1, 1, Role.MELEE, 100, 1000, 0, 0), f(2, 1, Role.MELEE, 300, 1000, 0, 0), dead(f(3, 1, Role.MELEE, 9000, 1000, 0, 0))));
+		eq(true, (c != null) && (c[0] == 200), "centre counts standing enemies only");
+		eq(true, WarBattleRules.centre(none) == null, "no enemies, no centre");
+		eq(true, WarBattleRules.enemyWithin(List.of(f(1, 1, Role.MELEE, 800, 1000, 0, 0)), 0, 0, 900), "an enemy at 800 is within 900");
+		eq(false, WarBattleRules.enemyWithin(List.of(f(1, 1, Role.MELEE, 1000, 1000, 0, 0)), 0, 0, 900), "an enemy at 1000 is not");
 	}
 
 	/** Dead fighters and routed parties are let go by the rules, not held to the cap. */

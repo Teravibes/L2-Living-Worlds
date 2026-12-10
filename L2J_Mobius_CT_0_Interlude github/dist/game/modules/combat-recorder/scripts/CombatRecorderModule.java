@@ -68,6 +68,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDe
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerMoveRequest;
 import org.l2jmobius.gameserver.model.groups.Party;
+import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.instance.Item;
@@ -101,8 +102,8 @@ import org.l2jmobius.gameserver.taskmanagers.AutoPotionTaskManager;
 public class CombatRecorderModule implements GameModule
 {
 	private static final Logger LOGGER = Logger.getLogger(CombatRecorderModule.class.getName());
-	private static final String SCHEMA = "combat-recorder/3";
-	private static final String MODULE_VERSION = "0.1.3";
+	private static final String SCHEMA = "combat-recorder/4";
+	private static final String MODULE_VERSION = "0.1.4";
 	private static final Path DIR = Paths.get("log", "combat-recordings");
 	private static final int HISTORY = 6;
 	private static final int MAX_NEAR_MONSTERS = 12;
@@ -330,6 +331,49 @@ public class CombatRecorderModule implements GameModule
 		return target.isSummon() && (target.asSummon().getOwner() != player);
 	}
 
+	/** @return whether the skill harms its target (damage or a negative effect); buffs, heals and potions do not */
+	private static boolean harmful(Skill skill)
+	{
+		return (skill != null) && (skill.isDamage() || skill.hasNegativeEffect() || skill.isDebuff());
+	}
+
+	/** @return whether this action is aimed at an enemy: an attack, or a harmful skill, on a creature that can be one */
+	private static boolean enemyAction(int kind, Skill skill, Creature target, Player player)
+	{
+		if (!hostile(target, player))
+		{
+			return false;
+		}
+		return (kind == K_ATTACK) || ((kind == K_SKILL) && harmful(skill));
+	}
+
+	/**
+	 * @return whether another player (or their pet) is an opponent right now: flagged or red, fighting the player, or met
+	 *         where PvP is on (PvP zone, siege, Olympiad, the player itself flagged). A player walked up to, buffed or
+	 *         healed is not.
+	 */
+	private static boolean pvpEnemy(Creature target, Player player)
+	{
+		if ((target == null) || !hostile(target, player))
+		{
+			return false;
+		}
+		final Player other = target.isSummon() ? target.asSummon().getOwner() : (target.isPlayer() ? target.asPlayer() : null);
+		if ((other == null) || (other == player))
+		{
+			return false;
+		}
+		if ((other.getPvpFlag() > 0) || (other.getKarma() > 0) || (player.getPvpFlag() > 0) || (player.getKarma() > 0))
+		{
+			return true;
+		}
+		if ((other.getTarget() == player) && other.isInCombat())
+		{
+			return true;
+		}
+		return player.isInOlympiadMode() || player.isInsideZone(ZoneId.PVP) || player.isInsideZone(ZoneId.SIEGE);
+	}
+
 	// ---------------------------------------------------------------------
 	// Events
 
@@ -350,7 +394,8 @@ public class CombatRecorderModule implements GameModule
 		final Rec rec = rec(player);
 		synchronized (rec)
 		{
-			final boolean offensive = hostile(target, player);
+			// Only a harmful skill starts or keeps a fight: buffing or healing a player outside the party is not PvP.
+			final boolean offensive = harmful(skill) && hostile(target, player);
 			if (offensive)
 			{
 				markCombat(rec, player, target, now);
@@ -613,7 +658,7 @@ public class CombatRecorderModule implements GameModule
 		{
 			a.str("eid", eid(target));
 		}
-		if (((kind == K_ATTACK) || (kind == K_SKILL)) && hostile(target, player))
+		if (enemyAction(kind, skill, target, player))
 		{
 			a.bool("switch", isSwitch(rec, player, target));
 		}
@@ -636,7 +681,7 @@ public class CombatRecorderModule implements GameModule
 			kind,
 			id,
 			now,
-			(((kind == K_ATTACK) || (kind == K_SKILL)) && hostile(target, player)) ? target.getObjectId() : 0
+			enemyAction(kind, skill, target, player) ? target.getObjectId() : 0
 		};
 		rec.history.addLast(h);
 		while (rec.history.size() > HISTORY)
@@ -776,7 +821,7 @@ public class CombatRecorderModule implements GameModule
 		{
 			return "olympiad";
 		}
-		if ((target != null) && (target.isPlayer() || (target.isSummon() && (target.asSummon().getOwner() != player))) && hostile(target, player))
+		if (pvpEnemy(target, player))
 		{
 			return "pvp";
 		}
@@ -814,9 +859,24 @@ public class CombatRecorderModule implements GameModule
 		s.bool("sit", player.isSitting()).bool("casting", player.isCastingNow()).bool("attacking", player.isAttackingNow()).bool("moving", player.isMoving());
 		s.bool("stun", player.isStunned()).bool("sleep", player.isSleeping()).bool("root", player.isRooted()).bool("para", player.isParalyzed());
 		s.bool("fear", player.isAfraid()).bool("mute", player.isMuted()).bool("pmute", player.isPhysicalMuted());
+		effects(s, player);
+		final Summon pet = player.getSummon();
+		if ((pet != null) && !pet.isDead())
+		{
+			s.obj("pet", new J().num("npc", pet.getId()).num("lvl", pet.getLevel()).num("hp", pct(pet.getCurrentHp(), pet.getMaxHp())).bool("sameTarget", (pet.getTarget() != null) && (pet.getTarget() == player.getTarget())));
+		}
+		s.num("x", player.getX()).num("y", player.getY()).num("z", player.getZ()).num("head", player.getHeading());
+		s.bool("peace", player.isInsideZone(ZoneId.PEACE)).bool("siege", player.isInsideZone(ZoneId.SIEGE)).bool("pvpZone", player.isInsideZone(ZoneId.PVP));
+		s.num("flag", player.getPvpFlag()).num("karma", player.getKarma()).bool("gm", player.isGM());
+		return s;
+	}
+
+	/** Adds the creature's active buffs and debuffs (id, level, seconds left) to the object. */
+	private static void effects(J into, Creature creature)
+	{
 		final List<J> buffs = new ArrayList<>();
 		final List<J> debuffs = new ArrayList<>();
-		for (BuffInfo info : player.getEffectList().getEffects())
+		for (BuffInfo info : creature.getEffectList().getEffects())
 		{
 			final Skill sk = info.getSkill();
 			if ((sk == null) || sk.isPassive())
@@ -833,16 +893,29 @@ public class CombatRecorderModule implements GameModule
 				buffs.add(b);
 			}
 		}
-		s.arr("buffs", buffs).arr("debuffs", debuffs);
-		final Summon pet = player.getSummon();
-		if ((pet != null) && !pet.isDead())
+		into.arr("buffs", buffs).arr("debuffs", debuffs);
+	}
+
+	/** Adds the skill the creature is casting right now, if any. */
+	private static void casting(J into, Creature creature)
+	{
+		if (creature.isCastingNow())
 		{
-			s.obj("pet", new J().num("npc", pet.getId()).num("lvl", pet.getLevel()).num("hp", pct(pet.getCurrentHp(), pet.getMaxHp())).bool("sameTarget", (pet.getTarget() != null) && (pet.getTarget() == player.getTarget())));
+			final Skill cast = creature.getLastSkillCast();
+			if (cast != null)
+			{
+				into.num("castSkill", cast.getId()).num("castLvl", cast.getLevel());
+			}
 		}
-		s.num("x", player.getX()).num("y", player.getY()).num("z", player.getZ()).num("head", player.getHeading());
-		s.bool("peace", player.isInsideZone(ZoneId.PEACE)).bool("siege", player.isInsideZone(ZoneId.SIEGE)).bool("pvpZone", player.isInsideZone(ZoneId.PVP));
-		s.num("flag", player.getPvpFlag()).num("karma", player.getKarma()).bool("gm", player.isGM());
-		return s;
+	}
+
+	/** Adds a player's weapon type and body armor type (HEAVY, LIGHT, MAGIC or NONE). */
+	private static void gearKind(J into, Player other)
+	{
+		final Weapon w = other.getActiveWeaponItem();
+		into.str("wtype", (w == null) ? "NONE" : String.valueOf(w.getItemType()));
+		final Item chest = other.getInventory().getPaperdollItem(Inventory.PAPERDOLL_CHEST);
+		into.str("armor", ((chest != null) && (chest.getTemplate() instanceof Armor)) ? String.valueOf(((Armor) chest.getTemplate()).getItemType()) : "NONE");
 	}
 
 	private static J targetOf(Player player, Creature target)
@@ -858,13 +931,17 @@ public class CombatRecorderModule implements GameModule
 		if (target.isAttackable())
 		{
 			final Attackable mob = target.asAttackable();
+			casting(t, mob);
 			t.num("npc", mob.getId()).bool("raid", mob.isRaid()).bool("minion", mob.isRaidMinion()).num("patk", Math.round(mob.getPAtk(null))).num("pdef", Math.round(mob.getPDef(null))).num("mdef", Math.round(mob.getMDef(null, null)));
 		}
 		else if (target.isPlayer())
 		{
 			final Player other = target.asPlayer();
 			t.num("cls", other.getPlayerClass().getId()).bool("bot", PhantomManager.getInstance().isPhantom(other)).num("flag", other.getPvpFlag()).num("karma", other.getKarma());
-			t.num("cp", pct(other.getCurrentCp(), other.getMaxCp())).num("mp", pct(other.getCurrentMp(), other.getMaxMp()));
+			t.num("cp", pct(other.getCurrentCp(), other.getMaxCp())).num("mp", pct(other.getCurrentMp(), other.getMaxMp())).bool("enemy", pvpEnemy(other, player));
+			gearKind(t, other);
+			effects(t, other);
+			casting(t, other);
 		}
 		else if (target.isSummon())
 		{
@@ -951,7 +1028,10 @@ public class CombatRecorderModule implements GameModule
 				{
 					break;
 				}
-				list2.add(new J().str("eid", eid(o)).num("cls", o.getPlayerClass().getId()).num("dx", o.getX() - player.getX()).num("dy", o.getY() - player.getY()).num("lvl", o.getLevel()).num("hp", pct(o.getCurrentHp(), o.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(o))).bool("onMe", o.getTarget() == player).bool("bot", PhantomManager.getInstance().isPhantom(o)).num("flag", o.getPvpFlag()).num("karma", o.getKarma()));
+				final J po = new J();
+				gearKind(po, o);
+				casting(po, o);
+				list2.add(new J().str("eid", eid(o)).num("cls", o.getPlayerClass().getId()).num("dx", o.getX() - player.getX()).num("dy", o.getY() - player.getY()).num("lvl", o.getLevel()).num("hp", pct(o.getCurrentHp(), o.getMaxHp())).num("dist", Math.round(player.calculateDistance2D(o))).bool("onMe", o.getTarget() == player).bool("bot", PhantomManager.getInstance().isPhantom(o)).num("flag", o.getPvpFlag()).num("karma", o.getKarma()).bool("enemy", pvpEnemy(o, player)).raw(po));
 			}
 			a.arr("players", list2);
 		}

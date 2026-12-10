@@ -42,11 +42,13 @@ Fields of an `act`:
 - `self`: class, race, level, HP/MP/CP and their maximums, attack and defence stats, speeds, weapon (id, enchant,
   grade, type), chest piece, shots, charges, sitting, casting, attacking, moving, stun, sleep, root, paralysis, fear,
   silence, buffs and debuffs (`id`, `lvl`, seconds `left`), pet, position, heading, zones, PvP flag, karma.
-- `target`: distance, level, HP %, casting, hitting the player, and the monster id with raid/minion flags and stats,
-  or the other player's class, bot flag, PvP flag, karma, CP and MP.
+- `target`: distance and direction, level, HP %, whether it is hitting the player, and the skill it is casting
+  (`castSkill`, `castLvl`). A monster adds its id, raid/minion flags and stats. Another player adds class, bot flag,
+  PvP flag, karma, CP and MP, `enemy` (an opponent right now, see `ctx`), weapon type (`wtype`), body armor type
+  (`armor`: HEAVY, LIGHT, MAGIC or NONE) and their buffs and debuffs.
 - `around`: monsters near (count, how many hit the player, the nearest 12), the nearest raid boss (HP, distance,
   who it hits: `me`, `party`, `other`, `none`, and `angle`: 0 is in front of it, 180 behind), party members, and
-  other players that are flagged, red or targeting the player.
+  other players that are flagged, red or targeting the player (with `enemy`, `wtype`, `armor` and `castSkill`).
 - `opts`: every active skill with `ready` (not on cooldown), `reuse` left in ms, `mp` cost and `mpOk`, range,
   magic, debuff, toggle and whether the toggle is on, and `use`: whether it could be used on the action's target (self
   skills on the player) right now, from the same check the bots use (`PhantomCombatActions.availability`): `now`,
@@ -54,7 +56,10 @@ Fields of an `act`:
   skill's conditions), `no_target` or `unknown`. The skill the player chose is always in this list.
 - `potions`: potions and elixirs in the bag with count and reuse left.
 - `hist`: the last 6 actions with how many ms ago.
-- `ctx`: `olympiad`, `pvp`, `raid`, `party` or `solo`.
+- `ctx`: `olympiad`, `pvp`, `raid`, `party` or `solo`. `pvp` means the target is another player (or their pet) who
+  is an opponent right now: flagged or red, fighting the player, or met in a PvP zone, a siege or while the player is
+  flagged. Walking up to, buffing or healing a player is not PvP, and only an attack or a harmful skill (damage, a
+  negative effect or a debuff) starts or keeps a fight.
 
 Rows are joined by `ses` (one login), `p` (the character's pseudonym), `fight` and `seq`.
 

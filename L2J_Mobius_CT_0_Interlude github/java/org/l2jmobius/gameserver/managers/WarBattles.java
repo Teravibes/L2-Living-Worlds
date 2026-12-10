@@ -334,6 +334,15 @@ public final class WarBattles
 		}
 	}
 
+	/** Ends every battle the normal way (release, logs, summary); used when PvP is switched off. PvP tick thread. */
+	public void endAll(long now, String how)
+	{
+		for (Battle b : new ArrayList<>(_battles))
+		{
+			end(b, now, how);
+		}
+	}
+
 	/** @return the fighter's order for this tick, or null when it is in no battle (the battle released it) */
 	public Order orderFor(int objectId)
 	{
@@ -734,6 +743,11 @@ public final class WarBattles
 		if (m.driven())
 		{
 			PhantomManager.getInstance().enterWarBattle(p, b.id);
+			if (!PhantomManager.getInstance().isWarFighter(p))
+			{
+				removeMember(b, m, null); // the war fighter loop refused it (a client, an olympian, a duelist...): nothing would drive it, so it is not in the battle
+				return false;
+			}
 		}
 		if (kind == Kind.LIVING)
 		{

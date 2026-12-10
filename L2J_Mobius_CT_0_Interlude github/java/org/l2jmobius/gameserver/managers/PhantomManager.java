@@ -3209,6 +3209,13 @@ public class PhantomManager implements IXmlReader
 		phantomWarFighter().enter(bot, battleId);
 	}
 
+	/** @return whether the character is a war fighter of a battle now (an entry the war fighter loop refused leaves it false) */
+	public boolean isWarFighter(Player bot)
+	{
+		final PhantomData data = (bot == null) ? null : _phantoms.get(bot.getObjectId());
+		return (data != null) && (data.warBattleId != 0);
+	}
+
 	/** Takes a bot out of its war battle: its party, hunt and life step carry on from where it stands. (Builder F.) */
 	public void leaveWarBattle(Player bot)
 	{

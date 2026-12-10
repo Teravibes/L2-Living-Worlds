@@ -136,6 +136,7 @@ final class PhantomPvpDriver
 			{
 				_mgr._pvpWasEnabled = false;
 				releaseAllPvpEngagements(System.currentTimeMillis());
+				WarBattles.getInstance().endAll(System.currentTimeMillis(), "PvP switched off"); // its members were let go above; the battles and the bots' war hold end with them
 			}
 		}
 		// A duel released at switch-off may still start after its countdown; cancel it then, even if PvP was switched

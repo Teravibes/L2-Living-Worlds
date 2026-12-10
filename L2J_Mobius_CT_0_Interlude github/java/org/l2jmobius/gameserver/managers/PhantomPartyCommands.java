@@ -161,6 +161,10 @@ final class PhantomPartyCommands
 		{
 			return; // an allied party order (FPC-475), answered by the server
 		}
+		if (WarBattles.getInstance().partyOrder(speaker, lower)) // "push", "hold" or "fall back" from the leader of a party in a war battle
+		{
+			return;
+		}
 		final List<Member> mine = new ArrayList<>();
 		final List<Member> named = new ArrayList<>();
 		for (Player member : speaker.getParty().getMembers())

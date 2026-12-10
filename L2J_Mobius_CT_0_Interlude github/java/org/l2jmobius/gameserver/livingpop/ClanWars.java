@@ -429,7 +429,7 @@ final class ClanWars
 				{
 					continue;
 				}
-				if (!sharedParty.isEmpty() && battle(now, sharedParty.get(_random.nextInt(sharedParty.size())), clan, other, squads.get(clanId), squads.get(otherId), byId, life, host))
+				if (LivingClans.warBattlesEnabled() && !sharedParty.isEmpty() && battle(now, sharedParty.get(_random.nextInt(sharedParty.size())), clan, other, squads.get(clanId), squads.get(otherId), byId, life, host))
 				{
 					continue; // one fight pair per clan pair per pass: the parties met
 				}

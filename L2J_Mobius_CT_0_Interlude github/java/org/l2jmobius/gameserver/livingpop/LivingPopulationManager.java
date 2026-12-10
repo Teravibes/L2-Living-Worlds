@@ -5112,7 +5112,7 @@ public class LivingPopulationManager
 		final LivingClans clans = _clans;
 		if (clans != null)
 		{
-			clans.tick(now, _bots, _worldActivities.clanHost(life));
+			clans.tick(now, _bots, _worldActivities.clanHost(life, () -> combat.enabled() ? _raidRuntime.raidHost(combat) : null));
 			if (((life == null) || !combat.enabled()) && clans.dropQuests()) // switched off (not the gear table still loading)
 			{
 				releaseClanQuests(clans); // clan quests are off now: a run held over a restart lets its members go

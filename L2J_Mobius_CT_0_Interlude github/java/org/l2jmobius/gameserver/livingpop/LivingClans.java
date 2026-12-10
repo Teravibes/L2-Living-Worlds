@@ -698,7 +698,7 @@ public final class LivingClans
 			{
 				learnSkills(byChar);
 			}
-			_wars.pass(now, bots, (host == null) ? null : host.life());
+			_wars.pass(now, bots, (host == null) ? null : host.life(), host);
 			found(now, bots, rows, byChar);
 			leave(bots, byChar);
 			recruit(now, bots, rows, byChar);

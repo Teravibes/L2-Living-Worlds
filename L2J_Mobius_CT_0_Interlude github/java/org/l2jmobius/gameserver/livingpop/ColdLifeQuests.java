@@ -1949,7 +1949,7 @@ final class ColdLifeQuests
 	/** With the skill window option on, learns what the bot can pay for wherever it is (no town, no trainer); a no-op otherwise. */
 	static void learnInPlace(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
-		if (windowLearns(bot))
+		if (windowLearns(bot) && !ColdLife.DEAD.equals(bot.getActivity())) // a dead character learns nothing
 		{
 			learnSkills(bot, null, context, events);
 		}

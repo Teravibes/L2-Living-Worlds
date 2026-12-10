@@ -3265,6 +3265,13 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 			ColdLife.advance(window, 0L, 0L, context, windowLog);
 			check("skill window: learns in the field, SP and the book charged once", "100:1,101:2,102:1,104:1".equals(window.getSkills()) && (window.getSp() == 250L) && (window.getAdena() == 20_000L - 500L));
 			check("skill window: no trainer trip, no town", ColdLife.HUNTING.equals(window.getActivity()) && windowLog.stream().anyMatch(e -> e.text().equals("Learned 5 skill levels from its skill window for 750 SP, buying 1 spellbook for 500 adena")));
+			final ColdBot dead = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+			dead.setClassId(18);
+			dead.setSkills("");
+			dead.setSp(1000L);
+			dead.setActivity(ColdLife.DEAD);
+			ColdLife.advance(dead, 0L, 0L, context, new ArrayList<>());
+			check("skill window: a dead bot learns nothing and is not charged", (dead.getSp() == 1000L) && "".equals(dead.getSkills()) && (dead.getAdena() == 20_000L));
 			ColdLife.advance(pilot, 0L, 0L, context, new ArrayList<>());
 			check("skill window: autopilot behaves as on main (trip, nothing learned in the field)", ColdLife.ESCAPING.equals(pilot.getActivity()) && (pilot.getSp() == 1000L) && "".equals(pilot.getSkills()));
 		}

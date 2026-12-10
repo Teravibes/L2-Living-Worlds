@@ -284,6 +284,9 @@ public final class LivingClans
 		ClanGrudges.setSettings(grudgeSettings(c));
 		WAR_FIGHTS = c.getBoolean("BotWarFights", true);
 		WAR_FIGHT_PLAYERS = c.getBoolean("BotWarFightPlayers", false);
+		WAR_BATTLES = c.getBoolean("WarBattlesEnabled", false);
+		WAR_BATTLE_MAX_MILLIS = Math.max(1L, c.getLong("WarBattleMaxMinutes", WarBattleRules.DEFAULT_CAP_MILLIS / 60_000L)) * 60_000L;
+		WAR_BATTLE_CALL_RANGE = Math.max(0, c.getInt("WarBattleCallRange", 6000));
 	}
 
 	/** The temperaments, grudges, wars, alliances and credibility rules (clans.ini, Phase 6). */
@@ -324,6 +327,54 @@ public final class LivingClans
 
 	/** Whether live bots of a clan at war also fight real players of the enemy clan (clans.ini BotWarFightPlayers). */
 	static volatile boolean WAR_FIGHT_PLAYERS;
+
+	/** Whether war battles run (clans.ini WarBattlesEnabled). */
+	static volatile boolean WAR_BATTLES;
+
+	/** The longest a war battle lasts, in milliseconds (clans.ini WarBattleMaxMinutes). */
+	static volatile long WAR_BATTLE_MAX_MILLIS = WarBattleRules.DEFAULT_CAP_MILLIS;
+
+	/** How far a losing side calls its clan's other hot parties (clans.ini WarBattleCallRange). */
+	static volatile int WAR_BATTLE_CALL_RANGE = 6000;
+
+	/** @return whether war battles run */
+	public static boolean warBattlesEnabled()
+	{
+		return WAR_BATTLES;
+	}
+
+	/** @return the war battle time cap in milliseconds */
+	public static long warBattleMaxMillis()
+	{
+		return WAR_BATTLE_MAX_MILLIS;
+	}
+
+	/** @return how far a losing side calls its clan's other parties */
+	public static int warBattleCallRange()
+	{
+		return WAR_BATTLE_CALL_RANGE;
+	}
+
+	/** @return whether live bots of a clan at war also fight real players of the enemy clan (BotWarFightPlayers) */
+	public static boolean warFightPlayers()
+	{
+		return WAR_FIGHT_PLAYERS;
+	}
+
+	/** @return whether the clan is a living clan (false while the module is off) */
+	public static boolean isLivingClanId(int clanId)
+	{
+		final LivingClans clans = ACTIVE;
+		return (clans != null) && clans.isLivingClan(clanId);
+	}
+
+	/** @return the boldness a living clan's temperament gives its war battles, {@link WarBattleRules#temperamentShift}; 0 for a clan that is not a living clan */
+	public static double warBoldness(int clanId)
+	{
+		final LivingClans clans = ACTIVE;
+		final ClanRules.Stance stance = (clans == null) ? null : clans.stance(clanId);
+		return (stance == null) ? 0.0 : WarBattleRules.temperamentShift(stance.name());
+	}
 
 	/** The goal settings (clans.ini, Phase 3); the agreed values until it is read. */
 	static volatile ClanGoals.Settings GOALS = ClanGoals.DEFAULTS;

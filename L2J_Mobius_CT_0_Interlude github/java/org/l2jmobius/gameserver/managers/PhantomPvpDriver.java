@@ -150,6 +150,7 @@ final class PhantomPvpDriver
 		}
 		_mgr._pvpWasEnabled = true;
 		final long now = System.currentTimeMillis();
+		WarBattles.getInstance().tick(now); // the war battles' orders for this tick, before the fighters read them
 		for (PhantomData data : _mgr._phantoms.values())
 		{
 			final Player phantom = data.player;
@@ -915,7 +916,7 @@ final class PhantomPvpDriver
 	}
 
 	/** @return whether both clans have declared war on each other (the server's own mutual war, which ignores academy members) */
-	private static boolean mutualWar(Player a, Player b)
+	static boolean mutualWar(Player a, Player b)
 	{
 		final Clan ca = a.getClan();
 		final Clan cb = b.getClan();
@@ -923,7 +924,7 @@ final class PhantomPvpDriver
 	}
 
 	/** @return whether a fighter or target may not be in a war fight right now */
-	private static boolean warBusy(Player p)
+	static boolean warBusy(Player p)
 	{
 		return p.isDead() || p.isGM() || p.isInDuel() || p.isInOlympiadMode() || p.isOnEvent() || p.isInSiege() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP);
 	}

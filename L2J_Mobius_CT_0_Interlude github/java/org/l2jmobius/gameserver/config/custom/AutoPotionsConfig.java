@@ -20,7 +20,7 @@
  */
 package org.l2jmobius.gameserver.config.custom;
 
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.l2jmobius.commons.util.ConfigReader;
@@ -41,9 +41,9 @@ public class AutoPotionsConfig
 	public static int AUTO_CP_PERCENTAGE;
 	public static int AUTO_HP_PERCENTAGE;
 	public static int AUTO_MP_PERCENTAGE;
-	public static Set<Integer> AUTO_CP_ITEM_IDS = new HashSet<>();
-	public static Set<Integer> AUTO_HP_ITEM_IDS = new HashSet<>();
-	public static Set<Integer> AUTO_MP_ITEM_IDS = new HashSet<>();
+	public static Set<Integer> AUTO_CP_ITEM_IDS = new LinkedHashSet<>();
+	public static Set<Integer> AUTO_HP_ITEM_IDS = new LinkedHashSet<>();
+	public static Set<Integer> AUTO_MP_ITEM_IDS = new LinkedHashSet<>();
 	
 	public static void load(String baseConfigPath)
 	{

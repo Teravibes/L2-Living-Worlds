@@ -81,6 +81,12 @@ final class ClanGoalDirector
 
 		/** @return what an NPC shop asks for one, or 0 when no shop sells it */
 		long shopPrice(int itemId);
+
+		/** @return how a party battle between clans at war measures bots for a fight at this top level, or null when there is no measure (cold 4.0 and raids on are needed) */
+		default ClanWars.PartyMeasure partyMeasure(int level)
+		{
+			return null;
+		}
 	}
 
 	/** What one purchase brought: how many arrived and what they cost the treasury. */

@@ -277,7 +277,7 @@ public final class WarBattles
 
 	private final AtomicInteger _battleIds = new AtomicInteger();
 	private final AtomicInteger _partyIds = new AtomicInteger();
-	private final List<Battle> _battles = new ArrayList<>(); // the PvP tick only
+	private final List<Battle> _battles = new java.util.concurrent.CopyOnWriteArrayList<>(); // written on the PvP tick, read by describe()
 	private final Map<Integer, Member> _byOid = new ConcurrentHashMap<>();
 	private final Map<Integer, Battle> _battleOf = new ConcurrentHashMap<>();
 	private final WarBattleRules.CcClaims _claims = new WarBattleRules.CcClaims();
@@ -341,6 +341,40 @@ public final class WarBattles
 		{
 			end(b, now, how);
 		}
+	}
+
+	/**
+	 * One line per battle in progress, for the GM test module ({@code .warbattle status}).
+	 * @return id, clans, parties per side, fighters standing per side, stances, seconds running
+	 */
+	public List<String> describe()
+	{
+		final List<String> lines = new ArrayList<>();
+		final long now = System.currentTimeMillis();
+		for (Battle b : _battles)
+		{
+			final List<List<WarBattleRules.Fighter>> sides = b.snap.sides(); // the tick's immutable snapshot, safe to read off the tick
+			final int[] standing = new int[2];
+			for (int s = 0; s < 2; s++)
+			{
+				for (WarBattleRules.Fighter f : sides.get(s))
+				{
+					if (f.standing())
+					{
+						standing[s]++;
+					}
+				}
+			}
+			final int[] parties = new int[2];
+			final StringBuilder stances = new StringBuilder();
+			for (PartyState ps : b.parties)
+			{
+				parties[ps.side & 1]++;
+				stances.append(ps.side == 0 ? " A:" : " B:").append(ps.stance);
+			}
+			lines.add("#" + b.id + " " + clanName(b.clan[0]) + " vs " + clanName(b.clan[1]) + ", parties " + parties[0] + "/" + parties[1] + ", standing " + standing[0] + "/" + standing[1] + ", stances" + stances + ", " + ((now - b.start) / 1000) + " s");
+		}
+		return lines;
 	}
 
 	/** @return the fighter's order for this tick, or null when it is in no battle (the battle released it) */

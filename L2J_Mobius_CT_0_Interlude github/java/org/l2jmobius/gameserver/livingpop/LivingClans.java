@@ -284,7 +284,7 @@ public final class LivingClans
 		ClanGrudges.setSettings(grudgeSettings(c));
 		WAR_FIGHTS = c.getBoolean("BotWarFights", true);
 		WAR_FIGHT_PLAYERS = c.getBoolean("BotWarFightPlayers", false);
-		WAR_BATTLES = c.getBoolean("WarBattlesEnabled", false);
+		WAR_BATTLES = c.getBoolean("WarBattlesEnabled", true);
 		WAR_BATTLE_MAX_MILLIS = Math.max(1L, c.getLong("WarBattleMaxMinutes", WarBattleRules.DEFAULT_CAP_MILLIS / 60_000L)) * 60_000L;
 		WAR_BATTLE_CALL_RANGE = Math.max(0, c.getInt("WarBattleCallRange", 6000));
 	}

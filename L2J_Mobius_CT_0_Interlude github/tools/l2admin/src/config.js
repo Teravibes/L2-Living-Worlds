@@ -295,7 +295,7 @@ const PANELS = [
       {key:"ClanPeaceDays", parent:"ClanWars", label:"Wait after peace", type:"float", default:"3", unit:"days", short:"No new war on the same clan for this long.", help:"After a clan stops a war, it does not declare on that clan again for this many days."},
       {key:"ClanSkirmishPercent", parent:"ClanWars", label:"Skirmish chance", type:"float", default:"20", unit:"%", short:"Chance per pass that two clans at war meet in a zone.", help:"The chance per clan pass that two living clans at war with each other, whose cold members hunt the same zone, meet there. The loser dies with a quarter of the usual experience loss (the clan war rule). 0: no skirmishes."},
       {key:"BotWarFightPlayers", parent:"ClanWars", label:"War fights with players", type:"bool", default:"False", short:"Bots of a clan at war also fight enemy-clan players.", help:"ON: a live bot of a clan at war also starts fights with real players of the enemy clan. OFF: only with bots of the enemy clan. Needs PvP on (PhantomPvpEnabled); the server gives no karma between warring clans."},
-      {key:"WarBattlesEnabled", parent:"ClanWars", label:"War battles", type:"bool", default:"False", short:"Parties of clans at war fight as formed battles.", help:"ON: two parties of clans at war that meet in the open field (hot bots, and a real player's party when War fights with players is on) fight one war battle: bands, a called focus target, a clan call for help, and a summary line in the log when it ends. OFF: they fight as before."},
+      {key:"WarBattlesEnabled", parent:"ClanWars", label:"War battles", type:"bool", default:"True", short:"Parties of clans at war fight as formed battles.", help:"ON: two parties of clans at war that meet in the open field (hot bots, and a real player's party when War fights with players is on) fight one war battle: bands, a called focus target, a clan call for help, and a summary line in the log when it ends. OFF: they fight as before."},
       {key:"WarBattleMaxMinutes", parent:"WarBattlesEnabled", label:"Longest war battle", type:"int", default:"20", unit:"min", short:"A war battle ends after this long.", help:"A war battle ends at the latest after this many minutes; it ends sooner when one side has nobody standing near it for a minute."},
       {key:"WarBattleCallRange", parent:"WarBattlesEnabled", label:"Clan call range", type:"int", default:"6000", short:"How far a losing side calls its clan's other parties.", help:"A side that is losing a war battle calls its clan's other hot parties within this distance of the battle (game units); they walk to the fight."},
       {key:"ClanAlliances", label:"Clan alliances", type:"bool", default:"True", short:"Living clans that like each other ally.", help:"ON: two living clans whose grudges toward each other are both at or below the mark below form a real alliance, led by a clan at level 5. A bloodthirsty clan never allies. Allies do not register for a castle against each other."},
@@ -2097,7 +2097,7 @@ const state = {
 "StagnantDays":"7",
 "WarBattleCallRange":"6000",
 "WarBattleMaxMinutes":"20",
-"WarBattlesEnabled":"False"
+"WarBattlesEnabled":"True"
 },
 "living-population/module.ini":{
 "AcademyGraduates":"True",

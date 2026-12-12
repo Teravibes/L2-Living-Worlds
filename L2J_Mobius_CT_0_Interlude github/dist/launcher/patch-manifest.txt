@@ -57,7 +57,7 @@ game/data/stats/skills/01200-01299.xml
 game/data/stats/skills/01300-01399.xml
 game/data/stats/skills/03100-03199.xml
 game/data/stats/skills/03600-03699.xml
-# War battles (clans.ini WarBattlesEnabled, off by default): clans at war fight as parties. The heal effect scripts report
+# War battles (clans.ini WarBattlesEnabled, on by default since 2026-12-12): clans at war fight as parties. The heal effect scripts report
 # heals to the battle and must ship with this jar (HealOverTime.java is already listed below).
 game/data/scripts/handlers/skill/effects/Heal.java
 game/data/scripts/handlers/skill/effects/HealPercent.java

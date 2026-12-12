@@ -75,12 +75,13 @@ public final class AdenaBoost
 	 */
 	public static long payRow(ColdBot bot, long earned, String town)
 	{
-		final long extra = extra(earned);
-		if (extra > 0L)
+		final long before = bot.getAdena();
+		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, before + extra(earned)));
+		final long added = Math.max(0L, bot.getAdena() - before); // what the cap let in, not the reckoned bonus
+		if (added > 0L)
 		{
-			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + extra));
-			EconomyLedger.get().money(EconomyLedger.Flow.ADENA_BOOST, bot, town, extra);
+			EconomyLedger.get().money(EconomyLedger.Flow.ADENA_BOOST, bot, town, added);
 		}
-		return extra;
+		return added;
 	}
 }

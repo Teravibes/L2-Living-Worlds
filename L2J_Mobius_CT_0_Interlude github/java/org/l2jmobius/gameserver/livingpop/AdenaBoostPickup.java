@@ -61,8 +61,13 @@ public final class AdenaBoostPickup
 		{
 			return;
 		}
+		final long had = player.getAdena();
 		player.addAdena(ItemProcessType.REWARD, (int) extra, null, false);
-		EconomyLedger.get().hotAdjust(bot.getId(), extra);
-		EconomyLedger.get().money(EconomyLedger.Flow.ADENA_BOOST, bot, null, extra);
+		final long added = Math.max(0L, player.getAdena() - had); // what the bag's cap let in
+		if (added > 0L)
+		{
+			EconomyLedger.get().hotAdjust(bot.getId(), added);
+			EconomyLedger.get().money(EconomyLedger.Flow.ADENA_BOOST, bot, null, added);
+		}
 	}
 }

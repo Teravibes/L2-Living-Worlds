@@ -122,16 +122,25 @@ public final class LivingTrades
 		{
 			return;
 		}
+		final java.util.List<Integer> whole = new java.util.ArrayList<>();
 		for (TradeItem tradeItem : trade.getItems())
 		{
 			final Item item = player.getInventory().getItemByObjectId(tradeItem.getObjectId());
 			if ((item != null) && (item.getCount() == tradeItem.getCount()))
 			{
-				LivingGifts.traded(player, item); // the whole piece changes hands and keeps its object id
+				whole.add(item.getObjectId()); // the whole piece changes hands and keeps its object id
 			}
 		}
 		STARTED.remove(bot.getObjectId());
 		botTrade.confirm();
+		for (int objectId : whole)
+		{
+			final Item item = bot.getInventory().getItemByObjectId(objectId);
+			if (item != null)
+			{
+				LivingGifts.traded(player, item); // noted only once it is in the bot's bag: a refused trade notes nothing
+			}
+		}
 	}
 
 	/**

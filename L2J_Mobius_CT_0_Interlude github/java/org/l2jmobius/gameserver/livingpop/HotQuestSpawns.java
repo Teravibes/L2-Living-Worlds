@@ -67,6 +67,7 @@ final class HotQuestSpawns
 		boolean _teleported; // taken to its ground already (TELEPORT)
 		long _walkSince; // when its walk to the script's point began (0: not walking)
 		boolean _overtimeNoted; // the walk's overtime was logged
+		boolean _released; // released (guarded by _mobs): a spawn that still holds this state makes nothing
 
 		State(int quest, int task)
 		{
@@ -103,6 +104,7 @@ final class HotQuestSpawns
 		}
 		synchronized (state._mobs)
 		{
+			state._released = true;
 			for (Npc npc : state._mobs)
 			{
 				OWNERS.remove(npc.getObjectId());
@@ -261,6 +263,10 @@ final class HotQuestSpawns
 		int made = 0;
 		synchronized (state._mobs)
 		{
+			if (state._released)
+			{
+				return; // released by another thread while this step held it: nothing is spawned for a forgotten state
+			}
 			state._helpers.forEach(Npc::deleteMe); // the last group's helpers go before the next group's
 			state._helpers.clear();
 			for (QuestScriptSpawns.Spawn spawn : hunt.spawns())

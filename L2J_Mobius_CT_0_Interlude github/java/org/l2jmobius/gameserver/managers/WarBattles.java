@@ -935,9 +935,10 @@ public final class WarBattles
 	{
 		final Player actor = actingPlayer(event.getAttacker());
 		final Member attacker = (actor == null) ? null : _byOid.get(actor.getObjectId());
-		if ((attacker == null) || (attacker.side == victim.side))
+		final Battle battle = (attacker == null) ? null : _battleOf.get(attacker.oid);
+		if ((attacker == null) || (battle == null) || (battle != _battleOf.get(victim.oid)) || (attacker.side == victim.side))
 		{
-			return; // monsters, duels outside the battle and friendly fire are not the battle's output
+			return; // monsters, duels outside the battle, another battle nearby and friendly fire are not the battle's output
 		}
 		final long now = System.currentTimeMillis();
 		attacker.dealt.add(now, event.getDamage());

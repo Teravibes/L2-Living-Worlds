@@ -3210,6 +3210,7 @@ final class ColdLifeShopping
 			EconomyLedger.get().money(EconomyLedger.Flow.LOOT_SALES, bot, town.name(), sold);
 			EconomyLedger.get().move(EconomyLedger.Move.VENDORED, town.name(), EconomyLedger.MIXED_LOOT, 0L, sold);
 			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + sold));
+			AdenaBoost.payRow(bot, sold, town.name()); // FPC-688
 			bot.setLoot(0L);
 			paid += sold;
 		}
@@ -3282,6 +3283,7 @@ final class ColdLifeShopping
 		{
 			EconomyLedger.get().money(EconomyLedger.Flow.TRADER_SALES, bot, town.name(), traded);
 			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + traded));
+			AdenaBoost.payRow(bot, traded, town.name()); // FPC-688
 		}
 		if (!listed.isEmpty())
 		{
@@ -3309,6 +3311,7 @@ final class ColdLifeShopping
 		{
 			EconomyLedger.get().money(EconomyLedger.Flow.LOOT_SALES, bot, town.name(), vendored);
 			bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + vendored));
+			AdenaBoost.payRow(bot, vendored, town.name()); // FPC-688
 		}
 		paid += vendored;
 		if (!priced.isEmpty())

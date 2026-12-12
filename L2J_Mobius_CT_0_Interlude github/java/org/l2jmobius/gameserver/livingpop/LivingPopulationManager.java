@@ -1190,14 +1190,23 @@ public class LivingPopulationManager
 	 */
 	public boolean isLivingBot(int objectId)
 	{
+		return botOfCharacter(objectId) != null;
+	}
+
+	/**
+	 * @param objectId a character's object id
+	 * @return the living bot that character belongs to, or null
+	 */
+	public ColdBot botOfCharacter(int objectId)
+	{
 		for (ColdBot bot : _bots)
 		{
 			if (bot.getCharId() == objectId)
 			{
-				return true;
+				return bot;
 			}
 		}
-		return false;
+		return null;
 	}
 
 	/**
@@ -7803,6 +7812,11 @@ public class LivingPopulationManager
 			final long unit = Math.max(0L, (unsold > 0) ? ((storage.vendorPrice(listing.itemId()) * unsold) / 100L) : storage.traderPrice(listing.itemId()));
 			final long adena = ((unit > 0L) && (listing.count() > (ColdEconomy.MAX_ADENA / unit))) ? ColdEconomy.MAX_ADENA : (unit * listing.count());
 			payOwner(listing.owner(), adena, EconomyLedger.Flow.TRADER_SALES, listing.town());
+			final long boost = (listing.owner() < 0L) ? AdenaBoost.extra(adena) : 0L; // a hunter's own loot (FPC-688)
+			if ((boost > 0L) && (TownStock.payee(listing.owner()) != TownStock.TRADER))
+			{
+				payOwner(TownStock.payee(listing.owner()), boost, EconomyLedger.Flow.ADENA_BOOST, listing.town());
+			}
 			paid.merge(TownStock.payee(listing.owner()), adena, Long::sum);
 		}
 		if (!paid.isEmpty())

@@ -4526,7 +4526,9 @@ public class Player extends Playable
 		}
 		else if (itemId == Inventory.ADENA_ID)
 		{
+			final long adenaBefore = getAdena();
 			addAdena(ItemProcessType.LOOT, itemCount, target, true);
+			org.l2jmobius.gameserver.livingpop.AdenaBoostPickup.after(this, adenaBefore); // Living Population hook: bot adena boost (FPC-688)
 		}
 		else
 		{

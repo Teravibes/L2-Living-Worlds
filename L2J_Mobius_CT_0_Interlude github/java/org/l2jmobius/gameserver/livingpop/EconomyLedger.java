@@ -47,6 +47,7 @@ public final class EconomyLedger
 	public enum Flow
 	{
 		ADENA_DROPS(true, true, "Adena drops"),
+		ADENA_BOOST(true, true, "Bot adena boost (module.ini BotAdenaBoost)"),
 		LOOT_SALES(true, true, "Loot sold to NPC vendors"),
 		TRADER_SALES(true, true, "Loot sold to town traders"),
 		STORE_SALES(true, true, "Town stock sold to players"),

@@ -2114,6 +2114,8 @@ const state = {
 "BirthSpreadHours":"0",
 "BlessedSpiritshotDamage":"2.0",
 "BlessedSpiritshotShare":"0.0",
+"BotAdenaBoost":"False",
+"BotAdenaBoostPercent":"50",
 "BotAugmentation":"True",
 "BotBeastFarm":"True",
 "BotDimensionalRift":"True",

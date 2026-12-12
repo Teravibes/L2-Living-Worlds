@@ -172,6 +172,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ColdLife.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdLifeTravel.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdLifeShopping.java"
+	"java/org/l2jmobius/gameserver/livingpop/AdenaBoost.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdLifeCrafting.java"
 	"java/org/l2jmobius/gameserver/livingpop/ColdLifeQuests.java"
 	"java/org/l2jmobius/gameserver/livingpop/QuestScriptSpawns.java"

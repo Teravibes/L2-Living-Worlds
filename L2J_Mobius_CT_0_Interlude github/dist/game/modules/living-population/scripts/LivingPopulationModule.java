@@ -187,6 +187,7 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setHotQuestSpawns(context.config().getBoolean("HotQuestSpawns", true));
 		org.l2jmobius.gameserver.livingpop.LivingTrades.setEnabled(context.config().getBoolean("BotsAcceptTrades", true));
 		org.l2jmobius.gameserver.livingpop.LivingGifts.setWearOnRequest(context.config().getBoolean("GiftWearOnRequest", true));
+		org.l2jmobius.gameserver.livingpop.AdenaBoost.configure(context.config().getBoolean("BotAdenaBoost", false), context.config().getInt("BotAdenaBoostPercent", 50));
 		ColdLife.setStriders(context.config().getBoolean("BotStriders", true));
 		ColdLife.setBabyPetShare(context.config().getDouble("BabyPetShare", 25.0));
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));

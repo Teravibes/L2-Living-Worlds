@@ -27,11 +27,10 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 
 /**
- * Gear a real player gives a living bot (FPC-520). A player gives a piece by dropping it for the bot, which picks it up. The
- * drop is noted here (the dropped item keeps its object id when it is picked up), and when a hot living bot finds the item in
+ * Gear a real player gives a living bot (FPC-520). A player gives a piece by dropping it for the bot, which picks it up, or
+ * by trading it to the bot (FPC-686, LivingTrades). The drop or trade is noted here (the dropped item keeps its object id when it is picked up), and when a hot living bot finds the item in
  * its bag it claims the gift: it puts it on when its class uses it (LivingGear.giftTarget), keeps it in its bag otherwise, never
  * sells it (ColdBot gifts) and whispers the giver why it does not wear it.
- * shortcut: only a drop counts as a gift, a trade window with a bot does not exist; upgrade when bots accept trades.
  */
 public final class LivingGifts
 {
@@ -73,6 +72,17 @@ public final class LivingGifts
 			DROPS.values().removeIf(drop -> drop.until() < now);
 		}
 		DROPS.put(item.getObjectId(), new Drop(player.getObjectId(), player.getName(), now + GIFT_MS));
+	}
+
+	/**
+	 * A real player put an item in a trade with a living bot (FPC-686, LivingTrades): gear is noted as a gift, as a drop is.
+	 * Called before the exchange; a piece of gear keeps its object id when it changes hands.
+	 * @param player the player
+	 * @param item the item in the player's bag
+	 */
+	public static void traded(Player player, Item item)
+	{
+		dropped(player, item);
 	}
 
 	/**

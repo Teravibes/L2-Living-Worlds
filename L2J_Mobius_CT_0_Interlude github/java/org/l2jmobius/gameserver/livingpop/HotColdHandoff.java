@@ -1800,6 +1800,10 @@ public class HotColdHandoff
 			return;
 		}
 		entry._deadSince = 0;
+		if (LivingTrades.holds(player))
+		{
+			return; // a real player's trade window is open: it stands still until the trade ends (FPC-686)
+		}
 		final String activity = (bot.getActivity() == null) ? ColdLife.HUNTING : bot.getActivity();
 		if (!ColdLife.WALKING_TO_TOWN.equals(activity) && !ColdLife.TO_ZONE.equals(activity) && phantoms.isLivingMounted(player))
 		{

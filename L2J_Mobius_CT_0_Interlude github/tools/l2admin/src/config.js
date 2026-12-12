@@ -2415,6 +2415,7 @@ const state = {
 "SimSpeed":"1",
 "SkillDamageFloor":"0.5",
 "SkillTraining":"True",
+"SkillWindowLearning":"False",
 "SmoothSupplyRates":"True",
 "SnapshotFile":"log/LivingPopulation.json",
 "SnapshotIntervalSeconds":"5",

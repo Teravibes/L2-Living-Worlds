@@ -567,6 +567,10 @@ final class ColdLifeQuests
 	 */
 	static String[] skillErrand(ColdBot bot, Town town, Context context)
 	{
+		if (windowLearns(bot))
+		{
+			return new String[2]; // it learns where it stands: no trip for skills
+		}
 		final SkillPlanner.Lesson lesson = previewLesson(bot, trainingBudget(bot, purse(bot, context), context), context);
 		if ((lesson == null) || (lesson.learned().size() < SKILL_TRIP_MIN) || !skillTripDue(bot, lesson))
 		{
@@ -689,10 +693,10 @@ final class ColdLifeQuests
 		}
 	}
 
-	/** At its trainer: learns every skill it can pay for in SP and spellbooks, keeping its adena reserve. */
+	/** At its trainer (or, with the skill window option, where it stands, town null): learns every skill it can pay for in SP and spellbooks, keeping its adena reserve. */
 	static void learnSkills(ColdBot bot, Town town, Context context, List<DecisionLog.Event> events)
 	{
-		if ((town == null) || (context.skills() == null) || (bot.getSkills() == null))
+		if (((town == null) && !windowLearns(bot)) || (context.skills() == null) || (bot.getSkills() == null))
 		{
 			return;
 		}
@@ -706,7 +710,7 @@ final class ColdLifeQuests
 		bot.setAdena(Math.max(0L, bot.getAdena() - lesson.adena()));
 		EconomyLedger.get().money(EconomyLedger.Flow.SKILLS, bot, null, lesson.adena());
 		bot.setSkills(SkillPlanner.encode(known));
-		final StringBuilder text = new StringBuilder("Learned ").append(lesson.learned().size()).append(" skill levels from its trainer in ").append(town.name()).append(" for ").append(DecisionLog.num(lesson.sp())).append(" SP");
+		final StringBuilder text = new StringBuilder("Learned ").append(lesson.learned().size()).append(" skill levels ").append((town == null) ? "from its skill window" : ("from its trainer in " + town.name())).append(" for ").append(DecisionLog.num(lesson.sp())).append(" SP");
 		if (lesson.books() > 0)
 		{
 			text.append(", buying ").append(lesson.books()).append((lesson.books() == 1) ? " spellbook" : " spellbooks").append(" for ").append(DecisionLog.num(lesson.adena())).append(" adena");
@@ -753,7 +757,7 @@ final class ColdLifeQuests
 	 */
 	static boolean visitTrainer(ColdBot bot, Town town, long now, Context context, List<DecisionLog.Event> events)
 	{
-		if (town == null)
+		if ((town == null) || windowLearns(bot))
 		{
 			return false;
 		}
@@ -1929,6 +1933,27 @@ final class ColdLifeQuests
 	 * class change quest walked or timed (the master's coupons are still handed over). False (the default) keeps the quests.
 	 */
 	static volatile boolean classChangeAtMaster;
+
+	/**
+	 * module.ini SkillWindowLearning: True lets a bot learn its skills where it stands, as a player does from the Alt+K skill window, instead of walking
+	 * to a trainer. False (the default) keeps the trainer visits.
+	 */
+	static volatile boolean skillWindow;
+
+	/** @return whether this bot learns on the spot: the option is on and it is not a real player's character on autopilot (negative row id), which keeps main's behaviour */
+	static boolean windowLearns(ColdBot bot)
+	{
+		return skillWindow && (bot.getId() >= 0L);
+	}
+
+	/** With the skill window option on, learns what the bot can pay for wherever it is (no town, no trainer); a no-op otherwise. */
+	static void learnInPlace(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		if (windowLearns(bot) && !ColdLife.DEAD.equals(bot.getActivity())) // a dead character learns nothing
+		{
+			learnSkills(bot, null, context, events);
+		}
+	}
 
 	private static Map<Integer, Integer> classQuestLevels()
 	{

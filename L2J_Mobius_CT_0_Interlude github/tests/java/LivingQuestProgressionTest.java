@@ -3246,6 +3246,46 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("the lesson is logged", log.stream().anyMatch(e -> e.text().equals("Learned 5 skill levels from its trainer in Alpha for 750 SP, buying 1 spellbook for 500 adena")));
 		check("then heads back out", ColdLife.TO_ZONE.equals(bot.getActivity()));
 
+		// SkillWindowLearning off: nothing is learned in the field (the bot above kept its SP until it reached the trainer).
+		// On: the same bot learns where it stands, paying SP and the book once, and plans no trip; autopilot (negative id) keeps main's behaviour.
+		final ColdBot window = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+		window.setClassId(18);
+		window.setSkills("");
+		window.setSp(1000L);
+		final ColdBot pilot = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+		pilot.setId(-1);
+		pilot.setClassId(18);
+		pilot.setSkills("");
+		pilot.setSp(1000L);
+		ColdLife.setSkillWindow(true);
+		try
+		{
+			final List<DecisionLog.Event> windowLog = new ArrayList<>();
+			ColdLife.advance(window, 0L, 0L, context, windowLog);
+			ColdLife.advance(window, 0L, 0L, context, windowLog);
+			check("skill window: learns in the field, SP and the book charged once", "100:1,101:2,102:1,104:1".equals(window.getSkills()) && (window.getSp() == 250L) && (window.getAdena() == 20_000L - 500L));
+			check("skill window: no trainer trip, no town", ColdLife.HUNTING.equals(window.getActivity()) && windowLog.stream().anyMatch(e -> e.text().equals("Learned 5 skill levels from its skill window for 750 SP, buying 1 spellbook for 500 adena")));
+			final ColdBot dead = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+			dead.setClassId(18);
+			dead.setSkills("");
+			dead.setSp(1000L);
+			dead.setActivity(ColdLife.DEAD);
+			ColdLife.advance(dead, 0L, 0L, context, new ArrayList<>());
+			check("skill window: a dead bot learns nothing and is not charged", (dead.getSp() == 1000L) && "".equals(dead.getSkills()) && (dead.getAdena() == 20_000L));
+			ColdLife.advance(pilot, 0L, 0L, context, new ArrayList<>());
+			check("skill window: autopilot behaves as on main (trip, nothing learned in the field)", ColdLife.ESCAPING.equals(pilot.getActivity()) && (pilot.getSp() == 1000L) && "".equals(pilot.getSkills()));
+		}
+		finally
+		{
+			ColdLife.setSkillWindow(false);
+		}
+		final ColdBot off = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+		off.setClassId(18);
+		off.setSkills("");
+		off.setSp(1000L);
+		ColdLife.advance(off, 0L, 0L, context, new ArrayList<>());
+		check("skill window off: nothing learned in the field", (off.getSp() == 1000L) && "".equals(off.getSkills()) && (off.getAdena() == 20_000L));
+
 		// A skill or two is no reason for a trip.
 		final ColdBot few = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
 		few.setClassId(18);

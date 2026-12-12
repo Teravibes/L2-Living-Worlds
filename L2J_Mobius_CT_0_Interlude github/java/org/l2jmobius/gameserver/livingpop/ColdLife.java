@@ -1281,6 +1281,7 @@ public final class ColdLife
 	private static void advanceLife(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
 		trackSkills(bot, context, events);
+		learnInPlace(bot, context, events); // the skill window option: learns wherever it is, after the hunt's SP and levels are on the row
 		final String activity = bot.getActivity();
 		if (isHunting(activity))
 		{
@@ -1410,7 +1411,7 @@ public final class ColdLife
 				finishClassMaster(bot, now, context, events);
 				// Class masters also teach skills: learn what the (new) class can, when this one is its trainer.
 				final Town town = context.catalog().town(bot.getTown());
-				if ((town != null) && ((town.trainer(bot.getClassId()) != null) || (town.master(ClassPath.trainer(bot.getClassId())) != null)))
+				if ((town != null) && !ColdLifeQuests.windowLearns(bot) && ((town.trainer(bot.getClassId()) != null) || (town.master(ClassPath.trainer(bot.getClassId())) != null))) // with the skill window option it learns in place on the next step
 				{
 					learnSkills(bot, town, context, events);
 				}
@@ -2768,6 +2769,18 @@ public final class ColdLife
 	private static void trackSkills(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
 		ColdLifeQuests.trackSkills(bot, context, events);
+	}
+
+	/** See {@link ColdLifeQuests#learnInPlace}. */
+	private static void learnInPlace(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		ColdLifeQuests.learnInPlace(bot, context, events);
+	}
+
+	/** @param window module.ini SkillWindowLearning: bots learn their skills where they stand instead of at a trainer */
+	public static void setSkillWindow(boolean window)
+	{
+		ColdLifeQuests.skillWindow = window;
 	}
 
 	/** See {@link ColdLifeQuests#learnSkills}. */

@@ -2168,6 +2168,15 @@ public class Player extends Playable
 	}
 	
 	/**
+	 * @return {@code true} when the load is over 80% of the weight limit (Interlude retail: no subclass change), by the same percentage the weight penalty uses
+	 */
+	public boolean isOverSubclassWeight()
+	{
+		final int maxLoad = getMaxLoad();
+		return !_dietMode && (maxLoad > 0) && ((((getCurrentLoad() - getBonusWeightPenalty()) * 1000) / maxLoad) > 800);
+	}
+	
+	/**
 	 * Update the overloaded status of the Player.
 	 */
 	public void refreshOverloaded()

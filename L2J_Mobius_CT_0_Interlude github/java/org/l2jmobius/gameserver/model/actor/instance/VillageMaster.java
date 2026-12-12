@@ -375,7 +375,7 @@ public class VillageMaster extends Folk
 			}
 			
 			// Subclasses may not be changed while a you are over your weight limit.
-			if (player.getWeightPenalty() >= 2)
+			if (player.isOverSubclassWeight())
 			{
 				player.sendPacket(SystemMessageId.A_SUB_CLASS_CANNOT_BE_CREATED_OR_CHANGED_WHILE_YOU_ARE_OVER_YOUR_WEIGHT_LIMIT);
 				return;

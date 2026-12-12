@@ -30,6 +30,24 @@ public final class OlympiadRewardRules
 	}
 
 	/**
+	 * The retail Olympiad item rule (OlympiadRetailItemRule): in a match only shots, Echo Crystals, Energy Stones and fireworks can be used; equipping is not affected.
+	 * @param equipSlot the item goes in an equipment slot (weapon, armor, arrows)
+	 * @param shot the item is a soulshot, spiritshot or beast shot
+	 * @param itemId the item id
+	 * @return {@code true} when the item may be used in a match
+	 */
+	public static boolean isRetailMatchItem(boolean equipSlot, boolean shot, int itemId)
+	{
+		return equipSlot || shot || isEchoCrystal(itemId) || (itemId == 5589) || (itemId == 6406) || (itemId == 6407);
+	}
+
+	private static boolean isEchoCrystal(int id)
+	{
+		// Interlude "Echo Crystal - ..." items.
+		return ((id >= 4411) && (id <= 4417)) || (id == 5010) || ((id >= 5562) && (id <= 5566)) || ((id >= 5583) && (id <= 5587)) || (id == 7061) || (id == 7062) || (id == 7589) || (id == 8555);
+	}
+
+	/**
 	 * The most weekly point gains a noble can have had in a period: the weekly changes since it began, plus one for a timer that fires a moment off.
 	 * The period began no later than its end less its length (the inverse of Olympiad.setNewOlympiadEnd), so the start used is never too late and the count never too low.
 	 * The first weekly change comes a week after the period begins (half a week for the short custom periods), then every week.

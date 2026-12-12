@@ -57,6 +57,7 @@ public class OlympiadConfig
 	public static boolean OLYMPIAD_SHOW_MONTHLY_WINNERS;
 	public static boolean OLYMPIAD_ANNOUNCE_GAMES;
 	public static Set<Integer> LIST_OLY_RESTRICTED_ITEMS = new HashSet<>();
+	public static boolean OLYMPIAD_RETAIL_ITEM_RULE;
 	public static boolean OLYMPIAD_DISABLE_BLESSED_SPIRITSHOTS;
 	public static int OLYMPIAD_ENCHANT_LIMIT;
 	public static int OLYMPIAD_WAIT_TIME;
@@ -105,6 +106,7 @@ public class OlympiadConfig
 		{
 			LIST_OLY_RESTRICTED_ITEMS.clear();
 		}
+		OLYMPIAD_RETAIL_ITEM_RULE = config.getBoolean("OlympiadRetailItemRule", false);
 		OLYMPIAD_DISABLE_BLESSED_SPIRITSHOTS = config.getBoolean("OlympiadDisableBlessedSpiritShots", true);
 		OLYMPIAD_ENCHANT_LIMIT = config.getInt("OlympiadEnchantLimit", -1);
 		OLYMPIAD_WAIT_TIME = config.getInt("OlympiadWaitTime", 120);

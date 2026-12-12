@@ -37,6 +37,31 @@ game/config/Custom/AutoPotions.ini
 # Olympiad: new OlympiadRetailItemRule (off by default; on, only shots, Echo Crystals, Energy Stones and fireworks can be
 # used in a match). Subclass change is refused only above 80% weight (was weight penalty level 2), no file for that.
 game/config/Olympiad.ini
+# Area skills (retail C4 rule): player area skills hit up to 20 monsters and every player, summon and pet in the area;
+# monster and summon casters unchanged. Sleep, Hold and Paralysis no longer land again on a target already under the same kind.
+game/data/scripts/handlers/skill/targets/Area.java
+game/data/scripts/handlers/skill/targets/AreaCorpseMob.java
+game/data/scripts/handlers/skill/targets/Aura.java
+game/data/scripts/handlers/skill/targets/BehindArea.java
+game/data/scripts/handlers/skill/targets/BehindAura.java
+game/data/scripts/handlers/skill/targets/FrontArea.java
+game/data/scripts/handlers/skill/targets/FrontAura.java
+game/data/stats/skills/00000-00099.xml
+game/data/stats/skills/00100-00199.xml
+game/data/stats/skills/00200-00299.xml
+game/data/stats/skills/00300-00399.xml
+game/data/stats/skills/00400-00499.xml
+game/data/stats/skills/01000-01099.xml
+game/data/stats/skills/01100-01199.xml
+game/data/stats/skills/01200-01299.xml
+game/data/stats/skills/01300-01399.xml
+game/data/stats/skills/03100-03199.xml
+game/data/stats/skills/03600-03699.xml
+# War battles (clans.ini WarBattlesEnabled, off by default): clans at war fight as parties. The heal effect scripts report
+# heals to the battle and must ship with this jar (HealOverTime.java is already listed below).
+game/data/scripts/handlers/skill/effects/Heal.java
+game/data/scripts/handlers/skill/effects/HealPercent.java
+game/modules/living-population/config/clans.ini
 # Bot buff templates: FreeBuffSuite (still off by default) reads one row per class from this new file, with the new
 # FreeBuffSuiteSet key in module.ini. Bots learning skills where they stand: new SkillWindowLearning key (off).
 # module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed below.

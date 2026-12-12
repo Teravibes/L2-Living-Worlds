@@ -53,6 +53,7 @@ public class AreaCorpseMob implements ITargetTypeHandler
 		
 		final boolean srcInArena = creature.isInsideZone(ZoneId.PVP) && !creature.isInsideZone(ZoneId.SIEGE);
 		final int maxTargets = creature.isPlayer() ? skill.getAffectLimit() : 0; // Only player casters are capped.
+		final Skill.AreaCap cap = new Skill.AreaCap(creature, targetList, maxTargets);
 		World.getInstance().forEachVisibleObject(creature, Creature.class, obj ->
 		{
 			if (!(obj.isAttackable() || obj.isPlayable()) || !LocationUtil.checkIfInRange(skill.getAffectRange(), target, obj, true))
@@ -65,7 +66,7 @@ public class AreaCorpseMob implements ITargetTypeHandler
 				return;
 			}
 			
-			if (Skill.isAreaCapReached(creature, obj, targetList, maxTargets))
+			if (cap.reached(obj))
 			{
 				return;
 			}

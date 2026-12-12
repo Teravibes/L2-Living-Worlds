@@ -38,6 +38,7 @@ public class FrontAura implements ITargetTypeHandler
 		final List<WorldObject> targetList = new LinkedList<>();
 		final boolean srcInArena = (creature.isInsideZone(ZoneId.PVP) && !creature.isInsideZone(ZoneId.SIEGE));
 		final int maxTargets = skill.getAffectLimit();
+		final Skill.AreaCap cap = new Skill.AreaCap(creature, targetList, maxTargets);
 		for (Creature obj : World.getInstance().getVisibleObjectsInRange(creature, Creature.class, skill.getAffectRange()))
 		{
 			if (obj.isAttackable() || obj.isPlayable())
@@ -52,7 +53,7 @@ public class FrontAura implements ITargetTypeHandler
 					continue;
 				}
 				
-				if (Skill.isAreaCapReached(creature, obj, targetList, maxTargets))
+				if (cap.reached(obj))
 				{
 					continue;
 				}

@@ -2052,6 +2052,12 @@ public class PhantomManager implements IXmlReader
 		LivingGear.GiftFit judge(Map<LivingGear.Slot, Integer> gear, LivingGear.Piece piece, LivingGear.Items items);
 	}
 
+	/** See {@link PhantomLivingAdapter#livingWearAsked}. */
+	public org.l2jmobius.gameserver.livingpop.LivingGifts.WearResult livingWearAsked(Player phantom, List<Integer> gifts, LivingGear.Items raw, String what)
+	{
+		return phantomLivingAdapter().livingWearAsked(phantom, gifts, raw, what);
+	}
+
 	/** See {@link PhantomLivingAdapter#livingWearGifts}. */
 	public List<LivingGift> livingWearGifts(Player phantom, LivingGear.Items raw, IntPredicate wearable, LivingGiftJudge judge)
 	{

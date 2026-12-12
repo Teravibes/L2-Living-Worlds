@@ -62,6 +62,11 @@ game/data/stats/skills/03600-03699.xml
 game/data/scripts/handlers/skill/effects/Heal.java
 game/data/scripts/handlers/skill/effects/HealPercent.java
 game/modules/living-population/config/clans.ini
+# Live bots: quest monsters a quest script spawns now appear for a live bot (module.ini HotQuestSpawns, on by default; new
+# data file below), a stuck live bot is nudged a short walkable step, then sent to town; starter quests count live kills,
+# Olympiad sign-up at the manager, shop and gatekeeper walks, next fishing spot. module.ini, MODULE.md,
+# LivingPopulationModule.java and tools/l2admin/index.html are already listed.
+game/modules/living-population/data/fight/quest_script_spawns.tsv
 # Bot buff templates: FreeBuffSuite (still off by default) reads one row per class from this new file, with the new
 # FreeBuffSuiteSet key in module.ini. Bots learning skills where they stand: new SkillWindowLearning key (off).
 # module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed below.

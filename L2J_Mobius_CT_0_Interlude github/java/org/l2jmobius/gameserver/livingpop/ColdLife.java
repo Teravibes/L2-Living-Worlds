@@ -2805,6 +2805,12 @@ public final class ColdLife
 		ColdLifeQuests.learnInPlace(bot, context, events);
 	}
 
+	/** @param on module.ini HotQuestSpawns: live bots play the quest hunts whose monsters a quest script spawns, instead of going cold for them */
+	public static void setHotQuestSpawns(boolean on)
+	{
+		ColdLifeQuests.hotQuestSpawns = on;
+	}
+
 	/** @param window module.ini SkillWindowLearning: bots learn their skills where they stand instead of at a trainer */
 	public static void setSkillWindow(boolean window)
 	{

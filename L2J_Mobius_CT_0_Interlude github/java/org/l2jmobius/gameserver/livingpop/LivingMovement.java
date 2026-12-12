@@ -257,11 +257,13 @@ final class LivingMovement
 
 	/**
 	 * The stuck watchdog's hop: places a stuck bot one waypoint ahead along its route, toward its walk target or leg target, or (a hunter)
-	 * toward the nearest spot of its zone. Never into water, up a wall, or inside a town walk. Game thread, under the bot's lock.
+	 * toward the nearest spot of its zone. Never into water, up a wall, to a spot it could not walk to, or inside a town walk. Game thread, under the bot's lock.
 	 * @return whether it was moved
 	 */
 	/** The most a hop's ground may differ from both the bot's height and its aim's: one floor. */
 	private static final int STUCK_HOP_FLOOR = 800;
+	/** How far the stuck hop puts a bot: a short step, so a player watching sees a nudge and not a jump. */
+	private static final double STUCK_HOP_STEP = 300.0;
 
 	boolean stuckHop(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
 	{
@@ -309,7 +311,7 @@ final class LivingMovement
 		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
 		for (double turn : WAYPOINT_TURNS)
 		{
-			final Point guess = waypoint(player, aim, distance, Math.min(WAYPOINT_STEP, Math.max(300.0, distance)), turn);
+			final Point guess = waypoint(player, aim, distance, STUCK_HOP_STEP, turn);
 			if (!terrain.known(guess.x(), guess.y()))
 			{
 				continue; // no geodata there: its height is a guess
@@ -320,7 +322,7 @@ final class LivingMovement
 				continue; // another floor than the bot's and the aim's
 			}
 			final Point hop = new Point(guess.x(), guess.y(), ground);
-			if (!terrain.water(hop.x(), hop.y(), hop.z()) && !upWall(player, terrain, hop.x(), hop.y(), hop.z()))
+			if (!terrain.water(hop.x(), hop.y(), hop.z()) && !upWall(player, terrain, hop.x(), hop.y(), hop.z()) && terrain.canWalk(player.getX(), player.getY(), player.getZ(), hop.x(), hop.y(), hop.z())) // a spot it could walk to: never through a wall, a gate or over a cliff
 			{
 				PhantomManager.getInstance().livingTeleport(player, hop.x(), hop.y(), hop.z());
 				clearRoute(entry); // plans again from where it landed

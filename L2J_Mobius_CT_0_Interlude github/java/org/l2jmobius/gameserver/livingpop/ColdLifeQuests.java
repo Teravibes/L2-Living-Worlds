@@ -2400,6 +2400,9 @@ final class ColdLifeQuests
 	 * @param spawns what the script spawns for it (SPAWN)
 	 * @param ground where the hunt is fought
 	 */
+	/** module.ini HotQuestSpawns: a live bot plays the quest hunts whose monsters a quest script spawns (True, the default); False keeps them cold. */
+	static volatile boolean hotQuestSpawns = true;
+
 	public record LiveHunt(int quest, int task, QuestScriptSpawns.Way way, List<QuestScriptSpawns.Spawn> spawns, ColdQuest.Ground ground)
 	{
 	}
@@ -2412,6 +2415,10 @@ final class ColdLifeQuests
 	 */
 	public static LiveHunt liveHunt(ColdBot bot, Context context)
 	{
+		if (!hotQuestSpawns)
+		{
+			return null; // module.ini HotQuestSpawns = False: these hunts are played cold, as before
+		}
 		final ColdQuest.Task task = questHunt(bot, context);
 		final ColdQuest.State state = (task == null) ? null : questState(bot, context);
 		if ((task == null) || (state == null) || state.quests().isEmpty() || (context.catalog() == null))

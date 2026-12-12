@@ -2252,6 +2252,7 @@ const state = {
 "HandoffMaxHotBots":"0",
 "HotOlympiad":"True",
 "HotPartyPulls":"True",
+"HotQuestSpawns":"True",
 "HotStuckSeconds":"180",
 "HunterListingHours":"24",
 "HuntersOwnLoot":"True",

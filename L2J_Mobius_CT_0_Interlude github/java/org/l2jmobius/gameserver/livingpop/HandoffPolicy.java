@@ -18,6 +18,8 @@
  */
 package org.l2jmobius.gameserver.livingpop;
 
+import java.util.List;
+
 /**
  * The pure decisions behind the Phase 3 hot/cold handoff: whether a cold bot should go hot because a real player is near,
  * and whether a hot bot should cool back because no player has been near for long enough. It is deliberately free of any
@@ -58,6 +60,104 @@ public final class HandoffPolicy
 		final double dx = (double) x1 - x2;
 		final double dy = (double) y1 - y2;
 		return Math.sqrt((dx * dx) + (dy * dy));
+	}
+
+	/**
+	 * @param x the x to measure from
+	 * @param y the y to measure from
+	 * @param spots the candidate spots
+	 * @return the index of the spot nearest (planar) to x/y, the first on a tie, or -1 when there are none
+	 */
+	public static int nearestSpot(int x, int y, List<ZoneCatalog.Point> spots)
+	{
+		int best = -1;
+		double bestDistance = Double.MAX_VALUE;
+		for (int i = 0; i < spots.size(); i++)
+		{
+			final double distance = planarDistance(x, y, spots.get(i).x(), spots.get(i).y());
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = i;
+			}
+		}
+		return best;
+	}
+
+	/** Activities in which a bot stands in a town, where a TO_TOWN decision means it takes that town's gatekeeper. */
+	private static final java.util.Set<String> IN_TOWN_ACTIVITIES = java.util.Set.of(ColdLife.IN_TOWN, ColdLife.AFK, ColdLife.RESTING, ColdLife.CLASS_MASTER, ColdLife.VILLAGE_MASTER, ColdLife.TRAINER, ColdLife.NEWBIE_GUIDE, ColdLife.SIGNS_PRIEST);
+
+	/**
+	 * @param before the activity it had before the decision
+	 * @param townBefore the town its row was in before it
+	 * @param townAfter the town its row is in after it
+	 * @return whether a TO_TOWN decision is a paid gatekeeper teleport from the town it stands in to another one (not a scroll or escape cast, not the free ride back
+	 *         from the race track, not a bot in the field)
+	 */
+	public static boolean paidGatekeeperHop(String before, String townBefore, String townAfter)
+	{
+		return (before != null) && IN_TOWN_ACTIVITIES.contains(before) && (townBefore != null) && !townBefore.equals(townAfter);
+	}
+
+	/**
+	 * @param x the x to measure from
+	 * @param y the y to measure from
+	 * @param spots the candidate spots
+	 * @param tried the spots already tried
+	 * @param maxDistance the farthest (planar) a spot may be
+	 * @param reachable whether a spot is on the bot's own land
+	 * @return the spot nearest (planar) to x/y that is not among those tried, within reach, or null when none is left
+	 */
+	public static ZoneCatalog.Point nearestUntried(int x, int y, List<ZoneCatalog.Point> spots, java.util.Collection<ZoneCatalog.Point> tried, double maxDistance, java.util.function.Predicate<ZoneCatalog.Point> reachable)
+	{
+		final List<ZoneCatalog.Point> left = new java.util.ArrayList<>();
+		for (ZoneCatalog.Point spot : spots)
+		{
+			if (!tried.contains(spot) && (planarDistance(x, y, spot.x(), spot.y()) <= maxDistance) && reachable.test(spot))
+			{
+				left.add(spot);
+			}
+		}
+		final int index = nearestSpot(x, y, left);
+		return (index < 0) ? null : left.get(index);
+	}
+
+	/**
+	 * @param huntGoal the plan chose to go on hunting
+	 * @param offTrip its off-hours send it to town
+	 * @param emergency an emergency trip is asked
+	 * @param olympiadPick it was picked for the Olympiad: its next plan is a town visit to the manager
+	 * @return whether the plan leaves it hunting (no town visit planned)
+	 */
+	public static boolean huntsOn(boolean huntGoal, boolean offTrip, boolean emergency, boolean olympiadPick)
+	{
+		return huntGoal && !offTrip && !emergency && !olympiadPick;
+	}
+
+	/** What the stuck watchdog does to a hot bot that has not moved for its threshold. */
+	public enum StuckAction
+	{
+		NONE,
+		HOP,
+		ESCAPE
+	}
+
+	/**
+	 * The stuck watchdog's ladder: the first time a bot passes the threshold it is hopped forward, and if it is still stuck one
+	 * more threshold later it goes to town. The caller sets its stage to 1 after a hop and back to 0 after the escape (or when
+	 * the bot moves on its own).
+	 * @param stage 0 before any hop, 1 after a hop
+	 * @param stuckMs how long it has been stuck since the last action
+	 * @param thresholdMs the watchdog's threshold
+	 * @return the action to take now
+	 */
+	public static StuckAction stuckAction(int stage, long stuckMs, long thresholdMs)
+	{
+		if ((thresholdMs <= 0) || (stuckMs < thresholdMs))
+		{
+			return StuckAction.NONE;
+		}
+		return (stage <= 0) ? StuckAction.HOP : StuckAction.ESCAPE;
 	}
 
 	/**

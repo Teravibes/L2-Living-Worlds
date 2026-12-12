@@ -566,6 +566,15 @@ final class LivingPopulationLifecycle
 			{
 				LOGGER.warning("LivingPopulation: the Saga steps could not be read, the Sagas run on the flat timer: " + e.getMessage());
 			}
+			try
+			{
+				ColdLifeQuests.setScriptSpawns(QuestScriptSpawns.load(Path.of(_host.QUEST_DIR()).resolve("quest_script_spawns.tsv"))); // what the quest scripts spawn, which a live bot's hunt spawns too
+			}
+			catch (IOException | RuntimeException e)
+			{
+				ColdLifeQuests.setScriptSpawns(null);
+				LOGGER.warning("LivingPopulation: the quest script spawns could not be read, those quest hunts stay cold: " + e.getMessage());
+			}
 			final java.util.Set<Integer> off = _host.questsOff(Path.of(_host.QUESTS_INI()));
 			_host.quests().disable(off);
 			if (!off.isEmpty())
@@ -573,7 +582,6 @@ final class LivingPopulationLifecycle
 				LOGGER.info("LivingPopulation: quests set False in " + _host.QUESTS_INI() + " are not run by bots: " + new java.util.TreeSet<>(off));
 			}
 			LOGGER.info("LivingPopulation: " + classQuests + " generated class quest plans and " + (_host.quests().planned().size() - classQuests) + " written ones (pet quests, hand-folded class quests and the Sagas) are walked step by step; the other class quests run on the flat quest timer.");
-			_host.listenForQuestKills(_host.quests());
 			ColdLife.setFishing((level, group) ->
 			{
 				final List<ColdFishing.Fish> fish = new ArrayList<>();
@@ -596,6 +604,7 @@ final class LivingPopulationLifecycle
 			_host.setQuestBook(_host.questBook().without(_host.quests().sides().keySet()));
 			LOGGER.info("LivingPopulation: " + (before - _host.questBook().quests().size()) + " starter quests are walked by the quest runner instead; " + _host.questBook().quests().size() + " stay in the starter quest book.");
 		}
+		_host.listenForQuestKills(_host.quests()); // after the book is trimmed to the quests the runner does not walk: only their monsters are listened on
 		loadCombat(config, List.of());
 
 		_host.loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
@@ -903,6 +912,7 @@ final class LivingPopulationLifecycle
 		if (config.handoffEnabled())
 		{
 			_host.handoff().configure(config.handoffParams(), config.gearTierLevelStep());
+			_host.handoff().setLiveStepMs(config.handoffIntervalMs());
 			_host.executor().scheduleWithFixedDelay(_host::safeHandoffTick, config.handoffIntervalMs(), config.handoffIntervalMs(), TimeUnit.MILLISECONDS);
 			// Live bots walking keep going from one waypoint to the next between the scans (FPC-348).
 			_host.executor().scheduleWithFixedDelay(_host::safeMoveTick, _host.MOVE_TICK_MS(), _host.MOVE_TICK_MS(), TimeUnit.MILLISECONDS);

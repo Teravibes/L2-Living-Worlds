@@ -235,6 +235,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ColdLifeShopping.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLifeCrafting.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLifeQuests.java" \
+            "java/org/l2jmobius/gameserver/livingpop/QuestScriptSpawns.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLifeWorldActivities.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingSupplies.java" \
             "java/org/l2jmobius/gameserver/livingpop/CrowdRules.java" \
@@ -350,6 +351,7 @@ jobs:
           java -cp build/test-classes LivingTradeTest
           java -cp build/test-classes LivingListsTest
           java -cp build/test-classes LivingQuestProgressionTest
+          java -cp build/test-classes QuestScriptSpawnsTest
           java -cp build/test-classes LivingPartyRulesTest
           java -cp build/test-classes LivingClanActivityTest
           java -cp build/test-classes LivingWorldActivityTest

@@ -301,6 +301,7 @@ public class HotColdHandoff
 		private int _wyvern; // a castle lord's wyvern trip: 0 none, 1 riding its strider to the Wyvern Manager, 2 flying
 		private long _wyvernSince; // when that stage began
 		long _deadSince; // when the live character died (0 = alive)
+		long _questLookAt; // when its hunting time was last fed to the quest stall timer (0: not hunting)
 		private long _wearCheckAt; // when it next looks through its bag for better pieces to put on
 		private volatile boolean _planNow; // a spot dispute sent it away: it plans even in a fight, once
 		private long _planAfter; // a hunting bot that just went hot keeps hunting until then before it plans a trip (FPC-312)
@@ -341,6 +342,13 @@ public class HotColdHandoff
 		private long _watchExp;
 		private String _watchActivity;
 		private boolean _watchLogged;
+		List<Point> _fishTried; // the fishing spots this trip gave up on (null = none yet); new on every visit
+		volatile Boolean _olympiadWanted; // the cold plan picked it for the Olympiad (true = a class match): it signs up at the manager on its next town visit (null = not picked)
+		volatile long _olympiadWantedAt; // wall clock ms it was picked
+		Point _olympiadStop; // the manager's spot among this town visit's stops (null = none)
+		private int _stuckStage; // 0 = not acted on, 1 = hopped once: still stuck a threshold later it goes to town
+		private long _hopAt; // when the watchdog hopped it (0 = none): the hop's own move is not a sign of life for a few seconds
+		private volatile boolean _unstuckPending; // the watchdog sent it to town: the next live step plans that trip, with or without a scroll
 		private double _watchTargetHp;
 
 		private HotEntry(ColdBot bot)
@@ -356,6 +364,8 @@ public class HotColdHandoff
 	private static final int FISH_SPOT_RANGE = 300;
 	/** How long a hot bot may take to walk to its fishing spot before the trip is given up. */
 	private static final long FISH_WALK_LIMIT_MS = 600_000L;
+	/** How many fishing spots a hot bot gives up on before it ends the trip as if it had fished. */
+	private static final int FISH_SPOT_TRIES = 3;
 	final ConcurrentHashMap<Long, HotEntry> _hot = new ConcurrentHashMap<>();
 	// Bots serving in a player's party: they stay live however far from players, and the party drives them (no life step).
 	private final Set<Long> _partied = ConcurrentHashMap.newKeySet();
@@ -496,6 +506,15 @@ public class HotColdHandoff
 	 * @param params the handoff tuning
 	 * @param gearTierLevelStep levels per owned gear tier, used to gate a materialized bot's gear to what it has bought
 	 */
+	/** How often a live bot's life step runs, in ms (the handoff scan); the quest stall timer counts at most twice that between two looks. */
+	private volatile long _liveStepMs = 5_000L;
+
+	/** @param ms the handoff scan interval */
+	public void setLiveStepMs(long ms)
+	{
+		_liveStepMs = Math.max(1L, ms);
+	}
+
 	public void configure(HandoffPolicy.Params params, int gearTierLevelStep)
 	{
 		_params = params;
@@ -756,7 +775,7 @@ public class HotColdHandoff
 				final Long pulledAt = _pulled.get(member.getId());
 				if (pulledAt != null)
 				{
-					final Point beside = joinSpot(members);
+					final Point beside = joinSpot(members, member);
 					// shortcut: waits 60 s for a calm live member, then goes hot at its cold spot; upgrade to a walk-in from the cold spot if that proves far
 					if ((beside == null) && ((now - pulledAt) < PULL_WAIT_MS))
 					{
@@ -895,9 +914,22 @@ public class HotColdHandoff
 			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity)) || org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isDormant(player); // dormant: no player near, rightly parked
 			final long dx = player.getX() - entry._watchX;
 			final long dy = player.getY() - entry._watchY;
+			if (entry._hopAt != 0L)
+			{
+				if ((now - entry._hopAt) < STUCK_HOP_GRACE_MS)
+				{
+					continue; // the hop is still landing
+				}
+				entry._hopAt = 0L;
+				entry._watchSince = 0L; // new baseline from where the hop put it; the stage stays
+			}
 			final boolean changed = (entry._watchSince == 0) || still || (((dx * dx) + (dy * dy)) > ((long) STUCK_MOVE * STUCK_MOVE)) || (player.getExp() != entry._watchExp) || (targetHp != entry._watchTargetHp) || !java.util.Objects.equals(activity, entry._watchActivity); // a long fight wears its target down
 			if (changed)
 			{
+				if (entry._watchSince != 0L)
+				{
+					entry._stuckStage = 0; // it moved, fought or changed activity on its own: the ladder starts over
+				}
 				entry._watchSince = now;
 				entry._watchX = player.getX();
 				entry._watchY = player.getY();
@@ -924,8 +956,61 @@ public class HotColdHandoff
 				bot.getDecisions().add(now, null, text);
 				LOGGER.warning("LivingPopulation: hot bot " + bot.getName() + ": " + text);
 			}
+			final HandoffPolicy.StuckAction action = HandoffPolicy.stuckAction(entry._stuckStage, now - entry._watchSince, threshold);
+			if (action == HandoffPolicy.StuckAction.HOP)
+			{
+				entry._stuckStage = 1;
+				entry._hopAt = now;
+				dispatch(() -> hopStuck(entry, player, bot, now));
+			}
+			else if (action == HandoffPolicy.StuckAction.ESCAPE)
+			{
+				entry._stuckStage = 0;
+				entry._watchSince = 0L; // the trip's own activity changes start a new watch
+				escapeStuck(entry, bot, now);
+			}
 		}
 		_stuck = stuck;
+	}
+
+	/** How long after a hop the watchdog leaves the bot alone, so the hop itself is not read as it moving. */
+	private static final long STUCK_HOP_GRACE_MS = 10_000L;
+
+	/** The watchdog's first step: puts the stuck bot a short way ahead along its route or toward its target. Game thread. */
+	private void hopStuck(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		final boolean hopped;
+		synchronized (bot)
+		{
+			hopped = livingMovement().stuckHop(entry, player, bot, _life, now);
+		}
+		bot.getDecisions().add(now, null, hopped ? "Stuck: hopped it a little way ahead" : "Stuck: no safe spot ahead to hop to; it goes to town if it stays so");
+	}
+
+	/**
+	 * The watchdog's second step: the bot goes to town the way a player would, by Scroll of Escape or, with none, the server's return.
+	 * It plans that trip through the emergency path on its next live step. Only a hunter or a walker is sent; any other activity is left alone.
+	 */
+	private void escapeStuck(HotEntry entry, ColdBot bot, long now)
+	{
+		synchronized (bot)
+		{
+			final String activity = bot.getActivity();
+			final boolean walker = ColdLife.WALKING_TO_TOWN.equals(activity) || (ColdLife.TO_ZONE.equals(activity) && (entry._gatekeeperTown == null));
+			if (!walker && !ColdLife.isHunting(activity))
+			{
+				bot.getDecisions().add(now, null, "Stuck while " + activity + ": nothing to do for it, the activity ends it");
+				return;
+			}
+			if (walker)
+			{
+				bot.setActivity(ColdLife.HUNTING); // the trip is planned from its hunting state
+				bot.setLeg(null);
+				entry._applied = null;
+			}
+			entry._unstuckPending = true;
+			bot.getDecisions().add(now, null, "Stuck still: goes to town " + ((bot.getEscapes() > 0) ? "with a Scroll of Escape" : "by the server's return (no scroll)"));
+		}
 	}
 
 	/**
@@ -1693,6 +1778,8 @@ public class HotColdHandoff
 		}
 		if (player.isDead())
 		{
+			HotQuestSpawns.release(bot.getId()); // the quest's monsters it was fighting go with it
+			entry._questLookAt = 0L;
 			// Like a player: lie there a moment, then stand up in the nearest town and recover there.
 			phantoms.claimLivingDeath(player);
 			if (player.isReviveRequested())
@@ -1742,6 +1829,11 @@ public class HotColdHandoff
 			entry._applied = null;
 			return;
 		}
+		if (!ColdLife.isHunting(activity))
+		{
+			HotQuestSpawns.release(bot.getId()); // a quest hunt's spawns last while it hunts
+			entry._questLookAt = 0L;
+		}
 		final StoreVisitor visitor = _storeVisitor;
 		if ((visitor != null) && _visiting.contains(bot.getId()) && visitor.visit(bot, player, now, spot -> walkInTown(entry, player, bot, spot, now, 60.0)))
 		{
@@ -1750,7 +1842,7 @@ public class HotColdHandoff
 		tendLiveStore(player, bot);
 		if (ColdLife.isHunting(activity))
 		{
-			if (!ColdLife.HUNTING.equals(entry._applied))
+			if (!ColdLife.HUNTING.equals(entry._applied) && !HotQuestSpawns.WALK.equals(entry._applied))
 			{
 				phantoms.setLivingIdle(player, false);
 				entry._applied = ColdLife.HUNTING;
@@ -1758,6 +1850,14 @@ public class HotColdHandoff
 			if (backIntoDungeon(player, bot, life, now))
 			{
 				return;
+			}
+			if (!_pilots.contains(bot.getId()))
+			{
+				questHunted(entry, player, bot, life, now);
+			}
+			if (!_pilots.contains(bot.getId()) && HotQuestSpawns.tick(this, entry, player, bot, life, now))
+			{
+				return; // walking to where the quest script spawns its monsters, or taken to their ground
 			}
 			// Never plan a trip in the middle of a fight, nor right after going hot: every bot that went hot in one scan
 			// planned in the same tick, so a whole crowd read its Scroll of Escape together in front of the player. An archer
@@ -1770,6 +1870,15 @@ public class HotColdHandoff
 			if (phantoms.takeLivingTrainEscape(player))
 			{
 				bot.setEmergencyTrip(true); // it ran from a train and has a scroll: the next plan takes it to town whatever it planned
+				entry._planAfter = now;
+			}
+			if (entry._unstuckPending)
+			{
+				entry._unstuckPending = false;
+				LivingMovement.clearRoute(entry);
+				bot.setEmergencyTrip(true); // the stuck watchdog's trip: the same path as a train escape, with or without a scroll
+				bot.setUnstuckTrip(true);
+				entry._planNow = true;
 				entry._planAfter = now;
 			}
 			final boolean emergency = bot.isEmergencyTrip();
@@ -1913,7 +2022,34 @@ public class HotColdHandoff
 						{
 							if ((now - leg.startAt()) > FISH_WALK_LIMIT_MS)
 							{
-								bot.setLeg(TravelLeg.stay(stand, now, 0L)); // shortcut: a spot it cannot reach ends the trip as if fished there; upgrade to a fresh spot pick when that shows
+								// A spot it cannot reach: the next nearest one it has not tried this trip, up to FISH_SPOT_TRIES spots.
+								if (entry._fishTried == null)
+								{
+									entry._fishTried = new ArrayList<>();
+								}
+								entry._fishTried.add(stand);
+								Point next = null;
+								if (entry._fishTried.size() < FISH_SPOT_TRIES)
+								{
+									final List<Point> spots = new ArrayList<>();
+									for (FishingSpots.Spot each : FishingSpots.all())
+									{
+										spots.add(new Point(each.x(), each.y(), each.z()));
+									}
+									final Point here = new Point(player.getX(), player.getY(), player.getZ());
+									final double reach = Math.max(3000.0, HandoffPolicy.planarDistance(leg.from().x(), leg.from().y(), entry._fishTried.get(0).x(), entry._fishTried.get(0).y())); // as far as its first spot was, or 3000
+									next = HandoffPolicy.nearestUntried(player.getX(), player.getY(), spots, entry._fishTried, reach, each2 -> life.catalog().sameLand(here, each2)); // only spots on its own land
+								}
+								clearRoute(entry);
+								if (next != null)
+								{
+									bot.setLeg(new TravelLeg(leg.from(), next, now, now + leg.durationMs())); // walks to the new spot; the fishing time still starts on arrival
+									bot.getDecisions().add(now, null, "Could not reach its fishing spot: tries another one");
+								}
+								else
+								{
+									bot.setLeg(TravelLeg.stay(stand, now, 0L)); // shortcut: after 3 spots it cannot reach the trip ends as if fished there; upgrade to a trip back to town for another water when that shows
+								}
 							}
 							break;
 						}
@@ -2007,6 +2143,28 @@ public class HotColdHandoff
 				}
 				break;
 			}
+			case ColdLife.TO_TOWN:
+			{
+				if (entry._gatekeeperTown != null)
+				{
+					// A paid gatekeeper trip from a town: walk up to the gatekeeper before it is sent, and not before the cast time is up.
+					final Town town = life.catalog().town(entry._gatekeeperTown);
+					final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+					final Point spot = ((town == null) || (town.gatekeeper() == null)) ? null : frontSpot(seed(entry, bot), town.gatekeeper(), terrain);
+					if (!((spot == null) || standingAt(player, spot, terrain) || walkInTown(entry, player, bot, entry._gatekeeperTown, spot, now, ERRAND_SPOT_RANGE) || ((now - entry._gatekeeperSince) > ERRAND_OVERTIME_MS)))
+					{
+						break;
+					}
+				}
+				if (leg.done(now))
+				{
+					entry._gatekeeperTown = null;
+					clearRoute(entry);
+					entry._townWalkTarget = null;
+					step(entry, player, bot, life, now); // the step puts it at the arrival point of the new town
+				}
+				break;
+			}
 			default:
 			{
 				if (ColdLife.DEAD.equals(activity))
@@ -2024,16 +2182,39 @@ public class HotColdHandoff
 	}
 
 	/**
-	 * A live bot killed a monster a class quest hunt collects from: the runner rolls the quest drop on its row, as the cold sim does for a cold bot's kills
-	 * (item 17C). Runs on the event thread, under the row's lock like the hot refresh.
+	 * The stuck-quest give-up timer (ColdLife.questHunted, FPC-434) counts a hot bot's hunting time on its quest step as it counts a cold one's, so both give
+	 * up after the same minutes: each look adds the time since the last look, at most twice the life step interval (a gap is not hunting time). The cold
+	 * resolver skips a hot row and cooling resets its resolve clock, so no minute is counted twice.
+	 */
+	private void questHunted(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
+	{
+		final long last = entry._questLookAt;
+		entry._questLookAt = now;
+		final long span = QuestScriptSpawns.lookSpan(last, now, _liveStepMs);
+		if (span <= 0L)
+		{
+			return;
+		}
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		ColdLife.questHunted(bot, span, now, life, events);
+		if (!events.isEmpty())
+		{
+			giveQuestReward(player, bot); // a quest it gave up walking finishes as if walked: its reward goes to the character
+			bot.getDecisions().addTick(now, events);
+		}
+	}
+
+	/**
+	 * A live bot killed a monster a class quest hunt or one of its starter quests collects from: the runner rolls the quest drop on its row, and each starter
+	 * quest that needs the monster moves along by that kill, as the cold sim does for a cold bot's kills (item 17C). Runs on the event thread, under the row's lock like the hot refresh.
 	 * shortcut: the live character holds no real quest items and the quest scripts are not driven, upgrade by driving the scripts' QuestState for it.
 	 * @param killer the player that killed it
 	 * @param npcId the monster
 	 */
-	public void questKill(Player killer, int npcId)
+	public void questKill(Player killer, int npcId, org.l2jmobius.gameserver.model.actor.Npc target)
 	{
 		final ColdLife.Context life = _life;
-		if ((life == null) || (life.quests() == null) || (killer == null))
+		if ((life == null) || (killer == null))
 		{
 			return;
 		}
@@ -2046,10 +2227,17 @@ public class HotColdHandoff
 			}
 			synchronized (bot)
 			{
-				if (_hot.get(bot.getId()) == entry)
+				if ((_hot.get(bot.getId()) == entry) && HotQuestSpawns.mayCredit(target, bot.getId())) // never a monster spawned for another bot
 				{
 					final List<DecisionLog.Event> events = new ArrayList<>();
-					ColdLife.questKills(bot, List.of(npcId), life, events);
+					if (life.quests() != null)
+					{
+						ColdLife.questKills(bot, List.of(npcId), life, events);
+					}
+					if (!_pilots.contains(bot.getId()))
+					{
+						ColdLife.killQuests(bot, npcId, life, events); // an autopilot's character keeps main's behaviour: no starter quests
+					}
 					giveQuestReward(entry._player, bot);
 					bot.getDecisions().addTick(System.currentTimeMillis(), events);
 				}
@@ -2295,10 +2483,22 @@ public class HotColdHandoff
 				case ColdLife.NEWBIE_GUIDE:
 				case ColdLife.SIGNS_PRIEST:
 				case ColdLife.RACE_TRACK:
+				{
+					phantoms.setLivingIdle(player, true);
+					phantoms.livingSit(player, false);
+					break;
+				}
 				case ColdLife.TO_TOWN:
 				{
 					phantoms.setLivingIdle(player, true);
 					phantoms.livingSit(player, false);
+					final Town from = (townBefore == null) ? null : life.catalog().town(townBefore);
+					if (HandoffPolicy.paidGatekeeperHop(before, townBefore, bot.getTown()) && (leg != null) && teleportPending(player, leg) && (from != null) && (from.gatekeeper() != null))
+					{
+						// Paid the gatekeeper of the town it stands in: it walks up to the gatekeeper first and is sent from there (the live step), as on the way to a zone.
+						entry._gatekeeperTown = from.name();
+						entry._gatekeeperSince = now;
+					}
 					break;
 				}
 				case ColdLife.MAMMON:
@@ -2839,22 +3039,24 @@ public class HotColdHandoff
 
 	/**
 	 * @param members the members of one party of living bots
-	 * @return where a bot joining that party goes live: beside a hunting live member that is standing out of a fight, or
-	 *         null when there is none now (the bot waits cold in the party)
+	 * @param joining the bot that joins them
+	 * @return where a bot joining that party goes live: beside the hunting live member standing out of a fight that is nearest to the bot's own cold
+	 *         position, or null when there is none now (the bot waits cold in the party)
 	 */
-	private Point joinSpot(List<ColdBot> members)
+	private Point joinSpot(List<ColdBot> members, ColdBot joining)
 	{
-		// shortcut: takes the first calm live member, no check of terrain or of where the fight is; upgrade to the nearest one to the bot's cold spot
+		final List<Point> calm = new ArrayList<>();
 		for (ColdBot member : members)
 		{
 			final HotEntry entry = _hot.get(member.getId());
 			final Player player = (entry == null) ? null : entry._player;
 			if ((player != null) && ColdLife.isHunting(member.getActivity()) && !player.isDead() && !player.isInCombat() && (World.getInstance().findObject(player.getObjectId()) != null))
 			{
-				return new Point(player.getX(), player.getY(), player.getZ());
+				calm.add(new Point(player.getX(), player.getY(), player.getZ()));
 			}
 		}
-		return null;
+		final int nearest = HandoffPolicy.nearestSpot(joining.getX(), joining.getY(), calm);
+		return (nearest < 0) ? null : calm.get(nearest);
 	}
 
 	/**
@@ -3365,6 +3567,7 @@ public class HotColdHandoff
 		{
 			return; // in a PvP event or a war battle: it cools once the event releases it
 		}
+		bot.setOlympiadTrip(false); // a cooled bot is the cold paper round's again: no town trip is asked of it
 		final Signed signed = _olympiad.get(bot.getId());
 		if (signed != null)
 		{
@@ -3399,6 +3602,7 @@ public class HotColdHandoff
 				}
 			}
 		}
+		HotQuestSpawns.release(bot.getId()); // a quest hunt's spawned monsters go with it
 		PhantomManager.getInstance().livingStopFishing(player); // the rod goes back in the bag before the bag is read
 		PhantomManager.getInstance().livingDismount(player, now); // and the strider's rider gets its weapon and shield back
 		final HotEntry existing = _hot.remove(bot.getId()); // eager: no second cool can be scheduled for this bot
@@ -3487,6 +3691,7 @@ public class HotColdHandoff
 	 */
 	private void releaseGone(ColdBot bot, Player player)
 	{
+		HotQuestSpawns.release(bot.getId());
 		_pinned.remove(bot.getId());
 		_drafted.remove(bot.getId()); // the event lost its character: nothing is held any more
 		_warHeld.remove(bot.getId());
@@ -3607,12 +3812,29 @@ public class HotColdHandoff
 		LivingStateCapture.captureOlympiadTokens(bot, player);
 	}
 
+	/** The Grand Olympiad Manager's NPC id. */
+	private static final int OLYMPIAD_MANAGER_ID = 31688;
+	/** How long a pick for the Olympiad waits for the bot's next town visit (wall clock). */
+	private static final long OLYMPIAD_ERRAND_WAIT_MS = 3_600_000L;
+
+	/** @return the town's Grand Olympiad Manager spawn (nearest its gatekeeper or grocer, within a town's size), or null when it has none */
+	static Point olympiadManagerOf(Town town)
+	{
+		final List<Point> spawns = new ArrayList<>();
+		for (org.l2jmobius.gameserver.model.spawns.Spawn spawn : org.l2jmobius.gameserver.data.SpawnTable.getInstance().getSpawns(OLYMPIAD_MANAGER_ID))
+		{
+			spawns.add(new Point(spawn.getX(), spawn.getY(), spawn.getZ()));
+		}
+		return TownErrands.managerNear(town, spawns);
+	}
+
 	/**
 	 * Signs a hot noble up in the REAL Olympiad queue as a player does (the stock registration, on the game thread), for the match its cold plan
 	 * picked. The server matches it with whoever else is queued; the points and results are the server's. It stays hot until its game ends or the queue
 	 * drops it ({@link HotOlympiad}). Refused for a bot in a party, a pilot, or one the cold model keeps cold (a raid, a siege, a clan quest, logged off).
-	 * There is no festival flag on a bot, so none is checked.<br>
-	 * shortcut: it signs up where it stands (no walk to an Olympiad Manager); upgrade when bots visit one.
+	 * There is no festival flag on a bot, so none is checked. If its town has a Grand Olympiad Manager it is picked for that town's next visit: the manager
+	 * is one of its stops and it signs up there ({@link #olympiadAtManager}); in a town with none it signs up where it stands.<br>
+	 * shortcut: a town with no Grand Olympiad Manager signs up where the bot hunts; upgrade by sending it to a town that has one.
 	 * @param bot a hot bot
 	 * @param wantsClassed its pick, as the cold round's dice give it
 	 */
@@ -3628,16 +3850,23 @@ public class HotColdHandoff
 		{
 			try
 			{
-				if ((_hot.get(bot.getId()) != entry) || player.isDead() || _olympiad.containsKey(bot.getId()) || (HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)] != HotOlympiad.Stage.IDLE))
+				synchronized (bot)
 				{
-					return;
-				}
-				final int points = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.points(player.getObjectId(), bot.getClassId(), bot.getName());
-				final ColdOlympiad.MatchKind kind = ColdOlympiad.matchKind(points, wantsClassed);
-				if ((kind != ColdOlympiad.MatchKind.NONE) && PhantomOlympiadBridge.register(player, kind == ColdOlympiad.MatchKind.CLASSED))
-				{
-					_olympiad.put(bot.getId(), new Signed());
-					bot.getDecisions().add(LivingClock.now(), "olympiad", "Signed up for " + ((kind == ColdOlympiad.MatchKind.CLASSED) ? "a class match" : "a non-class match") + " in the real Grand Olympiad (stays live until its game ends)");
+					if ((_hot.get(bot.getId()) != entry) || (entry._olympiadWanted != null))
+					{
+						return;
+					}
+					final ColdLife.Context life = _life;
+					final Town town = ((life == null) || (bot.getTown() == null)) ? null : life.catalog().town(bot.getTown());
+					if ((town != null) && (olympiadManagerOf(town) != null))
+					{
+						entry._olympiadWanted = wantsClassed;
+						entry._olympiadWantedAt = System.currentTimeMillis();
+						bot.setOlympiadTrip(true); // its next plan out of a fight is a visit to this town
+						bot.getDecisions().add(LivingClock.now(), "olympiad", "Means to sign up for the Grand Olympiad at the manager on its next visit to " + town.name());
+						return;
+					}
+					registerOlympiad(bot, entry, player, wantsClassed);
 				}
 			}
 			catch (Exception e)
@@ -3645,6 +3874,49 @@ public class HotColdHandoff
 				LOGGER.log(Level.WARNING, "LivingPopulation: Olympiad sign-up failed for bot " + bot.getId() + ": " + e.getMessage(), e);
 			}
 		});
+	}
+
+	/** @return the pick that waits for this town visit's manager stop, or null when none (a stale pick is dropped) */
+	static Boolean olympiadPick(HotEntry entry)
+	{
+		final Boolean wanted = entry._olympiadWanted;
+		if ((wanted != null) && ((System.currentTimeMillis() - entry._olympiadWantedAt) > OLYMPIAD_ERRAND_WAIT_MS))
+		{
+			entry._olympiadWanted = null;
+			entry._bot.setOlympiadTrip(false);
+			return null;
+		}
+		return wanted;
+	}
+
+	/** The bot has stood its while at the manager of this town visit: it signs up there if it still may. Game thread, under the bot's lock. */
+	void olympiadAtManager(HotEntry entry, Player player, ColdBot bot)
+	{
+		final Boolean classed = entry._olympiadWanted;
+		entry._olympiadWanted = null;
+		bot.setOlympiadTrip(false);
+		entry._olympiadStop = null;
+		if ((classed == null) || _drafted.containsKey(bot.getId()) || !HotOlympiad.maySignUp(bot.isNoble(), bot.isOnSub(), ColdLife.IN_TOWN.equals(bot.getActivity()), !player.isDead(), _olympiad.containsKey(bot.getId()), _pilots.contains(bot.getId()) || (bot.getId() <= 0), _partied.contains(bot.getId()) || (bot.getParty() != 0L), ColdLife.staysCold(bot, _life)))
+		{
+			return;
+		}
+		registerOlympiad(bot, entry, player, classed);
+	}
+
+	/** The registration itself, once the bot stands where it signs up. Game thread, under the bot's lock. */
+	void registerOlympiad(ColdBot bot, HotEntry entry, Player player, boolean wantsClassed)
+	{
+		if ((_hot.get(bot.getId()) != entry) || player.isDead() || _olympiad.containsKey(bot.getId()) || (HotOlympiad.Stage.values()[PhantomOlympiadBridge.stage(player)] != HotOlympiad.Stage.IDLE))
+		{
+			return;
+		}
+		final int points = org.l2jmobius.gameserver.model.olympiad.LivingOlympiadBridge.points(player.getObjectId(), bot.getClassId(), bot.getName());
+		final ColdOlympiad.MatchKind kind = ColdOlympiad.matchKind(points, wantsClassed);
+		if ((kind != ColdOlympiad.MatchKind.NONE) && PhantomOlympiadBridge.register(player, kind == ColdOlympiad.MatchKind.CLASSED))
+		{
+			_olympiad.put(bot.getId(), new Signed());
+			bot.getDecisions().add(LivingClock.now(), "olympiad", "Signed up for " + ((kind == ColdOlympiad.MatchKind.CLASSED) ? "a class match" : "a non-class match") + " in the real Grand Olympiad (stays live until its game ends)");
+		}
 	}
 
 	/**
@@ -4047,6 +4319,7 @@ public class HotColdHandoff
 		_pinned.clear();
 		_visiting.clear();
 		_stuck = List.of();
+		HotQuestSpawns.releaseAll(); // the module stops: no quest monster stays in the world
 		_olympiad.keySet().removeIf(id -> !_hot.containsKey(id));
 		for (Long id : _hot.keySet())
 		{

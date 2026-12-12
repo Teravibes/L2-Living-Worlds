@@ -232,6 +232,16 @@ public final class ColdLife
 			return wishable(town);
 		}
 
+		/**
+		 * @param town a town
+		 * @param weapons true for the merchants that sell weapons, false for armor, shields and jewelry
+		 * @return where those merchants of the town stand
+		 */
+		default List<Point> merchantsSelling(Town town, boolean weapons)
+		{
+			return List.of();
+		}
+
 		/** @return the blacksmiths' exchanges of two swords for a dual sword */
 		default List<LivingGear.Smithing> smithings()
 		{
@@ -1731,6 +1741,12 @@ public final class ColdLife
 		bot.setLeg(TravelLeg.stay(at, now, duration));
 	}
 
+	/** See {@link ColdLifeShopping#visitStops}. */
+	public static List<Point> visitStops(ColdBot bot, Town town, Context context)
+	{
+		return ColdLifeShopping.visitStops(bot, town, context);
+	}
+
 	/** See {@link ColdLifeShopping#purse}. */
 	static long purse(ColdBot bot, Context context)
 	{
@@ -2729,6 +2745,18 @@ public final class ColdLife
 		ColdLifeQuests.huntQuests(bot, kills, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#bookMonsters}. */
+	public static Set<Integer> bookMonsters(QuestBook book)
+	{
+		return ColdLifeQuests.bookMonsters(book);
+	}
+
+	/** See {@link ColdLifeQuests#killQuests}. */
+	public static void killQuests(ColdBot bot, int npcId, Context context, List<DecisionLog.Event> events)
+	{
+		ColdLifeQuests.killQuests(bot, npcId, context, events);
+	}
+
 	/** See {@link ColdLifeQuests#questKills}. */
 	static Map<Integer, Double> questKills(Zone zone, double kills, QuestBook book)
 	{
@@ -3483,6 +3511,18 @@ public final class ColdLife
 	public static void questHunted(ColdBot bot, long huntedMs, long now, Context context, List<DecisionLog.Event> events)
 	{
 		ColdLifeQuests.questHunted(bot, huntedMs, now, context, events);
+	}
+
+	/** See {@link ColdLifeQuests#setScriptSpawns}. */
+	public static void setScriptSpawns(QuestScriptSpawns.Table table)
+	{
+		ColdLifeQuests.setScriptSpawns(table);
+	}
+
+	/** See {@link ColdLifeQuests#liveHunt}. */
+	public static ColdLifeQuests.LiveHunt liveHunt(ColdBot bot, Context context)
+	{
+		return ColdLifeQuests.liveHunt(bot, context);
 	}
 
 	/** See {@link ColdLifeQuests#setSpawnedMonsters}. */

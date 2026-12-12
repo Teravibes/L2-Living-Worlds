@@ -4324,7 +4324,7 @@ function lpIconHtml(id, name, px){
   return '<span class="lp-ico" style="' + box + 'background-image:url(' + L.src + ');background-size:' + (L.cols * size) + 'px auto;background-position:-' + ((n % L.cols) * L.size * k) + 'px -' + (Math.floor(n / L.cols) * L.size * k) + 'px" aria-hidden="true"></span>';
 }
 function lpShort(n){
-  n = Number(n) || 0;
+  n = Math.round(Number(n) || 0); // averages (adena per bot) come in with decimals: shown as whole numbers
   if (n >= 1e9) return (n / 1e9).toFixed(n >= 1e10 ? 0 : 1).replace(/\.0$/, "") + "B";
   if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
   if (n >= 1e4) return Math.round(n / 1e3) + "k";

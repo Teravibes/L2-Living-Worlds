@@ -90,6 +90,7 @@ public final class P110ClientPackets
 		}
 		int wireOpcode = -1;
 		final int packetBytes = buffer.remaining();
+		byte[] shortcutBody = null; // a hotbar request's body, for the refusal log
 		try
 		{
 			final int opcode = Byte.toUnsignedInt(buffer.readByte());
@@ -140,6 +141,18 @@ public final class P110ClientPackets
 				default -> null;
 			};
 			byte[] rawBody = buffer.readBytes(buffer.remaining());
+			if (P110ShortcutDiagnostics.isRequest(opcode))
+			{
+				shortcutBody = rawBody;
+			}
+			if ((state == ConnectionState.IN_GAME) && (opcode == 0xB8))
+			{
+				rawBody = P110RecipeInput.self(rawBody);
+				if (rawBody == null)
+				{
+					return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false); // a craft with offerings: refused, not disconnected
+				}
+			}
 			if ((state == ConnectionState.IN_GAME) && (opcode == 0x7D))
 			{
 				rawBody = P110RestartInput.request(rawBody);
@@ -184,6 +197,12 @@ public final class P110ClientPackets
 		}
 		catch (RuntimeException e)
 		{
+			if ((client.getConnectionState() == ConnectionState.IN_GAME) && client.isProtocolOk() && client.isClassicCryptReady() && (shortcutBody != null) && P110ShortcutDiagnostics.isRequest(wireOpcode))
+			{
+				// A hotbar request the server cannot store: refused and logged with its fields, the player stays connected.
+				P110ShortcutDiagnostics.refused(client, wireOpcode, shortcutBody, e);
+				return new Dispatch(ConnectionState.IN_GAME, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false);
+			}
 			if ((client.getConnectionState() == ConnectionState.IN_GAME) && client.isProtocolOk() && client.isClassicCryptReady() && P110PartyInput.isRequest(wireOpcode))
 			{
 				java.util.logging.Logger.getLogger(P110ClientPackets.class.getName()).warning("P110 Party Matching action refused: opcode=" + Integer.toHexString(wireOpcode) + " bytes=" + packetBytes + " reason=" + e.getClass().getSimpleName());

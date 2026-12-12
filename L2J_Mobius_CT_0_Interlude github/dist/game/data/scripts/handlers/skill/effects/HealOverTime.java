@@ -20,6 +20,7 @@
  */
 package handlers.skill.effects;
 
+import org.l2jmobius.gameserver.managers.WarBattles;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.conditions.Condition;
@@ -66,9 +67,11 @@ public class HealOverTime extends AbstractEffect
 			return false;
 		}
 		
+		final double before = hp;
 		hp += _power * getTicksMultiplier();
 		hp = Math.min(hp, maxhp);
 		effected.setCurrentHp(hp);
+		WarBattles.onHealed(effector, effected, hp - before);
 		return skill.isToggle();
 	}
 	

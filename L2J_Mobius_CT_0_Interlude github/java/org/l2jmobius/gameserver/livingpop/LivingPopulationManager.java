@@ -1144,6 +1144,28 @@ public class LivingPopulationManager
 		_handoff.releaseDraft(bot);
 	}
 
+	/** Adds a line to a living bot's decision log (a war battle's entry and exit). Any thread. */
+	public void logBotDecision(long botId, String text)
+	{
+		final ColdBot bot = botById(botId);
+		if (bot != null)
+		{
+			bot.getDecisions().add(LivingClock.now(), null, text);
+		}
+	}
+
+	/** Holds a hot living bot for a war battle (see {@link HotColdHandoff#holdForWar}). Game thread. */
+	public boolean holdForWar(Player bot)
+	{
+		return _handoff.holdForWar(bot);
+	}
+
+	/** Lets a war-held bot go (see {@link HotColdHandoff#releaseWar}). Game thread. */
+	public void releaseWar(Player bot)
+	{
+		_handoff.releaseWar(bot);
+	}
+
 	/** The gear each bot wore before a test set was put on it (the test-gear module), by bot id; saved so a release after a restart restores it. */
 	/** Whether each held bot had claimed its newbie reward before its test set (the set's stock marks it claimed); given back on a release, saved with the gear. */
 
@@ -5112,7 +5134,7 @@ public class LivingPopulationManager
 		final LivingClans clans = _clans;
 		if (clans != null)
 		{
-			clans.tick(now, _bots, _worldActivities.clanHost(life));
+			clans.tick(now, _bots, _worldActivities.clanHost(life, () -> combat.enabled() ? _raidRuntime.raidHost(combat) : null));
 			if (((life == null) || !combat.enabled()) && clans.dropQuests()) // switched off (not the gear table still loading)
 			{
 				releaseClanQuests(clans); // clan quests are off now: a run held over a restart lets its members go

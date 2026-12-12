@@ -2628,7 +2628,7 @@ final class PhantomPartySupport
 	 * Whether a party support counts {@code skill} as a buff: kept up in upkeep and cast on a "buff" or "give me X" request.
 	 * Anything that heals is left out, so a continuous group heal or HoT (the Elder's) is not recast on cooldown like a buff.
 	 */
-	private static boolean isBuffSkill(Skill skill)
+	static boolean isBuffSkill(Skill skill)
 	{
 		if (skill.isPassive() || skill.isToggle() || !skill.isActive() || skill.isDebuff())
 		{

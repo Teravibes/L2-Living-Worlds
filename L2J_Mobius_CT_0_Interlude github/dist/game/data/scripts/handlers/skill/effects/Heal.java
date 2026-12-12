@@ -17,6 +17,7 @@
 package handlers.skill.effects;
 
 import org.l2jmobius.gameserver.config.custom.ClassBalanceConfig;
+import org.l2jmobius.gameserver.managers.WarBattles;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.conditions.Condition;
@@ -102,6 +103,7 @@ public class Heal extends AbstractEffect
 		if (amount != 0)
 		{
 			effected.setCurrentHp(amount + effected.getCurrentHp());
+			WarBattles.onHealed(effector, effected, amount);
 		}
 		
 		if (effected.isPlayer())

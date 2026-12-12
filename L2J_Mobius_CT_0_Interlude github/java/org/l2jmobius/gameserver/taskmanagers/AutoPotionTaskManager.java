@@ -35,6 +35,7 @@ import org.l2jmobius.gameserver.model.item.instance.Item;
 public class AutoPotionTaskManager implements Runnable
 {
 	private static final Set<Player> PLAYERS = ConcurrentHashMap.newKeySet();
+	private static final AutoPotionNotice NOTICE = new AutoPotionNotice();
 	private static boolean _working = false;
 	
 	protected AutoPotionTaskManager()
@@ -56,9 +57,15 @@ public class AutoPotionTaskManager implements Runnable
 		{
 			PLAYER: for (Player player : PLAYERS)
 			{
-				if ((player == null) || player.isAlikeDead() || (player.isOnlineInt() != 1) || (!AutoPotionsConfig.AUTO_POTIONS_IN_OLYMPIAD && player.isInOlympiadMode()))
+				if ((player == null) || (player.isOnlineInt() != 1) || (!AutoPotionsConfig.AUTO_POTIONS_IN_OLYMPIAD && player.isInOlympiadMode()))
 				{
 					remove(player);
+					continue PLAYER;
+				}
+				
+				// A dead player stays on the list and drinks again after resurrection.
+				if (player.isAlikeDead())
+				{
 					continue PLAYER;
 				}
 				
@@ -75,7 +82,6 @@ public class AutoPotionTaskManager implements Runnable
 							if (restoreHP)
 							{
 								ItemHandler.getInstance().getHandler(hpPotion.getEtcItem()).onItemUse(player, hpPotion, false);
-								player.sendMessage("Auto potion: Restored HP.");
 								break HP;
 							}
 						}
@@ -94,7 +100,6 @@ public class AutoPotionTaskManager implements Runnable
 							if (restoreCP)
 							{
 								ItemHandler.getInstance().getHandler(cpPotion.getEtcItem()).onItemUse(player, cpPotion, false);
-								player.sendMessage("Auto potion: Restored CP.");
 								break CP;
 							}
 						}
@@ -113,14 +118,13 @@ public class AutoPotionTaskManager implements Runnable
 							if (restoreMP)
 							{
 								ItemHandler.getInstance().getHandler(mpPotion.getEtcItem()).onItemUse(player, mpPotion, false);
-								player.sendMessage("Auto potion: Restored MP.");
 								break MP;
 							}
 						}
 					}
 				}
 				
-				if (!success)
+				if (NOTICE.outOfPotions(player, success))
 				{
 					player.sendMessage("Auto potion: You are out of potions!");
 				}
@@ -141,6 +145,7 @@ public class AutoPotionTaskManager implements Runnable
 	public void remove(Player player)
 	{
 		PLAYERS.remove(player);
+		NOTICE.clear(player);
 	}
 	
 	public boolean hasPlayer(Player player)

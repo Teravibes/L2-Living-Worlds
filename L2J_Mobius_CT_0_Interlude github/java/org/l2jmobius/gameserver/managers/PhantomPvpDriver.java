@@ -136,6 +136,7 @@ final class PhantomPvpDriver
 			{
 				_mgr._pvpWasEnabled = false;
 				releaseAllPvpEngagements(System.currentTimeMillis());
+				WarBattles.getInstance().endAll(System.currentTimeMillis(), "PvP switched off"); // its members were let go above; the battles and the bots' war hold end with them
 			}
 		}
 		// A duel released at switch-off may still start after its countdown; cancel it then, even if PvP was switched
@@ -150,6 +151,7 @@ final class PhantomPvpDriver
 		}
 		_mgr._pvpWasEnabled = true;
 		final long now = System.currentTimeMillis();
+		WarBattles.getInstance().tick(now); // the war battles' orders for this tick, before the fighters read them
 		for (PhantomData data : _mgr._phantoms.values())
 		{
 			final Player phantom = data.player;
@@ -176,6 +178,12 @@ final class PhantomPvpDriver
 				if (data.teamFighter)
 				{
 					_mgr.serviceTeamFighter(phantom, data, now);
+					continue;
+				}
+				// A war fighter runs its battle order (WarBattles); the 60 s engagement cap never ends it.
+				if (data.warBattleId != 0)
+				{
+					_mgr.phantomWarFighter().service(phantom, data, now);
 					continue;
 				}
 				// An arena duelist does nothing on its own: it only plays out the duel it was sent to or asked into.
@@ -304,6 +312,11 @@ final class PhantomPvpDriver
 			}
 			try
 			{
+				if (data.warBattleId != 0)
+				{
+					_mgr.leaveWarBattle(data.player); // PvP switched off: the war fighter leaves its battle cleanly, not just its engagement
+					continue;
+				}
 				if (data.duelPhase != DUEL_NONE)
 				{
 					if (data.player.isInDuel())
@@ -904,7 +917,7 @@ final class PhantomPvpDriver
 	}
 
 	/** @return whether both clans have declared war on each other (the server's own mutual war, which ignores academy members) */
-	private static boolean mutualWar(Player a, Player b)
+	static boolean mutualWar(Player a, Player b)
 	{
 		final Clan ca = a.getClan();
 		final Clan cb = b.getClan();
@@ -912,7 +925,7 @@ final class PhantomPvpDriver
 	}
 
 	/** @return whether a fighter or target may not be in a war fight right now */
-	private static boolean warBusy(Player p)
+	static boolean warBusy(Player p)
 	{
 		return p.isDead() || p.isGM() || p.isInDuel() || p.isInOlympiadMode() || p.isOnEvent() || p.isInSiege() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP);
 	}
@@ -1480,6 +1493,10 @@ final class PhantomPvpDriver
 		else if (data.teamFighter && phantom.getPlayerClass().isSummoner())
 		{
 			commandTeamPet(phantom, data, target);
+		}
+		else if ((data.warBattleId != 0) && phantom.getPlayerClass().isSummoner())
+		{
+			commandPetAttack(phantom, data, target, true);
 		}
 		if (data.mage)
 		{

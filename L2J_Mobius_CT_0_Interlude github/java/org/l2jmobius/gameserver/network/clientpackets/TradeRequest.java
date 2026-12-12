@@ -152,9 +152,13 @@ public class TradeRequest extends ClientPacket
 		}
 		
 		player.onTransactionRequest(partner);
-		partner.sendPacket(new SendTradeRequest(player.getObjectId()));
 		sm = new SystemMessage(SystemMessageId.YOU_HAVE_REQUESTED_A_TRADE_WITH_S1);
 		sm.addString(partner.getName());
 		player.sendPacket(sm);
+		if (org.l2jmobius.gameserver.livingpop.LivingTrades.answer(player, partner))
+		{
+			return; // Living Population hook: a living bot has no client, so it answers the request itself (FPC-686)
+		}
+		partner.sendPacket(new SendTradeRequest(player.getObjectId()));
 	}
 }

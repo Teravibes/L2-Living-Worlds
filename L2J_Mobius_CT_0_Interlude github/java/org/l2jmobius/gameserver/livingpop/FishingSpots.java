@@ -45,6 +45,12 @@ public final class FishingSpots
 	{
 	}
 	
+	/** @return every fishing spot (where a bot stands to fish) */
+	public static List<Spot> all()
+	{
+		return spots();
+	}
+
 	/** @return the fishing spot nearest to the point, or null when there is none within the range */
 	public static Spot near(int x, int y, int range)
 	{

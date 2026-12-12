@@ -1979,7 +1979,9 @@ final class PhantomHunterDriver
 			}
 			return true; // still walking to the drop
 		}
+		final long adenaBefore = phantom.getAdena();
 		phantom.doPickupItem(best);
+		org.l2jmobius.gameserver.livingpop.AdenaBoostPickup.after(phantom, adenaBefore); // living bot adena boost (FPC-688)
 		return true; // picked one up (or attempted); more may remain for the next tick
 	}
 

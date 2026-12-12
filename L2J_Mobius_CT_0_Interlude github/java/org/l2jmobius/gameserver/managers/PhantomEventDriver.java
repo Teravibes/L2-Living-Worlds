@@ -234,7 +234,7 @@ final class PhantomEventDriver
 	 * kind waits on its item's reuse (CP and mana 0.5 s, healing 10 s), so CP and mana are spammed and healing goes the
 	 * moment it is ready.
 	 */
-	private static void drinkEncounterPotions(Player phantom, PhantomData data)
+	static void drinkEncounterPotions(Player phantom, PhantomData data)
 	{
 		if (phantom.isDead() || phantom.isAlikeDead())
 		{
@@ -621,7 +621,7 @@ final class PhantomEventDriver
 	}
 
 	/** @return {@code true} if the phantom is a healer class that knows a single-target heal (a summoner that happens to know Heal is not one) */
-	private static boolean isTeamHealer(Player phantom)
+	static boolean isTeamHealer(Player phantom)
 	{
 		if (roleForClass(phantom.getPlayerClass()) != PartyRole.HEALER)
 		{

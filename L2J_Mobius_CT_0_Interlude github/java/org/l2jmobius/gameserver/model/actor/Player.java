@@ -193,6 +193,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLogout
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPKChanged;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerProfessionCancel;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerProfessionChange;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerSubclassRemove;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPvPChanged;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPvPKill;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.trade.OnPlayerTradeCancel;
@@ -2164,6 +2165,15 @@ public class Player extends Playable
 	public int getWeightPenalty()
 	{
 		return _dietMode ? 0 : _curWeightPenalty;
+	}
+	
+	/**
+	 * @return {@code true} when the load is over 80% of the weight limit (Interlude retail: no subclass change), by the same percentage the weight penalty uses
+	 */
+	public boolean isOverSubclassWeight()
+	{
+		final int maxLoad = getMaxLoad();
+		return !_dietMode && (maxLoad > 0) && ((((getCurrentLoad() - getBonusWeightPenalty()) * 1000) / maxLoad) > 800);
 	}
 	
 	/**
@@ -4516,7 +4526,9 @@ public class Player extends Playable
 		}
 		else if (itemId == Inventory.ADENA_ID)
 		{
+			final long adenaBefore = getAdena();
 			addAdena(ItemProcessType.LOOT, itemCount, target, true);
+			org.l2jmobius.gameserver.livingpop.AdenaBoostPickup.after(this, adenaBefore); // Living Population hook: bot adena boost (FPC-688)
 		}
 		else
 		{
@@ -10652,6 +10664,7 @@ public class Player extends Playable
 				}
 				
 				sendPacket(skillList);
+				org.l2jmobius.gameserver.network.protocol.classic110.P110LearnSkillPackets.skillListSent(this);
 				_skillListTask = null;
 			}, 300);
 		}
@@ -10807,6 +10820,11 @@ public class Player extends Playable
 		{
 			LOGGER.log(Level.WARNING, "Could not modify sub class for " + getName() + " to class index " + classIndex + ": " + e.getMessage(), e);
 			return false;
+		}
+		
+		if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_SUBCLASS_REMOVE, this))
+		{
+			EventDispatcher.getInstance().notifyEventAsync(new OnPlayerSubclassRemove(this, classIndex), this);
 		}
 		
 		return addSubClass(newClassId, classIndex);

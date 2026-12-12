@@ -68,6 +68,8 @@ public class ColdBot
 	private volatile boolean _hotLock;
 	private volatile long _trainedMs; // danger towed onto this cold bot by another bot's flight, rolled at its next step; not saved
 	private volatile boolean _holdTrip; // a flagged hot bot: this step plans everything but a trip to town; not saved
+	private volatile boolean _olympiadTrip; // a hot noble picked for the Olympiad: its next plan out of a fight is a town visit (to the manager); not saved
+	private volatile boolean _unstuckTrip; // the stuck watchdog sends it to town: with no scroll it still goes (the server's own /unstuck return); not saved
 	private volatile boolean _emergencyTrip; // a trained hot bot wants town now (it ran out of fight); the next plan takes it; not saved
 	private long _questExp; // quest reward waiting for the live character of a hot bot (holdQuestReward); not saved
 	private long _questSp;
@@ -792,6 +794,26 @@ public class ColdBot
 	public void setEmergencyTrip(boolean emergencyTrip)
 	{
 		_emergencyTrip = emergencyTrip;
+	}
+
+	public boolean isOlympiadTrip()
+	{
+		return _olympiadTrip;
+	}
+
+	public void setOlympiadTrip(boolean olympiadTrip)
+	{
+		_olympiadTrip = olympiadTrip;
+	}
+
+	public boolean isUnstuckTrip()
+	{
+		return _unstuckTrip;
+	}
+
+	public void setUnstuckTrip(boolean unstuckTrip)
+	{
+		_unstuckTrip = unstuckTrip;
 	}
 
 	public void setHotLock(boolean hotLock)

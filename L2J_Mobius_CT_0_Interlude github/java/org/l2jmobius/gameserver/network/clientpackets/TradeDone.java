@@ -99,6 +99,7 @@ public class TradeDone extends ClientPacket
 			}
 			
 			trade.confirm();
+			org.l2jmobius.gameserver.livingpop.LivingTrades.confirmed(player, trade); // Living Population hook: a living bot confirms after the player (FPC-686)
 		}
 		else
 		{

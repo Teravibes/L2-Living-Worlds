@@ -39,6 +39,8 @@ public class Aura implements ITargetTypeHandler
 	{
 		final List<WorldObject> targetList = new LinkedList<>();
 		final boolean srcInArena = (creature.isInsideZone(ZoneId.PVP) && !creature.isInsideZone(ZoneId.SIEGE));
+		final int maxTargets = creature.isPlayer() ? skill.getAffectLimit() : 0; // Only player casters are capped.
+		final Skill.AreaCap cap = new Skill.AreaCap(creature, targetList, maxTargets);
 		for (Creature obj : World.getInstance().getVisibleObjectsInRange(creature, Creature.class, skill.getAffectRange()))
 		{
 			if (obj.isDoor() || obj.isAttackable() || obj.isPlayable())
@@ -59,6 +61,11 @@ public class Aura implements ITargetTypeHandler
 				}
 				
 				if (creature.isPlayable() && obj.isAttackable() && !skill.hasNegativeEffect())
+				{
+					continue;
+				}
+				
+				if (cap.reached(obj))
 				{
 					continue;
 				}

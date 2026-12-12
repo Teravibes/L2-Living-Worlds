@@ -64,6 +64,7 @@ final class ClanWars
 	/** A bot in a hot clan war fight is claimed this long (the gap between hot war fights). */
 	static final long HOT_FIGHT_MS = 120_000L;
 
+	private final ClanWarBattles.Pending _pending = new ClanWarBattles.Pending(); // party battles waiting for their parties' numbers (no claims held)
 	private final PvpReferee _referee; // a bot in a hot war fight is claimed here, so no cold PvP feature touches it either
 
 	/** Members of two clans in one party count toward the clans liking each other at most this often. */
@@ -82,8 +83,9 @@ final class ClanWars
 	 * @param now the time
 	 * @param bots the bots
 	 * @param life the world for the skirmishes, or null to play none
+	 * @param host the party battles' measure, or null to play only the solo skirmishes
 	 */
-	void pass(long now, List<ColdBot> bots, ColdLife.Context life)
+	void pass(long now, List<ColdBot> bots, ColdLife.Context life, ClanGoalDirector.Host host)
 	{
 		final ClanGrudges.Settings settings = ClanGrudges.settings();
 		final double passDays = (_lastPassAt == 0L) ? 0.0 : Math.max(0L, now - _lastPassAt) / (double) ClanGrudges.DAY_MS;
@@ -104,7 +106,7 @@ final class ClanWars
 			hotFights(now, bots);
 			if (life != null)
 			{
-				skirmishes(now, bots, life, settings);
+				skirmishes(now, bots, life, settings, host);
 			}
 		}
 		partiedTogether(now, bots);
@@ -364,7 +366,7 @@ final class ClanWars
 	 * Two living clans at war with each other (both sides declared, so both may fight) whose free cold members hunt the same zone may meet: one member each,
 	 * the win rolled on their levels; the loser dies with the quarter experience loss of a clan war death, and its clan's grudge grows.
 	 */
-	private void skirmishes(long now, List<ColdBot> bots, ColdLife.Context life, ClanGrudges.Settings settings)
+	private void skirmishes(long now, List<ColdBot> bots, ColdLife.Context life, ClanGrudges.Settings settings, ClanGoalDirector.Host host)
 	{
 		if (settings.skirmishPercent() <= 0.0)
 		{
@@ -379,7 +381,31 @@ final class ClanWars
 				hunters.computeIfAbsent(clanId, k -> new HashMap<>()).computeIfAbsent(_clans.groundOf(bot.getZone()), k -> new ArrayList<>()).add(bot);
 			}
 		}
-		for (int clanId : hunters.keySet())
+		final Map<Long, ColdBot> byId = new HashMap<>();
+		final List<ClanWarBattles.Fighter> partied = new ArrayList<>();
+		for (ColdBot bot : bots)
+		{
+			if (bot.getParty() != 0L)
+			{
+				final int clanId = (int) bot.getClanId();
+				final boolean ready = (clanId > 0) && (bot.getZone() != null) && ColdLife.isHunting(bot.getActivity()) && !_clans.onQuest(bot.getId()) && _referee.free(bot.getId(), now) && _clans.isLivingClan(clanId);
+				partied.add(new ClanWarBattles.Fighter(bot.getId(), clanId, bot.getParty(), (bot.getZone() == null) ? null : _clans.groundOf(bot.getZone()), bot.isHotLock(), ready));
+				byId.put(bot.getId(), bot);
+			}
+		}
+		final java.util.Set<Long> hotParties = ClanWarBattles.hotParties(partied);
+		final Map<Integer, Map<String, Map<Long, List<Long>>>> squads = new HashMap<>(); // clan -> ground -> party -> its ready members of that clan
+		for (ClanWarBattles.Fighter f : partied)
+		{
+			if (f.ready() && !squads.containsKey(f.clanId()))
+			{
+				squads.put(f.clanId(), ClanWarBattles.sides(partied, hotParties, f.clanId()));
+			}
+		}
+		final java.util.Set<Integer> clanIds = new java.util.TreeSet<>(hunters.keySet());
+		clanIds.addAll(squads.keySet());
+		final java.util.Set<Long> visited = new java.util.HashSet<>();
+		for (int clanId : clanIds)
 		{
 			final Clan clan = ClanTable.getInstance().getClan(clanId);
 			if (clan == null)
@@ -388,7 +414,7 @@ final class ClanWars
 			}
 			for (int otherId : new ArrayList<>(clan.getWarList()))
 			{
-				if ((otherId <= clanId) || !hunters.containsKey(otherId))
+				if ((otherId <= clanId) || !(hunters.containsKey(otherId) || squads.containsKey(otherId)))
 				{
 					continue; // each pair once
 				}
@@ -397,9 +423,34 @@ final class ClanWars
 				{
 					continue; // only a war both sides declared
 				}
-				final List<String> shared = new ArrayList<>(hunters.get(clanId).keySet());
-				shared.retainAll(hunters.get(otherId).keySet());
-				if (shared.isEmpty() || ((_random.nextDouble() * 100.0) >= settings.skirmishPercent()))
+				final List<String> shared = new ArrayList<>(hunters.getOrDefault(clanId, Map.of()).keySet());
+				shared.retainAll(hunters.getOrDefault(otherId, Map.of()).keySet());
+				final List<String> sharedParty = new ArrayList<>(squads.getOrDefault(clanId, Map.of()).keySet());
+				sharedParty.retainAll(squads.getOrDefault(otherId, Map.of()).keySet());
+				visited.add(ClanWarBattles.Pending.keyOf(clanId, otherId));
+				final ClanWarBattles.Pair waiting = LivingClans.warBattlesEnabled() ? _pending.next(clanId, otherId, p -> has(squads.get(clanId), p.ground(), p.partyA()) && has(squads.get(otherId), p.ground(), p.partyB())) : null;
+				if (((shared.isEmpty() && sharedParty.isEmpty()) && (waiting == null)) || ((waiting == null) && ((_random.nextDouble() * 100.0) >= settings.skirmishPercent())))
+				{
+					continue;
+				}
+				if (LivingClans.warBattlesEnabled() && ((waiting != null) || !sharedParty.isEmpty()))
+				{
+					final ClanWarBattles.Pair pair = (waiting != null) ? waiting : pick(sharedParty.get(_random.nextInt(sharedParty.size())), clanId, otherId, squads.get(clanId), squads.get(otherId));
+					final Battle result = battle(now, pair, clan, other, squads.get(clanId), squads.get(otherId), byId, life, host);
+					if (result == Battle.WAITING)
+					{
+						_pending.waited(pair); // no claim is held; it fights on a later pass, as long as both parties still qualify
+					}
+					else
+					{
+						_pending.done(clanId, otherId);
+					}
+					if (result == Battle.FOUGHT)
+					{
+						continue; // one fight pair per clan pair per pass: the parties met
+					}
+				}
+				if (shared.isEmpty())
 				{
 					continue;
 				}
@@ -421,6 +472,197 @@ final class ClanWars
 				skirmished(winner, loser, winnerClan, loserClan, zone, now, life);
 			}
 		}
+		_pending.keepOnly(visited);
+	}
+
+	private static boolean has(Map<String, Map<Long, List<Long>>> grounds, String ground, long party)
+	{
+		return (grounds != null) && grounds.containsKey(ground) && grounds.get(ground).containsKey(party);
+	}
+
+	/** @return a random party of each clan in the ground, as the pair to fight */
+	private ClanWarBattles.Pair pick(String ground, int clanA, int clanB, Map<String, Map<Long, List<Long>>> groundsA, Map<String, Map<Long, List<Long>>> groundsB)
+	{
+		final List<Long> keysA = new ArrayList<>(groundsA.get(ground).keySet());
+		final List<Long> keysB = new ArrayList<>(groundsB.get(ground).keySet());
+		return new ClanWarBattles.Pair(clanA, clanB, ground, keysA.get(_random.nextInt(keysA.size())), keysB.get(_random.nextInt(keysB.size())));
+	}
+
+	/** How a party battle went: fought, not fought and the solo skirmish may go on, or waiting for the parties' numbers to be measured. */
+	private enum Battle
+	{
+		FOUGHT, NONE, WAITING
+	}
+
+	/**
+	 * Two parties of two clans at war in one hunting ground fight as parties, settled as a duel is (ColdOlympiad.duel) with lists: each side as the other's
+	 * foes ({@link ClanRules#asFoes}), one averaged fight each way, the winner rolled from the two strengths ({@link ClanRules#clashStrength}). Who falls is
+	 * rolled from the fight ({@link ClanWarBattles}), as a siege's clash is.<br>
+	 * shortcut: the numbers are the cold 4.0 raid measure on a reference boss (no 2.0 fallback, no party buffs gain: the buffers' multiple), as a duel's; upgrade with a measure on the
+	 * parties' own bodies.
+	 * @return how it went: nothing is claimed or changed unless it was fought
+	 */
+	private Battle battle(long now, ClanWarBattles.Pair pair, Clan clanA, Clan clanB, Map<String, Map<Long, List<Long>>> groundsA, Map<String, Map<Long, List<Long>>> groundsB, Map<Long, ColdBot> byId, ColdLife.Context life, ClanGoalDirector.Host host)
+	{
+		if (host == null)
+		{
+			return Battle.NONE;
+		}
+		final String ground = pair.ground();
+		final List<ColdBot> sideA = bots(groundsA.get(ground).get(pair.partyA()), byId); // the pair qualified this pass: both parties are in the ready squads
+		final List<ColdBot> sideB = bots(groundsB.get(ground).get(pair.partyB()), byId);
+		int top = 0;
+		for (ColdBot bot : sideA)
+		{
+			top = Math.max(top, bot.getLevel());
+		}
+		for (ColdBot bot : sideB)
+		{
+			top = Math.max(top, bot.getLevel());
+		}
+		final PartyMeasure measure = host.partyMeasure(top);
+		if (measure == null)
+		{
+			return Battle.NONE;
+		}
+		final List<ColdBot> everyone = new ArrayList<>(sideA);
+		everyone.addAll(sideB);
+		if (!_referee.claim(now, everyone))
+		{
+			return Battle.NONE; // one of them took another fight or penalty in this pass
+		}
+		final List<RaidPlanner.Member> teamA = new ArrayList<>();
+		final List<RaidPlanner.Member> teamB = new ArrayList<>();
+		for (ColdBot bot : everyone)
+		{
+			final RaidPlanner.Member member = measure.member().apply(bot);
+			if (member == null)
+			{
+				_referee.release(everyone);
+				return Battle.WAITING; // its numbers are still being measured: no claim kept, the pair waits for a later pass
+			}
+			(sideA.contains(bot) ? teamA : teamB).add(member);
+		}
+		final RaidPlanner.Params params = measure.params();
+		final RaidPlanner.Team aKills = RaidPlanner.fight(ClanRules.asFoes(clanB.getId(), teamB, measure.pDef(), measure.mDef(), params, 1.0, null), teamA, params, null);
+		final RaidPlanner.Team bKills = RaidPlanner.fight(ClanRules.asFoes(clanA.getId(), teamA, measure.pDef(), measure.mDef(), params, 1.0, null), teamB, params, null);
+		final double sa = ClanRules.clashStrength(aKills);
+		final double sb = ClanRules.clashStrength(bKills);
+		final boolean aWins = ClanWarBattles.firstWins(sa, sb, damage(teamA), damage(teamB), _random.nextDouble());
+		final boolean timedOut = (sa + sb) <= 0.0;
+		final RaidPlanner.Team won = aWins ? aKills : bKills;
+		final double winnerStrength = aWins ? sa : sb;
+		final double loserStrength = aWins ? sb : sa;
+		final List<ColdBot> winners = aWins ? sideA : sideB;
+		final List<ColdBot> losers = aWins ? sideB : sideA;
+		final List<Long> winnersDead = ClanWarBattles.fallen(ids(winners), ClanWarBattles.winnerFall(won.ratio(), timedOut), _random);
+		final List<Long> losersDead = ClanWarBattles.fallen(ids(losers), ClanWarBattles.loserFall(winnerStrength, loserStrength), _random);
+		battled(now, ground, aWins ? clanA : clanB, aWins ? clanB : clanA, winners, losers, winnersDead, losersDead, everyone, life);
+		return Battle.FOUGHT;
+	}
+
+	/** Applies a party battle's result: a death for each who fell, a line for every member, one grudge for the losing clan, the clans' logs. */
+	private void battled(long now, String zone, Clan winnerClan, Clan loserClan, List<ColdBot> winners, List<ColdBot> losers, List<Long> winnersDead, List<Long> losersDead, List<ColdBot> everyone, ColdLife.Context life)
+	{
+		for (ColdBot bot : everyone)
+		{
+			if (bot.isHotLock())
+			{
+				_referee.release(everyone); // a member turned hot before the result: the hot side owns it, the battle never happened
+				return;
+			}
+		}
+		final String winnerName = leader(winners).getName() + " of clan " + winnerClan.getName();
+		final String loserName = leader(losers).getName() + " of clan " + loserClan.getName();
+		final List<ColdBot> stopped = new ArrayList<>();
+		apply(now, zone, winners, winnersDead, loserName, true, life, stopped);
+		apply(now, zone, losers, losersDead, winnerName, false, life, stopped);
+		if (!stopped.isEmpty())
+		{
+			_referee.release(stopped); // stopped hunting before the result: it took no part, its claim goes back
+		}
+		grudges().hitByClan(loserClan.getId(), winnerClan.getId(), ClanGrudges.Hit.SKIRMISH_LOST, temper(loserClan.getId()), now);
+		LivingClans.logClan(loserClan.getId(), "The party of " + loserName + " lost to the party of " + winnerName + " in " + zone + " (" + losersDead.size() + " of " + losers.size() + " fell)");
+		LivingClans.logClan(winnerClan.getId(), "The party of " + winnerName + " beat the party of " + loserName + " in " + zone + " (" + winnersDead.size() + " of " + winners.size() + " fell)");
+	}
+
+	private void apply(long now, String zone, List<ColdBot> side, List<Long> dead, String foeName, boolean won, ColdLife.Context life, List<ColdBot> stopped)
+	{
+		for (ColdBot bot : side)
+		{
+			synchronized (bot)
+			{
+				if (!ColdLife.isHunting(bot.getActivity()))
+				{
+					stopped.add(bot);
+					continue;
+				}
+				bot.getDecisions().add(now, null, "Fought the party of " + foeName + " (clan war) in " + zone + ": " + (won ? "won" : "lost"));
+				if (dead.contains(bot.getId()))
+				{
+					final List<DecisionLog.Event> events = new ArrayList<>();
+					ColdLife.lostWarSkirmish(bot, "the party of " + foeName + " (clan war) in " + zone, life, events);
+					bot.getDecisions().addTick(now, events);
+				}
+				bot.setUpdatedAt(now);
+				_dao.update(bot);
+			}
+		}
+	}
+
+	private static List<ColdBot> bots(List<Long> ids, Map<Long, ColdBot> byId)
+	{
+		final List<ColdBot> out = new ArrayList<>();
+		for (long id : ids)
+		{
+			out.add(byId.get(id));
+		}
+		return out;
+	}
+
+	private static List<Long> ids(List<ColdBot> bots)
+	{
+		final List<Long> out = new ArrayList<>();
+		for (ColdBot bot : bots)
+		{
+			out.add(bot.getId());
+		}
+		return out;
+	}
+
+	/** @return the highest level of the side (its first on a tie), the one its battle lines name */
+	private static ColdBot leader(List<ColdBot> side)
+	{
+		ColdBot best = side.get(0);
+		for (ColdBot bot : side)
+		{
+			if (bot.getLevel() > best.getLevel())
+			{
+				best = bot;
+			}
+		}
+		return best;
+	}
+
+	private static double damage(List<RaidPlanner.Member> team)
+	{
+		double sum = 0.0;
+		for (RaidPlanner.Member m : team)
+		{
+			sum += m.dps();
+		}
+		return sum;
+	}
+
+	/**
+	 * How a party battle measures a bot.
+	 * @param member a bot's numbers against the reference boss (null while it is being measured)
+	 * @param pDef the reference boss's P.Def (the numbers' damage was measured on it)
+	 * @param mDef its M.Def
+	 * @param params the fight's terms
+	 */
+	record PartyMeasure(java.util.function.Function<ColdBot, RaidPlanner.Member> member, double pDef, double mDef, RaidPlanner.Params params)
+	{
 	}
 
 	void skirmished(ColdBot winner, ColdBot loser, Clan winnerClan, Clan loserClan, String zone, long now, ColdLife.Context life)

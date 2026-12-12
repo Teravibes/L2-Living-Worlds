@@ -81,6 +81,8 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		testSkillPlanner();
 		testTrainerVisit();
 		testCouponWeapons();
+		testStarterLiveKills();
+		testVisitStops();
 		testShadowCoupons();
 		testNewbieHelper();
 		System.out.println("LivingQuestProgressionTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
@@ -617,6 +619,18 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		walker.setQuest(new ClassPath.Quest(ClassPath.Stage.RUN, 201, 0L));
 		walker.setQuestRun(new ColdQuest.State(List.of(9002), 0, new HashMap<>()).encode());
 		check("a quest hunt on the spot stays cold, one at the monsters' spawns does not", ColdLife.staysCold(spawner, context) && !ColdLife.staysCold(walker, context) && !ColdLife.staysCold(bot(20, "Near Woods", 0L, 0L, 0L, 0), context));
+
+		// Once the script's spawn is known (quest_script_spawns.tsv) the live character plays that hunt: it is not forced cold, the walker unchanged.
+		final java.nio.file.Path spawnTable = java.nio.file.Files.createTempFile("quest_script_spawns", ".tsv");
+		java.nio.file.Files.writeString(spawnTable, "quest\ttask\tmonster\tx\ty\tz\tdespawn_ms\n9006\t1\t20120\t0\t0\t0\t120000\n");
+		ColdLife.setScriptSpawns(org.l2jmobius.gameserver.livingpop.QuestScriptSpawns.load(spawnTable));
+		check("a hunt whose script spawn is known is played live, not cold", !ColdLife.staysCold(spawner, context) && (ColdLife.liveHunt(spawner, context) != null) && (ColdLife.liveHunt(spawner, context).spawns().get(0).despawnMs() == 120000L) && (ColdLife.liveHunt(walker, context) == null));
+		spawner.setParty(77L, 0L);
+		check("a party member on an H hunt is still played live (the party fights the spawn)", !ColdLife.staysCold(spawner, context) && (ColdLife.liveHunt(spawner, context) != null));
+		spawner.setParty(0L, 0L);
+		ColdLife.setScriptSpawns(null);
+		java.nio.file.Files.delete(spawnTable);
+		check("without the table it stays cold again", ColdLife.staysCold(spawner, context) && (ColdLife.liveHunt(spawner, context) == null));
 
 		// A row whose quest place is gone is not stuck on the runner, and gets no free class change: the flat timer finishes it.
 		final ColdBot lost = bot(20, "Near Woods", 20_000L, 10L, 2L, 5000);
@@ -3246,6 +3260,46 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("the lesson is logged", log.stream().anyMatch(e -> e.text().equals("Learned 5 skill levels from its trainer in Alpha for 750 SP, buying 1 spellbook for 500 adena")));
 		check("then heads back out", ColdLife.TO_ZONE.equals(bot.getActivity()));
 
+		// SkillWindowLearning off: nothing is learned in the field (the bot above kept its SP until it reached the trainer).
+		// On: the same bot learns where it stands, paying SP and the book once, and plans no trip; autopilot (negative id) keeps main's behaviour.
+		final ColdBot window = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+		window.setClassId(18);
+		window.setSkills("");
+		window.setSp(1000L);
+		final ColdBot pilot = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+		pilot.setId(-1);
+		pilot.setClassId(18);
+		pilot.setSkills("");
+		pilot.setSp(1000L);
+		ColdLife.setSkillWindow(true);
+		try
+		{
+			final List<DecisionLog.Event> windowLog = new ArrayList<>();
+			ColdLife.advance(window, 0L, 0L, context, windowLog);
+			ColdLife.advance(window, 0L, 0L, context, windowLog);
+			check("skill window: learns in the field, SP and the book charged once", "100:1,101:2,102:1,104:1".equals(window.getSkills()) && (window.getSp() == 250L) && (window.getAdena() == 20_000L - 500L));
+			check("skill window: no trainer trip, no town", ColdLife.HUNTING.equals(window.getActivity()) && windowLog.stream().anyMatch(e -> e.text().equals("Learned 5 skill levels from its skill window for 750 SP, buying 1 spellbook for 500 adena")));
+			final ColdBot dead = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+			dead.setClassId(18);
+			dead.setSkills("");
+			dead.setSp(1000L);
+			dead.setActivity(ColdLife.DEAD);
+			ColdLife.advance(dead, 0L, 0L, context, new ArrayList<>());
+			check("skill window: a dead bot learns nothing and is not charged", (dead.getSp() == 1000L) && "".equals(dead.getSkills()) && (dead.getAdena() == 20_000L));
+			ColdLife.advance(pilot, 0L, 0L, context, new ArrayList<>());
+			check("skill window: autopilot behaves as on main (trip, nothing learned in the field)", ColdLife.ESCAPING.equals(pilot.getActivity()) && (pilot.getSp() == 1000L) && "".equals(pilot.getSkills()));
+		}
+		finally
+		{
+			ColdLife.setSkillWindow(false);
+		}
+		final ColdBot off = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
+		off.setClassId(18);
+		off.setSkills("");
+		off.setSp(1000L);
+		ColdLife.advance(off, 0L, 0L, context, new ArrayList<>());
+		check("skill window off: nothing learned in the field", (off.getSp() == 1000L) && "".equals(off.getSkills()) && (off.getAdena() == 20_000L));
+
 		// A skill or two is no reason for a trip.
 		final ColdBot few = bot(12, "Near Woods", 20_000L, 10L, 2L, 5000);
 		few.setClassId(18);
@@ -3272,6 +3326,51 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("it walks to the guild master in its town", ColdLife.TRAINER.equals(local.getActivity()) && (local.getLeg().to().y() == 900) && "Alpha".equals(local.getTown()));
 		LivingTravelTest.runUntil(local, now, home, localLog, b -> !ColdLife.TRAINER.equals(b.getActivity()));
 		check("and learns there", "100:1,101:2,102:1,104:1".equals(local.getSkills()) && localLog.stream().anyMatch(e -> e.text().startsWith("Learned 5 skill levels from its trainer in Alpha")));
+	}
+
+	/** A live bot's kill of a monster its starter quest needs moves that quest along, and a hunt whose monsters have no spawn stays cold. */
+	static void testStarterLiveKills() throws Exception
+	{
+		final ColdLife.Context base = gearContext();
+		final QuestBook book = QuestBook.load(java.nio.file.Path.of("dist/game/modules/living-population/data/quests.xml"), java.nio.file.Path.of("dist/game/modules/living-population/data/quest_places.xml"));
+		final ColdLife.Context context = new ColdLife.Context(base.catalog(), base.supply(), base.travel(), base.priceBook(), base.occupancy(), base.random(), base.risk(), base.expToNext(), base.classQuestMs(), base.skills(), base.gear(), base.combat(), base.workshop(), null, new ColdLife.Quests(book, 3, 0.25));
+		final ColdBot bot = bot(10, "Hunt", 1000L, 10L, 2L, 5000);
+		bot.getQuests().take(book.quest(260)); // Orc Hunting: hand in at 10 items
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		ColdLife.killQuests(bot, 99999, context, events);
+		check("a kill of a monster no quest needs changes nothing", (QuestBook.collected(bot.getQuests().progress(260)) == 0) && events.isEmpty());
+		for (int i = 0; i < 80; i++)
+		{
+			ColdLife.killQuests(bot, 20468, context, events);
+		}
+		check("kills of its monster roll the quest item", QuestBook.collected(bot.getQuests().progress(260)) >= 10);
+		check("it says once that the quest is ready", events.stream().filter(e -> "quest-ready-260".equals(e.key())).count() == 1);
+		check("the book's monsters are what the live kill listens on", ColdLife.bookMonsters(book).contains(20468) && !ColdLife.bookMonsters(book).contains(99999));
+		final ColdBot open = bot(10, "Open", 1000L, 10L, 2L, 5000);
+		open.getQuests().take(book.quest(260));
+		check("an open quest whose monsters are spawned does not keep it cold", !ColdLife.staysCold(open, context));
+		ColdLife.setSpawnedMonsters(id -> false);
+		try
+		{
+			check("an open quest whose monsters have no spawn is played cold", ColdLife.staysCold(open, context));
+			check("a bot with no quest open is not held cold by it", !ColdLife.staysCold(bot(10, "Free", 1000L, 10L, 2L, 5000), context));
+		}
+		finally
+		{
+			ColdLife.setSpawnedMonsters(null);
+		}
+	}
+
+	/** The shops a town visit goes to because it buys there: the grocer for supplies. */
+	static void testVisitStops() throws Exception
+	{
+		final ColdLife.Context context = gearContext();
+		final ZoneCatalog.Town alpha = context.catalog().town("Alpha");
+		final ColdBot needy = bot(15, "Needy", 50_000L, 0L, 0L, 5000); // no potions, no shots, money to buy them
+		check("a bot short of supplies with money visits the grocer", ColdLife.visitStops(needy, alpha, context).contains(alpha.grocer()));
+		final ColdBot broke = bot(15, "Broke", 0L, 0L, 0L, 5000);
+		check("a bot with nothing to spend visits no shop for supplies", !ColdLife.visitStops(broke, alpha, context).contains(alpha.grocer()));
+		check("no town gives no stops", ColdLife.visitStops(needy, null, context).isEmpty());
 	}
 
 	/** Miss Queen's weapon exchange coupons: once each, the weapon of her list that suits the class, and a swap. */

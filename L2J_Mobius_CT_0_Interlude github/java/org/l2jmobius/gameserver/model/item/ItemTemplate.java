@@ -44,6 +44,7 @@ import org.l2jmobius.gameserver.model.item.type.CrystalType;
 import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.model.item.type.ItemType;
 import org.l2jmobius.gameserver.model.item.type.MaterialType;
+import org.l2jmobius.gameserver.model.olympiad.OlympiadRewardRules;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.model.stats.functions.AbstractFunction;
@@ -739,6 +740,21 @@ public abstract class ItemTemplate extends ListenersContainer
 			}
 			
 			return false;
+		}
+		
+		// Retail rule (option): only shots, Echo Crystals, Energy Stones and fireworks can be used in Olympiad.
+		if (OlympiadConfig.OLYMPIAD_RETAIL_ITEM_RULE && creature.isPlayer() && creature.asPlayer().isInOlympiadMode())
+		{
+			final ActionType action = getDefaultAction();
+			final boolean shot = (action == ActionType.SOULSHOT) || (action == ActionType.SPIRITSHOT) || (action == ActionType.SUMMON_SOULSHOT) || (action == ActionType.SUMMON_SPIRITSHOT);
+			if (!OlympiadRewardRules.isRetailMatchItem(_bodyPart != BodyPart.NONE, shot, _itemId))
+			{
+				if (sendMessage)
+				{
+					creature.sendPacket(SystemMessageId.YOU_CANNOT_USE_THAT_ITEM_IN_A_GRAND_OLYMPIAD_GAMES_MATCH);
+				}
+				return false;
+			}
 		}
 		
 		if (!isConditionAttached())

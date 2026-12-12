@@ -68,6 +68,7 @@ public class Area implements ITargetTypeHandler
 		}
 		
 		final int maxTargets = skill.getAffectLimit();
+		final Skill.AreaCap cap = new Skill.AreaCap(creature, targetList, maxTargets);
 		World.getInstance().forEachVisibleObject(creature, Creature.class, obj ->
 		{
 			if (!(obj.isAttackable() || obj.isPlayable()) || (obj == origin))
@@ -82,7 +83,7 @@ public class Area implements ITargetTypeHandler
 					return;
 				}
 				
-				if ((maxTargets > 0) && (targetList.size() >= maxTargets))
+				if (cap.reached(obj))
 				{
 					return;
 				}

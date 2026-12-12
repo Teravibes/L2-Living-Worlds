@@ -791,6 +791,58 @@ public class Skill
 	}
 	
 	/**
+	 * Area target cap of one cast, with a running count instead of a recount of the list per candidate. For a player caster only non-playable targets count
+	 * toward the cap and playable targets (players, summons, pets) are never refused; for any other caster every target counts.
+	 */
+	public static final class AreaCap
+	{
+		private final boolean _playerCaster;
+		private final int _max;
+		private int _count;
+		
+		/**
+		 * @param caster the skill caster
+		 * @param targetList the targets collected before the area loop (counted once here)
+		 * @param maxTargets the cap, 0 or less for none
+		 */
+		public AreaCap(Creature caster, List<WorldObject> targetList, int maxTargets)
+		{
+			_playerCaster = caster.isPlayer();
+			_max = maxTargets;
+			for (WorldObject obj : targetList)
+			{
+				if (!_playerCaster || !obj.isPlayable())
+				{
+					_count++;
+				}
+			}
+		}
+		
+		/**
+		 * Call right before the candidate is added to the target list: a {@code false} answer counts it as added.
+		 * @param candidate the target about to be added
+		 * @return {@code true} if the candidate must not be added
+		 */
+		public boolean reached(WorldObject candidate)
+		{
+			if (_max <= 0)
+			{
+				return false;
+			}
+			if (_playerCaster && candidate.isPlayable())
+			{
+				return false;
+			}
+			if (_count >= _max)
+			{
+				return true;
+			}
+			_count++;
+			return false;
+		}
+	}
+	
+	/**
 	 * @return the fewest targets its area cap lets it hit (the affectLimit minimum), {@link Integer#MAX_VALUE} for a skill with no cap
 	 */
 	public int getAffectLimitMin()

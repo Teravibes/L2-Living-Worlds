@@ -86,6 +86,67 @@ public final class TownErrands
 		return Collections.unmodifiableList(stops);
 	}
 
+	/**
+	 * The stops of a visit whose purchases are known: the shops it buys from first (whatever order), at most one random extra stop to browse, then the
+	 * gatekeeper. A visit that buys nothing it knows of is {@link #plan(Town, RandomGenerator)}.
+	 * @param town the town
+	 * @param buys the shop points it buys from this visit (a point the town's gatekeeper stands at is left to the last stop)
+	 * @param random the dice
+	 * @return the NPC positions to visit in order
+	 */
+	public static List<Point> plan(Town town, List<Point> buys, RandomGenerator random)
+	{
+		if ((town == null) || buys.isEmpty())
+		{
+			return plan(town, random);
+		}
+		final List<Point> stops = new ArrayList<>(new LinkedHashSet<>(buys));
+		stops.remove(town.gatekeeper());
+		final List<Point> pool = extras(town);
+		pool.removeAll(stops);
+		if (!pool.isEmpty() && (random.nextInt(100) >= NO_EXTRA_PERCENT))
+		{
+			stops.add(pool.remove(random.nextInt(pool.size())));
+		}
+		Collections.shuffle(stops, random);
+		if (town.gatekeeper() != null)
+		{
+			stops.add(town.gatekeeper());
+		}
+		return Collections.unmodifiableList(stops);
+	}
+
+	/**
+	 * @param town the town
+	 * @param spawns the spawns of one kind of NPC
+	 * @return the spawn nearest the town's gatekeeper (or its grocer) within {@link #EXTRA_RANGE} of it, or null when none stands that near
+	 */
+	public static Point managerNear(Town town, List<Point> spawns)
+	{
+		final Point anchor = (town == null) ? null : ((town.gatekeeper() != null) ? town.gatekeeper() : town.grocer());
+		Point best = null;
+		for (Point spawn : spawns)
+		{
+			if ((anchor != null) && (spawn.distance(anchor) <= EXTRA_RANGE) && ((best == null) || (spawn.distance(anchor) < best.distance(anchor))))
+			{
+				best = spawn;
+			}
+		}
+		return best;
+	}
+
+	/** @return the stops with one more before the gatekeeper (at the end when the last stop is not the gatekeeper), unchanged when it is already among them */
+	public static List<Point> withStop(List<Point> stops, Point stop, Point gatekeeper)
+	{
+		if (stops.contains(stop))
+		{
+			return stops;
+		}
+		final List<Point> out = new ArrayList<>(stops);
+		out.add(((gatekeeper != null) && !out.isEmpty() && out.get(out.size() - 1).equals(gatekeeper)) ? (out.size() - 1) : out.size(), stop);
+		return Collections.unmodifiableList(out);
+	}
+
 	/** @return the town's shops, class masters and trainers near its grocer or gatekeeper, each once, without those two */
 	public static List<Point> extras(Town town)
 	{

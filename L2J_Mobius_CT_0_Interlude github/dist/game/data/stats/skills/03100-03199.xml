@@ -2353,7 +2353,7 @@
 		<icon>icon.skill3123</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<element>0</element> <!-- Fire -->
@@ -2389,7 +2389,7 @@
 		<icon>icon.skill3123</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<element>1</element> <!-- Water -->
@@ -2425,7 +2425,7 @@
 		<icon>icon.skill3123</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<element>2</element> <!-- Wind -->
@@ -2461,7 +2461,7 @@
 		<icon>icon.skill3123</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<element>3</element> <!-- Earth -->
@@ -2497,7 +2497,7 @@
 		<icon>icon.skill3123</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<element>4</element> <!-- Holy -->
@@ -2533,7 +2533,7 @@
 		<icon>icon.skill3123</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<element>5</element> <!-- Dark -->
@@ -2569,7 +2569,7 @@
 		<icon>icon.skill3123</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<hitTime>5000</hitTime>

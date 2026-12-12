@@ -1144,6 +1144,28 @@ public class LivingPopulationManager
 		_handoff.releaseDraft(bot);
 	}
 
+	/** Adds a line to a living bot's decision log (a war battle's entry and exit). Any thread. */
+	public void logBotDecision(long botId, String text)
+	{
+		final ColdBot bot = botById(botId);
+		if (bot != null)
+		{
+			bot.getDecisions().add(LivingClock.now(), null, text);
+		}
+	}
+
+	/** Holds a hot living bot for a war battle (see {@link HotColdHandoff#holdForWar}). Game thread. */
+	public boolean holdForWar(Player bot)
+	{
+		return _handoff.holdForWar(bot);
+	}
+
+	/** Lets a war-held bot go (see {@link HotColdHandoff#releaseWar}). Game thread. */
+	public void releaseWar(Player bot)
+	{
+		_handoff.releaseWar(bot);
+	}
+
 	/** The gear each bot wore before a test set was put on it (the test-gear module), by bot id; saved so a release after a restart restores it. */
 	/** Whether each held bot had claimed its newbie reward before its test set (the set's stock marks it claimed); given back on a release, saved with the gear. */
 
@@ -1168,14 +1190,23 @@ public class LivingPopulationManager
 	 */
 	public boolean isLivingBot(int objectId)
 	{
+		return botOfCharacter(objectId) != null;
+	}
+
+	/**
+	 * @param objectId a character's object id
+	 * @return the living bot that character belongs to, or null
+	 */
+	public ColdBot botOfCharacter(int objectId)
+	{
 		for (ColdBot bot : _bots)
 		{
 			if (bot.getCharId() == objectId)
 			{
-				return true;
+				return bot;
 			}
 		}
-		return false;
+		return null;
 	}
 
 	/**
@@ -3684,15 +3715,24 @@ public class LivingPopulationManager
 		_give.setEnabled(enabled);
 	}
 
-	/** Listens on the templates of the quest monsters, as a quest script's addKillId does, so the game reports their kills without listening to every kill. */
+	/**
+	 * Listens on the templates of the quest monsters, as a quest script's addKillId does, so the game reports their kills without listening to every kill:
+	 * the class quest runner's monsters and those the starter quest book's quests hunt. One listener per template, one entry point ({@link HotColdHandoff#questKill}),
+	 * so a monster both cover is not counted twice.
+	 */
 	private void listenForQuestKills(ColdQuest.Data quests)
 	{
-		for (int id : quests.monsters())
+		final java.util.Set<Integer> ids = new java.util.TreeSet<>(ColdLifeQuests.bookMonsters(_questBook));
+		if (quests != null)
+		{
+			ids.addAll(quests.monsters());
+		}
+		for (int id : ids)
 		{
 			final NpcTemplate template = NpcData.getInstance().getTemplate(id);
 			if (template != null)
 			{
-				final Consumer<OnAttackableKill> kill = event -> _handoff.questKill(event.getAttacker(), id);
+				final Consumer<OnAttackableKill> kill = event -> _handoff.questKill(event.getAttacker(), id, event.getTarget());
 				_questKillListeners.add(template.addListener(new ConsumerEventListener(template, EventType.ON_ATTACKABLE_KILL, kill, this)));
 			}
 		}
@@ -5112,7 +5152,7 @@ public class LivingPopulationManager
 		final LivingClans clans = _clans;
 		if (clans != null)
 		{
-			clans.tick(now, _bots, _worldActivities.clanHost(life));
+			clans.tick(now, _bots, _worldActivities.clanHost(life, () -> combat.enabled() ? _raidRuntime.raidHost(combat) : null));
 			if (((life == null) || !combat.enabled()) && clans.dropQuests()) // switched off (not the gear table still loading)
 			{
 				releaseClanQuests(clans); // clan quests are off now: a run held over a restart lets its members go
@@ -7772,6 +7812,11 @@ public class LivingPopulationManager
 			final long unit = Math.max(0L, (unsold > 0) ? ((storage.vendorPrice(listing.itemId()) * unsold) / 100L) : storage.traderPrice(listing.itemId()));
 			final long adena = ((unit > 0L) && (listing.count() > (ColdEconomy.MAX_ADENA / unit))) ? ColdEconomy.MAX_ADENA : (unit * listing.count());
 			payOwner(listing.owner(), adena, EconomyLedger.Flow.TRADER_SALES, listing.town());
+			final long boost = (listing.owner() < 0L) ? AdenaBoost.extra(adena) : 0L; // a hunter's own loot (FPC-688)
+			if ((boost > 0L) && (TownStock.payee(listing.owner()) != TownStock.TRADER))
+			{
+				payOwner(TownStock.payee(listing.owner()), boost, EconomyLedger.Flow.ADENA_BOOST, listing.town());
+			}
 			paid.merge(TownStock.payee(listing.owner()), adena, Long::sum);
 		}
 		if (!paid.isEmpty())

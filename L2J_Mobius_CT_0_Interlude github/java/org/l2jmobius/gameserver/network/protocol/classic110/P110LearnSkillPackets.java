@@ -2,18 +2,25 @@ package org.l2jmobius.gameserver.network.protocol.classic110;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiPredicate;
 
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
+import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
+import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.instance.Fisherman;
 import org.l2jmobius.gameserver.network.clientpackets.ClientPacket;
 import org.l2jmobius.gameserver.network.clientpackets.RequestAcquireSkill;
+import org.l2jmobius.gameserver.network.clientpackets.RequestAcquireSkillInfo;
 import org.l2jmobius.gameserver.model.skill.enums.AcquireSkillType;
 import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
 import org.l2jmobius.gameserver.network.GameClient;
+import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.network.serverpackets.AcquireSkillDone;
 import org.l2jmobius.gameserver.network.serverpackets.AcquireSkillInfo;
 import org.l2jmobius.gameserver.network.serverpackets.AcquireSkillList;
@@ -25,6 +32,146 @@ import static org.l2jmobius.gameserver.network.protocol.classic110.P110Fields.*;
 public final class P110LearnSkillPackets
 {
     private P110LearnSkillPackets() { }
+
+    /** Optional module hook for trainerless Classic class learning; {id, level}, true when learned. Null = off. */
+    private static volatile BiPredicate<Player, int[]> _skillWindowLearn;
+
+    /** Registers (or with null removes) the module that learns class skills requested from the Classic Alt+K window. */
+    public static void setSkillWindowLearning(BiPredicate<Player, int[]> learn)
+    {
+        _skillWindowLearn = learn;
+    }
+
+    /** Rows of the Classic skill window: learnable now plus the next class skills (Zaken getNextAvailableSkills). */
+    private static List<SkillLearn> windowRows(Player player)
+    {
+        final List<SkillLearn> rows = new ArrayList<>();
+        // Zaken sends an empty list while the player is changing class.
+        if (player.isChangingClass()) return rows;
+        final PlayerClass learningClass = player.getLearningClass();
+        final SkillTreeData trees = SkillTreeData.getInstance();
+        rows.addAll(trees.getAvailableSkills(player, learningClass, false, false));
+        final var tree = trees.getCompleteClassSkillTree(learningClass);
+        final int minLevelForNewSkill = trees.getMinLevelForNewSkill(player, tree);
+        if (minLevelForNewSkill > 0)
+        {
+            for (SkillLearn skill : tree.values())
+            {
+                // shortcut: no removed-skill rows, Interlude skill trees define none, upgrade if they ever do.
+                if ((skill.getGetLevel() > PlayerConfig.PLAYER_MAXIMUM_LEVEL) || !skill.isLearnedByNpc() || (minLevelForNewSkill > skill.getGetLevel())) continue;
+                final int known = player.getSkillLevel(skill.getSkillId());
+                if ((known > 0) ? (known == (skill.getSkillLevel() - 1)) : (skill.getSkillLevel() == 1)) rows.add(skill);
+            }
+        }
+        return rows;
+    }
+
+    private static SkillLearn windowRow(Player player, int id, int level)
+    {
+        for (SkillLearn row : windowRows(player))
+            if ((row.getSkillId() == id) && (row.getSkillLevel() == level)) return row;
+        return null;
+    }
+
+    private static boolean classic(Player player)
+    {
+        final GameClient client = player.getClient();
+        return (client != null) && (client.getProtocolProfile() == ProtocolProfile.CLASSIC_110);
+    }
+
+    /** Called after every skill list send: gives Classic clients the Alt+K Learn tab list while a module is registered. */
+    public static void skillListSent(Player player)
+    {
+        if ((_skillWindowLearn == null) || !classic(player)) return;
+        player.sendPacket(new WindowList(player, windowRows(player)));
+    }
+
+    private static final class WindowList extends P110ServerPacket
+    {
+        private final Player _player;
+        private final List<SkillLearn> _rows;
+
+        private WindowList(Player player, List<SkillLearn> rows)
+        {
+            _player = player;
+            _rows = rows;
+        }
+
+        @Override
+        public void writeImpl(GameClient client, WritableBuffer buffer)
+        {
+            buffer.writeByte(0x90);
+            buffer.writeShort(_rows.size());
+            for (SkillLearn skill : _rows)
+            {
+                buffer.writeInt(skill.getSkillId());
+                buffer.writeShort(skill.getSkillLevel());
+                buffer.writeLong(skill.getCalculatedLevelUpSp(_player.getPlayerClass(), _player.getLearningClass()));
+                buffer.writeByte(skill.getGetLevel());
+                buffer.writeByte(0); // Dual class level.
+                buffer.writeByte(skill.getRequiredItems().size());
+                for (ItemHolder item : skill.getRequiredItems())
+                {
+                    buffer.writeInt(item.getId());
+                    buffer.writeLong(item.getCount());
+                }
+                buffer.writeByte(0); // Removed skills.
+            }
+        }
+    }
+
+    private static final class ClassInfo extends P110ServerPacket
+    {
+        private final Player _player;
+        private final SkillLearn _skill;
+
+        private ClassInfo(Player player, SkillLearn skill)
+        {
+            _player = player;
+            _skill = skill;
+        }
+
+        @Override
+        public void writeImpl(GameClient client, WritableBuffer buffer)
+        {
+            buffer.writeByte(0xFE); buffer.writeShort(0xFC);
+            buffer.writeInt(_skill.getSkillId());
+            buffer.writeInt(_skill.getSkillLevel());
+            buffer.writeLong(_skill.getCalculatedLevelUpSp(_player.getPlayerClass(), _player.getLearningClass()));
+            buffer.writeShort(_skill.getGetLevel());
+            buffer.writeShort(0); // Dual class level.
+            buffer.writeInt(_skill.getRequiredItems().size());
+            for (ItemHolder item : _skill.getRequiredItems())
+            {
+                buffer.writeInt(item.getId());
+                buffer.writeLong(item.getCount());
+            }
+            buffer.writeInt(0); // Removed skills.
+        }
+    }
+
+    /** Classic answers class skill info with FE:FC and no trainer while a module handles window learning. */
+    public static ClientPacket acquireInfoRequest()
+    {
+        return new ClassInfoRequest();
+    }
+
+    private static final class ClassInfoRequest extends RequestAcquireSkillInfo
+    {
+        @Override
+        protected void runImpl()
+        {
+            if ((_skillWindowLearn == null) || (value(this, "_skillType") != AcquireSkillType.CLASS))
+            {
+                super.runImpl();
+                return;
+            }
+            final Player player = getPlayer();
+            if (player == null) return;
+            final SkillLearn row = windowRow(player, intValue(this, "_id"), intValue(this, "_level"));
+            if (row != null) player.sendPacket(new ClassInfo(player, row));
+        }
+    }
 
     private static int classicType(AcquireSkillType type)
     {
@@ -64,15 +211,26 @@ public final class P110LearnSkillPackets
             synchronized (player)
             {
                 final Npc trainer = player.getLastFolkNPC();
-                if ((trainer == null) || !trainer.isNpc() || (!trainer.canInteract(player) && !player.isGM())) return;
                 final AcquireSkillType type = (AcquireSkillType) value(this, "_skillType");
+                if ((trainer == null) || !trainer.isNpc() || (!trainer.canInteract(player) && !player.isGM()))
+                {
+                    final BiPredicate<Player, int[]> window = _skillWindowLearn;
+                    if ((window != null) && (type == AcquireSkillType.CLASS)) window.test(player, new int[]{intValue(this, "_id"), intValue(this, "_level")});
+                    return;
+                }
                 if ((type == AcquireSkillType.CLASS) || (type == AcquireSkillType.FISHING))
                 {
                     final List<SkillLearn> offered;
                     if (type == AcquireSkillType.CLASS)
                     {
                         // Match Folk.showSkillList, including alternate learning classes and native module policy.
-                        if (!trainer.getTemplate().canTeach(player.getLearningClass()) || trainer.getTemplate().getTeachInfo().isEmpty()) return;
+                        if (!trainer.getTemplate().canTeach(player.getLearningClass()) || trainer.getTemplate().getTeachInfo().isEmpty())
+                        {
+                            // Any Folk counts as last NPC (merchants too): this one cannot teach, so the Alt+K window request goes to the hook.
+                            final BiPredicate<Player, int[]> window = _skillWindowLearn;
+                            if (window != null) window.test(player, new int[]{intValue(this, "_id"), intValue(this, "_level")});
+                            return;
+                        }
                         offered = SkillTreeData.getInstance().getAvailableSkills(player, player.getLearningClass(), false, false);
                     }
                     else

@@ -2637,6 +2637,97 @@ final class PhantomLivingAdapter
 		return (gifts == null) ? List.of() : gifts;
 	}
 
+	/** The kinds a player may ask a bot to put on (FPC-687): armor and jewelry; it picks its own weapon and shield. */
+	private static final Set<LivingGear.Kind> ASKED_KINDS = java.util.EnumSet.of(LivingGear.Kind.CHEST, LivingGear.Kind.LEGS, LivingGear.Kind.HEAD, LivingGear.Kind.GLOVES, LivingGear.Kind.FEET, LivingGear.Kind.NECK, LivingGear.Kind.EAR, LivingGear.Kind.RING);
+
+	/**
+	 * A real player asked a hot Living Population bot to put on armor or jewelry it was given (FPC-687, LivingGifts.ask). Unlike
+	 * {@link #livingWearGifts} the bot's own taste is left out: the set and armor type rules and the "a lot weaker" check do
+	 * not hold. Only a gift (an item id in {@code gifts}) goes on, only armor and jewelry, only up to the grade its level
+	 * allows and only what the character can equip. The worn gift then keeps its slot as any worn gift does (LivingGear.giftLocked).
+	 * Game thread.
+	 * @param phantom the bot
+	 * @param gifts the item ids real players gave it, oldest first
+	 * @param raw item facts at +0
+	 * @param what the item name or id asked for, empty for its newest gift
+	 * @return what it did
+	 */
+	public LivingGifts.WearResult livingWearAsked(Player phantom, List<Integer> gifts, LivingGear.Items raw, String what)
+	{
+		if (_mgr._livingFishing.containsKey(phantom.getObjectId()) || phantom.isMounted() || _mgr._livingMounts.containsKey(phantom.getObjectId()))
+		{
+			return new LivingGifts.WearResult(0, null, "I can't change right now, ask me again in a moment");
+		}
+		final String query = (what == null) ? "" : what.trim().toLowerCase(java.util.Locale.ROOT);
+		int queryId = -1;
+		if (query.matches("\\d{1,6}"))
+		{
+			queryId = Integer.parseInt(query);
+		}
+		Item chosen = null;
+		Item worn = null;
+		boolean heldNotGift = false;
+		int best = -1;
+		for (Item item : new ArrayList<>(phantom.getInventory().getItems()))
+		{
+			if (!item.isEquipable() || inLivingStore(phantom, item.getObjectId()))
+			{
+				continue;
+			}
+			final String name = item.getName().toLowerCase(java.util.Locale.ROOT);
+			final boolean exact = (item.getId() == queryId) || name.equals(query);
+			if (!query.isEmpty() && !exact && !name.contains(query))
+			{
+				continue;
+			}
+			final int rank = gifts.lastIndexOf(item.getId());
+			if (rank < 0)
+			{
+				heldNotGift |= !query.isEmpty();
+				continue;
+			}
+			if (item.isEquipped())
+			{
+				worn = (worn == null) ? item : worn;
+				continue;
+			}
+			final int score = rank + (exact ? 1_000_000 : 0);
+			if (score > best)
+			{
+				best = score;
+				chosen = item;
+			}
+		}
+		if (chosen == null)
+		{
+			if (worn != null)
+			{
+				return new LivingGifts.WearResult(worn.getId(), worn.getName(), "I'm already wearing it");
+			}
+			return new LivingGifts.WearResult(0, null, heldNotGift ? "I only change into gear someone gave me" : (query.isEmpty() ? "I don't have anything you gave me to put on" : "I don't have that"));
+		}
+		final LivingGear.Piece piece = raw.piece(chosen.getId());
+		if ((piece == null) || !ASKED_KINDS.contains(piece.kind()))
+		{
+			return new LivingGifts.WearResult(chosen.getId(), chosen.getName(), ((piece != null) && ((piece.kind() == LivingGear.Kind.WEAPON) || (piece.kind() == LivingGear.Kind.SHIELD))) ? "I pick my own weapon and shield, but I'll keep it safe" : "it isn't something I can wear");
+		}
+		if (piece.grade() > LivingGear.allowedGrade(phantom.getLevel()))
+		{
+			return new LivingGifts.WearResult(chosen.getId(), chosen.getName(), LivingGear.gradeName(piece.grade()) + " grade is above what I can wear at my level");
+		}
+		if (!canEquip(phantom, chosen.getTemplate()))
+		{
+			return new LivingGifts.WearResult(chosen.getId(), chosen.getName(), "I can't equip it");
+		}
+		phantom.getInventory().equipItem(chosen);
+		if (!chosen.isEquipped())
+		{
+			return new LivingGifts.WearResult(chosen.getId(), chosen.getName(), "it wouldn't go on");
+		}
+		showLivingLook(phantom);
+		return new LivingGifts.WearResult(chosen.getId(), chosen.getName(), null);
+	}
+
 	/**
 	 * Goes through what a hot Living Population bot picked up: it puts on the pieces that are better than what it wears
 	 * and that its class uses (the same rules as a cold bot's drops), and, when {@code sell} is set, turns the rest of its

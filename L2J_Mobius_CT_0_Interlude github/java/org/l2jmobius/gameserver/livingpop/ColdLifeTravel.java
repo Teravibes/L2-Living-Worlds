@@ -193,7 +193,9 @@ final class ColdLifeTravel
 		}
 
 		final boolean emergency = bot.isEmergencyTrip(); // a hot bot that ran from a train wants town now, whatever the plan says: no area walk, no wait
+		final boolean unstuck = bot.isUnstuckTrip(); // the stuck watchdog's escape: town by scroll, or free by the server's own return when it has none
 		bot.setEmergencyTrip(false);
+		bot.setUnstuckTrip(false);
 		if (!emergency && waits && plan.considered().stream().noneMatch(c -> (c.goal() == GoalPlanner.Goal.TOWN) && c.available()))
 		{
 			// The cooldown between two areas of one ground holds whichever way the move would go: an area it cannot walk to (too far, another
@@ -211,15 +213,20 @@ final class ColdLifeTravel
 		// Its off-hours (DowntimePercent): a hunter that has nothing else in town goes there anyway and hangs out (see finishErrands).
 		final long offUntil = ((bot.getParty() == 0L) && !bearsCursed(bot) && !onClassQuest(bot)) ? offDutyUntil(bot, now) : 0L; // a cursed weapon's bearer, or a bot on its class change quest, takes no off-hours
 		final boolean offTrip = (offUntil - now) >= DOWNTIME_TRIP_MIN_MS; // a window nearly over is not worth a scroll or a fee
-		if (((plan.chosen().goal() == GoalPlanner.Goal.HUNT) && !offTrip && !emergency) || (town == null) || (bot.isHoldTrip() && !emergency)) // a flagged hot bot plans all but the trip
+		final boolean olympiad = bot.isOlympiadTrip(); // a hot noble picked for the Olympiad goes to town to sign up, by the usual rule for a scroll or a walk
+		if (HandoffPolicy.huntsOn(plan.chosen().goal() == GoalPlanner.Goal.HUNT, offTrip, emergency, olympiad) || (town == null) || (bot.isHoldTrip() && !emergency)) // a flagged hot bot plans all but the trip
 		{
 			return;
 		}
-		final ZoneCatalog.Route home = homeVisit(bot, town, context); // a custom bot's home town, when it can afford the way there
+		final ZoneCatalog.Route home = unstuck ? null : homeVisit(bot, town, context); // a custom bot's home town, when it can afford the way there
 		final Town visit = (home == null) ? town : home.last();
 		if (emergency && (plan.chosen().goal() == GoalPlanner.Goal.HUNT))
 		{
 			events.add(new DecisionLog.Event(null, "Ran from a train of monsters: heads to " + visit.name() + " now"));
+		}
+		else if (olympiad && (plan.chosen().goal() == GoalPlanner.Goal.HUNT))
+		{
+			events.add(new DecisionLog.Event(null, "Heads to " + visit.name() + " to sign up for the Grand Olympiad"));
 		}
 		else if (plan.chosen().goal() == GoalPlanner.Goal.HUNT)
 		{
@@ -228,19 +235,21 @@ final class ColdLifeTravel
 
 		final Point from = point(bot);
 		bot.setTown(visit.name());
+		bot.setOlympiadTrip(false); // the visit is planned
 		// On foot a bot heads straight for the shops; a scroll lands it at the town's arrival point.
 		final Point shops = shopsOf(visit);
 		final boolean viaGatekeeper = (home != null) && usesEscape(bot, visit, context); // not the walk home (a town that close is reached on foot)
-		if ((emergency && (bot.getEscapes() > 0)) || usesEscape(bot, visit, context)) // a bot that ran from a train reads its scroll, it does not walk back through it
+		if ((emergency && (bot.getEscapes() > 0)) || usesEscape(bot, visit, context) || unstuck) // a bot that ran from a train reads its scroll, it does not walk back through it
 		{
-			bot.setEscapes(bot.getEscapes() - 1);
+			final boolean free = unstuck && (bot.getEscapes() <= 0); // an unstuck return with no scroll costs none
+			bot.setEscapes(Math.max(0L, bot.getEscapes() - 1));
 			bot.setActivity(ESCAPING);
 			// The bot stands still while the scroll is cast, then appears at the town's arrival point (arriveInTown).
 			bot.setLeg(TravelLeg.stay(from, now, context.travel().escapeCastMs()));
 			final long homeFee = viaGatekeeper ? home.fee() : 0L; // the scroll takes it to the nearest town, the gatekeepers on home
 			bot.setAdena(bot.getAdena() - homeFee);
 			EconomyLedger.get().money(EconomyLedger.Flow.TELEPORTS, bot, visit.name(), homeFee);
-			events.add(new DecisionLog.Event(null, "Used a Scroll of Escape to " + (!viaGatekeeper ? visit.name() : (town.name() + ", then the gatekeeper home to " + visit.name() + ((homeFee > 0) ? (" for " + DecisionLog.num(homeFee) + " adena") : ""))) + " (" + DecisionLog.num(bot.getEscapes()) + " left)"));
+			events.add(new DecisionLog.Event(null, (free ? "Is stuck with no Scroll of Escape: the server's return takes it to " : "Used a Scroll of Escape to ") + (!viaGatekeeper ? visit.name() : (town.name() + ", then the gatekeeper home to " + visit.name() + ((homeFee > 0) ? (" for " + DecisionLog.num(homeFee) + " adena") : ""))) + " (" + DecisionLog.num(bot.getEscapes()) + " left)"));
 		}
 		else if (!catalog.sameLand(from, shops))
 		{

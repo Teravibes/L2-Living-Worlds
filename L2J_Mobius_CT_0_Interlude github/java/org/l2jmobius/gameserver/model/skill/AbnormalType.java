@@ -440,4 +440,32 @@ public enum AbnormalType
 	{
 		return this == NONE;
 	}
+	
+	/**
+	 * Retail chain-CC group: while a target is under one of these, a new effect of the same group does not land.
+	 * @return 1 for sleep, 2 for hold (magical and physical root), 3 for paralysis, 0 for any other type
+	 */
+	public int mezGroup()
+	{
+		switch (this)
+		{
+			case SLEEP:
+			{
+				return 1;
+			}
+			case ROOT_MAGICALLY:
+			case ROOT_PHYSICALLY:
+			{
+				return 2;
+			}
+			case PARALYZE:
+			{
+				return 3;
+			}
+			default:
+			{
+				return 0;
+			}
+		}
+	}
 }

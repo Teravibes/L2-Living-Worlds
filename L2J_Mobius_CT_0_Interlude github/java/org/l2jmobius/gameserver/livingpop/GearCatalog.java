@@ -1167,6 +1167,41 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		return prices.getOrDefault(itemId, 0L);
 	}
 
+	/**
+	 * @param town a town
+	 * @param weapons true for the merchants that sell weapons, false for those that sell armor, shields and jewelry
+	 * @return where those merchants of the town stand (their spawn spots)
+	 */
+	@Override
+	public List<Point> merchantsSelling(Town town, boolean weapons)
+	{
+		final List<Point> out = new ArrayList<>();
+		for (ShopList list : shopLists())
+		{
+			if (!near(list.merchants(), town))
+			{
+				continue;
+			}
+			boolean sells = false;
+			for (int itemId : list.prices().keySet())
+			{
+				final LivingGear.Piece piece = piece(itemId);
+				sells |= (piece != null) && ((piece.kind() == LivingGear.Kind.WEAPON) == weapons);
+			}
+			if (sells)
+			{
+				for (Point merchant : list.merchants())
+				{
+					if (!out.contains(merchant) && (close(merchant, town.arrival()) || close(merchant, town.grocer())))
+					{
+						out.add(merchant);
+					}
+				}
+			}
+		}
+		return out;
+	}
+
 	/** The buylists that sell gear (as loaded: stock, custom and module lists), with the spots their merchants stand at. */
 	private List<ShopList> shopLists()
 	{

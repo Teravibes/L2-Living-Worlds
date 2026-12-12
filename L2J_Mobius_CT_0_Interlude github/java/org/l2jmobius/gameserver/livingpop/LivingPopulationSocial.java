@@ -1339,6 +1339,22 @@ final class LivingPopulationSocial
 		{
 			return true; // a command for a gear crafter's trade (any of them since FPC-636): it answered it
 		}
+		final String wear = LivingGifts.wearOnRequest() ? LivingGifts.wearRequest(text) : null;
+		if (wear != null)
+		{
+			// FPC-687: "wear it" / "equip <item>": the live bot puts on armor or jewelry it was given at its next step and answers then
+			sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			if (live == null)
+			{
+				whisper(sender, bot.getName(), "I'm not around you right now. Ask me again when we're together.");
+			}
+			else
+			{
+				LivingGifts.ask(live.getObjectId(), sender, wear);
+			}
+			return true;
+		}
 		final LivingClans clans = _host.clans();
 		if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()) && (LivingChat.asksToJoinClan(text) || (answersRecruiting(bot) && LivingChat.asksToJoin(text))))
 		{

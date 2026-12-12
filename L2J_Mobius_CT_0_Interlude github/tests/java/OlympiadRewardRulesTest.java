@@ -65,6 +65,10 @@ public class OlympiadRewardRulesTest
 
 	public static void main(String[] args)
 	{
+		// Retail item rule: equipping, shots, Echo Crystals, Energy Stone and fireworks pass; a potion does not.
+		check(OlympiadRewardRules.isRetailMatchItem(true, false, 17) && OlympiadRewardRules.isRetailMatchItem(false, true, 1835) && OlympiadRewardRules.isRetailMatchItem(false, false, 5562) && OlympiadRewardRules.isRetailMatchItem(false, false, 5589) && OlympiadRewardRules.isRetailMatchItem(false, false, 6407), "allowed items pass");
+		check(!OlympiadRewardRules.isRetailMatchItem(false, false, 1060), "a healing potion is refused");
+
 		// Reward size.
 		check(OlympiadRewardRules.rewardPoints(true, 50, false, 100) == 50, "a ranked noble gets their own points");
 		check(OlympiadRewardRules.rewardPoints(true, 50, true, 100) == 150, "a new hero gets the hero bonus on top");

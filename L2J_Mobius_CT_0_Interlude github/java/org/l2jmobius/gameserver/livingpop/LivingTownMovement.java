@@ -109,6 +109,10 @@ final class LivingTownMovement
 			}
 			else
 			{
+				if ((entry._olympiadStop != null) && stop.equals(entry._olympiadStop))
+				{
+					_mgr.olympiadAtManager(entry, player, bot); // stood its while at the Grand Olympiad Manager: signs up there
+				}
 				entry._errandStep++;
 			}
 			entry._dwellUntil = 0L;
@@ -196,8 +200,24 @@ final class LivingTownMovement
 		entry._loiterSpot = null;
 		entry._loiterUntil = 0L;
 		entry._gatekeeperTown = null;
+		entry._fishTried = null;
+		entry._olympiadStop = null;
 		final Town town = (bot.getTown() == null) ? null : life.catalog().town(bot.getTown());
-		entry._errands = ColdLife.IN_TOWN.equals(bot.getActivity()) ? TownErrands.plan(town, ThreadLocalRandom.current()) : List.of();
+		entry._errands = ColdLife.IN_TOWN.equals(bot.getActivity()) ? TownErrands.plan(town, ColdLife.visitStops(bot, town, life), ThreadLocalRandom.current()) : List.of(); // the shops it buys from first (what it buys is still settled at the end of the visit)
+		if ((town != null) && ColdLife.IN_TOWN.equals(bot.getActivity()) && (HotColdHandoff.olympiadPick(entry) != null))
+		{
+			final Point manager = HotColdHandoff.olympiadManagerOf(town);
+			if (manager != null)
+			{
+				entry._errands = TownErrands.withStop(entry._errands, manager, town.gatekeeper()); // the Grand Olympiad Manager before the gatekeeper: it signs up there
+				entry._olympiadStop = manager;
+			}
+			else
+			{
+				entry._olympiadWanted = null; // this town has none: the pick lapses
+				bot.setOlympiadTrip(false);
+			}
+		}
 	}
 
 	/** @return whether a bot at its place has stood there its while: a random 5 to 40 seconds from when it got there */

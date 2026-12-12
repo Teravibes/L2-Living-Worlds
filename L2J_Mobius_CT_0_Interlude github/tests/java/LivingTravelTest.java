@@ -47,6 +47,7 @@ import org.l2jmobius.gameserver.livingpop.CrowdRules;
 import org.l2jmobius.gameserver.livingpop.ZoneYield;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
 import org.l2jmobius.gameserver.livingpop.TownCrowd;
+import org.l2jmobius.gameserver.livingpop.HandoffPolicy;
 import org.l2jmobius.gameserver.livingpop.TownErrands;
 import org.l2jmobius.gameserver.livingpop.TownWalks;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
@@ -397,6 +398,11 @@ public class LivingTravelTest extends LivingTestFixtures
 		testTownWalks();
 		testTownErrands();
 		testFreeTeleports();
+		testStuckLadder();
+		testNearestSpot();
+		testPaidGatekeeperHop();
+		testOlympiadStop();
+		testOlympiadTrip();
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -2349,6 +2355,74 @@ public class LivingTravelTest extends LivingTestFixtures
 	}
 
 	/** FPC-333: live bots follow a town's street walks to the shops. */
+	static void testStuckLadder() throws Exception
+	{
+		// The stuck watchdog: a hop at the first threshold, the escape one threshold later, nothing before.
+		final long t = 180_000L;
+		check("not stuck long enough does nothing", HandoffPolicy.stuckAction(0, t - 1, t) == HandoffPolicy.StuckAction.NONE);
+		check("the first threshold hops", HandoffPolicy.stuckAction(0, t, t) == HandoffPolicy.StuckAction.HOP);
+		check("still stuck after the hop does nothing before a second threshold", HandoffPolicy.stuckAction(1, t - 1, t) == HandoffPolicy.StuckAction.NONE);
+		check("a second threshold after the hop escapes", HandoffPolicy.stuckAction(1, t, t) == HandoffPolicy.StuckAction.ESCAPE);
+		check("a watchdog that is off never acts", HandoffPolicy.stuckAction(1, 10 * t, 0) == HandoffPolicy.StuckAction.NONE);
+	}
+
+	static void testNearestSpot() throws Exception
+	{
+		// A bot joining a party goes live beside the calm member nearest its own cold position, not the first in the list.
+		final List<Point> calm = List.of(new Point(10_000, 0, 0), new Point(1_000, 500, 0), new Point(-3_000, 0, 0));
+		check("the nearest calm member to the bot's cold spot is chosen", HandoffPolicy.nearestSpot(0, 0, calm) == 1);
+		check("from the other side it is a different one", HandoffPolicy.nearestSpot(-5_000, 0, calm) == 2);
+		check("no calm member gives none", HandoffPolicy.nearestSpot(0, 0, List.of()) == -1);
+		// An unreachable fishing spot: the next nearest one not yet tried.
+		final Point lakeA = new Point(100, 0, 0);
+		final Point lakeB = new Point(900, 0, 0);
+		final Point lakeC = new Point(5_000, 0, 0);
+		final List<Point> lakes = List.of(lakeC, lakeB, lakeA);
+		check("with none tried the nearest spot is picked", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(), 9_000.0, p -> true).equals(lakeA));
+		check("a tried spot is skipped for the next nearest", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA), 9_000.0, p -> true).equals(lakeB));
+		check("two tried leave the far one", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA, lakeB), 9_000.0, p -> true).equals(lakeC));
+		check("a spot beyond the walk distance is not taken", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA, lakeB), 3_000.0, p -> true) == null);
+		check("a spot across the water (not on its land) is not taken", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA), 9_000.0, p -> !p.equals(lakeB)).equals(lakeC));
+		check("every spot tried gives none", HandoffPolicy.nearestUntried(0, 0, lakes, List.of(lakeA, lakeB, lakeC), 9_000.0, p -> true) == null);
+	}
+
+	static void testPaidGatekeeperHop() throws Exception
+	{
+		// A TO_TOWN decision walks to the gatekeeper only when it is a paid teleport from a town to another one.
+		check("a bot in a town that pays the gatekeeper to another town walks to the gatekeeper", HandoffPolicy.paidGatekeeperHop(ColdLife.IN_TOWN, "Alpha", "Beta"));
+		check("so does one on a break or at a master", HandoffPolicy.paidGatekeeperHop(ColdLife.AFK, "Alpha", "Beta") && HandoffPolicy.paidGatekeeperHop(ColdLife.CLASS_MASTER, "Alpha", "Beta"));
+		check("the free ride back from the race track does not", !HandoffPolicy.paidGatekeeperHop(ColdLife.RACE_TRACK, "Alpha", "Alpha"));
+		check("a bot in the field with no scroll does not (it has no town to walk in)", !HandoffPolicy.paidGatekeeperHop(ColdLife.HUNTING, "Alpha", "Alpha") && !HandoffPolicy.paidGatekeeperHop(ColdLife.HUNTING, "Alpha", "Beta"));
+		check("a trip that stays in the same town is not a gatekeeper hop", !HandoffPolicy.paidGatekeeperHop(ColdLife.IN_TOWN, "Alpha", "Alpha"));
+		check("a scroll's cast is not one", !HandoffPolicy.paidGatekeeperHop(ColdLife.ESCAPING, "Alpha", "Beta") && !HandoffPolicy.paidGatekeeperHop(null, "Alpha", "Beta"));
+	}
+
+	static void testOlympiadStop() throws Exception
+	{
+		// The Grand Olympiad Manager of the town is a stop before the gatekeeper; a manager of another town is not.
+		final Point grocer = new Point(0, 0, 0);
+		final Point gatekeeper = new Point(800, 0, 0);
+		final Point mine = new Point(1_500, 0, 0);
+		final Point other = new Point(60_000, 0, 0);
+		final ZoneCatalog.Town town = new ZoneCatalog.Town("Town", grocer, gatekeeper, grocer, Map.of(), Map.of());
+		check("the manager standing in the town is found", mine.equals(TownErrands.managerNear(town, List.of(other, mine))));
+		check("a manager of another town is not", TownErrands.managerNear(town, List.of(other)) == null);
+		check("a town with no manager keeps the old behaviour (none)", TownErrands.managerNear(town, List.of()) == null);
+		final List<Point> plan = TownErrands.withStop(List.of(grocer, gatekeeper), mine, gatekeeper);
+		check("the manager comes before the gatekeeper", plan.equals(List.of(grocer, mine, gatekeeper)));
+		check("it is not added twice", TownErrands.withStop(plan, mine, gatekeeper).equals(plan));
+		check("with no gatekeeper stop it goes last", TownErrands.withStop(List.of(grocer), mine, null).equals(List.of(grocer, mine)));
+	}
+
+	static void testOlympiadTrip() throws Exception
+	{
+		// A pick makes the next out-of-fight plan a town visit; without one nothing changes.
+		check("a hunter with nothing asked keeps hunting", HandoffPolicy.huntsOn(true, false, false, false));
+		check("a pick for the Olympiad sends it to town", !HandoffPolicy.huntsOn(true, false, false, true));
+		check("off-hours and emergencies still send it", !HandoffPolicy.huntsOn(true, true, false, false) && !HandoffPolicy.huntsOn(true, false, true, false));
+		check("a plan that is not a hunt is not changed by it", !HandoffPolicy.huntsOn(false, false, false, false));
+	}
+
 	static void testTownErrands() throws Exception
 	{
 		// FPC-349: each town visit has its own order of stops, the grocer on most visits and the gatekeeper last.
@@ -2388,6 +2462,20 @@ public class LivingTravelTest extends LivingTestFixtures
 		}
 		check("a town with nothing but the grocer always visits the grocer", always);
 		check("no town gives no stops", TownErrands.plan(null, random).isEmpty());
+		// A visit that buys from known shops goes to them, browses at most one other place, and ends at the gatekeeper.
+		boolean buysFirst = true;
+		boolean browsesOne = true;
+		int browsed = 0;
+		for (int i = 0; i < 500; i++)
+		{
+			final List<Point> plan = TownErrands.plan(town, List.of(weapons, grocer), random);
+			buysFirst &= plan.contains(weapons) && plan.contains(grocer) && plan.get(plan.size() - 1).equals(gatekeeper) && !plan.contains(far) && (new java.util.HashSet<>(plan).size() == plan.size());
+			browsesOne &= (plan.size() >= 3) && (plan.size() <= 4);
+			browsed += (plan.size() == 4) ? 1 : 0;
+		}
+		check("a visit that buys at the weapon shop and grocer goes to both, no far shop, gatekeeper last", buysFirst);
+		check("and browses at most one other place (" + browsed + " of 500 did)", browsesOne && (browsed > 250) && (browsed < 450));
+		check("a visit with no known purchase is the usual random one", TownErrands.plan(town, List.of(), random).size() >= 2);
 
 		// Two streets of nearly the same length round a block: the plain walk always takes the shorter one, while visit seeds
 		// send bots both ways.

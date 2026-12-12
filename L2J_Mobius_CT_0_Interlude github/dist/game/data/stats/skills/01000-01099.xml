@@ -1743,7 +1743,7 @@
 		<icon>icon.skill1034</icon>
 		<operateType>A1</operateType>
 		<targetType>ONE</targetType>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<hitTime>1500</hitTime>
 		<isMagic>1</isMagic> <!-- Magic Skill -->
@@ -2609,7 +2609,7 @@
 		<abnormalTime>120</abnormalTime>
 		<abnormalType>TURN_PASSIVE</abnormalType>
 		<activateRate>35</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>1000</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<hitTime>7000</hitTime>
@@ -3382,7 +3382,7 @@
 		<abnormalType>SLEEP</abnormalType>
 		<abnormalVisualEffect>SLEEP</abnormalVisualEffect>
 		<activateRate>40</activateRate>
-		<affectLimit>9-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<castRange>500</castRange>
@@ -4439,7 +4439,7 @@
 		<abnormalTime>15</abnormalTime>
 		<abnormalType>HIT_DOWN</abnormalType>
 		<activateRate>60</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>450</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>#effectPoints</effectPoint>
@@ -4660,7 +4660,7 @@
 		<abnormalTime>30</abnormalTime>
 		<abnormalType>SPEED_DOWN</abnormalType>
 		<activateRate>40</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>#effectPoints</effectPoint>

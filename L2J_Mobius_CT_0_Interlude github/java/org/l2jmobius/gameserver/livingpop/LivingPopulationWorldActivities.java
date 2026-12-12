@@ -111,15 +111,33 @@ final class LivingPopulationWorldActivities
 	}
 	private final Host _host;
 	LivingPopulationWorldActivities(Host host) { _host = host; }
-	ClanGoalDirector.Host clanHost(ColdLife.Context life) { return new ClanHost(life); }
+	ClanGoalDirector.Host clanHost(ColdLife.Context life, java.util.function.Supplier<RaidHost> raidHost) { return new ClanHost(life, raidHost); }
 
 	private final class ClanHost implements ClanGoalDirector.Host
 	{
 		private final ColdLife.Context _life;
+		private final java.util.function.Supplier<RaidHost> _raidHost; // null result: the combat model is off
 
-		ClanHost(ColdLife.Context life)
+		ClanHost(ColdLife.Context life, java.util.function.Supplier<RaidHost> raidHost)
 		{
 			_life = life;
+			_raidHost = raidHost;
+		}
+
+		@Override
+		public ClanWars.PartyMeasure partyMeasure(int level)
+		{
+			final RaidDirector.Config config = _host.raidConfig();
+			final RaidHost raidHost = (_raidHost == null) ? null : _raidHost.get();
+			final RaidDirector.BossInfo reference = ((_life != null) && (_host.coldModel() == 4) && (config != null) && (raidHost != null)) ? duelReference(level) : null;
+			if (reference == null)
+			{
+				return null;
+			}
+			final SiegeBodies bodies = _host.siegeBodies(raidHost);
+			final RaidPlanner.Params p = config.planner();
+			final RaidPlanner.Params params = new RaidPlanner.Params(1, Integer.MAX_VALUE, p.minWinChance(), p.hitScale(), p.burst(), p.buffCap(), p.healSeconds(), ClanWarBattles.BATTLE_SECONDS, p.skillSeconds(), p.clanWeight());
+			return new ClanWars.PartyMeasure(bot -> _host.duelist4(bot, reference, _life, raidHost, bodies), reference.pDef(), reference.mDef(), params);
 		}
 
 		@Override

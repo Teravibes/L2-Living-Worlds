@@ -232,6 +232,16 @@ public final class ColdLife
 			return wishable(town);
 		}
 
+		/**
+		 * @param town a town
+		 * @param weapons true for the merchants that sell weapons, false for armor, shields and jewelry
+		 * @return where those merchants of the town stand
+		 */
+		default List<Point> merchantsSelling(Town town, boolean weapons)
+		{
+			return List.of();
+		}
+
 		/** @return the blacksmiths' exchanges of two swords for a dual sword */
 		default List<LivingGear.Smithing> smithings()
 		{
@@ -1281,6 +1291,7 @@ public final class ColdLife
 	private static void advanceLife(ColdBot bot, long now, long elapsedMs, Context context, List<DecisionLog.Event> events)
 	{
 		trackSkills(bot, context, events);
+		learnInPlace(bot, context, events); // the skill window option: learns wherever it is, after the hunt's SP and levels are on the row
 		final String activity = bot.getActivity();
 		if (isHunting(activity))
 		{
@@ -1410,7 +1421,7 @@ public final class ColdLife
 				finishClassMaster(bot, now, context, events);
 				// Class masters also teach skills: learn what the (new) class can, when this one is its trainer.
 				final Town town = context.catalog().town(bot.getTown());
-				if ((town != null) && ((town.trainer(bot.getClassId()) != null) || (town.master(ClassPath.trainer(bot.getClassId())) != null)))
+				if ((town != null) && !ColdLifeQuests.windowLearns(bot) && ((town.trainer(bot.getClassId()) != null) || (town.master(ClassPath.trainer(bot.getClassId())) != null))) // with the skill window option it learns in place on the next step
 				{
 					learnSkills(bot, town, context, events);
 				}
@@ -1728,6 +1739,12 @@ public final class ColdLife
 		}
 		bot.setActivity(IN_TOWN);
 		bot.setLeg(TravelLeg.stay(at, now, duration));
+	}
+
+	/** See {@link ColdLifeShopping#visitStops}. */
+	public static List<Point> visitStops(ColdBot bot, Town town, Context context)
+	{
+		return ColdLifeShopping.visitStops(bot, town, context);
 	}
 
 	/** See {@link ColdLifeShopping#purse}. */
@@ -2728,6 +2745,18 @@ public final class ColdLife
 		ColdLifeQuests.huntQuests(bot, kills, context, events);
 	}
 
+	/** See {@link ColdLifeQuests#bookMonsters}. */
+	public static Set<Integer> bookMonsters(QuestBook book)
+	{
+		return ColdLifeQuests.bookMonsters(book);
+	}
+
+	/** See {@link ColdLifeQuests#killQuests}. */
+	public static void killQuests(ColdBot bot, int npcId, Context context, List<DecisionLog.Event> events)
+	{
+		ColdLifeQuests.killQuests(bot, npcId, context, events);
+	}
+
 	/** See {@link ColdLifeQuests#questKills}. */
 	static Map<Integer, Double> questKills(Zone zone, double kills, QuestBook book)
 	{
@@ -2768,6 +2797,24 @@ public final class ColdLife
 	private static void trackSkills(ColdBot bot, Context context, List<DecisionLog.Event> events)
 	{
 		ColdLifeQuests.trackSkills(bot, context, events);
+	}
+
+	/** See {@link ColdLifeQuests#learnInPlace}. */
+	private static void learnInPlace(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		ColdLifeQuests.learnInPlace(bot, context, events);
+	}
+
+	/** @param on module.ini HotQuestSpawns: live bots play the quest hunts whose monsters a quest script spawns, instead of going cold for them */
+	public static void setHotQuestSpawns(boolean on)
+	{
+		ColdLifeQuests.hotQuestSpawns = on;
+	}
+
+	/** @param window module.ini SkillWindowLearning: bots learn their skills where they stand instead of at a trainer */
+	public static void setSkillWindow(boolean window)
+	{
+		ColdLifeQuests.skillWindow = window;
 	}
 
 	/** See {@link ColdLifeQuests#learnSkills}. */
@@ -3470,6 +3517,18 @@ public final class ColdLife
 	public static void questHunted(ColdBot bot, long huntedMs, long now, Context context, List<DecisionLog.Event> events)
 	{
 		ColdLifeQuests.questHunted(bot, huntedMs, now, context, events);
+	}
+
+	/** See {@link ColdLifeQuests#setScriptSpawns}. */
+	public static void setScriptSpawns(QuestScriptSpawns.Table table)
+	{
+		ColdLifeQuests.setScriptSpawns(table);
+	}
+
+	/** See {@link ColdLifeQuests#liveHunt}. */
+	public static ColdLifeQuests.LiveHunt liveHunt(ColdBot bot, Context context)
+	{
+		return ColdLifeQuests.liveHunt(bot, context);
 	}
 
 	/** See {@link ColdLifeQuests#setSpawnedMonsters}. */

@@ -183,6 +183,11 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setPetQuestChance(context.config().getDouble("PetQuestChance", 7.0));
 		// Class changes at the class master with no class change quest (FPC-683).
 		ColdLife.setClassChangeAtMaster(context.config().getBoolean("ClassChangeAtMaster", false));
+		ColdLife.setSkillWindow(context.config().getBoolean("SkillWindowLearning", false));
+		ColdLife.setHotQuestSpawns(context.config().getBoolean("HotQuestSpawns", true));
+		org.l2jmobius.gameserver.livingpop.LivingTrades.setEnabled(context.config().getBoolean("BotsAcceptTrades", true));
+		org.l2jmobius.gameserver.livingpop.LivingGifts.setWearOnRequest(context.config().getBoolean("GiftWearOnRequest", true));
+		org.l2jmobius.gameserver.livingpop.AdenaBoost.configure(context.config().getBoolean("BotAdenaBoost", false), context.config().getInt("BotAdenaBoostPercent", 50));
 		ColdLife.setStriders(context.config().getBoolean("BotStriders", true));
 		ColdLife.setBabyPetShare(context.config().getDouble("BabyPetShare", 25.0));
 		ColdLife.setSideQuestChance(context.config().getDouble("SideQuestChance", 10.0));
@@ -445,6 +450,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setForgeAreas(context.config().getBoolean("ForgeHuntingAreas", true));
 		BotDuels.setEnabled(context.config().getBoolean("BotDuels", true));
 		LivingPopulationManager.getInstance().setFreeBuffSuite(context.config().getBoolean("FreeBuffSuite", false));
+		org.l2jmobius.gameserver.livingpop.BotBuffSuite.configure(context.config().getBoolean("FreeBuffSuite", false), context.config().getString("FreeBuffSuiteSet", "Normal"), "modules/living-population/config/bot_buffs.txt");
 		LivingPopulationManager.getInstance().setColdModel(context.config().getInt("ColdModel", 4));
 		LivingPopulationManager.getInstance().setMammonVisits(context.config().getBoolean("MammonVisits", true));
 		LivingPopulationManager.getInstance().setStrifeContest(context.config().getInt("StrifeContestDays", 7), context.config().getString("StrifeContestScoring", "Average"));

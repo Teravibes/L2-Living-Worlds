@@ -610,7 +610,7 @@
 		<icon>icon.skill3630</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>-1</effectPoint>
 		<hitTime>2000</hitTime>

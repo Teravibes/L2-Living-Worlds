@@ -286,10 +286,18 @@ final class LivingPopulationColdResolver
 			bot.setShotsPerKill(shotsEach); // the shot stock target follows it
 			final ColdEconomy.Params shotParams = economyParams.withSoulshotsPerKill(shotsEach);
 			final ColdEconomy.Params botEconomy = shotParams.withKillsPerMinute(botKillsPerMinute);
-			final ColdEconomy.State after = ColdEconomy.accrue(before, progress.level(), huntedMs, botEconomy, (yield == null) ? -1.0 : (yield.adena() * lootScale), events, LivingSupplies.isMystic(bot.getClassId()));
-			_host.recordShotDemand(bot, combat, before, after, botEconomy, huntedMs, now);
-			huntAdena = Math.max(0L, after.adena() - before.adena());
+			final ColdEconomy.State accrued = ColdEconomy.accrue(before, progress.level(), huntedMs, botEconomy, (yield == null) ? -1.0 : (yield.adena() * lootScale), events, LivingSupplies.isMystic(bot.getClassId()));
+			_host.recordShotDemand(bot, combat, before, accrued, botEconomy, huntedMs, now);
+			huntAdena = Math.max(0L, accrued.adena() - before.adena());
 			EconomyLedger.get().money(EconomyLedger.Flow.ADENA_DROPS, progress.level(), null, huntAdena, now);
+			final long reckoned = AdenaBoost.extra(huntAdena); // FPC-688
+			final ColdEconomy.State after = (reckoned <= 0L) ? accrued : new ColdEconomy.State(Math.min(ColdEconomy.MAX_ADENA, accrued.adena() + reckoned), accrued.soulshots(), accrued.potions(), accrued.gearTier(), accrued.rewardClaimed(), accrued.goal());
+			final long boost = Math.max(0L, after.adena() - accrued.adena()); // what the cap let in
+			if (boost > 0L)
+			{
+				EconomyLedger.get().money(EconomyLedger.Flow.ADENA_BOOST, progress.level(), null, boost, now);
+				huntAdena += boost;
+			}
 			final long worthBefore = bot.getItemsWorth();
 			if ((yield != null) && (huntedMs > 0))
 			{
@@ -579,6 +587,7 @@ final class LivingPopulationColdResolver
 		ColdLife.pickUp(bot, found, life, events);
 		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, bot.getAdena() + adena));
 		EconomyLedger.get().money(EconomyLedger.Flow.ADENA_DROPS, bot.getLevel(), null, adena, now);
+		AdenaBoost.payRow(bot, adena, null); // FPC-688
 		// shortcut: the chests' adena is not tithed to its clan and the chests are not shared with other hunters of the zone, upgrade by counting them in huntAdena and the zone's occupancy.
 		events.add(new DecisionLog.Event(null, "Chests in " + zone.name() + ": opened " + opened + " (" + DecisionLog.num(adena) + " adena, " + found.size() + " kinds of items), " + failed + " broke with a wrong key, left " + passed + " that no key it held paid for"));
 	}
@@ -1187,10 +1196,18 @@ final class LivingPopulationColdResolver
 		final ColdEconomy.State before = new ColdEconomy.State(bot.getAdena(), bot.getSoulshots(), bot.getPotions(), bot.getGearTier(), bot.isRewardClaimed(), bot.getGoal());
 		final ColdEconomy.State after = ColdEconomy.accrue(before, bot.getLevel(), 0L, economyParams.withKillsPerMinute(0.0), -1.0, events, LivingSupplies.isMystic(bot.getClassId()));
 		huntAdena = result.drops().getOrDefault(org.l2jmobius.gameserver.model.itemcontainer.Inventory.ADENA_ID, 0L);
-		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, after.adena() + huntAdena));
+		final long reckoned = AdenaBoost.extra(huntAdena); // FPC-688
+		final long earnedTo = Math.min(ColdEconomy.MAX_ADENA, after.adena() + huntAdena);
+		bot.setAdena(Math.min(ColdEconomy.MAX_ADENA, earnedTo + reckoned));
+		final long boost = Math.max(0L, bot.getAdena() - earnedTo); // what the cap let in
 		bot.setSoulshots(Math.max(0L, after.soulshots() - result.shots()));
 		bot.setRewardClaimed(after.rewardClaimed());
 		EconomyLedger.get().money(EconomyLedger.Flow.ADENA_DROPS, bot.getLevel(), null, huntAdena, now);
+		if (boost > 0L)
+		{
+			EconomyLedger.get().money(EconomyLedger.Flow.ADENA_BOOST, bot.getLevel(), null, boost, now);
+			huntAdena += boost;
+		}
 		if (kills > 0)
 		{
 			final int shot = _host.shotOf(bot, (_host.combat() != null) ? _host.combat().tierStep() : _host.config().gearTierLevelStep());

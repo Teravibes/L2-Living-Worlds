@@ -171,7 +171,9 @@ final class PhantomPartyLoot
 			}
 			return true; // still walking to the drop
 		}
+		final long adenaBefore = npc.getAdena();
 		npc.doPickupItem(best);
+		org.l2jmobius.gameserver.livingpop.AdenaBoostPickup.after(npc, adenaBefore); // living bot adena boost (FPC-688)
 		state.lootClaimOid = 0;
 		return true; // picked one up; more may remain for the next tick
 	}

@@ -739,8 +739,14 @@ final class LivingStateCapture
 			return;
 		}
 		final List<PhantomManager.LivingGift> gifts = PhantomManager.getInstance().livingWearGifts(player, shop.items(), shop::wearable, (gear, piece, items) -> LivingGear.giftTarget(gear, piece, ColdLife.fitOf(bot, shop), player.getLevel(), items));
+		final boolean askedWorn = wearAsked(bot, player, shop, now); // after the new gifts are claimed, so "wear it" right after a trade finds the piece
 		if (gifts.isEmpty())
 		{
+			if (askedWorn)
+			{
+				ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
+				_mgr.recordEnchants(bot, player);
+			}
 			return;
 		}
 		for (PhantomManager.LivingGift gift : gifts)
@@ -754,11 +760,37 @@ final class LivingStateCapture
 				giver.sendPacket(new CreatureSay(null, ChatType.WHISPER, player.getName(), text));
 			}
 		}
-		if (gifts.stream().anyMatch(PhantomManager.LivingGift::worn))
+		if (askedWorn || gifts.stream().anyMatch(PhantomManager.LivingGift::worn))
 		{
 			ColdLife.setGear(bot, PhantomManager.getInstance().livingGearOf(player), shop);
 			_mgr.recordEnchants(bot, player);
 		}
+	}
+
+	/**
+	 * A real player whispered this bot to wear armor or jewelry they gave it (FPC-687, module.ini GiftWearOnRequest): it puts the
+	 * piece on whatever its own taste says, within its level's grade and what it can equip, and whispers back what it did.
+	 * @return whether it put a piece on
+	 */
+	private static boolean wearAsked(ColdBot bot, Player player, ColdLife.GearShop shop, long now)
+	{
+		final LivingGifts.WearAsk ask = LivingGifts.takeAsk(player.getObjectId());
+		if ((ask == null) || !LivingGifts.wearOnRequest())
+		{
+			return false;
+		}
+		final LivingGifts.WearResult result = PhantomManager.getInstance().livingWearAsked(player, bot.getGifts(), shop.items(), ask.what());
+		if (result.why() == null)
+		{
+			bot.getDecisions().add(now, null, "Put on " + result.name() + " because " + ask.giver() + " asked it to");
+		}
+		final Player giver = World.getInstance().getPlayer(ask.giverId());
+		if ((giver != null) && giver.isOnline())
+		{
+			final String text = (result.why() == null) ? ("Okay, I'm wearing the " + result.name() + " now.") : ((result.name() != null) ? ("I can't wear the " + result.name() + ": " + result.why() + ".") : ("Sorry, " + result.why() + "."));
+			giver.sendPacket(new CreatureSay(null, ChatType.WHISPER, player.getName(), text));
+		}
+		return result.why() == null;
 	}
 
 	/** Loot a live bot picked up goes into the row's bag under the cold bag rules (what does not fit is left behind), with the same decision lines. */

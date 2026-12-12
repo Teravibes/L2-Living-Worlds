@@ -872,7 +872,7 @@
 		<icon>icon.skill0245</icon>
 		<operateType>A1</operateType>
 		<targetType>FRONT_AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>80</affectRange>
 		<castRange>40</castRange>
 		<coolTime>720</coolTime>
@@ -3861,7 +3861,7 @@
 		<icon>icon.skill0286</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>9-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>#affectRange</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<hitTime>1500</hitTime>

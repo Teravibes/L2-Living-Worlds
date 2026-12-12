@@ -586,7 +586,7 @@
 		<icon>icon.skill0007</icon>
 		<operateType>A1</operateType>
 		<targetType>AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<castRange>500</castRange>
 		<effectPoint>#effectPoints</effectPoint>
@@ -757,7 +757,7 @@
 		<icon>icon.skill0009</icon>
 		<operateType>A1</operateType>
 		<targetType>FRONT_AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<castRange>40</castRange>
 		<coolTime>280</coolTime>
@@ -1178,7 +1178,7 @@
 		<icon>icon.skill0017</icon>
 		<operateType>A1</operateType>
 		<targetType>FRONT_AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<castRange>40</castRange>
 		<coolTime>217</coolTime>
@@ -1326,7 +1326,7 @@
 		<abnormalLevel>1</abnormalLevel>
 		<abnormalTime>3</abnormalTime>
 		<abnormalType>TARGET_LOCK</abnormalType>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<effectPoint>#effectPoints</effectPoint>
 		<hitTime>1200</hitTime>
@@ -1652,7 +1652,7 @@
 		<icon>icon.skill0024</icon>
 		<operateType>A1</operateType>
 		<targetType>AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<castRange>500</castRange>
 		<coolTime>800</coolTime>
@@ -2299,7 +2299,7 @@
 		<icon>icon.skill0035</icon>
 		<operateType>A1</operateType>
 		<targetType>AREA</targetType>
-		<affectLimit>5-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<castRange>500</castRange>
 		<effectPoint>#effectPoints</effectPoint>
@@ -2440,7 +2440,7 @@
 		<icon>icon.skill0036</icon>
 		<operateType>A1</operateType>
 		<targetType>AURA</targetType>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<coolTime>733</coolTime>
 		<effectPoint>#effectPoints</effectPoint>
@@ -2830,7 +2830,7 @@
 		<abnormalType>STUN</abnormalType>
 		<abnormalVisualEffect>STUN</abnormalVisualEffect>
 		<activateRate>50</activateRate>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<basicProperty>CON</basicProperty>
 		<coolTime>720</coolTime>
@@ -4280,7 +4280,7 @@
 		<abnormalType>POISON</abnormalType>
 		<abnormalVisualEffect>DOT_POISON</abnormalVisualEffect>
 		<activateRate>35</activateRate>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<basicProperty>CON</basicProperty>
 		<coolTime>167</coolTime>
@@ -4911,7 +4911,7 @@
 		<abnormalTime>15</abnormalTime>
 		<abnormalType>PA_DOWN</abnormalType>
 		<activateRate>40</activateRate>
-		<affectLimit>10-10</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>200</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>#effectPoints</effectPoint>
@@ -4948,7 +4948,7 @@
 		<abnormalType>SILENCE</abnormalType>
 		<abnormalVisualEffect>SILENCE</abnormalVisualEffect>
 		<activateRate>60</activateRate>
-		<affectLimit>6-12</affectLimit>
+		<affectLimit>20-0</affectLimit>
 		<affectRange>150</affectRange>
 		<basicProperty>MEN</basicProperty>
 		<effectPoint>#effectPoints</effectPoint>

@@ -244,7 +244,7 @@ public final class P110ClientPackets
 			case 0x9F -> new org.l2jmobius.gameserver.network.clientpackets.RequestPrivateStoreSell();
 			case 0x19 -> P110EnchantPackets.use();
 			case 0x5F -> P110EnchantPackets.confirm();
-			case 0x73 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAcquireSkillInfo();
+			case 0x73 -> P110LearnSkillPackets.acquireInfoRequest();
 			case 0xAA -> new org.l2jmobius.gameserver.network.clientpackets.RequestSiegeInfo();
 			case 0xAB -> new org.l2jmobius.gameserver.network.clientpackets.RequestSiegeAttackerList();
 			case 0xAC -> new org.l2jmobius.gameserver.network.clientpackets.RequestSiegeDefenderList();

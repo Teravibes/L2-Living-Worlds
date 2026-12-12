@@ -10653,6 +10653,7 @@ public class Player extends Playable
 				}
 				
 				sendPacket(skillList);
+				org.l2jmobius.gameserver.network.protocol.classic110.P110LearnSkillPackets.skillListSent(this);
 				_skillListTask = null;
 			}, 300);
 		}

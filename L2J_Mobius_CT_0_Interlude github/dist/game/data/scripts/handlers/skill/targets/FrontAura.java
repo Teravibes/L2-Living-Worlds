@@ -52,16 +52,16 @@ public class FrontAura implements ITargetTypeHandler
 					continue;
 				}
 				
+				if (Skill.isAreaCapReached(creature, obj, targetList, maxTargets))
+				{
+					continue;
+				}
+				
 				targetList.add(obj);
 				
 				if (onlyFirst)
 				{
 					return targetList;
-				}
-				
-				if ((maxTargets > 0) && (targetList.size() >= maxTargets))
-				{
-					break;
 				}
 			}
 		}

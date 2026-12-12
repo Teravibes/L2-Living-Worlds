@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/EnchantRates.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/skill/AbnormalType.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerChatParsing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStorePricing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStoreEligibility.java"
@@ -60,6 +61,7 @@ on:
       - fix/encounter-preparation
     paths:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/EnchantRates.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/skill/AbnormalType.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerChatParsing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStorePricing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStoreEligibility.java"
@@ -316,6 +318,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/TownWalks.java" \
             "java/org/l2jmobius/gameserver/livingpop/TownErrands.java" \
             "java/org/l2jmobius/gameserver/config/EnchantRates.java" \
+            "java/org/l2jmobius/gameserver/model/skill/AbnormalType.java" \
             "java/org/l2jmobius/gameserver/managers/CrestRules.java" \
             "java/org/l2jmobius/gameserver/managers/LootHandoverRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomFightRules.java" \
@@ -395,6 +398,7 @@ jobs:
           java -cp build/test-classes WriteBehindTest
           java -cp build/test-classes BotItemsTest
           java -cp build/test-classes EnchantRatesTest
+          java -cp build/test-classes AbnormalMezGroupTest
           java -cp build/test-classes PlayerGearRulesTest
           java -cp build/test-classes QuestBookTest
           java -cp build/test-classes WeaponRulesTest

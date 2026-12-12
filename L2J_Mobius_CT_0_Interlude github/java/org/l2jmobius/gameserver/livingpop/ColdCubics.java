@@ -179,7 +179,7 @@ public final class ColdCubics
 				sumSq += sq / SAMPLES;
 				heal += drain ? ((0.4 * s) / SAMPLES) : 0;
 			}
-			else if (skill.hasNegativeEffect() && (skill.getAbnormalTime() > 0))
+			else if (skill.hasNegativeEffect() && (skill.getAbnormalTime() > 0) && !mob.getEffectList().isMezHeld(skill))
 			{
 				int landed = 0;
 				for (int i = 0; i < SAMPLES; i++)

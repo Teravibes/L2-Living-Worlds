@@ -149,6 +149,7 @@ public final class ZoneCombat
 	private final Map<Role, double[][]> _newbie = new java.util.EnumMap<>(Role.class); // Newbie Helper buffs: role -> {damage, pDef, mDef} by level (8-25)
 	private final Map<String, java.util.TreeMap<Integer, double[]>> _bufferExtras = new HashMap<>(); // buffer -> level -> {run speed added, HP regen mul, absorb share, HP mul}
 	private volatile boolean _startingBuffs;
+	private volatile boolean _suiteBuffs; // FreeBuffSuite: every bot carries a full buffer set (the preset templates hold the Prophet, Warcryer, song and dance lines)
 	private volatile java.util.function.IntToLongFunction _expSpan; // experience span of a level (for weighing the heals against the deaths they save)
 	private volatile double _expRate = 1.0;
 	private final Map<List<Object>, Boolean> _healCache = new ConcurrentHashMap<>();
@@ -1831,6 +1832,18 @@ public final class ZoneCombat
 	/** @return the blended buff multiplier (kind 0 damage, 1 P.Def, 2 M.Def) for a role at a level: 1 with no share or no data */
 	private double buff(Role role, int kind, int level)
 	{
+		final double plain = plainBuff(role, kind, level);
+		if (!_suiteBuffs)
+		{
+			return plain;
+		}
+		final double[][] table = _buffs.get(role);
+		final double full = (table == null) ? 0.0 : table[kind][Math.max(0, Math.min(MAX_BUFF_LEVEL, level))];
+		return Math.max(plain, full); // never below what it has without the suite
+	}
+
+	private double plainBuff(Role role, int kind, int level)
+	{
 		if (_startingBuffs)
 		{
 			return startingBuff(role, kind, level); // a solo bot carries a Hierophant's or Doom Cryer's buffs, never the full buffer party's (BuffedLeveling is ignored)
@@ -2213,6 +2226,15 @@ public final class ZoneCombat
 		_deathCache.clear();
 		_rateCache.clear();
 		_partyCache.clear();
+	}
+
+	/** @param on whether every bot hunts with the full buffer set's factors (the buff_factors table at full share): FreeBuffSuite on */
+	public void setSuiteBuffs(boolean on)
+	{
+		_suiteBuffs = on;
+		_killCache.clear();
+		_deathCache.clear();
+		_rateCache.clear();
 	}
 
 	/** @param on whether a solo bot hunts with the Newbie Helper's buffs (levels 8-25) and then a Hierophant's or Doom Cryer's buffs at its level */

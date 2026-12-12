@@ -446,6 +446,7 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setForgeAreas(context.config().getBoolean("ForgeHuntingAreas", true));
 		BotDuels.setEnabled(context.config().getBoolean("BotDuels", true));
 		LivingPopulationManager.getInstance().setFreeBuffSuite(context.config().getBoolean("FreeBuffSuite", false));
+		org.l2jmobius.gameserver.livingpop.BotBuffSuite.configure(context.config().getBoolean("FreeBuffSuite", false), context.config().getString("FreeBuffSuiteSet", "Normal"), "modules/living-population/config/bot_buffs.txt");
 		LivingPopulationManager.getInstance().setColdModel(context.config().getInt("ColdModel", 4));
 		LivingPopulationManager.getInstance().setMammonVisits(context.config().getBoolean("MammonVisits", true));
 		LivingPopulationManager.getInstance().setStrifeContest(context.config().getInt("StrifeContestDays", 7), context.config().getString("StrifeContestScoring", "Average"));

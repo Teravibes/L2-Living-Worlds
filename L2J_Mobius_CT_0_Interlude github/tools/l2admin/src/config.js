@@ -2217,6 +2217,7 @@ const state = {
 "FlagWaitOut":"True",
 "ForgeHuntingAreas":"True",
 "FreeBuffSuite":"False",
+"FreeBuffSuiteSet":"Normal",
 "FreeTeleportLevel":"-1",
 "GearArmorTie":"3",
 "GearFromBotsFirst":"True",

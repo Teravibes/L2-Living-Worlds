@@ -180,7 +180,6 @@ public final class ColdBody
 				{
 					worn.setAugmentationUnsaved(new org.l2jmobius.gameserver.model.options.Augmentation(augId));
 				}
-				worn.setEnchantLevel(enchanted.add(itemId) ? enchants.getOrDefault(itemId, 0) : 0);
 				body.getInventory().equipItem(worn);
 			}
 		}

@@ -55,7 +55,6 @@ public final class BotBuffSuite
 
 	private static volatile boolean _on;
 	private static volatile boolean _extended;
-	private static volatile boolean _everOn; // set when configure sees the option on; stays for the run: only then can a bot wear 12-hour suite buffs
 	private static volatile BuffTemplates _templates; // null: no file
 	private static volatile Path _file;
 	private static volatile long _fileStamp; // the modified time the templates were read at
@@ -81,7 +80,6 @@ public final class BotBuffSuite
 	public static void configure(boolean on, String set, String file)
 	{
 		_on = on;
-		_everOn |= on;
 		_extended = "extended".equalsIgnoreCase((set == null) ? "" : set.trim());
 		RESOLVED.clear();
 		UNKNOWN.clear();
@@ -209,13 +207,13 @@ public final class BotBuffSuite
 		return true;
 	}
 
-	/** Hot, option off: takes off the 12-hour buffs of the class's template (and of the servitor kit) that an earlier run with the option on left. */
+	/** Hot, option off: takes off the 12-hour buffs of the class's template (and of the servitor kit) that a run with the option on left, this run or an earlier one (a stored character keeps its buffs over a restart). */
 	public static void clearHot(Player player)
 	{
 		final BuffTemplates templates = _templates;
-		if (!_everOn || (templates == null))
+		if (templates == null)
 		{
-			return; // the option was never on this run: nothing here put a 12-hour suite buff on a bot
+			return; // no template file: no suite buff can be named
 		}
 		checkReload();
 		if (!player.getEffectList().getEffects().isEmpty())

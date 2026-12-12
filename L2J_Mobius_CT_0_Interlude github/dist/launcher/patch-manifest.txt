@@ -31,6 +31,13 @@ game/modules/combat-recorder/MODULE.md
 game/modules/combat-recorder/config/module.ini
 game/modules/combat-recorder/scripts/CombatRecorderModule.java
 game/modules/core-modules.txt
+# Auto potions (.apon): no chat spam, stays on through death, potions used in the listed order. AutoPotions.ini changes
+# the default HP order (heal over time potions first, Quick Healing Potion last); a tester who changed the list keeps it.
+game/config/Custom/AutoPotions.ini
+# Bot buff templates: FreeBuffSuite (still off by default) reads one row per class from this new file, with the new
+# FreeBuffSuiteSet key in module.ini. Bots learning skills where they stand: new SkillWindowLearning key (off).
+# module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
+game/modules/living-population/config/bot_buffs.txt
 # Town bots off by default (FPC-656): FakePlayers.ini FakePlayerTownCrowd and FakePlayerTradeChat now default to False,
 # new FakePlayerAAVendors (True) keeps the Giran Ancient Adena vendors. A tester who changed a setting keeps it.
 # FakePlayers.ini and tools/l2admin/index.html are already listed below. The stock fake player spawn (Evi in Giran) is

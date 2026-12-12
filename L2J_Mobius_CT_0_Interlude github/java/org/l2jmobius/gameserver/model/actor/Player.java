@@ -193,6 +193,7 @@ import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerLogout
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPKChanged;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerProfessionCancel;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerProfessionChange;
+import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerSubclassRemove;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPvPChanged;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerPvPKill;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.trade.OnPlayerTradeCancel;
@@ -10807,6 +10808,11 @@ public class Player extends Playable
 		{
 			LOGGER.log(Level.WARNING, "Could not modify sub class for " + getName() + " to class index " + classIndex + ": " + e.getMessage(), e);
 			return false;
+		}
+		
+		if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_SUBCLASS_REMOVE, this))
+		{
+			EventDispatcher.getInstance().notifyEventAsync(new OnPlayerSubclassRemove(this, classIndex), this);
 		}
 		
 		return addSubClass(newClassId, classIndex);

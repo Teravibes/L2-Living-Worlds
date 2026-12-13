@@ -1,7 +1,14 @@
 package org.l2jmobius.gameserver.network.protocol.classic110;
 
+import java.util.Collection;
+import java.util.function.Predicate;
+
+import org.l2jmobius.gameserver.fermata.targetframe.TargetFrames;
+import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.Summon;
 import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
 
@@ -32,6 +39,23 @@ public final class P110CombatText
         return player != null && player.getClient() != null && player.getClient().getProtocolProfile() == ProtocolProfile.CLASSIC_110;
     }
 
+    /** Who gets a combat packet beyond the status listeners: the viewer, once, if eligible and not the target or a listener. */
+    static <T> T extraViewer(T viewer, T target, Collection<? extends T> listeners, Predicate<T> eligible)
+    {
+        return viewer != null && viewer != target && !listeners.contains(viewer) && eligible.test(viewer) ? viewer : null;
+    }
+
+    /** Sends a damage update to the Classic attacker (or its owner, for a summon) when it is not already a listener, so untargeted AoE/DoT hits show numbers. */
+    public static void sendToSource(Creature target, StatusUpdate packet)
+    {
+        final int sourceId = capture(target.getObjectId()).sourceId();
+        if (sourceId == 0) return;
+        final WorldObject source = World.getInstance().findObject(sourceId);
+        final Creature viewer = source instanceof Summon summon ? summon.getOwner() : source instanceof Player player ? player : null;
+        final Creature extra = extraViewer(viewer, target, target.getStatus().getStatusListener(), v -> isClassic(v) && !TargetFrames.replacesTargetStatus(v, target));
+        if (extra != null) extra.sendPacket(packet);
+    }
+
     /** Player's ordinary status task runs later; enqueue committed HP now while its source is known. */
     public static void playerStatusChanged(Player player)
     {
@@ -44,6 +68,7 @@ public final class P110CombatText
         {
             if (viewer != player && isClassic(viewer)) viewer.sendPacket(packet);
         }
+        sendToSource(player, packet);
     }
 
     public static final class Scope implements AutoCloseable

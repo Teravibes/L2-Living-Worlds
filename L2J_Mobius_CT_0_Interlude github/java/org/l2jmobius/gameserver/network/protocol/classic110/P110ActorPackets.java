@@ -271,7 +271,23 @@ public final class P110ActorPackets
 
 	static int[] effects(Creature actor, boolean invisible)
 	{
-		return abnormalIds(actor.getAbnormalVisualEffects(), actor.getAbnormalVisualEffectSpecial(), invisible);
+		final int[] ids = abnormalIds(actor.getAbnormalVisualEffects(), actor.getAbnormalVisualEffectSpecial(), invisible);
+		if (!(actor instanceof Player) || ((Player) actor).getVisualOverrides().getEffects().isEmpty())
+		{
+			return ids; // unused override: same array as before
+		}
+		return withExtra(ids, ((Player) actor).getVisualOverrides().getEffects());
+	}
+
+	static int[] withExtra(int[] ids, java.util.Collection<Integer> extra)
+	{
+		final java.util.LinkedHashSet<Integer> all = new java.util.LinkedHashSet<>();
+		for (int id : ids)
+		{
+			all.add(id);
+		}
+		all.addAll(extra);
+		return all.stream().mapToInt(Integer::intValue).toArray();
 	}
 
 	static int[] abnormalIds(int normal, int special, boolean stealth)
@@ -333,7 +349,25 @@ public final class P110ActorPackets
 		};
 	}
 
+	/** Same layout as the real equipment packet with every slot empty; sent before a redraw so the client rebuilds the model. */
+	public static P110ServerPacket equipmentCleared(Player player)
+	{
+		return new P110ServerPacket()
+		{
+			@Override
+			public void writeImpl(GameClient client, WritableBuffer b)
+			{
+				writeEquipment(player, b, true);
+			}
+		};
+	}
+
 	static void writeEquipment(Player player, WritableBuffer b)
+	{
+		writeEquipment(player, b, false);
+	}
+
+	private static void writeEquipment(Player player, WritableBuffer b, boolean cleared)
 	{
 		final Inventory inventory = player.getInventory();
 		b.writeByte(0xFE);
@@ -343,10 +377,10 @@ public final class P110ActorPackets
 		b.writeBytes((byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0x80);
 		for (int index = 0; index < WIRE_SLOT_COUNT; index++)
 		{
-			final int nativeSlot = equipmentSlot(index);
+			final int nativeSlot = cleared ? -1 : equipmentSlot(index);
 			b.writeShort(22);
 			b.writeInt(nativeSlot < 0 ? 0 : inventory.getPaperdollObjectId(nativeSlot));
-			b.writeInt(nativeSlot < 0 ? 0 : inventory.getPaperdollItemId(nativeSlot));
+			b.writeInt(nativeSlot < 0 ? 0 : inventory.getPaperdollVisualId(nativeSlot));
 			writeAugmentation(b, nativeSlot < 0 ? 0 : inventory.getPaperdollAugmentationId(nativeSlot));
 			b.writeInt(0);
 		}

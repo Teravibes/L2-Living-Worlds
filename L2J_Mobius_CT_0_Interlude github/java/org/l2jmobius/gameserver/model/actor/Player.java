@@ -432,6 +432,7 @@ public class Player extends Playable
 	private String _htmlPrefix = "";
 	
 	private volatile boolean _isOnline = false;
+	private final VisualOverrides _visualOverrides = new VisualOverrides();
 	/** A module marked this clientless test character (a target dummy): no bot treats it as a real player. Not saved. */
 	private volatile boolean _botIgnored = false;
 	private boolean _offlinePlay = false;
@@ -3002,6 +3003,40 @@ public class Player extends Playable
 		return _inventory;
 	}
 	
+	public VisualOverrides getVisualOverrides()
+	{
+		return _visualOverrides;
+	}
+	
+	/**
+	 * Draws a paperdoll slot as another item for everyone (modules). Call {@link #broadcastUserInfo()} after changing; nothing worn changes.
+	 * @param slot the paperdoll slot
+	 * @param displayItemId the item id to draw, 0 to draw nothing
+	 */
+	public void setVisualOverride(int slot, int displayItemId)
+	{
+		_visualOverrides.set(slot, displayItemId);
+	}
+	
+	/**
+	 * Adds an extra P110 abnormal visual effect id for everyone (modules). Call {@link #broadcastUserInfo()} after changing.
+	 * @param id the client abnormal visual effect id
+	 */
+	public void addVisualEffect(int id)
+	{
+		_visualOverrides.addEffect(id);
+	}
+	
+	public void clearVisualEffects()
+	{
+		_visualOverrides.clearEffects();
+	}
+	
+	public void clearVisualOverrides()
+	{
+		_visualOverrides.clear();
+	}
+	
 	/**
 	 * Delete a Shortcut of the Player _shortcuts.
 	 * @param objectId
@@ -4282,6 +4317,18 @@ public class Player extends Playable
 				_broadcastStatusUpdateTask = null;
 			}, 50);
 		}
+	}
+	
+	/**
+	 * For modules after changing visual overrides: a Classic P110 client only rebuilds its own model when an equipment object id changes, so send it an empty equipment packet first, then the normal broadcast (which sends the real one).
+	 */
+	public void redrawAppearance()
+	{
+		if ((_client != null) && (_client.getProtocolProfile() == org.l2jmobius.gameserver.network.protocol.ProtocolProfile.CLASSIC_110))
+		{
+			sendPacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.equipmentCleared(this));
+		}
+		broadcastUserInfo();
 	}
 	
 	/**

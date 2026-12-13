@@ -606,17 +606,18 @@ public class LivingPopulationModule implements GameModule
 			manager.customTowns().forEach(town -> towns.add(town.replace(' ', '_')));
 			html.append("<table width=610><tr><td colspan=4><font color=\"LEVEL\">").append((d == null) ? "New design" : ("Edit " + d.name() + ": race, sex and class path cannot change after birth; the starting level only counts at birth")).append("</font></td></tr>");
 			html.append("<tr><td width=150>Name (1-16 letters/digits)</td><td width=150><edit var=\"name\" width=120></td><td width=150>Final class (sets the race)</td><td width=160><combobox var=\"cls\" width=150 list=\"").append(list(classes, (d == null) ? null : ClassPath.name(d.classId()).replace(' ', '_'))).append("\"></td></tr>");
-			html.append("<tr><td>Sex</td><td><combobox var=\"sex\" width=80 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>Face / hair style / hair color</td><td><combobox var=\"face\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"><combobox var=\"hair\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"><combobox var=\"color\" width=40 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr>");
+			// The three look boxes sit in their own table: the Classic client wraps loose controls in a cell onto separate lines.
+			html.append("<tr><td>Sex</td><td><combobox var=\"sex\" width=80 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>Face / hair style / hair color</td><td><table cellpadding=0 cellspacing=0><tr><td width=50><combobox var=\"face\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"></td><td width=50><combobox var=\"hair\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"></td><td width=50><combobox var=\"color\" width=40 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr></table></td></tr>");
 			html.append("<tr><td>Playstyle: adena lean 0-100 (blank 50)</td><td><edit var=\"greed\" width=60></td><td>Home town</td><td><combobox var=\"town\" width=150 list=\"").append(list(towns, (d == null) ? null : (d.town().isEmpty() ? "Starting_village" : d.town().replace(' ', '_')))).append("\"></td></tr>");
 			html.append("<tr><td>Starting level 1-80 (blank 1)</td><td><edit var=\"level\" width=60></td><td></td><td>");
 			final String fields = " class=$cls sex=$sex face=$face hair=$hair color=$color greed=$greed town=$town level=$level";
 			if (d == null)
 			{
-				html.append("<button value=\"Create\" action=\"bypass ").append(COMMAND).append(" create name=$name").append(fields).append("\" width=90 height=21 back=\"L2UI_ch3.smallbutton2_down\" fore=\"L2UI_ch3.smallbutton2\">");
+				html.append("<button value=\"Create\" action=\"bypass ").append(COMMAND).append(" create name=$name").append(fields).append("\" width=90 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\">");
 			}
 			else
 			{
-				html.append("<button value=\"Save\" action=\"bypass ").append(COMMAND).append(" save ").append(d.name()).append(" name=$name").append(fields).append("\" width=90 height=21 back=\"L2UI_ch3.smallbutton2_down\" fore=\"L2UI_ch3.smallbutton2\">");
+				html.append("<button value=\"Save\" action=\"bypass ").append(COMMAND).append(" save ").append(d.name()).append(" name=$name").append(fields).append("\" width=90 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\">");
 			}
 			html.append("</td></tr><tr><td colspan=4>Blank name, playstyle or level keep the design's own (an edit) or the default. Your bot lives in the world with the other bots, counts toward the server's bot population, dies and comes back like any bot, and never retires.</td></tr></table>");
 		}

@@ -25,6 +25,7 @@ import org.l2jmobius.gameserver.data.xml.MultisellData;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.creature.InstanceType;
+import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.olympiad.Olympiad;
@@ -220,7 +221,7 @@ public class OlympiadManager extends Npc
 				{
 					// for example >> Olympiad 1_88
 					final int classId = Integer.parseInt(command.substring(11));
-					if (((classId >= 88) && (classId <= 118)) || ((classId >= 131) && (classId <= 134)) || (classId == 136))
+					if (((classId >= 88) && (classId <= 118)) || ((classId >= 131) && (classId <= 134)) || (classId == 136) || ((PlayerClass.forSaved(classId) != null) && PlayerClass.forSaved(classId).isOlympiadClass()))
 					{
 						final List<String> names = Olympiad.getInstance().getClassLeaderBoard(classId);
 						reply.setFile(player, Olympiad.OLYMPIAD_HTML_PATH + "olympiad_ranking.htm");

@@ -65,6 +65,7 @@ import org.l2jmobius.gameserver.data.xml.ArmorSetData;
 import org.l2jmobius.gameserver.data.xml.BuyListData;
 import org.l2jmobius.gameserver.data.xml.CategoryData;
 import org.l2jmobius.gameserver.data.xml.ClassListData;
+import org.l2jmobius.gameserver.data.xml.CustomClassData;
 import org.l2jmobius.gameserver.data.xml.DoorData;
 import org.l2jmobius.gameserver.data.xml.DynamicExpRateData;
 import org.l2jmobius.gameserver.data.xml.EnchantItemData;
@@ -235,6 +236,9 @@ public class GameServer
 		// Discover and validate installed modules before the data loaders run, so later milestones can register
 		// module resource roots in time. Module scripts are compiled and enabled after the stock scripts (below).
 		ModuleManager.getInstance();
+		
+		// Custom class slots modules define (nothing without module data): before every loader that reads class ids.
+		CustomClassData.getInstance();
 		
 		printSection("World");
 		InstanceManager.getInstance();

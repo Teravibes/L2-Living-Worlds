@@ -191,7 +191,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	private static final String QUEST_DELETE_FROM_CHAR_QUERY_NON_REPEATABLE_QUERY = "DELETE FROM character_quests WHERE charId=? AND name=? AND var!=?";
 	
 	// Dimensional Diamond Rewards by Class for 2nd class transfer quest (35)
-	protected static final Map<Integer, Integer> DF_REWARD_35 = new HashMap<>();
+	protected static final Map<Integer, Integer> DF_REWARD_35 = new ClassRewards();
 	static
 	{
 		DF_REWARD_35.put(1, 61);
@@ -226,7 +226,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	}
 	
 	// Dimensional Diamond Rewards by Class for 2nd class transfer quest (39)
-	protected static final Map<Integer, Integer> DF_REWARD_39 = new HashMap<>();
+	protected static final Map<Integer, Integer> DF_REWARD_39 = new ClassRewards();
 	static
 	{
 		DF_REWARD_39.put(1, 72);
@@ -269,7 +269,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	 */
 	public Quest(int questId, String description)
 	{
-		_scriptFile = Path.of(ScriptEngine.getInstance().getCurrentLoadingScript().toUri());
+		_scriptFile = ScriptSource.of(ScriptEngine.getInstance().getCurrentLoadingScript());
 		initializeAnnotationListeners();
 		
 		_questId = questId;
@@ -357,7 +357,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	}
 	
 	/**
-	 * @return Returns the scriptFile.
+	 * @return the script file, or {@code null} for a quest that a module created in its onEnable
 	 */
 	public Path getScriptFile()
 	{
@@ -402,6 +402,12 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	
 	public void reload()
 	{
+		if (_scriptFile == null)
+		{
+			LOGGER.warning("Quest " + getClass().getSimpleName() + " was created by a module and has no script file to reload.");
+			return;
+		}
+		
 		unload();
 		
 		try
@@ -1210,7 +1216,7 @@ public class Quest implements IEventTimerEvent<String>, IEventTimerCancel<String
 	 */
 	public boolean showError(Player player, Throwable t)
 	{
-		LOGGER.log(Level.WARNING, getScriptFile().toAbsolutePath().toString(), t);
+		LOGGER.log(Level.WARNING, _scriptFile != null ? _scriptFile.toAbsolutePath().toString() : getClass().getName(), t);
 		if (t.getMessage() == null)
 		{
 			LOGGER.warning(getClass().getSimpleName() + ": " + t.getMessage());

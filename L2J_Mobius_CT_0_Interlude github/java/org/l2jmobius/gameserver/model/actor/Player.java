@@ -2530,6 +2530,9 @@ public class Player extends Playable
 				_clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(this));
 			}
 			
+			// Skills the new class never keeps (a custom class's removedSkill) go before the new ones are rewarded.
+			dropRemovedSkills();
+			
 			// Add AutoGet skills and normal skills and/or learnByFS depending on configurations.
 			rewardSkills();
 			
@@ -2647,6 +2650,12 @@ public class Player extends Playable
 	public Weapon findFistsWeaponItem(int classId)
 	{
 		final Weapon weaponItem;
+		
+		final PlayerClass savedClass = PlayerClass.forSaved(classId);
+		if (savedClass != null)
+		{
+			classId = savedClass.getMirror().getId(); // a custom class fights with the fists of the stock class it mirrors
+		}
 		
 		if ((classId >= 0x00) && (classId <= 0x09))
 		{
@@ -7148,6 +7157,7 @@ public class Player extends Playable
 				if (rset.next())
 				{
 					final int activeClassId = rset.getInt("classid");
+					PlayerClass.warnUndefined(rset.getString("char_name"), activeClassId, rset.getInt("base_class"));
 					final boolean female = rset.getInt("sex") != Sex.MALE.ordinal();
 					final PlayerTemplate template = PlayerTemplateData.getInstance().getTemplate(activeClassId);
 					final PlayerAppearance app = new PlayerAppearance(rset.getByte("face"), rset.getByte("hairColor"), rset.getByte("hairStyle"), female);
@@ -8232,11 +8242,37 @@ public class Player extends Playable
 					}
 				}
 			}
+			
+			dropRemovedSkills(); // a character of a custom class that never keeps some skills loses them at login
 		}
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "Could not restore character " + this + " skills: " + e.getMessage(), e);
 		}
+	}
+	
+	/**
+	 * A custom class (a module's) can say it never keeps some skills (removedSkill in its class data): removes the ones this player still has.
+	 * @return {@code true} if a skill was removed
+	 */
+	public boolean dropRemovedSkills()
+	{
+		boolean removed = false;
+		final PlayerClass playerClass = getPlayerClass();
+		if (playerClass.isCustomSlot())
+		{
+			for (int id : playerClass.getRemovedSkills())
+			{
+				final Skill known = getKnownSkill(id);
+				if (known != null)
+				{
+					removeSkill(known);
+					removed = true;
+				}
+			}
+		}
+		
+		return removed;
 	}
 	
 	/**

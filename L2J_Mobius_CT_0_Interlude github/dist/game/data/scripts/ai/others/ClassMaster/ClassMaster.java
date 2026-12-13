@@ -713,7 +713,7 @@ public class ClassMaster extends Script implements IXmlReader
 	
 	private boolean changeToNextClass(Player player)
 	{
-		final PlayerClass newClass = Arrays.stream(PlayerClass.values()).filter(cid -> player.getPlayerClass() == cid.getParent()).findAny().orElse(null);
+		final PlayerClass newClass = Arrays.stream(PlayerClass.values()).filter(cid -> !cid.isPlayerOnly() && (player.getPlayerClass() == cid.getParent())).findAny().orElse(null);
 		if (newClass == null)
 		{
 			LOGGER.warning(getClass().getSimpleName() + ": No new classId found for " + player);

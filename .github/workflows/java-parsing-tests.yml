@@ -8,6 +8,11 @@ on:
   pull_request:
     paths:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/EnchantRates.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/actor/enums/player/PlayerClass.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/data/xml/CustomClassData.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/script/ClassRewards.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/script/ScriptSource.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/custom/ClassBalanceConfig.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/skill/AbnormalType.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerChatParsing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStorePricing.java"
@@ -63,6 +68,11 @@ on:
       - fix/encounter-preparation
     paths:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/EnchantRates.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/actor/enums/player/PlayerClass.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/data/xml/CustomClassData.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/script/ClassRewards.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/script/ScriptSource.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/config/custom/ClassBalanceConfig.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/skill/AbnormalType.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerChatParsing.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/FakePlayerStorePricing.java"
@@ -190,6 +200,16 @@ jobs:
             "java/org/l2jmobius/gameserver/modules/ModuleResourceType.java" \
             "java/org/l2jmobius/gameserver/modules/MapEdits.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleResourceRegistry.java" \
+            "java/org/l2jmobius/commons/util/StringUtil.java" \
+            "java/org/l2jmobius/commons/config/ThreadConfig.java" \
+            "java/org/l2jmobius/commons/util/IXmlReader.java" \
+            "java/org/l2jmobius/gameserver/model/actor/enums/creature/Race.java" \
+            "java/org/l2jmobius/gameserver/model/actor/holders/player/ClassType.java" \
+            "java/org/l2jmobius/gameserver/model/actor/enums/player/PlayerClass.java" \
+            "java/org/l2jmobius/gameserver/model/script/ClassRewards.java" \
+            "java/org/l2jmobius/gameserver/model/script/ScriptSource.java" \
+            "java/org/l2jmobius/gameserver/config/custom/ClassBalanceConfig.java" \
+            "java/org/l2jmobius/gameserver/data/xml/CustomClassData.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleValidator.java" \
             "java/org/l2jmobius/gameserver/modules/ModuleDatabaseSpec.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingPopulationConfig.java" \
@@ -391,6 +411,9 @@ jobs:
           java -cp build/test-classes PhantomSpotRulesTest
           java -cp build/test-classes TradeAdParserTest
           java -cp build/test-classes ModuleFrameworkTest
+          java -cp build/test-classes CustomClassDataTest
+          java -cp build/test-classes PlayerClassSlotsTest
+          java -cp build/test-classes ScriptSourceTest
           java -cp build/test-classes MapEditsTest
           java -cp build/test-classes OutcomeResistTest
           java -cp build/test-classes ModuleLootShareTest

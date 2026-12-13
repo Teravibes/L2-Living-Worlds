@@ -32,7 +32,7 @@
 								<xs:simpleType>
 									<xs:restriction base="xs:nonNegativeInteger">
 										<xs:minInclusive value="0" />
-										<xs:maxInclusive value="118" />
+										<xs:maxInclusive value="255" />
 									</xs:restriction>
 								</xs:simpleType>
 							</xs:element>

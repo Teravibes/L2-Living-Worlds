@@ -362,7 +362,7 @@ public class AdminEditChar implements IAdminCommandHandler
 				}
 				
 				boolean valid = false;
-				for (PlayerClass classid : PlayerClass.values())
+				for (PlayerClass classid : PlayerClass.definedValues())
 				{
 					if (classidval == classid.getId())
 					{

@@ -43,6 +43,7 @@ import org.l2jmobius.gameserver.managers.PhantomServitorRules;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.events.EventType;
+import org.l2jmobius.gameserver.model.events.listeners.AbstractEventListener;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
@@ -1210,6 +1211,22 @@ public final class ColdLoop
 		return out;
 	}
 
+	/**
+	 * @return whether the monster or its template holds a listener of this type; listeners in the global containers (a module that
+	 *         hears every monster) are not about this monster and do not count (FPC-690)
+	 */
+	static boolean ownScript(Monster m, EventType type)
+	{
+		for (AbstractEventListener listener : m.getListeners(type))
+		{
+			if ((listener.getContainer() == m) || (listener.getContainer() == m.getTemplate()))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** @return why a cold bot may not take the monster (a {@link PickTally} reason), or 0 when it may */
 	private static int blockReason(Monster m, Set<Integer> taken)
 	{
@@ -1228,16 +1245,16 @@ public final class ColdLoop
 		// A script that reacts to this monster's death (its own death listeners or its template's, where AI scripts register):
 		// left to real fights. A kill listener (ON_ATTACKABLE_KILL, the quest drop scripts) fires only for a player killer
 		// (Attackable.doDie), so a cold kill, which has none, never reaches it; a global listener is not about this monster.
-		// getListeners reads only the monster's own and the template's own listeners: hasListener on a creature also answers
-		// for the global monsters container, so one module listening on every monster (the taming module's kill share) made
-		// every monster look scripted and cold bots fought nothing (FPC-630).
+		// Only a listener held by the monster itself or by its template counts. Creature.getListeners also returns the global
+		// monsters container, so one module listening on every monster (the taming module's kill share) made every monster look
+		// scripted and cold bots fought nothing (FPC-630, which still read getListeners; FPC-690 checks the holder).
 		for (EventType type : new EventType[]
 		{
 			EventType.ON_CREATURE_DEATH,
 			EventType.ON_CREATURE_KILLED
 		})
 		{
-			if (!m.getListeners(type).isEmpty() || !m.getTemplate().getListeners(type).isEmpty())
+			if (ownScript(m, type))
 			{
 				return PickTally.SCRIPTED;
 			}

@@ -276,6 +276,11 @@ recovery herbs, periodic healing, regeneration and HP redistribution are exclude
 may emit multiple callbacks. Keep callbacks quick and non-blocking; treat creatures as read-only observations.
 Registrations are tracked against your module and apply the same restart-based disable/removal rules as events.
 
+`context.damage().addLaunchListener((caster, skill, targets) -> ...)` is told when a cast really launches: its cost is
+paid and its effects are about to be applied, so a cast that was stunned, interrupted or aborted never reports
+(`ON_CREATURE_SKILL_USE` fires at cast start instead). `targets` may be empty for aura skills. It runs on the native
+thread: keep it quick. A listener that throws is logged and skipped.
+
 ## Reading your config
 
 Read every tunable through `context.config()`: ids, chances, costs, and toggles. Never hardcode them. This lets

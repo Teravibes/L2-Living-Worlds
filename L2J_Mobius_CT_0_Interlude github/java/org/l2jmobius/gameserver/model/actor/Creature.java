@@ -6019,6 +6019,7 @@ public abstract class Creature extends WorldObject
 			}
 			
 			// Launch the magic skill in order to calculate its effects
+			ModuleDamage.launched(this, skill, targets);
 			callSkill(mut.getSkill(), mut.getTargets());
 		}
 		catch (NullPointerException e)

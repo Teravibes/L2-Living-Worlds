@@ -1392,6 +1392,35 @@ public class LivingPopulationManager
 		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.release();
 	}
 
+	/** Resolver thread: the time of the last {@link #timedWork(long)} pass at speed 1. */
+	private long _timedWorkAt;
+
+	/**
+	 * The buy orders (their expiry pays the held adena back), the market review and the Seal of Strife. Above speed 1 they run from
+	 * {@link #simTickWork()}; at speed 1 from the snapshot, at most once per resolve interval (FPC-696: before this they never ran at 1x, so expired
+	 * buy orders kept their adena for good).
+	 */
+	private void timedWork()
+	{
+		final long now = LivingClock.now();
+		if (_closing || ((now - _timedWorkAt) < _config.resolveIntervalMs()))
+		{
+			return; // not in the last snapshot of a shutdown
+		}
+		_timedWorkAt = now;
+		timedWork(now);
+	}
+
+	private void timedWork(long now)
+	{
+		runBuyOrders(now);
+		reviewMarket(now);
+		if (_strife.roll(now))
+		{
+			LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(now));
+		}
+	}
+
 	private void simTickWork()
 	{
 		// shortcut: these run once per resolve interval (30 s of sim time by default) instead of every SnapshotIntervalSeconds (5 s) at speed 1; lower ColdResolveIntervalSeconds if a threshold shorter than that matters.
@@ -1402,12 +1431,7 @@ public class LivingPopulationManager
 			overflowTownStock();
 			checkRequests();
 			expireGearOrders();
-			runBuyOrders(now);
-			reviewMarket(now);
-			if (_strife.roll(now))
-			{
-				LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(now));
-			}
+			timedWork(now);
 			if ((now - _simTestGearAt) >= TEST_GEAR_EVERY_MS)
 			{
 				_simTestGearAt = now;
@@ -6337,6 +6361,8 @@ public class LivingPopulationManager
 		public void checkRequests() throws Exception { LivingPopulationManager.this.checkRequests(); }
 		@Override
 		public void expireGearOrders() throws Exception { LivingPopulationManager.this.expireGearOrders(); }
+		@Override
+		public void timedWork() { LivingPopulationManager.this.timedWork(); }
 		@Override
 		public void syncShopkeepers() throws Exception { LivingPopulationManager.this.syncShopkeepers(); }
 		@Override

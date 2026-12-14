@@ -2781,8 +2781,10 @@ final class LivingPopulationRaidRuntime
 				return false;
 			}
 			final org.l2jmobius.gameserver.model.StatSet info = manager.getStatSet(boss.id());
-			info.set("respawn_time", System.currentTimeMillis() + delay);
+			final long respawnTime = System.currentTimeMillis() + delay;
+			info.set("respawn_time", respawnTime);
 			manager.setStatSet(boss.id(), info);
+			saveRespawnTime(boss, respawnTime);
 			if (baium)
 			{
 				for (org.l2jmobius.gameserver.model.WorldObject object : World.getInstance().getVisibleObjects())
@@ -2796,6 +2798,26 @@ final class LivingPopulationRaidRuntime
 			script.startQuestTimer(baium ? "CLEAR_STATUS" : "frintezza_unlock", delay, null, null);
 			LOGGER.info("LivingPopulation: " + boss.name() + " was beaten by a cold raid; it comes back in " + (delay / 3_600_000L) + " h.");
 			return true;
+		}
+
+		/**
+		 * Writes a paper kill's respawn time to the grand boss table (FPC-695). The boss manager saves the respawn time only for a boss standing in the
+		 * world, and Baium (a statue) and Frintezza (before the entry scene) are not: without this the table kept the old time, and at the next start each
+		 * script found its wait long over and brought the boss back.
+		 */
+		private void saveRespawnTime(RaidDirector.BossInfo boss, long respawnTime)
+		{
+			try (java.sql.Connection con = org.l2jmobius.commons.database.DatabaseFactory.getConnection();
+				java.sql.PreparedStatement ps = con.prepareStatement("UPDATE grandboss_data SET respawn_time = ? WHERE boss_id = ?"))
+			{
+				ps.setLong(1, respawnTime);
+				ps.setInt(2, boss.id());
+				ps.executeUpdate();
+			}
+			catch (java.sql.SQLException e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not save " + boss.name() + "'s respawn time; it may come back at the next start.", e);
+			}
 		}
 
 		/** @return the boss as it stands in the world: a raid boss from the raid boss manager, a grand boss from the grand boss manager */

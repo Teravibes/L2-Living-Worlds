@@ -643,7 +643,7 @@ public partial class MainWindow : Window
 
     // ---- status -----------------------------------------------------------
 
-    // Probes the four ports in parallel on the thread pool and applies the result
+    // Checks the four ports in parallel on the thread pool and applies the result
     // on the UI thread. Only one refresh runs at a time; a request that arrives
     // while one is running (for example right after Play or Stop finishes) is
     // queued so the lights reflect the newest state instead of a stale probe.
@@ -662,10 +662,10 @@ public partial class MainWindow : Window
             {
                 _statusRefreshQueued = false;
 
-                var dbTask = Task.Run(() => Ports.IsOpen(Ports.Database));
-                var loginTask = Task.Run(() => Ports.IsOpen(Ports.Login));
-                var gameTask = Task.Run(() => Ports.IsOpen(Ports.Game));
-                var brainTask = Task.Run(() => Ports.IsOpen(Ports.Brain));
+                var dbTask = Task.Run(() => Ports.IsListening(Ports.Database));
+                var loginTask = Task.Run(() => Ports.IsListening(Ports.Login));
+                var gameTask = Task.Run(() => Ports.IsListening(Ports.Game));
+                var brainTask = Task.Run(() => Ports.IsListening(Ports.Brain));
                 var metricsTask = Task.Run(() => ServerMetrics.Read(_paths.GameDir));
                 var targetTask = Task.Run(ReadPopulationTarget);
                 await Task.WhenAll(dbTask, loginTask, gameTask, brainTask, metricsTask, targetTask);

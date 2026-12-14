@@ -128,6 +128,19 @@ final class ColdLifeTravel
 				if (ZoneChooser.isAvoidMove(leaveWhy))
 				{
 					moveReason = leaveWhy;
+					// FPC-699: the whole party lost the spot or found the zone dry, so every member avoids it. They go where its first mover
+					// went, when that suits them, and meet there again, instead of each reading a scroll to a zone of its own.
+					final String own = betterZone;
+					final String shared = PartyMoves.follow(bot.getParty(), own, now, name ->
+					{
+						final Zone target = catalog.zone(name);
+						return (target != null) && ((zone == null) || !target.name().equals(zone.name())) && target.suits(bot.getLevel()) && !here.avoids(target) && !here.warns(target) && !here.shut(target) && !here.cannotReturnFrom(target, catalog);
+					});
+					if (!own.equals(shared))
+					{
+						betterZone = shared;
+						events.add(new DecisionLog.Event(null, "Goes where its party goes: " + shared + " (it picked " + own + ")"));
+					}
 				}
 			}
 			else if ((choice == null) && (zone != null) && (bot.getLevel() > zone.lastLevel()))

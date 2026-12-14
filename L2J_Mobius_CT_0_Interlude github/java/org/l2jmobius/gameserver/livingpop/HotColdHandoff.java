@@ -1523,7 +1523,7 @@ public class HotColdHandoff
 					}
 					catch (Exception e)
 					{
-						LOGGER.log(Level.FINE, "LivingPopulation: hot-row refresh failed for bot " + bot.getId() + ": " + e.getMessage(), e);
+						liveStepFailed(bot, "hot-row refresh", e);
 					}
 				}
 				try
@@ -1564,6 +1564,25 @@ public class HotColdHandoff
 				_refreshing.set(false);
 			}
 		});
+	}
+
+	/** Bots whose live step failed this run, logged once as a warning each (FPC-698). */
+	private final Set<Long> _stepFailLogged = ConcurrentHashMap.newKeySet();
+
+	/**
+	 * Logs a live bot's failed step: the first failure of each bot this run as a warning with its stack trace, the rest at FINE. A failing step
+	 * leaves the bot standing where it is, and at FINE alone the log showed only the stuck watchdog's warning, never why (FPC-698).
+	 */
+	private void liveStepFailed(ColdBot bot, String what, Exception e)
+	{
+		if (_stepFailLogged.add(bot.getId()))
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: " + what + " failed for bot " + bot.getName() + " (" + bot.getId() + ", " + bot.getActivity() + "): " + e + ". Logged once per bot; it may stand still until it cools.", e);
+		}
+		else
+		{
+			LOGGER.log(Level.FINE, "LivingPopulation: " + what + " failed for bot " + bot.getId() + ": " + e.getMessage(), e);
+		}
 	}
 
 	/**
@@ -1611,7 +1630,7 @@ public class HotColdHandoff
 					}
 					catch (Exception e)
 					{
-						LOGGER.log(Level.FINE, "LivingPopulation: move step failed for bot " + bot.getId() + ": " + e.getMessage(), e);
+						liveStepFailed(bot, "move step", e);
 					}
 				}
 			}
@@ -4582,7 +4601,13 @@ public class HotColdHandoff
 		}
 	}
 
-	/** Opens a staged store when the character sits, and closes an open one the character left (stood up, fought or died). Game thread, under the bot's monitor. */
+	/** @return whether a live bot in this activity may sit in its private store: its AFK break, a rest, or a crafter at work (FPC-698) */
+	static boolean storeActivity(String activity)
+	{
+		return ColdLife.AFK.equals(activity) || ColdLife.RESTING.equals(activity) || ColdLife.CRAFTING.equals(activity);
+	}
+
+	/** Opens a staged store when the character sits, and closes an open one the character left (stood up, fought, died, or its break ended). Game thread, under the bot's monitor. */
 	private void tendLiveStore(Player player, ColdBot bot)
 	{
 		final Staged staged = _stores.get(bot.getId());
@@ -4591,14 +4616,17 @@ public class HotColdHandoff
 			return;
 		}
 		final PhantomManager phantoms = PhantomManager.getInstance();
+		// A store belongs to a break: once its activity is no longer one it sits through (it walks off to a zone, a town or a gatekeeper),
+		// the store closes. Left open, the character could not stand up from it, so it stood in the street for minutes (FPC-698).
+		final boolean sitsWithStore = storeActivity(bot.getActivity());
 		if (staged._live)
 		{
-			if (!player.isSitting() || player.isDead() || phantoms.isLivingEngaged(player) || (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE))
+			if (!sitsWithStore || !player.isSitting() || player.isDead() || phantoms.isLivingEngaged(player) || (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE))
 			{
 				closeLiveStore(bot, player);
 			}
 		}
-		else if (player.isSitting() && !player.isDead() && !phantoms.isLivingEngaged(player))
+		else if (sitsWithStore && player.isSitting() && !player.isDead() && !phantoms.isLivingEngaged(player))
 		{
 			final List<BotStores.Line> rejected = staged._craft.isEmpty() ? phantoms.livingOpenStore(player, staged._sell, staged._buy) : phantoms.livingOpenWorkshop(player, staged._craft);
 			if (player.getPrivateStoreType() == org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE)

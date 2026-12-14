@@ -9093,6 +9093,7 @@ public class LivingPopulationManager
 		dissolveClans(); // first: a stop after it finds the clans gone, and the book entries of gone clans are dropped at the next start
 		_orders.cancelForReset(_resetBotIds);
 		EconomyLedger.get().clear();
+		PartyMoves.clear(); // the shared party moves of the old bots (FPC-699)
 		_townStock.wipe();
 		_shotDemand.clear();
 		_crowd.clear();

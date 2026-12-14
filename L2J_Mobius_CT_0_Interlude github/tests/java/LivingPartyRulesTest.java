@@ -31,6 +31,7 @@ import org.l2jmobius.gameserver.livingpop.BotLottery;
 import org.l2jmobius.gameserver.livingpop.BotRace;
 import org.l2jmobius.gameserver.livingpop.BotTraits;
 import org.l2jmobius.gameserver.livingpop.PartyHistory;
+import org.l2jmobius.gameserver.livingpop.PartyMoves;
 import org.l2jmobius.gameserver.livingpop.ColdBot;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.DecisionLog;
@@ -55,8 +56,22 @@ public class LivingPartyRulesTest extends LivingTestFixtures
 		testBotLottery();
 		testBotRace();
 		testPartyGathers();
+		testPartyMovesTogether();
 		System.out.println("LivingPartyRulesTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
+	}
+
+	static void testPartyMovesTogether()
+	{
+		PartyMoves.clear();
+		final long t = 1_000_000L;
+		check("a bot in no party keeps its own pick", "B".equals(PartyMoves.follow(0L, "B", t, z -> true)));
+		check("the first mover of a party keeps its own pick", "A".equals(PartyMoves.follow(7L, "A", t, z -> true)));
+		check("a party mate goes where the first mover went", "A".equals(PartyMoves.follow(7L, "B", t + 60_000L, z -> true)));
+		check("a mate the shared zone does not suit keeps its own pick", "C".equals(PartyMoves.follow(7L, "C", t + 60_000L, z -> !"A".equals(z))));
+		check("another party is not steered", "D".equals(PartyMoves.follow(8L, "D", t + 60_000L, z -> true)));
+		check("an old pick no longer holds", "E".equals(PartyMoves.follow(7L, "E", t + (2 * 60L * 60L * 1000L), z -> true)));
+		PartyMoves.clear();
 	}
 
 	static void testBotParties()

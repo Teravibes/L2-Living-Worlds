@@ -251,7 +251,11 @@ public partial class MainWindow : Window
     {
         if (_serverCenter == null)
         {
-            _serverCenter = new ServerCenterWindow(_paths) { Owner = this };
+            // No Owner: an owned window minimizes, restores and stays above together with
+            // the launcher. The server center and the config editor are full windows of
+            // their own with their own taskbar buttons; the app still closes them when the
+            // launcher closes (ShutdownMode.OnMainWindowClose in App.xaml.cs).
+            _serverCenter = new ServerCenterWindow(_paths);
             _serverCenter.Closed += (_, _) => _serverCenter = null;
             _serverCenter.Show();
         }
@@ -365,7 +369,8 @@ public partial class MainWindow : Window
         try
         {
             var gameDir = Directory.Exists(_paths.GameDir) ? _paths.GameDir : null;
-            var win = new ConfigEditorWindow(index, bridge, gameDir, _paths.WebView2UserData) { Owner = this };
+            // No Owner, for the same reason as the server center (see OpenServerCenter).
+            var win = new ConfigEditorWindow(index, bridge, gameDir, _paths.WebView2UserData);
             win.Show();
             Log("Opening the config editor ...");
         }

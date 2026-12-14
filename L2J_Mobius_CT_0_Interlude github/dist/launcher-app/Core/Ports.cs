@@ -1,11 +1,13 @@
 using System;
+using System.Linq;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
 
 namespace LivingWorld.Core;
 
-// Loopback TCP probes used by the live status lights and by boot/stop waits.
-// Same 600 ms connect timeout the PowerShell launcher used.
+// Loopback TCP probes used by boot/stop waits (same 600 ms connect timeout the
+// PowerShell launcher used), and a listener check for the live status lights.
 public static class Ports
 {
     public const int Database = 3306;
@@ -27,6 +29,22 @@ public static class Ports
             return false;
         }
         catch { return false; }
+    }
+
+    // True when something on this PC listens on the port. It reads the Windows TCP
+    // table and opens no connection, so the status lights, which refresh every
+    // 2 seconds, no longer make MariaDB log "Aborted connection ... closed normally
+    // without authentication" to the Windows event log on every refresh.
+    // Falls back to a connect probe only if the table cannot be read.
+    public static bool IsListening(int port)
+    {
+        try
+        {
+            return IPGlobalProperties.GetIPGlobalProperties()
+                .GetActiveTcpListeners()
+                .Any(ep => ep.Port == port);
+        }
+        catch { return IsOpen(port); }
     }
 
     public static bool WaitOpen(int port, int timeoutSec, Func<bool>? cancelled = null)

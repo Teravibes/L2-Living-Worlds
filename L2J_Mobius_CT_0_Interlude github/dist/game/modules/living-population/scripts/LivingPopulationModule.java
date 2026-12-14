@@ -540,8 +540,14 @@ public class LivingPopulationModule implements GameModule
 			final String account = player.getAccountName();
 			String note = null;
 			CustomBots.Design editing = null;
+			String race = null;
 			switch (action)
 			{
+				case "race": // the form's race links: the class list then holds only that race's classes, short enough for the Classic client
+				{
+					race = args;
+					break;
+				}
 				case "create":
 				{
 					note = manager.customAction(account, "create", null, CustomBots.args(args), _limit);
@@ -564,11 +570,11 @@ public class LivingPopulationModule implements GameModule
 					break;
 				}
 			}
-			CommunityBoardHandler.separateAndSend(page(manager, account, note, editing), player);
+			CommunityBoardHandler.separateAndSend(page(manager, account, note, editing, race), player);
 			return true;
 		}
 
-		private String page(LivingPopulationManager manager, String account, String note, CustomBots.Design editing)
+		private String page(LivingPopulationManager manager, String account, String note, CustomBots.Design editing, String race)
 		{
 			final StringBuilder html = new StringBuilder("<html><body><br><center><table width=610><tr><td><font color=\"LEVEL\">Custom bots</font> - design your own Living Population bots (up to ").append(_limit).append(")</td></tr>");
 			if (note != null)
@@ -586,17 +592,20 @@ public class LivingPopulationModule implements GameModule
 				html.append("<a action=\"bypass ").append(COMMAND).append(' ').append(d.enabled() ? "off " : "on ").append(d.name()).append("\">").append(d.enabled() ? "Off" : "On").append("</a> <a action=\"bypass ").append(COMMAND).append(" edit ").append(d.name()).append("\">Edit</a> <a action=\"bypass ").append(COMMAND).append(" delete ").append(d.name()).append("\">Delete</a></td></tr>");
 			}
 			html.append("</table><br>");
-			form(html, manager, editing);
+			form(html, manager, editing, race);
 			return html.append("</center></body></html>").toString();
 		}
 
 		/** The design form; for an edit each list starts with the design's own value (the client has no way to preset a field). */
-		private void form(StringBuilder html, LivingPopulationManager manager, CustomBots.Design d)
+		private void form(StringBuilder html, LivingPopulationManager manager, CustomBots.Design d, String pickedRace)
 		{
+			// One race's classes at a time (at most 11): the full list of 31 ran off the bottom of the Classic client's window.
+			// An edit keeps the design's race, which cannot change after birth.
+			final String race = (d != null) ? d.race() : ColdSeedPlan.RACES.contains(pickedRace) ? pickedRace : ColdSeedPlan.RACES.get(0);
 			final List<String> classes = new ArrayList<>();
 			for (int id = 0; id <= 118; id++)
 			{
-				if (ClassPath.tier(id) == CustomBots.FINAL_TIER) // a path ends at a third class
+				if ((ClassPath.tier(id) == CustomBots.FINAL_TIER) && race.equals(ColdSeedPlan.raceOf(CustomBots.rootOf(id)))) // a path ends at a third class
 				{
 					classes.add(ClassPath.name(id).replace(' ', '_'));
 				}
@@ -605,7 +614,21 @@ public class LivingPopulationModule implements GameModule
 			towns.add("Starting_village");
 			manager.customTowns().forEach(town -> towns.add(town.replace(' ', '_')));
 			html.append("<table width=610><tr><td colspan=4><font color=\"LEVEL\">").append((d == null) ? "New design" : ("Edit " + d.name() + ": race, sex and class path cannot change after birth; the starting level only counts at birth")).append("</font></td></tr>");
-			html.append("<tr><td width=150>Name (1-16 letters/digits)</td><td width=150><edit var=\"name\" width=120></td><td width=150>Final class (sets the race)</td><td width=160><combobox var=\"cls\" width=150 list=\"").append(list(classes, (d == null) ? null : ClassPath.name(d.classId()).replace(' ', '_'))).append("\"></td></tr>");
+			html.append("<tr><td>Race</td><td colspan=3>");
+			for (String each : ColdSeedPlan.RACES)
+			{
+				final String label = "DarkElf".equals(each) ? "Dark Elf" : each;
+				if (each.equals(race))
+				{
+					html.append("<font color=\"LEVEL\">").append(label).append("</font>&nbsp;&nbsp;");
+				}
+				else if (d == null)
+				{
+					html.append("<a action=\"bypass ").append(COMMAND).append(" race ").append(each).append("\">").append(label).append("</a>&nbsp;&nbsp;");
+				}
+			}
+			html.append("</td></tr>");
+			html.append("<tr><td width=150>Name (1-16 letters/digits)</td><td width=150><edit var=\"name\" width=120></td><td width=150>Final class</td><td width=160><combobox var=\"cls\" width=150 list=\"").append(list(classes, (d == null) ? null : ClassPath.name(d.classId()).replace(' ', '_'))).append("\"></td></tr>");
 			// The three look boxes sit in their own table: the Classic client wraps loose controls in a cell onto separate lines.
 			html.append("<tr><td>Sex</td><td><combobox var=\"sex\" width=80 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>Face / hair style / hair color</td><td><table cellpadding=0 cellspacing=0><tr><td width=50><combobox var=\"face\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"></td><td width=50><combobox var=\"hair\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"></td><td width=50><combobox var=\"color\" width=40 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr></table></td></tr>");
 			html.append("<tr><td>Playstyle: adena lean 0-100 (blank 50)</td><td><edit var=\"greed\" width=60></td><td>Home town</td><td><combobox var=\"town\" width=150 list=\"").append(list(towns, (d == null) ? null : (d.town().isEmpty() ? "Starting_village" : d.town().replace(' ', '_')))).append("\"></td></tr>");

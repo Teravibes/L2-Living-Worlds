@@ -9,7 +9,8 @@ namespace LivingWorld;
 
 // The Installed Modules panel. It lists what is in game\modules, lets the player
 // turn a module on or off (which rewrites that module's config\module.ini and takes
-// effect on the next server start), and removes a module by deleting its one folder.
+// effect on the next server start), opens a module's settings (ModuleSettingsWindow),
+// and removes a module by deleting its one folder.
 // Modules are shown in two sections: the ones the player added (User modules) and
 // the ones that ship with the server files (Core modules, named in core-modules.txt).
 // It never drops database tables: player data outlives a removed module.
@@ -167,6 +168,14 @@ public partial class ModulesWindow : Window
                 }
             };
             actions.Children.Add(toggle);
+
+            if (ModuleSettingsFile.FilesOf(module.Directory).Count > 0)
+            {
+                var settings = MakeButton("Settings");
+                settings.Margin = new Thickness(8, 0, 0, 0);
+                settings.Click += (_, __) => OpenSettings(module);
+                actions.Children.Add(settings);
+            }
         }
 
         var remove = MakeButton("Remove");
@@ -235,6 +244,19 @@ public partial class ModulesWindow : Window
         catch (Exception ex)
         {
             Warn("Could not remove this module:\n" + ex.Message);
+        }
+    }
+
+    // Opens the module's settings form. A save there can flip Enabled too, so the
+    // list is read again afterwards.
+    private void OpenSettings(ModuleInfo module)
+    {
+        var dlg = new ModuleSettingsWindow(module) { Owner = this };
+        dlg.ShowDialog();
+        if (dlg.Saved)
+        {
+            MarkChanged();
+            RenderList();
         }
     }
 

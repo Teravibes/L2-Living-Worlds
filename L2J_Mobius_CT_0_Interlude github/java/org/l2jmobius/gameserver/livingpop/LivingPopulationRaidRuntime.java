@@ -101,6 +101,11 @@ final class LivingPopulationRaidRuntime
 	int raidPendingCount() { return _raidPendingCount; }
 	void raidBossesLoaded(boolean value) { _raidBossesLoaded = value; }
 	void clearBeastRoll(long id) { _beastRolls.remove(id); }
+	/**
+	 * The last reason logged for each grand boss's lair, so a reason is logged when it changes and not at every look. Kept here and not in
+	 * {@link RaidHost}: a new host is made for every survey, so a map in it started empty each time and every boss was logged every few minutes.
+	 */
+	private final Map<Integer, String> _lairNotes = new java.util.concurrent.ConcurrentHashMap<>();
 	RaidHost raidHost(ZoneCombat model) { return new RaidHost(model); }
 	SiegeBodies siegeBodies(ZoneCombat model) { return new SiegeBodies(model); }
 	SiegeBodies siegeBodies(RaidHost host) { return new SiegeBodies(host._model); }
@@ -2673,9 +2678,6 @@ final class LivingPopulationRaidRuntime
 			return ColdWorld.fast() ? SimGameClock.isNight(LivingClock.now(), clock.getReferenceTime()) : clock.isNight();
 		}
 
-		/** The last reason logged for each grand boss's lair, so a reason is logged when it changes and not at every look. */
-		private final Map<Integer, String> _lairNote = new java.util.concurrent.ConcurrentHashMap<>();
-
 		/** @return whether a real player (not a bot) is in or within {@link #RAID_PLAYER_RANGE} of the lair, or in its zones, or has the boss in its attack list */
 		private boolean playerAtLair(RaidDirector.BossInfo boss, ZoneCatalog.Point at, org.l2jmobius.gameserver.model.actor.Attackable npc)
 		{
@@ -2741,7 +2743,7 @@ final class LivingPopulationRaidRuntime
 				}
 			}
 			final String text = (why == null) ? "is open to cold raids" : ("is left alone by cold raids: " + why);
-			if (!text.equals(_lairNote.put(boss.id(), text)))
+			if (!text.equals(_lairNotes.put(boss.id(), text)))
 			{
 				LOGGER.info("LivingPopulation: grand boss " + boss.name() + " " + text);
 			}

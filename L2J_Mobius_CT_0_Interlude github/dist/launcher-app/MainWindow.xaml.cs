@@ -251,7 +251,11 @@ public partial class MainWindow : Window
     {
         if (_serverCenter == null)
         {
-            _serverCenter = new ServerCenterWindow(_paths) { Owner = this };
+            // No Owner: an owned window minimizes, restores and stays above together with
+            // the launcher. The server center and the config editor are full windows of
+            // their own with their own taskbar buttons; the app still closes them when the
+            // launcher closes (ShutdownMode.OnMainWindowClose in App.xaml.cs).
+            _serverCenter = new ServerCenterWindow(_paths);
             _serverCenter.Closed += (_, _) => _serverCenter = null;
             _serverCenter.Show();
         }
@@ -365,7 +369,8 @@ public partial class MainWindow : Window
         try
         {
             var gameDir = Directory.Exists(_paths.GameDir) ? _paths.GameDir : null;
-            var win = new ConfigEditorWindow(index, bridge, gameDir, _paths.WebView2UserData) { Owner = this };
+            // No Owner, for the same reason as the server center (see OpenServerCenter).
+            var win = new ConfigEditorWindow(index, bridge, gameDir, _paths.WebView2UserData);
             win.Show();
             Log("Opening the config editor ...");
         }
@@ -643,7 +648,7 @@ public partial class MainWindow : Window
 
     // ---- status -----------------------------------------------------------
 
-    // Probes the four ports in parallel on the thread pool and applies the result
+    // Checks the four ports in parallel on the thread pool and applies the result
     // on the UI thread. Only one refresh runs at a time; a request that arrives
     // while one is running (for example right after Play or Stop finishes) is
     // queued so the lights reflect the newest state instead of a stale probe.
@@ -662,10 +667,10 @@ public partial class MainWindow : Window
             {
                 _statusRefreshQueued = false;
 
-                var dbTask = Task.Run(() => Ports.IsOpen(Ports.Database));
-                var loginTask = Task.Run(() => Ports.IsOpen(Ports.Login));
-                var gameTask = Task.Run(() => Ports.IsOpen(Ports.Game));
-                var brainTask = Task.Run(() => Ports.IsOpen(Ports.Brain));
+                var dbTask = Task.Run(() => Ports.IsListening(Ports.Database));
+                var loginTask = Task.Run(() => Ports.IsListening(Ports.Login));
+                var gameTask = Task.Run(() => Ports.IsListening(Ports.Game));
+                var brainTask = Task.Run(() => Ports.IsListening(Ports.Brain));
                 var metricsTask = Task.Run(() => ServerMetrics.Read(_paths.GameDir));
                 var targetTask = Task.Run(ReadPopulationTarget);
                 await Task.WhenAll(dbTask, loginTask, gameTask, brainTask, metricsTask, targetTask);

@@ -15,7 +15,7 @@ namespace LivingWorld;
 // "Key = Value" line becomes a row with the comment written above it as help text:
 // True/False values are a tick box, everything else a text box. Saving rewrites only
 // the changed values in place, so every comment and line of the file stays as it was.
-// "Open in Notepad" is there for anything the form does not cover.
+// "Open config folder" is there for anything the form does not cover.
 public partial class ModuleSettingsWindow : Window
 {
     private const int HelpPreviewChars = 240;
@@ -39,7 +39,7 @@ public partial class ModuleSettingsWindow : Window
         TitleBar.MouseLeftButtonDown += (_, __) => { try { DragMove(); } catch { } };
         CancelButton.Click += (_, __) => Close();
         SaveButton.Click += (_, __) => Save();
-        NotepadButton.Click += (_, __) => OpenInNotepad();
+        FolderButton.Click += (_, __) => OpenConfigFolder();
         SearchBox.TextChanged += (_, __) => ApplySearch();
         Closing += (_, e) => { if (!ConfirmDiscard()) e.Cancel = true; };
 
@@ -107,7 +107,7 @@ public partial class ModuleSettingsWindow : Window
         EmptyText.Text = text;
         EmptyText.Visibility = Visibility.Visible;
         SaveButton.IsEnabled = false;
-        NotepadButton.IsEnabled = _current != null || _files.Count > 0;
+        FolderButton.IsEnabled = Directory.Exists(Path.Combine(_module.Directory, "config"));
     }
 
     private void BuildRows()
@@ -316,7 +316,7 @@ public partial class ModuleSettingsWindow : Window
         if (_current.ChangedOnDisk)
         {
             var answer = MessageBox.Show(
-                Path.GetFileName(_current.Path) + " was changed outside this window after it was opened (in Notepad or by the Enable switch).\n\nSave anyway? Yes overwrites those outside changes for the settings you changed here and keeps the rest of the file as it was when this window loaded it.",
+                Path.GetFileName(_current.Path) + " was changed outside this window after it was opened (in a text editor or by the Enable switch).\n\nSave anyway? Yes overwrites those outside changes for the settings you changed here and keeps the rest of the file as it was when this window loaded it.",
                 "Living World Launcher", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (answer != MessageBoxResult.Yes)
                 return false;
@@ -356,19 +356,26 @@ public partial class ModuleSettingsWindow : Window
         return true;
     }
 
-    private void OpenInNotepad()
+    // Opens the module's config folder in Windows Explorer, so the player can open the
+    // .ini in any editor themselves. The launcher does not start notepad.exe with a file
+    // argument: Avast flagged that as IDP.Generic on the unsigned launcher (2026-12-14).
+    // Handing a folder to the shell opens it in the running Explorer instead.
+    private void OpenConfigFolder()
     {
         var path = _current?.Path ?? _files.FirstOrDefault();
-        if (path == null)
+        var folder = path != null
+            ? Path.GetDirectoryName(path)
+            : Path.Combine(_module.Directory, "config");
+        if (folder == null || !Directory.Exists(folder))
             return;
         try
         {
-            Process.Start(new ProcessStartInfo("notepad.exe", "\"" + path + "\"") { UseShellExecute = true });
-            StatusText.Text = "Opened in Notepad. Save there, then reopen this window to see the changes here.";
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true, Verb = "open" });
+            StatusText.Text = "Opened the config folder. If you edit a file there, reopen this window to see the changes here.";
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Could not start Notepad:\n" + ex.Message,
+            MessageBox.Show("Could not open the folder:\n" + ex.Message,
                 "Living World Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }

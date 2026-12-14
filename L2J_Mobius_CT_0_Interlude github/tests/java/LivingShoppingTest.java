@@ -71,6 +71,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testDropYield();
 		testTownStock();
 		testHunterListings();
+		testTownStockTotals();
 		testBuyOrders();
 		testGearWishOrders();
 		testShotStalls();
@@ -989,6 +990,68 @@ public class LivingShoppingTest extends LivingTestFixtures
 		check("staged listings count against the trader's caps but are not for sale yet", (staged.reservedCount("Giran", 3) == 5) && (staged.marketCount("Giran", 3) == 0) && (staged.pendingSale(42L, "Giran", hunter, 3) == 4) && (staged.pendingSale(42L, "Giran", 3) == 1));
 		staged.commitSales(42L);
 		check("the commit puts each part up under its owner", (staged.count("Giran", hunter, 3) == 4) && (staged.count("Giran", TownStock.TRADER, 3) == 1) && (staged.pendingSale(42L, "Giran", hunter, 3) == 0));
+	}
+
+	static void testTownStockTotals()
+	{
+		// FPC-701: marketCount and count read running totals; after any mix of changes they match a full count of the listings.
+		final Random random = new Random(701L);
+		final long[] clock = { 1_000L };
+		final TownStock stock = new TownStock();
+		stock.setClock(() -> clock[0]);
+		final String[] towns = { "Giran", "Dion", "Aden" };
+		final long[] owners = { TownStock.TRADER, TownStock.hunter(5L), TownStock.hunter(6L), 9L, TownStock.held(11L) };
+		boolean match = true;
+		for (int step = 0; step < 4000; step++)
+		{
+			clock[0] += 10L;
+			final String town = towns[random.nextInt(towns.length)];
+			final long owner = owners[random.nextInt(owners.length)];
+			final int itemId = 1 + random.nextInt(6);
+			switch (random.nextInt(9))
+			{
+				case 0, 1, 2 -> stock.add(town, owner, itemId, 1 + random.nextInt(20));
+				case 3 -> stock.takeMarket(town, itemId, 1 + random.nextInt(15));
+				case 4 -> stock.take(town, itemId, 1 + random.nextInt(15));
+				case 5 -> stock.take(town, owner, itemId, 1 + random.nextInt(10));
+				case 6 ->
+				{
+					final List<TownStock.Listing> taken = stock.takeMarket(town, itemId, 1 + random.nextInt(5));
+					if ((taken != null) && random.nextBoolean())
+					{
+						stock.restore(taken);
+					}
+				}
+				case 7 -> stock.decay(0.3, random);
+				default ->
+				{
+					stock.mature(clock[0], 200L);
+					stock.releaseHeld(id -> random.nextInt(4) == 0);
+					stock.overflow("Giran", (t, i) -> 5L, i -> 100L);
+				}
+			}
+			for (String t : towns)
+			{
+				for (int i = 1; i <= 6; i++)
+				{
+					long market = 0;
+					long open = 0;
+					for (TownStock.Listing listing : stock.listings())
+					{
+						if (listing.town().equals(t) && (listing.itemId() == i))
+						{
+							market += TownStock.market(listing.owner()) ? listing.count() : 0L;
+							open += TownStock.isHeld(listing.owner()) ? 0L : listing.count();
+						}
+					}
+					final long mk = market;
+					match &= (stock.marketCount(t, i) == market) && (stock.count(t, i) == open) && (stock.marketItems(t).getOrDefault(i, 0L) == mk);
+				}
+			}
+		}
+		check("market and town totals match a full count after adds, sales, restores, decay, maturing, releases and overflow", match);
+		stock.wipe();
+		check("a wipe empties the totals", (stock.marketCount("Giran", 1) == 0L) && (stock.count("Giran", 1) == 0L) && stock.marketItems("Giran").isEmpty());
 	}
 
 	static void testBuyOrders()

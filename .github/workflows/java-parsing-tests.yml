@@ -280,6 +280,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ShotDemand.java" \
             "java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingClock.java" \
+            "java/org/l2jmobius/gameserver/livingpop/LivingArrivals.java" \
             "java/org/l2jmobius/gameserver/livingpop/MammonRotation.java" \
             "java/org/l2jmobius/gameserver/livingpop/SiegeCalendar.java" \
             "java/org/l2jmobius/gameserver/livingpop/HallClock.java" \
@@ -400,6 +401,7 @@ jobs:
           java -cp build/test-classes MarketPricesTest
           java -cp build/test-classes BotStallsTest
           java -cp build/test-classes LivingClockTest
+          java -cp build/test-classes LivingArrivalsTest
           java -cp build/test-classes ColdKillOverrideTest
           java -cp build/test-classes HitChanceTest
           java -cp build/test-classes CommunityBoardOverridesTest

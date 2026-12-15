@@ -446,6 +446,7 @@ public final class P110ClientPackets
 				case 0x3 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSetSeed();
 				case 0x4 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSetCrop();
 				case 0x1C -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelAnswerStart();
+				case 0x1E -> new P110ItemLink(); // RequestExRqItemLink: chat item link clicked.
 				case 0x24 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSaveInventoryOrder();
 				case 0x25 -> new org.l2jmobius.gameserver.network.clientpackets.RequestExitPartyMatchingWaitingRoom();
 				case 0x2D -> new org.l2jmobius.gameserver.network.clientpackets.RequestExMPCCShowPartyMembersInfo();

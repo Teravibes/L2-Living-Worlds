@@ -495,6 +495,9 @@ game/modules/living-population/data/quests.xml
 # Public PRs 250 to 254: module map edits, Classic enchanted skills, quest payout event, spread respawns, proc and dye hooks.
 # The dye schema has the new listed attribute. content-forge-state/hunting_areas.json is left out on purpose.
 game/data/xsd/hennaList.xsd
+# Enlightenment Oil works as a potion again (item handler), and Pirate's Booty gives a 70% chance at a Golden Apiga
+# instead of A-grade spiritshots and S-grade elixirs. 08600-08699.xml is already listed above.
+game/data/stats/skills/02300-02399.xml
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and

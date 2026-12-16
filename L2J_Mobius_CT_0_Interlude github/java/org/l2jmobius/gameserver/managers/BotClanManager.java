@@ -297,6 +297,16 @@ public class BotClanManager implements IXmlReader
 		return loadPledgeCrest(crestSet);
 	}
 
+	/**
+	 * Project hook (living clans): registers the alliance crest of a crest set the same way the synthetic bot alliances do (fixed id, in memory, size cap).
+	 * @param crestSet a folder under {@code data/crests}
+	 * @return the crest id, or 0 if the file is missing or too big
+	 */
+	public int allyCrest(String crestSet)
+	{
+		return loadAllyCrest(crestSet);
+	}
+
 	/** @return the crest sets the synthetic bot clans use, so a living clan never picks the same one */
 	public java.util.Set<String> crestSets()
 	{

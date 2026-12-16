@@ -153,6 +153,10 @@ public final class P110ClientPackets
 					return new Dispatch(state, () -> client.sendPacket(org.l2jmobius.gameserver.network.serverpackets.ActionFailed.STATIC_PACKET), false); // a craft with offerings: refused, not disconnected
 				}
 			}
+			if ((state == ConnectionState.IN_GAME) && (opcode == 0x2F))
+			{
+				rawBody = P110CrystallizePackets.confirmBody(rawBody); // Classic count is 64-bit, native reads 32-bit.
+			}
 			if ((state == ConnectionState.IN_GAME) && (opcode == 0x7D))
 			{
 				rawBody = P110RestartInput.request(rawBody);
@@ -253,6 +257,7 @@ public final class P110ClientPackets
 			case 0x93 -> new org.l2jmobius.gameserver.network.clientpackets.RequestChangePetName();
 			case 0x98 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPetGetItem();
 			case 0x14 -> new RequestItemList();
+			case 0x2F -> new org.l2jmobius.gameserver.network.clientpackets.RequestCrystallizeItem(); // body narrowed by P110CrystallizePackets
 			case 0xB0 -> new org.l2jmobius.gameserver.network.clientpackets.MultiSellChoose();
 			case 0x40 -> new org.l2jmobius.gameserver.network.clientpackets.RequestBuyItem();
 			case 0x37 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSellItem();
@@ -458,6 +463,8 @@ public final class P110ClientPackets
 				case 0x39 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllCastleInfo();
 				case 0x42 -> new org.l2jmobius.gameserver.network.clientpackets.RequestDuelSurrender();
 				case 0x26, 0x27, 0x28, 0x3E, 0x3F, 0x40 -> P110AugmentationPackets.request(opcode);
+				case 0x8E -> P110CrystallizePackets.estimate(); // RequestCrystallizeEstimate: preview window before 0x2F.
+				case 0x8F -> P110CrystallizePackets.cancel(); // RequestCrystallizeItemCancel: preview closed.
 				default -> P110ClanInput.extended(opcode);
 			};
 			if(packet!=null)

@@ -502,6 +502,18 @@ game/data/xsd/hennaList.xsd
 game/data/stats/skills/02300-02399.xml
 # The two other Huge Pig variants (13032, 13033) drop 1 to 2 Apiga like 13031.
 game/data/stats/npcs/13000-13099.xml
+# Module custom classes (public PR 273): modules can define new player classes (ids 197-255) and create quests. The xsd
+# files accept the new class ids and the new classes resource; the three scripts skip module-only classes and read
+# the class tier instead of a fixed id. hennaList.xsd is already listed above. PRs 274 to 277 are jar only.
+game/data/xsd/classList.xsd
+game/data/xsd/customClasses.xsd
+game/data/xsd/initialEquipment.xsd
+game/data/xsd/initialShortcuts.xsd
+game/data/xsd/playerTemplate.xsd
+game/data/xsd/skillTrees.xsd
+game/data/scripts/ai/others/ClassMaster/ClassMaster.java
+game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
+game/data/scripts/handlers/chat/commands/admin/AdminSkill.java
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and

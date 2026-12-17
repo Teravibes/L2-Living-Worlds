@@ -435,9 +435,8 @@
 		<effects>
 			<effect name="RestorationRandom">
 				<items>
-					<item chance="100">
-						<item id="2513" count="300" /> <!-- Spiritshot: A-grade -->
-						<item id="8627" count="5" /> <!-- Elixir of Life (S-Grade) -->
+					<item chance="70">
+						<item id="9143" count="1" /> <!-- Golden Apiga -->
 					</item>
 				</items>
 			</effect>

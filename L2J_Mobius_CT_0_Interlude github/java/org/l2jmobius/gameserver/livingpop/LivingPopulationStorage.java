@@ -459,9 +459,10 @@ final class LivingPopulationStorage implements ColdLife.Storage
 		final Map<Integer, Long> used = new HashMap<>();
 		final Map<Integer, Long> reserved = _host.requests().reserved(-1L); // what players' requests set aside is never sold to a bot
 		// Only what the trader and the hunters hold: a crafter's parked piece belongs to the hunter it was made for.
-		_host.townStock().totals().getOrDefault(town, Map.of()).forEach((itemId, count) ->
+		// FPC-701: the town's market totals in one read, not a walk over every listing on the server for each item.
+		_host.townStock().marketItems(town).forEach((itemId, count) ->
 		{
-			final long free = _host.townStock().marketCount(town, itemId) - reserved.getOrDefault(itemId, 0L);
+			final long free = count - reserved.getOrDefault(itemId, 0L);
 			if ((free > 0L) && (gear.piece(itemId) != null))
 			{
 				used.put(itemId, free);

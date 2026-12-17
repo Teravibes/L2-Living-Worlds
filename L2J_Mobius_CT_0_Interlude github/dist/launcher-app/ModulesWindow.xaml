@@ -79,7 +79,7 @@
       <Border Grid.Row="3" Background="#0B1517" BorderBrush="#24C9B98A" BorderThickness="0,1,0,0">
         <Grid Margin="20,12">
           <TextBlock x:Name="RestartNote" VerticalAlignment="Center" Foreground="{StaticResource Gold}"
-                     FontSize="12" Visibility="Collapsed"
+                     FontSize="12" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,90,0"
                      Text="Changes apply the next time you start the server."/>
           <Button x:Name="CloseButton" HorizontalAlignment="Right" Style="{StaticResource Btn}" Content="Close"/>
         </Grid>

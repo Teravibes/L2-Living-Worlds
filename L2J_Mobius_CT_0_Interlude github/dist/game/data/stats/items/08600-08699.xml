@@ -876,7 +876,7 @@
 		<set name="weight" val="50" />
 		<set name="reuse_delay" val="500" />
 		<set name="is_stackable" val="true" />
-		<set name="handler" val="SummonItems" />
+		<set name="handler" val="ItemSkills" />
 		<skills>
 			<skill id="2103" level="1" /> <!-- Mystery Potion -->
 		</skills>

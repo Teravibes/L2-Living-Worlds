@@ -41,6 +41,7 @@ import org.l2jmobius.gameserver.config.FeatureConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
+import org.l2jmobius.gameserver.data.sql.CrestTable;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
@@ -71,6 +72,7 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
 import org.l2jmobius.gameserver.network.serverpackets.JoinPledge;
+import org.l2jmobius.gameserver.network.serverpackets.AllyCrest;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeCrest;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeSkillList;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowInfoUpdate;
@@ -392,6 +394,8 @@ public final class LivingClans
 
 	/** The pledge crest file every crest set holds (BotClanManager.DEFAULT_PLEDGE_CREST_FILE). */
 	private static final String CREST_FILE = "pledge_16x12.dds";
+	/** The alliance crest every ally crest set holds (BotClanManager.DEFAULT_ALLY_CREST_FILE). */
+	private static final String ALLY_CREST_FILE = "ally_8x12.dds";
 	/** The clan level from which the server allows a crest (RequestSetPledgeCrest). */
 	private static final int CREST_LEVEL = 3;
 	/** The power grade of a leader and of a new member (Player.java:6989-6999, RequestAnswerJoinPledge.java:98). */
@@ -447,6 +451,8 @@ public final class LivingClans
 	/** The most members in a party (RequestJoinParty: party.getMemberCount() >= 9): the leader and its Q503 hunters. */
 	static final int PARTY_SIZE = 9;
 	private List<String> _crestSets;
+	private List<String> _allyCrestSets;
+	private final Map<String, Integer> _allyCrestIds = new HashMap<>(); // ally crest set -> its registered crest id
 	final ClanRules.Pending _pending = new ClanRules.Pending(); // the tithe not yet in a warehouse
 	private final ClanWars _wars; // wars, peaces, skirmishes and alliances (Phase 6)
 	final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
@@ -750,6 +756,7 @@ public final class LivingClans
 				learnSkills(byChar);
 			}
 			_wars.pass(now, bots, (host == null) ? null : host.life(), host);
+			allyCrests();
 			found(now, bots, rows, byChar);
 			leave(bots, byChar);
 			recruit(now, bots, rows, byChar);
@@ -2673,6 +2680,121 @@ public final class LivingClans
 		}
 	}
 
+	/**
+	 * Gives every alliance a living clan leads its crest (Phase 6): a free {@code data/crests/ally-*} set, kept in the book so the alliance wears the
+	 * same crest after a restart, and worn by every clan in the alliance, a clan that joins later too. The crest id is in memory only, like the
+	 * clans' own crests. Players see the change at once: the crest is sent to everyone online and the members online show it. The set of an
+	 * alliance that ended is freed.
+	 */
+	void allyCrests()
+	{
+		final Set<Integer> alliances = new HashSet<>();
+		for (ClanRules.Entry entry : _book.entries())
+		{
+			final Clan leader = ClanTable.getInstance().getClan(entry.clanId());
+			if ((leader == null) || (leader.getAllyId() != leader.getId()))
+			{
+				continue; // only the clan that leads its alliance
+			}
+			alliances.add(leader.getId());
+			String set = _book.allyCrest(leader.getId());
+			if (set == null)
+			{
+				final Set<String> used = _book.allyCrestSets();
+				used.addAll(BotClanManager.getInstance().crestSets());
+				set = ClanRules.pickCrest(allyCrestSets(), used, _random);
+				if (set == null)
+				{
+					continue; // every ally crest set is used: the alliance goes without, and tries again next pass
+				}
+				_book.allyCrest(leader.getId(), set);
+				LOGGER.info("LivingPopulation: the alliance " + leader.getAllyName() + " raised its crest (" + set + ").");
+			}
+			final int crestId = allyCrestId(set);
+			if (crestId == 0)
+			{
+				continue;
+			}
+			final List<Clan> changed = new ArrayList<>();
+			for (Clan clan : ClanTable.getInstance().getClanAllies(leader.getId()))
+			{
+				if (clan.getAllyCrestId() != crestId)
+				{
+					clan.setAllyCrestId(crestId);
+					changed.add(clan);
+				}
+			}
+			if (changed.isEmpty())
+			{
+				continue;
+			}
+			ThreadPool.execute(() ->
+			{
+				final AllyCrest crest = new AllyCrest(crestId);
+				for (Player player : World.getInstance().getPlayers())
+				{
+					player.sendPacket(crest);
+				}
+				for (Clan clan : changed)
+				{
+					for (ClanMember member : clan.getMembers())
+					{
+						final Player player = member.getPlayer(); // live bots too, which the server's online list leaves out (no client)
+						if ((player != null) && (World.getInstance().getPlayer(player.getObjectId()) == player))
+						{
+							player.broadcastUserInfo();
+						}
+					}
+				}
+			});
+		}
+		_book.keepAllyCrests(alliances);
+	}
+
+	/** @return the registered crest id of an ally crest set (registered again if the server dropped it, as ending an alliance does), or 0 */
+	private int allyCrestId(String set)
+	{
+		final Integer known = _allyCrestIds.get(set);
+		if ((known != null) && (CrestTable.getInstance().getCrest(known) != null))
+		{
+			return known;
+		}
+		final int id = BotClanManager.getInstance().allyCrest(set);
+		if (id != 0)
+		{
+			_allyCrestIds.put(set, id);
+		}
+		return id;
+	}
+
+	/** @return every {@code data/crests/ally-*} folder that holds an alliance crest */
+	List<String> allyCrestSets()
+	{
+		if (_allyCrestSets == null)
+		{
+			File root = new File(".", "data/crests");
+			if (!root.isDirectory())
+			{
+				root = new File(ServerConfig.DATAPACK_ROOT, "data/crests");
+			}
+			final List<String> sets = new ArrayList<>();
+			final File[] folders = root.listFiles();
+			if (folders != null)
+			{
+				for (File folder : folders)
+				{
+					if (folder.getName().startsWith("ally-") && new File(folder, ALLY_CREST_FILE).isFile())
+					{
+						sets.add(folder.getName());
+					}
+				}
+			}
+			sets.sort(null);
+			_allyCrestSets = sets;
+		}
+		return _allyCrestSets;
+	}
+
 	/** @return every {@code data/crests/clan-*} folder that holds a pledge crest */
 	List<String> crestSets()
 	{
@@ -2701,7 +2823,7 @@ public final class LivingClans
 		return _crestSets;
 	}
 
-	/** Sends the crest of every living clan to a player entering the world, once, before the bots are shown (the crest delivery of l2-bot-clan-crest-fix). */
+	/** Sends the crest of every living clan and of every alliance one leads to a player entering the world, once, before the bots are shown (the crest delivery of l2-bot-clan-crest-fix). */
 	public void sendCrests(Player player)
 	{
 		final Set<Integer> sent = new HashSet<>();
@@ -2711,6 +2833,10 @@ public final class LivingClans
 			if ((clan != null) && (clan.getCrestId() != 0) && sent.add(clan.getCrestId()))
 			{
 				player.sendPacket(new PledgeCrest(clan.getCrestId()));
+			}
+			if ((clan != null) && (clan.getAllyId() == clan.getId()) && (clan.getAllyCrestId() != 0) && sent.add(clan.getAllyCrestId()))
+			{
+				player.sendPacket(new AllyCrest(clan.getAllyCrestId())); // the crest of an alliance a living clan leads
 			}
 		}
 	}

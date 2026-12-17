@@ -167,8 +167,6 @@
   .panel{display:none;padding-bottom:80px}
   .panel.active{display:block}
 
-  .tagmiss{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;
-    color:var(--warn);border:1px solid var(--warn);padding:1px 6px;border-radius:20px}
   .control{flex:none;display:flex;align-items:center}
 
   /* inputs */
@@ -1403,6 +1401,30 @@ const PANELS = [
       {key:"BirthBatch", parent:"PopulationSize", label:"New bots per wave", type:"int", default:"10", unit:"bots", short:"Born at level 1. 0: all at once.", help:"While the population is below the number of bots, this many are born at a time, at level 1 in their starting village. 0 = all at once."},
       {key:"BirthIntervalMinutes", parent:"PopulationSize", label:"Time between waves", type:"int", default:"20", unit:"min", short:"Spreads levels out, like new players joining.", help:"Time between waves of new bots. Waves spread the levels out, like new players joining over time."},
       {key:"BirthSpreadHours", parent:"PopulationSize", label:"Arrive within", type:"int", default:"0", unit:"h", short:"0: off, waves stay at New bots per wave.", help:"Longest the whole population may take to arrive. When set, a large population gets waves bigger than New bots per wave so every bot is born within about this time (3 h with 500 bots and 20 minute waves gives about 56 per wave). 0 = off."},
+      {key:"ArrivalMode", parent:"PopulationSize", label:"Arrival mode", type:"enum", options:["Fixed","Natural"], default:"Fixed", short:"Fixed: waves above. Natural: launch wave, then a random trickle.", help:"How new bots arrive. Fixed: New bots per wave every Time between waves. Natural: like players finding a real server, a launch wave when the world opens, then a random trickle that fades over the days, with more in the evening and at weekends, friends arriving together and now and then a surge. In Natural the three wave settings above are not used; Number of bots is still the cap. Runs on sim time. A restart carries on, and time the server was off brings nobody."},
+      {key:"ArrivalLaunchWave", parent:"ArrivalMode", label:"Launch wave", type:"bool", default:"True", short:"Natural: a big wave when the world opens.", help:"Natural mode: a share of the bots is born in the first hours after the world opens, most of it at the very start. A population reset opens a new world."},
+      {key:"ArrivalLaunchPercent", parent:"ArrivalLaunchWave", label:"Launch share", type:"float", default:"40", unit:"%", short:"Of Number of bots.", help:"The share of Number of bots born in the launch wave, in percent."},
+      {key:"ArrivalLaunchHours", parent:"ArrivalLaunchWave", label:"Launch length", type:"float", default:"6", unit:"h", short:"How long the launch wave lasts.", help:"How long the launch wave lasts, in sim hours."},
+      {key:"ArrivalHypeFade", parent:"ArrivalMode", label:"Hype fade", type:"bool", default:"True", short:"Natural: arrivals after launch that fade over days.", help:"Natural mode: after the launch more players keep coming, fewer every day."},
+      {key:"ArrivalHypePercent", parent:"ArrivalHypeFade", label:"Hype share", type:"float", default:"30", unit:"%", short:"Of Number of bots, over the whole fade.", help:"The share of Number of bots that arrives over the whole fade, in percent."},
+      {key:"ArrivalHypeHalfLifeDays", parent:"ArrivalHypeFade", label:"Fade half life", type:"float", default:"3", unit:"days", short:"The rate halves every this many days.", help:"The hype arrivals halve every this many sim days."},
+      {key:"ArrivalBaseline", parent:"ArrivalMode", label:"Baseline", type:"bool", default:"True", short:"Natural: a steady trickle that never stops.", help:"Natural mode: a steady flow of new bots that never stops while the world is below Number of bots."},
+      {key:"ArrivalBaselinePerDay", parent:"ArrivalBaseline", label:"Baseline a day", type:"float", default:"15", unit:"bots", short:"Bots a day once the hype is gone.", help:"Bots a day from the baseline, before prime time, night and weekend."},
+      {key:"ArrivalPrimeTime", parent:"ArrivalMode", label:"Prime time", type:"bool", default:"True", short:"Natural: more arrive in the evening.", help:"Natural mode: more players arrive in these sim hours. A day still brings the same number, only when they come changes."},
+      {key:"ArrivalPrimeTimeHours", parent:"ArrivalPrimeTime", label:"Prime time hours", type:"text", default:"18-23", short:"From-to, may wrap past midnight.", help:"Sim hours of the day, from-to, both included, may wrap past midnight like 22-3."},
+      {key:"ArrivalPrimeTimeFactor", parent:"ArrivalPrimeTime", label:"Prime time factor", type:"float", default:"2.5", unit:"x", short:"How many times busier.", help:"How many times more arrive in prime time than at other hours."},
+      {key:"ArrivalNightLull", parent:"ArrivalMode", label:"Night lull", type:"bool", default:"True", short:"Natural: fewer arrive at night.", help:"Natural mode: fewer players arrive in these sim hours. Prime time wins where the two overlap."},
+      {key:"ArrivalNightHours", parent:"ArrivalNightLull", label:"Night hours", type:"text", default:"2-8", short:"From-to, may wrap past midnight.", help:"Sim hours of the day, from-to, both included, may wrap past midnight."},
+      {key:"ArrivalNightFactor", parent:"ArrivalNightLull", label:"Night factor", type:"float", default:"0.3", unit:"x", short:"Below 1: quieter.", help:"How busy the night is compared with other hours (0.3 = less than a third)."},
+      {key:"ArrivalWeekendBump", parent:"ArrivalMode", label:"Weekend bump", type:"bool", default:"True", short:"Natural: more arrive on Saturday and Sunday.", help:"Natural mode: on Saturday and Sunday the hype fade and the baseline bring more bots."},
+      {key:"ArrivalWeekendFactor", parent:"ArrivalWeekendBump", label:"Weekend factor", type:"float", default:"1.5", unit:"x", short:"How many times more at weekends.", help:"How many times more bots arrive on Saturday and Sunday."},
+      {key:"ArrivalFriendGroups", parent:"ArrivalMode", label:"Friend groups", type:"bool", default:"True", short:"Natural: some arrive together with friends.", help:"Natural mode: some arrivals are groups of friends, born together in one starting village, who know each other as party partners and look for a party at once."},
+      {key:"ArrivalFriendGroupChance", parent:"ArrivalFriendGroups", label:"Group chance", type:"float", default:"25", unit:"%", short:"Chance in 100 an arrival is a group.", help:"The chance in 100 that an arrival is a group of friends instead of one player."},
+      {key:"ArrivalFriendGroupMax", parent:"ArrivalFriendGroups", label:"Largest group", type:"int", default:"4", unit:"bots", short:"2 to 9.", help:"The largest group of friends (at least 2, at most 9)."},
+      {key:"ArrivalSurges", parent:"ArrivalMode", label:"Surges", type:"bool", default:"True", short:"Natural: now and then a rush of players.", help:"Natural mode: now and then a group of players arrives within a couple of hours, like after a streamer or a big patch. Never during the launch wave."},
+      {key:"ArrivalSurgesPerWeek", parent:"ArrivalSurges", label:"Surges a week", type:"float", default:"1", short:"On average.", help:"How many surges a week on average."},
+      {key:"ArrivalSurgeSize", parent:"ArrivalSurges", label:"Surge size", type:"text", default:"10-30", unit:"bots", short:"From-to bots.", help:"How many bots one surge brings, from-to."},
+      {key:"ArrivalSurgeHours", parent:"ArrivalSurges", label:"Surge length", type:"float", default:"2", unit:"h", short:"How long a surge lasts.", help:"How long a surge lasts, in sim hours."},
       {key:"RaceShareHuman", parent:"PopulationSize", label:"Share of Humans", type:"int", default:"22", short:"Of new bots. 0: none.", help:"How much of the new bots are Humans. The five race shares are relative and need not add up to 100. A race share is split between its fighter and mystic start (Dwarves only have a fighter). Only new bots follow it: bots already born keep their race. 0 = no new Humans. All five at 0 = an even split over the nine starting classes."},
       {key:"RaceShareElf", parent:"PopulationSize", label:"Share of Elves", type:"int", default:"22", short:"Of new bots. 0: none.", help:"How much of the new bots are Elves. The five race shares are relative and need not add up to 100. A race share is split between its fighter and mystic start (Dwarves only have a fighter). Only new bots follow it: bots already born keep their race. 0 = no new Elves. All five at 0 = an even split over the nine starting classes."},
       {key:"RaceShareDarkElf", parent:"PopulationSize", label:"Share of Dark Elves", type:"int", default:"22", short:"Of new bots. 0: none.", help:"How much of the new bots are Dark Elves. The five race shares are relative and need not add up to 100. A race share is split between its fighter and mystic start (Dwarves only have a fighter). Only new bots follow it: bots already born keep their race. 0 = no new Dark Elves. All five at 0 = an even split over the nine starting classes."},
@@ -3146,6 +3168,30 @@ const state = {
 "AnalysisMaxMb":"50",
 "AnalysisSampleMinutes":"10",
 "ArmorRanksFile":"modules/living-population/data/armor_ranks.tsv",
+"ArrivalBaseline":"True",
+"ArrivalBaselinePerDay":"15",
+"ArrivalFriendGroupChance":"25",
+"ArrivalFriendGroupMax":"4",
+"ArrivalFriendGroups":"True",
+"ArrivalHypeFade":"True",
+"ArrivalHypeHalfLifeDays":"3",
+"ArrivalHypePercent":"30",
+"ArrivalLaunchHours":"6",
+"ArrivalLaunchPercent":"40",
+"ArrivalLaunchWave":"True",
+"ArrivalMode":"Fixed",
+"ArrivalNightFactor":"0.3",
+"ArrivalNightHours":"2-8",
+"ArrivalNightLull":"True",
+"ArrivalPrimeTime":"True",
+"ArrivalPrimeTimeFactor":"2.5",
+"ArrivalPrimeTimeHours":"18-23",
+"ArrivalSurgeHours":"2",
+"ArrivalSurgeSize":"10-30",
+"ArrivalSurges":"True",
+"ArrivalSurgesPerWeek":"1",
+"ArrivalWeekendBump":"True",
+"ArrivalWeekendFactor":"1.5",
 "ArrowBatch":"2000",
 "AvoidZoneMinutes":"60",
 "BabyPetShare":"25",
@@ -7590,7 +7636,6 @@ function buildRow(p, fd){
   row.innerHTML =
     '<div class="row-main"><div class="row-text">' +
       '<div class="row-label">' + escapeHtml(fd.label) +
-        (cur === null ? ' <span class="tagmiss" title="Not in your file yet. It is added when you save.">will add</span>' : '') +
         '<span class="mod-dot" title="Changed, not saved yet"></span></div>' +
       (fd.short ? '<div class="row-short">' + escapeHtml(fd.short) + '</div>' : '') +
       '<div class="row-key">' + escapeHtml(fd.key) + '</div>' +

@@ -729,3 +729,16 @@ P110-INT-050: Classic has no death penalty field in EtcStatusUpdate, and Interlu
 abnormal type DEATH_PENALTY (271) and no timer, and a penalty change resends the list. The client's art and name for
 5076 still need an in-game look. P110-INT-051: player emotes are sent as `SocialAction.emote`, so Shyness (social 15)
 stays 15 and only the real level up (also 15 natively) becomes Classic's 2122. Deploy GameServer.jar only.
+
+### Inventory crystallization (2026-12-16)
+
+P110-INT-056: the Classic inventory crystallize button did nothing, because the Classic client asks for a preview first
+and none of its three requests had a handler (log: `P110 input not adapted` for 1008e, 2f and 1008f). D0:8E
+RequestCrystallizeEstimate (d objectId, Q count) now runs the same refusals as the native handler without changing
+anything and answers FE:E1 ExGetCrystalizingEstimation with one row: the grade crystal, the item's crystal count
+(enchant bonus included) and 100 percent. 0x2F RequestCrystallizeItem (d objectId, Q count) goes to the unchanged native
+RequestCrystallizeItem with the count narrowed to 32 bits (capped at the int maximum, below 1 becomes 0 so the native
+illegal-count rule still applies). D0:8F RequestCrystallizeItemCancel is accepted with an empty body. The preview keeps
+no state and never sets the player's crystallize flag, since the native handler refuses a player already marked as
+crystallizing. FE:E2 ExGetCrystalizingFail is not sent; the Mobius Classic 2.5 server does not send it either. The
+Interlude 0x72 path is unchanged. Deploy GameServer.jar only.

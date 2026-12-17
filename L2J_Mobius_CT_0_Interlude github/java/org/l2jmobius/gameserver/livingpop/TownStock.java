@@ -115,6 +115,10 @@ public final class TownStock
 	}
 
 	private final Map<Key, Long> _listings = new ConcurrentHashMap<>();
+	// FPC-701: running totals per town and item, kept with every change to _listings, so a count is one lookup and not a
+	// walk over every listing on the server (that walk was most of the server's CPU with a few thousand listings).
+	private final Map<String, Map<Integer, Long>> _marketTotals = new ConcurrentHashMap<>(); // what every bot may buy: market owners
+	private final Map<String, Map<Integer, Long>> _openTotals = new ConcurrentHashMap<>(); // whoever owns it, held stock left out
 	private final Map<Long, Map<Key, Long>> _pendingSales = new HashMap<>();
 	private final Set<Key> _changed = new HashSet<>(); // FPC-303: listings changed or emptied since the last save
 	private final Map<Key, Long> _listedAt = new HashMap<>(); // FPC-537: when each hunter listing went up, weighted by the counts added
@@ -180,7 +184,7 @@ public final class TownStock
 	{
 		final Key key = new Key(town, owner, itemId);
 		final long before = _listings.getOrDefault(key, 0L);
-		_listings.merge(key, count, Long::sum);
+		put(key, before + count);
 		_changed.add(key);
 		if ((owner < 0L) && (count > 0L))
 		{
@@ -194,8 +198,46 @@ public final class TownStock
 	/** Takes a listing out, with the time it went up. */
 	private void drop(Key key)
 	{
-		_listings.remove(key);
+		final Long old = _listings.remove(key);
+		if (old != null)
+		{
+			track(key, -old);
+		}
 		_listedAt.remove(key);
+	}
+
+	/** Sets a listing's count, keeping the town totals in step (FPC-701). Called under this stock's monitor. */
+	private void put(Key key, long count)
+	{
+		final Long old = _listings.put(key, count);
+		track(key, count - ((old == null) ? 0L : old));
+	}
+
+	/** Moves the town totals of a listing's item by a change of its count (FPC-701). */
+	private void track(Key key, long delta)
+	{
+		if (delta == 0L)
+		{
+			return;
+		}
+		if (market(key.owner()))
+		{
+			addTotal(_marketTotals, key, delta);
+		}
+		if (!isHeld(key.owner()))
+		{
+			addTotal(_openTotals, key, delta);
+		}
+	}
+
+	private static void addTotal(Map<String, Map<Integer, Long>> totals, Key key, long delta)
+	{
+		final Map<Integer, Long> town = totals.computeIfAbsent(key.town(), name -> new ConcurrentHashMap<>());
+		town.compute(key.itemId(), (id, total) ->
+		{
+			final long sum = ((total == null) ? 0L : total) + delta;
+			return (sum == 0L) ? null : sum;
+		});
 	}
 
 	/**
@@ -331,7 +373,7 @@ public final class TownStock
 			}
 			else
 			{
-				_listings.put(key, listing.count() - part);
+				put(key, listing.count() - part);
 			}
 			_changed.add(key);
 			taken.add(new Listing(town, listing.owner(), itemId, part, at));
@@ -351,15 +393,16 @@ public final class TownStock
 	 */
 	public long marketCount(String town, int itemId)
 	{
-		long total = 0;
-		for (Map.Entry<Key, Long> entry : _listings.entrySet())
-		{
-			if (market(entry.getKey().owner()) && entry.getKey().town().equals(town) && (entry.getKey().itemId() == itemId))
-			{
-				total += entry.getValue();
-			}
-		}
-		return total;
+		return _marketTotals.getOrDefault(town, Map.of()).getOrDefault(itemId, 0L); // FPC-701: one lookup, not a walk over every listing
+	}
+
+	/**
+	 * @param town a town
+	 * @return item to how many every bot may buy there ({@link #marketCount} for each item the town has), a copy
+	 */
+	public Map<Integer, Long> marketItems(String town)
+	{
+		return new TreeMap<>(_marketTotals.getOrDefault(town, Map.of()));
 	}
 
 	/**
@@ -398,7 +441,7 @@ public final class TownStock
 			}
 			else
 			{
-				_listings.put(key, listing.count() - part);
+				put(key, listing.count() - part);
 			}
 			_changed.add(key);
 			taken.add(new Listing(town, listing.owner(), itemId, part, at));
@@ -463,7 +506,7 @@ public final class TownStock
 		}
 		else
 		{
-			_listings.put(key, have - count);
+			put(key, have - count);
 		}
 		_changed.add(key);
 		return new ArrayList<>(List.of(new Listing(town, owner, itemId, count, at)));
@@ -511,7 +554,7 @@ public final class TownStock
 			}
 			else
 			{
-				_listings.put(key, listing.count() - count);
+				put(key, listing.count() - count);
 			}
 			_changed.add(key);
 			removed.add(new Listing(listing.town(), listing.owner(), listing.itemId(), count));
@@ -620,15 +663,7 @@ public final class TownStock
 	 */
 	public long count(String town, int itemId)
 	{
-		long total = 0;
-		for (Map.Entry<Key, Long> entry : _listings.entrySet())
-		{
-			if (entry.getKey().town().equals(town) && (entry.getKey().itemId() == itemId) && !isHeld(entry.getKey().owner()))
-			{
-				total += entry.getValue();
-			}
-		}
-		return total;
+		return _openTotals.getOrDefault(town, Map.of()).getOrDefault(itemId, 0L); // FPC-701: one lookup, not a walk over every listing
 	}
 
 	/**
@@ -812,6 +847,8 @@ public final class TownStock
 	public synchronized void clear()
 	{
 		_listings.clear();
+		_marketTotals.clear();
+		_openTotals.clear();
 		_listedAt.clear();
 		_pendingSales.clear();
 		_changed.clear();
@@ -822,6 +859,8 @@ public final class TownStock
 	{
 		_changed.addAll(_listings.keySet());
 		_listings.clear();
+		_marketTotals.clear();
+		_openTotals.clear();
 		_listedAt.clear();
 	}
 

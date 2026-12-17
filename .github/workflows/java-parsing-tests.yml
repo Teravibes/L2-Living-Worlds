@@ -232,6 +232,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/TravelConfig.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLife.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLifeTravel.java" \
+            "java/org/l2jmobius/gameserver/livingpop/PartyMoves.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLifeShopping.java" \
             "java/org/l2jmobius/gameserver/livingpop/AdenaBoost.java" \
             "java/org/l2jmobius/gameserver/livingpop/ColdLifeCrafting.java" \
@@ -280,6 +281,7 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/ShotDemand.java" \
             "java/org/l2jmobius/gameserver/livingpop/EconomyLedger.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingClock.java" \
+            "java/org/l2jmobius/gameserver/livingpop/LivingArrivals.java" \
             "java/org/l2jmobius/gameserver/livingpop/MammonRotation.java" \
             "java/org/l2jmobius/gameserver/livingpop/SiegeCalendar.java" \
             "java/org/l2jmobius/gameserver/livingpop/HallClock.java" \
@@ -400,6 +402,7 @@ jobs:
           java -cp build/test-classes MarketPricesTest
           java -cp build/test-classes BotStallsTest
           java -cp build/test-classes LivingClockTest
+          java -cp build/test-classes LivingArrivalsTest
           java -cp build/test-classes ColdKillOverrideTest
           java -cp build/test-classes HitChanceTest
           java -cp build/test-classes CommunityBoardOverridesTest

@@ -14,6 +14,9 @@ module is enabled.
   named Human000 and so on are renamed on the next start, their characters too. A growing population is born in
   waves (`BirthBatch` bots every `BirthIntervalMinutes`; with `BirthSpreadHours` set, bigger waves for a large
   population so all arrive within that time), so levels spread out over time.
+  With `ArrivalMode = Natural` (default `Fixed`) new bots arrive like players finding a real server instead: a launch wave
+  when the world opens, a hype fade over the days, a steady baseline, more in prime time and at weekends, fewer at night,
+  friends who arrive together and now and then a surge, each part with its own switch (FPC-697, `LivingArrivals`).
 - Advances the population cheaply over time (the "cold" state): bots gain experience and level up as if
   hunting, with no actor spawned in the world.
 - Keeps the world peered to the online players (Phase 2 director): bots below the players' median level catch
@@ -1145,6 +1148,15 @@ class becomes one exactly as a player does; nothing extra feeds the points.
 | `CustomBotsPerAccount` | The most custom bot designs one player account may make on the board (GMs and the control panel have no limit). Default 2. |
 | `CustomBotStartAdena` | The adena a custom bot born above level 1 starts with, the same at every starting level (booked as an admin grant). Default 10000000. |
 | `BirthSpreadHours` | Longest the whole population may take to arrive, in hours. When set, a large population gets waves bigger than `BirthBatch` to fit. Default 0 (off: waves are always `BirthBatch`). |
+| `ArrivalMode` | How new bots arrive: `Fixed` (default, the `BirthBatch` waves) or `Natural` (launch wave, then a random trickle; the three Birth keys are not used). Sim time; a restart carries on from the oldest bot's birth; time the server was off brings nobody; a population reset opens a new world. |
+| `ArrivalLaunchWave`, `ArrivalLaunchPercent`, `ArrivalLaunchHours` | Natural: this share of `PopulationSize` is born in the first hours after the opening, most at the start. Defaults True, 40, 6. |
+| `ArrivalHypeFade`, `ArrivalHypePercent`, `ArrivalHypeHalfLifeDays` | Natural: after the launch this share arrives in all, the rate halving every this many days. Defaults True, 30, 3. |
+| `ArrivalBaseline`, `ArrivalBaselinePerDay` | Natural: a steady flow of bots a day that never stops below the cap. Defaults True, 15. If every source (launch, hype, baseline, surges) is off, the baseline is used anyway. |
+| `ArrivalPrimeTime`, `ArrivalPrimeTimeHours`, `ArrivalPrimeTimeFactor` | Natural: more arrive in these sim hours (from-to, may wrap past midnight). A day still brings the same number. Defaults True, 18-23, 2.5. |
+| `ArrivalNightLull`, `ArrivalNightHours`, `ArrivalNightFactor` | Natural: fewer arrive in these sim hours; prime time wins on overlap. Defaults True, 2-8, 0.3. |
+| `ArrivalWeekendBump`, `ArrivalWeekendFactor` | Natural: the hype fade and baseline are this many times higher on Saturday and Sunday. Defaults True, 1.5. |
+| `ArrivalFriendGroups`, `ArrivalFriendGroupChance`, `ArrivalFriendGroupMax` | Natural: the chance in 100 that an arrival is a group of 2 to max (at most 9) friends, born in one village, party partners of each other, looking for a party. Defaults True, 25, 4. |
+| `ArrivalSurges`, `ArrivalSurgesPerWeek`, `ArrivalSurgeSize`, `ArrivalSurgeHours` | Natural: about this many times a week a group of from-to bots arrives within this many hours, never in the launch wave; the same world always draws the same surges. Defaults True, 1, 10-30, 2. |
 | `DirectorLevelGoal` | Level the director pulls the population toward; 0 follows the online players. Default 0. |
 | `ColdResolveIntervalSeconds` | How often the resolver advances due bots. |
 | `ColdResolveBatch` | Maximum bots advanced per resolver tick (default 128, so 500 bots are each advanced about every two minutes). |

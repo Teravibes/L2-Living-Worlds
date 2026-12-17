@@ -762,6 +762,17 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		membersReloaded.decode(members.encode());
 		check("a player's time in a living clan counts from when the book first saw it, survives a restart, and is forgotten once it left", (first == 1_000L) && (later == 1_000L) && (membersReloaded.memberSince(42, 268500001, 50_000L) == 1_000L) && (membersReloaded.memberSince(43, 268500001, 50_000L) == 50_000L));
 
+		final ClanRules.Book allies = new ClanRules.Book();
+		allies.put(new ClanRules.Entry(268500001, new ClanRules.Roll(30, 5, 4.0, ClanRules.Stance.PEACEFUL), "clan-0001"));
+		allies.allyCrest(268500001, "ally-0042");
+		allies.allyCrest(268500005, "ally-0007");
+		allies.keepAllyCrests(Set.of(268500001));
+		final ClanRules.Book alliesReloaded = new ClanRules.Book();
+		alliesReloaded.decode(allies.encode());
+		check("an alliance's crest set survives a restart, an ended alliance frees its set", "ally-0042".equals(alliesReloaded.allyCrest(268500001)) && (alliesReloaded.allyCrest(268500005) == null) && alliesReloaded.allyCrestSets().equals(Set.of("ally-0042")) && (alliesReloaded.entries().size() == 1));
+		alliesReloaded.remove(268500001);
+		check("a dissolved leading clan frees its alliance's crest set", (alliesReloaded.allyCrest(268500001) == null) && alliesReloaded.allyCrestSets().isEmpty());
+
 		final ClanGoals.Settings goalSet = ClanGoals.DEFAULTS;
 		check("clan goals: 2 goals at the two lowest ambitions, 3 above (FPC-557)", (ClanGoals.goalCount(2, goalSet) == 2) && (ClanGoals.goalCount(5, goalSet) == 2) && (ClanGoals.goalCount(7, goalSet) == 3) && (ClanGoals.goalCount(8, goalSet) == 3));
 		final long hallEnd = 10L * 86_400_000L;

@@ -127,7 +127,7 @@
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <Button x:Name="NotepadButton" Grid.Column="0" Style="{StaticResource Btn}" Content="Open in Notepad"/>
+          <Button x:Name="FolderButton" Grid.Column="0" Style="{StaticResource Btn}" Content="Open config folder"/>
           <TextBlock x:Name="StatusText" Grid.Column="1" Margin="14,0,10,0" VerticalAlignment="Center"
                      Foreground="{StaticResource Gold}" FontSize="12" TextWrapping="Wrap"
                      Text="Changes apply the next time you start the server."/>

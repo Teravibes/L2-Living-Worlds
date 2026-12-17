@@ -32,6 +32,7 @@ final class LivingPopulationSnapshot
 		void overflowTownStock() throws Exception;
 		void checkRequests() throws Exception;
 		void expireGearOrders() throws Exception;
+		void timedWork() throws Exception;
 		void syncShopkeepers() throws Exception;
 		void saveTownStock() throws Exception;
 		void saveMarket() throws Exception;
@@ -58,6 +59,7 @@ final class LivingPopulationSnapshot
 				_host.overflowTownStock();
 				_host.checkRequests();
 				_host.expireGearOrders();
+				_host.timedWork(); // buy orders (expiry and refunds), the market review and the Seal of Strife: at 1x only from here (FPC-696)
 			}
 			_host.syncShopkeepers();
 			_host.saveTownStock();

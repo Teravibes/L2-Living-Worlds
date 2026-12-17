@@ -385,9 +385,52 @@ public partial class MainWindow : Window
     // config\module.ini take effect on the next server start.
     private void Modules_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new ModulesWindow(_paths) { Owner = this };
+        var dlg = new ModulesWindow(_paths, _moduleCatalog) { Owner = this };
         dlg.ShowDialog();
+        _moduleCatalog ??= dlg.Catalog;
+        // A module may have been updated, enabled or removed: count again from disk.
+        ShowModuleUpdates();
     }
+
+    // ---- module updates ---------------------------------------------------
+
+    // The live module catalog, fetched once at start. Null when it could not be read
+    // (offline): then the Modules button shows no badge and the Modules window tries again.
+    private List<CatalogModule>? _moduleCatalog;
+
+    private async Task CheckModuleUpdatesAsync()
+    {
+        try { _moduleCatalog = await ModuleUpdates.FetchCatalogAsync(); }
+        catch (Exception ex)
+        {
+            _moduleCatalog = null;
+            Log("[info] Module updates could not be checked: " + ex.Message);
+        }
+        ShowModuleUpdates();
+    }
+
+    private void ShowModuleUpdates()
+    {
+        int count = 0;
+        if (_moduleCatalog != null)
+        {
+            try
+            {
+                var updates = ModuleUpdates.FindUpdates(new Modules(_paths).Scan(), _moduleCatalog);
+                count = updates.Count;
+                foreach (var u in updates.Values)
+                    if (_announcedModuleUpdates.Add(u.Id + "@" + u.Version))
+                        Log($"Module update available: {Coalesce(u.Name, u.Id)} {u.Version}. Open Modules to install it.");
+            }
+            catch (Exception ex) { Log("[info] Could not read the installed modules: " + ex.Message); }
+        }
+        ModulesBadge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ModulesBadgeText.Text = count.ToString();
+        ModulesButton.ToolTip = count == 0 ? null
+            : count == 1 ? "1 module has an update" : count + " modules have an update";
+    }
+
+    private readonly HashSet<string> _announcedModuleUpdates = new(StringComparer.OrdinalIgnoreCase);
 
     // ---- backup / restore -------------------------------------------------
 
@@ -569,6 +612,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { if (_launcherUpdate.CanSelfUpdate) error ??= ex.Message; }
 
         ShowPendingUpdates();
+        await CheckModuleUpdatesAsync();
         if (!verbose) return;
         if (error != null)
             MessageBox.Show("Could not check for updates:\n" + error, "Living World Launcher",

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plain console tests for the launcher's module update logic (catalog, version compare,
+       settings carry-over). net8.0 without WPF so it also runs on Linux:
+       run with: dotnet run, from this folder -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../dist/launcher-app/Core/ModuleUpdates.cs" Link="ModuleUpdates.cs"/>
+    <Compile Include="../../dist/launcher-app/Core/Modules.cs" Link="Modules.cs"/>
+    <Compile Include="../../dist/launcher-app/Core/Updater.cs" Link="Updater.cs"/>
+    <Compile Include="../../dist/launcher-app/Core/Downloads.cs" Link="Downloads.cs"/>
+    <Compile Include="../../dist/launcher-app/Core/Ports.cs" Link="Ports.cs"/>
+    <Compile Include="../../dist/launcher-app/Core/ProcessRegistry.cs" Link="ProcessRegistry.cs"/>
+    <Compile Include="../../dist/launcher-app/Core/LauncherPaths.cs" Link="LauncherPaths.cs"/>
+    <Compile Include="../../dist/launcher-app/Core/LauncherException.cs" Link="LauncherException.cs"/>
+  </ItemGroup>
+</Project>

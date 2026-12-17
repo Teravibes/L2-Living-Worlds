@@ -397,6 +397,12 @@
                   <StackPanel Orientation="Horizontal">
                     <Viewbox Width="15" Height="15"><Path Style="{StaticResource Icon}" Data="{StaticResource IcoModules}"/></Viewbox>
                     <TextBlock Text="Modules" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    <!-- Count of installed modules with a newer published version (ModuleUpdates). -->
+                    <Border x:Name="ModulesBadge" Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center"
+                            Background="{StaticResource Gold}" CornerRadius="8" MinWidth="16" Height="16" Padding="5,0">
+                      <TextBlock x:Name="ModulesBadgeText" Text="0" Foreground="{StaticResource Bg}" FontSize="10.5"
+                                 FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
                   </StackPanel>
                 </Button>
                 <Button x:Name="UpdateButton" Grid.Row="2" Grid.Column="2" Style="{StaticResource QuietBtn}">

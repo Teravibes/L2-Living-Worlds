@@ -502,6 +502,8 @@ game/data/xsd/hennaList.xsd
 game/data/stats/skills/02300-02399.xml
 # The two other Huge Pig variants (13032, 13033) drop 1 to 2 Apiga like 13031.
 game/data/stats/npcs/13000-13099.xml
+# Hot hunting 2.0 (feature/hot-hunting-v2): new module.ini settings HotHunting (Classic by default), HotPickRisk, HotRunRisk; new
+# log LivingPopulation-hot-hunting.log. module.ini, LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and

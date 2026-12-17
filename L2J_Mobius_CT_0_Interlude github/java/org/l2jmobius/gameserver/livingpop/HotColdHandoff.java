@@ -555,6 +555,45 @@ public class HotColdHandoff
 		_clans = clans;
 	}
 
+	private volatile java.util.function.Function<ColdBot, ColdMatchup> _fightTables; // the host's cold model tables (hot hunting 2.0)
+
+	/** @param tables the host's cold model table for a bot, read by the hot fight books */
+	void setFightTables(java.util.function.Function<ColdBot, ColdMatchup> tables)
+	{
+		_fightTables = tables;
+	}
+
+	/**
+	 * Hot hunting 2.0: makes the hot bots' fight books ({@link HotFightBook}) the hunter asked for, and drops those of bots that went
+	 * cold. Nothing while {@code HotHunting} is Classic. Called on the resolver thread after the handoff tick.
+	 */
+	public void refreshFightBooks()
+	{
+		final java.util.function.Function<ColdBot, ColdMatchup> tables = _fightTables;
+		HotFightBook.retain(_hot.keySet());
+		if ((tables == null) || !HotFightRules.settings().v2())
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		for (HotEntry entry : _hot.values())
+		{
+			final ColdBot bot = entry._bot;
+			if ((bot == null) || (entry._player == null) || _pilots.contains(bot.getId()))
+			{
+				continue; // still spawning, or a player's own character on autopilot
+			}
+			try
+			{
+				HotFightBook.refresh(bot, tables, now);
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.log(Level.FINE, "LivingPopulation: fight book for bot " + bot.getId() + " failed: " + e.getMessage(), e);
+			}
+		}
+	}
+
 	/**
 	 * @return the number of bots currently hot (materialized in the world)
 	 */

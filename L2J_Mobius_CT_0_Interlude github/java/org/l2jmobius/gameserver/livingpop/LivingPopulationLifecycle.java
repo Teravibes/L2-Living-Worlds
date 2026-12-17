@@ -609,6 +609,7 @@ final class LivingPopulationLifecycle
 
 		_host.loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
 		final Path exportFolder = Path.of(_host.config().snapshotFile()).toAbsolutePath().getParent();
+		HotDecisionLog.setFolder(exportFolder); // hot hunting's decision log (Classic and V2), beside the other files
 		_host.setExport((_host.exportOn() && (exportFolder != null)) ? new SimExport(exportFolder, _host.exportSampleMs(), _host.exportMaxBytes(), _host::className, level -> ExperienceData.getInstance().getExpForLevel(level), _host::exportPosition, _host::exportEconomy) : null);
 		DecisionLog.setExporting(_host.export() != null);
 		DecisionLog.setSink(new DecisionLog.Sink() // the analysis export and GMs watching a bot
@@ -1176,6 +1177,14 @@ final class LivingPopulationLifecycle
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: handoff tick failed: " + e.getMessage(), e);
+		}
+		try
+		{
+			_host.handoff().refreshFightBooks(); // hot hunting 2.0: the hot bots' fights from the cold model, made here on the resolver thread
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: hot fight books failed: " + e.getMessage(), e);
 		}
 	
 	}

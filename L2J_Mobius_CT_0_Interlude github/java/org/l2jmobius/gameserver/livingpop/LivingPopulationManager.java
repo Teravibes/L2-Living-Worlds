@@ -146,6 +146,7 @@ public class LivingPopulationManager
 	private final HotColdHandoff _handoff = new HotColdHandoff(_dao);
 	{
 		_handoff.setBotLookup(id -> botById(id)); // set once: a hot bot's cold-partner path needs it before the first party pass
+		_handoff.setFightTables(bot -> coldTable(bot)); // hot hunting 2.0's fight books use the cold bots' bodies and rows
 	}
 
 	private LivingPopulationConfig _config = LivingPopulationConfig.defaults();

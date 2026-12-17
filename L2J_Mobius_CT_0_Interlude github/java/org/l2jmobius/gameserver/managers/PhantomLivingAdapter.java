@@ -1157,6 +1157,11 @@ final class PhantomLivingAdapter
 		final PhantomData data = _mgr._phantoms.get(phantom.getObjectId());
 		if (data != null)
 		{
+			if (!data.livingDeathClaimed && !data.autopilot)
+			{
+				final org.l2jmobius.gameserver.model.WorldObject target = phantom.getTarget();
+				org.l2jmobius.gameserver.livingpop.HotDecisionLog.note(phantom.getName(), phantom.getLevel(), org.l2jmobius.gameserver.livingpop.HotDecisionLog.Event.DEATH, (target instanceof Monster) ? "fighting " + target.getName() : "");
+			}
 			data.livingDeathClaimed = true;
 		}
 	}
@@ -1188,7 +1193,7 @@ final class PhantomLivingAdapter
 	 * @return the HP percent its potions kick in at: low once it has a heal of its own (the heal comes first), the usual
 	 *         level otherwise
 	 */
-	private static int livingPotionPercent(Player phantom)
+	static int livingPotionPercent(Player phantom)
 	{
 		return (bestLivingSelfHeal(phantom, false) != null) ? LIVING_HEALER_POTION_PERCENT : HP_POTION_PERCENT;
 	}
@@ -1199,7 +1204,7 @@ final class PhantomLivingAdapter
 	 * @param usableNow also require it off cooldown, affordable in MP and in reagents
 	 * @return the heal, or {@code null}
 	 */
-	private static Skill bestLivingSelfHeal(Player phantom, boolean usableNow)
+	static Skill bestLivingSelfHeal(Player phantom, boolean usableNow)
 	{
 		Skill best = null;
 		for (Skill skill : phantom.getAllSkills())
@@ -1247,6 +1252,10 @@ final class PhantomLivingAdapter
 			final Player phantom = data.player;
 			try
 			{
+				if (!phantom.isDead() && !data.autopilot) // an autopilot drinks the potion its player set
+				{
+					livingPickPotion(phantom); // every second: the strongest potion once monsters hit it, the smallest again after (FPC-711)
+				}
 				if (phantom.isDead() || phantom.isCastingNow() || phantom.isSitting() || phantom.isAllSkillsDisabled() || phantom.isStunned() || phantom.isSleeping() || phantom.isParalyzed())
 				{
 					continue;
@@ -2946,14 +2955,17 @@ final class PhantomLivingAdapter
 	}
 
 	/**
-	 * Points a living bot's auto potion at the smallest healing potion it still carries, as the cold model drinks them
-	 * (the Lesser ones it bought at a low level first). Mobius clears the auto potion once that item runs out, so the
-	 * hunter tick calls this to move on to the next kind.
+	 * Points a living bot's auto potion at the healing potion it should drink next. Out of a fight that is the smallest one it
+	 * still carries, as the cold model drinks them (the Lesser ones it bought at a low level first). While monsters are hitting
+	 * it, it is the strongest one it carries: a Lesser potion in a losing fight heals too little to matter (FPC-711). Mobius
+	 * clears the auto potion once that item runs out, so the hunter ticks call this to move on to the next kind.
 	 */
 	static void livingPickPotion(Player phantom)
 	{
-		for (int id : LIVING_POTION_IDS)
+		final boolean fighting = phantom.isInCombat() && isLivingUnderAttack(phantom);
+		for (int i = 0; i < LIVING_POTION_IDS.length; i++)
 		{
+			final int id = LIVING_POTION_IDS[fighting ? (LIVING_POTION_IDS.length - 1 - i) : i];
 			if (phantom.getInventory().getInventoryItemCount(id, -1) > 0)
 			{
 				if (phantom.getAutoUseSettings().getAutoPotionItem() != id)

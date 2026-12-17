@@ -1205,7 +1205,8 @@ final class PhantomPvpDriver
 	boolean livingTrainReaction(Player phantom, PhantomData data, long now)
 	{
 		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
-		if (!settings.trainReact() || data.autopilot || data.recruited || data.encounterActor || phantom.isDead() || phantom.isInsideZone(ZoneId.PEACE))
+		// A run already under way (a train's, or a V2 hunter's from a losing fight) is followed to its end even with TrainReact off.
+		if ((!settings.trainReact() && (data.trainFleeUntil == 0)) || data.autopilot || data.recruited || data.encounterActor || phantom.isDead() || phantom.isInsideZone(ZoneId.PEACE))
 		{
 			return false;
 		}
@@ -1274,6 +1275,36 @@ final class PhantomPvpDriver
 		phantom.setTarget(null);
 		trainFleeStep(phantom, settings);
 		return true;
+	}
+
+	/**
+	 * Hot hunting 2.0: a living hunter whose fight has turned too risky (its death chance past HotRunRisk) breaks off and runs the way a
+	 * trained bot does, for TrainFleeSeconds, steering off players, and with a Scroll of Escape in its bag reads it once nothing hits it.
+	 * @return whether it runs: {@code false} when a real player is in every way out, so it fights on
+	 */
+	boolean livingRetreat(Player phantom, PhantomData data, long now)
+	{
+		final FlagTrainRules.Settings settings = FlagTrainRules.settings();
+		if (!FlagTrainRules.mayRun(trainHeading(phantom, settings.trainFleeSteer()).clearance()))
+		{
+			return false;
+		}
+		if (phantom.getInventory().getInventoryItemCount(LIVING_ESCAPE_ID, -1) > 0)
+		{
+			data.trainEscape.set(true);
+			data.trainEscapeUntil = now + 60_000L;
+		}
+		data.trainFleeUntil = now + settings.trainFleeMs();
+		detachFromHunt(phantom, data);
+		phantom.setTarget(null);
+		trainFleeStep(phantom, settings);
+		return true;
+	}
+
+	/** @return whether a way out is clear of real players for a run */
+	boolean livingMayRun(Player phantom)
+	{
+		return FlagTrainRules.mayRun(trainHeading(phantom, FlagTrainRules.settings().trainFleeSteer()).clearance());
 	}
 
 	/** @return whether this player is a real person: not a phantom or living bot (the one test for "a real player" in the PvP rules) */

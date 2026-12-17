@@ -49,6 +49,7 @@ import org.l2jmobius.gameserver.livingpop.ManorPlanner;
 import org.l2jmobius.gameserver.managers.PhantomManager.*;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.livingpop.FlagTrainRules;
+import org.l2jmobius.gameserver.livingpop.HotDecisionLog;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
@@ -605,16 +606,28 @@ final class PhantomHunterDriver
 				// first and rest once clear. Stop the hunt so AutoPlay doesn't re-target it while it recovers.
 				if ((mage.getCurrentMpPercent() < MAGE_CAST_MP_PERCENT) && (!FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER || !(mage.getTarget() instanceof Monster active) || active.isDead() || (PhantomPlaystyleEngine.combatAvailability(mage, active, data.play, true, underAttack(mage), HUNTER_MP_RESERVE, playRole(mage, data)) == PhantomCombatPolicy.Availability.UNAVAILABLE)))
 				{
+					// A living caster out of mana that has backed off a few steps and is still being hit stops running: it hits back
+					// with its weapon and keeps drinking (its auto potion stays on), instead of stepping away every second while the
+					// monster follows and hits it to death (FPC-710).
+					if ((data.livingBotId != 0) && (data.oomRetreatSteps >= OOM_RETREAT_STEPS) && isLivingUnderAttack(mage))
+					{
+						oomFightBack(mage, data);
+						continue;
+					}
 					// Stop the hunt so AutoPlay doesn't re-target it while it recovers.
 					if (mage.isAutoPlaying())
 					{
 						AutoPlayTaskManager.getInstance().stopAutoPlay(mage);
-						AutoUseTaskManager.getInstance().stopAutoUseTask(mage);
+						if (data.livingBotId == 0)
+						{
+							AutoUseTaskManager.getInstance().stopAutoUseTask(mage);
+						}
 					}
 					mage.setTarget(null);
 					if (mage.isInCombat() || isMonsterNear(mage))
 					{
 						retreatMage(mage); // kite away from the nearest mob; rest once safe
+						data.oomRetreatSteps++;
 					}
 					else
 					{
@@ -623,6 +636,7 @@ final class PhantomHunterDriver
 					}
 					continue;
 				}
+				data.oomRetreatSteps = 0;
 				// MP back above the floor: if the OOM handling above had stopped the hunt (recovered while
 				// backing off, without ever sitting), resume it now.
 				if (!mage.isAutoPlaying())
@@ -829,6 +843,42 @@ final class PhantomHunterDriver
 		mage.setRunning();
 		mage.getAI().setIntention(Intention.MOVE_TO, destination);
 		return true;
+	}
+
+	/**
+	 * An out of mana living caster that could not get away: it turns on the nearest monster hitting it and swings its weapon, with its
+	 * auto potion on. Once nothing hits it, the out of mana branch sits it down to rest as before.
+	 */
+	private void oomFightBack(Player mage, PhantomData data)
+	{
+		Monster attacker = null;
+		double best = Double.MAX_VALUE;
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(mage, Monster.class, REST_DANGER_RANGE))
+		{
+			if (!monster.isDead() && (monster.getTarget() == mage) && monster.isAutoAttackable(mage))
+			{
+				final double distance = mage.calculateDistance2D(monster);
+				if (distance < best)
+				{
+					best = distance;
+					attacker = monster;
+				}
+			}
+		}
+		if (attacker == null)
+		{
+			return;
+		}
+		AutoUseTaskManager.getInstance().startAutoUseTask(mage);
+		if ((mage.getTarget() != attacker) || (mage.getAI().getIntention() != Intention.ATTACK))
+		{
+			if (mage.getTarget() != attacker)
+			{
+				HotDecisionLog.note(mage.getName(), mage.getLevel(), HotDecisionLog.Event.OOM_FIGHT, attacker.getName() + ", HP " + Math.round(mage.getCurrentHpPercent()) + "%, MP " + Math.round(mage.getCurrentMpPercent()) + "%");
+			}
+			mage.setTarget(attacker);
+			mage.getAI().setIntention(Intention.ATTACK, attacker);
+		}
 	}
 
 	/** Kites a mage one short step directly away from the nearest mob so it can break off and rest when OOM. */
@@ -1199,6 +1249,16 @@ final class PhantomHunterDriver
 				// when the hard loot cap is hit.
 				if (data.huntPauseUntil > 0)
 				{
+					if ((data.livingBotId != 0) && isLivingUnderAttack(phantom))
+					{
+						// Hit while looting: the window ends at once and the attacker is fought, instead of standing on the drops
+						// taking hits for up to the whole loot cap (FPC-709). The drops wait for the next window.
+						data.huntPauseUntil = 0;
+						enableAutoHunt(phantom, data.mage, data);
+						needsTarget.add(data);
+						HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.LOOT_HIT, "HP " + Math.round(phantom.getCurrentHpPercent()) + "%");
+						continue;
+					}
 					if ((now < data.lootCapAt) && (harvestCorpse(phantom, data, now) || sweepFieldCorpses(phantom, data)))
 					{
 						continue; // corpse work owns the same bounded post-kill window before pickup or a fresh pull
@@ -1650,10 +1710,36 @@ final class PhantomHunterDriver
 		candidates.sort(Comparator.comparingDouble(phantom::calculateDistance2D));
 		Monster best = null;
 		int bestPulled = Integer.MAX_VALUE;
+		// Hot hunting 2.0: a fight is judged by the cold model's fight for this bot (death chance at most HotPickRisk), and of the ones it
+		// may start the best experience a second wins. A type not measured yet is judged the Classic way and taken only when no measured
+		// one is allowed. When only a rest stands between it and a fight, it asks for one instead of roaming off.
+		final boolean v2 = PhantomHunterV2.on(data);
+		Monster bestV2 = null;
+		double bestScore = -1;
+		boolean restHelps = false;
+		final long now = System.currentTimeMillis();
 		for (int i = 0; (i < candidates.size()) && (i < AGGRO_CANDIDATES); i++)
 		{
 			final Monster candidate = candidates.get(i);
 			final List<Monster> pulledMobs = aggroPulled(candidate, nearby);
+			final PhantomHunterV2.Verdict verdict = v2 ? PhantomHunterV2.judge(phantom, data, candidate, pulledMobs) : null;
+			if (verdict != null)
+			{
+				if (verdict.allowed())
+				{
+					if (verdict.score() > bestScore)
+					{
+						bestScore = verdict.score();
+						bestV2 = candidate;
+					}
+				}
+				else
+				{
+					restHelps |= verdict.restedAllowed();
+					PhantomHunterV2.noteRefused(phantom, data, candidate, verdict, now);
+				}
+				continue;
+			}
 			if (outmatchedBy(phantom, candidate, pulledMobs))
 			{
 				continue; // a fight it would lose: not worth the pull, however near it is
@@ -1663,6 +1749,17 @@ final class PhantomHunterDriver
 			{
 				bestPulled = pulled;
 				best = candidate;
+			}
+		}
+		if (v2)
+		{
+			if (bestV2 != null)
+			{
+				return bestV2;
+			}
+			if ((best == null) && restHelps)
+			{
+				data.v2RestWantedAt = now; // PhantomHunterV2 sits it down on its next second
 			}
 		}
 		return best;
@@ -1905,7 +2002,16 @@ final class PhantomHunterDriver
 		if (phantom.isAutoPlaying())
 		{
 			AutoPlayTaskManager.getInstance().stopAutoPlay(phantom);
-			AutoUseTaskManager.getInstance().stopAutoUseTask(phantom);
+			if (data.livingBotId == 0)
+			{
+				AutoUseTaskManager.getInstance().stopAutoUseTask(phantom);
+			}
+			// A living bot keeps its auto potion and shots while it loots: an add that hits it at the corpse used to find it unable
+			// to drink for the whole window (FPC-709). Auto skills stay off, they only run while the auto hunt plays.
+		}
+		if ((data.livingBotId != 0) && !data.autopilot)
+		{
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.KILL, "HP " + Math.round(phantom.getCurrentHpPercent()) + "%, MP " + Math.round(phantom.getCurrentMpPercent()) + "%");
 		}
 		phantom.setTarget(null);
 		data.huntPauseUntil = now + Rnd.get((int) POST_KILL_DELAY_MIN, (int) POST_KILL_DELAY_MAX);

@@ -42,6 +42,7 @@ import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.events.ListenersContainer;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ExOlympiadMatchEnd;
@@ -125,6 +126,14 @@ public class Olympiad extends ListenersContainer
 		133,
 		134
 	};
+	
+	/**
+	 * @return the hero class ids: the stock list plus every custom class a module defined with {@code olympiad="true"}
+	 */
+	private static int[] heroClassIds()
+	{
+		return java.util.stream.IntStream.concat(java.util.Arrays.stream(HERO_IDS), java.util.Arrays.stream(PlayerClass.values()).filter(PlayerClass::isOlympiadClass).mapToInt(PlayerClass::getId)).toArray();
+	}
 	
 	private static final int COMP_START = OlympiadConfig.OLYMPIAD_START_TIME; // 6PM
 	private static final int COMP_MIN = OlympiadConfig.OLYMPIAD_MIN; // 00 mins
@@ -1654,7 +1663,7 @@ public class Olympiad extends ListenersContainer
 		{
 			StatSet hero;
 			final List<StatSet> soulHounds = new ArrayList<>();
-			for (int element : HERO_IDS)
+			for (int element : heroClassIds())
 			{
 				statement.setInt(1, element);
 				

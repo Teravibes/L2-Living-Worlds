@@ -148,6 +148,7 @@ public class HennaData implements IXmlReader
 			}
 		}
 		
+		CustomClassData.getInstance().addMirroredClasses(wearClassIds); // a dye a stock class can wear, its custom mirrors can too
 		final Henna henna = new Henna(set);
 		henna.setWearClassIds(wearClassIds);
 		if (ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "henna dye " + henna.getDyeId(), _sources.get(henna.getDyeId()), file))

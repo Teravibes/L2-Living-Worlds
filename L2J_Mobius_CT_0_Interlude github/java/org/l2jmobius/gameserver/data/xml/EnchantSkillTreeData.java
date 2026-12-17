@@ -24,7 +24,9 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Logger;
 
 import org.w3c.dom.Document;
@@ -35,6 +37,8 @@ import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.EnchantSkillLearn;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * @author Mobius
@@ -44,6 +48,7 @@ public class EnchantSkillTreeData implements IXmlReader
 	private static final Logger LOGGER = Logger.getLogger(EnchantSkillTreeData.class.getName());
 	
 	private final List<EnchantSkillLearn> _enchantSkillTrees = new ArrayList<>();
+	private final Map<Long, File> _sources = new HashMap<>(); // skill id and level -> the file it was loaded from
 	
 	protected EnchantSkillTreeData()
 	{
@@ -54,7 +59,17 @@ public class EnchantSkillTreeData implements IXmlReader
 	public void load()
 	{
 		_enchantSkillTrees.clear();
+		_sources.clear();
 		parseDatapackFile("data/EnchantSkillTreeData.xml");
+		
+		// Enchant skill rows of enabled modules (any .xml name), after the stock file: a module row with a stock row's skill id and level is skipped.
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.ENCHANT_SKILL_TREES, true))
+		{
+			if (isValidXmlFile(file))
+			{
+				parseFile(file);
+			}
+		}
 	}
 	
 	@Override
@@ -88,6 +103,19 @@ public class EnchantSkillTreeData implements IXmlReader
 							prevSkillId = id;
 						}
 						
+						final long key = ((long) id << 32) | level;
+						final File previous = _sources.get(key);
+						if (ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "enchant skill " + id + " level " + level, previous, file))
+						{
+							continue;
+						}
+						
+						if (previous != null)
+						{
+							_enchantSkillTrees.removeIf(learn -> (learn.getId() == id) && (learn.getLevel() == level)); // a higher-priority module replaces the row
+						}
+						
+						_sources.put(key, file);
 						_enchantSkillTrees.add(new EnchantSkillLearn(id, level, minskillLevel, baseLevel, name, sp, exp, rate76, rate77, rate78, rate79, rate80));
 					}
 				}

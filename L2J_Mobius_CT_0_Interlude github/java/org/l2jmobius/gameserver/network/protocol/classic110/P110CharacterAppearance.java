@@ -3,6 +3,7 @@ package org.l2jmobius.gameserver.network.protocol.classic110;
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.enums.player.Sex;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerHolder;
@@ -17,6 +18,13 @@ record P110CharacterAppearance(int race, boolean female, int rootClass, int acti
 		Inventory.PAPERDOLL_GLOVES, Inventory.PAPERDOLL_CHEST, Inventory.PAPERDOLL_LEGS, Inventory.PAPERDOLL_FEET,
 		Inventory.PAPERDOLL_CLOAK, Inventory.PAPERDOLL_RHAND, Inventory.PAPERDOLL_HAIR, Inventory.PAPERDOLL_HAIR2
 	};
+
+	/** The lobby row sends the base class id and the P110 client does not know a custom class id: send the stock class it mirrors (the id itself for a stock class). In-world rows already send the root class. */
+	static int visualBaseClass(int classId)
+	{
+		final PlayerClass playerClass = PlayerClass.forSaved(classId);
+		return (playerClass == null) ? classId : playerClass.getMirror().getId();
+	}
 
 	static P110CharacterAppearance player(Player player, boolean gmSeeInvisible)
 	{

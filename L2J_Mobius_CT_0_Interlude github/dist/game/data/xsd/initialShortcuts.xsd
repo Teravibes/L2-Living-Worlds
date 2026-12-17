@@ -24,7 +24,7 @@
 														</xs:restriction>
 													</xs:simpleType>
 												</xs:attribute>
-												<xs:attribute type="xs:short" name="shortcutId" use="required" />
+												<xs:attribute type="xs:int" name="shortcutId" use="required" />
 												<xs:attribute type="xs:byte" name="shortcutLevel" use="optional" />
 											</xs:complexType>
 										</xs:element>
@@ -44,7 +44,7 @@
 							<xs:simpleType>
 								<xs:restriction base="xs:nonNegativeInteger">
 									<xs:minInclusive value="0" />
-									<xs:maxInclusive value="136" />
+									<xs:maxInclusive value="255" />
 								</xs:restriction>
 							</xs:simpleType>
 						</xs:attribute>

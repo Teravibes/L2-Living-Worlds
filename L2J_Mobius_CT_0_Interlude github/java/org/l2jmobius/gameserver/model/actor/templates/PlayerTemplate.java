@@ -33,6 +33,7 @@ import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 public class PlayerTemplate extends CreatureTemplate
 {
 	private final PlayerClass _playerClass;
+	private final StatSet _set;
 	
 	private final float[] _baseHp;
 	private final float[] _baseMp;
@@ -52,8 +53,14 @@ public class PlayerTemplate extends CreatureTemplate
 	
 	public PlayerTemplate(StatSet set, List<Location> creationPoints)
 	{
+		this(set, creationPoints, PlayerClass.getPlayerClass(set.getInt("classId")));
+	}
+	
+	private PlayerTemplate(StatSet set, List<Location> creationPoints, PlayerClass playerClass)
+	{
 		super(set);
-		_playerClass = PlayerClass.getPlayerClass(set.getInt("classId"));
+		_set = set;
+		_playerClass = playerClass;
 		setRace(_playerClass.getRace());
 		_baseHp = new float[ExperienceData.getInstance().getMaxLevel()];
 		_baseMp = new float[ExperienceData.getInstance().getMaxLevel()];
@@ -79,6 +86,22 @@ public class PlayerTemplate extends CreatureTemplate
 		_fCollisionHeightFemale = set.getFloat("collisionFemaleheight");
 		_baseSafeFallHeight = set.getInt("baseSafeFall", 333);
 		_creationPoints = creationPoints;
+	}
+	
+	/**
+	 * @param playerClass the class the copy reports
+	 * @return a copy of this template (same stats, same level gains) that reports another class: a custom class slot with no template of its own acts as the class it copies
+	 */
+	public PlayerTemplate copyFor(PlayerClass playerClass)
+	{
+		final PlayerTemplate copy = new PlayerTemplate(_set, _creationPoints, playerClass);
+		System.arraycopy(_baseHp, 0, copy._baseHp, 0, _baseHp.length);
+		System.arraycopy(_baseMp, 0, copy._baseMp, 0, _baseMp.length);
+		System.arraycopy(_baseCp, 0, copy._baseCp, 0, _baseCp.length);
+		System.arraycopy(_baseHpReg, 0, copy._baseHpReg, 0, _baseHpReg.length);
+		System.arraycopy(_baseMpReg, 0, copy._baseMpReg, 0, _baseMpReg.length);
+		System.arraycopy(_baseCpReg, 0, copy._baseCpReg, 0, _baseCpReg.length);
+		return copy;
 	}
 	
 	/**

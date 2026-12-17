@@ -37,6 +37,8 @@ import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * @author Forsaiken, Mobius
@@ -46,6 +48,8 @@ public class PlayerTemplateData implements IXmlReader
 	private static final Logger LOGGER = Logger.getLogger(PlayerTemplateData.class.getName());
 	
 	private final Map<PlayerClass, PlayerTemplate> _playerTemplates = new ConcurrentHashMap<>();
+	private final Map<PlayerClass, File> _sources = new ConcurrentHashMap<>(); // custom class -> the module file its template came from
+	private final Map<PlayerClass, PlayerTemplate> _fallbacks = new ConcurrentHashMap<>(); // custom classes with no template of their own
 	final AtomicInteger _levelUpGainCount = new AtomicInteger();
 	
 	protected PlayerTemplateData()
@@ -57,8 +61,27 @@ public class PlayerTemplateData implements IXmlReader
 	public void load()
 	{
 		_playerTemplates.clear();
+		_sources.clear();
+		_fallbacks.clear();
 		_levelUpGainCount.set(0);
 		parseDatapackDirectory("data/stats/players/templates", true);
+		
+		// Templates of the custom classes enabled modules define (any .xml name), after the stock files.
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.PLAYER_TEMPLATES, true))
+		{
+			if (isValidXmlFile(file))
+			{
+				parseFile(file);
+			}
+		}
+		
+		for (PlayerClass playerClass : CustomClassData.getInstance().getDefined())
+		{
+			if (!_playerTemplates.containsKey(playerClass))
+			{
+				LOGGER.warning(getClass().getSimpleName() + ": custom class " + playerClass.getId() + " has no player template; it uses the template of its mirror " + playerClass.getMirror().getId() + ".");
+			}
+		}
 		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _playerTemplates.size() + " player templates.");
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _levelUpGainCount.get() + " level up gain records.");
@@ -71,6 +94,7 @@ public class PlayerTemplateData implements IXmlReader
 		
 		NamedNodeMap attributes;
 		int classId = 0;
+		boolean skipClass = false; // a module template for a class it may not define: its rows are ignored
 		for (Node n = document.getFirstChild(); n != null; n = n.getNextSibling())
 		{
 			if ("list".equalsIgnoreCase(n.getNodeName()))
@@ -80,6 +104,28 @@ public class PlayerTemplateData implements IXmlReader
 					if ("classId".equalsIgnoreCase(d.getNodeName()))
 					{
 						classId = Integer.parseInt(d.getTextContent());
+						skipClass = false;
+						if (ModuleResourceRegistry.getInstance().ownerOf(file) != null)
+						{
+							final PlayerClass moduleClass = PlayerClass.getPlayerClass(classId);
+							if ((moduleClass == null) || !moduleClass.isCustomSlot())
+							{
+								LOGGER.warning(getClass().getSimpleName() + ": Module file " + file + " has a template for class " + classId + ", which is not a defined custom class; skipped.");
+								skipClass = true;
+							}
+							else if (ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "player template of class " + classId, _sources.get(moduleClass), file))
+							{
+								skipClass = true;
+							}
+							else
+							{
+								_sources.put(moduleClass, file);
+							}
+						}
+					}
+					else if (skipClass)
+					{
+						continue;
 					}
 					else if ("staticData".equalsIgnoreCase(d.getNodeName()))
 					{
@@ -188,7 +234,20 @@ public class PlayerTemplateData implements IXmlReader
 	 */
 	public PlayerTemplate getTemplate(PlayerClass playerClass)
 	{
-		return _playerTemplates.get(playerClass);
+		if (playerClass == null)
+		{
+			return null;
+		}
+		
+		final PlayerTemplate template = _playerTemplates.get(playerClass);
+		if ((template != null) || !playerClass.isCustomSlot())
+		{
+			return template;
+		}
+		
+		// A custom class with no template of its own (a saved class whose module is off, or a module that gave none) acts as its mirror, and keeps reporting its own class so it is saved unchanged.
+		final PlayerTemplate mirror = _playerTemplates.get(playerClass.getMirror());
+		return (mirror == null) ? null : _fallbacks.computeIfAbsent(playerClass, mirror::copyFor);
 	}
 	
 	/**
@@ -198,7 +257,7 @@ public class PlayerTemplateData implements IXmlReader
 	 */
 	public PlayerTemplate getTemplate(int classId)
 	{
-		return _playerTemplates.get(PlayerClass.getPlayerClass(classId));
+		return getTemplate(PlayerClass.forSaved(classId));
 	}
 	
 	public static PlayerTemplateData getInstance()

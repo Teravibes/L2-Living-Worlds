@@ -52,6 +52,8 @@ import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.enums.AcquireSkillType;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.model.skill.holders.SkillLearn;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * This class loads and manage the characters and pledges skills trees.<br>
@@ -113,6 +115,9 @@ public class SkillTreeData implements IXmlReader
 	/** Parent class Ids are read from XML and stored in this map, to allow easy customization. */
 	private final Map<PlayerClass, PlayerClass> _parentClassMap = new LinkedHashMap<>();
 	
+	/** The module file each custom class's skill tree came from, for the clash rule between modules. */
+	private final Map<PlayerClass, File> _moduleTreeSources = new HashMap<>();
+	
 	private boolean _loading = true;
 	
 	/**
@@ -135,9 +140,19 @@ public class SkillTreeData implements IXmlReader
 		_heroSkillTree.clear();
 		_gameMasterSkillTree.clear();
 		_gameMasterAuraSkillTree.clear();
+		_moduleTreeSources.clear();
 		
 		// Load files.
 		parseDatapackDirectory("data/stats/players/skillTrees/", true);
+		
+		// Class skill trees of the custom classes enabled modules define (any .xml name), after the stock files.
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.SKILL_TREES, true))
+		{
+			if (isValidXmlFile(file))
+			{
+				parseFile(file);
+			}
+		}
 		
 		// Cache the complete class skill trees.
 		_completeClassSkillTree.clear();
@@ -165,6 +180,11 @@ public class SkillTreeData implements IXmlReader
 				{
 					skillTree.putAll(classSkillTree);
 				}
+			}
+			
+			if (entryPlayerClass.isCustomSlot()) // skills the custom class (or a custom class it descends from) never keeps are left out of what it inherits
+			{
+				skillTree.values().removeIf(learn -> entryPlayerClass.isRemovedSkill(learn.getSkillId()));
 			}
 			
 			_completeClassSkillTree.put(entryPlayerClass, skillTree);
@@ -207,6 +227,25 @@ public class SkillTreeData implements IXmlReader
 						else
 						{
 							cId = -1;
+						}
+						
+						if (ModuleResourceRegistry.getInstance().ownerOf(file) != null) // a module's file may only add the class skill tree of a custom class it defines
+						{
+							if (!"classSkillTree".equals(type) || (cId < 0) || (playerClass == null) || !playerClass.isCustomSlot())
+							{
+								LOGGER.warning(getClass().getSimpleName() + ": Module file " + file + " has a " + type + " for class " + cId + ", which is not a defined custom class; skipped.");
+								continue;
+							}
+							
+							final File previous = _moduleTreeSources.get(playerClass);
+							if ((previous != null) && !previous.equals(file))
+							{
+								ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "skill tree of class " + cId, previous, file); // logs the replacement; a higher-priority module is read last and wins
+								_classSkillTrees.remove(playerClass);
+								_parentClassMap.remove(playerClass);
+							}
+							
+							_moduleTreeSources.put(playerClass, file);
 						}
 						
 						attr = d.getAttributes().getNamedItem("parentClassId");
@@ -354,7 +393,14 @@ public class SkillTreeData implements IXmlReader
 	 */
 	public Map<Integer, SkillLearn> getCompleteClassSkillTree(PlayerClass playerClass)
 	{
-		return _completeClassSkillTree.getOrDefault(playerClass, Collections.emptyMap());
+		final Map<Integer, SkillLearn> tree = _completeClassSkillTree.get(playerClass);
+		if (tree != null)
+		{
+			return tree;
+		}
+		
+		// A saved class no module defines now acts as a Human fighter.
+		return ((playerClass != null) && !playerClass.isDefined()) ? _completeClassSkillTree.getOrDefault(PlayerClass.FIGHTER, Collections.emptyMap()) : Collections.emptyMap();
 	}
 	
 	/**

@@ -87,7 +87,7 @@ public class RequestExEnchantSkill extends ClientPacket
 			return;
 		}
 		
-		if (player.getPlayerClass().getId() < 88)
+		if (player.getPlayerClass().level() < 3)
 		{
 			return;
 		}

@@ -179,6 +179,22 @@ public class LivingPopulationModule implements GameModule
 			context.config().getBoolean("GearTrade", true), //
 			freeTeleportLevel(context.config().getInt("FreeTeleportLevel", -1)));
 
+		// How new bots arrive (FPC-697): Fixed waves (BirthBatch every BirthIntervalMinutes) or Natural, a launch wave that fades to a random trickle.
+		final org.l2jmobius.gameserver.livingpop.LivingArrivals.Settings arrivalDefaults = org.l2jmobius.gameserver.livingpop.LivingArrivals.Settings.defaults();
+		final int[] primeHours = org.l2jmobius.gameserver.livingpop.LivingArrivals.hours(context.config().getString("ArrivalPrimeTimeHours", "18-23"), arrivalDefaults.primeFrom(), arrivalDefaults.primeTo());
+		final int[] nightHours = org.l2jmobius.gameserver.livingpop.LivingArrivals.hours(context.config().getString("ArrivalNightHours", "2-8"), arrivalDefaults.nightFrom(), arrivalDefaults.nightTo());
+		final int[] surgeSize = org.l2jmobius.gameserver.livingpop.LivingArrivals.range(context.config().getString("ArrivalSurgeSize", "10-30"), arrivalDefaults.surgeMin(), arrivalDefaults.surgeMax());
+		org.l2jmobius.gameserver.livingpop.LivingArrivals.configure(new org.l2jmobius.gameserver.livingpop.LivingArrivals.Settings( //
+			"natural".equalsIgnoreCase(context.config().getString("ArrivalMode", "Fixed").trim()), //
+			context.config().getBoolean("ArrivalLaunchWave", true), context.config().getDouble("ArrivalLaunchPercent", 40.0), context.config().getDouble("ArrivalLaunchHours", 6.0), //
+			context.config().getBoolean("ArrivalHypeFade", true), context.config().getDouble("ArrivalHypePercent", 30.0), context.config().getDouble("ArrivalHypeHalfLifeDays", 3.0), //
+			context.config().getBoolean("ArrivalBaseline", true), context.config().getDouble("ArrivalBaselinePerDay", 15.0), //
+			context.config().getBoolean("ArrivalPrimeTime", true), primeHours[0], primeHours[1], context.config().getDouble("ArrivalPrimeTimeFactor", 2.5), //
+			context.config().getBoolean("ArrivalNightLull", true), nightHours[0], nightHours[1], context.config().getDouble("ArrivalNightFactor", 0.3), //
+			context.config().getBoolean("ArrivalWeekendBump", true), context.config().getDouble("ArrivalWeekendFactor", 1.5), //
+			context.config().getBoolean("ArrivalFriendGroups", true), context.config().getDouble("ArrivalFriendGroupChance", 25.0), context.config().getInt("ArrivalFriendGroupMax", 4), //
+			context.config().getBoolean("ArrivalSurges", true), context.config().getDouble("ArrivalSurgesPerWeek", 1.0), surgeSize[0], surgeSize[1], context.config().getDouble("ArrivalSurgeHours", 2.0)));
+
 		// Bot pets: the share of bots that run a pet quest (a wolf or a hatchling) and keep the pet.
 		ColdLife.setPetQuestChance(context.config().getDouble("PetQuestChance", 7.0));
 		// Class changes at the class master with no class change quest (FPC-683).

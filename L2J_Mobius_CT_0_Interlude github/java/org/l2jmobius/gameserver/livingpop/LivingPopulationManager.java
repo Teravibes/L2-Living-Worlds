@@ -345,6 +345,9 @@ public class LivingPopulationManager
 	private volatile int _coldModel = 4; // ColdModel: 4 (cold sim 4.0's fight loop, the default) or 2 (ZoneCombat)
 	/** Cold sim 4.0's matchup rows, by class, level, skills, gear and shots (shared by the bots that match; resolver thread only). */
 	private long _nextBirthAt; // when the next wave of new bots is born (resolver thread)
+	private long _lastArrivalAt; // ArrivalMode Natural: the sim time of the last arrival roll (resolver thread, not saved: a restart counts one tick)
+	private long _arrivalOpening; // ArrivalMode Natural: the world's opening, the birth of its oldest bot (resolver thread)
+	private boolean _arrivalHadBots; // ArrivalMode Natural: the population had bots when the opening was last read, so an empty one is a new world
 	private volatile int _populationTarget; // PopulationSize, until the monitor lowers it while running
 	// Bots the monitor asked to remove, by id. Each is cooled first if hot, then its row and character are deleted.
 	private final Set<Long> _removals = ConcurrentHashMap.newKeySet();
@@ -1392,6 +1395,35 @@ public class LivingPopulationManager
 		org.l2jmobius.gameserver.model.sevensigns.LivingSevenSignsBridge.release();
 	}
 
+	/** Resolver thread: the time of the last {@link #timedWork(long)} pass at speed 1. */
+	private long _timedWorkAt;
+
+	/**
+	 * The buy orders (their expiry pays the held adena back), the market review and the Seal of Strife. Above speed 1 they run from
+	 * {@link #simTickWork()}; at speed 1 from the snapshot, at most once per resolve interval (FPC-696: before this they never ran at 1x, so expired
+	 * buy orders kept their adena for good).
+	 */
+	private void timedWork()
+	{
+		final long now = LivingClock.now();
+		if (_closing || ((now - _timedWorkAt) < _config.resolveIntervalMs()))
+		{
+			return; // not in the last snapshot of a shutdown
+		}
+		_timedWorkAt = now;
+		timedWork(now);
+	}
+
+	private void timedWork(long now)
+	{
+		runBuyOrders(now);
+		reviewMarket(now);
+		if (_strife.roll(now))
+		{
+			LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(now));
+		}
+	}
+
 	private void simTickWork()
 	{
 		// shortcut: these run once per resolve interval (30 s of sim time by default) instead of every SnapshotIntervalSeconds (5 s) at speed 1; lower ColdResolveIntervalSeconds if a threshold shorter than that matters.
@@ -1402,12 +1434,7 @@ public class LivingPopulationManager
 			overflowTownStock();
 			checkRequests();
 			expireGearOrders();
-			runBuyOrders(now);
-			reviewMarket(now);
-			if (_strife.roll(now))
-			{
-				LOGGER.info("LivingPopulation: a Seal of Strife contest ended. " + _strife.summary(now));
-			}
+			timedWork(now);
 			if ((now - _simTestGearAt) >= TEST_GEAR_EVERY_MS)
 			{
 				_simTestGearAt = now;
@@ -3809,8 +3836,15 @@ public class LivingPopulationManager
 			endPhase();
 			return;
 		}
-		final int needed = (missing <= 0) ? 0 : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), _config.birthSpreadMs(), wanted, missing);
-		_nextBirthAt = now + _config.birthIntervalMs();
+		// ArrivalMode Natural (FPC-697): this tick's arrivals are rolled from the arrival rate, alone or in groups of friends; Fixed: one BirthBatch wave.
+		final boolean natural = LivingArrivals.settings().natural();
+		final List<Integer> arrivals = ((missing <= 0) || !natural) ? List.of() : LivingArrivals.roll(LivingArrivals.settings(), wanted, missing, arrivalOpening(now), now, arrivalStep(now), java.time.ZoneId.systemDefault(), _random);
+		final int needed = (missing <= 0) ? 0 : (natural ? arrivals.stream().mapToInt(Integer::intValue).sum() : LivingPopulationConfig.birthWave(_config.birthBatch(), _config.birthIntervalMs(), _config.birthSpreadMs(), wanted, missing));
+		_nextBirthAt = natural ? now : (now + _config.birthIntervalMs()); // Natural rolls again every tick
+		if ((needed <= 0) && !needMerchant && !needOwner && !needFriend && !needZion)
+		{
+			return; // nobody arrived this tick
+		}
 		final Set<String> existing = new HashSet<>();
 		final Map<Integer, Integer> classes = new HashMap<>();
 		for (ColdBot present : _bots)
@@ -3829,7 +3863,8 @@ public class LivingPopulationManager
 		final PhaseSnapshot.Plan phase = _phaseBorn ? _phasePlan : null;
 		final Map<String, Integer> phaseZones = (phase == null) ? null : new HashMap<>(zoneOccupancy());
 		loadUserNames();
-		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing), _raceShares));
+		final Map<ColdSeedPlan.SeedSpec, Integer> groupOf = new java.util.IdentityHashMap<>(); // friends who arrive together, by group number
+		final List<ColdSeedPlan.SeedSpec> specs = natural ? planArrivals(arrivals, classes, existing, groupOf) : new ArrayList<>(ColdSeedPlan.plan(needed, classes, _random, name -> nameTaken(name, existing), _raceShares));
 		// Named bots in the first wave: Sateya the Merchant (a dwarf), aiSateriok (a human Fighter who becomes a Duelist), aiSonOfZion (a man, a Mystic who becomes a Bishop or an Orc Fighter who becomes a Titan) and aiTeras (a dwarf, man or woman by a coin toss, who becomes a spoiler).
 		final List<ColdSeedPlan.SeedSpec> named = new ArrayList<>();
 		if (needMerchant)
@@ -3861,6 +3896,7 @@ public class LivingPopulationManager
 		}
 
 		int created = 0;
+		final Map<Integer, List<ColdBot>> friends = new HashMap<>();
 		for (ColdSeedPlan.SeedSpec spec : specs)
 		{
 			final Location start = creationPoint(spec.classId());
@@ -3905,7 +3941,16 @@ public class LivingPopulationManager
 				}
 				existing.add(bot.getName().toLowerCase());
 				created++;
+				final Integer group = groupOf.get(spec);
+				if (group != null)
+				{
+					friends.computeIfAbsent(group, g -> new ArrayList<>()).add(bot);
+				}
 			}
+		}
+		for (List<ColdBot> group : friends.values())
+		{
+			befriend(group, now);
 		}
 		if (_bots.size() >= wanted)
 		{
@@ -3913,7 +3958,122 @@ public class LivingPopulationManager
 		}
 		if (created > 0)
 		{
-			LOGGER.info("LivingPopulation: " + created + " new bot(s) born (total " + _bots.size() + " of " + wanted + ((_bots.size() < wanted) ? ("; the next wave in " + (_config.birthIntervalMs() / 60_000L) + " min") : "") + ").");
+			LOGGER.info("LivingPopulation: " + created + " new bot(s) born" + (friends.isEmpty() ? "" : (" (" + friends.size() + " group(s) of friends)")) + " (total " + _bots.size() + " of " + wanted + ((_bots.size() < wanted) ? (natural ? "; more arrive at random (ArrivalMode Natural)" : ("; the next wave in " + (_config.birthIntervalMs() / 60_000L) + " min")) : "") + ").");
+		}
+	}
+
+	/**
+	 * ArrivalMode Natural: the world's opening, the birth of its oldest bot (saved with every bot, so a restart finds it again). An
+	 * empty population that had bots before is a new world (a population reset): it opens now.
+	 * @param now the sim time
+	 * @return the opening (sim time)
+	 */
+	private long arrivalOpening(long now)
+	{
+		if (_bots.isEmpty())
+		{
+			if ((_arrivalOpening == 0L) || _arrivalHadBots)
+			{
+				_arrivalOpening = now;
+			}
+			_arrivalHadBots = false;
+			return _arrivalOpening;
+		}
+		long oldest = Long.MAX_VALUE;
+		for (ColdBot bot : _bots)
+		{
+			if (bot.getCreatedAt() > 0L)
+			{
+				oldest = Math.min(oldest, bot.getCreatedAt());
+			}
+		}
+		if (oldest == Long.MAX_VALUE)
+		{
+			oldest = (_arrivalOpening > 0L) ? _arrivalOpening : now;
+		}
+		_arrivalOpening = ((_arrivalOpening > 0L) && !_arrivalHadBots) ? Math.min(_arrivalOpening, oldest) : oldest; // the first births of a new world come a little after its opening
+		_arrivalHadBots = true;
+		return _arrivalOpening;
+	}
+
+	/**
+	 * ArrivalMode Natural: how much sim time this roll stands for, since the last one. At most two resolver ticks, so the time the
+	 * server was off (or the population was full) brings nobody: no one joins a closed server.
+	 */
+	private long arrivalStep(long now)
+	{
+		final long tick = _config.resolveIntervalMs();
+		final long step = ((_lastArrivalAt <= 0L) || (now <= _lastArrivalAt)) ? tick : Math.min(now - _lastArrivalAt, 2L * tick);
+		_lastArrivalAt = now;
+		return step;
+	}
+
+	/**
+	 * Plans this tick's Natural arrivals: a bot alone takes the class furthest below its share as always; a group of friends takes
+	 * one race (the first friend's, by the shares) so all start in the same village.
+	 * @param arrivals the group sizes
+	 * @param classes the bots per starting class, counted up here as bots are planned
+	 * @param existing the names in use
+	 * @param groupOf filled with each friend's group number
+	 * @return the specs, in creation order
+	 */
+	private List<ColdSeedPlan.SeedSpec> planArrivals(List<Integer> arrivals, Map<Integer, Integer> classes, Set<String> existing, Map<ColdSeedPlan.SeedSpec, Integer> groupOf)
+	{
+		final List<ColdSeedPlan.SeedSpec> specs = new ArrayList<>();
+		final Set<String> planned = new HashSet<>();
+		int group = 0;
+		for (int size : arrivals)
+		{
+			final List<ColdSeedPlan.SeedSpec> first = ColdSeedPlan.plan(1, classes, _random, name -> planned.contains(name.toLowerCase()) || nameTaken(name, existing), _raceShares);
+			final List<ColdSeedPlan.SeedSpec> members = new ArrayList<>(first);
+			countPlanned(first, classes, planned);
+			if ((size > 1) && !first.isEmpty())
+			{
+				final List<ColdSeedPlan.SeedSpec> rest = ColdSeedPlan.plan(size - 1, classes, _random, name -> planned.contains(name.toLowerCase()) || nameTaken(name, existing), Map.of(first.get(0).race(), 1));
+				countPlanned(rest, classes, planned);
+				members.addAll(rest);
+				for (ColdSeedPlan.SeedSpec member : members)
+				{
+					groupOf.put(member, group);
+				}
+				group++;
+			}
+			specs.addAll(members);
+		}
+		return specs;
+	}
+
+	private void countPlanned(List<ColdSeedPlan.SeedSpec> specs, Map<Integer, Integer> classes, Set<String> planned)
+	{
+		for (ColdSeedPlan.SeedSpec spec : specs)
+		{
+			classes.merge(startingClassOf(spec.classId()), 1, Integer::sum);
+			planned.add(spec.name().toLowerCase());
+		}
+	}
+
+	/**
+	 * Friends who arrived together: each knows the others as a party partner (saved with the bot, read by party and clan choices) and
+	 * looks for a party at once.
+	 */
+	private void befriend(List<ColdBot> group, long now)
+	{
+		if (group.size() < 2)
+		{
+			return;
+		}
+		for (ColdBot bot : group)
+		{
+			for (ColdBot mate : group)
+			{
+				if (mate != bot)
+				{
+					bot.getPartners().record(mate.getId(), now);
+				}
+			}
+			bot.setWantsParty(true);
+			bot.getDecisions().add(now, null, "Arrived with friends: " + group.stream().filter(m -> m != bot).map(ColdBot::getName).collect(Collectors.joining(", ")));
+			_dao.update(bot);
 		}
 	}
 
@@ -4965,6 +5125,11 @@ public class LivingPopulationManager
 		}
 		readRequests();
 		removeRequested();
+		if ((_nextBirthAt == 0L) && !_bots.isEmpty() && !LivingArrivals.settings().natural())
+		{
+			// After a restart the next Fixed wave follows the newest bot's birth (saved with every bot), not at once (FPC-697).
+			_nextBirthAt = _bots.stream().mapToLong(ColdBot::getCreatedAt).max().orElse(0L) + _config.birthIntervalMs();
+		}
 		if ((now >= _nextBirthAt) && !_resetPending)
 		{
 			seed(now); // the next wave of new bots, while the population is below its target (not during a reset)
@@ -6337,6 +6502,8 @@ public class LivingPopulationManager
 		public void checkRequests() throws Exception { LivingPopulationManager.this.checkRequests(); }
 		@Override
 		public void expireGearOrders() throws Exception { LivingPopulationManager.this.expireGearOrders(); }
+		@Override
+		public void timedWork() { LivingPopulationManager.this.timedWork(); }
 		@Override
 		public void syncShopkeepers() throws Exception { LivingPopulationManager.this.syncShopkeepers(); }
 		@Override
@@ -8926,6 +9093,7 @@ public class LivingPopulationManager
 		dissolveClans(); // first: a stop after it finds the clans gone, and the book entries of gone clans are dropped at the next start
 		_orders.cancelForReset(_resetBotIds);
 		EconomyLedger.get().clear();
+		PartyMoves.clear(); // the shared party moves of the old bots (FPC-699)
 		_townStock.wipe();
 		_shotDemand.clear();
 		_crowd.clear();

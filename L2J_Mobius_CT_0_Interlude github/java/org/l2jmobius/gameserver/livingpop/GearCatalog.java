@@ -292,14 +292,21 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 	}
 
 	/**
+	 * The grand boss jewels (Earring of Antharas, Necklace of Valakas, Ring of Baium, Earring of Zaken, Ring of Queen Ant, Earring of Orfen, Ring of Core,
+	 * Necklace of Frintezza). The gear allow-list leaves them out because they carry an item skill (no phantom pool may hand one to everybody), but a
+	 * living bot that wins one in a raid, buys one from another bot or is given one wears it like a player would (FPC-694).
+	 */
+	public static final Set<Integer> BOSS_JEWELS = Set.of(6656, 6657, 6658, 6659, 6660, 6661, 6662, 8191);
+
+	/**
 	 * @param itemId an item
-	 * @return whether a living bot may wear it when it drops or is for sale: gear the phantoms render safely on every race
+	 * @return whether a living bot may wear it when it drops or is for sale: gear the phantoms render safely on every race, and the grand boss jewels
 	 */
 	@Override
 	public boolean wearable(int itemId)
 	{
 		final LivingGear.Piece piece = piece(itemId);
-		return (piece != null) && (FakePlayerGearFilter.isPlayerGear(itemId) || _couponWeapons.contains(itemId) || magicBook(ItemData.getInstance().getTemplate(itemId)) || (piece.shadow() && (shadowOriginal(piece) != null)));
+		return (piece != null) && (FakePlayerGearFilter.isPlayerGear(itemId) || BOSS_JEWELS.contains(itemId) || _couponWeapons.contains(itemId) || magicBook(ItemData.getInstance().getTemplate(itemId)) || (piece.shadow() && (shadowOriginal(piece) != null)));
 	}
 
 	/**

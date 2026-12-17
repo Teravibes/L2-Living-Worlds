@@ -691,6 +691,13 @@
 				<clan>PIG</clan>
 			</clanList>
 		</ai>
+		<dropLists>
+			<drop>
+				<group chance="100">
+					<item id="9142" min="1" max="2" chance="100" /> <!-- Apiga -->
+				</group>
+			</drop>
+		</dropLists>
 		<collision>
 			<radius normal="15" />
 			<height normal="18.3" />
@@ -715,6 +722,13 @@
 				<clan>PIG</clan>
 			</clanList>
 		</ai>
+		<dropLists>
+			<drop>
+				<group chance="100">
+					<item id="9142" min="1" max="2" chance="100" /> <!-- Apiga -->
+				</group>
+			</drop>
+		</dropLists>
 		<collision>
 			<radius normal="15" />
 			<height normal="18.3" />

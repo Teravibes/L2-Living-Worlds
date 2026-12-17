@@ -1053,6 +1053,8 @@ public final class ClanRules
 	/** The first field of a book line that holds a player's wait before asking a clan again (a clan line starts with its id). */
 	static final String REFUSAL = "refusal";
 	static final String MEMBER = "member";
+	/** The first field of a book line that holds the crest set of an alliance a living clan leads. */
+	static final String ALLY_CREST = "allycrest";
 
 	/** The rolls and crest set of every clan the director made, by clan id, and the players' waits to ask again; kept in a side file next to the snapshot. */
 	public static final class Book
@@ -1060,6 +1062,7 @@ public final class ClanRules
 		private final Map<Integer, Entry> _entries = new LinkedHashMap<>();
 		private final Map<Long, Long> _refusals = new java.util.HashMap<>(); // (player id, clan id) -> when that player may ask that clan again
 		private final Map<Long, Long> _since = new java.util.HashMap<>(); // (player id, clan id) -> since when that real player is in that living clan
+		private final Map<Integer, String> _allyCrests = new LinkedHashMap<>(); // alliance id (its leading clan) -> the ally-* crest set it wears
 		private final ClanGoals.Ledger _ledger = new ClanGoals.Ledger(); // the clans' goals and logs (Phase 3)
 		private final ClanGrudges _grudges = new ClanGrudges(); // grudges, deeds, lies and chosen wars (Phase 6)
 		private boolean _dirty;
@@ -1133,6 +1136,34 @@ public final class ClanRules
 			return (((long) playerId) << 32) | (clanId & 0xFFFFFFFFL);
 		}
 
+		/** @return the crest set of the alliance a living clan leads, or null when it has none yet */
+		public synchronized String allyCrest(int allyId)
+		{
+			return _allyCrests.get(allyId);
+		}
+
+		/** Keeps the crest set an alliance wears, so it gets the same crest after a restart. */
+		public synchronized void allyCrest(int allyId, String crestSet)
+		{
+			_allyCrests.put(allyId, crestSet);
+			_dirty = true;
+		}
+
+		/** @return the crest sets the alliances already wear */
+		public synchronized Set<String> allyCrestSets()
+		{
+			return new HashSet<>(_allyCrests.values());
+		}
+
+		/**
+		 * Forgets the crest sets of the alliances that ended, so another alliance can take them.
+		 * @param still the ids of the alliances a living clan still leads
+		 */
+		public synchronized void keepAllyCrests(Set<Integer> still)
+		{
+			_dirty |= _allyCrests.keySet().retainAll(still);
+		}
+
 		public synchronized void put(Entry entry)
 		{
 			_entries.put(entry.clanId(), entry);
@@ -1142,6 +1173,7 @@ public final class ClanRules
 		public synchronized void remove(int clanId)
 		{
 			_dirty |= _entries.remove(clanId) != null;
+			_dirty |= _allyCrests.remove(clanId) != null; // an alliance's id is its leading clan's id
 			_ledger.remove(clanId);
 			_grudges.remove(clanId);
 		}
@@ -1200,6 +1232,10 @@ public final class ClanRules
 			{
 				text.append(MEMBER).append('|').append((int) (since.getKey() >>> 32)).append('|').append((int) (long) since.getKey()).append('|').append(since.getValue()).append('\n');
 			}
+			for (Map.Entry<Integer, String> ally : _allyCrests.entrySet())
+			{
+				text.append(ALLY_CREST).append('|').append(ally.getKey()).append('|').append(ally.getValue()).append('\n');
+			}
 			_ledger.encode(text);
 			_grudges.encode(text, ClanGrudges.settings(), id ->
 			{
@@ -1215,6 +1251,7 @@ public final class ClanRules
 			_entries.clear();
 			_refusals.clear();
 			_since.clear();
+			_allyCrests.clear();
 			_ledger.clear();
 			_grudges.clear();
 			for (String line : text.split("\n"))
@@ -1233,6 +1270,10 @@ public final class ClanRules
 					else if ((part.length == 4) && MEMBER.equals(part[0]))
 					{
 						_since.put(refusalKey(Integer.parseInt(part[1]), Integer.parseInt(part[2])), Long.parseLong(part[3]));
+					}
+					else if ((part.length == 3) && ALLY_CREST.equals(part[0]) && !part[2].isEmpty())
+					{
+						_allyCrests.put(Integer.parseInt(part[1]), part[2]);
 					}
 					else if (part.length == 6)
 					{

@@ -7804,9 +7804,10 @@ public class LivingPopulationManager
 		final Map<Integer, Long> reserved = _orders.requests().reserved(-1L); // what players' requests set aside is never sold to a bot
 		final Set<Integer> items = new java.util.TreeSet<>();
 		_buyOrders.orders().forEach(order -> items.add(order.itemId()));
+		final Set<String> towns = _townStock.totals().keySet(); // FPC-701: read once, not once per ordered item (each read walks every listing)
 		for (int itemId : items)
 		{
-			for (String town : _townStock.totals().keySet())
+			for (String town : towns)
 			{
 				final long free = _townStock.marketCount(town, itemId) - reserved.getOrDefault(itemId, 0L);
 				if (free < 1L)

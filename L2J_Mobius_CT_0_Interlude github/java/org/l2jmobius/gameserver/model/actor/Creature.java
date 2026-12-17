@@ -736,12 +736,13 @@ public abstract class Creature extends WorldObject
 	{
 		TargetFrames.changed(this);
 		
-		if (_status.getStatusListener().isEmpty())
+		final boolean classicCombat = org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.capture(getObjectId()).sourceId() != 0;
+		final boolean hasListeners = !_status.getStatusListener().isEmpty();
+		if (!hasListeners && !classicCombat)
 		{
 			return;
 		}
-		final boolean normalHpUpdate = needHpUpdate();
-		final boolean classicCombat = org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.capture(getObjectId()).sourceId() != 0;
+		final boolean normalHpUpdate = hasListeners && needHpUpdate();
 		if (!normalHpUpdate && !classicCombat)
 		{
 			return;
@@ -760,6 +761,11 @@ public abstract class Creature extends WorldObject
 			{
 				temp.sendPacket(su);
 			}
+		}
+		
+		if (classicCombat)
+		{
+			org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.sendToSource(this, su);
 		}
 	}
 	

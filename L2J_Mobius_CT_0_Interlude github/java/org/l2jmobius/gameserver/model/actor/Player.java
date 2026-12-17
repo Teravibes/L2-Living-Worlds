@@ -354,6 +354,7 @@ import org.l2jmobius.gameserver.fermata.market.PrivateStoreMarket;
 import org.l2jmobius.gameserver.fermata.monsterdebuffs.MonsterDebuffService;
 import org.l2jmobius.gameserver.fermata.spectate.SpectateManager;
 import org.l2jmobius.gameserver.fermata.targetframe.TargetFrames;
+import org.l2jmobius.gameserver.network.protocol.classic110.P110TargetEffectsPackets;
 import org.l2jmobius.gameserver.model.stats.Calculator;
 import org.l2jmobius.gameserver.fermata.coordination.CoordinationScope;
 import org.l2jmobius.gameserver.fermata.coordination.CoordinationService;
@@ -5001,6 +5002,7 @@ public class Player extends Playable
 			
 			// To others the new target, and not yourself!
 			Broadcast.toKnownPlayers(this, new TargetSelected(getObjectId(), newTarget.getObjectId(), getX(), getY(), getZ()));
+			P110TargetEffectsPackets.selected(this, target);
 		}
 		
 		// Target was removed?

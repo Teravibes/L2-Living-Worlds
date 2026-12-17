@@ -155,8 +155,6 @@
   .panel{display:none;padding-bottom:80px}
   .panel.active{display:block}
 
-  .tagmiss{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;
-    color:var(--warn);border:1px solid var(--warn);padding:1px 6px;border-radius:20px}
   .control{flex:none;display:flex;align-items:center}
 
   /* inputs */

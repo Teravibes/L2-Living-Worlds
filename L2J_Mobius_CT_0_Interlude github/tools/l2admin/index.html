@@ -167,8 +167,6 @@
   .panel{display:none;padding-bottom:80px}
   .panel.active{display:block}
 
-  .tagmiss{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;
-    color:var(--warn);border:1px solid var(--warn);padding:1px 6px;border-radius:20px}
   .control{flex:none;display:flex;align-items:center}
 
   /* inputs */
@@ -7638,7 +7636,6 @@ function buildRow(p, fd){
   row.innerHTML =
     '<div class="row-main"><div class="row-text">' +
       '<div class="row-label">' + escapeHtml(fd.label) +
-        (cur === null ? ' <span class="tagmiss" title="Not in your file yet. It is added when you save.">will add</span>' : '') +
         '<span class="mod-dot" title="Changed, not saved yet"></span></div>' +
       (fd.short ? '<div class="row-short">' + escapeHtml(fd.short) + '</div>' : '') +
       '<div class="row-key">' + escapeHtml(fd.key) + '</div>' +

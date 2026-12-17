@@ -187,7 +187,6 @@ function buildRow(p, fd){
   row.innerHTML =
     '<div class="row-main"><div class="row-text">' +
       '<div class="row-label">' + escapeHtml(fd.label) +
-        (cur === null ? ' <span class="tagmiss" title="Not in your file yet. It is added when you save.">will add</span>' : '') +
         '<span class="mod-dot" title="Changed, not saved yet"></span></div>' +
       (fd.short ? '<div class="row-short">' + escapeHtml(fd.short) + '</div>' : '') +
       '<div class="row-key">' + escapeHtml(fd.key) + '</div>' +

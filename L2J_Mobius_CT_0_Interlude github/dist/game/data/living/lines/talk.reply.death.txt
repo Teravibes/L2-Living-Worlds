@@ -1,0 +1,41 @@
+# lines/talk.reply.death.txt
+warm | aww unlucky, hope you get the exp back soon
+warm | oof, hate when that happens
+warm | don't worry, the next hunt will be better
+warm | ugh that's rough, take a little break
+warm | been there too, you'll make it back
+warm | unlucky {other}, hope your luck turns
+warm | ah no, losing exp always feels awful
+warm | hang in there, plenty more mobs to kill
+warm | sorry to hear that, hope you're back on track soon
+warm | oof, at least you can have a breather here
+quiet | rip
+quiet | unlucky
+quiet | rough one
+quiet | ouch, that sucks
+quiet | hate losing exp
+quiet | gl getting it back
+quiet | been there
+quiet | take it easy
+quiet | hope the next hunt is better
+quiet | bad luck, mate
+blunt | ouch, there goes all that grind
+blunt | yeah, deaths are such a pain
+blunt | that exp loss hurts every time
+blunt | rough, don't rush back into trouble
+blunt | ugh hate that feeling
+blunt | some days farming just goes like that
+blunt | rip, hope the next pull goes better
+blunt | take a breather before round two
+blunt | nothing worse than losing progress like that
+blunt | unlucky, hopefully you get it back fast
+polite | sorry to hear that
+polite | i hope your next hunt goes much better
+polite | that is unfortunate, good luck recovering
+polite | i hope you get your experience back soon
+polite | do take care out there
+polite | sorry you had such a rough hunt
+polite | i wish you better luck next time
+polite | that is a shame, have a good rest
+polite | hope things go more smoothly from here
+polite | best of luck making up the lost exp

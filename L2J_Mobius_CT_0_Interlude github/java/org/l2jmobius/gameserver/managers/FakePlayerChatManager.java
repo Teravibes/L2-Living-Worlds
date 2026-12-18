@@ -3277,6 +3277,36 @@ public class FakePlayerChatManager implements IXmlReader
 		}, "AD".equals(kind) ? 0L : Rnd.get(1000, 3000));
 	}
 
+	/**
+	 * A living bot's line in a town conversation with another living bot (hot hunting 2.0 phase 4, FPC-718), written by the brain from
+	 * the facts Java sends. {@code onLine} gets null when the brain is off or gave nothing (the caller then says a prewritten line).
+	 * @param kind OPEN, REPLY or CLOSE
+	 * @param otherName the bot it talks with
+	 * @param facts the topic, its mood and what the two share, one fact per line, and what the other just said
+	 * @param livingMemory who plays the bot and a few prewritten lines in its style, as for its shout chat
+	 */
+	public void askLivingTownTalk(String botName, int level, String className, String race, String location, String kind, String otherName, String facts, String livingMemory, java.util.function.Consumer<String> onLine)
+	{
+		if ((botName == null) || (onLine == null))
+		{
+			return;
+		}
+		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
+		scheduleBrainWork(() ->
+		{
+			final String line = callBridge(botName, "TOWNTALK", otherName == null ? "" : otherName, otherName == null ? "" : otherName, facts == null ? "" : facts, location, kind, false, null, identity, "", "", "in town", livingMemory);
+			final String clean = (line == null) ? "" : ANY_TAG.matcher(line).replaceAll("").trim();
+			if (!clean.isEmpty() && !"pass".equalsIgnoreCase(clean))
+			{
+				ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
+			}
+			else
+			{
+				onLine.accept(null);
+			}
+		}, Rnd.get(500, 1500));
+	}
+
 	/** Living bots answering players' WTS/WTB ads in trade chat (FPC-634), registered by the living population. */
 	public interface LivingTradeAnswers
 	{

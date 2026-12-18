@@ -1,0 +1,41 @@
+# lines/talk.reply.zone.txt
+warm | yeah, that place has grown on me
+warm | haha familiar faces make the grind nicer
+warm | i keep coming back there too
+warm | hopefully the drops are kind to us next time
+warm | nice to see you in town as well
+warm | yeah, feels good knowing the area so well
+warm | always good to bump into someone i recognize
+warm | hope your next session there goes well
+warm | at least we get some decent exp out of it
+warm | haha must be our usual spot by now
+quiet | yeah, same here
+quiet | been there a lot
+quiet | good spot for exp
+quiet | back there soon probably
+quiet | not a bad grind
+quiet | yeah, i know the feeling
+quiet | nice seeing you too
+quiet | place is familiar now
+quiet | hope the drops improve
+quiet | pretty decent spot
+blunt | yeah, can't seem to get away from there
+blunt | not the worst spot once you know it
+blunt | just need some decent loot for once
+blunt | it gets the job done i guess
+blunt | the grind never ends does it
+blunt | yeah, know those mobs too well now
+blunt | better than hunting blind somewhere new
+blunt | could use a change of scenery soon
+blunt | as long as the exp keeps coming
+blunt | hopefully less hassle next time out
+polite | indeed, it is nice to know the area
+polite | i have had some decent hunts there too
+polite | i hope the next hunt treats us well
+polite | good to see a familiar face here
+polite | it has been a fairly useful hunting ground
+polite | i find it easier once the area is familiar
+polite | nice to meet between hunts for once
+polite | i wish you good luck with the drops there
+polite | it is a reliable place for a long grind
+polite | i suspect we will see each other there soon

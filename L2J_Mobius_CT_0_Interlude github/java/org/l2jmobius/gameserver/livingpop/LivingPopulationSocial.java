@@ -103,7 +103,16 @@ final class LivingPopulationSocial
 	private static final long CLAN_CHAT_GAP_MS = 3L * 60_000L;
 	private static final long GOSSIP_INTERVAL_MS = 10L * 60_000L;
 	private static final long RECRUIT_ANSWER_MS = 30L * 60_000L;
-	LivingPopulationSocial(Host host) { _host = host; }
+	LivingPopulationSocial(Host host)
+	{
+		_host = host;
+		_townTalk = new LivingTownTalk(this, host);
+	}
+
+	/** Town conversations between idle hot bots (hot hunting 2.0 phase 4, FPC-718). */
+	private final LivingTownTalk _townTalk;
+
+	LivingTownTalk townTalk() { return _townTalk; }
 	LivingShouts.Settings shouts() { return _shoutSettings; }
 	LivingChatter.Settings chatter() { return _chatter; }
 	void setChatter(LivingChatter.Settings settings)
@@ -377,6 +386,14 @@ final class LivingPopulationSocial
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: shout pass failed: " + e.getMessage(), e);
+		}
+		try
+		{
+			_townTalk.tick();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: town talk pass failed: " + e.getMessage(), e);
 		}
 	}
 

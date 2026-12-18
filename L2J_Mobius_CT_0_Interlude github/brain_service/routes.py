@@ -339,6 +339,25 @@ def chat():
                 with contracts._log_lock:
                     memory.shout_log.append(f"{fpc}: {reply}")
                 contracts.refresh_topic_lifecycle("SHOUT", memory.shout_log)
+        elif mode == "TOWNTALK":
+            # Two living bots idle in town talk three lines in normal chat (hot hunting 2.0 phase 4, FPC-718). Java picks the pair,
+            # the topic and the facts; the bot only words its line. Java checks the line and says a prewritten one when this one
+            # is empty or dropped.
+            kind = request.headers.get("X-Deal", "").strip().upper()
+            other = request.headers.get("X-Player", "").strip() or "them"
+            facts = message.strip()
+            living = personas.living_memory_from_headers()
+            tasks = {
+                "OPEN": f"Start a short, casual chat with {other}, who stands next to you in town. Open with the topic in the facts.",
+                "REPLY": f"Answer {other} in ONE short, casual line that fits what they just said.",
+                "CLOSE": f"Wrap up the chat with {other} in ONE short, casual line, a goodbye that fits what was just said.",
+            }
+            system = (personas.say_persona(fpc, voice) + personas.identity_note()
+                      + personas.living_profile_note(living) + personas.living_examples_note(living))
+            prompt = (f"Facts:\n{facts}\n\n{tasks.get(kind, tasks['REPLY'])} Use ONLY the facts: never invent a level, an item, a place "
+                      "or a clan that is not in them. Your mood colors how you sound. Under 12 words, no numbers other than a level "
+                      "in the facts, no tags, no quotes, no name in front. Never say pass.")
+            reply = contracts.sanitize(contracts.clean_reply(providers.call_llm(system, [{"role": "user", "content": prompt}], 50, temperature)))
         elif mode == "LIVINGTRADE":
             # A living bot's own trade line (FPC-634): Java owns the deal (the item it really has or wants, the fixed price
             # and where the deal ends) and sends it as plain facts. The bot only words it; Java drops a line that changes

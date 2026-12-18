@@ -2180,7 +2180,12 @@ final class PhantomHunterDriver
 			return true; // still walking to the drop
 		}
 		final long adenaBefore = phantom.getAdena();
+		final org.l2jmobius.gameserver.model.item.ItemTemplate picked = best.getTemplate();
 		phantom.doPickupItem(best);
+		if ((data.livingBotId != 0) && !best.isSpawned() && org.l2jmobius.gameserver.livingpop.TownTalk.goodDrop(picked.getReferencePrice(), picked.isStackable(), picked.getId() == 57))
+		{
+			org.l2jmobius.gameserver.livingpop.LivingPopulationManager.getInstance().noteTownTalkDrop(data.livingBotId, picked.getName()); // something to tell in town (FPC-718)
+		}
 		org.l2jmobius.gameserver.livingpop.AdenaBoostPickup.after(phantom, adenaBefore); // living bot adena boost (FPC-688)
 		return true; // picked one up (or attempted); more may remain for the next tick
 	}

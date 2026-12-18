@@ -2452,6 +2452,18 @@ public class LivingPopulationManager
 	private volatile long _worldLfpBot; // the bot that shouted it: a player's "me" or "inv me" in shout answers it (FPC-436)
 
 	/** @param settings free living chat in shout (FPC-415), or null for off */
+	/** Town conversations between idle hot bots (hot hunting 2.0 phase 4, FPC-718), from module.ini. */
+	public void setTownTalk(TownTalk.Settings settings)
+	{
+		_social.townTalk().setSettings(settings);
+	}
+
+	/** A hot living bot picked up something worth telling another bot about in town (FPC-718). */
+	public void noteTownTalkDrop(long botId, String item)
+	{
+		_social.townTalk().noteDrop(botId, item, System.currentTimeMillis());
+	}
+
 	public void setChatter(LivingChatter.Settings settings)
 	{
 		_social.setChatter(settings);

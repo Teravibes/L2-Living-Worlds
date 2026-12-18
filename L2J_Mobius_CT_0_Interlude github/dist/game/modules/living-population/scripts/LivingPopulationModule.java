@@ -351,6 +351,13 @@ public class LivingPopulationModule implements GameModule
 			!context.config().getBoolean("LivingShoutEventsOnly", false), //
 			Math.max(10L, context.config().getLong("LivingChatIntervalSeconds", 120L)) * 1000L, //
 			Math.max(1L, context.config().getLong("LivingChatBotCooldownMinutes", 60L)) * 60_000L));
+		// Town conversations between idle hot bots (hot hunting 2.0 phase 4, FPC-718), off by default.
+		LivingPopulationManager.getInstance().setTownTalk(new org.l2jmobius.gameserver.livingpop.TownTalk.Settings( //
+			context.config().getBoolean("TownTalk", false), //
+			Math.max(0.0, Math.min(100.0, context.config().getDouble("TownTalkChancePercent", 10.0))), //
+			Math.max(10L, context.config().getLong("TownTalkPairCooldownSeconds", 90L)) * 1000L, //
+			Math.max(10L, context.config().getLong("TownTalkBotCooldownSeconds", 180L)) * 1000L, //
+			Math.max(0L, context.config().getLong("TownTalkTownGapSeconds", 30L)) * 1000L));
 		LivingPopulationManager.getInstance().setMemoryPrompt("Full".equalsIgnoreCase(context.config().getString("LivingMemoryPrompt", "Short").trim()));
 		LivingPopulationManager.getInstance().setShouts(new LivingShouts.Settings( //
 			context.config().getBoolean("LivingShouts", true), //

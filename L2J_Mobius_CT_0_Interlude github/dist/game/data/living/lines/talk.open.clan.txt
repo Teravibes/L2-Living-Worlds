@@ -1,0 +1,41 @@
+# lines/talk.open.clan.txt
+warm | hey {other}, always nice seeing someone from {clan}
+warm | happy i ended up in {clan}, good crowd
+warm | nice running into a clanmate without mobs everywhere
+warm | i like seeing familiar names from {clan} around town
+warm | good to have some clan company during a break
+warm | been feeling pretty at home in {clan} lately
+warm | {clan} makes the grind feel a little less lonely
+warm | always nice to bump into one of our lot haha
+warm | glad we ended up in the same clan
+warm | our clan is a big part of why i enjoy playing
+quiet | hey, fellow {clan} member
+quiet | good seeing a clanmate
+quiet | nice seeing a clanmate, {other}
+quiet | been enjoying {clan}
+quiet | good crew we have
+quiet | clan company is nice
+quiet | another familiar clan name
+quiet | glad i'm in {clan}
+quiet | nice having a clan
+quiet | good seeing someone from our lot
+blunt | at least one familiar face from {clan} here
+blunt | better seeing someone from our clan than strangers
+blunt | glad we have a decent clan in this game
+blunt | {clan} makes dealing with the grind easier
+blunt | would get pretty boring without the clan
+blunt | nice seeing one of our own for a change
+blunt | i'd hate to do all this farming without clanmates
+blunt | at least we're not doing everything on our own
+blunt | good to know some of {clan} are around
+blunt | glad i've got people i actually know in our clan
+polite | nice to see another member of {clan}
+polite | i am glad to be part of the same clan
+polite | it is good to see a clanmate in town
+polite | i have enjoyed being in {clan}
+polite | our clan has been good company
+polite | quite pleased to see you here, {other}
+polite | i appreciate having familiar faces in our clan
+polite | it is nice that we share the same clan
+polite | being part of {clan} has been a good experience
+polite | i am glad we have our clan to turn to

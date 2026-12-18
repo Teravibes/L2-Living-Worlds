@@ -1,0 +1,41 @@
+# lines/talk.open.small.txt
+warm | hey {other}, nice to have a little break here
+warm | loving the slower pace in {town} for a bit
+warm | just enjoying some downtime before the next grind
+warm | town is a nice change after staring at mobs all day lol
+warm | feels good to just hang out sometimes
+warm | not in much of a hurry to get back out there yet
+warm | nice seeing people around while taking a break
+warm | i like to spend a little time in town between hunts
+warm | just relaxing here for a bit, feels good
+warm | sometimes the best part of the grind is the break haha
+quiet | hey, taking a break
+quiet | just chilling in {town}
+quiet | quiet moment for once
+quiet | hanging out for a bit
+quiet | needed some downtime
+quiet | enjoying the break
+quiet | just passing time here
+quiet | nice to sit for a while
+quiet | not rushing anywhere yet
+quiet | good place to catch a breath
+blunt | needed a break from hitting things
+blunt | done enough grinding for the moment
+blunt | town feels less stressful than out there
+blunt | taking it easy before i go mad from the grind
+blunt | not in the mood to rush off yet
+blunt | nice to stand around and not lose hp
+blunt | i need a minute to look at something other than mobs
+blunt | guess we can't grind nonstop
+blunt | taking a breather, the mobs can wait
+blunt | good to get away from the same old exp bar
+polite | i am enjoying a short break in {town}
+polite | nice to relax for a little while
+polite | pleasant to see people taking their time here
+polite | i find a break between hunts quite refreshing
+polite | just taking a moment away from the grind
+polite | not a bad place to spend some quiet time
+polite | i am in no hurry to head out just yet
+polite | a little downtime is always welcome
+polite | good to have a moment to catch my breath
+polite | it is nice to spend some time in town

@@ -119,6 +119,20 @@ public final class LivingLines
 			{ "irl.afk", "" },
 			{ "irl.back", "" },
 			{ "irl.misc", "" },
+			// Town conversations between two idle hot bots (hot hunting 2.0 phase 4, FPC-718): an opener and a reply per topic, and a goodbye.
+			{ "talk.open.zone", "other zone" },
+			{ "talk.reply.zone", "other zone" },
+			{ "talk.open.levelup", "other level" },
+			{ "talk.reply.levelup", "other level" },
+			{ "talk.open.death", "other zone" },
+			{ "talk.reply.death", "other zone" },
+			{ "talk.open.drop", "other item" },
+			{ "talk.reply.drop", "other item" },
+			{ "talk.open.clan", "other clan" },
+			{ "talk.reply.clan", "other clan" },
+			{ "talk.open.small", "other town" },
+			{ "talk.reply.small", "other town" },
+			{ "talk.close", "other" },
 		};
 		for (String[] row : table)
 		{
@@ -283,6 +297,40 @@ public final class LivingLines
 		}
 		// Shout lines are public: an ad there would look like the town fakes' spam. Whispers may say "cheap".
 		if ((situation.startsWith("chat.") || situation.equals("irl.misc")) && LivingChatter.isAd(bare))
+		{
+			return "an ad";
+		}
+		return null;
+	}
+
+	/**
+	 * A line the brain wrote for a town conversation (FPC-718): the same length, dash and bot word rules as the files, numbers
+	 * allowed (it may say its real level).
+	 * @return why it must be dropped, or null when it is fine
+	 */
+	public static String spokenProblem(String text)
+	{
+		if ((text == null) || text.isBlank())
+		{
+			return "empty";
+		}
+		if (text.length() > MAX_LINE)
+		{
+			return "longer than " + MAX_LINE;
+		}
+		if ((text.indexOf('{') >= 0) || (text.indexOf('}') >= 0))
+		{
+			return "stray bracket";
+		}
+		if (DASH.matcher(text).find())
+		{
+			return "a dash";
+		}
+		if (BOT_WORD.matcher(text).find())
+		{
+			return "says bot or AI";
+		}
+		if (LivingChatter.isAd(text))
 		{
 			return "an ad";
 		}

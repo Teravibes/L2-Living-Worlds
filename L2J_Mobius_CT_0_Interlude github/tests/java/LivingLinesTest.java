@@ -60,6 +60,30 @@ public class LivingLinesTest
 		}
 		check("every shipped line is good", problems.isEmpty());
 		check("every situation has lines", (shipped.count("moment.killed") >= 30) && (shipped.count("chat.hunting") >= 30) && (shipped.count("irl.leave") > 0) && (shipped.count("gossip.helper") > 0));
+		// Town conversations (FPC-718): every talk file is read, 40 lines each.
+		for (String talk : new String[]
+		{
+			"talk.open.zone",
+			"talk.reply.zone",
+			"talk.open.levelup",
+			"talk.reply.levelup",
+			"talk.open.death",
+			"talk.reply.death",
+			"talk.open.drop",
+			"talk.reply.drop",
+			"talk.open.clan",
+			"talk.reply.clan",
+			"talk.open.small",
+			"talk.reply.small",
+			"talk.close"
+		})
+		{
+			check("talk lines " + talk, shipped.count(talk) == 40);
+		}
+		check("a brain talk line with a level is fine", LivingLines.spokenProblem("grats on level 40 man") == null);
+		check("a brain talk line with a dash is not", LivingLines.spokenProblem("nice \u2014 grats") != null);
+		check("a brain talk line that says bot is not", LivingLines.spokenProblem("are you a bot") != null);
+		check("a long brain talk line is not", LivingLines.spokenProblem("a".repeat(81)) != null);
 
 		// Bad entries are dropped with a reason.
 		final File root = Files.createTempDirectory("livinglines").toFile();

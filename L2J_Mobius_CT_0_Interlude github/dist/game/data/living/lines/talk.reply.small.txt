@@ -1,0 +1,41 @@
+# lines/talk.reply.small.txt
+warm | yeah, nice to take a breather
+warm | haha sometimes it's good to do nothing
+warm | a little break never hurt anyone
+warm | same here, enjoying the downtime
+warm | yeah, town time is underrated
+warm | can't spend the whole day farming
+warm | always nice to get a chance to chat
+warm | true, no rush when we're having a good time
+warm | good to slow down every now and then
+warm | the grind will still be there later
+quiet | yeah, same
+quiet | nice change of pace
+quiet | needed that too
+quiet | pretty relaxing
+quiet | true
+quiet | no hurry here either
+quiet | good to chill
+quiet | yeah, feels nice
+quiet | agreed, {other}
+quiet | breaks are good
+blunt | yeah, i'm in no rush to go back out
+blunt | mobs aren't going anywhere
+blunt | gotta take a break or the grind gets old
+blunt | true, too much farming messes with you
+blunt | nice not having anything hitting us
+blunt | better than another round of the grind
+blunt | yeah, might as well enjoy the quiet
+blunt | beats running around for exp nonstop
+blunt | some downtime sounds good to me
+blunt | can't argue with that, need a breather sometimes
+polite | indeed, it is a welcome change
+polite | i agree, a quiet moment is lovely
+polite | it is nice to take things at a slower pace
+polite | i find it quite pleasant here too
+polite | there is no need to rush all the time
+polite | a short rest can make a big difference
+polite | good to catch up with people in town
+polite | i think we all need a little downtime
+polite | yes, i am enjoying the calm as well
+polite | it is pleasant to have some time to relax

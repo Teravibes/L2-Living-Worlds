@@ -294,7 +294,8 @@ public class LivingPopulationModule implements GameModule
 		// Hot hunting: Classic (as it was) or V2 (fights judged by the cold model; HotPickRisk and HotRunRisk are percents).
 		org.l2jmobius.gameserver.livingpop.HotFightRules.setSettings(new org.l2jmobius.gameserver.livingpop.HotFightRules.Settings( //
 			org.l2jmobius.gameserver.livingpop.HotFightRules.parseMode(context.config().getString("HotHunting", "Classic")), //
-			context.config().getDouble("HotPickRisk", 2.0) / 100.0, context.config().getDouble("HotRunRisk", 25.0) / 100.0));
+			context.config().getDouble("HotPickRisk", 2.0) / 100.0, context.config().getDouble("HotRunRisk", 25.0) / 100.0, //
+			context.config().getInt("HotSearchSeconds", 20), context.config().getBoolean("HotSkillValue", true)));
 		LivingPopulationManager.getInstance().setBotDyes(context.config().getBoolean("BotDyes", true));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));
 		LivingPopulationManager.getInstance().setManor(context.config().getBoolean("BotManor", true), context.config().getBoolean("ManorSteward", false), context.config().getInt("ManorStewardHours", 24));

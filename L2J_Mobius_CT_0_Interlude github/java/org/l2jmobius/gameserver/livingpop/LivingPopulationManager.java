@@ -7293,6 +7293,36 @@ public class LivingPopulationManager
 		return (outcome == null) ? null : (outcome == SpotDisputeRules.Outcome.FIGHT);
 	}
 
+	/**
+	 * Hot hunting 2.0: a hot living bot leaves a spot that keeps going badly (it ran from fights there, or found only fights it would lose).
+	 * It stays away from the zone of its live body for an hour and plans at once, so the hot life step moves it to another spot. A zone it
+	 * walked to for its class quest's monsters is kept (FPC-586), as are the newbie grounds and a bot in a party.
+	 * @param botId the bot
+	 * @param why what went wrong there, for its decision log
+	 * @return the zone it left, or {@code null} when it stays
+	 */
+	public String leaveHotSpot(long botId, String why)
+	{
+		final ColdBot bot = botById(botId);
+		final Player body = PhantomManager.getInstance().livingPopulationPhantoms().get(botId);
+		if ((bot == null) || (body == null) || !bot.isHotLock() || _handoff.isPartied(botId))
+		{
+			return null;
+		}
+		final ZoneCatalog.Zone zone = _catalog.zoneAt(new ZoneCatalog.Point(body.getX(), body.getY(), body.getZ()), 3000);
+		if ((zone == null) || zone.isStarter() || (ColdLife.questHome(bot, zone, _quests, _catalog) != null))
+		{
+			return null;
+		}
+		final long now = LivingClock.now();
+		// No ColdBot lock, as answerSpotDispute: a hot bot's row is not resolved while it is hot, and planNow hands the plan to the resolver.
+		ColdLife.avoidZone(bot, zone.name(), now, HotFightRules.SPOT_AVOID_MS);
+		bot.getDecisions().add(now, null, "Left its hunting spot in " + zone.name() + ": it " + why + ". Stays away for an hour");
+		bot.setUpdatedAt(now);
+		_handoff.planNow(botId);
+		return zone.name();
+	}
+
 	/** @return the bot with this id, or null when it is not in the population (a real player, say) */
 	private ColdBot botById(long id)
 	{

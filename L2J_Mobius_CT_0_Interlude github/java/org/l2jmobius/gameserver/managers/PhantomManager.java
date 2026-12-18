@@ -496,6 +496,7 @@ public class PhantomManager implements IXmlReader
 	static final int AGGRO_CANDIDATES = 8; // how many of the nearest monsters a hunter weighs by how many aggressive ones they would pull
 	static final int KITE_TRIGGER_RANGE = 160; // a monster on the mage this close makes it step back
 	static final int KITE_STEP = 300; // how far one step back goes
+	static final int ARCHER_MELEE_REACH = 150; // a monster that reaches no further than this fights in melee: a solo V2 bow user steps back from it
 	static final int KITE_MAX_STEPS = 3; // steps back per monster
 	static final int KITE_CLEARANCE = 450; // it never steps back to within this of another monster
 	static final long KITE_PAUSE = 4000; // between steps, so it can cast while the monster closes in
@@ -1222,6 +1223,13 @@ public class PhantomManager implements IXmlReader
 		volatile long v2RestWantedAt;
 		boolean v2Drinking;
 		long v2RefuseNoteAt;
+		// Phase 2: when it last had a fight (its held spot searches after HotSearchSeconds without one), and the spot it is tallying: fights it
+		// ran from and scans that found only fights it would lose, in a row, toward leaving the spot.
+		volatile long v2LastFightAt;
+		Location v2Spot;
+		int v2SpotRuns;
+		int v2RefusedScans;
+		long v2RefusedScanAt;
 		int oomRetreatSteps; // steps an out of mana living caster has backed off under attack; after OOM_RETREAT_STEPS it fights back (FPC-710)
 		int kiteOid; // the monster the steps below were taken against
 		int kiteSteps; // steps back taken from that monster
@@ -4531,6 +4539,10 @@ public class PhantomManager implements IXmlReader
 					if (v2Rest && ((now - data.v2RestWantedAt) < 5_000L))
 					{
 						continue; // nothing near is safe to fight until it has rested: PhantomHunterV2 sits it down, no roaming off
+					}
+					if (v2Rest && _phantomHunterV2.hold(phantom, data, now))
+					{
+						continue; // it holds its spot and waits for a respawn; after HotSearchSeconds it searches once (the roam below)
 					}
 					if (autopilotPartyWait(data) == null)
 					{

@@ -2314,6 +2314,8 @@ const state = {
 "HotPickRisk":"2",
 "HotQuestSpawns":"True",
 "HotRunRisk":"25",
+"HotSearchSeconds":"20",
+"HotSkillValue":"True",
 "HotStuckSeconds":"180",
 "HunterListingHours":"24",
 "HuntersOwnLoot":"True",

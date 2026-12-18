@@ -52,13 +52,22 @@ public final class HotFightRules
 	 * @param mode the hunt hot living bots use
 	 * @param pickRisk the highest death chance a fight it starts may have (0.02 = 2%)
 	 * @param runRisk the death chance over which it breaks off a fight and runs (0.25 = 25%)
+	 * @param searchSeconds how long it holds its spot with nothing to fight before it searches its zone once
+	 * @param skillValue whether its allowed damage skills are ordered by damage for the time taken (MP counted as rest time)
 	 */
-	public record Settings(Mode mode, double pickRisk, double runRisk)
+	public record Settings(Mode mode, double pickRisk, double runRisk, int searchSeconds, boolean skillValue)
 	{
 		public Settings
 		{
 			pickRisk = Math.max(0, Math.min(1, pickRisk));
 			runRisk = Math.max(pickRisk, Math.min(1, runRisk));
+			searchSeconds = Math.max(5, Math.min(600, searchSeconds));
+		}
+
+		/** The settings with phase 2 at its defaults (HotSearchSeconds 20, HotSkillValue on). */
+		public Settings(Mode mode, double pickRisk, double runRisk)
+		{
+			this(mode, pickRisk, runRisk, 20, true);
 		}
 
 		/** @return whether V2 is on */
@@ -77,6 +86,19 @@ public final class HotFightRules
 	/** The lowest HP share a resting bot stands at (the boldest bot); the most careful stands at REST_LINE_MAX. */
 	public static final double REST_LINE_MIN = 0.92;
 	public static final double REST_LINE_MAX = 0.98;
+
+	/** Further than this from its spot's centre, a holding bot walks back to it. */
+	public static final double HOLD_RADIUS = 400;
+	/** A spot it broke off this many fights on in a row is left for an hour. */
+	public static final int SPOT_RUNS = 3;
+	/** A spot where this many scans in a row found only fights it would lose (not ones a rest fixes) is left for an hour. */
+	public static final int SPOT_REFUSED_SCANS = 5;
+	/** Refused scans closer together than this count once. */
+	public static final long REFUSED_SCAN_MS = 10_000L;
+	/** How long a bot stays away from a spot it left. */
+	public static final long SPOT_AVOID_MS = 3_600_000L;
+	/** The shortest step back worth taking. */
+	public static final int MIN_STEP = 100;
 
 	private static volatile Settings _settings = new Settings(Mode.CLASSIC, 0.02, 0.25);
 
@@ -258,5 +280,81 @@ public final class HotFightRules
 	public static double expPerSecond(long exp, double walkMs, double fightMs)
 	{
 		return Math.max(0, exp) / Math.max(1, (walkMs + fightMs) / 1000.0);
+	}
+
+	/** What a hunter with nothing to fight does on its spot. */
+	public enum Hold
+	{
+		/** wait near the centre, turning and stepping a little */
+		WAIT,
+		/** walk back to the centre */
+		RETURN,
+		/** search the zone once */
+		SEARCH
+	}
+
+	/**
+	 * @param idleMs how long it has had nothing to fight
+	 * @param searchSeconds HotSearchSeconds
+	 * @param away how far it stands from its spot's centre
+	 * @return what it does
+	 */
+	public static Hold hold(long idleMs, int searchSeconds, double away)
+	{
+		if (idleMs >= (searchSeconds * 1000L))
+		{
+			return Hold.SEARCH;
+		}
+		return (away > HOLD_RADIUS) ? Hold.RETURN : Hold.WAIT;
+	}
+
+	/**
+	 * @param runs fights it broke off on this spot in a row
+	 * @param refusedScans scans in a row that found only fights it would lose
+	 * @return why it leaves the spot, or {@code null} to stay
+	 */
+	public static String leaveSpot(int runs, int refusedScans)
+	{
+		if (runs >= SPOT_RUNS)
+		{
+			return "ran from " + runs + " fights there";
+		}
+		if (refusedScans >= SPOT_REFUSED_SCANS)
+		{
+			return "found only fights it would lose there";
+		}
+		return null;
+	}
+
+	/**
+	 * The step a bow user takes back from a melee monster that closed in: to its bow reach less the margin, at most one kite step.
+	 * @param distance how far the monster stands
+	 * @param reach its bow's reach
+	 * @param margin how far inside its reach it stands, so it still shoots
+	 * @param maxStep the longest step
+	 * @return the step, 0 for none (already far enough, or too short to be worth it)
+	 */
+	public static int archerStep(double distance, int reach, int margin, int maxStep)
+	{
+		final int step = (int) Math.min(maxStep, (reach - margin) - distance);
+		return (step >= MIN_STEP) ? step : 0;
+	}
+
+	/**
+	 * A damage skill's value: the damage it does for the time it takes, its MP counted as the time spent sitting to get it back.
+	 * @param damage the damage it does (no more than the target has left)
+	 * @param castMs its cast time
+	 * @param mpCost its MP cost
+	 * @param restMpPerSecond the MP it gets back a second sitting
+	 * @return damage a second, 0 for none
+	 */
+	public static double skillValue(double damage, double castMs, double mpCost, double restMpPerSecond)
+	{
+		if (damage <= 0)
+		{
+			return 0;
+		}
+		final double restMs = (mpCost <= 0) ? 0 : ((restMpPerSecond > 0) ? (mpCost / restMpPerSecond) * 1000 : Double.POSITIVE_INFINITY);
+		return (damage * 1000) / (Math.max(1, castMs) + restMs);
 	}
 }

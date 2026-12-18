@@ -15,7 +15,7 @@ import os
 import re
 import sys
 
-EVENTS = ["KILL", "DEATH", "REFUSE", "REST", "STAND", "RUN", "DRINK", "HEAL", "FINISH", "LOOT_HIT", "OOM_FIGHT"]
+EVENTS = ["KILL", "DEATH", "REFUSE", "REST", "STAND", "RUN", "DRINK", "HEAL", "FINISH", "LOOT_HIT", "OOM_FIGHT", "SEARCH", "LEAVE_SPOT", "STEP_BACK"]
 HP_AT = re.compile(r"HP (\d+)%")
 
 

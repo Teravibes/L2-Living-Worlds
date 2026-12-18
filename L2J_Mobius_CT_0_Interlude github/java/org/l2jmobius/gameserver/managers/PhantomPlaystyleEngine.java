@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.PlayEntry;
 import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Playstyle;
 import org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Use;
 import org.l2jmobius.gameserver.livingpop.ColdHits;
+import org.l2jmobius.gameserver.livingpop.HotFightRules;
 import org.l2jmobius.gameserver.managers.PhantomCombatPolicy.Availability;
 import org.l2jmobius.gameserver.managers.PhantomCombatPolicy.Context;
 import org.l2jmobius.gameserver.model.World;
@@ -110,6 +111,8 @@ public class PhantomPlaystyleEngine
 		final boolean control;
 		/** The authored Auto Attack window (ms) that starts once this cast has actually gone off; 0 for none. */
 		int attackAfterMs;
+		/** Hot hunting 2.0 skill value (damage a second, MP counted as rest time) of an allowed damage ROTATION cast; -infinity otherwise. */
+		double value = Double.NEGATIVE_INFINITY;
 
 		CastAction(Skill skill, Creature target, boolean oncePerTarget, int focusObjectId, int ledgerSkillId)
 		{
@@ -148,6 +151,8 @@ public class PhantomPlaystyleEngine
 		long nextCastAt; // pacing gate; PANIC ignores it
 		/** Debuff and control skills (ids) a Living Population bot's cold verdict took out of its plan ({@code FightSim.droppedEffects}): {@link #pick} leaves those entries out. Empty for every other phantom. */
 		public volatile Set<Integer> skippedSetups = Set.of();
+		/** Hot hunting 2.0 (HotSkillValue): among the damage ROTATION casts the playstyle allows now, {@link #pick} takes the best value, not the first. */
+		public volatile boolean valueOrder;
 		final PhantomCombatController.State combat = new PhantomCombatController.State();
 		// Once-per-target ledger: skill ids already spent, per target object id. An LRU bounded map (not a single
 		// current-target set) so a boss -> add -> boss switch does NOT reopen OPENER/ONCE_PER_TARGET on the boss.
@@ -486,7 +491,13 @@ public class PhantomPlaystyleEngine
 				final CastAction candidate = new CastAction(skill, target, oncePerTarget, focus.getObjectId(), entry.skillId, (entry.paceMs > 0) ? entry.paceMs : (caster ? 0 : 1500), priority, preference, entry.use == Use.CONTROL);
 				// Weapon users only: a caster's window would make it stand idle or walk into melee.
 				candidate.attackAfterMs = caster ? 0 : entry.attackAfterMs;
-				if ((best == null) || (candidate.priority > best.priority) || ((priority == 100) && (best.priority == 100) && (candidate.preference > best.preference)))
+				if (state.valueOrder && !selfCast && (entry.use == Use.ROTATION))
+				{
+					candidate.value = skillValue(npc, focus, skill);
+				}
+				// Skill value orders only damage casts of the same weight the playstyle already allows; anything else keeps the authored order.
+				final boolean byValue = (best != null) && (candidate.priority == best.priority) && Double.isFinite(candidate.value) && Double.isFinite(best.value);
+				if ((best == null) || (candidate.priority > best.priority) || (byValue ? (candidate.value > best.value) : ((priority == 100) && (best.priority == 100) && (candidate.preference > best.preference))))
 				{
 					best = candidate;
 				}
@@ -690,6 +701,27 @@ public class PhantomPlaystyleEngine
 		final int castMs = Math.max(550, Formulas.calcAtkSpd(npc, skill, skill.getHitTime() + skill.getCoolTime()));
 		final double lost = weaponDamage * castMs / Math.max(1, npc.calculateTimeBetweenAttacks() + npc.calculateReuseTime(npc.getActiveWeaponItem()));
 		return PhantomCombatPolicy.damageScore(estimate, focus.getCurrentHp(), PhantomCombatActions.mpCost(npc, skill), castMs, lost, caster, (npc.getCurrentHpPercent() < 65) && skill.hasEffectType(EffectType.HP_DRAIN));
+	}
+
+	/**
+	 * Hot hunting 2.0 skill value: the damage a cast does (no more than the target has left) for the time it takes, its MP counted as the
+	 * time sitting to get it back ({@link HotFightRules#skillValue}).
+	 * @return damage a second, or -infinity for a skill that does no ordinary damage
+	 */
+	private static double skillValue(Player npc, Creature focus, Skill skill)
+	{
+		final double power = skill.getPower(npc, focus, focus instanceof Player, focus instanceof Monster);
+		if ((power <= 0) || !ordinaryAttack(skill))
+		{
+			return Double.NEGATIVE_INFINITY;
+		}
+		final double damage = Math.min(hitEstimate(npc, focus, skill, power, weaponHit(npc, focus)), Math.max(0, focus.getCurrentHp()));
+		final int castMs = Math.max(550, Formulas.calcAtkSpd(npc, skill, skill.getHitTime() + skill.getCoolTime()));
+		// The core's regen is per regen period and already counts how it stands now; sitting regenerates 1.5 times the base, standing 1.1,
+		// running 0.7 (Formulas.calcMpRegen).
+		final double now = npc.isSitting() ? 1.5 : (!npc.isMoving() ? 1.1 : (npc.isRunning() ? 0.7 : 1.0));
+		final double sittingPerSecond = (Formulas.calcMpRegen(npc) * (1.5 / now) * 1000) / Math.max(1, Formulas.getRegeneratePeriod(npc));
+		return HotFightRules.skillValue(damage, castMs, PhantomCombatActions.mpCost(npc, skill), sittingPerSecond);
 	}
 
 	/** One ordinary weapon hit, from the core's base formula. Crits, resists and proc effects are not predicted. */

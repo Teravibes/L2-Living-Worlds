@@ -73,7 +73,13 @@ public final class HotDecisionLog
 		/** it was hit while looting and fought back */
 		LOOT_HIT,
 		/** an out of mana caster stopped backing off and fought back */
-		OOM_FIGHT
+		OOM_FIGHT,
+		/** it held its spot with nothing to fight for HotSearchSeconds and searched its zone once */
+		SEARCH,
+		/** it left a spot that kept going badly, for an hour */
+		LEAVE_SPOT,
+		/** a bow user stepped back from a melee monster that closed in */
+		STEP_BACK
 	}
 
 	private static final String FILE = "LivingPopulation-hot-hunting.log";

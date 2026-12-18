@@ -50,6 +50,7 @@ import org.l2jmobius.gameserver.managers.PhantomManager.*;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.livingpop.FlagTrainRules;
 import org.l2jmobius.gameserver.livingpop.HotDecisionLog;
+import org.l2jmobius.gameserver.livingpop.HotFightRules;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
@@ -63,6 +64,7 @@ import org.l2jmobius.gameserver.model.actor.instance.FeedableBeast;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.actor.instance.TamedBeast;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
@@ -356,6 +358,9 @@ final class PhantomHunterDriver
 			return;
 		}
 		final String role = playRole(phantom, data);
+		// Hot hunting 2.0 (HotSkillValue): a V2 hunter fighting a monster takes, of the damage casts its playstyle allows now, the one with the
+		// best damage for the time taken, MP counted as rest time. PvP and every other phantom keep the authored order.
+		play.valueOrder = focus.isMonster() && PhantomHunterV2.on(data) && HotFightRules.settings().skillValue();
 		// A PvP engagement just began: whatever pacing the last PvE skill left must not hold back the PvP opener
 		// (Ultimate Evasion), so the first cast of the fight comes at once.
 		if (data.freshEngagement)
@@ -807,6 +812,49 @@ final class PhantomHunterDriver
 	 */
 	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now)
 	{
+		return kiteBack(mage, focus, data, now, KITE_STEP, false);
+	}
+
+	/**
+	 * Hot hunting 2.0, a solo V2 bow user: when a melee monster closes in on it, it steps back to its bow's reach less
+	 * {@link PhantomPartyManager#ARCHER_RANGE_MARGIN} (the party archer's margin), by the mage's step back rules: at most
+	 * {@link #KITE_MAX_STEPS} steps per monster with a pause between them, never toward another monster, along a path geodata allows.
+	 * @return {@code true} while it steps back (the caller casts nothing this tick: a cast would stop the move)
+	 */
+	private boolean archerSpacing(Player archer, Monster focus, PhantomData data)
+	{
+		if ((archer.getParty() != null) || !PhantomHunterV2.on(data) || (archer.getActiveWeaponItem() == null) || (archer.getActiveWeaponItem().getItemType() != WeaponType.BOW))
+		{
+			return false;
+		}
+		final long now = System.currentTimeMillis();
+		if (now < data.kiteUntil)
+		{
+			return true; // still stepping back
+		}
+		if (focus.getPhysicalAttackRange() > ARCHER_MELEE_REACH)
+		{
+			return false; // a monster that shoots or casts: no room to win by stepping back
+		}
+		final int step = HotFightRules.archerStep(archer.calculateDistance2D(focus), archer.getPhysicalAttackRange(), PhantomPartyManager.ARCHER_RANGE_MARGIN, KITE_STEP);
+		if ((step <= 0) || !kiteBack(archer, focus, data, now, step, true))
+		{
+			return false;
+		}
+		if (data.kiteSteps == 1)
+		{
+			HotDecisionLog.note(archer.getName(), archer.getLevel(), HotDecisionLog.Event.STEP_BACK, focus.getName() + " closed in, steps back " + step);
+		}
+		return true;
+	}
+
+	/**
+	 * One bounded step back from {@code focus}.
+	 * @param step how far
+	 * @param pathChecked whether the whole path must be clear in geodata (not only the end point valid)
+	 */
+	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now, int step, boolean pathChecked)
+	{
 		if ((now < data.nextKiteAt) || (mage.calculateDistance2D(focus) > KITE_TRIGGER_RANGE) || (focus.getTarget() != mage))
 		{
 			return false;
@@ -825,10 +873,14 @@ final class PhantomHunterDriver
 		final double length = Math.max(1, Math.hypot(dx, dy));
 		dx /= length;
 		dy /= length;
-		final Location destination = GeoEngine.getInstance().getValidLocation(mage, new Location(mage.getX() + (int) (dx * KITE_STEP), mage.getY() + (int) (dy * KITE_STEP), mage.getZ()));
-		if (Math.hypot(destination.getX() - mage.getX(), destination.getY() - mage.getY()) < (KITE_STEP / 2))
+		final Location destination = GeoEngine.getInstance().getValidLocation(mage, new Location(mage.getX() + (int) (dx * step), mage.getY() + (int) (dy * step), mage.getZ()));
+		if (Math.hypot(destination.getX() - mage.getX(), destination.getY() - mage.getY()) < (step / 2))
 		{
 			return false; // a wall behind it: no room to give
+		}
+		if (pathChecked && !GeoEngine.getInstance().canMoveToTarget(mage.getX(), mage.getY(), mage.getZ(), destination.getX(), destination.getY(), destination.getZ(), mage.getInstanceId()))
+		{
+			return false; // no straight path back
 		}
 		for (Monster other : World.getInstance().getVisibleObjectsInRange(mage, Monster.class, KITE_STEP * 3))
 		{
@@ -1386,7 +1438,7 @@ final class PhantomHunterDriver
 				{
 					continue; // the Sowing cast owns this tick
 				}
-				if (!data.mage && (data.claimedOid == id) && !positionHunterRear(phantom, data, monster))
+				if (!data.mage && (data.claimedOid == id) && !positionHunterRear(phantom, data, monster) && !archerSpacing(phantom, monster, data))
 				{
 					tryHunterPlaystyle(phantom, monster, data);
 				}
@@ -1717,6 +1769,7 @@ final class PhantomHunterDriver
 		Monster bestV2 = null;
 		double bestScore = -1;
 		boolean restHelps = false;
+		boolean refused = false;
 		final long now = System.currentTimeMillis();
 		for (int i = 0; (i < candidates.size()) && (i < AGGRO_CANDIDATES); i++)
 		{
@@ -1736,6 +1789,7 @@ final class PhantomHunterDriver
 				else
 				{
 					restHelps |= verdict.restedAllowed();
+					refused = true;
 					PhantomHunterV2.noteRefused(phantom, data, candidate, verdict, now);
 				}
 				continue;
@@ -1753,6 +1807,9 @@ final class PhantomHunterDriver
 		}
 		if (v2)
 		{
+			// Phase 2: a scan that finds a fight restarts its held spot's wait; one that finds only fights it would lose even rested counts
+			// toward leaving the spot.
+			_mgr.phantomHunterV2().scanned(phantom, data, (bestV2 != null) || (best != null), refused && !restHelps, now);
 			if (bestV2 != null)
 			{
 				return bestV2;

@@ -26,10 +26,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Logger;
 
+import org.l2jmobius.commons.util.Rnd;
+import org.l2jmobius.gameserver.ai.Intention;
+import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.livingpop.ColdRotation;
 import org.l2jmobius.gameserver.livingpop.HotDecisionLog;
 import org.l2jmobius.gameserver.livingpop.HotFightBook;
 import org.l2jmobius.gameserver.livingpop.HotFightRules;
+import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
+import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -61,6 +66,15 @@ final class PhantomHunterV2
 	private static final int DRINK_NOW_PERCENT = 100;
 	/** A refused pick is logged at most once in this long per bot. */
 	private static final long REFUSE_NOTE_MS = 60_000L;
+	/** A holding bot walks back to within this of its spot's centre. */
+	private static final int HOLD_BACK_RADIUS = 120;
+	/** A holding bot's small step, shortest and longest. */
+	private static final int HOLD_STEP_MIN = 60;
+	private static final int HOLD_STEP_MAX = 180;
+	/** The chance a holding bot steps or turns on a supervise tick (every 5 s) instead of standing. */
+	private static final int HOLD_STEP_CHANCE = 40;
+	/** Its spot's tally starts again once its spot's centre moves this far (another spot). */
+	private static final double SPOT_MOVED = 1500;
 
 	private final PhantomManager _mgr;
 
@@ -285,6 +299,14 @@ final class PhantomHunterV2
 				}
 				final WorldObject target = phantom.getTarget();
 				final boolean attacked = isLivingUnderAttack(phantom);
+				if ((target instanceof Monster) && !((Monster) target).isDead())
+				{
+					data.v2LastFightAt = now; // something to fight: its held spot's wait starts again
+					if (!phantom.isRunning())
+					{
+						phantom.setRunning(); // a small step while holding its spot is walked; to a fight it runs
+					}
+				}
 				if ((target instanceof Monster) && !((Monster) target).isDead() && (attacked || phantom.isInCombat()))
 				{
 					danger(phantom, data, (Monster) target, now);
@@ -374,6 +396,8 @@ final class PhantomHunterV2
 				{
 					data.livingNote.set("its fight with " + target.getName() + " went badly (death chance " + percent(death) + "): it runs");
 					HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.RUN, target.getName() + (others.isEmpty() ? "" : " and " + others.size() + " more") + ", death chance " + percent(death));
+					spot(data).v2SpotRuns++;
+					leaveIfBad(phantom, data);
 				}
 				break;
 			}
@@ -464,5 +488,110 @@ final class PhantomHunterV2
 			}
 		}
 		return (matters * 2) >= book.entries().size();
+	}
+
+	/**
+	 * Supervise tick (every 5 s), a solo V2 hunter with nothing to fight: it holds its spot instead of the Classic random roam. Far from the
+	 * spot's centre it walks back; near it, it waits, now and then turning with a small walked step. After HotSearchSeconds with nothing to
+	 * fight it searches once (the caller's roam) and its wait starts again; its life plan may move it to another spot meanwhile.
+	 * @return {@code true} while it holds (the caller does nothing more), {@code false} to search (the caller roams)
+	 */
+	boolean hold(Player phantom, PhantomData data, long now)
+	{
+		final Location home = data.home;
+		if (home == null)
+		{
+			return false;
+		}
+		if (data.v2LastFightAt == 0)
+		{
+			data.v2LastFightAt = now; // just arrived: its wait starts now
+		}
+		switch (HotFightRules.hold(now - data.v2LastFightAt, HotFightRules.settings().searchSeconds(), phantom.calculateDistance2D(home)))
+		{
+			case SEARCH:
+			{
+				data.v2LastFightAt = now;
+				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.SEARCH, "nothing to fight for " + HotFightRules.settings().searchSeconds() + " s at its spot");
+				return false;
+			}
+			case RETURN:
+			{
+				if (!phantom.isMoving())
+				{
+					final double angle = Rnd.nextDouble() * 2 * Math.PI;
+					final int distance = Rnd.get(0, HOLD_BACK_RADIUS);
+					final Location back = GeoEngine.getInstance().getValidLocation(phantom, new Location(home.getX() + (int) (Math.cos(angle) * distance), home.getY() + (int) (Math.sin(angle) * distance), home.getZ()));
+					phantom.setRunning();
+					phantom.getAI().setIntention(Intention.MOVE_TO, back);
+				}
+				return true;
+			}
+			default:
+			{
+				if (!phantom.isMoving() && (Rnd.get(100) < HOLD_STEP_CHANCE))
+				{
+					final double angle = Rnd.nextDouble() * 2 * Math.PI;
+					final int distance = Rnd.get(HOLD_STEP_MIN, HOLD_STEP_MAX);
+					final Location step = GeoEngine.getInstance().getValidLocation(phantom, new Location(phantom.getX() + (int) (Math.cos(angle) * distance), phantom.getY() + (int) (Math.sin(angle) * distance), phantom.getZ()));
+					if (GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), step.getX(), step.getY(), step.getZ(), phantom.getInstanceId()) && (Math.hypot(step.getX() - home.getX(), step.getY() - home.getY()) <= HotFightRules.HOLD_RADIUS))
+					{
+						phantom.setWalking();
+						phantom.getAI().setIntention(Intention.MOVE_TO, step);
+					}
+				}
+				return true;
+			}
+		}
+	}
+
+	/**
+	 * A V2 pick scan (nearestFreeMonster): a scan that found a fight clears its spot's refused count; one that found only fights it would
+	 * lose, and not ones a rest would fix, counts toward leaving the spot (at most once in REFUSED_SCAN_MS).
+	 * @param found whether it found a fight
+	 * @param refused whether it refused one it would lose even rested
+	 */
+	void scanned(Player phantom, PhantomData data, boolean found, boolean refused, long now)
+	{
+		if (found)
+		{
+			data.v2LastFightAt = now;
+			spot(data).v2RefusedScans = 0;
+			return;
+		}
+		if (!refused || ((now - data.v2RefusedScanAt) < HotFightRules.REFUSED_SCAN_MS))
+		{
+			return;
+		}
+		data.v2RefusedScanAt = now;
+		spot(data).v2RefusedScans++;
+		leaveIfBad(phantom, data);
+	}
+
+	/** @return its data with the spot tally on its current spot (started again when its spot's centre moved) */
+	private static PhantomData spot(PhantomData data)
+	{
+		final Location home = data.home;
+		if ((home != null) && ((data.v2Spot == null) || (Math.hypot(home.getX() - data.v2Spot.getX(), home.getY() - data.v2Spot.getY()) > SPOT_MOVED)))
+		{
+			data.v2Spot = home;
+			data.v2SpotRuns = 0;
+			data.v2RefusedScans = 0;
+		}
+		return data;
+	}
+
+	/** Leaves its spot for an hour when the tally says so (a solo hunter only: a party follows its leader). */
+	private void leaveIfBad(Player phantom, PhantomData data)
+	{
+		final String why = HotFightRules.leaveSpot(data.v2SpotRuns, data.v2RefusedScans);
+		if ((why == null) || (_mgr.livingPartyLeader(phantom) != null))
+		{
+			return;
+		}
+		data.v2SpotRuns = 0;
+		data.v2RefusedScans = 0;
+		final String left = LivingPopulationManager.getInstance().leaveHotSpot(data.livingBotId, why);
+		HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.LEAVE_SPOT, (left != null) ? (left + ": " + why + ", away for an hour") : ("stays (quest monsters, newbie grounds or a party): " + why));
 	}
 }

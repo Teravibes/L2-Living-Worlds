@@ -21,6 +21,7 @@
 
 import org.l2jmobius.gameserver.livingpop.HotFightRules;
 import org.l2jmobius.gameserver.livingpop.HotFightRules.Danger;
+import org.l2jmobius.gameserver.livingpop.HotFightRules.Hold;
 import org.l2jmobius.gameserver.livingpop.HotFightRules.Mode;
 import org.l2jmobius.gameserver.livingpop.HotFightRules.Settings;
 
@@ -78,6 +79,23 @@ public class HotFightRulesTest
 		check("past the run line, no way out, nothing to drink: fight on", HotFightRules.danger(0.5, false, false, false, false, v2) == Danger.FIGHT_ON);
 
 		check("experience a second counts the walk", HotFightRules.expPerSecond(1000, 5000, 5000) == 100);
+
+		check("phase 2 defaults: search after 20 s, skill value on", (v2.searchSeconds() == 20) && v2.skillValue());
+		check("search seconds kept in bounds", new Settings(Mode.V2, 0.02, 0.25, 1, false).searchSeconds() == 5);
+		check("near its spot, not long idle: wait", HotFightRules.hold(5_000, 20, 100) == Hold.WAIT);
+		check("far from its spot: walk back", HotFightRules.hold(5_000, 20, 900) == Hold.RETURN);
+		check("idle past the search time: search", HotFightRules.hold(20_000, 20, 900) == Hold.SEARCH);
+		check("two runs: stay", HotFightRules.leaveSpot(2, 4) == null);
+		check("three runs: leave", HotFightRules.leaveSpot(3, 0) != null);
+		check("five refused scans: leave", HotFightRules.leaveSpot(0, 5) != null);
+		check("archer at 100 with a 500 bow steps 300", HotFightRules.archerStep(100, 500, 80, 300) == 300);
+		check("archer at 160 steps to 420", HotFightRules.archerStep(160, 500, 80, 300) == 260);
+		check("archer already near its reach: no step", HotFightRules.archerStep(350, 500, 80, 300) == 0);
+		check("a free skill is valued by its cast time", HotFightRules.skillValue(1000, 1000, 0, 5) == 1000);
+		check("MP counts as rest time", HotFightRules.skillValue(1000, 1000, 50, 10) == 1000 * 1000 / 6000.0);
+		check("a big cheap nuke beats a small free one only when its rest pays", HotFightRules.skillValue(3000, 1500, 100, 10) < HotFightRules.skillValue(1000, 1000, 0, 10));
+		check("no regen: an MP skill is worth nothing", HotFightRules.skillValue(1000, 1000, 10, 0) == 0);
+		check("no damage, no value", HotFightRules.skillValue(0, 1000, 0, 10) == 0);
 
 		System.out.println(checks + " checks, " + failures + " failed");
 		if (failures > 0)

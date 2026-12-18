@@ -360,7 +360,7 @@ final class PhantomHunterDriver
 		final String role = playRole(phantom, data);
 		// Hot hunting 2.0 (HotSkillValue): a V2 hunter fighting a monster takes, of the damage casts its playstyle allows now, the one with the
 		// best damage for the time taken, MP counted as rest time. PvP and every other phantom keep the authored order.
-		play.valueOrder = focus.isMonster() && PhantomHunterV2.on(data) && HotFightRules.settings().skillValue();
+		play.valueOrder = focus.isMonster() && (PhantomHunterV2.on(data) || PhantomHunterV2.partyOn(data)) && HotFightRules.settings().skillValue();
 		if (play.valueOrder)
 		{
 			// MP is priced as sitting time only for a class whose fights need it (FPC-714: a fighter never sits for MP).
@@ -1782,7 +1782,8 @@ final class PhantomHunterDriver
 		// Hot hunting 2.0: a fight is judged by the cold model's fight for this bot (death chance at most HotPickRisk), and of the ones it
 		// may start the best experience a second wins. A type not measured yet is judged the Classic way and taken only when no measured
 		// one is allowed. When only a rest stands between it and a fight, it asks for one instead of roaming off.
-		final boolean v2 = PhantomHunterV2.on(data);
+		final boolean partyV2 = PhantomHunterV2.partyOn(data); // a party's leader judges its pulls with the party's strength (FPC-715)
+		final boolean v2 = PhantomHunterV2.on(data) || partyV2;
 		Monster bestV2 = null;
 		double bestScore = -1;
 		double bestDeath = 0;
@@ -1795,7 +1796,7 @@ final class PhantomHunterDriver
 		{
 			final Monster candidate = candidates.get(i);
 			final List<Monster> pulledMobs = aggroPulled(candidate, nearby);
-			final PhantomHunterV2.Verdict verdict = v2 ? PhantomHunterV2.judge(phantom, data, candidate, pulledMobs) : null;
+			final PhantomHunterV2.Verdict verdict = !v2 ? null : (partyV2 ? PhantomHunterV2.judgeParty(phantom, data, candidate, pulledMobs) : PhantomHunterV2.judge(phantom, data, candidate, pulledMobs));
 			if (verdict != null)
 			{
 				if (verdict.allowed())

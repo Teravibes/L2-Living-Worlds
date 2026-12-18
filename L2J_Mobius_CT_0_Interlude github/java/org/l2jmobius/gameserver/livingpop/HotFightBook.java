@@ -269,6 +269,16 @@ public final class HotFightBook
 		return true;
 	}
 
+	/**
+	 * A party healer's HP a second on a patient over a fight, by the cold party's rule (ColdParty.healPerSecond: its best heal for others,
+	 * as often as the pace, cast time, reuse and its MP over the window allow).
+	 * @return HP a second, 0 when it has no heal for others
+	 */
+	public static double partyHealPerSecond(org.l2jmobius.gameserver.model.actor.Player healer, org.l2jmobius.gameserver.model.actor.Player patient, long windowMs)
+	{
+		return ColdParty.healPerSecond(healer, patient, Math.max(1000L, windowMs));
+	}
+
 	/** @return how many books are held (for the status line) */
 	static int size()
 	{

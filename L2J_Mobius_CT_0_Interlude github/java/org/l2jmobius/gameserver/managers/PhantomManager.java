@@ -4473,7 +4473,7 @@ public class PhantomManager implements IXmlReader
 				}
 				// Hot hunting 2.0: a solo V2 hunter's rest is decided every second by PhantomHunterV2 (its rest line, MP only when its skills
 				// need it); this tick neither sits it down nor stands it up, and does not roam it off while it wants a rest.
-				final boolean v2Rest = living && (partyLeader == null) && PhantomHunterV2.on(data);
+				final boolean v2Rest = living && (partyLeader == null) && (PhantomHunterV2.on(data) || PhantomHunterV2.partyOn(data));
 				if (danger && (data.restWalkUntil != 0))
 				{
 					data.restWalkUntil = 0; // attacked on the way to its rest point: it fights first

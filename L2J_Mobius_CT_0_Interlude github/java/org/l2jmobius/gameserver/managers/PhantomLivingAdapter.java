@@ -2977,13 +2977,14 @@ final class PhantomLivingAdapter
 		free.sort((a, b) -> Double.compare(a.calculateDistance2D(focus), b.calculateDistance2D(focus)));
 		// Hot hunting 2.0: every monster it means to add is judged with the ones already on it, at its HP and MP now; the pull stops at the
 		// first that would make the fight one it may not start (FPC-714: the gather pulled past the V2 judgment).
-		final boolean v2 = PhantomHunterV2.on(data);
+		final boolean solo = PhantomHunterV2.on(data);
+		final boolean party = !solo && PhantomHunterV2.partyOn(data);
 		for (int i = 0; (i < free.size()) && (have < data.livingPack); i++, have++)
 		{
-			if (v2)
+			if (solo || party)
 			{
 				pulled.add(free.get(i));
-				final PhantomHunterV2.Verdict verdict = PhantomHunterV2.judge(phantom, data, focus, pulled);
+				final PhantomHunterV2.Verdict verdict = party ? PhantomHunterV2.judgeParty(phantom, data, focus, pulled) : PhantomHunterV2.judge(phantom, data, focus, pulled);
 				if ((verdict == null) || !verdict.allowed())
 				{
 					break;

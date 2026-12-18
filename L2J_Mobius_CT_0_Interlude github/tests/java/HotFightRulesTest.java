@@ -153,6 +153,30 @@ public class HotFightRulesTest
 		check("a half dead monster is half a fight", hurt.ms() == 5_000);
 		final HotFightRules.Total waiting = HotFightRules.compose(java.util.List.of(new HotFightRules.Part(wolf, 1, 1), new HotFightRules.Part(wolf, 1, 1)), 1000);
 		check("the second monster hits it while it fights the first", waiting.taken() == (100 + 100 + 100));
+		partyChecks(wolf);
+	}
+
+	private static void partyChecks(HotFightRules.Fights wolf)
+	{
+		final java.util.List<HotFightRules.Fights> two = java.util.List.of(wolf, wolf);
+		final java.util.List<HotFightRules.Mate> swingers = java.util.List.of(new HotFightRules.Mate(true, 1000), new HotFightRules.Mate(true, 1000));
+		final HotFightRules.Total pair = HotFightRules.composeParty(swingers, 0, java.util.List.of(new HotFightRules.PartyPart(two, 1, 1)));
+		check("two swinging members kill a monster twice as fast", pair.ms() == 5_000);
+		check("the holder takes the hits of the shorter fight", pair.taken() == 50);
+		final java.util.List<HotFightRules.Mate> withHealer = java.util.List.of(new HotFightRules.Mate(true, 1000), new HotFightRules.Mate(false, 1000));
+		final HotFightRules.Total healerParty = HotFightRules.composeParty(withHealer, 0, java.util.List.of(new HotFightRules.PartyPart(two, 1, 1)));
+		check("a healer does not add to the kill rate", healerParty.ms() == 10_000);
+		final java.util.List<HotFightRules.Mate> nobody = java.util.List.of(new HotFightRules.Mate(false, 1000), new HotFightRules.Mate(false, 1000));
+		check("nobody swinging is a stalemate", HotFightRules.composeParty(nobody, 0, java.util.List.of(new HotFightRules.PartyPart(two, 1, 1))).stalemate());
+		final java.util.List<HotFightRules.Mate> lowMp = java.util.List.of(new HotFightRules.Mate(true, 1000), new HotFightRules.Mate(true, 150));
+		final HotFightRules.Total split = HotFightRules.composeParty(lowMp, 0, java.util.List.of(new HotFightRules.PartyPart(two, 3, 1)));
+		final HotFightRules.Total together = HotFightRules.composeParty(swingers, 0, java.util.List.of(new HotFightRules.PartyPart(two, 3, 1)));
+		check("a pack both afford is fought together", together.ms() == 10_000);
+		check("a pack one swinging member cannot afford is fought one by one", split.ms() > together.ms());
+		final java.util.List<HotFightRules.Mate> lowHealer = java.util.List.of(new HotFightRules.Mate(true, 1000), new HotFightRules.Mate(false, 150));
+		check("a healer's MP does not split the pack", HotFightRules.composeParty(lowHealer, 0, java.util.List.of(new HotFightRules.PartyPart(two, 3, 1))).ms() == 20_000);
+		final HotFightRules.Total queued = HotFightRules.composeParty(swingers, 1, java.util.List.of(new HotFightRules.PartyPart(two, 1, 1), new HotFightRules.PartyPart(two, 1, 1)));
+		check("the second monster hits the holder while the party kills the first", queued.taken() == (50 + 50 + 50));
 	}
 
 	private static void check(String name, boolean ok)

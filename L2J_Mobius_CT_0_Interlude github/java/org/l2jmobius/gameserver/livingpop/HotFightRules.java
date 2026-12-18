@@ -494,4 +494,116 @@ public final class HotFightRules
 		}
 		return new Total(ms, taken, variance, healed, stalemate, mpLeft);
 	}
+
+	/**
+	 * A party member as a party fight sees it.
+	 * @param swings whether it attacks (healers and buffers do not, as the party AI and ColdParty play them)
+	 * @param mp the MP it starts with
+	 */
+	public record Mate(boolean swings, double mp)
+	{
+	}
+
+	/**
+	 * One part of a party fight: a monster, or a pack of one type fought together.
+	 * @param fights each member's fights against the type, in the order of the members
+	 * @param size how many of the type are fought together (1 to 3)
+	 * @param share the share of its HP still to take
+	 */
+	public record PartyPart(java.util.List<Fights> fights, int size, double share)
+	{
+	}
+
+	/**
+	 * Adds up a party fight as ColdParty does: each part dies at the party's summed kill rate (the members that swing, each at the
+	 * rotation the MP it has left affords); the member holding the monsters takes their hits at its own rate against them, the parts
+	 * still standing too. A pack any swinging member cannot afford together is fought one by one. Pure (FPC-715).
+	 * @param mates the members, in the order of each part's fights
+	 * @param holder the index of the member the monsters hit (the tank, else the leader that pulls)
+	 * @param parts the parts, the first one fought first
+	 * @return the totals for the holder (its HP taken, its own heals, the MP it has left), or a stalemate when nobody kills a part
+	 */
+	public static Total composeParty(java.util.List<Mate> mates, int holder, java.util.List<PartyPart> parts)
+	{
+		final int n = mates.size();
+		final double[] mpLeft = new double[n];
+		for (int i = 0; i < n; i++)
+		{
+			mpLeft[i] = mates.get(i).mp();
+		}
+		final java.util.ArrayList<PartyPart> queue = new java.util.ArrayList<>(parts);
+		double ms = 0;
+		double taken = 0;
+		double variance = 0;
+		double healed = 0;
+		while (!queue.isEmpty())
+		{
+			final PartyPart part = queue.remove(0);
+			final Leg[] legs = new Leg[n];
+			boolean split = false;
+			for (int i = 0; i < n; i++)
+			{
+				legs[i] = (part.size() <= 1) ? part.fights().get(i).alone(mpLeft[i]) : part.fights().get(i).together(part.size(), mpLeft[i]);
+				if ((legs[i] == null) && ((part.size() <= 1) || mates.get(i).swings() || (i == holder)))
+				{
+					split = true;
+				}
+			}
+			if (split)
+			{
+				if (part.size() <= 1)
+				{
+					return new Total(ms, taken, variance, healed, true, mpLeft[holder]);
+				}
+				queue.add(0, new PartyPart(part.fights(), 1, part.share()));
+				for (int i = 1; i < part.size(); i++)
+				{
+					queue.add(1, new PartyPart(part.fights(), 1, 1));
+				}
+				continue;
+			}
+			double rate = 0;
+			for (int i = 0; i < n; i++)
+			{
+				if ((legs[i] != null) && mates.get(i).swings() && !legs[i].stalemate() && (legs[i].ms() > 0))
+				{
+					rate += 1.0 / legs[i].ms();
+				}
+			}
+			if (rate <= 0)
+			{
+				return new Total(ms, taken, variance, healed, true, mpLeft[holder]);
+			}
+			final double length = Math.max(0.05, Math.min(1, part.share())) / rate;
+			ms += length;
+			for (int i = 0; i < n; i++)
+			{
+				if ((legs[i] == null) || (legs[i].ms() <= 0))
+				{
+					continue;
+				}
+				final double share = length / legs[i].ms();
+				if (mates.get(i).swings())
+				{
+					mpLeft[i] = Math.max(0, mpLeft[i] - (legs[i].mpUsed() * share));
+				}
+				if (i == holder)
+				{
+					taken += legs[i].taken() * share;
+					variance += legs[i].variance() * share;
+					healed += legs[i].healed() * share;
+				}
+			}
+			for (PartyPart waiting : queue)
+			{
+				final Leg alone = waiting.fights().get(holder).alone(mates.get(holder).mp());
+				if (alone.ms() > 0)
+				{
+					taken += alone.taken() * waiting.size() * (length / alone.ms());
+					variance += alone.variance() * waiting.size() * (length / alone.ms());
+				}
+			}
+		}
+		return new Total(ms, taken, variance, healed, false, mpLeft[holder]);
+	}
 }

@@ -95,6 +95,216 @@ final class PhantomHunterV2
 	}
 
 	/**
+	 * Party V2 (FPC-715): the leader of a party of hot living bots judges its pulls with the party's strength. Its members stay with the party
+	 * AI (heals, buffs, their own rest); only the leader's picks, pulls and the party's rest before a pull change.
+	 * @return whether V2 judges this bot's pulls for its party
+	 */
+	static boolean partyOn(PhantomData data)
+	{
+		return (data != null) && (data.livingBotId != 0) && !data.autopilot && !data.recruited && !data.olympian && !data.role.isBuddy() && (data.player != null) && HotFightRules.settings().v2() && PhantomManager.getInstance().leadsLivingParty(data);
+	}
+
+	/** @return the leader and its members that fight with it: alive, near, each a living bot with its PhantomData; the leader first */
+	private static List<PhantomData> mates(Player leader, PhantomData data)
+	{
+		final List<PhantomData> mates = new ArrayList<>();
+		mates.add(data);
+		if (leader.getParty() == null)
+		{
+			return mates;
+		}
+		for (Player member : leader.getParty().getMembers())
+		{
+			if ((member == leader) || member.isDead() || (member.calculateDistance2D(leader) > AUTOPILOT_PARTY_WAIT_RANGE))
+			{
+				continue;
+			}
+			final PhantomData other = PhantomManager.getInstance()._phantoms.get(member.getObjectId());
+			if ((other != null) && (other.livingBotId != 0))
+			{
+				mates.add(other);
+			}
+		}
+		return mates;
+	}
+
+	/**
+	 * Judges a party pull: the target and the monsters that join it, killed at the party's summed rate, the monsters on the tank (or on the
+	 * leader that pulls when there is none), its own heals and the healers' heals against them, its potions. Now and with everyone rested.
+	 * @return the verdict, or {@code null} while a member's book lacks a type in the fight (judged the Classic way meanwhile)
+	 */
+	static Verdict judgeParty(Player leader, PhantomData data, Monster target, List<Monster> pulled)
+	{
+		final List<PhantomData> mates = mates(leader, data);
+		final List<HotFightBook.Book> books = new ArrayList<>();
+		boolean missing = false;
+		for (PhantomData mate : mates)
+		{
+			HotFightBook.want(mate.livingBotId, target.getId());
+			for (Monster other : pulled)
+			{
+				HotFightBook.want(mate.livingBotId, other.getId());
+			}
+			final HotFightBook.Book book = HotFightBook.book(mate.livingBotId);
+			missing |= (book == null);
+			books.add(book);
+		}
+		if (missing)
+		{
+			return null;
+		}
+		int holder = 0;
+		for (int i = 0; i < mates.size(); i++)
+		{
+			if (PhantomPartyManager.getInstance().roleOf(mates.get(i).player) == PartyRole.TANK)
+			{
+				holder = i;
+				break;
+			}
+		}
+		final List<HotFightRules.PartyPart> parts = partyParts(mates, books, target, pulled);
+		if (parts == null)
+		{
+			return null;
+		}
+		final HotFightRules.Settings settings = HotFightRules.settings();
+		final HotFightRules.Total now = HotFightRules.composeParty(partyMates(mates, false), holder, parts);
+		final HotFightRules.Total rested = HotFightRules.composeParty(partyMates(mates, true), holder, parts);
+		final Player tank = mates.get(holder).player;
+		final double deathNow = partyDeath(now, tank.getCurrentHp(), mates, holder, books.get(holder));
+		final double deathRested = partyDeath(rested, tank.getMaxHp(), mates, holder, books.get(holder));
+		double exp = target.getExpReward(leader.getLevel());
+		for (Monster other : pulled)
+		{
+			exp += other.getExpReward(leader.getLevel());
+		}
+		final double walkMs = (leader.calculateDistance2D(target) / Math.max(1, leader.getStat().getRunSpeed())) * 1000;
+		return new Verdict(HotFightRules.mayPick(deathNow, settings), HotFightRules.mayPick(deathRested, settings), HotFightRules.expPerSecond((long) exp, walkMs, now.ms()), deathNow, 0, 0);
+	}
+
+	/** @return the parts of a party fight, each with every member's fights against its type; null when a member's book lacks one */
+	private static List<HotFightRules.PartyPart> partyParts(List<PhantomData> mates, List<HotFightBook.Book> books, Monster target, List<Monster> pulled)
+	{
+		final List<HotFightRules.PartyPart> parts = new ArrayList<>();
+		int same = 1;
+		final List<Monster> rests = new ArrayList<>();
+		for (Monster other : pulled)
+		{
+			if ((other.getId() == target.getId()) && (same < 3) && (other.getCurrentHp() >= other.getMaxHp()))
+			{
+				same++;
+				continue;
+			}
+			rests.add(other);
+		}
+		final List<HotFightRules.Fights> first = partyFights(mates, books, target.getId());
+		if (first == null)
+		{
+			return null;
+		}
+		parts.add(new HotFightRules.PartyPart(first, same, Math.max(0.05, target.getCurrentHp() / Math.max(1, target.getMaxHp()))));
+		for (Monster other : rests)
+		{
+			final List<HotFightRules.Fights> fights = partyFights(mates, books, other.getId());
+			if (fights == null)
+			{
+				return null;
+			}
+			parts.add(new HotFightRules.PartyPart(fights, 1, Math.max(0.05, other.getCurrentHp() / Math.max(1, other.getMaxHp()))));
+		}
+		return parts;
+	}
+
+	private static List<HotFightRules.Fights> partyFights(List<PhantomData> mates, List<HotFightBook.Book> books, int npcId)
+	{
+		final List<HotFightRules.Fights> fights = new ArrayList<>();
+		for (int i = 0; i < mates.size(); i++)
+		{
+			final HotFightBook.Entry entry = books.get(i).entry(npcId);
+			if (entry == null)
+			{
+				return null;
+			}
+			fights.add(entry.fights(mates.get(i).player.getSummon() != null));
+		}
+		return fights;
+	}
+
+	private static List<HotFightRules.Mate> partyMates(List<PhantomData> mates, boolean rested)
+	{
+		final List<HotFightRules.Mate> list = new ArrayList<>();
+		for (PhantomData mate : mates)
+		{
+			final Player player = mate.player;
+			final PartyRole role = PhantomPartyManager.getInstance().roleOf(player);
+			list.add(new HotFightRules.Mate((role != PartyRole.HEALER) && (role != PartyRole.BUFFER), rested ? player.getMaxMp() : player.getCurrentMp()));
+		}
+		return list;
+	}
+
+	/** @return the holder's death chance in a party fight: its own heals, the party's healers on it, its potions */
+	private static double partyDeath(HotFightRules.Total fight, double hp, List<PhantomData> mates, int holder, HotFightBook.Book holderBook)
+	{
+		if (fight.stalemate())
+		{
+			return 1;
+		}
+		final Player tank = mates.get(holder).player;
+		double healPerSecond = 0;
+		for (PhantomData mate : mates)
+		{
+			if (PhantomPartyManager.getInstance().roleOf(mate.player) == PartyRole.HEALER)
+			{
+				healPerSecond += HotFightBook.partyHealPerSecond(mate.player, tank, (long) fight.ms());
+			}
+		}
+		return HotFightRules.deathChance(hp, fight.taken(), fight.variance(), fight.healed() + (healPerSecond * (fight.ms() / 1000.0)), potionHeal(tank, holderBook, fight.ms() / 1000.0));
+	}
+
+	/**
+	 * The party's rest before a pull (FPC-715): when the leader's last scan found only fights the party may start once rested, the leader sits
+	 * (its members, seeing it sit, rest to full as the party AI does) and stands once every member near is at its rest line in HP, and in MP
+	 * for those whose skills use it.
+	 */
+	private void partyRest(Player leader, PhantomData data, boolean attacked, long now)
+	{
+		final HotFightBook.Book book = HotFightBook.book(data.livingBotId);
+		final double line = HotFightRules.restLine((book != null) ? book.aggression() : 50);
+		if (data.resting)
+		{
+			boolean ready = true;
+			for (PhantomData mate : mates(leader, data))
+			{
+				final Player player = mate.player;
+				final boolean usesMp = mate.mage || PhantomPartyManager.getInstance().roleOf(player).mage;
+				ready &= (player.getCurrentHp() >= (line * player.getMaxHp())) && (!usesMp || (player.getCurrentMp() >= (line * player.getMaxMp())));
+			}
+			if (attacked || ready)
+			{
+				_mgr.phantomHunterDriver().endRest(leader);
+				data.resting = false;
+				if (!attacked)
+				{
+					HotDecisionLog.note(leader.getName(), leader.getLevel(), HotDecisionLog.Event.STAND, "party rested to " + Math.round(line * 100) + "%");
+				}
+			}
+			return;
+		}
+		if (attacked || leader.isInCombat() || leader.isCastingNow() || (leader.getTarget() instanceof Monster) || (((now - data.v2RestWantedAt) >= REST_WANT_MS) && (data.restWalkUntil == 0)))
+		{
+			return;
+		}
+		if (_mgr.walkToRestPoint(leader, data, now))
+		{
+			return;
+		}
+		data.v2RestWantedAt = 0;
+		_mgr.phantomHunterDriver().startRest(leader);
+		data.resting = true;
+		HotDecisionLog.note(leader.getName(), leader.getLevel(), HotDecisionLog.Event.REST, "party rests: only fights it may start once rested are near");
+	}
+
+	/**
 	 * A pick judged by the book.
 	 * @param allowed a fight it may start now
 	 * @param restedAllowed a fight it may start once rested (full HP and MP)
@@ -294,7 +504,9 @@ final class PhantomHunterV2
 		final long now = System.currentTimeMillis();
 		for (PhantomData data : _mgr._phantoms.values())
 		{
-			if (!on(data))
+			final boolean solo = on(data);
+			final boolean party = !solo && partyOn(data);
+			if (!solo && !party)
 			{
 				continue;
 			}
@@ -317,13 +529,23 @@ final class PhantomHunterV2
 				}
 				if ((target instanceof Monster) && !((Monster) target).isDead() && (attacked || phantom.isInCombat()))
 				{
-					danger(phantom, data, (Monster) target, now);
+					if (solo)
+					{
+						danger(phantom, data, (Monster) target, now); // a party's leader keeps the party AI's heals and its Classic potion
+					}
 					continue;
 				}
 				endDrinking(phantom, data);
-				if ((_mgr.livingPartyLeader(phantom) == null) && (data.huntPauseUntil == 0))
+				if (data.huntPauseUntil == 0)
 				{
-					rest(phantom, data, attacked, now);
+					if (solo)
+					{
+						rest(phantom, data, attacked, now);
+					}
+					else
+					{
+						partyRest(phantom, data, attacked, now);
+					}
 				}
 			}
 			catch (Exception e)

@@ -1118,7 +1118,13 @@ final class PhantomPartyMovement
 	/** MP-dependent roles rest for MP or HP; everyone else rests only for HP. */
 	private static boolean usesMp(Member state)
 	{
-		return state.isSupport() || (state.role == PartyRole.NUKER) || (state.role == PartyRole.SINGER) || (state.role == PartyRole.DANCER) || (state.role == PartyRole.ARCHER);
+		return state.isSupport() || usesMp(state.role);
+	}
+
+	/** @return whether a member in this role needs its MP to fight (casters, songs and dances, bow shots); also hot hunting 2.0's party rest (FPC-717) */
+	static boolean usesMp(PartyRole role)
+	{
+		return (role != null) && (role.isSupport() || (role == PartyRole.NUKER) || (role == PartyRole.SINGER) || (role == PartyRole.DANCER) || (role == PartyRole.ARCHER));
 	}
 
 	private static int restNeed(Member state)

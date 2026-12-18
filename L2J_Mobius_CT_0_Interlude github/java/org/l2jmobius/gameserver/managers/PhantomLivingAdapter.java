@@ -3042,26 +3042,39 @@ final class PhantomLivingAdapter
 
 	static void livingPickPotion(Player phantom)
 	{
-		final boolean fighting = isLivingUnderAttack(phantom); // hit is enough, also while looting (FPC-714)
+		final int id = livingPotionChoice(phantom, isLivingUnderAttack(phantom)); // hit is enough, also while looting (FPC-714)
+		if ((id != 0) && (phantom.getAutoUseSettings().getAutoPotionItem() != id))
+		{
+			phantom.getAutoUseSettings().setAutoPotionItem(id);
+			// A bot V2 has drinking at once keeps drinking on the new potion (FPC-717: the switch put it back to its usual percent).
+			final PhantomData data = PhantomManager.getInstance()._phantoms.get(phantom.getObjectId());
+			phantom.getAutoPlaySettings().setAutoPotionPercent(((data != null) && data.v2Drinking) ? PhantomHunterV2.DRINK_NOW_PERCENT : livingPotionPercent(phantom));
+		}
+	}
+
+	/**
+	 * The potion it drinks: the weakest it carries out of a fight; in one, the strongest off its reuse, else its weakest. Hot hunting 2.0 counts
+	 * the same one in its death chance (FPC-717).
+	 * @return the potion's item id, 0 when it carries none
+	 */
+	static int livingPotionChoice(Player phantom, boolean fighting)
+	{
+		int fallback = 0;
 		for (int i = 0; i < LIVING_POTION_IDS.length; i++)
 		{
 			final int id = LIVING_POTION_IDS[fighting ? (LIVING_POTION_IDS.length - 1 - i) : i];
-			if (phantom.getInventory().getInventoryItemCount(id, -1) > 0)
+			if (phantom.getInventory().getInventoryItemCount(id, -1) <= 0)
 			{
-				// In a fight the strongest one off its reuse, the one V2's death chance counts (FPC-716: it picked the strongest on its reuse).
-				final Item item = phantom.getInventory().getItemByItemId(id);
-				if (fighting && (item != null) && (phantom.getItemRemainingReuseTime(item.getObjectId()) > 0) && (i < (LIVING_POTION_IDS.length - 1)))
-				{
-					continue;
-				}
-				if (phantom.getAutoUseSettings().getAutoPotionItem() != id)
-				{
-					phantom.getAutoUseSettings().setAutoPotionItem(id);
-					phantom.getAutoPlaySettings().setAutoPotionPercent(livingPotionPercent(phantom));
-				}
-				return;
+				continue;
+			}
+			fallback = id;
+			final Item item = phantom.getInventory().getItemByItemId(id);
+			if (!fighting || (item == null) || (phantom.getItemRemainingReuseTime(item.getObjectId()) <= 0))
+			{
+				return id;
 			}
 		}
+		return fallback;
 	}
 
 	/** Sets the count of one stackable item in a living bot's inventory, adding or destroying the difference. */

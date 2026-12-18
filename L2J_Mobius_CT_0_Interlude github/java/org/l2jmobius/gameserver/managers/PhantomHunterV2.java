@@ -64,7 +64,7 @@ final class PhantomHunterV2
 	/** Below this MP share a caster whose skills need MP sits for it. */
 	private static final double MP_SIT_SHARE = 0.5;
 	/** The potion percent a bot whose fight goes badly drinks at: at once. */
-	private static final int DRINK_NOW_PERCENT = 100;
+	static final int DRINK_NOW_PERCENT = 100;
 	/** A refused pick is logged at most once in this long per bot. */
 	private static final long REFUSE_NOTE_MS = 60_000L;
 	/** A holding bot walks back to within this of its spot's centre. */
@@ -228,7 +228,7 @@ final class PhantomHunterV2
 			final HotFightRules.Total fight = HotFightRules.composeParty(list, holder, parts);
 			final Player body = mates.get(holder).player;
 			final double hp = (share < 0) ? body.getCurrentHp() : (share * body.getMaxHp());
-			death = Math.max(death, partyDeath(fight, hp, mates, list, holder, books.get(holder)));
+			death = Math.max(death, partyDeath(fight, hp, mates, list, holder, books.get(holder), share >= 0));
 			ms = Math.max(ms, fight.ms());
 		}
 		return new PartyOdds(death, ms);
@@ -296,7 +296,7 @@ final class PhantomHunterV2
 	}
 
 	/** @return the holder's death chance in a party fight: its own heals, the party's healers on it (on the MP each starts with), its potions */
-	private static double partyDeath(HotFightRules.Total fight, double hp, List<PhantomData> mates, List<HotFightRules.Mate> list, int holder, HotFightBook.Book holderBook)
+	private static double partyDeath(HotFightRules.Total fight, double hp, List<PhantomData> mates, List<HotFightRules.Mate> list, int holder, HotFightBook.Book holderBook, boolean rested)
 	{
 		if (fight.stalemate())
 		{
@@ -307,7 +307,8 @@ final class PhantomHunterV2
 		for (int i = 0; i < mates.size(); i++)
 		{
 			final Player healer = mates.get(i).player;
-			if ((i != holder) && (PhantomPartyManager.getInstance().roleOf(healer) == PartyRole.HEALER) && !healer.isSitting())
+			// A sitting healer heals nothing now, but rested it stands with the party (FPC-717)
+			if ((i != holder) && (PhantomPartyManager.getInstance().roleOf(healer) == PartyRole.HEALER) && (rested || !healer.isSitting()))
 			{
 				healPerSecond += HotFightBook.partyHealPerSecond(healer, list.get(i).mp(), (long) fight.ms());
 			}
@@ -494,19 +495,16 @@ final class PhantomHunterV2
 	static double potionHeal(Player phantom, HotFightBook.Book book, double seconds)
 	{
 		final double left = potionLeft(phantom, book, seconds);
-		double best = 0;
-		for (int id : LIVING_POTION_IDS)
+		// The potion the drink picks, no other (FPC-717: the best stack over the fight could be one the drink would not take now).
+		final int id = PhantomLivingAdapter.livingPotionChoice(phantom, true);
+		final double[] heal = (id == 0) ? null : book.potions().get(id);
+		if (heal == null)
 		{
-			final long carried = phantom.getInventory().getInventoryItemCount(id, -1);
-			final double[] heal = book.potions().get(id);
-			if ((carried > 0) && (heal != null))
-			{
-				final Item item = phantom.getInventory().getItemByItemId(id);
-				final double waitS = (item == null) ? 0 : (phantom.getItemRemainingReuseTime(item.getObjectId()) / 1000.0);
-				best = Math.max(best, HotFightRules.potionHeal(heal[0], heal[1], carried, Math.max(0, seconds - waitS)));
-			}
+			return left;
 		}
-		return left + best;
+		final Item item = phantom.getInventory().getItemByItemId(id);
+		final double waitS = (item == null) ? 0 : (phantom.getItemRemainingReuseTime(item.getObjectId()) / 1000.0);
+		return left + HotFightRules.potionHeal(heal[0], heal[1], phantom.getInventory().getInventoryItemCount(id, -1), Math.max(0, seconds - waitS));
 	}
 
 	/** @return what is left of the potion it drank last, over a fight of this many seconds (FPC-716) */
@@ -738,11 +736,12 @@ final class PhantomHunterV2
 	/** Drinks at once: its strongest potion with the auto potion at 100% until the fight is no longer going badly. */
 	private static void drink(Player phantom, PhantomData data, Monster target, double death)
 	{
+		PhantomLivingAdapter.livingPickPotion(phantom); // its strongest off its reuse, it is under attack
+		// Set on every DRINK (FPC-717: a potion switch could put it back to its usual percent while it still meant to drink).
+		phantom.getAutoPlaySettings().setAutoPotionPercent(DRINK_NOW_PERCENT);
 		if (!data.v2Drinking)
 		{
 			data.v2Drinking = true;
-			PhantomLivingAdapter.livingPickPotion(phantom); // its strongest, it is under attack
-			phantom.getAutoPlaySettings().setAutoPotionPercent(DRINK_NOW_PERCENT);
 			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.DRINK, "fight with " + target.getName() + " going badly, death chance " + percent(death));
 		}
 	}
@@ -764,7 +763,7 @@ final class PhantomHunterV2
 		for (PhantomData mate : mates(leader, data))
 		{
 			final Player player = mate.player;
-			final boolean usesMp = mate.mage || PhantomPartyManager.getInstance().roleOf(player).mage;
+			final boolean usesMp = mate.mage || PhantomPartyMovement.usesMp(PhantomPartyManager.getInstance().roleOf(player)); // archers, songs and dances too (FPC-717)
 			if ((player.getCurrentHp() < (stand * player.getMaxHp())) || (usesMp && (player.getCurrentMp() < (stand * player.getMaxMp()))))
 			{
 				return false;

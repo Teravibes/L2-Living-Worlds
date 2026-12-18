@@ -504,7 +504,7 @@ game/data/stats/skills/02300-02399.xml
 game/data/stats/npcs/13000-13099.xml
 # Hot hunting 2.0 (feature/hot-hunting-v2): new module.ini settings HotHunting (Classic by default), HotPickRisk, HotRunRisk; new
 # log LivingPopulation-hot-hunting.log. module.ini, LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
-# Town conversations (hot hunting 2.0 phase 4, off by default): new module.ini settings TownTalk, TownTalkChancePercent,
+# Town conversations (hot hunting 2.0 phase 4, on by default): new module.ini settings TownTalk, TownTalkChancePercent,
 # TownTalkPairCooldownSeconds, TownTalkBotCooldownSeconds, TownTalkTownGapSeconds, and the brain's TOWNTALK lines (the
 # brain_service folder is already listed below). The prewritten talk lines are new:
 game/data/living/lines/talk.close.txt

@@ -79,7 +79,11 @@ public final class HotDecisionLog
 		/** it left a spot that kept going badly, for an hour */
 		LEAVE_SPOT,
 		/** a bow user stepped back from a melee monster that closed in */
-		STEP_BACK
+		STEP_BACK,
+		/** a healing potion it actually drank (both hunts) */
+		POTION,
+		/** a monster it picked to fight, with its death chance in V2 */
+		PICK
 	}
 
 	private static final String FILE = "LivingPopulation-hot-hunting.log";
@@ -97,11 +101,16 @@ public final class HotDecisionLog
 	private static final Map<HotFightRules.Mode, AtomicLongArray> COUNTS = new EnumMap<>(HotFightRules.Mode.class);
 	private static final AtomicLongArray DROPPED = new AtomicLongArray(1);
 	private static volatile long _summaryAt;
+	/** Bot seconds since the last TIME line, by mode: hunting, resting (sitting), fighting, with nothing to fight. */
+	private static final Map<HotFightRules.Mode, AtomicLongArray> SECONDS = new EnumMap<>(HotFightRules.Mode.class);
+	private static final long TIME_MS = 60_000L;
+	private static volatile long _timeAt;
 	static
 	{
 		for (HotFightRules.Mode mode : HotFightRules.Mode.values())
 		{
 			COUNTS.put(mode, new AtomicLongArray(Event.values().length));
+			SECONDS.put(mode, new AtomicLongArray(4));
 		}
 	}
 
@@ -147,6 +156,41 @@ public final class HotDecisionLog
 		PENDING.add(LocalDateTime.now().format(TIME) + '\t' + mode + '\t' + clean(bot) + '\t' + level + '\t' + event + '\t' + clean(detail));
 	}
 
+	/**
+	 * Counts one second of the hot hunters (game thread, every second), so both hunts are measured per active bot hour.
+	 * @param hunting the hot hunters this second
+	 * @param resting of them, sitting
+	 * @param fighting of them, with a live monster target
+	 * @param idle of them, with nothing to fight and not sitting
+	 */
+	public static void second(int hunting, int resting, int fighting, int idle)
+	{
+		final AtomicLongArray seconds = SECONDS.get(HotFightRules.settings().mode());
+		seconds.addAndGet(0, hunting);
+		seconds.addAndGet(1, resting);
+		seconds.addAndGet(2, fighting);
+		seconds.addAndGet(3, idle);
+	}
+
+	/** @return the TIME lines of the bot seconds since the last ones (and resets them); empty when none */
+	static List<String> timeLines()
+	{
+		final List<String> lines = new ArrayList<>();
+		for (Map.Entry<HotFightRules.Mode, AtomicLongArray> entry : SECONDS.entrySet())
+		{
+			final AtomicLongArray seconds = entry.getValue();
+			final long hunting = seconds.getAndSet(0, 0);
+			final long resting = seconds.getAndSet(1, 0);
+			final long fighting = seconds.getAndSet(2, 0);
+			final long idle = seconds.getAndSet(3, 0);
+			if (hunting > 0)
+			{
+				lines.add(LocalDateTime.now().format(TIME) + '\t' + entry.getKey() + "\t-\t0\tTIME\thunting=" + hunting + " resting=" + resting + " fighting=" + fighting + " idle=" + idle);
+			}
+		}
+		return lines;
+	}
+
 	private static String clean(String text)
 	{
 		return (text == null) ? "" : text.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
@@ -168,6 +212,11 @@ public final class HotDecisionLog
 			lines.add(line);
 		}
 		final long now = System.currentTimeMillis();
+		if (now >= _timeAt)
+		{
+			_timeAt = now + TIME_MS;
+			lines.addAll(timeLines());
+		}
 		if (now >= _summaryAt)
 		{
 			_summaryAt = now + SUMMARY_MS;

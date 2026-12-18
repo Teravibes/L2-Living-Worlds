@@ -40,6 +40,8 @@ import org.l2jmobius.gameserver.livingpop.ClanWarFights;
 import org.l2jmobius.gameserver.livingpop.ColdKarma;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.FlagTrainRules;
+import org.l2jmobius.gameserver.livingpop.HotDecisionLog;
+import org.l2jmobius.gameserver.livingpop.HotFightRules;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.livingpop.Revenge;
 import org.l2jmobius.gameserver.managers.PhantomManager.*;
@@ -1212,11 +1214,12 @@ final class PhantomPvpDriver
 		}
 		if (data.trainFleeUntil != 0)
 		{
-			if ((now < data.trainFleeUntil) && trainFleeStep(phantom, settings))
+			if ((now < data.trainFleeUntil) && trainFleeStep(phantom, settings, data.v2Run))
 			{
 				return true;
 			}
 			data.trainFleeUntil = 0; // over, or a real player is in the way: back to the hunt
+			data.v2Run = false;
 			_mgr.enableAutoHunt(phantom, data.mage, data); // the run is over: back to hunting (it fights whatever is still on it)
 			return false;
 		}
@@ -1271,9 +1274,11 @@ final class PhantomPvpDriver
 			return false; // the scroll, once nothing is hitting it, is all it does
 		}
 		data.trainFleeUntil = now + settings.trainFleeMs();
+		data.v2Run = false;
 		detachFromHunt(phantom, data);
 		phantom.setTarget(null);
-		trainFleeStep(phantom, settings);
+		trainFleeStep(phantom, settings, false);
+		HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.RUN, "train of " + foreign.size() + " it did not pull");
 		return true;
 	}
 
@@ -1289,16 +1294,83 @@ final class PhantomPvpDriver
 		{
 			return false;
 		}
+		// FPC-714: the route out must be open and clear of the aggro of monsters not on it yet, or there is no run (it drinks or fights on).
+		if (safeRunStep(phantom, trainHeading(phantom, settings.trainFleeSteer()).angle()) == null)
+		{
+			return false;
+		}
 		if (phantom.getInventory().getInventoryItemCount(LIVING_ESCAPE_ID, -1) > 0)
 		{
 			data.trainEscape.set(true);
 			data.trainEscapeUntil = now + 60_000L;
 		}
 		data.trainFleeUntil = now + settings.trainFleeMs();
+		data.v2Run = true;
 		detachFromHunt(phantom, data);
 		phantom.setTarget(null);
-		trainFleeStep(phantom, settings);
+		trainFleeStep(phantom, settings, true);
 		return true;
+	}
+
+
+	/** Its run step may turn this far off the straight way out, either side, in these steps. */
+	private static final double[] RUN_TURNS = {0, Math.PI / 6, -Math.PI / 6, Math.PI / 3, -Math.PI / 3, Math.PI / 2, -Math.PI / 2};
+	/** A run step stays this much further from a monster than its aggro range. */
+	private static final int RUN_AGGRO_MARGIN = 100;
+
+	/**
+	 * A run step near the heading that geodata lets it take in a straight line, at least half a step long, clear of real players, and
+	 * that passes no monster not already on it (same floor) within its aggro range (FPC-714: a bot running from two monsters could pull
+	 * three more).
+	 * @return the step's end, or {@code null} when every heading near it is blocked
+	 */
+	private Location safeRunStep(Player phantom, double heading)
+	{
+		final List<Monster> monsters = World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, LIVING_ATTACKER_RANGE);
+		final List<Player> real = new ArrayList<>();
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, LIVING_ATTACKER_RANGE))
+		{
+			if ((p != phantom) && !p.isDead() && isRealPlayer(p))
+			{
+				real.add(p);
+			}
+		}
+		for (double turn : RUN_TURNS)
+		{
+			final double angle = heading + turn;
+			final Location end = GeoEngine.getInstance().getValidLocation(phantom, new Location(phantom.getX() + (int) (Math.cos(angle) * PVP_FLEE_STEP), phantom.getY() + (int) (Math.sin(angle) * PVP_FLEE_STEP), phantom.getZ()));
+			if ((Math.hypot(end.getX() - phantom.getX(), end.getY() - phantom.getY()) < (PVP_FLEE_STEP / 2)) || !GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), end.getX(), end.getY(), end.getZ(), phantom.getInstanceId()))
+			{
+				continue;
+			}
+			double clear = Double.MAX_VALUE;
+			for (Player p : real)
+			{
+				clear = Math.min(clear, Math.hypot(p.getX() - end.getX(), p.getY() - end.getY()));
+			}
+			if (!FlagTrainRules.mayRun(clear))
+			{
+				continue;
+			}
+			boolean blocked = false;
+			for (Monster monster : monsters)
+			{
+				if (monster.isDead() || (monster.getTarget() == phantom) || !monster.isAggressive() || (monster.getAggroRange() <= 0) || (Math.abs(monster.getZ() - phantom.getZ()) > PhantomHunterDriver.OTHER_FLOOR_Z))
+				{
+					continue;
+				}
+				if (HotFightRules.segmentDistance(phantom.getX(), phantom.getY(), end.getX(), end.getY(), monster.getX(), monster.getY()) < (monster.getAggroRange() + RUN_AGGRO_MARGIN))
+				{
+					blocked = true;
+					break;
+				}
+			}
+			if (!blocked)
+			{
+				return end;
+			}
+		}
+		return null;
 	}
 
 	/** @return whether a way out is clear of real players for a run */
@@ -1384,7 +1456,7 @@ final class PhantomPvpDriver
 	 * One short step of the run, re-issued as each finishes (see fleeFrom).
 	 * @return {@code false} when running would lead the train onto a real player: the run is off
 	 */
-	private boolean trainFleeStep(Player phantom, FlagTrainRules.Settings settings)
+	private boolean trainFleeStep(Player phantom, FlagTrainRules.Settings settings, boolean checkRoute)
 	{
 		final FlagTrainRules.Heading heading = trainHeading(phantom, settings.trainFleeSteer());
 		if (!FlagTrainRules.mayRun(heading.clearance()))
@@ -1393,6 +1465,17 @@ final class PhantomPvpDriver
 		}
 		if (phantom.isCastingNow() || phantom.isMoving())
 		{
+			return true;
+		}
+		if (checkRoute)
+		{
+			final Location step = safeRunStep(phantom, heading.angle());
+			if (step == null)
+			{
+				return false; // no safe step left: the run ends and the fight goes on (V2 drinks or fights)
+			}
+			phantom.setRunning();
+			phantom.getAI().setIntention(Intention.MOVE_TO, step);
 			return true;
 		}
 		final int x = phantom.getX() + (int) (Math.cos(heading.angle()) * PVP_FLEE_STEP);

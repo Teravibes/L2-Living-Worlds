@@ -42,6 +42,7 @@ import org.l2jmobius.gameserver.model.actor.instance.Monster;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.targets.TargetType;
+import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
 
 /**
@@ -77,6 +78,8 @@ final class PhantomHunterV2
 	private static final double SPOT_MOVED = 1500;
 
 	private final PhantomManager _mgr;
+	/** Whether V2 ran since the last switch off, so its state is cleared once. */
+	private boolean _drinkingLeft;
 
 	PhantomHunterV2(PhantomManager owner)
 	{
@@ -86,7 +89,9 @@ final class PhantomHunterV2
 	/** @return whether V2 drives this hunter: a hot living bot of the population (not a player's autopilot, a recruit or an Olympian) */
 	static boolean on(PhantomData data)
 	{
-		return (data != null) && (data.livingBotId != 0) && !data.autopilot && !data.recruited && !data.olympian && !data.role.isBuddy() && HotFightRules.settings().v2();
+		// Solo hunters only: a living party leader judged party fights with its own solo book (FPC-714), so parties hunt the Classic way
+		// until a party-aware judgment exists.
+		return (data != null) && (data.livingBotId != 0) && !data.autopilot && !data.recruited && !data.olympian && !data.role.isBuddy() && (data.player != null) && (data.player.getParty() == null) && HotFightRules.settings().v2();
 	}
 
 	/**
@@ -95,8 +100,10 @@ final class PhantomHunterV2
 	 * @param restedAllowed a fight it may start once rested (full HP and MP)
 	 * @param score experience a second, to rank the allowed ones
 	 * @param death the death chance now
+	 * @param needHp the HP share it must rest to before the fight is allowed (0 when allowed now or never)
+	 * @param needMp the MP share it must rest to (0 when its MP now is enough)
 	 */
-	record Verdict(boolean allowed, boolean restedAllowed, double score, double death)
+	record Verdict(boolean allowed, boolean restedAllowed, double score, double death, double needHp, double needMp)
 	{
 	}
 
@@ -116,15 +123,41 @@ final class PhantomHunterV2
 		{
 			return null;
 		}
-		final Fight now = fight(phantom, book, target, pulled, phantom.getCurrentMp(), 1.0);
+		final HotFightRules.Total now = fight(phantom, book, target, pulled, phantom.getCurrentMp(), 1.0);
 		if (now == null)
 		{
 			return null;
 		}
-		final Fight rested = fight(phantom, book, target, pulled, phantom.getMaxMp(), 1.0);
-		final double deathNow = now.death(phantom.getCurrentHp(), book, phantom);
-		final double deathRested = (rested == null) ? 1 : rested.death(phantom.getMaxHp(), book, phantom);
+		final HotFightRules.Total rested = fight(phantom, book, target, pulled, phantom.getMaxMp(), 1.0);
 		final HotFightRules.Settings settings = HotFightRules.settings();
+		final double deathNow = death(now, phantom.getCurrentHp(), book, phantom, true);
+		final double deathRested = (rested == null) ? 1 : death(rested, phantom.getMaxHp(), book, phantom, true);
+		final boolean allowed = HotFightRules.mayPick(deathNow, settings);
+		final boolean restedAllowed = HotFightRules.mayPick(deathRested, settings);
+		double needHp = 0;
+		double needMp = 0;
+		if (!allowed && restedAllowed)
+		{
+			// The HP (and MP) it must rest to before this fight is allowed: it stands up only then (FPC-714).
+			final boolean mpEnough = HotFightRules.mayPick(death(now, phantom.getMaxHp(), book, phantom, true), settings);
+			final HotFightRules.Total basis = mpEnough ? now : rested;
+			needMp = mpEnough ? 0 : 1;
+			double low = phantom.getCurrentHp();
+			double high = phantom.getMaxHp();
+			for (int i = 0; i < 12; i++)
+			{
+				final double mid = (low + high) / 2;
+				if (HotFightRules.mayPick(death(basis, mid, book, phantom, true), settings))
+				{
+					high = mid;
+				}
+				else
+				{
+					low = mid;
+				}
+			}
+			needHp = Math.min(1, high / Math.max(1, phantom.getMaxHp()));
+		}
 		double exp = target.getExpReward(phantom.getLevel());
 		for (Monster other : pulled)
 		{
@@ -132,29 +165,31 @@ final class PhantomHunterV2
 		}
 		final double runSpeed = Math.max(1, phantom.getStat().getRunSpeed());
 		final double walkMs = (phantom.calculateDistance2D(target) / runSpeed) * 1000;
-		return new Verdict(HotFightRules.mayPick(deathNow, settings), HotFightRules.mayPick(deathRested, settings), HotFightRules.expPerSecond((long) exp, walkMs, now.ms), deathNow);
-	}
-
-	/** A fight's totals: its length and what it costs in HP, for the bot's death chance. */
-	record Fight(double ms, double taken, double variance, double healed, boolean stalemate)
-	{
-		double death(double hp, HotFightBook.Book book, Player phantom)
-		{
-			if (stalemate)
-			{
-				return 1;
-			}
-			return HotFightRules.deathChance(hp, taken, variance, healed, potionHeal(phantom, book, ms / 1000.0));
-		}
+		return new Verdict(allowed, restedAllowed, HotFightRules.expPerSecond((long) exp, walkMs, now.ms()), deathNow, needHp, needMp);
 	}
 
 	/**
-	 * The fight against the target and the monsters that join it, fought in turn (a pack of the target's own type as the book's pack), the
-	 * ones still standing hitting it all along, as the cold loop adds them up.
+	 * @param fight the fight's totals
+	 * @param hp the HP it starts with
+	 * @param potions whether its potions count (from when their reuse ends)
+	 * @return the death chance
+	 */
+	static double death(HotFightRules.Total fight, double hp, HotFightBook.Book book, Player phantom, boolean potions)
+	{
+		if (fight.stalemate())
+		{
+			return 1;
+		}
+		return HotFightRules.deathChance(hp, fight.taken(), fight.variance(), fight.healed(), potions ? potionHeal(phantom, book, fight.ms() / 1000.0) : 0);
+	}
+
+	/**
+	 * The fight against the target and the monsters that join it, fought in turn (a pack of the target's own type as the book's pack when
+	 * it can afford one), each with the MP left when it begins and its own HP left, the ones still standing hitting it all along.
 	 * @param share the share of the target's fight still to go (1 for a fresh one)
 	 * @return the totals, or {@code null} when a type is not in the book yet
 	 */
-	static Fight fight(Player phantom, HotFightBook.Book book, Monster target, List<Monster> others, double mp, double share)
+	static HotFightRules.Total fight(Player phantom, HotFightBook.Book book, Monster target, List<Monster> others, double mp, double share)
 	{
 		final boolean pet = phantom.getSummon() != null;
 		final HotFightBook.Entry first = book.entry(target.getId());
@@ -163,70 +198,25 @@ final class PhantomHunterV2
 			return null;
 		}
 		int same = 1;
-		final List<ColdRotation.Fight> fights = new ArrayList<>();
-		final List<ColdRotation.Fight> rests = new ArrayList<>();
+		final List<HotFightRules.Part> rests = new ArrayList<>();
 		for (Monster other : others)
 		{
-			if ((other.getId() == target.getId()) && (same < 3) && (share >= 1))
-			{
-				same++;
-				continue; // fought together with the target as a pack
-			}
 			final HotFightBook.Entry entry = book.entry(other.getId());
 			if (entry == null)
 			{
 				return null;
 			}
-			rests.add(entry.at(mp, pet));
-		}
-		fights.add(first.pack(same, mp, pet));
-		fights.addAll(rests);
-		double ms = 0;
-		double taken = 0;
-		double variance = 0;
-		double healed = 0;
-		boolean stalemate = false;
-		double mpLeft = mp;
-		for (int i = 0; i < fights.size(); i++)
-		{
-			final ColdRotation.Fight own = fights.get(i);
-			final double part = (i == 0) ? Math.max(0.05, share) : hpShare(others, i, target);
-			final double length = own.ms() * part;
-			stalemate |= own.stalemate();
-			ms += length;
-			taken += own.hpTaken() * part;
-			variance += own.hpVariance() * part;
-			healed += own.hpHealed() * part;
-			mpLeft -= own.mpUsed() * part;
-			for (int j = i + 1; j < fights.size(); j++)
+			if ((other.getId() == target.getId()) && (same < 3) && (share >= 1) && (other.getCurrentHp() >= other.getMaxHp()))
 			{
-				final ColdRotation.Fight waiting = fights.get(j);
-				if (waiting.ms() > 0)
-				{
-					taken += waiting.hpTaken() * (length / waiting.ms());
-					variance += waiting.hpVariance() * (length / waiting.ms());
-				}
+				same++;
+				continue; // fought together with the target as a pack
 			}
+			rests.add(new HotFightRules.Part(entry.fights(pet), 1, Math.max(0.05, other.getCurrentHp() / Math.max(1, other.getMaxHp()))));
 		}
-		return new Fight(ms, taken, variance, healed, stalemate);
-	}
-
-	/** @return the HP share the i-th other fighter (1-based past the target) has left; 1 when unknown */
-	private static double hpShare(List<Monster> others, int i, Monster target)
-	{
-		int seen = 0;
-		for (Monster other : others)
-		{
-			if (other.getId() == target.getId())
-			{
-				continue;
-			}
-			if (++seen == i)
-			{
-				return Math.max(0.05, other.getCurrentHp() / Math.max(1, other.getMaxHp()));
-			}
-		}
-		return 1;
+		final List<HotFightRules.Part> parts = new ArrayList<>();
+		parts.add(new HotFightRules.Part(first.fights(pet), same, share));
+		parts.addAll(rests);
+		return HotFightRules.compose(parts, mp);
 	}
 
 	/** @return what its strongest potion stack gives back over a fight of this many seconds */
@@ -238,7 +228,10 @@ final class PhantomHunterV2
 			final double[] heal = book.potions().get(LIVING_POTION_IDS[i]);
 			if ((carried > 0) && (heal != null))
 			{
-				return HotFightRules.potionHeal(heal[0], heal[1], carried, seconds);
+				// The first one only once its reuse is over (FPC-714: counted from now, it made a fight look safer than it was).
+				final Item item = phantom.getInventory().getItemByItemId(LIVING_POTION_IDS[i]);
+				final double waitS = (item == null) ? 0 : (phantom.getItemRemainingReuseTime(item.getObjectId()) / 1000.0);
+				return HotFightRules.potionHeal(heal[0], heal[1], carried, Math.max(0, seconds - waitS));
 			}
 		}
 		return 0;
@@ -281,8 +274,23 @@ final class PhantomHunterV2
 	{
 		if (!HotFightRules.settings().v2())
 		{
+			if (_drinkingLeft)
+			{
+				// V2 was switched off: no bot keeps the 100% potion V2 set in a bad fight (FPC-714).
+				for (PhantomData data : _mgr._phantoms.values())
+				{
+					if (data.v2Drinking && (data.player != null))
+					{
+						endDrinking(data.player, data);
+					}
+					data.v2NeedHp = 0;
+					data.v2NeedMp = 0;
+				}
+				_drinkingLeft = false;
+			}
 			return;
 		}
+		_drinkingLeft = true;
 		final long now = System.currentTimeMillis();
 		for (PhantomData data : _mgr._phantoms.values())
 		{
@@ -344,7 +352,7 @@ final class PhantomHunterV2
 			}
 		}
 		final double share = target.getCurrentHp() / Math.max(1, target.getMaxHp());
-		final Fight rest = fight(phantom, book, target, others, phantom.getCurrentMp(), share);
+		final HotFightRules.Total rest = fight(phantom, book, target, others, phantom.getCurrentMp(), share);
 		if (rest == null)
 		{
 			HotFightBook.want(data.livingBotId, target.getId());
@@ -352,10 +360,25 @@ final class PhantomHunterV2
 		}
 		final HotFightBook.Entry entry = book.entry(target.getId());
 		final boolean finishing = others.isEmpty() && (entry != null) && HotFightRules.finishing(share, entry.at(phantom.getCurrentMp(), phantom.getSummon() != null).ms());
-		final double death = rest.death(phantom.getCurrentHp(), book, phantom);
-		final Skill heal = (phantom.getCurrentHpPercent() < 90) ? PhantomLivingAdapter.bestLivingSelfHeal(phantom, true) : null;
+		// Each way out is priced on its own (FPC-714): no potion at all, a potion drunk now (only when one is off its reuse), its heal cast now
+		// (only when it heals more than the fight takes away during the cast, and it lives through the cast).
+		final double hp = phantom.getCurrentHp();
+		final double death = death(rest, hp, book, phantom, false);
+		final boolean potion = potionReady(phantom);
+		final double deathDrink = potion ? death(rest, hp, book, phantom, true) : 1;
+		final Skill heal = ((phantom.getCurrentHpPercent() < 90) && !phantom.isCastingNow()) ? PhantomLivingAdapter.bestLivingSelfHeal(phantom, true) : null;
+		boolean healWorth = false;
+		double deathHealed = 1;
+		if (heal != null)
+		{
+			final double healAmount = LivingPopulationManager.healPower(heal);
+			final double castMs = Formulas.calcAtkSpd(phantom, heal, heal.getHitTime());
+			final double duringCast = (rest.taken() / Math.max(1, rest.ms())) * castMs;
+			healWorth = HotFightRules.healWorth(healAmount, duringCast, hp, phantom.getMaxHp());
+			deathHealed = healWorth ? death(rest, Math.min(phantom.getMaxHp(), hp + healAmount), book, phantom, false) : 1;
+		}
 		final HotFightRules.Settings settings = HotFightRules.settings();
-		final HotFightRules.Danger step = HotFightRules.danger(death, finishing, (heal != null) && !phantom.isCastingNow(), potionReady(phantom), (death > settings.runRisk()) && _mgr.livingMayRun(phantom), settings);
+		final HotFightRules.Danger step = HotFightRules.danger(death, deathHealed, deathDrink, finishing, healWorth, potion, (death > settings.runRisk()) && _mgr.livingMayRun(phantom), settings);
 		switch (step)
 		{
 			case FINISH:
@@ -380,19 +403,20 @@ final class PhantomHunterV2
 			}
 			case DRINK:
 			{
-				if (!data.v2Drinking)
-				{
-					data.v2Drinking = true;
-					PhantomLivingAdapter.livingPickPotion(phantom); // its strongest, it is under attack
-					phantom.getAutoPlaySettings().setAutoPotionPercent(DRINK_NOW_PERCENT);
-					HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.DRINK, "fight with " + target.getName() + " going badly, death chance " + percent(death));
-				}
+				drink(phantom, data, target, death);
 				break;
 			}
 			case RUN:
 			{
 				endDrinking(phantom, data);
-				if (_mgr.livingRetreat(phantom, data, now))
+				if (!_mgr.livingRetreat(phantom, data, now))
+				{
+					if (potion)
+					{
+						drink(phantom, data, target, death); // no safe way out: its potion instead
+					}
+				}
+				else
 				{
 					data.livingNote.set("its fight with " + target.getName() + " went badly (death chance " + percent(death) + "): it runs");
 					HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.RUN, target.getName() + (others.isEmpty() ? "" : " and " + others.size() + " more") + ", death chance " + percent(death));
@@ -401,6 +425,18 @@ final class PhantomHunterV2
 				}
 				break;
 			}
+		}
+	}
+
+	/** Drinks at once: its strongest potion with the auto potion at 100% until the fight is no longer going badly. */
+	private static void drink(Player phantom, PhantomData data, Monster target, double death)
+	{
+		if (!data.v2Drinking)
+		{
+			data.v2Drinking = true;
+			PhantomLivingAdapter.livingPickPotion(phantom); // its strongest, it is under attack
+			phantom.getAutoPlaySettings().setAutoPotionPercent(DRINK_NOW_PERCENT);
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.DRINK, "fight with " + target.getName() + " going badly, death chance " + percent(death));
 		}
 	}
 
@@ -425,10 +461,16 @@ final class PhantomHunterV2
 		final boolean mpMatters = mpMatters(phantom, data.mage, book);
 		final double hp = phantom.getCurrentHp() / Math.max(1, phantom.getMaxHp());
 		final double mp = phantom.getCurrentMp() / Math.max(1, phantom.getMaxMp());
+		// It stands at its rest line, and no lower than what the easiest fight a rest opens needs (FPC-714: it stood at 94% when that fight
+		// needed 98%, then refused it and never sat again).
+		final double standHp = Math.max(line, data.v2NeedHp);
+		final double standMp = Math.max(mpMatters ? line : 0, data.v2NeedMp);
 		if (data.resting)
 		{
-			if (attacked || ((hp >= line) && (!mpMatters || (mp >= line))))
+			if (attacked || ((hp >= Math.min(1, standHp)) && (mp >= Math.min(1, standMp))))
 			{
+				data.v2NeedHp = 0;
+				data.v2NeedMp = 0;
 				_mgr.phantomHunterDriver().endRest(phantom);
 				data.resting = false;
 				if (!attacked)
@@ -442,9 +484,9 @@ final class PhantomHunterV2
 		{
 			return;
 		}
-		final boolean wanted = (now - data.v2RestWantedAt) < REST_WANT_MS;
-		final boolean lowHp = (hp < line) && (wanted || (hp < HP_FLOOR));
-		final boolean lowMp = mpMatters && (mp < MP_SIT_SHARE);
+		final boolean wanted = ((now - data.v2RestWantedAt) < REST_WANT_MS) || (data.restWalkUntil != 0);
+		final boolean lowHp = (hp < standHp) && (wanted || (hp < HP_FLOOR));
+		final boolean lowMp = (mpMatters && (mp < MP_SIT_SHARE)) || (wanted && (mp < data.v2NeedMp));
 		if (!lowHp && !lowMp)
 		{
 			return;
@@ -463,10 +505,14 @@ final class PhantomHunterV2
 				return;
 			}
 		}
+		if (_mgr.walkToRestPoint(phantom, data, now))
+		{
+			return; // to its spot's rest point first, as Classic does
+		}
 		data.v2RestWantedAt = 0;
 		_mgr.phantomHunterDriver().startRest(phantom);
 		data.resting = true;
-		HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.REST, (lowHp ? "HP " + Math.round(hp * 100) + "%" : "") + (lowHp && lowMp ? ", " : "") + (lowMp ? "MP " + Math.round(mp * 100) + "%" : "") + ", stands at " + Math.round(line * 100) + "%");
+		HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.REST, (lowHp ? "HP " + Math.round(hp * 100) + "%" : "") + (lowHp && lowMp ? ", " : "") + (lowMp ? "MP " + Math.round(mp * 100) + "%" : "") + ", stands at " + Math.round(Math.min(1, standHp) * 100) + "%");
 	}
 
 	/** @return whether its skills need MP: from its MP reserve its fights take much longer (or never end), by the types in its book */
@@ -553,13 +599,19 @@ final class PhantomHunterV2
 	 */
 	void scanned(Player phantom, PhantomData data, boolean found, boolean refused, long now)
 	{
-		if (found)
+		if (found || !refused)
 		{
-			data.v2LastFightAt = now;
+			// A fight found, or nothing alive near (or only fights a rest opens): the run of refused scans is broken (FPC-714).
+			if (found)
+			{
+				data.v2LastFightAt = now;
+				data.v2NeedHp = 0;
+				data.v2NeedMp = 0;
+			}
 			spot(data).v2RefusedScans = 0;
 			return;
 		}
-		if (!refused || ((now - data.v2RefusedScanAt) < HotFightRules.REFUSED_SCAN_MS))
+		if ((now - data.v2RefusedScanAt) < HotFightRules.REFUSED_SCAN_MS)
 		{
 			return;
 		}

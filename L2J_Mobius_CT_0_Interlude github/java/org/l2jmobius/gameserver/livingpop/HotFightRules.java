@@ -240,17 +240,20 @@ public final class HotFightRules
 	}
 
 	/**
-	 * The danger order, looked at every second of a fight: finish a monster about to die; fight on while the odds are fine; else its own
-	 * heal, then run when even its potions leave the odds past the run line (and it can run), else drink, else fight on.
-	 * @param deathChance the death chance of the rest of the fight, its potions counted
+	 * The danger order, looked at every second of a fight, each way out priced on its own (FPC-714): finish a monster about to die; fight on
+	 * while the odds without any potion are fine; else its own heal when it brings the odds under the run line; else a potion drunk now when
+	 * that does; else run when it can and nothing helps; else drink, heal or fight on.
+	 * @param deathChance the death chance of the rest of the fight, no potions counted
+	 * @param deathHealed the death chance after its heal (1 when none is worth casting)
+	 * @param deathDrink the death chance with potions drunk from now (1 when none is off its reuse)
 	 * @param finishing the monster is about to die
-	 * @param healReady it has a heal it can cast now
+	 * @param healReady it has a heal worth casting now ({@link #healWorth})
 	 * @param potionReady it carries a potion that is off its reuse
-	 * @param mayRun a way out is clear (no real player in the way)
+	 * @param mayRun a way out is clear
 	 * @param settings the settings
 	 * @return what it does this second
 	 */
-	public static Danger danger(double deathChance, boolean finishing, boolean healReady, boolean potionReady, boolean mayRun, Settings settings)
+	public static Danger danger(double deathChance, double deathHealed, double deathDrink, boolean finishing, boolean healReady, boolean potionReady, boolean mayRun, Settings settings)
 	{
 		if (finishing)
 		{
@@ -260,15 +263,49 @@ public final class HotFightRules
 		{
 			return Danger.FIGHT_ON;
 		}
-		if (healReady)
+		if (healReady && (deathHealed <= settings.runRisk()))
 		{
 			return Danger.HEAL;
 		}
-		if ((deathChance > settings.runRisk()) && mayRun)
+		if (potionReady && (deathDrink <= settings.runRisk()))
+		{
+			return Danger.DRINK;
+		}
+		if (mayRun && (deathChance > settings.runRisk()))
 		{
 			return Danger.RUN;
 		}
-		return potionReady ? Danger.DRINK : Danger.FIGHT_ON;
+		if (potionReady)
+		{
+			return Danger.DRINK;
+		}
+		return healReady ? Danger.HEAL : Danger.FIGHT_ON;
+	}
+
+	/**
+	 * Whether a heal is worth casting in a fight: it heals more than the fight takes away while it is cast, the bot lives through the cast
+	 * with room to spare, and at least half of it lands on missing HP.
+	 * @param heal what the heal gives back
+	 * @param duringCast the damage it takes while casting
+	 * @param hp its HP now
+	 * @param maxHp its most HP
+	 * @return whether to cast it
+	 */
+	public static boolean healWorth(double heal, double duringCast, double hp, double maxHp)
+	{
+		return (heal > duringCast) && (hp > (duringCast * 1.2)) && ((maxHp - hp) >= (heal * 0.5));
+	}
+
+	/**
+	 * @return the distance from point p to the segment a-b
+	 */
+	public static double segmentDistance(double ax, double ay, double bx, double by, double px, double py)
+	{
+		final double dx = bx - ax;
+		final double dy = by - ay;
+		final double length = (dx * dx) + (dy * dy);
+		final double t = (length <= 0) ? 0 : Math.max(0, Math.min(1, (((px - ax) * dx) + ((py - ay) * dy)) / length));
+		return Math.hypot(px - (ax + (t * dx)), py - (ay + (t * dy)));
 	}
 
 	/**
@@ -341,6 +378,18 @@ public final class HotFightRules
 	}
 
 	/**
+	 * How close a melee monster comes before a bow user steps back: well before it is on top of it (FPC-714: the mage's 160 left an
+	 * archer with a 500 bow fighting in melee range), never under the mage's.
+	 * @param reach its bow's reach
+	 * @param margin how far inside its reach it stands
+	 * @return the trigger range
+	 */
+	public static int archerTrigger(int reach, int margin)
+	{
+		return Math.max(160, (int) ((reach - margin) * 0.6));
+	}
+
+	/**
 	 * A damage skill's value: the damage it does for the time it takes, its MP counted as the time spent sitting to get it back.
 	 * @param damage the damage it does (no more than the target has left)
 	 * @param castMs its cast time
@@ -356,5 +405,93 @@ public final class HotFightRules
 		}
 		final double restMs = (mpCost <= 0) ? 0 : ((restMpPerSecond > 0) ? (mpCost / restMpPerSecond) * 1000 : Double.POSITIVE_INFINITY);
 		return (damage * 1000) / (Math.max(1, castMs) + restMs);
+	}
+
+	/** One fight's totals as the cold model plays it (ColdRotation.Fight, the parts the hot hunt reads). */
+	public record Leg(double ms, boolean stalemate, double mpUsed, double taken, double variance, double healed)
+	{
+	}
+
+	/** A monster type's fights, as its fight book holds them. */
+	public interface Fights
+	{
+		/**
+		 * @param mp the MP it has
+		 * @return the fight against one, at the rotation that MP affords
+		 */
+		Leg alone(double mp);
+
+		/**
+		 * @param size how many fought together (2 or 3)
+		 * @param mp the MP it has
+		 * @return the pack fight, or {@code null} when that MP does not afford it or it is unknown
+		 */
+		Leg together(int size, double mp);
+	}
+
+	/**
+	 * One part of a fight: a monster, or a pack of one type fought together.
+	 * @param fights the type's fights
+	 * @param size how many of the type are fought together (1 to 3)
+	 * @param share the share of its HP still to take (1 for a fresh one)
+	 */
+	public record Part(Fights fights, int size, double share)
+	{
+	}
+
+	/** A whole fight's totals: its length, what it costs in HP, and the MP left at its end. */
+	public record Total(double ms, double taken, double variance, double healed, boolean stalemate, double mpLeft)
+	{
+	}
+
+	/**
+	 * Adds up a fight against several parts fought in turn (FPC-714): each one fought with the MP left when it begins (a pack it can no
+	 * longer afford is fought one by one, never as a single monster), while the parts still standing hit it all along.
+	 * @param parts the parts, the first one fought first
+	 * @param mp the MP it starts with
+	 * @return the totals
+	 */
+	public static Total compose(java.util.List<Part> parts, double mp)
+	{
+		final java.util.ArrayList<Part> queue = new java.util.ArrayList<>(parts);
+		double ms = 0;
+		double taken = 0;
+		double variance = 0;
+		double healed = 0;
+		boolean stalemate = false;
+		double mpLeft = mp;
+		while (!queue.isEmpty())
+		{
+			final Part part = queue.remove(0);
+			final Leg own = (part.size() <= 1) ? part.fights().alone(mpLeft) : part.fights().together(part.size(), mpLeft);
+			if (own == null)
+			{
+				// Not affordable together: the first of them now, the others after, all still hitting.
+				queue.add(0, new Part(part.fights(), 1, part.share()));
+				for (int i = 1; i < part.size(); i++)
+				{
+					queue.add(1, new Part(part.fights(), 1, 1));
+				}
+				continue;
+			}
+			final double share = Math.max(0.05, Math.min(1, part.share()));
+			final double length = own.ms() * share;
+			stalemate |= own.stalemate();
+			ms += length;
+			taken += own.taken() * share;
+			variance += own.variance() * share;
+			healed += own.healed() * share;
+			mpLeft = Math.max(0, mpLeft - (own.mpUsed() * share));
+			for (Part waiting : queue)
+			{
+				final Leg alone = waiting.fights().alone(mp);
+				if (alone.ms() > 0)
+				{
+					taken += alone.taken() * waiting.size() * (length / alone.ms());
+					variance += alone.variance() * waiting.size() * (length / alone.ms());
+				}
+			}
+		}
+		return new Total(ms, taken, variance, healed, stalemate, mpLeft);
 	}
 }

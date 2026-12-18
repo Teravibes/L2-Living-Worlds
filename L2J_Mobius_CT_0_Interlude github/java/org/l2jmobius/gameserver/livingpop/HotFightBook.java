@@ -46,10 +46,12 @@ public final class HotFightBook
 	 * @param low alone, from its MP reserve, servitor out
 	 * @param fullBare alone, from full MP, no servitor
 	 * @param lowBare alone, from its MP reserve, no servitor
-	 * @param pack2 two of them together, from full MP (null when unknown)
-	 * @param pack3 three of them together, from full MP (null when unknown)
+	 * @param pack2 two of them together, from full MP, servitor out (null when unknown)
+	 * @param pack3 three of them together, from full MP, servitor out (null when unknown)
+	 * @param pack2Bare two of them together, from full MP, no servitor (null when unknown)
+	 * @param pack3Bare three of them together, from full MP, no servitor (null when unknown)
 	 */
-	public record Entry(ColdRotation.Fight full, ColdRotation.Fight low, ColdRotation.Fight fullBare, ColdRotation.Fight lowBare, ColdRotation.Fight pack2, ColdRotation.Fight pack3)
+	public record Entry(ColdRotation.Fight full, ColdRotation.Fight low, ColdRotation.Fight fullBare, ColdRotation.Fight lowBare, ColdRotation.Fight pack2, ColdRotation.Fight pack3, ColdRotation.Fight pack2Bare, ColdRotation.Fight pack3Bare)
 	{
 		/**
 		 * @param mp the MP it has
@@ -63,15 +65,49 @@ public final class HotFightBook
 		}
 
 		/**
-		 * @param size how many of this type it fights together (1 to 3; more counts as 3)
+		 * The pack fight together (its area skills hitting them all). Only made from full MP: with less MP than it uses, or unknown, there is
+		 * none, and the caller fights the pack one by one (FPC-714: a single monster's fight stood in for the whole pack).
+		 * @param size how many of this type it fights together (2 or 3; 1 is {@link #at})
 		 * @param mp the MP it has
 		 * @param pet whether its servitor is out
-		 * @return the fight, or the single fight when the pack is unknown
+		 * @return the pack's fight, or {@code null}
 		 */
 		public ColdRotation.Fight pack(int size, double mp, boolean pet)
 		{
-			final ColdRotation.Fight pack = (size >= 3) ? pack3 : ((size == 2) ? pack2 : null);
-			return ((pack == null) || (mp < pack.mpUsed())) ? at(mp, pet) : pack;
+			if (size <= 1)
+			{
+				return at(mp, pet);
+			}
+			final ColdRotation.Fight pack = (size >= 3) ? (pet ? pack3 : pack3Bare) : (pet ? pack2 : pack2Bare);
+			return ((pack == null) || (mp < pack.mpUsed())) ? null : pack;
+		}
+
+		/**
+		 * @param pet whether its servitor is out
+		 * @return this type's fights for {@link HotFightRules#compose}
+		 */
+		public HotFightRules.Fights fights(boolean pet)
+		{
+			return new HotFightRules.Fights()
+			{
+				@Override
+				public HotFightRules.Leg alone(double mp)
+				{
+					return leg(at(mp, pet));
+				}
+
+				@Override
+				public HotFightRules.Leg together(int size, double mp)
+				{
+					final ColdRotation.Fight fight = pack(size, mp, pet);
+					return (fight == null) ? null : leg(fight);
+				}
+			};
+		}
+
+		private static HotFightRules.Leg leg(ColdRotation.Fight fight)
+		{
+			return new HotFightRules.Leg(fight.ms(), fight.stalemate(), fight.mpUsed(), fight.hpTaken(), fight.hpVariance(), fight.hpHealed());
 		}
 	}
 
@@ -81,8 +117,9 @@ public final class HotFightBook
 	 * @param entries the monster types, by NPC id
 	 * @param potions [HP a second, seconds] of each healing potion, by item id
 	 * @param aggression the bot's aggression trait (0 to 100), for its rest line
+	 * @param key the cold model key it was made for (class, level, skills, gear, shots, enchants...): a new key makes it again
 	 */
-	public record Book(int level, long builtAt, Map<Integer, Entry> entries, Map<Integer, double[]> potions, int aggression)
+	public record Book(int level, long builtAt, Map<Integer, Entry> entries, Map<Integer, double[]> potions, int aggression, String key)
 	{
 		/** @return the type's fights, or null when not made yet */
 		public Entry entry(int npcId)
@@ -93,6 +130,10 @@ public final class HotFightBook
 
 	private static final ConcurrentHashMap<Long, Book> BOOKS = new ConcurrentHashMap<>();
 	private static final ConcurrentHashMap<Long, Set<Integer>> WANTED = new ConcurrentHashMap<>();
+	/** When each bot's key was last looked at. */
+	private static final ConcurrentHashMap<Long, Long> KEY_CHECKED = new ConcurrentHashMap<>();
+	/** A bot's key (its gear, shots, class...) is looked at this often. */
+	private static final long KEY_CHECK_MS = 30_000L;
 
 	private HotFightBook()
 	{
@@ -132,25 +173,35 @@ public final class HotFightBook
 		{
 			BOOKS.clear();
 			WANTED.clear();
+			KEY_CHECKED.clear();
 			return;
 		}
 		BOOKS.keySet().retainAll(hot);
 		WANTED.keySet().retainAll(hot);
+		KEY_CHECKED.keySet().retainAll(hot);
 	}
 
 	/**
-	 * Makes or updates one hot bot's book when it asked for new types, changed level or the book is old (resolver thread).
+	 * Makes or updates one hot bot's book when it asked for new types, its cold model key changed (gear, shots, class, skills, level), or
+	 * the book is old (resolver thread). A new type adds its rows without making the book younger (FPC-714).
 	 * @param bot the bot
 	 * @param tables its cold model table (the host's coldTable)
+	 * @param keys its cold model key (null: none, the book is kept by level and age only)
 	 * @param now wall clock ms
 	 * @return whether a book was made
 	 */
-	static boolean refresh(ColdBot bot, Function<ColdBot, ColdMatchup> tables, long now)
+	static boolean refresh(ColdBot bot, Function<ColdBot, ColdMatchup> tables, Function<ColdBot, String> keys, long now)
 	{
 		final long id = bot.getId();
 		final Book old = BOOKS.get(id);
 		final Set<Integer> wanted = WANTED.get(id);
-		final boolean stale = (old != null) && ((old.level() != bot.getLevel()) || ((now - old.builtAt()) >= REBUILD_MS));
+		String key = (old != null) ? old.key() : null;
+		if ((keys != null) && ((old == null) || ((now - KEY_CHECKED.getOrDefault(id, 0L)) >= KEY_CHECK_MS)))
+		{
+			KEY_CHECKED.put(id, now);
+			key = keys.apply(bot);
+		}
+		final boolean stale = (old != null) && ((old.level() != bot.getLevel()) || ((now - old.builtAt()) >= REBUILD_MS) || !java.util.Objects.equals(key, old.key()));
 		final boolean asked = (wanted != null) && !wanted.isEmpty();
 		if (!stale && !asked)
 		{
@@ -202,7 +253,7 @@ public final class HotFightBook
 				{
 					continue; // an unknown template: judged the Classic way
 				}
-				entries.put(npcId, new Entry(row.full(), row.low(), row.fullBare(), row.lowBare(), table.pack(npcId, 2, true), table.pack(npcId, 3, true)));
+				entries.put(npcId, new Entry(row.full(), row.low(), row.fullBare(), row.lowBare(), table.pack(npcId, 2, true), table.pack(npcId, 3, true), table.pack(npcId, 2, false), table.pack(npcId, 3, false)));
 			}
 		}
 		final Map<Integer, double[]> potions = new HashMap<>();
@@ -214,7 +265,7 @@ public final class HotFightBook
 				potions.put(potion, heal.clone());
 			}
 		}
-		BOOKS.put(id, new Book(bot.getLevel(), now, Map.copyOf(entries), Map.copyOf(potions), bot.getTraits().aggression()));
+		BOOKS.put(id, new Book(bot.getLevel(), ((old != null) && !stale) ? old.builtAt() : now, Map.copyOf(entries), Map.copyOf(potions), bot.getTraits().aggression(), key));
 		return true;
 	}
 

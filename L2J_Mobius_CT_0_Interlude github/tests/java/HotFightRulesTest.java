@@ -70,13 +70,28 @@ public class HotFightRulesTest
 		check("a monster with 10% of a 20 s fight left is being finished", HotFightRules.finishing(0.1, 20_000));
 		check("one with half a 20 s fight left is not", !HotFightRules.finishing(0.5, 20_000));
 
-		check("finish first whatever the odds", HotFightRules.danger(0.9, true, true, true, true, v2) == Danger.FINISH);
-		check("good odds: fight on", HotFightRules.danger(0.01, false, true, true, true, v2) == Danger.FIGHT_ON);
-		check("bad odds with a heal ready: heal", HotFightRules.danger(0.1, false, true, true, true, v2) == Danger.HEAL);
-		check("bad odds, no heal: drink", HotFightRules.danger(0.1, false, false, true, true, v2) == Danger.DRINK);
-		check("past the run line: run", HotFightRules.danger(0.5, false, false, true, true, v2) == Danger.RUN);
-		check("past the run line, no way out: drink", HotFightRules.danger(0.5, false, false, true, false, v2) == Danger.DRINK);
-		check("past the run line, no way out, nothing to drink: fight on", HotFightRules.danger(0.5, false, false, false, false, v2) == Danger.FIGHT_ON);
+		// danger(death with no potion, after its heal, with a potion drunk now, finishing, heal worth it, potion off reuse, may run, settings)
+		check("finish first whatever the odds", HotFightRules.danger(0.9, 1, 1, true, true, true, true, v2) == Danger.FINISH);
+		check("good odds without a potion: fight on", HotFightRules.danger(0.01, 1, 1, false, true, true, true, v2) == Danger.FIGHT_ON);
+		check("bad odds, a heal that helps: heal", HotFightRules.danger(0.1, 0.05, 0.05, false, true, true, true, v2) == Danger.HEAL);
+		check("bad odds, no heal, a potion that helps: drink", HotFightRules.danger(0.1, 1, 0.05, false, false, true, true, v2) == Danger.DRINK);
+		check("past the run line, a potion brings it under: drink, not run", HotFightRules.danger(0.5, 1, 0.2, false, false, true, true, v2) == Danger.DRINK);
+		check("past the run line, nothing helps: run", HotFightRules.danger(0.5, 0.4, 0.4, false, true, true, true, v2) == Danger.RUN);
+		check("potion on its reuse in a lethal fight: run, not count the potion", HotFightRules.danger(0.5, 1, 1, false, false, false, true, v2) == Danger.RUN);
+		check("past the run line, no way out: drink", HotFightRules.danger(0.5, 1, 0.4, false, false, true, false, v2) == Danger.DRINK);
+		check("past the run line, no way out, nothing to drink: fight on", HotFightRules.danger(0.5, 1, 1, false, false, false, false, v2) == Danger.FIGHT_ON);
+
+		check("a heal bigger than the damage during its cast is worth it", HotFightRules.healWorth(500, 100, 400, 1000));
+		check("a heal it would die before finishing is not", !HotFightRules.healWorth(500, 380, 400, 1000));
+		check("a heal smaller than the damage during its cast is not", !HotFightRules.healWorth(100, 150, 800, 1000));
+		check("a heal on nearly full HP is not", !HotFightRules.healWorth(500, 50, 900, 1000));
+
+		check("a monster beside the run's middle is near it", HotFightRules.segmentDistance(0, 0, 300, 0, 150, 100) == 100);
+		check("one past the run's end is measured from the end", HotFightRules.segmentDistance(0, 0, 300, 0, 400, 0) == 100);
+		check("archer steps back sooner than a mage", HotFightRules.archerTrigger(500, 80) == 252);
+		check("a short bow never under the mage's trigger", HotFightRules.archerTrigger(200, 80) == 160);
+
+		composeChecks();
 
 		check("experience a second counts the walk", HotFightRules.expPerSecond(1000, 5000, 5000) == 100);
 
@@ -102,6 +117,42 @@ public class HotFightRulesTest
 		{
 			System.exit(1);
 		}
+	}
+
+	/** A monster type's fights for compose: one alone takes 10 s and 100 MP (30 s at no MP left), a pack of 3 takes 20 s and 300 MP. */
+	private static HotFightRules.Fights fake(double hpPerFight)
+	{
+		return new HotFightRules.Fights()
+		{
+			@Override
+			public HotFightRules.Leg alone(double mp)
+			{
+				return (mp >= 100) ? new HotFightRules.Leg(10_000, false, 100, hpPerFight, 0, 0) : new HotFightRules.Leg(30_000, false, 0, hpPerFight * 3, 0, 0);
+			}
+
+			@Override
+			public HotFightRules.Leg together(int size, double mp)
+			{
+				return (mp >= 300) ? new HotFightRules.Leg(20_000, false, 300, hpPerFight * 2, 0, 0) : null;
+			}
+		};
+	}
+
+	private static void composeChecks()
+	{
+		final HotFightRules.Fights wolf = fake(100);
+		final HotFightRules.Total packFull = HotFightRules.compose(java.util.List.of(new HotFightRules.Part(wolf, 3, 1)), 300);
+		check("a pack it can afford is fought together", packFull.ms() == 20_000);
+		final HotFightRules.Total packLow = HotFightRules.compose(java.util.List.of(new HotFightRules.Part(wolf, 3, 1)), 150);
+		check("a low MP pack of 3 is fought one by one, not as one monster", packLow.ms() > 30_000);
+		check("the low MP pack costs far more HP than one monster", packLow.taken() > (3 * 100));
+		final HotFightRules.Total two = HotFightRules.compose(java.util.List.of(new HotFightRules.Part(wolf, 1, 1), new HotFightRules.Part(wolf, 1, 1)), 150);
+		check("MP spent on the first leaves the second at its no-MP fight", two.ms() == (10_000 + 30_000));
+		check("MP left is carried", two.mpLeft() == 50);
+		final HotFightRules.Total hurt = HotFightRules.compose(java.util.List.of(new HotFightRules.Part(wolf, 1, 0.5)), 300);
+		check("a half dead monster is half a fight", hurt.ms() == 5_000);
+		final HotFightRules.Total waiting = HotFightRules.compose(java.util.List.of(new HotFightRules.Part(wolf, 1, 1), new HotFightRules.Part(wolf, 1, 1)), 1000);
+		check("the second monster hits it while it fights the first", waiting.taken() == (100 + 100 + 100));
 	}
 
 	private static void check(String name, boolean ok)

@@ -563,6 +563,14 @@ public class HotColdHandoff
 		_fightTables = tables;
 	}
 
+	private volatile java.util.function.Function<ColdBot, String> _fightKeys; // the host's cold model key for a bot (hot hunting 2.0, FPC-714)
+
+	/** @param keys the host's cold model key for a bot: a fight book is made again when it changes (gear, shots, class...) */
+	void setFightKeys(java.util.function.Function<ColdBot, String> keys)
+	{
+		_fightKeys = keys;
+	}
+
 	/**
 	 * Hot hunting 2.0: makes the hot bots' fight books ({@link HotFightBook}) the hunter asked for, and drops those of bots that went
 	 * cold. Nothing while {@code HotHunting} is Classic. Called on the resolver thread after the handoff tick.
@@ -585,7 +593,7 @@ public class HotColdHandoff
 			}
 			try
 			{
-				HotFightBook.refresh(bot, tables, now);
+				HotFightBook.refresh(bot, tables, _fightKeys, now);
 			}
 			catch (RuntimeException e)
 			{

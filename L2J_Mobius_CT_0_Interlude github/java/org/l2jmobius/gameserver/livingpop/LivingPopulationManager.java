@@ -147,6 +147,7 @@ public class LivingPopulationManager
 	{
 		_handoff.setBotLookup(id -> botById(id)); // set once: a hot bot's cold-partner path needs it before the first party pass
 		_handoff.setFightTables(bot -> coldTable(bot)); // hot hunting 2.0's fight books use the cold bots' bodies and rows
+		_handoff.setFightKeys(bot -> LivingPopulationRaidRuntime.coldBodyKey(bot, LivingPopulationRaidRuntime.coldReagents(bot), List.of())); // a book is made again when this key changes (FPC-714)
 	}
 
 	private LivingPopulationConfig _config = LivingPopulationConfig.defaults();
@@ -8232,7 +8233,7 @@ public class LivingPopulationManager
 	 * @return a heal skill's Heal effect power. It lives in the effect handler (scripts, handlers.skill.effects.Heal), which has no getter: it is read from
 	 *         its field (0 when it cannot be read, logged)
 	 */
-	static double healPower(org.l2jmobius.gameserver.model.skill.Skill heal)
+	public static double healPower(org.l2jmobius.gameserver.model.skill.Skill heal)
 	{
 		return LivingPopulationRaidRuntime.healPower(heal);
 	}

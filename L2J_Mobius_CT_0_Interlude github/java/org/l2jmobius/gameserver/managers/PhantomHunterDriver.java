@@ -361,6 +361,11 @@ final class PhantomHunterDriver
 		// Hot hunting 2.0 (HotSkillValue): a V2 hunter fighting a monster takes, of the damage casts its playstyle allows now, the one with the
 		// best damage for the time taken, MP counted as rest time. PvP and every other phantom keep the authored order.
 		play.valueOrder = focus.isMonster() && PhantomHunterV2.on(data) && HotFightRules.settings().skillValue();
+		if (play.valueOrder)
+		{
+			// MP is priced as sitting time only for a class whose fights need it (FPC-714: a fighter never sits for MP).
+			play.valueRestMp = PhantomHunterV2.mpMatters(phantom, data.mage, org.l2jmobius.gameserver.livingpop.HotFightBook.book(data.livingBotId));
+		}
 		// A PvP engagement just began: whatever pacing the last PvE skill left must not hold back the PvP opener
 		// (Ultimate Evasion), so the first cast of the fight comes at once.
 		if (data.freshEngagement)
@@ -614,9 +619,8 @@ final class PhantomHunterDriver
 					// A living caster out of mana that has backed off a few steps and is still being hit stops running: it hits back
 					// with its weapon and keeps drinking (its auto potion stays on), instead of stepping away every second while the
 					// monster follows and hits it to death (FPC-710).
-					if ((data.livingBotId != 0) && (data.oomRetreatSteps >= OOM_RETREAT_STEPS) && isLivingUnderAttack(mage))
+					if ((data.livingBotId != 0) && (data.oomRetreatSteps >= OOM_RETREAT_STEPS) && isLivingUnderAttack(mage) && oomFightBack(mage, data))
 					{
-						oomFightBack(mage, data);
 						continue;
 					}
 					// Stop the hunt so AutoPlay doesn't re-target it while it recovers.
@@ -636,6 +640,7 @@ final class PhantomHunterDriver
 					}
 					else
 					{
+						data.oomRetreatSteps = 0; // clear of the fight: the next one counts its steps afresh (FPC-714)
 						startRest(mage);
 						data.resting = true;
 					}
@@ -812,7 +817,7 @@ final class PhantomHunterDriver
 	 */
 	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now)
 	{
-		return kiteBack(mage, focus, data, now, KITE_STEP, false);
+		return kiteBack(mage, focus, data, now, KITE_STEP, false, KITE_TRIGGER_RANGE);
 	}
 
 	/**
@@ -836,8 +841,13 @@ final class PhantomHunterDriver
 		{
 			return false; // a monster that shoots or casts: no room to win by stepping back
 		}
-		final int step = HotFightRules.archerStep(archer.calculateDistance2D(focus), archer.getPhysicalAttackRange(), PhantomPartyManager.ARCHER_RANGE_MARGIN, KITE_STEP);
-		if ((step <= 0) || !kiteBack(archer, focus, data, now, step, true))
+		if (archer.isCastingNow() || archer.isAttackingNow())
+		{
+			return false; // a shot or a cast under way is not thrown away for a step (FPC-714)
+		}
+		final int reach = archer.getPhysicalAttackRange();
+		final int step = HotFightRules.archerStep(archer.calculateDistance2D(focus), reach, PhantomPartyManager.ARCHER_RANGE_MARGIN, KITE_STEP);
+		if ((step <= 0) || !kiteBack(archer, focus, data, now, step, true, HotFightRules.archerTrigger(reach, PhantomPartyManager.ARCHER_RANGE_MARGIN)))
 		{
 			return false;
 		}
@@ -853,9 +863,9 @@ final class PhantomHunterDriver
 	 * @param step how far
 	 * @param pathChecked whether the whole path must be clear in geodata (not only the end point valid)
 	 */
-	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now, int step, boolean pathChecked)
+	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now, int step, boolean pathChecked, int trigger)
 	{
-		if ((now < data.nextKiteAt) || (mage.calculateDistance2D(focus) > KITE_TRIGGER_RANGE) || (focus.getTarget() != mage))
+		if ((now < data.nextKiteAt) || (mage.calculateDistance2D(focus) > trigger) || (focus.getTarget() != mage))
 		{
 			return false;
 		}
@@ -888,6 +898,10 @@ final class PhantomHunterDriver
 			{
 				return false; // it would back into another monster
 			}
+			if (pathChecked && (other != focus) && !other.isDead() && other.isAggressive() && (other.getTarget() != mage) && (Math.abs(other.getZ() - mage.getZ()) <= OTHER_FLOOR_Z) && (HotFightRules.segmentDistance(mage.getX(), mage.getY(), destination.getX(), destination.getY(), other.getX(), other.getY()) < (other.getAggroRange() + 100)))
+			{
+				return false; // its way back crosses another monster's aggro (FPC-714)
+			}
 		}
 		data.kiteSteps++;
 		data.nextKiteAt = now + KITE_PAUSE;
@@ -899,13 +913,15 @@ final class PhantomHunterDriver
 
 	/**
 	 * An out of mana living caster that could not get away: it turns on the nearest monster hitting it and swings its weapon, with its
-	 * auto potion on. Once nothing hits it, the out of mana branch sits it down to rest as before.
+	 * auto potion on. Once nothing hits it, the out of mana branch sits it down to rest as before. It looks as far as "under attack" does
+	 * (FPC-714: it looked only within 700 for an attacker seen within 1500).
+	 * @return whether it found the monster to fight back
 	 */
-	private void oomFightBack(Player mage, PhantomData data)
+	private boolean oomFightBack(Player mage, PhantomData data)
 	{
 		Monster attacker = null;
 		double best = Double.MAX_VALUE;
-		for (Monster monster : World.getInstance().getVisibleObjectsInRange(mage, Monster.class, REST_DANGER_RANGE))
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(mage, Monster.class, LIVING_ATTACKER_RANGE))
 		{
 			if (!monster.isDead() && (monster.getTarget() == mage) && monster.isAutoAttackable(mage))
 			{
@@ -919,7 +935,7 @@ final class PhantomHunterDriver
 		}
 		if (attacker == null)
 		{
-			return;
+			return false; // nothing found hitting it after all: it backs off as before
 		}
 		AutoUseTaskManager.getInstance().startAutoUseTask(mage);
 		if ((mage.getTarget() != attacker) || (mage.getAI().getIntention() != Intention.ATTACK))
@@ -931,6 +947,7 @@ final class PhantomHunterDriver
 			mage.setTarget(attacker);
 			mage.getAI().setIntention(Intention.ATTACK, attacker);
 		}
+		return true;
 	}
 
 	/** Kites a mage one short step directly away from the nearest mob so it can break off and rest when OOM. */
@@ -1768,8 +1785,11 @@ final class PhantomHunterDriver
 		final boolean v2 = PhantomHunterV2.on(data);
 		Monster bestV2 = null;
 		double bestScore = -1;
+		double bestDeath = 0;
 		boolean restHelps = false;
 		boolean refused = false;
+		double needHp = 0;
+		double needMp = 0;
 		final long now = System.currentTimeMillis();
 		for (int i = 0; (i < candidates.size()) && (i < AGGRO_CANDIDATES); i++)
 		{
@@ -1784,10 +1804,16 @@ final class PhantomHunterDriver
 					{
 						bestScore = verdict.score();
 						bestV2 = candidate;
+						bestDeath = verdict.death();
 					}
 				}
 				else
 				{
+					if (verdict.restedAllowed() && (!restHelps || ((verdict.needHp() + verdict.needMp()) < (needHp + needMp))))
+					{
+						needHp = verdict.needHp(); // the easiest fight a rest opens: it rests to that and no further (FPC-714)
+						needMp = verdict.needMp();
+					}
 					restHelps |= verdict.restedAllowed();
 					refused = true;
 					PhantomHunterV2.noteRefused(phantom, data, candidate, verdict, now);
@@ -1812,12 +1838,19 @@ final class PhantomHunterDriver
 			_mgr.phantomHunterV2().scanned(phantom, data, (bestV2 != null) || (best != null), refused && !restHelps, now);
 			if (bestV2 != null)
 			{
+				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.PICK, bestV2.getName() + " lvl " + bestV2.getLevel() + ", pulls " + aggroPulled(bestV2, nearby).size() + ", death chance " + PhantomHunterV2.percent(bestDeath));
 				return bestV2;
 			}
 			if ((best == null) && restHelps)
 			{
 				data.v2RestWantedAt = now; // PhantomHunterV2 sits it down on its next second
+				data.v2NeedHp = needHp;
+				data.v2NeedMp = needMp;
 			}
+		}
+		if ((best != null) && (data != null) && (data.livingBotId != 0) && !data.autopilot)
+		{
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.PICK, best.getName() + " lvl " + best.getLevel() + ", pulls " + bestPulled + (v2 ? ", not in its book yet" : ""));
 		}
 		return best;
 	}
@@ -2068,7 +2101,10 @@ final class PhantomHunterDriver
 		}
 		if ((data.livingBotId != 0) && !data.autopilot)
 		{
-			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.KILL, "HP " + Math.round(phantom.getCurrentHpPercent()) + "%, MP " + Math.round(phantom.getCurrentMpPercent()) + "%");
+			final long exp = phantom.getExp();
+			final long gained = (data.hotExpSeen > 0) ? Math.max(0, exp - data.hotExpSeen) : 0;
+			data.hotExpSeen = exp;
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.KILL, "HP " + Math.round(phantom.getCurrentHpPercent()) + "%, MP " + Math.round(phantom.getCurrentMpPercent()) + "%, exp " + gained);
 		}
 		phantom.setTarget(null);
 		data.huntPauseUntil = now + Rnd.get((int) POST_KILL_DELAY_MIN, (int) POST_KILL_DELAY_MAX);

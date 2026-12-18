@@ -14,6 +14,10 @@ broken line
 2026-12-18 12:00:00\tV2\tAria\t21\tKILL\tHP 95%, MP 60%
 2026-12-18 12:30:00\tV2\tAria\t21\tREST\tHP 60%, stands at 95%
 2026-12-18 13:00:00\tV2\tBran\t22\tRUN\tWolf, death chance 30.0%
+2026-12-18 13:00:00\tV2\t-\t0\tTIME\thunting=7200 resting=1800 fighting=3600 idle=1800
+2026-12-18 13:01:00\tV2\tBran\t22\tPICK\tWolf lvl 22, pulls 0, death chance 1.5%
+2026-12-18 13:02:00\tV2\tBran\t22\tPOTION\t2 at 40% HP
+2026-12-18 13:03:00\tV2\tBran\t22\tKILL\tHP 70%, MP 50%, exp 1000
 """
 
 
@@ -32,6 +36,17 @@ class HotHuntingSummaryTest(unittest.TestCase):
         self.assertEqual(self.modes["CLASSIC"]["deaths"]["Aria"], 1)
         self.assertEqual(self.modes["V2"]["counts"]["RUN"], 1)
         self.assertEqual(self.modes["CLASSIC"]["kill_hp"], [80, 40])
+
+    def test_bot_hours(self):
+        v2 = self.modes["V2"]
+        self.assertEqual(v2["seconds"]["hunting"], 7200)
+        self.assertEqual(v2["potions"], 2)
+        self.assertEqual(v2["exp"], 1000)
+        self.assertEqual(v2["counts"]["TIME"], 0)
+        text = summary.report(self.modes)
+        self.assertIn("per active bot hour (2.0 bot hours): kills 1.0", text)
+        self.assertIn("resting 25%", text)
+        self.assertIn("expected deaths 0.01", text)
 
     def test_report(self):
         text = summary.report(self.modes)

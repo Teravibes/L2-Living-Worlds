@@ -78,6 +78,7 @@ import org.l2jmobius.gameserver.managers.PhantomWeaponSets.WeaponKind;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
+import org.l2jmobius.gameserver.livingpop.HotDecisionLog;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotSpares;
 import org.l2jmobius.gameserver.livingpop.BotStores;
@@ -1226,6 +1227,13 @@ public class PhantomManager implements IXmlReader
 		// Phase 2: when it last had a fight (its held spot searches after HotSearchSeconds without one), and the spot it is tallying: fights it
 		// ran from and scans that found only fights it would lose, in a row, toward leaving the spot.
 		volatile long v2LastFightAt;
+		// FPC-714: the HP and MP shares the easiest fight a rest opens needs (a resting V2 hunter stands at no less), and whether its run checks
+		// its route for other monsters.
+		volatile double v2NeedHp;
+		volatile double v2NeedMp;
+		boolean v2Run;
+		long v2PotionsCarried = -1;
+		long hotExpSeen; // its experience at its last kill, for the hot hunting log's exp per kill (both hunts)
 		Location v2Spot;
 		int v2SpotRuns;
 		int v2RefusedScans;
@@ -4481,33 +4489,26 @@ public class PhantomManager implements IXmlReader
 					{
 						endRest(phantom);
 						data.resting = false;
+						if (living && !danger && !data.autopilot)
+						{
+							HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.STAND, "rested to " + Math.round(phantom.getCurrentHpPercent()) + "% HP, " + Math.round(phantom.getCurrentMpPercent()) + "% MP");
+						}
 					}
 				}
 				else if (!v2Rest && !danger && ((data.restWalkUntil != 0) || (phantom.getCurrentHpPercent() < (living ? LIVING_REST_SIT_PERCENT : REST_SIT_PERCENT)) || (phantom.getCurrentMpPercent() < (living ? LIVING_REST_MP_SIT_PERCENT : REST_MP_SIT_PERCENT))))
 				{
 					// A solo living bot walks to its spot's rest point first (cold sim 4.0 step 1; the cold loop walks there too).
-					final Location restPoint = (living && (partyLeader == null) && (_livingRestPoint != null)) ? _livingRestPoint.apply(phantom) : null;
-					if ((restPoint != null) && (phantom.calculateDistance2D(restPoint) > REST_POINT_ARRIVE) && ((data.restWalkUntil == 0) || (now < data.restWalkUntil)))
+					if (living && (partyLeader == null) && walkToRestPoint(phantom, data, now))
 					{
-						if (data.restWalkUntil == 0)
-						{
-							data.restWalkUntil = now + REST_WALK_GIVE_UP_MS;
-							if (phantom.isAutoPlaying())
-							{
-								AutoPlayTaskManager.getInstance().stopAutoPlay(phantom);
-							}
-							phantom.setTarget(null);
-						}
-						if (!phantom.isMoving())
-						{
-							phantom.setRunning();
-							phantom.getAI().setIntention(Intention.MOVE_TO, restPoint);
-						}
 						continue;
 					}
 					data.restWalkUntil = 0;
 					startRest(phantom);
 					data.resting = true;
+					if (living && !data.autopilot)
+					{
+						HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.REST, "HP " + Math.round(phantom.getCurrentHpPercent()) + "%, MP " + Math.round(phantom.getCurrentMpPercent()) + "%");
+					}
 				}
 				else if (active)
 				{
@@ -4520,7 +4521,7 @@ public class PhantomManager implements IXmlReader
 					{
 						phantom.setTarget(null);
 						data.idleTargetTicks = 0;
-						if (data.mage && (phantom.getCurrentMpPercent() < MAGE_CAST_MP_PERCENT) && !phantom.isInCombat() && !isMonsterNear(phantom))
+						if (!v2Rest && data.mage && (phantom.getCurrentMpPercent() < MAGE_CAST_MP_PERCENT) && !phantom.isInCombat() && !isMonsterNear(phantom))
 						{
 							startRest(phantom);
 							data.resting = true;
@@ -4536,7 +4537,7 @@ public class PhantomManager implements IXmlReader
 				else if (!data.resting && !danger && (phantom.getTarget() == null))
 				{
 					data.idleTargetTicks = 0;
-					if (v2Rest && ((now - data.v2RestWantedAt) < 5_000L))
+					if (v2Rest && (((now - data.v2RestWantedAt) < 5_000L) || (data.restWalkUntil != 0)))
 					{
 						continue; // nothing near is safe to fight until it has rested: PhantomHunterV2 sits it down, no roaming off
 					}
@@ -4555,6 +4556,35 @@ public class PhantomManager implements IXmlReader
 				LOGGER.warning(getClass().getSimpleName() + ": Supervise error for " + phantom.getName() + ": " + e.getMessage());
 			}
 		}
+	}
+
+	/**
+	 * A solo living bot about to rest walks to its spot's rest point first (cold sim 4.0 step 1), giving up after REST_WALK_GIVE_UP_MS.
+	 * @return {@code true} while it walks there (it sits once it arrives or gives up)
+	 */
+	boolean walkToRestPoint(Player phantom, PhantomData data, long now)
+	{
+		final Location restPoint = (_livingRestPoint != null) ? _livingRestPoint.apply(phantom) : null;
+		if ((restPoint != null) && (phantom.calculateDistance2D(restPoint) > REST_POINT_ARRIVE) && ((data.restWalkUntil == 0) || (now < data.restWalkUntil)))
+		{
+			if (data.restWalkUntil == 0)
+			{
+				data.restWalkUntil = now + REST_WALK_GIVE_UP_MS;
+				if (phantom.isAutoPlaying())
+				{
+					AutoPlayTaskManager.getInstance().stopAutoPlay(phantom);
+				}
+				phantom.setTarget(null);
+			}
+			if (!phantom.isMoving())
+			{
+				phantom.setRunning();
+				phantom.getAI().setIntention(Intention.MOVE_TO, restPoint);
+			}
+			return true;
+		}
+		data.restWalkUntil = 0;
+		return false;
 	}
 
 	/** See {@link PhantomLivingAdapter#livingPartyLeader}. */

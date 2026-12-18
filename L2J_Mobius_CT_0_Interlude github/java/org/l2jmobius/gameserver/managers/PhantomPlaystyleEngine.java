@@ -153,6 +153,8 @@ public class PhantomPlaystyleEngine
 		public volatile Set<Integer> skippedSetups = Set.of();
 		/** Hot hunting 2.0 (HotSkillValue): among the damage ROTATION casts the playstyle allows now, {@link #pick} takes the best value, not the first. */
 		public volatile boolean valueOrder;
+		/** With {@link #valueOrder}: whether its MP is priced as sitting time (a class that sits for MP); else MP is free (FPC-714). */
+		public volatile boolean valueRestMp = true;
 		final PhantomCombatController.State combat = new PhantomCombatController.State();
 		// Once-per-target ledger: skill ids already spent, per target object id. An LRU bounded map (not a single
 		// current-target set) so a boss -> add -> boss switch does NOT reopen OPENER/ONCE_PER_TARGET on the boss.
@@ -493,7 +495,7 @@ public class PhantomPlaystyleEngine
 				candidate.attackAfterMs = caster ? 0 : entry.attackAfterMs;
 				if (state.valueOrder && !selfCast && (entry.use == Use.ROTATION))
 				{
-					candidate.value = skillValue(npc, focus, skill);
+					candidate.value = skillValue(npc, focus, skill, state.valueRestMp);
 				}
 				// Skill value orders only damage casts of the same weight the playstyle already allows; anything else keeps the authored order.
 				final boolean byValue = (best != null) && (candidate.priority == best.priority) && Double.isFinite(candidate.value) && Double.isFinite(best.value);
@@ -529,9 +531,9 @@ public class PhantomPlaystyleEngine
 	private static CastAction choose(Player npc, Creature focus, PlayState state, boolean healerReady, boolean underAttack, int reserve, String role, boolean probe)
 	{
 		final CastAction authored = pick(npc, focus, state, healerReady, underAttack, reserve, role, probe);
-		if ((authored != null) && (!FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER || (authored.priority > 100)))
+		if ((authored != null) && (!FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER || (authored.priority > 100) || Double.isFinite(authored.value)))
 		{
-			return authored;
+			return authored; // a skill value ordered cast is not overridden by the fallback's older score (FPC-714)
 		}
 		final CastAction baseline = pickFallback(npc, focus, state, reserve, role, underAttack, probe);
 		return ((baseline != null) && ((authored == null) || (baseline.preference > authored.preference))) ? baseline : authored;
@@ -708,7 +710,7 @@ public class PhantomPlaystyleEngine
 	 * time sitting to get it back ({@link HotFightRules#skillValue}).
 	 * @return damage a second, or -infinity for a skill that does no ordinary damage
 	 */
-	private static double skillValue(Player npc, Creature focus, Skill skill)
+	private static double skillValue(Player npc, Creature focus, Skill skill, boolean restMp)
 	{
 		final double power = skill.getPower(npc, focus, focus instanceof Player, focus instanceof Monster);
 		if ((power <= 0) || !ordinaryAttack(skill))
@@ -721,7 +723,7 @@ public class PhantomPlaystyleEngine
 		// running 0.7 (Formulas.calcMpRegen).
 		final double now = npc.isSitting() ? 1.5 : (!npc.isMoving() ? 1.1 : (npc.isRunning() ? 0.7 : 1.0));
 		final double sittingPerSecond = (Formulas.calcMpRegen(npc) * (1.5 / now) * 1000) / Math.max(1, Formulas.getRegeneratePeriod(npc));
-		return HotFightRules.skillValue(damage, castMs, PhantomCombatActions.mpCost(npc, skill), sittingPerSecond);
+		return HotFightRules.skillValue(damage, castMs, restMp ? PhantomCombatActions.mpCost(npc, skill) : 0, sittingPerSecond);
 	}
 
 	/** One ordinary weapon hit, from the core's base formula. Crits, resists and proc effects are not predicted. */

@@ -1233,6 +1233,10 @@ public class PhantomManager implements IXmlReader
 		volatile double v2NeedMp;
 		boolean v2Run;
 		long v2PotionsCarried = -1;
+		final long[] v2PotionCounts = new long[3]; // each of LIVING_POTION_IDS at the last second, and the last one drunk and when (FPC-716)
+		int v2PotionDrunkId;
+		long v2PotionDrunkAt;
+		volatile long v2PricedAt; // FPC-716: when V2 last decided its heals (the Classic self heal stays off only within a second or so of it)
 		long hotExpSeen; // its experience at its last kill, for the hot hunting log's exp per kill (both hunts)
 		Location v2Spot;
 		int v2SpotRuns;
@@ -1849,8 +1853,8 @@ public class PhantomManager implements IXmlReader
 	/** See {@link PhantomLivingAdapter#livingSelfHeal}. */
 	void livingSelfHeal()
 	{
+		_phantomHunterV2.tick(); // hot hunting 2.0's danger order and rest first, so the Classic heal knows whether V2 decided this second
 		phantomLivingAdapter().livingSelfHeal();
-		_phantomHunterV2.tick(); // hot hunting 2.0's danger order and rest, on the same second (nothing while Classic)
 	}
 
 	/** See {@link PhantomLivingAdapter#livingMoveTo}. */

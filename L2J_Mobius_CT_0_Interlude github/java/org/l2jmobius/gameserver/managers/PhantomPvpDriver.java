@@ -1359,7 +1359,10 @@ final class PhantomPvpDriver
 				{
 					continue;
 				}
-				if (HotFightRules.segmentDistance(phantom.getX(), phantom.getY(), end.getX(), end.getY(), monster.getX(), monster.getY()) < (monster.getAggroRange() + RUN_AGGRO_MARGIN))
+				final double reach = monster.getAggroRange() + RUN_AGGRO_MARGIN;
+				final double from = Math.hypot(monster.getX() - phantom.getX(), monster.getY() - phantom.getY());
+				// Already inside its reach, only a step that ends nearer to it is refused (FPC-716: every way out was refused, also straight away).
+				if ((from < reach) ? (Math.hypot(monster.getX() - end.getX(), monster.getY() - end.getY()) < from) : (HotFightRules.segmentDistance(phantom.getX(), phantom.getY(), end.getX(), end.getY(), monster.getX(), monster.getY()) < reach))
 				{
 					blocked = true;
 					break;

@@ -1262,9 +1262,9 @@ final class PhantomLivingAdapter
 				{
 					continue;
 				}
-				if (PhantomHunterV2.on(data))
+				if (PhantomHunterV2.on(data) && ((System.currentTimeMillis() - data.v2PricedAt) < 1_500L))
 				{
-					continue; // a V2 hunter's heals are priced by PhantomHunterV2 (FPC-714: this one fired first and took the choice)
+					continue; // V2 priced its heal this second (FPC-714); when it could not (no book yet, not hunting) the Classic heal stays (FPC-716)
 				}
 				if (phantom.getCurrentHpPercent() >= LIVING_SELF_HEAL_PERCENT)
 				{
@@ -3021,9 +3021,16 @@ final class PhantomLivingAdapter
 	private static void notePotionsDrunk(Player phantom, PhantomData data)
 	{
 		long carried = 0;
-		for (int id : LIVING_POTION_IDS)
+		for (int i = 0; i < LIVING_POTION_IDS.length; i++)
 		{
-			carried += phantom.getInventory().getInventoryItemCount(id, -1);
+			final long count = phantom.getInventory().getInventoryItemCount(LIVING_POTION_IDS[i], -1);
+			carried += count;
+			if ((data.v2PotionCounts[i] > count) && ((data.v2PotionCounts[i] - count) <= 3))
+			{
+				data.v2PotionDrunkId = LIVING_POTION_IDS[i]; // the one still healing (FPC-716: V2 counts what is left of it)
+				data.v2PotionDrunkAt = System.currentTimeMillis();
+			}
+			data.v2PotionCounts[i] = count;
 		}
 		final long before = data.v2PotionsCarried;
 		data.v2PotionsCarried = carried;
@@ -3041,6 +3048,12 @@ final class PhantomLivingAdapter
 			final int id = LIVING_POTION_IDS[fighting ? (LIVING_POTION_IDS.length - 1 - i) : i];
 			if (phantom.getInventory().getInventoryItemCount(id, -1) > 0)
 			{
+				// In a fight the strongest one off its reuse, the one V2's death chance counts (FPC-716: it picked the strongest on its reuse).
+				final Item item = phantom.getInventory().getItemByItemId(id);
+				if (fighting && (item != null) && (phantom.getItemRemainingReuseTime(item.getObjectId()) > 0) && (i < (LIVING_POTION_IDS.length - 1)))
+				{
+					continue;
+				}
 				if (phantom.getAutoUseSettings().getAutoPotionItem() != id)
 				{
 					phantom.getAutoUseSettings().setAutoPotionItem(id);

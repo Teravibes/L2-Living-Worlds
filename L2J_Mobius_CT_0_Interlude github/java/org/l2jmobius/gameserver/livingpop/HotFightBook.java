@@ -270,13 +270,23 @@ public final class HotFightBook
 	}
 
 	/**
-	 * A party healer's HP a second on a patient over a fight, by the cold party's rule (ColdParty.healPerSecond: its best heal for others,
-	 * as often as the pace, cast time, reuse and its MP over the window allow).
+	 * A party healer's heal on the holder over a fight (FPC-716): one cast's power from the heal skill, read without casting it (FPC-715 cast it
+	 * for real on the live holder to measure it), its pace, and casts its MP now plus regen pays for.
+	 * @param healer the healer
+	 * @param mp the MP it starts with (its MP now, or its max when judged rested)
+	 * @param windowMs the fight's length
 	 * @return HP a second, 0 when it has no heal for others
 	 */
-	public static double partyHealPerSecond(org.l2jmobius.gameserver.model.actor.Player healer, org.l2jmobius.gameserver.model.actor.Player patient, long windowMs)
+	public static double partyHealPerSecond(org.l2jmobius.gameserver.model.actor.Player healer, double mp, long windowMs)
 	{
-		return ColdParty.healPerSecond(healer, patient, Math.max(1000L, windowMs));
+		final org.l2jmobius.gameserver.model.skill.Skill heal = ColdParty.healFor(healer);
+		if (heal == null)
+		{
+			return 0;
+		}
+		final double every = Math.max(ColdRotation.castMs(healer, heal), ColdRotation.reuseMs(healer, heal));
+		final double regen = org.l2jmobius.gameserver.model.stats.Formulas.calcMpRegen(healer) / ColdLoop.REGEN_TICK_S;
+		return HotFightRules.healerPerSecond(LivingPopulationRaidRuntime.healPower(heal), every, org.l2jmobius.gameserver.managers.PhantomCombatActions.mpCost(healer, heal), mp, regen, Math.max(1000L, windowMs));
 	}
 
 	/** @return how many books are held (for the status line) */

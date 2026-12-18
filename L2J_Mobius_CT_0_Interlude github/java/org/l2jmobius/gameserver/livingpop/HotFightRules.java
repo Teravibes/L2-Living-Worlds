@@ -186,6 +186,29 @@ public final class HotFightRules
 	}
 
 	/**
+	 * A party healer's heal on its MP terms (FPC-716): as many casts as the window allows at its pace, and no more than its MP now plus its
+	 * regen over the window pays for.
+	 * @param perCast HP one cast gives
+	 * @param everyMs the time between casts (its cast time or reuse, at least a second)
+	 * @param cost MP a cast costs
+	 * @param mp the MP it starts with
+	 * @param regenPerSecond its MP regen a second
+	 * @param windowMs the fight's length
+	 * @return HP a second over the window
+	 */
+	public static double healerPerSecond(double perCast, double everyMs, double cost, double mp, double regenPerSecond, double windowMs)
+	{
+		if ((perCast <= 0) || (windowMs <= 0))
+		{
+			return 0;
+		}
+		final double seconds = windowMs / 1000.0;
+		final double byTime = windowMs / Math.max(1000, everyMs);
+		final double casts = (cost > 0) ? Math.min(byTime, Math.max(0, mp + (regenPerSecond * seconds)) / cost) : byTime;
+		return (Math.floor(casts) * perCast) / seconds;
+	}
+
+	/**
 	 * @param deathChance the fight's death chance from the HP it has now
 	 * @param settings the settings
 	 * @return whether it may start the fight

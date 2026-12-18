@@ -177,6 +177,10 @@ public class HotFightRulesTest
 		check("a healer's MP does not split the pack", HotFightRules.composeParty(lowHealer, 0, java.util.List.of(new HotFightRules.PartyPart(two, 3, 1))).ms() == 20_000);
 		final HotFightRules.Total queued = HotFightRules.composeParty(swingers, 1, java.util.List.of(new HotFightRules.PartyPart(two, 1, 1), new HotFightRules.PartyPart(two, 1, 1)));
 		check("the second monster hits the holder while the party kills the first", queued.taken() == (50 + 50 + 50));
+		check("a healer with no MP and no regen heals nothing", HotFightRules.healerPerSecond(300, 3000, 50, 0, 0, 30_000) == 0);
+		check("a healer heals only as many casts as its MP pays for", HotFightRules.healerPerSecond(300, 3000, 50, 100, 0, 30_000) == ((2 * 300) / 30.0));
+		check("a full healer heals at its pace", HotFightRules.healerPerSecond(300, 3000, 50, 1000, 0, 30_000) == ((10 * 300) / 30.0));
+		check("its regen over the fight pays for more", HotFightRules.healerPerSecond(300, 3000, 50, 0, 5, 30_000) == ((3 * 300) / 30.0));
 	}
 
 	private static void check(String name, boolean ok)

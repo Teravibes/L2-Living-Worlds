@@ -38,6 +38,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/WarBattleRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/buylist/BuyListBots.java"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/data/xsd/buylist.xsd"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/spawns/SpawnSpread.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java"
@@ -93,6 +95,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/WarBattleRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/buylist/BuyListBots.java"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/data/xsd/buylist.xsd"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/spawns/SpawnSpread.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java"
@@ -167,6 +171,7 @@ jobs:
             "java/org/l2jmobius/gameserver/handler/StockBoard.java" \
             "java/org/l2jmobius/gameserver/handler/CommunityBoardOverrides.java" \
             "java/org/l2jmobius/gameserver/managers/PlayerGearRules.java" \
+            "java/org/l2jmobius/gameserver/model/buylist/BuyListBots.java" \
             "java/org/l2jmobius/gameserver/model/stats/HitChance.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java" \
@@ -411,6 +416,7 @@ jobs:
           java -cp build/test-classes EnchantRatesTest
           java -cp build/test-classes AbnormalMezGroupTest
           java -cp build/test-classes PlayerGearRulesTest
+          java -cp build/test-classes BuyListBotsTest
           java -cp build/test-classes QuestBookTest
           java -cp build/test-classes WeaponRulesTest
           java -cp build/test-classes ArmorRulesTest

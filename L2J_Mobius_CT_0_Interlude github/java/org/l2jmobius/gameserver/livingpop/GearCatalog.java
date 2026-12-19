@@ -1137,6 +1137,20 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 
 	private volatile Map<Integer, Long> _vendorPrices;
 
+	/** @return the buylists bots may use: every list except those whose xml says bots="false" */
+	static List<BuyListHolder> botLists(Collection<BuyListHolder> all)
+	{
+		final List<BuyListHolder> out = new ArrayList<>();
+		for (BuyListHolder holder : all)
+		{
+			if (holder.isBotsAllowed())
+			{
+				out.add(holder);
+			}
+		}
+		return out;
+	}
+
 	/**
 	 * @param itemId any item
 	 * @return the lowest price a town vendor sells it at (the buylists whose merchants stand in the world), or 0 when none does
@@ -1148,7 +1162,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 		if (prices == null)
 		{
 			prices = new HashMap<>();
-			for (BuyListHolder holder : BuyListData.getInstance().getBuyLists())
+			for (BuyListHolder holder : botLists(BuyListData.getInstance().getBuyLists()))
 			{
 				if ((holder.getNpcsAllowed() == null) || merchantSpots(holder.getNpcsAllowed()).isEmpty())
 				{
@@ -1212,7 +1226,7 @@ public class GearCatalog implements LivingGear.Items, ColdLife.GearShop
 			return lists;
 		}
 		lists = new ArrayList<>();
-		for (BuyListHolder holder : BuyListData.getInstance().getBuyLists())
+		for (BuyListHolder holder : botLists(BuyListData.getInstance().getBuyLists()))
 		{
 			if (holder.getNpcsAllowed() == null)
 			{

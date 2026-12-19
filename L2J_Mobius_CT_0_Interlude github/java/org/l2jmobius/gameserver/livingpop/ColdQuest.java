@@ -1104,6 +1104,11 @@ public final class ColdQuest
 	 * a split ground's nearest area can hold one spawn of the quest monster while the area beside it holds ten.
 	 */
 	private static final double HOLDER_SLACK = 6_000;
+	/**
+	 * FPC-722: how much farther than the nearest holder another may be and still take a share of the bots, when they are spread: the five areas
+	 * of Plains of the Lizardmen lie within 12,000 of each other, while the area holding the most is 4,000 from the Trial of Duty's ground.
+	 */
+	private static final double SPREAD_SLACK = 12_000;
 
 	/**
 	 * @param catalog the catalog
@@ -1113,6 +1118,19 @@ public final class ColdQuest
 	 *         many); else the nearest zone (the walk to the real spawns is not modelled); null for a ground on the spot
 	 */
 	public static ZoneCatalog.Zone zoneOf(ZoneCatalog catalog, Ground ground)
+	{
+		return zoneOf(catalog, ground, 0L);
+	}
+
+	/**
+	 * FPC-722: the same, spread over the bots. With a seed (a bot's id), each holder no more than {@link #SPREAD_SLACK} farther than the nearest is
+	 * picked with a chance in proportion to the spawns of the ground's monsters it lists, the same pick for the same bot every time. 45 of 55 bots on
+	 * second class quests hunted the 9 Leto Lizardmen of Plains of the Lizardmen Area 5 (the area listing the most), while Areas 1, 2 and 4 listing 10
+	 * more stood nearly empty.
+	 * @param seed the bot's id, or 0 for the area listing the most (as before)
+	 * @return see {@link #zoneOf(ZoneCatalog, Ground)}
+	 */
+	public static ZoneCatalog.Zone zoneOf(ZoneCatalog catalog, Ground ground, long seed)
 	{
 		if ((ground == null) || (ground.at() == null))
 		{
@@ -1156,15 +1174,46 @@ public final class ColdQuest
 		}
 		ZoneCatalog.Zone holder = null;
 		double[] top = null;
+		double total = 0;
 		for (int i = 0; i < holders.size(); i++)
 		{
 			final double[] h = held.get(i);
+			if (h[0] <= (nearestHolder + SPREAD_SLACK))
+			{
+				total += h[1];
+			}
 			if ((h[0] <= (nearestHolder + HOLDER_SLACK)) && ((top == null) || (h[1] > top[1]) || ((h[1] == top[1]) && (h[0] < top[0]))))
 			{
 				holder = holders.get(i);
 				top = h;
 			}
 		}
+		if ((seed != 0L) && (total > 0))
+		{
+			double roll = spreadRoll(seed, ground.at()) * total;
+			for (int i = 0; i < holders.size(); i++)
+			{
+				final double[] h = held.get(i);
+				if ((h[0] <= (nearestHolder + SPREAD_SLACK)) && (h[1] > 0))
+				{
+					roll -= h[1];
+					if (roll < 0)
+					{
+						return holders.get(i);
+					}
+				}
+			}
+		}
 		return (holder != null) ? holder : best;
+	}
+
+	/** @return a number in [0, 1) fixed by the bot and the ground (a mix of both), so the same bot picks the same area for the same hunt */
+	static double spreadRoll(long seed, Point at)
+	{
+		long z = seed ^ (((long) at.x() * 0x9E3779B97F4A7C15L) + ((long) at.y() * 0xC2B2AE3D27D4EB4FL));
+		z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+		z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+		z = z ^ (z >>> 31);
+		return (z >>> 11) * 0x1.0p-53;
 	}
 }

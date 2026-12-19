@@ -554,7 +554,7 @@ public final class BotParties
 		{
 			huntVotes.merge(member.getZone(), 1, Integer::sum);
 			final ColdQuest.Task task = ((quests == null) || (member.getQuestSkipAt() > 0L)) ? null : ColdQuest.current(quests, ColdLife.questState(member, quests));
-			final ZoneCatalog.Zone questZone = ((task != null) && task.hunt() && (task.ground() != null)) ? ColdQuest.zoneOf(catalog, task.ground()) : null;
+			final ZoneCatalog.Zone questZone = ((task != null) && task.hunt() && (task.ground() != null)) ? ColdQuest.zoneOf(catalog, task.ground(), member.getId()) : null; // the area its own quest hunt picks (FPC-722)
 			if (questZone != null)
 			{
 				questZones.put(member, questZone.name());

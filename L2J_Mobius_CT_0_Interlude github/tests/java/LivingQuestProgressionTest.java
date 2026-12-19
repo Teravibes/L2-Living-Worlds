@@ -879,6 +879,33 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 				lizards = oracle.tasks().get(i);
 			}
 		}
+		// FPC-722: bots on one quest hunt spread over the areas that list its monsters, each bot always to the same one.
+		final ColdQuest.Plan duty = actual.plan(212);
+		ColdQuest.Task leto = null;
+		for (int i = 0; (duty != null) && (i < duty.tasks().size()); i++)
+		{
+			if (duty.tasks().get(i).hunt() && (duty.tasks().get(i).ground() != null) && duty.tasks().get(i).ground().counts().containsKey(20578))
+			{
+				leto = duty.tasks().get(i);
+			}
+		}
+		check("the Trial of Duty's Leto Lizardman hunt is found", leto != null);
+		if (leto != null)
+		{
+			final String most = ColdQuest.zoneOf(shipped, leto.ground()).name();
+			final java.util.Map<String, Integer> spread = new java.util.HashMap<>();
+			boolean same = true;
+			for (long id = 1; id <= 1000; id++)
+			{
+				final String zone = ColdQuest.zoneOf(shipped, leto.ground(), id).name();
+				spread.merge(zone, 1, Integer::sum);
+				same &= zone.equals(ColdQuest.zoneOf(shipped, leto.ground(), id).name());
+			}
+			check("without a bot, the area listing the most (" + most + ")", most.startsWith("Plains of the Lizardmen"));
+			check("1000 bots spread over the plains' areas " + spread, spread.size() >= 3);
+			check("the area listing the most takes no more than its share", spread.getOrDefault(most, 0) < 800);
+			check("each bot always gets the same area", same);
+		}
 		check("the Elven Oracle's lizardmen hunt is found", lizards != null);
 		if (lizards != null)
 		{

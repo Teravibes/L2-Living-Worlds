@@ -32,6 +32,7 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.livingpop.ColdRotation;
 import org.l2jmobius.gameserver.livingpop.HotDecisionLog;
 import org.l2jmobius.gameserver.livingpop.HotFightBook;
+import org.l2jmobius.gameserver.livingpop.HotFightLearning;
 import org.l2jmobius.gameserver.livingpop.HotFightRules;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
 import org.l2jmobius.gameserver.model.Location;
@@ -460,6 +461,18 @@ final class PhantomHunterV2
 	 */
 	static HotFightRules.Total fight(Player phantom, HotFightBook.Book book, Monster target, List<Monster> others, double mp, double share)
 	{
+		return fight(phantom, book, target, others, mp, share, true);
+	}
+
+	/**
+	 * @param learned whether each type's HP cost is corrected by what its real fights taught (FPC-720); false gives the raw book, the one
+	 *            real fights are measured against
+	 * @see #fight(Player, HotFightBook.Book, Monster, List, double, double)
+	 */
+	static HotFightRules.Total fight(Player phantom, HotFightBook.Book book, Monster target, List<Monster> others, double mp, double share, boolean learned)
+	{
+		final PhantomData data = learned ? PhantomManager.getInstance()._phantoms.get(phantom.getObjectId()) : null;
+		final long botId = (data == null) ? 0 : data.livingBotId;
 		final boolean pet = phantom.getSummon() != null;
 		final HotFightBook.Entry first = book.entry(target.getId());
 		if (first == null)
@@ -480,12 +493,128 @@ final class PhantomHunterV2
 				same++;
 				continue; // fought together with the target as a pack
 			}
-			rests.add(new HotFightRules.Part(entry.fights(pet), 1, Math.max(0.05, other.getCurrentHp() / Math.max(1, other.getMaxHp()))));
+			rests.add(new HotFightRules.Part(scaled(entry.fights(pet), botId, other.getId()), 1, Math.max(0.05, other.getCurrentHp() / Math.max(1, other.getMaxHp()))));
 		}
 		final List<HotFightRules.Part> parts = new ArrayList<>();
-		parts.add(new HotFightRules.Part(first.fights(pet), same, share));
+		parts.add(new HotFightRules.Part(scaled(first.fights(pet), botId, target.getId()), same, share));
 		parts.addAll(rests);
 		return HotFightRules.compose(parts, mp);
+	}
+
+	/**
+	 * @return a type's fights with their HP cost (and its spread) multiplied by what this bot's real fights against it taught (FPC-720); the
+	 *         book's own when nothing is learned
+	 */
+	private static HotFightRules.Fights scaled(HotFightRules.Fights fights, long botId, int npcId)
+	{
+		final double factor = (botId == 0) ? 1 : HotFightLearning.factor(botId, npcId);
+		if (factor == 1)
+		{
+			return fights;
+		}
+		return new HotFightRules.Fights()
+		{
+			@Override
+			public HotFightRules.Leg alone(double mp)
+			{
+				return scaled(fights.alone(mp), factor);
+			}
+
+			@Override
+			public HotFightRules.Leg together(int size, double mp)
+			{
+				return scaled(fights.together(size, mp), factor);
+			}
+		};
+	}
+
+	private static HotFightRules.Leg scaled(HotFightRules.Leg leg, double factor)
+	{
+		return (leg == null) ? null : new HotFightRules.Leg(leg.ms(), leg.stalemate(), leg.mpUsed(), leg.taken() * factor, leg.variance() * factor * factor, leg.healed());
+	}
+
+	/** Fights measured longer than this are dropped (it lost the monster, or the fight turned into something else). */
+	private static final long LEARN_MAX_MS = 180_000L;
+
+	/**
+	 * A solo V2 pick starts measuring the fight against its raw book (FPC-720).
+	 * @return the words the PICK line adds: the HP cost the corrected and the raw book expect
+	 */
+	static String startLearning(Player phantom, PhantomData data, Monster target, List<Monster> pulled)
+	{
+		data.v2LearnOid = 0;
+		final HotFightBook.Book book = HotFightBook.book(data.livingBotId);
+		if (book == null)
+		{
+			return "";
+		}
+		final HotFightRules.Total raw = fight(phantom, book, target, pulled, phantom.getCurrentMp(), 1.0, false);
+		final HotFightRules.Total learned = fight(phantom, book, target, pulled, phantom.getCurrentMp(), 1.0, true);
+		if ((raw == null) || (learned == null))
+		{
+			return "";
+		}
+		data.v2LearnOid = target.getObjectId();
+		data.v2LearnNpc = pulled.isEmpty() ? target.getId() : 0; // with other monsters in it, only its cost over all fights learns
+		data.v2LearnBooked = raw.taken();
+		data.v2LearnReal = 0;
+		data.v2LearnLastHp = phantom.getCurrentHp();
+		data.v2LearnAt = System.currentTimeMillis();
+		return ", HP cost " + share(learned.taken(), phantom) + " (book " + share(raw.taken(), phantom) + ")";
+	}
+
+	/** Every second: the HP it lost since the last second counts toward the fight it measures (heals and potions in between are not). */
+	static void trackLearning(Player phantom, PhantomData data)
+	{
+		if (data.v2LearnOid == 0)
+		{
+			return;
+		}
+		if ((System.currentTimeMillis() - data.v2LearnAt) > LEARN_MAX_MS)
+		{
+			data.v2LearnOid = 0;
+			return;
+		}
+		final double hp = phantom.getCurrentHp();
+		if (hp < data.v2LearnLastHp)
+		{
+			data.v2LearnReal += data.v2LearnLastHp - hp;
+		}
+		data.v2LearnLastHp = hp;
+	}
+
+	/**
+	 * A kill (or its death) ends the fight it measures, when it is that fight's monster (or it died): the real cost is booked.
+	 * @param killedOid the monster it just killed, or 0 when it died
+	 * @return the words the KILL or DEATH line adds, empty when no fight was measured
+	 */
+	static String finishLearning(Player phantom, PhantomData data, int killedOid)
+	{
+		if ((data.v2LearnOid == 0) || ((killedOid != 0) && (killedOid != data.v2LearnOid)))
+		{
+			return "";
+		}
+		trackLearning(phantom, data);
+		if (data.v2LearnOid == 0)
+		{
+			return ""; // measured too long: dropped
+		}
+		data.v2LearnOid = 0;
+		final double real = data.v2LearnReal + ((killedOid == 0) ? data.v2LearnLastHp : 0); // a death cost all it had left
+		final double ratio = HotFightLearning.record(data.livingBotId, data.v2LearnNpc, data.v2LearnBooked, real, phantom.getMaxHp());
+		return ", took " + share(real, phantom) + " (book " + share(data.v2LearnBooked, phantom) + ", x" + String.format(java.util.Locale.ROOT, "%.1f", ratio) + ")";
+	}
+
+	/** @return ", zone ..." for the log, empty when it has none (FPC-720) */
+	private static String zoneWords(PhantomData data)
+	{
+		final String zone = LivingPopulationManager.getInstance().huntingZoneOf(data.livingBotId);
+		return (zone == null) ? "" : ", zone " + zone;
+	}
+
+	private static String share(double hp, Player phantom)
+	{
+		return Math.round((100 * hp) / Math.max(1, phantom.getMaxHp())) + "%";
 	}
 
 	/**
@@ -893,7 +1022,7 @@ final class PhantomHunterV2
 			case SEARCH:
 			{
 				data.v2LastFightAt = now;
-				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.SEARCH, "nothing to fight for " + HotFightRules.settings().searchSeconds() + " s at its spot");
+				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.SEARCH, "nothing to fight for " + HotFightRules.settings().searchSeconds() + " s at its spot" + zoneWords(data));
 				return false;
 			}
 			case RETURN:

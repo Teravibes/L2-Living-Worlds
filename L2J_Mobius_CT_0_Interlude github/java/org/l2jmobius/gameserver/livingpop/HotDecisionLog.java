@@ -101,7 +101,7 @@ public final class HotDecisionLog
 	private static final Map<HotFightRules.Mode, AtomicLongArray> COUNTS = new EnumMap<>(HotFightRules.Mode.class);
 	private static final AtomicLongArray DROPPED = new AtomicLongArray(1);
 	private static volatile long _summaryAt;
-	/** Bot seconds since the last TIME line, by mode: hunting, resting (sitting), fighting, with nothing to fight. */
+	/** Bot seconds since the last TIME line, by mode: hunting, resting (sitting), fighting, with nothing to fight, and that split into looting, walking and standing. */
 	private static final Map<HotFightRules.Mode, AtomicLongArray> SECONDS = new EnumMap<>(HotFightRules.Mode.class);
 	private static final long TIME_MS = 60_000L;
 	private static volatile long _timeAt;
@@ -110,7 +110,7 @@ public final class HotDecisionLog
 		for (HotFightRules.Mode mode : HotFightRules.Mode.values())
 		{
 			COUNTS.put(mode, new AtomicLongArray(Event.values().length));
-			SECONDS.put(mode, new AtomicLongArray(4));
+			SECONDS.put(mode, new AtomicLongArray(7));
 		}
 	}
 
@@ -127,6 +127,7 @@ public final class HotDecisionLog
 		_folder = folder;
 		if ((folder != null) && STARTED.compareAndSet(false, true))
 		{
+			HotFightLearning.load(folder); // what V2 bots learned of their fights' real cost before the restart (FPC-720)
 			_summaryAt = System.currentTimeMillis() + SUMMARY_MS;
 			ThreadPool.scheduleAtFixedRate(HotDecisionLog::flush, FLUSH_MS, FLUSH_MS);
 		}
@@ -161,15 +162,20 @@ public final class HotDecisionLog
 	 * @param hunting the hot hunters this second
 	 * @param resting of them, sitting
 	 * @param fighting of them, with a live monster target
-	 * @param idle of them, with nothing to fight and not sitting
+	 * @param looting of them, with nothing to fight: in its loot window after a kill
+	 * @param walking of them, with nothing to fight: moving (to a monster, back to its spot, or around its zone)
+	 * @param standing of them, with nothing to fight: standing still, not sitting
 	 */
-	public static void second(int hunting, int resting, int fighting, int idle)
+	public static void second(int hunting, int resting, int fighting, int looting, int walking, int standing)
 	{
 		final AtomicLongArray seconds = SECONDS.get(HotFightRules.settings().mode());
 		seconds.addAndGet(0, hunting);
 		seconds.addAndGet(1, resting);
 		seconds.addAndGet(2, fighting);
-		seconds.addAndGet(3, idle);
+		seconds.addAndGet(3, looting + walking + standing);
+		seconds.addAndGet(4, looting);
+		seconds.addAndGet(5, walking);
+		seconds.addAndGet(6, standing);
 	}
 
 	/** @return the TIME lines of the bot seconds since the last ones (and resets them); empty when none */
@@ -183,9 +189,12 @@ public final class HotDecisionLog
 			final long resting = seconds.getAndSet(1, 0);
 			final long fighting = seconds.getAndSet(2, 0);
 			final long idle = seconds.getAndSet(3, 0);
+			final long looting = seconds.getAndSet(4, 0);
+			final long walking = seconds.getAndSet(5, 0);
+			final long standing = seconds.getAndSet(6, 0);
 			if (hunting > 0)
 			{
-				lines.add(LocalDateTime.now().format(TIME) + '\t' + entry.getKey() + "\t-\t0\tTIME\thunting=" + hunting + " resting=" + resting + " fighting=" + fighting + " idle=" + idle);
+				lines.add(LocalDateTime.now().format(TIME) + '\t' + entry.getKey() + "\t-\t0\tTIME\thunting=" + hunting + " resting=" + resting + " fighting=" + fighting + " idle=" + idle + " looting=" + looting + " walking=" + walking + " standing=" + standing);
 			}
 		}
 		return lines;
@@ -216,6 +225,7 @@ public final class HotDecisionLog
 		{
 			_timeAt = now + TIME_MS;
 			lines.addAll(timeLines());
+			HotFightLearning.save(folder);
 		}
 		if (now >= _summaryAt)
 		{

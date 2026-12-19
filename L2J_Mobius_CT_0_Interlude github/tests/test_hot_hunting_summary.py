@@ -18,6 +18,9 @@ broken line
 2026-12-18 13:01:00\tV2\tBran\t22\tPICK\tWolf lvl 22, pulls 0, death chance 1.5%
 2026-12-18 13:02:00\tV2\tBran\t22\tPOTION\t2 at 40% HP
 2026-12-18 13:03:00\tV2\tBran\t22\tKILL\tHP 70%, MP 50%, exp 1000
+2026-12-18 13:04:00\tV2\tBran\t22\tKILL\tHP 60%, MP 50%, exp 1000, took 30% (book 5%, x4.4)
+2026-12-18 13:05:00\tV2\tBran\t22\tSEARCH\tnothing to fight for 20 s at its spot, zone Plains of Dion A1
+2026-12-18 13:06:00\tV2\t-\t0\tTIME\thunting=60 resting=0 fighting=0 idle=60 looting=20 walking=30 standing=10
 """
 
 
@@ -39,14 +42,24 @@ class HotHuntingSummaryTest(unittest.TestCase):
 
     def test_bot_hours(self):
         v2 = self.modes["V2"]
-        self.assertEqual(v2["seconds"]["hunting"], 7200)
+        self.assertEqual(v2["seconds"]["hunting"], 7260)
         self.assertEqual(v2["potions"], 2)
-        self.assertEqual(v2["exp"], 1000)
+        self.assertEqual(v2["exp"], 2000)
         self.assertEqual(v2["counts"]["TIME"], 0)
         text = summary.report(self.modes)
-        self.assertIn("per active bot hour (2.0 bot hours): kills 1.0", text)
+        self.assertIn("per active bot hour (2.0 bot hours): kills 1.5", text)
         self.assertIn("resting 25%", text)
         self.assertIn("expected deaths 0.01", text)
+
+    def test_measured_costs_and_idle(self):
+        v2 = self.modes["V2"]
+        self.assertEqual(v2["costs"], [(30, 5, 4.4)])
+        self.assertEqual(v2["search_zones"]["Plains of Dion A1"], 1)
+        self.assertEqual(v2["kill_hp"], [95, 70, 60])
+        text = summary.report(self.modes)
+        self.assertIn("measured fights 1: HP taken avg 30%, book said avg 5%, real to book median x4.4", text)
+        self.assertIn("nothing to fight split: looting 0%, walking 0%, standing 0%", text)
+        self.assertIn("idle at its spot by zone: Plains of Dion A1 1", text)
 
     def test_report(self):
         text = summary.report(self.modes)

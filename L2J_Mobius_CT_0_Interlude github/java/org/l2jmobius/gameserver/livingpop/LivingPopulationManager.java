@@ -7336,6 +7336,16 @@ public class LivingPopulationManager
 		return zone.name();
 	}
 
+	/**
+	 * @param botId a living bot
+	 * @return the zone it hunts in (the hot hunting log names it), or null
+	 */
+	public String huntingZoneOf(long botId)
+	{
+		final ColdBot bot = botById(botId);
+		return (bot == null) ? null : bot.getZone();
+	}
+
 	/** @return the bot with this id, or null when it is not in the population (a real player, say) */
 	private ColdBot botById(long id)
 	{

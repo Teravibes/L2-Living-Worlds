@@ -1161,7 +1161,7 @@ final class PhantomLivingAdapter
 			if (!data.livingDeathClaimed && !data.autopilot)
 			{
 				final org.l2jmobius.gameserver.model.WorldObject target = phantom.getTarget();
-				org.l2jmobius.gameserver.livingpop.HotDecisionLog.note(phantom.getName(), phantom.getLevel(), org.l2jmobius.gameserver.livingpop.HotDecisionLog.Event.DEATH, (target instanceof Monster) ? "fighting " + target.getName() : "");
+				org.l2jmobius.gameserver.livingpop.HotDecisionLog.note(phantom.getName(), phantom.getLevel(), org.l2jmobius.gameserver.livingpop.HotDecisionLog.Event.DEATH, ((target instanceof Monster) ? "fighting " + target.getName() : "") + PhantomHunterV2.finishLearning(phantom, data, 0));
 			}
 			data.livingDeathClaimed = true;
 		}
@@ -1296,7 +1296,9 @@ final class PhantomLivingAdapter
 		int hunting = 0;
 		int resting = 0;
 		int fighting = 0;
-		int idle = 0;
+		int looting = 0;
+		int walking = 0;
+		int standing = 0;
 		for (PhantomData data : _mgr._phantoms.values())
 		{
 			final Player phantom = data.player;
@@ -1305,6 +1307,7 @@ final class PhantomLivingAdapter
 				continue;
 			}
 			hunting++;
+			PhantomHunterV2.trackLearning(phantom, data); // FPC-720: the HP the fight it measures costs
 			if (phantom.isSitting())
 			{
 				resting++;
@@ -1313,12 +1316,20 @@ final class PhantomLivingAdapter
 			{
 				fighting++;
 			}
+			else if (data.huntPauseUntil > 0)
+			{
+				looting++; // its loot window after a kill (FPC-720: the first live log counted it as nothing to fight)
+			}
+			else if (phantom.isMoving())
+			{
+				walking++;
+			}
 			else
 			{
-				idle++;
+				standing++;
 			}
 		}
-		HotDecisionLog.second(hunting, resting, fighting, idle);
+		HotDecisionLog.second(hunting, resting, fighting, looting, walking, standing);
 	}
 
 	/**

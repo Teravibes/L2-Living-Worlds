@@ -1240,6 +1240,14 @@ public class PhantomManager implements IXmlReader
 		long hotExpSeen; // its experience at its last kill, for the hot hunting log's exp per kill (both hunts)
 		Location v2Spot;
 		int v2SpotRuns;
+		// FPC-720: the solo V2 fight it measures against its raw book: the monster, its type (0 with other monsters in it), the HP the raw book
+		// expected it to cost, the HP it lost so far, its HP at the last second, and when it began.
+		int v2LearnOid;
+		int v2LearnNpc;
+		double v2LearnBooked;
+		double v2LearnReal;
+		double v2LearnLastHp;
+		long v2LearnAt;
 		int v2RefusedScans;
 		long v2RefusedScanAt;
 		int oomRetreatSteps; // steps an out of mana living caster has backed off under attack; after OOM_RETREAT_STEPS it fights back (FPC-710)

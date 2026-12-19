@@ -1839,7 +1839,9 @@ final class PhantomHunterDriver
 			_mgr.phantomHunterV2().scanned(phantom, data, (bestV2 != null) || (best != null), refused && !restHelps, now);
 			if (bestV2 != null)
 			{
-				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.PICK, bestV2.getName() + " lvl " + bestV2.getLevel() + ", pulls " + aggroPulled(bestV2, nearby).size() + ", death chance " + PhantomHunterV2.percent(bestDeath));
+				final List<Monster> bestPulledMobs = aggroPulled(bestV2, nearby);
+				final String cost = partyV2 ? "" : PhantomHunterV2.startLearning(phantom, data, bestV2, bestPulledMobs); // FPC-720: solo fights teach its book
+				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.PICK, bestV2.getName() + " lvl " + bestV2.getLevel() + ", pulls " + bestPulledMobs.size() + ", death chance " + PhantomHunterV2.percent(bestDeath) + cost);
 				return bestV2;
 			}
 			if ((best == null) && restHelps)
@@ -2105,7 +2107,8 @@ final class PhantomHunterDriver
 			final long exp = phantom.getExp();
 			final long gained = (data.hotExpSeen > 0) ? Math.max(0, exp - data.hotExpSeen) : 0;
 			data.hotExpSeen = exp;
-			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.KILL, "HP " + Math.round(phantom.getCurrentHpPercent()) + "%, MP " + Math.round(phantom.getCurrentMpPercent()) + "%, exp " + gained);
+			final int killed = (phantom.getTarget() == null) ? -1 : phantom.getTarget().getObjectId();
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.KILL, "HP " + Math.round(phantom.getCurrentHpPercent()) + "%, MP " + Math.round(phantom.getCurrentMpPercent()) + "%, exp " + gained + PhantomHunterV2.finishLearning(phantom, data, killed));
 		}
 		phantom.setTarget(null);
 		data.huntPauseUntil = now + Rnd.get((int) POST_KILL_DELAY_MIN, (int) POST_KILL_DELAY_MAX);

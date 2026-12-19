@@ -4,9 +4,10 @@ Usage: python tools/hot_hunting_summary.py <log file or folder> [more]
 
 The server writes one line per decision a hot living bot makes while it hunts (a pick, a kill, a death, a refused fight, a rest,
 a run, a potion drunk, a heal), with the hunt that made it, and a TIME line a minute with the hunters' seconds (hunting, resting,
-fighting, nothing to fight), so the two hunts compare per active bot hour. Run a world on Classic for a while, switch HotHunting to V2 in the living-population
+fighting, nothing to fight, and that split into looting, walking and standing), so the two hunts compare per active bot hour. Run a world on Classic for a while, switch HotHunting to V2 in the living-population
 module.ini, run it again, then point this at the log (the rotated .1 file too, if there is one). For each hunt it prints the time it
-covers, the counts, kills per death and per hour, the HP bots had left at their kills, and the bots that died most.
+covers, the counts, kills per death and per hour, the HP bots had left at their kills, and the bots that died most. V2 solo fights
+also show the HP they really cost against what the fight book expected (the ratio V2 learns from), and the zones its bots stood idle in.
 """
 
 import collections
@@ -22,6 +23,8 @@ EXP_AT = re.compile(r"exp (\d+)")
 RISK_AT = re.compile(r"death chance ([\d.]+)%")
 POTIONS_AT = re.compile(r"^(\d+) at")
 TIME_AT = re.compile(r"(\w+)=(\d+)")
+TOOK_AT = re.compile(r"took (\d+)% \(book (\d+)%, x([\d.]+)\)")
+ZONE_AT = re.compile(r"zone (.+)$")
 
 
 def files_of(args):
@@ -52,7 +55,7 @@ def summarize(records):
     """Returns per mode: first and last time, event counts, HP at kills, deaths by bot, bots seen."""
     modes = {}
     for when, mode, bot, level, event, detail in records:
-        m = modes.setdefault(mode, {"first": when, "last": when, "counts": collections.Counter(), "kill_hp": [], "deaths": collections.Counter(), "bots": set(), "seconds": collections.Counter(), "exp": 0, "risks": [], "potions": 0, "runs": collections.Counter()})
+        m = modes.setdefault(mode, {"first": when, "last": when, "counts": collections.Counter(), "kill_hp": [], "deaths": collections.Counter(), "bots": set(), "seconds": collections.Counter(), "exp": 0, "risks": [], "potions": 0, "runs": collections.Counter(), "costs": [], "search_zones": collections.Counter()})
         m["first"] = min(m["first"], when)
         m["last"] = max(m["last"], when)
         if event == "TIME":
@@ -61,6 +64,13 @@ def summarize(records):
             continue
         m["counts"][event] += 1
         m["bots"].add(bot)
+        took = TOOK_AT.search(detail)
+        if took:
+            m["costs"].append((int(took.group(1)), int(took.group(2)), float(took.group(3))))
+        if event == "SEARCH":
+            zone = ZONE_AT.search(detail)
+            if zone:
+                m["search_zones"][zone.group(1)] += 1
         if event == "KILL":
             hp = HP_AT.search(detail)
             if hp:
@@ -96,8 +106,15 @@ def report(modes):
             out.append("   per active bot hour (%.1f bot hours): kills %.1f, deaths %.2f, exp %.0f, potions %.1f" % (bot_hours, kills / bot_hours, deaths / bot_hours, m["exp"] / bot_hours, m["potions"] / bot_hours))
             share = lambda key: 100.0 * m["seconds"][key] / m["seconds"]["hunting"]  # noqa: E731
             out.append("   of hunting time: resting %.0f%%, fighting %.0f%%, nothing to fight %.0f%%" % (share("resting"), share("fighting"), share("idle")))
+            if m["seconds"]["looting"] + m["seconds"]["walking"] + m["seconds"]["standing"] > 0:
+                out.append("   nothing to fight split: looting %.0f%%, walking %.0f%%, standing %.0f%%" % (share("looting"), share("walking"), share("standing")))
         if m["risks"]:
             out.append("   picks with a death chance: %d, expected deaths %.2f, deaths %d" % (len(m["risks"]), sum(m["risks"]), deaths))
+        if m["costs"]:
+            ratios = sorted(c[2] for c in m["costs"])
+            out.append("   measured fights %d: HP taken avg %.0f%%, book said avg %.0f%%, real to book median x%.1f" % (len(ratios), sum(c[0] for c in m["costs"]) / len(ratios), sum(c[1] for c in m["costs"]) / len(ratios), ratios[len(ratios) // 2]))
+        if m["search_zones"]:
+            out.append("   idle at its spot by zone: " + ", ".join("%s %d" % (zone, n) for zone, n in m["search_zones"].most_common(5)))
         if m["runs"]:
             out.append("   runs: " + ", ".join("%s %d" % (why, n) for why, n in m["runs"].most_common()))
         if m["kill_hp"]:

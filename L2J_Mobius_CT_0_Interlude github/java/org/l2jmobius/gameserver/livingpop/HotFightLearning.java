@@ -103,6 +103,25 @@ public final class HotFightLearning
 	}
 
 	/**
+	 * The book's HP cost corrected by a factor, the same way the factor was learned: (cost + floor) times the factor, less the floor. A fight
+	 * the book prices at nothing that really costs a tenth of the HP is then priced at a tenth (FPC-721: multiplying left it at nothing, and
+	 * bots picked fights at 4% HP).
+	 * @param booked the book's HP cost
+	 * @param factor the learned factor
+	 * @param maxHp the bot's max HP
+	 * @return the corrected HP cost, never below 0
+	 */
+	public static double corrected(double booked, double factor, double maxHp)
+	{
+		if (factor == 1)
+		{
+			return booked;
+		}
+		final double floor = Math.max(1, maxHp * FLOOR_SHARE);
+		return Math.max(0, ((Math.max(0, booked) + floor) * factor) - floor);
+	}
+
+	/**
 	 * Books one fight.
 	 * @param botId the living bot
 	 * @param npcId the monster type, or 0 when the fight had other monsters in it (then only the bot's ratio over all learns)

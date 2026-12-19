@@ -49,6 +49,10 @@ public class HotFightLearningTest
 		check("two fights of a type: half its own, half the bot's", Math.abs(HotFightLearning.factor(new Stat(6, 2), new Stat(2, 10)) - 4) < 1e-9);
 		check("a kind book only lowers it a little", HotFightLearning.factor(new Stat(0.25, 10), new Stat(0.25, 10)) == 0.75);
 
+		check("no correction: the book's cost", HotFightLearning.corrected(50, 1, 1000) == 50);
+		check("a free fight learned at x5 costs 12% (FPC-721)", Math.abs(HotFightLearning.corrected(0, 5, 1000) - 120) < 1e-9);
+		check("the correction undoes the learned ratio", Math.abs(HotFightLearning.corrected(20, HotFightLearning.sample(20, 300, 1000), 1000) - 300) < 1e-9);
+		check("a kind factor never makes the cost negative", HotFightLearning.corrected(0, 0.75, 1000) == 0);
 		HotFightLearning.clear();
 		check("unknown bot: 1", HotFightLearning.factor(7L, 20001) == 1);
 		for (int i = 0; i < 6; i++)

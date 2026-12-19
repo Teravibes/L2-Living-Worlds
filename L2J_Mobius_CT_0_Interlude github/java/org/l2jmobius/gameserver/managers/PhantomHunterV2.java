@@ -393,7 +393,7 @@ final class PhantomHunterV2
 		{
 			return null;
 		}
-		final HotFightRules.Total now = fight(phantom, book, target, pulled, phantom.getCurrentMp(), 1.0);
+		final HotFightRules.Total now = withDrain(fight(phantom, book, target, pulled, phantom.getCurrentMp(), 1.0), phantom, data); // FPC-721: what is hitting it now keeps hitting
 		if (now == null)
 		{
 			return null;
@@ -493,10 +493,10 @@ final class PhantomHunterV2
 				same++;
 				continue; // fought together with the target as a pack
 			}
-			rests.add(new HotFightRules.Part(scaled(entry.fights(pet), botId, other.getId()), 1, Math.max(0.05, other.getCurrentHp() / Math.max(1, other.getMaxHp()))));
+			rests.add(new HotFightRules.Part(scaled(entry.fights(pet), botId, other.getId(), phantom.getMaxHp()), 1, Math.max(0.05, other.getCurrentHp() / Math.max(1, other.getMaxHp()))));
 		}
 		final List<HotFightRules.Part> parts = new ArrayList<>();
-		parts.add(new HotFightRules.Part(scaled(first.fights(pet), botId, target.getId()), same, share));
+		parts.add(new HotFightRules.Part(scaled(first.fights(pet), botId, target.getId(), phantom.getMaxHp()), same, share));
 		parts.addAll(rests);
 		return HotFightRules.compose(parts, mp);
 	}
@@ -505,7 +505,7 @@ final class PhantomHunterV2
 	 * @return a type's fights with their HP cost (and its spread) multiplied by what this bot's real fights against it taught (FPC-720); the
 	 *         book's own when nothing is learned
 	 */
-	private static HotFightRules.Fights scaled(HotFightRules.Fights fights, long botId, int npcId)
+	private static HotFightRules.Fights scaled(HotFightRules.Fights fights, long botId, int npcId, double maxHp)
 	{
 		final double factor = (botId == 0) ? 1 : HotFightLearning.factor(botId, npcId);
 		if (factor == 1)
@@ -517,20 +517,77 @@ final class PhantomHunterV2
 			@Override
 			public HotFightRules.Leg alone(double mp)
 			{
-				return scaled(fights.alone(mp), factor);
+				return scaled(fights.alone(mp), factor, maxHp);
 			}
 
 			@Override
 			public HotFightRules.Leg together(int size, double mp)
 			{
-				return scaled(fights.together(size, mp), factor);
+				return scaled(fights.together(size, mp), factor, maxHp);
 			}
 		};
 	}
 
-	private static HotFightRules.Leg scaled(HotFightRules.Leg leg, double factor)
+	private static HotFightRules.Leg scaled(HotFightRules.Leg leg, double factor, double maxHp)
 	{
-		return (leg == null) ? null : new HotFightRules.Leg(leg.ms(), leg.stalemate(), leg.mpUsed(), leg.taken() * factor, leg.variance() * factor * factor, leg.healed());
+		// FPC-721: corrected the way the factor was learned (with the floor), so a fight the book called free is not free once learned.
+		return (leg == null) ? null : new HotFightRules.Leg(leg.ms(), leg.stalemate(), leg.mpUsed(), HotFightLearning.corrected(leg.taken(), factor, maxHp), leg.variance() * factor * factor, leg.healed());
+	}
+
+	/** Seconds of HP history the drain is read over. */
+	private static final int DRAIN_SECONDS = 10;
+
+	/**
+	 * Every second: its HP into the last {@link #DRAIN_SECONDS} seconds' history (FPC-721).
+	 */
+	static void trackDrain(Player phantom, PhantomData data)
+	{
+		final long now = System.currentTimeMillis();
+		if ((now - data.v2HpAt) > 3_000L)
+		{
+			data.v2HpFilled = 0; // back from town, a death or a break: the old seconds say nothing about now
+		}
+		data.v2HpAt = now;
+		data.v2HpWindow[data.v2HpIndex] = phantom.getCurrentHp();
+		data.v2HpIndex = (data.v2HpIndex + 1) % DRAIN_SECONDS;
+		if (data.v2HpFilled < DRAIN_SECONDS)
+		{
+			data.v2HpFilled++;
+		}
+	}
+
+	/**
+	 * @return the HP a second it really lost over the last {@link #DRAIN_SECONDS} seconds, heals and potions counted (0 while it holds or gains)
+	 */
+	static double drainPerSecond(Player phantom, PhantomData data)
+	{
+		if (data.v2HpFilled < DRAIN_SECONDS)
+		{
+			return 0;
+		}
+		final double oldest = data.v2HpWindow[data.v2HpIndex]; // the next slot to be written is the oldest
+		return Math.max(0, oldest - phantom.getCurrentHp()) / DRAIN_SECONDS;
+	}
+
+	/**
+	 * A fight's totals with the HP it is really losing now taken into account (FPC-721): over the fight, or at least the next
+	 * {@link #DRAIN_SECONDS} seconds, it loses no less than it lost a second lately. A fight the book calls free while monsters it never
+	 * counted keep hitting it (Cadodil drank six potions from 40% to 3% against one level 38 monster and never ran) is then priced at what
+	 * it costs.
+	 */
+	static HotFightRules.Total withDrain(HotFightRules.Total fight, Player phantom, PhantomData data)
+	{
+		if ((fight == null) || (data == null))
+		{
+			return fight;
+		}
+		final double drain = drainPerSecond(phantom, data);
+		if (drain <= 0)
+		{
+			return fight;
+		}
+		final double taken = Math.max(fight.taken(), drain * Math.max(DRAIN_SECONDS, fight.ms() / 1000.0));
+		return (taken <= fight.taken()) ? fight : new HotFightRules.Total(fight.ms(), taken, fight.variance(), fight.healed(), fight.stalemate(), fight.mpLeft());
 	}
 
 	/** Fights measured longer than this are dropped (it lost the monster, or the fight turned into something else). */
@@ -549,7 +606,7 @@ final class PhantomHunterV2
 			return "";
 		}
 		final HotFightRules.Total raw = fight(phantom, book, target, pulled, phantom.getCurrentMp(), 1.0, false);
-		final HotFightRules.Total learned = fight(phantom, book, target, pulled, phantom.getCurrentMp(), 1.0, true);
+		final HotFightRules.Total learned = withDrain(fight(phantom, book, target, pulled, phantom.getCurrentMp(), 1.0, true), phantom, data);
 		if ((raw == null) || (learned == null))
 		{
 			return "";
@@ -781,7 +838,7 @@ final class PhantomHunterV2
 			}
 		}
 		final double share = target.getCurrentHp() / Math.max(1, target.getMaxHp());
-		final HotFightRules.Total rest = fight(phantom, book, target, others, phantom.getCurrentMp(), share);
+		final HotFightRules.Total rest = withDrain(fight(phantom, book, target, others, phantom.getCurrentMp(), share), phantom, data); // FPC-721
 		if (rest == null)
 		{
 			HotFightBook.want(data.livingBotId, target.getId());
@@ -809,7 +866,7 @@ final class PhantomHunterV2
 			{
 				// After the cast: the hits taken during it, and the rest of the fight on the MP the heal leaves (FPC-716: it counted neither).
 				final double mpAfter = Math.max(0, phantom.getCurrentMp() - PhantomCombatActions.mpCost(phantom, heal));
-				final HotFightRules.Total after = fight(phantom, book, target, others, mpAfter, share);
+				final HotFightRules.Total after = withDrain(fight(phantom, book, target, others, mpAfter, share), phantom, data); // FPC-721
 				deathHealed = (after == null) ? 1 : death(after, Math.min(phantom.getMaxHp(), (hp - duringCast) + healAmount), book, phantom, false);
 			}
 		}

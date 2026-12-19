@@ -1308,6 +1308,7 @@ final class PhantomLivingAdapter
 			}
 			hunting++;
 			PhantomHunterV2.trackLearning(phantom, data); // FPC-720: the HP the fight it measures costs
+			PhantomHunterV2.trackDrain(phantom, data); // FPC-721: the HP it is really losing
 			if (phantom.isSitting())
 			{
 				resting++;

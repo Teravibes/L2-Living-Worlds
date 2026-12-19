@@ -1248,6 +1248,11 @@ public class PhantomManager implements IXmlReader
 		double v2LearnReal;
 		double v2LearnLastHp;
 		long v2LearnAt;
+		// FPC-721: its HP each of the last seconds (a ring), for the drain V2 prices its fights with.
+		final double[] v2HpWindow = new double[10];
+		int v2HpIndex;
+		int v2HpFilled;
+		long v2HpAt;
 		int v2RefusedScans;
 		long v2RefusedScanAt;
 		int oomRetreatSteps; // steps an out of mana living caster has backed off under attack; after OOM_RETREAT_STEPS it fights back (FPC-710)

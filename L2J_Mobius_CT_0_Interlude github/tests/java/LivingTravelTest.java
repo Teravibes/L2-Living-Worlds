@@ -1654,12 +1654,19 @@ public class LivingTravelTest extends LivingTestFixtures
 		final ColdBot fallen = bot(15, "Near Woods", 20_000L, 10L, 2L, 5000);
 		fallen.setExpIntoLevel(50_000L);
 		final List<DecisionLog.Event> fell = new ArrayList<>();
-		final ZoneCatalog.Town where = ColdLife.diedHot(fallen, new ZoneCatalog.Point(100, 0, 0), 60_000L, deadly, fell);
+		final ZoneCatalog.Town where = ColdLife.diedHot(fallen, new ZoneCatalog.Point(100, 0, 0), false, 60_000L, deadly, fell);
 		check("a hot death recovers in the nearest town", (where != null) && "Alpha".equals(where.name()) && ColdLife.DEAD.equals(fallen.getActivity()) && "Alpha".equals(fallen.getTown()));
 		check("where it stood up, for the recovery time", (fallen.getX() == 100) && (fallen.getLeg().durationMs() == 90_000L) && (fallen.getDeaths() == 1) && (fallen.getExpIntoLevel() == 50_000L));
 		check("a hot death is logged", fell.stream().anyMatch(e -> e.text().equals("Died in Near Woods while hot and went back to Alpha to recover")));
 		ColdLife.advance(fallen, 150_000L, 90_000L, deadly, fell);
 		check("then runs its errands", ColdLife.IN_TOWN.equals(fallen.getActivity()));
+
+		// A hot bot that died inside a town names the town, and its hunting zone is not blamed for the death.
+		final ColdBot townDeath = bot(15, "Near Woods", 20_000L, 10L, 2L, 5000);
+		final List<DecisionLog.Event> townFell = new ArrayList<>();
+		ColdLife.diedHot(townDeath, new ZoneCatalog.Point(100, 0, 0), true, 60_000L, deadly, townFell);
+		check("a death in town is logged in the town", townFell.stream().anyMatch(e -> e.text().equals("Died in Alpha while hot and went back to Alpha to recover")));
+		check("and does not count against its hunting zone", townDeath.getRisk().deathZone() == null);
 	}
 
 	/** Experimental rotating downtime: about DowntimePercent of the bots are off at a time, and an off bot hangs out in town until its stretch ends. */

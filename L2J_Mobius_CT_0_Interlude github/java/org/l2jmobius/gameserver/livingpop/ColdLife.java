@@ -1808,9 +1808,9 @@ public final class ColdLife
 	}
 
 	/** See {@link ColdLifeWorldActivities#diedHot}. */
-	public static Town diedHot(ColdBot bot, Point where, long now, Context context, List<DecisionLog.Event> events)
+	public static Town diedHot(ColdBot bot, Point where, boolean inTown, long now, Context context, List<DecisionLog.Event> events)
 	{
-		return ColdLifeWorldActivities.diedHot(bot, where, now, context, events);
+		return ColdLifeWorldActivities.diedHot(bot, where, inTown, now, context, events);
 	}
 
 	/**

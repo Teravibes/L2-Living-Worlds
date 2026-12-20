@@ -441,12 +441,13 @@ final class ColdLifeWorldActivities
 	 * a second death in the same zone keeps it away from that zone for a while, as for a cold death.
 	 * @param bot the row
 	 * @param where where the character stands up again
+	 * @param inTown whether it died inside a town: then the death is not its hunting zone's, and the zone is not blamed for it
 	 * @param now when
 	 * @param context the shared context
 	 * @param events where the decision is logged
 	 * @return the town it recovers in, or {@code null} if no town is known (the row is left as it was)
 	 */
-	public static Town diedHot(ColdBot bot, Point where, long now, Context context, List<DecisionLog.Event> events)
+	public static Town diedHot(ColdBot bot, Point where, boolean inTown, long now, Context context, List<DecisionLog.Event> events)
 	{
 		final Town town = context.catalog().nearestShoppingTown(where);
 		if (town == null)
@@ -454,7 +455,7 @@ final class ColdLifeWorldActivities
 			return null;
 		}
 		final ColdRisk.Params risk = context.risk();
-		final String zone = bot.getZone();
+		final String zone = inTown ? null : bot.getZone();
 		final Zone died = (zone == null) ? null : context.catalog().zone(zone);
 		final String ground = (died == null) ? zone : died.ground();
 		bot.setDeaths(bot.getDeaths() + 1);
@@ -463,7 +464,7 @@ final class ColdLifeWorldActivities
 		final ColdRisk.State after = ColdRisk.died(bot.getRisk(), ground, now, risk);
 		final boolean avoidsNow = (zone != null) && after.avoids(zone, ground, now) && !bot.getRisk().avoids(zone, ground, now);
 		bot.setRisk(after);
-		events.add(new DecisionLog.Event(null, "Died" + ((zone == null) ? "" : (" in " + zone)) + " while hot and went back to " + town.name() + " to recover"));
+		events.add(new DecisionLog.Event(null, "Died" + (inTown ? (" in " + town.name()) : (zone == null) ? "" : (" in " + zone)) + " while hot and went back to " + town.name() + " to recover"));
 		if (avoidsNow)
 		{
 			events.add(new DecisionLog.Event(null, "Died twice in " + ground + ": stays away from it for " + minutes(risk.avoidMs()) + " and picks easier zones meanwhile"));

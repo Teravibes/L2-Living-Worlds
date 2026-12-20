@@ -83,7 +83,9 @@ public final class HotDecisionLog
 		/** a healing potion it actually drank (both hunts) */
 		POTION,
 		/** a monster it picked to fight, with its death chance in V2 */
-		PICK
+		PICK,
+		/** what killed it and where (itself means the world did: drowning, a fall, a damage zone) */
+		KILLED_BY
 	}
 
 	private static final String FILE = "LivingPopulation-hot-hunting.log";

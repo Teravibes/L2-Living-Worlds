@@ -17,7 +17,7 @@ import os
 import re
 import sys
 
-EVENTS = ["KILL", "DEATH", "PICK", "REFUSE", "REST", "STAND", "RUN", "DRINK", "POTION", "HEAL", "FINISH", "LOOT_HIT", "OOM_FIGHT", "SEARCH", "LEAVE_SPOT", "STEP_BACK"]
+EVENTS = ["KILL", "DEATH", "PICK", "REFUSE", "REST", "STAND", "RUN", "DRINK", "POTION", "HEAL", "FINISH", "LOOT_HIT", "OOM_FIGHT", "SEARCH", "LEAVE_SPOT", "STEP_BACK", "KILLED_BY"]
 HP_AT = re.compile(r"HP (\d+)%")
 EXP_AT = re.compile(r"exp (\d+)")
 RISK_AT = re.compile(r"death chance ([\d.]+)%")

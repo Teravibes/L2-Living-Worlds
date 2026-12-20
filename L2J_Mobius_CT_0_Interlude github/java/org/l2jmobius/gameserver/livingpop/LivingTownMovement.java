@@ -643,7 +643,7 @@ final class LivingTownMovement
 	{
 		final Point where = townPointFor(player, life);
 		final List<DecisionLog.Event> events = new ArrayList<>();
-		if (ColdLife.diedHot(bot, where, now, life, events) == null)
+		if (ColdLife.diedHot(bot, where, player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN), now, life, events) == null)
 		{
 			return; // no town known: stays down until one is (the catalog always has towns in practice)
 		}

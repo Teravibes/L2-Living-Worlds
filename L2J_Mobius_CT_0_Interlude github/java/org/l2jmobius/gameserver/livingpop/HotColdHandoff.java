@@ -3704,7 +3704,7 @@ public class HotColdHandoff
 							// Died and left sight before standing up: the row recovers in a town, as if it had pressed "to village".
 							final long at = LivingClock.now();
 							final List<DecisionLog.Event> events = new ArrayList<>();
-							if (ColdLife.diedHot(bot, townPointFor(player, life), at, life, events) != null)
+							if (ColdLife.diedHot(bot, townPointFor(player, life), player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN), at, life, events) != null)
 							{
 								bot.getDecisions().addTick(at, events);
 							}

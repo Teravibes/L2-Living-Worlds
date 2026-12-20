@@ -101,9 +101,11 @@ public class HotFightRulesTest
 		check("near its spot, not long idle: wait", HotFightRules.hold(5_000, 20, 100) == Hold.WAIT);
 		check("far from its spot: walk back", HotFightRules.hold(5_000, 20, 900) == Hold.RETURN);
 		check("idle past the search time: search", HotFightRules.hold(20_000, 20, 900) == Hold.SEARCH);
-		check("two runs: stay", HotFightRules.leaveSpot(2, 4) == null);
-		check("three runs: leave", HotFightRules.leaveSpot(3, 0) != null);
-		check("five refused scans: leave", HotFightRules.leaveSpot(0, 5) != null);
+		check("two runs: stay", HotFightRules.leaveSpot(2, 4, 5) == null);
+		check("three runs: leave", HotFightRules.leaveSpot(3, 0, 0) != null);
+		check("five refused scans: leave", HotFightRules.leaveSpot(0, 5, 0) != null);
+		check("six empty searches: leave", HotFightRules.leaveSpot(0, 0, 6) != null);
+		check("five empty searches: stay", HotFightRules.leaveSpot(0, 0, 5) == null);
 		check("archer at 100 with a 500 bow steps 300", HotFightRules.archerStep(100, 500, 80, 300) == 300);
 		check("archer at 160 steps to 420", HotFightRules.archerStep(160, 500, 80, 300) == 260);
 		check("archer already near its reach: no step", HotFightRules.archerStep(350, 500, 80, 300) == 0);

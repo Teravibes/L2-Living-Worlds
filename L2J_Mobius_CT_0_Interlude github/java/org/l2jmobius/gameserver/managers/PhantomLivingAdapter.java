@@ -1180,6 +1180,7 @@ final class PhantomLivingAdapter
 		final PhantomData data = _mgr._phantoms.get(phantom.getObjectId());
 		phantom.doRevive();
 		livingTeleport(phantom, x, y, z);
+		org.l2jmobius.gameserver.livingpop.LivingWater.clearStale(phantom); // it may have drowned with the flag stuck on (FPC-729)
 		phantom.setRunning();
 		if (data != null)
 		{
@@ -1253,6 +1254,10 @@ final class PhantomLivingAdapter
 			final Player phantom = data.player;
 			try
 			{
+				if (!phantom.isDead())
+				{
+					org.l2jmobius.gameserver.livingpop.LivingWater.clearStale(phantom); // a water flag left on dry land drowns it in town (FPC-729)
+				}
 				if (!phantom.isDead() && !data.autopilot) // an autopilot drinks the potion its player set
 				{
 					livingPickPotion(phantom); // every second: the strongest potion once monsters hit it, the smallest again after (FPC-711)

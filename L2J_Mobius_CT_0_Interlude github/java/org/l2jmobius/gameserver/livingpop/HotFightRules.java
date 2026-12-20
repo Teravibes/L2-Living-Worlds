@@ -93,6 +93,8 @@ public final class HotFightRules
 	public static final int SPOT_RUNS = 3;
 	/** A spot where this many scans in a row found only fights it would lose (not ones a rest fixes) is left for an hour. */
 	public static final int SPOT_REFUSED_SCANS = 5;
+	/** Searches in a row with nothing to fight at all after which a solo V2 hunter leaves its spot (FPC-730: crowded or empty spots). */
+	public static final int SPOT_EMPTY_SEARCHES = 6;
 	/** Refused scans closer together than this count once. */
 	public static final long REFUSED_SCAN_MS = 10_000L;
 	/** How long a bot stays away from a spot it left. */
@@ -373,9 +375,10 @@ public final class HotFightRules
 	/**
 	 * @param runs fights it broke off on this spot in a row
 	 * @param refusedScans scans in a row that found only fights it would lose
+	 * @param emptySearches searches in a row that found nothing to fight at all (FPC-730)
 	 * @return why it leaves the spot, or {@code null} to stay
 	 */
-	public static String leaveSpot(int runs, int refusedScans)
+	public static String leaveSpot(int runs, int refusedScans, int emptySearches)
 	{
 		if (runs >= SPOT_RUNS)
 		{
@@ -384,6 +387,10 @@ public final class HotFightRules
 		if (refusedScans >= SPOT_REFUSED_SCANS)
 		{
 			return "found only fights it would lose there";
+		}
+		if (emptySearches >= SPOT_EMPTY_SEARCHES)
+		{
+			return "found nothing to fight there " + emptySearches + " times in a row";
 		}
 		return null;
 	}

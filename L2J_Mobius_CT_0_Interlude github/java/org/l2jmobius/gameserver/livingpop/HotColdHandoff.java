@@ -349,6 +349,7 @@ public class HotColdHandoff
 		private int _stuckStage; // 0 = not acted on, 1 = hopped once: still stuck a threshold later it goes to town
 		private long _hopAt; // when the watchdog hopped it (0 = none): the hop's own move is not a sign of life for a few seconds
 		private volatile boolean _unstuckPending; // the watchdog sent it to town: the next live step plans that trip, with or without a scroll
+		private long _swimSince; // wall clock ms it was first seen swimming in real water (0 = not swimming), FPC-729
 		private double _watchTargetHp;
 
 		private HotEntry(ColdBot bot)
@@ -955,6 +956,11 @@ public class HotColdHandoff
 			{
 				continue; // a party member follows its leader, who may rightly stand still; an autopilot is a GM at the keys; a drafted bot stands where its event put it
 			}
+			if (swamTooLong(entry, player))
+			{
+				escapeStuck(entry, bot, now, "Swam too long, before it drowns");
+				continue;
+			}
 			final String activity = bot.getActivity();
 			final org.l2jmobius.gameserver.model.WorldObject aim = player.getTarget();
 			final double targetHp = ((aim != null) && aim.isCreature()) ? ((org.l2jmobius.gameserver.model.actor.Creature) aim).getCurrentHp() : -1;
@@ -1014,10 +1020,36 @@ public class HotColdHandoff
 			{
 				entry._stuckStage = 0;
 				entry._watchSince = 0L; // the trip's own activity changes start a new watch
-				escapeStuck(entry, bot, now);
+				escapeStuck(entry, bot, now, "Stuck still");
 			}
 		}
 		_stuck = stuck;
+	}
+
+	/**
+	 * A live bot swimming in real water for {@link LivingWater#SWIM_LIMIT_MS} (wall clock) goes to town before its breath runs out
+	 * (FPC-729: bots walked straight across deep sea and drowned). Resolver thread; reads the live character as the watchdog does.
+	 * @return {@code true} once when it has swum too long (its swim clock starts again)
+	 */
+	private static boolean swamTooLong(HotEntry entry, Player player)
+	{
+		if (player.isDead() || !player.isInWater() || !LivingWater.inRealWater(player))
+		{
+			entry._swimSince = 0L;
+			return false;
+		}
+		final long wall = System.currentTimeMillis();
+		if (entry._swimSince == 0L)
+		{
+			entry._swimSince = wall;
+			return false;
+		}
+		if (entry._unstuckPending || ((wall - entry._swimSince) < LivingWater.SWIM_LIMIT_MS))
+		{
+			return false;
+		}
+		entry._swimSince = wall;
+		return true;
 	}
 
 	/** How long after a hop the watchdog leaves the bot alone, so the hop itself is not read as it moving. */
@@ -1038,7 +1070,7 @@ public class HotColdHandoff
 	 * The watchdog's second step: the bot goes to town the way a player would, by Scroll of Escape or, with none, the server's return.
 	 * It plans that trip through the emergency path on its next live step. Only a hunter or a walker is sent; any other activity is left alone.
 	 */
-	private void escapeStuck(HotEntry entry, ColdBot bot, long now)
+	private void escapeStuck(HotEntry entry, ColdBot bot, long now, String why)
 	{
 		synchronized (bot)
 		{
@@ -1056,7 +1088,7 @@ public class HotColdHandoff
 				entry._applied = null;
 			}
 			entry._unstuckPending = true;
-			bot.getDecisions().add(now, null, "Stuck still: goes to town " + ((bot.getEscapes() > 0) ? "with a Scroll of Escape" : "by the server's return (no scroll)"));
+			bot.getDecisions().add(now, null, why + ": goes to town " + ((bot.getEscapes() > 0) ? "with a Scroll of Escape" : "by the server's return (no scroll)"));
 		}
 	}
 

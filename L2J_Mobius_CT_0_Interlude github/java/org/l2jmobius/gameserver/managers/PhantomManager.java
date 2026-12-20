@@ -1255,6 +1255,7 @@ public class PhantomManager implements IXmlReader
 		long v2HpAt;
 		int v2RefusedScans;
 		long v2RefusedScanAt;
+		int v2EmptySearches; // FPC-730: searches in a row at its spot that found nothing to fight at all
 		int oomRetreatSteps; // steps an out of mana living caster has backed off under attack; after OOM_RETREAT_STEPS it fights back (FPC-710)
 		int kiteOid; // the monster the steps below were taken against
 		int kiteSteps; // steps back taken from that monster

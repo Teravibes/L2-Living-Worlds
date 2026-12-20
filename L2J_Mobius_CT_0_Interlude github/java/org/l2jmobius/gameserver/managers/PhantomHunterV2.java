@@ -1080,6 +1080,8 @@ final class PhantomHunterV2
 			{
 				data.v2LastFightAt = now;
 				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.SEARCH, "nothing to fight for " + HotFightRules.settings().searchSeconds() + " s at its spot" + zoneWords(data));
+				spot(data).v2EmptySearches++; // an empty or crowded spot: after a few in a row it moves on (FPC-730)
+				leaveIfBad(phantom, data);
 				return false;
 			}
 			case RETURN:
@@ -1128,6 +1130,7 @@ final class PhantomHunterV2
 				data.v2LastFightAt = now;
 				data.v2NeedHp = 0;
 				data.v2NeedMp = 0;
+				spot(data).v2EmptySearches = 0;
 			}
 			spot(data).v2RefusedScans = 0;
 			return;
@@ -1151,6 +1154,7 @@ final class PhantomHunterV2
 			data.v2Spot = home;
 			data.v2SpotRuns = 0;
 			data.v2RefusedScans = 0;
+			data.v2EmptySearches = 0;
 		}
 		return data;
 	}
@@ -1158,13 +1162,14 @@ final class PhantomHunterV2
 	/** Leaves its spot for an hour when the tally says so (a solo hunter only: a party follows its leader). */
 	private void leaveIfBad(Player phantom, PhantomData data)
 	{
-		final String why = HotFightRules.leaveSpot(data.v2SpotRuns, data.v2RefusedScans);
+		final String why = HotFightRules.leaveSpot(data.v2SpotRuns, data.v2RefusedScans, data.v2EmptySearches);
 		if ((why == null) || (_mgr.livingPartyLeader(phantom) != null))
 		{
 			return;
 		}
 		data.v2SpotRuns = 0;
 		data.v2RefusedScans = 0;
+		data.v2EmptySearches = 0;
 		final String left = LivingPopulationManager.getInstance().leaveHotSpot(data.livingBotId, why);
 		HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.LEAVE_SPOT, (left != null) ? (left + ": " + why + ", away for an hour") : ("stays (quest monsters, newbie grounds or a party): " + why));
 	}

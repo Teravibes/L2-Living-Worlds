@@ -299,8 +299,9 @@ public class AutoPlayTaskManager
 							continue TARGET;
 						}
 						
-						// Check creature target.
-						if (player.getAutoPlaySettings().isRespectfulHunting() && !nearby.isPlayable() && (nearby.getTarget() != null) && (nearby.getTarget() != player) && !(player.hasSummon() && (player.getSummon().getObjectId() == nearby.getTarget().getObjectId())) && !fightsOwnParty(player, nearby))
+						// Check creature target. An idle monster that cast a buff on itself keeps itself as its target, so a
+						// self target does not count as busy (FPC-725: party bots on "attack freely" skipped every self-buffing mob).
+						if (player.getAutoPlaySettings().isRespectfulHunting() && !nearby.isPlayable() && (nearby.getTarget() != null) && (nearby.getTarget() != nearby) && (nearby.getTarget() != player) && !(player.hasSummon() && (player.getSummon().getObjectId() == nearby.getTarget().getObjectId())) && !fightsOwnParty(player, nearby))
 						{
 							continue TARGET;
 						}

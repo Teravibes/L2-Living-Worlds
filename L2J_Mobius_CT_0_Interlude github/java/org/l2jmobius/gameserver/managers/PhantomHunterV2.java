@@ -402,14 +402,17 @@ final class PhantomHunterV2
 		final HotFightRules.Settings settings = HotFightRules.settings();
 		final double deathNow = death(now, phantom.getCurrentHp(), book, phantom, true);
 		final double deathRested = (rested == null) ? 1 : death(rested, phantom.getMaxHp(), book, phantom, true);
-		final boolean allowed = HotFightRules.mayPick(deathNow, settings);
+		// FPC-731: a caster under its cast line cannot cast at all, yet the book's fight from its MP reserve still nukes; a slow monster
+		// then cost "0%" and it walked back to melee it with an empty mana bar until it died. Out of MP it picks nothing and rests for MP.
+		final boolean dry = dry(phantom, data);
+		final boolean allowed = !dry && HotFightRules.mayPick(deathNow, settings);
 		final boolean restedAllowed = HotFightRules.mayPick(deathRested, settings);
 		double needHp = 0;
 		double needMp = 0;
 		if (!allowed && restedAllowed)
 		{
 			// The HP (and MP) it must rest to before this fight is allowed: it stands up only then (FPC-714).
-			final boolean mpEnough = HotFightRules.mayPick(death(now, phantom.getMaxHp(), book, phantom, true), settings);
+			final boolean mpEnough = !dry && HotFightRules.mayPick(death(now, phantom.getMaxHp(), book, phantom, true), settings);
 			final HotFightRules.Total basis = mpEnough ? now : rested;
 			needMp = mpEnough ? 0 : 1;
 			double low = phantom.getCurrentHp();
@@ -719,13 +722,21 @@ final class PhantomHunterV2
 		return false;
 	}
 
+	/**
+	 * @return whether this is a caster under its cast line (FPC-731): it can cast nothing, so it starts no fight until it has rested for MP
+	 */
+	static boolean dry(Player phantom, PhantomData data)
+	{
+		return data.mage && (phantom.getCurrentMpPercent() < PhantomManager.MAGE_CAST_MP_PERCENT);
+	}
+
 	/** Logs a pick it refused, once a minute per bot. */
 	static void noteRefused(Player phantom, PhantomData data, Monster target, Verdict verdict, long now)
 	{
 		if (now >= data.v2RefuseNoteAt)
 		{
 			data.v2RefuseNoteAt = now + REFUSE_NOTE_MS;
-			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.REFUSE, target.getName() + " lvl " + target.getLevel() + ": death chance " + percent(verdict.death()) + (verdict.restedAllowed() ? ", fine once rested" : ""));
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.REFUSE, target.getName() + " lvl " + target.getLevel() + ": " + (dry(phantom, data) ? "out of MP" : ("death chance " + percent(verdict.death()))) + (verdict.restedAllowed() ? ", fine once rested" : ""));
 		}
 	}
 

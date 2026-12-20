@@ -958,7 +958,15 @@ public class HotColdHandoff
 			}
 			if (swamTooLong(entry, player))
 			{
-				escapeStuck(entry, bot, now, "Swam too long, before it drowns");
+				final String swimming = bot.getActivity();
+				if (ColdLife.WALKING_TO_TOWN.equals(swimming) || ColdLife.TO_ZONE.equals(swimming) || ColdLife.isHunting(swimming))
+				{
+					escapeStuck(entry, bot, now, "Swam too long, before it drowns");
+				}
+				else
+				{
+					dispatch(() -> swimToTown(entry, player, bot, now)); // FPC-732: an errand in town has no trip to plan: it is put back in its town
+				}
 				continue;
 			}
 			final String activity = bot.getActivity();
@@ -1052,6 +1060,50 @@ public class HotColdHandoff
 		return true;
 	}
 
+	/** Further than this from its row after a step whose free gatekeeper hops all ended in that step, the character is moved there. */
+	private static final int HOP_CHAIN_JUMP = 10_000;
+
+	/**
+	 * FPC-732: free gatekeeper hops can all end inside one step (Rune to Oren to Giran to Dion, each hop's stay over at once), so the step
+	 * goes from a town activity straight to the next errand in the new town and never shows TO_TOWN, which is what moves the character.
+	 * The character stayed in the old town and walked a straight line to its errand in the new one: from Rune to Dion that is across the
+	 * sea, where it drowned every ten minutes. The row's town changed while the character is far from the row: it appears there.
+	 */
+	private static boolean hopChainDone(Player player, ColdBot bot, String before, String townBefore, String after)
+	{
+		if (!HandoffPolicy.paidGatekeeperHop(before, townBefore, bot.getTown()))
+		{
+			return false; // not from a town, or no new town
+		}
+		if (ColdLife.TO_TOWN.equals(after) || ColdLife.WALKING_TO_TOWN.equals(after) || ColdLife.TO_ZONE.equals(after) || ColdLife.TO_ENTRANCE.equals(after) || ColdLife.MAMMON.equals(after) || ColdLife.ESCAPING.equals(after) || ColdLife.DEAD.equals(after))
+		{
+			return false; // a hop still under way walks to its gatekeeper, a walk walks, an escape casts
+		}
+		return HandoffPolicy.planarDistance(player.getX(), player.getY(), bot.getX(), bot.getY()) > HOP_CHAIN_JUMP;
+	}
+
+	/**
+	 * A live bot on a town errand (or any activity the escape path leaves alone) that has swum too long appears back at its town's arrival
+	 * point before it drowns (FPC-732: Orinilin drowned five times on a quest errand, which the escape path skipped). Game thread.
+	 */
+	private void swimToTown(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		synchronized (bot)
+		{
+			final ColdLife.Context life = _life;
+			final Town town = ((life == null) || (bot.getTown() == null)) ? null : life.catalog().town(bot.getTown());
+			if ((town == null) || player.isDead() || !LivingWater.inRealWater(player))
+			{
+				return;
+			}
+			final Point at = arrivalSpot(bot, town.arrival());
+			PhantomManager.getInstance().livingTeleport(player, at.x(), at.y(), at.z());
+			LivingMovement.clearRoute(entry);
+			entry._townWalkTarget = null;
+			bot.getDecisions().add(now, null, "Swam too long while " + bot.getActivity() + ": back to " + town.name() + " before it drowns");
+		}
+	}
+
 	/** How long after a hop the watchdog leaves the bot alone, so the hop itself is not read as it moving. */
 	private static final long STUCK_HOP_GRACE_MS = 10_000L;
 
@@ -1080,6 +1132,13 @@ public class HotColdHandoff
 			{
 				bot.getDecisions().add(now, null, "Stuck while " + activity + ": nothing to do for it, the activity ends it");
 				return;
+			}
+			if (ColdLife.TO_ZONE.equals(activity) && (bot.getZone() != null) && why.startsWith("Stuck"))
+			{
+				// FPC-733: stuck on the walk from a zone's landing (Gorgon's Flower Garden from Hardin's Academy, Abandoned Coal Mines Area 6
+				// up the hill): it went to town and took the same gatekeeper straight back, round after round. The zone is left for an hour.
+				ColdLife.avoidZone(bot, bot.getZone(), now, HotFightRules.SPOT_AVOID_MS);
+				bot.getDecisions().add(now, null, "Could not walk on from the landing to " + bot.getZone() + ": stays away from it for an hour");
 			}
 			if (walker)
 			{
@@ -2514,7 +2573,7 @@ public class HotColdHandoff
 			}
 			standUp(player, entry);
 			newVisit(entry, bot, life);
-			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || ColdLife.RACE_TRACK.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)))
+			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || ColdLife.RACE_TRACK.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)) || hopChainDone(player, bot, before, townBefore, after))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
 				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));

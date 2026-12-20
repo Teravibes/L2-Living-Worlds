@@ -1483,7 +1483,10 @@ final class PhantomHunterDriver
 				// A mob already on it comes first: the free-monster pick weighs level, path, home and whether the fight is
 				// winnable at its current HP, so a hurt bot used to judge the mob hitting it a lost fight and stand there until
 				// it died (FPC-405). It fights back whatever those say; only a real player's kill is still left alone.
-				Monster mob = FakePlayersConfig.PHANTOM_HUNTER_RETALIATE ? nearestAttacker(phantom, owner, null, false) : null;
+				// FPC-731: a V2 caster out of MP takes no target here; the mage tick backs it off and, still hit after a few steps, fights back
+				// itself (FPC-710). A target handed here every second undid that retreat and walked it back into the fight.
+				final boolean dryCaster = PhantomHunterV2.on(data) && PhantomHunterV2.dry(phantom, data);
+				Monster mob = (FakePlayersConfig.PHANTOM_HUNTER_RETALIATE && !dryCaster) ? nearestAttacker(phantom, owner, null, false) : null;
 				if ((mob == null) && tryOpenChest(phantom, data))
 				{
 					continue; // it goes to a treasure box with a key before the next monster
@@ -1819,6 +1822,13 @@ final class PhantomHunterDriver
 					refused = true;
 					PhantomHunterV2.noteRefused(phantom, data, candidate, verdict, now);
 				}
+				continue;
+			}
+			if (v2 && PhantomHunterV2.dry(phantom, data))
+			{
+				refused = true; // FPC-731: out of MP a V2 caster starts no fight, not even one its book does not know yet; it rests first
+				restHelps = true;
+				needMp = 1;
 				continue;
 			}
 			if (outmatchedBy(phantom, candidate, pulledMobs))

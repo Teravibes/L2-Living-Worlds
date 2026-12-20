@@ -2428,6 +2428,13 @@ public class HotColdHandoff
 		final String hennasBefore = bot.getHennas();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
+		if (!_pilots.contains(bot.getId())) // never on a real player's own character
+		{
+			// A death that cost it a level took its Expertise: what it wears above its grade comes off at once (it would walk and fight under
+			// the Grade Penalty), and the best pieces it holds that fit go on (FPC-727). After the snapshot above, so the live character
+			// changes its gear below as for any piece the row put on or took off.
+			ColdLife.shedAboveGrade(bot, life, events);
+		}
 		final Map<Integer, Long> manorBefore = manorItemsOf(bot);
 		ColdLife.advance(bot, now, 0L, life, events);
 		final Map<Integer, Long> manorBought = manorItemsOf(bot);

@@ -2292,6 +2292,7 @@ public final class ColdLife
 
 		// Its shadow weapon's wear first: a weapon that ran out is weighed by the coupon trip and the stop-gap below, in this visit (FPC-561).
 		ColdLifeShopping.wearShadowWeapon(bot, now, context, events);
+		ColdLifeShopping.shedAboveGrade(bot, context, events); // a level lost to a death took its Expertise: nothing above its grade stays on (FPC-727)
 
 		// Quests given here: hand in what is ready and take new ones, before the shopping (a reward may be potions or shots).
 		townQuests(bot, town, context, events);
@@ -2547,6 +2548,12 @@ public final class ColdLife
 	public static void setHero(java.util.function.LongPredicate hero)
 	{
 		_hero = (hero == null) ? (id -> false) : hero;
+	}
+
+	/** See {@link ColdLifeShopping#shedAboveGrade}. */
+	public static boolean shedAboveGrade(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		return ColdLifeShopping.shedAboveGrade(bot, context, events);
 	}
 
 	/** See {@link ColdLifeShopping#dropUnwearable}. */

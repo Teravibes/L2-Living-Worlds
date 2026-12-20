@@ -6,6 +6,7 @@ import java.util.HashMap;
 
 import org.l2jmobius.commons.network.ReadableBuffer;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.network.clientpackets.BypassUserCmd;
 import org.l2jmobius.gameserver.network.clientpackets.ClientPacket;
 import org.l2jmobius.gameserver.network.clientpackets.RequestManorList;
 import org.l2jmobius.gameserver.network.clientpackets.RequestSkillCoolTime;
@@ -95,6 +96,22 @@ public final class P110WorldRequestsTest
 			if (!(P110Fields.value(packet, "_nativePacket") instanceof RequestManorList))
 			{
 				throw new AssertionError("Manor list request differs");
+			}
+		});
+		check("slash command reaches the native handler with its command id", () ->
+		{
+			final var packet = request(client(), new byte[]
+			{
+				(byte) 0xB3,
+				0x00,
+				0x00,
+				0x00,
+				0x00
+			});
+			final Object nativePacket = P110Fields.value(packet, "_nativePacket");
+			if (!(nativePacket instanceof BypassUserCmd) || (((Integer) P110Fields.value(nativePacket, "_command")) != 0))
+			{
+				throw new AssertionError("Slash command request differs");
 			}
 		});
 		check("manor list uses the P110 layout", () ->

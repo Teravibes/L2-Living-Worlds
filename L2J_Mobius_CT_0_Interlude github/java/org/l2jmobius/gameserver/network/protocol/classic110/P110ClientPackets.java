@@ -342,6 +342,7 @@ public final class P110ClientPackets
 			case 0xBF -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopMakeItem();
 			case 0xC0 -> new org.l2jmobius.gameserver.network.clientpackets.RequestRecipeShopManagePrev();
 			case 0xB1 -> new RequestNetPing();
+			case 0xB3 -> new org.l2jmobius.gameserver.network.clientpackets.BypassUserCmd(); // slash commands such as /loc, /time and /partyinfo (Interlude 0xAA, same int command id)
 			case 0xA6 -> new org.l2jmobius.gameserver.network.clientpackets.RequestSkillCoolTime();
 			case 0x67 -> new org.l2jmobius.gameserver.network.clientpackets.RequestPledgeCrest();
 			case 0x92 -> new org.l2jmobius.gameserver.network.clientpackets.RequestAllyCrest();

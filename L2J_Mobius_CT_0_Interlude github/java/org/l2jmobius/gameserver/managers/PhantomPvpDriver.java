@@ -2117,6 +2117,10 @@ final class PhantomPvpDriver
 			phantom.standUp(); // a buddy or party member resting when it accepted would sit out the whole duel (FPC-316)
 			return;
 		}
+		if (phantom.getPlayerClass().isSummoner())
+		{
+			commandPetAttack(phantom, data, opponent, true); // the servitor joins the duel as a player's would; the stock duel end stops it
+		}
 		if (data.mage && (playStateFor(phantom, data) == null))
 		{
 			// A caster with no playstyle state (a support buddy, or a hunter whose playstyles are off) has nothing for the

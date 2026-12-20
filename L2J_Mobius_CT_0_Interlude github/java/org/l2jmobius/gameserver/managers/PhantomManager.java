@@ -4394,8 +4394,9 @@ public class PhantomManager implements IXmlReader
 				}
 
 				// Proximity dormancy: only compute the auto-hunt while a real player is near (hysteresis). A living bot a GM
-				// keeps live (".livingpop hot") stays awake wherever players are: it is live to be watched or tested.
-				final double nearest = ((data.livingBotId != 0) && LivingPopulationManager.getInstance().isPinned(data.livingBotId)) ? 0 : nearestObserverDistance(phantom, observers);
+				// keeps live (".livingpop hot") stays awake wherever players are: it is live to be watched or tested. So does every living bot
+				// while HandoffAllHot is on: it went hot with no player near on purpose (FPC-724).
+				final double nearest = ((data.livingBotId != 0) && LivingPopulationManager.getInstance().staysAwake(data.livingBotId)) ? 0 : nearestObserverDistance(phantom, observers);
 				if (data.dormant)
 				{
 					if (nearest <= WAKE_RANGE)

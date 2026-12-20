@@ -1705,6 +1705,17 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Whether a hot bot keeps hunting with no player near: one a GM pinned, or every bot when HandoffAllHot is on (FPC-724: they went hot far
+	 * from any player, the phantom proximity sleep parked their hunt, and monsters killed them while they only healed).
+	 * @param botId a bot's row id
+	 * @return whether it never sleeps for want of a player near
+	 */
+	public boolean staysAwake(long botId)
+	{
+		return _config.handoffAllHot() || isPinned(botId);
+	}
+
+	/**
 	 * @param botId a bot's row id
 	 * @return its personality, or null when no such bot is loaded
 	 */

@@ -1841,7 +1841,7 @@ final class PhantomHunterDriver
 			{
 				final List<Monster> bestPulledMobs = aggroPulled(bestV2, nearby);
 				final String cost = partyV2 ? "" : PhantomHunterV2.startLearning(phantom, data, bestV2, bestPulledMobs); // FPC-720: solo fights teach its book
-				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.PICK, bestV2.getName() + " lvl " + bestV2.getLevel() + ", pulls " + bestPulledMobs.size() + ", death chance " + PhantomHunterV2.percent(bestDeath) + cost);
+				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.PICK, bestV2.getName() + " lvl " + bestV2.getLevel() + ", pulls " + bestPulledMobs.size() + ", death chance " + PhantomHunterV2.percent(bestDeath) + cost + onItNote(phantom, claimed, bestV2));
 				return bestV2;
 			}
 			if ((best == null) && restHelps)
@@ -1853,9 +1853,52 @@ final class PhantomHunterDriver
 		}
 		if ((best != null) && (data != null) && (data.livingBotId != 0) && !data.autopilot)
 		{
-			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.PICK, best.getName() + " lvl " + best.getLevel() + ", pulls " + bestPulled + (v2 ? ", not in its book yet" : ""));
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.PICK, best.getName() + " lvl " + best.getLevel() + ", pulls " + bestPulled + (v2 ? ", not in its book yet" : "") + onItNote(phantom, claimed, best));
 		}
 		return best;
+	}
+
+	/**
+	 * For the PICK line (FPC-723): a monster already on the hunter that the pick passed over, and why the fight back skipped it. A mob on it
+	 * is taken before any free monster, so this names the one rule that let it pick another.
+	 * @return ", while X lvl N is on it (why)" or "" when no other monster is on it
+	 */
+	private String onItNote(Player phantom, Map<Integer, Player> claimed, Monster picked)
+	{
+		for (Monster monster : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, RETALIATE_RANGE))
+		{
+			if (monster.isDead() || (monster == picked) || (monster.getTarget() != phantom))
+			{
+				continue;
+			}
+			final String why;
+			if (!FakePlayersConfig.PHANTOM_HUNTER_RETALIATE)
+			{
+				why = "fight back off";
+			}
+			else if (Math.abs(phantom.getZ() - monster.getZ()) >= 800)
+			{
+				why = "another floor";
+			}
+			else if (claimed.containsKey(monster.getObjectId()))
+			{
+				why = "claimed by " + claimed.get(monster.getObjectId()).getName();
+			}
+			else if (isContestedByPlayer(monster, phantom))
+			{
+				why = "a player's kill";
+			}
+			else if (!monster.isAutoAttackable(phantom))
+			{
+				why = "not attackable";
+			}
+			else
+			{
+				why = "came on it after the fight back looked";
+			}
+			return ", while " + monster.getName() + " lvl " + monster.getLevel() + " is on it (" + why + ", " + (int) phantom.calculateDistance2D(monster) + " away)";
+		}
+		return "";
 	}
 
 	/** A monster this far above or below another is on another floor (the same gap the retaliation and cold searches use, FPC-488). */

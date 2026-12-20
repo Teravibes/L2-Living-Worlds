@@ -852,7 +852,7 @@ final class PhantomHunterV2
 		final double hp = phantom.getCurrentHp();
 		final double death = death(rest, hp, book, phantom, false);
 		final boolean potion = potionReady(phantom);
-		final double deathDrink = potion ? death(rest, hp, book, phantom, true) : 1;
+		final double deathDrink = death(rest, hp, book, phantom, true); // its potions as the pick counts them, a potion on its reuse from when it comes off (FPC-723)
 		final Skill heal = ((phantom.getCurrentHpPercent() < 90) && !phantom.isCastingNow()) ? PhantomLivingAdapter.bestLivingSelfHeal(phantom, true) : null;
 		boolean healWorth = false;
 		double deathHealed = 1;
@@ -871,7 +871,7 @@ final class PhantomHunterV2
 			}
 		}
 		final HotFightRules.Settings settings = HotFightRules.settings();
-		HotFightRules.Danger step = HotFightRules.danger(death, deathHealed, deathDrink, finishing, healWorth, potion, (death > settings.runRisk()) && _mgr.livingMayRun(phantom), settings);
+		HotFightRules.Danger step = HotFightRules.danger(death, deathHealed, deathDrink, finishing, healWorth, potion, (death > settings.runRisk()) && (deathDrink > settings.runRisk()) && _mgr.livingMayRun(phantom), settings);
 		if ((step == HotFightRules.Danger.RUN) && !_mgr.livingRetreat(phantom, data, now))
 		{
 			// No safe way out: the order again without running (FPC-716: it drank or did nothing, never its heal).

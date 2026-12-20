@@ -290,9 +290,11 @@ public final class HotFightRules
 		{
 			return Danger.HEAL;
 		}
-		if (potionReady && (deathDrink <= settings.runRisk()))
+		if (deathDrink <= settings.runRisk())
 		{
-			return Danger.DRINK;
+			// Its potions bring it under the run line: it drinks now, or fights on until one comes off its reuse. The pick counted the same
+			// potions, so running here would run from the fight it just chose (FPC-723).
+			return potionReady ? Danger.DRINK : Danger.FIGHT_ON;
 		}
 		if (mayRun && (deathChance > settings.runRisk()))
 		{

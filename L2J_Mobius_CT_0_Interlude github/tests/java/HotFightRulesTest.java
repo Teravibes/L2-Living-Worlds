@@ -78,6 +78,7 @@ public class HotFightRulesTest
 		check("past the run line, a potion brings it under: drink, not run", HotFightRules.danger(0.5, 1, 0.2, false, false, true, true, v2) == Danger.DRINK);
 		check("past the run line, nothing helps: run", HotFightRules.danger(0.5, 0.4, 0.4, false, true, true, true, v2) == Danger.RUN);
 		check("potion on its reuse in a lethal fight: run, not count the potion", HotFightRules.danger(0.5, 1, 1, false, false, false, true, v2) == Danger.RUN);
+		check("potion on its reuse that comes off in time: fight on, not run (FPC-723)", HotFightRules.danger(0.5, 1, 0.1, false, false, false, true, v2) == Danger.FIGHT_ON);
 		check("past the run line, no way out: drink", HotFightRules.danger(0.5, 1, 0.4, false, false, true, false, v2) == Danger.DRINK);
 		check("past the run line, no way out, nothing to drink: fight on", HotFightRules.danger(0.5, 1, 1, false, false, false, false, v2) == Danger.FIGHT_ON);
 

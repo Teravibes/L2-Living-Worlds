@@ -50,6 +50,9 @@ import org.l2jmobius.gameserver.livingpop.TownCrowd;
 import org.l2jmobius.gameserver.livingpop.HandoffPolicy;
 import org.l2jmobius.gameserver.livingpop.TownErrands;
 import org.l2jmobius.gameserver.livingpop.TownWalks;
+import org.l2jmobius.gameserver.livingpop.TownWays;
+import org.l2jmobius.gameserver.livingpop.TownLanes;
+import org.l2jmobius.gameserver.livingpop.CounterSpots;
 import org.l2jmobius.gameserver.livingpop.BeastFeeding;
 import org.l2jmobius.gameserver.livingpop.PotionPlanner;
 import org.l2jmobius.gameserver.livingpop.GrandBossEntry;
@@ -2371,6 +2374,69 @@ public class LivingTravelTest extends LivingTestFixtures
 		check("still stuck after the hop does nothing before a second threshold", HandoffPolicy.stuckAction(1, t - 1, t) == HandoffPolicy.StuckAction.NONE);
 		check("a second threshold after the hop escapes", HandoffPolicy.stuckAction(1, t, t) == HandoffPolicy.StuckAction.ESCAPE);
 		check("a watchdog that is off never acts", HandoffPolicy.stuckAction(1, 10 * t, 0) == HandoffPolicy.StuckAction.NONE);
+		testHotMovementV2();
+	}
+
+	/** Hot hunting 2.0 phase 3 (FPC-734 to FPC-737): walking ways, stuck recovery, town lanes and counter spots. */
+	static void testHotMovementV2() throws Exception
+	{
+		// FPC-735: recover first (twice per walk), then the hop, then the escape.
+		final long t = 180_000L;
+		check("V2: not stuck long enough does nothing", HandoffPolicy.stuckActionV2(0, t - 1, t, 0) == HandoffPolicy.StuckAction.NONE);
+		check("V2: the first threshold recovers", HandoffPolicy.stuckActionV2(0, t, t, 0) == HandoffPolicy.StuckAction.RECOVER);
+		check("V2: stuck after a recovery hops (out of sight) or escapes", HandoffPolicy.stuckActionV2(1, t, t, 1) == HandoffPolicy.StuckAction.HOP);
+		check("V2: recoveries used up on this walk go straight to the hop", HandoffPolicy.stuckActionV2(0, t, t, HandoffPolicy.STUCK_RECOVERIES) == HandoffPolicy.StuckAction.HOP);
+		check("V2: stuck after the hop escapes", HandoffPolicy.stuckActionV2(2, t, t, 2) == HandoffPolicy.StuckAction.ESCAPE);
+		check("V2: a watchdog that is off never acts", HandoffPolicy.stuckActionV2(0, 10 * t, 0, 0) == HandoffPolicy.StuckAction.NONE);
+
+		// FPC-734: a way from a landing (0,0) round a hill to a spot (10000,0).
+		final String xml = "<ways><way zone=\"Hill: Area 1\" from=\"landing\" points=\"0,0,0 0,4000,100 5000,6000,200 10000,4000,300 10000,0,400\"/></ways>";
+		final TownWays ways = TownWays.parse(xml);
+		check("V2: a way is read", (ways.size() == 1) && (ways.ways().get(0).points().size() == 5));
+		final List<Point> out = ways.wayFor(new Point(100, 100, 0), new Point(10200, 300, 400));
+		check("V2: from the landing the way is walked from its start", (out != null) && out.get(0).equals(new Point(0, 0, 0)) && out.getLast().equals(new Point(10000, 0, 400)));
+		final List<Point> back = ways.wayFor(new Point(9900, 100, 400), new Point(0, 0, 0));
+		check("V2: the walk back follows the same way backward", (back != null) && back.get(0).equals(new Point(10000, 0, 400)) && back.getLast().equals(new Point(0, 0, 0)));
+		final List<Point> joined = ways.wayFor(new Point(4900, 5700, 200), new Point(10000, 0, 400));
+		check("V2: a bot halfway joins at the point beside it", (joined != null) && (joined.size() == 3) && joined.get(0).equals(new Point(5000, 6000, 200)));
+		check("V2: a target far from the way's ends gets no way", ways.wayFor(new Point(100, 100, 0), new Point(30000, 30000, 0)) == null);
+		check("V2: a bot far from the way gets no way", ways.wayFor(new Point(-8000, -8000, 0), new Point(10000, 0, 400)) == null);
+		check("V2: a bot on another floor gets no way", ways.wayFor(new Point(100, 100, -2000), new Point(10000, 0, 400)) == null);
+		check("V2: a bot nearly there gets no way", ways.wayFor(new Point(10000, 1500, 400), new Point(10000, 0, 400)) == null);
+		check("V2: ways write and read back", TownWays.parse(TownWays.write(ways.ways(), "test")).ways().equals(ways.ways()));
+
+		// FPC-736: lanes and giving way.
+		for (long seed = 1; seed < 200; seed++)
+		{
+			final double side = TownLanes.side(seed);
+			if ((Math.abs(side) > TownLanes.LANE_SPREAD) || (Math.abs(side) < TownLanes.LANE_MIN))
+			{
+				check("V2: lane side within 15 to 60 for seed " + seed, false);
+			}
+		}
+		check("V2: a bot keeps one lane side", TownLanes.side(42) == TownLanes.side(42));
+		final Point shifted = TownLanes.shift(new Point(0, 0, 0), new Point(100, 0, 0), new Point(200, 0, 0), 50.0);
+		check("V2: a lane point moves sideways off an east walk", (shifted.x() == 100) && (Math.abs(shifted.y()) == 50));
+		final double[] ahead = TownLanes.relative(0, 0, 1000, 0, 100, 10);
+		check("V2: a bot 100 ahead and 10 to the side is in the way", TownLanes.inTheWay(ahead));
+		check("V2: a bot behind is not in the way", !TownLanes.inTheWay(TownLanes.relative(0, 0, 1000, 0, -100, 0)));
+		check("V2: a bot well to the side is not in the way", !TownLanes.inTheWay(TownLanes.relative(0, 0, 1000, 0, 100, 120)));
+		check("V2: same way", TownLanes.sameWay(0.1, -0.1) && !TownLanes.sameWay(0.0, Math.PI));
+		final Point aside = TownLanes.stepAside(0, 0, 0, 1000, 0, ahead[1]);
+		check("V2: a step aside goes to the other side of the one in the way", (aside.x() > 0) && (Math.signum(aside.y()) == -Math.signum(TownLanes.shift(new Point(-1, 0, 0), new Point(0, 0, 0), new Point(1, 0, 0), ahead[1]).y())));
+
+		// FPC-737: counter spots held one bot each.
+		final CounterSpots counters = new CounterSpots();
+		final Point grocer = new Point(1, 2, 3);
+		final int a = counters.reserve(grocer, 3, 11L, 0L, 1000L);
+		final int b = counters.reserve(grocer, 3, 12L, 0L, 1000L);
+		final int c = counters.reserve(grocer, 3, 13L, 0L, 1000L);
+		check("V2: three bots get three different spots", (a != b) && (b != c) && (a != c) && (a >= 0) && (b >= 0) && (c >= 0));
+		check("V2: a fourth bot finds every spot held", counters.reserve(grocer, 3, 14L, 0L, 1000L) == -1);
+		check("V2: a bot keeps its own spot", counters.reserve(grocer, 3, 12L, 99L, 2000L) == b);
+		counters.release(grocer, 11L);
+		check("V2: a spot let go is free again", counters.reserve(grocer, 3, 14L, 0L, 2000L) == a);
+		check("V2: a hold not renewed runs out", counters.reserve(grocer, 3, 15L, 0L, 2000L + CounterSpots.HOLD_MS + 1) >= 0);
 	}
 
 	static void testNearestSpot() throws Exception

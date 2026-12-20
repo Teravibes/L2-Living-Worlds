@@ -313,6 +313,16 @@ public class HotColdHandoff
 		Point _routeTarget;
 		boolean _routeFailed; // no route could be planned from here: the straight walk is used until it moves on
 		boolean _replanned; // stuck once on this route and planned again; stuck again places it at its next waypoint
+		boolean _onWay; // V2 (FPC-734): the route is a walking way from town_ways.xml, not a plan of its own
+		boolean _wayRefused; // V2: a walking way got stuck on this walk: it plans its own route to this target from now on
+		Point _lastGood; // V2 (FPC-735): where it last walked or fought freely: a stuck bot walks back here
+		Object _recoverKey; // V2: the walk (its leg, or its zone while hunting) the watchdog last tried to free it on
+		int _recoverCount; // V2: how often the watchdog tried to free it on that walk
+		// V2 town lanes (FPC-736): when it last looked for a bot right ahead on its street, and when a pause behind one ends.
+		long _laneLookAt;
+		long _laneWaitUntil;
+		// V2 counter spots (FPC-737): the stop whose talk spot it holds.
+		Point _counterStop;
 		// The town walk being followed (FPC-333): street points to its spot at an NPC, the next one, and the spot.
 		List<Point> _townWalk;
 		int _townWalkIndex;
@@ -477,6 +487,7 @@ public class HotColdHandoff
 	volatile LivingClans _clans; // the living clans, or null
 	volatile TownStock _townStock; // where the items of a hot bot's loot are kept, or null
 	volatile TownWalks _townWalks = TownWalks.none(); // the street walks through each town (FPC-333)
+	volatile TownWays _townWays = TownWays.none(); // V2 walking ways between towns, landings and zones (FPC-734)
 	private final AtomicBoolean _refreshing = new AtomicBoolean(); // one hot refresh at a time, never overlapping
 	/** The handoff's work dispatched to the game threads and not finished yet (spawns, captures, cooldowns, refreshes, moves), which the shutdown waits for. */
 	private final AtomicInteger _inFlight = new AtomicInteger();
@@ -529,6 +540,15 @@ public class HotColdHandoff
 	public void setTownWalks(TownWalks walks)
 	{
 		_townWalks = (walks == null) ? TownWalks.none() : walks;
+	}
+
+	/**
+	 * Sets the walking ways live bots follow under hot hunting 2.0 (FPC-734).
+	 * @param ways the ways, or null for none (bots plan their walks as before)
+	 */
+	public void setTownWays(TownWays ways)
+	{
+		_townWays = (ways == null) ? TownWays.none() : ways;
 	}
 
 	/**
@@ -991,6 +1011,10 @@ public class HotColdHandoff
 				{
 					entry._stuckStage = 0; // it moved, fought or changed activity on its own: the ladder starts over
 				}
+				if (!still && ((player.getExp() != entry._watchExp) || (targetHp != entry._watchTargetHp)))
+				{
+					entry._lastGood = new Point(player.getX(), player.getY(), player.getZ()); // V2: it fought here, so it can stand here
+				}
 				entry._watchSince = now;
 				entry._watchX = player.getX();
 				entry._watchY = player.getY();
@@ -1016,6 +1040,38 @@ public class HotColdHandoff
 				final String text = "Stuck? No movement, experience or activity change for " + ((now - entry._watchSince) / 1000L) + "s while " + activity + " at " + player.getX() + "," + player.getY() + "," + player.getZ() + ", target " + ((target == null) ? "none" : target.getName());
 				bot.getDecisions().add(now, null, text);
 				LOGGER.warning("LivingPopulation: hot bot " + bot.getName() + ": " + text);
+			}
+			if (HotFightRules.settings().v2())
+			{
+				// Hot hunting 2.0 (FPC-735): first a longer search and a walk back to where it last moved freely, twice per walk at most;
+				// then the forward hop only with no player within STUCK_SEEN_RANGE to see it, else the scroll or the server's return.
+				final Object key = (bot.getLeg() != null) ? bot.getLeg() : bot.getZone();
+				if (!java.util.Objects.equals(key, entry._recoverKey))
+				{
+					entry._recoverKey = key;
+					entry._recoverCount = 0;
+				}
+				final HandoffPolicy.StuckAction v2Action = HandoffPolicy.stuckActionV2(entry._stuckStage, now - entry._watchSince, threshold, entry._recoverCount);
+				if (v2Action == HandoffPolicy.StuckAction.RECOVER)
+				{
+					entry._stuckStage = 1;
+					entry._recoverCount++;
+					entry._hopAt = now; // the walk it starts is not read as it moving on its own for a few seconds
+					dispatch(() -> recoverStuck(entry, player, bot, now));
+				}
+				else if (v2Action == HandoffPolicy.StuckAction.HOP)
+				{
+					entry._stuckStage = 2;
+					entry._hopAt = now;
+					dispatch(() -> hopUnseenOrEscape(entry, player, bot, now));
+				}
+				else if (v2Action == HandoffPolicy.StuckAction.ESCAPE)
+				{
+					entry._stuckStage = 0;
+					entry._watchSince = 0L;
+					escapeStuck(entry, bot, now, "Stuck still");
+				}
+				continue;
 			}
 			final HandoffPolicy.StuckAction action = HandoffPolicy.stuckAction(entry._stuckStage, now - entry._watchSince, threshold);
 			if (action == HandoffPolicy.StuckAction.HOP)
@@ -1102,6 +1158,31 @@ public class HotColdHandoff
 			entry._townWalkTarget = null;
 			bot.getDecisions().add(now, null, "Swam too long while " + bot.getActivity() + ": back to " + town.name() + " before it drowns");
 		}
+	}
+
+	/** V2 (FPC-735): the forward hop is used only with no real player this close to see it. */
+	static final int STUCK_SEEN_RANGE = 3000;
+
+	/** V2 first step: a longer path search toward its target, else a walk back to where it last moved freely. Game thread. */
+	private void recoverStuck(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		final String done;
+		synchronized (bot)
+		{
+			done = livingMovement().recoverStuck(entry, player, bot, _life, now);
+		}
+		bot.getDecisions().add(now, null, "Stuck: " + done);
+	}
+
+	/** V2 second step: hops it a little ahead when no player is near enough to see it, else sends it to town. Game thread. */
+	private void hopUnseenOrEscape(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		if (LivingMovement.realPlayerWithin(player, STUCK_SEEN_RANGE))
+		{
+			escapeStuck(entry, bot, now, "Stuck still, with a player near (no hop)");
+			return;
+		}
+		hopStuck(entry, player, bot, now);
 	}
 
 	/** How long after a hop the watchdog leaves the bot alone, so the hop itself is not read as it moving. */

@@ -485,6 +485,19 @@ final class LivingPopulationLifecycle
 					LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + walksFile + ": " + e.getMessage() + "; live bots walk straight to the shops.", e);
 				}
 			}
+			// Hot hunting 2.0 walking ways between towns, landings and zones (FPC-734), next to the catalog. Without them bots plan every walk.
+			final Path waysFile = Path.of(_host.travelConfig().zonesFile()).resolveSibling("town_ways.xml");
+			try
+			{
+				final TownWays ways = TownWays.load(waysFile);
+				_host.handoff().setTownWays(ways);
+				LOGGER.info("LivingPopulation: loaded " + ways.size() + " walking ways (" + waysFile.getFileName() + ", used by HotHunting = V2).");
+			}
+			catch (Exception e)
+			{
+				_host.handoff().setTownWays(null);
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + waysFile + ": " + e.getMessage() + "; live bots plan their walks as before.", e);
+			}
 		}
 
 		_host.setGear((_host.travel() && _host.travelConfig().gearSlots()) ? new GearCatalog(_host.travelConfig().gearTrade(), config.gearTierLevelStep()) : null);

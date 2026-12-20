@@ -28,6 +28,7 @@ import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
 import org.l2jmobius.gameserver.livingpop.HotColdHandoff.*;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.managers.PhantomManager;
+import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 
 /** How a hot living bot walks in the field: routes, straight walks, engine paths and dungeon floors. Bodies moved unchanged from {@link HotColdHandoff}; state stays in the handoff. */
@@ -87,8 +88,22 @@ final class LivingMovement
 			return false;
 		}
 		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+		final boolean v2 = HotFightRules.settings().v2();
+		if ((entry._route == null) && !entry._routeFailed && v2 && !entry._wayRefused)
+		{
+			// V2 (FPC-734): a walking way worked out ahead on the geodata, from the bot's own spot on it to near the target.
+			final List<Point> way = _mgr._townWays.wayFor(new Point(player.getX(), player.getY(), player.getZ()), target);
+			if (way != null)
+			{
+				entry._route = way;
+				entry._onWay = true;
+				entry._routeIndex = 0;
+				resetProgress(entry, now);
+			}
+		}
 		if ((entry._route == null) && !entry._routeFailed)
 		{
+			entry._onWay = false;
 			entry._route = LivingRoute.plan(terrain, new Point(player.getX(), player.getY(), player.getZ()), target);
 			// A partial plan (its coarse grid found no way through, as through a shop's narrow door) ends by the wall nearest
 			// the target, and the bot walked along the outside wall before it turned back to the door. When the engine's own
@@ -124,6 +139,11 @@ final class LivingMovement
 		}
 		if (toNext <= ROUTE_POINT_RANGE)
 		{
+			if (entry._onWay)
+			{
+				entry._onWay = false;
+				entry._wayRefused = true; // V2: the way's end: the last stretch to the target is its own plan
+			}
 			entry._route = null; // the end of a partial plan: plan the rest from here on the next tick
 			resetProgress(entry, now);
 			return false;
@@ -131,6 +151,7 @@ final class LivingMovement
 		if (advanced)
 		{
 			resetProgress(entry, now);
+			entry._lastGood = new Point(player.getX(), player.getY(), player.getZ()); // a waypoint reached: it walks freely here
 		}
 		else if (toNext < (entry._bestDistance - 50.0))
 		{
@@ -139,6 +160,15 @@ final class LivingMovement
 		}
 		if ((now - entry._progressAt) > STUCK_MS)
 		{
+			if (entry._onWay)
+			{
+				// V2: the way does not go on from here for this bot (a closed door, a monster in a narrow pass): its own plan from here on.
+				entry._wayRefused = true;
+				entry._onWay = false;
+				entry._route = null;
+				resetProgress(entry, now);
+				return false;
+			}
 			if (!entry._replanned)
 			{
 				entry._replanned = true; // first plan again from where it stands
@@ -147,7 +177,7 @@ final class LivingMovement
 			else
 			{
 				entry._replanned = false;
-				if (mayHop && !terrain.water(next.x(), next.y(), next.z()) && !upWall(player, terrain, next.x(), next.y(), next.z()))
+				if (mayHop && !hiddenHopBlocked(player) && !terrain.water(next.x(), next.y(), next.z()) && !upWall(player, terrain, next.x(), next.y(), next.z()))
 				{
 					phantoms.livingTeleport(player, next.x(), next.y(), next.z());
 				}
@@ -163,6 +193,11 @@ final class LivingMovement
 		if (upWall(player, terrain, next.x(), next.y(), next.z()) || !phantoms.livingMoveTo(player, next.x(), next.y(), next.z()))
 		{
 			entry._route = null; // the stretch cannot be walked after all (a door, a moved obstacle): plan again
+			if (entry._onWay)
+			{
+				entry._wayRefused = true; // V2: on its own plan from here
+				entry._onWay = false;
+			}
 		}
 		return false;
 	}
@@ -178,7 +213,7 @@ final class LivingMovement
 		if ((now - entry._progressAt) > STUCK_MS)
 		{
 			final Point hop = waypoint(player, target, distance, WAYPOINT_STEP, 0.0);
-			if (mayHop && !terrain.water(hop.x(), hop.y(), terrain.height(hop.x(), hop.y(), hop.z())) && !upWall(player, terrain, hop.x(), hop.y(), hop.z()))
+			if (mayHop && !hiddenHopBlocked(player) && !terrain.water(hop.x(), hop.y(), terrain.height(hop.x(), hop.y(), hop.z())) && !upWall(player, terrain, hop.x(), hop.y(), hop.z()))
 			{
 				PhantomManager.getInstance().livingTeleport(player, hop.x(), hop.y(), hop.z());
 			}
@@ -271,34 +306,7 @@ final class LivingMovement
 		{
 			return false; // a town walk is never hopped
 		}
-		Point aim = null;
-		if ((entry._route != null) && (entry._routeIndex < entry._route.size()))
-		{
-			aim = entry._route.get(entry._routeIndex);
-		}
-		else if (entry._routeTarget != null)
-		{
-			aim = entry._routeTarget;
-		}
-		else if ((bot.getLeg() != null) && (bot.getLeg().to() != null))
-		{
-			aim = bot.getLeg().to();
-		}
-		else if (ColdLife.isHunting(bot.getActivity()))
-		{
-			final ZoneCatalog.Zone zone = life.catalog().zone(bot.getZone());
-			if (zone != null)
-			{
-				final Point here = new Point(player.getX(), player.getY(), player.getZ());
-				for (Point spot : zone.spots())
-				{
-					if ((aim == null) || (spot.distance(here) < aim.distance(here)))
-					{
-						aim = spot;
-					}
-				}
-			}
-		}
+		final Point aim = stuckAim(entry, player, bot, life);
 		if (aim == null)
 		{
 			return false;
@@ -333,6 +341,121 @@ final class LivingMovement
 		return false;
 	}
 
+	/** The node budget of the stuck watchdog's longer search (FPC-735): twelve times a walk's own plan. */
+	private static final int RECOVER_NODES = LivingRoute.MAX_NODES * 12;
+	/** A longer search must end at least this much closer to the aim than the bot stands to be walked. */
+	private static final double RECOVER_GAIN = 300.0;
+	/** A last good point closer than this is where it stands: no walk back. */
+	private static final double RECOVER_BACK_MIN = 150.0;
+
+	/**
+	 * Hot hunting 2.0 (FPC-735), the stuck watchdog's first step: a longer path search toward what it walks to; when that finds no way
+	 * on, a walk back to where it last walked or fought freely, from where its walk is planned again. No hop: the bot stays where a
+	 * player sees it walking. Game thread, under the bot's lock.
+	 * @return what it did, for its decision log
+	 */
+	String recoverStuck(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life, long now)
+	{
+		if (life == null)
+		{
+			return "nothing to do yet";
+		}
+		final Point here = new Point(player.getX(), player.getY(), player.getZ());
+		final Point aim = (entry._routeTarget != null) ? entry._routeTarget : stuckAim(entry, player, bot, life);
+		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+		if ((aim != null) && (entry._routeTarget != null))
+		{
+			final List<Point> route = LivingRoute.plan(terrain, here, aim, RECOVER_NODES);
+			final double left = HandoffPolicy.planarDistance(here.x(), here.y(), aim.x(), aim.y());
+			if ((route != null) && !route.isEmpty() && (HandoffPolicy.planarDistance(route.getLast().x(), route.getLast().y(), aim.x(), aim.y()) < (left - RECOVER_GAIN)))
+			{
+				entry._route = route; // walked by walkToward on its next step; the target stays the same
+				entry._routeIndex = 0;
+				entry._onWay = false;
+				entry._wayRefused = true;
+				entry._replanned = false;
+				resetProgress(entry, now);
+				return "searched further and found a way on (" + route.size() + " points)";
+			}
+		}
+		final Point back = entry._lastGood;
+		if ((back != null) && (HandoffPolicy.planarDistance(here.x(), here.y(), back.x(), back.y()) >= RECOVER_BACK_MIN))
+		{
+			if (entry._routeTarget != null)
+			{
+				entry._route = new java.util.ArrayList<>(List.of(back)); // then plans its walk again from there
+				entry._routeIndex = 0;
+				entry._onWay = false;
+				entry._wayRefused = true;
+				entry._replanned = false;
+				resetProgress(entry, now);
+			}
+			else
+			{
+				PhantomManager.getInstance().livingMoveTo(player, back.x(), back.y(), back.z()); // a hunter: its hunt goes on from there
+			}
+			return "walks back to where it last moved freely (" + back.x() + "," + back.y() + "," + back.z() + ")";
+		}
+		return "found no way on and has no place to walk back to";
+	}
+
+	/** @return whether hot hunting 2.0 keeps a walk's own hop from the character: a player is near enough to see it (FPC-735) */
+	private static boolean hiddenHopBlocked(Player player)
+	{
+		return HotFightRules.settings().v2() && realPlayerWithin(player, STUCK_SEEN_RANGE);
+	}
+
+	/** @return whether a real player (not a bot) is within the range of the character */
+	static boolean realPlayerWithin(Player player, int range)
+	{
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		for (Player other : World.getInstance().getVisibleObjectsInRange(player, Player.class, range))
+		{
+			if (phantoms.isRealPlayer(other))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @return what a stuck bot heads for: the next point of its route, its walk target, its leg's end, or (a hunter) the nearest spot of its
+	 *         zone; null when none
+	 */
+	private static Point stuckAim(HotEntry entry, Player player, ColdBot bot, ColdLife.Context life)
+	{
+		Point aim = null;
+		if ((entry._route != null) && (entry._routeIndex < entry._route.size()))
+		{
+			aim = entry._route.get(entry._routeIndex);
+		}
+		else if (entry._routeTarget != null)
+		{
+			aim = entry._routeTarget;
+		}
+		else if ((bot.getLeg() != null) && (bot.getLeg().to() != null))
+		{
+			aim = bot.getLeg().to();
+		}
+		else if (ColdLife.isHunting(bot.getActivity()))
+		{
+			final ZoneCatalog.Zone zone = life.catalog().zone(bot.getZone());
+			if (zone != null)
+			{
+				final Point here = new Point(player.getX(), player.getY(), player.getZ());
+				for (Point spot : zone.spots())
+				{
+					if ((aim == null) || (spot.distance(here) < aim.distance(here)))
+					{
+						aim = spot;
+					}
+				}
+			}
+		}
+		return aim;
+	}
+
 	/** @return whether the engine's pathfinding has a way from the character to the target (or it can walk there straight) */
 	private static boolean enginePath(Player player, Point target)
 	{
@@ -352,6 +475,8 @@ final class LivingMovement
 		entry._routeTarget = null;
 		entry._routeFailed = false;
 		entry._replanned = false;
+		entry._onWay = false;
+		entry._wayRefused = false;
 	}
 
 	/** A point {@code step} units from the character, on the heading to the target turned by {@code turn} radians. */

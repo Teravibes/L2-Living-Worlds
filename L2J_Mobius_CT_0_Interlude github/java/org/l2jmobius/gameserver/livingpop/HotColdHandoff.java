@@ -3439,7 +3439,9 @@ public class HotColdHandoff
 		{
 			bot.getDecisions().addTick(LivingClock.now(), dropLog); // a saved row that wore GM-list gear spawns without it
 		}
-		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
+		// A row with gear wears it even before the first resolver pass set the travel context (_life): a bot made live in that gap at a server start
+		// used to get the tier look (a ready-made best-in-grade set), and the capture then wrote that free set into its row (FPC-728).
+		final List<Integer> gear = ((bot.getGear() != null) && ((_life == null) || (_life.gear() != null))) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
 		final int augWeapon = bot.getAugWeapon();
 		final int augId = bot.getAugId();
 		final Map<Integer, Integer> enchants = bot.getEnchants(); // the pieces it enchanted cold are worn at their enchant

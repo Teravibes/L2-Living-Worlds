@@ -35,8 +35,11 @@ import org.l2jmobius.gameserver.managers.FakePlayerAppearanceFactory;
 import org.l2jmobius.gameserver.managers.FakePlayerBehaviorManager;
 import org.l2jmobius.gameserver.managers.FakePlayerStoreFactory;
 import org.l2jmobius.gameserver.managers.FakePlayerStoreSupply;
+import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
+import org.l2jmobius.gameserver.model.WorldObject;
+import org.l2jmobius.gameserver.model.WorldRegion;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.creature.Race;
@@ -45,6 +48,7 @@ import org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.holders.npc.FakePlayerStoreItem;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.zone.type.WaterZone;
 import org.l2jmobius.gameserver.network.holders.TradeItem;
 import org.l2jmobius.gameserver.network.holders.TradeList;
 
@@ -103,6 +107,12 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 	private static final long SYNC_MS = 60_000L;
 	/** How far a town's store area may be from its arrival point. */
 	private static final int TOWN_RANGE = 6000;
+	/** Least distance between two stalls or stores (FPC-747): their title bubbles stop overlapping at about this gap. */
+	private static final int STALL_GAP = 110;
+	/** Least distance from a stall to a standing town NPC (guide, merchant, gatekeeper) (FPC-747). */
+	private static final int NPC_GAP = 160;
+	/** Spots tried per stall before the roomiest dry one is taken (FPC-747). */
+	private static final int SPOT_TRIES = 24;
 	/** The title of a bot's stall. */
 	static final String OFFLINE_TITLE = "[Offline]";
 	/** The title of a trader stall. */
@@ -256,7 +266,7 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 			Npc npc = standing(_stalls.get(key));
 			if (npc == null)
 			{
-				final Location spot = spot(catalog, key.town(), key.buy());
+				final Location spot = freeSpot(catalog, key.town(), key.buy());
 				npc = (spot == null) ? null : vendors.placeStall(spot, look(bot));
 				if (npc == null)
 				{
@@ -300,7 +310,7 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 				Npc npc = standing(_traders.get(key));
 				if (npc == null)
 				{
-					final Location spot = spot(catalog, town, false);
+					final Location spot = freeSpot(catalog, town, false);
 					if (spot == null)
 					{
 						continue;
@@ -420,6 +430,87 @@ final class LivingPopulationStalls implements TownShops.OrderDesk
 			}
 		}
 		return lines;
+	}
+
+	/**
+	 * A stall spot that keeps a gap to the other stalls and stores (STALL_GAP) and to standing town NPCs such as guides,
+	 * merchants and gatekeepers (NPC_GAP), and is never in water (fountains). Tries SPOT_TRIES spots; when none is clear
+	 * it takes the dry one farthest from its nearest neighbour, so a full store area still gets its stall.
+	 * @param catalog the zone catalog
+	 * @param townName the town
+	 * @param buying a BUY stall's area, else a SELL stall's
+	 * @return the spot, or null when the town has none
+	 */
+	private static Location freeSpot(ZoneCatalog catalog, String townName, boolean buying)
+	{
+		Location best = null;
+		double bestRoom = -1;
+		for (int i = 0; i < SPOT_TRIES; i++)
+		{
+			final Location spot = spot(catalog, townName, buying);
+			if (spot == null)
+			{
+				return null;
+			}
+			if (ZoneManager.getInstance().getZone(spot.getX(), spot.getY(), spot.getZ(), WaterZone.class) != null)
+			{
+				continue;
+			}
+			final double room = room(spot);
+			if (room >= 1)
+			{
+				return spot;
+			}
+			if (room > bestRoom)
+			{
+				bestRoom = room;
+				best = spot;
+			}
+		}
+		return best;
+	}
+
+	/** @return the free room around a spot: 1 or more when every neighbour is past its gap, below 1 the share of the gap left to the nearest one */
+	private static double room(Location spot)
+	{
+		final WorldRegion region = World.getInstance().getRegion(spot.getX(), spot.getY(), spot.getZ());
+		if (region == null)
+		{
+			return 1;
+		}
+		double room = Double.MAX_VALUE;
+		for (WorldRegion near : region.getSurroundingRegions())
+		{
+			for (WorldObject object : near.getVisibleObjects())
+			{
+				final int gap;
+				if (object.isNpc())
+				{
+					final Npc npc = object.asNpc();
+					if (npc.isMoving() || npc.isDead() || npc.isMonster())
+					{
+						continue; // the walking town crowd moves on; monsters are not town furniture
+					}
+					gap = npc.isFakePlayer() ? STALL_GAP : NPC_GAP;
+				}
+				else if (object.isPlayer() && object.asPlayer().isInStoreMode())
+				{
+					gap = STALL_GAP;
+				}
+				else
+				{
+					continue;
+				}
+				if (Math.abs(object.getZ() - spot.getZ()) > 300)
+				{
+					continue; // another floor
+				}
+				final double dx = object.getX() - spot.getX();
+				final double dy = object.getY() - spot.getY();
+				room = Math.min(room, Math.sqrt((dx * dx) + (dy * dy)) / gap);
+			}
+		}
+		return room;
 	}
 
 	/** @return a spot in the town's store area (the town crowd's, when its file was read), else near the town's arrival point */

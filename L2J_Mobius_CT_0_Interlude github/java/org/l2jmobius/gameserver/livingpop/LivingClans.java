@@ -217,6 +217,8 @@ public final class LivingClans
 	static volatile ClanRules.Settings SETTINGS = ClanRules.DEFAULTS;
 	/** The mean wait for a missing clan to be founded, game time (clans.ini FoundingMeanHours; 0 founds it on the next pass). */
 	static volatile long FOUNDING_MEAN_MS = Math.round(ClanRules.FOUNDING_MEAN_HOURS * 3_600_000.0);
+	/** The mean wait between two bots joining one living clan, game time (clans.ini ClanJoinMeanHours; 0 for no wait). */
+	static volatile long JOIN_MEAN_MS = Math.round(ClanRules.JOIN_MEAN_HOURS * 3_600_000.0);
 
 	/** @return the clan settings in use */
 	public static ClanRules.Settings settings()
@@ -236,6 +238,7 @@ public final class LivingClans
 			LOGGER.info("LivingPopulation: no " + path + ", the clan settings keep their defaults.");
 			SETTINGS = d;
 			FOUNDING_MEAN_MS = Math.round(ClanRules.FOUNDING_MEAN_HOURS * 3_600_000.0);
+			JOIN_MEAN_MS = Math.round(ClanRules.JOIN_MEAN_HOURS * 3_600_000.0);
 			GOALS = ClanGoals.DEFAULTS;
 			ClanGrudges.setSettings(null);
 			return;
@@ -274,6 +277,7 @@ public final class LivingClans
 			Math.max(0, c.getInt("ClanCount", d.clanCount())), //
 			Math.max(1, c.getInt("BotsPerClan", d.botsPerClan())));
 		FOUNDING_MEAN_MS = Math.round(Math.max(0.0, c.getDouble("FoundingMeanHours", ClanRules.FOUNDING_MEAN_HOURS)) * 3_600_000.0);
+		JOIN_MEAN_MS = Math.round(Math.max(0.0, c.getDouble("ClanJoinMeanHours", ClanRules.JOIN_MEAN_HOURS)) * 3_600_000.0);
 		final ClanGoals.Settings g = ClanGoals.DEFAULTS;
 		GOALS = new ClanGoals.Settings( //
 			Math.max(0, c.getInt("GoalsMin", g.goalsMin())), //

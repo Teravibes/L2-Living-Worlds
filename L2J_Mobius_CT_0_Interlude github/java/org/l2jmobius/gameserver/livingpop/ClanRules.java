@@ -49,6 +49,8 @@ public final class ClanRules
 	public static final int CLAN_COUNT = 15;
 	/** The mean wait, in game hours, before a missing clan is founded once a bot may found it (user, 2026-12-21: clans appear at random, not all at once; clans.ini FoundingMeanHours, 0 for at once). */
 	public static final double FOUNDING_MEAN_HOURS = 12.0;
+	/** The mean wait, in game hours, between two bots joining one living clan (user, 2026-12-21: clans fill over time, not in one pass; clans.ini ClanJoinMeanHours, 0 for no wait). */
+	public static final double JOIN_MEAN_HOURS = 2.0;
 	/** MANUAL (user decisions 2b, 2c): the size and ambition choices, from the server limits. Sizes roll with equal weights. */
 	public static final int[] SIZES = {15, 30, 40, 80};
 	public static final int[] AMBITIONS = {2, 5, 7, 8};
@@ -148,6 +150,36 @@ public final class ClanRules
 			}
 		}
 		return found;
+	}
+
+	/**
+	 * How many bots one clan takes in this pass: a random count with a mean of one per {@code meanMs} (a Poisson count), so members come
+	 * one by one at random times instead of all in the pass the clan has room. Nothing is kept between passes.
+	 * @param passMs the time between clan passes
+	 * @param meanMs the mean wait between two joins, 0 or less for no limit
+	 * @param room the places the clan has
+	 * @param roll a random number from 0 (inclusive) to 1 (exclusive)
+	 * @return the bots it takes this pass, 0 to {@code room}
+	 */
+	public static int intake(long passMs, long meanMs, int room, java.util.function.DoubleSupplier roll)
+	{
+		if (room <= 0)
+		{
+			return 0;
+		}
+		if (meanMs <= 0L)
+		{
+			return room;
+		}
+		final double limit = Math.exp(-Math.max(0L, passMs) / (double) meanMs);
+		int count = 0;
+		double product = roll.getAsDouble();
+		while ((product >= limit) && (count < room))
+		{
+			count++;
+			product *= roll.getAsDouble();
+		}
+		return count;
 	}
 
 	/** The items the server takes for clan levels 3, 4 and 5 (Clan.java:2584, 2599, 2614): Blood Mark, Alliance Manifesto, Seal of Aspiration. */

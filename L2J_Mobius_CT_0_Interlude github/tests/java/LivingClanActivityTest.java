@@ -96,6 +96,22 @@ public class LivingClanActivityTest extends LivingTestFixtures
 			}
 			check("15 missing clans are spread over many passes, not founded at once (first " + firstAt + ", last " + passes + ")", (missing == 0) && (passes > 100) && (firstAt < passes));
 		}
+		check("join wait 0 lets a clan fill every place at once", (ClanRules.intake(300_000L, 0L, 7, () -> 0.5) == 7) && (ClanRules.intake(300_000L, 0L, 0, () -> 0.5) == 0));
+		{
+			final java.util.Random rnd = new java.util.Random(7L);
+			int taken = 0;
+			int most = 0;
+			final int passes = 24 * 12 * 50; // 50 game days of 5 minute passes
+			for (int i = 0; i < passes; i++)
+			{
+				final int n = ClanRules.intake(300_000L, 7_200_000L, 40, rnd::nextDouble);
+				taken += n;
+				most = Math.max(most, n);
+			}
+			final double perHour = taken / (50.0 * 24.0);
+			check("a 2 hour join wait takes about one bot every 2 game hours (" + perHour + " an hour, at most " + most + " in a pass)", (perHour > 0.45) && (perHour < 0.55) && (most <= 3));
+		}
+		check("a clan never takes more than its room", ClanRules.intake(300_000L, 1L, 3, () -> 0.9999) == 3);
 		check("the clan count set wins; with none, one clan per 100 bots, at least one", (ClanRules.clanCount(500, 15, 100) == 15) && (ClanRules.clanCount(5000, 15, 100) == 15) && (ClanRules.clanCount(500, 0, 100) == 5) && (ClanRules.clanCount(50, 0, 100) == 1) && (ClanRules.clanCount(3100, 0, 100) == 31));
 		final Random dice = new Random(11);
 		final List<ClanRules.Candidate> pool = new ArrayList<>();

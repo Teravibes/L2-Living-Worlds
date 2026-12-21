@@ -313,7 +313,9 @@ final class LivingClanMembership
 		final Map<Integer, Integer> room = new HashMap<>();
 		for (ClanView view : views)
 		{
-			room.put(view.clan().getId(), view.room());
+			// Members come one by one at random times (ClanJoinMeanHours), not all in the pass the clan has room: the best fitting bots are
+			// still the ones it takes.
+			room.put(view.clan().getId(), ClanRules.intake(PASS_INTERVAL_MS, JOIN_MEAN_MS, view.room(), _mgr._random::nextDouble));
 		}
 		int joins = JOINS_PER_PASS;
 		for (Match match : matches)

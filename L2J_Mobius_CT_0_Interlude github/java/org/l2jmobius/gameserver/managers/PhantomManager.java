@@ -1298,6 +1298,7 @@ public class PhantomManager implements IXmlReader
 		// Phase 2 (react to flagged/PK): earliest time this aggressor phantom next CONSIDERS initiating on a flagged
 		// target. Set after each consideration so reacting is occasional, not a per-tick scan. Non-aggressors never set it.
 		volatile long nextInitiateAt;
+		volatile long nextGankAt; // Phase 4: earliest time this aggressor field phantom next considers ganking a white target
 		volatile long nextRevengeAt; // living bot: earliest next scan for a killer it holds a grudge against
 		volatile long lastHelpCallAt; // living bot: when it last shouted for help (0 = never)
 		// Phase 3 duel state (see DUEL_* constants). Armed from the duel answer task and driven by the pvpCombat tick.
@@ -1393,6 +1394,8 @@ public class PhantomManager implements IXmlReader
 	// so several phantoms do not dogpile the same flagged player. Stamped when a phantom starts a reaction; entries
 	// are short-lived (PhantomPvpEngageCooldownSeconds) and pruned lazily on read.
 	final ConcurrentHashMap<Integer, Long> _pvpVictimCooldownUntil = new ConcurrentHashMap<>();
+	// Phase 4: target objectId -> until when no phantom gank it again (so one player is never hounded by a string of gankers).
+	final ConcurrentHashMap<Integer, Long> _gankTargetCooldownUntil = new ConcurrentHashMap<>();
 	// One record of "who last hit victim V, and when", keyed by victim objectId, for every watched player: each phantom
 	// (its own ON_CREATURE_DAMAGE_RECEIVED listener) and each watched real owner. Self-defense reads a phantom's own
 	// entry; party/clan defense reads an owner's or a party-mate's; clan defense iterates the (small) live entries to

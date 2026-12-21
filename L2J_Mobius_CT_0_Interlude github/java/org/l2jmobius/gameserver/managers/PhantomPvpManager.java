@@ -179,10 +179,50 @@ public class PhantomPvpManager
 		return !targetIsPhantom || betweenPhantomsAllowed;
 	}
 
-	/** @return {@code true} if a phantom may start PvP on an unprovoked target in the open field (Phase 4). */
+	/** @return {@code true} if a phantom may start PvP on an unprovoked (white) target in the open field (Phase 4). */
 	public static boolean openWorldGankEnabled()
 	{
 		return FakePlayersConfig.PHANTOM_PVP_ENABLED && FakePlayersConfig.PHANTOM_PVP_OPEN_WORLD_GANK;
+	}
+
+	/**
+	 * Phase 4: whether a phantom may consider starting a fight with an unflagged (white) target in the open field. Only an
+	 * aggressor field phantom: a living-population bot has its own player-killer rules (ColdKarma, module.ini BotPk*), and an
+	 * ally (recruit, buddy, friend) never initiates. Pure, so it is unit tested without a world.
+	 * @param gankEnabled the {@link #openWorldGankEnabled()} value
+	 * @param aggressor whether the phantom rolled the aggressor personality
+	 * @param livingBot whether the phantom is a living-population bot
+	 * @param ally whether the phantom serves the player (recruited, buddy, friend)
+	 * @return {@code true} if it may look for a white target
+	 */
+	public static boolean mayGank(boolean gankEnabled, boolean aggressor, boolean livingBot, boolean ally)
+	{
+		return gankEnabled && aggressor && !livingBot && !ally;
+	}
+
+	/**
+	 * Phase 4 level band: a ganker is roughly the target's level. It never starts on a target below the protection floor, never
+	 * more than {@code maxAbove} levels over it (no level 70 sent at a level 25) and never more than {@code maxBelow} under it
+	 * (a fight it can lose, not a suicide). Pure.
+	 * @param selfLevel the phantom's level
+	 * @param targetLevel the target's level
+	 * @param minTargetLevel the lowest level a gank target may have
+	 * @param maxAbove the most levels the phantom may be above the target
+	 * @param maxBelow the most levels the phantom may be below the target
+	 * @return {@code true} if the levels allow the gank
+	 */
+	public static boolean gankLevelOk(int selfLevel, int targetLevel, int minTargetLevel, int maxAbove, int maxBelow)
+	{
+		return (targetLevel >= minTargetLevel) && ((selfLevel - targetLevel) <= maxAbove) && ((targetLevel - selfLevel) <= maxBelow);
+	}
+
+	/**
+	 * Rolls whether an eligible ganker actually attacks the target it found, per consideration.
+	 * @return {@code true} if it attacks
+	 */
+	public static boolean rollGank()
+	{
+		return Rnd.get(100) < FakePlayersConfig.PHANTOM_PVP_GANK_CHANCE_PERCENT;
 	}
 
 	// ---------------------------------------------------------------------

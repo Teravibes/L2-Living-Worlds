@@ -282,6 +282,11 @@ final class PhantomPvpDriver
 				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
 				// membership all gate it, so reacting is occasional and never touches a friendly target.
 				reactToFlagged(phantom, data, now);
+				// Phase 4: an aggressor field phantom may, rarely, start on a white player (or phantom) in the open field.
+				if (data.pvpTargetOid == 0)
+				{
+					considerGank(phantom, data, now);
+				}
 				if (data.pvpTargetOid == 0)
 				{
 					_mgr.spotDefense(phantom, data, now);
@@ -484,6 +489,96 @@ final class PhantomPvpDriver
 			stampBotAttack(data, target);
 			beginPvp(phantom, data, target, now);
 		}
+	}
+
+	/**
+	 * Phase 4 open-world ganking: an idle aggressor field phantom occasionally starts PvP on an unflagged (white) target near
+	 * it, out of town and no-PvP zones. Rare (a roll per consideration and a long per-phantom cooldown whether it attacks or
+	 * not), never on the same target twice in a while (a per-target cooldown shared by every phantom), never on a newbie or a
+	 * target under the protection floor, and only inside a fair level band, so a fight it starts is one it can lose. A phantom
+	 * target counts only with phantom-versus-phantom on, and only when it is idle (no fight, duel, party or helper role), so
+	 * the field never chains into a brawl. The kill follows the server's own rules: the ganker turns red, and red phantoms
+	 * draw the reactions of Phase 2. Living-population bots keep their own player-killer rules and never gank here.
+	 */
+	private void considerGank(Player phantom, PhantomData data, long now)
+	{
+		if (!PhantomPvpManager.mayGank(PhantomPvpManager.openWorldGankEnabled(), data.aggressor, data.livingBotId > 0, data.recruited || data.role.isBuddy() || (data.friendOwnerId != 0) || data.autopilot) || (now < data.nextGankAt))
+		{
+			return;
+		}
+		if (data.resting || phantom.isInParty() || phantom.isInDuel() || phantom.isInOlympiadMode() || (phantom.getInstanceId() != 0) || (phantom.getKarma() > 0) || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || data.olympian || data.encounterActor || data.teamFighter || data.arenaDuelist)
+		{
+			data.nextGankAt = now + PVP_REACT_SCAN_INTERVAL_MS;
+			return;
+		}
+		final Player target = gankTarget(phantom, now);
+		if (target == null)
+		{
+			data.nextGankAt = now + PVP_REACT_SCAN_INTERVAL_MS; // nobody fair nearby; look again shortly
+			return;
+		}
+		data.nextGankAt = now + (Math.max(1, FakePlayersConfig.PHANTOM_PVP_GANK_COOLDOWN_MINUTES) * 60_000L); // decided either way: a long wait
+		if (!PhantomPvpManager.rollGank())
+		{
+			return;
+		}
+		_mgr._gankTargetCooldownUntil.put(target.getObjectId(), now + (Math.max(1, FakePlayersConfig.PHANTOM_PVP_GANK_TARGET_COOLDOWN_MINUTES) * 60_000L));
+		_mgr._pvpVictimCooldownUntil.put(target.getObjectId(), now + (FakePlayersConfig.PHANTOM_PVP_ENGAGE_COOLDOWN_SECONDS * 1000L)); // no dogpile
+		beginPvp(phantom, data, target, now);
+	}
+
+	/** @return the nearest white player or idle phantom a ganker may start on, or {@code null} */
+	private Player gankTarget(Player phantom, long now)
+	{
+		Player best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
+		{
+			if (!validPvpOpponent(phantom, p) || p.isDead() || p.isGM() || p.isNewbie() || (p.getPvpFlag() != 0) || (p.getKarma() > 0) || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || sameClanOrAlly(phantom, p))
+			{
+				continue; // flagged and red targets are Phase 2's; never a newbie, a duel, an event or a clanmate
+			}
+			if (!PhantomPvpManager.gankLevelOk(phantom.getLevel(), p.getLevel(), FakePlayersConfig.PHANTOM_PVP_GANK_MIN_TARGET_LEVEL, FakePlayersConfig.PHANTOM_PVP_MAX_LEVEL_GAP_ABOVE_PLAYER, FakePlayersConfig.PHANTOM_PVP_GANK_MAX_LEVELS_BELOW_TARGET))
+			{
+				continue;
+			}
+			final PhantomData other = _mgr._phantoms.get(p.getObjectId());
+			if ((other != null) && ((other.pvpTargetOid != 0) || other.recruited || other.role.isBuddy() || (other.friendOwnerId != 0) || other.autopilot || other.olympian || other.encounterActor || other.teamFighter || other.arenaDuelist || p.isInParty()))
+			{
+				continue; // a phantom target must be idle and on its own: no chain into a running fight, never a player's ally
+			}
+			if ((_mgr.livingBotIdOf(p) > 0) && !LivingPopulationManager.getInstance().pvpFree(_mgr.livingBotIdOf(p)))
+			{
+				continue; // a living bot the living rules keep out of fights right now
+			}
+			if (cooling(_mgr._gankTargetCooldownUntil, p.getObjectId(), now) || cooling(_mgr._pvpVictimCooldownUntil, p.getObjectId(), now))
+			{
+				continue;
+			}
+			final double distance = phantom.calculateDistance2D(p);
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = p;
+			}
+		}
+		return best;
+	}
+
+	/** @return whether the target is still inside a cooldown in that map (a stale entry is pruned) */
+	private static boolean cooling(Map<Integer, Long> cooldowns, int objectId, long now)
+	{
+		final Long until = cooldowns.get(objectId);
+		if (until == null)
+		{
+			return false;
+		}
+		if (now < until)
+		{
+			return true;
+		}
+		cooldowns.remove(objectId, until);
+		return false;
 	}
 
 	/**

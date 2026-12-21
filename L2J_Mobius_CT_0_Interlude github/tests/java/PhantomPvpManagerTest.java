@@ -75,6 +75,7 @@ public class PhantomPvpManagerTest
 		testDuelWaitDeclinedOrIgnored();
 		testDuelWaitCountdownAndGone();
 		testArcherKite();
+		testGankGates();
 
 		System.out.println();
 		System.out.println("Ran " + checks + " checks, " + failures + " failure(s).");
@@ -83,6 +84,22 @@ public class PhantomPvpManagerTest
 			System.exit(1);
 		}
 		System.out.println("OK");
+	}
+
+	/** Phase 4: only an aggressor field phantom with ganking on considers a white target, inside a fair level band. */
+	private static void testGankGates()
+	{
+		eqBool(false, PhantomPvpManager.mayGank(false, true, false, false), "ganking off -> never");
+		eqBool(true, PhantomPvpManager.mayGank(true, true, false, false), "aggressor field phantom -> may gank");
+		eqBool(false, PhantomPvpManager.mayGank(true, false, false, false), "non-aggressor -> never");
+		eqBool(false, PhantomPvpManager.mayGank(true, true, true, false), "living bot -> its own PK rules, never here");
+		eqBool(false, PhantomPvpManager.mayGank(true, true, false, true), "an ally (recruit, buddy, friend) -> never");
+		eqBool(true, PhantomPvpManager.gankLevelOk(40, 40, 20, 6, 5), "even levels -> fair");
+		eqBool(true, PhantomPvpManager.gankLevelOk(46, 40, 20, 6, 5), "max levels above -> fair");
+		eqBool(false, PhantomPvpManager.gankLevelOk(47, 40, 20, 6, 5), "one over the max above -> no stomp");
+		eqBool(true, PhantomPvpManager.gankLevelOk(35, 40, 20, 6, 5), "max levels below -> a fight it can lose");
+		eqBool(false, PhantomPvpManager.gankLevelOk(34, 40, 20, 6, 5), "one under the max below -> no suicide");
+		eqBool(false, PhantomPvpManager.gankLevelOk(19, 19, 20, 6, 5), "a target under the protection floor -> never");
 	}
 
 	/** Neutral bravery leaves the base unchanged; a timid phantom flees sooner (higher threshold), a brave one later. */

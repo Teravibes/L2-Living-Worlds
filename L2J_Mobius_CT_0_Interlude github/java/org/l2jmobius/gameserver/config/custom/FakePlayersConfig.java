@@ -95,6 +95,11 @@ public class FakePlayersConfig
 	public static boolean PHANTOM_PVP_PARTY_DEFENSE;
 	public static boolean PHANTOM_PVP_BETWEEN_PHANTOMS;
 	public static boolean PHANTOM_PVP_OPEN_WORLD_GANK;
+	public static int PHANTOM_PVP_GANK_CHANCE_PERCENT;
+	public static int PHANTOM_PVP_GANK_COOLDOWN_MINUTES;
+	public static int PHANTOM_PVP_GANK_TARGET_COOLDOWN_MINUTES;
+	public static int PHANTOM_PVP_GANK_MIN_TARGET_LEVEL;
+	public static int PHANTOM_PVP_GANK_MAX_LEVELS_BELOW_TARGET;
 	public static boolean PHANTOM_PVP_DEATH_DROPS;
 	public static int PHANTOM_PVP_MAX_LEVEL_GAP_ABOVE_PLAYER;
 	public static int PHANTOM_PVP_AGGRESSOR_PERCENT;
@@ -204,6 +209,11 @@ public class FakePlayersConfig
 		PHANTOM_PVP_PARTY_DEFENSE = config.getBoolean("PhantomPvpPartyDefense", true);
 		PHANTOM_PVP_BETWEEN_PHANTOMS = config.getBoolean("PhantomPvpBetweenPhantoms", true);
 		PHANTOM_PVP_OPEN_WORLD_GANK = config.getBoolean("PhantomPvpOpenWorldGank", false);
+		PHANTOM_PVP_GANK_CHANCE_PERCENT = config.getInt("PhantomPvpGankChancePercent", 10);
+		PHANTOM_PVP_GANK_COOLDOWN_MINUTES = config.getInt("PhantomPvpGankCooldownMinutes", 30);
+		PHANTOM_PVP_GANK_TARGET_COOLDOWN_MINUTES = config.getInt("PhantomPvpGankTargetCooldownMinutes", 60);
+		PHANTOM_PVP_GANK_MIN_TARGET_LEVEL = config.getInt("PhantomPvpGankMinTargetLevel", 20);
+		PHANTOM_PVP_GANK_MAX_LEVELS_BELOW_TARGET = config.getInt("PhantomPvpGankMaxLevelsBelowTarget", 5);
 		PHANTOM_PVP_DEATH_DROPS = config.getBoolean("PhantomPvpDeathDrops", true);
 		PHANTOM_PVP_MAX_LEVEL_GAP_ABOVE_PLAYER = config.getInt("PhantomPvpMaxLevelGapAbovePlayer", 6);
 		PHANTOM_PVP_AGGRESSOR_PERCENT = config.getInt("PhantomPvpAggressorPercent", 15);

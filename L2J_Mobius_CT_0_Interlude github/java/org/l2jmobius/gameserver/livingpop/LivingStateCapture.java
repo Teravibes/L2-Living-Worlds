@@ -817,9 +817,22 @@ final class LivingStateCapture
 		}
 		final ColdLife.Context life = _mgr._life;
 		final ColdLife.GearShop shop = (life == null) ? null : life.gear();
-		if ((shop == null) || (bot.getGear() == null))
+		if (shop == null)
 		{
 			return;
+		}
+		if (bot.getGear() == null)
+		{
+			// FPC-738: a bot made live before its row kept gear per slot (born while every bot is live, HandoffAllHot) wears its starter
+			// gear only on the live character. Its row stayed empty, the first piece it then got (a coupon weapon, a ring) made a row of
+			// that piece alone, and the next refresh dressed it from that row: the starter armor was gone. What it wears is its row's now.
+			final Map<LivingGear.Slot, Integer> worn = PhantomManager.getInstance().livingGearOf(player);
+			if (worn.isEmpty() || (World.getInstance().findObject(player.getObjectId()) == null))
+			{
+				return;
+			}
+			ColdLife.setLiveGear(bot, worn, shop);
+			bot.getDecisions().add(now, null, "Now keeps its gear piece by piece. Wears what it wore live: " + worn.size() + " pieces");
 		}
 		if (World.getInstance().findObject(player.getObjectId()) == null)
 		{

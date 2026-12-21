@@ -62,6 +62,7 @@ import org.l2jmobius.gameserver.model.actor.holders.player.AutoPlaySettingsHolde
 import org.l2jmobius.gameserver.model.actor.instance.Chest;
 import org.l2jmobius.gameserver.model.actor.instance.FeedableBeast;
 import org.l2jmobius.gameserver.model.actor.instance.Monster;
+import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.actor.instance.TamedBeast;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
@@ -1798,7 +1799,7 @@ final class PhantomHunterDriver
 		for (int i = 0; (i < candidates.size()) && (i < AGGRO_CANDIDATES); i++)
 		{
 			final Monster candidate = candidates.get(i);
-			final List<Monster> pulledMobs = aggroPulled(candidate, nearby);
+			final List<Monster> pulledMobs = v2 ? joinPulled(candidate, nearby) : aggroPulled(candidate, nearby);
 			final PhantomHunterV2.Verdict verdict = !v2 ? null : (partyV2 ? PhantomHunterV2.judgeParty(phantom, data, candidate, pulledMobs) : PhantomHunterV2.judge(phantom, data, candidate, pulledMobs));
 			if (verdict != null)
 			{
@@ -1849,7 +1850,7 @@ final class PhantomHunterDriver
 			_mgr.phantomHunterV2().scanned(phantom, data, (bestV2 != null) || (best != null), refused && !restHelps, now);
 			if (bestV2 != null)
 			{
-				final List<Monster> bestPulledMobs = aggroPulled(bestV2, nearby);
+				final List<Monster> bestPulledMobs = joinPulled(bestV2, nearby);
 				final String cost = partyV2 ? "" : PhantomHunterV2.startLearning(phantom, data, bestV2, bestPulledMobs); // FPC-720: solo fights teach its book
 				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.PICK, bestV2.getName() + " lvl " + bestV2.getLevel() + ", pulls " + bestPulledMobs.size() + ", death chance " + PhantomHunterV2.percent(bestDeath) + cost + onItNote(phantom, claimed, bestV2));
 				return bestV2;
@@ -1929,6 +1930,45 @@ final class PhantomHunterDriver
 		}
 		return pulled;
 	}
+
+	/**
+	 * Hot hunting 2.0 (FPC-741): the monsters that join a fight with {@code target}. Besides the aggressive ones whose aggro range covers it,
+	 * an idle monster of the target's clan inside the clan help range comes to help once the target is hit (AttackableAI calls them). Turek
+	 * Orcs and Ol Mahums fight in clans like that, and 2 of every 3 deaths in the 2026-12-21 log came from a monster that was not the pick.
+	 * @return the monsters that would join, aggressive ones first
+	 */
+	public static List<Monster> joinPulled(Monster target, List<Monster> nearby)
+	{
+		final List<Monster> pulled = aggroPulled(target, nearby);
+		final NpcTemplate template = target.getTemplate();
+		final Set<Integer> clans = template.getClans();
+		if ((clans == null) || clans.isEmpty() || (template.getClanHelpRange() <= 0))
+		{
+			return pulled;
+		}
+		final int range = template.getClanHelpRange() + template.getCollisionRadius();
+		for (Monster other : nearby)
+		{
+			if ((other == target) || pulled.contains(other) || other.isDead() || !other.hasAI() || (Math.abs(other.getZ() - target.getZ()) > CLAN_HELP_Z) || (other.calculateDistance2D(target) > range))
+			{
+				continue;
+			}
+			final Intention intention = other.getAI().getIntention();
+			if ((intention != Intention.IDLE) && (intention != Intention.ACTIVE))
+			{
+				continue; // busy: AttackableAI does not call it either
+			}
+			final NpcTemplate otherTemplate = other.getTemplate();
+			if (template.isClan(otherTemplate.getClans()) && !(otherTemplate.hasIgnoreClanNpcIds() && otherTemplate.getIgnoreClanNpcIds().contains(target.getId())))
+			{
+				pulled.add(other);
+			}
+		}
+		return pulled;
+	}
+
+	/** The height gap AttackableAI allows a clan helper (same as its faction call). */
+	static final int CLAN_HELP_Z = 600;
 
 	/**
 	 * @return {@code true} if the hunter would lose a fight with {@code target} and the aggressive monsters that join it: the
@@ -2161,6 +2201,11 @@ final class PhantomHunterDriver
 			final long gained = (data.hotExpSeen > 0) ? Math.max(0, exp - data.hotExpSeen) : 0;
 			data.hotExpSeen = exp;
 			final int killed = (phantom.getTarget() == null) ? -1 : phantom.getTarget().getObjectId();
+			// FPC-740: the kill, and the adena picked up since the last one (a drop in its purse, spent in town, counts as none), go to its row.
+			final long purse = phantom.getAdena();
+			final long earned = (data.hotAdenaSeen >= 0) ? Math.max(0L, purse - data.hotAdenaSeen) : 0L;
+			data.hotAdenaSeen = purse;
+			LivingPopulationManager.getInstance().hotKill(data.livingBotId, earned);
 			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.KILL, "HP " + Math.round(phantom.getCurrentHpPercent()) + "%, MP " + Math.round(phantom.getCurrentMpPercent()) + "%, exp " + gained + PhantomHunterV2.finishLearning(phantom, data, killed));
 		}
 		phantom.setTarget(null);

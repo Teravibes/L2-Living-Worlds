@@ -71,7 +71,13 @@ public class HotFightRulesTest
 		check("one with half a 20 s fight left is not", !HotFightRules.finishing(0.5, 20_000));
 
 		// danger(death with no potion, after its heal, with a potion drunk now, finishing, heal worth it, potion off reuse, may run, settings)
-		check("finish first whatever the odds", HotFightRules.danger(0.9, 1, 1, true, true, true, true, v2) == Danger.FINISH);
+		check("finishing at low odds: finish", HotFightRules.danger(0.05, 1, 1, true, true, true, true, v2) == Danger.FINISH);
+		check("finishing past the run line with a potion ready: drink (FPC-739)", HotFightRules.danger(0.9, 1, 1, true, true, true, true, v2) == Danger.DRINK);
+		check("finishing past the run line, no potion ready: finish, never run", HotFightRules.danger(0.9, 1, 1, true, true, false, true, v2) == Danger.FINISH);
+		check("finish window open at its start (FPC-739)", HotFightRules.finishWindow(0));
+		check("finish window open at 2.5 s", HotFightRules.finishWindow(2500));
+		check("finish window shut after 2.5 s", !HotFightRules.finishWindow(2501));
+		check("finish window shut for a clock gone back", !HotFightRules.finishWindow(-1));
 		check("good odds without a potion: fight on", HotFightRules.danger(0.01, 1, 1, false, true, true, true, v2) == Danger.FIGHT_ON);
 		check("bad odds, a heal that helps: heal", HotFightRules.danger(0.1, 0.05, 0.05, false, true, true, true, v2) == Danger.HEAL);
 		check("bad odds, no heal, a potion that helps: drink", HotFightRules.danger(0.1, 1, 0.05, false, false, true, true, v2) == Danger.DRINK);

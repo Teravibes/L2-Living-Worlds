@@ -1238,6 +1238,9 @@ public class PhantomManager implements IXmlReader
 		long v2PotionDrunkAt;
 		volatile long v2PricedAt; // FPC-716: when V2 last decided its heals (the Classic self heal stays off only within a second or so of it)
 		long hotExpSeen; // its experience at its last kill, for the hot hunting log's exp per kill (both hunts)
+		long hotAdenaSeen = -1; // FPC-740: its adena at its last kill, for the adena it earned live (-1 = not read yet)
+		int v2FinishTarget; // FPC-739: the monster it last finished whatever the odds, and since when (wall clock)
+		long v2FinishSince;
 		Location v2Spot;
 		int v2SpotRuns;
 		// FPC-720: the solo V2 fight it measures against its raw book: the monster, its type (0 with other monsters in it), the HP the raw book

@@ -857,7 +857,19 @@ final class PhantomHunterV2
 		}
 		data.v2PricedAt = now; // V2 decides its heal this second; the Classic self heal stays off only then (FPC-716)
 		final HotFightBook.Entry entry = book.entry(target.getId());
-		final boolean finishing = others.isEmpty() && (entry != null) && HotFightRules.finishing(share, entry.at(phantom.getCurrentMp(), phantom.getSummon() != null).ms());
+		boolean finishing = others.isEmpty() && (entry != null) && HotFightRules.finishing(share, entry.at(phantom.getCurrentMp(), phantom.getSummon() != null).ms());
+		if (finishing)
+		{
+			// FPC-739: "about to die" is the book's guess; a monster that takes longer than the book said is finished for FINISH_MS of real time
+			// at most, then the fight is priced as any other (Gorvyn swung 7 s at a 100% death chance on a Werewolf that outlasted the book).
+			final long wall = System.currentTimeMillis();
+			if (data.v2FinishTarget != target.getObjectId())
+			{
+				data.v2FinishTarget = target.getObjectId();
+				data.v2FinishSince = wall;
+			}
+			finishing = HotFightRules.finishWindow(wall - data.v2FinishSince);
+		}
 		// Each way out is priced on its own (FPC-714): no potion at all, a potion drunk now (only when one is off its reuse), its heal cast now
 		// (only when it heals more than the fight takes away during the cast, and it lives through the cast).
 		final double hp = phantom.getCurrentHp();

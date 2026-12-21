@@ -265,6 +265,16 @@ public final class HotFightRules
 	}
 
 	/**
+	 * FPC-739: a monster is finished whatever the odds for {@link #FINISH_MS} of real time at most from the first second it looked about to die.
+	 * @param sinceFirstMs real time since then
+	 * @return whether it still finishes
+	 */
+	public static boolean finishWindow(long sinceFirstMs)
+	{
+		return (sinceFirstMs >= 0) && (sinceFirstMs <= FINISH_MS);
+	}
+
+	/**
 	 * The danger order, looked at every second of a fight, each way out priced on its own (FPC-714): finish a monster about to die; fight on
 	 * while the odds without any potion are fine; else its own heal when it brings the odds under the run line; else a potion drunk now when
 	 * that does; else run when it can and nothing helps; else drink, heal or fight on.
@@ -282,7 +292,8 @@ public final class HotFightRules
 	{
 		if (finishing)
 		{
-			return Danger.FINISH;
+			// FPC-739: it finishes the monster, and drinks while it does when the rest of the fight could kill it.
+			return (potionReady && (deathChance > settings.runRisk())) ? Danger.DRINK : Danger.FINISH;
 		}
 		if (deathChance <= settings.pickRisk())
 		{

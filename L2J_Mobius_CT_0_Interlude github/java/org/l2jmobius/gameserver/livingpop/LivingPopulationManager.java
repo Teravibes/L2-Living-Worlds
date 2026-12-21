@@ -6398,6 +6398,24 @@ public class LivingPopulationManager
 		}
 	}
 
+	/**
+	 * FPC-740: a live bot's real kill counts toward its lifetime kills and adena earned, as a cold kill does (the panel showed 0 kills for a bot
+	 * that levelled live from 1 to 12). Game thread.
+	 * @param botId the bot
+	 * @param adena the adena it picked up since its last kill
+	 */
+	public void hotKill(long botId, long adena)
+	{
+		final ColdBot bot = botById(botId);
+		if (bot != null)
+		{
+			synchronized (bot)
+			{
+				bot.addHunting(1.0, Math.max(0L, adena));
+			}
+		}
+	}
+
 	/** A live bot started a fight with a real player (revenge or reacting to a flagged player): the player hitting back is not the aggressor. */
 	public void botAttacked(long botId, Player target)
 	{

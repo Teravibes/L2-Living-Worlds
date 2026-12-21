@@ -63,7 +63,8 @@ public final class CustomBots
 	public static final String ADMIN = "";
 	/** module.ini CustomBotStartAdena's default: the adena a custom bot born above level 1 starts with, whatever its level. */
 	public static final long DEFAULT_START_ADENA = 10_000_000L;
-	private static final int LOG_SIZE = 20;
+	/** Room for one answer for each bot of a control panel import (FPC-749: at most 200 a file). */
+	private static final int LOG_SIZE = 200;
 
 	/**
 	 * One design.

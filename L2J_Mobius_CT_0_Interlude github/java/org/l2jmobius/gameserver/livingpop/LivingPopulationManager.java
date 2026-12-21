@@ -4668,7 +4668,9 @@ public class LivingPopulationManager
 		final String answer = customActionOf(account, action, name, values, limit);
 		if (!"list".equals(action))
 		{
-			customBots().log(answer); // failures too, so the control panel shows why a request was refused
+			// Failures too, so the control panel shows why a request was refused; named, so a line of an import says which bot it is about (FPC-749).
+			final String who = (name != null) ? name : ((values == null) ? null : values.get("name"));
+			customBots().log(((who == null) || who.isEmpty() || answer.contains(who)) ? answer : (who + ": " + answer));
 		}
 		return answer;
 	}

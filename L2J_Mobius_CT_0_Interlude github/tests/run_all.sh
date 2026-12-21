@@ -446,6 +446,13 @@ else
 		record "js living give item" 1
 	fi
 	echo
+	echo ">>> JavaScript: custom bot import and export (tools/l2admin)"
+	if node tests/js/living_custom_import_test.js; then
+		record "js custom bot import" 0
+	else
+		record "js custom bot import" 1
+	fi
+	echo
 	echo ">>> JavaScript: Living Population history view (tools/l2admin)"
 	if node tests/js/living_history_test.js; then
 		record "js living history" 0

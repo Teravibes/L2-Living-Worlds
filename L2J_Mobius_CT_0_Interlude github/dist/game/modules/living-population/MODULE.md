@@ -820,6 +820,15 @@ Every place a design is made goes through the same code (`LivingPopulationManage
   panel: Living Population, Custom bots (list, form, switch on or off, edit, delete); it writes the request file and the module
   answers in the page's log on its next tick. Board: `CustomBotsBoard = True` adds a **Custom bots** tab where a player makes and
   manages their own designs, at most `CustomBotsPerAccount` (default 2) an account; GMs and the panel have no limit.
+- **Import and export (control panel).** The Designs box of the Custom bots page has **Import bots**, **Export bots**,
+  **Example file** and **?** (the field guide). A file is a JSON list of bots (or `{"bots": [...]}`), one object each with the
+  fields `name`, `class` (final class name or id), `sex` (m/f), `face`, `hair`, `color`, `greed`, `town`, `level` and `on`
+  (switch it on after saving), or a text file with one bot a line in the GM command's `key=value` form; lines starting with `#`
+  are skipped. Example: `[{"name":"Halvard","class":"Phoenix Knight","sex":"m","hair":3,"level":20,"on":true}]`. At most 200
+  bots a file. The page checks every row by the form's rules and shows a preview (bad rows marked and skipped), then sends the
+  good rows in one request. A name that is already a design changes that design (fields left out keep their values). The server
+  applies them in order by its own rules and logs one line per bot, named; the page log keeps the last 200. Export saves the
+  designs in the same format.
 - **Birth.** A new design is saved switched off; switched on, it waits for a slot. Custom bots count toward `PopulationSize`:
   each switched-on design takes the place of a random bot (the lowest level cold random bot outside clans and raids is removed to
   make room), never on top of the size. When more designs are on than the size leaves room for (after the Merchant and the named

@@ -574,3 +574,7 @@ game/data/html/mods/SchemeBuffer/50008-3.htm
 # Public PRs 280 to 282: module teleport lists add their places to a loaded list of the same name (jar only), buy lists
 # take an optional bots="false" (new attribute in the xsd), a learned recipe the server no longer has is skipped (jar only).
 game/data/xsd/buylist.xsd
+# CTF, Deathmatch and TvT announcements use the plain top screen message, so they don't show inside the achievement panel.
+game/data/scripts/custom/events/CaptureTheFlag/CtF.java
+game/data/scripts/custom/events/Deathmatch/Deathmatch.java
+game/data/scripts/custom/events/TeamVsTeam/TvT.java

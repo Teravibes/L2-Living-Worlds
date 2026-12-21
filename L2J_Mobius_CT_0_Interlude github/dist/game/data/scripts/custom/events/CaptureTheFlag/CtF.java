@@ -1274,7 +1274,7 @@ public class CtF extends Event
 	
 	private void broadcastScreenMessageWithEffect(String message, int duration)
 	{
-		PVP_WORLD.broadcastPacket(new ExShowScreenMessage(message, ExShowScreenMessage.TOP_CENTER, duration * 1000, 0, true, true));
+		PVP_WORLD.broadcastPacket(new ExShowScreenMessage(message, ExShowScreenMessage.TOP_CENTER, duration * 1000, 0, true, false));
 	}
 	
 	private static void broadcastScoreMessage()

@@ -126,7 +126,8 @@ public class MercTicketManager
 				}
 			}
 			
-			if ((itemId >= ITEM_IDS[50]) && (itemId <= ITEM_IDS[51]))
+			// Living World: each castle's own Nephilim pair (was always Gludio's 6295/6296).
+			if ((itemId >= ITEM_IDS[50 + (i * GUARDIAN_TYPES_COUNT)]) && (itemId <= ITEM_IDS[51 + (i * GUARDIAN_TYPES_COUNT)]))
 			{
 				return i + 1;
 			}

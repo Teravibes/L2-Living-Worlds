@@ -126,7 +126,7 @@ public class Q00645_GhostsOfBatur extends Quest
 		if ((player != null) && LocationUtil.checkIfInRange(PlayerConfig.ALT_PARTY_RANGE, npc, player, false) && (getRandom(100) < 75))
 		{
 			final QuestState qs = getQuestState(player, false);
-			giveItems(player, CURSED_GRAVE_GOODS, 1);
+			giveQuestDrop(player, npc, CURSED_GRAVE_GOODS, 1, 180);
 			if (qs.isCond(1) && (getQuestItemsCount(player, CURSED_GRAVE_GOODS) >= 180))
 			{
 				qs.setCond(2, true);

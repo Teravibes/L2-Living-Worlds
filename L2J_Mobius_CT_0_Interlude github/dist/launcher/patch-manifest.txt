@@ -534,6 +534,24 @@ game/data/xsd/skillTrees.xsd
 game/data/scripts/ai/others/ClassMaster/ClassMaster.java
 game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
 game/data/scripts/handlers/chat/commands/admin/AdminSkill.java
+# Tester bug fixes (2026-12-21): Kendrew and Eldon mercenary ticket lists, Haste Potion 1062, Hot Spring Sulfur and
+# Fishing Potion item data, Looted Goods boxes, Rainbow Springs gourd swap and sulfur, quest drop multiplier in ten
+# capped farm quests (Q624 and Q645 are already listed above). The combat-recorder files above carry 0.1.6.
+game/data/buylists/0355573.xml
+game/data/buylists/0352764.xml
+game/data/stats/items/01000-01099.xml
+game/data/stats/items/08000-08099.xml
+game/data/stats/items/08200-08299.xml
+game/data/stats/skills/02200-02299.xml
+game/data/scripts/conquerablehalls/RainbowSpringsChateau/RainbowSpringsChateau.java
+game/data/scripts/quests/Q00623_TheFinestFood/Q00623_TheFinestFood.java
+game/data/scripts/quests/Q00628_HuntGoldenRam/Q00628_HuntGoldenRam.java
+game/data/scripts/quests/Q00629_CleanUpTheSwampOfScreams/Q00629_CleanUpTheSwampOfScreams.java
+game/data/scripts/quests/Q00631_DeliciousTopChoiceMeat/Q00631_DeliciousTopChoiceMeat.java
+game/data/scripts/quests/Q00644_GraveRobberAnnihilation/Q00644_GraveRobberAnnihilation.java
+game/data/scripts/quests/Q00646_SignsOfRevolt/Q00646_SignsOfRevolt.java
+game/data/scripts/quests/Q00647_InfluxOfMachines/Q00647_InfluxOfMachines.java
+game/data/scripts/quests/Q00649_ALooterAndARailroadMan/Q00649_ALooterAndARailroadMan.java
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and

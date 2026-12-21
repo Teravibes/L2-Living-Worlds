@@ -62,6 +62,11 @@ import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.Summon;
+import org.l2jmobius.gameserver.model.conditions.Condition;
+import org.l2jmobius.gameserver.model.conditions.ConditionLogicAnd;
+import org.l2jmobius.gameserver.model.conditions.ConditionLogicNot;
+import org.l2jmobius.gameserver.model.conditions.ConditionLogicOr;
+import org.l2jmobius.gameserver.model.conditions.ConditionPlayerCanSweep;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureAttack;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDeath;
@@ -1107,6 +1112,43 @@ public class CombatRecorderModule implements GameModule
 		return list;
 	}
 
+	/** True when a native cast condition speaks to the player while it is tested (the sweep check does). */
+	private static boolean sendsMessages(List<Condition> conditions)
+	{
+		for (Condition condition : conditions)
+		{
+			if (sendsMessages(condition))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean sendsMessages(Condition condition)
+	{
+		if (condition instanceof ConditionPlayerCanSweep)
+		{
+			return true;
+		}
+		if (condition instanceof ConditionLogicNot)
+		{
+			return sendsMessages(((ConditionLogicNot) condition).getCondition());
+		}
+		final Condition[] children = (condition instanceof ConditionLogicAnd) ? ((ConditionLogicAnd) condition).conditions : (condition instanceof ConditionLogicOr) ? ((ConditionLogicOr) condition).conditions : null;
+		if (children != null)
+		{
+			for (Condition child : children)
+			{
+				if (sendsMessages(child))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	/**
 	 * @return whether the skill could be used on this target right now: now (castable here), approach (castable after
 	 *         walking closer or into sight), no (cooldown, MP, HP, charges, reagent, silence, weapon or target rules),
@@ -1120,6 +1162,11 @@ public class CombatRecorderModule implements GameModule
 			if (on == null)
 			{
 				return "no_target";
+			}
+			if (sendsMessages(skill.getCastConditions()))
+			{
+				// Sweeper's native check tells the player "target not spoiled" / "incorrect target"; never run it here.
+				return "unknown";
 			}
 			final PhantomCombatPolicy.Availability availability = PhantomCombatActions.availability(player, on, skill, player.getCharges());
 			if (availability == PhantomCombatPolicy.Availability.READY_NOW)

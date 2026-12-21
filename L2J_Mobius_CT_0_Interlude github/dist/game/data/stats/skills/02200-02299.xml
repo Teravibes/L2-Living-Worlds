@@ -704,9 +704,6 @@
 						<item chance="8.5">
 							<item id="6705" count="1" /> <!-- Sealed Imperial Crusader Shield Part -->
 						</item>
-						<item chance="8.5">
-							<item id="13099" count="1" />
-						</item>
 						<item chance="15">
 							<item id="57" count="292000" /> <!-- Adena -->
 						</item>
@@ -749,9 +746,6 @@
 						</item>
 						<item chance="8.5">
 							<item id="6861" count="1" /> <!-- Recipe: Sealed Imperial Crusader Shield (60%) -->
-						</item>
-						<item chance="8.5">
-							<item id="13100" count="1" />
 						</item>
 						<item chance="8.5">
 							<item id="6863" count="1" /> <!-- Recipe: Sealed Imperial Crusader Helmet (60%) -->

@@ -117,7 +117,7 @@ public class Q00649_ALooterAndARailroadMan extends Quest
 		
 		if (getRandom(10) < 8)
 		{
-			giveItems(player, THIEF_GUILD_MARK, 1);
+			giveQuestDrop(player, npc, THIEF_GUILD_MARK, 1, 200);
 			if (getQuestItemsCount(player, THIEF_GUILD_MARK) < 200)
 			{
 				playSound(player, QuestSound.ITEMSOUND_QUEST_ITEMGET);

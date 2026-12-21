@@ -53,7 +53,8 @@ Fields of an `act`:
   magic, debuff, toggle and whether the toggle is on, and `use`: whether it could be used on the action's target (self
   skills on the player) right now, from the same check the bots use (`PhantomCombatActions.availability`): `now`,
   `approach` (after walking closer or into sight), `no` (cooldown, MP, HP, charges, reagent, silence, weapon or the
-  skill's conditions), `no_target` or `unknown`. The skill the player chose is always in this list (added when it is
+  skill's conditions), `no_target` or `unknown` (also always for Sweeper, whose game check sends the player
+  "target not spoiled" messages). The skill the player chose is always in this list (added when it is
   not among the learned skills, such as an item's skill).
 - `potions`: potions and elixirs in the bag with count and reuse left.
 - `hist`: the last 6 actions with how many ms ago.

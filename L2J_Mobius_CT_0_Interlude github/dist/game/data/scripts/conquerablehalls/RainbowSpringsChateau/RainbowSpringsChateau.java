@@ -654,7 +654,7 @@ public class RainbowSpringsChateau extends ClanHallSiegeEngine
 							return;
 						}
 						
-						moveGourds(warIndex);
+						moveGourds(index, warIndex);
 						break;
 					}
 					case 2243:
@@ -1009,20 +1009,43 @@ public class RainbowSpringsChateau extends ClanHallSiegeEngine
 		}
 	}
 	
-	private static void moveGourds(int index)
+	/**
+	 * Hot Spring Water: the caster's gourd and an enemy arena's gourd trade places, each keeping its HP.
+	 * @param mine the caster's arena
+	 * @param theirs the enemy arena
+	 */
+	private static void moveGourds(int mine, int theirs)
 	{
-		final Npc[] tempArray = _gourds;
-		for (int i = 0; i < index; i++)
+		final Npc myGourd = liveGourd(mine);
+		final Npc theirGourd = liveGourd(theirs);
+		if ((myGourd == null) || (theirGourd == null))
 		{
-			final Npc oldSpawn = _gourds[(index - 1) - i];
-			final Npc curSpawn = tempArray[i];
-			_gourds[(index - 1) - i] = curSpawn;
-			
-			final int newX = oldSpawn.getX();
-			final int newY = oldSpawn.getY();
-			final int newZ = oldSpawn.getZ();
-			curSpawn.getSpawn().getLastSpawn().teleToLocation(newX, newY, newZ, true);
+			return;
 		}
+		
+		final int myX = myGourd.getX();
+		final int myY = myGourd.getY();
+		final int myZ = myGourd.getZ();
+		myGourd.teleToLocation(theirGourd.getX(), theirGourd.getY(), theirGourd.getZ(), false);
+		theirGourd.teleToLocation(myX, myY, myZ, false);
+		
+		// The arena slots follow the gourds, so the next skill on an arena works on the gourd now standing there.
+		final Npc swap = _gourds[mine];
+		_gourds[mine] = _gourds[theirs];
+		_gourds[theirs] = swap;
+	}
+	
+	private static Npc liveGourd(int index)
+	{
+		final Npc gourd = ((index >= 0) && (index < _gourds.length)) ? _gourds[index] : null;
+		if (gourd == null)
+		{
+			return null;
+		}
+		
+		final Npc last = (gourd.getSpawn() != null) ? gourd.getSpawn().getLastSpawn() : null;
+		final Npc live = (last != null) ? last : gourd;
+		return live.isDead() ? null : live;
 	}
 	
 	private static void reduceGourdHp(int index, Player player)
@@ -1047,27 +1070,36 @@ public class RainbowSpringsChateau extends ClanHallSiegeEngine
 		}
 	}
 	
-	private void castDebuffsOnEnemies(Player player, int myArena)
+	/**
+	 * Hot Spring Sulfur: the debuff lands on every player standing for the enemy arena's clan; the caster's own team is
+	 * left alone.
+	 * @param player the caster
+	 * @param enemyArena the enemy arena picked by the Yeti
+	 */
+	private void castDebuffsOnEnemies(Player player, int enemyArena)
 	{
 		final Clan clan = player.getClan();
-		if (_acceptedClans.contains(clan))
+		if ((clan == null) || !_acceptedClans.contains(clan) || !_playersOnArena.contains(player.getObjectId()))
 		{
-			final int index = _acceptedClans.indexOf(clan);
-			if (_playersOnArena.contains(player.getObjectId()))
+			return;
+		}
+		
+		if ((enemyArena < 0) || (enemyArena >= _acceptedClans.size()) || (enemyArena == _acceptedClans.indexOf(clan)))
+		{
+			return;
+		}
+		
+		final Clan enemy = _acceptedClans.get(enemyArena);
+		for (int objectId : _playersOnArena)
+		{
+			final Player pl = World.getInstance().getPlayer(objectId);
+			if ((pl != null) && (pl.getClan() == enemy) && !pl.isDead())
 			{
-				for (Player pl : player.getParty().getMembers())
+				for (Skill sk : DEBUFFS)
 				{
-					if (index != myArena)
+					if (sk != null)
 					{
-						continue;
-					}
-					
-					if (pl != null)
-					{
-						for (Skill sk : DEBUFFS)
-						{
-							sk.applyEffects(pl, pl);
-						}
+						sk.applyEffects(pl, pl);
 					}
 				}
 			}

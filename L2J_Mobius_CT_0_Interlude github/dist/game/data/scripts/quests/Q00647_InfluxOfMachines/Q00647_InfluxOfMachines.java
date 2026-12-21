@@ -120,7 +120,7 @@ public class Q00647_InfluxOfMachines extends Quest
 		
 		if (getRandom(10) < 3)
 		{
-			giveItems(partyMember, DESTROYED_GOLEM_SHARD, 1);
+			giveQuestDrop(partyMember, npc, DESTROYED_GOLEM_SHARD, 1, 500);
 			if (getQuestItemsCount(partyMember, DESTROYED_GOLEM_SHARD) < 500)
 			{
 				playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);

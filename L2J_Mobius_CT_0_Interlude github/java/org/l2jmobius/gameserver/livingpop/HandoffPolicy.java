@@ -139,7 +139,9 @@ public final class HandoffPolicy
 	{
 		NONE,
 		HOP,
-		ESCAPE
+		ESCAPE,
+		/** Hot hunting 2.0 (FPC-735): a longer path search, else a walk back to where it last moved freely. */
+		RECOVER
 	}
 
 	/**
@@ -158,6 +160,32 @@ public final class HandoffPolicy
 			return StuckAction.NONE;
 		}
 		return (stage <= 0) ? StuckAction.HOP : StuckAction.ESCAPE;
+	}
+
+	/** Hot hunting 2.0 (FPC-735): how often the watchdog tries a longer search or a walk back on one walk before it hops or escapes. */
+	public static final int STUCK_RECOVERIES = 2;
+
+	/**
+	 * The stuck watchdog's next action under hot hunting 2.0 (FPC-735): first {@link StuckAction#RECOVER} (a longer path search, else a
+	 * walk back to where it last moved freely), up to {@link #STUCK_RECOVERIES} times on one walk; then {@link StuckAction#HOP} (which
+	 * hops only out of every player's sight and otherwise escapes); still stuck after the hop, {@link StuckAction#ESCAPE}.
+	 * @param stage 0 before any action, 1 after a recovery, 2 after a hop
+	 * @param stuckMs how long it has been stuck since the last action
+	 * @param thresholdMs the watchdog's threshold
+	 * @param recoveries how often it was already recovered on this walk
+	 * @return the action to take now
+	 */
+	public static StuckAction stuckActionV2(int stage, long stuckMs, long thresholdMs, int recoveries)
+	{
+		if ((thresholdMs <= 0) || (stuckMs < thresholdMs))
+		{
+			return StuckAction.NONE;
+		}
+		if ((stage <= 0) && (recoveries < STUCK_RECOVERIES))
+		{
+			return StuckAction.RECOVER;
+		}
+		return (stage <= 1) ? StuckAction.HOP : StuckAction.ESCAPE;
 	}
 
 	/**

@@ -581,6 +581,44 @@ final class ColdLifeShopping
 	}
 
 	/**
+	 * Takes off what it wears above the grade its level allows (a death that cost it a level took its Expertise, as at 19 after a D weapon
+	 * at 20): the server's Grade Penalty would cut its speed, attack speed, evasion and regeneration to a fifth while it is on. The pieces go
+	 * into its bag with their enchant (they go back on once it is at their grade again, wearSaved), and the best pieces it holds that fit go
+	 * on now (FPC-727). Cheap when nothing is above its grade, so it can run on every live step.
+	 * @return whether it took anything off
+	 */
+	static boolean shedAboveGrade(ColdBot bot, Context context, List<DecisionLog.Event> events)
+	{
+		final GearShop shop = context.gear();
+		if ((shop == null) || (bot.getGear() == null) || !shop.ready() || !weaponRules(bot))
+		{
+			return false;
+		}
+		final int allowed = LivingGear.allowedGrade(bot.getLevel());
+		final Map<LivingGear.Slot, Integer> gear = gearOf(bot);
+		final List<String> off = new ArrayList<>();
+		for (java.util.Iterator<Map.Entry<LivingGear.Slot, Integer>> it = gear.entrySet().iterator(); it.hasNext();)
+		{
+			final int itemId = it.next().getValue();
+			final LivingGear.Piece piece = shop.items().piece(itemId);
+			if ((piece != null) && (piece.grade() > allowed) && !ColdHeroes.isWeapon(itemId))
+			{
+				it.remove();
+				bot.getItems().takeIn(itemId, 1L);
+				off.add(piece.name());
+			}
+		}
+		if (off.isEmpty())
+		{
+			return false;
+		}
+		setGear(bot, gear, shop);
+		events.add(new DecisionLog.Event(null, "Took off " + String.join(", ", off) + ": above its grade at level " + bot.getLevel() + " (keeps it for later)"));
+		wearSaved(bot, context, events);
+		return true;
+	}
+
+	/**
 	 * What the bot plans to pay for its shots. No grade shots cost the grocer's price. D and better shots are needed only
 	 * while somebody sells them: the shop's price while the town that sells them holds at least a batch, and otherwise
 	 * none at all, so the bot neither goes to town for them nor holds adena back for them. It hunts on without and looks

@@ -255,6 +255,7 @@ function lpOnInput(ev){
 function lpOnChange(ev){
   const t = ev.target;
   if (t.classList && t.classList.contains("lp-auto")) lpSetLive(t.checked);
+  else if (t.id === "cb_sex") lpCustomHairRange();
   else lpHistChange(ev);
 }
 function lpRenderData(data){
@@ -381,6 +382,13 @@ function lpOnClick(ev){
   if (t.closest("#lpResetGo")){ lpConfirmReset(); return; }
   if (t.closest("#cb_add")){ lpCustomSave(); return; }
   if (t.closest("#cb_cancel")){ lpCustomEdit(null); return; }
+  if (t.closest("#cb_imp")){ lpCbPick(); return; }
+  if (t.closest("#cb_exp")){ lpCbExport(); return; }
+  if (t.closest("#cb_example")){ lpCbDownload("custom-bots-example.json", "[\n" + LP_CB_EXAMPLE.map(o => "  " + JSON.stringify(o)).join(",\n") + "\n]\n"); return; }
+  if (t.closest("#cb_guide")){ lpState.cbGuide = !lpState.cbGuide; lpRenderView(); return; }
+  if (t.closest("#cb_imp_go")){ lpCbSend(); return; }
+  if (t.closest("#cb_imp_cancel")){ lpState.cbImport = null; lpRenderView(); return; }
+  if (t.id === "cb_imp_on"){ if (lpState.cbImport) lpState.cbImport.on = t.checked; return; }
   const cb = t.closest("button[data-cb-act]");
   if (cb){ lpCustomAct(cb.dataset.cbAct, cb.dataset.cbName); return; }
   const rank = t.closest("button[data-lp-rank]");
@@ -1596,7 +1604,7 @@ function lpCustomFormHtml(){
     '</div>' +
     '<div class="row">' +
       '<div><label>face</label>' + sel("cb_face", [0, 1, 2]) + '</div>' +
-      '<div><label>hair style</label>' + sel("cb_hairStyle", [0, 1, 2]) + '</div>' +
+      '<div><label>hair style (male 0-4, female 0-6)</label>' + sel("cb_hairStyle", [0, 1, 2, 3, 4, 5, 6]) + '</div>' +
       '<div><label>hair color</label>' + sel("cb_hairColor", [0, 1, 2, 3]) + '</div>' +
     '</div>' +
     '<div class="row">' +
@@ -1636,8 +1644,21 @@ function lpCustomListHtml(){
     '<td>' + (d.deleted ? '' : '<button type="button" class="btn btn-ghost lp-btn" data-cb-act="' + (d.enabled ? 'off' : 'on') + '" data-cb-name="' + escapeHtml(d.name) + '">' + (d.enabled ? 'Switch off' : 'Switch on') + '</button> ' +
     '<button type="button" class="btn btn-ghost lp-btn" data-cb-act="edit" data-cb-name="' + escapeHtml(d.name) + '">Edit</button> ' +
     '<button type="button" class="btn btn-ghost lp-btn lp-danger" data-cb-act="delete" data-cb-name="' + escapeHtml(d.name) + '">Delete</button>') + '</td></tr>').join('');
-  return '<div class="lp-card lp-section"><h4>Designs</h4>' + (rows ? '<table class="lp-table"><tr><th>Name</th><th>Race and class path</th><th>Start level</th><th>State</th><th></th></tr>' + rows + '</table>' : '<div class="muted">No custom bots yet.</div>') + '</div>' +
+  const live = c.designs.some(d => !d.deleted);
+  const tools = '<div class="cb-tools"><button type="button" id="cb_imp" class="btn btn-ghost lp-btn" title="Create or change many bots from a JSON or text file">Import bots</button>' +
+    '<button type="button" id="cb_exp" class="btn btn-ghost lp-btn"' + (live ? '' : ' disabled') + ' title="Save the designs as a file in the import format">Export bots</button>' +
+    '<button type="button" id="cb_example" class="btn btn-ghost lp-btn" title="Download a small example file">Example file</button>' +
+    '<button type="button" id="cb_guide" class="btn btn-ghost lp-btn" title="What a file holds">?</button></div>';
+  return '<div class="lp-card lp-section"><div class="cb-head"><h4>Designs</h4>' + tools + '</div>' + (lpState.cbGuide ? lpCbGuideHtml() : '') + lpCbPreviewHtml() + (rows ? '<table class="lp-table"><tr><th>Name</th><th>Race and class path</th><th>Start level</th><th>State</th><th></th></tr>' + rows + '</table>' : '<div class="muted">No custom bots yet.</div>') + '</div>' +
     '<div class="lp-card lp-section"><h4>Log</h4>' + ((c.log || []).length ? '<ol class="lp-remove-list">' + c.log.slice().reverse().map(l => '<li>' + escapeHtml(l) + '</li>').join('') + '</ol>' : '<div class="muted">Nothing yet.</div>') + '</div>';
+}
+// Hair styles follow the sex, as character creation allows: A-E for a male, A-G for a female (FPC-748).
+function lpCustomHairRange(){
+  const sex = document.getElementById("cb_sex"), hair = document.getElementById("cb_hairStyle");
+  if (!sex || !hair) return;
+  const max = sex.value === "f" ? 6 : 4;
+  [...hair.options].forEach(o => { const off = Number(o.value) > max; o.hidden = off; o.disabled = off; });
+  if (Number(hair.value) > max) hair.value = String(max);
 }
 function lpCustomEdit(d){
   lpState.cbEdit = d ? d.name : null;
@@ -1649,6 +1670,7 @@ function lpCustomEdit(d){
   $("cb_class").value = d ? String(d.classId) : "88";
   $("cb_sex").value = d ? d.sex : "m";
   $("cb_face").value = d ? String(d.face) : "0";
+  lpCustomHairRange();
   $("cb_hairStyle").value = d ? String(d.hairStyle) : "0";
   $("cb_hairColor").value = d ? String(d.hairColor) : "0";
   $("cb_greed").value = d ? String(d.greed) : "50";
@@ -1692,4 +1714,177 @@ function lpCustomAct(act, name){
     return;
   }
   lpCustomSend({ op: act, name }, name + ": switch " + act + " sent.");
+}
+// Custom bots: import and export (FPC-749).
+// A file of hand-made designs, JSON (a list, or {"bots": [...]}) or text (one bot a line in the GM command's key=value form).
+// The page checks each row by the form's rules first, then sends the good rows in one request: the server applies them in
+// order by its own rules and writes one log line per bot. A name that is already a design edits that design.
+const LP_CB_IMPORT_MAX = 200; // CustomBots.LOG_SIZE holds one answer for each
+const LP_CB_FIELDS = ["name", "class", "sex", "face", "hair", "color", "greed", "town", "level", "on"];
+const LP_CB_ALIAS = { hairstyle: "hair", haircolor: "color", startlevel: "level", classid: "class", hometown: "town", enabled: "on" };
+const LP_CB_EXAMPLE = [
+  { name: "Halvard", class: "Phoenix Knight", sex: "m", face: 1, hair: 3, color: 2, greed: 40, town: "", level: 20 },
+  { name: "Selene", class: "Mystic Muse", sex: "f", face: 0, hair: 6, color: 1, greed: 60, level: 1 },
+  { name: "Grumbar", class: "Maestro", sex: "m", level: 40, on: true }
+];
+function lpCbClassId(v){
+  if (v == null || v === "") return -1;
+  if (/^\d{1,3}$/.test(String(v).trim())) return LP_CLASS_NAMES[Number(v)] ? Number(v) : -1;
+  const plain = String(v).replace(/[\s_]/g, "").toLowerCase();
+  const hit = Object.keys(LP_CLASS_NAMES).find(id => LP_CLASS_NAMES[id].replace(/\s/g, "").toLowerCase() === plain);
+  return hit == null ? -1 : Number(hit);
+}
+// @return the rows of a file as plain objects with lower-case keys, or throws with a plain message
+function lpCbParse(text){
+  const t = String(text || "").replace(/^\uFEFF/, "").trim();
+  if (!t) throw new Error("The file is empty.");
+  let rows;
+  if (t[0] === "[" || t[0] === "{"){
+    let json;
+    try { json = JSON.parse(t); } catch (e){ throw new Error("The file is not valid JSON: " + e.message); }
+    rows = Array.isArray(json) ? json : (json && Array.isArray(json.bots) ? json.bots : null);
+    if (!rows) throw new Error('A JSON file must hold a list of bots, or {"bots": [ ... ]}.');
+  } else {
+    rows = t.split(/\r?\n/).map(l => l.trim()).filter(l => l && l[0] !== "#").map(l => {
+      const o = {};
+      l.split(/\s+/).forEach(w => { const i = w.indexOf("="); if (i > 0) o[w.slice(0, i)] = w.slice(i + 1); else o["?" + w] = w; });
+      return o;
+    });
+  }
+  return rows.map(r => {
+    const o = {};
+    if (r && typeof r === "object") Object.keys(r).forEach(k => { const key = k.toLowerCase(); o[LP_CB_ALIAS[key] || key] = r[k]; });
+    return o;
+  });
+}
+// @return {name, design, on, existing, errors} for one row; names seen earlier in the file are refused
+function lpCbCheck(row, seen, designs, towns){
+  const errors = [];
+  Object.keys(row).forEach(k => { if (LP_CB_FIELDS.indexOf(k) < 0) errors.push(k[0] === "?" ? '"' + k.slice(1) + '" is not key=value' : 'unknown field "' + k + '"'); });
+  const name = String(row.name == null ? "" : row.name).trim();
+  if (!/^[A-Za-z0-9]{1,16}$/.test(name)) errors.push("name must be 1-16 letters/digits");
+  else if (seen.has(name.toLowerCase())) errors.push("name is twice in the file");
+  seen.add(name.toLowerCase());
+  const existing = designs.find(d => !d.deleted && d.name.toLowerCase() === name.toLowerCase()) || null;
+  const num = (k, lo, hi, def) => {
+    if (row[k] == null || row[k] === "") return def;
+    const n = Number(row[k]);
+    if (!Number.isInteger(n) || n < lo || n > hi){ errors.push(k + " must be " + lo + "-" + hi); return def; }
+    return n;
+  };
+  let cls = existing ? existing.classId : -1;
+  if (row.class != null && row.class !== ""){
+    cls = lpCbClassId(row.class);
+    if (cls < 0) errors.push('unknown class "' + row.class + '"');
+    else if (cls < 88) errors.push(lpClassName(cls) + " is not a third class (give the path's final class, e.g. Duelist)");
+  } else if (!existing) errors.push("class is missing");
+  let sex = existing ? existing.sex : "m";
+  if (row.sex != null && row.sex !== ""){
+    const s = String(row.sex).toLowerCase();
+    if (["m", "f", "male", "female"].indexOf(s) < 0) errors.push("sex must be m or f"); else sex = s[0];
+  }
+  const face = num("face", 0, 2, existing ? existing.face : 0);
+  const hair = num("hair", 0, sex === "f" ? 6 : 4, existing ? existing.hairStyle : 0);
+  const color = num("color", 0, 3, existing ? existing.hairColor : 0);
+  const greed = num("greed", 0, 100, existing ? existing.greed : 50);
+  const level = num("level", 1, 80, existing ? existing.startLevel : 1);
+  let town = existing ? existing.town : "";
+  if (row.town != null){
+    const want = String(row.town).trim();
+    if (!want || /^starting[ _]village$/i.test(want)) town = "";
+    else {
+      const plain = x => x.replace(/[\s_]/g, "").toLowerCase();
+      const hit = (towns || []).find(x => plain(x) === plain(want));
+      if (towns && towns.length && !hit) errors.push('unknown town "' + want + '"'); else town = hit || want;
+    }
+  }
+  if (existing && existing.born && ((cls >= 0 && cls !== existing.classId) || sex !== existing.sex)) errors.push("class and sex lock once the bot is born");
+  const on = row.on == null || row.on === "" ? null : (row.on === true || /^(true|yes|1|on)$/i.test(String(row.on)));
+  const design = { name, race: lpCustomRaceOf(cls), class: cls, sex, face, hair, color, greed, town, level };
+  return { name, design, on, existing, errors };
+}
+function lpCbChecked(){
+  const imp = lpState.cbImport;
+  if (!imp || !imp.rows) return [];
+  const seen = new Set(), c = lpCustom();
+  return imp.rows.map(r => lpCbCheck(r, seen, c.designs, c.towns));
+}
+function lpCbDownload(fileName, text){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.download = fileName;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function lpCbExport(){
+  const list = lpCustom().designs.filter(d => !d.deleted).map(d => {
+    const o = { name: d.name, class: lpClassName(d.classId), sex: d.sex, face: d.face, hair: d.hairStyle, color: d.hairColor, greed: d.greed };
+    if (d.town) o.town = d.town;
+    o.level = d.startLevel; o.on = !!d.enabled;
+    return o;
+  });
+  if (!list.length){ toast("There are no designs to export yet."); return; }
+  lpCbDownload("custom-bots.json", "[\n" + list.map(o => "  " + JSON.stringify(o)).join(",\n") + "\n]\n");
+}
+function lpCbPick(){
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = ".json,.txt,application/json,text/plain";
+  input.addEventListener("change", async () => {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    let rows;
+    try { rows = lpCbParse(await f.text()); } catch (e){ alert(e.message); return; }
+    if (!rows.length){ alert("The file holds no bots."); return; }
+    if (rows.length > LP_CB_IMPORT_MAX){ alert("The file holds " + rows.length + " bots; import at most " + LP_CB_IMPORT_MAX + " at a time (split the file)."); return; }
+    lpState.cbImport = { file: f.name, rows, on: lpState.cbImport ? lpState.cbImport.on : false };
+    lpRenderView();
+  });
+  input.click();
+}
+async function lpCbSend(){
+  const imp = lpState.cbImport;
+  if (!imp) return;
+  const good = lpCbChecked().filter(r => !r.errors.length);
+  if (!good.length) return;
+  const ops = [];
+  good.forEach(r => {
+    ops.push({ op: "save", name: r.existing ? r.existing.name : null, design: r.design });
+    const on = r.on == null ? imp.on : r.on;
+    if (on && !(r.existing && r.existing.enabled)) ops.push({ op: "on", name: r.name });
+  });
+  if (!(await lpWriteRequest([], null, false, ops))) return;
+  lpState.cbImport = null;
+  lpRenderView();
+  toast(good.length + " bot(s) sent. The server applies them on its next tick (or its next start); the log on this page shows each one.");
+}
+function lpCbGuideHtml(){
+  return '<div class="muted cb-guide">' +
+    '<p>A file is a JSON list of bots, one object each, or a text file with one bot a line in the form <code>name=Halvard class=Phoenix_Knight sex=m hair=3 level=20</code> (lines starting with # are skipped). ' +
+    'At most ' + LP_CB_IMPORT_MAX + ' bots a file. A name that is already a design changes that design; a field left out keeps its value (or the default for a new bot).</p>' +
+    '<table class="lp-table"><tr><th>Field</th><th>Allowed</th><th>Default</th></tr>' +
+    '<tr><td>name</td><td>1-16 letters or digits, not taken by another character</td><td>required</td></tr>' +
+    '<tr><td>class</td><td>the path\'s third class, by name or id: ' + escapeHtml(lpCustomFinals(Object.keys(LP_CLASS_NAMES).map(Number)).map(lpClassName).join(", ")) + '. The race follows from it.</td><td>required</td></tr>' +
+    '<tr><td>sex</td><td>m or f</td><td>m</td></tr>' +
+    '<tr><td>face</td><td>0-2</td><td>0</td></tr>' +
+    '<tr><td>hair</td><td>0-4 male, 0-6 female</td><td>0</td></tr>' +
+    '<tr><td>color</td><td>0-3</td><td>0</td></tr>' +
+    '<tr><td>greed</td><td>0-100 (0 experience only, 100 adena most)</td><td>50</td></tr>' +
+    '<tr><td>town</td><td>' + escapeHtml((lpCustom().towns || []).join(", ") || "a home town from the form\'s list") + ', or empty for its race\'s starting village</td><td>starting village</td></tr>' +
+    '<tr><td>level</td><td>1-80, starting level at birth</td><td>1</td></tr>' +
+    '<tr><td>on</td><td>true or false: switch it on after saving</td><td>the import\'s tick box</td></tr>' +
+    '</table></div>';
+}
+function lpCbPreviewHtml(){
+  const imp = lpState.cbImport;
+  if (!imp) return "";
+  const rows = lpCbChecked(), good = rows.filter(r => !r.errors.length).length;
+  const body = rows.map((r, i) => '<tr' + (r.errors.length ? ' class="cb-bad"' : '') + '><td class="n">' + (i + 1) + '</td><td><b>' + escapeHtml(r.name || "?") + '</b></td>' +
+    '<td>' + (r.design.class >= 0 ? escapeHtml(r.design.race + " " + (r.design.sex === "f" ? "female" : "male") + ", " + lpClassName(r.design.class)) : "") + '</td>' +
+    '<td class="n">' + r.design.level + '</td>' +
+    '<td>' + (r.errors.length ? escapeHtml(r.errors.join("; ")) : (r.existing ? "changes the design" : "new")) + '</td></tr>').join('');
+  return '<div class="cb-import"><div class="muted">' + escapeHtml(imp.file) + ': ' + rows.length + ' bot(s), ' + good + ' ready' + (good < rows.length ? ', ' + (rows.length - good) + ' with problems (skipped)' : '') + '.</div>' +
+    '<table class="lp-table"><tr><th>#</th><th>Name</th><th>Race and class path</th><th>Start level</th><th>Check</th></tr>' + body + '</table>' +
+    '<div class="row" style="margin-top:8px;align-items:center"><label class="cb-on"><input type="checkbox" id="cb_imp_on"' + (imp.on ? ' checked' : '') + ' /> switch them on</label>' +
+    '<button type="button" id="cb_imp_go" class="btn btn-ghost lp-btn"' + (good ? '' : ' disabled') + '>Create ' + good + ' bot(s)</button>' +
+    '<button type="button" id="cb_imp_cancel" class="btn btn-ghost lp-btn">Cancel</button></div></div>';
 }

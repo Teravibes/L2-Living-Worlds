@@ -67,6 +67,8 @@ game/modules/living-population/config/clans.ini
 # Olympiad sign-up at the manager, shop and gatekeeper walks, next fishing spot. module.ini, MODULE.md,
 # LivingPopulationModule.java and tools/l2admin/index.html are already listed.
 game/modules/living-population/data/fight/quest_script_spawns.tsv
+# Hot hunting 2.0 phase 3 (V2 only): walking ways between towns, landings and hunting zones, made from the geodata.
+game/modules/living-population/data/town_ways.xml
 # Bot buff templates: FreeBuffSuite (still off by default) reads one row per class from this new file, with the new
 # FreeBuffSuiteSet key in module.ini. Bots learning skills where they stand: new SkillWindowLearning key (off).
 # module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
@@ -502,6 +504,54 @@ game/data/xsd/hennaList.xsd
 game/data/stats/skills/02300-02399.xml
 # The two other Huge Pig variants (13032, 13033) drop 1 to 2 Apiga like 13031.
 game/data/stats/npcs/13000-13099.xml
+# Hot hunting 2.0 (feature/hot-hunting-v2): new module.ini settings HotHunting (Classic by default), HotPickRisk, HotRunRisk; new
+# log LivingPopulation-hot-hunting.log. module.ini, LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
+# Town conversations (hot hunting 2.0 phase 4, off by default in this release): new module.ini settings TownTalk, TownTalkChancePercent,
+# TownTalkPairCooldownSeconds, TownTalkBotCooldownSeconds, TownTalkTownGapSeconds, and the brain's TOWNTALK lines (the
+# brain_service folder is already listed below). The prewritten talk lines are new:
+game/data/living/lines/talk.close.txt
+game/data/living/lines/talk.open.clan.txt
+game/data/living/lines/talk.open.death.txt
+game/data/living/lines/talk.open.drop.txt
+game/data/living/lines/talk.open.levelup.txt
+game/data/living/lines/talk.open.small.txt
+game/data/living/lines/talk.open.zone.txt
+game/data/living/lines/talk.reply.clan.txt
+game/data/living/lines/talk.reply.death.txt
+game/data/living/lines/talk.reply.drop.txt
+game/data/living/lines/talk.reply.levelup.txt
+game/data/living/lines/talk.reply.small.txt
+game/data/living/lines/talk.reply.zone.txt
+# Module custom classes (public PR 273): modules can define new player classes (ids 197-255) and create quests. The xsd
+# files accept the new class ids and the new classes resource; the three scripts skip module-only classes and read
+# the class tier instead of a fixed id. hennaList.xsd is already listed above. PRs 274 to 277 are jar only.
+game/data/xsd/classList.xsd
+game/data/xsd/customClasses.xsd
+game/data/xsd/initialEquipment.xsd
+game/data/xsd/initialShortcuts.xsd
+game/data/xsd/playerTemplate.xsd
+game/data/xsd/skillTrees.xsd
+game/data/scripts/ai/others/ClassMaster/ClassMaster.java
+game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
+game/data/scripts/handlers/chat/commands/admin/AdminSkill.java
+# Tester bug fixes (2026-12-21): Kendrew and Eldon mercenary ticket lists, Haste Potion 1062, Hot Spring Sulfur and
+# Fishing Potion item data, Looted Goods boxes, Rainbow Springs gourd swap and sulfur, quest drop multiplier in ten
+# capped farm quests (Q624 and Q645 are already listed above). The combat-recorder files above carry 0.1.6.
+game/data/buylists/0355573.xml
+game/data/buylists/0352764.xml
+game/data/stats/items/01000-01099.xml
+game/data/stats/items/08000-08099.xml
+game/data/stats/items/08200-08299.xml
+game/data/stats/skills/02200-02299.xml
+game/data/scripts/conquerablehalls/RainbowSpringsChateau/RainbowSpringsChateau.java
+game/data/scripts/quests/Q00623_TheFinestFood/Q00623_TheFinestFood.java
+game/data/scripts/quests/Q00628_HuntGoldenRam/Q00628_HuntGoldenRam.java
+game/data/scripts/quests/Q00629_CleanUpTheSwampOfScreams/Q00629_CleanUpTheSwampOfScreams.java
+game/data/scripts/quests/Q00631_DeliciousTopChoiceMeat/Q00631_DeliciousTopChoiceMeat.java
+game/data/scripts/quests/Q00644_GraveRobberAnnihilation/Q00644_GraveRobberAnnihilation.java
+game/data/scripts/quests/Q00646_SignsOfRevolt/Q00646_SignsOfRevolt.java
+game/data/scripts/quests/Q00647_InfluxOfMachines/Q00647_InfluxOfMachines.java
+game/data/scripts/quests/Q00649_ALooterAndARailroadMan/Q00649_ALooterAndARailroadMan.java
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and

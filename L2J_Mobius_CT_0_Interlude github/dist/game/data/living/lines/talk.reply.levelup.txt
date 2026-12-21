@@ -1,0 +1,41 @@
+# lines/talk.reply.levelup.txt
+warm | grats!! feels good to get that ding
+warm | nice one, hope the next level comes quicker
+warm | woo grats, you earned it
+warm | gz {other}, enjoy the little victory
+warm | awesome, what are you farming next?
+warm | well done! always nice when the grind pays off
+warm | grats, take a little break and enjoy it haha
+warm | yay, hope you get some cool skills soon
+warm | nice progress, keep it up
+warm | big gz, good luck with the next grind
+quiet | gz
+quiet | nice ding
+quiet | grats on the lvl
+quiet | well done
+quiet | gj {other}
+quiet | nice progress
+quiet | gz, keep it up
+quiet | nice, earned it
+quiet | good stuff
+quiet | grats, gl with the next
+blunt | about time something paid off eh, gz
+blunt | nice, the grind actually worked
+blunt | gz, now the next exp bar awaits lol
+blunt | take the win while you can
+blunt | well done, those levels take ages
+blunt | nice one, don't spend all day chasing the next
+blunt | gz, the mobs can have a break now
+blunt | good stuff, one less level to grind
+blunt | nice, hope the next one is less painful
+blunt | gj, have a well earned breather
+polite | congratulations on the new level
+polite | well done, that is good progress
+polite | grats, i hope your next hunt goes well
+polite | nice work, {other}
+polite | you must be pleased with that
+polite | congratulations, keep up the good work
+polite | glad your time farming paid off
+polite | well deserved, enjoy the progress
+polite | i wish you luck with the next level
+polite | very nice, best of luck with the grind

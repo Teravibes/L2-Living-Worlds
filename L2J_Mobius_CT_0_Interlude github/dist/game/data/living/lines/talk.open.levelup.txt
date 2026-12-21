@@ -1,0 +1,41 @@
+# lines/talk.open.levelup.txt
+warm | ding! finally hit {level}
+warm | hey {other}, just made it to {level}!
+warm | got my level at last haha
+warm | so happy i finally hit {level}
+warm | that last bit of exp took forever but i made it
+warm | just levelled, feels good to be done for a bit
+warm | finally got to {level}, about time lol
+warm | small victory today, i got my level
+warm | just got my new level, pretty chuffed
+warm | all that grinding paid off, hit {level}
+quiet | just hit {level}
+quiet | got my level
+quiet | ding, finally
+quiet | made it to {level}
+quiet | levelled a bit ago
+quiet | exp bar finally filled
+quiet | another level done
+quiet | got to {level} today
+quiet | just dinged
+quiet | one more level down
+blunt | finally hit {level}, took long enough
+blunt | that level was a slog but it's done
+blunt | got my level, my eyes need a break now
+blunt | about time i dinged lol
+blunt | finally made it to {level}, what a grind
+blunt | never thought that exp bar would fill
+blunt | took ages but i got the level
+blunt | hit {level} at last, not doing more right now
+blunt | that was way too much farming for a level
+blunt | got my ding, thank goodness
+polite | i just reached {level}, rather pleased with that
+polite | finally earned another level
+polite | i managed to reach {level} today
+polite | the grind paid off, i just levelled
+polite | i have made it to {level} at last
+polite | quite glad to have reached my next level
+polite | another level finished after a long hunt
+polite | i reached {level} not long ago
+polite | happy to say that i have levelled up
+polite | a little progress today, i reached {level}

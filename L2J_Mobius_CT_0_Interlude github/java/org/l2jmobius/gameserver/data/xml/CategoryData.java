@@ -81,6 +81,7 @@ public class CategoryData implements IXmlReader
 							}
 						}
 						
+						CustomClassData.getInstance().addMirrored(ids); // a custom class joins every category its mirror is in
 						_categories.put(categoryType, ids);
 					}
 				}

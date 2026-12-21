@@ -1,0 +1,41 @@
+# lines/talk.reply.clan.txt
+warm | yeah, good to have clanmates around
+warm | same here, clan company makes it much more fun
+warm | always nice seeing our people out and about
+warm | haha glad to bump into you too {other}
+warm | yeah, it's really nice knowing a few names
+warm | good to know we're all still kicking
+warm | agreed, the game feels better with company
+warm | it's the familiar faces that keep me playing
+warm | hope we get some good hunts together sometime
+warm | yeah, nice having people to grind with
+quiet | same here
+quiet | good to see you too
+quiet | yeah, nice crew
+quiet | good clan to be in
+quiet | true, makes it better
+quiet | always nice to see our lot
+quiet | glad you're around
+quiet | yeah, i like it here
+quiet | good having company
+quiet | agreed, {other}
+blunt | yeah, could be a lot worse
+blunt | beats grinding with total strangers
+blunt | true, makes the whole slog easier
+blunt | at least we know who we're dealing with
+blunt | good to see someone i recognize
+blunt | yeah, would get old playing alone
+blunt | can't complain about our company
+blunt | nice to see a familiar name for once
+blunt | true, the clan keeps it interesting
+blunt | glad we know a few decent people here
+polite | likewise, it is nice to see you
+polite | indeed, i enjoy the good company
+polite | i agree, it makes playing more enjoyable
+polite | it is good to have friends in the clan
+polite | i am glad you are here too
+polite | the company certainly makes a difference
+polite | always nice to meet a fellow clan member
+polite | i appreciate the familiar faces as well
+polite | i hope we share some good hunts in future
+polite | yes, i think we are fortunate to have our clan

@@ -103,7 +103,16 @@ final class LivingPopulationSocial
 	private static final long CLAN_CHAT_GAP_MS = 3L * 60_000L;
 	private static final long GOSSIP_INTERVAL_MS = 10L * 60_000L;
 	private static final long RECRUIT_ANSWER_MS = 30L * 60_000L;
-	LivingPopulationSocial(Host host) { _host = host; }
+	LivingPopulationSocial(Host host)
+	{
+		_host = host;
+		_townTalk = new LivingTownTalk(this, host);
+	}
+
+	/** Town conversations between idle hot bots (hot hunting 2.0 phase 4, FPC-718). */
+	private final LivingTownTalk _townTalk;
+
+	LivingTownTalk townTalk() { return _townTalk; }
 	LivingShouts.Settings shouts() { return _shoutSettings; }
 	LivingChatter.Settings chatter() { return _chatter; }
 	void setChatter(LivingChatter.Settings settings)
@@ -313,6 +322,7 @@ final class LivingPopulationSocial
 
 	void onBotKilled(long botId, Player character, org.l2jmobius.gameserver.model.actor.Creature killer)
 	{
+		noteKiller(character, killer);
 		final Player acting = (killer == null) ? null : killer.asPlayer();
 		final long now = System.currentTimeMillis();
 		final Long started = (acting == null) ? null : _fightAt.get(botId + ":" + acting.getObjectId());
@@ -334,6 +344,55 @@ final class LivingPopulationSocial
 		{
 			bot.getRelationships().killed(player.getObjectId(), player.getName(), now);
 			LivingClans.playerDeed((int) bot.getClanId(), player.getObjectId(), player.getClanId(), ClanGrudges.Hit.MEMBER_KILLED, ClanGrudges.Deed.KILLED_BY_PLAYER);
+		}
+	}
+
+	/**
+	 * Writes what killed a hot bot and where it stood to the hot hunting log. A bot killed by itself was killed by the world:
+	 * drowning (its breath ran out in a water zone) or a damage zone; the water and zone flags tell which.
+	 */
+	static void noteKiller(Player character, org.l2jmobius.gameserver.model.actor.Creature killer)
+	{
+		try
+		{
+			final String by;
+			if (killer == null)
+			{
+				by = "nobody";
+			}
+			else if (killer == character)
+			{
+				by = "itself (the world)";
+			}
+			else
+			{
+				by = killer.getName() + " lvl " + killer.getLevel() + (killer.isPlayer() ? " (player)" : killer.isMonster() ? " (monster)" : (" (" + killer.getClass().getSimpleName() + ")"));
+			}
+			final StringBuilder flags = new StringBuilder();
+			for (org.l2jmobius.gameserver.model.zone.ZoneId zone : new org.l2jmobius.gameserver.model.zone.ZoneId[]
+			{
+				org.l2jmobius.gameserver.model.zone.ZoneId.TOWN,
+				org.l2jmobius.gameserver.model.zone.ZoneId.PEACE,
+				org.l2jmobius.gameserver.model.zone.ZoneId.WATER,
+				org.l2jmobius.gameserver.model.zone.ZoneId.SWAMP,
+				org.l2jmobius.gameserver.model.zone.ZoneId.DANGER_AREA,
+				org.l2jmobius.gameserver.model.zone.ZoneId.PVP
+			})
+			{
+				if (character.isInsideZone(zone))
+				{
+					flags.append(' ').append(zone.name().toLowerCase());
+				}
+			}
+			if (character.isInWater())
+			{
+				flags.append(" breath-out");
+			}
+			HotDecisionLog.note(character.getName(), character.getLevel(), HotDecisionLog.Event.KILLED_BY, by + " at " + character.getX() + "," + character.getY() + "," + character.getZ() + ", max HP " + character.getMaxHp() + ", zones:" + ((flags.length() == 0) ? " none" : flags.toString()));
+		}
+		catch (RuntimeException e)
+		{
+			LOGGER.log(Level.FINE, "LivingPopulation: noting a killer failed: " + e.getMessage(), e);
 		}
 	}
 
@@ -377,6 +436,14 @@ final class LivingPopulationSocial
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: shout pass failed: " + e.getMessage(), e);
+		}
+		try
+		{
+			_townTalk.tick();
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: town talk pass failed: " + e.getMessage(), e);
 		}
 	}
 

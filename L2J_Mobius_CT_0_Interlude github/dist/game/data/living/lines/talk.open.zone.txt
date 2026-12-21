@@ -1,0 +1,41 @@
+# lines/talk.open.zone.txt
+warm | hey {other}, nice seeing someone else from {zone} here
+warm | feels like we spend half our lives in {zone} lol
+warm | i keep bumping into you out in {zone} haha
+warm | funny how we both ended up farming {zone}
+warm | {zone} has been my second home lately
+warm | good to see you outside {zone} for a change
+warm | i swear i know every corner of {zone} by now
+warm | been enjoying the grind in {zone} lately
+warm | nice to catch a breather from {zone} with familiar faces
+warm | we really do like our little patch in {zone}
+quiet | hey, seen you around {zone}
+quiet | been farming {zone} too
+quiet | back from {zone}
+quiet | i know you from {zone}
+quiet | same hunting ground huh
+quiet | nice break from {zone}
+quiet | been in {zone} a lot lately
+quiet | still grinding {zone} here
+quiet | seen a lot of that place lately
+quiet | small world, {other}
+blunt | {zone} is pretty much all i farm now
+blunt | getting sick of seeing the same mobs in {zone} lol
+blunt | seems we're both stuck grinding {zone}
+blunt | i spend far too much time in {zone}
+blunt | {zone} better start paying off soon
+blunt | some days it feels like i never leave {zone}
+blunt | the grind in {zone} is getting old
+blunt | still putting in the hours at {zone}
+blunt | at least we know what we're doing in {zone}
+blunt | {zone} keeps dragging me back somehow
+polite | nice to see a familiar face from {zone}
+polite | i have been hunting in {zone} quite often too
+polite | looks like we have been farming the same area
+polite | good to see you away from the grind in {zone}
+polite | i have grown rather fond of {zone}
+polite | we seem to have made {zone} our usual spot
+polite | i often see you while i'm out in {zone}
+polite | it is nice to meet someone who hunts the same ground
+polite | i have spent quite a while in {zone} recently
+polite | {zone} has been a decent place to train

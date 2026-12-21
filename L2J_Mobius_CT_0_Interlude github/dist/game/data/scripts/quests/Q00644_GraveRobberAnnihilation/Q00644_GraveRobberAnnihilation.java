@@ -135,7 +135,7 @@ public class Q00644_GraveRobberAnnihilation extends Quest
 		
 		if (getRandomBoolean())
 		{
-			giveItems(partyMember, ORC_GRAVE_GOODS, 1);
+			giveQuestDrop(partyMember, npc, ORC_GRAVE_GOODS, 1, 120);
 			if (getQuestItemsCount(partyMember, ORC_GRAVE_GOODS) < 120)
 			{
 				playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);

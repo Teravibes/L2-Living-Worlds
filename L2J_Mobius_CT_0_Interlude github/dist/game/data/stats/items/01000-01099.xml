@@ -710,6 +710,10 @@
 		<set name="is_stackable" val="true" />
 		<set name="is_oly_restricted" val="true" />
 		<set name="for_npc" val="true" />
+		<set name="handler" val="ItemSkills" />
+		<skills>
+			<skill id="2011" level="1" /> <!-- Haste Potion -->
+		</skills>
 	</item>
 	<item id="1063" type="EtcItem" name="Tutorial Parchment">
 		<!-- Take the tutorial parchment to Grand Master Roien. -->

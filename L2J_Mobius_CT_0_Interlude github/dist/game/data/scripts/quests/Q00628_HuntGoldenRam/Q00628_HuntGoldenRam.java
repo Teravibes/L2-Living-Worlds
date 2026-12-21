@@ -185,7 +185,7 @@ public class Q00628_HuntGoldenRam extends Quest
 			{
 				if (((cond == 1) || (cond == 2)) && (getQuestItemsCount(partyMember, SPLINTER_STAKATO_CHITIN) < 100) && (getRandom(1000000) < CHANCES.get(npcId)))
 				{
-					giveItems(partyMember, SPLINTER_STAKATO_CHITIN, 1);
+					giveQuestDrop(partyMember, npc, SPLINTER_STAKATO_CHITIN, 1, 100);
 					if (getQuestItemsCount(partyMember, SPLINTER_STAKATO_CHITIN) < 100)
 					{
 						playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);
@@ -205,7 +205,7 @@ public class Q00628_HuntGoldenRam extends Quest
 			{
 				if ((cond == 2) && (getQuestItemsCount(partyMember, NEEDLE_STAKATO_CHITIN) < 100) && (getRandom(1000000) < CHANCES.get(npcId)))
 				{
-					giveItems(partyMember, NEEDLE_STAKATO_CHITIN, 1);
+					giveQuestDrop(partyMember, npc, NEEDLE_STAKATO_CHITIN, 1, 100);
 					if (getQuestItemsCount(partyMember, NEEDLE_STAKATO_CHITIN) < 100)
 					{
 						playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);

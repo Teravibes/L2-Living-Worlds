@@ -291,6 +291,11 @@ public class LivingPopulationModule implements GameModule
 			context.config().getBoolean("FlagAvoidGuards", true), Math.max(0, context.config().getInt("FlagGuardRange", 900)), //
 			context.config().getBoolean("TrainReact", true), Math.max(1, context.config().getInt("TrainMinMobs", 4)), Math.max(1L, context.config().getLong("TrainFleeSeconds", 8L)) * 1000L, context.config().getBoolean("TrainFleeSteer", true), //
 			context.config().getBoolean("ColdTrains", false), Math.max(0, Math.min(100, context.config().getInt("ColdTrainPercent", 10))), Math.max(1L, context.config().getLong("ColdTrainMinutes", 10L)) * 60_000L));
+		// Hot hunting: Classic (as it was) or V2 (fights judged by the cold model; HotPickRisk and HotRunRisk are percents).
+		org.l2jmobius.gameserver.livingpop.HotFightRules.setSettings(new org.l2jmobius.gameserver.livingpop.HotFightRules.Settings( //
+			org.l2jmobius.gameserver.livingpop.HotFightRules.parseMode(context.config().getString("HotHunting", "Classic")), //
+			context.config().getDouble("HotPickRisk", 2.0) / 100.0, context.config().getDouble("HotRunRisk", 25.0) / 100.0, //
+			context.config().getInt("HotSearchSeconds", 20), context.config().getBoolean("HotSkillValue", true)));
 		LivingPopulationManager.getInstance().setBotDyes(context.config().getBoolean("BotDyes", true));
 		LivingPopulationManager.getInstance().setFishing(context.config().getInt("BotFishingPercent", 5), context.config().getInt("BotFishingMinutes", 60), context.config().getInt("BotFishingChampionshipCatches", 20));
 		LivingPopulationManager.getInstance().setManor(context.config().getBoolean("BotManor", true), context.config().getBoolean("ManorSteward", false), context.config().getInt("ManorStewardHours", 24));
@@ -346,6 +351,13 @@ public class LivingPopulationModule implements GameModule
 			!context.config().getBoolean("LivingShoutEventsOnly", false), //
 			Math.max(10L, context.config().getLong("LivingChatIntervalSeconds", 120L)) * 1000L, //
 			Math.max(1L, context.config().getLong("LivingChatBotCooldownMinutes", 60L)) * 60_000L));
+		// Town conversations between idle hot bots (hot hunting 2.0 phase 4, FPC-718), on by default.
+		LivingPopulationManager.getInstance().setTownTalk(new org.l2jmobius.gameserver.livingpop.TownTalk.Settings( //
+			context.config().getBoolean("TownTalk", false), //
+			Math.max(0.0, Math.min(100.0, context.config().getDouble("TownTalkChancePercent", 10.0))), //
+			Math.max(10L, context.config().getLong("TownTalkPairCooldownSeconds", 90L)) * 1000L, //
+			Math.max(10L, context.config().getLong("TownTalkBotCooldownSeconds", 180L)) * 1000L, //
+			Math.max(0L, context.config().getLong("TownTalkTownGapSeconds", 30L)) * 1000L));
 		LivingPopulationManager.getInstance().setMemoryPrompt("Full".equalsIgnoreCase(context.config().getString("LivingMemoryPrompt", "Short").trim()));
 		LivingPopulationManager.getInstance().setShouts(new LivingShouts.Settings( //
 			context.config().getBoolean("LivingShouts", true), //
@@ -646,7 +658,7 @@ public class LivingPopulationModule implements GameModule
 			html.append("</td></tr>");
 			html.append("<tr><td width=150>Name (1-16 letters/digits)</td><td width=150><edit var=\"name\" width=120></td><td width=150>Final class</td><td width=160><combobox var=\"cls\" width=150 list=\"").append(list(classes, (d == null) ? null : ClassPath.name(d.classId()).replace(' ', '_'))).append("\"></td></tr>");
 			// The three look boxes sit in their own table: the Classic client wraps loose controls in a cell onto separate lines.
-			html.append("<tr><td>Sex</td><td><combobox var=\"sex\" width=80 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>Face / hair style / hair color</td><td><table cellpadding=0 cellspacing=0><tr><td width=50><combobox var=\"face\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"></td><td width=50><combobox var=\"hair\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"></td><td width=50><combobox var=\"color\" width=40 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr></table></td></tr>");
+			html.append("<tr><td>Sex</td><td><combobox var=\"sex\" width=80 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>Face / hair style (m 0-4, f 0-6) / hair color</td><td><table cellpadding=0 cellspacing=0><tr><td width=50><combobox var=\"face\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"></td><td width=50><combobox var=\"hair\" width=40 list=\"").append(list(List.of("0", "1", "2", "3", "4", "5", "6"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"></td><td width=50><combobox var=\"color\" width=40 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr></table></td></tr>");
 			html.append("<tr><td>Playstyle: adena lean 0-100 (blank 50)</td><td><edit var=\"greed\" width=60></td><td>Home town</td><td><combobox var=\"town\" width=150 list=\"").append(list(towns, (d == null) ? null : (d.town().isEmpty() ? "Starting_village" : d.town().replace(' ', '_')))).append("\"></td></tr>");
 			html.append("<tr><td>Starting level 1-80 (blank 1)</td><td><edit var=\"level\" width=60></td><td></td><td>");
 			final String fields = " class=$cls sex=$sex face=$face hair=$hair color=$color greed=$greed town=$town level=$level";
@@ -1176,7 +1188,7 @@ public class LivingPopulationModule implements GameModule
 			{
 				if (!verb.equals("list") && arg.isEmpty())
 				{
-					player.sendMessage("Usage: .livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-2 color=0-3 greed=0-100 town=<town> level=1-80] | edit <name> key=value ... | list | on <name> | off <name> | delete <name>");
+					player.sendMessage("Usage: .livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-4 (m) or 0-6 (f) color=0-3 greed=0-100 town=<town> level=1-80] | edit <name> key=value ... | list | on <name> | off <name> | delete <name>");
 					return true;
 				}
 				final int cut = arg.indexOf(' ');

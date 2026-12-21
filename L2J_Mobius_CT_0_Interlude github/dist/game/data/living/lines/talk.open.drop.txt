@@ -1,0 +1,41 @@
+# lines/talk.open.drop.txt
+warm | hey {other}, i got {item} today!
+warm | finally got a decent drop, {item}
+warm | something good dropped for me earlier, so happy haha
+warm | got {item} on my last hunt, pretty pleased
+warm | my luck kicked in today, picked up {item}
+warm | had a nice surprise while farming, got some good loot
+warm | actually got something good for once lol
+warm | just got {item}, still smiling about it
+warm | the grind treated me well today
+warm | guess what, {item} dropped for me earlier
+quiet | got {item} earlier
+quiet | nice drop today
+quiet | picked up {item}
+quiet | good loot for once
+quiet | got lucky farming
+quiet | {item} dropped for me
+quiet | finally got a good drop
+quiet | decent loot on my last hunt
+quiet | got something worth keeping
+quiet | not bad, got {item}
+blunt | about time i got a decent drop
+blunt | {item} finally dropped for me lol
+blunt | got lucky for once instead of junk
+blunt | picked up {item}, can't complain today
+blunt | that grind actually gave me something good
+blunt | finally some loot worth talking about
+blunt | got {item}, about time my luck changed
+blunt | at least today's hunt gave me a decent drop
+blunt | went home with something other than trash for once
+blunt | nice drop earlier, didn't expect that
+polite | i found {item} during my last hunt
+polite | i was fortunate enough to get a good drop today
+polite | quite pleased with the loot i got earlier
+polite | my last hunt brought me {item}
+polite | i had some good fortune while farming
+polite | i just picked up {item}, a pleasant surprise
+polite | the drops were kind to me today
+polite | i got something rather worthwhile on my last hunt
+polite | {item} dropped for me not long ago
+polite | i was glad to find a decent item today

@@ -1,0 +1,41 @@
+# lines/talk.reply.drop.txt
+warm | ooo grats, love a good drop
+warm | nice! wish i had your luck haha
+warm | gz {other}, always feels great when that happens
+warm | awesome, hope the good drops keep coming
+warm | haha that's the best feeling after a long grind
+warm | yay grats, maybe your luck is rubbing off on me
+warm | nice one, makes the whole hunt worth it
+warm | oh sweet, happy for you
+warm | great luck today, enjoy it
+warm | gz, always fun when the loot surprises you
+quiet | nice drop
+quiet | gz
+quiet | sweet loot
+quiet | good stuff
+quiet | grats {other}
+quiet | nice luck
+quiet | gj, keep it up
+quiet | not bad at all
+quiet | well worth it then
+quiet | nice find
+blunt | nice, finally some decent loot eh
+blunt | gz, send some of that drop luck my way
+blunt | about time farming paid someone back lol
+blunt | good stuff, wish my luck was like yours
+blunt | well that's a nice change from junk
+blunt | gz, can't argue with good drops
+blunt | nice, makes the grind less painful
+blunt | some people get all the luck haha
+blunt | take the win, drops can be brutal
+blunt | nice haul, hope it doesn't end there
+polite | congratulations on the drop
+polite | very nice, that is a pleasant surprise
+polite | well done, i wish you more good luck
+polite | glad your hunt paid off so well
+polite | that is excellent news, {other}
+polite | nice find, i hope it serves you well
+polite | i'm pleased your farming went well
+polite | well deserved, enjoy the good loot
+polite | grats, may your next hunt be just as lucky
+polite | always nice to come home with something worthwhile

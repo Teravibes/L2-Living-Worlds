@@ -2091,7 +2091,7 @@ final class ColdLifeQuests
 		{
 			return null;
 		}
-		final Zone zone = ColdQuest.zoneOf(context.catalog(), task.ground());
+		final Zone zone = ColdQuest.zoneOf(context.catalog(), task.ground(), bot.getId());
 		return ((zone == null) || zone.name().equals(bot.getZone()) || questOutOfReach(bot.getLevel(), zone) || questTooStrong(bot.getLevel(), task)) ? task : null;
 	}
 
@@ -2153,7 +2153,7 @@ final class ColdLifeQuests
 	 */
 	public static boolean questDrawn(ColdBot bot, ColdQuest.Task task, ZoneCatalog catalog)
 	{
-		return questOnSpot(task, catalog) || questOutOfReach(bot.getLevel(), ColdQuest.zoneOf(catalog, task.ground())) || questTooStrong(bot.getLevel(), task);
+		return questOnSpot(task, catalog) || questOutOfReach(bot.getLevel(), ColdQuest.zoneOf(catalog, task.ground(), bot.getId())) || questTooStrong(bot.getLevel(), task);
 	}
 
 	/**
@@ -2177,7 +2177,7 @@ final class ColdLifeQuests
 		{
 			return null;
 		}
-		final Zone mapped = ColdQuest.zoneOf(catalog, task.ground());
+		final Zone mapped = ColdQuest.zoneOf(catalog, task.ground(), bot.getId());
 		if ((mapped == null) || !mapped.name().equals(zone.name()))
 		{
 			return null;
@@ -2216,7 +2216,7 @@ final class ColdLifeQuests
 	public static boolean zoneHunted(ColdBot bot, Zone zone, double kills, long huntedMs, long now, Context context, List<DecisionLog.Event> events)
 	{
 		final ColdQuest.Task quest = ((zone == null) || (context == null) || (context.quests() == null) || (context.catalog() == null)) ? null : questHunt(bot, context);
-		final Zone questZone = (quest == null) ? null : ColdQuest.zoneOf(context.catalog(), quest.ground());
+		final Zone questZone = (quest == null) ? null : ColdQuest.zoneOf(context.catalog(), quest.ground(), bot.getId());
 		final boolean questWait = (questZone != null) && questZone.name().equals(zone.name()) && !questDrawn(bot, quest, context.catalog());
 		if ((zone != null) && !zone.isStarter() && !questWait)
 		{
@@ -2485,7 +2485,7 @@ final class ColdLifeQuests
 	static ZoneChooser.Choice questWay(ColdBot bot, Town town, long now, Context context)
 	{
 		final ColdQuest.Task task = questHunt(bot, context);
-		final Zone zone = (task == null) ? null : ColdQuest.zoneOf(context.catalog(), task.ground());
+		final Zone zone = (task == null) ? null : ColdQuest.zoneOf(context.catalog(), task.ground(), bot.getId());
 		if ((zone == null) || bot.getRisk().avoids(zone.name(), zone.ground(), now) || questOutOfReach(bot.getLevel(), zone) || questTooStrong(bot.getLevel(), task))
 		{
 			return null;

@@ -84,6 +84,7 @@ public class VillageMaster extends Folk
 	{
 		final Set<PlayerClass> subclasses = CategoryData.getInstance().getCategoryByType(CategoryType.THIRD_CLASS_GROUP).stream().map(PlayerClass::getPlayerClass).collect(Collectors.toSet());
 		subclasses.removeAll(neverSubclassed);
+		subclasses.removeIf(PlayerClass::isNeverSubclassed); // custom classes a module marks neverSubclassed
 		mainSubclassSet = subclasses;
 		subclassSetMap.put(PlayerClass.DARK_AVENGER, subclasseSet1);
 		subclassSetMap.put(PlayerClass.PALADIN, subclasseSet1);
@@ -781,7 +782,7 @@ public class VillageMaster extends Folk
 				// Remove subclasses already chosen by the player.
 				for (SubClassHolder subClass : player.getSubClasses().values())
 				{
-					if (subClass.getId() == availSub.ordinal())
+					if (subClass.getId() == subclassKey(availSub))
 					{
 						availSubs.remove(availSub);
 						break;
@@ -794,12 +795,13 @@ public class VillageMaster extends Folk
 				{
 					final SubClassHolder prevSubClass = subListIterator.next();
 					int subClassId = prevSubClass.getId();
-					if (subClassId >= 88)
+					final PlayerClass previous = PlayerClass.forSaved(subClassId);
+					if ((previous != null) && (previous.level() > 2)) // a 3rd class counts as its 2nd class
 					{
-						subClassId = PlayerClass.getPlayerClass(subClassId).getParent().getId();
+						subClassId = previous.getParent().getId();
 					}
 					
-					if ((availSub.ordinal() == subClassId) || (availSub.ordinal() == player.getBaseClass()))
+					if ((subclassKey(availSub) == subClassId) || (subclassKey(availSub) == player.getBaseClass()))
 					{
 						availSubs.remove(availSub);
 						break;
@@ -828,6 +830,15 @@ public class VillageMaster extends Folk
 		}
 		
 		return availSubs;
+	}
+	
+	/**
+	 * What the subclass list compares class ids with: the enum ordinal for a stock class, exactly as before (stock ids 88-118 are not their ordinals, so those comparisons never matched), the id for a custom class.
+	 * shortcut: the stock ordinal bug is kept so main behaves the same; replacing it by getId() fixes the list for stock 3rd classes, decide separately.
+	 */
+	private static int subclassKey(PlayerClass playerClass)
+	{
+		return playerClass.isCustomSlot() ? playerClass.getId() : playerClass.ordinal();
 	}
 	
 	public final Set<PlayerClass> getSubclasses(Player player, int classId)
@@ -860,10 +871,10 @@ public class VillageMaster extends Folk
 				}
 			}
 			
-			final Set<PlayerClass> unavailableClasses = subclassSetMap.get(pClass);
+			final Set<PlayerClass> unavailableClasses = subclassSetMap.get(pClass.getMirror()); // a custom class follows the subclass rules of its mirror
 			if (unavailableClasses != null)
 			{
-				subclasses.removeAll(unavailableClasses);
+				subclasses.removeIf(subclass -> unavailableClasses.contains(subclass.getMirror()));
 			}
 		}
 		

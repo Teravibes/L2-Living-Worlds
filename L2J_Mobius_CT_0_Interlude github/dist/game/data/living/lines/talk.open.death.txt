@@ -1,0 +1,41 @@
+# lines/talk.open.death.txt
+warm | ugh died in {zone} earlier, happens i guess haha
+warm | had a little trip back to town the hard way today
+warm | got myself killed earlier, oh well
+warm | lost some exp in {zone}, trying not to think about it lol
+warm | i had a pretty rough hunt, ended up dead
+warm | {other}, i managed to die out there earlier
+warm | well, my last hunt did not end too well haha
+warm | just recovering from a death in {zone}
+warm | had to pick myself back up after dying earlier
+warm | those mobs got the better of me today
+quiet | died earlier
+quiet | lost some exp in {zone}
+quiet | rough hunt, got killed
+quiet | back after that death
+quiet | had a death in {zone}
+quiet | mobs got me today
+quiet | ended up on the floor earlier
+quiet | bad pull, died
+quiet | back in town after a death
+quiet | didn't survive that last hunt
+blunt | stupid death in {zone} earlier
+blunt | lost exp for nothing, what a pain
+blunt | got killed today, there goes my progress
+blunt | died out there, not my finest moment
+blunt | that last hunt cost me some exp, ugh
+blunt | mobs sent me back here earlier
+blunt | got myself killed, should've been more careful
+blunt | can't believe i died in {zone} today
+blunt | was having a decent grind until i died
+blunt | died earlier, what a waste of buffs
+polite | unfortunately i died during my last hunt
+polite | had some bad luck and died in {zone} today
+polite | i lost some experience after a death earlier
+polite | my last hunt ended with me dying
+polite | i had a bad encounter and did not survive
+polite | just recovering after being killed in {zone}
+polite | sadly my hunt was cut short by a death
+polite | i have been taking a break since i died
+polite | i got killed out there not long ago
+polite | a difficult hunt today, i lost some exp

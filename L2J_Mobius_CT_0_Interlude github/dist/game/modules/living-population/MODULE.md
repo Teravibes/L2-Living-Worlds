@@ -807,19 +807,28 @@ server runs.
 Living Population bots designed by hand: a GM, the control panel's **Custom bots** page, or (when the host allows it) a player on
 the Community Board. A design is: name (1-16 letters or digits, the Friends form's rule, and the server's character name rules
 as character creation checks them: `ForbiddenNames`, fake player names, `CnameTemplate`; unique against every character, bot and
-design; the server's own bot names are kept), race, sex, look (face 0-2, hair style 0-2, hair color 0-3: the Friends form's
-ranges), class path (its final class, a third class on its race's line; the base class is the root of that class), playstyle
+design; the server's own bot names are kept), race, sex, look (face 0-2, hair style 0-4 for a male or 0-6 for a female, hair color 0-3:
+character creation's ranges), class path (its final class, a third class on its race's line; the base class is the root of that class), playstyle
 (the bot's greed, 0-100: how much it weighs adena against experience when it picks a zone; default 50), home town (where it is
 born; empty is its race's starting village) and starting level (1-80, default 1). The designs are kept in one file the module
 owns, `LivingPopulation-custombots.txt` next to the snapshot file (`game/log/` by default), tab separated, one design a line.
 Every place a design is made goes through the same code (`LivingPopulationManager.customAction`, rules in `CustomBots`).
 
-- **Where.** GM: `.livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-2 color=0-3 greed=0-100
+- **Where.** GM: `.livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-4 (m) or 0-6 (f) color=0-3 greed=0-100
   town=<town> level=1-80]` (an underscore stands for a space: `class=Phoenix_Knight town=Town_of_Giran`, `town=Starting_village`
   for the race's village), `.livingpop edit <name> key=value ...`, `.livingpop list`, `.livingpop on|off|delete <name>`. Control
   panel: Living Population, Custom bots (list, form, switch on or off, edit, delete); it writes the request file and the module
   answers in the page's log on its next tick. Board: `CustomBotsBoard = True` adds a **Custom bots** tab where a player makes and
   manages their own designs, at most `CustomBotsPerAccount` (default 2) an account; GMs and the panel have no limit.
+- **Import and export (control panel).** The Designs box of the Custom bots page has **Import bots**, **Export bots**,
+  **Example file** and **?** (the field guide). A file is a JSON list of bots (or `{"bots": [...]}`), one object each with the
+  fields `name`, `class` (final class name or id), `sex` (m/f), `face`, `hair`, `color`, `greed`, `town`, `level` and `on`
+  (switch it on after saving), or a text file with one bot a line in the GM command's `key=value` form; lines starting with `#`
+  are skipped. Example: `[{"name":"Halvard","class":"Phoenix Knight","sex":"m","hair":3,"level":20,"on":true}]`. At most 200
+  bots a file. The page checks every row by the form's rules and shows a preview (bad rows marked and skipped), then sends the
+  good rows in one request. A name that is already a design changes that design (fields left out keep their values). The server
+  applies them in order by its own rules and logs one line per bot, named; the page log keeps the last 200. Export saves the
+  designs in the same format.
 - **Birth.** A new design is saved switched off; switched on, it waits for a slot. Custom bots count toward `PopulationSize`:
   each switched-on design takes the place of a random bot (the lowest level cold random bot outside clans and raids is removed to
   make room), never on top of the size. When more designs are on than the size leaves room for (after the Merchant and the named
@@ -1705,6 +1714,10 @@ A living clan at level 3 runs Q501 (Alliance Manifesto) and at level 4 Q503 (Sea
 - **Levels 6 to 8**: the clan's reputation and members pay for them, by the server's own rule (`ClanLevel6Cost` ... and `ClanLevel6Requirement` ... in Feature.ini). Living clans earn reputation from their sieges, from the weekly raid ranking (their won raids give raid points to the party that lands the last hit, drawn by each party's share of the damage) and from academy graduations.
 - **Sub-units**: levels 7 and 8 need 50 and 80 members, more than the 40 a main pledge holds. The leader makes the units the clan needs to hold the members it aims for, through the server's own call: the academy at clan level 5 (free), a royal guard at level 6 (`CreateRoyalGuardCost`, 5000 reputation) and an order of knights at level 7 (`CreateKnightUnitCost`, 10000), each with a captain from the main pledge: the highest level living bot there that leads no unit (a real player is never made captain by the leader). While the pledges it has can already hold the next level's members, the reputation goes to that level first. Recruits fill the academy first (only bots of level 40 or below without their 2nd class, the server's rule), then the main pledge and the units, each up to its cap. A bot still picks its clan by fit; the clan's room counts every pledge, so a clan whose main pledge is full keeps recruiting into its academy and units. A graduate leaves with no rejoin wait (the server gives it no join penalty) and may come back into the main pledge.
 - **Academy graduation**: an academy bot that makes its 2nd class change graduates as the server does it: the clan gets 400 reputation for a bot that joined at level 16 or below, 10 less for each level above, 170 from level 39 (`CompleteAcademyMaxPoints`, `CompleteAcademyMinPoints`), the bot leaves the clan with no join penalty and gets the academy circlet. A hot bot graduates through the server itself; a cold one at the next clan pass.
+
+## Town conversations
+
+On by default (`TownTalk = False` turns it off). Two living bots idle in town near each other (standing, sitting or AFK, not shopping, trading or in a party), with a real player within 1500 of them, now and then talk three lines in normal chat: an opener, an answer and a goodbye. The one who starts talks about what happened to it lately (a level up, a good drop picked up while hunting, a death in the last two hours), else their clan, else the ground they both hunt, else small talk. Each bot has a mood from its traits: sociable bots start talks most often, quiet ones rarely, an AFK one is tired, and one that died in the last 15 minutes keeps to itself. The brain writes the lines when it is up; otherwise, or when the brain's line breaks a rule, the prewritten lines in `data/living/lines/talk.*.txt` are used. `TownTalkChancePercent` (10) is the chance a minute that a calm bot starts a talk; one talk at a time in a town, at least `TownTalkTownGapSeconds` (30) between two talks in a town, the same two bots at most once every `TownTalkPairCooldownSeconds` (90) and the same bot at most once every `TownTalkBotCooldownSeconds` (180). What a bot did lately is kept in memory only: after a restart bots make small talk until something new happens.
 
 ## Free living chat
 

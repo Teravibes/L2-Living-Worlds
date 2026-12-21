@@ -85,6 +85,16 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/modules/ModuleResourceType.java"
 	"java/org/l2jmobius/gameserver/modules/MapEdits.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleResourceRegistry.java"
+	"java/org/l2jmobius/commons/util/StringUtil.java"
+	"java/org/l2jmobius/commons/config/ThreadConfig.java"
+	"java/org/l2jmobius/commons/util/IXmlReader.java"
+	"java/org/l2jmobius/gameserver/model/actor/enums/creature/Race.java"
+	"java/org/l2jmobius/gameserver/model/actor/holders/player/ClassType.java"
+	"java/org/l2jmobius/gameserver/model/actor/enums/player/PlayerClass.java"
+	"java/org/l2jmobius/gameserver/model/script/ClassRewards.java"
+	"java/org/l2jmobius/gameserver/model/script/ScriptSource.java"
+	"java/org/l2jmobius/gameserver/config/custom/ClassBalanceConfig.java"
+	"java/org/l2jmobius/gameserver/data/xml/CustomClassData.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleIdRange.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleValidator.java"
 	"java/org/l2jmobius/gameserver/modules/ModuleDatabaseSpec.java"
@@ -113,6 +123,9 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/RecommendRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/FlagTrainRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/HotFightRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/HotFightLearning.java"
+	"java/org/l2jmobius/gameserver/livingpop/TownTalk.java"
 	"java/org/l2jmobius/gameserver/livingpop/EventDraftPick.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChatter.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingLines.java"
@@ -166,6 +179,9 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/TravelLeg.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingRoute.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownWalks.java"
+	"java/org/l2jmobius/gameserver/livingpop/TownWays.java"
+	"java/org/l2jmobius/gameserver/livingpop/TownLanes.java"
+	"java/org/l2jmobius/gameserver/livingpop/CounterSpots.java"
 	"java/org/l2jmobius/gameserver/livingpop/QuestBook.java"
 	"java/org/l2jmobius/gameserver/livingpop/TownErrands.java"
 	"java/org/l2jmobius/gameserver/livingpop/TravelConfig.java"
@@ -187,6 +203,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ResolverShutdown.java"
 	"java/org/l2jmobius/gameserver/livingpop/SimExport.java"
 	"java/org/l2jmobius/gameserver/livingpop/WriteBehind.java"
+	"java/org/l2jmobius/gameserver/model/actor/VisualOverrides.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingSupplies.java"
 	"java/org/l2jmobius/gameserver/livingpop/CrowdRules.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneYield.java"
@@ -277,6 +294,9 @@ JAVA_MAIN_CLASSES=(
 	"PhantomEncounterBuffsTest"
 	"PhantomSpotRulesTest"
 	"ModuleFrameworkTest"
+	"CustomClassDataTest"
+	"PlayerClassSlotsTest"
+	"ScriptSourceTest"
 	"MapEditsTest"
 	"OutcomeResistTest"
 	"ModuleLootShareTest"
@@ -304,6 +324,7 @@ JAVA_MAIN_CLASSES=(
 	"ResolverShutdownTest"
 	"SimExportTest"
 	"WriteBehindTest"
+	"VisualOverridesTest"
 	"BotItemsTest"
 	"QuestBookTest"
 	"WeaponRulesTest"
@@ -316,6 +337,9 @@ JAVA_MAIN_CLASSES=(
 	"RecommendRulesTest"
 	"PartyRoomRulesTest"
 	"FlagTrainRulesTest"
+	"HotFightRulesTest"
+	"HotFightLearningTest"
+	"TownTalkTest"
 	"EventDraftPickTest"
 	"LivingChatterTest"
 	"LivingTradeTest"
@@ -420,6 +444,13 @@ else
 		record "js living give item" 0
 	else
 		record "js living give item" 1
+	fi
+	echo
+	echo ">>> JavaScript: custom bot import and export (tools/l2admin)"
+	if node tests/js/living_custom_import_test.js; then
+		record "js custom bot import" 0
+	else
+		record "js custom bot import" 1
 	fi
 	echo
 	echo ">>> JavaScript: Living Population history view (tools/l2admin)"

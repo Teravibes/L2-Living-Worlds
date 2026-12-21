@@ -70,6 +70,7 @@ import org.l2jmobius.gameserver.livingpop.ColdHeroes;
 import org.l2jmobius.gameserver.livingpop.Enchanting;
 import org.l2jmobius.gameserver.livingpop.ColdLife;
 import org.l2jmobius.gameserver.livingpop.Enchanting;
+import org.l2jmobius.gameserver.livingpop.HotDecisionLog;
 import org.l2jmobius.gameserver.livingpop.LivingGear;
 import org.l2jmobius.gameserver.livingpop.LivingGifts;
 import org.l2jmobius.gameserver.livingpop.LivingPopulationManager;
@@ -1157,6 +1158,11 @@ final class PhantomLivingAdapter
 		final PhantomData data = _mgr._phantoms.get(phantom.getObjectId());
 		if (data != null)
 		{
+			if (!data.livingDeathClaimed && !data.autopilot)
+			{
+				final org.l2jmobius.gameserver.model.WorldObject target = phantom.getTarget();
+				org.l2jmobius.gameserver.livingpop.HotDecisionLog.note(phantom.getName(), phantom.getLevel(), org.l2jmobius.gameserver.livingpop.HotDecisionLog.Event.DEATH, ((target instanceof Monster) ? "fighting " + target.getName() : "") + PhantomHunterV2.finishLearning(phantom, data, 0));
+			}
 			data.livingDeathClaimed = true;
 		}
 	}
@@ -1174,6 +1180,7 @@ final class PhantomLivingAdapter
 		final PhantomData data = _mgr._phantoms.get(phantom.getObjectId());
 		phantom.doRevive();
 		livingTeleport(phantom, x, y, z);
+		org.l2jmobius.gameserver.livingpop.LivingWater.clearStale(phantom); // it may have drowned with the flag stuck on (FPC-729)
 		phantom.setRunning();
 		if (data != null)
 		{
@@ -1188,7 +1195,7 @@ final class PhantomLivingAdapter
 	 * @return the HP percent its potions kick in at: low once it has a heal of its own (the heal comes first), the usual
 	 *         level otherwise
 	 */
-	private static int livingPotionPercent(Player phantom)
+	static int livingPotionPercent(Player phantom)
 	{
 		return (bestLivingSelfHeal(phantom, false) != null) ? LIVING_HEALER_POTION_PERCENT : HP_POTION_PERCENT;
 	}
@@ -1199,7 +1206,7 @@ final class PhantomLivingAdapter
 	 * @param usableNow also require it off cooldown, affordable in MP and in reagents
 	 * @return the heal, or {@code null}
 	 */
-	private static Skill bestLivingSelfHeal(Player phantom, boolean usableNow)
+	static Skill bestLivingSelfHeal(Player phantom, boolean usableNow)
 	{
 		Skill best = null;
 		for (Skill skill : phantom.getAllSkills())
@@ -1247,9 +1254,22 @@ final class PhantomLivingAdapter
 			final Player phantom = data.player;
 			try
 			{
+				if (!phantom.isDead())
+				{
+					org.l2jmobius.gameserver.livingpop.LivingWater.clearStale(phantom); // a water flag left on dry land drowns it in town (FPC-729)
+				}
+				if (!phantom.isDead() && !data.autopilot) // an autopilot drinks the potion its player set
+				{
+					livingPickPotion(phantom); // every second: the strongest potion once monsters hit it, the smallest again after (FPC-711)
+					notePotionsDrunk(phantom, data);
+				}
 				if (phantom.isDead() || phantom.isCastingNow() || phantom.isSitting() || phantom.isAllSkillsDisabled() || phantom.isStunned() || phantom.isSleeping() || phantom.isParalyzed())
 				{
 					continue;
+				}
+				if (PhantomHunterV2.on(data) && ((System.currentTimeMillis() - data.v2PricedAt) < 1_500L))
+				{
+					continue; // V2 priced its heal this second (FPC-714); when it could not (no book yet, not hunting) the Classic heal stays (FPC-716)
 				}
 				if (phantom.getCurrentHpPercent() >= LIVING_SELF_HEAL_PERCENT)
 				{
@@ -1265,12 +1285,57 @@ final class PhantomLivingAdapter
 					phantom.setTarget(phantom); // the hunt picks its monster back up after the cast
 				}
 				phantom.doCast(heal);
+				HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.HEAL, heal.getName() + " at " + Math.round(phantom.getCurrentHpPercent()) + "% HP" + (phantom.isInCombat() ? " in a fight" : ""));
 			}
 			catch (Exception e)
 			{
 				LOGGER.warning(_mgr.getClass().getSimpleName() + ": Living self heal error for " + phantom.getName() + ": " + e.getMessage());
 			}
 		}
+		countHuntingSecond();
+	}
+
+	/** One second of the hot hunters for the hot hunting log, in both hunts, so they compare per active bot hour (FPC-714). */
+	private void countHuntingSecond()
+	{
+		int hunting = 0;
+		int resting = 0;
+		int fighting = 0;
+		int looting = 0;
+		int walking = 0;
+		int standing = 0;
+		for (PhantomData data : _mgr._phantoms.values())
+		{
+			final Player phantom = data.player;
+			if ((data.livingBotId == 0) || data.autopilot || data.recruited || data.olympian || data.role.isBuddy() || (phantom == null) || phantom.isDead() || data.dormant || data.dispersing || data.livingIdle || phantom.isInsideZone(ZoneId.PEACE))
+			{
+				continue;
+			}
+			hunting++;
+			PhantomHunterV2.trackLearning(phantom, data); // FPC-720: the HP the fight it measures costs
+			PhantomHunterV2.trackDrain(phantom, data); // FPC-721: the HP it is really losing
+			if (phantom.isSitting())
+			{
+				resting++;
+			}
+			else if ((phantom.getTarget() instanceof Monster) && !((Monster) phantom.getTarget()).isDead())
+			{
+				fighting++;
+			}
+			else if (data.huntPauseUntil > 0)
+			{
+				looting++; // its loot window after a kill (FPC-720: the first live log counted it as nothing to fight)
+			}
+			else if (phantom.isMoving())
+			{
+				walking++;
+			}
+			else
+			{
+				standing++;
+			}
+		}
+		HotDecisionLog.second(hunting, resting, fighting, looting, walking, standing);
 	}
 
 	/**
@@ -2909,6 +2974,7 @@ final class PhantomLivingAdapter
 		data.packFocus = focus.getObjectId();
 		int have = 1;
 		final List<Monster> free = new ArrayList<>();
+		final List<Monster> pulled = new ArrayList<>(); // on it already, besides the focus
 		for (Monster other : World.getInstance().getVisibleObjectsInRange(focus, Monster.class, PhantomPartyManager.PULL_GRAB_RANGE))
 		{
 			if ((other == focus) || other.isDead() || other.isRaid() || other.isRaidMinion() || other.hasMinions() || isPhantomForbiddenTarget(other))
@@ -2918,6 +2984,7 @@ final class PhantomLivingAdapter
 			if (other.getMostHated() == phantom)
 			{
 				have++;
+				pulled.add(other);
 			}
 			else if (!other.isInCombat() && (other.getTarget() == null))
 			{
@@ -2925,8 +2992,21 @@ final class PhantomLivingAdapter
 			}
 		}
 		free.sort((a, b) -> Double.compare(a.calculateDistance2D(focus), b.calculateDistance2D(focus)));
+		// Hot hunting 2.0: every monster it means to add is judged with the ones already on it, at its HP and MP now; the pull stops at the
+		// first that would make the fight one it may not start (FPC-714: the gather pulled past the V2 judgment).
+		final boolean solo = PhantomHunterV2.on(data);
+		final boolean party = !solo && PhantomHunterV2.partyOn(data);
 		for (int i = 0; (i < free.size()) && (have < data.livingPack); i++, have++)
 		{
+			if (solo || party)
+			{
+				pulled.add(free.get(i));
+				final PhantomHunterV2.Verdict verdict = party ? PhantomHunterV2.judgeParty(phantom, data, focus, pulled) : PhantomHunterV2.judge(phantom, data, focus, pulled);
+				if ((verdict == null) || !verdict.allowed())
+				{
+					break;
+				}
+			}
 			free.get(i).addDamageHate(phantom, 0, 1);
 		}
 	}
@@ -2946,24 +3026,72 @@ final class PhantomLivingAdapter
 	}
 
 	/**
-	 * Points a living bot's auto potion at the smallest healing potion it still carries, as the cold model drinks them
-	 * (the Lesser ones it bought at a low level first). Mobius clears the auto potion once that item runs out, so the
-	 * hunter tick calls this to move on to the next kind.
+	 * Points a living bot's auto potion at the healing potion it should drink next. Out of a fight that is the smallest one it
+	 * still carries, as the cold model drinks them (the Lesser ones it bought at a low level first). While monsters are hitting
+	 * it, it is the strongest one it carries: a Lesser potion in a losing fight heals too little to matter (FPC-711). Mobius
+	 * clears the auto potion once that item runs out, so the hunter ticks call this to move on to the next kind.
 	 */
+	/**
+	 * Logs the healing potions a hunter actually drank since the last second, in both hunts (FPC-714: V2's DRINK is a decision, not a
+	 * potion). Counts only drops away from town, so a sale or a warehouse trip is not a potion.
+	 */
+	private static void notePotionsDrunk(Player phantom, PhantomData data)
+	{
+		long carried = 0;
+		for (int i = 0; i < LIVING_POTION_IDS.length; i++)
+		{
+			final long count = phantom.getInventory().getInventoryItemCount(LIVING_POTION_IDS[i], -1);
+			carried += count;
+			if ((data.v2PotionCounts[i] > count) && ((data.v2PotionCounts[i] - count) <= 3))
+			{
+				data.v2PotionDrunkId = LIVING_POTION_IDS[i]; // the one still healing (FPC-716: V2 counts what is left of it)
+				data.v2PotionDrunkAt = System.currentTimeMillis();
+			}
+			data.v2PotionCounts[i] = count;
+		}
+		final long before = data.v2PotionsCarried;
+		data.v2PotionsCarried = carried;
+		if ((before > carried) && ((before - carried) <= 3) && !phantom.isInsideZone(ZoneId.PEACE))
+		{
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.POTION, (before - carried) + " at " + Math.round(phantom.getCurrentHpPercent()) + "% HP");
+		}
+	}
+
 	static void livingPickPotion(Player phantom)
 	{
-		for (int id : LIVING_POTION_IDS)
+		final int id = livingPotionChoice(phantom, isLivingUnderAttack(phantom)); // hit is enough, also while looting (FPC-714)
+		if ((id != 0) && (phantom.getAutoUseSettings().getAutoPotionItem() != id))
 		{
-			if (phantom.getInventory().getInventoryItemCount(id, -1) > 0)
+			phantom.getAutoUseSettings().setAutoPotionItem(id);
+			// A bot V2 has drinking at once keeps drinking on the new potion (FPC-717: the switch put it back to its usual percent).
+			final PhantomData data = PhantomManager.getInstance()._phantoms.get(phantom.getObjectId());
+			phantom.getAutoPlaySettings().setAutoPotionPercent(((data != null) && data.v2Drinking) ? PhantomHunterV2.DRINK_NOW_PERCENT : livingPotionPercent(phantom));
+		}
+	}
+
+	/**
+	 * The potion it drinks: the weakest it carries out of a fight; in one, the strongest off its reuse, else its weakest. Hot hunting 2.0 counts
+	 * the same one in its death chance (FPC-717).
+	 * @return the potion's item id, 0 when it carries none
+	 */
+	static int livingPotionChoice(Player phantom, boolean fighting)
+	{
+		int fallback = 0;
+		for (int i = 0; i < LIVING_POTION_IDS.length; i++)
+		{
+			final int id = LIVING_POTION_IDS[fighting ? (LIVING_POTION_IDS.length - 1 - i) : i];
+			if (phantom.getInventory().getInventoryItemCount(id, -1) <= 0)
 			{
-				if (phantom.getAutoUseSettings().getAutoPotionItem() != id)
-				{
-					phantom.getAutoUseSettings().setAutoPotionItem(id);
-					phantom.getAutoPlaySettings().setAutoPotionPercent(livingPotionPercent(phantom));
-				}
-				return;
+				continue;
+			}
+			fallback = id;
+			final Item item = phantom.getInventory().getItemByItemId(id);
+			if (!fighting || (item == null) || (phantom.getItemRemainingReuseTime(item.getObjectId()) <= 0))
+			{
+				return id;
 			}
 		}
+		return fallback;
 	}
 
 	/** Sets the count of one stackable item in a living bot's inventory, adding or destroying the difference. */

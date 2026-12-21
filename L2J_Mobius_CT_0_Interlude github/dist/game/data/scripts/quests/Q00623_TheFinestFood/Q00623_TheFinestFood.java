@@ -166,7 +166,7 @@ public class Q00623_TheFinestFood extends Quest
 			{
 				if (getQuestItemsCount(partyMember, LEAF_OF_FLAVA) < 100)
 				{
-					giveItems(partyMember, LEAF_OF_FLAVA, 1);
+					giveQuestDrop(partyMember, npc, LEAF_OF_FLAVA, 1, 100);
 					if ((getQuestItemsCount(partyMember, LEAF_OF_FLAVA) >= 100) && (getQuestItemsCount(partyMember, BUFFALO_MEAT) >= 100) && (getQuestItemsCount(partyMember, ANTELOPE_HORN) >= 100))
 					{
 						st.setCond(2, true);
@@ -182,7 +182,7 @@ public class Q00623_TheFinestFood extends Quest
 			{
 				if (getQuestItemsCount(partyMember, BUFFALO_MEAT) < 100)
 				{
-					giveItems(partyMember, BUFFALO_MEAT, 1);
+					giveQuestDrop(partyMember, npc, BUFFALO_MEAT, 1, 100);
 					if ((getQuestItemsCount(partyMember, BUFFALO_MEAT) >= 100) && (getQuestItemsCount(partyMember, LEAF_OF_FLAVA) >= 100) && (getQuestItemsCount(partyMember, ANTELOPE_HORN) >= 100))
 					{
 						st.setCond(2, true);
@@ -198,7 +198,7 @@ public class Q00623_TheFinestFood extends Quest
 			{
 				if (getQuestItemsCount(partyMember, ANTELOPE_HORN) < 100)
 				{
-					giveItems(partyMember, ANTELOPE_HORN, 1);
+					giveQuestDrop(partyMember, npc, ANTELOPE_HORN, 1, 100);
 					if ((getQuestItemsCount(partyMember, ANTELOPE_HORN) >= 100) && (getQuestItemsCount(partyMember, LEAF_OF_FLAVA) >= 100) && (getQuestItemsCount(partyMember, BUFFALO_MEAT) >= 100))
 					{
 						st.setCond(2, true);

@@ -313,6 +313,16 @@ public class HotColdHandoff
 		Point _routeTarget;
 		boolean _routeFailed; // no route could be planned from here: the straight walk is used until it moves on
 		boolean _replanned; // stuck once on this route and planned again; stuck again places it at its next waypoint
+		boolean _onWay; // V2 (FPC-734): the route is a walking way from town_ways.xml, not a plan of its own
+		boolean _wayRefused; // V2: a walking way got stuck on this walk: it plans its own route to this target from now on
+		Point _lastGood; // V2 (FPC-735): where it last walked or fought freely: a stuck bot walks back here
+		Object _recoverKey; // V2: the walk (its leg, or its zone while hunting) the watchdog last tried to free it on
+		int _recoverCount; // V2: how often the watchdog tried to free it on that walk
+		// V2 town lanes (FPC-736): when it last looked for a bot right ahead on its street, and when a pause behind one ends.
+		long _laneLookAt;
+		long _laneWaitUntil;
+		// V2 counter spots (FPC-737): the stop whose talk spot it holds.
+		Point _counterStop;
 		// The town walk being followed (FPC-333): street points to its spot at an NPC, the next one, and the spot.
 		List<Point> _townWalk;
 		int _townWalkIndex;
@@ -349,6 +359,7 @@ public class HotColdHandoff
 		private int _stuckStage; // 0 = not acted on, 1 = hopped once: still stuck a threshold later it goes to town
 		private long _hopAt; // when the watchdog hopped it (0 = none): the hop's own move is not a sign of life for a few seconds
 		private volatile boolean _unstuckPending; // the watchdog sent it to town: the next live step plans that trip, with or without a scroll
+		private long _swimSince; // wall clock ms it was first seen swimming in real water (0 = not swimming), FPC-729
 		private double _watchTargetHp;
 
 		private HotEntry(ColdBot bot)
@@ -476,6 +487,7 @@ public class HotColdHandoff
 	volatile LivingClans _clans; // the living clans, or null
 	volatile TownStock _townStock; // where the items of a hot bot's loot are kept, or null
 	volatile TownWalks _townWalks = TownWalks.none(); // the street walks through each town (FPC-333)
+	volatile TownWays _townWays = TownWays.none(); // V2 walking ways between towns, landings and zones (FPC-734)
 	private final AtomicBoolean _refreshing = new AtomicBoolean(); // one hot refresh at a time, never overlapping
 	/** The handoff's work dispatched to the game threads and not finished yet (spawns, captures, cooldowns, refreshes, moves), which the shutdown waits for. */
 	private final AtomicInteger _inFlight = new AtomicInteger();
@@ -531,6 +543,15 @@ public class HotColdHandoff
 	}
 
 	/**
+	 * Sets the walking ways live bots follow under hot hunting 2.0 (FPC-734).
+	 * @param ways the ways, or null for none (bots plan their walks as before)
+	 */
+	public void setTownWays(TownWays ways)
+	{
+		_townWays = (ways == null) ? TownWays.none() : ways;
+	}
+
+	/**
 	 * Sets the travel world the hot bots live in (refreshed by the manager every resolver tick, so zone occupancy stays
 	 * current). With travel on, a hot bot decides, travels and shops exactly like a cold one, but visibly.
 	 * @param life the travel context, or null when travel is off (hot bots then only hunt)
@@ -553,6 +574,53 @@ public class HotColdHandoff
 	public void setClans(LivingClans clans)
 	{
 		_clans = clans;
+	}
+
+	private volatile java.util.function.Function<ColdBot, ColdMatchup> _fightTables; // the host's cold model tables (hot hunting 2.0)
+
+	/** @param tables the host's cold model table for a bot, read by the hot fight books */
+	void setFightTables(java.util.function.Function<ColdBot, ColdMatchup> tables)
+	{
+		_fightTables = tables;
+	}
+
+	private volatile java.util.function.Function<ColdBot, String> _fightKeys; // the host's cold model key for a bot (hot hunting 2.0, FPC-714)
+
+	/** @param keys the host's cold model key for a bot: a fight book is made again when it changes (gear, shots, class...) */
+	void setFightKeys(java.util.function.Function<ColdBot, String> keys)
+	{
+		_fightKeys = keys;
+	}
+
+	/**
+	 * Hot hunting 2.0: makes the hot bots' fight books ({@link HotFightBook}) the hunter asked for, and drops those of bots that went
+	 * cold. Nothing while {@code HotHunting} is Classic. Called on the resolver thread after the handoff tick.
+	 */
+	public void refreshFightBooks()
+	{
+		final java.util.function.Function<ColdBot, ColdMatchup> tables = _fightTables;
+		HotFightBook.retain(_hot.keySet());
+		if ((tables == null) || !HotFightRules.settings().v2())
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		for (HotEntry entry : _hot.values())
+		{
+			final ColdBot bot = entry._bot;
+			if ((bot == null) || (entry._player == null) || _pilots.contains(bot.getId()))
+			{
+				continue; // still spawning, or a player's own character on autopilot
+			}
+			try
+			{
+				HotFightBook.refresh(bot, tables, _fightKeys, now);
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.log(Level.FINE, "LivingPopulation: fight book for bot " + bot.getId() + " failed: " + e.getMessage(), e);
+			}
+		}
 	}
 
 	/**
@@ -908,6 +976,19 @@ public class HotColdHandoff
 			{
 				continue; // a party member follows its leader, who may rightly stand still; an autopilot is a GM at the keys; a drafted bot stands where its event put it
 			}
+			if (swamTooLong(entry, player))
+			{
+				final String swimming = bot.getActivity();
+				if (ColdLife.WALKING_TO_TOWN.equals(swimming) || ColdLife.TO_ZONE.equals(swimming) || ColdLife.isHunting(swimming))
+				{
+					escapeStuck(entry, bot, now, "Swam too long, before it drowns");
+				}
+				else
+				{
+					dispatch(() -> swimToTown(entry, player, bot, now)); // FPC-732: an errand in town has no trip to plan: it is put back in its town
+				}
+				continue;
+			}
 			final String activity = bot.getActivity();
 			final org.l2jmobius.gameserver.model.WorldObject aim = player.getTarget();
 			final double targetHp = ((aim != null) && aim.isCreature()) ? ((org.l2jmobius.gameserver.model.actor.Creature) aim).getCurrentHp() : -1;
@@ -929,6 +1010,10 @@ public class HotColdHandoff
 				if (entry._watchSince != 0L)
 				{
 					entry._stuckStage = 0; // it moved, fought or changed activity on its own: the ladder starts over
+				}
+				if (!still && ((player.getExp() != entry._watchExp) || (targetHp != entry._watchTargetHp)))
+				{
+					entry._lastGood = new Point(player.getX(), player.getY(), player.getZ()); // V2: it fought here, so it can stand here
 				}
 				entry._watchSince = now;
 				entry._watchX = player.getX();
@@ -956,6 +1041,38 @@ public class HotColdHandoff
 				bot.getDecisions().add(now, null, text);
 				LOGGER.warning("LivingPopulation: hot bot " + bot.getName() + ": " + text);
 			}
+			if (HotFightRules.settings().v2())
+			{
+				// Hot hunting 2.0 (FPC-735): first a longer search and a walk back to where it last moved freely, twice per walk at most;
+				// then the forward hop only with no player within STUCK_SEEN_RANGE to see it, else the scroll or the server's return.
+				final Object key = (bot.getLeg() != null) ? bot.getLeg() : bot.getZone();
+				if (!java.util.Objects.equals(key, entry._recoverKey))
+				{
+					entry._recoverKey = key;
+					entry._recoverCount = 0;
+				}
+				final HandoffPolicy.StuckAction v2Action = HandoffPolicy.stuckActionV2(entry._stuckStage, now - entry._watchSince, threshold, entry._recoverCount);
+				if (v2Action == HandoffPolicy.StuckAction.RECOVER)
+				{
+					entry._stuckStage = 1;
+					entry._recoverCount++;
+					entry._hopAt = now; // the walk it starts is not read as it moving on its own for a few seconds
+					dispatch(() -> recoverStuck(entry, player, bot, now));
+				}
+				else if (v2Action == HandoffPolicy.StuckAction.HOP)
+				{
+					entry._stuckStage = 2;
+					entry._hopAt = now;
+					dispatch(() -> hopUnseenOrEscape(entry, player, bot, now));
+				}
+				else if (v2Action == HandoffPolicy.StuckAction.ESCAPE)
+				{
+					entry._stuckStage = 0;
+					entry._watchSince = 0L;
+					escapeStuck(entry, bot, now, "Stuck still");
+				}
+				continue;
+			}
 			final HandoffPolicy.StuckAction action = HandoffPolicy.stuckAction(entry._stuckStage, now - entry._watchSince, threshold);
 			if (action == HandoffPolicy.StuckAction.HOP)
 			{
@@ -967,10 +1084,105 @@ public class HotColdHandoff
 			{
 				entry._stuckStage = 0;
 				entry._watchSince = 0L; // the trip's own activity changes start a new watch
-				escapeStuck(entry, bot, now);
+				escapeStuck(entry, bot, now, "Stuck still");
 			}
 		}
 		_stuck = stuck;
+	}
+
+	/**
+	 * A live bot swimming in real water for {@link LivingWater#SWIM_LIMIT_MS} (wall clock) goes to town before its breath runs out
+	 * (FPC-729: bots walked straight across deep sea and drowned). Resolver thread; reads the live character as the watchdog does.
+	 * @return {@code true} once when it has swum too long (its swim clock starts again)
+	 */
+	private static boolean swamTooLong(HotEntry entry, Player player)
+	{
+		if (player.isDead() || !player.isInWater() || !LivingWater.inRealWater(player))
+		{
+			entry._swimSince = 0L;
+			return false;
+		}
+		final long wall = System.currentTimeMillis();
+		if (entry._swimSince == 0L)
+		{
+			entry._swimSince = wall;
+			return false;
+		}
+		if (entry._unstuckPending || ((wall - entry._swimSince) < LivingWater.SWIM_LIMIT_MS))
+		{
+			return false;
+		}
+		entry._swimSince = wall;
+		return true;
+	}
+
+	/** Further than this from its row after a step whose free gatekeeper hops all ended in that step, the character is moved there. */
+	private static final int HOP_CHAIN_JUMP = 10_000;
+
+	/**
+	 * FPC-732: free gatekeeper hops can all end inside one step (Rune to Oren to Giran to Dion, each hop's stay over at once), so the step
+	 * goes from a town activity straight to the next errand in the new town and never shows TO_TOWN, which is what moves the character.
+	 * The character stayed in the old town and walked a straight line to its errand in the new one: from Rune to Dion that is across the
+	 * sea, where it drowned every ten minutes. The row's town changed while the character is far from the row: it appears there.
+	 */
+	private static boolean hopChainDone(Player player, ColdBot bot, String before, String townBefore, String after)
+	{
+		if (!HandoffPolicy.paidGatekeeperHop(before, townBefore, bot.getTown()))
+		{
+			return false; // not from a town, or no new town
+		}
+		if (ColdLife.TO_TOWN.equals(after) || ColdLife.WALKING_TO_TOWN.equals(after) || ColdLife.TO_ZONE.equals(after) || ColdLife.TO_ENTRANCE.equals(after) || ColdLife.MAMMON.equals(after) || ColdLife.ESCAPING.equals(after) || ColdLife.DEAD.equals(after))
+		{
+			return false; // a hop still under way walks to its gatekeeper, a walk walks, an escape casts
+		}
+		return HandoffPolicy.planarDistance(player.getX(), player.getY(), bot.getX(), bot.getY()) > HOP_CHAIN_JUMP;
+	}
+
+	/**
+	 * A live bot on a town errand (or any activity the escape path leaves alone) that has swum too long appears back at its town's arrival
+	 * point before it drowns (FPC-732: Orinilin drowned five times on a quest errand, which the escape path skipped). Game thread.
+	 */
+	private void swimToTown(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		synchronized (bot)
+		{
+			final ColdLife.Context life = _life;
+			final Town town = ((life == null) || (bot.getTown() == null)) ? null : life.catalog().town(bot.getTown());
+			if ((town == null) || player.isDead() || !LivingWater.inRealWater(player))
+			{
+				return;
+			}
+			final Point at = arrivalSpot(bot, town.arrival());
+			PhantomManager.getInstance().livingTeleport(player, at.x(), at.y(), at.z());
+			LivingMovement.clearRoute(entry);
+			entry._townWalkTarget = null;
+			bot.getDecisions().add(now, null, "Swam too long while " + bot.getActivity() + ": back to " + town.name() + " before it drowns");
+		}
+	}
+
+	/** V2 (FPC-735): the forward hop is used only with no real player this close to see it. */
+	static final int STUCK_SEEN_RANGE = 3000;
+
+	/** V2 first step: a longer path search toward its target, else a walk back to where it last moved freely. Game thread. */
+	private void recoverStuck(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		final String done;
+		synchronized (bot)
+		{
+			done = livingMovement().recoverStuck(entry, player, bot, _life, now);
+		}
+		bot.getDecisions().add(now, null, "Stuck: " + done);
+	}
+
+	/** V2 second step: hops it a little ahead when no player is near enough to see it, else sends it to town. Game thread. */
+	private void hopUnseenOrEscape(HotEntry entry, Player player, ColdBot bot, long now)
+	{
+		if (LivingMovement.realPlayerWithin(player, STUCK_SEEN_RANGE))
+		{
+			escapeStuck(entry, bot, now, "Stuck still, with a player near (no hop)");
+			return;
+		}
+		hopStuck(entry, player, bot, now);
 	}
 
 	/** How long after a hop the watchdog leaves the bot alone, so the hop itself is not read as it moving. */
@@ -991,7 +1203,7 @@ public class HotColdHandoff
 	 * The watchdog's second step: the bot goes to town the way a player would, by Scroll of Escape or, with none, the server's return.
 	 * It plans that trip through the emergency path on its next live step. Only a hunter or a walker is sent; any other activity is left alone.
 	 */
-	private void escapeStuck(HotEntry entry, ColdBot bot, long now)
+	private void escapeStuck(HotEntry entry, ColdBot bot, long now, String why)
 	{
 		synchronized (bot)
 		{
@@ -1002,6 +1214,13 @@ public class HotColdHandoff
 				bot.getDecisions().add(now, null, "Stuck while " + activity + ": nothing to do for it, the activity ends it");
 				return;
 			}
+			if (ColdLife.TO_ZONE.equals(activity) && (bot.getZone() != null) && why.startsWith("Stuck"))
+			{
+				// FPC-733: stuck on the walk from a zone's landing (Gorgon's Flower Garden from Hardin's Academy, Abandoned Coal Mines Area 6
+				// up the hill): it went to town and took the same gatekeeper straight back, round after round. The zone is left for an hour.
+				ColdLife.avoidZone(bot, bot.getZone(), now, HotFightRules.SPOT_AVOID_MS);
+				bot.getDecisions().add(now, null, "Could not walk on from the landing to " + bot.getZone() + ": stays away from it for an hour");
+			}
 			if (walker)
 			{
 				bot.setActivity(ColdLife.HUNTING); // the trip is planned from its hunting state
@@ -1009,7 +1228,7 @@ public class HotColdHandoff
 				entry._applied = null;
 			}
 			entry._unstuckPending = true;
-			bot.getDecisions().add(now, null, "Stuck still: goes to town " + ((bot.getEscapes() > 0) ? "with a Scroll of Escape" : "by the server's return (no scroll)"));
+			bot.getDecisions().add(now, null, why + ": goes to town " + ((bot.getEscapes() > 0) ? "with a Scroll of Escape" : "by the server's return (no scroll)"));
 		}
 	}
 
@@ -2381,6 +2600,13 @@ public class HotColdHandoff
 		final String hennasBefore = bot.getHennas();
 
 		final List<DecisionLog.Event> events = new ArrayList<>();
+		if (!_pilots.contains(bot.getId())) // never on a real player's own character
+		{
+			// A death that cost it a level took its Expertise: what it wears above its grade comes off at once (it would walk and fight under
+			// the Grade Penalty), and the best pieces it holds that fit go on (FPC-727). After the snapshot above, so the live character
+			// changes its gear below as for any piece the row put on or took off.
+			ColdLife.shedAboveGrade(bot, life, events);
+		}
 		final Map<Integer, Long> manorBefore = manorItemsOf(bot);
 		ColdLife.advance(bot, now, 0L, life, events);
 		final Map<Integer, Long> manorBought = manorItemsOf(bot);
@@ -2428,7 +2654,7 @@ public class HotColdHandoff
 			}
 			standUp(player, entry);
 			newVisit(entry, bot, life);
-			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || ColdLife.RACE_TRACK.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)))
+			if (ColdLife.ESCAPING.equals(before) || ColdLife.TO_TOWN.equals(before) || ColdLife.CRAFT_RETURN.equals(before) || ColdLife.DELIVERING.equals(before) || ColdLife.CRAFTING.equals(after) || ColdLife.RACE_TRACK.equals(after) || (ColdLife.DEAD.equals(before) && player.isInsideZone(ZoneId.CLAN_HALL)) || hopChainDone(player, bot, before, townBefore, after))
 			{
 				// The cast is over, or the gatekeeper was paid: appear at the town's arrival point (the row already moved there).
 				final Point arrival = arrivalSpot(bot, new Point(bot.getX(), bot.getY(), bot.getZ()));
@@ -3385,7 +3611,9 @@ public class HotColdHandoff
 		{
 			bot.getDecisions().addTick(LivingClock.now(), dropLog); // a saved row that wore GM-list gear spawns without it
 		}
-		final List<Integer> gear = ((_life != null) && (_life.gear() != null) && (bot.getGear() != null)) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
+		// A row with gear wears it even before the first resolver pass set the travel context (_life): a bot made live in that gap at a server start
+		// used to get the tier look (a ready-made best-in-grade set), and the capture then wrote that free set into its row (FPC-728).
+		final List<Integer> gear = ((bot.getGear() != null) && ((_life == null) || (_life.gear() != null))) ? LivingGear.items(LivingGear.decode(bot.getGear())) : null;
 		final int augWeapon = bot.getAugWeapon();
 		final int augId = bot.getAugId();
 		final Map<Integer, Integer> enchants = bot.getEnchants(); // the pieces it enchanted cold are worn at their enchant
@@ -3657,7 +3885,7 @@ public class HotColdHandoff
 							// Died and left sight before standing up: the row recovers in a town, as if it had pressed "to village".
 							final long at = LivingClock.now();
 							final List<DecisionLog.Event> events = new ArrayList<>();
-							if (ColdLife.diedHot(bot, townPointFor(player, life), at, life, events) != null)
+							if (ColdLife.diedHot(bot, townPointFor(player, life), player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN), at, life, events) != null)
 							{
 								bot.getDecisions().addTick(at, events);
 							}

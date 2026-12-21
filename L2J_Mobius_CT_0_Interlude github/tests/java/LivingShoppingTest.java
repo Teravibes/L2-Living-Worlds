@@ -103,6 +103,7 @@ public class LivingShoppingTest extends LivingTestFixtures
 		testGifts();
 		testGiveBagGifts();
 		testGiveBagGearCheck();
+		testShedAboveGrade();
 		System.out.println("LivingShoppingTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
 	}
@@ -2563,6 +2564,24 @@ public class LivingShoppingTest extends LivingTestFixtures
 		final BotItems.Visit sold = given.getItems().visit(ColdLife.keep(given, context), 10, context.storage().catalog());
 		check("a town visit sells the given ore as it would a found one", (sold.sold().getOrDefault(IRON_ORE, 0L) == 30L) && (given.getItems().held(IRON_ORE) == 0L));
 		check("a stack stops at one stack, as its live character holds it", (GiveItems.bagCold(given, IRON_ORE, Integer.MAX_VALUE, true, false, context, new ArrayList<>(), 0) == Integer.MAX_VALUE) && (GiveItems.bagCold(given, IRON_ORE, 5L, true, false, context, new ArrayList<>(), 0) == 0L));
+	}
+
+	static void testShedAboveGrade() throws Exception
+	{
+		// FPC-727: a death took a level and its Expertise (19 after a Sword of D at 20): the D sword comes off into its bag, the Long Sword it kept goes on.
+		final ColdLife.Context context = storageContext(20, null);
+		final ColdBot bot = bot(19, "Near Woods", 0L, 10L, 2L, 5000);
+		bot.setGear("weapon:13,chest:22");
+		bot.getItems().takeIn(11, 1L);
+		final List<DecisionLog.Event> events = new ArrayList<>();
+		check("gear above its grade comes off", ColdLife.shedAboveGrade(bot, context, events));
+		check("the Long Sword it kept goes on, the Sword of D waits in its bag (now " + bot.getGear() + ")", Integer.valueOf(11).equals(LivingGear.decode(bot.getGear()).get(LivingGear.Slot.WEAPON)) && (bot.getItems().held(13) == 1L) && (bot.getItems().held(11) == 0L));
+		check("the no grade chest stays on", Integer.valueOf(22).equals(LivingGear.decode(bot.getGear()).get(LivingGear.Slot.CHEST)));
+		check("it says why", events.stream().anyMatch(e -> e.text().equals("Took off Sword of D: above its grade at level 19 (keeps it for later)")));
+		check("nothing more to take off the next time", !ColdLife.shedAboveGrade(bot, context, new ArrayList<>()));
+		final ColdBot fit = bot(20, "Near Woods", 0L, 10L, 2L, 5000);
+		fit.setGear("weapon:13");
+		check("at level 20 the Sword of D stays on", !ColdLife.shedAboveGrade(fit, context, new ArrayList<>()) && "weapon:13".equals(fit.getGear()));
 	}
 
 	static void testGiveBagGearCheck() throws Exception

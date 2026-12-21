@@ -1,0 +1,41 @@
+# lines/talk.close.txt
+warm | nice chatting {other}, see you around!
+warm | catch you later, have fun out there
+warm | take care, hope the next hunt goes well
+warm | see ya, good luck with the grind
+warm | always nice talking to you, cya
+warm | later {other}, hope you get some good drops
+warm | have a good one, see you soon
+warm | gl out there, catch you another time
+warm | was lovely chatting, take it easy
+warm | alright, talk again soon i hope
+quiet | cya
+quiet | later
+quiet | gl out there
+quiet | take care
+quiet | see ya around
+quiet | catch you later
+quiet | bye {other}
+quiet | good hunting
+quiet | talk later
+quiet | have a good one
+blunt | alright, enough chatting for me lol
+blunt | later, don't get yourself killed
+blunt | gl with the grind, i'm off
+blunt | catch you around, time to get moving
+blunt | right, see you later then
+blunt | gotta go do stuff, cya
+blunt | later {other}, good luck with the mobs
+blunt | well, i'm heading off now
+blunt | see ya, hope the drops aren't trash
+blunt | alright, back to it soon, catch you later
+polite | goodbye for now, {other}
+polite | it was nice talking with you
+polite | take care, i wish you good luck
+polite | see you another time
+polite | have a pleasant rest of your day
+polite | best of luck with your next hunt
+polite | farewell for now, stay safe
+polite | i hope to see you around again
+polite | thank you for the chat, take care
+polite | until next time, good luck out there

@@ -133,7 +133,7 @@ public class Q00646_SignsOfRevolt extends Quest
 		
 		if (getRandom(100) < 75)
 		{
-			giveItems(partyMember, CURSED_DOLL, 1);
+			giveQuestDrop(partyMember, npc, CURSED_DOLL, 1, 180);
 			if (getQuestItemsCount(partyMember, CURSED_DOLL) < 180)
 			{
 				playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);

@@ -42,6 +42,7 @@ import org.l2jmobius.gameserver.managers.ItemManager;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.VisualOverrides;
 import org.l2jmobius.gameserver.model.events.EventDispatcher;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.holders.actor.player.OnPlayerItemUnequip;
@@ -940,21 +941,31 @@ public abstract class Inventory extends ItemContainer
 	public int getPaperdollItemDisplayId(int slot)
 	{
 		final Item item = _paperdoll[slot];
-		if (item != null)
+		final int override = visualOverride(slot);
+		if ((override != VisualOverrides.NONE) || (item == null))
 		{
-			if (TransmogConfig.ENABLE_TRANSMOG)
-			{
-				final int transmogId = item.getTransmogId();
-				if (transmogId > 0)
-				{
-					return transmogId;
-				}
-			}
-			
-			return item.getDisplayId();
+			// A module override also draws on an empty slot; 0 draws nothing.
+			return VisualOverrides.resolve(override, 0, 0);
 		}
 		
-		return 0;
+		return VisualOverrides.resolve(override, TransmogConfig.ENABLE_TRANSMOG ? item.getTransmogId() : 0, item.getDisplayId());
+	}
+	
+	/**
+	 * What the slot is drawn as for the player's own P110 equipment packet: the module override, else the real item id (with its transmog, as before).
+	 * @param slot the paperdoll slot
+	 * @return the id to draw
+	 */
+	public int getPaperdollVisualId(int slot)
+	{
+		final int override = visualOverride(slot);
+		return (override != VisualOverrides.NONE) ? override : getPaperdollItemId(slot);
+	}
+	
+	private int visualOverride(int slot)
+	{
+		final Creature owner = getOwner();
+		return (owner != null) && owner.isPlayer() ? owner.asPlayer().getVisualOverrides().get(slot) : VisualOverrides.NONE;
 	}
 	
 	public int getPaperdollAugmentationId(int slot)

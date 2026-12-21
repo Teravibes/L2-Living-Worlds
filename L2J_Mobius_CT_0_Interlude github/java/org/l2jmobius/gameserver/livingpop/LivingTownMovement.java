@@ -36,6 +36,7 @@ import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Point;
 import org.l2jmobius.gameserver.livingpop.ZoneCatalog.Town;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.Location;
+import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.TeleportWhereType;
 import org.l2jmobius.gameserver.model.spawns.Spawn;
@@ -56,6 +57,11 @@ final class LivingTownMovement
 		final Town town = life.catalog().town(bot.getTown());
 		if ((town == null) || errandsDone(entry) || (now < entry._errandsAfter))
 		{
+			if ((entry._counterStop != null) && ((town == null) || errandsDone(entry)))
+			{
+				COUNTERS.release(entry._counterStop, bot.getId()); // V2: done at the counters, its talk spot is free
+				entry._counterStop = null;
+			}
 			return;
 		}
 		// A bot that is due the Newbie Helper's buffs goes to the guide first: the real supportmagic bypass on the real NPC.
@@ -71,7 +77,7 @@ final class LivingTownMovement
 		final Point stop = guide ? town.newbieGuide() : entry._errands.get(entry._errandStep);
 		// Its own spot in front of the NPC; once near that spot it is also there when it stands still.
 		final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
-		final Point spot = frontSpot(seed(entry, bot), stop, terrain);
+		final Point spot = HotFightRules.settings().v2() ? counterSpot(entry, bot, stop, terrain) : frontSpot(seed(entry, bot), stop, terrain);
 		if (onRoof(player, stop, terrain))
 		{
 			// Up on a roof near the shops (an older walk ended up there): back down at its spot, like a stuck walk.
@@ -118,6 +124,88 @@ final class LivingTownMovement
 			entry._dwellUntil = 0L;
 			resetProgress(entry, now);
 		}
+	}
+
+	/** V2 (FPC-737): the talk spots held at the town NPCs. */
+	static final CounterSpots COUNTERS = new CounterSpots();
+	/** V2: the talk spots in front of each stop, worked out once per stop. */
+	private static final java.util.Map<Point, List<Point>> COUNTER_SPOTS = new java.util.concurrent.ConcurrentHashMap<>();
+	/** V2: the talk spots' distances in front of an NPC and their shares of FRONT_SIDE_SPREAD to its side, nearest first. */
+	private static final int[] COUNTER_DEPTHS = { 80, 120, 160 };
+	private static final double[] COUNTER_SIDES = { 0.0, 1.0, -1.0, 0.5, -0.5 };
+	/** Two talk spots closer than this are one. */
+	private static final double COUNTER_GAP = 40.0;
+
+	/**
+	 * Hot hunting 2.0 (FPC-737): the talk spot this bot holds at a stop, or takes now (the free one nearest its own preferred one); the
+	 * spot it held at its last stop is let go. With every spot held by others, or an NPC without a known front, it stands at its own
+	 * front spot as before.
+	 */
+	private static Point counterSpot(HotEntry entry, ColdBot bot, Point stop, GeoTerrain terrain)
+	{
+		if ((entry._counterStop != null) && !entry._counterStop.equals(stop))
+		{
+			COUNTERS.release(entry._counterStop, bot.getId());
+		}
+		entry._counterStop = stop;
+		final List<Point> spots = COUNTER_SPOTS.computeIfAbsent(stop, key -> counterSpots(key, terrain));
+		final int index = COUNTERS.reserve(stop, spots.size(), bot.getId(), seed(entry, bot), System.currentTimeMillis());
+		return (index >= 0) ? spots.get(index) : frontSpot(seed(entry, bot), stop, terrain);
+	}
+
+	/** @return the talk spots in front of a stop: on the street on the side the NPC faces, on its floor, none on another (may be empty) */
+	static List<Point> counterSpots(Point stop, LivingRoute.Terrain terrain)
+	{
+		final List<Point> out = new ArrayList<>();
+		final int heading = stopHeading(stop);
+		if ((heading < 0) || !terrain.known(stop.x(), stop.y()))
+		{
+			return out;
+		}
+		final double angle = heading * ((2 * Math.PI) / 0x10000);
+		for (int distance : COUNTER_DEPTHS)
+		{
+			final int fx = (int) Math.round(stop.x() + (Math.cos(angle) * distance));
+			final int fy = (int) Math.round(stop.y() + (Math.sin(angle) * distance));
+			if (!terrain.known(fx, fy))
+			{
+				continue;
+			}
+			final int fz = terrain.height(fx, fy, stop.z());
+			if ((Math.abs(fz - stop.z()) > FRONT_LEVEL_RANGE) || terrain.water(fx, fy, fz))
+			{
+				continue;
+			}
+			for (double share : COUNTER_SIDES)
+			{
+				final int sx = (int) Math.round(fx - (Math.sin(angle) * FRONT_SIDE_SPREAD * share));
+				final int sy = (int) Math.round(fy + (Math.cos(angle) * FRONT_SIDE_SPREAD * share));
+				if (!terrain.known(sx, sy))
+				{
+					continue;
+				}
+				final int sz = terrain.height(sx, sy, fz);
+				if ((Math.abs(sz - stop.z()) > FRONT_LEVEL_RANGE) || terrain.water(sx, sy, sz) || ((share != 0.0) && (!terrain.canWalk(fx, fy, fz, sx, sy, sz) || !terrain.canWalk(sx, sy, sz, fx, fy, fz))))
+				{
+					continue;
+				}
+				final Point spot = new Point(sx, sy, sz);
+				boolean apart = true;
+				for (Point other : out)
+				{
+					if (HandoffPolicy.planarDistance(other.x(), other.y(), sx, sy) < COUNTER_GAP)
+					{
+						apart = false;
+						break;
+					}
+				}
+				if (apart)
+				{
+					out.add(spot);
+				}
+			}
+		}
+		return out;
 	}
 
 	/** @return whether the live bot has been to every stop of its town visit */
@@ -399,7 +487,8 @@ final class LivingTownMovement
 			entry._townWalkTarget = target;
 			entry._townWalkPlannedAt = now;
 			final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
-			entry._townWalk = loosen(seed(entry, bot), _mgr._townWalks.route(townName, new Point(player.getX(), player.getY(), player.getZ()), target, point -> clearWay(terrain, point, target), seed(entry, bot)), terrain);
+			final List<Point> street = _mgr._townWalks.route(townName, new Point(player.getX(), player.getY(), player.getZ()), target, point -> clearWay(terrain, point, target), seed(entry, bot));
+			entry._townWalk = HotFightRules.settings().v2() ? lane(bot.getId(), street, terrain) : loosen(seed(entry, bot), street, terrain); // V2: its own side of the street (FPC-736)
 			entry._townWalkIndex = 0;
 			// Now and then it stops for a moment at a point along the way.
 			entry._townWalkPause = ((entry._townWalk.size() >= 3) && (Rnd.get(100) < WALK_PAUSE_PERCENT)) ? Rnd.get(1, entry._townWalk.size() - 2) : -1;
@@ -409,6 +498,10 @@ final class LivingTownMovement
 		final boolean onWalk = (walk != null) && !walk.isEmpty();
 		while (onWalk && (entry._townWalkIndex < walk.size()))
 		{
+			if (HotFightRules.settings().v2() && giveWay(entry, player, walk.get(entry._townWalkIndex)))
+			{
+				return false; // waiting a moment behind a bot, or stepping aside
+			}
 			if (!_mgr.walkToward(entry, player, walk.get(entry._townWalkIndex), now, ROUTE_POINT_RANGE, false))
 			{
 				return false;
@@ -501,6 +594,94 @@ final class LivingTownMovement
 			out.add(point);
 		}
 		return out;
+	}
+
+	/**
+	 * Hot hunting 2.0 (FPC-736): the street walk moved to this bot's own side (the same side and distance on the whole walk, from its id),
+	 * so bots on one street walk in lanes. A moved point that leaves the street (another level, water, or not walkable from the walk
+	 * point) stays where it was.
+	 */
+	static List<Point> lane(long botId, List<Point> walk, LivingRoute.Terrain terrain)
+	{
+		if (walk.isEmpty())
+		{
+			return walk;
+		}
+		final double side = TownLanes.side(botId);
+		final List<Point> out = new ArrayList<>(walk.size());
+		for (int i = 0; i < walk.size(); i++)
+		{
+			final Point point = walk.get(i);
+			final Point moved = TownLanes.shift((i > 0) ? walk.get(i - 1) : null, point, (i < (walk.size() - 1)) ? walk.get(i + 1) : null, side);
+			if (!moved.equals(point) && terrain.known(moved.x(), moved.y()))
+			{
+				final int z = terrain.height(moved.x(), moved.y(), point.z());
+				if ((Math.abs(z - point.z()) <= FRONT_LEVEL_RANGE) && !terrain.water(moved.x(), moved.y(), z) && terrain.canWalk(point.x(), point.y(), point.z(), moved.x(), moved.y(), z))
+				{
+					out.add(new Point(moved.x(), moved.y(), z));
+					continue;
+				}
+			}
+			out.add(point);
+		}
+		return out;
+	}
+
+	/**
+	 * Hot hunting 2.0 (FPC-736): near a real player, twice a second, a walking bot that has another bot right ahead on its line waits a
+	 * moment behind it when that one goes its way, or steps aside when it stands or comes the other way.
+	 * @return whether the bot is giving way now (its walk waits this step)
+	 */
+	private static boolean giveWay(HotEntry entry, Player player, Point next)
+	{
+		final long wall = System.currentTimeMillis();
+		if (wall < entry._laneWaitUntil)
+		{
+			return true;
+		}
+		if (((wall - entry._laneLookAt) < TownLanes.LOOK_MS) || !player.isMoving())
+		{
+			return false;
+		}
+		entry._laneLookAt = wall;
+		if (!LivingMovement.realPlayerWithin(player, TownLanes.PLAYER_RANGE))
+		{
+			return false;
+		}
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		final double myWay = Math.atan2(next.y() - player.getY(), next.x() - player.getX());
+		for (Player other : World.getInstance().getVisibleObjectsInRange(player, Player.class, (int) TownLanes.LOOK_AHEAD))
+		{
+			if ((other == player) || phantoms.isRealPlayer(other) || other.isDead())
+			{
+				continue; // a real player is walked round by the path itself; only bots keep lanes
+			}
+			final double[] place = TownLanes.relative(player.getX(), player.getY(), next.x(), next.y(), other.getX(), other.getY());
+			if (!TownLanes.inTheWay(place))
+			{
+				continue;
+			}
+			final double otherWay = other.getHeading() * ((2 * Math.PI) / 0x10000);
+			if (other.isMoving() && TownLanes.sameWay(myWay, otherWay))
+			{
+				player.stopMove(null); // slows behind it: walks on in a moment
+				entry._laneWaitUntil = wall + TownLanes.WAIT_MS;
+				return true;
+			}
+			final Point aside = TownLanes.stepAside(player.getX(), player.getY(), player.getZ(), next.x(), next.y(), place[1]);
+			final GeoTerrain terrain = new GeoTerrain(player.getInstanceId());
+			if (terrain.known(aside.x(), aside.y()))
+			{
+				final int z = terrain.height(aside.x(), aside.y(), player.getZ());
+				if (!terrain.water(aside.x(), aside.y(), z) && terrain.canWalk(player.getX(), player.getY(), player.getZ(), aside.x(), aside.y(), z) && phantoms.livingMoveTo(player, aside.x(), aside.y(), z))
+				{
+					entry._laneWaitUntil = wall + TownLanes.WAIT_MS;
+					return true;
+				}
+			}
+			return false;
+		}
+		return false;
 	}
 
 	/**
@@ -643,7 +824,7 @@ final class LivingTownMovement
 	{
 		final Point where = townPointFor(player, life);
 		final List<DecisionLog.Event> events = new ArrayList<>();
-		if (ColdLife.diedHot(bot, where, now, life, events) == null)
+		if (ColdLife.diedHot(bot, where, player.isInsideZone(org.l2jmobius.gameserver.model.zone.ZoneId.TOWN), now, life, events) == null)
 		{
 			return; // no town known: stays down until one is (the catalog always has towns in practice)
 		}

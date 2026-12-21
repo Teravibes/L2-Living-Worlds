@@ -485,6 +485,19 @@ final class LivingPopulationLifecycle
 					LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + walksFile + ": " + e.getMessage() + "; live bots walk straight to the shops.", e);
 				}
 			}
+			// Hot hunting 2.0 walking ways between towns, landings and zones (FPC-734), next to the catalog. Without them bots plan every walk.
+			final Path waysFile = Path.of(_host.travelConfig().zonesFile()).resolveSibling("town_ways.xml");
+			try
+			{
+				final TownWays ways = TownWays.load(waysFile);
+				_host.handoff().setTownWays(ways);
+				LOGGER.info("LivingPopulation: loaded " + ways.size() + " walking ways (" + waysFile.getFileName() + ", used by HotHunting = V2).");
+			}
+			catch (Exception e)
+			{
+				_host.handoff().setTownWays(null);
+				LOGGER.log(Level.WARNING, "LivingPopulation: could not read " + waysFile + ": " + e.getMessage() + "; live bots plan their walks as before.", e);
+			}
 		}
 
 		_host.setGear((_host.travel() && _host.travelConfig().gearSlots()) ? new GearCatalog(_host.travelConfig().gearTrade(), config.gearTierLevelStep()) : null);
@@ -609,6 +622,7 @@ final class LivingPopulationLifecycle
 
 		_host.loadClock(); // before anything reads the clock: a clock run faster earlier must not go backwards
 		final Path exportFolder = Path.of(_host.config().snapshotFile()).toAbsolutePath().getParent();
+		HotDecisionLog.setFolder(exportFolder); // hot hunting's decision log (Classic and V2), beside the other files
 		_host.setExport((_host.exportOn() && (exportFolder != null)) ? new SimExport(exportFolder, _host.exportSampleMs(), _host.exportMaxBytes(), _host::className, level -> ExperienceData.getInstance().getExpForLevel(level), _host::exportPosition, _host::exportEconomy) : null);
 		DecisionLog.setExporting(_host.export() != null);
 		DecisionLog.setSink(new DecisionLog.Sink() // the analysis export and GMs watching a bot
@@ -1176,6 +1190,14 @@ final class LivingPopulationLifecycle
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "LivingPopulation: handoff tick failed: " + e.getMessage(), e);
+		}
+		try
+		{
+			_host.handoff().refreshFightBooks(); // hot hunting 2.0: the hot bots' fights from the cold model, made here on the resolver thread
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: hot fight books failed: " + e.getMessage(), e);
 		}
 	
 	}

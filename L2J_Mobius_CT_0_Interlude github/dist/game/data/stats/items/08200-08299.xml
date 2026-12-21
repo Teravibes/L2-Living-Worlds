@@ -30,7 +30,6 @@
 		<!-- Restores a player's fishing mastery level, which was lowered by the Fisherman's Potion, back to the previous level. -->
 		<set name="icon" val="icon.etc_oblivion_black_i00" />
 		<set name="default_action" val="SKILL_REDUCE" />
-		<set name="bodypart" val="lhand" />
 		<set name="immediate_effect" val="true" />
 		<set name="material" val="LIQUID" />
 		<set name="weight" val="100" />

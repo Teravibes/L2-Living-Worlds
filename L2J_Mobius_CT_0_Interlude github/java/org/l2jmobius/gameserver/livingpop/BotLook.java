@@ -34,7 +34,7 @@ public final class BotLook
 
 	/**
 	 * @param name the bot's name (any case)
-	 * @return {sex (1 a woman), face 0-2, hair style 0-2, hair color 0-3}, the order of the characters table and of a custom design
+	 * @return {sex (1 a woman), face 0-2, hair style 0-4 (male) or 0-6 (female), hair color 0-3}, the order of the characters table and of a custom design
 	 */
 	public static int[] of(String name)
 	{
@@ -46,7 +46,7 @@ public final class BotLook
 		{
 			female ? 1 : 0,
 			random.nextInt(3),
-			random.nextInt(3),
+			random.nextInt(female ? 7 : 5), // every hair style of that sex, as character creation allows (FPC-748)
 			random.nextInt(4)
 		};
 	}

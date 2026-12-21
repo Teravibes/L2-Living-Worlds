@@ -192,7 +192,7 @@ public class Q00631_DeliciousTopChoiceMeat extends Quest
 		
 		if (getRandom(1000000) < CHANCES.get(npc.getId()))
 		{
-			giveItems(partyMember, TOP_QUALITY_MEAT, 1);
+			giveQuestDrop(partyMember, npc, TOP_QUALITY_MEAT, 1, 120);
 			if (getQuestItemsCount(partyMember, TOP_QUALITY_MEAT) < 120)
 			{
 				playSound(partyMember, QuestSound.ITEMSOUND_QUEST_ITEMGET);

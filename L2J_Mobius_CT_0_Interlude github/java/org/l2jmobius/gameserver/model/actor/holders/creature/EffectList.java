@@ -54,6 +54,7 @@ import org.l2jmobius.gameserver.network.serverpackets.ExOlympiadSpelledInfo;
 import org.l2jmobius.gameserver.network.serverpackets.PartySpelled;
 import org.l2jmobius.gameserver.network.serverpackets.ShortBuffStatusUpdate;
 import org.l2jmobius.gameserver.fermata.monsterdebuffs.MonsterDebuffService;
+import org.l2jmobius.gameserver.network.protocol.classic110.P110TargetEffectsPackets;
 
 /**
  * Effect lists.<br>
@@ -1713,6 +1714,7 @@ public class EffectList
 			updateEffectIcons();
 			computeEffectFlags();
 			MonsterDebuffService.effectsChanged(_owner, this);
+			P110TargetEffectsPackets.effectsChanged(_owner);
 		}
 	}
 	

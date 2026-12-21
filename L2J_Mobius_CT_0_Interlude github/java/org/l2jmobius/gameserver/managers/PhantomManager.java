@@ -78,6 +78,7 @@ import org.l2jmobius.gameserver.managers.PhantomWeaponSets.WeaponKind;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.geoengine.pathfinding.GeoLocation;
 import org.l2jmobius.gameserver.geoengine.pathfinding.PathFinding;
+import org.l2jmobius.gameserver.livingpop.HotDecisionLog;
 import org.l2jmobius.gameserver.livingpop.BotMounts;
 import org.l2jmobius.gameserver.livingpop.BotSpares;
 import org.l2jmobius.gameserver.livingpop.BotStores;
@@ -265,6 +266,13 @@ public class PhantomManager implements IXmlReader
 			_phantomHunterDriver = helper;
 		}
 		return helper;
+	}
+
+	private final PhantomHunterV2 _phantomHunterV2 = new PhantomHunterV2(this); // hot hunting 2.0 (HotHunting = V2); holds only this manager
+
+	PhantomHunterV2 phantomHunterV2()
+	{
+		return _phantomHunterV2;
 	}
 
 	private final PhantomPvpDriver _phantomPvpDriver = new PhantomPvpDriver(this); // made once: it holds the help calls, war-fight asks and strike asks
@@ -489,6 +497,7 @@ public class PhantomManager implements IXmlReader
 	static final int AGGRO_CANDIDATES = 8; // how many of the nearest monsters a hunter weighs by how many aggressive ones they would pull
 	static final int KITE_TRIGGER_RANGE = 160; // a monster on the mage this close makes it step back
 	static final int KITE_STEP = 300; // how far one step back goes
+	static final int ARCHER_MELEE_REACH = 150; // a monster that reaches no further than this fights in melee: a solo V2 bow user steps back from it
 	static final int KITE_MAX_STEPS = 3; // steps back per monster
 	static final int KITE_CLEARANCE = 450; // it never steps back to within this of another monster
 	static final long KITE_PAUSE = 4000; // between steps, so it can cast while the monster closes in
@@ -635,6 +644,7 @@ public class PhantomManager implements IXmlReader
 	static final int MAGE_CAST_RANGE = 650;
 	static final int MAGE_RANGE_TOLERANCE = 150;
 	static final int MAGE_CAST_MP_PERCENT = 20;
+	static final int OOM_RETREAT_STEPS = 3; // an out of mana living caster backs off this many steps under attack, then fights back (FPC-710)
 	// Idle roaming: the native AutoPlay never moves a phantom past its search radius, so once no monster is
 	// in range it stands still forever. When an awake phantom has nothing to fight, the supervisor walks it
 	// to a fresh spot inside its home area so the next AutoPlay scan finds new mobs - this is what keeps a
@@ -993,7 +1003,7 @@ public class PhantomManager implements IXmlReader
 	/** Maps a specific class to the behaviour role used for its gear/weapon/support handling. */
 	public static PartyRole roleForClass(PlayerClass playerClass)
 	{
-		final String name = playerClass.name().toLowerCase();
+		final String name = playerClass.getMirror().name().toLowerCase(); // a custom class plays the role of the stock class it mirrors
 		if (nameHas(name, "paladin", "dark_avenger", "darkavenger", "temple_knight", "templeknight", "shillien_knight", "shillienknight", "hell_knight", "hellknight", "phoenix_knight", "phoenixknight", "evas_templar", "eva_templar", "shillien_templar", "knight"))
 		{
 			return PartyRole.TANK;
@@ -1209,6 +1219,47 @@ public class PhantomManager implements IXmlReader
 		long nextRetargetAt; // earliest time this hunter may switch target to a fresh attacker again (retaliation hysteresis)
 		long nextKiteAt; // earliest time a hunter mage may step back from its target again
 		long kiteUntil; // while moving back, it casts nothing (a cast would stop the move)
+		// Hot hunting 2.0 (HotHunting = V2): when its last pick found only fights it may start once rested, whether it forced its potion on in a
+		// fight going badly, and when it last logged a refused pick (the log keeps one a minute).
+		volatile long v2RestWantedAt;
+		boolean v2Drinking;
+		long v2RefuseNoteAt;
+		// Phase 2: when it last had a fight (its held spot searches after HotSearchSeconds without one), and the spot it is tallying: fights it
+		// ran from and scans that found only fights it would lose, in a row, toward leaving the spot.
+		volatile long v2LastFightAt;
+		// FPC-714: the HP and MP shares the easiest fight a rest opens needs (a resting V2 hunter stands at no less), and whether its run checks
+		// its route for other monsters.
+		volatile double v2NeedHp;
+		volatile double v2NeedMp;
+		boolean v2Run;
+		long v2PotionsCarried = -1;
+		final long[] v2PotionCounts = new long[3]; // each of LIVING_POTION_IDS at the last second, and the last one drunk and when (FPC-716)
+		int v2PotionDrunkId;
+		long v2PotionDrunkAt;
+		volatile long v2PricedAt; // FPC-716: when V2 last decided its heals (the Classic self heal stays off only within a second or so of it)
+		long hotExpSeen; // its experience at its last kill, for the hot hunting log's exp per kill (both hunts)
+		long hotAdenaSeen = -1; // FPC-740: its adena at its last kill, for the adena it earned live (-1 = not read yet)
+		int v2FinishTarget; // FPC-739: the monster it last finished whatever the odds, and since when (wall clock)
+		long v2FinishSince;
+		Location v2Spot;
+		int v2SpotRuns;
+		// FPC-720: the solo V2 fight it measures against its raw book: the monster, its type (0 with other monsters in it), the HP the raw book
+		// expected it to cost, the HP it lost so far, its HP at the last second, and when it began.
+		int v2LearnOid;
+		int v2LearnNpc;
+		double v2LearnBooked;
+		double v2LearnReal;
+		double v2LearnLastHp;
+		long v2LearnAt;
+		// FPC-721: its HP each of the last seconds (a ring), for the drain V2 prices its fights with.
+		final double[] v2HpWindow = new double[10];
+		int v2HpIndex;
+		int v2HpFilled;
+		long v2HpAt;
+		int v2RefusedScans;
+		long v2RefusedScanAt;
+		int v2EmptySearches; // FPC-730: searches in a row at its spot that found nothing to fight at all
+		int oomRetreatSteps; // steps an out of mana living caster has backed off under attack; after OOM_RETREAT_STEPS it fights back (FPC-710)
 		int kiteOid; // the monster the steps below were taken against
 		int kiteSteps; // steps back taken from that monster
 		long nextDbgAt; // throttle for the per-tick hunter debug trace (only used while PhantomPartyManager.DEBUG is on)
@@ -1819,6 +1870,7 @@ public class PhantomManager implements IXmlReader
 	/** See {@link PhantomLivingAdapter#livingSelfHeal}. */
 	void livingSelfHeal()
 	{
+		_phantomHunterV2.tick(); // hot hunting 2.0's danger order and rest first, so the Classic heal knows whether V2 decided this second
 		phantomLivingAdapter().livingSelfHeal();
 	}
 
@@ -3389,6 +3441,18 @@ public class PhantomManager implements IXmlReader
 		return phantomPvpDriver().livingTrainReaction(phantom, data, now);
 	}
 
+	/** See {@link PhantomPvpDriver#livingRetreat}. */
+	boolean livingRetreat(Player phantom, PhantomData data, long now)
+	{
+		return phantomPvpDriver().livingRetreat(phantom, data, now);
+	}
+
+	/** See {@link PhantomPvpDriver#livingMayRun}. */
+	boolean livingMayRun(Player phantom)
+	{
+		return phantomPvpDriver().livingMayRun(phantom);
+	}
+
 	/** See {@link PhantomPvpDriver#takeLivingNote}. */
 	public String takeLivingNote(Player phantom)
 	{
@@ -4334,8 +4398,9 @@ public class PhantomManager implements IXmlReader
 				}
 
 				// Proximity dormancy: only compute the auto-hunt while a real player is near (hysteresis). A living bot a GM
-				// keeps live (".livingpop hot") stays awake wherever players are: it is live to be watched or tested.
-				final double nearest = ((data.livingBotId != 0) && LivingPopulationManager.getInstance().isPinned(data.livingBotId)) ? 0 : nearestObserverDistance(phantom, observers);
+				// keeps live (".livingpop hot") stays awake wherever players are: it is live to be watched or tested. So does every living bot
+				// while HandoffAllHot is on: it went hot with no player near on purpose (FPC-724).
+				final double nearest = ((data.livingBotId != 0) && LivingPopulationManager.getInstance().staysAwake(data.livingBotId)) ? 0 : nearestObserverDistance(phantom, observers);
 				if (data.dormant)
 				{
 					if (nearest <= WAKE_RANGE)
@@ -4428,44 +4493,44 @@ public class PhantomManager implements IXmlReader
 						}
 					}
 				}
+				// Hot hunting 2.0: a solo V2 hunter's rest is decided every second by PhantomHunterV2 (its rest line, MP only when its skills
+				// need it); this tick neither sits it down nor stands it up, and does not roam it off while it wants a rest.
+				final boolean v2Rest = living && (partyLeader == null) && (PhantomHunterV2.on(data) || PhantomHunterV2.partyOn(data));
 				if (danger && (data.restWalkUntil != 0))
 				{
 					data.restWalkUntil = 0; // attacked on the way to its rest point: it fights first
 					wake(phantom);
 				}
-				if (data.resting)
+				if (v2Rest && data.resting)
+				{
+					// PhantomHunterV2 stands it up
+				}
+				else if (data.resting)
 				{
 					if (danger || ((phantom.getCurrentHpPercent() >= REST_STAND_PERCENT) && (phantom.getCurrentMpPercent() >= REST_MP_STAND_PERCENT)))
 					{
 						endRest(phantom);
 						data.resting = false;
+						if (living && !danger && !data.autopilot)
+						{
+							HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.STAND, "rested to " + Math.round(phantom.getCurrentHpPercent()) + "% HP, " + Math.round(phantom.getCurrentMpPercent()) + "% MP");
+						}
 					}
 				}
-				else if (!danger && ((data.restWalkUntil != 0) || (phantom.getCurrentHpPercent() < (living ? LIVING_REST_SIT_PERCENT : REST_SIT_PERCENT)) || (phantom.getCurrentMpPercent() < (living ? LIVING_REST_MP_SIT_PERCENT : REST_MP_SIT_PERCENT))))
+				else if (!v2Rest && !danger && ((data.restWalkUntil != 0) || (phantom.getCurrentHpPercent() < (living ? LIVING_REST_SIT_PERCENT : REST_SIT_PERCENT)) || (phantom.getCurrentMpPercent() < (living ? LIVING_REST_MP_SIT_PERCENT : REST_MP_SIT_PERCENT))))
 				{
 					// A solo living bot walks to its spot's rest point first (cold sim 4.0 step 1; the cold loop walks there too).
-					final Location restPoint = (living && (partyLeader == null) && (_livingRestPoint != null)) ? _livingRestPoint.apply(phantom) : null;
-					if ((restPoint != null) && (phantom.calculateDistance2D(restPoint) > REST_POINT_ARRIVE) && ((data.restWalkUntil == 0) || (now < data.restWalkUntil)))
+					if (living && (partyLeader == null) && walkToRestPoint(phantom, data, now))
 					{
-						if (data.restWalkUntil == 0)
-						{
-							data.restWalkUntil = now + REST_WALK_GIVE_UP_MS;
-							if (phantom.isAutoPlaying())
-							{
-								AutoPlayTaskManager.getInstance().stopAutoPlay(phantom);
-							}
-							phantom.setTarget(null);
-						}
-						if (!phantom.isMoving())
-						{
-							phantom.setRunning();
-							phantom.getAI().setIntention(Intention.MOVE_TO, restPoint);
-						}
 						continue;
 					}
 					data.restWalkUntil = 0;
 					startRest(phantom);
 					data.resting = true;
+					if (living && !data.autopilot)
+					{
+						HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.REST, "HP " + Math.round(phantom.getCurrentHpPercent()) + "%, MP " + Math.round(phantom.getCurrentMpPercent()) + "%");
+					}
 				}
 				else if (active)
 				{
@@ -4478,7 +4543,7 @@ public class PhantomManager implements IXmlReader
 					{
 						phantom.setTarget(null);
 						data.idleTargetTicks = 0;
-						if (data.mage && (phantom.getCurrentMpPercent() < MAGE_CAST_MP_PERCENT) && !phantom.isInCombat() && !isMonsterNear(phantom))
+						if (!v2Rest && data.mage && (phantom.getCurrentMpPercent() < MAGE_CAST_MP_PERCENT) && !phantom.isInCombat() && !isMonsterNear(phantom))
 						{
 							startRest(phantom);
 							data.resting = true;
@@ -4494,6 +4559,14 @@ public class PhantomManager implements IXmlReader
 				else if (!data.resting && !danger && (phantom.getTarget() == null))
 				{
 					data.idleTargetTicks = 0;
+					if (v2Rest && (((now - data.v2RestWantedAt) < 5_000L) || (data.restWalkUntil != 0)))
+					{
+						continue; // nothing near is safe to fight until it has rested: PhantomHunterV2 sits it down, no roaming off
+					}
+					if (v2Rest && _phantomHunterV2.hold(phantom, data, now))
+					{
+						continue; // it holds its spot and waits for a respawn; after HotSearchSeconds it searches once (the roam below)
+					}
 					if (autopilotPartyWait(data) == null)
 					{
 						roam(phantom, data); // an autopilot leader stays put while its party catches up or recovers
@@ -4505,6 +4578,35 @@ public class PhantomManager implements IXmlReader
 				LOGGER.warning(getClass().getSimpleName() + ": Supervise error for " + phantom.getName() + ": " + e.getMessage());
 			}
 		}
+	}
+
+	/**
+	 * A solo living bot about to rest walks to its spot's rest point first (cold sim 4.0 step 1), giving up after REST_WALK_GIVE_UP_MS.
+	 * @return {@code true} while it walks there (it sits once it arrives or gives up)
+	 */
+	boolean walkToRestPoint(Player phantom, PhantomData data, long now)
+	{
+		final Location restPoint = (_livingRestPoint != null) ? _livingRestPoint.apply(phantom) : null;
+		if ((restPoint != null) && (phantom.calculateDistance2D(restPoint) > REST_POINT_ARRIVE) && ((data.restWalkUntil == 0) || (now < data.restWalkUntil)))
+		{
+			if (data.restWalkUntil == 0)
+			{
+				data.restWalkUntil = now + REST_WALK_GIVE_UP_MS;
+				if (phantom.isAutoPlaying())
+				{
+					AutoPlayTaskManager.getInstance().stopAutoPlay(phantom);
+				}
+				phantom.setTarget(null);
+			}
+			if (!phantom.isMoving())
+			{
+				phantom.setRunning();
+				phantom.getAI().setIntention(Intention.MOVE_TO, restPoint);
+			}
+			return true;
+		}
+		data.restWalkUntil = 0;
+		return false;
 	}
 
 	/** See {@link PhantomLivingAdapter#livingPartyLeader}. */

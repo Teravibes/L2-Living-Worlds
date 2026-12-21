@@ -146,6 +146,8 @@ public class LivingPopulationManager
 	private final HotColdHandoff _handoff = new HotColdHandoff(_dao);
 	{
 		_handoff.setBotLookup(id -> botById(id)); // set once: a hot bot's cold-partner path needs it before the first party pass
+		_handoff.setFightTables(bot -> coldTable(bot)); // hot hunting 2.0's fight books use the cold bots' bodies and rows
+		_handoff.setFightKeys(bot -> LivingPopulationRaidRuntime.coldBodyKey(bot, LivingPopulationRaidRuntime.coldReagents(bot), List.of())); // a book is made again when this key changes (FPC-714)
 	}
 
 	private LivingPopulationConfig _config = LivingPopulationConfig.defaults();
@@ -1703,6 +1705,17 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Whether a hot bot keeps hunting with no player near: one a GM pinned, or every bot when HandoffAllHot is on (FPC-724: they went hot far
+	 * from any player, the phantom proximity sleep parked their hunt, and monsters killed them while they only healed).
+	 * @param botId a bot's row id
+	 * @return whether it never sleeps for want of a player near
+	 */
+	public boolean staysAwake(long botId)
+	{
+		return _config.handoffAllHot() || isPinned(botId);
+	}
+
+	/**
 	 * @param botId a bot's row id
 	 * @return its personality, or null when no such bot is loaded
 	 */
@@ -2450,6 +2463,18 @@ public class LivingPopulationManager
 	private volatile long _worldLfpBot; // the bot that shouted it: a player's "me" or "inv me" in shout answers it (FPC-436)
 
 	/** @param settings free living chat in shout (FPC-415), or null for off */
+	/** Town conversations between idle hot bots (hot hunting 2.0 phase 4, FPC-718), from module.ini. */
+	public void setTownTalk(TownTalk.Settings settings)
+	{
+		_social.townTalk().setSettings(settings);
+	}
+
+	/** A hot living bot picked up something worth telling another bot about in town (FPC-718). */
+	public void noteTownTalkDrop(long botId, String item)
+	{
+		_social.townTalk().noteDrop(botId, item, System.currentTimeMillis());
+	}
+
 	public void setChatter(LivingChatter.Settings settings)
 	{
 		_social.setChatter(settings);
@@ -4643,7 +4668,9 @@ public class LivingPopulationManager
 		final String answer = customActionOf(account, action, name, values, limit);
 		if (!"list".equals(action))
 		{
-			customBots().log(answer); // failures too, so the control panel shows why a request was refused
+			// Failures too, so the control panel shows why a request was refused; named, so a line of an import says which bot it is about (FPC-749).
+			final String who = (name != null) ? name : ((values == null) ? null : values.get("name"));
+			customBots().log(((who == null) || who.isEmpty() || answer.contains(who)) ? answer : (who + ": " + answer));
 		}
 		return answer;
 	}
@@ -6373,6 +6400,24 @@ public class LivingPopulationManager
 		}
 	}
 
+	/**
+	 * FPC-740: a live bot's real kill counts toward its lifetime kills and adena earned, as a cold kill does (the panel showed 0 kills for a bot
+	 * that levelled live from 1 to 12). Game thread.
+	 * @param botId the bot
+	 * @param adena the adena it picked up since its last kill
+	 */
+	public void hotKill(long botId, long adena)
+	{
+		final ColdBot bot = botById(botId);
+		if (bot != null)
+		{
+			synchronized (bot)
+			{
+				bot.addHunting(1.0, Math.max(0L, adena));
+			}
+		}
+	}
+
 	/** A live bot started a fight with a real player (revenge or reacting to a flagged player): the player hitting back is not the aggressor. */
 	public void botAttacked(long botId, Player target)
 	{
@@ -7292,6 +7337,46 @@ public class LivingPopulationManager
 		return (outcome == null) ? null : (outcome == SpotDisputeRules.Outcome.FIGHT);
 	}
 
+	/**
+	 * Hot hunting 2.0: a hot living bot leaves a spot that keeps going badly (it ran from fights there, or found only fights it would lose).
+	 * It stays away from the zone of its live body for an hour and plans at once, so the hot life step moves it to another spot. A zone it
+	 * walked to for its class quest's monsters is kept (FPC-586), as are the newbie grounds and a bot in a party.
+	 * @param botId the bot
+	 * @param why what went wrong there, for its decision log
+	 * @return the zone it left, or {@code null} when it stays
+	 */
+	public String leaveHotSpot(long botId, String why)
+	{
+		final ColdBot bot = botById(botId);
+		final Player body = PhantomManager.getInstance().livingPopulationPhantoms().get(botId);
+		if ((bot == null) || (body == null) || !bot.isHotLock() || _handoff.isPartied(botId))
+		{
+			return null;
+		}
+		final ZoneCatalog.Zone zone = _catalog.zoneAt(new ZoneCatalog.Point(body.getX(), body.getY(), body.getZ()), 3000);
+		if ((zone == null) || zone.isStarter() || (ColdLife.questHome(bot, zone, _quests, _catalog) != null))
+		{
+			return null;
+		}
+		final long now = LivingClock.now();
+		// No ColdBot lock, as answerSpotDispute: a hot bot's row is not resolved while it is hot, and planNow hands the plan to the resolver.
+		ColdLife.avoidZone(bot, zone.name(), now, HotFightRules.SPOT_AVOID_MS);
+		bot.getDecisions().add(now, null, "Left its hunting spot in " + zone.name() + ": it " + why + ". Stays away for an hour");
+		bot.setUpdatedAt(now);
+		_handoff.planNow(botId);
+		return zone.name();
+	}
+
+	/**
+	 * @param botId a living bot
+	 * @return the zone it hunts in (the hot hunting log names it), or null
+	 */
+	public String huntingZoneOf(long botId)
+	{
+		final ColdBot bot = botById(botId);
+		return (bot == null) ? null : bot.getZone();
+	}
+
 	/** @return the bot with this id, or null when it is not in the population (a real player, say) */
 	private ColdBot botById(long id)
 	{
@@ -8201,7 +8286,7 @@ public class LivingPopulationManager
 	 * @return a heal skill's Heal effect power. It lives in the effect handler (scripts, handlers.skill.effects.Heal), which has no getter: it is read from
 	 *         its field (0 when it cannot be read, logged)
 	 */
-	static double healPower(org.l2jmobius.gameserver.model.skill.Skill heal)
+	public static double healPower(org.l2jmobius.gameserver.model.skill.Skill heal)
 	{
 		return LivingPopulationRaidRuntime.healPower(heal);
 	}

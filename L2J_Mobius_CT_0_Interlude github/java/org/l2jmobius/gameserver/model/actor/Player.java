@@ -7627,6 +7627,11 @@ public class Player extends Playable
 				while (rs.next())
 				{
 					recipe = rd.getRecipeList(rs.getInt("id"));
+					if (recipe == null)
+					{
+						continue; // The server no longer has this recipe (a switched-off module's); the row stays in the database.
+					}
+					
 					if (loadCommon)
 					{
 						if (rs.getInt(2) == 1)

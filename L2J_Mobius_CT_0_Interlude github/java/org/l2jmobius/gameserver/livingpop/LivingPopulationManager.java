@@ -364,7 +364,7 @@ public class LivingPopulationManager
 	private final LivingPopulationLifecycle _lifecycle = new LivingPopulationLifecycle(new LivingPopulationLifecycle.Host()
 	{
 		@Override public LivingClans clans() { return _clans; }
-		@Override public void setClans(LivingClans value) { _clans = value; }
+		@Override public void setClans(LivingClans value) { _clans = value; if (value == null) { stopClanDesk(); } }
 		@Override public boolean closing() { return _closing; }
 		@Override public void setClosing(boolean value) { _closing = value; }
 		@Override public LivingPopulationColdResolver coldResolver() { return _coldResolver; }
@@ -2235,12 +2235,17 @@ public class LivingPopulationManager
 				}
 			}
 			return best * killsPerHour;
-		}, want -> !saving || (want.wantedBy() == SERVER_WANT), now);
+		}, want ->
+		{
+			// A clan goal's farm want is only for its clan's bots (FPC-758); the rest as before.
+			final Boolean clanGoal = LivingClanDesk.clanWant(bot, want);
+			return (clanGoal != null) ? clanGoal.booleanValue() : (!saving || (want.wantedBy() == SERVER_WANT));
+		}, now);
 		if ((entry != null) && (entry != before))
 		{
 			final ColdBot crafter = botById(entry.wantedBy());
 			final ItemTemplate item = ItemData.getInstance().getTemplate(entry.itemId());
-			events.add(new DecisionLog.Event(null, "Took up a want posted in " + entry.town() + ": " + DecisionLog.num(entry.remaining()) + " " + ((item == null) ? ("item " + entry.itemId()) : item.getName()) + " for " + ((entry.wantedBy() == SERVER_WANT) ? "the server's recipe goals" : (crafter == null) ? "a crafter" : crafter.getName()) + " (" + entry.chasers().size() + " of " + entry.needed() + " hunters on it)"));
+			events.add(new DecisionLog.Event(null, "Took up a want posted in " + entry.town() + ": " + DecisionLog.num(entry.remaining()) + " " + ((item == null) ? ("item " + entry.itemId()) : item.getName()) + " for " + ((entry.wantedBy() == SERVER_WANT) ? "the server's recipe goals" : LivingClanDesk.isClanWant(entry.wantedBy()) ? "its clan's goal" : (crafter == null) ? "a crafter" : crafter.getName()) + " (" + entry.chasers().size() + " of " + entry.needed() + " hunters on it)"));
 		}
 	}
 
@@ -8663,7 +8668,67 @@ public class LivingPopulationManager
 		releaseClanQuests(clans);
 		_clans = clans;
 		_handoff.setClans(clans);
+		startClanDesk();
 		watchPvpKills();
+	}
+
+	// ===== The clan desk: the "My Clan" Community Board tab for real players' clans with living bots (FPC-753 to FPC-758) =====
+
+	private volatile LivingClanDesk _desk;
+
+	private final LivingClanDesk.Host _deskHost = new LivingClanDesk.Host()
+	{
+		@Override public List<ColdBot> bots() { return _bots; }
+		@Override public ColdBot botById(long id) { return LivingPopulationManager.this.botById(id); }
+		@Override public ColdLife.Context life() { return _handoff.life(); }
+		@Override public ScheduledExecutorService executor() { return _executor; }
+		@Override public LivingClans clans() { return _clans; }
+		@Override public LivingPopulationPlayerParties parties() { return _playerParties; }
+		@Override public boolean onPartyInvite(Player owner, String name) { return LivingPopulationManager.this.onPartyInvite(owner, name); }
+		@Override public boolean resents(ColdBot bot, Player player) { return LivingPopulationManager.resents(bot, player); }
+		@Override public void whisper(Player player, String botName, String text) { LivingPopulationManager.whisper(player, botName, text); }
+		@Override public WantedList wanted() { return _wanted; }
+		@Override public Path file() { return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-player-clans.txt"); }
+	};
+
+	/** Puts the clan desk up with the living clans (PlayerClanDesk in clans.ini). */
+	private void startClanDesk()
+	{
+		stopClanDesk();
+		if (!LivingClanDesk.SETTINGS.on())
+		{
+			return;
+		}
+		final LivingClanDesk desk = new LivingClanDesk(_deskHost);
+		desk.start();
+		_desk = desk;
+	}
+
+	/** Saves the clan desk and takes it down (with the living clans). */
+	private void stopClanDesk()
+	{
+		final LivingClanDesk desk = _desk;
+		_desk = null;
+		if (desk != null)
+		{
+			desk.stop();
+		}
+	}
+
+	/**
+	 * The Community Board "My Clan" page (FPC-753).
+	 * @param player the player looking
+	 * @param args what follows the board command
+	 * @return the page
+	 */
+	public String clanDeskBoard(Player player, String args)
+	{
+		final LivingClanDesk desk = _desk;
+		if (desk == null)
+		{
+			return "<html><body><br><center>The clan desk is off on this server (living clans or PlayerClanDesk in clans.ini).</center></body></html>";
+		}
+		return desk.board(player, args);
 	}
 
 	/**
@@ -8734,6 +8799,11 @@ public class LivingPopulationManager
 	private void saveClans()
 	{
 		_stateFiles.saveClans();
+		final LivingClanDesk desk = _desk;
+		if (desk != null)
+		{
+			desk.save();
+		}
 	}
 
 	/**

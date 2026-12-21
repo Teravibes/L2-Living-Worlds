@@ -130,6 +130,32 @@ final class PhantomPartyCommands
 		return true;
 	}
 
+	/**
+	 * See {@link PhantomPartyManager#orderGroup}: each member of the chosen party runs the order as if the player had named it in party
+	 * chat, so it answers and acts exactly as there.
+	 */
+	int orderGroup(Player owner, int number, String phrase)
+	{
+		if ((owner == null) || (phrase == null))
+		{
+			return 0;
+		}
+		int taken = 0;
+		for (Member state : _mgr._members.values())
+		{
+			if ((state.owner != owner) || !state.partied || !_mgr.isPartiedWith(state))
+			{
+				continue;
+			}
+			final int group = (state.allied == null) ? 0 : state.allied.number;
+			if (((number < 0) || (group == number)) && tryCommand(state, owner, phrase, true))
+			{
+				taken++;
+			}
+		}
+		return taken;
+	}
+
 	/** Handles a whisper to a recruited member; a deterministic command, else a natural brain reply. */
 	public String handleWhisper(Player owner, Player member, String message)
 	{

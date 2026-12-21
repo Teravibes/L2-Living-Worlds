@@ -1404,6 +1404,43 @@ A Community Board tab (`_bbsmarket`, FPC-594) built in the core (`MarketBoard`, 
 Search by name, filter by town and grade, sort by price or name, 10 rows a page. Without BotStalls the first two tabs
 list the player stores only. Read-only apart from Find and Order.
 
+## My Clan board
+
+A Community Board tab (`_bbsmyclan`, FPC-753 to FPC-758) for a real player's clan with living bots in it, built in the
+core (`ClanDeskBoard` draws it, `LivingClanDesk` runs it, `PlayerClanRules` holds its rules). It uses the same button
+skin as the Market tab, so it looks the same on Interlude and Classic. Six tabs:
+
+- Members: the clan's living bots, best level first, with class, level, role (Tank, Healer, Buffer, Damage) and what
+  each is doing. Party invites the bot to your party (a clan mate joins without being talked into it, FPC-607); Raid
+  sends it to your newest allied party of living bots with room, or forms one; Info shows what it wears, what it
+  carries and which warehouse pieces it would put on; Dismiss (with a confirmation) removes it as the server's own
+  dismissal does.
+- Parties: your party and every allied party with each member's level and health, Hold, Follow and Assist per party
+  or for all, Dismiss per allied party. Clan raid party forms an allied party of up to nine of your clan's bots near
+  your level (a tank, a healer and a buffer first); Any bots party is the old "raid party living". Save lineup keeps
+  which bots are in which party; Restore lineup invites your party's bots and, once you lead a party of two, forms the
+  allied parties again. The lineup is saved to disk and survives a restart.
+- Recruit: clanless living bots by role, near your level or all, with an Invite button. The answer uses the same
+  chance as an invite in the world (`ClanInviteAcceptPercent`, with what the bot remembers of you). A bot that
+  resents you, left your clan lately, is still under a clan join wait, or was asked lately (`PlayerClanRecruitWaitHours`)
+  is not listed. The bot whispers its answer.
+- Warehouse: the gear in the clan warehouse with the bot that gains most from each piece, and Give to hand it to
+  that bot, who puts it on (only a bot that is out of the world). The leader's switch "bots take upgrades" lets the
+  clan's bots take warehouse gear on their own, a player's deposits too, and put gear they outgrow back in for a
+  clanmate, as living clans do (`ShareGear`).
+- Goals: the leader keeps up to five stock goals, for example "keep 500 Animal Bone". Buy spends the treasury at
+  player stores, the town stock and NPC shops within the price per piece and `PlayerClanGoalTreasuryPercent` a pass;
+  Farm sends the clan's bots (or the bots named) after it, and they put what they find in the clan warehouse; Auto does
+  both; Craft has a clan crafter that can make it craft it from materials the clan gathers (and buys after
+  `CraftBuyAfterHours`). A goal stays until cancelled; Pause stops it.
+- Raid loot: Retail, Clan warehouse, or Warehouse with bots taking upgrades. The warehouse rules apply only to a raid
+  boss's own drops, when the raid's leader (the command channel's, else the party's) is in the clan and most raiders
+  within `PlayerClanRaidLootRange` of the boss are its members. Each piece is told to the clan's online players.
+
+Leaders' choices (settings, goals, lineups) are kept in `game/log/LivingPopulation-player-clans.txt`. Settings are in
+`clans.ini` (`PlayerClanDesk` and the `PlayerClan*` keys). Needs the living clans to run; a living clan's own bots are
+run by their clan, not from this tab.
+
 ## Work Orders
 
 A Community Board tab (`_bbsworkorders`) that shows the server gear plan: every tradeable B, A and S weapon and armor

@@ -1198,8 +1198,13 @@ public class Attackable extends Npc
 			{
 				final ItemTemplate item = ItemData.getInstance().getTemplate(drop.getId());
 				
+				// Living Population clan desk (FPC-757): a raid led by a player's clan may send the boss's drops to its clan warehouse.
+				if (_isRaid && !_isRaidMinion && org.l2jmobius.gameserver.livingpop.LivingClanDesk.claimRaidDrop(this, player, drop))
+				{
+					// in the clan warehouse; the raid message below still tells everyone what dropped
+				}
 				// Check if the autoLoot mode is active
-				if (PlayerConfig.AUTO_LOOT_ITEM_IDS.contains(item.getId()) || isFlying() || (!item.hasExImmediateEffect() && ((!_isRaid && PlayerConfig.AUTO_LOOT) || (_isRaid && PlayerConfig.AUTO_LOOT_RAIDS))) || (item.hasExImmediateEffect() && PlayerConfig.AUTO_LOOT_HERBS))
+				else if (PlayerConfig.AUTO_LOOT_ITEM_IDS.contains(item.getId()) || isFlying() || (!item.hasExImmediateEffect() && ((!_isRaid && PlayerConfig.AUTO_LOOT) || (_isRaid && PlayerConfig.AUTO_LOOT_RAIDS))) || (item.hasExImmediateEffect() && PlayerConfig.AUTO_LOOT_HERBS))
 				{
 					player.doAutoLoot(this, drop); // Give the item(s) to the Player that has killed the Attackable
 				}

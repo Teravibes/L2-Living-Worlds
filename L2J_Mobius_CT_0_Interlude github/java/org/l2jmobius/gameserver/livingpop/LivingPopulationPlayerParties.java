@@ -596,6 +596,22 @@ final class LivingPopulationPlayerParties
 
 	String formAlliedParty(Player owner)
 	{
+		final String refusal = alliedFormRefusal(owner);
+		if (refusal != null)
+		{
+			return refusal;
+		}
+		final List<ColdBot> chosen = alliedPick(owner);
+		if (chosen.size() < 2)
+		{
+			return "Not enough living bots within " + PARTY_LEVEL_GAP + " levels of you are free to form a party.";
+		}
+		return formAlliedParty(owner, chosen);
+	}
+
+	/** @return why the player cannot bring an allied party of living bots now ("" for nothing to say), or null */
+	String alliedFormRefusal(Player owner)
+	{
 		if (_host.executor() == null)
 		{
 			return "Living bots are off on this server.";
@@ -609,28 +625,112 @@ final class LivingPopulationPlayerParties
 		{
 			return "Bots do not join parties while the cold simulation runs at " + LivingClock.speed() + "x.";
 		}
-		final List<ColdBot> chosen = alliedPick(owner);
-		if (chosen.size() < 2)
-		{
-			return "Not enough living bots within " + PARTY_LEVEL_GAP + " levels of you are free to form a party.";
-		}
+		return null;
+	}
+
+	/**
+	 * An allied party of these bots (the clan desk's clan party and a restored lineup, FPC-755): each goes live and travels to the player.
+	 * The caller checked {@link #alliedFormRefusal} and each bot's {@link #alliedRefusal}.
+	 * @return what to tell the player
+	 */
+	String formAlliedParty(Player owner, List<ColdBot> chosen)
+	{
 		final PhantomPartyManager.AlliedGroup group = PhantomPartyManager.getInstance().openAlliedGroup(owner, true);
 		if (group == null)
 		{
 			return "";
 		}
-		final ScheduledExecutorService executor = _host.executor();
 		final long now = LivingClock.now();
 		for (ColdBot bot : chosen)
 		{
-			_joining.add(bot.getId());
-			bot.getDecisions().add(now, null, "Agreed to join " + owner.getName() + "'s raid as allied party " + group.number());
-			executor.execute(() -> _host.handoff().activateForParty(bot, LivingClock.now()));
-			waitLiveThenJoinAllied(owner, bot, group, now + PARTY_GO_LIVE_TIMEOUT_MS);
+			sendAllied(owner, bot, group, now);
 		}
 		// A party no bot reached (all of them failed to go live) is not kept as one of the player's.
 		ThreadPool.schedule(() -> PhantomPartyManager.getInstance().closeAlliedIfEmpty(owner, group), PARTY_GO_LIVE_TIMEOUT_MS + 5000L);
 		return "Allied party " + group.number() + " (living bots): " + chosen.size() + " bots are on their way.";
+	}
+
+	/** One bot on its way into an allied party: it goes live, then joins and travels to the player. */
+	private void sendAllied(Player owner, ColdBot bot, PhantomPartyManager.AlliedGroup group, long now)
+	{
+		final ScheduledExecutorService executor = _host.executor();
+		_joining.add(bot.getId());
+		bot.getDecisions().add(now, null, "Agreed to join " + owner.getName() + "'s raid as allied party " + group.number());
+		executor.execute(() -> _host.handoff().activateForParty(bot, LivingClock.now()));
+		waitLiveThenJoinAllied(owner, bot, group, now + PARTY_GO_LIVE_TIMEOUT_MS);
+	}
+
+	/**
+	 * One bot into the player's newest allied party of living bots that has room, or a new one (the clan desk's Raid button, FPC-755).
+	 * @return what to tell the player
+	 */
+	String joinAlliedOne(Player owner, ColdBot bot)
+	{
+		final String why = alliedRefusal(bot, owner);
+		if (why != null)
+		{
+			return bot.getName() + " cannot come now (" + why + ").";
+		}
+		final PhantomPartyManager manager = PhantomPartyManager.getInstance();
+		final List<PhantomPartyManager.AlliedGroup> groups = manager.alliedGroups(owner);
+		for (int i = groups.size() - 1; i >= 0; i--)
+		{
+			final PhantomPartyManager.AlliedGroup group = groups.get(i);
+			if (group.living() && manager.alliedOpen(owner, group) && ((manager.alliedMembers(owner, group).size() + joiningCount(group)) < PARTY_MAX_MEMBERS))
+			{
+				sendAllied(owner, bot, group, LivingClock.now());
+				_joiningGroup.put(bot.getId(), group);
+				return bot.getName() + " is on the way to allied party " + group.number() + ".";
+			}
+		}
+		final String refusal = alliedFormRefusal(owner);
+		if (refusal != null)
+		{
+			return refusal.isEmpty() ? "You cannot bring an allied party now." : refusal;
+		}
+		return formAlliedParty(owner, List.of(bot)).replace("1 bots are", "1 bot is");
+	}
+
+	/** Bots sent to an allied party one at a time that have not joined it yet, so two quick Raid clicks do not overfill a party. */
+	private final java.util.concurrent.ConcurrentHashMap<Long, PhantomPartyManager.AlliedGroup> _joiningGroup = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private int joiningCount(PhantomPartyManager.AlliedGroup group)
+	{
+		_joiningGroup.keySet().removeIf(id -> !_joining.contains(id));
+		int count = 0;
+		for (PhantomPartyManager.AlliedGroup joining : _joiningGroup.values())
+		{
+			if (joining == group)
+			{
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/**
+	 * The clan desk's clan party (FPC-755): only the player's clan's living bots that may come, near the player's level, a tank, a healer
+	 * and a buffer first.
+	 * @return the bots, at most a party's worth
+	 */
+	List<ColdBot> clanPick(Player owner)
+	{
+		final List<ColdBot> free = new ArrayList<>();
+		for (ColdBot bot : _host.bots())
+		{
+			if (clanMate(owner, bot) && (alliedRefusal(bot, owner) == null))
+			{
+				free.add(bot);
+			}
+		}
+		free.sort(Comparator.comparingInt(bot -> Math.abs(bot.getLevel() - owner.getLevel())));
+		final List<ColdBot> chosen = new ArrayList<>();
+		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.TANK, 1);
+		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.HEALER, 1);
+		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.BUFFER, 1);
+		alliedTake(free, chosen, role -> !role.isSupport(), PARTY_MAX_MEMBERS - chosen.size());
+		alliedTake(free, chosen, role -> true, PARTY_MAX_MEMBERS - chosen.size());
+		return chosen;
 	}
 
 	List<ColdBot> alliedPick(Player owner)
@@ -643,7 +743,8 @@ final class LivingPopulationPlayerParties
 				free.add(bot);
 			}
 		}
-		free.sort(Comparator.comparingInt(bot -> Math.abs(bot.getLevel() - owner.getLevel())));
+		// The player's own clan's bots first (FPC-755), then the nearest levels.
+		free.sort(Comparator.comparingInt((ColdBot bot) -> clanMate(owner, bot) ? 0 : 1).thenComparingInt(bot -> Math.abs(bot.getLevel() - owner.getLevel())));
 		final List<ColdBot> chosen = new ArrayList<>();
 		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.TANK, 1);
 		alliedTake(free, chosen, role -> role == PhantomManager.PartyRole.HEALER, 1);

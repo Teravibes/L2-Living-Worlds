@@ -69,7 +69,7 @@ final class LivingClanWarehouse
 			keep.merge(ClanCastleDirector.CROWN, held.get(ClanCastleDirector.CROWN), Math::max); // the lord's crown is never sold
 		}
 		final Map<Integer, Long> wants = WANTS.getOrDefault(clanId, Map.of());
-		final boolean share = GOALS.shareGear() && (context.gear() != null);
+		final boolean share = sharesGear(clanId) && (context.gear() != null);
 		for (Map.Entry<Integer, Long> entry : held.entrySet())
 		{
 			final long own = keep.getOrDefault(entry.getKey(), 0L);
@@ -90,11 +90,24 @@ final class LivingClanWarehouse
 		}
 	}
 
+	/**
+	 * Whether a real player's clan shares gear among its bots (the clan desk's warehouse setting, FPC-754). A living clan follows
+	 * clans.ini ShareGear; a player's clan only gets into these views when the clan desk runs.
+	 */
+	static volatile java.util.function.IntPredicate PLAYER_SHARE = clanId -> false;
+
+	/** @return whether this clan's members share gear: ShareGear for a living clan, the clan desk's setting for a player's clan */
+	static boolean sharesGear(int clanId)
+	{
+		final LivingClans clans = ACTIVE;
+		return (clans != null) && (clans.isLivingClan(clanId) ? GOALS.shareGear() : PLAYER_SHARE.test(clanId));
+	}
+
 	/** @return whether a cold clanmate of the bot would put this piece on now */
 	static boolean mateWears(ColdBot bot, int clanId, int itemId, ColdLife.Context context)
 	{
 		final ColdLife.GearShop shop = context.gear();
-		if ((shop == null) || !shop.wearable(itemId))
+		if ((shop == null) || !shop.wearable(itemId) || !sharesGear(clanId))
 		{
 			return false;
 		}
@@ -117,7 +130,7 @@ final class LivingClanWarehouse
 	{
 		final LivingClans clans = ACTIVE;
 		final Integer clanId = (clans == null) ? null : CLAN_OF.get(bot.getId());
-		if ((clanId == null) || !GOALS.shareGear() || !mateWears(bot, clanId, itemId, context))
+		if ((clanId == null) || !sharesGear(clanId) || !mateWears(bot, clanId, itemId, context))
 		{
 			return false;
 		}
@@ -199,7 +212,8 @@ final class LivingClanWarehouse
 	public static int sharedClan(long botA, long botB)
 	{
 		final Integer a = (ACTIVE == null) ? null : CLAN_OF.get(botA);
-		return ((a != null) && a.equals(CLAN_OF.get(botB))) ? a : 0;
+		// A player's clan lends its warehouse materials to its crafters only while its leader lets the bots take from it (FPC-754).
+		return ((a != null) && a.equals(CLAN_OF.get(botB)) && (LivingClans.isLivingClanId(a) || sharesGear(a))) ? a : 0;
 	}
 
 	/**

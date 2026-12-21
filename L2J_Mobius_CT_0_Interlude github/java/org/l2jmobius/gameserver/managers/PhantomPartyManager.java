@@ -908,6 +908,12 @@ public class PhantomPartyManager
 		{
 			return number;
 		}
+
+		/** @return whether its members are living bots (else phantoms) */
+		public boolean living()
+		{
+			return living;
+		}
 	}
 	/** Loot handover queues, one per owner: one owner's "return loot" never touches another's. */
 	final LootHandoverRules.Queues<Member> _lootQueues = new LootHandoverRules.Queues<>();
@@ -1096,6 +1102,43 @@ public class PhantomPartyManager
 	public List<String> alliedStatus(Player owner)
 	{
 		return phantomPartyMembership().alliedStatus(owner);
+	}
+
+	/** @return the player's allied parties, numbered from 1 (the clan desk, FPC-755) */
+	public List<AlliedGroup> alliedGroups(Player owner)
+	{
+		return List.copyOf(alliedOf(owner));
+	}
+
+	/**
+	 * @param owner the player
+	 * @param group one of its allied parties
+	 * @return the characters of that allied party's members (on their way ones too)
+	 */
+	public List<Player> alliedMembers(Player owner, AlliedGroup group)
+	{
+		final List<Player> members = new ArrayList<>();
+		for (Member member : _members.values())
+		{
+			if ((member.allied == group) && (member.owner == owner))
+			{
+				members.add(member.npc);
+			}
+		}
+		return members;
+	}
+
+	/**
+	 * A party order from the clan desk (FPC-755) for one of the player's parties: the same words the player would type in party chat,
+	 * given only to that party's members.
+	 * @param owner the player
+	 * @param number 0 for the player's own party, an allied party's number, or -1 for all of them
+	 * @param phrase the order ("hold", "follow", "assist")
+	 * @return how many members took it
+	 */
+	public int orderGroup(Player owner, int number, String phrase)
+	{
+		return phantomPartyCommands().orderGroup(owner, number, phrase);
 	}
 
 	/** See {@link PhantomPartyMembership#homeParty}. */

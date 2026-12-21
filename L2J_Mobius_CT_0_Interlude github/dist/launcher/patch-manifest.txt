@@ -578,3 +578,7 @@ game/data/xsd/buylist.xsd
 game/data/scripts/custom/events/CaptureTheFlag/CtF.java
 game/data/scripts/custom/events/Deathmatch/Deathmatch.java
 game/data/scripts/custom/events/TeamVsTeam/TvT.java
+# My Clan board (FPC-753 to FPC-758): a Community Board tab for a player's clan with living bots (roster, parties, recruiting,
+# warehouse gear, clan goals, raid loot to the clan warehouse). Code is in the jar. clans.ini (new PlayerClan* keys),
+# LivingPopulationModule.java (the tab), MODULE.md and tools/l2admin/index.html are already listed above. New file at
+# runtime: game/log/LivingPopulation-player-clans.txt.

@@ -122,9 +122,13 @@ final class ClanGoalDirector
 		final ClanGoals.Settings settings = LivingClans.goalSettings();
 		final Map<Integer, List<ColdBot>> mates = new HashMap<>();
 		final Map<Long, Integer> clanOf = new HashMap<>();
+		final PlayerClanGoals desk = PLAYER;
+		final boolean playerClans = (desk != null) && desk.on();
 		for (ColdBot bot : bots)
 		{
-			if ((bot.getClanId() != 0L) && _clans.isLivingClan((int) bot.getClanId()))
+			// A real player's clan with bots in it joins the views while the clan desk runs (FPC-754): its bots keep what its goals need and
+			// share gear when its leader lets them.
+			if ((bot.getClanId() != 0L) && (_clans.isLivingClan((int) bot.getClanId()) || playerClans))
 			{
 				mates.computeIfAbsent((int) bot.getClanId(), id -> new ArrayList<>()).add(bot);
 				clanOf.put(bot.getId(), (int) bot.getClanId());
@@ -176,7 +180,318 @@ final class ClanGoalDirector
 				handOut(clan, members, life, settings, now);
 			}
 		}
+		if (playerClans)
+		{
+			playerPass(mates, life, host, settings, now, wants, desk);
+			desk.passDone();
+		}
 		LivingClans.setWants(wants);
+	}
+
+	// ===== Real players' clans: the clan desk (FPC-754, FPC-758) =====
+
+	/** What the director needs from the clan desk for the real players' clans with bots in them. */
+	interface PlayerClanGoals
+	{
+		/** @return whether the clan desk runs */
+		boolean on();
+
+		/** @return whether the clan's bots take gear from its warehouse (the leader's setting) */
+		boolean shares(int clanId);
+
+		/** @return whether the clan's bots are handed marked warehouse pieces: gear sharing on, or raid loot "bots take upgrades" */
+		boolean handsOut(int clanId);
+
+		/** @return the clan's goals */
+		List<PlayerClanRules.Goal> clanGoals(int clanId);
+
+		/** Books what a goal spent in the pass. */
+		void put(int clanId, PlayerClanRules.Goal goal);
+
+		/** The pass is over: the desk saves what changed. */
+		void passDone();
+
+		/** What a goal is doing, for the page. */
+		void state(int clanId, int goalId, String text);
+
+		/**
+		 * Keeps a farm want open for the clan's hunters (or takes it down with 0).
+		 * @param itemId the item wanted (the goal's own, or a craft's material)
+		 * @param missing how many are still lacking
+		 */
+		void farm(int clanId, PlayerClanRules.Goal goal, int itemId, long missing, long now);
+
+		/** Takes down every farm want of a goal. */
+		void unfarm(int clanId, PlayerClanRules.Goal goal);
+
+		/** @return the most of the treasury one goal spends in one pass, in percent */
+		double treasuryPercent();
+	}
+
+	/** The clan desk, set while it runs. */
+	static volatile PlayerClanGoals PLAYER;
+
+	/** One pass over the real players' clans with bots in them: shared gear, stored materials, and their goals. */
+	private void playerPass(Map<Integer, List<ColdBot>> mates, ColdLife.Context life, Host host, ClanGoals.Settings settings, long now, Map<Integer, Map<Integer, Long>> wants, PlayerClanGoals desk)
+	{
+		for (Map.Entry<Integer, List<ColdBot>> entry : mates.entrySet())
+		{
+			final int clanId = entry.getKey();
+			final Clan clan = _clans.isLivingClan(clanId) ? null : ClanTable.getInstance().getClan(clanId);
+			if (clan == null)
+			{
+				continue;
+			}
+			try
+			{
+				final List<ColdBot> members = entry.getValue();
+				final Set<Integer> present = new HashSet<>();
+				for (Item item : clan.getWarehouse().getItems())
+				{
+					present.add(item.getObjectId());
+				}
+				_ledger.keepShared(clanId, present);
+				final ColdLife.GearShop shop = life.gear();
+				if (desk.shares(clanId) && (shop != null))
+				{
+					// With the leader's setting on, every piece of gear in the warehouse is the clan's to hand out, a player's deposit too.
+					for (Item item : clan.getWarehouse().getItems())
+					{
+						if (!item.isStackable() && shop.wearable(item.getId()) && (shop.items().piece(item.getId()) != null))
+						{
+							_ledger.share(clanId, item.getObjectId());
+						}
+					}
+				}
+				final Map<Integer, Long> needs = new HashMap<>();
+				for (PlayerClanRules.Goal goal : desk.clanGoals(clanId))
+				{
+					workPlayerGoal(clan, members, goal, life, host, settings, now, needs, desk);
+				}
+				if (!needs.isEmpty())
+				{
+					wants.put(clanId, needs);
+				}
+				store(clan, members, life, needs, now);
+				if (desk.handsOut(clanId))
+				{
+					handOut(clan, members, life, settings, now); // only the pieces marked as the clan's
+				}
+			}
+			catch (RuntimeException e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: the clan desk pass of clan " + clan.getName() + " failed: " + e.getMessage(), e);
+			}
+		}
+	}
+
+	/** One goal of a player's clan (FPC-758): buy, farm or craft toward the count the leader set. */
+	private void workPlayerGoal(Clan clan, List<ColdBot> members, PlayerClanRules.Goal goal, ColdLife.Context life, Host host, ClanGoals.Settings settings, long now, Map<Integer, Long> needs, PlayerClanGoals desk)
+	{
+		final int clanId = clan.getId();
+		if (goal.paused())
+		{
+			desk.unfarm(clanId, goal);
+			desk.state(clanId, goal.id(), "Paused");
+			return;
+		}
+		final long missing = PlayerClanRules.missing(held(clan, goal.itemId()), goal);
+		if (missing <= 0L)
+		{
+			desk.unfarm(clanId, goal);
+			desk.state(clanId, goal.id(), "Stocked");
+			return;
+		}
+		if (goal.approach() == PlayerClanRules.Approach.CRAFT)
+		{
+			craftPlayerGoal(clan, members, goal, missing, life, host, settings, now, needs, desk);
+			return;
+		}
+		PlayerClanRules.Goal current = goal;
+		final List<String> state = new ArrayList<>();
+		if (goal.approach().buys())
+		{
+			final long[] bought = buyCapped(clan, goal.itemId(), missing, current, host, settings, now, "for the clan goal", desk.treasuryPercent());
+			current = current.spending(bought[1]);
+			if (bought[0] > 0L)
+			{
+				state.add("bought " + bought[0]);
+			}
+		}
+		final long still = PlayerClanRules.missing(held(clan, goal.itemId()), current);
+		if (goal.approach().farms() && (still > 0L))
+		{
+			needs.merge(goal.itemId(), still, Long::sum);
+			desk.farm(clanId, current, goal.itemId(), still, now);
+			state.add("bots farming it");
+		}
+		else
+		{
+			desk.unfarm(clanId, current);
+			if (still > 0L)
+			{
+				state.add(state.isEmpty() ? "nobody sells it at that price" : "waiting for sellers");
+			}
+		}
+		desk.put(clanId, current);
+		desk.state(clanId, goal.id(), state.isEmpty() ? "Working" : capital(String.join(", ", state)));
+	}
+
+	/**
+	 * A craft goal: the materials of one craft are gathered (the members keep and store them, the hunters farm them, and after
+	 * CraftBuyAfterHours the treasury buys the rest), then a clan crafter that can make it does.
+	 * shortcut: the crafter crafts in the clan pass from the clan warehouse, without walking to a workshop, as a living clan's craft
+	 * goal reads its materials from the warehouse.
+	 */
+	private void craftPlayerGoal(Clan clan, List<ColdBot> members, PlayerClanRules.Goal goal, long missing, ColdLife.Context life, Host host, ClanGoals.Settings settings, long now, Map<Integer, Long> needs, PlayerClanGoals desk)
+	{
+		final int clanId = clan.getId();
+		final ColdLife.Workshop workshop = life.workshop();
+		final GearCrafting.Recipe recipe = (workshop == null) ? null : recipe(workshop, goal.itemId());
+		if (recipe == null)
+		{
+			desk.unfarm(clanId, goal);
+			desk.state(clanId, goal.id(), "No recipe makes it");
+			return;
+		}
+		final ColdBot crafter = playerCrafter(members, goal, recipe, life);
+		if (crafter == null)
+		{
+			desk.unfarm(clanId, goal);
+			desk.state(clanId, goal.id(), "No clan crafter can make it");
+			return;
+		}
+		PlayerClanRules.Goal current = goal;
+		if ((now - goal.setAt()) >= settings.craftBuyAfterMs())
+		{
+			for (Map.Entry<Integer, Integer> need : recipe.ingredients().entrySet())
+			{
+				final long lack = need.getValue() - held(clan, need.getKey());
+				if (lack > 0L)
+				{
+					current = current.spending(buyCapped(clan, need.getKey(), lack, current.pausedAs(false), host, settings, now, "for the craft of " + name(goal.itemId()), desk.treasuryPercent())[1]);
+				}
+			}
+		}
+		boolean ready = true;
+		int lacking = 0;
+		for (Map.Entry<Integer, Integer> need : recipe.ingredients().entrySet())
+		{
+			final long lack = need.getValue() - held(clan, need.getKey());
+			if (lack > 0L)
+			{
+				ready = false;
+				lacking++;
+				needs.merge(need.getKey(), lack, Long::sum);
+				desk.farm(clanId, current, need.getKey(), lack, now);
+			}
+			else
+			{
+				desk.farm(clanId, current, need.getKey(), 0L, now);
+			}
+		}
+		if (ready && clan.getWarehouse().validateCapacity(1))
+		{
+			boolean taken = true;
+			for (Map.Entry<Integer, Integer> need : recipe.ingredients().entrySet())
+			{
+				if (!LivingClans.withdraw(clan, need.getKey(), need.getValue()))
+				{
+					taken = false;
+					break;
+				}
+			}
+			if (taken && putIn(clan, recipe.productId(), recipe.perCraft()))
+			{
+				_ledger.log(clanId, now, crafter.getName() + " crafted " + recipe.perCraft() + " " + name(recipe.productId()) + " for the clan goal");
+				crafter.getDecisions().add(now, null, "Crafted " + recipe.perCraft() + " " + name(recipe.productId()) + " for its clan's goal");
+				desk.put(clanId, current);
+				desk.state(clanId, goal.id(), crafter.getName() + " crafted " + recipe.perCraft());
+				return;
+			}
+			LOGGER.warning("LivingPopulation: clan " + clan.getName() + " could not take the materials of " + name(recipe.productId()) + " from its warehouse.");
+		}
+		desk.put(clanId, current);
+		desk.state(clanId, goal.id(), ready ? "Warehouse full" : ("Gathering " + lacking + " material(s), " + crafter.getName() + " crafts"));
+	}
+
+	/**
+	 * @return the goal's named crafter, else a cold clan crafter whose level allows the recipe's grade and craft level, or null.
+	 * shortcut: like a living clan's craft goal, the crafter need not hold the recipe itself.
+	 */
+	private static ColdBot playerCrafter(List<ColdBot> members, PlayerClanRules.Goal goal, GearCrafting.Recipe recipe, ColdLife.Context life)
+	{
+		final ColdLife.Workshop workshop = life.workshop();
+		if ((workshop == null) || (workshop.gearParams() == null))
+		{
+			return null;
+		}
+		final List<ColdBot> order = new ArrayList<>();
+		for (long id : goal.bots())
+		{
+			final ColdBot named = find(members, id);
+			if (named != null)
+			{
+				order.add(named);
+			}
+		}
+		order.addAll(members);
+		for (ColdBot member : order)
+		{
+			final Crafters.Trade trade = member.isHotLock() ? null : workshop.trade(member);
+			if ((trade != null) && (trade != Crafters.Trade.SHOTS) && (recipe.grade() <= LivingSupplies.gradeFor(member.getLevel())) && (recipe.craftLevel() <= GearCrafting.craftLevelFor(member.getLevel())))
+			{
+				return member;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Buys for a player clan's goal: within the goal's price per piece and what is left of its budget, and at most
+	 * {@code treasuryPercent} of the treasury in one pass.
+	 * @return how many arrived, and what they cost
+	 */
+	private long[] buyCapped(Clan clan, int itemId, long missing, PlayerClanRules.Goal goal, Host host, ClanGoals.Settings settings, long now, String why, double treasuryPercent)
+	{
+		if ((missing < 1L) || !clan.getWarehouse().validateCapacity(1))
+		{
+			return new long[2];
+		}
+		final long share = (long) Math.floor((clan.getWarehouse().getAdena() * Math.max(0.0, Math.min(100.0, treasuryPercent))) / 100.0);
+		final long budget = Math.min(share, goal.left());
+		final int count = (int) Math.min(Integer.MAX_VALUE, missing);
+		final List<ClanGoals.Seller> offers = new ArrayList<>();
+		for (ClanGoals.Seller seller : sellers(clan, itemId, count, host.shopPrice(itemId), host))
+		{
+			if ((goal.maxPrice() <= 0L) || (seller.unitPrice() <= goal.maxPrice()))
+			{
+				offers.add(seller);
+			}
+		}
+		final long cap = (goal.maxPrice() > 0L) ? goal.maxPrice() : ClanGoals.fairCap(host.traderPrice(itemId), settings);
+		long bought = 0L;
+		long spent = 0L;
+		for (ClanGoals.Seller seller : ClanGoals.cheapest(offers, count, budget, cap))
+		{
+			final long cost = buyFrom(clan, itemId, seller, host, now, why);
+			if (cost <= 0L)
+			{
+				break;
+			}
+			bought += seller.count();
+			spent += cost;
+		}
+		return new long[]
+		{
+			bought,
+			spent
+		};
+	}
+
+	private static String capital(String text)
+	{
+		return text.isEmpty() ? text : (Character.toUpperCase(text.charAt(0)) + text.substring(1));
 	}
 
 	/** @return the goal still being worked, or null when it is reached or dropped (logged either way) */
@@ -756,6 +1071,35 @@ final class ClanGoalDirector
 	{
 		final ClanRules.Cost cost = (clan.getLevel() < entry.roll().ambition()) ? ClanRules.levelCost(clan.getLevel()) : null;
 		return ((cost == null) ? 0L : cost.adena()) + ClanHallPass.rent(clan);
+	}
+
+	/**
+	 * The clan desk's Give (FPC-754): one warehouse piece to one cold member, who puts it on, as the clan's own hand-out does.
+	 * @return null when it wears it, else why not
+	 */
+	String giveNow(Clan clan, ColdBot member, int objectId, ColdLife.Context life, long now)
+	{
+		final Item piece = clan.getWarehouse().getItemByObjectId(objectId);
+		if (piece == null)
+		{
+			return "That piece is no longer in the clan warehouse.";
+		}
+		if (ColdLife.wearGain(member, piece.getId(), life) <= 0)
+		{
+			return member.getName() + " would not wear it: it is no better than what it has, or not for its class or level.";
+		}
+		final boolean marked = _ledger.shared(clan.getId(), objectId);
+		_ledger.share(clan.getId(), objectId);
+		if (give(clan, member, objectId, life, now))
+		{
+			_ledger.log(clan.getId(), now, member.getName() + " was given " + name(piece.getId()) + " from the clan warehouse");
+			return null;
+		}
+		if (!marked)
+		{
+			_ledger.unshare(clan.getId(), objectId);
+		}
+		return member.getName() + " could not take it now. Try again in a moment.";
 	}
 
 	/**

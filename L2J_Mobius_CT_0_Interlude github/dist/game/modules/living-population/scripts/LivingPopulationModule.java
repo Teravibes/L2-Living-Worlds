@@ -523,6 +523,16 @@ public class LivingPopulationModule implements GameModule
 				context.logging().warning("Market board not added: " + e.getMessage());
 			}
 		}
+		// My Clan (FPC-753): a real player's clan with living bots in it, run from one page. clans.ini PlayerClanDesk turns what is behind it on or off.
+		try
+		{
+			context.handlers().registerBoard(new ClanDeskTab());
+			context.handlers().registerBoardTab("My Clan", ClanDeskTab.COMMAND);
+		}
+		catch (IllegalStateException e)
+		{
+			context.logging().warning("My Clan board not added: " + e.getMessage());
+		}
 		if (context.config().getBoolean("CustomBotsBoard", false))
 		{
 			try
@@ -942,6 +952,28 @@ public class LivingPopulationModule implements GameModule
 			{
 				return fallback;
 			}
+		}
+
+		@Override
+		public String[] getCommandList()
+		{
+			return new String[]
+			{
+				COMMAND
+			};
+		}
+	}
+
+	/** The My Clan tab (FPC-753): the player's clan, its living bots, parties, recruiting, warehouse gear, goals and raid loot. The page is built in the core. */
+	private static class ClanDeskTab implements IParseBoardHandler
+	{
+		static final String COMMAND = "_bbsmyclan";
+
+		@Override
+		public boolean onCommand(String command, Player player)
+		{
+			CommunityBoardHandler.separateAndSend(LivingPopulationManager.getInstance().clanDeskBoard(player, command.substring(COMMAND.length())), player);
+			return true;
 		}
 
 		@Override

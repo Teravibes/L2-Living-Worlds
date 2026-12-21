@@ -235,6 +235,7 @@ public final class LivingClans
 			SETTINGS = d;
 			GOALS = ClanGoals.DEFAULTS;
 			ClanGrudges.setSettings(null);
+			LivingClanDesk.SETTINGS = LivingClanDesk.Settings.DEFAULTS;
 			return;
 		}
 		final org.l2jmobius.commons.util.ConfigReader c = new org.l2jmobius.commons.util.ConfigReader(path);
@@ -289,6 +290,7 @@ public final class LivingClans
 		WAR_BATTLES = c.getBoolean("WarBattlesEnabled", true);
 		WAR_BATTLE_MAX_MILLIS = Math.max(1L, c.getLong("WarBattleMaxMinutes", WarBattleRules.DEFAULT_CAP_MILLIS / 60_000L)) * 60_000L;
 		WAR_BATTLE_CALL_RANGE = Math.max(0, c.getInt("WarBattleCallRange", 6000));
+		LivingClanDesk.SETTINGS = LivingClanDesk.Settings.read(c);
 	}
 
 	/** The temperaments, grudges, wars, alliances and credibility rules (clans.ini, Phase 6). */
@@ -2575,6 +2577,15 @@ public final class LivingClans
 	boolean join(ColdBot bot, Clan clan, int pledgeType, int level, int classTier)
 	{
 		return livingClanMembership().join(bot, clan, pledgeType, level, classTier);
+	}
+
+	/** The clan desk's Give (FPC-754), see {@link ClanGoalDirector#giveNow}. Population thread. */
+	String deskGive(Clan clan, ColdBot member, int objectId, ColdLife.Context life, long now)
+	{
+		synchronized (this)
+		{
+			return _goals.giveNow(clan, member, objectId, life, now);
+		}
 	}
 
 	/** See {@link LivingClanMembership#joinRecruited}. */

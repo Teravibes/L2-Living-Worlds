@@ -139,7 +139,17 @@ final class LivingClanMembership
 		{
 			return; // as many clans as set, or more (a lowered count founds no new ones; the clans there stay)
 		}
-		for (ClanRules.Candidate chosen : ClanRules.chooseLeaders(candidates, covered, wanted, c -> ClanRules.leaderScore(eligible.get(c.id()).getTraits(), eligible.get(c.id()).getPartners().partners().size(), settings)))
+		if (candidates.isEmpty())
+		{
+			return;
+		}
+		// Not every missing clan at once: each one is founded this pass by chance, a random wait with the mean FoundingMeanHours.
+		final int foundings = ClanRules.foundingsNow(wanted, ClanRules.foundingChance(PASS_INTERVAL_MS, FOUNDING_MEAN_MS), _mgr._random::nextDouble);
+		if (foundings <= 0)
+		{
+			return;
+		}
+		for (ClanRules.Candidate chosen : ClanRules.chooseLeaders(candidates, covered, foundings, c -> ClanRules.leaderScore(eligible.get(c.id()).getTraits(), eligible.get(c.id()).getPartners().partners().size(), settings)))
 		{
 			found(eligible.get(chosen.id()), now);
 		}

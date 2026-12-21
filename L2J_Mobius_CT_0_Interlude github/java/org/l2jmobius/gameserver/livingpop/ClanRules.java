@@ -47,6 +47,8 @@ public final class ClanRules
 	public static final int BOTS_PER_CLAN = 100;
 	/** The number of living clans the server keeps (user, 2026-10-29: about 15; clans.ini ClanCount, 0 for one per BotsPerClan bots). */
 	public static final int CLAN_COUNT = 15;
+	/** The mean wait, in game hours, before a missing clan is founded once a bot may found it (user, 2026-12-21: clans appear at random, not all at once; clans.ini FoundingMeanHours, 0 for at once). */
+	public static final double FOUNDING_MEAN_HOURS = 12.0;
 	/** MANUAL (user decisions 2b, 2c): the size and ambition choices, from the server limits. Sizes roll with equal weights. */
 	public static final int[] SIZES = {15, 30, 40, 80};
 	public static final int[] AMBITIONS = {2, 5, 7, 8};
@@ -111,6 +113,41 @@ public final class ClanRules
 	public static int clanCount(int bots, int count, int botsPerClan)
 	{
 		return (count > 0) ? count : Math.max(1, bots / Math.max(1, botsPerClan));
+	}
+
+	/**
+	 * Each missing clan is founded on a pass with this chance, so the wait for one is random with the mean set (an exponential wait: a
+	 * world with all its clans missing sees the first one soon and the last one much later). Nothing is kept between passes.
+	 * @param passMs the time between clan passes
+	 * @param meanMs the mean wait for a missing clan, 0 or less to found it on the next pass
+	 * @return the chance, 0 to 1, that a missing clan is founded this pass
+	 */
+	public static double foundingChance(long passMs, long meanMs)
+	{
+		if (meanMs <= 0L)
+		{
+			return 1.0;
+		}
+		return 1.0 - Math.exp(-Math.max(0L, passMs) / (double) meanMs);
+	}
+
+	/**
+	 * @param wanted the clans still missing
+	 * @param chance each one's chance to be founded this pass ({@link #foundingChance})
+	 * @param roll a random number from 0 (inclusive) to 1 (exclusive) for each missing clan
+	 * @return how many clans are founded this pass, 0 to {@code wanted}
+	 */
+	public static int foundingsNow(int wanted, double chance, java.util.function.DoubleSupplier roll)
+	{
+		int found = 0;
+		for (int i = 0; i < wanted; i++)
+		{
+			if (roll.getAsDouble() < chance)
+			{
+				found++;
+			}
+		}
+		return found;
 	}
 
 	/** The items the server takes for clan levels 3, 4 and 5 (Clan.java:2584, 2599, 2614): Blood Mark, Alliance Manifesto, Seal of Aspiration. */
@@ -671,7 +708,7 @@ public final class ClanRules
 	}
 
 	/** MANUAL values agreed by the user (2026-10-28): the rejoin wait is 1 day, everything else as proposed in the Phase 2 plan; officers: MANUAL proposals. */
-	public static final Settings DEFAULTS = new Settings(50, 30, 20, 20, 80, 40, 30, 15, 15, 20, 5.0, 0.5, true, 86_400_000L, 10, 7.0, 40, 30, 30, 20, 60, 20, 20, 3_600_000L, 60, PLAYER_CLAN_TITHE, 20, 3.0, 60, CLAN_COUNT, BOTS_PER_CLAN);
+	public static final Settings DEFAULTS = new Settings(50, 30, 20, 20, 80, 40, 30, 15, 15, 20, 5.0, 0.5, true, 86_400_000L, 10, 7.0, 40, 30, 30, 1, 60, 20, 20, 3_600_000L, 60, PLAYER_CLAN_TITHE, 20, 3.0, 60, CLAN_COUNT, BOTS_PER_CLAN);
 
 	/**
 	 * @param members the clan's members, leader not counted

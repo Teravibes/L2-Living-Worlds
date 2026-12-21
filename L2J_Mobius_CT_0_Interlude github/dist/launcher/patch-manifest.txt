@@ -62,6 +62,9 @@ game/data/stats/skills/03600-03699.xml
 game/data/scripts/handlers/skill/effects/Heal.java
 game/data/scripts/handlers/skill/effects/HealPercent.java
 game/modules/living-population/config/clans.ini
+# Living clans are founded at random times (clans.ini FoundingMeanHours, 12 game hours each by default), not all at once,
+# and players may ask to join a living clan at any level (PlayerJoinMinLevel now 1). clans.ini is listed just above;
+# the living-population MODULE.md and tools/l2admin/index.html are already listed below.
 # Live bots: quest monsters a quest script spawns now appear for a live bot (module.ini HotQuestSpawns, on by default; new
 # data file below), a stuck live bot is nudged a short walkable step, then sent to town; starter quests count live kills,
 # Olympiad sign-up at the manager, shop and gatekeeper walks, next fishing spot. module.ini, MODULE.md,

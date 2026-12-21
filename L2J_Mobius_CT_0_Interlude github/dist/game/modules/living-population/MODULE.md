@@ -807,14 +807,14 @@ server runs.
 Living Population bots designed by hand: a GM, the control panel's **Custom bots** page, or (when the host allows it) a player on
 the Community Board. A design is: name (1-16 letters or digits, the Friends form's rule, and the server's character name rules
 as character creation checks them: `ForbiddenNames`, fake player names, `CnameTemplate`; unique against every character, bot and
-design; the server's own bot names are kept), race, sex, look (face 0-2, hair style 0-2, hair color 0-3: the Friends form's
-ranges), class path (its final class, a third class on its race's line; the base class is the root of that class), playstyle
+design; the server's own bot names are kept), race, sex, look (face 0-2, hair style 0-4 for a male or 0-6 for a female, hair color 0-3:
+character creation's ranges), class path (its final class, a third class on its race's line; the base class is the root of that class), playstyle
 (the bot's greed, 0-100: how much it weighs adena against experience when it picks a zone; default 50), home town (where it is
 born; empty is its race's starting village) and starting level (1-80, default 1). The designs are kept in one file the module
 owns, `LivingPopulation-custombots.txt` next to the snapshot file (`game/log/` by default), tab separated, one design a line.
 Every place a design is made goes through the same code (`LivingPopulationManager.customAction`, rules in `CustomBots`).
 
-- **Where.** GM: `.livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-2 color=0-3 greed=0-100
+- **Where.** GM: `.livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-4 (m) or 0-6 (f) color=0-3 greed=0-100
   town=<town> level=1-80]` (an underscore stands for a space: `class=Phoenix_Knight town=Town_of_Giran`, `town=Starting_village`
   for the race's village), `.livingpop edit <name> key=value ...`, `.livingpop list`, `.livingpop on|off|delete <name>`. Control
   panel: Living Population, Custom bots (list, form, switch on or off, edit, delete); it writes the request file and the module

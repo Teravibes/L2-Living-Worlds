@@ -107,6 +107,10 @@ public class CustomBotsTest
 		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 999, 50, "", 1, false, "", 0L, 0L, false), null) != null, "an unknown class is refused");
 		truth(check(new Design(1, "Halvard", "Human", false, 3, 0, 0, 88, 50, "", 1, false, "", 0L, 0L, false), null) != null, "face 3 is refused");
 		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 4, 88, 50, "", 1, false, "", 0L, 0L, false), null) != null, "hair color 4 is refused");
+		truth(check(new Design(1, "Halvard", "Human", false, 0, 4, 0, 88, 50, "", 1, false, "", 0L, 0L, false), null) == null, "a male takes hair style 4 (E)");
+		truth(check(new Design(1, "Halvard", "Human", false, 0, 5, 0, 88, 50, "", 1, false, "", 0L, 0L, false), null) != null, "a male cannot take hair style 5 (female only)");
+		truth(check(new Design(1, "Halvard", "Human", true, 0, 6, 0, 88, 50, "", 1, false, "", 0L, 0L, false), null) == null, "a female takes hair style 6 (G)");
+		truth(check(new Design(1, "Halvard", "Human", true, 0, 7, 0, 88, 50, "", 1, false, "", 0L, 0L, false), null) != null, "hair style 7 is refused");
 		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 101, "", 1, false, "", 0L, 0L, false), null) != null, "greed 101 is refused");
 		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "Atlantis", 1, false, "", 0L, 0L, false), null) != null, "an unknown town is refused");
 		truth(check(new Design(1, "Halvard", "Human", false, 0, 0, 0, 88, 50, "Giran", 80, false, "", 0L, 0L, false), null) == null, "Giran and level 80 are fine");

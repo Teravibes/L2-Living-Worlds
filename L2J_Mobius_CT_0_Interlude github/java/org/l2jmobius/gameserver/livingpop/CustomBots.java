@@ -39,10 +39,22 @@ import java.util.function.Predicate;
  */
 public final class CustomBots
 {
-	/** The Friends form's ranges (tools/l2admin populations.js), copied so both forms take the same looks. */
+	/** The game's character creation ranges (CharacterCreate): face A-C, hair color A-D. */
 	public static final int MAX_FACE = 2;
-	public static final int MAX_HAIR_STYLE = 2;
+	/** Hair style A-E for a male character (CharacterCreate, FPC-748). */
+	public static final int MAX_HAIR_STYLE_MALE = 4;
+	/** Hair style A-G for a female character (CharacterCreate, FPC-748). */
+	public static final int MAX_HAIR_STYLE_FEMALE = 6;
 	public static final int MAX_HAIR_COLOR = 3;
+
+	/**
+	 * @param female a female character
+	 * @return the highest hair style the game lets that sex take
+	 */
+	public static int maxHairStyle(boolean female)
+	{
+		return female ? MAX_HAIR_STYLE_FEMALE : MAX_HAIR_STYLE_MALE;
+	}
 	public static final int MAX_START_LEVEL = 80;
 	public static final int DEFAULT_GREED = 50;
 	/** A design's class path ends at a third class (ClassPath tier 3): every Interlude line has one. */
@@ -60,7 +72,7 @@ public final class CustomBots
 	 * @param race the race label (Human, Elf, DarkElf, Orc, Dwarf)
 	 * @param female its sex
 	 * @param face 0 to {@link #MAX_FACE}
-	 * @param hairStyle 0 to {@link #MAX_HAIR_STYLE}
+	 * @param hairStyle 0 to {@link #MAX_HAIR_STYLE_MALE} (male) or {@link #MAX_HAIR_STYLE_FEMALE} (female)
 	 * @param hairColor 0 to {@link #MAX_HAIR_COLOR}
 	 * @param classId the last class of its path (its base class is the root of this class)
 	 * @param greed its playstyle: 0 hunts for experience only, 100 weighs adena most (BotTraits greed)
@@ -323,9 +335,14 @@ public final class CustomBots
 		{
 			return ClassPath.name(design.classId()) + " is not a " + design.race() + " class.";
 		}
-		if ((design.face() < 0) || (design.face() > MAX_FACE) || (design.hairStyle() < 0) || (design.hairStyle() > MAX_HAIR_STYLE) || (design.hairColor() < 0) || (design.hairColor() > MAX_HAIR_COLOR))
+		if ((design.face() < 0) || (design.face() > MAX_FACE) || (design.hairColor() < 0) || (design.hairColor() > MAX_HAIR_COLOR))
 		{
-			return "The look must be face 0-" + MAX_FACE + ", hair style 0-" + MAX_HAIR_STYLE + " and hair color 0-" + MAX_HAIR_COLOR + ".";
+			return "The look must be face 0-" + MAX_FACE + " and hair color 0-" + MAX_HAIR_COLOR + ".";
+		}
+		final int maxHair = maxHairStyle(design.female());
+		if ((design.hairStyle() < 0) || (design.hairStyle() > maxHair))
+		{
+			return "Hair style must be 0-" + maxHair + " for a " + (design.female() ? "female" : "male") + " character (0-" + MAX_HAIR_STYLE_MALE + " male, 0-" + MAX_HAIR_STYLE_FEMALE + " female).";
 		}
 		if ((design.greed() < 0) || (design.greed() > 100))
 		{

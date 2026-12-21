@@ -658,7 +658,7 @@ public class LivingPopulationModule implements GameModule
 			html.append("</td></tr>");
 			html.append("<tr><td width=150>Name (1-16 letters/digits)</td><td width=150><edit var=\"name\" width=120></td><td width=150>Final class</td><td width=160><combobox var=\"cls\" width=150 list=\"").append(list(classes, (d == null) ? null : ClassPath.name(d.classId()).replace(' ', '_'))).append("\"></td></tr>");
 			// The three look boxes sit in their own table: the Classic client wraps loose controls in a cell onto separate lines.
-			html.append("<tr><td>Sex</td><td><combobox var=\"sex\" width=80 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>Face / hair style / hair color</td><td><table cellpadding=0 cellspacing=0><tr><td width=50><combobox var=\"face\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"></td><td width=50><combobox var=\"hair\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"></td><td width=50><combobox var=\"color\" width=40 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr></table></td></tr>");
+			html.append("<tr><td>Sex</td><td><combobox var=\"sex\" width=80 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>Face / hair style (m 0-4, f 0-6) / hair color</td><td><table cellpadding=0 cellspacing=0><tr><td width=50><combobox var=\"face\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"></td><td width=50><combobox var=\"hair\" width=40 list=\"").append(list(List.of("0", "1", "2", "3", "4", "5", "6"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"></td><td width=50><combobox var=\"color\" width=40 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr></table></td></tr>");
 			html.append("<tr><td>Playstyle: adena lean 0-100 (blank 50)</td><td><edit var=\"greed\" width=60></td><td>Home town</td><td><combobox var=\"town\" width=150 list=\"").append(list(towns, (d == null) ? null : (d.town().isEmpty() ? "Starting_village" : d.town().replace(' ', '_')))).append("\"></td></tr>");
 			html.append("<tr><td>Starting level 1-80 (blank 1)</td><td><edit var=\"level\" width=60></td><td></td><td>");
 			final String fields = " class=$cls sex=$sex face=$face hair=$hair color=$color greed=$greed town=$town level=$level";
@@ -1188,7 +1188,7 @@ public class LivingPopulationModule implements GameModule
 			{
 				if (!verb.equals("list") && arg.isEmpty())
 				{
-					player.sendMessage("Usage: .livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-2 color=0-3 greed=0-100 town=<town> level=1-80] | edit <name> key=value ... | list | on <name> | off <name> | delete <name>");
+					player.sendMessage("Usage: .livingpop create name=<name> class=<final class id or name> [sex=m|f face=0-2 hair=0-4 (m) or 0-6 (f) color=0-3 greed=0-100 town=<town> level=1-80] | edit <name> key=value ... | list | on <name> | off <name> | delete <name>");
 					return true;
 				}
 				final int cut = arg.indexOf(' ');

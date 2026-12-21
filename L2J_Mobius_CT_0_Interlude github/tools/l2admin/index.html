@@ -4228,6 +4228,7 @@ function lpOnInput(ev){
 function lpOnChange(ev){
   const t = ev.target;
   if (t.classList && t.classList.contains("lp-auto")) lpSetLive(t.checked);
+  else if (t.id === "cb_sex") lpCustomHairRange();
   else lpHistChange(ev);
 }
 function lpRenderData(data){
@@ -5569,7 +5570,7 @@ function lpCustomFormHtml(){
     '</div>' +
     '<div class="row">' +
       '<div><label>face</label>' + sel("cb_face", [0, 1, 2]) + '</div>' +
-      '<div><label>hair style</label>' + sel("cb_hairStyle", [0, 1, 2]) + '</div>' +
+      '<div><label>hair style (male 0-4, female 0-6)</label>' + sel("cb_hairStyle", [0, 1, 2, 3, 4, 5, 6]) + '</div>' +
       '<div><label>hair color</label>' + sel("cb_hairColor", [0, 1, 2, 3]) + '</div>' +
     '</div>' +
     '<div class="row">' +
@@ -5612,6 +5613,14 @@ function lpCustomListHtml(){
   return '<div class="lp-card lp-section"><h4>Designs</h4>' + (rows ? '<table class="lp-table"><tr><th>Name</th><th>Race and class path</th><th>Start level</th><th>State</th><th></th></tr>' + rows + '</table>' : '<div class="muted">No custom bots yet.</div>') + '</div>' +
     '<div class="lp-card lp-section"><h4>Log</h4>' + ((c.log || []).length ? '<ol class="lp-remove-list">' + c.log.slice().reverse().map(l => '<li>' + escapeHtml(l) + '</li>').join('') + '</ol>' : '<div class="muted">Nothing yet.</div>') + '</div>';
 }
+// Hair styles follow the sex, as character creation allows: A-E for a male, A-G for a female (FPC-748).
+function lpCustomHairRange(){
+  const sex = document.getElementById("cb_sex"), hair = document.getElementById("cb_hairStyle");
+  if (!sex || !hair) return;
+  const max = sex.value === "f" ? 6 : 4;
+  [...hair.options].forEach(o => { const off = Number(o.value) > max; o.hidden = off; o.disabled = off; });
+  if (Number(hair.value) > max) hair.value = String(max);
+}
 function lpCustomEdit(d){
   lpState.cbEdit = d ? d.name : null;
   const $ = id => document.getElementById(id);
@@ -5622,6 +5631,7 @@ function lpCustomEdit(d){
   $("cb_class").value = d ? String(d.classId) : "88";
   $("cb_sex").value = d ? d.sex : "m";
   $("cb_face").value = d ? String(d.face) : "0";
+  lpCustomHairRange();
   $("cb_hairStyle").value = d ? String(d.hairStyle) : "0";
   $("cb_hairColor").value = d ? String(d.hairColor) : "0";
   $("cb_greed").value = d ? String(d.greed) : "50";

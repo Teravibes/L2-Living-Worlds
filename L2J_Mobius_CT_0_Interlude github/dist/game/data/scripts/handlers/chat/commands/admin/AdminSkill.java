@@ -376,7 +376,7 @@ public class AdminSkill implements IAdminCommandHandler
 	private void adminAddSkills(Player player)
 	{
 		final List<Race> races = new ArrayList<>();
-		for (PlayerClass playerClass : PlayerClass.values())
+		for (PlayerClass playerClass : PlayerClass.definedValues())
 		{
 			final Race race = playerClass.getRace();
 			if ((race != null) && !races.contains(race) && !SkillTreeData.getInstance().getCompleteClassSkillTree(playerClass).isEmpty())
@@ -400,7 +400,7 @@ public class AdminSkill implements IAdminCommandHandler
 	private void adminAddRaceSkills(Player player, Race race)
 	{
 		final List<PlayerClass> classes = new ArrayList<>();
-		for (PlayerClass playerClass : PlayerClass.values())
+		for (PlayerClass playerClass : PlayerClass.definedValues())
 		{
 			if ((playerClass.getRace() == race) && !SkillTreeData.getInstance().getCompleteClassSkillTree(playerClass).isEmpty())
 			{

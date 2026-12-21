@@ -176,7 +176,7 @@ public class CharacterCreate extends ClientPacket
 			}
 			
 			template = PlayerTemplateData.getInstance().getTemplate(_classId);
-			if ((template == null) || (PlayerClass.getPlayerClass(_classId).level() > 0))
+			if ((template == null) || (PlayerClass.getPlayerClass(_classId) == null) || (PlayerClass.getPlayerClass(_classId).level() > 0)) // a custom slot no module defines is not a class
 			{
 				client.sendPacket(new CharCreateFail(CharCreateFail.REASON_CREATION_FAILED));
 				return;

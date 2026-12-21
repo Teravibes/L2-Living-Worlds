@@ -242,7 +242,7 @@ public class ModuleFrameworkTest
 		final Logger logger = Logger.getAnonymousLogger();
 		logger.setUseParentHandlers(false);
 		final java.io.File stock = root.resolve("data/stock.xml").toFile();
-		for (ModuleResourceType type : new ModuleResourceType[] {ModuleResourceType.HENNAS, ModuleResourceType.PETS, ModuleResourceType.ZONES, ModuleResourceType.ROUTES})
+		for (ModuleResourceType type : new ModuleResourceType[] {ModuleResourceType.HENNAS, ModuleResourceType.PETS, ModuleResourceType.ZONES, ModuleResourceType.ROUTES, ModuleResourceType.CLASSES, ModuleResourceType.PLAYER_TEMPLATES, ModuleResourceType.SKILL_TREES, ModuleResourceType.ENCHANT_SKILL_TREES})
 		{
 			final String key = type.getKey();
 			final Path low = root.resolve("modules/low/data/" + key);

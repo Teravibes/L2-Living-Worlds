@@ -152,8 +152,8 @@ final class PhantomCharacterFactory
 		final Map<Race, Map<PartyRole, List<PlayerClass>>> map = new EnumMap<>(Race.class);
 		for (PlayerClass pc : PlayerClass.values())
 		{
-			// A 2nd class is the shallowest point where every archetype is distinct.
-			if (classDepth(pc) != 2)
+			// A 2nd class is the shallowest point where every archetype is distinct. Player-only classes are never bot anchors.
+			if ((classDepth(pc) != 2) || pc.isPlayerOnly())
 			{
 				continue;
 			}
@@ -224,6 +224,11 @@ final class PhantomCharacterFactory
 			return null;
 		}
 		final List<PlayerClass> options = new ArrayList<>(nextClasses);
+		options.removeIf(PlayerClass::isPlayerOnly); // bots never take a player-only (custom) class
+		if (options.isEmpty())
+		{
+			return null;
+		}
 		if (roleBias != null)
 		{
 			final List<PlayerClass> matching = new ArrayList<>();
@@ -296,6 +301,10 @@ final class PhantomCharacterFactory
 	 */
 	public static boolean isRequestableByName(PlayerClass pc)
 	{
+		if (pc.isPlayerOnly())
+		{
+			return false; // a player-only custom class is never recruited as a bot
+		}
 		final int depth = classDepth(pc);
 		if ((depth >= 2) || ((depth == 1) && (pc.name().indexOf('_') >= 0)))
 		{
@@ -942,6 +951,10 @@ final class PhantomCharacterFactory
 		final List<PlayerClass> options = new ArrayList<>();
 		for (PlayerClass child : parent.getNextClasses())
 		{
+			if (child.isPlayerOnly())
+			{
+				continue;
+			}
 			final boolean wanted = mage ? child.isOfType(ClassType.MYSTIC) : !child.isMage();
 			if (wanted)
 			{
@@ -2010,7 +2023,7 @@ final class PhantomCharacterFactory
 		if (reagents == null)
 		{
 			reagents = new java.util.TreeMap<>();
-			for (org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass playerClass : org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass.values())
+			for (org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass playerClass : org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass.definedValues())
 			{
 				for (org.l2jmobius.gameserver.model.skill.holders.SkillLearn learn : org.l2jmobius.gameserver.data.xml.SkillTreeData.getInstance().getCompleteClassSkillTree(playerClass).values())
 				{

@@ -9,6 +9,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/dist/game/data/scripts/handlers/skill/effects/Heal.java"
       - "L2J_Mobius_CT_0_Interlude github/dist/game/data/scripts/handlers/skill/effects/HealPercent.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/core/ModuleDamageTest.java"
+      - "L2J_Mobius_CT_0_Interlude github/tests/core/ModuleSkillLaunchTest.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/run_module_damage.py"
       - ".github/workflows/module-damage-tests.yml"
   push:
@@ -22,6 +23,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/dist/game/data/scripts/handlers/skill/effects/Heal.java"
       - "L2J_Mobius_CT_0_Interlude github/dist/game/data/scripts/handlers/skill/effects/HealPercent.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/core/ModuleDamageTest.java"
+      - "L2J_Mobius_CT_0_Interlude github/tests/core/ModuleSkillLaunchTest.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/run_module_damage.py"
       - ".github/workflows/module-damage-tests.yml"
   workflow_dispatch:

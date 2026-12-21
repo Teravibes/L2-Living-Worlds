@@ -354,6 +354,7 @@ import org.l2jmobius.gameserver.fermata.market.PrivateStoreMarket;
 import org.l2jmobius.gameserver.fermata.monsterdebuffs.MonsterDebuffService;
 import org.l2jmobius.gameserver.fermata.spectate.SpectateManager;
 import org.l2jmobius.gameserver.fermata.targetframe.TargetFrames;
+import org.l2jmobius.gameserver.network.protocol.classic110.P110TargetEffectsPackets;
 import org.l2jmobius.gameserver.model.stats.Calculator;
 import org.l2jmobius.gameserver.fermata.coordination.CoordinationScope;
 import org.l2jmobius.gameserver.fermata.coordination.CoordinationService;
@@ -432,6 +433,7 @@ public class Player extends Playable
 	private String _htmlPrefix = "";
 	
 	private volatile boolean _isOnline = false;
+	private final VisualOverrides _visualOverrides = new VisualOverrides();
 	/** A module marked this clientless test character (a target dummy): no bot treats it as a real player. Not saved. */
 	private volatile boolean _botIgnored = false;
 	private boolean _offlinePlay = false;
@@ -2530,6 +2532,9 @@ public class Player extends Playable
 				_clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(this));
 			}
 			
+			// Skills the new class never keeps (a custom class's removedSkill) go before the new ones are rewarded.
+			dropRemovedSkills();
+			
 			// Add AutoGet skills and normal skills and/or learnByFS depending on configurations.
 			rewardSkills();
 			
@@ -2647,6 +2652,12 @@ public class Player extends Playable
 	public Weapon findFistsWeaponItem(int classId)
 	{
 		final Weapon weaponItem;
+		
+		final PlayerClass savedClass = PlayerClass.forSaved(classId);
+		if (savedClass != null)
+		{
+			classId = savedClass.getMirror().getId(); // a custom class fights with the fists of the stock class it mirrors
+		}
 		
 		if ((classId >= 0x00) && (classId <= 0x09))
 		{
@@ -3000,6 +3011,40 @@ public class Player extends Playable
 	public PlayerInventory getInventory()
 	{
 		return _inventory;
+	}
+	
+	public VisualOverrides getVisualOverrides()
+	{
+		return _visualOverrides;
+	}
+	
+	/**
+	 * Draws a paperdoll slot as another item for everyone (modules). Call {@link #broadcastUserInfo()} after changing; nothing worn changes.
+	 * @param slot the paperdoll slot
+	 * @param displayItemId the item id to draw, 0 to draw nothing
+	 */
+	public void setVisualOverride(int slot, int displayItemId)
+	{
+		_visualOverrides.set(slot, displayItemId);
+	}
+	
+	/**
+	 * Adds an extra P110 abnormal visual effect id for everyone (modules). Call {@link #broadcastUserInfo()} after changing.
+	 * @param id the client abnormal visual effect id
+	 */
+	public void addVisualEffect(int id)
+	{
+		_visualOverrides.addEffect(id);
+	}
+	
+	public void clearVisualEffects()
+	{
+		_visualOverrides.clearEffects();
+	}
+	
+	public void clearVisualOverrides()
+	{
+		_visualOverrides.clear();
 	}
 	
 	/**
@@ -4285,6 +4330,18 @@ public class Player extends Playable
 	}
 	
 	/**
+	 * For modules after changing visual overrides: a Classic P110 client only rebuilds its own model when an equipment object id changes, so send it an empty equipment packet first, then the normal broadcast (which sends the real one).
+	 */
+	public void redrawAppearance()
+	{
+		if ((_client != null) && (_client.getProtocolProfile() == org.l2jmobius.gameserver.network.protocol.ProtocolProfile.CLASSIC_110))
+		{
+			sendPacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.equipmentCleared(this));
+		}
+		broadcastUserInfo();
+	}
+	
+	/**
 	 * Send a Server->Client packet UserInfo to this Player and CharInfo to all known players.<br>
 	 * <font color=#FF0000><b><u>Caution</u>: DON'T SEND UserInfo packet to other players instead of CharInfo packet.<br>
 	 * UserInfo packet contains PRIVATE DATA as MaxHP, STR, DEX...</b></font>
@@ -4945,6 +5002,7 @@ public class Player extends Playable
 			
 			// To others the new target, and not yourself!
 			Broadcast.toKnownPlayers(this, new TargetSelected(getObjectId(), newTarget.getObjectId(), getX(), getY(), getZ()));
+			P110TargetEffectsPackets.selected(this, target);
 		}
 		
 		// Target was removed?
@@ -7148,6 +7206,7 @@ public class Player extends Playable
 				if (rset.next())
 				{
 					final int activeClassId = rset.getInt("classid");
+					PlayerClass.warnUndefined(rset.getString("char_name"), activeClassId, rset.getInt("base_class"));
 					final boolean female = rset.getInt("sex") != Sex.MALE.ordinal();
 					final PlayerTemplate template = PlayerTemplateData.getInstance().getTemplate(activeClassId);
 					final PlayerAppearance app = new PlayerAppearance(rset.getByte("face"), rset.getByte("hairColor"), rset.getByte("hairStyle"), female);
@@ -8232,11 +8291,37 @@ public class Player extends Playable
 					}
 				}
 			}
+			
+			dropRemovedSkills(); // a character of a custom class that never keeps some skills loses them at login
 		}
 		catch (Exception e)
 		{
 			LOGGER.log(Level.WARNING, "Could not restore character " + this + " skills: " + e.getMessage(), e);
 		}
+	}
+	
+	/**
+	 * A custom class (a module's) can say it never keeps some skills (removedSkill in its class data): removes the ones this player still has.
+	 * @return {@code true} if a skill was removed
+	 */
+	public boolean dropRemovedSkills()
+	{
+		boolean removed = false;
+		final PlayerClass playerClass = getPlayerClass();
+		if (playerClass.isCustomSlot())
+		{
+			for (int id : playerClass.getRemovedSkills())
+			{
+				final Skill known = getKnownSkill(id);
+				if (known != null)
+				{
+					removeSkill(known);
+					removed = true;
+				}
+			}
+		}
+		
+		return removed;
 	}
 	
 	/**

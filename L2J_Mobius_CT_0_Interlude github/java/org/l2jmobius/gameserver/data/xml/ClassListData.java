@@ -52,6 +52,14 @@ public class ClassListData implements IXmlReader
 	{
 		_classData.clear();
 		parseDatapackFile("data/stats/players/classList.xml");
+		
+		// The custom classes modules defined (same parent rule as the stock rows: the Human Fighter root is no parent).
+		for (PlayerClass playerClass : CustomClassData.getInstance().getDefined())
+		{
+			final PlayerClass parent = playerClass.getParent();
+			_classData.put(playerClass, new ClassInfoHolder(playerClass, parent.getId() > 0 ? parent : null, playerClass.getDefinition().name()));
+		}
+		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _classData.size() + " class data.");
 	}
 	
@@ -84,7 +92,13 @@ public class ClassListData implements IXmlReader
 	 */
 	public ClassInfoHolder getClass(PlayerClass playerClass)
 	{
-		return _classData.get(playerClass);
+		final ClassInfoHolder info = _classData.get(playerClass);
+		if ((info == null) && (playerClass != null) && playerClass.isCustomSlot())
+		{
+			return new ClassInfoHolder(playerClass, null, "Undefined class " + playerClass.getId()); // a saved class whose module is off
+		}
+		
+		return info;
 	}
 	
 	/**
@@ -94,8 +108,8 @@ public class ClassListData implements IXmlReader
 	 */
 	public ClassInfoHolder getClass(int classId)
 	{
-		final PlayerClass id = PlayerClass.getPlayerClass(classId);
-		return (id != null) ? _classData.get(id) : null;
+		final PlayerClass id = PlayerClass.forSaved(classId);
+		return (id != null) ? getClass(id) : null;
 	}
 	
 	public static ClassListData getInstance()

@@ -1003,7 +1003,7 @@ public class PhantomManager implements IXmlReader
 	/** Maps a specific class to the behaviour role used for its gear/weapon/support handling. */
 	public static PartyRole roleForClass(PlayerClass playerClass)
 	{
-		final String name = playerClass.name().toLowerCase();
+		final String name = playerClass.getMirror().name().toLowerCase(); // a custom class plays the role of the stock class it mirrors
 		if (nameHas(name, "paladin", "dark_avenger", "darkavenger", "temple_knight", "templeknight", "shillien_knight", "shillienknight", "hell_knight", "hellknight", "phoenix_knight", "phoenixknight", "evas_templar", "eva_templar", "shillien_templar", "knight"))
 		{
 			return PartyRole.TANK;

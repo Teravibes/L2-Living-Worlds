@@ -28,6 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.skill.Skill;
 
@@ -89,6 +90,43 @@ public class ModuleDamage
 	}
 
 	private static final List<HealRegistration> HEAL_LISTENERS = new CopyOnWriteArrayList<>();
+
+	private record LaunchRegistration(ModuleHandles owner, LaunchListener listener) { }
+	private static final List<LaunchRegistration> LAUNCH_LISTENERS = new CopyOnWriteArrayList<>();
+
+	/** Told when a cast really launched. */
+	public interface LaunchListener
+	{
+		/**
+		 * @param caster who cast it
+		 * @param skill the skill that launched
+		 * @param targets the targets the cast was launched on (may be empty for aura skills)
+		 */
+		void onLaunch(Creature caster, Skill skill, List<WorldObject> targets);
+	}
+
+	/** Be told when a cast launches: its cost is paid and its effects are about to be applied, so a cast that was stunned, interrupted or aborted never reports. */
+	public void addLaunchListener(LaunchListener listener)
+	{
+		LAUNCH_LISTENERS.add(new LaunchRegistration(_handles, Objects.requireNonNull(listener)));
+		_handles.record("skill launch listener");
+	}
+
+	/** Called by the core just before a launched cast applies its effects. */
+	public static void launched(Creature caster, Skill skill, List<WorldObject> targets)
+	{
+		for (LaunchRegistration registration : LAUNCH_LISTENERS)
+		{
+			try
+			{
+				registration.listener().onLaunch(caster, skill, targets);
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "Launch listener from module '" + registration.owner().getModuleId() + "' failed.", e);
+			}
+		}
+	}
 
 	/** Told about every skill heal that restored HP. */
 	public interface HealListener

@@ -125,7 +125,7 @@ public final class DropRules
 		if (books == null)
 		{
 			books = new HashSet<>();
-			for (PlayerClass playerClass : PlayerClass.values())
+			for (PlayerClass playerClass : PlayerClass.definedValues())
 			{
 				for (SkillLearn learn : SkillTreeData.getInstance().getCompleteClassSkillTree(playerClass).values())
 				{

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+	<xs:element name="list">
+		<xs:complexType>
+			<xs:sequence minOccurs="1" maxOccurs="1">
+				<xs:element name="class" minOccurs="0" maxOccurs="unbounded">
+					<xs:complexType>
+						<xs:sequence minOccurs="0" maxOccurs="1">
+							<xs:element name="removedSkill" minOccurs="0" maxOccurs="unbounded">
+								<xs:complexType>
+									<xs:attribute name="id" type="xs:positiveInteger" use="required" />
+								</xs:complexType>
+							</xs:element>
+						</xs:sequence>
+						<xs:attribute name="id" use="required">
+							<xs:simpleType>
+								<xs:restriction base="xs:nonNegativeInteger">
+									<xs:minInclusive value="197" />
+									<xs:maxInclusive value="255" />
+								</xs:restriction>
+							</xs:simpleType>
+						</xs:attribute>
+						<xs:attribute name="name" type="xs:string" use="required" />
+						<xs:attribute name="race" use="required">
+							<xs:simpleType>
+								<xs:restriction base="xs:string">
+									<xs:enumeration value="HUMAN" />
+									<xs:enumeration value="ELF" />
+									<xs:enumeration value="DARK_ELF" />
+									<xs:enumeration value="ORC" />
+									<xs:enumeration value="DWARF" />
+								</xs:restriction>
+							</xs:simpleType>
+						</xs:attribute>
+						<xs:attribute name="type" use="required">
+							<xs:simpleType>
+								<xs:restriction base="xs:string">
+									<xs:enumeration value="fighter" />
+									<xs:enumeration value="mage" />
+									<xs:enumeration value="summoner" />
+								</xs:restriction>
+							</xs:simpleType>
+						</xs:attribute>
+						<xs:attribute name="parent" type="xs:nonNegativeInteger" use="required" />
+						<xs:attribute name="mirror" type="xs:nonNegativeInteger" use="required" />
+						<xs:attribute name="playerOnly" type="xs:boolean" use="optional" />
+						<xs:attribute name="olympiad" type="xs:boolean" use="optional" />
+						<xs:attribute name="neverSubclassed" type="xs:boolean" use="optional" />
+					</xs:complexType>
+				</xs:element>
+			</xs:sequence>
+		</xs:complexType>
+	</xs:element>
+</xs:schema>

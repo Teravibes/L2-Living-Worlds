@@ -69,6 +69,8 @@ public class SkillLearnData implements IXmlReader
 							}
 						}
 						
+						CustomClassData.getInstance().addMirroredClasses(classIds); // NPCs that teach a stock class also teach the custom classes mirroring it
+						
 						_skillLearn.put(parseInteger(list_node.getAttributes(), "id"), classIds);
 					}
 				}

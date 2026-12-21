@@ -37,7 +37,7 @@ public class SubClassHolder
 	
 	public SubClassHolder(int classId, long exp, int sp, byte level, int classIndex)
 	{
-		_playerClass = PlayerClass.getPlayerClass(classId);
+		_playerClass = PlayerClass.forSaved(classId);
 		_exp = exp;
 		_sp = sp;
 		_level = level;
@@ -47,7 +47,7 @@ public class SubClassHolder
 	public SubClassHolder(int classId, int classIndex)
 	{
 		// Used for defining a sub class using default values for XP, SP and player level.
-		_playerClass = PlayerClass.getPlayerClass(classId);
+		_playerClass = PlayerClass.forSaved(classId);
 		_classIndex = classIndex;
 	}
 	
@@ -93,7 +93,7 @@ public class SubClassHolder
 	
 	public void setPlayerClass(int id)
 	{
-		_playerClass = PlayerClass.getPlayerClass(id);
+		_playerClass = PlayerClass.forSaved(id);
 	}
 	
 	public void setExp(long expValue)

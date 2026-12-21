@@ -44,7 +44,11 @@ public enum ModuleResourceType
 	PETS("pets"),
 	ZONES("zones"),
 	ROUTES("routes"),
-	MAPEDITS("mapedits");
+	MAPEDITS("mapedits"),
+	CLASSES("classes"),
+	PLAYER_TEMPLATES("playertemplates"),
+	SKILL_TREES("skilltrees"),
+	ENCHANT_SKILL_TREES("enchantskilltrees");
 
 	private final String _key;
 

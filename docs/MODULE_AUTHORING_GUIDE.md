@@ -191,6 +191,24 @@ class to get the behavior. Ask the core team to add the generic hook. Once it ex
 like any other. If two modules attach to the same hook, order is by manifest `priority` (higher first), then by
 module id, so behavior is deterministic.
 
+
+### Quests and scripts in a module
+
+A module creates its `Quest` or `Script` objects in `onEnable` (for example `new MyQuest()`). The stock loader sets a
+"current script" only while it runs a stock script's `main`, so a module quest has none: `getScriptFile()` is `null` and
+`reload()` of it only logs a warning (restart the server or reinstall the module to change it). Listeners, timers and
+quest states work as in a stock quest.
+
+Html for a module quest: the module `html` resource is not wired, and `showHtmlFile("x.htm")` looks under
+`data/scripts/<the quest's package path>/`, which a module does not have. What works: build the page as a string and send it
+with `NpcHtmlMessage.setHtml`, or pass a path that starts with `data/` (relative to the server folder, for example a stock
+page such as `data/html/villagemaster/30066.htm`).
+
+Class master link (adding a custom class change to a stock village master): in a `Script`, call `addFirstTalkId(<master npc id>)`.
+In `onFirstTalk`, read the stock page with `HtmCache`, add your link for players who qualify and return the text; for
+everyone else call `npc.showChatWindow(player)` and return `null`. The limit: the link is only on the master's first page.
+Pages the stock script builds after a click cannot be changed, and two modules with first-talk on the same NPC both fire,
+the last one wins.
 ## Community Board pages
 
 - Register a page with `registerBoard(handler)`. Commands are matched by prefix, so a command that starts with, or is the start of, a registered one is refused, and the module with it. Add its navigation button with `registerBoardTab(label, bypass)`; build the page from `navigation.html` and replace its `%navigation%` marker like the stock pages.
@@ -275,6 +293,11 @@ Healing covers successful instant `HEAL` effects of non-static skills, including
 recovery herbs, periodic healing, regeneration and HP redistribution are excluded. A skill with multiple heal effects
 may emit multiple callbacks. Keep callbacks quick and non-blocking; treat creatures as read-only observations.
 Registrations are tracked against your module and apply the same restart-based disable/removal rules as events.
+
+`context.damage().addLaunchListener((caster, skill, targets) -> ...)` is told when a cast really launches: its cost is
+paid and its effects are about to be applied, so a cast that was stunned, interrupted or aborted never reports
+(`ON_CREATURE_SKILL_USE` fires at cast start instead). `targets` may be empty for aura skills. It runs on the native
+thread: keep it quick. A listener that throws is logged and skipped.
 
 ## Reading your config
 
@@ -370,7 +393,7 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
 - `dependencies`, `conflicts`: startup validation, as above.
 - `resources`: your data directories, relative to your directory, given to the data loaders. Each entry is a
   folder (for example `data/items`), and the loader scans the `.xml` files in it. Glob patterns are not supported
-  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, pets, zones, routes and mapedits loaders read these today.
+  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, pets, zones, routes, mapedits, classes, playertemplates, skilltrees and enchantskilltrees loaders read these today.
   HTML is not wired as a resource root yet: build dialogue as a string in your script (`NpcHtmlMessage.setHtml`) for
   now. The data types below use the stock file formats:
   - `buylists`: one file per list, named by the list id like `data/buylists` (`1234.xml` or `0001234.xml`), with
@@ -388,6 +411,22 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
   - `routes`: NPC walking routes like `data/Routes.xml` (`<routes><route name repeat repeatStyle>`, with `<target>`
     rows), any `.xml` name, subfolders scanned. Key: the route name; a skipped route skips its targets too. This is not
     the bot route folder `data/routes` read by `RouteData`.
+  - `classes`: `<list><class id name race type parent mirror [playerOnly] [olympiad] [neverSubclassed]>` with optional
+    `<removedSkill id/>` children (xsd `customClasses.xsd`). Ids 197-255 only (59 slots); `race` is HUMAN, ELF, DARK_ELF,
+    ORC or DWARF; `type` is fighter, mage or summoner; `parent` is a stock class or a custom class defined earlier (0 for
+    none); `mirror` is the stock class whose categories, trainers, hennas, quest rewards, subclass rules and lobby look
+    the new class copies. `playerOnly` defaults to true (bots never take it); `olympiad="true"` lets it count as a hero
+    class; `neverSubclassed="true"` keeps it off the subclass list. `removedSkill` rows are taken out of the class's
+    skill tree, at class change and at login, and are inherited down the custom parent chain. Key: the class `id`; a
+    higher-priority module replaces a lower one. An undefined slot behaves as a parentless Human fighter.
+  - `playertemplates`, `skilltrees`, `enchantskilltrees`: stock formats (`data/stats/players`, `data/skillTrees`,
+    `data/EnchantSkillGroups`-style rows). `playertemplates` and `skilltrees` may only define custom classes; a custom class
+    with no template uses its mirror's. Key: class id (enchant rows: skill id and level).
+  - Class master (stock village masters): the html resource is not wired, so a module cannot replace a stock master's
+    page. A module script can still add its own link: `addFirstTalkId(<master npc id>, ...)`, and in `onFirstTalk` read the
+    stock page with `HtmCache` (`data/html/villagemaster/<id>.htm`), add the link for players who qualify and return it;
+    for everyone else call `npc.showChatWindow(player)` and return null. Limits: pages the stock script builds after the
+    first click cannot be changed, and two modules with first-talk on one NPC both fire, the last one wins.
   - `mapedits`: `<mapEdits>` files (no xsd), any `.xml` name, subfolders scanned, that hide or move stock data:
     `<skipSpawn npc x y z/>` (one fixed spawn line, written with x, y, z: the only entry that skips a fixed line, even
     inside a zoned block), `<skipSpawn npc zone/>` (that npc's area lines, written without x, y, z, in a spawn block with

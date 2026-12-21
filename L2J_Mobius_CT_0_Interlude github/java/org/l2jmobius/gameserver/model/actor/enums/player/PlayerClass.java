@@ -22,9 +22,12 @@ package org.l2jmobius.gameserver.model.actor.enums.player;
 
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.model.actor.enums.creature.Race;
 import org.l2jmobius.gameserver.model.actor.holders.player.ClassType;
@@ -143,10 +146,100 @@ public enum PlayerClass
 	DOOMCRYER(116, true, Race.ORC, WARCRYER),
 	
 	FORTUNE_SEEKER(117, false, Race.DWARF, BOUNTY_HUNTER),
-	MAESTRO(118, false, Race.DWARF, WARSMITH);
+	MAESTRO(118, false, Race.DWARF, WARSMITH),
+	
+	// Custom class slots a server module can define (see CustomClassData). Appended last so no enum ordinal moves. A slot has no meaning until a module defines it.
+	CUSTOM_197(197),
+	CUSTOM_198(198),
+	CUSTOM_199(199),
+	CUSTOM_200(200),
+	CUSTOM_201(201),
+	CUSTOM_202(202),
+	CUSTOM_203(203),
+	CUSTOM_204(204),
+	CUSTOM_205(205),
+	CUSTOM_206(206),
+	CUSTOM_207(207),
+	CUSTOM_208(208),
+	CUSTOM_209(209),
+	CUSTOM_210(210),
+	CUSTOM_211(211),
+	CUSTOM_212(212),
+	CUSTOM_213(213),
+	CUSTOM_214(214),
+	CUSTOM_215(215),
+	CUSTOM_216(216),
+	CUSTOM_217(217),
+	CUSTOM_218(218),
+	CUSTOM_219(219),
+	CUSTOM_220(220),
+	CUSTOM_221(221),
+	CUSTOM_222(222),
+	CUSTOM_223(223),
+	CUSTOM_224(224),
+	CUSTOM_225(225),
+	CUSTOM_226(226),
+	CUSTOM_227(227),
+	CUSTOM_228(228),
+	CUSTOM_229(229),
+	CUSTOM_230(230),
+	CUSTOM_231(231),
+	CUSTOM_232(232),
+	CUSTOM_233(233),
+	CUSTOM_234(234),
+	CUSTOM_235(235),
+	CUSTOM_236(236),
+	CUSTOM_237(237),
+	CUSTOM_238(238),
+	CUSTOM_239(239),
+	CUSTOM_240(240),
+	CUSTOM_241(241),
+	CUSTOM_242(242),
+	CUSTOM_243(243),
+	CUSTOM_244(244),
+	CUSTOM_245(245),
+	CUSTOM_246(246),
+	CUSTOM_247(247),
+	CUSTOM_248(248),
+	CUSTOM_249(249),
+	CUSTOM_250(250),
+	CUSTOM_251(251),
+	CUSTOM_252(252),
+	CUSTOM_253(253),
+	CUSTOM_254(254),
+	CUSTOM_255(255);
+	
+	private static final Logger LOGGER = Logger.getLogger(PlayerClass.class.getName());
+	
+	/** The first and last class id a module can define (ids are stored in TINYINT UNSIGNED columns). */
+	public static final int FIRST_CUSTOM_ID = 197;
+	public static final int LAST_CUSTOM_ID = 255;
+	
+	/**
+	 * What a module says about a custom class slot.
+	 * @param name the display name
+	 * @param race the race
+	 * @param mage {@code true} for a mage class
+	 * @param summoner {@code true} for a summoner class
+	 * @param parent the class it is a child of (a stock class, or a custom class defined earlier)
+	 * @param mirror the stock class it behaves like for categories, trainers, hennas, quest rewards and subclass rules
+	 * @param playerOnly {@code true} if bots never take the class
+	 * @param olympiad {@code true} if the class takes part in the Olympiad as its own hero class
+	 * @param neverSubclassed {@code true} if the class is never offered as somebody else's subclass
+	 * @param removedSkills ids of skills the class never keeps
+	 */
+	public record Definition(String name, Race race, boolean mage, boolean summoner, PlayerClass parent, PlayerClass mirror, boolean playerOnly, boolean olympiad, boolean neverSubclassed, Set<Integer> removedSkills)
+	{
+	}
 	
 	/** The Identifier of the Class */
 	private final int _id;
+	
+	/** {@code true} for the 59 custom slots, which read their {@link #_definition}. */
+	private final boolean _custom;
+	
+	/** What a module defined for this custom slot, {@code null} while undefined. */
+	private volatile Definition _definition;
 	
 	/** True if the class is a mage class */
 	private final boolean _isMage;
@@ -186,6 +279,7 @@ public enum PlayerClass
 	private PlayerClass(int id, boolean isMage, Race race, PlayerClass parent)
 	{
 		_id = id;
+		_custom = false;
 		_isMage = isMage;
 		_isSummoner = false;
 		_race = race;
@@ -208,6 +302,7 @@ public enum PlayerClass
 	private PlayerClass(int id, boolean isMage, boolean isSummoner, Race race, PlayerClass parent)
 	{
 		_id = id;
+		_custom = false;
 		_isMage = isMage;
 		_isSummoner = isSummoner;
 		_race = race;
@@ -220,13 +315,225 @@ public enum PlayerClass
 	}
 	
 	/**
+	 * Constructs a custom slot, which means nothing until {@link #define} is called.
+	 * @param id the class ID (197-255).
+	 */
+	private PlayerClass(int id)
+	{
+		_id = id;
+		_custom = true;
+		_isMage = false;
+		_isSummoner = false;
+		_race = Race.HUMAN;
+		_parentClass = null;
+	}
+	
+	/**
 	 * Retrieves the PlayerClass instance by its ID.
 	 * @param id the ID of the class to retrieve.
-	 * @return the PlayerClass instance corresponding to the given ID, or {@code null} if not found.
+	 * @return the PlayerClass instance corresponding to the given ID, or {@code null} if not found (a custom slot no module defined is not found).
 	 */
 	public static PlayerClass getPlayerClass(int id)
 	{
+		final PlayerClass playerClass = _classMap.get(id);
+		return ((playerClass == null) || playerClass.isDefined()) ? playerClass : null;
+	}
+	
+	/**
+	 * For a class id read from a saved character: also returns a custom slot no module defines now (its module is off), which behaves as a parentless Human fighter.
+	 * @param id the saved class id
+	 * @return the slot, or {@code null} if no class or slot has the id
+	 */
+	public static PlayerClass forSaved(int id)
+	{
 		return _classMap.get(id);
+	}
+	
+	/**
+	 * @return every stock class and every defined custom class, in id order
+	 */
+	public static List<PlayerClass> definedValues()
+	{
+		final List<PlayerClass> list = new ArrayList<>(PlayerClass.values().length);
+		for (PlayerClass playerClass : PlayerClass.values())
+		{
+			if (playerClass.isDefined())
+			{
+				list.add(playerClass);
+			}
+		}
+		
+		return list;
+	}
+	
+	/**
+	 * Defines this custom slot (called by CustomClassData at startup, before any data that uses classes loads).
+	 * @param definition what the module says about the slot
+	 * @throws IllegalStateException if this is a stock class or the slot is already defined
+	 */
+	public synchronized void define(Definition definition)
+	{
+		if (!_custom || (_definition != null))
+		{
+			throw new IllegalStateException(name() + " cannot be defined");
+		}
+		
+		_definition = definition;
+		definition.parent().addNextClass(this);
+	}
+	
+	/**
+	 * Makes this custom slot undefined again (a higher-priority module replaces it, reload, tests). Children defined under it keep pointing at it.
+	 */
+	public synchronized void undefine()
+	{
+		final Definition definition = _definition;
+		if (definition != null)
+		{
+			definition.parent()._nextClasses.remove(this);
+			_definition = null;
+		}
+	}
+	
+	/**
+	 * Makes every custom slot undefined again (reload and tests).
+	 */
+	public static synchronized void clearCustomClasses()
+	{
+		for (PlayerClass playerClass : PlayerClass.values())
+		{
+			playerClass.undefine();
+		}
+	}
+	
+	/**
+	 * @return {@code true} for the 59 custom slots (ids 197-255), defined or not
+	 */
+	public boolean isCustomSlot()
+	{
+		return _custom;
+	}
+	
+	/**
+	 * @return {@code true} for a stock class and for a custom slot a module defined; {@code false} for a custom slot no module defines
+	 */
+	public boolean isDefined()
+	{
+		return !_custom || (_definition != null);
+	}
+	
+	/**
+	 * @return the module's definition of a defined custom slot, {@code null} for a stock class or an undefined slot
+	 */
+	public Definition getDefinition()
+	{
+		return _definition;
+	}
+	
+	/**
+	 * @return {@code true} if bots never take this class: the definition's flag for a custom class (default true), always for an undefined slot, {@code false} for a stock class
+	 */
+	public boolean isPlayerOnly()
+	{
+		if (!_custom)
+		{
+			return false;
+		}
+		
+		final Definition definition = _definition;
+		return (definition == null) || definition.playerOnly();
+	}
+	
+	/**
+	 * @return the stock class this class behaves like for categories, trainers, hennas, quest rewards and subclass rules: itself for a stock class, the definition's mirror for a custom class, Human Fighter for an undefined slot
+	 */
+	public PlayerClass getMirror()
+	{
+		if (!_custom)
+		{
+			return this;
+		}
+		
+		final Definition definition = _definition;
+		return (definition == null) ? FIGHTER : definition.mirror();
+	}
+	
+	/**
+	 * @return {@code true} if this custom class takes part in the Olympiad as its own hero class (stock classes use the fixed hero list)
+	 */
+	public boolean isOlympiadClass()
+	{
+		final Definition definition = _definition;
+		return (definition != null) && definition.olympiad();
+	}
+	
+	/**
+	 * @return {@code true} if this custom class is never offered as somebody else's subclass (stock: false, the village master has its own list)
+	 */
+	public boolean isNeverSubclassed()
+	{
+		final Definition definition = _definition;
+		return (definition != null) && definition.neverSubclassed();
+	}
+	
+	/**
+	 * @param skillId a skill id
+	 * @return {@code true} if a module said this custom class, or a custom class it descends from, never keeps the skill
+	 */
+	public boolean isRemovedSkill(int skillId)
+	{
+		for (PlayerClass playerClass = this; (playerClass != null) && playerClass._custom; playerClass = playerClass.getParent())
+		{
+			final Definition definition = playerClass._definition;
+			if ((definition != null) && definition.removedSkills().contains(skillId))
+			{
+				return true;
+			}
+		}
+		
+		return false;
+	}
+	
+	/**
+	 * @return the skill ids a module said this class, or a custom class it descends from, never keeps; empty for a stock class
+	 */
+	public Set<Integer> getRemovedSkills()
+	{
+		final Set<Integer> removed = new HashSet<>();
+		for (PlayerClass playerClass = this; (playerClass != null) && playerClass._custom; playerClass = playerClass.getParent())
+		{
+			final Definition definition = playerClass._definition;
+			if (definition != null)
+			{
+				removed.addAll(definition.removedSkills());
+			}
+		}
+		
+		return removed;
+	}
+	
+	/**
+	 * Logs one warning for a character whose saved class is a custom slot no module defines now.
+	 * @param characterName the character, for the log
+	 * @param classIds its saved active and base class ids
+	 */
+	public static void warnUndefined(String characterName, int... classIds)
+	{
+		final StringBuilder undefined = new StringBuilder();
+		for (int classId : classIds)
+		{
+			final PlayerClass playerClass = _classMap.get(classId);
+			if ((playerClass != null) && !playerClass.isDefined() && (undefined.indexOf(" " + classId + " ") < 0))
+			{
+				undefined.append(' ').append(classId).append(' ');
+			}
+		}
+		
+		if (undefined.length() > 0)
+		{
+			// shortcut: an undefined class acts as a parentless Human fighter (mirror Human Fighter, its template and skill tree); a character whose module is off is not migrated and its saved class id is never rewritten; upgrade if servers need a fallback class to move such characters to.
+			LOGGER.warning("Character " + characterName + " has class" + undefined.toString().replace("  ", ", ") + "which no enabled module defines; it acts as a Human fighter until the module is enabled again, and its saved class is kept.");
+		}
 	}
 	
 	/**
@@ -244,7 +551,8 @@ public enum PlayerClass
 	 */
 	public boolean isMage()
 	{
-		return _isMage;
+		final Definition definition = _definition;
+		return _custom ? ((definition != null) && definition.mage()) : _isMage;
 	}
 	
 	/**
@@ -253,7 +561,8 @@ public enum PlayerClass
 	 */
 	public boolean isSummoner()
 	{
-		return _isSummoner;
+		final Definition definition = _definition;
+		return _custom ? ((definition != null) && definition.summoner()) : _isSummoner;
 	}
 	
 	/**
@@ -262,7 +571,8 @@ public enum PlayerClass
 	 */
 	public Race getRace()
 	{
-		return _race;
+		final Definition definition = _definition;
+		return ((definition != null) ? definition.race() : _race);
 	}
 	
 	/**
@@ -272,17 +582,18 @@ public enum PlayerClass
 	 */
 	public boolean childOf(PlayerClass id)
 	{
-		if (_parentClass == null)
+		final PlayerClass parent = getParent();
+		if (parent == null)
 		{
 			return false;
 		}
 		
-		if (_parentClass == id)
+		if (parent == id)
 		{
 			return true;
 		}
 		
-		return _parentClass.childOf(id);
+		return parent.childOf(id);
 	}
 	
 	/**
@@ -292,7 +603,7 @@ public enum PlayerClass
 	 */
 	public boolean isOfRace(Race race)
 	{
-		return _race == race;
+		return getRace() == race;
 	}
 	
 	/**
@@ -312,16 +623,16 @@ public enum PlayerClass
 		{
 			case FIGTHER:
 			{
-				return !_isMage;
+				return !isMage();
 			}
 			case PRIEST:
 			{
-				if (!_isMage)
+				if (!isMage())
 				{
 					return false;
 				}
 				
-				if (_priestSet.contains(this))
+				if (_priestSet.contains(getMirror()))
 				{
 					return true;
 				}
@@ -330,7 +641,7 @@ public enum PlayerClass
 			}
 			default:
 			{
-				if (_isMage && !_priestSet.contains(this))
+				if (isMage() && !_priestSet.contains(getMirror()))
 				{
 					return true;
 				}
@@ -356,12 +667,13 @@ public enum PlayerClass
 	 */
 	public int level()
 	{
-		if (_parentClass == null)
+		final PlayerClass parent = getParent();
+		if (parent == null)
 		{
 			return 0;
 		}
 		
-		return 1 + _parentClass.level();
+		return 1 + parent.level();
 	}
 	
 	/**
@@ -370,7 +682,8 @@ public enum PlayerClass
 	 */
 	public PlayerClass getParent()
 	{
-		return _parentClass;
+		final Definition definition = _definition;
+		return (definition != null) ? definition.parent() : _parentClass;
 	}
 	
 	/**
@@ -379,9 +692,10 @@ public enum PlayerClass
 	 */
 	public PlayerClass getRootClass()
 	{
-		if (_parentClass != null)
+		final PlayerClass parent = getParent();
+		if (parent != null)
 		{
-			return _parentClass.getRootClass();
+			return parent.getRootClass();
 		}
 		
 		return this;

@@ -84,7 +84,7 @@ final class P110LobbyPackets
 		buffer.writeInt(0);
 		buffer.writeInt(character.getSex());
 		buffer.writeInt(character.getRace());
-		buffer.writeInt(character.getBaseClassId());
+		buffer.writeInt(P110CharacterAppearance.visualBaseClass(character.getBaseClassId()));
 		buffer.writeInt(1);
 		buffer.writeInt(character.getX());
 		buffer.writeInt(character.getY());

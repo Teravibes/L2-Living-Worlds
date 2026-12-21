@@ -506,7 +506,7 @@ game/data/stats/skills/02300-02399.xml
 game/data/stats/npcs/13000-13099.xml
 # Hot hunting 2.0 (feature/hot-hunting-v2): new module.ini settings HotHunting (Classic by default), HotPickRisk, HotRunRisk; new
 # log LivingPopulation-hot-hunting.log. module.ini, LivingPopulationModule.java and tools/l2admin/index.html are already listed below.
-# Town conversations (hot hunting 2.0 phase 4, on by default): new module.ini settings TownTalk, TownTalkChancePercent,
+# Town conversations (hot hunting 2.0 phase 4, off by default in this release): new module.ini settings TownTalk, TownTalkChancePercent,
 # TownTalkPairCooldownSeconds, TownTalkBotCooldownSeconds, TownTalkTownGapSeconds, and the brain's TOWNTALK lines (the
 # brain_service folder is already listed below). The prewritten talk lines are new:
 game/data/living/lines/talk.close.txt
@@ -522,6 +522,18 @@ game/data/living/lines/talk.reply.drop.txt
 game/data/living/lines/talk.reply.levelup.txt
 game/data/living/lines/talk.reply.small.txt
 game/data/living/lines/talk.reply.zone.txt
+# Module custom classes (public PR 273): modules can define new player classes (ids 197-255) and create quests. The xsd
+# files accept the new class ids and the new classes resource; the three scripts skip module-only classes and read
+# the class tier instead of a fixed id. hennaList.xsd is already listed above. PRs 274 to 277 are jar only.
+game/data/xsd/classList.xsd
+game/data/xsd/customClasses.xsd
+game/data/xsd/initialEquipment.xsd
+game/data/xsd/initialShortcuts.xsd
+game/data/xsd/playerTemplate.xsd
+game/data/xsd/skillTrees.xsd
+game/data/scripts/ai/others/ClassMaster/ClassMaster.java
+game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
+game/data/scripts/handlers/chat/commands/admin/AdminSkill.java
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and

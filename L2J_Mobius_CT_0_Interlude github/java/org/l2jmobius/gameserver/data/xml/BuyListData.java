@@ -33,6 +33,7 @@ import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.commons.util.IXmlReader;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.managers.FakePlayerGearFilter;
+import org.l2jmobius.gameserver.model.buylist.BuyListBots;
 import org.l2jmobius.gameserver.model.buylist.BuyListHolder;
 import org.l2jmobius.gameserver.model.buylist.Product;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
@@ -151,6 +152,8 @@ public class BuyListData implements IXmlReader
 				if ("list".equalsIgnoreCase(node.getNodeName()))
 				{
 					final BuyListHolder buyList = new BuyListHolder(buyListId);
+					final Node botsAttr = (node.getAttributes() == null) ? null : node.getAttributes().getNamedItem("bots");
+					buyList.setBotsAllowed(BuyListBots.fromAttribute((botsAttr == null) ? null : botsAttr.getNodeValue()));
 					for (Node list_node = node.getFirstChild(); list_node != null; list_node = list_node.getNextSibling())
 					{
 						if ("item".equalsIgnoreCase(list_node.getNodeName()))

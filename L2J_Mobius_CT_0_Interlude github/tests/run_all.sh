@@ -77,6 +77,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/managers/PhantomEncounterBuffs.java"
 	"java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
 	"java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
+	"java/org/l2jmobius/gameserver/model/buylist/BuyListBots.java"
 	"java/org/l2jmobius/gameserver/model/stats/HitChance.java"
 	"java/org/l2jmobius/gameserver/modules/Json.java"
 	"java/org/l2jmobius/gameserver/modules/OutcomeResist.java"
@@ -352,6 +353,7 @@ JAVA_MAIN_CLASSES=(
 	"EnchantRatesTest"
 	"AbnormalMezGroupTest"
 	"PlayerGearRulesTest"
+	"BuyListBotsTest"
 	"GiveItemsTest"
 	"EnchantValueTest"
 )

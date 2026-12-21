@@ -117,6 +117,10 @@ public class FakePlayerGearFilter
 			final List<Shelf> buyLists = new ArrayList<>();
 			for (BuyListHolder holder : BuyListData.getInstance().getBuyLists())
 			{
+				if (!holder.isBotsAllowed())
+				{
+					continue; // bots="false": its items are not bot-obtainable through this list
+				}
 				final List<Integer> sold = new ArrayList<>();
 				for (Product product : holder.getProducts())
 				{

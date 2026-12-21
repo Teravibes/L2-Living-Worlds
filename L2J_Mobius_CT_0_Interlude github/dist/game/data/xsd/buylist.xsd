@@ -30,6 +30,7 @@
 					</xs:complexType>
 				</xs:element>
 			</xs:sequence>
+			<xs:attribute name="bots" type="xs:boolean" use="optional" default="true" />
 		</xs:complexType>
 	</xs:element>
 </xs:schema>

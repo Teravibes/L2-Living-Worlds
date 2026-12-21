@@ -295,6 +295,13 @@ public class LivingCraftingTest extends LivingTestFixtures
 		final MerchantPlanner.Plan own = MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices, Map.of(1458, 5L), false);
 		check("without the fallback it crafts only what its crystals cover", (own.crafts() == 5L) && (own.ownCrystals() == 5L) && (own.cost() == (5L * 825L)));
 		check("and nothing without crystals", MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices, Map.of(), false) == null);
+		// The town's stock between its own crystals and the fixed price: hunters' crystals are bought first, paid to them.
+		final MerchantPlanner.Plan stocked = MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices, Map.of(1458, 5L), Map.of(1458, 4L), Map.of(1458, 650L), true);
+		check("the stock's crystals go in after its own and before the fixed price", (stocked.crafts() == 13L) && (stocked.ownCrystals() == 5L) && (stocked.stockCrystals() == 4L) && (stocked.cost() == ((9L * 825L) + (4L * 1421L))));
+		final MerchantPlanner.Plan stockOnly = MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices, Map.of(), Map.of(1458, 20L), Map.of(1458, 650L), false);
+		check("without the fallback the stock still feeds it", (stockOnly.crafts() == 13L) && (stockOnly.stockCrystals() == 13L) && (stockOnly.cost() == (13L * 825L)));
+		check("a stock it cannot pay for is left alone", MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 1000L, prices, Map.of(), Map.of(1458, 20L), Map.of(1458, 650L), false) == null);
+		check("a stock with no price is left alone", MerchantPlanner.decide(ShotCrafting.bit(ssD), 45, wanted, Map.of(), 2.0, 100L, 10_000_000L, prices, Map.of(), Map.of(1458, 20L), Map.of(), false) == null);
 	}
 
 	static void testRecipeGoals()

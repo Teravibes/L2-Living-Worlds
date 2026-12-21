@@ -69,6 +69,8 @@ final class LivingPopulationColdResolver
 		boolean hotPartyPulls();
 		Map<Long, Long> inviteRollAt();
 		Map<String, Double> killMoney();
+		/** @return the town stock and its prices (swept items are valued at what the economy pays for them), null before it loads */
+		ColdLife.Storage storage();
 		boolean partyHealers();
 		Map<Long, List<ColdBot>> partyMembers();
 		boolean partyOn();
@@ -2465,14 +2467,62 @@ final class LivingPopulationColdResolver
 			return npcId -> 0.0;
 		}
 		final boolean member = ColdLife.isMemberNow(bot);
-		return npcId -> _host.killMoney().computeIfAbsent(npcId + "|" + level + '|' + spoiler + '|' + member + '|' + (_host.gear() != null), key ->
+		final boolean priced = _host.storage() != null; // swept items priced by the town stock once it is loaded
+		return npcId -> _host.killMoney().computeIfAbsent(npcId + "|" + level + '|' + spoiler + '|' + member + '|' + (_host.gear() != null) + '|' + priced, key ->
 		{
 			final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
 			if (template == null)
 			{
 				return 0.0;
 			}
-			final DropYield.Items plain = dropItems(_host.gear());
+			final DropYield.Items vendor = dropItems(_host.gear());
+			final ColdLife.Storage storage = _host.storage();
+			final DropYield.Items plain = (storage == null) ? vendor : new DropYield.Items()
+			{
+				@Override
+				public long sellPrice(int itemId)
+				{
+					return vendor.sellPrice(itemId);
+				}
+
+				@Override
+				public long spoilPrice(int itemId)
+				{
+					// What the bot is paid for a swept item: the town trader's price, or the market price when hunters list their
+					// own loot and are paid as it sells; never below what a vendor gives.
+					final long base = vendor.sellPrice(itemId);
+					if (base <= 0L)
+					{
+						return base;
+					}
+					final long paid = storage.huntersOwnLoot() ? storage.stockPrice(itemId) : storage.traderPrice(itemId);
+					return Math.max(base, paid);
+				}
+
+				@Override
+				public boolean herb(int itemId)
+				{
+					return vendor.herb(itemId);
+				}
+
+				@Override
+				public boolean carried(int itemId)
+				{
+					return vendor.carried(itemId);
+				}
+
+				@Override
+				public boolean neverDrops(int itemId)
+				{
+					return vendor.neverDrops(itemId);
+				}
+
+				@Override
+				public boolean single(int itemId)
+				{
+					return vendor.single(itemId);
+				}
+			};
 			final ItemTemplate ancient = ItemData.getInstance().getTemplate(SevenSignsRules.ANCIENT_ADENA);
 			final long ancientPrice = (ancient == null) ? 0L : ancient.getReferencePrice();
 			final DropYield.Items items = !member ? plain : new DropYield.Items()
@@ -2482,6 +2532,12 @@ final class LivingPopulationColdResolver
 				{
 					final long stone = SevenSignsRules.stoneSalePrice(itemId, ancientPrice);
 					return (stone >= 0L) ? stone : plain.sellPrice(itemId);
+				}
+
+				@Override
+				public long spoilPrice(int itemId)
+				{
+					return plain.spoilPrice(itemId);
 				}
 
 				@Override

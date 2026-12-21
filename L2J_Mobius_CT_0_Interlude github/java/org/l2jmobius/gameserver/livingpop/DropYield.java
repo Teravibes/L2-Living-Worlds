@@ -119,6 +119,15 @@ public final class DropYield
 		long sellPrice(int itemId);
 
 		/**
+		 * @param itemId an item a spoiler sweeps
+		 * @return what the bot gets for one it swept: as {@link #sellPrice} unless the economy pays more for it
+		 */
+		default long spoilPrice(int itemId)
+		{
+			return sellPrice(itemId);
+		}
+
+		/**
 		 * @param itemId an item
 		 * @return whether it is a herb (dropped but used on the spot, never carried)
 		 */
@@ -206,9 +215,17 @@ public final class DropYield
 			}
 		}
 		double loot = 0;
-		for (Map.Entry<Integer, Double> entry : counts(drops, spoils, spoiler, monsterLevel, killerLevel, rates, items).entrySet())
+		for (Map.Entry<Integer, Double> entry : counts(drops, List.of(), false, monsterLevel, killerLevel, rates, items).entrySet())
 		{
 			loot += entry.getValue() * items.sellPrice(entry.getKey());
+		}
+		if (spoiler)
+		{
+			// Swept items at what the bot really gets for them (the town's trader or the market), not the vendor's half price.
+			for (Map.Entry<Integer, Double> entry : counts(List.of(), spoils, true, monsterLevel, killerLevel, rates, items).entrySet())
+			{
+				loot += entry.getValue() * items.spoilPrice(entry.getKey());
+			}
 		}
 		return new Yield(adena, loot);
 	}

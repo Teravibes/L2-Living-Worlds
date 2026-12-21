@@ -5047,6 +5047,7 @@ public class LivingPopulationManager
 		@Override public boolean hotPartyPulls() { return _hotPartyPulls; }
 		@Override public Map<Long, Long> inviteRollAt() { return _inviteRollAt; }
 		@Override public Map<String, Double> killMoney() { return _killMoney; }
+		@Override public ColdLife.Storage storage() { return _storage; }
 		@Override public boolean partyHealers() { return _partyHealers; }
 		@Override public Map<Long, List<ColdBot>> partyMembers() { return _partyMembers; }
 		@Override public boolean partyOn() { return _partyOn; }
@@ -7877,6 +7878,10 @@ public class LivingPopulationManager
 			};
 		}, now);
 		_stateFiles.saveMarketPrices();
+		if (moves > 0)
+		{
+			_killMoney.clear(); // swept items are valued at the market price: zone income is worked out again at the new prices
+		}
 		LOGGER.info("LivingPopulation: market review moved " + moves + " price(s); " + _market.factors().size() + " item(s) off today's price.");
 	}
 

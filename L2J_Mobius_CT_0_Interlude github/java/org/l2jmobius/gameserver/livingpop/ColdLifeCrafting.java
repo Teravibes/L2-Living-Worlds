@@ -260,7 +260,7 @@ final class ColdLifeCrafting
 		final ShotCrafting.Recipe learn = MerchantPlanner.recipeToLearn(bot.getRecipes(), bot.getLevel(), wanted);
 		final boolean learnable = (learn != null) && (bot.getAdena() >= (shop.recipePrice(learn.recipeItemId()) + reserve)) && (shop.recipeTown(learn.recipeItemId(), town.name()) != null);
 		final Map<Integer, Long> held = heldShots(bot, shop);
-		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve, shop.prices(), ownCrystals(bot, context), shop.crystalFallback());
+		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve, shop.prices(), ownCrystals(bot, context), stockCrystals(town, context), stockCrystalPrices(context), shop.crystalFallback());
 		final boolean gearWork = !learnable && (plan == null) && trade.gear() && gearWorkPending(bot, shop, now, reserve, context);
 		if (!learnable && (plan == null) && !gearWork)
 		{
@@ -299,6 +299,44 @@ final class ColdLifeCrafting
 			}
 		}
 		return own;
+	}
+
+	/** @return crystal item to how many of it the town's stock holds that a bot may buy (hunters' listings and the trader's stock) */
+	private static Map<Integer, Long> stockCrystals(Town town, Context context)
+	{
+		final Storage storage = context.storage();
+		if ((storage == null) || (town == null))
+		{
+			return Map.of();
+		}
+		final Map<Integer, Long> stock = new HashMap<>();
+		for (int grade = 1; grade <= 5; grade++)
+		{
+			final int crystal = Crystallizer.Yield.crystalItem(grade);
+			final long count = storage.stockFor(town.name(), crystal);
+			if (count > 0L)
+			{
+				stock.put(crystal, count);
+			}
+		}
+		return stock;
+	}
+
+	/** @return crystal item to what the town's stock asks a bot for one */
+	private static Map<Integer, Long> stockCrystalPrices(Context context)
+	{
+		final Storage storage = context.storage();
+		if (storage == null)
+		{
+			return Map.of();
+		}
+		final Map<Integer, Long> prices = new HashMap<>();
+		for (int grade = 1; grade <= 5; grade++)
+		{
+			final int crystal = Crystallizer.Yield.crystalItem(grade);
+			prices.put(crystal, storage.stockPrice(crystal));
+		}
+		return prices;
 	}
 
 	/** @return whether it took the plan's own crystals out of its bag (always true when the plan uses none) */
@@ -427,7 +465,7 @@ final class ColdLifeCrafting
 		// bought and crafted in Giran, where the materials are sold, a small one wherever it shops. Before, a batch of
 		// MerchantIsleMinCrafts or more took a gatekeeper to Devil's Isle, sat there MerchantCraftMinutes and read a scroll back.
 		final Map<Integer, Long> held = heldShots(bot, shop);
-		final MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve, shop.prices(), ownCrystals(bot, context), shop.crystalFallback());
+		MerchantPlanner.Plan plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve, shop.prices(), ownCrystals(bot, context), stockCrystals(town, context), stockCrystalPrices(context), shop.crystalFallback());
 		if (plan == null)
 		{
 			return trade.gear() && gearTrip(bot, town, now, context, events, reserve);
@@ -435,6 +473,21 @@ final class ColdLifeCrafting
 		if ((plan.crafts() >= shop.isleMinCrafts()) && !MATERIALS_TOWN.equals(town.name()))
 		{
 			return hop(bot, town, MATERIALS_TOWN, "the materials for " + DecisionLog.num(plan.shots()) + " shots", now, context, events);
+		}
+		if (plan.stockCrystals() > 0L)
+		{
+			// The crystals hunters and the trader listed here are bought first (paid to their owners, into its bag); then the
+			// plan is made again with them as its own, so a stock that moved meanwhile only shrinks the crafts or falls back.
+			final long bought = context.storage().buyStock(bot, town.name(), plan.crystalItem(), plan.stockCrystals());
+			if (bought > 0L)
+			{
+				events.add(new DecisionLog.Event(null, "Bought " + DecisionLog.num(bought) + " crystals (item " + plan.crystalItem() + ") from " + town.name() + "'s stock for the shots"));
+			}
+			plan = MerchantPlanner.decide(bot.getRecipes(), bot.getLevel(), wanted, held, shop.hoursOfStock(), shop.maxCrafts(), bot.getAdena() - reserve, shop.prices(), ownCrystals(bot, context), shop.crystalFallback());
+			if (plan == null)
+			{
+				return false; // what it bought waits in its bag for the next batch
+			}
 		}
 		if (!useOwnCrystals(bot, plan, town.name(), events))
 		{

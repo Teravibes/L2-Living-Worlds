@@ -333,6 +333,11 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/FlagTrainRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/HotFightRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/HotFightLearning.java" \
+            "java/org/l2jmobius/gameserver/livingpop/TownTalk.java" \
+            "java/org/l2jmobius/gameserver/livingpop/TownWays.java" \
+            "java/org/l2jmobius/gameserver/livingpop/TownLanes.java" \
+            "java/org/l2jmobius/gameserver/livingpop/CounterSpots.java" \
             "java/org/l2jmobius/gameserver/livingpop/EventDraftPick.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChatter.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingLines.java" \
@@ -459,6 +464,8 @@ jobs:
           java -cp build/test-classes PartyRoomRulesTest
           java -cp build/test-classes FlagTrainRulesTest
           java -cp build/test-classes HotFightRulesTest
+          java -cp build/test-classes HotFightLearningTest
+          java -cp build/test-classes TownTalkTest
           java -cp build/test-classes EventDraftPickTest
           java -cp build/test-classes LivingChatterTest
           java -cp build/test-classes LivingLinesTest

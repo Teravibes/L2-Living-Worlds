@@ -1286,6 +1286,28 @@ final class LivingPopulationSocial
 		return true;
 	}
 
+	/**
+	 * A clan mate's answer to a real player in clan chat (FPC-761): said at once to the real members online, with no wait after the clan's last
+	 * line, and the clan's own chatter waits after it as after any clan line.
+	 */
+	void answerInClan(ColdBot bot, Player live, String text)
+	{
+		final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
+		if (clan == null)
+		{
+			return;
+		}
+		final CreatureSay packet = new CreatureSay(live, ChatType.CLAN, bot.getName(), text);
+		for (Player member : clan.getOnlineMembers(0))
+		{
+			if (isHuman(member))
+			{
+				member.sendPacket(packet);
+			}
+		}
+		_clanChatAt.put(clan.getId(), System.currentTimeMillis());
+	}
+
 	Map<String, String> chatBlanks(ColdBot bot, int level, PlayerClass playerClass)
 	{
 		final Map<String, String> blanks = new HashMap<>();
@@ -1421,6 +1443,11 @@ final class LivingPopulationSocial
 				LivingGifts.ask(live.getObjectId(), sender, wear);
 			}
 			return true;
+		}
+		if (LivingClanDesk.chatWhisper(sender, bot, text))
+		{
+			sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+			return true; // a clanless bot asked into the sender's clan, or their yes to its offer (FPC-760): it answers itself
 		}
 		final LivingClans clans = _host.clans();
 		if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()) && (LivingChat.asksToJoinClan(text) || (answersRecruiting(bot) && LivingChat.asksToJoin(text))))

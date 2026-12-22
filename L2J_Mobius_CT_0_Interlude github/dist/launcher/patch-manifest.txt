@@ -582,3 +582,19 @@ game/data/scripts/custom/events/TeamVsTeam/TvT.java
 # warehouse gear, clan goals, raid loot to the clan warehouse). Code is in the jar. clans.ini (new PlayerClan* keys),
 # LivingPopulationModule.java (the tab), MODULE.md and tools/l2admin/index.html are already listed above. New file at
 # runtime: game/log/LivingPopulation-player-clans.txt.
+# Clan recruiting in chat (FPC-760) and clan chat answers (FPC-761): a clan's recruiting line in shout or trade chat gets
+# whispered offers from fitting clanless bots, a whispered "join my clan" asks a bot, and clan bots answer the player in
+# clan chat. Warehouse Give now works on a bot in the world. Code is in the jar. clans.ini (new PlayerClanChatRecruit,
+# PlayerClanRecruitOffers, PlayerClanRecruitAdMinutes), module.ini (new ClanChatReplies, ClanChatMaxAnswers),
+# LivingPopulationModule.java, MODULE.md, tools/l2admin/index.html and the brain_service folder (CLANCHAT lines) are
+# already listed. The prewritten clan chat lines are new:
+game/data/living/lines/clan.reply.bye.txt
+game/data/living/lines/clan.reply.hello.txt
+game/data/living/lines/clan.reply.help.no.txt
+game/data/living/lines/clan.reply.help.yes.txt
+game/data/living/lines/clan.reply.news.txt
+game/data/living/lines/clan.reply.party.no.txt
+game/data/living/lines/clan.reply.party.yes.txt
+game/data/living/lines/clan.reply.question.txt
+game/data/living/lines/clan.reply.talk.txt
+game/data/living/lines/clan.reply.thanks.txt

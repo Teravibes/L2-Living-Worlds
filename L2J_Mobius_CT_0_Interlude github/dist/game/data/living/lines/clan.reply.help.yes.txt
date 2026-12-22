@@ -1,0 +1,21 @@
+# lines/clan.reply.help.yes.txt (a clan mate can come help the player; blanks: {player} {zone})
+warm | where are u {player}? coming!
+warm | omg hold on, where?
+warm | omw! where u at?
+warm | hang in there {player}, coming
+warm | on my way, tell me where
+quiet | where?
+quiet | omw
+quiet | where at
+quiet | coming
+quiet | inv me, ill come
+blunt | where
+blunt | where are u, ill come
+blunt | omw, dont die
+blunt | who is it? where?
+blunt | coming from {zone}, hold
+polite | where are you {player}? i'll come
+polite | tell me where and i'll come help
+polite | on my way, invite me so i can find you
+polite | hold on {player}, i'm coming
+polite | i can help, where are you?

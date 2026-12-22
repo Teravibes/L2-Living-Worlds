@@ -907,6 +907,12 @@ final class LivingPopulationLifecycle
 			}
 
 			@Override
+			public boolean takesClanRecruit(Player speaker, String text)
+			{
+				return LivingClanDesk.chatAd(speaker, text);
+			}
+
+			@Override
 			public boolean takesOfferYes(String speakerName, String text)
 			{
 				return (speakerName != null) && (text != null) && !text.isBlank() && _host.takeShoutYes(speakerName, text);

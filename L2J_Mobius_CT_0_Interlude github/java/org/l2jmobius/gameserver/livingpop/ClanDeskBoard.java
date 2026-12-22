@@ -401,7 +401,7 @@ final class ClanDeskBoard
 			html.append(button("Dismiss", COMMAND + " act kickask " + member.id() + " " + view.args(), 120, false));
 		}
 		html.append("</td></tr></table>");
-		hint(html, "Give it gear by putting the piece in the clan warehouse (Warehouse tab), or trade it the piece and whisper it \"wear it\". A bot that is in the world takes warehouse gear the next time it is out of the world.");
+		hint(html, "Give it gear by putting the piece in the clan warehouse (Warehouse tab), or trade it the piece and whisper it \"wear it\". Give in the Warehouse tab works on a bot in the world too.");
 	}
 
 	/** The confirmation of a dismissal: the bot's name and two buttons. */
@@ -513,7 +513,7 @@ final class ClanDeskBoard
 			html.append("<br><table width=").append(WIDTH).append("><tr><td align=center>No gear in the clan warehouse. Deposit pieces at a warehouse keeper and they show here.</td></tr></table>");
 		}
 		pager(html, view, page, pages, all.size(), "piece(s)");
-		hint(html, "Give hands the piece to the bot shown, who puts it on. A bot that is in the world right now takes gear only once it is back out. With the setting on, bots also take what they gain from on their own, and a bot puts the gear it outgrows back in for a clanmate.");
+		hint(html, "Give hands the piece to the bot shown, who puts it on, also when it is in the world right now. With the setting on, bots also take what they gain from on their own, and a bot puts the gear it outgrows back in for a clanmate.");
 	}
 
 	// ===== Goals =====

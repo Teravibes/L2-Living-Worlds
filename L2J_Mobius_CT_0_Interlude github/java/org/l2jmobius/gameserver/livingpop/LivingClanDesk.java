@@ -53,6 +53,7 @@ import org.l2jmobius.gameserver.model.clan.ClanAccess;
 import org.l2jmobius.gameserver.model.clan.ClanMember;
 import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
+import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 
@@ -104,16 +105,19 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 	 * @param treasuryPercent PlayerClanGoalTreasuryPercent: the most of the treasury one goal spends in one clan pass
 	 * @param recruitWaitMs PlayerClanRecruitWaitHours: how long a bot that was asked to join is not asked again
 	 * @param raidRange PlayerClanRaidLootRange: how near the boss a raider counts for the loot rule's majority
+	 * @param chatRecruit PlayerClanChatRecruit: bots answer a player's clan recruiting in shout and trade chat and a whispered invite (FPC-760)
+	 * @param recruitOffers PlayerClanRecruitOffers: the most bots that whisper an offer to one recruiting line
+	 * @param adGapMs PlayerClanRecruitAdMinutes: a clan's recruiting lines in this long after one bots answered get no new answers
 	 */
-	public record Settings(boolean on, boolean share, PlayerClanRules.LootMode loot, double treasuryPercent, long recruitWaitMs, int raidRange)
+	public record Settings(boolean on, boolean share, PlayerClanRules.LootMode loot, double treasuryPercent, long recruitWaitMs, int raidRange, boolean chatRecruit, int recruitOffers, long adGapMs)
 	{
-		public static final Settings DEFAULTS = new Settings(true, false, PlayerClanRules.LootMode.RETAIL, 20.0, TimeUnit.HOURS.toMillis(24), 3000);
+		public static final Settings DEFAULTS = new Settings(true, false, PlayerClanRules.LootMode.RETAIL, 20.0, TimeUnit.HOURS.toMillis(24), 3000, true, 3, TimeUnit.MINUTES.toMillis(10));
 
 		/** @return the settings in clans.ini, each key missing at its default */
 		static Settings read(ConfigReader c)
 		{
 			final Settings d = DEFAULTS;
-			return new Settings(c.getBoolean("PlayerClanDesk", d.on()), c.getBoolean("PlayerClanShareGear", d.share()), PlayerClanRules.LootMode.of(c.getString("PlayerClanRaidLoot", d.loot().name())), Math.max(0.0, Math.min(100.0, c.getDouble("PlayerClanGoalTreasuryPercent", d.treasuryPercent()))), TimeUnit.MINUTES.toMillis(Math.max(0L, Math.round(c.getDouble("PlayerClanRecruitWaitHours", 24.0) * 60.0))), Math.max(500, c.getInt("PlayerClanRaidLootRange", d.raidRange())));
+			return new Settings(c.getBoolean("PlayerClanDesk", d.on()), c.getBoolean("PlayerClanShareGear", d.share()), PlayerClanRules.LootMode.of(c.getString("PlayerClanRaidLoot", d.loot().name())), Math.max(0.0, Math.min(100.0, c.getDouble("PlayerClanGoalTreasuryPercent", d.treasuryPercent()))), TimeUnit.MINUTES.toMillis(Math.max(0L, Math.round(c.getDouble("PlayerClanRecruitWaitHours", 24.0) * 60.0))), Math.max(500, c.getInt("PlayerClanRaidLootRange", d.raidRange())), c.getBoolean("PlayerClanChatRecruit", d.chatRecruit()), Math.max(0, Math.min(10, c.getInt("PlayerClanRecruitOffers", d.recruitOffers()))), TimeUnit.MINUTES.toMillis(Math.max(0L, c.getLong("PlayerClanRecruitAdMinutes", 10L))));
 		}
 	}
 
@@ -582,7 +586,7 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		final Set<Integer> partied = Set.of();
 		for (ColdBot bot : _host.bots())
 		{
-			if ((recruitRefusal(bot, player, clan, false) != null) || (near && (Math.abs(bot.getLevel() - player.getLevel()) > NEAR_LEVELS)))
+			if ((recruitRefusal(bot, player, clan, true) != null) || (near && (Math.abs(bot.getLevel() - player.getLevel()) > NEAR_LEVELS)))
 			{
 				continue;
 			}
@@ -597,7 +601,7 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 	}
 
 	/**
-	 * @param asking whether the player is asking now (then a bot it asked lately and the clan's dismissal wait count too)
+	 * @param asking whether the player asks it (then a bot the clan asked lately is refused; not for the yes to a bot's own offer)
 	 * @return why the bot cannot be asked to join the player's clan, or null when it may
 	 */
 	private String recruitRefusal(ColdBot bot, Player player, Clan clan, boolean asking)
@@ -620,7 +624,7 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		{
 			return "it wants nothing to do with you";
 		}
-		final Long asked = _asked.get(bot.getId());
+		final Long asked = asking ? _asked.get(bot.getId()) : null;
 		if ((asked != null) && ((System.currentTimeMillis() - asked) < SETTINGS.recruitWaitMs()))
 		{
 			return "your clan asked it lately";
@@ -642,9 +646,9 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		final List<ColdBot> members = new ArrayList<>();
 		for (ColdBot bot : _host.bots())
 		{
-			if ((bot.getClanId() == clan.getId()) && !bot.isHotLock())
+			if (bot.getClanId() == clan.getId())
 			{
-				members.add(bot);
+				members.add(bot); // a bot in the world too: Give puts the piece on its live character
 			}
 		}
 		final Map<Integer, ColdBot> fitOf = new HashMap<>();
@@ -655,7 +659,7 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 				continue;
 			}
 			final ColdBot fit = (life == null) ? null : fitOf.computeIfAbsent(item.getId(), itemId -> bestFit(members, itemId, life));
-			pieces.add(new ClanDeskBoard.Piece(item.getObjectId(), item.getId(), item.getEnchantLevel(), (fit == null) ? null : fit.getName(), (fit == null) ? 0L : fit.getId()));
+			pieces.add(new ClanDeskBoard.Piece(item.getObjectId(), item.getId(), item.getEnchantLevel(), (fit == null) ? null : (fit.getName() + (fit.isHotLock() ? " (in the world)" : "")), (fit == null) ? 0L : fit.getId()));
 		}
 		pieces.sort(Comparator.comparing((ClanDeskBoard.Piece p) -> p.fit() == null).thenComparingInt(ClanDeskBoard.Piece::itemId));
 		return pieces;
@@ -793,6 +797,26 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		{
 			return "That bot is gone.";
 		}
+		final String cannot = inviteProblem(player, clan);
+		if (cannot != null)
+		{
+			return cannot;
+		}
+		final String why = recruitRefusal(bot, player, clan, true);
+		if (why != null)
+		{
+			return bot.getName() + " cannot be asked now (" + why + ").";
+		}
+		final boolean joined = rollAndJoin(player, clan, bot, "clan desk");
+		final String name = bot.getName();
+		final String answer = joined ? pick("sure, see you in the clan", "ok, I'm in", "sounds good, joining") : pick("thanks but no", "not looking for a clan rn", "nah, maybe later");
+		ThreadPool.schedule(() -> _host.whisper(player, name, answer), Rnd.get(800, 2000));
+		return joined ? (name + " joined your clan.") : (name + " turned you down. You can ask again in " + Math.max(1L, TimeUnit.MILLISECONDS.toHours(SETTINGS.recruitWaitMs())) + " hour(s).");
+	}
+
+	/** @return why the player cannot take a member into the clan now, or null when they can */
+	private static String inviteProblem(Player player, Clan clan)
+	{
 		if (!player.hasAccess(ClanAccess.INVITE_MEMBER))
 		{
 			return "You may not invite clan members.";
@@ -805,29 +829,213 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		{
 			return "Your clan is full.";
 		}
-		final String why = recruitRefusal(bot, player, clan, true);
-		if (why != null)
-		{
-			return bot.getName() + " cannot be asked now (" + why + ").";
-		}
+		return null;
+	}
+
+	/**
+	 * The same answer as an invite in the world (onClanInvite): the clans.ini chance, with what the bot remembers of the player. The bot is
+	 * not asked again for PlayerClanRecruitWaitHours.
+	 * @return whether it joined
+	 */
+	private boolean rollAndJoin(Player player, Clan clan, ColdBot bot, String how)
+	{
 		_asked.put(bot.getId(), System.currentTimeMillis());
-		// The same answer as an invite in the world (onClanInvite): the clans.ini chance, with what it remembers of the player.
+		final boolean joined = willing(player, bot) && join(clan, bot);
+		bot.getDecisions().add(LivingClock.now(), null, (joined ? "Accepted" : "Turned down") + " an invite to the clan " + clan.getName() + " from " + player.getName() + " (" + how + ")");
+		return joined;
+	}
+
+	/** @return whether the bot says yes to the player's clan (the clans.ini chance with what it remembers of the player) */
+	private static boolean willing(Player player, ColdBot bot)
+	{
 		final Relationships.Memory memory = bot.getRelationships().memory(player.getObjectId(), System.currentTimeMillis());
-		final double chance = RelationRules.withTrust(LivingClans.settings().inviteAcceptPercent() / 100.0, memory, RelationRules.settings());
-		final boolean accept = Rnd.nextDouble() < chance;
-		boolean joined = false;
-		if (accept)
+		return Rnd.nextDouble() < RelationRules.withTrust(LivingClans.settings().inviteAcceptPercent() / 100.0, memory, RelationRules.settings());
+	}
+
+	private boolean join(Clan clan, ColdBot bot)
+	{
+		final LivingClans clans = _host.clans();
+		if (clans == null)
 		{
-			synchronized (clans)
+			return false;
+		}
+		synchronized (clans)
+		{
+			return (bot.getClanId() == 0L) && clans.joinRecruited(bot, clan, ClanRules.MAIN);
+		}
+	}
+
+	// ===== Recruiting in chat (FPC-760): a player's recruiting line in shout or trade chat, and a whispered invite =====
+
+	/** An offer a bot whispered to a recruiting player: a yes from them in this long takes it into their clan. */
+	private record Offer(int clanId, int playerId, long until)
+	{
+	}
+
+	private static final long OFFER_MS = TimeUnit.MINUTES.toMillis(15);
+	private final Map<Long, Offer> _offers = new ConcurrentHashMap<>(); // bot id to its offer to join a clan
+	private final Map<Integer, Long> _adAt = new ConcurrentHashMap<>(); // clan id to when bots last answered its recruiting (real time)
+
+	/**
+	 * A real player's line in shout or trade chat. When it recruits for their clan ("Dawn is recruiting", "we recruit healers 40+", "lfp to join
+	 * my clan"), clanless bots that fit what it asks for and would say yes whisper the player an offer, and the line is not read as a party call.
+	 * @param speaker who said it
+	 * @param text what they said
+	 * @return whether the line was a clan recruiting line (it is taken, even when no bot answers it)
+	 */
+	public static boolean chatAd(Player speaker, String text)
+	{
+		final LivingClanDesk desk = ACTIVE;
+		return (desk != null) && SETTINGS.on() && SETTINGS.chatRecruit() && desk.answerAd(speaker, text);
+	}
+
+	private boolean answerAd(Player speaker, String text)
+	{
+		final Clan clan = (speaker == null) ? null : speaker.getClan();
+		final LivingClans clans = _host.clans();
+		if ((clan == null) || (clans == null) || clans.isLivingClan(clan.getId()) || !LivingPopulationSocial.isHuman(speaker) || !ClanRecruitChat.isRecruiting(text))
+		{
+			return false;
+		}
+		final long now = System.currentTimeMillis();
+		final Long last = _adAt.get(clan.getId());
+		if ((last != null) && ((now - last) < SETTINGS.adGapMs()))
+		{
+			return true; // the clan's last ad was answered moments ago
+		}
+		final String cannot = inviteProblem(speaker, clan);
+		if (cannot != null)
+		{
+			speaker.sendMessage("Bots will not answer your clan's recruiting now: " + cannot);
+			return true;
+		}
+		_adAt.put(clan.getId(), now);
+		_offers.values().removeIf(o -> now >= o.until());
+		final ClanRecruitChat.Ad ad = ClanRecruitChat.read(text);
+		final int aim = ((ad.minLevel() > 0) && (ad.maxLevel() > 0)) ? ((ad.minLevel() + ad.maxLevel()) / 2) : (ad.minLevel() > 0) ? (ad.minLevel() + 5) : speaker.getLevel();
+		final long sim = LivingClock.now();
+		final List<ColdBot> fit = new ArrayList<>();
+		for (ColdBot bot : _host.bots())
+		{
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			final int level = (live != null) ? live.getLevel() : bot.getLevel();
+			if ((recruitRefusal(bot, speaker, clan, true) == null) && LivingPopulationSocial.canSpeak(bot, live, sim) && ad.fits(rolesOf(bot, live), level))
 			{
-				joined = (bot.getClanId() == 0L) && clans.joinRecruited(bot, clan, ClanRules.MAIN);
+				fit.add(bot);
 			}
 		}
+		// Nearest the level asked for first, with some chance among the nearest, so the same bots do not always answer.
+		fit.sort(Comparator.comparingInt((ColdBot b) -> Math.abs(b.getLevel() - aim) + Rnd.get(6)));
+		int offers = 0;
+		int rolls = 0;
+		for (ColdBot bot : fit)
+		{
+			if ((offers >= SETTINGS.recruitOffers()) || (rolls >= (SETTINGS.recruitOffers() * 3)))
+			{
+				break;
+			}
+			rolls++;
+			_asked.put(bot.getId(), now);
+			if (!willing(speaker, bot))
+			{
+				bot.getDecisions().add(sim, null, "Passed on " + clan.getName() + "'s recruiting call from " + speaker.getName());
+				continue;
+			}
+			offers++;
+			_offers.put(bot.getId(), new Offer(clan.getId(), speaker.getObjectId(), now + OFFER_MS));
+			bot.getDecisions().add(sim, null, "Answered " + clan.getName() + "'s recruiting call from " + speaker.getName());
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			final int level = (live != null) ? live.getLevel() : bot.getLevel();
+			final String className = LivingPopulationSocial.displayName(org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId()));
+			final String line = ClanRecruitChat.fill(ClanRecruitChat.OFFERS.get(Rnd.get(ClanRecruitChat.OFFERS.size())), clan.getName(), level, className);
+			final String name = bot.getName();
+			ThreadPool.schedule(() -> _host.whisper(speaker, name, line), Rnd.get(4_000, 25_000) * offers);
+		}
+		return true;
+	}
+
+	private static Set<ClanRecruitChat.Role> rolesOf(ColdBot bot, Player live)
+	{
+		final org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass playerClass = org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
+		return (playerClass == null) ? Set.of(ClanRecruitChat.Role.DAMAGE) : ClanRecruitChat.rolesOf(PhantomManager.roleForClass(playerClass).name(), playerClass.getMirror().name());
+	}
+
+	/**
+	 * A real player's whisper to a clanless living bot: a yes to the bot's offer to join their clan, or an invite to it ("join my clan", "wanna join
+	 * us?"). The bot answers in a whisper and joins when it says yes.
+	 * @return whether the whisper was taken here
+	 */
+	public static boolean chatWhisper(Player sender, ColdBot bot, String text)
+	{
+		final LivingClanDesk desk = ACTIVE;
+		return (desk != null) && SETTINGS.on() && SETTINGS.chatRecruit() && desk.answerWhisper(sender, bot, text);
+	}
+
+	private boolean answerWhisper(Player sender, ColdBot bot, String text)
+	{
+		final Clan clan = sender.getClan();
+		final LivingClans clans = _host.clans();
+		if ((clan == null) || (clans == null) || clans.isLivingClan(clan.getId()) || (bot.getClanId() != 0L))
+		{
+			return false;
+		}
+		final Offer offer = _offers.get(bot.getId());
+		final long now = System.currentTimeMillis();
+		final boolean offered = (offer != null) && (offer.clanId() == clan.getId()) && (offer.playerId() == sender.getObjectId()) && (now < offer.until());
+		final boolean yes = offered && ClanRecruitChat.isYes(text);
+		if (!yes && !ClanRecruitChat.isInvite(text))
+		{
+			return false; // anything else goes to its normal whisper answer
+		}
 		final String name = bot.getName();
-		final String answer = joined ? pick("sure, see you in the clan", "ok, I'm in", "sounds good, joining") : pick("thanks but no", "not looking for a clan rn", "nah, maybe later");
-		ThreadPool.schedule(() -> _host.whisper(player, name, answer), Rnd.get(800, 2000));
-		bot.getDecisions().add(LivingClock.now(), null, (joined ? "Accepted" : "Turned down") + " an invite to the clan " + clan.getName() + " from " + player.getName() + " (clan desk)");
-		return joined ? (name + " joined your clan.") : (name + " turned you down. You can ask again in " + Math.max(1L, TimeUnit.MILLISECONDS.toHours(SETTINGS.recruitWaitMs())) + " hour(s).");
+		final String cannot = inviteProblem(sender, clan);
+		if (cannot != null)
+		{
+			sender.sendMessage(cannot);
+			ThreadPool.schedule(() -> _host.whisper(sender, name, pick("ok, let me know when you can take me", "np, tell me when there's room")), Rnd.get(1_500, 3_500));
+			return true;
+		}
+		final String why = recruitRefusal(bot, sender, clan, !offered);
+		if (why != null)
+		{
+			ThreadPool.schedule(() -> _host.whisper(sender, name, refusalLine(why)), Rnd.get(1_500, 3_500));
+			return true;
+		}
+		final boolean joined;
+		if (offered)
+		{
+			_offers.remove(bot.getId());
+			joined = join(clan, bot);
+			bot.getDecisions().add(LivingClock.now(), null, (joined ? "Joined" : "Could not join") + " the clan " + clan.getName() + " it asked " + sender.getName() + " about");
+		}
+		else
+		{
+			joined = rollAndJoin(sender, clan, bot, "whisper");
+		}
+		final String answer = joined ? ClanRecruitChat.JOINED.get(Rnd.get(ClanRecruitChat.JOINED.size())) : ClanRecruitChat.DECLINED.get(Rnd.get(ClanRecruitChat.DECLINED.size()));
+		ThreadPool.schedule(() -> _host.whisper(sender, name, answer), Rnd.get(1_500, 3_500));
+		return true;
+	}
+
+	private static String refusalLine(String why)
+	{
+		if (why.startsWith("it left your clan"))
+		{
+			return "i just left you guys, not going back yet";
+		}
+		if (why.startsWith("it left a clan"))
+		{
+			return "i just left a clan, cant join one yet";
+		}
+		if (why.startsWith("it wants nothing"))
+		{
+			return "no thanks";
+		}
+		if (why.startsWith("your clan asked"))
+		{
+			return "already told you, not right now";
+		}
+		return "not into clans, sorry";
 	}
 
 	private static String pick(String... lines)
@@ -851,10 +1059,42 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		}
 		if (bot.isHotLock())
 		{
-			return bot.getName() + " is in the world right now and takes gear only once it is back out.";
+			return giveLive(player, clan, bot, objectId, life);
 		}
 		final String result = onPopulation(() -> clans.deskGive(clan, bot, objectId, life, LivingClock.now()));
 		return (result == null) ? (bot.getName() + " took the piece and put it on.") : result;
+	}
+
+	/**
+	 * Give to a bot that is in the world: the piece moves from the clan warehouse into its live bag and it puts it on at once. The piece is noted
+	 * as the player's gift, so the bot keeps it as it keeps a traded gift (it does not sell or swap it out for a piece of the same grade).
+	 */
+	private static String giveLive(Player player, Clan clan, ColdBot bot, int objectId, ColdLife.Context life)
+	{
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		if ((live == null) || !live.isOnline() || live.isDead())
+		{
+			return bot.getName() + " is between the world and its own life right now. Try again in a moment.";
+		}
+		final Item piece = clan.getWarehouse().getItemByObjectId(objectId);
+		if (piece == null)
+		{
+			return "That piece is no longer in the clan warehouse.";
+		}
+		if (ColdLife.wearGain(bot, piece.getId(), life) <= 0)
+		{
+			return bot.getName() + " would not wear that piece now.";
+		}
+		LivingGifts.traded(player, piece);
+		final Item moved = clan.getWarehouse().transferItem(ItemProcessType.TRANSFER, objectId, 1, live.getInventory(), live, null);
+		if (moved == null)
+		{
+			return "The piece could not be moved. Try again.";
+		}
+		live.useEquippableItem(moved, true);
+		live.broadcastUserInfo();
+		bot.getDecisions().add(LivingClock.now(), null, "Took " + moved.getName() + " from the clan warehouse, given by " + player.getName() + " (clan desk)");
+		return bot.getName() + " took the piece and put it on.";
 	}
 
 	/** @return what the work returned, run on the population's thread (as the clan pass), or a refusal when it did not finish in time */

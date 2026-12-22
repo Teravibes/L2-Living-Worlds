@@ -1,0 +1,21 @@
+# lines/clan.reply.party.no.txt (a clan mate cannot join the player's party; blanks: {player} {zone})
+warm | aw sry {player}, cant rn :(
+warm | wish i could, maybe later?
+warm | sorry, busy in {zone} rn
+warm | next time for sure {player}
+quiet | cant rn
+quiet | busy, sry
+quiet | not now
+quiet | maybe later
+blunt | nope, busy
+blunt | cant, stuck in {zone}
+blunt | not rn
+blunt | lvl gap too big for me
+blunt | pass, sry
+polite | sorry {player}, i can't right now
+polite | i'd like to but i'm busy at the moment
+polite | not right now, maybe later {player}
+polite | sorry, i'm tied up in {zone}
+warm | gah, i'm in the middle of something, sry
+quiet | sry, no
+polite | apologies, i'm not free right now

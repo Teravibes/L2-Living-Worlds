@@ -1,0 +1,21 @@
+# lines/clan.reply.hello.txt (a clan mate answers a player's hello in clan chat; blanks: {player})
+warm | hey {player}! :)
+warm | heyy {player}, good to see you
+warm | yo {player}, welcome back
+warm | hiii {player}
+warm | {player}! there you are
+warm | hey hey, how's it going {player}?
+quiet | hi
+quiet | hey
+quiet | o/
+quiet | yo
+quiet | hey {player}
+blunt | sup
+blunt | yo {player}
+blunt | finally someone talks
+blunt | hey. what's up
+blunt | sup {player}, hunting?
+polite | hello {player}, good to see you
+polite | hi {player}, hope your day went well
+polite | good to have you on {player}
+polite | hello there

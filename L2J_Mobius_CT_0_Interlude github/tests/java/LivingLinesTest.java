@@ -80,6 +80,23 @@ public class LivingLinesTest
 		{
 			check("talk lines " + talk, shipped.count(talk) == 40);
 		}
+		// Clan chat answers (FPC-761): every file is read, 20 lines each.
+		for (String reply : new String[]
+		{
+			"clan.reply.hello",
+			"clan.reply.bye",
+			"clan.reply.thanks",
+			"clan.reply.party.yes",
+			"clan.reply.party.no",
+			"clan.reply.help.yes",
+			"clan.reply.help.no",
+			"clan.reply.news",
+			"clan.reply.question",
+			"clan.reply.talk"
+		})
+		{
+			check("clan reply lines " + reply, shipped.count(reply) == 20);
+		}
 		check("a brain talk line with a level is fine", LivingLines.spokenProblem("grats on level 40 man") == null);
 		check("a brain talk line with a dash is not", LivingLines.spokenProblem("nice \u2014 grats") != null);
 		check("a brain talk line that says bot is not", LivingLines.spokenProblem("are you a bot") != null);

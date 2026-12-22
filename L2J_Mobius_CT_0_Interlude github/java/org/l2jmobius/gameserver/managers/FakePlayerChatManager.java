@@ -727,6 +727,11 @@ public class FakePlayerChatManager implements IXmlReader
 	{
 		if (SOCIAL_ENABLED && (speaker != null) && !speaker.isBotIgnored() && (text != null) && !text.isEmpty())
 		{
+			final LivingShoutReplies living = _livingShoutReplies;
+			if ((living != null) && living.takesClanRecruit(speaker, text))
+			{
+				return; // a clan recruiting line (FPC-760): clanless living bots whisper the player
+			}
 			// A WTS/WTB ad may make one relevant bot PM the player to set up a real trade. The responder
 			// calls the LLM (to read slang) so it runs off-thread; plain banter handles everything else.
 			final boolean isAd = FakePlayersConfig.TRADE_AD_PARSER_V2 ? (FakePlayerChatParsing.parseTradeAd(text) != null) : TRADE_AD.matcher(text).find();
@@ -1701,6 +1706,12 @@ public class FakePlayerChatManager implements IXmlReader
 		// line is not read as a party call or banter.
 		final LivingShoutReplies offers = _livingShoutReplies;
 		if ((offers != null) && offers.takesOfferYes(speaker.getName(), text))
+		{
+			return;
+		}
+		// A player recruiting for their clan ("Dawn is recruiting", "lfp to join my clan", FPC-760): clanless living bots whisper them, so the
+		// line is not read as a party call or as a player looking for a clan.
+		if ((offers != null) && offers.takesClanRecruit(speaker, text))
 		{
 			return;
 		}
@@ -3307,6 +3318,36 @@ public class FakePlayerChatManager implements IXmlReader
 		}, Rnd.get(500, 1500));
 	}
 
+	/**
+	 * A living clan mate answers a real player in clan chat (FPC-761). The brain words the line from the facts; onLine gets null when the brain is
+	 * off or passed, and the caller says a prewritten line instead.
+	 * @param kind what the player's line was (HELLO, PARTY, PARTY_NO, ...)
+	 * @param playerName the player who spoke
+	 * @param facts what the bot knows, one a line
+	 * @param activity what the bot is doing, in words
+	 */
+	public void askLivingClanChat(String botName, int level, String className, String race, String location, String kind, String playerName, String facts, String activity, String livingMemory, java.util.function.Consumer<String> onLine)
+	{
+		if ((botName == null) || (onLine == null))
+		{
+			return;
+		}
+		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
+		scheduleBrainWork(() ->
+		{
+			final String line = callBridge(botName, "CLANCHAT", playerName == null ? "" : playerName, playerName == null ? "" : playerName, facts == null ? "" : facts, location, kind, true, null, identity, "", "", activity == null ? "" : activity, livingMemory);
+			final String clean = (line == null) ? "" : ANY_TAG.matcher(line).replaceAll("").trim();
+			if (!clean.isEmpty() && !"pass".equalsIgnoreCase(clean))
+			{
+				ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
+			}
+			else
+			{
+				onLine.accept(null);
+			}
+		}, Rnd.get(200, 800));
+	}
+
 	/** Living bots answering players' WTS/WTB ads in trade chat (FPC-634), registered by the living population. */
 	public interface LivingTradeAnswers
 	{
@@ -3355,6 +3396,16 @@ public class FakePlayerChatManager implements IXmlReader
 		 * @return whether it says yes to a living bot's group offer, which that bot now acts on (FPC-436)
 		 */
 		default boolean takesOfferYes(String speakerName, String text)
+		{
+			return false;
+		}
+
+		/**
+		 * @param speaker a real player who shouted or spoke in trade chat
+		 * @param text what they said
+		 * @return whether it recruits for their own clan, which clanless living bots answer by whisper (FPC-760), so it is not read as anything else
+		 */
+		default boolean takesClanRecruit(Player speaker, String text)
 		{
 			return false;
 		}

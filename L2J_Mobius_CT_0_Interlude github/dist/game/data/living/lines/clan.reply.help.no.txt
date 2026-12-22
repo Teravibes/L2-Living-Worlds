@@ -1,0 +1,21 @@
+# lines/clan.reply.help.no.txt (a clan mate cannot come help the player; blanks: {player} {zone})
+warm | oh no, im too far {player} :( be careful
+warm | sry, stuck in {zone}, good luck!
+warm | cant come, run {player}!
+warm | wish i could help, im too far
+quiet | too far, sry
+quiet | cant, sry
+quiet | run
+quiet | gl
+blunt | cant, too far
+blunt | run lol
+blunt | im in {zone}, no way
+blunt | use a soe
+blunt | cant help, gl
+polite | sorry {player}, i'm too far away
+polite | i can't get there in time, be careful
+polite | i'm in {zone}, sorry, good luck
+polite | i wish i could help, stay safe
+warm | noo, im on the other side of the map
+quiet | far, sry
+polite | apologies, i can't come right now

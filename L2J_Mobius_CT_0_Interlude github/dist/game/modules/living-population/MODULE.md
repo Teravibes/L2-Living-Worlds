@@ -1425,7 +1425,8 @@ skin as the Market tab, so it looks the same on Interlude and Classic. Six tabs:
   resents you, left your clan lately, is still under a clan join wait, or was asked lately (`PlayerClanRecruitWaitHours`)
   is not listed. The bot whispers its answer.
 - Warehouse: the gear in the clan warehouse with the bot that gains most from each piece, and Give to hand it to
-  that bot, who puts it on (only a bot that is out of the world). The leader's switch "bots take upgrades" lets the
+  that bot, who puts it on. A bot in the world shows as "(in the world)"; Give moves the piece into its live bag and it
+  puts it on at once, kept as your gift. The leader's switch "bots take upgrades" lets the
   clan's bots take warehouse gear on their own, a player's deposits too, and put gear they outgrow back in for a
   clanmate, as living clans do (`ShareGear`).
 - Goals: the leader keeps up to five stock goals, for example "keep 500 Animal Bone". Buy spends the treasury at
@@ -1440,6 +1441,22 @@ skin as the Market tab, so it looks the same on Interlude and Classic. Six tabs:
 Leaders' choices (settings, goals, lineups) are kept in `game/log/LivingPopulation-player-clans.txt`. Settings are in
 `clans.ini` (`PlayerClanDesk` and the `PlayerClan*` keys). Needs the living clans to run; a living clan's own bots are
 run by their clan, not from this tab.
+
+Recruiting in chat (FPC-760): a clan member who may invite says in shout or trade chat that the clan recruits ("Dawn is
+recruiting", "we recruit healers 40+", "recruiting tank lvl 20-35", "lfp to join my clan"). The roles (tank, healer,
+buffer, damage, mage, archer, dagger, crafter, spoiler, and class names like bishop or sps) and the level range are read
+from the line. Up to `PlayerClanRecruitOffers` clanless bots that fit and would say yes whisper an offer; a yes whispered
+back takes the bot into the clan. A whisper like "join my clan" or "wanna join us?" to a clanless bot asks it with the
+same chance. Such a line is no longer read as a party call or as a player looking for a clan. `PlayerClanChatRecruit`,
+`PlayerClanRecruitOffers` and `PlayerClanRecruitAdMinutes` in `clans.ini`.
+
+Clan chat answers (FPC-761): living bots in a real player's clan (theirs, or a living clan the player joined) answer
+what the player says in clan chat: a hello, a goodbye, thanks, news (a level up, a drop), "where is everyone", a
+question, plain talk, and a call for a party or for help. For a party call the mates in party level range and free say
+yes, and an "ok" or "inv" from the player in the next three minutes invites them; one mate says no when none can. A
+line that names a mate gets that mate's answer. The brain words the answers (mode `CLANCHAT`) when it is up; otherwise
+the prewritten `data/living/lines/clan.reply.*.txt` lines are said. `ClanChatReplies` and `ClanChatMaxAnswers` in
+`module.ini`.
 
 ## Work Orders
 

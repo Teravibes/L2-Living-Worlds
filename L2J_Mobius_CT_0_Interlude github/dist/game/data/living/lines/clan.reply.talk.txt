@@ -1,0 +1,21 @@
+# lines/clan.reply.talk.txt (a clan mate answers plain talk in clan chat, without the brain; blanks: {player})
+warm | haha true
+warm | lol {player}
+warm | ikr :)
+warm | hehe
+warm | so true {player}
+quiet | lol
+quiet | true
+quiet | ya
+quiet | hm
+quiet | mhm
+blunt | lmao
+blunt | ok
+blunt | if you say so
+blunt | true that
+blunt | sure
+polite | indeed
+polite | that's true {player}
+polite | i agree
+polite | fair enough
+polite | ha, nice one

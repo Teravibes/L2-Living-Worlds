@@ -2474,6 +2474,27 @@ public class LivingPopulationManager
 		_social.townTalk().setSettings(settings);
 	}
 
+	/** Living clan mates answer a real player in clan chat (FPC-761). */
+	private final LivingClanChat _clanChat = new LivingClanChat(new LivingClanChat.Host()
+	{
+		@Override public List<ColdBot> bots() { return _bots; }
+		@Override public Random random() { return _random; }
+		@Override public String ground(String zone) { return LivingPopulationManager.this.ground(zone); }
+		@Override public String partyRefusal(ColdBot bot, Player player) { return _playerParties.partyRefusal(bot, player); }
+		@Override public boolean onPartyInvite(Player owner, String name) { return LivingPopulationManager.this.onPartyInvite(owner, name); }
+		@Override public void sayInClan(ColdBot bot, Player live, String text) { _social.answerInClan(bot, live, text); }
+	});
+
+	/**
+	 * Clan chat answers from module.ini (FPC-761).
+	 * @param on ClanChatReplies
+	 * @param maxAnswers ClanChatMaxAnswers
+	 */
+	public void setClanChat(boolean on, int maxAnswers)
+	{
+		_clanChat.set(on, maxAnswers);
+	}
+
 	/** A hot living bot picked up something worth telling another bot about in town (FPC-718). */
 	public void noteTownTalkDrop(long botId, String item)
 	{

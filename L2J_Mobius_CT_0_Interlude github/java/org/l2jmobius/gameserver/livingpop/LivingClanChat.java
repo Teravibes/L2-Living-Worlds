@@ -89,6 +89,8 @@ final class LivingClanChat
 	private final Host _host;
 	private final Map<Long, Long> _saidAt = new ConcurrentHashMap<>();
 	private final Map<Integer, Long> _answeredAt = new ConcurrentHashMap<>();
+	/** When a real member last spoke in each clan's chat, answered or not: no mates' talk starts over the player (FPC-783). */
+	private final Map<Integer, Long> _spokeAt = new ConcurrentHashMap<>();
 	private final Map<Integer, PartyOffer> _offers = new ConcurrentHashMap<>();
 	private volatile boolean _on = true;
 	private volatile int _maxAnswers = 3;
@@ -178,7 +180,7 @@ final class LivingClanChat
 				continue;
 			}
 			final Long talked = _talkAt.get(clanId);
-			final Long answered = _answeredAt.get(clanId);
+			final Long answered = _spokeAt.get(clanId);
 			if (((talked != null) && ((now - talked) < _talkGapMs)) || ((answered != null) && ((now - answered) < 60_000L)) || ((random.nextDouble() * 100.0) >= _talkChance))
 			{
 				continue;
@@ -357,6 +359,7 @@ final class LivingClanChat
 			return;
 		}
 		final long now = System.currentTimeMillis();
+		_spokeAt.put(clan.getId(), now);
 		final long sim = LivingClock.now();
 		final List<ColdBot> mates = new ArrayList<>();
 		final List<String> names = new ArrayList<>();
@@ -435,7 +438,7 @@ final class LivingClanChat
 			chosen.addAll(pickSome(mates, want, now, false));
 		}
 		final List<String> partyYes = new ArrayList<>();
-		long delay = 2_000L + random.nextInt(3_000);
+		long delay = 1_500L + random.nextInt(2_000);
 		for (ColdBot bot : chosen)
 		{
 			final boolean can = yes.contains(bot);
@@ -446,7 +449,7 @@ final class LivingClanChat
 			_saidAt.put(bot.getId(), now);
 			final long wait = delay;
 			ThreadPool.schedule(() -> answer(bot, speaker, text, kind, can), wait);
-			delay += 2_500L + random.nextInt(4_000);
+			delay += 1_500L + random.nextInt(3_000);
 		}
 		if (!partyYes.isEmpty())
 		{

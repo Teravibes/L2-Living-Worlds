@@ -15,8 +15,18 @@ public final class P110FamilyStateTest {
   return p;
  }
  private static final class Room extends PartyMatchRoom {
-  Room(Player owner){super(1,"Room",0,1,80,9,owner);}
+  Room(Player owner){this(1,owner);}
+  Room(int id,Player owner){super(id,"Room",0,1,80,9,owner);}
   @Override public int getLocation(){return 6;}
+ }
+ /** The P110 client holds 20 rooms per list: 25 rooms go out as 20, then 5 on page 2, the header keeps the total. */
+ private static void roomPages()throws Exception {
+  var viewer=player(9000,"V");
+  for(int id=1;id<=25;id++){var owner=player(1000+id,"R"+id);owner.setPartyRoom(id);PartyMatchRoomList.getInstance().addPartyMatchRoom(id,new Room(id,owner));}
+  String first=P110GameplayWireTest.wireHex(new ListPartyWating(viewer,1,0,1));
+  if(!first.startsWith("9c1900000014000000"))throw new AssertionError("page 1 must carry total 25 and 20 rooms: "+first.substring(0,18));
+  String second=P110GameplayWireTest.wireHex(new ListPartyWating(viewer,2,0,1));
+  if(!second.startsWith("9c1900000005000000"))throw new AssertionError("page 2 must carry total 25 and 5 rooms: "+second.substring(0,18));
  }
  public static void main(String[] args)throws Exception {
   var owner=player(66,"A");var partner=player(77,"B");var trade=new TradeList(owner);trade.setPartner(partner);InterludeWireFixtures.field(owner,"_activeTradeList",trade);
@@ -31,6 +41,7 @@ public final class P110FamilyStateTest {
    P110GameplayWireTest.assertWire(P110PartyPackets.waiting(null,1,1,80,Set.of(),"a"),"fe36000100000001000000410000000000000014000000ffffffff00000000");
    P110GameplayWireTest.assertWire(P110PartyPackets.waiting(null,1,1,80,Set.of(99),""),"fe36000000000000000000");
   } finally {PartyMatchRoomList.getInstance().getRooms().clear();PartyMatchWaitingList.getInstance().getPlayers().clear();}
-  System.out.println("PASS populated trade, party-room, member-list and waiting-filter wire fixtures");
+  try {roomPages();} finally {PartyMatchRoomList.getInstance().getRooms().clear();}
+  System.out.println("PASS populated trade, party-room, member-list and waiting-filter wire fixtures, 20 rooms per page");
  }
 }

@@ -2483,6 +2483,8 @@ public class LivingPopulationManager
 		@Override public String partyRefusal(ColdBot bot, Player player) { return _playerParties.partyRefusal(bot, player); }
 		@Override public boolean onPartyInvite(Player owner, String name) { return LivingPopulationManager.this.onPartyInvite(owner, name); }
 		@Override public void sayInClan(ColdBot bot, Player live, String text) { _social.answerInClan(bot, live, text); }
+		@Override public TownTalk.News news(long botId) { return _social.townTalk().news(botId); }
+		@Override public Map<String, String> blanks(ColdBot bot, int level, PlayerClass playerClass) { return _social.chatBlanks(bot, level, playerClass); }
 	});
 
 	/**
@@ -2493,6 +2495,17 @@ public class LivingPopulationManager
 	public void setClanChat(boolean on, int maxAnswers)
 	{
 		_clanChat.set(on, maxAnswers);
+	}
+
+	/**
+	 * Clan mates talking among themselves in clan chat, from module.ini (FPC-762).
+	 * @param talk ClanChatTalk
+	 * @param chancePercent ClanChatTalkChancePercent
+	 * @param gapMinutes ClanChatTalkGapMinutes
+	 */
+	public void setClanTalk(boolean talk, double chancePercent, long gapMinutes)
+	{
+		_clanChat.setTalk(talk, chancePercent, gapMinutes * 60_000L);
 	}
 
 	/** A hot living bot picked up something worth telling another bot about in town (FPC-718). */

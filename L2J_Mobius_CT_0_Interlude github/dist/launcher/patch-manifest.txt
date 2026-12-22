@@ -598,3 +598,5 @@ game/data/living/lines/clan.reply.party.yes.txt
 game/data/living/lines/clan.reply.question.txt
 game/data/living/lines/clan.reply.talk.txt
 game/data/living/lines/clan.reply.thanks.txt
+# Clan mates talk among themselves in clan chat (FPC-762): code is in the jar; module.ini (new ClanChatTalk keys),
+# LivingPopulationModule.java, MODULE.md, tools/l2admin/index.html, brain_service and the talk.*.txt lines are already listed.

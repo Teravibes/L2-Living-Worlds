@@ -81,6 +81,12 @@ final class LivingTownTalk
 	}
 
 	/** A hot bot picked up something worth telling someone about while hunting. */
+	/** @return what happened to the bot lately (a level up, a drop, a death), also with town talk off: clan mates talk about it in clan chat */
+	TownTalk.News news(long botId)
+	{
+		return _news.getOrDefault(botId, TownTalk.News.NONE);
+	}
+
 	void noteDrop(long botId, String item, long now)
 	{
 		if ((botId > 0L) && (item != null) && !item.isBlank())

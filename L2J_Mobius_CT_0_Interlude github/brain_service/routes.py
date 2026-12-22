@@ -378,6 +378,9 @@ def chat():
                 "WHERE": f"Tell {other} where you are and what you are doing.",
                 "QUESTION": f"Answer {other}'s question if the facts or plain Lineage 2 knowledge let you; else say you are not sure.",
                 "TALK": f"Answer {other} like a clan mate chatting.",
+                "MATE_OPEN": f"Start a short chat with {other}, your clan mate, about the topic in the facts.",
+                "MATE_REPLY": f"Answer {other}, your clan mate, in a way that fits what they just said.",
+                "MATE_CLOSE": f"Wrap up the chat with {other}, a short line that fits what was just said.",
             }
             system = (personas.say_persona(fpc, voice) + personas.identity_note()
                       + personas.living_profile_note(living) + personas.living_examples_note(living))

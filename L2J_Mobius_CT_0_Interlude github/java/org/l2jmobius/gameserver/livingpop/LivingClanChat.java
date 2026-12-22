@@ -64,6 +64,12 @@ final class LivingClanChat
 
 		/** Says the line in the bot's clan chat to the real members online. */
 		void sayInClan(ColdBot bot, Player live, String text);
+
+		/** @return what happened to the bot lately (town talk's news) */
+		TownTalk.News news(long botId);
+
+		/** @return the bot's chat blanks (level, class, race, zone, town, clan) */
+		Map<String, String> blanks(ColdBot bot, int level, PlayerClass playerClass);
 	}
 
 	/** A mate answers at most once in this long, unless the player names it. */
@@ -86,6 +92,12 @@ final class LivingClanChat
 	private final Map<Integer, PartyOffer> _offers = new ConcurrentHashMap<>();
 	private volatile boolean _on = true;
 	private volatile int _maxAnswers = 2;
+	private volatile boolean _talk = true;
+	private volatile double _talkChance = 15.0;
+	private volatile long _talkGapMs = 10L * 60_000L;
+	private final Map<Integer, Long> _talkAt = new ConcurrentHashMap<>(); // clan id to when its mates last talked among themselves
+	private static final long TALK_PASS_MS = 60_000L;
+	private static final AtomicBoolean TALKING = new AtomicBoolean();
 
 	LivingClanChat(Host host)
 	{
@@ -96,6 +108,215 @@ final class LivingClanChat
 			// One listener for the server's life: it reaches the clan chat that is active now.
 			Containers.Players().addListener(new ConsumerEventListener(Containers.Players(), EventType.ON_PLAYER_CHAT, (OnPlayerChat event) -> onChat(event), LivingClanChat.class));
 		}
+		if (TALKING.compareAndSet(false, true))
+		{
+			ThreadPool.scheduleAtFixedRate(LivingClanChat::talkPass, TALK_PASS_MS, TALK_PASS_MS);
+		}
+	}
+
+	/**
+	 * Clan mates talking among themselves (FPC-762), from module.ini.
+	 * @param talk ClanChatTalk
+	 * @param chancePercent ClanChatTalkChancePercent: the chance a minute that a clan with a real player online starts a talk
+	 * @param gapMs ClanChatTalkGapMinutes: the least time between two talks of one clan
+	 */
+	void setTalk(boolean talk, double chancePercent, long gapMs)
+	{
+		_talk = talk;
+		_talkChance = Math.max(0.0, Math.min(100.0, chancePercent));
+		_talkGapMs = Math.max(60_000L, gapMs);
+	}
+
+	private static void talkPass()
+	{
+		final LivingClanChat chat = ACTIVE;
+		if (chat != null)
+		{
+			try
+			{
+				chat.talkTick();
+			}
+			catch (Exception e)
+			{
+				LOGGER.log(Level.WARNING, "LivingPopulation: clan talk pass failed: " + e.getMessage(), e);
+			}
+		}
+	}
+
+	/**
+	 * Once a minute: in a clan with a real member online and two living mates that can talk, now and then the two talk three lines in clan
+	 * chat, an opener, an answer and a goodbye, about what happened to the one who starts (a level up, a drop, a death), the ground they both
+	 * hunt, the clan, or small talk. Not while the player talked in clan chat in the last minutes.
+	 */
+	void talkTick()
+	{
+		if (!_talk || (_talkChance <= 0.0))
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		final long sim = LivingClock.now();
+		final Random random = _host.random();
+		final Map<Long, List<ColdBot>> byClan = new HashMap<>();
+		for (ColdBot bot : _host.bots())
+		{
+			if ((bot.getClanId() != 0L) && LivingPopulationSocial.canSpeak(bot, live(bot), sim) && !ColdLife.AFK.equals(bot.getActivity()))
+			{
+				final Player live = live(bot);
+				if ((live == null) || !live.isInCombat())
+				{
+					byClan.computeIfAbsent(bot.getClanId(), k -> new ArrayList<>()).add(bot);
+				}
+			}
+		}
+		for (Map.Entry<Long, List<ColdBot>> entry : byClan.entrySet())
+		{
+			final List<ColdBot> mates = entry.getValue();
+			final int clanId = entry.getKey().intValue();
+			if (mates.size() < 2)
+			{
+				continue;
+			}
+			final Long talked = _talkAt.get(clanId);
+			final Long answered = _answeredAt.get(clanId);
+			if (((talked != null) && ((now - talked) < _talkGapMs)) || ((answered != null) && ((now - answered) < 180_000L)) || ((random.nextDouble() * 100.0) >= _talkChance))
+			{
+				continue;
+			}
+			final Clan clan = org.l2jmobius.gameserver.data.sql.ClanTable.getInstance().getClan(clanId);
+			if ((clan == null) || !hasHuman(clan))
+			{
+				continue;
+			}
+			final List<ColdBot> pair = pickSome(mates, 2, 0L, true);
+			if (pair.size() < 2)
+			{
+				continue;
+			}
+			_talkAt.put(clanId, now);
+			startTalk(pair.get(0), pair.get(1), clan, now);
+		}
+	}
+
+	private static boolean hasHuman(Clan clan)
+	{
+		for (Player member : clan.getOnlineMembers(0))
+		{
+			if (LivingPopulationSocial.isHuman(member))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void startTalk(ColdBot starter, ColdBot partner, Clan clan, long now)
+	{
+		final TownTalk.News news = _host.news(starter.getId());
+		TownTalk.Topic topic = TownTalk.topic(news, false, false, now);
+		if (topic == TownTalk.Topic.SMALL)
+		{
+			final boolean sameZone = (starter.getZone() != null) && starter.getZone().equals(partner.getZone()) && ColdLife.HUNTING.equals(starter.getActivity()) && ColdLife.HUNTING.equals(partner.getActivity());
+			final int roll = _host.random().nextInt(3);
+			topic = (sameZone && (roll == 0)) ? TownTalk.Topic.ZONE : (roll == 1) ? TownTalk.Topic.CLAN : TownTalk.Topic.SMALL;
+		}
+		final Player live = live(starter);
+		final int level = (live != null) ? live.getLevel() : starter.getLevel();
+		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : starter.getClassId());
+		final Map<String, String> facts = new HashMap<>(_host.blanks(starter, level, playerClass));
+		facts.put("clan", clan.getName());
+		if ((topic == TownTalk.Topic.DEATH) && (news.diedZone() != null))
+		{
+			facts.put("zone", _host.ground(news.diedZone()));
+		}
+		facts.put("item", (news.dropItem() == null) ? "" : news.dropItem());
+		if (facts.getOrDefault("town", "").isEmpty())
+		{
+			facts.put("town", "town");
+		}
+		final String[] steps = { topic.open(), topic.reply(), TownTalk.CLOSE };
+		final ColdBot[] speakers = { starter, partner, starter };
+		talkStep(topic, steps, speakers, facts, 0, "");
+	}
+
+	private void talkStep(TownTalk.Topic topic, String[] steps, ColdBot[] speakers, Map<String, String> facts, int index, String heard)
+	{
+		if (index >= steps.length)
+		{
+			return;
+		}
+		final ColdBot speaker = speakers[index];
+		final ColdBot listener = (speaker == speakers[0]) ? speakers[1] : speakers[0];
+		final Player live = live(speaker);
+		if (!LivingPopulationSocial.canSpeak(speaker, live, LivingClock.now()) || (speaker.getClanId() == 0L) || (speaker.getClanId() != listener.getClanId()))
+		{
+			return; // one of them left, died or logged off: the talk just stops
+		}
+		final Map<String, String> blanks = new HashMap<>(facts);
+		blanks.put("other", listener.getName());
+		final LivingLines lines = LivingLines.get();
+		final String fileLine = lines.pick(steps[index], speaker.getTraits(), blanks, _host.random(), System.currentTimeMillis());
+		final int level = (live != null) ? live.getLevel() : speaker.getLevel();
+		final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : speaker.getClassId());
+		final StringBuilder memory = new StringBuilder("{\"profile\":").append(Relationships.quote(lines.profile(speaker.getId(), speaker.getTraits(), (playerClass == null) ? speaker.getClassId() : playerClass.getId()))).append(",\"examples\":[");
+		final List<String> examples = lines.examples(steps[index], speaker.getTraits(), blanks, 3, _host.random());
+		for (int i = 0; i < examples.size(); i++)
+		{
+			memory.append((i == 0) ? "" : ",").append(Relationships.quote(examples.get(i)));
+		}
+		memory.append("]}");
+		final String kind = (index == 0) ? "MATE_OPEN" : (index == (steps.length - 1)) ? "MATE_CLOSE" : "MATE_REPLY";
+		final String zone = (speaker.getZone() == null) ? "" : _host.ground(speaker.getZone());
+		final String activity = LivingChat.activity(speaker.getActivity(), zone, speaker.getTown());
+		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(speaker.getX(), speaker.getY());
+		final String body = talkFacts(topic, speaker, listener, speakers[0], facts, heard, level, activity);
+		FakePlayerChatManager.getInstance().askLivingClanChat(speaker.getName(), level, (playerClass == null) ? "" : LivingPopulationSocial.displayName(playerClass), LivingPopulationSocial.displayName(speaker.getRace()), location, kind, listener.getName(), body, activity, memory.toString(), line ->
+		{
+			final String brainLine = (line == null) ? null : LivingChatter.accept(line.trim(), level, heard.isEmpty() ? null : heard);
+			final String said = ((brainLine != null) && (LivingLines.spokenProblem(brainLine) == null)) ? brainLine : fileLine;
+			if ((said == null) || !LivingPopulationSocial.canSpeak(speaker, live(speaker), LivingClock.now()))
+			{
+				return;
+			}
+			_host.sayInClan(speaker, live(speaker), said);
+			speaker.getDecisions().add(LivingClock.now(), null, "Talked with " + listener.getName() + " in clan chat: " + said);
+			ThreadPool.schedule(() -> talkStep(topic, steps, speakers, facts, index + 1, said), 5_000L + _host.random().nextInt(7_000));
+		});
+	}
+
+	/** The facts the brain words a clan talk line from, one a line. */
+	private static String talkFacts(TownTalk.Topic topic, ColdBot speaker, ColdBot listener, ColdBot starter, Map<String, String> facts, String heard, int level, String activity)
+	{
+		final StringBuilder body = new StringBuilder();
+		body.append("you are talking in clan chat with your clan mate ").append(listener.getName()).append(" (not face to face)\n");
+		body.append("topic: ").append(topic.word()).append('\n');
+		body.append("you are level ").append(level).append(", ").append(activity).append('\n');
+		final String who = (speaker == starter) ? "you" : starter.getName();
+		switch (topic)
+		{
+			case LEVELUP:
+				body.append(who).append(" just reached level ").append(facts.get("level")).append('\n');
+				break;
+			case DROP:
+				body.append(who).append(" just got ").append(facts.get("item")).append(" as a drop\n");
+				break;
+			case DEATH:
+				body.append(who).append(" died hunting in ").append(facts.get("zone")).append(" not long ago\n");
+				break;
+			case CLAN:
+				body.append("your clan is ").append(facts.get("clan")).append('\n');
+				break;
+			case ZONE:
+				body.append("you both hunt in ").append(facts.get("zone")).append('\n');
+				break;
+			default:
+				break;
+		}
+		if (!heard.isEmpty())
+		{
+			body.append("they just said: ").append(heard).append('\n');
+		}
+		return body.toString();
 	}
 
 	/**

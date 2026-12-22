@@ -107,8 +107,9 @@ final class LivingClanChat
 		ACTIVE = this;
 		if (LISTENING.compareAndSet(false, true))
 		{
-			// One listener for the server's life: it reaches the clan chat that is active now.
-			Containers.Players().addListener(new ConsumerEventListener(Containers.Players(), EventType.ON_PLAYER_CHAT, (OnPlayerChat event) -> onChat(event), LivingClanChat.class));
+			// One listener for the server's life: it reaches the clan chat that is active now. On the global container: Say2 hands a chat line
+			// only to global listeners (and asks only them whether anyone listens), so one on Containers.Players() never heard a word (FPC-786).
+			Containers.Global().addListener(new ConsumerEventListener(Containers.Global(), EventType.ON_PLAYER_CHAT, (OnPlayerChat event) -> onChat(event), LivingClanChat.class));
 		}
 		if (TALKING.compareAndSet(false, true))
 		{

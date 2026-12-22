@@ -716,7 +716,7 @@ public final class HotRaidParties
 		return out;
 	}
 
-	/** @return each member as class, level, HP and MP percent, for the pull log line */
+	/** @return each member as class, level, HP and MP percent and how many buffs it has on, for the pull log line */
 	private static String partyLine(Run run)
 	{
 		final StringBuilder sb = new StringBuilder();
@@ -733,7 +733,7 @@ public final class HotRaidParties
 			}
 			else
 			{
-				sb.append(' ').append(player.getCurrentHpPercent()).append("% HP ").append(player.getCurrentMpPercent()).append("% MP");
+				sb.append(' ').append(player.getCurrentHpPercent()).append("% HP ").append(player.getCurrentMpPercent()).append("% MP ").append(player.getBuffCount()).append(" buffs");
 			}
 		}
 		return sb.toString();

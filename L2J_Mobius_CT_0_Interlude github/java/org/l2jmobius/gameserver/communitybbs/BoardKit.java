@@ -25,7 +25,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 
 /**
- * The shared look of the project's Community Board pages (FPC-787: My Clan, Market, Work Orders, Custom Bots, Raid Bosses), the
+ * The shared look of the project's Community Board pages (FPC-798: My Clan, Market, Work Orders, Custom Bots, Raid Bosses), the
  * Living Services kit the Item Codex uses: a gold title with a status line and an underline, flat brown page tabs, sub-tab buttons for
  * a choice, coloured buttons for an action (green adds, red removes, blue looks, brown for the rest), section bars with a count, list
  * columns with gold names, a centred pager and dim help lines at the foot.

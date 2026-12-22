@@ -121,9 +121,23 @@ public final class BotParties
 	 * @param free whether it may group at all (no player's party, raid, class quest or urgent errand)
 	 * @param clan its real clan, 0 for none (a party with a clanmate in it is preferred)
 	 * @param swings whether it attacks in a party fight (ColdParty: healers and buffers do not, the Warcryer line does)
+	 * @param buffer whether its class is a party buffer (PhantomManager.PartyRole.BUFFER)
+	 * @param live whether it is a live character now: it groups only with live bots, or into a party that is live (FPC-853)
 	 */
-	public record Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free, long clan, boolean swings)
+	public record Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free, long clan, boolean swings, boolean buffer, boolean live)
 	{
+		/** A bot that is no buffer and is cold. */
+		public Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free, long clan, boolean swings)
+		{
+			this(id, level, zone, party, healer, wants, free, clan, swings, false, false);
+		}
+
+		/** @return whether it is a healer or a buffer (FPC-853: takes a seat first, and asks a damage dealer along) */
+		public boolean support()
+		{
+			return healer || buffer;
+		}
+
 		/** A healer does not swing, every other class does. */
 		public Member(long id, int level, String zone, long party, boolean healer, boolean wants, boolean free, long clan)
 		{
@@ -275,6 +289,9 @@ public final class BotParties
 			final Map<Long, List<Integer>> parties = new HashMap<>();
 			final Map<Long, Set<Long>> clans = new HashMap<>(); // the clans in each party
 			final Set<Long> fighting = new HashSet<>(); // the parties with a member that swings (FPC-441)
+			final Map<Long, Integer> healers = new HashMap<>(); // healers in each party (FPC-853)
+			final Map<Long, Integer> buffers = new HashMap<>(); // buffers in each party (FPC-853)
+			final Set<Long> live = new HashSet<>(liveParties); // the parties with a live member: only live bots, or cold ones that can go hot, join them
 			for (Member bot : zone)
 			{
 				if (bot.party() != 0L)
@@ -284,6 +301,18 @@ public final class BotParties
 					if (bot.swings())
 					{
 						fighting.add(bot.party());
+					}
+					if (bot.healer())
+					{
+						healers.merge(bot.party(), 1, Integer::sum);
+					}
+					else if (bot.buffer())
+					{
+						buffers.merge(bot.party(), 1, Integer::sum);
+					}
+					if (bot.live())
+					{
+						live.add(bot.party());
 					}
 				}
 			}
@@ -295,7 +324,8 @@ public final class BotParties
 					seekers.add(bot);
 				}
 			}
-			seekers.sort(Comparator.comparingInt(Member::level).thenComparingLong(Member::id));
+			// Healers, then buffers, take their seats first (FPC-853, as L2Solo's party rules): every party wants one, and they are few.
+			seekers.sort(Comparator.comparingInt((Member m) -> m.healer() ? 0 : m.buffer() ? 1 : 2).thenComparingInt(Member::level).thenComparingLong(Member::id));
 			final List<Member> left = new ArrayList<>();
 			for (Member bot : seekers)
 			{
@@ -305,15 +335,21 @@ public final class BotParties
 				for (Map.Entry<Long, List<Integer>> party : parties.entrySet())
 				{
 					final List<Integer> levels = party.getValue();
-					// A party where nobody swings kills nothing: a healer or buffer joins only one with a member that attacks (FPC-441).
-					if (liveParties.contains(party.getKey()) && !canGoHot.test(bot.id()))
+					final boolean livePartyNow = live.contains(party.getKey());
+					if (bot.live() ? !livePartyNow : (livePartyNow && !canGoHot.test(bot.id())))
 					{
-						continue; // it would have to go hot and cannot now: it keeps its seat for a bot that can
+						continue; // a live bot joins only a live party; a cold one that cannot go hot now keeps a live party's seat for a bot that can
 					}
+					// A party where nobody swings kills nothing: a healer or buffer joins only one with a member that attacks (FPC-441).
 					if ((levels.size() < maxSizeFor(Math.min(lowest(levels), bot.level()), params)) && fits(levels, bot.level(), params.levelRange()) && (bot.swings() || fighting.contains(party.getKey())))
 					{
 						final boolean clanmate = (bot.clan() != 0L) && clans.get(party.getKey()).contains(bot.clan());
-						final double gap = (Math.abs(average(levels) - bot.level()) + 1) / (clanmate ? clanWeight : 1.0); // a party with a clanmate counts as closer
+						double gap = (Math.abs(average(levels) - bot.level()) + 1) / (clanmate ? clanWeight : 1.0); // a party with a clanmate counts as closer
+						// A support goes to a party that has none of its kind before one that already has (FPC-853).
+						if ((bot.healer() && (healers.getOrDefault(party.getKey(), 0) > 0)) || (bot.buffer() && (buffers.getOrDefault(party.getKey(), 0) > 0)))
+						{
+							gap += params.levelRange() + 1;
+						}
 						if ((gap < bestGap) || ((gap == bestGap) && (party.getKey() < best)))
 						{
 							best = party.getKey();
@@ -329,6 +365,14 @@ public final class BotParties
 					{
 						fighting.add(best);
 					}
+					if (bot.healer())
+					{
+						healers.merge(best, 1, Integer::sum);
+					}
+					else if (bot.buffer())
+					{
+						buffers.merge(best, 1, Integer::sum);
+					}
 					joins.add(new Join(bot.id(), best));
 				}
 				else
@@ -336,29 +380,76 @@ public final class BotParties
 					left.add(bot);
 				}
 			}
-			// The rest pair up: clanmates among themselves first (with a clan weight), then everyone left over, each list still by level.
-			final Map<Long, List<Member>> byClan = new TreeMap<>();
-			for (Member bot : left)
-			{
-				if ((bot.clan() != 0L) && (params.clanWeight() > 1.0))
-				{
-					byClan.computeIfAbsent(bot.clan(), c -> new ArrayList<>()).add(bot);
-				}
-			}
+			left.sort(Comparator.comparingInt(Member::level).thenComparingLong(Member::id));
+			// The rest pair up, live bots among themselves and cold bots among themselves (FPC-853): clanmates first (with a clan weight), then
+			// everyone left over, each list still by level.
 			final Set<Long> grouped = new HashSet<>();
-			for (List<Member> clanmates : byClan.values())
+			for (boolean liveSide : new boolean[] { false, true })
 			{
-				pairUp(clanmates, nextParty, params, joins, grouped);
-			}
-			final List<Member> rest = new ArrayList<>();
-			for (Member bot : left)
-			{
-				if (!grouped.contains(bot.id()))
+				final List<Member> side = new ArrayList<>();
+				for (Member bot : left)
 				{
-					rest.add(bot);
+					if (bot.live() == liveSide)
+					{
+						side.add(bot);
+					}
+				}
+				final Map<Long, List<Member>> byClan = new TreeMap<>();
+				for (Member bot : side)
+				{
+					if ((bot.clan() != 0L) && (params.clanWeight() > 1.0))
+					{
+						byClan.computeIfAbsent(bot.clan(), c -> new ArrayList<>()).add(bot);
+					}
+				}
+				for (List<Member> clanmates : byClan.values())
+				{
+					pairUp(clanmates, nextParty, params, joins, grouped);
+				}
+				final List<Member> rest = new ArrayList<>();
+				for (Member bot : side)
+				{
+					if (!grouped.contains(bot.id()))
+					{
+						rest.add(bot);
+					}
+				}
+				pairUp(rest, nextParty, params, joins, grouped);
+			}
+			// A healer or buffer still alone asks a damage dealer of its level to come along (FPC-853, a "LF healer" answered): a free bot of
+			// the zone in no party that attacks, live with live, said yes even though it did not roll for a group itself.
+			final Set<Long> taken = new HashSet<>();
+			for (Join join : joins)
+			{
+				taken.add(join.id());
+			}
+			for (Member support : left)
+			{
+				if (!support.support() || grouped.contains(support.id()) || taken.contains(support.id()))
+				{
+					continue;
+				}
+				Member partner = null;
+				for (Member bot : zone)
+				{
+					if ((bot.party() != 0L) || !bot.free() || !bot.swings() || (bot.live() != support.live()) || taken.contains(bot.id()) || (Math.abs(bot.level() - support.level()) > params.levelRange()))
+					{
+						continue;
+					}
+					if ((partner == null) || (Math.abs(bot.level() - support.level()) < Math.abs(partner.level() - support.level())) || ((Math.abs(bot.level() - support.level()) == Math.abs(partner.level() - support.level())) && (bot.id() < partner.id())))
+					{
+						partner = bot;
+					}
+				}
+				if (partner != null)
+				{
+					final long party = nextParty.getAsLong();
+					joins.add(new Join(support.id(), party));
+					joins.add(new Join(partner.id(), party));
+					taken.add(support.id());
+					taken.add(partner.id());
 				}
 			}
-			pairUp(rest, nextParty, params, joins, grouped);
 		}
 		return joins;
 	}
@@ -377,11 +468,24 @@ public final class BotParties
 	 */
 	public static List<Join> capHotJoins(List<Join> joins, Set<Long> hotParties, int cap)
 	{
+		return capHotJoins(joins, hotParties, cap, Set.of());
+	}
+
+	/**
+	 * As {@link #capHotJoins(List, Set, int)}, but a bot already live (FPC-853) costs no spawn, so its join passes untouched.
+	 * @param joins the joins {@link #form} chose, in order
+	 * @param hotParties the parties with a live member
+	 * @param cap the most cold joins into live parties
+	 * @param liveBots the bots that are live now
+	 * @return the joins to apply
+	 */
+	public static List<Join> capHotJoins(List<Join> joins, Set<Long> hotParties, int cap, Set<Long> liveBots)
+	{
 		final List<Join> kept = new ArrayList<>();
 		int pulled = 0;
 		for (Join join : joins)
 		{
-			if (!hotParties.contains(join.party()))
+			if (!hotParties.contains(join.party()) || liveBots.contains(join.id()))
 			{
 				kept.add(join);
 			}

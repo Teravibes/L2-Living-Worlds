@@ -1369,6 +1369,17 @@ public class HotColdHandoff
 		return _hotRaids.on() && _hot.containsKey(id) && !_pending.contains(id) && !_orphans.contains(id) && !_pilots.contains(id) && !_partied.contains(id) && !held(id) && !_hotRaids.raiding(id) && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity());
 	}
 
+	/**
+	 * FPC-853: a live bot the party pass may put in a party of living bots (a live party, or a new one with other live bots): live and hunting, not
+	 * being handed over, piloted, in a player's party, held by another live task (event, Olympiad), raiding, and the clock at 1x. The game party
+	 * then forms through {@link #syncLiveParties()} and the party AI plays it.
+	 */
+	public boolean mayGroupLive(ColdBot bot)
+	{
+		final long id = bot.getId();
+		return _hot.containsKey(id) && !_pending.contains(id) && !_orphans.contains(id) && !_pilots.contains(id) && !_partied.contains(id) && !held(id) && !_hotRaids.raiding(id) && !_olympiad.containsKey(id) && (LivingClock.speed() <= 1) && ColdLife.isHunting(bot.getActivity());
+	}
+
 	/** @return whether the bot is in a live raid party */
 	public boolean isRaiding(long id)
 	{

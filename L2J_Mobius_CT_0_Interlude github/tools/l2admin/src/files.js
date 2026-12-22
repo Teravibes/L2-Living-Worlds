@@ -216,5 +216,6 @@ function afterLoad(name){
   buildTabs();
   refreshDirtyUI();
   if (window.__bnavPendingZone) openTab("__fpc"); // a #navzone= link from the zone review page
+  else wzMaybeAutoOpen();                          // first time setup guide, fresh installs only
 }
 

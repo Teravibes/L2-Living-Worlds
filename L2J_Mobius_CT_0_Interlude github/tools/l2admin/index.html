@@ -950,6 +950,67 @@ input:focus,select:focus{box-shadow:0 0 0 3px #d6b86e22}
 :root:not([data-theme="light"]) .toggle input:checked ~ .thumb{background:var(--good)}
 :root:not([data-theme="light"]) .savebar{background:#0d1a1bf2;border-color:#d8b96d40;border-radius:11px;box-shadow:0 10px 30px #0008}
 .state-pill.on{box-shadow:0 0 10px #7fc79b33}
+
+/* first time setup wizard (wizard.js) */
+.wz-scrim{z-index:80;background:#050a0bcc;padding:4vh 16px}
+.dialog.wz{width:min(860px,100%);max-height:92vh;display:flex;flex-direction:column}
+.wz-top{display:flex;align-items:center;gap:12px;padding:20px 26px 12px}
+.wz-brand{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);font-weight:600}
+.wz-step{margin-left:auto;font-size:12px;color:var(--stone)}
+.wz-dots{display:flex;gap:6px;padding:0 26px 14px;border-bottom:1px solid var(--line)}
+.wz-dots i{flex:1;height:4px;border-radius:2px;background:var(--panel-3)}
+.wz-dots i.on{background:var(--gold)}
+.wz-body{padding:22px 26px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;min-height:300px}
+.wz-body h1{font-size:28px}
+.wz-body h2{font-size:21px}
+.wz-lead{margin:-6px 0 0;color:var(--ink-soft);font-size:14px}
+.wz-note{margin:0;color:var(--stone);font-size:12.5px}
+.wz-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.wz-cards div{background:var(--panel-2);border-radius:10px;padding:14px;font-size:13px;color:var(--ink-soft)}
+.wz-cards b{display:block;color:var(--ink);margin-bottom:4px}
+.wz-check{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--stone)}
+.wz-check input{width:18px;height:18px;accent-color:var(--gold)}
+.wz-grid{display:grid;gap:8px}
+.wz-opt{font:inherit;text-align:left;background:var(--panel-2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:10px 12px;min-height:44px;display:flex;flex-direction:column;gap:3px}
+.wz-opt:hover{border-color:var(--line-solid)}
+.wz-opt.on{background:var(--accent-soft);border-color:var(--gold)}
+.wz-opt b{font-size:14px}
+.wz-opt span{font-size:12px;color:var(--stone);line-height:1.45}
+.wz-opt.wz-c{text-align:center;align-items:center}
+.wz-preset{padding:16px;gap:8px}
+.wz-preset .wz-ph{display:flex;align-items:center;gap:8px;width:100%}
+.wz-preset .wz-ph b{font-size:16px;color:var(--ink)}
+.wz-preset .wz-ph .wz-cost{margin-left:auto}
+.wz-preset .wz-pl{border-top:1px solid var(--line);padding-top:8px;width:100%;line-height:1.7}
+.wz-cost{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.wz-opt .wz-cost{line-height:1.5}
+.wz-cost.good{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
+.wz-cost.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.wz-cost.bad{color:var(--ember);background:color-mix(in srgb,var(--ember) 14%,transparent)}
+.wz-q{display:flex;flex-direction:column;gap:8px}
+.wz-qt{font-size:13px;font-weight:600}
+.wz-key{color:var(--stone);font-weight:400;font-size:12px}
+.wz-row{display:flex;align-items:center;gap:14px;padding:11px 14px;background:var(--panel-2);border-radius:10px}
+.wz-rt{flex:1;font-size:14px}
+.wz-rt p{margin:2px 0 0;font-size:12.5px;color:var(--ink-soft);line-height:1.5}
+.wz-tg{flex:none;position:relative;width:44px;height:24px;border-radius:999px;background:var(--field);border:1px solid var(--line-solid);padding:0}
+.wz-tg span{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--stone);transition:left .15s}
+.wz-tg.on{background:var(--gold);border-color:var(--gold)}
+.wz-tg.on span{left:23px;background:#fff}
+.wz-table{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:4px 16px}
+.wz-table div{display:flex;gap:12px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.wz-table div:last-child{border-bottom:none}
+.wz-table span{flex:1;color:var(--ink-soft)}
+.wz-table code{color:var(--stone);font-family:var(--mono);font-size:11.5px}
+.wz-table b{min-width:60px;text-align:right;color:var(--gold-bright)}
+.wz-sum s{color:var(--stone);min-width:60px;text-align:right}
+.wz-sum b{text-align:left}
+.wz-table p{margin:10px 0;font-size:13px;color:var(--ink-soft)}
+.wz-warn{padding:11px 14px;border-radius:10px;font-size:13px;background:color-mix(in srgb,var(--warn) 9%,transparent);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent)}
+.wz-foot{display:flex;align-items:center;gap:10px;padding:14px 26px;border-top:1px solid var(--line)}
+.wz-sp{flex:1}
+.wz-skip{color:var(--stone)}
+@media (max-width:700px){.wz-grid{grid-template-columns:repeat(2,minmax(0,1fr)) !important}.wz-cards{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -3997,6 +4058,7 @@ function afterLoad(name){
   buildTabs();
   refreshDirtyUI();
   if (window.__bnavPendingZone) openTab("__fpc"); // a #navzone= link from the zone review page
+  else wzMaybeAutoOpen();                          // first time setup guide, fresh installs only
 }
 
 /* ============================================================
@@ -7810,10 +7872,12 @@ function navFooter(){
   f.className = "side-foot";
   f.innerHTML =
     '<label class="keys-toggle">Show ini key names <span class="toggle sm"><input type="checkbox" id="keysToggle"><span class="track"></span><span class="thumb"></span></span></label>' +
+    '<button type="button" class="btn btn-ghost" id="setupGuide">Setup guide</button>' +
     '<button type="button" class="btn btn-ghost" id="resetAll">Reset all settings to defaults</button>' +
     '<p>Changes apply in game with <code class="inl">//reload config</code>. Settings on pages marked restart need a server restart.</p>' +
     '<a class="old-link" href="index_old.html" title="The previous layout, with the same files and settings">Open the old editor</a>';
   f.querySelector("#resetAll").onclick = resetAll;
+  f.querySelector("#setupGuide").onclick = wzOpen;
   const cb = f.querySelector("input");
   cb.checked = document.body.classList.contains("show-keys");
   cb.onchange = () => {
@@ -13547,6 +13611,373 @@ FPCGID('showMarks').addEventListener('change', draw);
   window.__fpcResize = (typeof resize === 'function') ? resize : null;
   window.fpcRemoveFriend = (typeof removeFriend === 'function') ? removeFriend : undefined;
 }
+/* ============================================================
+ * First time setup wizard
+ * ------------------------------------------------------------
+ * A short guide over the most important settings for a new player: a preset for the PC, the rates, who fills the
+ * world, PvP, and the living world features, then a summary of every setting that will change. Nothing is written
+ * until Save on the last page: Save puts the choices into the editor (the same setVal the pages use) and runs the
+ * normal saveAll, so the files keep their comments and the save bar, review and discard work as usual.
+ *
+ * It opens by itself once, the first time the editor opens a game folder that has never run a world (no
+ * log/LivingPopulation.json) and has no setup marker. Existing players, whose world already ran, never get it after
+ * an update. The marker is config/setup-wizard-done.txt, written on Save, on Skip and on "Not now" with "Don't show
+ * this again" ticked; the Setup guide button at the bottom of the sidebar opens the wizard again at any time.
+ * ============================================================ */
+const WZ_MARKER = "setup-wizard-done.txt";
+const WZ_LP = LP_MODULE_FILE;            // living-population/module.ini
+const WZ_CLANS = LP_CLANS_FILE;          // living-population/clans.ini
+
+// Every single setting the wizard can change: id -> where it lives and how it is written.
+const WZ_FIELDS = {
+  PopulationSize:          { file:WZ_LP, key:"PopulationSize", type:"int", label:"Number of living bots" },
+  HandoffMaxHotBots:       { file:WZ_LP, key:"HandoffMaxHotBots", type:"int", label:"Live bots near you", show:v => v === 0 ? "No limit" : String(v) },
+  ArrivalMode:             { file:WZ_LP, key:"ArrivalMode", type:"enum", label:"How new bots arrive" },
+  HandoffAllHot:           { file:WZ_LP, key:"HandoffAllHot", type:"bool", label:"Every bot live" },
+  Enabled:                 { file:WZ_LP, key:"Enabled", type:"bool", label:"Living bots" },
+  FakePlayerShoutRecruit:  { file:"FakePlayers.ini", key:"FakePlayerShoutRecruit", type:"bool", label:"Party shouts hire phantoms" },
+  PhantomOlympiadEnabled:  { file:"PhantomOlympiad.ini", key:"PhantomOlympiadEnabled", type:"bool", label:"Phantom Olympiad nobles" },
+  FakePlayerPartyExpShare: { file:"FakePlayers.ini", key:"FakePlayerPartyExpShare", type:"bool", label:"Phantoms take a share of party XP" },
+  FakePlayerTownCrowd:     { file:"FakePlayers.ini", key:"FakePlayerTownCrowd", type:"bool", label:"Old town crowd" },
+  PhantomFieldHunters:     { file:"FakePlayers.ini", key:"PhantomFieldHunters", type:"bool", label:"Field phantoms" },
+  BotPkChancePercent:      { file:WZ_LP, key:"BotPkChancePercent", type:"int", label:"Living player killers", show:v => v + "%" },
+  BotPkPlayers:            { file:WZ_LP, key:"BotPkPlayers", type:"bool", label:"Player killers may attack you" },
+  PhantomPvpEnabled:       { file:"FakePlayers.ini", key:"PhantomPvpEnabled", type:"bool", label:"Phantom and live bot PvP" },
+  PhantomPvpOpenWorldGank: { file:"FakePlayers.ini", key:"PhantomPvpOpenWorldGank", type:"bool", label:"Phantoms start fights" },
+  BotDuels:                { file:WZ_LP, key:"BotDuels", type:"bool", label:"Bots duel each other" },
+  ClanCount:               { file:WZ_CLANS, key:"ClanCount", type:"int", label:"Living clans", show:v => v === 0 ? "Auto" : String(v) },
+  TownTalk:                { file:WZ_LP, key:"TownTalk", type:"bool", label:"Town conversations" },
+  BotStalls:               { file:WZ_LP, key:"BotStalls", type:"bool", label:"Bot stalls" },
+  BuyOrders:               { file:WZ_LP, key:"BuyOrders", type:"bool", label:"Buy orders" },
+  CommunityEnableBuffs:    { file:"CommunityBoard.ini", key:"CommunityEnableBuffs", type:"bool", label:"Board buffer" },
+  CommunityEnableMultisells:{ file:"CommunityBoard.ini", key:"CommunityEnableMultisells", type:"bool", label:"Board shops" },
+  CommunityEnableTeleports:{ file:"CommunityBoard.ini", key:"CommunityEnableTeleports", type:"bool", label:"Board teleports" },
+  EnableAutoPlay:          { file:"AutoPlay.ini", key:"EnableAutoPlay", type:"bool", label:"Auto play" },
+};
+
+// The rates page: one pick writes all of these together. The x10 row is the Drops & Spoil page's own example.
+const WZ_RATE_KEYS = [
+  { key:"RateXp", label:"XP rate", col:"xp" }, { key:"RateSp", label:"SP rate", col:"xp" },
+  { key:"DeathDropChanceMultiplier", label:"Drop chance", col:"dc" }, { key:"DeathDropAmountMultiplier", label:"Drop amount", col:"da" },
+  { key:"DropAmountMultiplierByItemId:57", label:"Adena amount", col:"ad" },
+  { key:"SpoilDropChanceMultiplier", label:"Spoil chance", col:"sc" }, { key:"SpoilDropAmountMultiplier", label:"Spoil amount", col:"sa" },
+  { key:"RateQuestRewardXP", label:"Quest XP", col:"q" }, { key:"RateQuestRewardSP", label:"Quest SP", col:"q" },
+  { key:"RateQuestRewardAdena", label:"Quest adena", col:"q" }, { key:"QuestItemDropAmountMultiplier", label:"Quest item drops", col:"qi" },
+  { key:"BossRateXp", label:"Boss XP rate", col:"boss" }, { key:"BossRateSp", label:"Boss SP rate", col:"boss" },
+];
+const WZ_RATES = [
+  { id:1,  label:"x1",  sub:"Retail",    xp:1,  dc:1, da:1, ad:1,  sc:1, sa:1, q:1,  qi:1, boss:-1 },
+  { id:3,  label:"x3",  sub:"Relaxed",   xp:3,  dc:2, da:1, ad:3,  sc:2, sa:1, q:3,  qi:2, boss:-1 },
+  { id:5,  label:"x5",  sub:"Mid",       xp:5,  dc:2, da:2, ad:5,  sc:2, sa:2, q:5,  qi:2, boss:-1 },
+  { id:10, label:"x10", sub:"Fast",      xp:10, dc:3, da:2, ad:10, sc:3, sa:2, q:10, qi:3, boss:2 },
+  { id:25, label:"x25", sub:"Very fast", xp:25, dc:4, da:3, ad:25, sc:4, sa:3, q:25, qi:5, boss:5 },
+  { id:50, label:"x50", sub:"Rush",      xp:50, dc:5, da:5, ad:50, sc:5, sa:5, q:50, qi:5, boss:10 },
+];
+
+const WZ_PRESETS = [
+  { id:"light", name:"Light PC", cost:"light", desc:"A laptop or an older PC, or you want the server to stay quiet in the background.",
+    lines:["150 living bots", "Up to 25 live near you", "5 living clans", "Town conversations off"],
+    set:{ PopulationSize:150, HandoffMaxHotBots:25, ArrivalMode:"Fixed", HandoffAllHot:false, ClanCount:5, TownTalk:false } },
+  { id:"balanced", name:"Balanced", cost:"some", desc:"A normal gaming PC. The world feels busy without loading it much. This is what the server ships with.",
+    lines:["500 living bots", "Every bot near you is live", "15 living clans", "Town conversations off"],
+    set:{ PopulationSize:500, HandoffMaxHotBots:0, ArrivalMode:"Fixed", HandoffAllHot:false, ClanCount:15, TownTalk:false } },
+  { id:"full", name:"Full living world", cost:"heavy", desc:"A strong PC with lots of memory. The biggest, busiest world.",
+    lines:["1500 living bots, natural arrivals", "Every bot near you is live", "25 living clans", "Town conversations on"],
+    set:{ PopulationSize:1500, HandoffMaxHotBots:0, ArrivalMode:"Natural", HandoffAllHot:false, ClanCount:25, TownTalk:true } },
+];
+const WZ_COST = { light:["Light","good"], some:["Some CPU","warn"], heavy:["Heavy","bad"] };
+
+const WZ_LAST = 7;
+const wz = { open:false, step:0, preset:null, v:{}, start:{}, rate:null, startRate:null, dontShow:false };
+
+/* ---------- reading the files ---------- */
+function wzRead(id){
+  const f = WZ_FIELDS[id];
+  const raw = getVal(f.file, f.key);
+  if (raw == null) return null;
+  if (f.type === "bool") return /^true$/i.test(raw);
+  if (f.type === "enum") return raw;
+  const n = Number(raw);
+  return isFinite(n) ? n : null;
+}
+function wzHas(id){ return getVal(WZ_FIELDS[id].file, WZ_FIELDS[id].key) != null; }
+function wzReadRate(){
+  const now = {};
+  for (const r of WZ_RATE_KEYS){
+    const raw = getVal("Rates.ini", r.key);
+    if (raw == null) return null;
+    now[r.key] = Number(raw);
+  }
+  const hit = WZ_RATES.find(row => WZ_RATE_KEYS.every(r => now[r.key] === row[r.col]));
+  return hit ? hit.id : "keep";   // rates set by hand: offered as "Keep my rates"
+}
+
+/* ---------- open, close, first run ---------- */
+function wzOpen(){
+  wz.v = {}; wz.start = {};
+  for (const id of Object.keys(WZ_FIELDS)){
+    const val = wzRead(id);
+    if (val != null){ wz.v[id] = val; wz.start[id] = val; }
+  }
+  wz.rate = wz.startRate = state.files["Rates.ini"] ? wzReadRate() : null;
+  wz.preset = WZ_PRESETS.find(p => Object.keys(p.set).every(k => !(k in wz.v) || wz.v[k] === p.set[k]));
+  wz.preset = wz.preset ? wz.preset.id : null;
+  wz.step = 0; wz.dontShow = false; wz.open = true;
+  wzRender();
+}
+function wzClose(){
+  wz.open = false;
+  const el = document.getElementById("wizard");
+  if (el) el.remove();
+}
+async function wzMarkDone(){
+  try{ localStorage.setItem("l2admin-setup-done", "1"); }catch(_){}
+  if (state.mode !== "fs" || !state.dirHandle) return;
+  try{
+    const fh = await state.dirHandle.getFileHandle(WZ_MARKER, { create:true });
+    const w = await fh.createWritable();
+    await w.write("The first time setup guide of the config editor was finished or skipped here.\n" +
+      "Delete this file to have the guide open by itself again the next time the editor opens.\n");
+    await w.close();
+  }catch(err){ console.warn("setup marker not written", err); }
+}
+async function wzExists(dir, path){
+  try{
+    let d = dir;
+    for (let i = 0; i < path.length - 1; i++) d = await d.getDirectoryHandle(path[i]);
+    await d.getFileHandle(path[path.length - 1]);
+    return true;
+  }catch(_){ return false; }
+}
+// Called after a game folder is opened. Opens the wizard only on a fresh install: no marker, and no world has run.
+async function wzMaybeAutoOpen(){
+  if (state.mode !== "fs" || !state.dirHandle || !state.files[WZ_LP]) return;
+  if (await wzExists(state.dirHandle, [WZ_MARKER])) return;
+  if (rememberedDir){
+    for (const hop of [["log","LivingPopulation.json"], ["game","log","LivingPopulation.json"]]){
+      if (await wzExists(rememberedDir, hop)) return;   // this world already ran: an existing player
+    }
+  }
+  wzOpen();
+}
+
+/* ---------- actions ---------- */
+function wzSet(id, val){ if (id in wz.v) wz.v[id] = val; wzRender(); }
+function wzPickPreset(id){
+  const p = WZ_PRESETS.find(x => x.id === id);
+  wz.preset = id;
+  for (const k of Object.keys(p.set)) if (k in wz.v) wz.v[k] = p.set[k];
+  wzRender();
+}
+function wzWrite(val, type){
+  if (type === "bool") return val ? "True" : "False";
+  return String(val);
+}
+function wzChanges(){
+  const out = [];
+  for (const id of Object.keys(WZ_FIELDS)){
+    if (!(id in wz.v) || wz.v[id] === wz.start[id]) continue;
+    const f = WZ_FIELDS[id];
+    const show = f.show || (x => typeof x === "boolean" ? (x ? "On" : "Off") : String(x));
+    out.push({ label:f.label, file:f.file, key:f.key, from:show(wz.start[id]), to:show(wz.v[id]), write:() => setVal(f.file, f.key, wzWrite(wz.v[id], f.type)) });
+  }
+  if (wz.rate != null && wz.rate !== "keep" && wz.rate !== wz.startRate){
+    const row = WZ_RATES.find(r => r.id === wz.rate);
+    for (const r of WZ_RATE_KEYS){
+      const from = getVal("Rates.ini", r.key);
+      const to = String(row[r.col]);
+      if (from != null && Number(from) === row[r.col]) continue;
+      out.push({ label:r.label, file:"Rates.ini", key:r.key, from:from == null ? "-" : from, to, write:() => setVal("Rates.ini", r.key, to) });
+    }
+  }
+  return out;
+}
+async function wzSave(){
+  const changes = wzChanges();
+  changes.forEach(c => c.write());
+  wzClose();
+  await wzMarkDone();
+  buildTabs();
+  refreshDirtyUI();
+  if (changes.length) await saveAll();
+  else toast("Setup done. Every choice matched your current settings, so no file changed.");
+}
+async function wzSkip(){
+  wzClose();
+  await wzMarkDone();
+}
+async function wzNotNow(){
+  wzClose();
+  if (wz.dontShow) await wzMarkDone();
+}
+
+/* ---------- drawing ---------- */
+function wzCostTag(cost){
+  const c = WZ_COST[cost];
+  return c ? '<span class="wz-cost ' + c[1] + '">' + c[0] + '</span>' : "";
+}
+function wzOpts(id, list, cols){
+  if (!(id in wz.v)) return "";
+  return '<div class="wz-grid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + list.map(o =>
+    '<button type="button" class="wz-opt' + (wz.v[id] === o.val ? " on" : "") + '" data-set="' + id + '" data-val="' + escapeHtml(JSON.stringify(o.val)) + '">' +
+    '<b>' + escapeHtml(o.label) + '</b>' + (o.sub ? '<span>' + escapeHtml(o.sub) + '</span>' : "") + '</button>').join("") + '</div>';
+}
+function wzQuestion(title, key, body){
+  return '<div class="wz-q"><div class="wz-qt">' + escapeHtml(title) + ' <span class="wz-key">(' + escapeHtml(key) + ')</span></div>' + body + '</div>';
+}
+function wzToggles(list){
+  return list.filter(t => t.id in wz.v).map(t => {
+    const on = !!wz.v[t.id];
+    return '<div class="wz-row"><div class="wz-rt"><b>' + escapeHtml(t.label) + '</b> <span class="wz-key">(' + escapeHtml(t.key || WZ_FIELDS[t.id].key) + ')</span>' +
+      '<p>' + escapeHtml(t.sub) + '</p></div>' + (t.cost ? wzCostTag(t.cost) : "") +
+      '<button type="button" class="wz-tg' + (on ? " on" : "") + '" role="switch" aria-checked="' + on + '" aria-label="' + escapeHtml(t.label) + '" data-toggle="' + t.id + '"><span></span></button></div>';
+  }).join("");
+}
+function wzHead(title, text){
+  return '<h2>' + escapeHtml(title) + '</h2><p class="wz-lead">' + escapeHtml(text) + '</p>';
+}
+function wzBody(){
+  const v = wz.v;
+  switch (wz.step){
+  case 0:
+    return '<h1>Welcome to your Living World</h1>' +
+      '<p class="wz-lead">This server has hundreds of settings. This guide walks you through the few that change your game the most: how many bots your PC can carry, your rates, who fills the world, PvP and the living world features.</p>' +
+      '<div class="wz-cards">' +
+      '<div><b>About 2 minutes</b>7 short pages. Every page starts with your current settings already picked.</div>' +
+      '<div><b>Nothing saved yet</b>Your files only change when you press Save on the last page.</div>' +
+      '<div><b>Open it again later</b>The Setup guide button at the bottom of the sidebar brings this back any time.</div></div>' +
+      '<label class="wz-check"><input type="checkbox" id="wzDontShow"' + (wz.dontShow ? " checked" : "") + '> Don\'t show this again when the editor opens</label>';
+  case 1:
+    return wzHead("Start from a preset", "Pick the one closest to your PC. It fills in the next pages, and you can still change each choice there.") +
+      '<div class="wz-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' + WZ_PRESETS.map(p =>
+        '<button type="button" class="wz-opt wz-preset' + (wz.preset === p.id ? " on" : "") + '" data-preset="' + p.id + '">' +
+        '<span class="wz-ph"><b>' + escapeHtml(p.name) + '</b>' + wzCostTag(p.cost) + '</span>' +
+        '<span>' + escapeHtml(p.desc) + '</span><span class="wz-pl">' + p.lines.map(escapeHtml).join("<br>") + '</span></button>').join("") + '</div>' +
+      '<p class="wz-note">Rates are not part of a preset: they are a matter of taste, so they get their own page.</p>';
+  case 2:
+    return wzHead("Your PC and the living bots", "Living bots are player like characters that level, shop, party and form clans on their own. Most of them run as a light background simulation. Only the ones near you become real characters.") +
+      wzQuestion("Number of living bots", "PopulationSize", wzOpts("PopulationSize", [
+        { val:150, label:"150", sub:"Quiet" }, { val:300, label:"300" }, { val:500, label:"500", sub:"Shipped" },
+        { val:1000, label:"1000" }, { val:1500, label:"1500", sub:"Busy" }, { val:2000, label:"2000", sub:"Strong PC" }], 6)) +
+      wzQuestion("Live bots near you at once", "HandoffMaxHotBots", wzOpts("HandoffMaxHotBots", [
+        { val:25, label:"25", sub:"Lightest" }, { val:50, label:"50", sub:"Light" }, { val:100, label:"100", sub:"Busy hunting grounds" }, { val:0, label:"No limit", sub:"Every bot near you (shipped)" }], 4)) +
+      wzQuestion("How new bots arrive", "ArrivalMode", wzOpts("ArrivalMode", [
+        { val:"Fixed", label:"Steady waves", sub:"A small group is born every 20 minutes until the world is full. Shipped setting." },
+        { val:"Natural", label:"Like a real launch", sub:"A big wave on opening day, then a trickle that fades, busier evenings and weekends." }], 2)) +
+      wzToggles([{ id:"HandoffAllHot", cost:"heavy", label:"Every bot live, not only the ones near you", sub:"Every living bot is a real character in the world while you play. Looks best, costs the most by far. Leave off unless your PC is very strong." }]);
+  case 3: {
+    if (wz.rate == null) return wzHead("Rates", "Rates.ini was not found in this folder, so the rates are skipped.");
+    const list = WZ_RATES.map(r => ({ id:r.id, label:r.label, sub:r.sub }));
+    if (wz.startRate === "keep") list.unshift({ id:"keep", label:"Keep", sub:"My own rates" });
+    const row = WZ_RATES.find(r => r.id === wz.rate);
+    const table = row ? '<div class="wz-table">' + [
+      ["Experience and skill points", "RateXp, RateSp", "x" + row.xp], ["How often items drop", "DeathDropChanceMultiplier", "x" + row.dc],
+      ["How many of a stack drop", "DeathDropAmountMultiplier", "x" + row.da], ["Adena", "DropAmountMultiplierByItemId 57", "x" + row.ad],
+      ["Spoil chance", "SpoilDropChanceMultiplier", "x" + row.sc], ["Spoil amount", "SpoilDropAmountMultiplier", "x" + row.sa],
+      ["Quest XP, SP and adena", "RateQuestReward XP, SP, Adena", "x" + row.q], ["Quest items from monsters", "QuestItemDropAmountMultiplier", "x" + row.qi],
+      ["Raid boss XP and SP", "BossRateXp, BossRateSp", row.boss === -1 ? "same" : "x" + row.boss]].map(r =>
+        '<div><span>' + r[0] + '</span><code>' + r[1] + '</code><b>' + r[2] + '</b></div>').join("") + '</div>'
+      : '<p class="wz-note">Your rates stay exactly as they are.</p>';
+    return wzHead("Rates", "One pick sets experience, drops, adena, spoil and quest rewards together, so they stay in balance. The living bots level and earn by the same rates.") +
+      '<div class="wz-grid" style="grid-template-columns:repeat(' + list.length + ',minmax(0,1fr))">' + list.map(o =>
+        '<button type="button" class="wz-opt wz-c' + (wz.rate === o.id ? " on" : "") + '" data-rate="' + o.id + '"><b>' + o.label + '</b><span>' + o.sub + '</span></button>').join("") + '</div>' +
+      table + '<p class="wz-note">Raid boss XP is held lower on fast rates so one boss kill does not give a dozen levels. Herbs, raid drops and the manor keep their rates; set them on the Drops &amp; Spoil page.</p>';
+  }
+  case 4:
+    return wzHead("Who fills the world", "Living bots are the heart of the server. Phantoms are the older kind of bot: party recruits, support buddies and Olympiad nobles you call on.") +
+      wzToggles([
+        { id:"Enabled", key:"Enabled, module.ini", cost:"some", label:"Living bots", sub:"Player like bots that level, trade, party and found clans. Keep this on: it is what makes the world alive." },
+        { id:"FakePlayerShoutRecruit", label:"Party shouts hire phantoms", sub:"On: shouting \"lfm healer\" hires a phantom at once. Off: living bots of that class nearby answer you instead, more like real players." },
+        { id:"PhantomOlympiadEnabled", label:"Phantom Olympiad nobles", sub:"Nobles that log in when the Olympiad opens, so you always have opponents." },
+        { id:"FakePlayerPartyExpShare", label:"Phantoms take a share of party XP", sub:"Off: you keep all the party XP. On: phantoms count in the split, like a real group." },
+        { id:"FakePlayerTownCrowd", cost:"some", label:"Old town crowd", sub:"The older standing town bots and their stores. Off: towns are filled by the living bots alone. Most players leave this off." },
+        { id:"PhantomFieldHunters", cost:"some", label:"Field phantoms", sub:"Extra phantom hunters placed in the fields. Off: the living bots do the hunting." }]);
+  case 5:
+    return wzHead("Phantom and live bot PvP", "Towns and peace zones are always safe. Pick how dangerous the fields should feel. The first three settings are for living bots, the last two for phantoms.") +
+      wzQuestion("Living bots that kill other players", "BotPkChancePercent", wzOpts("BotPkChancePercent", [
+        { val:0, label:"Never", sub:"No bot kills another player." },
+        { val:5, label:"Rare", sub:"A few hot headed bots pick on weaker loners. Shipped." },
+        { val:15, label:"Often", sub:"The fields feel dangerous." }], 3)) +
+      wzToggles([
+        { id:"BotPkPlayers", label:"Player killers may attack you too", sub:"Off: bots never start a fight with you, they only fight back. On: a red bot can come after you." },
+        { id:"BotDuels", label:"Bots duel each other", sub:"Friendly duels in town, nothing lost or won." },
+        { id:"PhantomPvpEnabled", label:"Phantoms and live bots fight", sub:"Phantoms defend themselves and their party, react to flagged players and answer duels. A living bot near you also needs this on to really attack: off, player killers only fight in the background simulation." },
+        { id:"PhantomPvpOpenWorldGank", label:"Phantoms start fights", sub:"Rarely an aggressive phantom attacks a player near its level in the field. Never newbies." }]);
+  case 6: {
+    const cb = ["CommunityEnableBuffs", "CommunityEnableMultisells", "CommunityEnableTeleports"].filter(id => id in v);
+    const cbOn = cb.length && cb.every(id => v[id]);
+    return wzHead("Clans, market and comfort", "The living world features, and a few helpers that make solo play easier.") +
+      wzQuestion("Living clans", "ClanCount in clans.ini", wzOpts("ClanCount", [
+        { val:5, label:"5", sub:"A few" }, { val:15, label:"15", sub:"Shipped" }, { val:25, label:"25", sub:"Lots of rivals" }, { val:0, label:"Auto", sub:"One per 100 bots" }], 4)) +
+      wzToggles([
+        { id:"TownTalk", cost:"some", label:"Town conversations", sub:"Bots idling in town near you chat to each other in normal chat." },
+        { id:"BotStalls", label:"Bot stalls", sub:"Living bots sell their loot from private stores in town." },
+        { id:"BuyOrders", label:"Buy orders", sub:"Bots post what they want to buy, and you can sell to them." }]) +
+      (cb.length ? '<div class="wz-row"><div class="wz-rt"><b>Board buffer, shops and teleports</b> <span class="wz-key">(CommunityEnableBuffs, Multisells, Teleports)</span><p>Alt+B services that save solo players a lot of walking.</p></div>' +
+        '<button type="button" class="wz-tg' + (cbOn ? " on" : "") + '" role="switch" aria-checked="' + !!cbOn + '" aria-label="Board buffer, shops and teleports" data-cb="1"><span></span></button></div>' : "") +
+      wzToggles([{ id:"EnableAutoPlay", label:"Auto play", sub:"The built in auto hunt for your own character." }]);
+  }
+  default: {
+    const ch = wzChanges();
+    const other = dirtyFiles().length;
+    return wzHead("Ready to save", ch.length ? ch.length + (ch.length === 1 ? " setting changes." : " settings change.") + " Everything else keeps its current value." : "You kept every current setting.") +
+      '<div class="wz-table wz-sum">' + (ch.length ? ch.map(c =>
+        '<div><span>' + escapeHtml(c.label) + '</span><code>' + escapeHtml((state.files[c.file] && state.files[c.file].relPath) || c.file) + '</code><s>' + escapeHtml(c.from) + '</s><b>' + escapeHtml(c.to) + '</b></div>').join("")
+        : '<p>Nothing needs to be written. Save just marks the setup as done.</p>') + '</div>' +
+      (other ? '<p class="wz-note">You also have unsaved changes from the editor pages. Save writes those too.</p>' : "") +
+      '<div class="wz-warn">Most of these are read at server start. If the server is running, restart it after saving.</div>';
+  }
+  }
+}
+function wzRender(){
+  if (!wz.open) return;
+  let el = document.getElementById("wizard");
+  if (!el){
+    el = document.createElement("div");
+    el.id = "wizard"; el.className = "scrim wz-scrim";
+    el.addEventListener("click", wzClick);
+    el.addEventListener("change", e => { if (e.target.id === "wzDontShow") wz.dontShow = e.target.checked; });
+    document.body.appendChild(el);
+  }
+  const s = wz.step;
+  let dots = "";
+  for (let i = 1; i <= WZ_LAST; i++) dots += '<i class="' + (i <= s ? "on" : "") + '"></i>';
+  el.innerHTML = '<div class="dialog wz" role="dialog" aria-modal="true" aria-label="First time setup">' +
+    '<div class="wz-top"><div class="wz-brand">First time setup</div><div class="wz-step">' + (s === 0 ? "Welcome" : "Step " + s + " of " + WZ_LAST) + '</div></div>' +
+    '<div class="wz-dots">' + dots + '</div>' +
+    '<div class="wz-body">' + wzBody() + '</div>' +
+    '<div class="wz-foot">' +
+    (s === 0 ? '<button type="button" class="btn btn-ghost" data-act="notnow">Not now, I\'ll set it up myself</button>'
+             : '<button type="button" class="btn btn-ghost wz-skip" data-act="skip">Skip setup</button>') +
+    '<span class="wz-sp"></span>' +
+    (s > 0 ? '<button type="button" class="btn btn-ghost" data-act="back">Back</button>' : "") +
+    '<button type="button" class="btn btn-primary" data-act="next">' + (s === 0 ? "Start setup" : s === WZ_LAST ? "Save and finish" : "Next") + '</button>' +
+    '</div></div>';
+  const body = el.querySelector(".wz-body");
+  if (body) body.scrollTop = 0;
+}
+function wzClick(e){
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.set){ wzSet(b.dataset.set, JSON.parse(b.dataset.val)); return; }
+  if (b.dataset.toggle){ wzSet(b.dataset.toggle, !wz.v[b.dataset.toggle]); return; }
+  if (b.dataset.preset){ wzPickPreset(b.dataset.preset); return; }
+  if (b.dataset.rate){ wz.rate = b.dataset.rate === "keep" ? "keep" : Number(b.dataset.rate); wzRender(); return; }
+  if (b.dataset.cb){
+    const ids = ["CommunityEnableBuffs", "CommunityEnableMultisells", "CommunityEnableTeleports"].filter(id => id in wz.v);
+    const on = !ids.every(id => wz.v[id]);
+    ids.forEach(id => { wz.v[id] = on; });
+    wzRender(); return;
+  }
+  switch (b.dataset.act){
+  case "notnow": wzNotNow(); break;
+  case "skip": wzSkip(); break;
+  case "back": wz.step = Math.max(0, wz.step - 1); wzRender(); break;
+  case "next": if (wz.step === WZ_LAST) wzSave(); else { wz.step++; wzRender(); } break;
+  }
+}
+if (typeof document.addEventListener === "function")
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && wz.open) wzNotNow(); });
 // Open/refresh the Population tab: build its DOM once, hand it the shared
 // game/data handle, mount, then size the canvas now that it is visible.
 function fpcOpenTab(){

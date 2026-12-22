@@ -98,6 +98,7 @@ public partial class MainWindow : Window
             if (Updater.IsTestFeed) Log("[test] Updates come from " + Updater.UpdateBase + " (LIVINGWORLD_UPDATE_BASE).");
             await Task.Run(() => LauncherSelfUpdate.CleanupAfterStart(_paths, UiLog));
             OfferDesktopShortcut();
+            OpenSetupGuideOnFirstRun();
             await LoadNewsAsync();
             await CheckUpdatesAsync(verbose: false);
         };
@@ -355,7 +356,27 @@ public partial class MainWindow : Window
     // browser. ConfigEditorWindow hosts tools\l2admin\index.html and hands it the
     // server game folder so it opens straight to the config panels. It is modeless,
     // so the server can be up or down while it is used.
-    private void Config_Click(object sender, RoutedEventArgs e)
+    private void Config_Click(object sender, RoutedEventArgs e) => OpenConfigEditor();
+
+    // On a fresh install the config editor opens by itself so the new player meets its first time setup guide
+    // before the first Play. A fresh install is one whose world never ran (no game\log\LivingPopulation.json) and
+    // whose guide was never finished or skipped (no game\config\setup-wizard-done.txt, which the editor writes).
+    // The editor checks the same two files and opens the guide, so an existing player never sees either after an
+    // update.
+    private void OpenSetupGuideOnFirstRun()
+    {
+        try
+        {
+            var marker = Path.Combine(_paths.GameDir, "config", "setup-wizard-done.txt");
+            var world = Path.Combine(_paths.GameDir, "log", "LivingPopulation.json");
+            if (!Directory.Exists(_paths.GameDir) || File.Exists(marker) || File.Exists(world)) return;
+            Log("First start: opening the setup guide in the config editor.");
+            OpenConfigEditor();
+        }
+        catch (Exception ex) { Log("[WARN] setup guide check failed: " + ex.Message); }
+    }
+
+    private void OpenConfigEditor()
     {
         var index = _paths.L2AdminIndex;
         var bridge = _paths.L2AdminBridge;

@@ -49,6 +49,18 @@ loads straight away, or (if the browser has dropped write permission) shows a si
 > click **Load config files**, edit, and it **downloads** the edited `.ini`s for you to copy
 > back into `game/config` yourself.
 
+## First time setup guide
+
+On a fresh install the editor opens a short guide over the settings that matter most: a preset for your PC, the number
+of living bots, one pick for all the rates, who fills the world, PvP, and the clan and market features. Every page starts
+from your current settings, and nothing is written until **Save and finish** on the summary page, which lists each
+setting that changes. **Skip setup** or **Not now** close it without changing anything.
+
+It opens by itself only while the game folder has neither `config/setup-wizard-done.txt` nor `log/LivingPopulation.json`,
+so a server whose world already ran never gets it after an update. Finishing or skipping it writes that marker file;
+delete the file to have the guide open by itself again. The **Setup guide** button at the bottom of the sidebar opens it
+at any time. The launcher (1.0.4 and later) opens the config editor by itself on start under the same two checks.
+
 ## Finding your way
 
 The left sidebar groups every page: **Rates**, **Phantoms**, **World** and **Advanced**, with an

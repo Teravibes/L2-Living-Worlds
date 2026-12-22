@@ -69,10 +69,12 @@ function navFooter(){
   f.className = "side-foot";
   f.innerHTML =
     '<label class="keys-toggle">Show ini key names <span class="toggle sm"><input type="checkbox" id="keysToggle"><span class="track"></span><span class="thumb"></span></span></label>' +
+    '<button type="button" class="btn btn-ghost" id="setupGuide">Setup guide</button>' +
     '<button type="button" class="btn btn-ghost" id="resetAll">Reset all settings to defaults</button>' +
     '<p>Changes apply in game with <code class="inl">//reload config</code>. Settings on pages marked restart need a server restart.</p>' +
     '<a class="old-link" href="index_old.html" title="The previous layout, with the same files and settings">Open the old editor</a>';
   f.querySelector("#resetAll").onclick = resetAll;
+  f.querySelector("#setupGuide").onclick = wzOpen;
   const cb = f.querySelector("input");
   cb.checked = document.body.classList.contains("show-keys");
   cb.onchange = () => {

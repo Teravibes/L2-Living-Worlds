@@ -405,14 +405,15 @@ final class PhantomHunterV2
 		// FPC-731: a caster under its cast line cannot cast at all, yet the book's fight from its MP reserve still nukes; a slow monster
 		// then cost "0%" and it walked back to melee it with an empty mana bar until it died. Out of MP it picks nothing and rests for MP.
 		final boolean dry = dry(phantom, data);
-		final boolean allowed = !dry && HotFightRules.mayPick(deathNow, settings);
-		final boolean restedAllowed = HotFightRules.mayPick(deathRested, settings);
+		// FPC-764: and with no potion drunk the fight must still be unlikely to kill it (potions are the reserve, not the plan).
+		final boolean allowed = !dry && pickable(now, phantom.getCurrentHp(), book, phantom, settings);
+		final boolean restedAllowed = (rested != null) && pickable(rested, phantom.getMaxHp(), book, phantom, settings);
 		double needHp = 0;
 		double needMp = 0;
 		if (!allowed && restedAllowed)
 		{
 			// The HP (and MP) it must rest to before this fight is allowed: it stands up only then (FPC-714).
-			final boolean mpEnough = !dry && HotFightRules.mayPick(death(now, phantom.getMaxHp(), book, phantom, true), settings);
+			final boolean mpEnough = !dry && pickable(now, phantom.getMaxHp(), book, phantom, settings);
 			final HotFightRules.Total basis = mpEnough ? now : rested;
 			needMp = mpEnough ? 0 : 1;
 			double low = phantom.getCurrentHp();
@@ -420,7 +421,7 @@ final class PhantomHunterV2
 			for (int i = 0; i < 12; i++)
 			{
 				final double mid = (low + high) / 2;
-				if (HotFightRules.mayPick(death(basis, mid, book, phantom, true), settings))
+				if (pickable(basis, mid, book, phantom, settings))
 				{
 					high = mid;
 				}
@@ -439,6 +440,12 @@ final class PhantomHunterV2
 		final double runSpeed = Math.max(1, phantom.getStat().getRunSpeed());
 		final double walkMs = (phantom.calculateDistance2D(target) / runSpeed) * 1000;
 		return new Verdict(allowed, restedAllowed, HotFightRules.expPerSecond((long) exp, walkMs, now.ms()), deathNow, needHp, needMp);
+	}
+
+	/** @return whether a fight from this HP may be started: its death chance with potions under the pick line, and without any under BARE_PICK_RISK (FPC-764) */
+	private static boolean pickable(HotFightRules.Total fight, double hp, HotFightBook.Book book, Player phantom, HotFightRules.Settings settings)
+	{
+		return HotFightRules.mayPick(death(fight, hp, book, phantom, true), death(fight, hp, book, phantom, false), settings);
 	}
 
 	/**
@@ -727,8 +734,27 @@ final class PhantomHunterV2
 	 */
 	static boolean dry(Player phantom, PhantomData data)
 	{
-		return data.mage && (phantom.getCurrentMpPercent() < PhantomManager.MAGE_CAST_MP_PERCENT);
+		if (!data.mage)
+		{
+			data.v2Dry = false;
+			return false;
+		}
+		// FPC-766: once under its cast line it stays dry until it has rested to DRY_UNTIL_MP_PERCENT. Right at the line its regen lifted it to 21%,
+		// it picked a fight, cast once and was dry again: overnight mages picked, refused "out of MP" and picked again without ever sitting.
+		final double mp = phantom.getCurrentMpPercent();
+		if (mp < PhantomManager.MAGE_CAST_MP_PERCENT)
+		{
+			data.v2Dry = true;
+		}
+		else if (mp >= DRY_UNTIL_MP_PERCENT)
+		{
+			data.v2Dry = false;
+		}
+		return data.v2Dry;
 	}
+
+	/** FPC-766: a dry caster picks fights again from this MP percent. */
+	private static final double DRY_UNTIL_MP_PERCENT = 60;
 
 	/** Logs a pick it refused, once a minute per bot. */
 	static void noteRefused(Player phantom, PhantomData data, Monster target, Verdict verdict, long now)
@@ -894,7 +920,9 @@ final class PhantomHunterV2
 			}
 		}
 		final HotFightRules.Settings settings = HotFightRules.settings();
-		HotFightRules.Danger step = HotFightRules.danger(death, deathHealed, deathDrink, finishing, healWorth, potion, (death > settings.runRisk()) && (deathDrink > settings.runRisk()) && _mgr.livingMayRun(phantom), settings);
+		// FPC-765: it runs only from monsters it can outrun, and not again from the same one within RUN_AGAIN_MS: else it drinks, heals or fights.
+		final boolean canRun = (death > settings.runRisk()) && (deathDrink > settings.runRisk()) && outruns(phantom, target, others) && HotFightRules.mayRunAgain(System.currentTimeMillis() - data.v2RunAt, data.v2RunTarget == target.getObjectId()) && _mgr.livingMayRun(phantom);
+		HotFightRules.Danger step = HotFightRules.danger(death, deathHealed, deathDrink, finishing, healWorth, potion, canRun, settings);
 		if ((step == HotFightRules.Danger.RUN) && !_mgr.livingRetreat(phantom, data, now))
 		{
 			// No safe way out: the order again without running (FPC-716: it drank or did nothing, never its heal).
@@ -930,6 +958,8 @@ final class PhantomHunterV2
 			case RUN:
 			{
 				endDrinking(phantom, data);
+				data.v2RunAt = System.currentTimeMillis();
+				data.v2RunTarget = target.getObjectId();
 				// livingRetreat above has started the run
 				{
 					data.livingNote.set("its fight with " + target.getName() + " went badly (death chance " + percent(death) + "): it runs");
@@ -940,6 +970,17 @@ final class PhantomHunterV2
 				break;
 			}
 		}
+	}
+
+	/** @return whether it is faster than the target and every other monster on it (FPC-765) */
+	private static boolean outruns(Player phantom, Monster target, List<Monster> others)
+	{
+		double fastest = target.getStat().getRunSpeed();
+		for (Monster other : others)
+		{
+			fastest = Math.max(fastest, other.getStat().getRunSpeed());
+		}
+		return HotFightRules.outruns(phantom.getStat().getRunSpeed(), fastest);
 	}
 
 	/** Drinks at once: its strongest potion with the auto potion at 100% until the fight is no longer going badly. */
@@ -1007,7 +1048,7 @@ final class PhantomHunterV2
 		// It stands at its rest line, and no lower than what the easiest fight a rest opens needs (FPC-714: it stood at 94% when that fight
 		// needed 98%, then refused it and never sat again).
 		final double standHp = Math.max(line, data.v2NeedHp);
-		final double standMp = Math.max(mpMatters ? line : 0, data.v2NeedMp);
+		final double standMp = Math.max(Math.max(mpMatters ? line : 0, data.v2NeedMp), dry(phantom, data) ? (DRY_UNTIL_MP_PERCENT / 100) : 0); // FPC-766
 		if (data.resting)
 		{
 			if (attacked || ((hp >= Math.min(1, standHp)) && (mp >= Math.min(1, standMp))))
@@ -1029,7 +1070,7 @@ final class PhantomHunterV2
 		}
 		final boolean wanted = ((now - data.v2RestWantedAt) < REST_WANT_MS) || (data.restWalkUntil != 0);
 		final boolean lowHp = (hp < standHp) && (wanted || (hp < HP_FLOOR));
-		final boolean lowMp = (mpMatters && (mp < MP_SIT_SHARE)) || (wanted && (mp < data.v2NeedMp));
+		final boolean lowMp = (mpMatters && (mp < MP_SIT_SHARE)) || (wanted && (mp < data.v2NeedMp)) || dry(phantom, data); // FPC-766: a dry caster sits for MP
 		if (!lowHp && !lowMp)
 		{
 			stopRestWalk(phantom, data);

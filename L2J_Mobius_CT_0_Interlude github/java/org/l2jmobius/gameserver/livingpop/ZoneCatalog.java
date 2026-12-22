@@ -278,8 +278,11 @@ public final class ZoneCatalog
 	 * @param signs {@link SevenSignsRules#CATACOMB} or {@link SevenSignsRules#NECROPOLIS} for a Seven Signs dungeon, whose gatekeeper lets in only
 	 *            those the Seven Signs allows (a catalog's {@code signs} attribute), null for any other zone
 	 * @param entrance a dungeon's gatekeeper, which a bot walks to from the nearest town (null: the zone's teleports are its only way in)
+	 * @param walkFrom the town a bot walks in from instead of the zone's teleports (the catalog's {@code walkFrom} attribute, FPC-768): set where
+	 *            the walk from the nearest landing crosses ground far above the zone's level (Execution Ground from the Tanor Canyon landing) or
+	 *            goes the long way round (Gorgon's Flower Garden from Hardin's Academy); null for any other zone
 	 */
-	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground, String description, int questMin, int questLast, String signs, Entrance entrance)
+	public record Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground, String description, int questMin, int questLast, String signs, Entrance entrance, String walkFrom)
 	{
 		/**
 		 * How far above its monsters' average level a bot hunts a zone before it has outgrown it (FPC-301). Past 5 levels
@@ -292,6 +295,12 @@ public final class ZoneCatalog
 		{
 			ground = ((ground == null) || ground.isEmpty()) ? name : ground;
 			description = (description == null) ? "" : description;
+			walkFrom = ((walkFrom == null) || walkFrom.isEmpty()) ? null : walkFrom;
+		}
+
+		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground, String description, int questMin, int questLast, String signs, Entrance entrance)
+		{
+			this(name, minLevel, maxLevel, starterRace, teleports, spots, monsters, mobLevel, ground, description, questMin, questLast, signs, entrance, null);
 		}
 
 		public Zone(String name, int minLevel, int maxLevel, String starterRace, List<Teleport> teleports, List<Point> spots, List<Monster> monsters, double mobLevel, String ground, String description, int questMin, int questLast)
@@ -1199,7 +1208,7 @@ public final class ZoneCatalog
 				final String race = element.getAttribute("starterRace");
 				final String mobLevel = element.getAttribute("mobLevel");
 				final String signs = element.getAttribute("signs");
-				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel), element.getAttribute("ground"), element.getAttribute("description"), element.getAttribute("questMin").isEmpty() ? 0 : Integer.parseInt(element.getAttribute("questMin")), element.getAttribute("questLast").isEmpty() ? 0 : Integer.parseInt(element.getAttribute("questLast")), signs.isEmpty() ? null : signs, entrance));
+				zones.add(new Zone(element.getAttribute("name"), Integer.parseInt(element.getAttribute("minLevel")), Integer.parseInt(element.getAttribute("maxLevel")), race.isEmpty() ? null : race, List.copyOf(teleports), List.copyOf(spots), List.copyOf(monsters), mobLevel.isEmpty() ? 0.0 : Double.parseDouble(mobLevel), element.getAttribute("ground"), element.getAttribute("description"), element.getAttribute("questMin").isEmpty() ? 0 : Integer.parseInt(element.getAttribute("questMin")), element.getAttribute("questLast").isEmpty() ? 0 : Integer.parseInt(element.getAttribute("questLast")), signs.isEmpty() ? null : signs, entrance, element.getAttribute("walkFrom")));
 			}
 		}
 		return new ZoneCatalog(towns, zones, islands, undergrounds);

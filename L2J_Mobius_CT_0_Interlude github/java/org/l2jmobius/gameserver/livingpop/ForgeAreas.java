@@ -496,7 +496,7 @@ public final class ForgeAreas
 				log.accept("zone " + zone.name() + " is not hunted this run: none of its monsters spawns on its ground any more");
 				continue;
 			}
-			out.add(new Zone(zone.name(), zone.minLevel(), zone.maxLevel(), zone.starterRace(), zone.teleports(), List.copyOf(spots), zone.monsters(), zone.mobLevel(), zone.ground(), zone.description(), zone.questMin(), zone.questLast(), zone.signs(), zone.entrance()));
+			out.add(new Zone(zone.name(), zone.minLevel(), zone.maxLevel(), zone.starterRace(), zone.teleports(), List.copyOf(spots), zone.monsters(), zone.mobLevel(), zone.ground(), zone.description(), zone.questMin(), zone.questLast(), zone.signs(), zone.entrance(), zone.walkFrom()));
 		}
 		return new Reconciled(out, moved, movedSpots, droppedSpots, touched);
 	}

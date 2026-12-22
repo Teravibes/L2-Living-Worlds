@@ -57,6 +57,8 @@ public final class TownWaysBuilder
 	private static final int NODES = 400_000;
 	/** A start further than this from the zone is not walked from (a town across the map). */
 	private static final double MAX_WALK = 30_000.0;
+	/** A zone's {@code walkFrom} town is walked from up to this far (FPC-768). */
+	private static final double MAX_TOWN_WALK = 40_000.0;
 	/** A start this close to the zone needs no way: the bots' own planner walks it. */
 	private static final double MIN_WALK = 2_500.0;
 	/** As {@code GeoEngine.HEIGHT_INCREASE_LIMIT}. */
@@ -92,19 +94,24 @@ public final class TownWaysBuilder
 			{
 				continue;
 			}
-			for (Teleport teleport : zone.teleports())
+			final Town walkFrom = (zone.walkFrom() == null) ? null : catalog.town(zone.walkFrom());
+			if (walkFrom == null)
 			{
-				if (teleport.arrival() != null)
+				for (Teleport teleport : zone.teleports())
 				{
-					addJob(jobs, catalog, zone, "landing from " + teleport.town(), teleport.arrival(), null, null);
+					if (teleport.arrival() != null)
+					{
+						addJob(jobs, catalog, zone, "landing from " + teleport.town(), teleport.arrival(), null, null, MAX_WALK);
+					}
 				}
 			}
-			final Town town = catalog.nearestShoppingTown(zone.center());
+			// A zone walked in from its town (FPC-768) is walked from there only, and a little further than other walks.
+			final Town town = (walkFrom != null) ? walkFrom : catalog.nearestShoppingTown(zone.center());
 			if (town != null)
 			{
 				// From the shops (where a walk to town ends); a grocer inside a house has no step out on the grid, so the arrival and the
 				// gatekeeper are tried after it.
-				addJob(jobs, catalog, zone, town.name(), ColdLifeShopping.shopsOf(town), town.arrival(), town.gatekeeper());
+				addJob(jobs, catalog, zone, town.name(), ColdLifeShopping.shopsOf(town), town.arrival(), town.gatekeeper(), (walkFrom != null) ? MAX_TOWN_WALK : MAX_WALK);
 			}
 		}
 		System.out.println("ways to plan: " + jobs.size());
@@ -173,7 +180,7 @@ public final class TownWaysBuilder
 		}
 	}
 
-	private static void addJob(Map<String, Job> jobs, ZoneCatalog catalog, Zone zone, String from, Point start, Point second, Point third)
+	private static void addJob(Map<String, Job> jobs, ZoneCatalog catalog, Zone zone, String from, Point start, Point second, Point third, double maxWalk)
 	{
 		Point target = null;
 		for (Point spot : zone.spots())
@@ -184,7 +191,7 @@ public final class TownWaysBuilder
 			}
 		}
 		final double distance = planar(start, target);
-		if ((distance < MIN_WALK) || (distance > MAX_WALK) || !catalog.sameLand(start, target))
+		if ((distance < MIN_WALK) || (distance > maxWalk) || !catalog.sameLand(start, target))
 		{
 			return;
 		}

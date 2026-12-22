@@ -1845,6 +1845,12 @@ final class PhantomHunterDriver
 		}
 		if (v2)
 		{
+			if ((bestV2 == null) && (best != null) && restHelps && !partyV2)
+			{
+				// FPC-766: a fight its book judged said "fine once rested": it rests, not a pick of a type the book does not know yet taken the
+				// Classic way (overnight 386 of 794 such refusals were followed by such a pick, and 142 by a death within a minute).
+				best = null;
+			}
 			// Phase 2: a scan that finds a fight restarts its held spot's wait; one that finds only fights it would lose even rested counts
 			// toward leaving the spot.
 			_mgr.phantomHunterV2().scanned(phantom, data, (bestV2 != null) || (best != null), refused && !restHelps, now);

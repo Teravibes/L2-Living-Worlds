@@ -84,7 +84,7 @@ public class PlayerClanRulesTest
 		final Book damaged = new Book();
 		damaged.decode(List.of("goal|7|x", "clan|9|WAREHOUSE|0", "lineup|1||"));
 		check("a damaged line is skipped, the rest read", (damaged.settings(9, null) != null) && damaged.goals(7).isEmpty() && (damaged.lineup(1) != null) && (damaged.lineup(1).size() == 0));
-		// The leader's tithe (FPC-763): kept in the file, a line from before it reads as the server's.
+		// The leader's tithe (FPC-777): kept in the file, a line from before it reads as the server's.
 		final Book tithes = new Book();
 		tithes.setSettings(3, new PlayerClanRules.Settings(LootMode.RETAIL, false, 15));
 		tithes.setSettings(4, new PlayerClanRules.Settings(LootMode.RETAIL, false));

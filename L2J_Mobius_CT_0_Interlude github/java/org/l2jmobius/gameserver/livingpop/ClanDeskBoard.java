@@ -494,7 +494,7 @@ final class ClanDeskBoard
 			html.append(button(settings.share() ? "Turn it off" : "Turn it on", COMMAND + " act share " + (settings.share() ? 0 : 1), 120, false));
 		}
 		html.append("</td></tr></table>");
-		// The share of hunting adena the clan's bots pay into the warehouse (FPC-763): the leader's pick, else the server's.
+		// The share of hunting adena the clan's bots pay into the warehouse (FPC-777): the leader's pick, else the server's.
 		final double serverTithe = LivingClans.settings().playerClanTithe();
 		final double tithe = settings.ownTithe() ? settings.tithe() : serverTithe;
 		html.append("<table width=").append(WIDTH).append("><tr><td width=250>Bots pay of their hunting adena: <font color=\"").append(GREEN).append("\">").append(PlayerClanRules.percentLabel(tithe)).append("</font>").append(settings.ownTithe() ? "" : " <font color=\"" + GREY + "\">(server)</font>").append("</td>");

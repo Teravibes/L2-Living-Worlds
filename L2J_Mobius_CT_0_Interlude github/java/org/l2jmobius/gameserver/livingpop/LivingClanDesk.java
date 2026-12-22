@@ -1309,7 +1309,7 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		return on ? "Clan bots now take gear upgrades from the warehouse." : "Clan bots no longer take gear from the warehouse.";
 	}
 
-	/** The leader picks the share of hunting adena the clan's bots pay into the clan warehouse (FPC-763); "default" for the server's. */
+	/** The leader picks the share of hunting adena the clan's bots pay into the clan warehouse (FPC-777); "default" for the server's. */
 	private String tithe(Player player, String value)
 	{
 		final Clan clan = clanOf(player);

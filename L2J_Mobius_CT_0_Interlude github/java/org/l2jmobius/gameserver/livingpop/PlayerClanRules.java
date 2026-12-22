@@ -209,7 +209,7 @@ public final class PlayerClanRules
 	 * @param loot the raid loot rule
 	 * @param share whether its bots take warehouse gear on their own
 	 * @param tithe the share in percent of their hunting adena its bots pay into the clan warehouse, or below 0 for the server's
-	 *            PlayerClanTithePercent (FPC-763)
+	 *            PlayerClanTithePercent (FPC-777)
 	 */
 	public record Settings(LootMode loot, boolean share, double tithe)
 	{
@@ -520,7 +520,7 @@ public final class PlayerClanRules
 					{
 						case "clan":
 						{
-							_settings.put(Integer.parseInt(part[1]), new Settings(LootMode.of(part[2]), "1".equals(part[3]), ((part.length > 4) && !part[4].isEmpty()) ? Math.max(0.0, Math.min(50.0, Double.parseDouble(part[4]))) : -1)); // a line from before FPC-763 has no tithe
+							_settings.put(Integer.parseInt(part[1]), new Settings(LootMode.of(part[2]), "1".equals(part[3]), ((part.length > 4) && !part[4].isEmpty()) ? Math.max(0.0, Math.min(50.0, Double.parseDouble(part[4]))) : -1)); // a line from before FPC-777 has no tithe
 							break;
 						}
 						case "goal":

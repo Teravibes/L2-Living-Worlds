@@ -122,6 +122,10 @@ public final class HotRaidParties
 	static final int PULL_ARRIVE = 700;
 	/** The longest a drag may take before it is given up. */
 	static final long PULL_MAX_MS = 75_000L;
+	/** FPC-825: the drag is called off when the leader drops under this HP with no healer in reach of it. */
+	static final double PULL_LEADER_LOW = 40.0;
+	/** FPC-827: how long the opening of a live fight is written to the log, from its first hit. */
+	static final long TRACE_MS = 30_000L;
 	/** An aggressive monster counts as near the fight when the boss, the staging point or the walk between them is within its aggro range plus this. */
 	static final int CLEAR_MARGIN = 300;
 	/** Monsters further than this from the boss are never cleared. */
@@ -179,6 +183,8 @@ public final class HotRaidParties
 		volatile Set<Long> _fought; // FPC-813: the bots that were in the party when the fight began, frozen for the result
 		volatile int _resets; // FPC-815: times the boss reset (hate list emptied) during the fight
 		volatile int _killX, _killY; // where the boss died, for the drop count (FPC-820)
+		volatile long _traceFrom; // FPC-827: the first hit of the opening (0: none yet), the trace runs TRACE_MS from it
+		volatile boolean _traced; // its listeners are on the party and the boss
 
 		Run(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, Set<Long> wasHot, long maxMs, long wall)
 		{
@@ -671,6 +677,7 @@ public final class HotRaidParties
 					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_PULL);
 					LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": " + leader.getName() + " pulls the boss to the party's quiet spot. Party: " + partyLine(run) + ".");
 					freezeFought(run);
+					startTrace(run);
 					run._pullAt = wall;
 					nextStage(run, Stage.PULLING, wall);
 					return;
@@ -678,6 +685,7 @@ public final class HotRaidParties
 				final boolean tankPulls = phantoms.livingRaidPull(leader, run._boss);
 				phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_FIGHT);
 				freezeFought(run);
+				startTrace(run);
 				run._pullAt = wall;
 				run._progressAt = wall;
 				run._bestHp = hpPercent(run._boss);
@@ -691,6 +699,7 @@ public final class HotRaidParties
 				final Player leader = run._leader;
 				final Attackable boss = run._boss;
 				readDamage(run, boss);
+				traceSnapshot(run, wall);
 				// FPC-816: a death during the drag is judged like one in the fight (it was "never fought" even when the party dealt all the damage).
 				if (bossEnded(run, wall))
 				{
@@ -715,6 +724,15 @@ public final class HotRaidParties
 					phantoms.livingRaidHold(leader, false);
 					phantoms.livingRaidLead(leader, boss.getObjectId(), PHASE_HOLD);
 					finish(run, Outcome.GONE, "someone outside the party took the boss during the pull");
+					return;
+				}
+				// FPC-825: the healers walk out with the leader; one that falls behind with the leader hurt calls the drag off (it used to run on with the
+				// leader alone under the boss, out of heal reach).
+				if ((leader.getCurrentHpPercent() < PULL_LEADER_LOW) && !phantoms.livingRaidSupportsNear(leader))
+				{
+					phantoms.livingRaidHold(leader, false);
+					phantoms.livingRaidLead(leader, boss.getObjectId(), PHASE_HOLD);
+					finish(run, Outcome.GONE, "the leader dropped to " + Math.round(leader.getCurrentHpPercent()) + "% HP on the drag with no healer in reach, pull called off");
 					return;
 				}
 				final boolean arrived = Math.hypot(boss.getX() - run._stage.x(), boss.getY() - run._stage.y()) <= PULL_ARRIVE;
@@ -746,6 +764,7 @@ public final class HotRaidParties
 			{
 				final Attackable boss = run._boss;
 				readDamage(run, boss); // before the death check: a boss killed between two ticks still has its hate list until it decays
+				traceSnapshot(run, wall);
 				if (bossEnded(run, wall))
 				{
 					return;
@@ -808,6 +827,7 @@ public final class HotRaidParties
 		run._why = why;
 		run._outcome = outcome;
 		run._stageNow = Stage.DONE;
+		stopTrace(run);
 		LOGGER.info("LivingPopulation: hot raid on " + run._bossName + " ended " + outcome + ": " + why + ".");
 	}
 
@@ -1007,6 +1027,134 @@ public final class HotRaidParties
 	}
 
 	/** @return each member as class, level, HP and MP percent and how many buffs it has on, for the pull log line */
+	/**
+	 * FPC-827: the opening of a live fight in the log, to see why parties die in it: every hit a member takes (who, melee or skill, HP before and
+	 * after), every skill a member casts (heals included, with the target), member deaths, and the boss's first hit taken, for TRACE_MS from the
+	 * first hit. Each tick adds a line of every member's HP, MP, distance to the leader and the boss's target.
+	 */
+	private static void startTrace(Run run)
+	{
+		if (run._traced)
+		{
+			return;
+		}
+		run._traced = true;
+		final org.l2jmobius.gameserver.model.events.EventType hitType = org.l2jmobius.gameserver.model.events.EventType.ON_CREATURE_DAMAGE_RECEIVED;
+		for (Player player : run._players)
+		{
+			player.addListener(new org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener(player, hitType, (org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageReceived event) -> traceHit(run, event), run));
+			player.addListener(new org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener(player, org.l2jmobius.gameserver.model.events.EventType.ON_CREATURE_SKILL_USE, (org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse event) -> traceCast(run, event), run));
+			player.addListener(new org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener(player, org.l2jmobius.gameserver.model.events.EventType.ON_CREATURE_DEATH, (org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDeath event) -> traceDeath(run, event), run));
+		}
+		run._boss.addListener(new org.l2jmobius.gameserver.model.events.listeners.ConsumerEventListener(run._boss, hitType, (org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageReceived event) -> traceBossHit(run, event), run));
+	}
+
+	private static void stopTrace(Run run)
+	{
+		if (!run._traced)
+		{
+			return;
+		}
+		run._traced = false;
+		for (Player player : run._players)
+		{
+			player.removeListenerIf(listener -> listener.getOwner() == run);
+		}
+		run._boss.removeListenerIf(listener -> listener.getOwner() == run);
+	}
+
+	/** @return ms since the opening's first hit, or -1 when the trace window is not open (yet, or any more) */
+	private static long traceAt(Run run, boolean start)
+	{
+		final long now = System.currentTimeMillis();
+		if ((run._traceFrom == 0L) && start)
+		{
+			run._traceFrom = now;
+		}
+		if (run._traceFrom == 0L)
+		{
+			return -1L;
+		}
+		final long at = now - run._traceFrom;
+		return (at <= TRACE_MS) ? at : -1L;
+	}
+
+	private static String who(Run run, Creature creature)
+	{
+		if (creature == null)
+		{
+			return "?";
+		}
+		if (creature == run._boss)
+		{
+			return "boss";
+		}
+		if (creature instanceof Player player)
+		{
+			return player.getName() + "(" + PhantomManager.roleForClass(player.getPlayerClass()) + (run._players.contains(player) ? "" : ", outside") + ")";
+		}
+		return creature.getName() + ((creature instanceof Attackable mob) && mob.isRaidMinion() ? "(minion)" : "(monster)");
+	}
+
+	private static void traceHit(Run run, org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageReceived event)
+	{
+		final long at = traceAt(run, true);
+		final Creature target = event.getTarget();
+		if ((at < 0L) || (target == null))
+		{
+			return;
+		}
+		final double hp = target.getCurrentHp();
+		final double max = Math.max(1.0, target.getMaxHp());
+		LOGGER.info("LivingPopulation: raid trace " + run._bossName + " +" + at + "ms: " + who(run, event.getAttacker()) + " hit " + who(run, target) + " for " + Math.round(event.getDamage()) + ((event.getSkill() != null) ? " with " + event.getSkill().getName() : " melee") + (event.isCritical() ? " crit" : "") + ", HP " + Math.round((100.0 * hp) / max) + "% left.");
+	}
+
+	private static void traceBossHit(Run run, org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDamageReceived event)
+	{
+		final boolean first = run._traceFrom == 0L;
+		traceAt(run, true);
+		if (first)
+		{
+			LOGGER.info("LivingPopulation: raid trace " + run._bossName + " +0ms: first hit on the boss by " + who(run, event.getAttacker()) + " for " + Math.round(event.getDamage()) + ".");
+		}
+	}
+
+	private static void traceCast(Run run, org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureSkillUse event)
+	{
+		final long at = traceAt(run, false);
+		if ((at < 0L) || (event.getSkill() == null))
+		{
+			return;
+		}
+		final Creature target = event.getTarget();
+		LOGGER.info("LivingPopulation: raid trace " + run._bossName + " +" + at + "ms: " + who(run, event.getCaster()) + " casts " + event.getSkill().getName() + ((target != null) ? " on " + who(run, target) + ((target instanceof Player p) ? " (" + Math.round(p.getCurrentHpPercent()) + "% HP, " + Math.round(event.getCaster().calculateDistance2D(target)) + " away)" : "") : "") + ".");
+	}
+
+	private static void traceDeath(Run run, org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDeath event)
+	{
+		final long at = (run._traceFrom == 0L) ? -1L : (System.currentTimeMillis() - run._traceFrom);
+		LOGGER.info("LivingPopulation: raid trace " + run._bossName + ((at >= 0L) ? " +" + at + "ms" : "") + ": " + who(run, event.getTarget()) + " died to " + who(run, event.getAttacker()) + ", boss at " + Math.round(hpPercent(run._boss)) + "% HP.");
+	}
+
+	/** FPC-827: once per tick in the trace window, where everyone stands. */
+	private static void traceSnapshot(Run run, long wall)
+	{
+		if ((run._traceFrom == 0L) || ((wall - run._traceFrom) > TRACE_MS) || (run._leader == null))
+		{
+			return;
+		}
+		final StringBuilder sb = new StringBuilder();
+		for (Player player : run._players)
+		{
+			if (sb.length() > 0)
+			{
+				sb.append(", ");
+			}
+			sb.append(player.getName()).append(' ').append(player.isDead() ? "dead" : Math.round(player.getCurrentHpPercent()) + "/" + Math.round(player.getCurrentMpPercent())).append(" at ").append(Math.round(player.calculateDistance2D(run._leader)));
+		}
+		LOGGER.info("LivingPopulation: raid trace " + run._bossName + " +" + (wall - run._traceFrom) + "ms: boss " + Math.round(hpPercent(run._boss)) + "% on " + who(run, run._boss.getTarget() instanceof Creature c ? c : null) + "; HP/MP and distance to the leader: " + sb + ".");
+	}
+
 	/** @return whether the creature (or the owner of a summon) is one of the run's party */
 	private static boolean ours(Run run, Creature creature)
 	{

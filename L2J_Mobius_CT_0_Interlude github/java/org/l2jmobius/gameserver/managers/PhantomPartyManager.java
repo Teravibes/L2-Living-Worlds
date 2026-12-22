@@ -3850,7 +3850,36 @@ public class PhantomPartyManager
 	Player findTank(Member state)
 	{
 		final Member tank = findTankState(state);
-		return (tank == null) ? null : tank.npc;
+		if (tank != null)
+		{
+			return tank.npc;
+		}
+		// FPC-826: the leader of a live raid party is a living bot the party AI does not drive, so the lookup above never found it: a tank class
+		// leading the raid is the party's tank for its healers (anchor, tank-first heal priority).
+		final Player owner = state.owner;
+		return ((owner != null) && !owner.isDead() && (PhantomManager.roleForClass(owner.getPlayerClass()) == PartyRole.TANK) && PhantomManager.getInstance().isLivingRaidLeader(owner)) ? owner : null;
+	}
+
+	/**
+	 * FPC-825: whether the supports of this live raid leader stay in heal reach of it (the drag). At least one living healer or buffer within
+	 * SUPPORT_RANGE, or none in the party at all.
+	 */
+	public boolean livingRaidSupportsNear(Player leader)
+	{
+		boolean any = false;
+		for (Member state : _members.values())
+		{
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead() || !state.isSupport())
+			{
+				continue;
+			}
+			any = true;
+			if (state.npc.calculateDistance2D(leader) <= SUPPORT_RANGE)
+			{
+				return true;
+			}
+		}
+		return !any;
 	}
 
 	Member findTankState(Member state)
@@ -3928,8 +3957,15 @@ public class PhantomPartyManager
 			{
 				continue;
 			}
-			state.holding = hold;
-			state.following = !hold;
+			// FPC-825: healers and buffers walk out with the leader on the drag (they heal only within SUPPORT_RANGE and only move up when following,
+			// so held they left the leader unhealed 1400 to 2300 away); they never attack. The damage dealers wait at the quiet spot.
+			final boolean escort = hold && state.isSupport();
+			state.holding = hold && !escort;
+			state.following = !hold || escort;
+			if (escort)
+			{
+				continue;
+			}
 			if (hold && (state.npc.isAttackingNow() || state.npc.isMoving()))
 			{
 				state.npc.abortAttack();

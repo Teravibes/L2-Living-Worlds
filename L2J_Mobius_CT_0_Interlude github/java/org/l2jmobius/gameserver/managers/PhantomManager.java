@@ -1220,6 +1220,7 @@ public class PhantomManager implements IXmlReader
 		volatile int livingRaidBossOid;
 		volatile int livingRaidPhase;
 		volatile Location livingRaidPullTo; // FPC-803: the quiet spot a raid leader drags the boss to (PHASE_PULL)
+		long livingRaidTauntAt; // FPC-826: the raid leader's last taunt (tank class)
 		volatile long livingRaidSince;
 		PhantomPlaystyleEngine.PlayState play; // hunter-owned playstyle runtime (null until this fighter is parked; see parkHunterPlaystyle)
 		PhantomPlaystyleEngine.PlayState sweepPlay; // cast state for Sweeper when the controller does not own the playstyle (it spoils through AutoUse)
@@ -1959,6 +1960,12 @@ public class PhantomManager implements IXmlReader
 	public void livingRaidHold(Player leader, boolean hold)
 	{
 		PhantomPartyManager.getInstance().livingRaidHold(leader, hold);
+	}
+
+	/** FPC-825: whether a healer or buffer of the live raid leader's party is in heal reach of it (true when it has none). */
+	public boolean livingRaidSupportsNear(Player leader)
+	{
+		return PhantomPartyManager.getInstance().livingRaidSupportsNear(leader);
 	}
 
 	/**

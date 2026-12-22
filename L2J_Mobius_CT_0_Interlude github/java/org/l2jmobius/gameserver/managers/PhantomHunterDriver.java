@@ -1616,6 +1616,10 @@ final class PhantomHunterDriver
 				}
 				return true;
 			}
+			if (raidTank(phantom, data, boss, now))
+			{
+				return true;
+			}
 		}
 		else if (clearing && (boss != null) && !boss.isRaid())
 		{
@@ -1659,6 +1663,95 @@ final class PhantomHunterDriver
 			tryHunterPlaystyle(phantom, focus, data);
 		}
 		return true;
+	}
+
+	/**
+	 * FPC-826: a tank class leading a live raid keeps the fight as the party's tank does (the party AI's tank routine only runs for the members it
+	 * drives, never for the leader): Ultimate Defense when low with the boss on it, a minion on a party member taunted back, the boss taunted
+	 * whenever it is off the leader (else every 6 s), and its hate kept a margin above the next one (FakePlayerRaidTankHate).
+	 * @return whether it cast this tick (the caller does not swing over it)
+	 */
+	private boolean raidTank(Player phantom, PhantomData data, Monster boss, long now)
+	{
+		if ((boss == null) || (PhantomManager.roleForClass(phantom.getPlayerClass()) != PhantomManager.PartyRole.TANK))
+		{
+			return false;
+		}
+		if (phantom.isCastingNow())
+		{
+			return true;
+		}
+		if (FakePlayersConfig.FAKE_PLAYER_RAID_TANK_HATE && (phantom.calculateDistance2D(boss) <= PhantomPartyManager.RAID_TANK_HATE_RANGE))
+		{
+			final long own = boss.getHating(phantom);
+			if (own > 0)
+			{
+				long second = 0;
+				for (org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo info : boss.getAggroList().values())
+				{
+					if (info.getAttacker() != phantom)
+					{
+						second = Math.max(second, info.getHate());
+					}
+				}
+				final long wanted = (long) Math.ceil(second * FakePlayersConfig.FAKE_PLAYER_RAID_TANK_HATE_MARGIN);
+				if (wanted > own)
+				{
+					boss.addDamageHate(phantom, 0, wanted - own);
+				}
+			}
+		}
+		final org.l2jmobius.gameserver.model.skill.Skill defense = phantom.getKnownSkill(110); // Ultimate Defense
+		if ((defense != null) && (phantom.getCurrentHpPercent() < 30) && (boss.getTarget() == phantom) && !phantom.isSkillDisabled(defense) && (phantom.getCurrentMp() >= defense.getMpConsume()) && !phantom.isAffectedBySkill(defense.getId()))
+		{
+			return phantom.useMagic(defense, false, false);
+		}
+		if ((now - data.livingRaidTauntAt) < 1500L)
+		{
+			return false;
+		}
+		Monster victim = null;
+		if (phantom.isInParty())
+		{
+			for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 800))
+			{
+				if (!mob.isDead() && mob.isRaidMinion() && (mob.getTarget() instanceof Player hit) && (hit != phantom) && phantom.getParty().containsPlayer(hit))
+				{
+					victim = mob;
+					break;
+				}
+			}
+		}
+		if ((victim == null) && ((boss.getMostHated() != phantom) || ((now - data.livingRaidTauntAt) >= PhantomPartyManager.TAUNT_REFRESH_MS)))
+		{
+			victim = boss;
+		}
+		if (victim == null)
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.skill.Skill aggression = phantom.getKnownSkill(PhantomPartyManager.AGGRESSION_ID);
+		final org.l2jmobius.gameserver.model.skill.Skill aura = phantom.getKnownSkill(PhantomPartyManager.AURA_OF_HATE_ID);
+		org.l2jmobius.gameserver.model.skill.Skill taunt = null;
+		if ((aggression != null) && !phantom.isSkillDisabled(aggression) && (phantom.getCurrentMp() >= aggression.getMpConsume()) && (phantom.calculateDistance2D(victim) <= aggression.getCastRange()))
+		{
+			taunt = aggression;
+		}
+		else if ((aura != null) && !phantom.isSkillDisabled(aura) && (phantom.getCurrentMp() >= aura.getMpConsume()) && (phantom.calculateDistance2D(victim) <= aura.getAffectRange()))
+		{
+			taunt = aura;
+		}
+		if (taunt == null)
+		{
+			return false;
+		}
+		phantom.setTarget(victim);
+		if (phantom.useMagic(taunt, false, false))
+		{
+			data.livingRaidTauntAt = now;
+			return true;
+		}
+		return false;
 	}
 
 	/**

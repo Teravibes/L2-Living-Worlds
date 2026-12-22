@@ -462,7 +462,7 @@ final class ClanDeskBoard
 
 	private static void recruitPage(StringBuilder html, List<Member> rows, View view, ClanInfo info)
 	{
-		roleBar(html, view, view.near() ? "Near my level" : "Any level");
+		roleBar(html, view, view.near() ? "Show all levels" : "Near my level"); // the button says what a click does
 		final int pages = pages(rows.size());
 		final int page = Math.min(view.page(), pages - 1);
 		html.append("<table width=").append(WIDTH).append("><tr><td width=110>Name</td><td width=130>Class</td><td width=30 align=right>Lv</td><td width=10></td><td width=60>Role</td><td width=200>Now</td><td width=70></td></tr>");
@@ -481,7 +481,7 @@ final class ClanDeskBoard
 			html.append("<br><table width=").append(WIDTH).append("><tr><td align=center>No clanless living bot of that kind is free right now.</td></tr></table>");
 		}
 		pager(html, view, page, pages, rows.size(), "bot(s)");
-		hint(html, (!info.mayInvite() ? "Only members with the invite right can invite. " : (info.room() <= 0) ? "Your clan is full: level it up for more room. " : "") + "The bot gets your offer as a whisper and answers at once: most say yes, one that holds a grudge against you never does, and one that just left a clan waits. A bot you asked is asked again only after a day.");
+		hint(html, (view.near() ? "Showing bots within 5 levels of you. " : "Showing every level, nearest to yours first. ") + (!info.mayInvite() ? "Only members with the invite right can invite. " : (info.room() <= 0) ? "Your clan is full: level it up for more room. " : "") + "The bot gets your offer as a whisper and answers at once: most say yes, one that holds a grudge against you never does, and one that just left a clan waits. A bot you asked is asked again only after a day.");
 	}
 
 	// ===== Warehouse =====

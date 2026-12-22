@@ -373,6 +373,7 @@ final class LivingClanChat
 		}
 		if (mates.isEmpty())
 		{
+			LOGGER.info("LivingPopulation: no living clan mate of " + clan.getName() + " can answer " + speaker.getName() + " in clan chat now (none in the clan, or all dead or logged off).");
 			return;
 		}
 		// "ok", "inv", "sure" to a party yes: the mates who said it are invited.
@@ -396,7 +397,7 @@ final class LivingClanChat
 			final Long last = _answeredAt.get(clan.getId());
 			if (((last != null) && ((now - last) < CLAN_GAP_MS)) || (random.nextInt(100) >= kind.chance()))
 			{
-				return;
+				return; // FPC-785 note: every kind but thanks and small talk is always answered
 			}
 		}
 		_answeredAt.put(clan.getId(), now);
@@ -436,6 +437,10 @@ final class LivingClanChat
 		{
 			final int want = kind.min() + random.nextInt(Math.max(1, (Math.min(_maxAnswers, kind.max()) - kind.min()) + 1));
 			chosen.addAll(pickSome(mates, want, now, false));
+		}
+		if (chosen.isEmpty())
+		{
+			LOGGER.info("LivingPopulation: " + mates.size() + " clan mate(s) of " + clan.getName() + " heard " + speaker.getName() + " (" + kind + ") but all answered moments ago.");
 		}
 		final List<String> partyYes = new ArrayList<>();
 		long delay = 1_500L + random.nextInt(2_000);

@@ -89,6 +89,8 @@ public class FakePlayerChatManager implements IXmlReader
 	 */
 	private static volatile long _brainDownUntil;
 	private static final long BRAIN_DOWN_RETRY_MS = 30_000L;
+	/** The longest a clan mate waits for the brain before it says its prewritten answer (FPC-785). */
+	private static final long CLAN_CHAT_BRAIN_WAIT_MS = 10_000L;
 	private static final String BRAIN_URL = "http://127.0.0.1:5000/chat";
 	// Per-request timeout waiting for the brain's reply. A local Ollama model can take ~30s per generation, and
 	// the old 20s cap silently dropped every reply (Java gave up, then the brain returned 200 to nobody), which
@@ -2814,9 +2816,9 @@ public class FakePlayerChatManager implements IXmlReader
 				}
 			}
 		}
-		catch (java.net.ConnectException | java.net.http.HttpConnectTimeoutException e)
+		catch (java.net.ConnectException | java.net.http.HttpTimeoutException e)
 		{
-			// Nothing listens (the brain is off) or the host does not answer: stop asking for a while, and say so once per outage.
+			// Nothing listens (the brain is off), the host does not answer, or a reply took past the timeout: stop asking for a while, and say so once per outage.
 			final boolean wasUp = System.currentTimeMillis() >= (_brainDownUntil + BRAIN_DOWN_RETRY_MS);
 			_brainDownUntil = System.currentTimeMillis() + BRAIN_DOWN_RETRY_MS;
 			if (wasUp)
@@ -3401,14 +3403,19 @@ public class FakePlayerChatManager implements IXmlReader
 				onLine.accept(line);
 			}
 		};
+		// The player waits: when the brain has not answered in time (busy, slow, or a brain address that takes connections but never answers),
+		// the prewritten line is said and a late brain line is dropped (FPC-785).
+		ThreadPool.schedule(() -> once.accept(null), CLAN_CHAT_BRAIN_WAIT_MS);
 		ThreadPool.schedule(() -> BrainExecutor.runPriorityBrainWork(() ->
 		{
 			final String line = callBridge(botName, "CLANCHAT", playerName == null ? "" : playerName, playerName == null ? "" : playerName, facts == null ? "" : facts, location, kind, true, null, identity, "", "", activity == null ? "" : activity, livingMemory);
 			final String clean = (line == null) ? "" : ANY_TAG.matcher(line).replaceAll("").trim();
 			if (!clean.isEmpty() && !"pass".equalsIgnoreCase(clean))
 			{
-				handled.set(true);
-				ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
+				if (handled.compareAndSet(false, true))
+				{
+					ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
+				}
 			}
 			else
 			{

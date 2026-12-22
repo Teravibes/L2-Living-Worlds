@@ -241,8 +241,14 @@ public final class RaidDirector
 		{
 		}
 
-		/** @return whether a raid party may be fought live now (HotRaids on, a free run, the sim at 1x); off by default: every raid is fought on paper */
-		default boolean hotRaidsOpen()
+		/** @return whether a world boss is up and free apart from players standing near it (a live raid may be fought with them watching) */
+		default boolean upForLive(BossInfo boss)
+		{
+			return false;
+		}
+
+		/** @return whether live raids are switched on (HotRaids); off by default: every raid is fought on paper */
+		default boolean hotRaidsOn()
 		{
 			return false;
 		}
@@ -253,11 +259,11 @@ public final class RaidDirector
 		 * @param leaderId the planned tank, who leads the party (0 for none)
 		 * @param members the members
 		 * @param town the town they go home to
-		 * @return whether the raid is fought live (false: it stays on paper)
+		 * @return null when the raid is fought live, else why it stays on paper for now (tried again on the next pass until its paper end)
 		 */
-		default boolean hotRaid(BossInfo boss, long leaderId, List<ColdBot> members, String town)
+		default String hotRaid(BossInfo boss, long leaderId, List<ColdBot> members, String town)
 		{
-			return false;
+			return "live raids are off";
 		}
 
 		/** @return how a live raid on this boss stands: null when none runs */
@@ -504,10 +510,28 @@ public final class RaidDirector
 				}
 				continue;
 			}
-			if (livable(raid) && (now >= raid.fightAt()) && _entered.add(raid) && host.hotRaidsOpen() && host.open(raid.boss()) && host.hotRaid(raid.boss(), raid.team().tankId(), raid.members(), raid.town()))
+			// A live raid does not need the boss free of players (they may watch, as in L2Solo): only alive and not fought by someone else.
+			// A refusal (the live limit, a member that cannot go live, the boss busy) is logged once and tried again on the next pass until the paper end.
+			if (livable(raid) && (now >= raid.fightAt()) && (now < raid.endAt()) && host.hotRaidsOn())
 			{
-				_live.add(raid);
-				continue;
+				final String refused = host.hotRaid(raid.boss(), raid.team().tankId(), raid.members(), raid.town());
+				if (refused == null)
+				{
+					_live.add(raid);
+					_entered.add(raid);
+					continue;
+				}
+				if (_entered.add(raid))
+				{
+					LOGGER.info("LivingPopulation: the raid party of " + raid.members().size() + " on " + raid.boss().name() + " cannot go live yet (" + refused + "); it stays on paper until it can.");
+					for (ColdBot bot : raid.members())
+					{
+						synchronized (bot)
+						{
+							bot.getDecisions().add(now, null, "Its raid party on " + raid.boss().name() + " cannot fight live yet: " + refused);
+						}
+					}
+				}
 			}
 			if (now >= raid.endAt())
 			{
@@ -804,7 +828,7 @@ public final class RaidDirector
 		/** @return whether some bot's level could be in the boss's range */
 		boolean near(BossInfo boss)
 		{
-			return (_highest >= (boss.level() - _config.levelsBelow())) && (_lowest <= (boss.level() + levelsAbove()));
+			return (_highest >= (boss.level() - _config.levelsBelow())) && (_lowest <= topLevel(boss));
 		}
 
 		void add(BossInfo boss, List<RaidPlanner.Member> candidates, RaidPlanner.Team team, boolean settled, RaidPlanner.Params params, java.util.function.LongUnaryOperator clanOf, RaidPlanner.Buffs buffs, Map<Long, ColdBot> byId, Host host)
@@ -923,7 +947,7 @@ public final class RaidDirector
 			return false; // BotGrandBosses off: no bot ever goes for a grand boss
 		}
 		final boolean summoned = boss.kind().summoned();
-		return !((!summoned && !_config.sync() && (_respawnAt.getOrDefault(boss.id(), 0L) > now)) || (_retryAt.getOrDefault(boss.id(), 0L) > now) || _raids.stream().anyMatch(raid -> raid.boss().id() == boss.id()) || (!summoned && _config.sync() && !host.open(boss)) || (summoned && !host.summonable(boss)));
+		return !((!summoned && !_config.sync() && (_respawnAt.getOrDefault(boss.id(), 0L) > now)) || (_retryAt.getOrDefault(boss.id(), 0L) > now) || _raids.stream().anyMatch(raid -> raid.boss().id() == boss.id()) || (!summoned && _config.sync() && !host.open(boss) && !((boss.kind() == Kind.WORLD) && host.hotRaidsOn() && host.upForLive(boss))) || (summoned && !host.summonable(boss)));
 	}
 
 	/**
@@ -1044,6 +1068,24 @@ public final class RaidDirector
 		return NpcConfig.RAID_DISABLE_CURSE ? _config.levelsAbove() : Math.min(_config.levelsAbove(), RAID_CURSE_GAP);
 	}
 
+	/**
+	 * The lowest level of a boss's party: its own and its minions' (the runtime reads the minions; null leaves the boss's own level). A minion curses
+	 * like its boss (Monster.giveRaidCurse asks the master), so a member 8 levels above a level 26 boss is cursed by its level 25 minions (FPC-792).
+	 */
+	static volatile java.util.function.ToIntFunction<BossInfo> curseLevelOf;
+
+	/** @return the highest level a member may have against this boss: RaidLevelsAbove over the boss, and never into the curse of the boss or its minions */
+	int topLevel(BossInfo boss)
+	{
+		final int top = boss.level() + levelsAbove();
+		if (NpcConfig.RAID_DISABLE_CURSE)
+		{
+			return top;
+		}
+		final java.util.function.ToIntFunction<BossInfo> lowest = curseLevelOf;
+		return (lowest == null) ? top : Math.min(top, lowest.applyAsInt(boss) + RAID_CURSE_GAP);
+	}
+
 	/** @return whether the boss's loot holds an item on the wanted list */
 	static boolean dropsWanted(BossInfo boss, Host host)
 	{
@@ -1068,7 +1110,7 @@ public final class RaidDirector
 	/** @return whether a bot of this level may go against the boss */
 	public boolean inRange(BossInfo boss, int level)
 	{
-		return (level >= (boss.level() - _config.levelsBelow())) && (level <= (boss.level() + levelsAbove()));
+		return (level >= (boss.level() - _config.levelsBelow())) && (level <= topLevel(boss));
 	}
 
 	/** @return the boss with this id, or null */
@@ -1517,7 +1559,7 @@ public final class RaidDirector
 				bot.setTown(null);
 				bot.setActivity(ColdLife.RAIDING);
 				bot.setLeg(TravelLeg.stay(at, now, Math.max(1L, endAt - now)));
-				joined.add(new DecisionLog.Event(null, "Joined a " + (((clan != null) && clan.members().contains(bot.getId())) ? "clan " : "") + "raid party of " + team.members().size() + " for " + boss.name() + " (level " + boss.level() + "). Win chance " + Math.round(team.winChance() * 100.0) + "%"));
+				joined.add(new DecisionLog.Event(null, "Joined a " + (((clan != null) && clan.members().contains(bot.getId())) ? "clan " : "") + "raid party of " + team.members().size() + " for " + boss.name() + " (level " + boss.level() + "). Win chance " + Math.round(team.winChance() * 100.0) + "%. Fights in " + Math.max(0L, (fightAt - now) / 60_000L) + " min"));
 				bot.getDecisions().addTick(now, joined);
 			}
 			members.add(bot);

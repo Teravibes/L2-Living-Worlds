@@ -1528,6 +1528,17 @@ final class PhantomHunterDriver
 				// FPC-731: a V2 caster out of MP takes no target here; the mage tick backs it off and, still hit after a few steps, fights back
 				// itself (FPC-710). A target handed here every second undid that retreat and walked it back into the fight.
 				final boolean dryCaster = PhantomHunterV2.on(data) && PhantomHunterV2.dry(phantom, data);
+				if (dryCaster && FakePlayersConfig.PHANTOM_HUNTER_RETALIATE)
+				{
+					// FPC-789: a V2 caster out of MP with a monster on it runs when it is faster (it refused that monster for MP and stood there
+					// until it died: 103 of 490 deaths in the 2026-12-22 log came right after a refusal); a slower one is left to the mage tick.
+					final Monster attacker = nearestAttacker(phantom, owner, null, false);
+					if ((attacker != null) && HotFightRules.outruns(phantom.getStat().getRunSpeed(), attacker.getStat().getRunSpeed()) && _mgr.livingRetreat(phantom, data, now))
+					{
+						HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.RUN, attacker.getName() + ", out of MP");
+						continue;
+					}
+				}
 				Monster mob = (FakePlayersConfig.PHANTOM_HUNTER_RETALIATE && !dryCaster) ? nearestAttacker(phantom, owner, null, false) : null;
 				if ((mob == null) && tryOpenChest(phantom, data))
 				{
@@ -1574,12 +1585,15 @@ final class PhantomHunterDriver
 		{
 			return false;
 		}
+		// FPC-794: clearing the aggressive monsters around the boss before the pull. Its oid names the monster: the leader fights it and the party AI
+		// follows the leader's target as in any party fight; once it is dead the leader only fights back what attacks it until the next one is named.
+		final boolean clearing = data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_CLEAR;
 		setClaimedMob(data, 0);
 		data.huntPauseUntil = 0;
 		Monster onMe = null;
 		for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 900))
 		{
-			if (!mob.isDead() && (mob.getTarget() == phantom) && (mob != boss) && !isPhantomForbiddenTarget(mob))
+			if (!mob.isDead() && (mob.getTarget() == phantom) && (mob != boss) && !(mob.isRaid() && !mob.isRaidMinion()) && !isPhantomForbiddenTarget(mob))
 			{
 				onMe = mob;
 				break;
@@ -1598,6 +1612,10 @@ final class PhantomHunterDriver
 				}
 				return true;
 			}
+		}
+		else if (clearing && (boss != null) && !boss.isRaid())
+		{
+			focus = boss; // the monster being cleared
 		}
 		else if (onMe != null)
 		{
@@ -1976,7 +1994,7 @@ final class PhantomHunterDriver
 		for (int i = 0; (i < candidates.size()) && (i < AGGRO_CANDIDATES); i++)
 		{
 			final Monster candidate = candidates.get(i);
-			final List<Monster> pulledMobs = v2 ? joinPulled(candidate, nearby) : aggroPulled(candidate, nearby);
+			final List<Monster> pulledMobs = v2 ? pathPulled(phantom, candidate, nearby, joinPulled(candidate, nearby)) : aggroPulled(candidate, nearby); // FPC-790: and the aggro its walk passes
 			final PhantomHunterV2.Verdict verdict = !v2 ? null : (partyV2 ? PhantomHunterV2.judgeParty(phantom, data, candidate, pulledMobs) : PhantomHunterV2.judge(phantom, data, candidate, pulledMobs));
 			if (verdict != null)
 			{
@@ -2148,6 +2166,43 @@ final class PhantomHunterDriver
 			}
 		}
 		return pulled;
+	}
+
+	/** How much further than its aggro range an aggressive monster near a hunter's walk to its pick is counted as joining (FPC-790). */
+	static final int PATH_AGGRO_MARGIN = 100;
+
+	/**
+	 * Hot hunting 2.0 (FPC-790): the aggressive monsters a hunter's walk to {@code target} passes join the fight too. The pick counted only those
+	 * whose aggro covers the target, and in the 2026-12-22 log 64% of the killers were not the monster picked (245 deaths after picks priced 0%).
+	 * One busy with someone else is left out.
+	 * @param pulled the monsters already counted (added to)
+	 * @return {@code pulled}
+	 */
+	public static List<Monster> pathPulled(Player hunter, Monster target, List<Monster> nearby, List<Monster> pulled)
+	{
+		for (Monster other : nearby)
+		{
+			if ((other == target) || pulled.contains(other) || other.isDead() || !other.isAggressive() || (other.getAggroRange() <= 0) || (Math.abs(other.getZ() - hunter.getZ()) >= OTHER_FLOOR_Z))
+			{
+				continue;
+			}
+			if (busyElsewhere(other, hunter))
+			{
+				continue;
+			}
+			if (HotFightRules.segmentDistance(hunter.getX(), hunter.getY(), target.getX(), target.getY(), other.getX(), other.getY()) <= (other.getAggroRange() + PATH_AGGRO_MARGIN))
+			{
+				pulled.add(other);
+			}
+		}
+		return pulled;
+	}
+
+	/** @return whether the monster is fighting someone other than {@code hunter} (it will not turn on the hunter for now) */
+	static boolean busyElsewhere(Monster monster, Player hunter)
+	{
+		final WorldObject busy = monster.getTarget();
+		return monster.isInCombat() && (busy instanceof Creature) && (busy != hunter) && !((Creature) busy).isDead();
 	}
 
 	/** The height gap AttackableAI allows a clan helper (same as its faction call). */

@@ -95,6 +95,48 @@ final class LivingPopulationRaidRuntime
 	}
 	private final Host _host;
 	private static final Logger LOGGER = Logger.getLogger(LivingPopulationManager.class.getName());
+
+	static
+	{
+		RaidDirector.curseLevelOf = LivingPopulationRaidRuntime::curseLevel;
+	}
+
+	/** The Orc Shaman class id: the first class of the Warcryer line. */
+	private static final int ORC_SHAMAN = 50;
+
+	/**
+	 * A raid seat (0 tank, 1 damage, 2 buffer, 3 healer): the party seat, except that an Orc Shaman sits as the buffer (FPC-796). It casts the party chants
+	 * from level 20 (Chant of Shielding, Fire, Life, then Flame Chant, Pa'agrian Gift, Blessings of Pa'agrio) and the live party AI already plays it as
+	 * one, but the hunting model counts only 2nd class buffers, so a raid below level 40 never had a buffer seat filled.
+	 */
+	static int raidSeat(int classId)
+	{
+		return (classId == ORC_SHAMAN) ? 2 : ZoneCombat.seatOf(classId);
+	}
+
+	/** @return the lowest level among a world boss and the minions it brings (its "Privates"), whose raid curse a member must stay under (FPC-792) */
+	static int curseLevel(RaidDirector.BossInfo boss)
+	{
+		int lowest = boss.level();
+		if (boss.kind() != RaidDirector.Kind.WORLD)
+		{
+			return lowest;
+		}
+		final NpcTemplate template = NpcData.getInstance().getTemplate(boss.id());
+		if ((template == null) || (template.getParameters() == null))
+		{
+			return lowest;
+		}
+		for (org.l2jmobius.gameserver.model.actor.holders.npc.MinionHolder minion : template.getParameters().getMinionList("Privates"))
+		{
+			final NpcTemplate minionTemplate = NpcData.getInstance().getTemplate(minion.getId());
+			if ((minionTemplate != null) && (minion.getCount() > 0))
+			{
+				lowest = Math.min(lowest, minionTemplate.getLevel());
+			}
+		}
+		return lowest;
+	}
 	LivingPopulationRaidRuntime(Host host) { _host = host; }
 	Map<Long, RaidPlanner.Phase> raidShotRate() { return _raidShotRate; }
 	Map<Long, double[]> raidPetUpkeep() { return _raidPetUpkeep; }
@@ -1828,7 +1870,7 @@ final class LivingPopulationRaidRuntime
 			final ZoneCombat.Stats stats = ColdLife.statsOf(bot, life.gear(), _model);
 			final ZoneCombat.ZoneStats zone = new ZoneCombat.ZoneStats(boss.name(), boss.level(), boss.level(), boss.level(), boss.hp(), boss.pDef(), boss.mDef(), boss.pAtk(), boss.mAtk(), 0.0, 1, 0.0, 0.0, 0.0, boss.atkSpeed(), 0.0, 0.0);
 			final double skills = ZoneCombat.skillFraction(_host.skillTree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), level);
-			final int seat = ZoneCombat.seatOf(bot.getClassId());
+			final int seat = raidSeat(bot.getClassId());
 			final boolean fights = everyoneFights || (seat == 0) || (seat == 1);
 			// On cold sim 4.0 the damage, shot use and heals come from the bot's own body (its damage window on the boss and its heal); else 2.0's raid math.
 			FourRaid four = ((_host.coldModel() == 4) && measured) ? fourRaid(bot, boss, everyoneFights) : null;
@@ -2454,7 +2496,7 @@ final class LivingPopulationRaidRuntime
 				{
 					return known;
 				}
-				final int seat = ZoneCombat.seatOf(bot.getClassId());
+				final int seat = raidSeat(bot.getClassId());
 				final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
 				final ColdRotation.Shots own = coldShots(bot);
 				enqueueRaid(holder, holder.done, body, body, key, failKey, () ->
@@ -2544,18 +2586,37 @@ final class LivingPopulationRaidRuntime
 		}
 
 		@Override
-		public boolean hotRaidsOpen()
+		public boolean upForLive(RaidDirector.BossInfo boss)
 		{
-			return _host.handoff().hotRaidsOpen();
+			if (RaidDirector.GRAND_BOSSES.contains(boss.id()) || (GrandBossEntry.of(boss.id()) != null) || ColdWorld.fast())
+			{
+				return false;
+			}
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			return (npc != null) && !npc.isDead() && npc.isSpawned() && !npc.isInCombat() && (!(npc instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss raid) || (raid.getRaidStatus() == org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE));
 		}
 
 		@Override
-		public boolean hotRaid(RaidDirector.BossInfo boss, long leaderId, List<ColdBot> members, String town)
+		public boolean hotRaidsOn()
 		{
-			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
-			if ((npc == null) || npc.isDead() || !npc.isSpawned() || RaidDirector.GRAND_BOSSES.contains(boss.id()))
+			return _host.handoff().hotRaidsOn();
+		}
+
+		@Override
+		public String hotRaid(RaidDirector.BossInfo boss, long leaderId, List<ColdBot> members, String town)
+		{
+			if (RaidDirector.GRAND_BOSSES.contains(boss.id()))
 			{
-				return false;
+				return "grand bosses are not fought live";
+			}
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			if ((npc == null) || npc.isDead() || !npc.isSpawned() || ((npc instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss raid) && (raid.getRaidStatus() != org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE)))
+			{
+				return "the boss is not up in the world";
+			}
+			if (npc.isInCombat())
+			{
+				return "the boss is in a fight";
 			}
 			final ColdLife.Context life = _host.handoff().life();
 			final ZoneCatalog.Town home = ((life == null) || (town == null)) ? null : life.catalog().town(town);

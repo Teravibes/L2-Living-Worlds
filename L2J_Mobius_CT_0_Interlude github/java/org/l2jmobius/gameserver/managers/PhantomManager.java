@@ -1176,6 +1176,8 @@ public class PhantomManager implements IXmlReader
 		volatile boolean dormant; // auto-hunt paused because no real player is near (read by the living sim's watchdog)
 		boolean resting; // sitting to regenerate HP/MP
 		long restWalkUntil; // a living bot walking to its spot's rest point to sit: when it gives up and sits where it stands (0 when not walking)
+		long restAwaySince; // FPC-791: since when it has wanted to sit but an aggressive monster was near (0 when not waiting)
+		long restAwayNoteAt; // FPC-791: when its last "no safe place to sit" line was logged
 		int idleTargetTicks; // stuck with a target but no movement/attack/cast
 		boolean dispersing; // initial fan-out before hunting begins
 		long disperseUntil; // when dispersal ends and the auto-hunt starts
@@ -1901,7 +1903,7 @@ public class PhantomManager implements IXmlReader
 	 * Hot raid parties (HotRaids): puts a living party leader in raid mode or takes it out. Game thread.
 	 * @param leader the hot leader
 	 * @param bossOid the raid boss's object id (0 with phase 0)
-	 * @param phase {@link org.l2jmobius.gameserver.livingpop.HotRaidParties#PHASE_HOLD}, {@code PHASE_FIGHT} or {@code PHASE_NONE}
+	 * @param phase {@link org.l2jmobius.gameserver.livingpop.HotRaidParties#PHASE_HOLD}, {@code PHASE_FIGHT}, {@code PHASE_CLEAR} (bossOid names the monster to clear) or {@code PHASE_NONE}
 	 */
 	public void livingRaidLead(Player leader, int bossOid, int phase)
 	{
@@ -1948,6 +1950,18 @@ public class PhantomManager implements IXmlReader
 		}
 		leader.setTarget(boss);
 		return PhantomPartyManager.getInstance().livingRaidPull(leader);
+	}
+
+	/** See {@link PhantomPartyManager#livingRaidRebuff}. */
+	public int livingRaidRebuff(Player leader)
+	{
+		return PhantomPartyManager.getInstance().livingRaidRebuff(leader);
+	}
+
+	/** See {@link PhantomPartyManager#livingRaidBuffing}. */
+	public boolean livingRaidBuffing(Player leader)
+	{
+		return PhantomPartyManager.getInstance().livingRaidBuffing(leader);
 	}
 
 	/** See {@link PhantomLivingAdapter#livingCastEscape}. */
@@ -3509,6 +3523,12 @@ public class PhantomManager implements IXmlReader
 	boolean livingRetreat(Player phantom, PhantomData data, long now)
 	{
 		return phantomPvpDriver().livingRetreat(phantom, data, now);
+	}
+
+	/** See {@link PhantomPvpDriver#livingRestAway}. */
+	boolean livingRestAway(Player phantom, PhantomData data, long now)
+	{
+		return phantomPvpDriver().livingRestAway(phantom, data, now);
 	}
 
 	/** See {@link PhantomPvpDriver#livingMayRun}. */

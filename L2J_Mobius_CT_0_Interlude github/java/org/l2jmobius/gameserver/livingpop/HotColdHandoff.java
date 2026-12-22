@@ -1322,16 +1322,17 @@ public class HotColdHandoff
 	 * @param on module.ini HotRaids
 	 * @param maxMinutes HotRaidMaxMinutes
 	 * @param maxParties HotRaidMaxParties
+	 * @param areaLevelGap HotRaidAreaLevelGap
 	 */
-	public void setHotRaids(boolean on, int maxMinutes, int maxParties)
+	public void setHotRaids(boolean on, int maxMinutes, int maxParties, int areaLevelGap)
 	{
-		_hotRaids.configure(on, maxMinutes, maxParties);
+		_hotRaids.configure(on, maxMinutes, maxParties, areaLevelGap);
 	}
 
 	/** @return whether a raid party may be fought live now (HotRaids on, a free run slot, the handoff on, the sim at 1x) */
-	public boolean hotRaidsOpen()
+	public boolean hotRaidsOn()
 	{
-		return _hotRaids.hasRoom() && (_params != null) && !_stopped && (LivingClock.speed() <= 1);
+		return _hotRaids.on();
 	}
 
 	/** @return whether the bot is in a live raid party */
@@ -1359,34 +1360,62 @@ public class HotColdHandoff
 	 * @param now the sim time
 	 * @return whether the raid is fought live
 	 */
-	public boolean beginHotRaid(int bossId, String bossName, org.l2jmobius.gameserver.model.actor.Attackable boss, long leaderId, List<ColdBot> members, Town town, long now)
+	public String beginHotRaid(int bossId, String bossName, org.l2jmobius.gameserver.model.actor.Attackable boss, long leaderId, List<ColdBot> members, Town town, long now)
 	{
-		if (!hotRaidsOpen() || (members.size() < 2) || (members.size() > 9))
+		if (!_hotRaids.on())
 		{
-			return false;
+			return "live raids are off";
+		}
+		if ((_params == null) || _stopped)
+		{
+			return "the live world is not running";
+		}
+		if (LivingClock.speed() > 1)
+		{
+			return "the world runs above 1x";
+		}
+		if (!_hotRaids.hasRoom())
+		{
+			return "the live raid limit is reached";
+		}
+		if ((members.size() < 2) || (members.size() > 9))
+		{
+			return "the party is not 2 to 9 bots";
 		}
 		int cold = 0;
 		for (ColdBot bot : members)
 		{
-			if (_pending.contains(bot.getId()) || _orphans.contains(bot.getId()) || _pilots.contains(bot.getId()) || _partied.contains(bot.getId()) || held(bot.getId()) || _hotRaids.raiding(bot.getId()) || ColdLife.loggedOff(bot, now))
+			final String why = _pending.contains(bot.getId()) || _orphans.contains(bot.getId()) ? "is being handed over" : _pilots.contains(bot.getId()) ? "is piloted" : _partied.contains(bot.getId()) ? "is in a player's party" : held(bot.getId()) ? "is held by another live task" : _hotRaids.raiding(bot.getId()) ? "is in another live raid" : ColdLife.loggedOff(bot, now) ? "is logged off" : (!_hot.containsKey(bot.getId()) && bot.isHotLock()) ? "is locked by the live world" : null;
+			if (why != null)
 			{
-				return false;
+				return bot.getName() + " " + why;
 			}
 			if (!_hot.containsKey(bot.getId()))
 			{
-				if (bot.isHotLock())
-				{
-					return false;
-				}
 				cold++;
 			}
 		}
 		if (liveRoom() < cold)
 		{
-			return false;
+			return "no room under the live bot limit for " + cold + " more";
 		}
 		final Point bossAt = new Point(boss.getX(), boss.getY(), boss.getZ());
 		final Point stage = HotRaidParties.stagingPoint(bossAt, (town == null) ? null : town.arrival());
+		// FPC-795: the party clears the aggressive monsters around the boss first (FPC-794); one far above it would kill it there instead.
+		if (_hotRaids.areaLevelGap() > 0)
+		{
+			int levels = 0;
+			for (ColdBot bot : members)
+			{
+				levels += bot.getLevel();
+			}
+			final int average = Math.round((float) levels / members.size());
+			final org.l2jmobius.gameserver.model.actor.Attackable strongest = HotRaidParties.strongestThreat(boss, stage);
+			if ((strongest != null) && (strongest.getLevel() > (average + _hotRaids.areaLevelGap())))
+			{
+				return "aggressive " + strongest.getName() + " (level " + strongest.getLevel() + ") around the boss, more than " + _hotRaids.areaLevelGap() + " levels above the party's average " + average;
+			}
+		}
 		final List<Long> ids = new ArrayList<>();
 		for (ColdBot bot : members)
 		{
@@ -1394,7 +1423,7 @@ public class HotColdHandoff
 		}
 		if (!_hotRaids.begin(bossId, bossName, boss, leaderId, ids, stage))
 		{
-			return false;
+			return "a live raid on this boss runs already";
 		}
 		for (ColdBot bot : members)
 		{
@@ -1408,7 +1437,7 @@ public class HotColdHandoff
 				activate(bot, now);
 			}
 		}
-		return true;
+		return null;
 	}
 
 	/** @return how the boss's live raid stands (null: none runs) */

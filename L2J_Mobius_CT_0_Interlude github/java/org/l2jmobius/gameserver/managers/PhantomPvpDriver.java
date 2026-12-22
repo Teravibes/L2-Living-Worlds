@@ -1471,6 +1471,120 @@ final class PhantomPvpDriver
 		return null;
 	}
 
+	/** How much further than its aggro range an aggressive monster must be from where a living bot sits (FPC-791). */
+	private static final int REST_AGGRO_MARGIN = 200;
+	/** How long a living bot waits for a safe place to sit before it sits where it is anyway (FPC-791). */
+	private static final long REST_AWAY_GIVE_UP_MS = 20_000L;
+	/** How far it steps to find a safe place to sit. */
+	private static final int[] REST_AWAY_STEPS = {400, 700, 1000};
+
+	/**
+	 * Hot hunting 2.0 (FPC-791): before a living bot sits it checks for aggressive monsters near it. Sitting inside one's aggro range (plus a
+	 * margin, for its walk) only waits for the hit, so it first moves to a spot near by that is clear of them; with none in reach it stands and
+	 * waits (its potions and normal regen still work) and sits where it is after {@link #REST_AWAY_GIVE_UP_MS}.
+	 * @return {@code true} while it must not sit here yet (moving away or waiting)
+	 */
+	boolean livingRestAway(Player phantom, PhantomData data, long now)
+	{
+		final List<Monster> monsters = World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, LIVING_ATTACKER_RANGE);
+		if (!restUnsafe(phantom, phantom.getX(), phantom.getY(), monsters))
+		{
+			data.restAwaySince = 0;
+			return false;
+		}
+		if ((data.restAwaySince == 0) || ((now - data.restAwaySince) > (3 * REST_AWAY_GIVE_UP_MS)))
+		{
+			data.restAwaySince = now; // a new wish to sit (an old wait it gave up on or outgrew does not count)
+		}
+		else if ((now - data.restAwaySince) >= REST_AWAY_GIVE_UP_MS)
+		{
+			data.restAwaySince = 0;
+			return false; // nowhere safe near: it sits here rather than not at all
+		}
+		if (phantom.isMoving())
+		{
+			return true;
+		}
+		final Location spot = safeRestStep(phantom, monsters);
+		if (spot != null)
+		{
+			phantom.setTarget(null);
+			phantom.setRunning();
+			phantom.getAI().setIntention(Intention.MOVE_TO, spot);
+		}
+		if (now >= data.restAwayNoteAt)
+		{
+			data.restAwayNoteAt = now + 30_000L;
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.REST_AWAY, (spot != null) ? "aggressive monster near, moves off before it sits" : "aggressive monster near and no safe place in reach, waits standing");
+		}
+		return true;
+	}
+
+	/** @return whether an aggressive monster not busy with someone else would reach a bot sitting at x, y (or a monster is already on it) */
+	private static boolean restUnsafe(Player phantom, int x, int y, List<Monster> monsters)
+	{
+		for (Monster monster : monsters)
+		{
+			if (monster.isDead() || (Math.abs(monster.getZ() - phantom.getZ()) > PhantomHunterDriver.OTHER_FLOOR_Z))
+			{
+				continue;
+			}
+			if (monster.getTarget() == phantom)
+			{
+				return true;
+			}
+			if (!monster.isAggressive() || (monster.getAggroRange() <= 0) || PhantomHunterDriver.busyElsewhere(monster, phantom))
+			{
+				continue;
+			}
+			if (Math.hypot(monster.getX() - x, monster.getY() - y) < (monster.getAggroRange() + REST_AGGRO_MARGIN))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** @return a reachable spot near by where no aggressive monster would reach it sitting and whose walk passes none, or {@code null} */
+	private Location safeRestStep(Player phantom, List<Monster> monsters)
+	{
+		final double away = trainHeading(phantom, false).angle(); // away from what is on it, if anything; else any way
+		for (int step : REST_AWAY_STEPS)
+		{
+			for (int i = 0; i < 8; i++)
+			{
+				final double angle = away + ((i % 2) == 0 ? 1 : -1) * ((i + 1) / 2) * (Math.PI / 4);
+				final Location end = GeoEngine.getInstance().getValidLocation(phantom, new Location(phantom.getX() + (int) (Math.cos(angle) * step), phantom.getY() + (int) (Math.sin(angle) * step), phantom.getZ()));
+				if ((Math.hypot(end.getX() - phantom.getX(), end.getY() - phantom.getY()) < (step / 2)) || !GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), end.getX(), end.getY(), end.getZ(), phantom.getInstanceId()))
+				{
+					continue;
+				}
+				if (restUnsafe(phantom, end.getX(), end.getY(), monsters))
+				{
+					continue;
+				}
+				boolean passes = false;
+				for (Monster monster : monsters)
+				{
+					if (!monster.isDead() && monster.isAggressive() && (monster.getAggroRange() > 0) && (monster.getTarget() != phantom) && !PhantomHunterDriver.busyElsewhere(monster, phantom) && (Math.abs(monster.getZ() - phantom.getZ()) <= PhantomHunterDriver.OTHER_FLOOR_Z))
+					{
+						final double from = Math.hypot(monster.getX() - phantom.getX(), monster.getY() - phantom.getY());
+						if ((from >= (monster.getAggroRange() + RUN_AGGRO_MARGIN)) && (HotFightRules.segmentDistance(phantom.getX(), phantom.getY(), end.getX(), end.getY(), monster.getX(), monster.getY()) < (monster.getAggroRange() + RUN_AGGRO_MARGIN)))
+						{
+							passes = true; // the walk there would pull one it is not inside the range of yet
+							break;
+						}
+					}
+				}
+				if (!passes)
+				{
+					return end;
+				}
+			}
+		}
+		return null;
+	}
+
 	/** @return whether a way out is clear of real players for a run */
 	boolean livingMayRun(Player phantom)
 	{

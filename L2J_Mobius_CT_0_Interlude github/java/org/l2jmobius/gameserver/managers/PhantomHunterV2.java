@@ -358,6 +358,10 @@ final class PhantomHunterV2
 		{
 			return;
 		}
+		if (_mgr.livingRestAway(leader, data, now))
+		{
+			return; // FPC-791
+		}
 		data.v2RestWantedAt = 0;
 		_mgr.phantomHunterDriver().startRest(leader);
 		data.resting = true;
@@ -1093,6 +1097,10 @@ final class PhantomHunterV2
 		if (_mgr.walkToRestPoint(phantom, data, now))
 		{
 			return; // to its spot's rest point first, as Classic does
+		}
+		if (_mgr.livingRestAway(phantom, data, now))
+		{
+			return; // FPC-791: not where an aggressive monster would reach it sitting
 		}
 		data.v2RestWantedAt = 0;
 		_mgr.phantomHunterDriver().startRest(phantom);

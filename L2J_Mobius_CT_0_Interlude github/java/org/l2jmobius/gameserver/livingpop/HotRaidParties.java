@@ -70,6 +70,7 @@ public final class HotRaidParties
 		GOING_HOT,
 		FORMING,
 		PREPARING,
+		CLEARING,
 		FIGHTING,
 		LOOTING,
 		DONE
@@ -79,6 +80,8 @@ public final class HotRaidParties
 	public static final int PHASE_NONE = 0;
 	public static final int PHASE_HOLD = 1;
 	public static final int PHASE_FIGHT = 2;
+	/** The leader fights the monster its oid names (an aggressive monster near the boss), and holds when it is dead (FPC-794). */
+	public static final int PHASE_CLEAR = 3;
 
 	/** How long the members get to appear (real time); the run goes on with those that came, or ends GONE with fewer than two. */
 	static final long GOING_HOT_MS = 60_000L;
@@ -86,7 +89,7 @@ public final class HotRaidParties
 	static final long FORMING_MS = 30_000L;
 	/** The least and the most time spent getting ready at the staging point (buffs, then HP and MP up). */
 	static final long PREPARE_MIN_MS = 20_000L;
-	static final long PREPARE_MAX_MS = 90_000L;
+	static final long PREPARE_MAX_MS = 150_000L;
 	/** Ready to pull once every living member has this much HP and MP (percent). */
 	static final double READY_HP = 90.0;
 	static final double READY_MP = 75.0;
@@ -98,6 +101,16 @@ public final class HotRaidParties
 	static final double PROGRESS_STEP = 0.5;
 	/** How far from the boss the party stands to get ready. */
 	static final int STAGE_DISTANCE = 1100;
+	/** The longest the party spends clearing aggressive monsters near the boss before it pulls anyway (FPC-794). */
+	static final long CLEAR_MAX_MS = 4L * 60_000L;
+	/** After clearing, the longest it rests back up before the pull. */
+	static final long CLEAR_REST_MS = 45_000L;
+	/** An aggressive monster counts as near the fight when the boss, the staging point or the walk between them is within its aggro range plus this. */
+	static final int CLEAR_MARGIN = 300;
+	/** Monsters further than this from the boss are never cleared. */
+	static final int CLEAR_RANGE = 2200;
+	/** A monster of the boss's own clan this close to the boss is left alone: its clan call would bring the boss early. */
+	static final int CLEAR_CLAN_RANGE = 700;
 
 	/** What the runs need from the handoff. */
 	interface Host
@@ -131,6 +144,10 @@ public final class HotRaidParties
 		volatile long _progressAt;
 		volatile double _bestHp = 100.0;
 		volatile boolean _engaged;
+		volatile int _clearOid; // the monster the party is clearing now (FPC-794)
+		volatile int _cleared; // aggressive monsters cleared near the boss
+		volatile long _clearDoneAt; // when the last one died (0: none yet)
+		volatile String _prepNote = "";
 		volatile Player _leader;
 		final List<Player> _players = new ArrayList<>();
 		final Set<Integer> _joined = ConcurrentHashMap.newKeySet(); // members the party AI drives (object ids)
@@ -151,6 +168,7 @@ public final class HotRaidParties
 	private final Host _host;
 	private final Map<Integer, Run> _runs = new ConcurrentHashMap<>();
 	private final Set<Long> _raiding = ConcurrentHashMap.newKeySet();
+	private volatile int _areaLevelGap = 5;
 	private volatile boolean _on;
 	private volatile long _maxMs = 20L * 60_000L;
 	private volatile int _maxRuns = 1;
@@ -164,10 +182,12 @@ public final class HotRaidParties
 	 * @param on module.ini HotRaids
 	 * @param maxMinutes HotRaidMaxMinutes: the longest a live fight may last before it is given up
 	 * @param maxRuns HotRaidMaxParties: how many live raids may run at once
+	 * @param areaLevelGap HotRaidAreaLevelGap (FPC-795)
 	 */
-	void configure(boolean on, int maxMinutes, int maxRuns)
+	void configure(boolean on, int maxMinutes, int maxRuns, int areaLevelGap)
 	{
 		_on = on;
+		_areaLevelGap = Math.max(0, areaLevelGap);
 		_maxMs = Math.max(1, maxMinutes) * 60_000L;
 		_maxRuns = Math.max(1, maxRuns);
 	}
@@ -175,6 +195,12 @@ public final class HotRaidParties
 	boolean on()
 	{
 		return _on;
+	}
+
+	/** @return HotRaidAreaLevelGap: the most levels an aggressive monster around the boss may stand above the party's average (0 = no check) */
+	int areaLevelGap()
+	{
+		return _areaLevelGap;
 	}
 
 	/** @return whether another live raid may start now */
@@ -309,11 +335,38 @@ public final class HotRaidParties
 					finish(run, Outcome.GONE, "the boss was dead, gone or fought by someone else when the party arrived");
 					return;
 				}
-				// The leader: the planned tank if it came, else the first that did.
-				Player leader = _host.hotPlayer(run._leaderId);
+				// The leader: the sturdiest tank class that came (most max HP), else the planned tank, else the sturdiest member.
+				Player leader = null;
+				for (Player player : live)
+				{
+					if ((PhantomManager.roleForClass(player.getPlayerClass()) == PhantomManager.PartyRole.TANK) && ((leader == null) || (player.getMaxHp() > leader.getMaxHp())))
+					{
+						leader = player;
+					}
+				}
+				if (leader == null)
+				{
+					leader = _host.hotPlayer(run._leaderId);
+				}
 				if ((leader == null) || leader.isDead())
 				{
 					leader = live.get(0);
+					for (Player player : live)
+					{
+						if (player.getMaxHp() > leader.getMaxHp())
+						{
+							leader = player;
+						}
+					}
+				}
+				// The paper plan gave the party its rest before the fight time (Host.prepMs): it arrives rested, not with the HP and MP it hunted with.
+				for (Player player : live)
+				{
+					if (!player.isInCombat())
+					{
+						player.setCurrentHpMp(player.getMaxHp(), player.getMaxMp());
+						player.setCurrentCp(player.getMaxCp());
+					}
 				}
 				final List<Player> ordered = new ArrayList<>();
 				ordered.add(leader);
@@ -380,7 +433,8 @@ public final class HotRaidParties
 					finish(run, Outcome.GONE, "no member joined the leader's party");
 					return;
 				}
-				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": party of " + (joined + 1) + " under " + leader.getName() + " formed, getting ready.");
+				final int buffers = phantoms.livingRaidRebuff(leader); // every member casts its full kit on the party before the pull
+				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": party of " + (joined + 1) + " under " + leader.getName() + " formed, " + buffers + " members buff the party, then it gets ready.");
 				nextStage(run, Stage.PREPARING, wall);
 				return;
 			}
@@ -392,23 +446,74 @@ public final class HotRaidParties
 					return;
 				}
 				final long waited = wall - run._stageAt;
-				if ((waited < PREPARE_MIN_MS) || ((waited < PREPARE_MAX_MS) && !ready(run)))
+				final PhantomManager phantoms = PhantomManager.getInstance();
+				final boolean buffing = (run._leader != null) && phantoms.livingRaidBuffing(run._leader);
+				if ((waited < PREPARE_MIN_MS) || ((waited < PREPARE_MAX_MS) && (buffing || !ready(run))))
 				{
 					return;
 				}
-				final PhantomManager phantoms = PhantomManager.getInstance();
 				final Player leader = run._leader;
 				if ((leader == null) || leader.isDead())
 				{
 					finish(run, Outcome.GONE, "the party leader died before the pull");
 					return;
 				}
+				run._prepNote = (buffing ? ", buffs not all cast" : "") + (ready(run) ? "" : ", not everyone rested");
+				nextStage(run, Stage.CLEARING, wall);
+				return;
+			}
+			case CLEARING:
+			{
+				// FPC-794: the aggressive monsters around the boss are killed first, one at a time under the leader, so they do not join the boss fight
+				// (Tiger Hornet 2026-12-22: level 40 Hatu Windsus around a level 26 boss killed half the party). Then the party rests back up and pulls.
+				if (!bossFree(run))
+				{
+					finish(run, Outcome.GONE, "someone else took the boss while the party cleared around it");
+					return;
+				}
+				final Player leader = run._leader;
+				if ((leader == null) || leader.isDead())
+				{
+					finish(run, Outcome.GONE, "the party leader died before the pull");
+					return;
+				}
+				final PhantomManager phantoms = PhantomManager.getInstance();
+				final long clearing = wall - run._stageAt;
+				if (run._clearOid != 0)
+				{
+					final org.l2jmobius.gameserver.model.WorldObject found = org.l2jmobius.gameserver.model.World.getInstance().findObject(run._clearOid);
+					if ((found instanceof Attackable mob) && !mob.isDead() && (clearing < CLEAR_MAX_MS))
+					{
+						return; // still on it
+					}
+					if ((found == null) || ((found instanceof Attackable mob) && mob.isDead()))
+					{
+						run._cleared++;
+					}
+					run._clearOid = 0;
+					run._clearDoneAt = wall;
+				}
+				final Attackable next = (clearing < CLEAR_MAX_MS) ? nearThreat(run, leader) : null;
+				if (next != null)
+				{
+					run._clearOid = next.getObjectId();
+					phantoms.livingRaidLead(leader, next.getObjectId(), PHASE_CLEAR);
+					return;
+				}
+				if (run._cleared > 0)
+				{
+					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD); // back to holding: it rests while nothing is on it
+					if (!ready(run) && ((wall - run._clearDoneAt) < CLEAR_REST_MS) && (clearing < (CLEAR_MAX_MS + CLEAR_REST_MS)))
+					{
+						return;
+					}
+				}
 				final boolean tankPulls = phantoms.livingRaidPull(leader, run._boss);
 				phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_FIGHT);
 				run._pullAt = wall;
 				run._progressAt = wall;
 				run._bestHp = hpPercent(run._boss);
-				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": pull (" + (tankPulls ? "the party's tank pulls" : leader.getName() + " pulls") + "), boss at " + Math.round(run._bestHp) + "% HP.");
+				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": pull (" + (tankPulls ? "the party's tank pulls" : leader.getName() + " pulls") + "), boss at " + Math.round(run._bestHp) + "% HP" + run._prepNote + ((run._cleared > 0) ? ", " + run._cleared + " aggressive monsters near the boss cleared first" : "") + ((next == null) && (clearing >= CLEAR_MAX_MS) ? ", clearing ran out of time" : "") + ". Party: " + partyLine(run) + ".");
 				nextStage(run, Stage.FIGHTING, wall);
 				return;
 			}
@@ -545,6 +650,93 @@ public final class HotRaidParties
 		}
 		final Creature hated = boss.getMostHated();
 		return (hated == null) || run._players.contains(hated);
+	}
+
+	/**
+	 * The aggressive monster to clear next (FPC-794): alive, not a raid or a minion, on the boss's floor, within {@link #CLEAR_RANGE} of the boss, and
+	 * near enough to join the fight (the boss, the staging point or the walk between them within its aggro range plus {@link #CLEAR_MARGIN}); not one
+	 * busy with someone outside the party, nor one of the boss's clan close to it. The one nearest the leader.
+	 * @return that monster, or null when the ground around the boss is clear
+	 */
+	private static Attackable nearThreat(Run run, Player leader)
+	{
+		Attackable best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Attackable mob : threats(run._boss, run._stage))
+		{
+			if ((mob.getTarget() instanceof Player busy) && !run._players.contains(busy))
+			{
+				continue; // fighting someone else
+			}
+			final double distance = leader.calculateDistance2D(mob);
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = mob;
+			}
+		}
+		return best;
+	}
+
+	/** @return the highest level aggressive monster the party would have to clear around the boss (FPC-795), or null */
+	static Attackable strongestThreat(Attackable boss, Point stage)
+	{
+		Attackable best = null;
+		for (Attackable mob : threats(boss, stage))
+		{
+			if ((best == null) || (mob.getLevel() > best.getLevel()))
+			{
+				best = mob;
+			}
+		}
+		return best;
+	}
+
+	/** @return the aggressive monsters near enough to the fight to be cleared first (see {@link #nearThreat}) */
+	private static List<Attackable> threats(Attackable boss, Point stage)
+	{
+		final java.util.Set<Integer> bossClans = boss.getTemplate().getClans();
+		final List<Attackable> out = new ArrayList<>();
+		for (Attackable mob : org.l2jmobius.gameserver.model.World.getInstance().getVisibleObjectsInRange(boss, Attackable.class, CLEAR_RANGE))
+		{
+			if (mob.isDead() || mob.isRaid() || mob.isRaidMinion() || !mob.isMonster() || !mob.isAggressive() || (mob.getAggroRange() <= 0) || (Math.abs(mob.getZ() - boss.getZ()) > 500))
+			{
+				continue;
+			}
+			if ((bossClans != null) && !bossClans.isEmpty() && mob.getTemplate().isClan(bossClans) && (mob.calculateDistance2D(boss) <= CLEAR_CLAN_RANGE))
+			{
+				continue;
+			}
+			final int reach = mob.getAggroRange() + CLEAR_MARGIN;
+			if ((mob.calculateDistance2D(boss) <= reach) || (Math.hypot(mob.getX() - stage.x(), mob.getY() - stage.y()) <= reach) || (HotFightRules.segmentDistance(stage.x(), stage.y(), boss.getX(), boss.getY(), mob.getX(), mob.getY()) <= reach))
+			{
+				out.add(mob);
+			}
+		}
+		return out;
+	}
+
+	/** @return each member as class, level, HP and MP percent and how many buffs it has on, for the pull log line */
+	private static String partyLine(Run run)
+	{
+		final StringBuilder sb = new StringBuilder();
+		for (Player player : run._players)
+		{
+			if (sb.length() > 0)
+			{
+				sb.append("; ");
+			}
+			sb.append(player.getName()).append(' ').append(player.getPlayerClass().name()).append(' ').append(player.getLevel());
+			if (player.isDead())
+			{
+				sb.append(" dead");
+			}
+			else
+			{
+				sb.append(' ').append(player.getCurrentHpPercent()).append("% HP ").append(player.getCurrentMpPercent()).append("% MP ").append(player.getBuffCount()).append(" buffs");
+			}
+		}
+		return sb.toString();
 	}
 
 	/** @return whether every living member has its HP and MP up */

@@ -2603,6 +2603,18 @@ final class LivingPopulationRaidRuntime
 		}
 
 		@Override
+		public boolean hotRaidRoom()
+		{
+			return _host.handoff().hotRaidRoom();
+		}
+
+		@Override
+		public boolean hotRaidCandidate(ColdBot bot)
+		{
+			return _host.handoff().hotRaidCandidate(bot);
+		}
+
+		@Override
 		public String hotRaid(RaidDirector.BossInfo boss, long leaderId, List<ColdBot> members, String town)
 		{
 			if (RaidDirector.GRAND_BOSSES.contains(boss.id()))

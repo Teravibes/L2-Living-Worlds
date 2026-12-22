@@ -1347,6 +1347,22 @@ public class HotColdHandoff
 		return _hotRaids.on();
 	}
 
+	/** @return whether another live raid may start now (HotRaids on and a run slot free) */
+	public boolean hotRaidRoom()
+	{
+		return _hotRaids.hasRoom() && (_params != null) && !_stopped && (LivingClock.speed() <= 1);
+	}
+
+	/**
+	 * FPC-800: a live bot the raid director may put in a raid that is fought live: live and hunting, not being handed over, piloted, in a player's party,
+	 * held by another live task or already raiding. With every bot live (HandoffAllHot) the director, which only took cold bots, found no candidates.
+	 */
+	public boolean hotRaidCandidate(ColdBot bot)
+	{
+		final long id = bot.getId();
+		return _hotRaids.on() && _hot.containsKey(id) && !_pending.contains(id) && !_orphans.contains(id) && !_pilots.contains(id) && !_partied.contains(id) && !held(id) && !_hotRaids.raiding(id) && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity());
+	}
+
 	/** @return whether the bot is in a live raid party */
 	public boolean isRaiding(long id)
 	{

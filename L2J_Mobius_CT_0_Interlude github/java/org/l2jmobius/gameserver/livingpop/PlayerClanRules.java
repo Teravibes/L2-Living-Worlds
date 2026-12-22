@@ -204,13 +204,40 @@ public final class PlayerClanRules
 		}
 	}
 
-	/** One clan's settings. */
-	public record Settings(LootMode loot, boolean share)
+	/**
+	 * One clan's settings.
+	 * @param loot the raid loot rule
+	 * @param share whether its bots take warehouse gear on their own
+	 * @param tithe the share in percent of their hunting adena its bots pay into the clan warehouse, or below 0 for the server's
+	 *            PlayerClanTithePercent (FPC-763)
+	 */
+	public record Settings(LootMode loot, boolean share, double tithe)
 	{
+		/** The steps the leader picks the tithe from, in percent. */
+		public static final double[] TITHES = { 0, 2, 4, 6, 10, 15, 25, 50 };
+
+		/** Settings with the server's tithe. */
+		public Settings(LootMode loot, boolean share)
+		{
+			this(loot, share, -1);
+		}
+
+		/** @return whether the leader set the tithe (else the server's value counts) */
+		public boolean ownTithe()
+		{
+			return tithe >= 0;
+		}
 	}
 
 	private PlayerClanRules()
 	{
+	}
+
+	/** @return a percent as the board shows it: 4%, 2.5% */
+	public static String percentLabel(double percent)
+	{
+		final double p = Math.max(0.0, percent);
+		return ((p == Math.rint(p)) ? Long.toString(Math.round(p)) : String.format(Locale.ROOT, "%.1f", p)) + "%";
 	}
 
 	/**
@@ -461,7 +488,7 @@ public final class PlayerClanRules
 		{
 			final List<String> lines = new ArrayList<>();
 			lines.add("# Living Population: real players' clans with living bots (clan desk). Written by the server.");
-			_settings.forEach((clanId, set) -> lines.add("clan|" + clanId + "|" + set.loot().name() + "|" + (set.share() ? 1 : 0)));
+			_settings.forEach((clanId, set) -> lines.add("clan|" + clanId + "|" + set.loot().name() + "|" + (set.share() ? 1 : 0) + "|" + (set.ownTithe() ? Double.toString(set.tithe()) : "")));
 			_goals.forEach((clanId, goals) ->
 			{
 				for (Goal goal : goals)
@@ -493,7 +520,7 @@ public final class PlayerClanRules
 					{
 						case "clan":
 						{
-							_settings.put(Integer.parseInt(part[1]), new Settings(LootMode.of(part[2]), "1".equals(part[3])));
+							_settings.put(Integer.parseInt(part[1]), new Settings(LootMode.of(part[2]), "1".equals(part[3]), ((part.length > 4) && !part[4].isEmpty()) ? Math.max(0.0, Math.min(50.0, Double.parseDouble(part[4]))) : -1)); // a line from before FPC-763 has no tithe
 							break;
 						}
 						case "goal":

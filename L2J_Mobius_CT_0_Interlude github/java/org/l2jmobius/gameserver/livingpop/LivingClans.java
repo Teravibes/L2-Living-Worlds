@@ -2450,7 +2450,7 @@ public final class LivingClans
 			sb.append(",\"treasury\":").append(clan.getWarehouse().getAdena());
 			sb.append(",\"waiting\":").append(_pending.waiting(clanId));
 			final Double titheSet = ModuleClans.tithePercent(clanId); // what its members actually pay: a module's percent wins
-			sb.append(",\"tithe\":").append((titheSet != null) ? titheSet : ((entry != null) ? entry.roll().tithe() : SETTINGS.playerClanTithe()));
+			sb.append(",\"tithe\":").append((double) ((titheSet != null) ? titheSet : (entry != null) ? entry.roll().tithe() : java.util.Objects.requireNonNullElse(LivingClanDesk.tithePercent(clanId), SETTINGS.playerClanTithe())));
 			sb.append(",\"titheSet\":").append(titheSet != null);
 			if (entry != null)
 			{

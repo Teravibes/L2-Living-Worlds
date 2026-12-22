@@ -493,7 +493,20 @@ final class ClanDeskBoard
 		{
 			html.append(button(settings.share() ? "Turn it off" : "Turn it on", COMMAND + " act share " + (settings.share() ? 0 : 1), 120, false));
 		}
-		html.append("</td></tr></table><img src=\"L2UI.SquareGray\" width=").append(WIDTH).append(" height=1>");
+		html.append("</td></tr></table>");
+		// The share of hunting adena the clan's bots pay into the warehouse (FPC-763): the leader's pick, else the server's.
+		final double serverTithe = LivingClans.settings().playerClanTithe();
+		final double tithe = settings.ownTithe() ? settings.tithe() : serverTithe;
+		html.append("<table width=").append(WIDTH).append("><tr><td width=250>Bots pay of their hunting adena: <font color=\"").append(GREEN).append("\">").append(PlayerClanRules.percentLabel(tithe)).append("</font>").append(settings.ownTithe() ? "" : " <font color=\"" + GREY + "\">(server)</font>").append("</td>");
+		if (info.leader())
+		{
+			for (double step : PlayerClanRules.Settings.TITHES)
+			{
+				html.append("<td width=40>").append(button(PlayerClanRules.percentLabel(step), COMMAND + " act tithe " + Math.round(step), 38, settings.ownTithe() && (step == settings.tithe()))).append("</td>");
+			}
+			html.append("<td width=40>").append(button("Server", COMMAND + " act tithe default", 38, !settings.ownTithe())).append("</td>");
+		}
+		html.append("</tr></table><img src=\"L2UI.SquareGray\" width=").append(WIDTH).append(" height=1>");
 		final int pages = pages(all.size());
 		final int page = Math.min(view.page(), pages - 1);
 		html.append("<table width=").append(WIDTH).append("><tr><td width=36></td><td width=250>Gear in the clan warehouse</td><td width=200>Best for</td><td width=124></td></tr>");
@@ -513,7 +526,7 @@ final class ClanDeskBoard
 			html.append("<br><table width=").append(WIDTH).append("><tr><td align=center>No gear in the clan warehouse. Deposit pieces at a warehouse keeper and they show here.</td></tr></table>");
 		}
 		pager(html, view, page, pages, all.size(), "piece(s)");
-		hint(html, "Give hands the piece to the bot shown, who puts it on, also when it is in the world right now. With the setting on, bots also take what they gain from on their own, and a bot puts the gear it outgrows back in for a clanmate.");
+		hint(html, "The share of their hunting adena your clan's bots pay into the clan warehouse is up to your leader (Server: the server's setting); a high share fills the warehouse faster but the bots gear up more slowly. Give hands the piece to the bot shown, who puts it on, also when it is in the world right now. With the setting on, bots also take what they gain from on their own, and a bot puts the gear it outgrows back in for a clanmate.");
 	}
 
 	// ===== Goals =====

@@ -84,6 +84,18 @@ public class PlayerClanRulesTest
 		final Book damaged = new Book();
 		damaged.decode(List.of("goal|7|x", "clan|9|WAREHOUSE|0", "lineup|1||"));
 		check("a damaged line is skipped, the rest read", (damaged.settings(9, null) != null) && damaged.goals(7).isEmpty() && (damaged.lineup(1) != null) && (damaged.lineup(1).size() == 0));
+		// The leader's tithe (FPC-763): kept in the file, a line from before it reads as the server's.
+		final Book tithes = new Book();
+		tithes.setSettings(3, new PlayerClanRules.Settings(LootMode.RETAIL, false, 15));
+		tithes.setSettings(4, new PlayerClanRules.Settings(LootMode.RETAIL, false));
+		final Book tithesRead = new Book();
+		tithesRead.decode(tithes.encode());
+		check("the file keeps the leader's tithe", tithesRead.settings(3, null).ownTithe() && (tithesRead.settings(3, null).tithe() == 15.0));
+		check("no tithe set reads as the server's", !tithesRead.settings(4, null).ownTithe());
+		final Book old = new Book();
+		old.decode(List.of("clan|9|WAREHOUSE|1"));
+		check("an old line has the server's tithe", !old.settings(9, null).ownTithe() && old.settings(9, null).share());
+		check("percent labels", PlayerClanRules.percentLabel(4).equals("4%") && PlayerClanRules.percentLabel(2.5).equals("2.5%"));
 		check("a removed goal is gone", (book.removeGoal(8, other.id()) != null) && book.goals(8).isEmpty() && (book.removeGoal(8, other.id()) == null));
 
 		System.out.println("PlayerClanRulesTest: " + (checks - failures) + "/" + checks + " checks passed");

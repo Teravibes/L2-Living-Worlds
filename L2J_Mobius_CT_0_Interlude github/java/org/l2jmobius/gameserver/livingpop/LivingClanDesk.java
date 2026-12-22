@@ -271,6 +271,10 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 				{
 					return ClanDeskBoard.page(this, player.getObjectId(), new ClanDeskBoard.View(ClanDeskBoard.GOALS, 0, true, 0, 0L), goal(player, verb, text.substring(4).trim().substring(verb.length()).trim()));
 				}
+				case "tithe":
+				{
+					return ClanDeskBoard.page(this, player.getObjectId(), new ClanDeskBoard.View(ClanDeskBoard.WAREHOUSE, 0, true, 0, 0L), tithe(player, part[1]));
+				}
 				case "loot":
 				{
 					return ClanDeskBoard.page(this, player.getObjectId(), new ClanDeskBoard.View(ClanDeskBoard.LOOT, 0, true, 0, 0L), loot(player, part[1]));
@@ -1300,9 +1304,39 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 			return "Only your clan leader changes this.";
 		}
 		final PlayerClanRules.Settings before = _book.settings(clan.getId(), defaults());
-		_book.setSettings(clan.getId(), new PlayerClanRules.Settings(before.loot(), on));
+		_book.setSettings(clan.getId(), new PlayerClanRules.Settings(before.loot(), on, before.tithe()));
 		save();
 		return on ? "Clan bots now take gear upgrades from the warehouse." : "Clan bots no longer take gear from the warehouse.";
+	}
+
+	/** The leader picks the share of hunting adena the clan's bots pay into the clan warehouse (FPC-763); "default" for the server's. */
+	private String tithe(Player player, String value)
+	{
+		final Clan clan = clanOf(player);
+		if ((clan == null) || !leads(player, clan))
+		{
+			return "Only your clan leader changes this.";
+		}
+		final double percent = "default".equalsIgnoreCase(value) ? -1 : Math.max(0.0, Math.min(ClanRules.PLAYER_CLAN_TITHE_MAX, Double.parseDouble(value)));
+		final PlayerClanRules.Settings before = _book.settings(clan.getId(), defaults());
+		_book.setSettings(clan.getId(), new PlayerClanRules.Settings(before.loot(), before.share(), percent));
+		save();
+		return (percent < 0) ? ("Clan bots now pay the server's share of their hunting adena (" + PlayerClanRules.percentLabel(LivingClans.settings().playerClanTithe()) + ").") : ("Clan bots now pay " + PlayerClanRules.percentLabel(percent) + " of their hunting adena into the clan warehouse.");
+	}
+
+	/**
+	 * @param clanId a real player's clan
+	 * @return the share in percent its leader set for its bots' tithe, or null for the server's (or with the desk off)
+	 */
+	static Double tithePercent(int clanId)
+	{
+		final LivingClanDesk desk = ACTIVE;
+		if ((desk == null) || !SETTINGS.on())
+		{
+			return null;
+		}
+		final PlayerClanRules.Settings settings = desk._book.settings(clanId, null);
+		return ((settings == null) || !settings.ownTithe()) ? null : settings.tithe();
 	}
 
 	private String loot(Player player, String mode)
@@ -1314,7 +1348,7 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		}
 		final PlayerClanRules.LootMode loot = PlayerClanRules.LootMode.of(mode);
 		final PlayerClanRules.Settings before = _book.settings(clan.getId(), defaults());
-		_book.setSettings(clan.getId(), new PlayerClanRules.Settings(loot, before.share()));
+		_book.setSettings(clan.getId(), new PlayerClanRules.Settings(loot, before.share(), before.tithe()));
 		save();
 		return "Raid loot: " + loot.label() + ".";
 	}

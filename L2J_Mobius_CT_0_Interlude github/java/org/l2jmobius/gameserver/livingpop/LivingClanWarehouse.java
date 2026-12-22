@@ -270,7 +270,8 @@ final class LivingClanWarehouse
 		final int clanId = (int) bot.getClanId();
 		final ClanRules.Entry entry = _mgr._book.get(clanId);
 		final Double override = ModuleClans.tithePercent(clanId); // a module's percent for this clan wins over the rolled or player tithe
-		final double percent = (override != null) ? override : ((entry != null) ? entry.roll().tithe() : SETTINGS.playerClanTithe());
+		final Double leader = ((override == null) && (entry == null)) ? LivingClanDesk.tithePercent(clanId) : null; // a player clan leader's choice on the My Clan board (FPC-763)
+		final double percent = (override != null) ? override : (entry != null) ? entry.roll().tithe() : (leader != null) ? leader : SETTINGS.playerClanTithe();
 		final long paid = Math.min(ClanRules.tithe(income, percent, held), treasuryRoom(clanId));
 		_mgr._pending.add(clanId, bot.getId(), bot.getName(), paid);
 		if (paid > 0L)

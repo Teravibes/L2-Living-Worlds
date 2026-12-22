@@ -612,3 +612,5 @@ game/data/living/lines/clan.reply.thanks.txt
 # Bots answer players looking for a group or for members (FPC-774 to 776): new module.ini keys PlayerRoomAnswers,
 # ShoutPartySeekAnswers, PartySeatOffers and the FakePlayers.ini key FakePlayerShoutRecruit. FakePlayers.ini, module.ini
 # and LivingPopulationModule.java are already listed above.
+# My Clan board: the clan leader picks the share of hunting adena the clan's bots pay into the clan warehouse (FPC-763).
+# Code is in the jar; clans.ini (comment only), MODULE.md and tools/l2admin/index.html are already listed.

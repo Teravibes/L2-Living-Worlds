@@ -1429,6 +1429,8 @@ skin as the Market tab, so it looks the same on Interlude and Classic. Six tabs:
   puts it on at once, kept as your gift. The leader's switch "bots take upgrades" lets the
   clan's bots take warehouse gear on their own, a player's deposits too, and put gear they outgrow back in for a
   clanmate, as living clans do (`ShareGear`).
+  The leader also picks the share of their hunting adena the clan's bots pay into the clan warehouse (0 to 50%, or Server
+  for `PlayerClanTithePercent`, FPC-763); it is kept with the clan's other choices.
 - Goals: the leader keeps up to five stock goals, for example "keep 500 Animal Bone". Buy spends the treasury at
   player stores, the town stock and NPC shops within the price per piece and `PlayerClanGoalTreasuryPercent` a pass;
   Farm sends the clan's bots (or the bots named) after it, and they put what they find in the clan warehouse; Auto does

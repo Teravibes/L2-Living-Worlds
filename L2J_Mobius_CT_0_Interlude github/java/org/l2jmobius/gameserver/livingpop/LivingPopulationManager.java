@@ -422,6 +422,7 @@ public class LivingPopulationManager
 		@Override public void onPartyAgreed(Player player, String botName, boolean comeToBot) { LivingPopulationManager.this.onPartyAgreed(player, botName, comeToBot); }
 		@Override public String partyRefusal(ColdBot bot, Player player) { return LivingPopulationManager.this.partyRefusal(bot, player); }
 		@Override public boolean takeShoutYes(String speakerName, String text) { return LivingPopulationManager.this.takeShoutYes(speakerName, text); }
+		@Override public PartySeekers partySeekers() { return _partySeekers; }
 		@Override public ColdBot botNamed(String name) { return LivingPopulationManager.this.botNamed(name); }
 		@Override public long SHUTDOWN_WAIT_MS() { return SHUTDOWN_WAIT_MS; }
 		@Override public long SHUTDOWN_TERMINATE_MS() { return SHUTDOWN_TERMINATE_MS; }
@@ -2454,6 +2455,7 @@ public class LivingPopulationManager
 		@Override public int[] humanPlayerLevels() { return LivingPopulationManager.this.humanPlayerLevels(); }
 		@Override public void offeredInShout(ColdBot bot, String speakerName, boolean human) { LivingPopulationManager.this.offeredInShout(bot, speakerName, human); }
 		@Override public FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot) { return LivingPopulationManager.this.partyOfferFor(player, bot); }
+		@Override public boolean seatOnWhisper(Player player, ColdBot bot, String text) { return _partySeekers.seatOnWhisper(player, bot, text); }
 		@Override public void requestClanJoin(Player player, String clanName) { LivingPopulationManager.this.requestClanJoin(player, clanName); }
 		@Override public boolean shoutReply(String speakerName, String text, boolean human, int depth) { return LivingPopulationManager.this.shoutReply(speakerName, text, human, depth); }
 		@Override public void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall) { LivingPopulationManager.this.rememberKiller(botId, character, acting, blamedHuman, wall); }
@@ -5067,6 +5069,7 @@ public class LivingPopulationManager
 		@Override public String gearNames(Map<LivingGear.Slot, Integer> gear) { return LivingPopulationManager.this.gearNames(gear); }
 		@Override public String ground(String zone) { return LivingPopulationManager.this.ground(zone); }
 		@Override public void offerPartyToNearbyPlayer(ColdBot bot) { LivingPopulationManager.this.offerPartyToNearbyPlayer(bot); }
+		@Override public void answerPartySeekers() { _partySeekers.pass(); }
 		@Override public double potionCeilingOf(ColdBot bot) { return LivingPopulationManager.this.potionCeilingOf(bot); }
 		@Override public double potionFractionOf(ZoneCombat combat, ColdBot bot, int level, long huntedMs) { return LivingPopulationManager.this.potionFractionOf(combat, bot, level, huntedMs); }
 		@Override public List<SkillPlanner.Entry> skillTree(int classId) { return LivingPopulationManager.this.skillTree(classId); }
@@ -9498,6 +9501,19 @@ public class LivingPopulationManager
 		@Override public String partyRefusal(ColdBot bot, Player player) { return LivingPopulationManager.this.partyRefusal(bot, player); }
 		@Override public boolean onPartyInvite(Player player, String name) { return LivingPopulationManager.this.onPartyInvite(player, name); }
 	});
+	/** Bots that answer real players looking for a group or for members (FPC-774 to 776); its offers wait in {@link #_playerParties}. */
+	private final PartySeekers _partySeekers = new PartySeekers(_playerParties);
+
+	/**
+	 * module.ini switches of the bots that answer players looking for a group or for members (FPC-774 to 776).
+	 * @param rooms PlayerRoomAnswers
+	 * @param shouts ShoutPartySeekAnswers
+	 * @param seats PartySeatOffers
+	 */
+	public static void configurePartySeekers(boolean rooms, boolean shouts, boolean seats)
+	{
+		PartySeekers.configure(rooms, shouts, seats);
+	}
 
 	/**
 	 * A living bot offered itself in shout to a player looking for a group (FPC-436): the player's yes, in shout or a

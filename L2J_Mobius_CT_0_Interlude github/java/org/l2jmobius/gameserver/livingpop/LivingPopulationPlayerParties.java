@@ -79,7 +79,15 @@ final class LivingPopulationPlayerParties
 	private static final long PARTY_GO_LIVE_TIMEOUT_MS = 20_000L;
 	private static final long PARTY_OFFER_ANSWER_MS = 3L * 60_000L;
 	private static final long PARTY_OFFER_PLAYER_GAP_MS = 10L * 60_000L;
+	/** Player object id to the bots that offered it a group because it looks for one or for members (FPC-774 to 776), each with its kind and time. */
+	private final Map<Integer, Map<Long, SeekOffer>> _seekOffers = new ConcurrentHashMap<>();
 	LivingPopulationPlayerParties(Host host) { _host = host; }
+
+	/** @return what this class runs on, for the seekers that share its offers (FPC-774 to 776) */
+	Host host()
+	{
+		return _host;
+	}
 	void onPartyAgreed(Player player, String botName, boolean comeToBot)
 	{
 		if ((player == null) || !player.isOnline() || _host.closing())
@@ -98,6 +106,11 @@ final class LivingPopulationPlayerParties
 		if ((player == null) || !player.isOnline())
 		{
 			return "";
+		}
+		final SeekOffer seat = seekOffer(player, bot);
+		if ((seat != null) && (seat.kind() == OfferKind.SEAT))
+		{
+			return seatRefusal(bot, player); // it offered a seat in its own party: being in that party is the point
 		}
 		if (_joining.contains(bot.getId()))
 		{
@@ -364,6 +377,11 @@ final class LivingPopulationPlayerParties
 
 	FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot)
 	{
+		final FakePlayerChatManager.PartyOffer seek = seekPartyOffer(player, bot);
+		if (seek != null)
+		{
+			return seek;
+		}
 		final long now = System.currentTimeMillis();
 		final PartyOfferWait wait = _partyOffers.get(player.getObjectId());
 		if ((wait == null) || (wait.botId() != bot.getId()) || ((now - wait.at()) > PARTY_OFFER_ANSWER_MS))
@@ -750,5 +768,256 @@ final class LivingPopulationPlayerParties
 
 	private record PartyOfferWait(long botId, long at)
 	{
+	}
+
+	// ===== Offers to players who look for a group or for members (FPC-774 to 776) =====
+
+	/** What a bot offers a player who looks for a group or for members. */
+	enum OfferKind
+	{
+		/** The bot asks the player to group: on a yes it sends the invite and leads (a solo bot to a player looking for a party). */
+		INVITE,
+		/** The bot asks to join the player: on a yes it joins the player's party as if invited (a room, an lfm, a level ask). */
+		JOIN,
+		/** The bot's own party has a free seat: on a yes its party leader invites the player. */
+		SEAT
+	}
+
+	private record SeekOffer(OfferKind kind, long at)
+	{
+	}
+
+	/** @return the offer this bot made this player and still waits on, or null */
+	private SeekOffer seekOffer(Player player, ColdBot bot)
+	{
+		final Map<Long, SeekOffer> offers = _seekOffers.get(player.getObjectId());
+		final SeekOffer offer = (offers == null) ? null : offers.get(bot.getId());
+		if ((offer != null) && ((System.currentTimeMillis() - offer.at()) > PARTY_OFFER_ANSWER_MS))
+		{
+			offers.remove(bot.getId(), offer);
+			return null;
+		}
+		return offer;
+	}
+
+	/** @return whether this bot already made this player an offer it still waits on, of any kind */
+	boolean hasOffered(Player player, ColdBot bot)
+	{
+		if (seekOffer(player, bot) != null)
+		{
+			return true;
+		}
+		final PartyOfferWait wait = _partyOffers.get(player.getObjectId());
+		return (wait != null) && (wait.botId() == bot.getId()) && ((System.currentTimeMillis() - wait.at()) <= PARTY_OFFER_ANSWER_MS);
+	}
+
+	/** @return how many bots wait on an answer from this player */
+	int offersWaiting(Player player)
+	{
+		final Map<Long, SeekOffer> offers = _seekOffers.get(player.getObjectId());
+		if (offers == null)
+		{
+			return 0;
+		}
+		final long now = System.currentTimeMillis();
+		offers.values().removeIf(offer -> (now - offer.at()) > PARTY_OFFER_ANSWER_MS);
+		return offers.size();
+	}
+
+	/** Drops offers nobody answered in time, and players with none left (called from the seekers' pass). */
+	void pruneSeekOffers()
+	{
+		final long now = System.currentTimeMillis();
+		_seekOffers.values().forEach(offers -> offers.values().removeIf(offer -> (now - offer.at()) > PARTY_OFFER_ANSWER_MS));
+		_seekOffers.values().removeIf(Map::isEmpty);
+	}
+
+	/** @return whether this bot is answering an invite now */
+	boolean isJoining(ColdBot bot)
+	{
+		return _joining.contains(bot.getId());
+	}
+
+	/**
+	 * The bot whispers the player an offer and waits up to {@link #PARTY_OFFER_ANSWER_MS} for a yes in a whisper. An
+	 * {@link OfferKind#INVITE} is said in the bot's own voice (as its offer to a nearby player); the others say {@code line}.
+	 * @param player the real player
+	 * @param bot the bot that offers
+	 * @param kind what it offers
+	 * @param line what it whispers (not used for an invite)
+	 */
+	void offerSeek(Player player, ColdBot bot, OfferKind kind, String line)
+	{
+		if ((player == null) || !player.isOnline())
+		{
+			return;
+		}
+		final long now = System.currentTimeMillis();
+		_seekOffers.computeIfAbsent(player.getObjectId(), id -> new ConcurrentHashMap<>()).put(bot.getId(), new SeekOffer(kind, now));
+		_partyOfferedAt.put(player.getObjectId(), now); // its own nearby offers do not ask the same player again soon
+		if (kind == OfferKind.INVITE)
+		{
+			final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+			final PlayerClass playerClass = PlayerClass.getPlayerClass((live != null) ? live.getPlayerClass().getId() : bot.getClassId());
+			final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
+			FakePlayerChatManager.getInstance().sendLivingPartyOffer(player, bot.getName(), (live != null) ? live.getLevel() : bot.getLevel(), _host.displayName(playerClass), _host.displayName(bot.getRace()), location, LivingChat.activity(bot.getActivity(), _host.ground(bot.getZone()), bot.getTown()));
+		}
+		else
+		{
+			_host.whisper(player, bot.getName(), line);
+		}
+		bot.getDecisions().add(LivingClock.now(), null, "Whispered " + player.getName() + " " + ((kind == OfferKind.SEAT) ? "a free seat in its party" : (kind == OfferKind.JOIN) ? "to join their group" : "to group") + ": they look for " + ((kind == OfferKind.JOIN) ? "members" : "a group"));
+	}
+
+	/** @return the waiting seek offer as a whisper answer, or null when this bot made the player none */
+	private FakePlayerChatManager.PartyOffer seekPartyOffer(Player player, ColdBot bot)
+	{
+		final SeekOffer offer = seekOffer(player, bot);
+		if (offer == null)
+		{
+			return null;
+		}
+		final int playerId = player.getObjectId();
+		final Runnable forget = () ->
+		{
+			final Map<Long, SeekOffer> offers = _seekOffers.get(playerId);
+			if (offers != null)
+			{
+				offers.remove(bot.getId(), offer);
+			}
+		};
+		switch (offer.kind())
+		{
+			case JOIN:
+			{
+				return new FakePlayerChatManager.PartyOffer(comeToBot ->
+				{
+					forget.run();
+					joinPlayer(bot, player, comeToBot);
+				}, forget, Rnd.nextBoolean() ? "cool, joining" : "k, joining u");
+			}
+			case SEAT:
+			{
+				final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+				final boolean leads = (live != null) && live.isInParty() && live.getParty().isLeader(live);
+				return new FakePlayerChatManager.PartyOffer(comeToBot ->
+				{
+					forget.run();
+					seatInvite(bot, player);
+				}, forget, leads ? (Rnd.nextBoolean() ? "k, sending inv" : "cool, inv sent") : (Rnd.nextBoolean() ? "k, told our lead, inv coming" : "cool, our lead will inv u"));
+			}
+			default:
+			{
+				return new FakePlayerChatManager.PartyOffer(comeToBot ->
+				{
+					forget.run();
+					formParty(bot, player, comeToBot);
+				}, forget);
+			}
+		}
+	}
+
+	/** A yes to a bot that asked to join the player: it joins the player's party as if the player had invited it. */
+	void joinPlayer(ColdBot bot, Player player, boolean comeToBot)
+	{
+		if ((player == null) || !player.isOnline() || _host.closing())
+		{
+			return;
+		}
+		if (comeToBot)
+		{
+			_comesToBot.put(bot.getId(), player.getObjectId());
+		}
+		FakePlayerChatManager.openLivingPartyFor(player, bot.getName()); // it asked first: the invite is no stranger's
+		_host.onPartyInvite(player, bot.getName());
+	}
+
+	/**
+	 * @param live a live bot
+	 * @return its game party when a living bot leads it and a seat is free, else null (a real player's party is theirs to fill)
+	 */
+	org.l2jmobius.gameserver.model.groups.Party openBotParty(Player live)
+	{
+		if ((live == null) || !live.isInParty())
+		{
+			return null;
+		}
+		final org.l2jmobius.gameserver.model.groups.Party party = live.getParty();
+		final Player leader = party.getLeader();
+		if ((leader == null) || !PhantomManager.getInstance().isPhantom(leader) || (botByLive(leader) == null) || (party.getMemberCount() >= PartyRoomRules.MAX_MEMBERS))
+		{
+			return null;
+		}
+		return party;
+	}
+
+	/** @return the living bot whose live character this is, or null (a phantom, a town fake, a real player) */
+	ColdBot botByLive(Player live)
+	{
+		final ColdBot bot = (live == null) ? null : _host.botNamed(live.getName());
+		return ((bot != null) && (PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId()) == live)) ? bot : null;
+	}
+
+	/** @return why a seat the bot offered cannot be given now, or null when nothing stands in the way */
+	String seatRefusal(ColdBot bot, Player player)
+	{
+		if (_host.resents(bot, player))
+		{
+			return RelationRules.partyRefusal(bot.getTraits(), java.util.concurrent.ThreadLocalRandom.current());
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		final org.l2jmobius.gameserver.model.groups.Party party = openBotParty(live);
+		if (party == null)
+		{
+			return ((live != null) && live.isInParty()) ? "nvm, pt is full now sry" : "nvm, our pt broke up";
+		}
+		if (player.getParty() == party)
+		{
+			return "";
+		}
+		if (player.isInParty())
+		{
+			return "leave ur pt first then";
+		}
+		if ((CursedWeaponsManager.getInstance().checkOwnsWeaponId(player.getObjectId()) >= 0) || _host.holdsCursed(bot))
+		{
+			return "no pt with a cursed sword around, sry";
+		}
+		if (Math.abs(party.getLeader().getLevel() - player.getLevel()) > PARTY_LEVEL_GAP)
+		{
+			return "lvl gap too big for our pt, sry";
+		}
+		return null;
+	}
+
+	/** A yes to a free seat: the leader of the bot's party asks the player in, with the stock invite. */
+	void seatInvite(ColdBot bot, Player player)
+	{
+		final String refusal = seatRefusal(bot, player);
+		if (refusal != null)
+		{
+			if (!refusal.isEmpty())
+			{
+				_host.whisper(player, bot.getName(), refusal);
+			}
+			return;
+		}
+		final Player live = PhantomManager.getInstance().livingPopulationPhantoms().get(bot.getId());
+		final org.l2jmobius.gameserver.model.groups.Party party = (live == null) ? null : live.getParty();
+		final Player leader = (party == null) ? null : party.getLeader();
+		if ((leader == null) || player.isPartyBanned())
+		{
+			return;
+		}
+		if (leader.isProcessingRequest() || player.isProcessingRequest() || (party.getPendingInvitation() && !party.isInvitationRequestExpired()))
+		{
+			_host.whisper(player, bot.getName(), "ur busy, whisper me again in a sec");
+			return;
+		}
+		leader.onTransactionRequest(player);
+		player.sendPacket(new AskJoinParty(leader.getName(), party.getDistributionType()));
+		party.setPendingInvitation(true);
+		final ColdBot leaderBot = botByLive(leader);
+		(leaderBot != null ? leaderBot : bot).getDecisions().add(LivingClock.now(), null, "Asked " + player.getName() + " into its party: a free seat " + bot.getName() + " offered");
 	}
 }

@@ -181,6 +181,7 @@ final class LivingPopulationLifecycle
 		void onPartyAgreed(Player player, String botName, boolean comeToBot);
 		String partyRefusal(ColdBot bot, Player player);
 		boolean takeShoutYes(String speakerName, String text);
+		PartySeekers partySeekers();
 		ColdBot botNamed(String name);
 		long SHUTDOWN_WAIT_MS();
 		long SHUTDOWN_TERMINATE_MS();
@@ -910,6 +911,28 @@ final class LivingPopulationLifecycle
 			public boolean takesOfferYes(String speakerName, String text)
 			{
 				return (speakerName != null) && (text != null) && !text.isBlank() && _host.takeShoutYes(speakerName, text);
+			}
+
+			@Override
+			public boolean seeksParty(Player speaker, String text)
+			{
+				return _host.partySeekers().seekFromShout(speaker, text);
+			}
+
+			@Override
+			public void groupAskWhispers(Player speaker, String text)
+			{
+				final int asked = LivingChatter.groupAsk(text);
+				if (asked >= 0)
+				{
+					_host.partySeekers().groupAskWhispers(speaker, asked);
+				}
+			}
+
+			@Override
+			public boolean recruits(Player speaker, List<PhantomManager.Recruit> recruits, int level)
+			{
+				return _host.partySeekers().recruitFromShout(speaker, recruits, level);
 			}
 		});
 		final List<String> lineProblems = new ArrayList<>();

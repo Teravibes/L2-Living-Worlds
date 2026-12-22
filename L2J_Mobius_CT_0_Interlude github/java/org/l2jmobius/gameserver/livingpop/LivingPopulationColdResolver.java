@@ -89,6 +89,7 @@ final class LivingPopulationColdResolver
 		String gearNames(Map<LivingGear.Slot, Integer> gear);
 		String ground(String zone);
 		void offerPartyToNearbyPlayer(ColdBot bot);
+		void answerPartySeekers();
 		double potionCeilingOf(ColdBot bot);
 		double potionFractionOf(ZoneCombat combat, ColdBot bot, int level, long huntedMs);
 		List<SkillPlanner.Entry> skillTree(int classId);
@@ -1858,6 +1859,8 @@ final class LivingPopulationColdResolver
 				ThreadPool.execute(() -> _host.offerPartyToNearbyPlayer(bot));
 			}
 		}
+		// Real players' rooms and waiting list entries in the party matching window get answers now and then (FPC-774).
+		_host.answerPartySeekers();
 		// A party formed across two areas of one ground hunts from one area (FPC-576): its cold span runs on 4.0 only with every member in the same zone
 		// (coldParty), and on 2.0 it lost the members' quest kills. The others walk over to the area the party settles on.
 		for (Map.Entry<Long, List<ColdBot>> party : parties.entrySet())

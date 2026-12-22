@@ -17,7 +17,7 @@
 	role-specific playstyle wins over a role-agnostic one. Valid roles are the party roles:
 	TANK, WARRIOR, ARCHER, DAGGER, MONK, SINGER, DANCER, NUKER.
 
-	<skill> attributes:
+		<skill> attributes:
 	  id           - skill id (level resolved from what the member learned)
 	  name         - documentation only (the id is authoritative)
 	  use          - OPENER | ROTATION | AOE | DEBUFF | CONTROL | PANIC | LIMIT | PULL | STANCE
@@ -39,7 +39,16 @@
 	                 DEBUFF_MISSING, SELF_ABNORMAL_FREE, NOT_SPOILED, DURABLE_TARGET (a raid, or a target this member needs 8+ seconds to kill), HEALER_READY,
 	                 ONCE_PER_TARGET, UNDER_ATTACK, PVP (the target is a player), FOCUS_ON_ME (the target has
 	                 this member selected), TARGET_FIGHTER (the target is a player of a non-mystic class),
-	                 SHIELD (the member has a shield equipped)
+	                 SHIELD (the member has a shield equipped),
+	                 SELF_HP_ABOVE (selfHpAbove), RANGE_MIN (minRange), RANGE_MAX (maxRange; both pass in a cold timeline,
+	                 which has no positions), ENEMIES_NEAR (mobsAtLeast: a monster pack as MOBS_NEAR, or the players the area
+	                 would hit, all of them enemies), SAFE_CONTROL_PACK (mobsAtLeast, as ENEMIES_NEAR and no bystander player in
+	                 the area), TARGET_CASTING, NOT_RAID, SELF_ROOTED, TARGET_HAS_CP, TARGET_SERVITOR, TARGET_BLUFFED (Bluff 358
+	                 on the target), NOT_BEHIND, TARGET_BUFFED (a buff a cancel removes), DISPELLABLE_BUFF (a buff this very skill
+	                 removes), PARTY_UNDER_ATTACK (the target is attacking a party mate), TARGET_MAGE, SERVITOR_READY,
+	                 TARGET_UNDEAD, FRENZY_OR_GUTS (Frenzy or Guts is up), NO_FRENZY_OR_GUTS (knows neither),
+	                 BISON_BONUS (Spirit of Bison at 60% HP or less)
+	  mode         - BOTH (default) | PVE (monsters only) | PVP (players and their summons only)
 	  minLevel/maxLevel - the level window this entry applies in. Unlearned skills are skipped anyway, so
 	                 minLevel is rarely needed; maxLevel is what RETIRES an outgrown skill (a level 80
 	                 archer still knows Power Shot, so only an explicit cap stops it being used).
@@ -80,10 +89,14 @@
 	Archers conserve active damage in safe parties; solo, danger, raid and PvP contexts permit it.
 	Spoil is an economic action. Sweeper and safe class recovery have dedicated manager owners.
 
+	Source: the per class lists come from the Account Companions module (BeardBear, GPL 3), one playstyle per
+	class id, merged in FPC-772 with the manager-owned skills taken out.
+
+	Support classes: heals, buffs, recharge, cleanse and res stay with the party manager's support tick. Their
+	playstyles hold only undead nukes and PvP controls; those never count as an ordinary attack, so a hunting
+	healer still gets the fallback attacks against living monsters.
+
 	NOT covered on purpose:
-	- Support classes (Cleric/Bishop/Cardinal, Prophet/Hierophant, Elven Elder/Eva's Saint, Shillien
-	  Elder/Shillien Saint, Overlord/Dominator, Warcryer/Doomcryer): their combat behavior is the party
-	  manager's support tick (heals/buffs/recharge/cleanse/res), which already plays the class.
 	- Summoner lineages (Warlock/Arcana Lord, Elemental Summoner/Elemental Master, Phantom
 	  Summoner/Spectral Master): the party manager calls, heals, buffs and commands their servitor and answers
 	  "summon me" (Summon Friend). They have a deliberately simple nuke rotation below; the pet does the damage.
@@ -97,654 +110,1171 @@
 	  Cubic upkeep stays in the party knight manager.
 -->
 <list xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="xsd/PhantomPlaystyles.xsd">
-
-	<!-- =====================================================================================
-	     BASE STARTING CLASSES (levels 1-19, BEFORE the 1st class transfer). These are the nine
-	     race-and-type root classes a character wears until its 1st transfer (~level 20), after
-	     which its class id changes and one of the entries further down takes over. A recruited
-	     member is level-matched to the player, so a low-level party is built from these ids -
-	     without an entry here an early-game phantom kept stock auto-attack and never used a skill.
-
-	     The kit at this tier is tiny (a base class learns its first real skills at level 5-7 and
-	     has only a handful before transfer) - so, as elsewhere, that handful IS the playstyle.
-	     Heals, self/party buff toggles and the manager-owned CC list stay out (same rules as the
-	     rest of this file); what remains is the class's actual offensive/utility skills. Members
-	     below the learn level simply know none of these and fall back to stock behavior (fail-safe).
-	     ===================================================================================== -->
-
-	<!-- Human Fighter (0) -> every human fighter career. Weapon-agnostic like the Warrior generic:
-	     the bow/dagger/blunt hit each fail their weapon check unless the rolled weapon fits, so only
-	     the matching one fires. -->
-	<playstyle name="Human Fighter (base)" classIds="0">
-		<skill id="56" name="Power Shot"   use="ROTATION" when="MP_ABOVE" mpAbove="40" paceMs="4000" />
-		<skill id="16" name="Mortal Blow"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="3"  name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+	<playstyle classIds="0" name="Human Fighter">
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" paceMs="4000" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
 	</playstyle>
 
-	<!-- Elven Fighter (18) -> temple knight / swordsinger / scout lines. Same three-weapon spread;
-	     its auras (77/91) and Elemental Heal are toggles/self-heal and stay manager/upkeep-owned. -->
-	<playstyle name="Elven Fighter (base)" classIds="18">
-		<skill id="56" name="Power Shot"   use="ROTATION" when="MP_ABOVE" mpAbove="40" paceMs="4000" />
-		<skill id="16" name="Mortal Blow"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="3"  name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+	<playstyle classIds="1" name="Warrior">
+		<skill id="121" name="Battle Roar" use="PANIC" when="SELF_HP_BELOW" selfHpBelow="45" />
+		<skill id="255" name="Power Smash" use="ROTATION" when="MP_ABOVE" mpAbove="25" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" />
 	</playstyle>
 
-	<!-- Dark Fighter (31) -> palus knight / assassin lines. Adds Drain Health for sustain. -->
-	<playstyle name="Dark Fighter (base)" classIds="31">
-		<skill id="56" name="Power Shot"   use="ROTATION" when="MP_ABOVE" mpAbove="40" paceMs="4000" />
-		<skill id="16" name="Mortal Blow"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="3"  name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" />
+	<playstyle classIds="2" name="Gladiator">
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="SELF_HP_BELOW" selfHpBelow="40" />
+		<skill id="7" name="Sonic Storm" use="AOE" when="ENEMIES_NEAR,CHARGES" mobsAtLeast="3" chargesAtLeast="2" />
+		<skill id="9" name="Sonic Buster" use="AOE" when="ENEMIES_NEAR,CHARGES" mobsAtLeast="2" chargesAtLeast="2" />
+		<skill id="8" name="Sonic Focus" use="ROTATION" when="CHARGES_BELOW" chargesBelow="4" />
+		<skill id="261" name="Triple Sonic Slash" use="ROTATION" when="CHARGES" chargesAtLeast="4" />
+		<skill id="5" name="Double Sonic Slash" use="ROTATION" when="CHARGES" chargesAtLeast="3" />
+		<skill id="6" name="Sonic Blaster" use="ROTATION" when="CHARGES" chargesAtLeast="2" />
+		<skill id="1" name="Triple Slash" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="260" name="Hammer Crush" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="190" name="Fatal Strike" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="59" />
+		<skill id="255" name="Power Smash" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" />
 	</playstyle>
 
-	<!-- Orc Fighter (44) -> raider/destroyer + monk/tyrant lines. Fists and blunt. -->
-	<playstyle name="Orc Fighter (base)" classIds="44">
-		<skill id="29" name="Iron Punch"   use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="3"  name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" />
+	<playstyle classIds="3" name="Warlord">
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="422" name="Polearm Accuracy" use="STANCE" when="PVP" />
+		<skill id="181" name="Revival" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="25" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="SELF_HP_BELOW" selfHpBelow="40" />
+		<skill id="452" name="Shock Stomp" use="CONTROL" when="ENEMIES_NEAR" mobsAtLeast="2" paceMs="6000" />
+		<skill id="286" name="Provoke" use="CONTROL" when="MOBS_NEAR,UNDER_ATTACK,MP_ABOVE" mobsAtLeast="3" mpAbove="30" paceMs="15000" mode="PVE" />
+		<skill id="320" name="Wrath" use="AOE" when="TARGET_HAS_CP" mode="PVP" paceMs="6000" />
+		<skill id="116" name="Howl" use="DEBUFF" when="ENEMIES_NEAR,DEBUFF_MISSING" mobsAtLeast="3" paceMs="10000" />
+		<skill id="48" name="Thunder Storm" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="3" />
+		<skill id="36" name="Whirlwind" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="2" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="2" maxLevel="45" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="255" name="Power Smash" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
 	</playstyle>
 
-	<!-- Dwarven Fighter (53) -> scavenger/bounty hunter + artisan/warsmith. No attack skills at base;
-	     its one combat-relevant early skill is Spoil (learned at 10) - same NOT_SPOILED handling as
-	     the Dwarf 2nd classes. Below 10 it knows nothing here and just auto-attacks. -->
-	<playstyle name="Dwarven Fighter (base)" classIds="53">
-		<skill id="254" name="Spoil" use="DEBUFF" when="NOT_SPOILED" />
+	<playstyle classIds="4" name="Human Knight">
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING,SHIELD" paceMs="6000" mode="PVP" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="50" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE,SELF_HP_BELOW" mpAbove="35" selfHpBelow="60" />
 	</playstyle>
 
-	<!-- Human Mystic (10) -> wizard AND cleric roots. Only the offense is listed (heals are
-	     manager-owned): element bolts, the HP-drain nuke, and the two early curses on durable targets. -->
-	<playstyle name="Human Mystic (base)" classIds="10">
-		<skill id="1177" name="Wind Strike"     use="PULL"     when="ALWAYS" />
-		<skill id="1168" name="Curse: Poison"   use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1164" name="Curse: Weakness"  use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1147" name="Vampiric Touch"   use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1184" name="Ice Bolt"         use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1177" name="Wind Strike"      use="ROTATION" when="ALWAYS" />
+	<playstyle classIds="5" name="Paladin">
+		<skill id="322" name="Shield Fortress" use="STANCE" when="PVP,SHIELD" />
+		<skill id="406" name="Angelic Icon" use="LIMIT" when="UNDER_ATTACK,SELF_ABNORMAL_FREE" />
+		<skill id="404" name="Mass Shackling" use="CONTROL" when="ENEMIES_NEAR" mobsAtLeast="3" paceMs="10000" />
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" mode="PVE" />
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING,SHIELD" paceMs="5000" mode="PVP" />
+		<skill id="403" name="Shackle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="49" name="Holy Strike" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mpAbove="45" mode="PVE" />
+		<skill id="400" name="Tribunal" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="55" />
 	</playstyle>
 
-	<!-- Elven Mystic (25) -> spellsinger/summoner + oracle/elder roots. Wind Shackle slows atk spd. -->
-	<playstyle name="Elven Mystic (base)" classIds="25">
-		<skill id="1177" name="Wind Strike"      use="PULL"     when="ALWAYS" />
-		<skill id="1206" name="Wind Shackle"     use="CONTROL"  when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
-		<skill id="1164" name="Curse: Weakness"  use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1184" name="Ice Bolt"         use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1177" name="Wind Strike"      use="ROTATION" when="ALWAYS" />
+	<playstyle classIds="6" name="Dark Avenger">
+		<skill id="322" name="Shield Fortress" use="STANCE" when="PVP,SHIELD" />
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" mode="PVE" />
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING,SHIELD" paceMs="5000" mode="PVP" />
+		<skill id="403" name="Shackle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="65" name="Horror" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="15000" />
+		<skill id="127" name="Hamstring" use="CONTROL" when="DEBUFF_MISSING" paceMs="8000" />
+		<skill id="401" name="Judgment" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="55" />
 	</playstyle>
 
-	<!-- Dark Mystic (38) -> spellhowler/summoner + shillien oracle/elder roots. -->
-	<playstyle name="Dark Mystic (base)" classIds="38">
-		<skill id="1177" name="Wind Strike"     use="PULL"     when="ALWAYS" />
-		<skill id="1206" name="Wind Shackle"    use="CONTROL"  when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
-		<skill id="1168" name="Curse: Poison"   use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1147" name="Vampiric Touch"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1184" name="Ice Bolt"        use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1177" name="Wind Strike"     use="ROTATION" when="ALWAYS" />
+	<playstyle classIds="7" name="Rogue" role="DAGGER">
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="111" name="Ultimate Evasion" use="OPENER" when="PVP" />
+		<skill id="312" name="Vicious Stance" use="STANCE" when="ALWAYS" />
+		<skill id="111" name="Ultimate Evasion" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
+		<skill id="96" name="Bleed" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
 	</playstyle>
 
-	<!-- Orc Mystic (49) -> shaman roots (overlord/warcryer). No plain bolt - its damage is the HP-drain plus the Chill Flame / Venom damage-over-time (DEBUFF entries: a DoT has no direct hit, so a ROTATION entry never fires);
-	     Venom is its early durable-target poison. Soul Cry is kept on as a STANCE (below); Chant of Battle (party buff) and the
-	     fear/sleep CC are deliberately left to upkeep / the manager. -->
-	<playstyle name="Orc Mystic (base)" classIds="49">
-		<!-- Soul Cry is the mystic's only damage before Life Drain at 7 (+4.5 P.Atk at level 1, 1 MP a second): without it a level 1 mystic
-		     needs about 15 s per Gremlin and dies in about one fight in five; with it about 7 s and never (cold fight sim, ColdTactics). -->
-		<skill id="1001" name="Soul Cry"    use="STANCE"   when="ALWAYS" />
-		<skill id="1095" name="Venom"       use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1100" name="Chill Flame" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1090" name="Life Drain"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+	<playstyle classIds="7" name="Rogue" role="ARCHER">
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVP" />
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
 	</playstyle>
 
-	<!-- =====================================================================================
-	     GENERIC 1st CLASSES (levels 20-39). These ids are shared by two or more 2nd-class
-	     lineages and cannot be told apart by role, so they get one honest generic playstyle.
-	     At this tier a character has 3-6 real combat skills; that IS the playstyle.
-	     ===================================================================================== -->
-
-	<!-- Warrior (1) -> Gladiator / Warlord. A Warrior is given a sword, so the blunt stun (Stun Attack) and
-	     the pole sweep (Wild Sweep) are not listed: they could never fire (FPC-135). -->
-	<playstyle name="Warrior (1st class)" classIds="1">
-		<skill id="121" name="Battle Roar"  use="PANIC"    when="SELF_HP_BELOW" selfHpBelow="45" />
-		<skill id="255" name="Power Smash"  use="ROTATION" when="MP_ABOVE" mpAbove="25" />
-		<skill id="3"   name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" />
+	<playstyle classIds="8" name="Treasure Hunter">
+		<skill id="453" name="Escape Shackle" use="PANIC" when="SELF_ROOTED" paceMs="7000" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="111" name="Ultimate Evasion" use="OPENER" when="PVP" />
+		<skill id="312" name="Vicious Stance" use="STANCE" when="ALWAYS" />
+		<skill id="111" name="Ultimate Evasion" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
+		<skill id="30" name="Backstab" use="ROTATION" when="REAR" />
+		<skill id="11" name="Trick" use="CONTROL" when="PVP,FOCUS_ON_ME" />
+		<skill id="12" name="Switch" use="CONTROL" when="PVP,FOCUS_ON_ME" />
+		<skill id="409" name="Critical Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="263" name="Deadly Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="412" name="Sand Bomb" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="96" name="Bleed" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
 	</playstyle>
 
-	<!-- Human Knight (4) -> Paladin / Dark Avenger. Taunts and UD are manager-owned. -->
-	<playstyle name="Human Knight (1st class)" classIds="4">
-		<skill id="92" name="Shield Stun"   use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="3"  name="Power Strike"  use="ROTATION" when="MP_ABOVE" mpAbove="50" />
-		<skill id="70" name="Drain Health"  use="ROTATION" when="MP_ABOVE,SELF_HP_BELOW" mpAbove="35" selfHpBelow="60" />
+	<playstyle classIds="9" name="Hawkeye">
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVP" />
+		<skill id="24" name="Burst Shot" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="3" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="DURABLE_TARGET,MP_ABOVE" mode="PVE" mpAbove="45" attackAfterMs="1800" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="ALWAYS" mode="PVP" attackAfterMs="800" />
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
 	</playstyle>
 
-	<!-- Elven Knight (19) -> Temple Knight / Swordsinger. Very thin at this tier by design. -->
-	<playstyle name="Elven Knight (1st class)" classIds="19">
-		<skill id="102" name="Entangle"     use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="3"   name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+	<playstyle classIds="10" name="Human Mystic">
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1147" name="Vampiric Touch" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
 	</playstyle>
 
-	<!-- Palus Knight (32) -> Shillien Knight / Bladedancer. The DE tank line debuffs early. Poison is its strongest
-	     skill (about 54 damage a second for 30 seconds); Freezing Strike is a slow with a weak hit, so it is kept for
-	     players - listed as CONTROL against monsters it would outrank Poison. -->
-	<playstyle name="Palus Knight (1st class)" classIds="32">
-		<skill id="105" name="Freezing Strike" use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="8000" />
-		<skill id="129" name="Poison"          use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="115" name="Power Break"     use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="223" name="Sting"           use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="3"   name="Power Strike"    use="ROTATION" when="MP_ABOVE" mpAbove="45" />
-		<skill id="70"  name="Drain Health"    use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-	</playstyle>
-
-	<!-- Orc Shaman (50) -> Overlord / Warcryer. Its damage is the damage-over-time spells: Frost Flame (about 60 a second
-	     for 15 seconds) and Chill Flame (30) share one slot, so Frost Flame goes first and Chill Flame covers the levels
-	     before it; Venom is a separate poison that stacks. Life Drain is the direct filler. Fear, Madness, Dreaming
-	     Spirit and the Seals are left to upkeep / the manager, as for the Orc Mystic. -->
-	<playstyle name="Orc Shaman (1st class)" classIds="50">
-		<!-- The Shaman still melees between buffs (isWarcryerLine), so it keeps Soul Cry on too. -->
-		<skill id="1001" name="Soul Cry"    use="STANCE"   when="ALWAYS" />
-		<skill id="1107" name="Frost Flame" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1100" name="Chill Flame" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1095" name="Venom"       use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1090" name="Life Drain"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-	</playstyle>
-
-	<!-- Human Wizard (11) -> Sorcerer / Necromancer / Warlock. Sleep (1069) is manager-owned CC. -->
-	<playstyle name="Human Wizard (1st class)" classIds="11">
-		<skill id="1177" name="Wind Strike"  use="PULL"     when="ALWAYS" />
-		<skill id="1168" name="Curse: Poison"   use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+	<playstyle classIds="11" name="Human Wizard">
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
 		<skill id="1083" name="Surrender To Fire" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="59" />
 		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1181" name="Flame Strike" use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="1220" name="Blaze"        use="ROTATION" when="MP_ABOVE" mpAbove="35" />
-		<skill id="1274" name="Energy Bolt"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1184" name="Ice Bolt"     use="ROTATION" when="MP_ABOVE" mpAbove="25" />
-		<skill id="1177" name="Wind Strike"  use="ROTATION" when="ALWAYS" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1220" name="Blaze" use="ROTATION" when="MP_ABOVE" mpAbove="35" />
+		<skill id="1274" name="Energy Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
 	</playstyle>
 
-	<!-- Elven Wizard (26) -> Spellsinger / Elemental Summoner. -->
-	<playstyle name="Elven Wizard (1st class)" classIds="26">
-		<skill id="1177" name="Wind Strike"  use="PULL"     when="ALWAYS" />
-		<skill id="1206" name="Wind Shackle"    use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
-		<skill id="1164" name="Curse: Weakness" use="DEBUFF"  when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1181" name="Flame Strike" use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="1175" name="Aqua Swirl"   use="ROTATION" when="MP_ABOVE" mpAbove="35" />
-		<skill id="1274" name="Energy Bolt"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1184" name="Ice Bolt"     use="ROTATION" when="MP_ABOVE" mpAbove="25" />
-		<skill id="1177" name="Wind Strike"  use="ROTATION" when="ALWAYS" />
+	<playstyle classIds="12" name="Sorcerer">
+		<skill id="1056" name="Cancellation" use="CONTROL" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="30" paceMs="10000" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="30" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="MOBS_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="3" maxRange="200" mpAbove="35" mode="PVE" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1083" name="Surrender To Fire" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="59" />
+		<skill id="1233" name="Decay" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1296" name="Rain of Fire" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1171" name="Blazing Circle" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" maxLevel="69" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" maxLevel="45" />
+		<skill id="1230" name="Prominence" use="ROTATION" when="ALWAYS" />
+		<skill id="1160" name="Slow" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="1160" name="Slow" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" mode="PVE" />
+		<skill id="1220" name="Blaze" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
 	</playstyle>
 
-	<!-- Dark Wizard (39) -> Spellhowler / Phantom Summoner. -->
-	<playstyle name="Dark Wizard (1st class)" classIds="39">
-		<skill id="1177" name="Wind Strike"   use="PULL"     when="ALWAYS" />
-		<skill id="1206" name="Wind Shackle"  use="CONTROL"  when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
-		<skill id="1168" name="Curse: Poison" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1181" name="Flame Strike"  use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="1178" name="Twister"       use="ROTATION" when="MP_ABOVE" mpAbove="35" />
-		<skill id="1266" name="Shadow Spark"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1184" name="Ice Bolt"      use="ROTATION" when="MP_ABOVE" mpAbove="25" />
-		<skill id="1177" name="Wind Strike"   use="ROTATION" when="ALWAYS" />
+	<playstyle classIds="13" name="Necromancer">
+		<skill id="1159" name="Curse Death Link" use="ROTATION" when="SELF_HP_ABOVE,SELF_HP_BELOW,MP_ABOVE" selfHpAbove="25" selfHpBelow="55" mpAbove="20" />
+		<skill id="1262" name="Transfer Pain" use="STANCE" when="PVP,SERVITOR_READY,MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1263" name="Curse Gloom" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1064" name="Silence" use="CONTROL" when="TARGET_MAGE,DEBUFF_MISSING" paceMs="10000" mode="PVP" />
+		<skill id="1064" name="Silence" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="10000" mode="PVE" />
+		<skill id="1170" name="Anchor" use="CONTROL" when="DURABLE_TARGET" paceMs="15000" />
+		<skill id="1148" name="Death Spike" use="ROTATION" when="ALWAYS" />
+		<skill id="1234" name="Vampiric Claw" use="ROTATION" when="SELF_HP_BELOW" selfHpBelow="72" />
+		<skill id="1083" name="Surrender To Fire" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="1220" name="Blaze" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
 	</playstyle>
 
-	<!-- =====================================================================================
-	     FIGHTER LINEAGES. Each spans its whole career: the low-level workhorse sits at the
-	     bottom of the list, so it only fires before the better skills exist (or in their gaps).
-	     ===================================================================================== -->
-
-	<!-- Gladiator line: bank sonic charges, spend them in bursts; barrier when focused.
-	     Sonic Focus arrives at 40, so 20-39 is carried by the Warrior (1st class) block above. The line fights with
-	     dual swords; a party member also carries a blunt (PhantomWeaponSets), and the blunt entries below fire only
-	     while the leader has it switch to that blunt. -->
-	<playstyle name="Duelist" classIds="2,88">
-		<skill id="424" name="War Frenzy"        use="STANCE"   when="PVP" />
-		<skill id="256" name="Accuracy"          use="STANCE"   when="PVP" />
-		<skill id="340" name="Riposte Stance"    use="STANCE"   when="PVP,TARGET_FIGHTER" />
-		<skill id="442" name="Sonic Barrier"      use="PANIC"    when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="35" />
-		<skill id="121" name="Battle Roar"        use="PANIC"    when="SELF_HP_BELOW" selfHpBelow="40" />
-		<skill id="7"   name="Sonic Storm"        use="AOE"      when="MOBS_NEAR,CHARGES" mobsAtLeast="3" chargesAtLeast="3" />
-		<skill id="9"   name="Sonic Buster"       use="AOE"      when="MOBS_NEAR,CHARGES" mobsAtLeast="2" chargesAtLeast="3" />
-		<skill id="261" name="Triple Sonic Slash" use="ROTATION" when="CHARGES" chargesAtLeast="4" />
-		<skill id="5"   name="Double Sonic Slash" use="ROTATION" when="CHARGES" chargesAtLeast="3" />
-		<skill id="6"   name="Sonic Blaster"      use="ROTATION" when="CHARGES" chargesAtLeast="3" />
-		<skill id="8"   name="Sonic Focus"        use="ROTATION" when="CHARGES_BELOW" chargesBelow="4" />
-		<skill id="345" name="Sonic Rage"         use="ROTATION" when="CHARGES_BELOW" chargesBelow="7" />
-		<skill id="1"   name="Triple Slash"       use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="100" name="Stun Attack"        use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="260" name="Hammer Crush"       use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="190" name="Fatal Strike"       use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="59" />
-		<skill id="255" name="Power Smash"        use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" />
+	<playstyle classIds="14" name="Warlock">
+		<skill id="1380" name="Betray" use="CONTROL" when="TARGET_SERVITOR,DEBUFF_MISSING,MP_ABOVE" mpAbove="25" paceMs="9000" mode="PVP" />
+		<skill id="1386" name="Arcane Disruption" use="DEBUFF" when="TARGET_MAGE,DEBUFF_MISSING,MP_ABOVE" mpAbove="30" paceMs="9000" mode="PVP" />
+		<skill id="1262" name="Transfer Pain" use="STANCE" when="PVP,SERVITOR_READY,MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1220" name="Blaze" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1274" name="Energy Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="25" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="20" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
 	</playstyle>
 
-	<!-- Warlord line: pole AoE - stun the stacked pack, then sweep it. A party member also carries a blunt
-	     (PhantomWeaponSets): Stun Attack and Power Smash fire only while the leader has it switch to that blunt. -->
-	<playstyle name="Dreadnought" classIds="3,89">
-		<skill id="424" name="War Frenzy"        use="STANCE"   when="PVP" />
-		<skill id="422" name="Polearm Accuracy"  use="STANCE"   when="PVP" />
-		<skill id="181" name="Revival"      use="PANIC"    when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="25" />
-		<skill id="121" name="Battle Roar"  use="PANIC"    when="SELF_HP_BELOW" selfHpBelow="40" />
-		<skill id="452" name="Shock Stomp"  use="CONTROL"  when="MOBS_NEAR" mobsAtLeast="2" paceMs="6000" />
-		<skill id="286" name="Provoke"      use="CONTROL"  when="MOBS_NEAR,UNDER_ATTACK,MP_ABOVE" mobsAtLeast="3" mpAbove="30" paceMs="15000" />
-		<skill id="347" name="Earthquake"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="48"  name="Thunder Storm" use="AOE"     when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="36"  name="Whirlwind"    use="AOE"      when="MOBS_NEAR" mobsAtLeast="2" />
-		<skill id="245" name="Wild Sweep"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
-		<skill id="361" name="Shock Blast"  use="ROTATION" when="MP_ABOVE" mpAbove="20" />
-		<skill id="100" name="Stun Attack"  use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="255" name="Power Smash"  use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+	<playstyle classIds="15" name="Cleric">
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
 	</playstyle>
 
-	<!-- Paladin line (TANK): threat/UD live in the manager; this is the control + self-save layer.
-	     Touch of Life deliberately absent - it is an ALLY save costing ~1215 of the CASTER's HP, so
-	     self-casting it at panic HP could kill the tank. It needs a future ally-target layer. -->
-	<playstyle name="Phoenix Knight" classIds="5,90">
-		<skill id="322" name="Shield Fortress"   use="STANCE"   when="PVP,SHIELD" />
-		<skill id="335" name="Fortitude"         use="STANCE"   when="PVP" />
-		<skill id="406" name="Angelic Icon"   use="LIMIT"    when="HEALER_READY,DURABLE_TARGET" />
-		<skill id="404" name="Mass Shackling" use="CONTROL"  when="MOBS_NEAR" mobsAtLeast="3" paceMs="10000" />
-		<skill id="92"  name="Shield Stun"    use="CONTROL"  when="DEBUFF_MISSING" paceMs="5000" />
-		<skill id="353" name="Shield Slam"    use="CONTROL"  when="PVP,TARGET_FIGHTER,DEBUFF_MISSING" paceMs="10000" />
-		<skill id="403" name="Shackle"       use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="8000" />
-		<skill id="400" name="Tribunal"       use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="70"  name="Drain Health"   use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="55" />
+	<playstyle classIds="16" name="Bishop">
+		<skill id="1395" name="Erase" use="CONTROL" when="TARGET_SERVITOR,MP_ABOVE" mpAbove="40" paceMs="10000" mode="PVP" />
+		<skill id="1400" name="Turn Undead" use="CONTROL" when="TARGET_UNDEAD,NOT_RAID,FOCUS_ON_ME,MP_ABOVE" mpAbove="40" paceMs="12000" mode="PVE" />
+		<skill id="1399" name="Mana Storm" use="AOE" when="ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="55" paceMs="9000" mode="PVP" />
+		<skill id="1396" name="Magical Backfire" use="DEBUFF" when="TARGET_MAGE,DEBUFF_MISSING,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1398" name="Mana Burn" use="CONTROL" when="TARGET_MAGE,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1028" name="Might of Heaven" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" />
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
 	</playstyle>
 
-	<!-- Dark Avenger line (TANK): debuff pressure between taunts. Panther deferred with the other pets. -->
-	<playstyle name="Hell Knight" classIds="6,91">
-		<skill id="322" name="Shield Fortress"   use="STANCE"   when="PVP,SHIELD" />
-		<skill id="335" name="Fortitude"         use="STANCE"   when="PVP" />
-		<skill id="342" name="Touch of Death" use="DEBUFF"   when="DURABLE_TARGET,ONCE_PER_TARGET" />
-		<skill id="92"  name="Shield Stun"    use="CONTROL"  when="DEBUFF_MISSING" paceMs="5000" />
-		<skill id="353" name="Shield Slam"    use="CONTROL"  when="PVP,TARGET_FIGHTER,DEBUFF_MISSING" paceMs="10000" />
-		<skill id="403" name="Shackle"       use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="8000" />
-		<skill id="65"  name="Horror"        use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="15000" />
-		<skill id="127" name="Hamstring"      use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="401" name="Judgment"       use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="70"  name="Drain Health"   use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="55" />
+	<playstyle classIds="17" name="Prophet">
+		<skill id="1395" name="Erase" use="CONTROL" when="TARGET_SERVITOR,MP_ABOVE" mpAbove="40" paceMs="10000" mode="PVP" />
+		<skill id="1398" name="Mana Burn" use="CONTROL" when="TARGET_MAGE,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
 	</playstyle>
 
-	<!-- Temple Knight line (TANK). -->
-	<playstyle name="Eva's Templar" classIds="20,99">
-		<skill id="288" name="Guard Stance"      use="STANCE"   when="PVP,SHIELD" />
-		<skill id="322" name="Shield Fortress"   use="STANCE"   when="PVP,SHIELD" />
-		<skill id="335" name="Fortitude"         use="STANCE"   when="PVP" />
-		<skill id="400" name="Tribunal"     use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="352" name="Shield Bash"  use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="402" name="Arrest"       use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="8000" />
-		<skill id="102" name="Entangle"     use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="3"   name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" maxLevel="49" />
+	<playstyle classIds="18" name="Elven Fighter">
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" paceMs="4000" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
 	</playstyle>
 
-	<!-- Shillien Knight line (TANK): the debuff tank - Hex and Poison habitually, paralyze the big one. The Palus Knight
-	     skills keep levelling here (Poison 54 -> 144 a second, Drain Health power 46 -> 108), so they stay listed.
-	     Freezing Strike is a slow with a weak hit - players only, or as CONTROL it would outrank Poison on monsters. -->
-	<playstyle name="Shillien Templar" classIds="33,106">
-		<skill id="288" name="Guard Stance"      use="STANCE"   when="PVP,SHIELD" />
-		<skill id="322" name="Shield Fortress"   use="STANCE"   when="PVP,SHIELD" />
-		<skill id="335" name="Fortitude"         use="STANCE"   when="PVP" />
-		<skill id="122" name="Hex"             use="DEBUFF"   when="DEBUFF_MISSING" />
-		<skill id="129" name="Poison"          use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="115" name="Power Break"     use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="342" name="Touch of Death"  use="DEBUFF"   when="DURABLE_TARGET,ONCE_PER_TARGET" />
-		<skill id="352" name="Shield Bash"     use="CONTROL"  when="DEBUFF_MISSING" paceMs="5000" />
-		<skill id="402" name="Arrest"         use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="8000" />
+	<playstyle classIds="19" name="Elven Knight">
+		<skill id="102" name="Entangle" use="CONTROL" when="DURABLE_TARGET,DEBUFF_MISSING" paceMs="8000" mode="PVE" />
+		<skill id="102" name="Entangle" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+	</playstyle>
+
+	<playstyle classIds="20" name="Temple Knight">
+		<skill id="288" name="Guard Stance" use="STANCE" when="PVP,SHIELD" />
+		<skill id="322" name="Shield Fortress" use="STANCE" when="PVP,SHIELD" />
+		<skill id="400" name="Tribunal" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="402" name="Arrest" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="102" name="Entangle" use="CONTROL" when="DURABLE_TARGET,DEBUFF_MISSING" paceMs="8000" mode="PVE" />
+		<skill id="102" name="Entangle" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" maxLevel="49" />
+	</playstyle>
+
+	<playstyle classIds="21" name="Swordsinger">
+		<skill id="402" name="Arrest" use="CONTROL" when="DEBUFF_MISSING" paceMs="8000" />
+		<skill id="102" name="Entangle" use="CONTROL" when="DURABLE_TARGET,DEBUFF_MISSING" paceMs="10000" mode="PVE" />
+		<skill id="102" name="Entangle" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="10000" mode="PVP" />
+		<skill id="407" name="Psycho Symphony" use="CONTROL" when="ENEMIES_NEAR,DEBUFF_MISSING,MP_ABOVE" mobsAtLeast="2" mpAbove="45" paceMs="12000" />
+		<skill id="98" name="Sword Symphony" use="ROTATION" when="MP_ABOVE" mpAbove="50" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="50" maxLevel="49" />
+	</playstyle>
+
+	<playstyle classIds="22" name="Elven Scout" role="DAGGER">
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="111" name="Ultimate Evasion" use="OPENER" when="PVP" />
+		<skill id="312" name="Vicious Stance" use="STANCE" when="ALWAYS" />
+		<skill id="111" name="Ultimate Evasion" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
+		<skill id="102" name="Entangle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="96" name="Bleed" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="22" name="Elven Scout" role="ARCHER">
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVP" />
+		<skill id="102" name="Entangle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
+	</playstyle>
+
+	<playstyle classIds="23" name="Plains Walker">
+		<skill id="453" name="Escape Shackle" use="PANIC" when="SELF_ROOTED" paceMs="7000" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="111" name="Ultimate Evasion" use="OPENER" when="PVP" />
+		<skill id="312" name="Vicious Stance" use="STANCE" when="ALWAYS" />
+		<skill id="111" name="Ultimate Evasion" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
+		<skill id="30" name="Backstab" use="ROTATION" when="REAR" />
+		<skill id="12" name="Switch" use="CONTROL" when="PVP,FOCUS_ON_ME" />
+		<skill id="102" name="Entangle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="321" name="Blinding Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="263" name="Deadly Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="412" name="Sand Bomb" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="96" name="Bleed" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="24" name="Silver Ranger">
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVP" />
+		<skill id="102" name="Entangle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="24" name="Burst Shot" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="3" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="DURABLE_TARGET,MP_ABOVE" mode="PVE" mpAbove="45" attackAfterMs="1800" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="ALWAYS" mode="PVP" attackAfterMs="800" />
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
+	</playstyle>
+
+	<playstyle classIds="25" name="Elven Mystic">
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1206" name="Wind Shackle" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
+	</playstyle>
+
+	<playstyle classIds="26" name="Elven Wizard">
+		<skill id="1264" name="Solar Spark" use="ROTATION" when="TARGET_HP_BELOW,MP_ABOVE" hpBelow="35" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1206" name="Wind Shackle" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1175" name="Aqua Swirl" use="ROTATION" when="MP_ABOVE" mpAbove="35" />
+		<skill id="1274" name="Energy Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
+	</playstyle>
+
+	<playstyle classIds="27" name="Spellsinger">
+		<skill id="1056" name="Cancellation" use="CONTROL" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="30" paceMs="10000" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="30" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="MOBS_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="3" maxRange="200" mpAbove="35" mode="PVE" />
+		<skill id="1265" name="Solar Flare" use="ROTATION" when="TARGET_HP_BELOW,MP_ABOVE" hpBelow="35" mpAbove="25" />
+		<skill id="1295" name="Aqua Splash" use="AOE" when="MOBS_NEAR,MP_ABOVE" mobsAtLeast="3" mpAbove="35" mode="PVE" />
+		<skill id="1236" name="Frost Bolt" use="CONTROL" when="TARGET_FIGHTER,FOCUS_ON_ME,DEBUFF_MISSING,MP_ABOVE" mpAbove="30" paceMs="8000" mode="PVP" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1071" name="Surrender To Water" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1183" name="Freezing Shackle" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1174" name="Frost Wall" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" maxLevel="45" />
+		<skill id="1235" name="Hydro Blast" use="ROTATION" when="ALWAYS" />
+		<skill id="1237" name="Ice Dagger" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="69" />
+		<skill id="1175" name="Aqua Swirl" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="28" name="Elemental Summoner">
+		<skill id="1380" name="Betray" use="CONTROL" when="TARGET_SERVITOR,DEBUFF_MISSING,MP_ABOVE" mpAbove="25" paceMs="9000" mode="PVP" />
+		<skill id="1262" name="Transfer Pain" use="STANCE" when="PVP,SERVITOR_READY,MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1264" name="Solar Spark" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1175" name="Aqua Swirl" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1274" name="Energy Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="25" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="20" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
+	</playstyle>
+
+	<playstyle classIds="29" name="Elven Oracle">
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
+	</playstyle>
+
+	<playstyle classIds="30" name="Elven Elder">
+		<skill id="1395" name="Erase" use="CONTROL" when="TARGET_SERVITOR,MP_ABOVE" mpAbove="40" paceMs="10000" mode="PVP" />
+		<skill id="1400" name="Turn Undead" use="CONTROL" when="TARGET_UNDEAD,NOT_RAID,FOCUS_ON_ME,MP_ABOVE" mpAbove="40" paceMs="12000" mode="PVE" />
+		<skill id="1398" name="Mana Burn" use="CONTROL" when="TARGET_MAGE,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1028" name="Might of Heaven" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" />
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
+	</playstyle>
+
+	<playstyle classIds="31" name="Dark Fighter">
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" paceMs="4000" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" />
+	</playstyle>
+
+	<playstyle classIds="32" name="Palus Knight">
+		<skill id="105" name="Freezing Strike" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="223" name="Sting" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+	</playstyle>
+
+	<playstyle classIds="33" name="Shillien Knight">
+		<skill id="288" name="Guard Stance" use="STANCE" when="PVP,SHIELD" />
+		<skill id="322" name="Shield Fortress" use="STANCE" when="PVP,SHIELD" />
+		<skill id="122" name="Hex" use="DEBUFF" when="DEBUFF_MISSING" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="402" name="Arrest" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
 		<skill id="279" name="Lightning Strike" use="CONTROL" when="DURABLE_TARGET" paceMs="15000" />
-		<skill id="105" name="Freezing Strike" use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="8000" maxLevel="55" />
-		<skill id="401" name="Judgment"        use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="223" name="Sting"           use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="70"  name="Drain Health"    use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="289" name="Life Leech"      use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="59" />
+		<skill id="105" name="Freezing Strike" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" maxLevel="55" />
+		<skill id="401" name="Judgment" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="223" name="Sting" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="289" name="Life Leech" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="59" />
 	</playstyle>
 
-	<!-- Swordsinger line (SINGER): songs dominate (manager-owned); Arrest between refreshes. -->
-	<playstyle name="Sword Muse" classIds="21,100">
-		<skill id="402" name="Arrest"       use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="102" name="Entangle"     use="CONTROL"  when="DEBUFF_MISSING" paceMs="10000" maxLevel="55" />
-		<skill id="98"  name="Sword Symphony" use="ROTATION" when="MP_ABOVE" mpAbove="50" />
-		<skill id="3"   name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="50" maxLevel="49" />
+	<playstyle classIds="34" name="Bladedancer">
+		<skill id="402" name="Arrest" use="CONTROL" when="DEBUFF_MISSING" paceMs="8000" />
+		<skill id="105" name="Freezing Strike" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="10000" />
+		<skill id="408" name="Demonic Blade Dance" use="DEBUFF" when="ENEMIES_NEAR,DEBUFF_MISSING,MP_ABOVE" mobsAtLeast="2" mpAbove="45" paceMs="12000" />
+		<skill id="122" name="Hex" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="84" name="Poison Blade Dance" use="AOE" when="ENEMIES_NEAR,DURABLE_TARGET,MP_ABOVE,DEBUFF_MISSING" mode="PVE" mobsAtLeast="3" mpAbove="60" paceMs="15000" />
+		<skill id="223" name="Sting" use="ROTATION" when="MP_ABOVE" mpAbove="45" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
 	</playstyle>
 
-	<!-- Bladedancer line (DANCER): dances dominate (manager-owned); control and the Palus Knight debuffs between
-	     refreshes. Freezing Strike is players only for the same reason as the Shillien Knight line. -->
-	<playstyle name="Spectral Dancer" classIds="34,107">
-		<skill id="402" name="Arrest"          use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="105" name="Freezing Strike" use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="10000" maxLevel="55" />
-		<skill id="122" name="Hex"             use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="129" name="Poison"          use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="115" name="Power Break"     use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="223" name="Sting"           use="ROTATION" when="MP_ABOVE" mpAbove="45" />
-		<skill id="70"  name="Drain Health"    use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+	<playstyle classIds="35" name="Assassin" role="DAGGER">
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="111" name="Ultimate Evasion" use="OPENER" when="PVP" />
+		<skill id="312" name="Vicious Stance" use="STANCE" when="ALWAYS" />
+		<skill id="111" name="Ultimate Evasion" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="96" name="Bleed" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="223" name="Sting" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
 	</playstyle>
 
-	<!-- =============================== DAGGERS (role-split) =============================== -->
-	<!-- Rogue/Elven Scout/Assassin are SHARED with the archer lines, hence role="DAGGER".
-	     Backstab and Deadly Blow only arrive at 40; 20-39 is carried by Mortal Blow and Bleed.
-	     PvP follows the Interlude dagger guides. Ultimate Evasion is the first cast of every new fight with a player
-	     (listed above the stance; the PVP condition skips it against monsters) and still saves a low-HP dagger when
-	     it is ready. Vicious Stance stays on in a fight. Trick or Switch makes a player that has the dagger selected
-	     drop it. Bluff turns the enemy around for Backstab but only arrives at 77; before that the dagger walks to
-	     the target's back while the target is busy or stunned. -->
-
-	<playstyle name="Dagger (Human)" classIds="7,8,93" role="DAGGER">
-		<skill id="256" name="Accuracy"          use="STANCE"   when="PVP" />
-		<skill id="334" name="Focus Skill Mastery" use="STANCE"   when="PVP" />
-		<skill id="111" name="Ultimate Evasion" use="OPENER"   when="PVP" />
-		<skill id="312" name="Vicious Stance"   use="STANCE"   when="ALWAYS" />
-		<skill id="445" name="Mirage"           use="PANIC"    when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="35" />
-		<skill id="111" name="Ultimate Evasion" use="PANIC"    when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
-		<skill id="30"  name="Backstab"         use="ROTATION" when="REAR" />
-		<skill id="11"  name="Trick"            use="CONTROL"  when="PVP,FOCUS_ON_ME" />
-		<skill id="12"  name="Switch"           use="CONTROL"  when="PVP,FOCUS_ON_ME" />
-		<skill id="409" name="Critical Blow"    use="ROTATION" when="ALWAYS" />
-		<skill id="263" name="Deadly Blow"      use="ROTATION" when="ALWAYS" />
-		<skill id="344" name="Lethal Blow"      use="ROTATION" when="ALWAYS" />
-		<skill id="358" name="Bluff"            use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="412" name="Sand Bomb"        use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="96"  name="Bleed"            use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
-		<skill id="16"  name="Mortal Blow"      use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	<playstyle classIds="35" name="Assassin" role="ARCHER">
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVP" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
 	</playstyle>
 
-	<playstyle name="Dagger (Elf)" classIds="22,23,101" role="DAGGER">
-		<skill id="256" name="Accuracy"          use="STANCE"   when="PVP" />
-		<skill id="334" name="Focus Skill Mastery" use="STANCE"   when="PVP" />
-		<skill id="111" name="Ultimate Evasion" use="OPENER"   when="PVP" />
-		<skill id="312" name="Vicious Stance"   use="STANCE"   when="ALWAYS" />
-		<skill id="446" name="Dodge"            use="PANIC"    when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="25" />
-		<skill id="111" name="Ultimate Evasion" use="PANIC"    when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
-		<skill id="30"  name="Backstab"         use="ROTATION" when="REAR" />
-		<skill id="12"  name="Switch"           use="CONTROL"  when="PVP,FOCUS_ON_ME" />
-		<skill id="102" name="Entangle"        use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="8000" />
-		<skill id="321" name="Blinding Blow"    use="ROTATION" when="ALWAYS" />
-		<skill id="263" name="Deadly Blow"      use="ROTATION" when="ALWAYS" />
-		<skill id="344" name="Lethal Blow"      use="ROTATION" when="ALWAYS" />
-		<skill id="358" name="Bluff"            use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="412" name="Sand Bomb"        use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="96"  name="Bleed"            use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
-		<skill id="16"  name="Mortal Blow"      use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	<playstyle classIds="36" name="Abyss Walker">
+		<skill id="453" name="Escape Shackle" use="PANIC" when="SELF_ROOTED" paceMs="7000" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="111" name="Ultimate Evasion" use="OPENER" when="PVP" />
+		<skill id="312" name="Vicious Stance" use="STANCE" when="ALWAYS" />
+		<skill id="111" name="Ultimate Evasion" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
+		<skill id="30" name="Backstab" use="ROTATION" when="REAR" />
+		<skill id="11" name="Trick" use="CONTROL" when="PVP,FOCUS_ON_ME" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="122" name="Hex" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="321" name="Blinding Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="263" name="Deadly Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="412" name="Sand Bomb" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="96" name="Bleed" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="223" name="Sting" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
 	</playstyle>
 
-	<playstyle name="Dagger (Dark Elf)" classIds="35,36,108" role="DAGGER">
-		<skill id="256" name="Accuracy"          use="STANCE"   when="PVP" />
-		<skill id="334" name="Focus Skill Mastery" use="STANCE"   when="PVP" />
-		<skill id="111" name="Ultimate Evasion" use="OPENER"   when="PVP" />
-		<skill id="312" name="Vicious Stance"   use="STANCE"   when="ALWAYS" />
-		<skill id="111" name="Ultimate Evasion" use="PANIC"    when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
-		<skill id="30"  name="Backstab"         use="ROTATION" when="REAR" />
-		<skill id="11"  name="Trick"            use="CONTROL"  when="PVP,FOCUS_ON_ME" />
-		<skill id="129" name="Poison"           use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="122" name="Hex"              use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="115" name="Power Break"     use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="321" name="Blinding Blow"    use="ROTATION" when="ALWAYS" />
-		<skill id="263" name="Deadly Blow"      use="ROTATION" when="ALWAYS" />
-		<skill id="344" name="Lethal Blow"      use="ROTATION" when="ALWAYS" />
-		<skill id="358" name="Bluff"            use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="412" name="Sand Bomb"        use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="96"  name="Bleed"            use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
-		<skill id="223" name="Sting"            use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
-		<skill id="70"  name="Drain Health"    use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="16"  name="Mortal Blow"      use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	<playstyle classIds="37" name="Phantom Ranger">
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVP" />
+		<skill id="122" name="Hex" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="314" name="Fatal Counter" use="ROTATION" when="SELF_HP_BELOW" selfHpBelow="45" paceMs="3500" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="DURABLE_TARGET,MP_ABOVE" mode="PVE" mpAbove="45" attackAfterMs="1800" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="ALWAYS" mode="PVP" attackAfterMs="800" />
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
 	</playstyle>
 
-	<!-- =============================== ARCHERS (role-split) ===============================
-	     Power Shot is the ONLY offensive bow skill from 5 to 35 (Stunning Shot arrives at 36,
-	     Double Shot at 40) - so it is the low-level workhorse, retired at 46 once the real
-	     rotation exists.
-
-	     The MP gate matters more for archers than for anyone else: a BOW ATTACK ITSELF COSTS MP
-	     (weapon mp_consume, charged per shot), and at zero MP the engine refuses to attack at all.
-	     So MP is an archer's ammunition - a skill is only worth casting while there is plenty
-	     spare to keep shooting with. Power Shot's own 25s reuse already limits it, so the gate is
-	     the shooting reserve, not a spam guard. -->
-
-	<playstyle name="Archer (Human)" classIds="7,9,92" role="ARCHER">
-		<skill id="334" name="Focus Skill Mastery" use="STANCE"   when="PVP" />
-		<skill id="101" name="Stunning Shot"  use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="354" name="Hamstring Shot" use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="24"  name="Burst Shot"     use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="19"  name="Double Shot"    use="ROTATION" when="ALWAYS" />
-		<skill id="343" name="Lethal Shot"    use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="56"  name="Power Shot"     use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
+	<playstyle classIds="38" name="Dark Mystic">
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1206" name="Wind Shackle" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1147" name="Vampiric Touch" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
 	</playstyle>
 
-	<playstyle name="Archer (Elf)" classIds="22,24,102" role="ARCHER">
-		<skill id="334" name="Focus Skill Mastery" use="STANCE"   when="PVP" />
-		<skill id="101" name="Stunning Shot"  use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="354" name="Hamstring Shot" use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="102" name="Entangle"      use="CONTROL"  when="PVP,DEBUFF_MISSING" paceMs="8000" />
-		<skill id="24"  name="Burst Shot"     use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="19"  name="Double Shot"    use="ROTATION" when="ALWAYS" />
-		<skill id="343" name="Lethal Shot"    use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="56"  name="Power Shot"     use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
+	<playstyle classIds="39" name="Dark Wizard">
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1206" name="Wind Shackle" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1178" name="Twister" use="ROTATION" when="MP_ABOVE" mpAbove="35" />
+		<skill id="1266" name="Shadow Spark" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
 	</playstyle>
 
-	<playstyle name="Archer (Dark Elf)" classIds="35,37,109" role="ARCHER">
-		<skill id="334" name="Focus Skill Mastery" use="STANCE"   when="PVP" />
-		<skill id="101" name="Stunning Shot"  use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="122" name="Hex"            use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="129" name="Poison"        use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="115" name="Power Break"   use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="354" name="Hamstring Shot" use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" />
-		<skill id="19"  name="Double Shot"    use="ROTATION" when="ALWAYS" />
-		<skill id="343" name="Lethal Shot"    use="ROTATION" when="MP_ABOVE" mpAbove="40" />
-		<skill id="56"  name="Power Shot"     use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
+	<playstyle classIds="40" name="Spellhowler">
+		<skill id="1417" name="Aura Flash" use="AOE" when="ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="30" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="MOBS_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="3" maxRange="200" mpAbove="35" mode="PVE" />
+		<skill id="1267" name="Shadow Flare" use="ROTATION" when="TARGET_HP_BELOW,MP_ABOVE" hpBelow="35" mpAbove="25" />
+		<skill id="1148" name="Death Spike" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1159" name="Curse Death Link" use="ROTATION" when="SELF_HP_ABOVE,SELF_HP_BELOW,MP_ABOVE" selfHpAbove="25" selfHpBelow="55" mpAbove="20" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1074" name="Surrender To Wind" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1176" name="Tempest" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" maxLevel="45" />
+		<skill id="1239" name="Hurricane" use="ROTATION" when="ALWAYS" />
+		<skill id="1064" name="Silence" use="CONTROL" when="TARGET_MAGE,DEBUFF_MISSING" paceMs="10000" mode="PVP" />
+		<skill id="1064" name="Silence" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="10000" mode="PVE" />
+		<skill id="1160" name="Slow" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="1160" name="Slow" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" mode="PVE" />
+		<skill id="1234" name="Vampiric Claw" use="ROTATION" when="SELF_HP_BELOW,MP_ABOVE" selfHpBelow="72" mpAbove="20" />
+		<skill id="1178" name="Twister" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
 	</playstyle>
 
-	<!-- =============================== NUKERS =============================== -->
-
-	<!-- Sorcerer line: fire. Element debuff and Decay (about 118 a second for 15 seconds) first on anything durable, then pack AoEs (a real 3+ pack gets the AoE,
-	     not a single-target opener), then the single-target rotation. -->
-	<playstyle name="Archmage" classIds="12,94">
-		<skill id="337" name="Arcane Power"      use="STANCE"   when="PVP" />
-		<skill id="1177" name="Wind Strike"       use="PULL"     when="ALWAYS" />
-		<skill id="1083" name="Surrender To Fire" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="59" />
-		<skill id="1233" name="Decay"             use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1168" name="Curse: Poison"   use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1164" name="Curse: Weakness" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1296" name="Rain of Fire"      use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="1171" name="Blazing Circle"    use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" maxLevel="69" />
-		<skill id="1181" name="Flame Strike"      use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" maxLevel="45" />
-		<skill id="1230" name="Prominence"        use="ROTATION" when="ALWAYS" />
-		<skill id="1160" name="Slow"              use="CONTROL"  when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
-		<skill id="1220" name="Blaze"             use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
-		<skill id="1184" name="Ice Bolt"          use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	<playstyle classIds="41" name="Phantom Summoner">
+		<skill id="1380" name="Betray" use="CONTROL" when="TARGET_SERVITOR,DEBUFF_MISSING,MP_ABOVE" mpAbove="25" paceMs="9000" mode="PVP" />
+		<skill id="1262" name="Transfer Pain" use="STANCE" when="PVP,SERVITOR_READY,MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1266" name="Shadow Spark" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1178" name="Twister" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="20" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
 	</playstyle>
 
-	<!-- Necromancer line: Death Spike needs Cursed Bones in the inventory - Vampiric Claw is the
-	     reagent-free fallback so a boneless Soultaker still fights. -->
-	<playstyle name="Soultaker" classIds="13,95">
-		<skill id="337" name="Arcane Power"      use="STANCE"   when="PVP" />
-		<skill id="1177" name="Wind Strike"       use="PULL"     when="ALWAYS" />
-		<skill id="1263" name="Curse Gloom"       use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1168" name="Curse: Poison"   use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1164" name="Curse: Weakness" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1064" name="Silence"           use="CONTROL"  when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="10000" />
-		<skill id="1170" name="Anchor"            use="CONTROL"  when="DURABLE_TARGET" paceMs="15000" />
-		<skill id="1148" name="Death Spike"       use="ROTATION" when="ALWAYS" />
-		<skill id="1234" name="Vampiric Claw"     use="ROTATION" when="ALWAYS" />
-		<skill id="1083" name="Surrender To Fire" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
-		<skill id="1220" name="Blaze"             use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
-		<skill id="1184" name="Ice Bolt"          use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	<playstyle classIds="42" name="Shillien Oracle">
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
 	</playstyle>
 
-	<!-- Spellsinger line: water. Element debuff and Freezing Shackle (a damage-over-time like Decay) first on anything
-	     durable, pack AoEs ahead of the single-target rotation. -->
-	<playstyle name="Mystic Muse" classIds="27,103">
-		<skill id="337" name="Arcane Power"      use="STANCE"   when="PVP" />
-		<skill id="1177" name="Wind Strike"        use="PULL"     when="ALWAYS" />
-		<skill id="1071" name="Surrender To Water" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1183" name="Freezing Shackle"   use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1164" name="Curse: Weakness" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1174" name="Frost Wall"         use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="1181" name="Flame Strike"       use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" maxLevel="45" />
-		<skill id="1235" name="Hydro Blast"        use="ROTATION" when="ALWAYS" />
-		<skill id="1237" name="Ice Dagger"         use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="69" />
-		<skill id="1175" name="Aqua Swirl"         use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
-		<skill id="1184" name="Ice Bolt"           use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	<playstyle classIds="43" name="Shillien Elder">
+		<skill id="1395" name="Erase" use="CONTROL" when="TARGET_SERVITOR,MP_ABOVE" mpAbove="40" paceMs="10000" mode="PVP" />
+		<skill id="1398" name="Mana Burn" use="CONTROL" when="TARGET_MAGE,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
 	</playstyle>
 
-	<!-- Summoner lines. Deliberately simple: the servitor does the heavy lifting (the managers call it, buff it, heal it and
-	     send it in), and the summoner just keeps a solid single-target nuke going from its wizard tree. Pack AoE when
-	     surrounded. Better rotations can come later. Skills the member hasn't learned are skipped. -->
-
-	<!-- Warlock line (human): fire and bolts. -->
-	<playstyle name="Warlock" classIds="14,96">
-		<skill id="338" name="Arcane Agility"    use="STANCE"   when="PVP" />
-		<skill id="1262" name="Transfer Pain"     use="STANCE"   when="PVP" />
-		<skill id="1177" name="Wind Strike"  use="PULL"     when="ALWAYS" />
-		<skill id="1168" name="Curse: Poison"   use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1164" name="Curse: Weakness" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1181" name="Flame Strike" use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="1220" name="Blaze"        use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1274" name="Energy Bolt"  use="ROTATION" when="MP_ABOVE" mpAbove="25" />
-		<skill id="1184" name="Ice Bolt"     use="ROTATION" when="MP_ABOVE" mpAbove="20" />
-		<skill id="1177" name="Wind Strike"  use="ROTATION" when="ALWAYS" />
+	<playstyle classIds="44" name="Orc Fighter">
+		<skill id="29" name="Iron Punch" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" />
 	</playstyle>
 
-	<!-- Elemental Summoner line (elf): water and light. -->
-	<playstyle name="Elemental Summoner" classIds="28,104">
-		<skill id="338" name="Arcane Agility"    use="STANCE"   when="PVP" />
-		<skill id="1262" name="Transfer Pain"     use="STANCE"   when="PVP" />
-		<skill id="1177" name="Wind Strike"  use="PULL"     when="ALWAYS" />
-		<skill id="1164" name="Curse: Weakness" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1181" name="Flame Strike" use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="1264" name="Solar Spark"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1175" name="Aqua Swirl"   use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1274" name="Energy Bolt"  use="ROTATION" when="MP_ABOVE" mpAbove="25" />
-		<skill id="1184" name="Ice Bolt"     use="ROTATION" when="MP_ABOVE" mpAbove="20" />
-		<skill id="1177" name="Wind Strike"  use="ROTATION" when="ALWAYS" />
+	<playstyle classIds="45" name="Orc Raider">
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="176" name="Frenzy" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="139" name="Guts" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="FRENZY_OR_GUTS" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="NO_FRENZY_OR_GUTS,SELF_HP_BELOW" selfHpBelow="40" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="255" name="Power Smash" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
 	</playstyle>
 
-	<!-- Phantom Summoner line (dark elf): wind and shadow. -->
-	<playstyle name="Phantom Summoner" classIds="41,111">
-		<skill id="338" name="Arcane Agility"    use="STANCE"   when="PVP" />
-		<skill id="1262" name="Transfer Pain"     use="STANCE"   when="PVP" />
-		<skill id="1177" name="Wind Strike"   use="PULL"     when="ALWAYS" />
-		<skill id="1168" name="Curse: Poison"   use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1181" name="Flame Strike"  use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="1266" name="Shadow Spark"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1178" name="Twister"       use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1184" name="Ice Bolt"      use="ROTATION" when="MP_ABOVE" mpAbove="20" />
-		<skill id="1177" name="Wind Strike"   use="ROTATION" when="ALWAYS" />
-	</playstyle>
-
-	<!-- Spellhowler line: wind. Pack AoEs ahead of the single-target rotation. -->
-	<playstyle name="Storm Screamer" classIds="40,110">
-		<skill id="337" name="Arcane Power"      use="STANCE"   when="PVP" />
-		<skill id="1177" name="Wind Strike"       use="PULL"     when="ALWAYS" />
-		<skill id="1074" name="Surrender To Wind" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1168" name="Curse: Poison"   use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1176" name="Tempest"           use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="1181" name="Flame Strike"      use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" maxLevel="45" />
-		<skill id="1239" name="Hurricane"         use="ROTATION" when="ALWAYS" />
-		<skill id="1064" name="Silence"           use="CONTROL"  when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="10000" />
-		<skill id="1160" name="Slow"              use="CONTROL"  when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" />
-		<skill id="1234" name="Vampiric Claw"     use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="69" />
-		<skill id="1178" name="Twister"           use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
-		<skill id="1184" name="Ice Bolt"          use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
-	</playstyle>
-
-	<!-- =============================== ORC / DWARF =============================== -->
-
-	<!-- Destroyer line: the limit class. Frenzy (32) / Guts (36) / Zealot (76) enforce their own
-	     <=30% HP cast gate in skill data; HEALER_READY stops it being a suicide button. Battle Roar
-	     refills the bar afterwards - the classic Frenzy -> Battle Roar loop.
-	     Frenzy and Guts share the PINCH abnormal slot, so SELF_ABNORMAL_FREE keeps them mutually
-	     exclusive: Frenzy (higher priority) takes the slot for the offensive burst, and Guts is only
-	     allowed once Frenzy's buff has lapsed - never overwriting a live 10-minute Frenzy. Zealot is a
-	     different slot (PD_UP_SPECIAL) and does not compete.
-	     Weapons (PhantomWeaponSets): a two-handed sword or blunt, always the blunt in the Olympiad, and a party
-	     member also carries a polearm for the leader's "switch to polearm". Stun Attack and Hammer Crush fire with
-	     the blunt, the pole AoEs with the polearm. The fist Iron Punch is not listed: the line never carries fists. -->
-	<playstyle name="Titan" classIds="45,46,113">
-		<skill id="424" name="War Frenzy"        use="STANCE"   when="PVP" />
-		<skill id="256" name="Accuracy"          use="STANCE"   when="PVP" />
-		<skill id="335" name="Fortitude"         use="STANCE"   when="PVP" />
-		<skill id="176" name="Frenzy"       use="LIMIT"    when="HEALER_READY,SELF_ABNORMAL_FREE,DURABLE_TARGET" />
-		<skill id="420" name="Zealot"       use="LIMIT"    when="HEALER_READY,DURABLE_TARGET" />
-		<skill id="139" name="Guts"         use="LIMIT"    when="HEALER_READY,SELF_ABNORMAL_FREE" />
-		<skill id="121" name="Battle Roar"  use="PANIC"    when="SELF_HP_BELOW" selfHpBelow="40" />
-		<skill id="347" name="Earthquake"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="36"  name="Whirlwind"    use="AOE"      when="MOBS_NEAR" mobsAtLeast="2" />
-		<skill id="245" name="Wild Sweep"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+	<playstyle classIds="46" name="Destroyer">
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="420" name="Zealot" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="176" name="Frenzy" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="139" name="Guts" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="FRENZY_OR_GUTS" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="NO_FRENZY_OR_GUTS,SELF_HP_BELOW" selfHpBelow="40" />
+		<skill id="320" name="Wrath" use="AOE" when="TARGET_HAS_CP" mode="PVP" />
+		<skill id="36" name="Whirlwind" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
 		<skill id="315" name="Crush of Doom" use="ROTATION" when="ALWAYS" />
-		<skill id="362" name="Armor Crush"  use="ROTATION" when="ALWAYS" />
 		<skill id="190" name="Fatal Strike" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="100" name="Stun Attack"  use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="260" name="Hammer Crush" use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="255" name="Power Smash"  use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="260" name="Hammer Crush" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="255" name="Power Smash" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
 	</playstyle>
 
-	<!-- Tyrant line: force charges cycle from level 24 - build with Focused Force, spend on the
-	     fist skills. Soul Breaker and Burning Fist need no charges and are the 2nd-class filler between them. Force Barrier needs 4 charges, so it is gated on them as well as on HP. -->
-	<playstyle name="Grand Khavatari" classIds="47,48,114">
-		<skill id="222" name="Fist Fury"         use="STANCE"   when="ALWAYS" />
-		<skill id="424" name="War Frenzy"        use="STANCE"   when="PVP" />
-		<skill id="335" name="Fortitude"         use="STANCE"   when="PVP" />
-		<skill id="340" name="Riposte Stance"    use="STANCE"   when="PVP,TARGET_FIGHTER" />
-		<skill id="443" name="Force Barrier"      use="PANIC"    when="SELF_HP_BELOW,UNDER_ATTACK,CHARGES" selfHpBelow="20" chargesAtLeast="4" />
-		<skill id="292" name="Bison Spirit Totem" use="LIMIT"    when="HEALER_READY,DURABLE_TARGET" />
-		<skill id="420" name="Zealot"             use="LIMIT"    when="HEALER_READY,DURABLE_TARGET" />
-		<skill id="35"  name="Force Storm"        use="AOE"      when="MOBS_NEAR,CHARGES" mobsAtLeast="3" chargesAtLeast="2" />
-		<skill id="17"  name="Force Burst"        use="AOE"      when="MOBS_NEAR,CHARGES" mobsAtLeast="2" chargesAtLeast="2" maxLevel="69" />
-		<skill id="284" name="Hurricane Assault"  use="ROTATION" when="CHARGES" chargesAtLeast="2" />
-		<skill id="81"  name="Punch of Doom"      use="ROTATION" when="ALWAYS" />
-		<skill id="281" name="Soul Breaker"       use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="280" name="Burning Fist"       use="ROTATION" when="MP_ABOVE" mpAbove="35" />
-		<skill id="50"  name="Focused Force"      use="ROTATION" when="CHARGES_BELOW" chargesBelow="5" />
-		<skill id="346" name="Raging Force"       use="ROTATION" when="CHARGES_BELOW" chargesBelow="7" />
-		<skill id="54"  name="Force Blaster"      use="ROTATION" when="CHARGES" chargesAtLeast="1" maxLevel="59" />
-		<skill id="120" name="Stunning Fist"      use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" maxLevel="59" />
-		<skill id="95"  name="Cripple"            use="CONTROL"  when="DEBUFF_MISSING" paceMs="8000" maxLevel="59" />
-		<skill id="29"  name="Iron Punch"         use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" />
+	<playstyle classIds="47" name="Orc Monk">
+		<skill id="76" name="Bear Spirit Totem" use="STANCE" when="ALWAYS" minLevel="28" maxLevel="39" />
+		<skill id="83" name="Wolf Spirit Totem" use="STANCE" when="ALWAYS" minLevel="20" maxLevel="27" />
+		<skill id="284" name="Hurricane Assault" use="ROTATION" when="CHARGES" chargesAtLeast="2" />
+		<skill id="50" name="Focused Force" use="ROTATION" when="CHARGES_BELOW" chargesBelow="5" />
+		<skill id="54" name="Force Blaster" use="ROTATION" when="CHARGES" chargesAtLeast="1" maxLevel="59" />
+		<skill id="120" name="Stunning Fist" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" maxLevel="59" />
+		<skill id="95" name="Cripple" use="CONTROL" when="DEBUFF_MISSING" paceMs="8000" maxLevel="59" />
+		<skill id="29" name="Iron Punch" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" />
 	</playstyle>
 
-	<!-- Bounty Hunter line: economic Spoil followed by corpse Sweeper in managed downtime. Dwarves fight with a
-	     blunt; a party member also carries a polearm (PhantomWeaponSets), and the pole AoEs below fire only while
-	     the leader has it switch to that polearm. -->
-	<playstyle name="Fortune Seeker" classIds="54,55,117">
-		<!-- Spoil first - it has to land BEFORE the thing dies to be worth anything, and it is the whole
-		     economic point of the class. NOT_SPOILED reads the mob's real spoil state instead of a
-		     fire-once ledger: a resisted attempt leaves the mob unspoiled so the phantom RETRIES, and an
-		     already-spoiled mob is skipped so no MP is wasted. Festival uses MOBS_UNSPOILED so it only
-	     fires when enough of the engaged pack still needs spoiling, without touching neutral or slept mobs.
-	     Sweeper belongs to the field or party corpse manager, before a new pull. -->
-		<skill id="254" name="Spoil"        use="DEBUFF"   when="NOT_SPOILED" />
-		<skill id="302" name="Spoil Festival" use="AOE"    when="MOBS_UNSPOILED" mobsAtLeast="3" paceMs="10000" />
-		<skill id="100" name="Stun Attack"  use="CONTROL"  when="DEBUFF_MISSING" paceMs="5000" />
-		<skill id="260" name="Hammer Crush" use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" />
-		<skill id="362" name="Armor Crush"  use="ROTATION" when="ALWAYS" />
-		<skill id="347" name="Earthquake"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="36"  name="Whirlwind"    use="AOE"      when="MOBS_NEAR" mobsAtLeast="2" />
-		<skill id="245" name="Wild Sweep"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
-		<skill id="424" name="War Frenzy"        use="STANCE"   when="PVP" />
-		<skill id="422" name="Polearm Accuracy"  use="STANCE"   when="PVP" />
-		<skill id="340" name="Riposte Stance"    use="STANCE"   when="PVP,TARGET_FIGHTER" />
+	<playstyle classIds="48" name="Tyrant">
+		<skill id="420" name="Zealot" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="222" name="Fist Fury" use="STANCE" when="ALWAYS" />
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="292" name="Bison Spirit Totem" use="LIMIT" when="BISON_BONUS" />
+		<skill id="425" name="Hawk Spirit Totem" use="STANCE" when="ALWAYS" minLevel="74" />
+		<skill id="282" name="Puma Spirit Totem" use="STANCE" when="ALWAYS" minLevel="40" />
+		<skill id="35" name="Force Storm" use="AOE" when="MOBS_NEAR,CHARGES" mobsAtLeast="3" chargesAtLeast="2" />
+		<skill id="17" name="Force Burst" use="AOE" when="MOBS_NEAR,CHARGES" mobsAtLeast="2" chargesAtLeast="2" />
+		<skill id="284" name="Hurricane Assault" use="ROTATION" when="CHARGES" chargesAtLeast="2" />
+		<skill id="81" name="Punch of Doom" use="ROTATION" when="ALWAYS" />
+		<skill id="281" name="Soul Breaker" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="280" name="Burning Fist" use="ROTATION" when="MP_ABOVE" mpAbove="35" />
+		<skill id="50" name="Focused Force" use="ROTATION" when="CHARGES_BELOW" chargesBelow="5" />
+		<skill id="54" name="Force Blaster" use="ROTATION" when="CHARGES,RANGE_MIN" chargesAtLeast="1" minRange="120" />
+		<skill id="120" name="Stunning Fist" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" maxLevel="59" />
+		<skill id="95" name="Cripple" use="CONTROL" when="DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="29" name="Iron Punch" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" />
 	</playstyle>
 
-	<!-- Warsmith line: hammer control + armor pressure; golems deferred with the other summons. Same weapons
-	     as the Fortune Seeker: a blunt, and in a party a polearm spare for the pole AoEs. -->
-	<playstyle name="Maestro" classIds="56,57,118">
-		<skill id="424" name="War Frenzy"        use="STANCE"   when="PVP" />
-		<skill id="422" name="Polearm Accuracy"  use="STANCE"   when="PVP" />
-		<skill id="340" name="Riposte Stance"    use="STANCE"   when="PVP,TARGET_FIGHTER" />
-		<!-- Inherited Spoil 1 has magic level 10 and never improves on this line; retire it after level 25. -->
-		<skill id="254" name="Spoil"        use="DEBUFF"   when="NOT_SPOILED" maxLevel="25" />
-		<skill id="260" name="Hammer Crush" use="CONTROL"  when="DEBUFF_MISSING" paceMs="5000" />
-		<skill id="362" name="Armor Crush"  use="ROTATION" when="ALWAYS" />
-		<skill id="347" name="Earthquake"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="3" />
-		<skill id="36"  name="Whirlwind"    use="AOE"      when="MOBS_NEAR" mobsAtLeast="2" />
-		<skill id="100" name="Stun Attack"  use="CONTROL"  when="DEBUFF_MISSING" paceMs="6000" maxLevel="45" />
-		<skill id="245" name="Wild Sweep"   use="AOE"      when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+	<playstyle classIds="49" name="Orc Mystic">
+		<skill id="1001" name="Soul Cry" use="STANCE" when="ALWAYS" />
+		<skill id="1095" name="Venom" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1100" name="Chill Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1090" name="Life Drain" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
 	</playstyle>
 
-	<!-- Overlord / Warcryer lines (2nd and 3rd class). The Orc Shaman entry only covers the exact class 50, so these
-	     four classes had none. Their damage is the damage-over-time spells: the flames share one slot, so the
-	     strongest learned one goes first (Freezing Flame is Warcryer's, about 118 a second) and the weaker ones only
-	     cover the levels before it. Venom stacks beside them. Steal Essence and Life Drain are the direct fillers.
-	     The Seals, Fear, Madness and the buffs stay with upkeep / the manager. -->
-	<playstyle name="Overlord / Warcryer" classIds="51,52,115,116">
-		<skill id="1001" name="Soul Cry"          use="STANCE"   when="PVP" />
-		<skill id="1283" name="Soul Guard"        use="STANCE"   when="PVP" />
-		<skill id="1244" name="Freezing Flame" use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1107" name="Frost Flame"    use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1100" name="Chill Flame"    use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1095" name="Venom"          use="DEBUFF"   when="DEBUFF_MISSING,DURABLE_TARGET" />
-		<skill id="1245" name="Steal Essence"  use="ROTATION" when="MP_ABOVE" mpAbove="30" />
-		<skill id="1090" name="Life Drain"     use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+	<playstyle classIds="50" name="Orc Shaman">
+		<skill id="1001" name="Soul Cry" use="STANCE" when="ALWAYS" />
+		<skill id="1208" name="Seal of Binding" use="CONTROL" when="NOT_RAID,MOBS_NEAR,UNDER_ATTACK,DEBUFF_MISSING" mobsAtLeast="3" paceMs="12000" mode="PVE" />
+		<skill id="1107" name="Frost Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1100" name="Chill Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1095" name="Venom" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1090" name="Life Drain" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
 	</playstyle>
 
+	<playstyle classIds="51" name="Overlord">
+		<skill id="1001" name="Soul Cry" use="STANCE" when="PVP" />
+		<skill id="1283" name="Soul Guard" use="STANCE" when="PVP" />
+		<skill id="1246" name="Seal of Silence" use="CONTROL" when="TARGET_MAGE,DEBUFF_MISSING,RANGE_MAX" maxRange="200" paceMs="10000" mode="PVP" />
+		<skill id="1248" name="Seal of Suspension" use="DEBUFF" when="DEBUFF_MISSING,RANGE_MAX" maxRange="200" paceMs="14000" mode="PVP" />
+		<skill id="1104" name="Seal of Winter" use="DEBUFF" when="NOT_RAID,MOBS_NEAR,DEBUFF_MISSING,MP_ABOVE" mobsAtLeast="3" mpAbove="45" paceMs="10000" mode="PVE" />
+		<skill id="1208" name="Seal of Binding" use="CONTROL" when="NOT_RAID,MOBS_NEAR,UNDER_ATTACK,DEBUFF_MISSING" mobsAtLeast="3" paceMs="12000" mode="PVE" />
+		<skill id="1107" name="Frost Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1100" name="Chill Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1095" name="Venom" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1245" name="Steal Essence" use="ROTATION" when="SELF_HP_BELOW,MP_ABOVE" mpAbove="45" mode="PVE" selfHpBelow="75" />
+		<skill id="1245" name="Steal Essence" use="ROTATION" when="MP_ABOVE" mpAbove="30" mode="PVP" />
+		<skill id="1090" name="Life Drain" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+	</playstyle>
+
+	<playstyle classIds="52" name="Warcryer">
+		<skill id="1001" name="Soul Cry" use="STANCE" when="PVP" />
+		<skill id="1244" name="Freezing Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1107" name="Frost Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1100" name="Chill Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1095" name="Venom" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1245" name="Steal Essence" use="ROTATION" when="SELF_HP_BELOW,MP_ABOVE" mpAbove="45" mode="PVE" selfHpBelow="75" />
+		<skill id="1245" name="Steal Essence" use="ROTATION" when="MP_ABOVE" mpAbove="30" mode="PVP" />
+		<skill id="1090" name="Life Drain" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+	</playstyle>
+
+	<playstyle classIds="53" name="Dwarven Fighter">
+		<skill id="254" name="Spoil" use="ROTATION" when="NOT_SPOILED" mode="PVE" />
+	</playstyle>
+
+	<playstyle classIds="54" name="Scavenger">
+		<skill id="302" name="Spoil Festival" use="AOE" when="MOBS_UNSPOILED" mobsAtLeast="2" mode="PVE" />
+		<skill id="254" name="Spoil" use="ROTATION" when="NOT_SPOILED" mode="PVE" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="55" name="Bounty Hunter">
+		<skill id="302" name="Spoil Festival" use="AOE" when="MOBS_UNSPOILED" mobsAtLeast="2" mode="PVE" />
+		<skill id="254" name="Spoil" use="ROTATION" when="NOT_SPOILED" mode="PVE" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" />
+		<skill id="260" name="Hammer Crush" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="320" name="Wrath" use="AOE" when="TARGET_HAS_CP" mode="PVP" />
+		<skill id="36" name="Whirlwind" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="422" name="Polearm Accuracy" use="STANCE" when="PVP" />
+	</playstyle>
+
+	<playstyle classIds="56" name="Artisan">
+		<skill id="254" name="Spoil" use="DEBUFF" when="NOT_SPOILED" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" maxLevel="45" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="57" name="Warsmith">
+		<skill id="254" name="Spoil" use="DEBUFF" when="NOT_SPOILED" />
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="422" name="Polearm Accuracy" use="STANCE" when="PVP" />
+		<skill id="260" name="Hammer Crush" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" />
+		<skill id="320" name="Wrath" use="AOE" when="TARGET_HAS_CP" mode="PVP" />
+		<skill id="36" name="Whirlwind" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" maxLevel="45" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="88" name="Duelist">
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="340" name="Riposte Stance" use="STANCE" when="PVP,TARGET_FIGHTER" />
+		<skill id="442" name="Sonic Barrier" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="35" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="SELF_HP_BELOW" selfHpBelow="40" />
+		<skill id="7" name="Sonic Storm" use="AOE" when="ENEMIES_NEAR,CHARGES" mobsAtLeast="3" chargesAtLeast="2" />
+		<skill id="9" name="Sonic Buster" use="AOE" when="ENEMIES_NEAR,CHARGES" mobsAtLeast="2" chargesAtLeast="2" />
+		<skill id="345" name="Sonic Rage" use="ROTATION" when="CHARGES_BELOW" chargesBelow="7" />
+		<skill id="8" name="Sonic Focus" use="ROTATION" when="CHARGES_BELOW" chargesBelow="4" />
+		<skill id="261" name="Triple Sonic Slash" use="ROTATION" when="CHARGES" chargesAtLeast="4" />
+		<skill id="5" name="Double Sonic Slash" use="ROTATION" when="CHARGES" chargesAtLeast="3" />
+		<skill id="6" name="Sonic Blaster" use="ROTATION" when="CHARGES" chargesAtLeast="2" />
+		<skill id="1" name="Triple Slash" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="260" name="Hammer Crush" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="190" name="Fatal Strike" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="59" />
+		<skill id="255" name="Power Smash" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="89" name="Dreadnought">
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="422" name="Polearm Accuracy" use="STANCE" when="PVP" />
+		<skill id="181" name="Revival" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="25" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="SELF_HP_BELOW" selfHpBelow="40" />
+		<skill id="452" name="Shock Stomp" use="CONTROL" when="ENEMIES_NEAR" mobsAtLeast="2" paceMs="6000" />
+		<skill id="286" name="Provoke" use="CONTROL" when="MOBS_NEAR,UNDER_ATTACK,MP_ABOVE" mobsAtLeast="3" mpAbove="30" paceMs="15000" mode="PVE" />
+		<skill id="347" name="Earthquake" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="3" />
+		<skill id="320" name="Wrath" use="AOE" when="TARGET_HAS_CP" mode="PVP" paceMs="6000" />
+		<skill id="116" name="Howl" use="DEBUFF" when="ENEMIES_NEAR,DEBUFF_MISSING" mobsAtLeast="3" paceMs="10000" />
+		<skill id="48" name="Thunder Storm" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="3" />
+		<skill id="36" name="Whirlwind" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="2" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="2" maxLevel="45" />
+		<skill id="361" name="Shock Blast" use="ROTATION" when="MP_ABOVE" mpAbove="20" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="255" name="Power Smash" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="90" name="Phoenix Knight">
+		<skill id="368" name="Vengeance" use="CONTROL" when="SHIELD,PARTY_UNDER_ATTACK,ENEMIES_NEAR,SELF_ABNORMAL_FREE" mobsAtLeast="2" paceMs="12000" />
+		<skill id="322" name="Shield Fortress" use="STANCE" when="PVP,SHIELD" />
+		<skill id="335" name="Fortitude" use="STANCE" when="PVP" />
+		<skill id="406" name="Angelic Icon" use="LIMIT" when="UNDER_ATTACK,SELF_ABNORMAL_FREE" />
+		<skill id="404" name="Mass Shackling" use="CONTROL" when="ENEMIES_NEAR" mobsAtLeast="3" paceMs="10000" />
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" mode="PVE" />
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING,SHIELD" paceMs="5000" mode="PVP" />
+		<skill id="353" name="Shield Slam" use="CONTROL" when="PVP,TARGET_FIGHTER,DEBUFF_MISSING" paceMs="10000" />
+		<skill id="403" name="Shackle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="49" name="Holy Strike" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mpAbove="45" mode="PVE" />
+		<skill id="400" name="Tribunal" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="55" />
+	</playstyle>
+
+	<playstyle classIds="91" name="Hell Knight">
+		<skill id="439" name="Shield of Revenge" use="STANCE" when="TARGET_FIGHTER,UNDER_ATTACK,SELF_ABNORMAL_FREE" mode="PVP" />
+		<skill id="368" name="Vengeance" use="CONTROL" when="SHIELD,PARTY_UNDER_ATTACK,ENEMIES_NEAR,SELF_ABNORMAL_FREE" mobsAtLeast="2" paceMs="12000" />
+		<skill id="322" name="Shield Fortress" use="STANCE" when="PVP,SHIELD" />
+		<skill id="335" name="Fortitude" use="STANCE" when="PVP" />
+		<skill id="342" name="Touch of Death" use="DEBUFF" when="DURABLE_TARGET,ONCE_PER_TARGET" />
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" mode="PVE" />
+		<skill id="92" name="Shield Stun" use="CONTROL" when="DEBUFF_MISSING,SHIELD" paceMs="5000" mode="PVP" />
+		<skill id="353" name="Shield Slam" use="CONTROL" when="PVP,TARGET_FIGHTER,DEBUFF_MISSING" paceMs="10000" />
+		<skill id="403" name="Shackle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="65" name="Horror" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="15000" />
+		<skill id="127" name="Hamstring" use="CONTROL" when="DEBUFF_MISSING" paceMs="8000" />
+		<skill id="401" name="Judgment" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="55" />
+	</playstyle>
+
+	<playstyle classIds="92" name="Sagittarius">
+		<skill id="334" name="Focus Skill Mastery" use="STANCE" when="PVP" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVP" />
+		<skill id="354" name="Hamstring Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="8000" mode="PVE" />
+		<skill id="354" name="Hamstring Shot" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="24" name="Burst Shot" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="3" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="DURABLE_TARGET,MP_ABOVE" mode="PVE" mpAbove="45" attackAfterMs="1800" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="ALWAYS" mode="PVP" attackAfterMs="800" />
+		<skill id="343" name="Lethal Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
+	</playstyle>
+
+	<playstyle classIds="93" name="Adventurer">
+		<skill id="453" name="Escape Shackle" use="PANIC" when="SELF_ROOTED" paceMs="7000" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="334" name="Focus Skill Mastery" use="STANCE" when="PVP" />
+		<skill id="111" name="Ultimate Evasion" use="OPENER" when="PVP" />
+		<skill id="312" name="Vicious Stance" use="STANCE" when="ALWAYS" />
+		<skill id="445" name="Mirage" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="35" />
+		<skill id="111" name="Ultimate Evasion" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
+		<skill id="30" name="Backstab" use="ROTATION" when="TARGET_BLUFFED,REAR" />
+		<skill id="358" name="Bluff" use="CONTROL" when="DEBUFF_MISSING,NOT_BEHIND" paceMs="8000" mode="PVP" />
+		<skill id="30" name="Backstab" use="ROTATION" when="REAR" />
+		<skill id="11" name="Trick" use="CONTROL" when="PVP,FOCUS_ON_ME" />
+		<skill id="12" name="Switch" use="CONTROL" when="PVP,FOCUS_ON_ME" />
+		<skill id="409" name="Critical Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="263" name="Deadly Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="344" name="Lethal Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="358" name="Bluff" use="CONTROL" when="DEBUFF_MISSING,FOCUS_ON_ME,DURABLE_TARGET" paceMs="8000" mode="PVE" />
+		<skill id="412" name="Sand Bomb" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="96" name="Bleed" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="94" name="Archmage">
+		<skill id="1056" name="Cancellation" use="CONTROL" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="30" paceMs="10000" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="30" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="MOBS_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="3" maxRange="200" mpAbove="35" mode="PVE" />
+		<skill id="1338" name="Arcane Chaos" use="DEBUFF" when="TARGET_MAGE,TARGET_BUFFED,DEBUFF_MISSING,MP_ABOVE" mpAbove="35" paceMs="14000" mode="PVP" />
+		<skill id="1339" name="Fire Vortex" use="OPENER" when="DEBUFF_MISSING,ONCE_PER_TARGET" mode="PVP" />
+		<skill id="337" name="Arcane Power" use="STANCE" when="PVP" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1083" name="Surrender To Fire" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="59" />
+		<skill id="1233" name="Decay" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1296" name="Rain of Fire" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1171" name="Blazing Circle" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" maxLevel="69" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" maxLevel="45" />
+		<skill id="1230" name="Prominence" use="ROTATION" when="ALWAYS" />
+		<skill id="1160" name="Slow" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="1160" name="Slow" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" mode="PVE" />
+		<skill id="1220" name="Blaze" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="95" name="Soultaker">
+		<skill id="1159" name="Curse Death Link" use="ROTATION" when="SELF_HP_ABOVE,SELF_HP_BELOW,MP_ABOVE" selfHpAbove="25" selfHpBelow="55" mpAbove="20" />
+		<skill id="1336" name="Curse of Doom" use="CONTROL" when="DEBUFF_MISSING,MP_ABOVE" mpAbove="25" paceMs="10000" mode="PVP" />
+		<skill id="1337" name="Curse of Abyss" use="DEBUFF" when="DEBUFF_MISSING,MP_ABOVE" mpAbove="25" paceMs="10000" mode="PVP" />
+		<skill id="1344" name="Mass Warrior Bane" use="CONTROL" when="DISPELLABLE_BUFF,ENEMIES_NEAR,RANGE_MAX" mobsAtLeast="2" maxRange="200" paceMs="9000" mode="PVP" />
+		<skill id="1345" name="Mass Mage Bane" use="CONTROL" when="DISPELLABLE_BUFF,ENEMIES_NEAR,RANGE_MAX" mobsAtLeast="2" maxRange="200" paceMs="9000" mode="PVP" />
+		<skill id="1262" name="Transfer Pain" use="STANCE" when="PVP,SERVITOR_READY,MP_ABOVE" mpAbove="25" />
+		<skill id="1343" name="Dark Vortex" use="OPENER" when="DEBUFF_MISSING,ONCE_PER_TARGET" mode="PVP" />
+		<skill id="337" name="Arcane Power" use="STANCE" when="PVP" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1263" name="Curse Gloom" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1064" name="Silence" use="CONTROL" when="TARGET_MAGE,DEBUFF_MISSING" paceMs="10000" mode="PVP" />
+		<skill id="1064" name="Silence" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="10000" mode="PVE" />
+		<skill id="1170" name="Anchor" use="CONTROL" when="DURABLE_TARGET" paceMs="15000" />
+		<skill id="1148" name="Death Spike" use="ROTATION" when="ALWAYS" />
+		<skill id="1234" name="Vampiric Claw" use="ROTATION" when="SELF_HP_BELOW" selfHpBelow="72" />
+		<skill id="1083" name="Surrender To Fire" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="1220" name="Blaze" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="96" name="Arcana Lord">
+		<skill id="1350" name="Warrior Bane" use="CONTROL" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="25" paceMs="8000" mode="PVP" />
+		<skill id="1351" name="Mage Bane" use="CONTROL" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="25" paceMs="8000" mode="PVP" />
+		<skill id="1380" name="Betray" use="CONTROL" when="TARGET_SERVITOR,DEBUFF_MISSING,MP_ABOVE" mpAbove="25" paceMs="9000" mode="PVP" />
+		<skill id="1386" name="Arcane Disruption" use="DEBUFF" when="TARGET_MAGE,DEBUFF_MISSING,MP_ABOVE" mpAbove="30" paceMs="9000" mode="PVP" />
+		<skill id="338" name="Arcane Agility" use="STANCE" when="PVP" />
+		<skill id="1262" name="Transfer Pain" use="STANCE" when="PVP,SERVITOR_READY,MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1220" name="Blaze" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1274" name="Energy Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="25" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="20" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
+	</playstyle>
+
+	<playstyle classIds="97" name="Cardinal">
+		<skill id="1395" name="Erase" use="CONTROL" when="TARGET_SERVITOR,MP_ABOVE" mpAbove="40" paceMs="10000" mode="PVP" />
+		<skill id="1400" name="Turn Undead" use="CONTROL" when="TARGET_UNDEAD,NOT_RAID,FOCUS_ON_ME,MP_ABOVE" mpAbove="40" paceMs="12000" mode="PVE" />
+		<skill id="1399" name="Mana Storm" use="AOE" when="ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="55" paceMs="9000" mode="PVP" />
+		<skill id="1360" name="Mass Block Shield" use="DEBUFF" when="DISPELLABLE_BUFF,ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="50" paceMs="10000" mode="PVP" />
+		<skill id="1361" name="Mass Block Wind Walk" use="DEBUFF" when="DISPELLABLE_BUFF,ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="50" paceMs="10000" mode="PVP" />
+		<skill id="1396" name="Magical Backfire" use="DEBUFF" when="TARGET_MAGE,DEBUFF_MISSING,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1398" name="Mana Burn" use="CONTROL" when="TARGET_MAGE,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1028" name="Might of Heaven" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" />
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
+	</playstyle>
+
+	<playstyle classIds="98" name="Hierophant">
+		<skill id="1395" name="Erase" use="CONTROL" when="TARGET_SERVITOR,MP_ABOVE" mpAbove="40" paceMs="10000" mode="PVP" />
+		<skill id="1358" name="Block Shield" use="DEBUFF" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="40" paceMs="9000" mode="PVP" />
+		<skill id="1359" name="Block Wind Walk" use="DEBUFF" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="40" paceMs="9000" mode="PVP" />
+		<skill id="1412" name="Spell Turning" use="CONTROL" when="TARGET_CASTING,RANGE_MAX,MP_ABOVE" maxRange="150" mpAbove="35" mode="PVP" />
+		<skill id="1398" name="Mana Burn" use="CONTROL" when="TARGET_MAGE,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
+	</playstyle>
+
+	<playstyle classIds="99" name="Eva's Templar">
+		<skill id="368" name="Vengeance" use="CONTROL" when="SHIELD,PARTY_UNDER_ATTACK,ENEMIES_NEAR,SELF_ABNORMAL_FREE" mobsAtLeast="2" paceMs="12000" />
+		<skill id="288" name="Guard Stance" use="STANCE" when="PVP,SHIELD" />
+		<skill id="322" name="Shield Fortress" use="STANCE" when="PVP,SHIELD" />
+		<skill id="335" name="Fortitude" use="STANCE" when="PVP" />
+		<skill id="400" name="Tribunal" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="352" name="Shield Bash" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="402" name="Arrest" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="102" name="Entangle" use="CONTROL" when="DURABLE_TARGET,DEBUFF_MISSING" paceMs="8000" mode="PVE" />
+		<skill id="102" name="Entangle" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="45" maxLevel="49" />
+	</playstyle>
+
+	<playstyle classIds="100" name="Swordmuse">
+		<skill id="437" name="Song of Silence" use="CONTROL" when="TARGET_CASTING,DEBUFF_MISSING" mode="PVP" paceMs="8000" />
+		<skill id="402" name="Arrest" use="CONTROL" when="DEBUFF_MISSING" paceMs="8000" />
+		<skill id="102" name="Entangle" use="CONTROL" when="DURABLE_TARGET,DEBUFF_MISSING" paceMs="10000" mode="PVE" />
+		<skill id="102" name="Entangle" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="10000" mode="PVP" />
+		<skill id="407" name="Psycho Symphony" use="CONTROL" when="ENEMIES_NEAR,DEBUFF_MISSING,MP_ABOVE" mobsAtLeast="2" mpAbove="45" paceMs="12000" />
+		<skill id="98" name="Sword Symphony" use="ROTATION" when="MP_ABOVE" mpAbove="50" />
+		<skill id="3" name="Power Strike" use="ROTATION" when="MP_ABOVE" mpAbove="50" maxLevel="49" />
+	</playstyle>
+
+	<playstyle classIds="101" name="Wind Rider">
+		<skill id="453" name="Escape Shackle" use="PANIC" when="SELF_ROOTED" paceMs="7000" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="334" name="Focus Skill Mastery" use="STANCE" when="PVP" />
+		<skill id="111" name="Ultimate Evasion" use="OPENER" when="PVP" />
+		<skill id="312" name="Vicious Stance" use="STANCE" when="ALWAYS" />
+		<skill id="446" name="Dodge" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="25" />
+		<skill id="111" name="Ultimate Evasion" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
+		<skill id="30" name="Backstab" use="ROTATION" when="TARGET_BLUFFED,REAR" />
+		<skill id="358" name="Bluff" use="CONTROL" when="DEBUFF_MISSING,NOT_BEHIND" paceMs="8000" mode="PVP" />
+		<skill id="30" name="Backstab" use="ROTATION" when="REAR" />
+		<skill id="12" name="Switch" use="CONTROL" when="PVP,FOCUS_ON_ME" />
+		<skill id="102" name="Entangle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="321" name="Blinding Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="263" name="Deadly Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="344" name="Lethal Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="358" name="Bluff" use="CONTROL" when="DEBUFF_MISSING,FOCUS_ON_ME,DURABLE_TARGET" paceMs="8000" mode="PVE" />
+		<skill id="412" name="Sand Bomb" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="96" name="Bleed" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="102" name="Moonlight Sentinel">
+		<skill id="334" name="Focus Skill Mastery" use="STANCE" when="PVP" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVP" />
+		<skill id="354" name="Hamstring Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="8000" mode="PVE" />
+		<skill id="354" name="Hamstring Shot" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="102" name="Entangle" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="24" name="Burst Shot" use="AOE" when="ENEMIES_NEAR" mobsAtLeast="3" />
+		<skill id="369" name="Evade Shot" use="ROTATION" when="FOCUS_ON_ME,RANGE_MAX,SELF_ABNORMAL_FREE" maxRange="450" paceMs="6000" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="DURABLE_TARGET,MP_ABOVE" mode="PVE" mpAbove="45" attackAfterMs="1800" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="ALWAYS" mode="PVP" attackAfterMs="800" />
+		<skill id="343" name="Lethal Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
+	</playstyle>
+
+	<playstyle classIds="103" name="Mystic Muse">
+		<skill id="1056" name="Cancellation" use="CONTROL" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="30" paceMs="10000" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="30" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="MOBS_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="3" maxRange="200" mpAbove="35" mode="PVE" />
+		<skill id="1338" name="Arcane Chaos" use="DEBUFF" when="TARGET_MAGE,TARGET_BUFFED,DEBUFF_MISSING,MP_ABOVE" mpAbove="35" paceMs="14000" mode="PVP" />
+		<skill id="1265" name="Solar Flare" use="ROTATION" when="TARGET_HP_BELOW,MP_ABOVE" hpBelow="35" mpAbove="25" />
+		<skill id="1295" name="Aqua Splash" use="AOE" when="MOBS_NEAR,MP_ABOVE" mobsAtLeast="3" mpAbove="35" mode="PVE" />
+		<skill id="1236" name="Frost Bolt" use="CONTROL" when="TARGET_FIGHTER,FOCUS_ON_ME,DEBUFF_MISSING,MP_ABOVE" mpAbove="30" paceMs="8000" mode="PVP" />
+		<skill id="1342" name="Light Vortex" use="OPENER" when="TARGET_UNDEAD,DEBUFF_MISSING,ONCE_PER_TARGET" mode="PVE" />
+		<skill id="1342" name="Light Vortex" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET,MP_ABOVE" mpAbove="40" paceMs="12000" />
+		<skill id="1340" name="Ice Vortex" use="OPENER" when="DEBUFF_MISSING,ONCE_PER_TARGET" mode="PVP" />
+		<skill id="337" name="Arcane Power" use="STANCE" when="PVP" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1071" name="Surrender To Water" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1183" name="Freezing Shackle" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1174" name="Frost Wall" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" maxLevel="45" />
+		<skill id="1235" name="Hydro Blast" use="ROTATION" when="ALWAYS" />
+		<skill id="1237" name="Ice Dagger" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="69" />
+		<skill id="1175" name="Aqua Swirl" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="104" name="Elemental Master">
+		<skill id="1350" name="Warrior Bane" use="CONTROL" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="25" paceMs="8000" mode="PVP" />
+		<skill id="1380" name="Betray" use="CONTROL" when="TARGET_SERVITOR,DEBUFF_MISSING,MP_ABOVE" mpAbove="25" paceMs="9000" mode="PVP" />
+		<skill id="338" name="Arcane Agility" use="STANCE" when="PVP" />
+		<skill id="1262" name="Transfer Pain" use="STANCE" when="PVP,SERVITOR_READY,MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1164" name="Curse: Weakness" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1264" name="Solar Spark" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1175" name="Aqua Swirl" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1274" name="Energy Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="25" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="20" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
+	</playstyle>
+
+	<playstyle classIds="105" name="Eva's Saint">
+		<skill id="1395" name="Erase" use="CONTROL" when="TARGET_SERVITOR,MP_ABOVE" mpAbove="40" paceMs="10000" mode="PVP" />
+		<skill id="1400" name="Turn Undead" use="CONTROL" when="TARGET_UNDEAD,NOT_RAID,FOCUS_ON_ME,MP_ABOVE" mpAbove="40" paceMs="12000" mode="PVE" />
+		<skill id="1359" name="Block Wind Walk" use="DEBUFF" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="40" paceMs="9000" mode="PVP" />
+		<skill id="1398" name="Mana Burn" use="CONTROL" when="TARGET_MAGE,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1028" name="Might of Heaven" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" />
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
+	</playstyle>
+
+	<playstyle classIds="106" name="Shillien Templar">
+		<skill id="368" name="Vengeance" use="CONTROL" when="SHIELD,PARTY_UNDER_ATTACK,ENEMIES_NEAR,SELF_ABNORMAL_FREE" mobsAtLeast="2" paceMs="12000" />
+		<skill id="288" name="Guard Stance" use="STANCE" when="PVP,SHIELD" />
+		<skill id="322" name="Shield Fortress" use="STANCE" when="PVP,SHIELD" />
+		<skill id="335" name="Fortitude" use="STANCE" when="PVP" />
+		<skill id="122" name="Hex" use="DEBUFF" when="DEBUFF_MISSING" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="342" name="Touch of Death" use="DEBUFF" when="DURABLE_TARGET,ONCE_PER_TARGET" />
+		<skill id="352" name="Shield Bash" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" />
+		<skill id="402" name="Arrest" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" />
+		<skill id="279" name="Lightning Strike" use="CONTROL" when="DURABLE_TARGET" paceMs="15000" />
+		<skill id="105" name="Freezing Strike" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="8000" maxLevel="55" />
+		<skill id="401" name="Judgment" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="223" name="Sting" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="289" name="Life Leech" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="59" />
+	</playstyle>
+
+	<playstyle classIds="107" name="Spectral Dancer">
+		<skill id="367" name="Dance of Medusa" use="CONTROL" when="PARTY_UNDER_ATTACK,SAFE_CONTROL_PACK" mode="PVP" mobsAtLeast="2" paceMs="8000" />
+		<skill id="402" name="Arrest" use="CONTROL" when="DEBUFF_MISSING" paceMs="8000" />
+		<skill id="105" name="Freezing Strike" use="CONTROL" when="PVP,DEBUFF_MISSING" paceMs="10000" />
+		<skill id="408" name="Demonic Blade Dance" use="DEBUFF" when="ENEMIES_NEAR,DEBUFF_MISSING,MP_ABOVE" mobsAtLeast="2" mpAbove="45" paceMs="12000" />
+		<skill id="122" name="Hex" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="84" name="Poison Blade Dance" use="AOE" when="ENEMIES_NEAR,DURABLE_TARGET,MP_ABOVE,DEBUFF_MISSING" mode="PVE" mobsAtLeast="3" mpAbove="60" paceMs="15000" />
+		<skill id="223" name="Sting" use="ROTATION" when="MP_ABOVE" mpAbove="45" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+	</playstyle>
+
+	<playstyle classIds="108" name="Ghost Hunter">
+		<skill id="447" name="Counterattack" use="PANIC" when="TARGET_FIGHTER,TARGET_CASTING,FOCUS_ON_ME" mode="PVP" paceMs="5000" />
+		<skill id="453" name="Escape Shackle" use="PANIC" when="SELF_ROOTED" paceMs="7000" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="334" name="Focus Skill Mastery" use="STANCE" when="PVP" />
+		<skill id="111" name="Ultimate Evasion" use="OPENER" when="PVP" />
+		<skill id="312" name="Vicious Stance" use="STANCE" when="ALWAYS" />
+		<skill id="111" name="Ultimate Evasion" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK" selfHpBelow="40" />
+		<skill id="30" name="Backstab" use="ROTATION" when="TARGET_BLUFFED,REAR" />
+		<skill id="358" name="Bluff" use="CONTROL" when="DEBUFF_MISSING,NOT_BEHIND" paceMs="8000" mode="PVP" />
+		<skill id="30" name="Backstab" use="ROTATION" when="REAR" />
+		<skill id="11" name="Trick" use="CONTROL" when="PVP,FOCUS_ON_ME" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="122" name="Hex" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="321" name="Blinding Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="263" name="Deadly Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="344" name="Lethal Blow" use="ROTATION" when="ALWAYS" />
+		<skill id="358" name="Bluff" use="CONTROL" when="DEBUFF_MISSING,FOCUS_ON_ME,DURABLE_TARGET" paceMs="8000" mode="PVE" />
+		<skill id="412" name="Sand Bomb" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="96" name="Bleed" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="45" />
+		<skill id="223" name="Sting" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="70" name="Drain Health" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="16" name="Mortal Blow" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="109" name="Ghost Sentinel">
+		<skill id="334" name="Focus Skill Mastery" use="STANCE" when="PVP" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="6000" mode="PVE" />
+		<skill id="101" name="Stunning Shot" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" mode="PVP" />
+		<skill id="122" name="Hex" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="129" name="Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="115" name="Power Break" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="354" name="Hamstring Shot" use="CONTROL" when="FOCUS_ON_ME,DEBUFF_MISSING" paceMs="8000" mode="PVE" />
+		<skill id="354" name="Hamstring Shot" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="314" name="Fatal Counter" use="ROTATION" when="SELF_HP_BELOW" selfHpBelow="45" paceMs="3500" />
+		<skill id="369" name="Evade Shot" use="ROTATION" when="FOCUS_ON_ME,RANGE_MAX,SELF_ABNORMAL_FREE" maxRange="450" paceMs="6000" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="DURABLE_TARGET,MP_ABOVE" mode="PVE" mpAbove="45" attackAfterMs="1800" />
+		<skill id="19" name="Double Shot" use="ROTATION" when="ALWAYS" mode="PVP" attackAfterMs="800" />
+		<skill id="343" name="Lethal Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" />
+		<skill id="56" name="Power Shot" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" paceMs="4000" />
+	</playstyle>
+
+	<playstyle classIds="110" name="Storm Screamer">
+		<skill id="1417" name="Aura Flash" use="AOE" when="ENEMIES_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="2" maxRange="200" mpAbove="30" mode="PVP" />
+		<skill id="1417" name="Aura Flash" use="AOE" when="MOBS_NEAR,RANGE_MAX,MP_ABOVE" mobsAtLeast="3" maxRange="200" mpAbove="35" mode="PVE" />
+		<skill id="1338" name="Arcane Chaos" use="DEBUFF" when="TARGET_MAGE,TARGET_BUFFED,DEBUFF_MISSING,MP_ABOVE" mpAbove="35" paceMs="14000" mode="PVP" />
+		<skill id="1267" name="Shadow Flare" use="ROTATION" when="TARGET_HP_BELOW,MP_ABOVE" hpBelow="35" mpAbove="25" />
+		<skill id="1148" name="Death Spike" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1343" name="Dark Vortex" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET,MP_ABOVE" mpAbove="35" paceMs="12000" />
+		<skill id="1159" name="Curse Death Link" use="ROTATION" when="SELF_HP_ABOVE,SELF_HP_BELOW,MP_ABOVE" selfHpAbove="25" selfHpBelow="55" mpAbove="20" />
+		<skill id="1341" name="Wind Vortex" use="OPENER" when="DEBUFF_MISSING,ONCE_PER_TARGET" mode="PVP" />
+		<skill id="337" name="Arcane Power" use="STANCE" when="PVP" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1074" name="Surrender To Wind" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1176" name="Tempest" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" maxLevel="45" />
+		<skill id="1239" name="Hurricane" use="ROTATION" when="ALWAYS" />
+		<skill id="1064" name="Silence" use="CONTROL" when="TARGET_MAGE,DEBUFF_MISSING" paceMs="10000" mode="PVP" />
+		<skill id="1064" name="Silence" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="10000" mode="PVE" />
+		<skill id="1160" name="Slow" use="CONTROL" when="TARGET_FIGHTER,DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="1160" name="Slow" use="CONTROL" when="DEBUFF_MISSING,DURABLE_TARGET" paceMs="8000" mode="PVE" />
+		<skill id="1234" name="Vampiric Claw" use="ROTATION" when="SELF_HP_BELOW,MP_ABOVE" selfHpBelow="72" mpAbove="20" />
+		<skill id="1178" name="Twister" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="30" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="111" name="Spectral Master">
+		<skill id="1351" name="Mage Bane" use="CONTROL" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="25" paceMs="8000" mode="PVP" />
+		<skill id="1380" name="Betray" use="CONTROL" when="TARGET_SERVITOR,DEBUFF_MISSING,MP_ABOVE" mpAbove="25" paceMs="9000" mode="PVP" />
+		<skill id="338" name="Arcane Agility" use="STANCE" when="PVP" />
+		<skill id="1262" name="Transfer Pain" use="STANCE" when="PVP,SERVITOR_READY,MP_ABOVE" mpAbove="25" />
+		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
+		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1181" name="Flame Strike" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="1266" name="Shadow Spark" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1178" name="Twister" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="1184" name="Ice Bolt" use="ROTATION" when="MP_ABOVE" mpAbove="20" />
+		<skill id="1177" name="Wind Strike" use="ROTATION" when="ALWAYS" />
+	</playstyle>
+
+	<playstyle classIds="112" name="Shillien Saint">
+		<skill id="1395" name="Erase" use="CONTROL" when="TARGET_SERVITOR,MP_ABOVE" mpAbove="40" paceMs="10000" mode="PVP" />
+		<skill id="1358" name="Block Shield" use="DEBUFF" when="DISPELLABLE_BUFF,MP_ABOVE" mpAbove="40" paceMs="9000" mode="PVP" />
+		<skill id="1398" name="Mana Burn" use="CONTROL" when="TARGET_MAGE,MP_ABOVE" mode="PVP" mpAbove="75" paceMs="16000" />
+		<skill id="1031" name="Disrupt Undead" use="ROTATION" when="TARGET_UNDEAD,MP_ABOVE" mode="PVE" mpAbove="75" maxLevel="39" />
+	</playstyle>
+
+	<playstyle classIds="113" name="Titan">
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="256" name="Accuracy" use="STANCE" when="PVP" />
+		<skill id="335" name="Fortitude" use="STANCE" when="PVP" />
+		<skill id="420" name="Zealot" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="176" name="Frenzy" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="139" name="Guts" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="FRENZY_OR_GUTS" />
+		<skill id="121" name="Battle Roar" use="PANIC" when="NO_FRENZY_OR_GUTS,SELF_HP_BELOW" selfHpBelow="40" />
+		<skill id="347" name="Earthquake" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="320" name="Wrath" use="AOE" when="TARGET_HAS_CP" mode="PVP" />
+		<skill id="36" name="Whirlwind" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+		<skill id="315" name="Crush of Doom" use="ROTATION" when="ALWAYS" />
+		<skill id="362" name="Armor Crush" use="ROTATION" when="ALWAYS" />
+		<skill id="190" name="Fatal Strike" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="260" name="Hammer Crush" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="255" name="Power Smash" use="ROTATION" when="MP_ABOVE" mpAbove="35" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="114" name="Grand Khavatari">
+		<skill id="420" name="Zealot" use="LIMIT" when="SELF_ABNORMAL_FREE" />
+		<skill id="222" name="Fist Fury" use="STANCE" when="ALWAYS" />
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="335" name="Fortitude" use="STANCE" when="PVP" />
+		<skill id="340" name="Riposte Stance" use="STANCE" when="PVP,TARGET_FIGHTER" />
+		<skill id="443" name="Force Barrier" use="PANIC" when="SELF_HP_BELOW,UNDER_ATTACK,CHARGES" selfHpBelow="20" chargesAtLeast="4" />
+		<skill id="292" name="Bison Spirit Totem" use="LIMIT" when="BISON_BONUS" />
+		<skill id="425" name="Hawk Spirit Totem" use="STANCE" when="ALWAYS" minLevel="74" />
+		<skill id="282" name="Puma Spirit Totem" use="STANCE" when="ALWAYS" minLevel="40" />
+		<skill id="35" name="Force Storm" use="AOE" when="MOBS_NEAR,CHARGES" mobsAtLeast="3" chargesAtLeast="2" />
+		<skill id="17" name="Force Burst" use="AOE" when="MOBS_NEAR,CHARGES" mobsAtLeast="2" chargesAtLeast="2" />
+		<skill id="284" name="Hurricane Assault" use="ROTATION" when="CHARGES" chargesAtLeast="2" />
+		<skill id="81" name="Punch of Doom" use="ROTATION" when="ALWAYS" />
+		<skill id="281" name="Soul Breaker" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+		<skill id="280" name="Burning Fist" use="ROTATION" when="MP_ABOVE" mpAbove="35" />
+		<skill id="50" name="Focused Force" use="ROTATION" when="CHARGES_BELOW" chargesBelow="5" />
+		<skill id="346" name="Raging Force" use="ROTATION" when="CHARGES_BELOW" chargesBelow="7" />
+		<skill id="54" name="Force Blaster" use="ROTATION" when="CHARGES,RANGE_MIN" chargesAtLeast="1" minRange="120" />
+		<skill id="120" name="Stunning Fist" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" maxLevel="59" />
+		<skill id="95" name="Cripple" use="CONTROL" when="DEBUFF_MISSING" paceMs="8000" mode="PVP" />
+		<skill id="29" name="Iron Punch" use="ROTATION" when="MP_ABOVE" mpAbove="40" maxLevel="45" />
+	</playstyle>
+
+	<playstyle classIds="115" name="Dominator">
+		<skill id="1001" name="Soul Cry" use="STANCE" when="PVP" />
+		<skill id="1283" name="Soul Guard" use="STANCE" when="PVP" />
+		<skill id="1366" name="Seal of Despair" use="DEBUFF" when="ENEMIES_NEAR,DEBUFF_MISSING,RANGE_MAX" mobsAtLeast="2" maxRange="200" mode="PVP" />
+		<skill id="1246" name="Seal of Silence" use="CONTROL" when="TARGET_MAGE,DEBUFF_MISSING,RANGE_MAX" maxRange="200" paceMs="10000" mode="PVP" />
+		<skill id="1248" name="Seal of Suspension" use="DEBUFF" when="DEBUFF_MISSING,RANGE_MAX" maxRange="200" paceMs="14000" mode="PVP" />
+		<skill id="1104" name="Seal of Winter" use="DEBUFF" when="NOT_RAID,MOBS_NEAR,DEBUFF_MISSING,MP_ABOVE" mobsAtLeast="3" mpAbove="45" paceMs="10000" mode="PVE" />
+		<skill id="1208" name="Seal of Binding" use="CONTROL" when="NOT_RAID,MOBS_NEAR,UNDER_ATTACK,DEBUFF_MISSING" mobsAtLeast="3" paceMs="12000" mode="PVE" />
+		<skill id="1107" name="Frost Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1100" name="Chill Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1095" name="Venom" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1245" name="Steal Essence" use="ROTATION" when="SELF_HP_BELOW,MP_ABOVE" mpAbove="45" mode="PVE" selfHpBelow="75" />
+		<skill id="1245" name="Steal Essence" use="ROTATION" when="MP_ABOVE" mpAbove="30" mode="PVP" />
+		<skill id="1090" name="Life Drain" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+	</playstyle>
+
+	<playstyle classIds="116" name="Doomcryer">
+		<skill id="1001" name="Soul Cry" use="STANCE" when="PVP" />
+		<skill id="1244" name="Freezing Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1107" name="Frost Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1100" name="Chill Flame" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1095" name="Venom" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
+		<skill id="1245" name="Steal Essence" use="ROTATION" when="SELF_HP_BELOW,MP_ABOVE" mpAbove="45" mode="PVE" selfHpBelow="75" />
+		<skill id="1245" name="Steal Essence" use="ROTATION" when="MP_ABOVE" mpAbove="30" mode="PVP" />
+		<skill id="1090" name="Life Drain" use="ROTATION" when="MP_ABOVE" mpAbove="30" />
+	</playstyle>
+
+	<playstyle classIds="117" name="Fortune Seeker">
+		<skill id="302" name="Spoil Festival" use="AOE" when="MOBS_UNSPOILED" mobsAtLeast="2" mode="PVE" />
+		<skill id="348" name="Spoil Crush" use="ROTATION" when="NOT_SPOILED" minLevel="76" mode="PVE" />
+		<skill id="254" name="Spoil" use="ROTATION" when="NOT_SPOILED" mode="PVE" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" />
+		<skill id="260" name="Hammer Crush" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" />
+		<skill id="362" name="Armor Crush" use="ROTATION" when="ALWAYS" />
+		<skill id="347" name="Earthquake" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="320" name="Wrath" use="AOE" when="TARGET_HAS_CP" mode="PVP" />
+		<skill id="36" name="Whirlwind" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="422" name="Polearm Accuracy" use="STANCE" when="PVP" />
+		<skill id="340" name="Riposte Stance" use="STANCE" when="PVP,TARGET_FIGHTER" />
+	</playstyle>
+
+	<playstyle classIds="118" name="Maestro">
+		<skill id="254" name="Spoil" use="DEBUFF" when="NOT_SPOILED" />
+		<skill id="424" name="War Frenzy" use="STANCE" when="PVP" />
+		<skill id="422" name="Polearm Accuracy" use="STANCE" when="PVP" />
+		<skill id="340" name="Riposte Stance" use="STANCE" when="PVP,TARGET_FIGHTER" />
+		<skill id="260" name="Hammer Crush" use="CONTROL" when="DEBUFF_MISSING" paceMs="5000" />
+		<skill id="362" name="Armor Crush" use="ROTATION" when="ALWAYS" />
+		<skill id="347" name="Earthquake" use="AOE" when="MOBS_NEAR" mobsAtLeast="3" />
+		<skill id="320" name="Wrath" use="AOE" when="TARGET_HAS_CP" mode="PVP" />
+		<skill id="36" name="Whirlwind" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" />
+		<skill id="100" name="Stun Attack" use="CONTROL" when="DEBUFF_MISSING" paceMs="6000" maxLevel="45" />
+		<skill id="245" name="Wild Sweep" use="AOE" when="MOBS_NEAR" mobsAtLeast="2" maxLevel="45" />
+	</playstyle>
 </list>

@@ -1056,6 +1056,11 @@ final class PhantomPartyMembership
 	{
 		final Player npc = state.npc;
 		restoreAutoSkills(state); // a released friend resumes ambient life with its full AutoUse kit back
+		if (state.lowHpWait)
+		{
+			state.lowHpWait = false;
+			npc.getAutoPlaySettings().setAutoPotionPercent(state.potionPercentBefore); // FPC-773: its potions back
+		}
 		// If this member was its camp's puller, clear the role so no one keeps a dangling pull run pointed at it.
 		final Camp camp = (state.owner == null) ? null : _mgr._camps.get(state.owner.getObjectId());
 		if ((camp != null) && (camp.pullerId == npc.getObjectId()))

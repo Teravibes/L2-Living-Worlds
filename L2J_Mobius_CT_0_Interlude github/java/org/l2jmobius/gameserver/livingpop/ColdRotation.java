@@ -292,6 +292,26 @@ public final class ColdRotation
 	 * @param body the bot's body
 	 * @return those skills
 	 */
+	/** FPC-772 conditions that never hold for a self buff at a boss someone else holds: a player target, a pack, a cast, a root, low HP. */
+	private static final java.util.EnumSet<org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond> NOT_AT_A_BOSS = java.util.EnumSet.of(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.ENEMIES_NEAR, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.SAFE_CONTROL_PACK, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.TARGET_MAGE, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.TARGET_HAS_CP, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.TARGET_SERVITOR, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.TARGET_CASTING, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.SELF_ROOTED, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.NOT_RAID, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.FRENZY_OR_GUTS, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.BISON_BONUS, org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.PARTY_UNDER_ATTACK);
+
+	/** @return whether a self entry could fire at a boss someone else holds (FPC-772: not a PvP entry, none of {@link #NOT_AT_A_BOSS}) */
+	private static boolean bossSelfBuff(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.PlayEntry entry)
+	{
+		if (entry.mode == org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Mode.PVP)
+		{
+			return false;
+		}
+		for (org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond cond : entry.conds)
+		{
+			if (NOT_AT_A_BOSS.contains(cond))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public static java.util.List<Skill> playstyleSelfBuffs(Player body)
 	{
 		final PlayerClass playerClass = PlayerClass.getPlayerClass(body.getPlayerClass().getId());
@@ -311,7 +331,7 @@ public final class ColdRotation
 				continue;
 			}
 			final org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Use use = entry.use;
-			if ((use == org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Use.PULL) || (use == org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Use.LIMIT) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.SELF_HP_BELOW) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.MOBS_NEAR) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.MOBS_UNSPOILED) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.PVP) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.FOCUS_ON_ME) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.TARGET_FIGHTER) || (entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.SHIELD) && !shield))
+			if ((use == org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Use.PULL) || (use == org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Use.LIMIT) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.SELF_HP_BELOW) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.MOBS_NEAR) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.MOBS_UNSPOILED) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.PVP) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.FOCUS_ON_ME) || entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.TARGET_FIGHTER) || (entry.conds.contains(org.l2jmobius.gameserver.data.xml.PhantomPlaystyleData.Cond.SHIELD) && !shield) || !bossSelfBuff(entry))
 			{
 				continue;
 			}

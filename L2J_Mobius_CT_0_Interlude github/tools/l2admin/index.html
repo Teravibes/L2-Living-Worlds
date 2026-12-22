@@ -8395,8 +8395,14 @@ const PS_CONDS = {
   ALWAYS:null, TARGET_HP_BELOW:"hpBelow", TARGET_HP_ABOVE:"hpAbove", SELF_HP_BELOW:"selfHpBelow",
   MP_ABOVE:"mpAbove", MOBS_NEAR:"mobsAtLeast", MOBS_UNSPOILED:"mobsAtLeast", REAR:null, CHARGES:"chargesAtLeast",
   CHARGES_BELOW:"chargesBelow", DEBUFF_MISSING:null, SELF_ABNORMAL_FREE:null, NOT_SPOILED:null,
-  DURABLE_TARGET:null, HEALER_READY:null, ONCE_PER_TARGET:null, UNDER_ATTACK:null, PVP:null, FOCUS_ON_ME:null, TARGET_FIGHTER:null, SHIELD:null
+  DURABLE_TARGET:null, HEALER_READY:null, ONCE_PER_TARGET:null, UNDER_ATTACK:null, PVP:null, FOCUS_ON_ME:null, TARGET_FIGHTER:null, SHIELD:null,
+  SELF_HP_ABOVE:"selfHpAbove", RANGE_MIN:"minRange", RANGE_MAX:"maxRange", ENEMIES_NEAR:"mobsAtLeast", SAFE_CONTROL_PACK:"mobsAtLeast",
+  TARGET_CASTING:null, NOT_RAID:null, SELF_ROOTED:null, TARGET_HAS_CP:null, TARGET_SERVITOR:null, TARGET_BLUFFED:null, NOT_BEHIND:null,
+  TARGET_BUFFED:null, DISPELLABLE_BUFF:null, PARTY_UNDER_ATTACK:null, TARGET_MAGE:null, SERVITOR_READY:null, TARGET_UNDEAD:null,
+  FRENZY_OR_GUTS:null, NO_FRENZY_OR_GUTS:null, BISON_BONUS:null
 };
+// Which fights an entry is for (the skill's mode attribute; empty = both).
+const PS_MODES = ["BOTH","PVE","PVP"];
 const PS_COND_TEXT = {
   ALWAYS:"always", TARGET_HP_BELOW:"target below {v}% HP", TARGET_HP_ABOVE:"target above {v}% HP",
   SELF_HP_BELOW:"below {v}% own HP", MP_ABOVE:"above {v}% own MP", MOBS_NEAR:"{v}+ mobs near",
@@ -8404,7 +8410,14 @@ const PS_COND_TEXT = {
   DEBUFF_MISSING:"its slot is free", SELF_ABNORMAL_FREE:"own slot is free", NOT_SPOILED:"target not spoiled",
   DURABLE_TARGET:"target is durable", HEALER_READY:"a healer is ready",
   ONCE_PER_TARGET:"once per target", UNDER_ATTACK:"while under attack",
-  PVP:"against a player", FOCUS_ON_ME:"target has us selected", TARGET_FIGHTER:"target is a fighter class", SHIELD:"a shield is equipped"
+  PVP:"against a player", FOCUS_ON_ME:"target has us selected", TARGET_FIGHTER:"target is a fighter class", SHIELD:"a shield is equipped",
+  SELF_HP_ABOVE:"above {v}% own HP", RANGE_MIN:"at least {v} away", RANGE_MAX:"at most {v} away", ENEMIES_NEAR:"{v}+ enemies in the area",
+  SAFE_CONTROL_PACK:"{v}+ enemies, no bystanders", TARGET_CASTING:"target is casting", NOT_RAID:"target is not a raid",
+  SELF_ROOTED:"while rooted", TARGET_HAS_CP:"target has CP", TARGET_SERVITOR:"target is a servitor", TARGET_BLUFFED:"target is bluffed",
+  NOT_BEHIND:"not from behind", TARGET_BUFFED:"target has a buff to cancel", DISPELLABLE_BUFF:"target has a buff this skill removes",
+  PARTY_UNDER_ATTACK:"target attacks a party mate", TARGET_MAGE:"target is a mage class", SERVITOR_READY:"own servitor is out",
+  TARGET_UNDEAD:"target is undead", FRENZY_OR_GUTS:"Frenzy or Guts is up", NO_FRENZY_OR_GUTS:"knows no Frenzy or Guts",
+  BISON_BONUS:"Spirit of Bison at 60% HP or less"
 };
 
 // Skills the party manager casts with its own threat/survival/CC/support logic. Listing one here
@@ -8416,8 +8429,8 @@ const PS_MANAGER_OWNED = {
 };
 
 // House attribute order, matching the hand-written file.
-const PS_ATTR_ORDER = ["id","name","use","when","hpBelow","hpAbove","selfHpBelow","mpAbove",
-  "mobsAtLeast","chargesAtLeast","chargesBelow","minLevel","maxLevel","paceMs","attackAfterMs"];
+const PS_ATTR_ORDER = ["id","name","use","when","hpBelow","hpAbove","selfHpBelow","selfHpAbove","mpAbove",
+  "mobsAtLeast","chargesAtLeast","chargesBelow","minRange","maxRange","minLevel","maxLevel","paceMs","attackAfterMs","mode"];
 // Auto Attack window bounds (attackAfterMs), matching PhantomPlaystyleData and the XSD.
 const PS_AA_MIN = 250, PS_AA_MAX = 10000, PS_AA_DEFAULT = 2000;
 // Roles the engine never gives an Auto Attack window (casters would stand idle or walk into melee).
@@ -8793,6 +8806,7 @@ function psValidate(ps){
     if (def && ids.length && psEarliest(ps, id) == null)
       add(label + "no class in this lineage ever learns it.", true, i);
     if (PS_USES.indexOf(e.attrs.use) < 0) add(label + "unknown use '" + (e.attrs.use || "") + "'.", true, i);
+    if (e.attrs.mode && PS_MODES.indexOf(String(e.attrs.mode).toUpperCase()) < 0) add(label + "unknown mode '" + e.attrs.mode + "' (BOTH, PVE or PVP).", true, i);
     (e.attrs.when || "ALWAYS").split(",").forEach(tok => {
       const t = tok.trim().toUpperCase();
       if (t && !(t in PS_CONDS)) add(label + "unknown condition '" + tok.trim() + "'.", true, i);
@@ -8814,7 +8828,7 @@ function psValidate(ps){
   // Otherwise parking empties AutoUse and the member fights with nothing (the engine's fail-safe
   // catches it at runtime, but the data is still wrong).
   ids.forEach(cid => {
-    if (!psState.idx.trees[cid]) return;
+    if (!psState.idx.trees[cid] || PS_SUPPORT_CLASSES.has(cid)) return;
     PS_COVERAGE_LEVELS.forEach(lv => {
       if (psDepth(cid) !== psTierForLevel(lv)) return;
       const learn = psLearnLevels(cid);
@@ -9027,7 +9041,7 @@ function psWhenText(attrs){
     const tpl = PS_COND_TEXT[t] || t;
     const param = PS_CONDS[t];
     return tpl.replace("{v}", param ? (attrs[param] != null ? attrs[param] : "?") : "");
-  }).join(", ");
+  }).join(", ") + ({PVE:" (monsters only)", PVP:" (players only)"}[String(attrs.mode || "").toUpperCase()] || "");
 }
 
 function psRenderRows(){
@@ -9148,7 +9162,10 @@ function psRowEditor(ps, e, i){
   const num = (key, label, ph) => '<div class="ps-f"><label>' + label + '</label>' +
     '<input type="number" data-k="' + key + '" value="' + escapeHtml(e.attrs[key] || "") + '" placeholder="' + (ph||"") + '"></div>';
 
-  wrap.innerHTML = '<div class="ps-grid">' + useSel + num("minLevel","Min level","1") +
+  const modeSel = '<div class="ps-f"><label>Fights</label><select id="psMode">' +
+    PS_MODES.map(m => '<option' + (m === ((e.attrs.mode || "BOTH").toUpperCase()) ? " selected" : "") + '>' + m + '</option>').join("") +
+    '</select></div>';
+  wrap.innerHTML = '<div class="ps-grid">' + useSel + modeSel + num("minLevel","Min level","1") +
     num("maxLevel","Max level","80") + num("paceMs","Skill repeat floor (ms)","default") +
     ((e.attrs.use || "ROTATION") === "ROTATION"
       ? '<div class="ps-f"><label>Auto Attack after (seconds)</label><input type="number" id="psAA" min="' + (PS_AA_MIN/1000) +
@@ -9190,6 +9207,7 @@ function psRowEditor(ps, e, i){
     if (ev.target.value !== "ROTATION") delete e.attrs.attackAfterMs; // the window only exists after ROTATION skills
     psSetAttr(ps, i, "use", ev.target.value);
   };
+  wrap.querySelector("#psMode").onchange = (ev) => psSetAttr(ps, i, "mode", ev.target.value === "BOTH" ? "" : ev.target.value);
   const aaIn = wrap.querySelector("#psAA");
   if (aaIn) aaIn.onchange = () => {
     const v = aaIn.value.trim();

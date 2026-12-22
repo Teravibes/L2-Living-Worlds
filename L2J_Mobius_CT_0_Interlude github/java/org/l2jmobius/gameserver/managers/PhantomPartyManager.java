@@ -692,6 +692,8 @@ public class PhantomPartyManager
 		long pendingSince; // spawn time; despawn if never invited within RECRUIT_TIMEOUT
 		boolean olympiadHeld; // waiting while the owner is in an Olympiad match; rejoins the owner's party after it
 		long graceUntil;
+		boolean lowHpWait; // FPC-773: letting its HP fall into a limit skill's gate (no potions, healers hold off)
+		int potionPercentBefore; // its auto potion percent before that, put back after
 		List<Skill> buffs; // lazy
 		List<Skill> knownBuffs; // every buff it knows, before module buff filters: an explicit "give me X" request may use any of them
 		List<Skill> fastHealKit; // lazy (known 2s-cast heals, best first); emergencyHeal() picks the strongest affordable
@@ -1951,6 +1953,7 @@ public class PhantomPartyManager
 	{
 		final Player npc = state.npc;
 		final Player owner = state.owner;
+		lowHpSkillHold(state);
 		if (PhantomClassRecovery.tick(npc, state.play,
 			FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER && !partyUnderAttack(state) && !raidEngaged(state) && !npc.isInCombat() && !owner.isInCombat()
 			&& (npc.calculateDistance2D(owner) <= SUPPORT_RANGE) && (System.currentTimeMillis() >= state.noSitUntil)
@@ -3776,6 +3779,42 @@ public class PhantomPartyManager
 	void supportTick(Member state, long now)
 	{
 		phantomPartySupport().supportTick(state, now);
+	}
+
+	/**
+	 * FPC-773: a party bot with a ready healer, in a fight that needs it, lets its HP fall into its Frenzy, Guts or Zealot gate: its auto
+	 * potion is off until the skill is up or the wait ends, and the party's healers leave it ({@link #lowHpWaiting}).
+	 */
+	private void lowHpSkillHold(Member state)
+	{
+		final Player npc = state.npc;
+		final boolean waiting = state.partied && !npc.isDead() && (npc.getTarget() instanceof Monster focus) && healerReady(state) && (PhantomPlaystyleEngine.lowHpSkillToWaitFor(npc, focus, state.play, state.role.name()) != null);
+		if (waiting)
+		{
+			if (!state.lowHpWait)
+			{
+				state.lowHpWait = true;
+				state.potionPercentBefore = npc.getAutoPlaySettings().getAutoPotionPercent();
+				dbg("LOW HP SKILL '" + npc.getName() + "' lets its HP fall for its limit skill at " + Math.round(npc.getCurrentHpPercent()) + "%");
+			}
+			npc.getAutoPlaySettings().setAutoPotionPercent(0); // every tick: a potion switch elsewhere must not put it back mid-wait
+		}
+		else if (state.lowHpWait)
+		{
+			state.lowHpWait = false;
+			npc.getAutoPlaySettings().setAutoPotionPercent(state.potionPercentBefore);
+		}
+	}
+
+	/**
+	 * FPC-773: whether this party bot is letting its HP fall into a limit skill's gate, so healers leave it.
+	 * @param member the party member
+	 * @return whether it is waiting
+	 */
+	public boolean lowHpWaiting(Player member)
+	{
+		final Member state = (member == null) ? null : _members.get(member.getObjectId());
+		return (state != null) && state.lowHpWait && !member.isDead();
 	}
 
 	/** See {@link PhantomPartySupport#healCovered}. */

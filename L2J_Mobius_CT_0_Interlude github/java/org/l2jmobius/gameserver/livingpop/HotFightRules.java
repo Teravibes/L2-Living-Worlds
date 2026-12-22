@@ -107,6 +107,11 @@ public final class HotFightRules
 	public static final double RUN_SPEED_MARGIN = 1.05;
 	/** FPC-765: no second run from the same monster within this. */
 	public static final long RUN_AGAIN_MS = 30_000L;
+	/** FPC-771: steps back per monster when the bot is clearly faster (half again its speed), and the usual count. */
+	public static final int KITE_STEPS_SLOW = 6;
+	public static final int KITE_STEPS = 3;
+	/** FPC-771: how much faster than the monster counts as clearly faster. */
+	public static final double KITE_SLOW_RATIO = 1.5;
 	/** The shortest step back worth taking. */
 	public static final int MIN_STEP = 100;
 
@@ -263,6 +268,22 @@ public final class HotFightRules
 	 * @param sameTarget whether the last run was from this same monster
 	 * @return whether it may run now
 	 */
+	/**
+	 * FPC-771: how many steps back a solo V2 bow user or caster takes from one melee monster. A monster as fast as the bot catches it while
+	 * it steps, so stepping back only throws away shots and casts; a clearly slower one gives room for more.
+	 * @param botSpeed the bot's run speed
+	 * @param monsterSpeed the monster's run speed
+	 * @return steps back, 0 for none
+	 */
+	public static int kiteSteps(double botSpeed, double monsterSpeed)
+	{
+		if (!outruns(botSpeed, monsterSpeed))
+		{
+			return 0;
+		}
+		return (botSpeed >= (monsterSpeed * KITE_SLOW_RATIO)) ? KITE_STEPS_SLOW : KITE_STEPS;
+	}
+
 	public static boolean mayRunAgain(long sinceLastRunMs, boolean sameTarget)
 	{
 		return !sameTarget || (sinceLastRunMs < 0) || (sinceLastRunMs >= RUN_AGAIN_MS);

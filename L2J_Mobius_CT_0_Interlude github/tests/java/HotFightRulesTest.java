@@ -59,6 +59,10 @@ public class HotFightRulesTest
 		check("no second run from the same monster soon", !HotFightRules.mayRunAgain(5_000L, true));
 		check("a second run from another monster", HotFightRules.mayRunAgain(5_000L, false));
 		check("a second run from the same monster later", HotFightRules.mayRunAgain(HotFightRules.RUN_AGAIN_MS, true));
+		// FPC-771: kiting only from monsters it outruns, more steps from clearly slower ones.
+		check("no steps back from a monster as fast", HotFightRules.kiteSteps(126, 126) == 0);
+		check("usual steps back from a slightly slower one", HotFightRules.kiteSteps(126, 110) == HotFightRules.KITE_STEPS);
+		check("more steps back from a clearly slower one", HotFightRules.kiteSteps(126, 70) == HotFightRules.KITE_STEPS_SLOW);
 
 		check("no potions, no heal", HotFightRules.potionHeal(20, 15, 0, 60) == 0);
 		check("a 10 s fight drinks one", HotFightRules.potionHeal(20, 15, 5, 10) == (20 * 10));

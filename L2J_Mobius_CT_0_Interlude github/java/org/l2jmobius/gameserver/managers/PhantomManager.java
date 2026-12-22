@@ -1213,6 +1213,11 @@ public class PhantomManager implements IXmlReader
 		volatile boolean livingIdle;
 		// The module revives this dead Living Population bot in a town like a player (the ad-hoc revive in place stands aside).
 		volatile boolean livingDeathClaimed;
+		// Hot raid parties (HotRaids): this living bot leads a live raid party. Phase 1 holds at the staging point (no hunt, no roam, rests),
+		// phase 2 fights the boss; the hunter ticks leave the rest of the hunt alone while either is set (PhantomHunterDriver.raidLead).
+		volatile int livingRaidBossOid;
+		volatile int livingRaidPhase;
+		volatile long livingRaidSince;
 		PhantomPlaystyleEngine.PlayState play; // hunter-owned playstyle runtime (null until this fighter is parked; see parkHunterPlaystyle)
 		PhantomPlaystyleEngine.PlayState sweepPlay; // cast state for Sweeper when the controller does not own the playstyle (it spoils through AutoUse)
 		boolean playstyleParked; // this fighter's offensive AutoUse was handed to the playstyle engine (restored on teardown/adopt)
@@ -1890,6 +1895,59 @@ public class PhantomManager implements IXmlReader
 	public void livingSit(Player phantom, boolean sit)
 	{
 		phantomLivingAdapter().livingSit(phantom, sit);
+	}
+
+	/**
+	 * Hot raid parties (HotRaids): puts a living party leader in raid mode or takes it out. Game thread.
+	 * @param leader the hot leader
+	 * @param bossOid the raid boss's object id (0 with phase 0)
+	 * @param phase {@link org.l2jmobius.gameserver.livingpop.HotRaidParties#PHASE_HOLD}, {@code PHASE_FIGHT} or {@code PHASE_NONE}
+	 */
+	public void livingRaidLead(Player leader, int bossOid, int phase)
+	{
+		final PhantomData data = (leader == null) ? null : _phantoms.get(leader.getObjectId());
+		if (data == null)
+		{
+			return;
+		}
+		final boolean was = data.livingRaidPhase != 0;
+		data.livingRaidBossOid = (phase == 0) ? 0 : bossOid;
+		data.livingRaidPhase = phase;
+		data.livingRaidSince = System.currentTimeMillis();
+		data.claimedOid = 0;
+		data.huntPauseUntil = 0;
+		data.dormant = false; // a raid party fights wherever the players are
+		data.dispersing = false;
+		if (phase == 0)
+		{
+			if (was && data.resting)
+			{
+				phantomHunterDriver().endRest(leader);
+				data.resting = false;
+			}
+			data.home = new org.l2jmobius.gameserver.model.Location(leader.getX(), leader.getY(), leader.getZ()); // its hunt goes on from here until it is sent home
+		}
+		else if (phase == 1)
+		{
+			leader.setTarget(null);
+			leader.abortAttack();
+			leader.getAI().setIntention(org.l2jmobius.gameserver.ai.Intention.IDLE);
+		}
+	}
+
+	/**
+	 * Hot raid parties: the leader of a party of living bots starts the pull on the boss. Its target becomes the boss (the party AI's raid target) and
+	 * the party's acting tank, if one is in the party, is ordered to pull it as on a player's "engage". Game thread.
+	 * @return whether a tank member pulls (false: the leader pulls itself)
+	 */
+	public boolean livingRaidPull(Player leader, org.l2jmobius.gameserver.model.actor.Creature boss)
+	{
+		if ((leader == null) || (boss == null))
+		{
+			return false;
+		}
+		leader.setTarget(boss);
+		return PhantomPartyManager.getInstance().livingRaidPull(leader);
 	}
 
 	/** See {@link PhantomLivingAdapter#livingCastEscape}. */
@@ -4390,6 +4448,13 @@ public class PhantomManager implements IXmlReader
 				if ((data.livingBotId != 0) && (phantom.getAutoUseSettings().getAutoPotionItem() == 0))
 				{
 					livingPickPotion(phantom);
+				}
+
+				// The leader of a live raid party (HotRaids): no dormancy, roam, home or spot logic; it only rests at the staging point.
+				if ((data.livingRaidPhase != 0) && !data.livingIdle)
+				{
+					phantomHunterDriver().raidRest(phantom, data);
+					continue;
 				}
 
 				// A Living Population bot that is traveling or in town is driven by the module, not by the hunter logic

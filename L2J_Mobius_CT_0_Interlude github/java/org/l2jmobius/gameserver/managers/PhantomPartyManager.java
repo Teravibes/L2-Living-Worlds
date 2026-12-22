@@ -3878,6 +3878,38 @@ public class PhantomPartyManager
 	 * @return whether this member tanks: a tank that is its owner's main tank. With allied parties the channel has
 	 *         several tanks; only the main one pulls and holds the boss, the others fight as melee until it falls.
 	 */
+	/**
+	 * Hot raid parties (HotRaids): the leader of a party of living bots takes no orders in chat, so the raid runtime gives its "engage" here. The
+	 * party's raid release is cleared (tank first) and its acting tank is ordered to pull the leader's target, as a player's "engage" does.
+	 * @param leader the living leader (the party's owner)
+	 * @return whether a member tank was ordered to pull
+	 */
+	public boolean livingRaidPull(Player leader)
+	{
+		if (leader == null)
+		{
+			return false;
+		}
+		clearRaidRelease(leader);
+		boolean tank = false;
+		for (Member state : _members.values())
+		{
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead())
+			{
+				continue;
+			}
+			state.rescueHold.clear();
+			state.holding = false;
+			if (actsAsTank(state))
+			{
+				state.pullOrdered = true;
+				state.pullSince = System.currentTimeMillis();
+				tank = true;
+			}
+		}
+		return tank;
+	}
+
 	boolean actsAsTank(Member state)
 	{
 		return (state.role == PartyRole.TANK) && (findTankState(state) == state);

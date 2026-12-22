@@ -814,7 +814,7 @@ final class PhantomHunterV2
 			final Player phantom = data.player;
 			try
 			{
-				if (phantom.isDead() || data.dormant || data.dispersing || data.livingIdle || data.eventHeld || data.classRecovering || (data.pvpTargetOid != 0) || (data.trainFleeUntil != 0) || phantom.isInsideZone(ZoneId.PEACE))
+				if (phantom.isDead() || data.dormant || data.dispersing || data.livingIdle || data.eventHeld || (data.livingRaidPhase != 0) || data.classRecovering || (data.pvpTargetOid != 0) || (data.trainFleeUntil != 0) || phantom.isInsideZone(ZoneId.PEACE))
 				{
 					continue;
 				}

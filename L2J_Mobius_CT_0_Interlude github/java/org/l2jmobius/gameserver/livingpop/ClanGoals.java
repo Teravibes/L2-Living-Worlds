@@ -385,11 +385,13 @@ public final class ClanGoals
 		static final String LOG = "log";
 		static final String REST = "rest";
 		static final String SHARE = "share";
+		static final String LENT = "lent";
 
 		private final Map<Integer, List<Goal>> _goals = new LinkedHashMap<>();
 		private final Map<Integer, Deque<LogLine>> _logs = new LinkedHashMap<>();
 		private final Map<String, Long> _resting = new LinkedHashMap<>(); // clan|kind|target|forBot -> not set again before (FPC-371)
 		private final Map<Integer, Set<Integer>> _shared = new LinkedHashMap<>(); // clan -> warehouse object ids the clan may hand out
+		private final Map<Integer, Set<Integer>> _lent = new LinkedHashMap<>(); // clan -> the marked ids that are players' deposits, lent while the leader shares gear (FPC-805)
 		private boolean _dirty;
 
 		/**
@@ -404,6 +406,39 @@ public final class ClanGoals
 			}
 		}
 
+		/**
+		 * Marks a player's deposit as the clan's to hand out while the leader shares the warehouse gear (FPC-805). Unlike {@link #share},
+		 * the mark is lent: {@link #unlendAll} takes it back when the leader turns sharing off. A piece already marked stays as it is.
+		 */
+		public synchronized void lend(int clanId, int objectId)
+		{
+			if (_shared.computeIfAbsent(clanId, id -> new LinkedHashSet<>()).add(objectId))
+			{
+				_lent.computeIfAbsent(clanId, id -> new LinkedHashSet<>()).add(objectId);
+				_dirty = true;
+			}
+		}
+
+		/** Takes back every lent mark of the clan: its players' deposits are no longer handed out (sharing turned off). */
+		public synchronized void unlendAll(int clanId)
+		{
+			final Set<Integer> lent = _lent.remove(clanId);
+			if ((lent == null) || lent.isEmpty())
+			{
+				return;
+			}
+			_dirty = true;
+			final Set<Integer> shared = _shared.get(clanId);
+			if (shared != null)
+			{
+				shared.removeAll(lent);
+				if (shared.isEmpty())
+				{
+					_shared.remove(clanId);
+				}
+			}
+		}
+
 		/** Forgets a marked item (it left the warehouse). */
 		public synchronized void unshare(int clanId, int objectId)
 		{
@@ -415,6 +450,11 @@ public final class ClanGoals
 				{
 					_shared.remove(clanId);
 				}
+			}
+			final Set<Integer> lent = _lent.get(clanId);
+			if ((lent != null) && lent.remove(objectId) && lent.isEmpty())
+			{
+				_lent.remove(clanId);
 			}
 		}
 
@@ -436,6 +476,11 @@ public final class ClanGoals
 				{
 					_shared.remove(clanId);
 				}
+			}
+			final Set<Integer> lent = _lent.get(clanId);
+			if ((lent != null) && lent.retainAll(present) && lent.isEmpty())
+			{
+				_lent.remove(clanId);
 			}
 		}
 
@@ -506,7 +551,7 @@ public final class ClanGoals
 		/** Forgets a clan that is gone. */
 		public synchronized void remove(int clanId)
 		{
-			_dirty |= (_goals.remove(clanId) != null) | (_logs.remove(clanId) != null) | (_shared.remove(clanId) != null) | _resting.keySet().removeIf(key -> key.startsWith(clanId + "|"));
+			_dirty |= (_goals.remove(clanId) != null) | (_logs.remove(clanId) != null) | (_shared.remove(clanId) != null) | (_lent.remove(clanId) != null) | _resting.keySet().removeIf(key -> key.startsWith(clanId + "|"));
 		}
 
 		public synchronized boolean dirty()
@@ -519,7 +564,7 @@ public final class ClanGoals
 			_dirty = false;
 		}
 
-		/** @param text the book's text so far; the goals, logs, marked items and rests are added as {@code goal|}, {@code log|}, {@code share|} and {@code rest|} lines */
+		/** @param text the book's text so far; the goals, logs, marked items and rests are added as {@code goal|}, {@code log|}, {@code share|} and {@code rest|} lines (a lent mark ends in {@code |lent}) */
 		public synchronized void encode(StringBuilder text)
 		{
 			for (Map.Entry<Integer, List<Goal>> clan : _goals.entrySet())
@@ -538,9 +583,10 @@ public final class ClanGoals
 			}
 			for (Map.Entry<Integer, Set<Integer>> clan : _shared.entrySet())
 			{
+				final Set<Integer> lent = _lent.getOrDefault(clan.getKey(), Set.of());
 				for (int objectId : clan.getValue())
 				{
-					text.append(SHARE).append('|').append(clan.getKey()).append('|').append(objectId).append('\n');
+					text.append(SHARE).append('|').append(clan.getKey()).append('|').append(objectId).append(lent.contains(objectId) ? "|" + LENT : "").append('\n');
 				}
 			}
 			final long now = LivingClock.now(); // the rests are set on the living clock (ClanGoalDirector)
@@ -583,11 +629,17 @@ public final class ClanGoals
 				}
 				return true;
 			}
-			if ((part.length == 3) && SHARE.equals(part[0]))
+			if (((part.length == 3) || (part.length == 4)) && SHARE.equals(part[0]))
 			{
 				try
 				{
-					_shared.computeIfAbsent(Integer.parseInt(part[1]), id -> new LinkedHashSet<>()).add(Integer.parseInt(part[2]));
+					final int clanId = Integer.parseInt(part[1]);
+					final int objectId = Integer.parseInt(part[2]);
+					_shared.computeIfAbsent(clanId, id -> new LinkedHashSet<>()).add(objectId);
+					if ((part.length == 4) && LENT.equals(part[3]))
+					{
+						_lent.computeIfAbsent(clanId, id -> new LinkedHashSet<>()).add(objectId);
+					}
 				}
 				catch (RuntimeException e)
 				{
@@ -621,6 +673,7 @@ public final class ClanGoals
 			_logs.clear();
 			_resting.clear();
 			_shared.clear();
+			_lent.clear();
 			_dirty = false;
 		}
 

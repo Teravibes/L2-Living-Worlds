@@ -96,6 +96,16 @@ public class PlayerClanRulesTest
 		old.decode(List.of("clan|9|WAREHOUSE|1"));
 		check("an old line has the server's tithe", !old.settings(9, null).ownTithe() && old.settings(9, null).share());
 		check("percent labels", PlayerClanRules.percentLabel(4).equals("4%") && PlayerClanRules.percentLabel(2.5).equals("2.5%"));
+		// FPC-812: the book is taken as saved when it is encoded, so a change made while the file is written stays dirty.
+		final Book race = new Book();
+		race.setSettings(5, new PlayerClanRules.Settings(LootMode.RETAIL, false));
+		final List<String> written = race.encodeForSave();
+		check("encoding for a save marks the book saved", !race.dirty() && !written.isEmpty());
+		race.setSettings(5, new PlayerClanRules.Settings(LootMode.SHARED, true));
+		check("a change made while the file is written is still to be saved", race.dirty());
+		race.encodeForSave();
+		race.unsaved();
+		check("a failed write leaves the book to be saved again", race.dirty());
 		check("a removed goal is gone", (book.removeGoal(8, other.id()) != null) && book.goals(8).isEmpty() && (book.removeGoal(8, other.id()) == null));
 
 		System.out.println("PlayerClanRulesTest: " + (checks - failures) + "/" + checks + " checks passed");

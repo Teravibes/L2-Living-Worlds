@@ -252,14 +252,19 @@ final class ClanGoalDirector
 				}
 				_ledger.keepShared(clanId, present);
 				final ColdLife.GearShop shop = life.gear();
-				if (desk.shares(clanId) && (shop != null))
+				if (!desk.shares(clanId))
 				{
-					// With the leader's setting on, every piece of gear in the warehouse is the clan's to hand out, a player's deposit too.
+					_ledger.unlendAll(clanId); // sharing off: the players' deposits lent while it was on are theirs again (FPC-805)
+				}
+				else if (shop != null)
+				{
+					// With the leader's setting on, every piece of gear in the warehouse is the clan's to hand out, a player's deposit too,
+					// lent only for as long as the setting stays on.
 					for (Item item : clan.getWarehouse().getItems())
 					{
 						if (!item.isStackable() && shop.wearable(item.getId()) && (shop.items().piece(item.getId()) != null))
 						{
-							_ledger.share(clanId, item.getObjectId());
+							_ledger.lend(clanId, item.getObjectId());
 						}
 					}
 				}
@@ -311,7 +316,7 @@ final class ClanGoalDirector
 		final List<String> state = new ArrayList<>();
 		if (goal.approach().buys())
 		{
-			final long[] bought = buyCapped(clan, goal.itemId(), missing, current, host, settings, now, "for the clan goal", desk.treasuryPercent());
+			final long[] bought = buyCapped(clan, goal.itemId(), missing, current, host, settings, now, "for the clan goal", passShare(clan, desk.treasuryPercent()));
 			current = current.spending(bought[1]);
 			if (bought[0] > 0L)
 			{
@@ -364,12 +369,17 @@ final class ClanGoalDirector
 		PlayerClanRules.Goal current = goal;
 		if ((now - goal.setAt()) >= settings.craftBuyAfterMs())
 		{
+			// One share of the treasury for the whole goal in this pass, worked out before the first buy: every material's cost comes
+			// out of it, so a craft of several missing materials spends no more than a goal that buys one item (FPC-804).
+			long share = passShare(clan, desk.treasuryPercent());
 			for (Map.Entry<Integer, Integer> need : recipe.ingredients().entrySet())
 			{
 				final long lack = need.getValue() - held(clan, need.getKey());
-				if (lack > 0L)
+				if ((lack > 0L) && (share > 0L))
 				{
-					current = current.spending(buyCapped(clan, need.getKey(), lack, current.pausedAs(false), host, settings, now, "for the craft of " + name(goal.itemId()), desk.treasuryPercent())[1]);
+					final long spent = buyCapped(clan, need.getKey(), lack, current.pausedAs(false), host, settings, now, "for the craft of " + name(goal.itemId()), share)[1];
+					current = current.spending(spent);
+					share = Math.max(0L, share - spent);
 				}
 			}
 		}
@@ -392,16 +402,29 @@ final class ClanGoalDirector
 		}
 		if (ready && clan.getWarehouse().validateCapacity(1))
 		{
-			boolean taken = true;
+			// All or nothing (FPC-806): a material a player took out of the warehouse in the meantime, or a product that does not go in,
+			// puts every material already taken back, so a failed craft never costs the clan its materials.
+			final Map<Integer, Integer> taken = new LinkedHashMap<>();
 			for (Map.Entry<Integer, Integer> need : recipe.ingredients().entrySet())
 			{
 				if (!LivingClans.withdraw(clan, need.getKey(), need.getValue()))
 				{
-					taken = false;
 					break;
 				}
+				taken.put(need.getKey(), need.getValue());
 			}
-			if (taken && putIn(clan, recipe.productId(), recipe.perCraft()))
+			final boolean crafted = (taken.size() == recipe.ingredients().size()) && putIn(clan, recipe.productId(), recipe.perCraft());
+			if (!crafted)
+			{
+				for (Map.Entry<Integer, Integer> back : taken.entrySet())
+				{
+					if (!putIn(clan, back.getKey(), back.getValue()))
+					{
+						LOGGER.warning("LivingPopulation: clan " + clan.getName() + " could not get back " + back.getValue() + " " + name(back.getKey()) + " after a failed craft of " + name(recipe.productId()) + ".");
+					}
+				}
+			}
+			if (crafted)
 			{
 				_ledger.log(clanId, now, crafter.getName() + " crafted " + recipe.perCraft() + " " + name(recipe.productId()) + " for the clan goal");
 				crafter.getDecisions().add(now, null, "Crafted " + recipe.perCraft() + " " + name(recipe.productId()) + " for its clan's goal");
@@ -447,18 +470,23 @@ final class ClanGoalDirector
 		return null;
 	}
 
+	/** @return the adena one player clan goal may spend in this clan pass: {@code treasuryPercent} of the treasury as it is now */
+	private static long passShare(Clan clan, double treasuryPercent)
+	{
+		return (long) Math.floor((clan.getWarehouse().getAdena() * Math.max(0.0, Math.min(100.0, treasuryPercent))) / 100.0);
+	}
+
 	/**
-	 * Buys for a player clan's goal: within the goal's price per piece and what is left of its budget, and at most
-	 * {@code treasuryPercent} of the treasury in one pass.
+	 * Buys for a player clan's goal: within the goal's price per piece and what is left of its budget, and at most {@code share}, what is
+	 * left of the goal's share of the treasury in this pass ({@link #passShare}).
 	 * @return how many arrived, and what they cost
 	 */
-	private long[] buyCapped(Clan clan, int itemId, long missing, PlayerClanRules.Goal goal, Host host, ClanGoals.Settings settings, long now, String why, double treasuryPercent)
+	private long[] buyCapped(Clan clan, int itemId, long missing, PlayerClanRules.Goal goal, Host host, ClanGoals.Settings settings, long now, String why, long share)
 	{
-		if ((missing < 1L) || !clan.getWarehouse().validateCapacity(1))
+		if ((missing < 1L) || (share < 1L) || !clan.getWarehouse().validateCapacity(1))
 		{
 			return new long[2];
 		}
-		final long share = (long) Math.floor((clan.getWarehouse().getAdena() * Math.max(0.0, Math.min(100.0, treasuryPercent))) / 100.0);
 		final long budget = Math.min(share, goal.left());
 		final int count = (int) Math.min(Integer.MAX_VALUE, missing);
 		final List<ClanGoals.Seller> offers = new ArrayList<>();

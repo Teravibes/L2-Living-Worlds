@@ -582,11 +582,12 @@ function refreshDirtyUI(){
   }
 }
 
+// Returns true when everything pending was written (or nothing was pending), false when the save failed.
 async function saveAll(){
   const dirty = dirtyFiles();
   const psd = psDirty();
   const bcd = bcDirty();
-  if (!dirty.length && !psd && !bcd) return;
+  if (!dirty.length && !psd && !bcd) return true;
   const btn = document.getElementById("saveBtn");
   btn.disabled = true;
   try{
@@ -624,9 +625,11 @@ async function saveAll(){
       (state.mode === "fs" ? "." : " - copy them back over your server files."));
     refreshDirtyUI();
     ovRender();
+    return true;
   }catch(err){
     console.error(err);
     toast("Save failed: " + (err && err.message || err), true);
+    return false;
   }finally{
     btn.disabled = false;
   }

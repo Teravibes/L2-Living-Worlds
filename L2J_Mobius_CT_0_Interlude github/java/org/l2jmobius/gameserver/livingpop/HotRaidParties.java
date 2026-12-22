@@ -33,6 +33,7 @@ import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo;
 
 /**
  * Hot raid parties (HotRaids in module.ini, experimental, off by default). A raid party the {@link RaidDirector} sends after a world raid boss is
@@ -144,6 +145,8 @@ public final class HotRaidParties
 		volatile long _progressAt;
 		volatile double _bestHp = 100.0;
 		volatile boolean _engaged;
+		final Map<Integer, Long> _partyDamage = new ConcurrentHashMap<>(); // the most each member (or its summon) dealt the boss, by attacker (FPC-807)
+		final Map<Integer, Long> _otherDamage = new ConcurrentHashMap<>(); // the same for players and summons outside the party
 		volatile int _clearOid; // the monster the party is clearing now (FPC-794)
 		volatile int _cleared; // aggressive monsters cleared near the boss
 		volatile long _clearDoneAt; // when the last one died (0: none yet)
@@ -520,9 +523,17 @@ public final class HotRaidParties
 			case FIGHTING:
 			{
 				final Attackable boss = run._boss;
-				if (boss.isDead() || !boss.isSpawned())
+				readDamage(run, boss); // before the death check: a boss killed between two ticks still has its hate list until it decays
+				if (!boss.isDead() && !boss.isSpawned())
 				{
-					if (run._engaged)
+					finish(run, Outcome.GONE, "the boss left the world without dying"); // a despawn is no kill (FPC-807)
+					return;
+				}
+				if (boss.isDead())
+				{
+					final long ours = sum(run._partyDamage);
+					final long others = sum(run._otherDamage);
+					if ((ours > 0L) && (ours >= others))
 					{
 						PhantomManager.getInstance().livingRaidLead(run._leader, 0, PHASE_NONE); // its hunt takes the drops it is standing on
 						LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": killed by the party in " + ((wall - run._pullAt) / 1000L) + " s.");
@@ -530,7 +541,9 @@ public final class HotRaidParties
 					}
 					else
 					{
-						finish(run, Outcome.GONE, "the boss died before the party hurt it");
+						// Credit only for a kill the party made: a boss that died before the party hurt it, or that other players dealt
+						// most of the damage to, is not the party's win (FPC-807).
+						finish(run, Outcome.GONE, (ours <= 0L) ? "the boss died before the party hurt it" : ("others killed the boss (the party dealt " + Math.round((100.0 * ours) / Math.max(1L, ours + others)) + "% of the damage)"));
 					}
 					return;
 				}
@@ -754,6 +767,34 @@ public final class HotRaidParties
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Keeps the most damage each attacker has dealt the boss so far, read from its hate list (FPC-807). The highest is kept, as the list is
+	 * emptied when the boss goes home. Players and their summons count; monsters and guards do not.
+	 */
+	private static void readDamage(Run run, Attackable boss)
+	{
+		for (AggroInfo info : boss.getAggroList().values())
+		{
+			final Creature attacker = info.getAttacker();
+			final Player owner = (attacker == null) ? null : attacker.asPlayer();
+			if ((owner == null) || (info.getDamage() <= 0L))
+			{
+				continue;
+			}
+			(run._players.contains(owner) ? run._partyDamage : run._otherDamage).merge(attacker.getObjectId(), info.getDamage(), Math::max);
+		}
+	}
+
+	private static long sum(Map<Integer, Long> damage)
+	{
+		long total = 0L;
+		for (long dealt : damage.values())
+		{
+			total += dealt;
+		}
+		return total;
 	}
 
 	private static double hpPercent(Attackable boss)

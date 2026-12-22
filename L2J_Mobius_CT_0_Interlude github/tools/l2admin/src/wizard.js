@@ -88,12 +88,13 @@ function wzRead(id){
   return isFinite(n) ? n : null;
 }
 function wzHas(id){ return getVal(WZ_FIELDS[id].file, WZ_FIELDS[id].key) != null; }
+// A key missing from Rates.ini (an older or hand-edited file) is no reason to skip the step: it just matches no preset row,
+// so the guide offers "Keep my rates" and a preset still writes every key. Only a missing file skips the step.
 function wzReadRate(){
   const now = {};
   for (const r of WZ_RATE_KEYS){
     const raw = getVal("Rates.ini", r.key);
-    if (raw == null) return null;
-    now[r.key] = Number(raw);
+    now[r.key] = (raw == null) ? null : Number(raw);
   }
   const hit = WZ_RATES.find(row => WZ_RATE_KEYS.every(r => now[r.key] === row[r.col]));
   return hit ? hit.id : "keep";   // rates set by hand: offered as "Keep my rates"
@@ -179,15 +180,18 @@ function wzChanges(){
   }
   return out;
 }
+// Writes the files first: only a save that worked closes the guide and marks setup as done. A failed save leaves the guide open
+// (the error shows) so Save can be pressed again. Edits made in the editor before the guide opened are saved with it.
 async function wzSave(){
   const changes = wzChanges();
   changes.forEach(c => c.write());
-  wzClose();
-  await wzMarkDone();
   buildTabs();
   refreshDirtyUI();
-  if (changes.length) await saveAll();
-  else toast("Setup done. Every choice matched your current settings, so no file changed.");
+  const pending = dirtyFiles().length || psDirty() || bcDirty();
+  if (pending && !(await saveAll())) return;
+  wzClose();
+  await wzMarkDone();
+  if (!pending) toast("Setup done. Every choice matched your current settings, so no file changed.");
 }
 async function wzSkip(){
   wzClose();

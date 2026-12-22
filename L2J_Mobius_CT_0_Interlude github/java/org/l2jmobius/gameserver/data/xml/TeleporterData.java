@@ -192,6 +192,14 @@ public class TeleporterData implements IXmlReader
 			final TeleportHolder loaded = _loading.getOrDefault(npcId, Collections.emptyMap()).get(entry.getKey());
 			if ((module != null) && (previous != null) && !previous.equals(file) && (loaded != null))
 			{
+				if (loaded.getType() != entry.getValue().getType())
+				{
+					// Lists of different types are never merged (FPC-808): the places would take the loaded list's type, which could drop a
+					// Noblesse restriction or a fee, or add one. The list already loaded stays as it is.
+					LOGGER.warning("Module '" + module + "' file " + file + " has teleport list '" + entry.getKey() + "' of npc " + npcId + " as type " + entry.getValue().getType() + ", but the list already loaded is type " + loaded.getType() + "; the module's list is skipped.");
+					kept.put(entry.getKey(), loaded);
+					continue;
+				}
 				// MODULE_PLACES_MERGE: the source stays the first file, so a second block in this file merges the same way.
 				kept.put(entry.getKey(), loaded.mergedWith(entry.getValue(), place -> LOGGER.warning("Module '" + module + "' file " + file + " has place '" + place + "' in teleport list '" + entry.getKey() + "' of npc " + npcId + ", which the list already has; the place already in the list wins, the module's is skipped.")));
 				continue;

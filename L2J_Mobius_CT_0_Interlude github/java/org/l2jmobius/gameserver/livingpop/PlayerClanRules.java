@@ -483,6 +483,24 @@ public final class PlayerClanRules
 			_dirty = false;
 		}
 
+		/**
+		 * The book as text lines, taken as saved in the same step (FPC-812): a change made while the file is being written marks the book
+		 * dirty again, so the next save writes it. Clearing the flag after the write could hide such a change until a restart lost it.
+		 * @return the lines to write; if writing them fails, call {@link #unsaved()}
+		 */
+		public synchronized List<String> encodeForSave()
+		{
+			final List<String> lines = encode();
+			_dirty = false;
+			return lines;
+		}
+
+		/** Marks the book as not saved (a write of {@link #encodeForSave()} failed). */
+		public synchronized void unsaved()
+		{
+			_dirty = true;
+		}
+
 		/** @return the book as text lines */
 		public synchronized List<String> encode()
 		{

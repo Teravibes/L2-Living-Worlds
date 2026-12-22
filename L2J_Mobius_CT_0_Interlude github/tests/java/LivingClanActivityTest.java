@@ -893,6 +893,17 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		goalReloaded.decode(goalBook.encode());
 		check("clan goals and the clan log survive a restart; the log keeps the last 20 lines", goalReloaded.ledger().goals(268500001).equals(goalBook.ledger().goals(268500001)) && (goalReloaded.ledger().log(268500001).size() == 20) && goalReloaded.ledger().log(268500001).get(0).text().equals("line 5 / with a bar") && !goalReloaded.dirty());
 		check("clan goals: a price too large for a purse buys nothing", ClanGoals.cheapest(List.of(new ClanGoals.Seller(ClanGoals.Source.SHOP, Long.MAX_VALUE / 2L, 5L, null)), 3L, Long.MAX_VALUE, 0L).isEmpty() && (ClanGoals.total(Long.MAX_VALUE, 2L) == -1L) && ClanGoals.cheapest(List.of(new ClanGoals.Seller(ClanGoals.Source.SHOP, 3_000_000_000L, 1L, null)), 1L, Long.MAX_VALUE, 0L).isEmpty());
+		// FPC-805: a player's deposit lent while the leader shares gear goes back when sharing turns off; the clan's own pieces stay marked.
+		goalBook.ledger().share(268500001, 111);
+		goalBook.ledger().lend(268500001, 222);
+		goalBook.ledger().lend(268500001, 111);
+		final ClanRules.Book lentReloaded = new ClanRules.Book();
+		lentReloaded.decode(goalBook.encode());
+		check("clan desk: lent and own marks survive a restart", lentReloaded.ledger().shared(268500001, 111) && lentReloaded.ledger().shared(268500001, 222));
+		lentReloaded.ledger().unlendAll(268500001);
+		check("clan desk: sharing off takes back the lent deposit and keeps the clan's own piece", lentReloaded.ledger().shared(268500001, 111) && !lentReloaded.ledger().shared(268500001, 222));
+		goalBook.ledger().unshare(268500001, 111);
+		goalBook.ledger().unshare(268500001, 222);
 		final long restUntil = System.currentTimeMillis() + 3_600_000L;
 		goalBook.ledger().rest(268500001, goal, restUntil);
 		final ClanRules.Book restReloaded = new ClanRules.Book();

@@ -32,6 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -192,15 +193,16 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 			return;
 		}
 		final Path file = _host.file();
+		final List<String> lines = _book.encodeForSave(); // taken as saved now: a change from here on stays dirty for the next save (FPC-812)
 		try
 		{
 			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-			Files.write(temp, _book.encode(), StandardCharsets.UTF_8);
+			Files.write(temp, lines, StandardCharsets.UTF_8);
 			Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-			_book.saved();
 		}
 		catch (Exception e)
 		{
+			_book.unsaved();
 			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the clan desk file " + file + ": " + e.getMessage(), e);
 		}
 	}
@@ -1116,10 +1118,35 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		{
 			return "Living bots are off on this server.";
 		}
+		final Future<String> done;
 		try
 		{
-			final Future<String> done = executor.submit(work::get);
+			done = executor.submit(work::get);
+		}
+		catch (Exception e)
+		{
+			return "The bots are busy. Try again in a moment.";
+		}
+		try
+		{
 			return done.get(5, TimeUnit.SECONDS);
+		}
+		catch (TimeoutException e)
+		{
+			// Not started yet: called off, so nothing happens behind the player's back after "try again" (FPC-811). Already started: its
+			// own checks ran on the population thread, so it is waited for and its real answer is told.
+			if (done.cancel(false))
+			{
+				return "The bots are busy. Nothing was done, try again in a moment.";
+			}
+			try
+			{
+				return done.get(30, TimeUnit.SECONDS);
+			}
+			catch (Exception late)
+			{
+				return "The bots are still busy with it. Look again in a moment to see whether it was done.";
+			}
 		}
 		catch (Exception e)
 		{

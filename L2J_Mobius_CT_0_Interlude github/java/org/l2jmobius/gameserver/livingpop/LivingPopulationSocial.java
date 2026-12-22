@@ -74,6 +74,7 @@ final class LivingPopulationSocial
 		int[] humanPlayerLevels();
 		void offeredInShout(ColdBot bot, String speakerName, boolean human);
 		FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot);
+		boolean seatOnWhisper(Player player, ColdBot bot, String text);
 		void requestClanJoin(Player player, String clanName);
 		boolean shoutReply(String speakerName, String text, boolean human, int depth);
 		void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall);
@@ -1470,6 +1471,10 @@ final class LivingPopulationSocial
 		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
 		final String activity = LivingChat.activity(bot.getActivity(), _host.ground(bot.getZone()), bot.getTown());
 		sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+		if ((_host.partyOfferFor(sender, bot) == null) && _host.seatOnWhisper(sender, bot, text))
+		{
+			return true; // in a party of bots with a seat free: it offers the seat (FPC-776)
+		}
 		FakePlayerChatManager.getInstance().handleLivingWhisper(sender, bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, text, _host.partyOfferFor(sender, bot));
 		return true;
 	}

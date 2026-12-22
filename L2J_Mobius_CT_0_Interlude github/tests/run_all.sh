@@ -260,6 +260,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/EnchantValue.java"
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCombat.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
+	"java/org/l2jmobius/gameserver/livingpop/PartySeekRules.java"
 )
 JAVA_MAIN_CLASSES=(
 	"ConfigUpdatesTest"
@@ -340,6 +341,7 @@ JAVA_MAIN_CLASSES=(
 	"RelationRulesTest"
 	"RecommendRulesTest"
 	"PartyRoomRulesTest"
+	"PartySeekRulesTest"
 	"FlagTrainRulesTest"
 	"HotFightRulesTest"
 	"HotFightLearningTest"

@@ -1716,6 +1716,18 @@ public class FakePlayerChatManager implements IXmlReader
 			return;
 		}
 
+		// A player looking for a party to join ("lfp", "lfg", "lf pt", "lfp spellsinger 40": the class named is their own),
+		// not for members: living bots with a seat free or near their level whisper them (FPC-775). It never hires phantoms.
+		final LivingShoutReplies seekers = _livingShoutReplies;
+		if ((seekers != null) && FakePlayerChatParsing.isPartySeek(text))
+		{
+			if (!seekers.seeksParty(speaker, text))
+			{
+				reactToPlayerShout(speaker, text); // nobody fits: plain banter, as before
+			}
+			return;
+		}
+
 		// LFM/LFP: a real player looking for party members. Parse the wanted roles and recruit a party that walks
 		// over (works brain-off via keywords; with the brain online a free-form call is classified for its roles).
 		// On a recruit we do NOT also run plain shout banter - the answer IS the bots showing up.
@@ -1725,6 +1737,15 @@ public class FakePlayerChatManager implements IXmlReader
 		final int wantedLevel = parseLfpLevel(text); // optional "lvl 57"; 0 = match the recruiter's level
 		if (!roles.isEmpty())
 		{
+			if (!FakePlayersConfig.FAKE_PLAYER_SHOUT_RECRUIT)
+			{
+				// Phantoms are not hired from shout (FPC-775): living bots of the wanted classes near the level ask to join.
+				if ((seekers == null) || !seekers.recruits(speaker, roles, wantedLevel))
+				{
+					reactToPlayerShout(speaker, text);
+				}
+				return;
+			}
 			PhantomPartyManager.getInstance().recruitFromShout(speaker, roles, wantedLevel);
 			if (!unresolved.isEmpty())
 			{
@@ -1755,6 +1776,7 @@ public class FakePlayerChatManager implements IXmlReader
 		if ((living != null) && living.takes(text))
 		{
 			reactToPlayerShout(speaker, text);
+			living.groupAskWhispers(speaker, text); // a level ask ("any lvl 40 for pt?") also gets a couple of whispers to join (FPC-775)
 			return;
 		}
 		if (looksLikeLfp(text))
@@ -1763,7 +1785,15 @@ public class FakePlayerChatManager implements IXmlReader
 			runBrainWork(() ->
 			{
 				final List<Recruit> aiRoles = askBrainLfp(text);
-				if (!aiRoles.isEmpty())
+				if (!aiRoles.isEmpty() && !FakePlayersConfig.FAKE_PLAYER_SHOUT_RECRUIT)
+				{
+					final LivingShoutReplies bots = _livingShoutReplies;
+					if ((bots == null) || !bots.recruits(who, aiRoles, wantedLevel))
+					{
+						reactToPlayerShout(who, text);
+					}
+				}
+				else if (!aiRoles.isEmpty())
 				{
 					PhantomPartyManager.getInstance().recruitFromShout(who, aiRoles, wantedLevel);
 				}
@@ -3002,7 +3032,7 @@ public class FakePlayerChatManager implements IXmlReader
 			{
 				notePartyAgreed(playerName, botName);
 			}
-			String said = (clanYes && (refusal == null)) ? (Rnd.nextBoolean() ? "sure, lets go" : "k, on it") : !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, lets go" : "k, lets do it") : customOr(botName, message, ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?"));
+			String said = (clanYes && (refusal == null)) ? (Rnd.nextBoolean() ? "sure, lets go" : "k, on it") : (offerYes && (offer.yesLine() != null)) ? offer.yesLine() : !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, lets go" : "k, lets do it") : customOr(botName, message, ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?"));
 			if ((refusal != null) && !refusal.isEmpty())
 			{
 				said = refusal;
@@ -3220,10 +3250,16 @@ public class FakePlayerChatManager implements IXmlReader
 
 	/**
 	 * A living bot's waiting party offer to one player: what it does when the player says yes (sends the invite; told
-	 * whether the player said they come to the bot, FPC-436) and no (forgets the offer).
+	 * whether the player said they come to the bot, FPC-436) and no (forgets the offer). {@code yesLine}, when set, is
+	 * what the bot whispers to the yes instead of its usual "sending inv" (an offer to join the player's party, or a seat
+	 * its party leader fills, FPC-774/776).
 	 */
-	public record PartyOffer(java.util.function.Consumer<Boolean> onYes, Runnable onNo)
+	public record PartyOffer(java.util.function.Consumer<Boolean> onYes, Runnable onNo, String yesLine)
 	{
+		public PartyOffer(java.util.function.Consumer<Boolean> onYes, Runnable onNo)
+		{
+			this(onYes, onNo, null);
+		}
 	}
 
 	/**
@@ -3406,6 +3442,36 @@ public class FakePlayerChatManager implements IXmlReader
 		 * @return whether it recruits for their own clan, which clanless living bots answer by whisper (FPC-760), so it is not read as anything else
 		 */
 		default boolean takesClanRecruit(Player speaker, String text)
+		{
+			return false;
+		}
+
+		/**
+		 * @param speaker a real player who shouted that they look for a party ("lfp", "lfg spellsinger 40")
+		 * @param text what they shouted
+		 * @return whether living bots answer it (bots with a seat free, solo bots near their level, FPC-775)
+		 */
+		default boolean seeksParty(Player speaker, String text)
+		{
+			return false;
+		}
+
+		/**
+		 * A level ask in shout ("any lvl 40 for pt?") got its shout answer: a couple more bots whisper to join (FPC-775).
+		 * @param speaker who shouted
+		 * @param text what they shouted
+		 */
+		default void groupAskWhispers(Player speaker, String text)
+		{
+		}
+
+		/**
+		 * @param speaker a real player who shouted for members while phantoms are not hired from shout
+		 * @param recruits the classes or roles asked for
+		 * @param level the level asked, 0 for the speaker's own
+		 * @return whether living bots of those classes answer (FPC-775)
+		 */
+		default boolean recruits(Player speaker, List<PhantomManager.Recruit> recruits, int level)
 		{
 			return false;
 		}

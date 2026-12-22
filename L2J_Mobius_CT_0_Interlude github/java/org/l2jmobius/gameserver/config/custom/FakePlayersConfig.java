@@ -58,6 +58,7 @@ public class FakePlayersConfig
 	public static int FAKE_PLAYER_RAID_HUMAN_TANK_GRACE;
 	public static boolean FAKE_PLAYER_ALLIED_RETAIL_CHANNEL;
 	public static boolean FAKE_PLAYER_RECRUIT_TOWN_ONLY;
+	public static boolean FAKE_PLAYER_SHOUT_RECRUIT = true;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_CHANCE;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_MIN;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_MAX;
@@ -175,6 +176,7 @@ public class FakePlayersConfig
 		FAKE_PLAYER_RAID_HUMAN_TANK_GRACE = Math.max(0, config.getInt("FakePlayerRaidHumanTankGraceSeconds", 5));
 		FAKE_PLAYER_ALLIED_RETAIL_CHANNEL = config.getBoolean("FakePlayerAlliedRetailChannel", false);
 		FAKE_PLAYER_RECRUIT_TOWN_ONLY = config.getBoolean("FakePlayerRecruitTownOnly", false);
+		FAKE_PLAYER_SHOUT_RECRUIT = config.getBoolean("FakePlayerShoutRecruit", true);
 		FAKE_PLAYER_RECRUIT_ENCHANT_CHANCE = config.getInt("FakePlayerRecruitEnchantChance", 65);
 		FAKE_PLAYER_RECRUIT_ENCHANT_MIN = config.getInt("FakePlayerRecruitEnchantMin", 3);
 		FAKE_PLAYER_RECRUIT_ENCHANT_MAX = config.getInt("FakePlayerRecruitEnchantMax", 6);

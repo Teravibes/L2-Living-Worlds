@@ -79,7 +79,16 @@ public class FakePlayerChatManager implements IXmlReader
 	private static final int FRIEND_THINK_MAX = 2600;
 	
 	// LLM bridge
-	private static final HttpClient BRAIN_HTTP = HttpClient.newHttpClient();
+	// A connect timeout: with the brain off, a refused connection to 127.0.0.1 still takes about 2 s on Windows (it retries), and a dead
+	// host could hold a worker much longer (FPC-784).
+	private static final HttpClient BRAIN_HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+	/**
+	 * While the brain cannot be reached, bots skip asking it until this time and use their prewritten lines at once (FPC-784: with the brain
+	 * off every line first waited on a refused connection, and with hundreds of bots those waits queued up, so a clan mate answered
+	 * "hi" after 5 to 10 seconds). The next call after it passes tries the brain again, so a brain started later is picked up.
+	 */
+	private static volatile long _brainDownUntil;
+	private static final long BRAIN_DOWN_RETRY_MS = 30_000L;
 	private static final String BRAIN_URL = "http://127.0.0.1:5000/chat";
 	// Per-request timeout waiting for the brain's reply. A local Ollama model can take ~30s per generation, and
 	// the old 20s cap silently dropped every reply (Java gave up, then the brain returned 200 to nobody), which
@@ -2731,6 +2740,10 @@ public class FakePlayerChatManager implements IXmlReader
 
 	private String callBridge(String fpcName, String mode, String playerName, String speakerName, String body, String location, String deal, boolean human, BrainDealContext dealContext, BotIdentity identity, String meetState, String meetSpot, String activity, String livingMemory)
 	{
+		if (System.currentTimeMillis() < _brainDownUntil)
+		{
+			return null; // the brain was unreachable moments ago: the caller says its prewritten line now
+		}
 		try
 		{
 			final HttpRequest.Builder builder = HttpRequest.newBuilder() //
@@ -2799,6 +2812,16 @@ public class FakePlayerChatManager implements IXmlReader
 				{
 					return reply;
 				}
+			}
+		}
+		catch (java.net.ConnectException | java.net.http.HttpConnectTimeoutException e)
+		{
+			// Nothing listens (the brain is off) or the host does not answer: stop asking for a while, and say so once per outage.
+			final boolean wasUp = System.currentTimeMillis() >= (_brainDownUntil + BRAIN_DOWN_RETRY_MS);
+			_brainDownUntil = System.currentTimeMillis() + BRAIN_DOWN_RETRY_MS;
+			if (wasUp)
+			{
+				LOGGER.info(getClass().getSimpleName() + ": Brain bridge not reachable at " + BRAIN_URL + "; bots use their prewritten lines and try again every " + (BRAIN_DOWN_RETRY_MS / 1000) + " s.");
 			}
 		}
 		catch (Exception e)

@@ -67,6 +67,10 @@ game/modules/living-population/config/clans.ini
 # Olympiad sign-up at the manager, shop and gatekeeper walks, next fishing spot. module.ini, MODULE.md,
 # LivingPopulationModule.java and tools/l2admin/index.html are already listed.
 game/modules/living-population/data/fight/quest_script_spawns.tsv
+# Bot skill lists for every class (92 classes) and the new conditions they use; the schema learned the new attributes.
+# tools/l2admin/index.html is already listed (Playstyles page knows the new conditions).
+game/data/PhantomPlaystyles.xml
+game/data/xsd/PhantomPlaystyles.xsd
 # Hot hunting 2.0 phase 3 (V2 only): walking ways between towns, landings and hunting zones, made from the geodata.
 game/modules/living-population/data/town_ways.xml
 # Bot buff templates: FreeBuffSuite (still off by default) reads one row per class from this new file, with the new

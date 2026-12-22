@@ -29,6 +29,18 @@
 									<xs:attribute name="hpBelow" type="xs:positiveInteger" />
 									<xs:attribute name="hpAbove" type="xs:nonNegativeInteger" />
 									<xs:attribute name="selfHpBelow" type="xs:positiveInteger" />
+									<xs:attribute name="selfHpAbove" type="xs:nonNegativeInteger" />
+									<xs:attribute name="minRange" type="xs:nonNegativeInteger" />
+									<xs:attribute name="maxRange" type="xs:positiveInteger" />
+									<xs:attribute name="mode">
+										<xs:simpleType>
+											<xs:restriction base="xs:token">
+												<xs:enumeration value="BOTH" />
+												<xs:enumeration value="PVE" />
+												<xs:enumeration value="PVP" />
+											</xs:restriction>
+										</xs:simpleType>
+									</xs:attribute>
 									<xs:attribute name="mpAbove" type="xs:nonNegativeInteger" />
 									<xs:attribute name="mobsAtLeast" type="xs:positiveInteger" />
 									<xs:attribute name="chargesAtLeast" type="xs:positiveInteger" />

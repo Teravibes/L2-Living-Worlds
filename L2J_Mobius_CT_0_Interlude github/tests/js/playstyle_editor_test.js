@@ -164,7 +164,9 @@ check(list.every(p => p.entries.every(e => e.attrs.id && e.attrs.use)), "every r
 }
 
 {
-  const fsk = list.find(p => p.attrs.name === "Fortune Seeker");
+  const commented = api.psParse('<list>\n\t<playstyle classIds="117" name="Fortune Seeker">\n\t\t<!-- spoil first -->\n' +
+    '\t\t<skill id="254" name="Spoil" use="DEBUFF" when="NOT_SPOILED" />\n\t</playstyle>\n</list>\n');
+  const fsk = commented.items.filter(i => i.t === "ps")[0];
   check(fsk && fsk.entries[0].lead.length > 0,
     "a row's own comment travels with it (Fortune Seeker / Spoil)");
 }
@@ -198,20 +200,19 @@ check(list.every(p => p.entries.every(e => e.attrs.id && e.attrs.use)), "every r
 console.log("\n>>> lineage and learn levels");
 load(text);
 [
-  ["Archer (Human)", 56, 5, "Power Shot"],
-  ["Archer (Human)", 101, 36, "Stunning Shot"],
-  ["Archer (Human)", 19, 40, "Double Shot"],
-  ["Archer (Human)", 24, 46, "Burst Shot"],
-  ["Warrior (1st class)", 255, 20, "Power Smash"],
-  ["Warrior (1st class)", 100, 20, "Stun Attack"],
-  ["Warrior (1st class)", 121, 28, "Battle Roar"],
+  ["Hawkeye", 56, 5, "Power Shot"],
+  ["Hawkeye", 101, 36, "Stunning Shot"],
+  ["Hawkeye", 19, 40, "Double Shot"],
+  ["Hawkeye", 24, 46, "Burst Shot"],
+  ["Warrior", 255, 20, "Power Smash"],
+  ["Warrior", 121, 28, "Battle Roar"],
 ].forEach(([name, sid, want, label]) => {
   const ps = api.psList().find(p => p.attrs.name === name);
   const got = ps ? api.psEarliest(ps, sid) : null;
   check(got === want, name + " learns " + label + " at " + want + " (got " + got + ")");
 });
 {
-  const archer = api.psList().find(p => p.attrs.name === "Archer (Human)");
+  const archer = api.psList().find(p => p.attrs.name === "Rogue" && p.attrs.role === "ARCHER");
   const live = archer.entries.filter(e => {
     const at = api.psEarliest(archer, +e.attrs.id);
     const lo = +(e.attrs.minLevel || 1), hi = +(e.attrs.maxLevel || 100);

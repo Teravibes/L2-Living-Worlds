@@ -97,7 +97,43 @@ public class PhantomPlaystyleData implements IXmlReader
 		PVP, // the target is a player (dagger PvP openers and target drops)
 		FOCUS_ON_ME, // the target has this member selected (Trick/Switch make it drop us)
 		SHIELD, // the member has a shield equipped (shield-defense toggles do nothing without one)
-		TARGET_FIGHTER; // the target is a player of a non-mystic class (a physical-skill mute is wasted on a mage or healer)
+		TARGET_FIGHTER, // the target is a player of a non-mystic class (a physical-skill mute is wasted on a mage or healer)
+		// FPC-772: the vocabulary of the Account Companions playstyles.
+		SELF_HP_ABOVE, // own HP over selfHpAbove% (an HP-cost skill only while there is HP to spend)
+		RANGE_MIN, // at least minRange from the target
+		RANGE_MAX, // at most maxRange from the target
+		ENEMIES_NEAR, // a monster target: as MOBS_NEAR; a player target: at least mobsAtLeast enemies the skill would hit, and nobody else
+		SAFE_CONTROL_PACK, // as ENEMIES_NEAR, and the area hits no player that is not an enemy (an area sleep or stun near other players)
+		TARGET_CASTING, // the target is casting (silence, cancel)
+		NOT_RAID, // the target is not a raid boss or minion
+		SELF_ROOTED, // the caster is rooted (Purification style breakers)
+		TARGET_HAS_CP, // the target is a player with CP left
+		TARGET_SERVITOR, // the target is a servitor
+		TARGET_BLUFFED, // the target carries Bluff (358): blows land from the front
+		NOT_BEHIND, // the caster is not behind the target
+		TARGET_BUFFED, // the target holds a buff that can be cancelled
+		DISPELLABLE_BUFF, // the target (or one the area hits) holds a buff this very skill removes
+		PARTY_UNDER_ATTACK, // the target is attacking a party mate, not the caster
+		TARGET_MAGE, // the target is a player of a mystic class
+		SERVITOR_READY, // the caster's own servitor is out and alive
+		TARGET_UNDEAD, // the target is an undead monster
+		FRENZY_OR_GUTS, // the caster has Frenzy or Guts up
+		NO_FRENZY_OR_GUTS, // the caster knows neither Frenzy nor Guts
+		BISON_BONUS; // Spirit of Bison (292) while HP is at 60% or under
+	}
+
+	/** FPC-772: which fights an entry is for. */
+	public enum Mode
+	{
+		BOTH,
+		PVE, // monsters only
+		PVP; // players and their summons only
+
+		/** @return whether an entry of this mode may be used against a target of this kind */
+		public boolean allows(boolean playableTarget)
+		{
+			return (this == BOTH) || ((this == PVP) == playableTarget);
+		}
 	}
 
 	/** One ordered playstyle line: cast {@code skillId} when all {@code conds} hold. Immutable after load. */
@@ -109,6 +145,10 @@ public class PhantomPlaystyleData implements IXmlReader
 		public final int hpBelow; // TARGET_HP_BELOW threshold (percent)
 		public final int hpAbove; // TARGET_HP_ABOVE threshold (percent)
 		public final int selfHpBelow; // SELF_HP_BELOW threshold (percent)
+		public final int selfHpAbove; // SELF_HP_ABOVE threshold (percent)
+		public final int minRange; // RANGE_MIN distance
+		public final int maxRange; // RANGE_MAX distance
+		public final Mode mode; // the fights the entry is for (FPC-772)
 		public final int mpAbove; // MP_ABOVE threshold (percent)
 		public final int mobsAtLeast; // MOBS_NEAR minimum pack size
 		public final int chargesAtLeast; // CHARGES minimum banked
@@ -139,6 +179,10 @@ public class PhantomPlaystyleData implements IXmlReader
 			hpBelow = set.getInt("hpBelow", 100);
 			hpAbove = set.getInt("hpAbove", 0);
 			selfHpBelow = set.getInt("selfHpBelow", 100);
+			selfHpAbove = set.getInt("selfHpAbove", 0);
+			minRange = set.getInt("minRange", 0);
+			maxRange = set.getInt("maxRange", 10000);
+			mode = set.getEnum("mode", Mode.class, Mode.BOTH);
 			mpAbove = set.getInt("mpAbove", 0);
 			mobsAtLeast = set.getInt("mobsAtLeast", 3);
 			chargesAtLeast = set.getInt("chargesAtLeast", 2);

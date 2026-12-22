@@ -282,7 +282,7 @@ public class PhantomPlaystyleEngine
 			// PULL entries are pull-only openers the combat rotation never fires, so they must not, on their own,
 			// count as "this playstyle can field something" - otherwise a class listing only a PULL tag would be
 			// parked out of AutoUse and then stand silent in a fight (pick() skips PULL).
-			if ((entry.use != Use.PULL) && entry.appliesAt(level) && (npc.getKnownSkill(entry.skillId) != null))
+			if ((entry.use != Use.PULL) && entry.appliesAt(level) && everyday(entry) && (npc.getKnownSkill(entry.skillId) != null))
 			{
 				count++;
 			}
@@ -308,12 +308,35 @@ public class PhantomPlaystyleEngine
 		int count = 0;
 		for (PlayEntry entry : playstyle.entries)
 		{
-			if (((entry.use == Use.OPENER) || (entry.use == Use.ROTATION) || (entry.use == Use.AOE)) && entry.appliesAt(level) && (npc.getKnownSkill(entry.skillId) != null))
+			if (((entry.use == Use.OPENER) || (entry.use == Use.ROTATION) || (entry.use == Use.AOE)) && entry.appliesAt(level) && everyday(entry) && (npc.getKnownSkill(entry.skillId) != null))
 			{
 				count++;
 			}
 		}
 		return count;
+	}
+
+	/** Conditions that pick out a kind of target an ordinary hunt never meets (FPC-772). */
+	private static final java.util.EnumSet<Cond> NARROW_TARGET = java.util.EnumSet.of(Cond.PVP, Cond.TARGET_FIGHTER, Cond.TARGET_MAGE, Cond.TARGET_HAS_CP, Cond.TARGET_SERVITOR, Cond.TARGET_UNDEAD);
+
+	/**
+	 * FPC-772: whether an entry can fire against an ordinary monster. A healer's playstyle lists only undead nukes and PvP controls; counted,
+	 * they would park its AutoUse and stop the fallback, so a hunting Cleric would never nuke a living monster again.
+	 */
+	private static boolean everyday(PlayEntry entry)
+	{
+		if (entry.mode == PhantomPlaystyleData.Mode.PVP)
+		{
+			return false;
+		}
+		for (Cond cond : entry.conds)
+		{
+			if (NARROW_TARGET.contains(cond))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -1280,6 +1303,10 @@ public class PhantomPlaystyleEngine
 		{
 			return false; // the general Olympiad area exception must not turn pack hate into a PvP action
 		}
+		if (!entry.mode.allows(focus.isPlayable()))
+		{
+			return false; // a PvE entry against a player, or a PvP entry against a monster (FPC-772)
+		}
 		for (Cond cond : entry.conds)
 		{
 			switch (cond)
@@ -1461,10 +1488,439 @@ public class PhantomPlaystyleEngine
 					}
 					break;
 				}
+				// FPC-772: the Account Companions vocabulary.
+				case SELF_HP_ABOVE:
+				{
+					if (npc.getCurrentHpPercent() <= entry.selfHpAbove)
+					{
+						return false;
+					}
+					break;
+				}
+				case RANGE_MIN:
+				{
+					// A cold timeline has no positions (the bot is never walked in), so range gates pass there.
+					if (!virtualPick() && (npc.calculateDistance2D(focus) < entry.minRange))
+					{
+						return false;
+					}
+					break;
+				}
+				case RANGE_MAX:
+				{
+					if (!virtualPick() && (npc.calculateDistance2D(focus) > entry.maxRange))
+					{
+						return false;
+					}
+					break;
+				}
+				case ENEMIES_NEAR:
+				{
+					if (enemiesNear(npc, focus, skill, false) < entry.mobsAtLeast)
+					{
+						return false;
+					}
+					break;
+				}
+				case SAFE_CONTROL_PACK:
+				{
+					if ((enemiesNear(npc, focus, skill, true) < entry.mobsAtLeast) || bystanderHit(npc, focus, skill))
+					{
+						return false;
+					}
+					break;
+				}
+				case TARGET_CASTING:
+				{
+					if (!focus.isCastingNow())
+					{
+						return false;
+					}
+					break;
+				}
+				case NOT_RAID:
+				{
+					if (focus.isRaid() || focus.isRaidMinion())
+					{
+						return false;
+					}
+					break;
+				}
+				case SELF_ROOTED:
+				{
+					if (!npc.isRooted())
+					{
+						return false;
+					}
+					break;
+				}
+				case TARGET_HAS_CP:
+				{
+					if (!(focus instanceof Player) || (focus.getCurrentCp() <= 0))
+					{
+						return false;
+					}
+					break;
+				}
+				case TARGET_SERVITOR:
+				{
+					if (!focus.isSummon() || !focus.asSummon().isServitor())
+					{
+						return false;
+					}
+					break;
+				}
+				case TARGET_BLUFFED:
+				{
+					if (!focus.isAffectedBySkill(BLUFF))
+					{
+						return false;
+					}
+					break;
+				}
+				case NOT_BEHIND:
+				{
+					if (npc.isBehind(focus))
+					{
+						return false;
+					}
+					break;
+				}
+				case TARGET_BUFFED:
+				{
+					if (!dispellable(focus, null))
+					{
+						return false;
+					}
+					break;
+				}
+				case DISPELLABLE_BUFF:
+				{
+					if (!dispellableFor(npc, focus, skill))
+					{
+						return false;
+					}
+					break;
+				}
+				case PARTY_UNDER_ATTACK:
+				{
+					final Creature victim = attackedBy(focus);
+					if ((victim == null) || (victim == npc) || !victim.isPlayer() || (npc.getParty() == null) || !npc.getParty().containsPlayer(victim.asPlayer()))
+					{
+						return false;
+					}
+					break;
+				}
+				case TARGET_MAGE:
+				{
+					if (!(focus instanceof Player enemy) || !enemy.isMageClass())
+					{
+						return false;
+					}
+					break;
+				}
+				case SERVITOR_READY:
+				{
+					if ((npc.getSummon() == null) || !npc.getSummon().isServitor() || npc.getSummon().isAlikeDead())
+					{
+						return false;
+					}
+					break;
+				}
+				case TARGET_UNDEAD:
+				{
+					if (focus.isPlayable() || !focus.isUndead())
+					{
+						return false;
+					}
+					break;
+				}
+				case FRENZY_OR_GUTS:
+				{
+					if (!npc.isAffectedBySkill(FRENZY) && !npc.isAffectedBySkill(GUTS))
+					{
+						return false;
+					}
+					break;
+				}
+				case NO_FRENZY_OR_GUTS:
+				{
+					if ((npc.getKnownSkill(FRENZY) != null) || (npc.getKnownSkill(GUTS) != null))
+					{
+						return false;
+					}
+					break;
+				}
+				case BISON_BONUS:
+				{
+					if ((skill.getId() != SPIRIT_OF_BISON) || (npc.getCurrentHpPercent() > 60))
+					{
+						return false;
+					}
+					break;
+				}
 			}
 		}
 		// The once-per-target ledger check (kept out of the switch so the state stays with the caller's loop).
 		return true;
+	}
+
+	/** FPC-773: the limit skills a party bot lets its HP fall for (Zealot, Frenzy, Guts). */
+	private static final Set<Integer> LOW_HP_SKILLS = Set.of(420, 176, 139);
+
+	/**
+	 * FPC-773, the Account Companions Destroyer idea, for party bots only: the limit skill this bot should let its HP fall into, or null.
+	 * One is waited for only in a fight that needs it (a raid, a raid minion, or a monster the bot needs {@link #DURABLE_SECONDS} or more
+	 * to kill) that the party is in, while the skill is listed as LIMIT for its level, learned, ready, affordable, no limit is up yet, and
+	 * the bot's HP is still above the skill's own HP gate. Inside the gate the pick casts it at once. The caller checks the healer.
+	 * @param npc the party bot
+	 * @param focus its target
+	 * @param state its playstyle state
+	 * @param role its party role name
+	 * @return the skill it is waiting for, or null
+	 */
+	public static Skill lowHpSkillToWaitFor(Player npc, Creature focus, PlayState state, String role)
+	{
+		if (!(focus instanceof Monster monster) || monster.isDead() || npc.isDead() || (npc.getParty() == null))
+		{
+			return null;
+		}
+		final Creature hated = monster.getMostHated();
+		if ((hated == null) || !inMyParty(npc, hated))
+		{
+			return null; // not a fight this party is in
+		}
+		for (int id : LOW_HP_SKILLS)
+		{
+			if (npc.isAffectedBySkill(id))
+			{
+				return null; // a limit is already up
+			}
+		}
+		if (!monster.isRaid() && !monster.isRaidMinion() && ((monster.getCurrentHp() / Math.max(1, damagePerSecond(npc, monster))) < DURABLE_SECONDS))
+		{
+			return null; // it dies before a limit would pay
+		}
+		final Playstyle playstyle = ((state != null) && (state.playstyle != null)) ? state.playstyle : PhantomPlaystyleData.getInstance().getPlaystyle(npc.getPlayerClass().getId(), role);
+		if (playstyle == null)
+		{
+			return null;
+		}
+		for (PlayEntry entry : playstyle.entries)
+		{
+			if ((entry.use != Use.LIMIT) || !LOW_HP_SKILLS.contains(entry.skillId) || !entry.appliesAt(npc.getLevel()))
+			{
+				continue;
+			}
+			final Skill skill = npc.getKnownSkill(entry.skillId);
+			if ((skill == null) || npc.isSkillDisabled(skill))
+			{
+				continue;
+			}
+			final AbnormalType slot = skill.getAbnormalType();
+			if ((slot != null) && (slot != AbnormalType.NONE) && (npc.getEffectList().getBuffInfoByAbnormalType(slot) != null))
+			{
+				continue; // the slot is held (Guts and Frenzy share one)
+			}
+			final int limit = hpLimit(skill);
+			if ((limit >= 100) || (npc.getCurrentHpPercent() <= limit))
+			{
+				continue; // no HP gate, or already inside it: the pick casts it now
+			}
+			if (npc.getCurrentMp() < (npc.getStat().getMpConsume(skill) + npc.getStat().getMpInitialConsume(skill)))
+			{
+				continue;
+			}
+			return skill;
+		}
+		return null;
+	}
+
+	/** @return the HP percent a skill's cast conditions require at most, 100 for none (FPC-773) */
+	public static int hpLimit(Skill skill)
+	{
+		int limit = 100;
+		if ((skill != null) && (skill.getCastConditions() != null))
+		{
+			for (org.l2jmobius.gameserver.model.conditions.Condition condition : skill.getCastConditions())
+			{
+				if (condition instanceof org.l2jmobius.gameserver.model.conditions.ConditionPlayerHp hp)
+				{
+					limit = Math.min(limit, hp.getHp());
+				}
+			}
+		}
+		return limit;
+	}
+
+	/** FPC-772 skill ids the Account Companions conditions name. */
+	private static final int BLUFF = 358;
+	private static final int FRENZY = 176;
+	private static final int GUTS = 139;
+	private static final int SPIRIT_OF_BISON = 292;
+
+	/** @return whether this pick is a cold timeline's (an unspawned body on a virtual clock) */
+	private static boolean virtualPick()
+	{
+		return VIRTUAL_NOW.get() != null;
+	}
+
+	/**
+	 * FPC-772 ENEMIES_NEAR and SAFE_CONTROL_PACK: a monster target counts its pack as MOBS_NEAR does; a player target counts the
+	 * enemies the skill would hit, and 0 if it would hit anyone else.
+	 * @param controlOnly SAFE_CONTROL_PACK: in a monster pack, a slept or held monster counts too (the pack is the point)
+	 * @return the enemies the skill would hit
+	 */
+	private static int enemiesNear(Player npc, Creature focus, Skill skill, boolean controlOnly)
+	{
+		if (focus instanceof Monster monster)
+		{
+			return countPack(npc, monster, skill);
+		}
+		if (!focus.isPlayable() || virtualPick())
+		{
+			return 0;
+		}
+		int count = 0;
+		for (org.l2jmobius.gameserver.model.WorldObject object : skill.getTargetList(npc, false, focus))
+		{
+			if (!(object instanceof Creature hit) || !hit.isPlayable() || !hit.isAutoAttackable(npc) || inMyParty(npc, hit))
+			{
+				return 0;
+			}
+			count++;
+		}
+		return count;
+	}
+
+	/** @return whether this creature is the caster's party mate or one of their summons */
+	private static boolean inMyParty(Player npc, Creature creature)
+	{
+		final Player player = creature.asPlayer();
+		return (player != null) && ((player == npc) || ((npc.getParty() != null) && npc.getParty().containsPlayer(player)));
+	}
+
+	/**
+	 * FPC-772 SAFE_CONTROL_PACK: a player who is not an enemy stands inside the skill's area (an area sleep or stun beside other players
+	 * flags or angers them).
+	 */
+	private static boolean bystanderHit(Player npc, Creature focus, Skill skill)
+	{
+		if (virtualPick())
+		{
+			return false;
+		}
+		final int radius = (skill.getAffectRange() > 0) ? skill.getAffectRange() : DEFAULT_AOE_RADIUS;
+		final Creature center = isCasterCentered(skill) ? npc : focus;
+		for (Player player : World.getInstance().getVisibleObjectsInRange(center, Player.class, radius))
+		{
+			if ((player != focus) && !player.isAlikeDead() && !inMyParty(npc, player) && (!focus.isPlayable() || !player.isAutoAttackable(npc)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** @return the creature the target is attacking: a monster's most hated, else its attack or hostile cast target */
+	private static Creature attackedBy(Creature enemy)
+	{
+		if (enemy instanceof Attackable attackable)
+		{
+			return attackable.getMostHated();
+		}
+		if (!enemy.hasAI())
+		{
+			return null;
+		}
+		if (enemy.getAI().getIntention() == org.l2jmobius.gameserver.ai.Intention.ATTACK)
+		{
+			return enemy.getAI().getAttackTarget();
+		}
+		if (enemy.isCastingNow() && (enemy.getTarget() instanceof Creature target) && (enemy.getLastSkillCast() != null) && enemy.getLastSkillCast().hasNegativeEffect())
+		{
+			return target;
+		}
+		return null;
+	}
+
+	/**
+	 * FPC-772 TARGET_BUFFED / DISPELLABLE_BUFF: whether the target holds a buff that {@code cast} removes ({@code null}: any buff a cancel
+	 * can remove). Speed and attack speed only for the 1344/1350 family, M.Atk and casting speed for 1345/1351, a same-slot buff no higher
+	 * than the cast for 1358 to 1361, anything for Cancel (1056, 342). A raid never counts for a named skill.
+	 */
+	private static boolean dispellable(Creature focus, Skill cast)
+	{
+		if (focus.isRaid() && (cast != null))
+		{
+			return false;
+		}
+		final int id = (cast == null) ? 0 : cast.getId();
+		for (org.l2jmobius.gameserver.model.skill.BuffInfo info : focus.getEffectList().getBuffs())
+		{
+			final Skill buff = info.getSkill();
+			if (!info.isInUse() || (buff == null) || buff.isDebuff() || buff.isToggle() || !buff.canBeDispeled())
+			{
+				continue;
+			}
+			final AbnormalType slot = buff.getAbnormalType();
+			switch (id)
+			{
+				case 0:
+				case 1056:
+				case 342:
+				{
+					return true;
+				}
+				case 1344:
+				case 1350:
+				{
+					if ((slot == AbnormalType.ATTACK_TIME_DOWN) || (slot == AbnormalType.SPEED_UP))
+					{
+						return true;
+					}
+					break;
+				}
+				case 1345:
+				case 1351:
+				{
+					if ((slot == AbnormalType.MA_UP) || (slot == AbnormalType.CASTING_TIME_DOWN))
+					{
+						return true;
+					}
+					break;
+				}
+				case 1358:
+				case 1359:
+				case 1360:
+				case 1361:
+				{
+					if ((slot == cast.getAbnormalType()) && (buff.getAbnormalLevel() <= cast.getAbnormalLevel()))
+					{
+						return true;
+					}
+					break;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** FPC-772 DISPELLABLE_BUFF: the target, or for an area skill any creature it would hit, holds a buff this skill removes. */
+	private static boolean dispellableFor(Player npc, Creature focus, Skill skill)
+	{
+		if (!isAreaAttack(skill))
+		{
+			return dispellable(focus, skill);
+		}
+		for (org.l2jmobius.gameserver.model.WorldObject hit : skill.getTargetList(npc, false, focus))
+		{
+			if ((hit instanceof Creature creature) && dispellable(creature, skill))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Where an AoE's affect area is anchored: on the caster (AURA family) or on the selected target (AREA family). */

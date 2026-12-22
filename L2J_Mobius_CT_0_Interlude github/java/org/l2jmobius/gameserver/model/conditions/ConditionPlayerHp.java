@@ -37,6 +37,14 @@ public class ConditionPlayerHp extends Condition
 		_hp = hp;
 	}
 	
+	/**
+	 * @return the HP percent at or under which the condition holds (phantom low HP skills read it, FPC-773)
+	 */
+	public int getHp()
+	{
+		return _hp;
+	}
+	
 	@Override
 	public boolean testImpl(Creature effector, Creature effected, Skill skill, ItemTemplate item)
 	{

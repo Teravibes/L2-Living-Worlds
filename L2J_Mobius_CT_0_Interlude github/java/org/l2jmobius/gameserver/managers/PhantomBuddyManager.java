@@ -1541,9 +1541,9 @@ public class PhantomBuddyManager implements IXmlReader
 		int worstPct = Integer.MAX_VALUE;
 		for (Player member : owner.getParty().getMembers())
 		{
-			if ((member == buddy) || member.isDead() || (buddy.calculateDistance2D(member) > SUPPORT_RANGE))
+			if ((member == buddy) || member.isDead() || (buddy.calculateDistance2D(member) > SUPPORT_RANGE) || PhantomPartyManager.getInstance().lowHpWaiting(member))
 			{
-				continue;
+				continue; // FPC-773: letting its HP fall for Frenzy or Guts
 			}
 			final int hp = member.getCurrentHpPercent();
 			final SupportBand band = ModuleSupport.band(buddy, member, ModuleSupport.BandKind.HEAL, raid);
@@ -1578,7 +1578,7 @@ public class PhantomBuddyManager implements IXmlReader
 		int worstPct = threshold;
 		for (Player member : owner.getParty().getMembers())
 		{
-			if ((member == buddy) || member.isDead() || (buddy.calculateDistance2D(member) > SUPPORT_RANGE) || (member.getCurrentHpPercent() >= worstPct))
+			if ((member == buddy) || member.isDead() || (buddy.calculateDistance2D(member) > SUPPORT_RANGE) || (member.getCurrentHpPercent() >= worstPct) || PhantomPartyManager.getInstance().lowHpWaiting(member))
 			{
 				continue;
 			}

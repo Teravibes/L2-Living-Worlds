@@ -101,6 +101,19 @@ final class LivingPopulationRaidRuntime
 		RaidDirector.curseLevelOf = LivingPopulationRaidRuntime::curseLevel;
 	}
 
+	/** The Orc Shaman class id: the first class of the Warcryer line. */
+	private static final int ORC_SHAMAN = 50;
+
+	/**
+	 * A raid seat (0 tank, 1 damage, 2 buffer, 3 healer): the party seat, except that an Orc Shaman sits as the buffer (FPC-796). It casts the party chants
+	 * from level 20 (Chant of Shielding, Fire, Life, then Flame Chant, Pa'agrian Gift, Blessings of Pa'agrio) and the live party AI already plays it as
+	 * one, but the hunting model counts only 2nd class buffers, so a raid below level 40 never had a buffer seat filled.
+	 */
+	static int raidSeat(int classId)
+	{
+		return (classId == ORC_SHAMAN) ? 2 : ZoneCombat.seatOf(classId);
+	}
+
 	/** @return the lowest level among a world boss and the minions it brings (its "Privates"), whose raid curse a member must stay under (FPC-792) */
 	static int curseLevel(RaidDirector.BossInfo boss)
 	{
@@ -1857,7 +1870,7 @@ final class LivingPopulationRaidRuntime
 			final ZoneCombat.Stats stats = ColdLife.statsOf(bot, life.gear(), _model);
 			final ZoneCombat.ZoneStats zone = new ZoneCombat.ZoneStats(boss.name(), boss.level(), boss.level(), boss.level(), boss.hp(), boss.pDef(), boss.mDef(), boss.pAtk(), boss.mAtk(), 0.0, 1, 0.0, 0.0, 0.0, boss.atkSpeed(), 0.0, 0.0);
 			final double skills = ZoneCombat.skillFraction(_host.skillTree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), level);
-			final int seat = ZoneCombat.seatOf(bot.getClassId());
+			final int seat = raidSeat(bot.getClassId());
 			final boolean fights = everyoneFights || (seat == 0) || (seat == 1);
 			// On cold sim 4.0 the damage, shot use and heals come from the bot's own body (its damage window on the boss and its heal); else 2.0's raid math.
 			FourRaid four = ((_host.coldModel() == 4) && measured) ? fourRaid(bot, boss, everyoneFights) : null;
@@ -2483,7 +2496,7 @@ final class LivingPopulationRaidRuntime
 				{
 					return known;
 				}
-				final int seat = ZoneCombat.seatOf(bot.getClassId());
+				final int seat = raidSeat(bot.getClassId());
 				final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
 				final ColdRotation.Shots own = coldShots(bot);
 				enqueueRaid(holder, holder.done, body, body, key, failKey, () ->

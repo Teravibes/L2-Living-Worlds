@@ -710,7 +710,7 @@ public final class ZoneCombat
 	 */
 	public double raidBuff(int classId, int level)
 	{
-		final String line = BUFFER_OF.get(classId);
+		final String line = (classId == 50) ? "doom_cryer" : BUFFER_OF.get(classId); // an Orc Shaman's chants are the start of the Doom Cryer line (FPC-796, raid seat only)
 		return (line == null) ? 1.0 : Math.max(1.0, partyBuff(line, Role.MELEE, 0, level) / buff(Role.MELEE, 0, level));
 	}
 

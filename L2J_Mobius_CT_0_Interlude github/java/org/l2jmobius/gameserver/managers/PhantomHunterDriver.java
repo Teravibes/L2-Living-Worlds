@@ -1702,27 +1702,57 @@ final class PhantomHunterDriver
 			}
 		}
 		final org.l2jmobius.gameserver.model.skill.Skill defense = phantom.getKnownSkill(110); // Ultimate Defense
-		if ((defense != null) && (phantom.getCurrentHpPercent() < 30) && (boss.getTarget() == phantom) && !phantom.isSkillDisabled(defense) && (phantom.getCurrentMp() >= defense.getMpConsume()) && !phantom.isAffectedBySkill(defense.getId()))
+		int onMe = 0;
+		for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 600))
+		{
+			if (!mob.isDead() && mob.isRaid() && (mob.getTarget() == phantom))
+			{
+				onMe++;
+			}
+		}
+		// FPC-835: under 30% with a raid mob on it, or under 50% with two or more on it (the party AI's own tank does the same).
+		if ((defense != null) && (onMe > 0) && ((phantom.getCurrentHpPercent() < 30) || ((onMe >= 2) && (phantom.getCurrentHpPercent() < 50))) && !phantom.isSkillDisabled(defense) && (phantom.getCurrentMp() >= defense.getMpConsume()) && !phantom.isAffectedBySkill(defense.getId()))
 		{
 			return phantom.useMagic(defense, false, false);
 		}
+		return raidTaunt(phantom, data, boss, now, true);
+	}
+
+	/**
+	 * The raid leader's taunt (FPC-826, FPC-835): the boss first when it is on someone else (it is the one that kills), else a minion on a party member
+	 * that a taunt reaches, else the boss again every 6 s. A minion out of reach no longer blocks the boss taunt.
+	 * @param minions whether minions may be taunted (not on the drag)
+	 * @return whether it cast
+	 */
+	private boolean raidTaunt(Player phantom, PhantomData data, Monster boss, long now, boolean minions)
+	{
 		if ((now - data.livingRaidTauntAt) < 1500L)
 		{
 			return false;
 		}
-		Monster victim = null;
-		if (phantom.isInParty())
+		final org.l2jmobius.gameserver.model.skill.Skill aggression = usableTaunt(phantom, phantom.getKnownSkill(PhantomPartyManager.AGGRESSION_ID));
+		final org.l2jmobius.gameserver.model.skill.Skill aura = usableTaunt(phantom, phantom.getKnownSkill(PhantomPartyManager.AURA_OF_HATE_ID));
+		if ((aggression == null) && (aura == null))
 		{
-			for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 800))
+			return false;
+		}
+		Monster victim = null;
+		if ((boss.getMostHated() != phantom) && (boss.getTarget() != phantom) && reaches(phantom, boss, aggression, aura))
+		{
+			victim = boss;
+		}
+		if ((victim == null) && minions && phantom.isInParty())
+		{
+			for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 900))
 			{
-				if (!mob.isDead() && mob.isRaidMinion() && (mob.getTarget() instanceof Player hit) && (hit != phantom) && phantom.getParty().containsPlayer(hit))
+				if (!mob.isDead() && mob.isRaidMinion() && (mob.getTarget() instanceof Player hit) && (hit != phantom) && phantom.getParty().containsPlayer(hit) && reaches(phantom, mob, aggression, aura))
 				{
 					victim = mob;
 					break;
 				}
 			}
 		}
-		if ((victim == null) && ((boss.getMostHated() != phantom) || ((now - data.livingRaidTauntAt) >= PhantomPartyManager.TAUNT_REFRESH_MS)))
+		if ((victim == null) && ((now - data.livingRaidTauntAt) >= PhantomPartyManager.TAUNT_REFRESH_MS) && reaches(phantom, boss, aggression, aura))
 		{
 			victim = boss;
 		}
@@ -1730,21 +1760,7 @@ final class PhantomHunterDriver
 		{
 			return false;
 		}
-		final org.l2jmobius.gameserver.model.skill.Skill aggression = phantom.getKnownSkill(PhantomPartyManager.AGGRESSION_ID);
-		final org.l2jmobius.gameserver.model.skill.Skill aura = phantom.getKnownSkill(PhantomPartyManager.AURA_OF_HATE_ID);
-		org.l2jmobius.gameserver.model.skill.Skill taunt = null;
-		if ((aggression != null) && !phantom.isSkillDisabled(aggression) && (phantom.getCurrentMp() >= aggression.getMpConsume()) && (phantom.calculateDistance2D(victim) <= aggression.getCastRange()))
-		{
-			taunt = aggression;
-		}
-		else if ((aura != null) && !phantom.isSkillDisabled(aura) && (phantom.getCurrentMp() >= aura.getMpConsume()) && (phantom.calculateDistance2D(victim) <= aura.getAffectRange()))
-		{
-			taunt = aura;
-		}
-		if (taunt == null)
-		{
-			return false;
-		}
+		final org.l2jmobius.gameserver.model.skill.Skill taunt = ((aggression != null) && (phantom.calculateDistance2D(victim) <= aggression.getCastRange())) ? aggression : aura;
 		phantom.setTarget(victim);
 		if (phantom.useMagic(taunt, false, false))
 		{
@@ -1752,6 +1768,17 @@ final class PhantomHunterDriver
 			return true;
 		}
 		return false;
+	}
+
+	private static org.l2jmobius.gameserver.model.skill.Skill usableTaunt(Player phantom, org.l2jmobius.gameserver.model.skill.Skill skill)
+	{
+		return ((skill != null) && !phantom.isSkillDisabled(skill) && (phantom.getCurrentMp() >= skill.getMpConsume())) ? skill : null;
+	}
+
+	private static boolean reaches(Player phantom, Monster mob, org.l2jmobius.gameserver.model.skill.Skill aggression, org.l2jmobius.gameserver.model.skill.Skill aura)
+	{
+		final double distance = phantom.calculateDistance2D(mob);
+		return ((aggression != null) && (distance <= aggression.getCastRange())) || ((aura != null) && (distance <= aura.getAffectRange()));
 	}
 
 	/**
@@ -1782,6 +1809,11 @@ final class PhantomHunterDriver
 			{
 				phantom.abortAttack();
 			}
+			return true;
+		}
+		// FPC-832: the boss turned on a party member during the drag (a healer's heals draw it): taunt it back, no Ultimate Defense here (it roots).
+		if ((boss.getTarget() instanceof Player hit) && (hit != phantom) && phantom.isInParty() && phantom.getParty().containsPlayer(hit) && (PhantomManager.roleForClass(phantom.getPlayerClass()) == PhantomManager.PartyRole.TANK) && raidTaunt(phantom, data, boss, System.currentTimeMillis(), false))
+		{
 			return true;
 		}
 		final Location spot = data.livingRaidPullTo;

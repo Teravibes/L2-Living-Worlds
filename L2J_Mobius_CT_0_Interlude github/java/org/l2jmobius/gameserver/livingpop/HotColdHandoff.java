@@ -1474,7 +1474,13 @@ public class HotColdHandoff
 				wasHot.add(bot.getId());
 			}
 		}
-		if (!_hotRaids.begin(bossId, bossName, boss, leaderId, ids, stage, quiet != null, wasHot))
+		boolean healerPlanned = false;
+		for (ColdBot bot : members)
+		{
+			final org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass playerClass = org.l2jmobius.gameserver.model.actor.enums.player.PlayerClass.getPlayerClass(bot.getClassId());
+			healerPlanned |= (playerClass != null) && (org.l2jmobius.gameserver.managers.PhantomManager.roleForClass(playerClass) == org.l2jmobius.gameserver.managers.PhantomManager.PartyRole.HEALER);
+		}
+		if (!_hotRaids.begin(bossId, bossName, boss, leaderId, ids, stage, quiet != null, wasHot, healerPlanned))
 		{
 			return "a live raid on this boss runs already";
 		}

@@ -3861,29 +3861,59 @@ public class PhantomPartyManager
 	}
 
 	/**
-	 * FPC-825: whether the supports of this live raid leader stay in heal reach of it (the drag). At least one living healer or buffer within
-	 * SUPPORT_RANGE, or none in the party at all.
+	 * FPC-831: how many members of this live raid leader's party can heal it now: alive, driven by the party AI, knowing a heal it can cast on
+	 * another (a heal effect with a cast range) with the MP for it, and, when a range is given, within that range of the leader with a line of sight.
+	 * A buffer with no heal does not count, and neither does a dead or lost healer (the FPC-825 check counted both).
+	 * @param range the most distance to the leader, 0 for anywhere
 	 */
-	public boolean livingRaidSupportsNear(Player leader)
+	public int livingRaidHealers(Player leader, int range)
 	{
-		boolean any = false;
+		if (leader == null)
+		{
+			return 0;
+		}
+		int count = (!leader.isDead() && knowsHeal(leader)) ? 1 : 0; // a leader that heals counts for itself (no tank came, a healer leads)
 		for (Member state : _members.values())
 		{
-			if (!state.livingParty || (state.owner != leader) || state.npc.isDead() || !state.isSupport())
+			final Player npc = state.npc;
+			if (!state.livingParty || (state.owner != leader) || npc.isDead())
 			{
 				continue;
 			}
-			any = true;
-			if (state.npc.calculateDistance2D(leader) <= SUPPORT_RANGE)
+			if ((range > 0) && ((npc.calculateDistance2D(leader) > range) || !org.l2jmobius.gameserver.geoengine.GeoEngine.getInstance().canSeeTarget(npc, leader)))
+			{
+				continue;
+			}
+			if (knowsHeal(npc))
+			{
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/** @return whether the character knows a heal it can cast on another (a heal effect with a cast range) and has the MP for it */
+	private static boolean knowsHeal(Player npc)
+	{
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : npc.getAllSkills())
+		{
+			if (!skill.isPassive() && (skill.getCastRange() > 0) && skill.hasEffectType(org.l2jmobius.gameserver.model.effects.EffectType.HEAL) && (npc.getCurrentMp() >= skill.getMpConsume()))
 			{
 				return true;
 			}
 		}
-		return !any;
+		return false;
 	}
 
 	Member findTankState(Member state)
 	{
+		// FPC-830: a tank class leading a live raid is the raid's one main tank: a tank among the members it drives is then an ordinary fighter (no
+		// pull order, no boss taunts) instead of a second main tank the healers would follow. It takes over only if the leader dies.
+		final Player owner = state.owner;
+		if ((owner != null) && !owner.isDead() && (PhantomManager.roleForClass(owner.getPlayerClass()) == PartyRole.TANK) && PhantomManager.getInstance().isLivingRaidLeader(owner))
+		{
+			return null;
+		}
 		// One main tank for the owner's whole command channel (FPC-475): its own party's tank first, then the allied
 		// parties' in their order; the next one in line takes over when it dies.
 		Member best = null;

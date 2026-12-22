@@ -185,9 +185,13 @@ public final class HotRaidParties
 		volatile int _killX, _killY; // where the boss died, for the drop count (FPC-820)
 		volatile long _traceFrom; // FPC-827: the first hit of the opening (0: none yet), the trace runs TRACE_MS from it
 		volatile boolean _traced; // its listeners are on the party and the boss
+		final boolean _healerPlanned; // FPC-834: the plan had a healer; no pull without one alive and able to heal
+		volatile long _engagedAt; // FPC-832: when the boss first turned on the party during the drag (0: not yet)
+		volatile long _offTankSince; // FPC-832: since when the boss has been on a member other than the leader during the drag (0: it is not)
 
-		Run(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, Set<Long> wasHot, long maxMs, long wall)
+		Run(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, Set<Long> wasHot, boolean healerPlanned, long maxMs, long wall)
 		{
+			_healerPlanned = healerPlanned;
 			_wasHot = Set.copyOf(wasHot);
 			_pullSpot = pullSpot;
 			_bossId = bossId;
@@ -255,9 +259,9 @@ public final class HotRaidParties
 	 * Registers a live raid. The caller has already put each member's row at the staging point and sent the cold ones live.
 	 * @return false when a raid for this boss already runs
 	 */
-	boolean begin(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, Set<Long> wasHot)
+	boolean begin(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, Set<Long> wasHot, boolean healerPlanned)
 	{
-		final Run run = new Run(bossId, bossName, boss, leaderId, memberIds, stage, pullSpot, wasHot, _maxMs, System.currentTimeMillis());
+		final Run run = new Run(bossId, bossName, boss, leaderId, memberIds, stage, pullSpot, wasHot, healerPlanned, _maxMs, System.currentTimeMillis());
 		if (_runs.putIfAbsent(bossId, run) != null)
 		{
 			return false;
@@ -321,6 +325,10 @@ public final class HotRaidParties
 	/** Drops every run (stop or shutdown); the rows recover to hunting at the next start as cold raids do. */
 	void clear()
 	{
+		for (Run run : _runs.values())
+		{
+			stopTrace(run); // FPC-837: no listener keeps a stopped run alive on the boss
+		}
 		_runs.clear();
 		_raiding.clear();
 	}
@@ -420,7 +428,9 @@ public final class HotRaidParties
 				}
 				if (leader == null)
 				{
-					leader = _host.hotPlayer(run._leaderId);
+					// FPC-833: the planned tank only when it came: one still in its own fight was left out above and must not be made the leader.
+					final Player planned = _host.hotPlayer(run._leaderId);
+					leader = live.contains(planned) ? planned : null;
 				}
 				if ((leader == null) || leader.isDead())
 				{
@@ -545,7 +555,7 @@ public final class HotRaidParties
 					finish(run, Outcome.GONE, "only " + run._players.size() + " of " + run._memberIds.size() + " members formed the party at the staging point");
 					return;
 				}
-				if (healerPlanned && !healerIn)
+				if ((healerPlanned || run._healerPlanned) && !healerIn)
 				{
 					finish(run, Outcome.GONE, "the party's healer did not join");
 					return;
@@ -669,6 +679,14 @@ public final class HotRaidParties
 					finish(run, Outcome.GONE, "the party could not rest up to " + Math.round(READY_HP) + "% HP and " + Math.round(READY_MP) + "% MP in " + (READY_MAX_MS / 60_000) + " minutes, no pull");
 					return;
 				}
+				// FPC-834: the plan's healer must still be alive and able to heal at the pull (one that died clearing or was let go of used to go
+				// unnoticed: readiness skips the dead).
+				if (run._healerPlanned && (phantoms.livingRaidHealers(leader, 0) == 0))
+				{
+					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD);
+					finish(run, Outcome.GONE, "no healer alive and able to heal before the pull");
+					return;
+				}
 				if (run._pullSpot)
 				{
 					// FPC-803: the leader drags the boss to the quiet spot; the members hold there until it arrives.
@@ -709,7 +727,8 @@ public final class HotRaidParties
 				if ((leader == null) || leader.isDead())
 				{
 					phantoms.livingRaidHold(leader, false);
-					finish(run, Outcome.GONE, "the party leader died pulling the boss");
+					// FPC-836: after the party has hurt the boss this is a lost attempt, not a raid that never fought.
+					finish(run, (sum(run._partyDamage) > 0L) ? Outcome.LOST : Outcome.GONE, "the party leader died pulling the boss");
 					return;
 				}
 				if (playerJoined(run))
@@ -726,37 +745,60 @@ public final class HotRaidParties
 					finish(run, Outcome.GONE, "someone outside the party took the boss during the pull");
 					return;
 				}
-				// FPC-825: the healers walk out with the leader; one that falls behind with the leader hurt calls the drag off (it used to run on with the
-				// leader alone under the boss, out of heal reach).
-				if ((leader.getCurrentHpPercent() < PULL_LEADER_LOW) && !phantoms.livingRaidSupportsNear(leader))
-				{
-					phantoms.livingRaidHold(leader, false);
-					phantoms.livingRaidLead(leader, boss.getObjectId(), PHASE_HOLD);
-					finish(run, Outcome.GONE, "the leader dropped to " + Math.round(leader.getCurrentHpPercent()) + "% HP on the drag with no healer in reach, pull called off");
-					return;
-				}
-				final boolean arrived = Math.hypot(boss.getX() - run._stage.x(), boss.getY() - run._stage.y()) <= PULL_ARRIVE;
 				final org.l2jmobius.gameserver.model.WorldObject on = boss.getTarget();
+				final boolean onLeader = (on == leader) || (hated == leader);
 				final boolean onParty = (on instanceof Creature c) && ours(run, c) && (c != leader);
+				if ((onLeader || onParty) && (run._engagedAt == 0L))
+				{
+					run._engagedAt = wall;
+				}
+				// FPC-831: heal reach is a healer that is alive, has a heal and the MP for it, within 900 of the leader and in sight. With the plan's healer
+				// gone, or none in reach 8 s after the boss turned on the party, or the leader under 40% with none in reach, the pull is called off.
+				final int healers = phantoms.livingRaidHealers(leader, 900);
+				final boolean healed = !run._healerPlanned || (healers > 0);
+				if (run._healerPlanned && (phantoms.livingRaidHealers(leader, 0) == 0))
+				{
+					callOffPull(run, leader, "no healer alive and able to heal on the drag");
+					return;
+				}
+				if (!healed && (((run._engagedAt != 0L) && ((wall - run._engagedAt) > 8_000L)) || (leader.getCurrentHpPercent() < PULL_LEADER_LOW)))
+				{
+					callOffPull(run, leader, "no healer in reach of the leader on the drag (leader at " + Math.round(leader.getCurrentHpPercent()) + "% HP)");
+					return;
+				}
+				// FPC-832: the boss on a member other than the leader is not a fight start: the leader taunts it back; if it cannot in 10 s, called off.
+				if (onParty && !onLeader)
+				{
+					if (run._offTankSince == 0L)
+					{
+						run._offTankSince = wall;
+					}
+					if ((wall - run._offTankSince) > 10_000L)
+					{
+						callOffPull(run, leader, "the boss stayed on " + ((Creature) on).getName() + " instead of the leader for 10 s on the drag");
+					}
+					return;
+				}
+				run._offTankSince = 0L;
+				final boolean arrived = Math.hypot(boss.getX() - run._stage.x(), boss.getY() - run._stage.y()) <= PULL_ARRIVE;
 				final boolean late = (wall - run._stageAt) >= PULL_MAX_MS;
-				if (!arrived && !onParty && !late)
+				final boolean hurt = onLeader && healed && (leader.getCurrentHpPercent() < 50.0); // fight where it stands rather than run on low
+				if (!(onLeader && (arrived || late || hurt)))
 				{
+					if (late)
+					{
+						callOffPull(run, leader, (hated == null) ? "the boss would not follow the leader to the quiet spot" : "the drag ran out of time without the leader holding the boss");
+					}
 					return;
 				}
-				if (!arrived && !onParty && (hated == null))
-				{
-					phantoms.livingRaidHold(leader, false);
-					phantoms.livingRaidLead(leader, boss.getObjectId(), PHASE_HOLD);
-					finish(run, Outcome.GONE, "the pull failed: the boss would not follow the leader to the quiet spot");
-					return;
-				}
+				// FPC-832: the fight starts only with the boss on the leader (the tank) and heal reach.
 				phantoms.livingRaidHold(leader, false);
 				final boolean tankPulls = phantoms.livingRaidPull(leader, boss);
 				phantoms.livingRaidLead(leader, boss.getObjectId(), PHASE_FIGHT);
 				run._pullAt = wall;
 				run._progressAt = wall;
 				run._bestHp = hpPercent(boss);
-				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": the fight starts " + (arrived ? "at the quiet spot" : onParty ? "as the boss turned on a member" : "after the drag ran out of time, the boss on the leader") + (tankPulls ? ", the party's tank takes it" : "") + ", boss at " + Math.round(run._bestHp) + "% HP. Party: " + partyLine(run) + ".");
+				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": the fight starts " + (arrived ? "at the quiet spot" : hurt ? "short of the quiet spot, the leader hurt" : "short of the quiet spot, the drag ran out of time") + ", boss on the leader, " + healers + " healers in reach" + (tankPulls ? ", the party's tank takes it" : "") + ", boss at " + Math.round(run._bestHp) + "% HP. Party: " + partyLine(run) + ".");
 				nextStage(run, Stage.FIGHTING, wall);
 				return;
 			}
@@ -1139,7 +1181,12 @@ public final class HotRaidParties
 	/** FPC-827: once per tick in the trace window, where everyone stands. */
 	private static void traceSnapshot(Run run, long wall)
 	{
-		if ((run._traceFrom == 0L) || ((wall - run._traceFrom) > TRACE_MS) || (run._leader == null))
+		if ((run._traceFrom != 0L) && ((wall - run._traceFrom) > TRACE_MS))
+		{
+			stopTrace(run); // FPC-837: the listeners go once the window is over
+			return;
+		}
+		if ((run._traceFrom == 0L) || (run._leader == null))
 		{
 			return;
 		}
@@ -1168,6 +1215,16 @@ public final class HotRaidParties
 		return (Math.hypot(player.getX() - run._stage.x(), player.getY() - run._stage.y()) <= 400) && (Math.abs(player.getZ() - run._stage.z()) <= 300);
 	}
 
+	/** FPC-831/830: the drag is called off: a lost attempt once the party has hurt the boss (FPC-836), else no fight. */
+	private static void callOffPull(Run run, Player leader, String why)
+	{
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		phantoms.livingRaidHold(leader, false);
+		phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD);
+		final boolean hurt = sum(run._partyDamage) > 0L;
+		finish(run, hurt ? Outcome.LOST : Outcome.GONE, why + (hurt ? ", called off after the party hurt the boss" : ", pull called off"));
+	}
+
 	/** FPC-813: the bots in the party when the fight begins (the drag or the direct pull) are the ones the result credits. */
 	private static void freezeFought(Run run)
 	{
@@ -1175,7 +1232,7 @@ public final class HotRaidParties
 		for (Player player : run._players)
 		{
 			final Long id = run._idOf.get(player.getObjectId());
-			if ((id != null) && !run._lost.contains(player.getObjectId()))
+			if ((id != null) && !run._lost.contains(player.getObjectId()) && !player.isDead()) // FPC-834: a member dead before the fight did not fight
 			{
 				fought.add(id);
 			}
@@ -1328,6 +1385,7 @@ public final class HotRaidParties
 				run._partyDamage.clear();
 				run._otherDamage.clear();
 				run._bestHp = hpPercent(boss);
+				run._progressAt = System.currentTimeMillis(); // FPC-837: the stall clock starts again with the new attempt
 				run._resets++;
 				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": the boss reset (" + Math.round(run._bestHp) + "% HP), its damage is counted afresh.");
 			}

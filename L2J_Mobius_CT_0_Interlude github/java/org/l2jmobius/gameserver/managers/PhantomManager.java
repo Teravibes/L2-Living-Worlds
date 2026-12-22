@@ -1962,10 +1962,10 @@ public class PhantomManager implements IXmlReader
 		PhantomPartyManager.getInstance().livingRaidHold(leader, hold);
 	}
 
-	/** FPC-825: whether a healer or buffer of the live raid leader's party is in heal reach of it (true when it has none). */
-	public boolean livingRaidSupportsNear(Player leader)
+	/** FPC-831: how many members of the live raid leader's party can heal it now (within range of it with a line of sight, range 0 for anywhere). */
+	public int livingRaidHealers(Player leader, int range)
 	{
-		return PhantomPartyManager.getInstance().livingRaidSupportsNear(leader);
+		return PhantomPartyManager.getInstance().livingRaidHealers(leader, range);
 	}
 
 	/**

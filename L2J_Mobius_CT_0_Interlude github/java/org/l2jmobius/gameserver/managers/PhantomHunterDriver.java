@@ -1680,6 +1680,17 @@ final class PhantomHunterDriver
 		{
 			AutoPlayTaskManager.getInstance().stopAutoPlay(phantom);
 		}
+		// FPC-814: never the first hit on a boss someone outside the party holds; the raid runtime calls the run off.
+		final org.l2jmobius.gameserver.model.actor.Creature hated = boss.getMostHated();
+		final Player holder = (hated == null) ? null : hated.asPlayer();
+		if ((hated != null) && (holder != phantom) && ((holder == null) || !phantom.isInParty() || !phantom.getParty().containsPlayer(holder)))
+		{
+			if (phantom.isAttackingNow())
+			{
+				phantom.abortAttack();
+			}
+			return true;
+		}
 		final Location spot = data.livingRaidPullTo;
 		final boolean onMe = (boss.getMostHated() == phantom) || (boss.getTarget() == phantom);
 		if (!onMe || (spot == null))

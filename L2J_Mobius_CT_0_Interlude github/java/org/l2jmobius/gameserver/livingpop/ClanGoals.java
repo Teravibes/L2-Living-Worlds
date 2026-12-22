@@ -386,6 +386,7 @@ public final class ClanGoals
 		static final String REST = "rest";
 		static final String SHARE = "share";
 		static final String LENT = "lent";
+		static final String CLAN_GEAR = "clan"; // FPC-822: a mark that is the clan's own gear (raid loot), written since the ledger tells the two apart
 
 		private final Map<Integer, List<Goal>> _goals = new LinkedHashMap<>();
 		private final Map<Integer, Deque<LogLine>> _logs = new LinkedHashMap<>();
@@ -402,6 +403,16 @@ public final class ClanGoals
 		{
 			if (_shared.computeIfAbsent(clanId, id -> new LinkedHashSet<>()).add(objectId))
 			{
+				_dirty = true;
+			}
+			// FPC-822: a mark from an older ledger (it could be a player's deposit) that is marked as the clan's gear again is proven clan gear.
+			final Set<Integer> lent = _lent.get(clanId);
+			if ((lent != null) && lent.remove(objectId))
+			{
+				if (lent.isEmpty())
+				{
+					_lent.remove(clanId);
+				}
 				_dirty = true;
 			}
 		}
@@ -586,7 +597,7 @@ public final class ClanGoals
 				final Set<Integer> lent = _lent.getOrDefault(clan.getKey(), Set.of());
 				for (int objectId : clan.getValue())
 				{
-					text.append(SHARE).append('|').append(clan.getKey()).append('|').append(objectId).append(lent.contains(objectId) ? "|" + LENT : "").append('\n');
+					text.append(SHARE).append('|').append(clan.getKey()).append('|').append(objectId).append('|').append(lent.contains(objectId) ? LENT : CLAN_GEAR).append('\n');
 				}
 			}
 			final long now = LivingClock.now(); // the rests are set on the living clock (ClanGoalDirector)
@@ -636,7 +647,9 @@ public final class ClanGoals
 					final int clanId = Integer.parseInt(part[1]);
 					final int objectId = Integer.parseInt(part[2]);
 					_shared.computeIfAbsent(clanId, id -> new LinkedHashSet<>()).add(objectId);
-					if ((part.length == 4) && LENT.equals(part[3]))
+					// FPC-822: a three part mark is from a ledger before FPC-805, which could not tell a player's deposit from the clan's gear. It is
+					// kept as lent, so turning sharing off takes it back too (it used to stay shared for good); clan gear marked again is proven.
+					if ((part.length == 3) || LENT.equals(part[3]))
 					{
 						_lent.computeIfAbsent(clanId, id -> new LinkedHashSet<>()).add(objectId);
 					}

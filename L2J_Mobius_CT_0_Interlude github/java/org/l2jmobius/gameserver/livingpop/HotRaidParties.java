@@ -169,11 +169,20 @@ public final class HotRaidParties
 		volatile long _clearDoneAt; // when the last one died (0: none yet)
 		volatile String _prepNote = "";
 		volatile Player _leader;
+		volatile org.l2jmobius.gameserver.model.groups.Party _party; // FPC-818: the party formed for the run
 		final List<Player> _players = new ArrayList<>();
 		final Set<Integer> _joined = ConcurrentHashMap.newKeySet(); // members the party AI drives (object ids)
+		final Set<Long> _wasHot; // FPC-817: members already live when the raid began (they get no free rest, they finish a fight first)
+		final Set<Long> _idled = ConcurrentHashMap.newKeySet(); // FPC-817: members stopped and held for the raid
+		final Map<Integer, Long> _idOf = new ConcurrentHashMap<>(); // object id to bot id of the members that came
+		final Set<Integer> _lost = ConcurrentHashMap.newKeySet(); // FPC-813: members the party AI let go of (cooled, out of reach): out of the fight
+		volatile Set<Long> _fought; // FPC-813: the bots that were in the party when the fight began, frozen for the result
+		volatile int _resets; // FPC-815: times the boss reset (hate list emptied) during the fight
+		volatile int _killX, _killY; // where the boss died, for the drop count (FPC-820)
 
-		Run(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, long maxMs, long wall)
+		Run(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, Set<Long> wasHot, long maxMs, long wall)
 		{
+			_wasHot = Set.copyOf(wasHot);
 			_pullSpot = pullSpot;
 			_bossId = bossId;
 			_bossName = bossName;
@@ -240,9 +249,9 @@ public final class HotRaidParties
 	 * Registers a live raid. The caller has already put each member's row at the staging point and sent the cold ones live.
 	 * @return false when a raid for this boss already runs
 	 */
-	boolean begin(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot)
+	boolean begin(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, Set<Long> wasHot)
 	{
-		final Run run = new Run(bossId, bossName, boss, leaderId, memberIds, stage, pullSpot, _maxMs, System.currentTimeMillis());
+		final Run run = new Run(bossId, bossName, boss, leaderId, memberIds, stage, pullSpot, wasHot, _maxMs, System.currentTimeMillis());
 		if (_runs.putIfAbsent(bossId, run) != null)
 		{
 			return false;
@@ -257,6 +266,22 @@ public final class HotRaidParties
 	{
 		final Run run = _runs.get(bossId);
 		return (run == null) ? null : ((run._stageNow == Stage.DONE) ? run._outcome : Outcome.RUNNING);
+	}
+
+	/**
+	 * FPC-813: the bots that really fought: the members in the party when the fight began, without the ones that never came, never joined or were let
+	 * go before it. Kill credit, side quests and the kill shout go to these only.
+	 * @return their ids, or null when no run is known (the caller then credits the whole plan)
+	 */
+	Set<Long> fought(int bossId)
+	{
+		final Run run = _runs.get(bossId);
+		if (run == null)
+		{
+			return null;
+		}
+		final Set<Long> fought = run._fought;
+		return (fought == null) ? Set.of() : fought;
 	}
 
 	/** @return the reason the run ended, for the decision log */
@@ -340,7 +365,29 @@ public final class HotRaidParties
 		{
 			case GOING_HOT:
 			{
-				final List<Player> live = livePlayers(run);
+				// FPC-817: a member that was already live is stopped here on the game thread, and only once it is out of its fight (it was idled
+				// mid-attack before). One still fighting when the wait runs out stays out of the raid.
+				final PhantomManager gather = PhantomManager.getInstance();
+				final List<Player> live = new ArrayList<>();
+				for (long id : run._memberIds)
+				{
+					final Player player = _host.hotPlayer(id);
+					if ((player == null) || player.isDead())
+					{
+						continue;
+					}
+					if (!run._idled.contains(id))
+					{
+						if (run._wasHot.contains(id) && gather.isLivingEngaged(player))
+						{
+							continue;
+						}
+						gather.setLivingIdle(player, true);
+						run._idled.add(id);
+					}
+					run._idOf.put(player.getObjectId(), id);
+					live.add(player);
+				}
 				final boolean all = live.size() == run._memberIds.size();
 				if (!all && ((wall - run._stageAt) < GOING_HOT_MS))
 				{
@@ -383,7 +430,9 @@ public final class HotRaidParties
 				// The paper plan gave the party its rest before the fight time (Host.prepMs): it arrives rested, not with the HP and MP it hunted with.
 				for (Player player : live)
 				{
-					if (!player.isInCombat())
+					// FPC-817: only the members that came from the paper world: it gave them their rest (Host.prepMs). One that was hunting live comes
+					// with what it has and rests at the staging point like a player.
+					if (!player.isInCombat() && !run._wasHot.contains(run._idOf.get(player.getObjectId())))
 					{
 						player.setCurrentHpMp(player.getMaxHp(), player.getMaxMp());
 						player.setCurrentCp(player.getMaxCp());
@@ -401,7 +450,9 @@ public final class HotRaidParties
 				final PhantomManager phantoms = PhantomManager.getInstance();
 				for (Player player : ordered)
 				{
-					if (player.calculateDistance2D(new org.l2jmobius.gameserver.model.Location(run._stage.x(), run._stage.y(), run._stage.z())) > 1500)
+					// FPC-817: everyone is brought to the staging point (it used to be only those over 1500 away, and the first quiet spot is 1400 from the
+					// boss, so a leader standing at the boss stayed there).
+					if (!atStage(run, player))
 					{
 						phantoms.livingTeleport(player, run._stage.x() + org.l2jmobius.commons.util.Rnd.get(-120, 120), run._stage.y() + org.l2jmobius.commons.util.Rnd.get(-120, 120), run._stage.z()); // a member that was already live elsewhere
 					}
@@ -410,6 +461,7 @@ public final class HotRaidParties
 				run._players.clear();
 				run._players.addAll(ordered);
 				phantoms.livingFormParty(ordered);
+				run._party = leader.getParty();
 				phantoms.setLivingIdle(leader, false); // the leader's hunter ticks run again, held by its raid mode; the members stay idle until the party AI takes them
 				phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD);
 				nextStage(run, Stage.FORMING, wall);
@@ -432,9 +484,10 @@ public final class HotRaidParties
 					}
 					// Out of idle and into the party AI in one step, so its own hunt never runs (it could pull the boss early).
 					phantoms.setLivingIdle(player, false);
+					final int oid = player.getObjectId();
 					if (phantoms.livingPartyAi(player, () ->
 					{
-						// let go by the party AI (cooled, died out of reach): the life step picks it up again after the raid
+						run._lost.add(oid); // FPC-813: let go by the party AI (cooled, out of reach): out of the fight, not counted as a raider
 					}))
 					{
 						run._joined.add(player.getObjectId());
@@ -454,13 +507,54 @@ public final class HotRaidParties
 					finish(run, Outcome.GONE, "no member joined the leader's party");
 					return;
 				}
+				// FPC-813: a member that did not join (or did not reach the staging point) is out of the raid: it leaves the party and goes home,
+				// and neither readiness nor the death count nor the kill credit counts it any more.
+				boolean healerPlanned = false;
+				boolean healerIn = false;
+				final List<Player> out = new ArrayList<>();
+				for (Player player : run._players)
+				{
+					final boolean healer = PhantomManager.roleForClass(player.getPlayerClass()) == PhantomManager.PartyRole.HEALER;
+					healerPlanned |= healer;
+					if ((player == leader) || (run._joined.contains(player.getObjectId()) && !player.isDead() && atStage(run, player)))
+					{
+						healerIn |= healer;
+						continue;
+					}
+					out.add(player);
+				}
+				for (Player player : out)
+				{
+					run._players.remove(player);
+					run._joined.remove(player.getObjectId());
+					phantoms.livingLeaveParty(player);
+					if (!player.isDead())
+					{
+						phantoms.setLivingIdle(player, true);
+						phantoms.livingCastEscape(player, _host.escapeCastMs());
+					}
+				}
+				if ((run._players.size() * 3) < (run._memberIds.size() * 2))
+				{
+					finish(run, Outcome.GONE, "only " + run._players.size() + " of " + run._memberIds.size() + " members formed the party at the staging point");
+					return;
+				}
+				if (healerPlanned && !healerIn)
+				{
+					finish(run, Outcome.GONE, "the party's healer did not join");
+					return;
+				}
 				final int buffers = phantoms.livingRaidRebuff(leader); // every member casts its full kit on the party before the pull
-				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": party of " + (joined + 1) + " under " + leader.getName() + " formed, " + buffers + " members buff the party, then it gets ready.");
+				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": party of " + run._players.size() + " under " + leader.getName() + " formed, " + buffers + " members buff the party, then it gets ready.");
 				nextStage(run, Stage.PREPARING, wall);
 				return;
 			}
 			case PREPARING:
 			{
+				if (playerJoined(run))
+				{
+					return;
+				}
 				if (!bossFree(run))
 				{
 					finish(run, Outcome.GONE, "someone else took the boss while the party got ready");
@@ -487,6 +581,10 @@ public final class HotRaidParties
 			{
 				// FPC-794: the aggressive monsters around the boss are killed first, one at a time under the leader, so they do not join the boss fight
 				// (Tiger Hornet 2026-12-22: level 40 Hatu Windsus around a level 26 boss killed half the party). Then the party rests back up and pulls.
+				if (playerJoined(run))
+				{
+					return;
+				}
 				if (!bossFree(run))
 				{
 					finish(run, Outcome.GONE, "someone else took the boss while the party cleared around it");
@@ -572,11 +670,14 @@ public final class HotRaidParties
 					phantoms.livingRaidPullTo(leader, run._stage.x(), run._stage.y(), run._stage.z());
 					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_PULL);
 					LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": " + leader.getName() + " pulls the boss to the party's quiet spot. Party: " + partyLine(run) + ".");
+					freezeFought(run);
+					run._pullAt = wall;
 					nextStage(run, Stage.PULLING, wall);
 					return;
 				}
 				final boolean tankPulls = phantoms.livingRaidPull(leader, run._boss);
 				phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_FIGHT);
+				freezeFought(run);
 				run._pullAt = wall;
 				run._progressAt = wall;
 				run._bestHp = hpPercent(run._boss);
@@ -588,10 +689,12 @@ public final class HotRaidParties
 			{
 				final PhantomManager phantoms = PhantomManager.getInstance();
 				final Player leader = run._leader;
-				if (run._boss.isDead() || !run._boss.isSpawned())
+				final Attackable boss = run._boss;
+				readDamage(run, boss);
+				// FPC-816: a death during the drag is judged like one in the fight (it was "never fought" even when the party dealt all the damage).
+				if (bossEnded(run, wall))
 				{
 					phantoms.livingRaidHold(leader, false);
-					finish(run, Outcome.GONE, "the boss was dead or gone during the pull");
 					return;
 				}
 				if ((leader == null) || leader.isDead())
@@ -600,28 +703,42 @@ public final class HotRaidParties
 					finish(run, Outcome.GONE, "the party leader died pulling the boss");
 					return;
 				}
-				final boolean arrived = Math.hypot(run._boss.getX() - run._stage.x(), run._boss.getY() - run._stage.y()) <= PULL_ARRIVE;
-				final org.l2jmobius.gameserver.model.WorldObject on = run._boss.getTarget();
-				final boolean onParty = (on instanceof Player p) && run._players.contains(p) && (p != leader);
+				if (playerJoined(run))
+				{
+					return;
+				}
+				// FPC-814: the boss is only the party's while nobody outside it holds its aggro. Someone else's boss is left to them, whether it is
+				// far from the quiet spot, already at it, or the drag ran out of time (it used to start the fight on another player's boss).
+				final Creature hated = boss.getMostHated();
+				if ((hated != null) && !ours(run, hated))
+				{
+					phantoms.livingRaidHold(leader, false);
+					phantoms.livingRaidLead(leader, boss.getObjectId(), PHASE_HOLD);
+					finish(run, Outcome.GONE, "someone outside the party took the boss during the pull");
+					return;
+				}
+				final boolean arrived = Math.hypot(boss.getX() - run._stage.x(), boss.getY() - run._stage.y()) <= PULL_ARRIVE;
+				final org.l2jmobius.gameserver.model.WorldObject on = boss.getTarget();
+				final boolean onParty = (on instanceof Creature c) && ours(run, c) && (c != leader);
 				final boolean late = (wall - run._stageAt) >= PULL_MAX_MS;
 				if (!arrived && !onParty && !late)
 				{
 					return;
 				}
-				if (late && !arrived && !onParty && (run._boss.getMostHated() == null))
+				if (!arrived && !onParty && (hated == null))
 				{
 					phantoms.livingRaidHold(leader, false);
-					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD);
-					finish(run, Outcome.GONE, "the boss would not follow the leader to the quiet spot");
+					phantoms.livingRaidLead(leader, boss.getObjectId(), PHASE_HOLD);
+					finish(run, Outcome.GONE, "the pull failed: the boss would not follow the leader to the quiet spot");
 					return;
 				}
 				phantoms.livingRaidHold(leader, false);
-				final boolean tankPulls = phantoms.livingRaidPull(leader, run._boss);
-				phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_FIGHT);
+				final boolean tankPulls = phantoms.livingRaidPull(leader, boss);
+				phantoms.livingRaidLead(leader, boss.getObjectId(), PHASE_FIGHT);
 				run._pullAt = wall;
 				run._progressAt = wall;
-				run._bestHp = hpPercent(run._boss);
-				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": the fight starts " + (arrived ? "at the quiet spot" : onParty ? "as the boss turned on a member" : "after the drag ran out of time") + (tankPulls ? ", the party's tank takes it" : "") + ", boss at " + Math.round(run._bestHp) + "% HP. Party: " + partyLine(run) + ".");
+				run._bestHp = hpPercent(boss);
+				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": the fight starts " + (arrived ? "at the quiet spot" : onParty ? "as the boss turned on a member" : "after the drag ran out of time, the boss on the leader") + (tankPulls ? ", the party's tank takes it" : "") + ", boss at " + Math.round(run._bestHp) + "% HP. Party: " + partyLine(run) + ".");
 				nextStage(run, Stage.FIGHTING, wall);
 				return;
 			}
@@ -629,27 +746,12 @@ public final class HotRaidParties
 			{
 				final Attackable boss = run._boss;
 				readDamage(run, boss); // before the death check: a boss killed between two ticks still has its hate list until it decays
-				if (!boss.isDead() && !boss.isSpawned())
+				if (bossEnded(run, wall))
 				{
-					finish(run, Outcome.GONE, "the boss left the world without dying"); // a despawn is no kill (FPC-807)
 					return;
 				}
-				if (boss.isDead())
+				if (playerJoined(run))
 				{
-					final long ours = sum(run._partyDamage);
-					final long others = sum(run._otherDamage);
-					if ((ours > 0L) && (ours >= others))
-					{
-						PhantomManager.getInstance().livingRaidLead(run._leader, 0, PHASE_NONE); // its hunt takes the drops it is standing on
-						LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": killed by the party in " + ((wall - run._pullAt) / 1000L) + " s.");
-						nextStage(run, Stage.LOOTING, wall);
-					}
-					else
-					{
-						// Credit only for a kill the party made: a boss that died before the party hurt it, or that other players dealt
-						// most of the damage to, is not the party's win (FPC-807).
-						finish(run, Outcome.GONE, (ours <= 0L) ? "the boss died before the party hurt it" : ("others killed the boss (the party dealt " + Math.round((100.0 * ours) / Math.max(1L, ours + others)) + "% of the damage)"));
-					}
 					return;
 				}
 				final double hp = hpPercent(boss);
@@ -680,7 +782,7 @@ public final class HotRaidParties
 			{
 				if ((wall - run._stageAt) >= LOOT_MS)
 				{
-					finish(run, Outcome.WON, "killed the boss and picked up the drops");
+					finish(run, Outcome.WON, "killed the boss; " + dropsLeft(run));
 				}
 				return;
 			}
@@ -717,15 +819,21 @@ public final class HotRaidParties
 		for (long id : run._memberIds)
 		{
 			final Player player = _host.hotPlayer(id);
-			if (player == null)
+			if ((player == null) || !run._idled.contains(id))
 			{
-				continue;
+				continue; // FPC-817: a live member still in its own fight never joined the raid: it hunts on
 			}
 			try
 			{
 				phantoms.livingRaidLead(player, 0, PHASE_NONE);
 				org.l2jmobius.gameserver.managers.PhantomPartyManager.getInstance().leaveLivingBotParty(player);
 				phantoms.livingLeaveParty(player);
+				// FPC-818: a raid bot leaves the raid's party even when a player got into it (livingLeaveParty leaves a player's party alone).
+				final org.l2jmobius.gameserver.model.groups.Party party = player.getParty();
+				if ((party != null) && (party == run._party))
+				{
+					party.removePartyMember(player, org.l2jmobius.gameserver.model.groups.PartyMessageType.LEFT);
+				}
 				if (!player.isDead())
 				{
 					phantoms.setLivingIdle(player, true);
@@ -737,21 +845,6 @@ public final class HotRaidParties
 				LOGGER.warning("LivingPopulation: hot raid release of " + player.getName() + " failed: " + e);
 			}
 		}
-	}
-
-	/** @return the live characters of the run's members that are in the world */
-	private List<Player> livePlayers(Run run)
-	{
-		final List<Player> out = new ArrayList<>();
-		for (long id : run._memberIds)
-		{
-			final Player player = _host.hotPlayer(id);
-			if ((player != null) && !player.isDead())
-			{
-				out.add(player);
-			}
-		}
-		return out;
 	}
 
 	/** @return whether the boss stands alive with nobody but the party on it */
@@ -914,6 +1007,125 @@ public final class HotRaidParties
 	}
 
 	/** @return each member as class, level, HP and MP percent and how many buffs it has on, for the pull log line */
+	/** @return whether the creature (or the owner of a summon) is one of the run's party */
+	private static boolean ours(Run run, Creature creature)
+	{
+		final Player owner = creature.asPlayer();
+		return (owner != null) && run._players.contains(owner);
+	}
+
+	/** @return whether the member stands at the staging point (FPC-817): within 400 and on its floor */
+	private static boolean atStage(Run run, Player player)
+	{
+		return (Math.hypot(player.getX() - run._stage.x(), player.getY() - run._stage.y()) <= 400) && (Math.abs(player.getZ() - run._stage.z()) <= 300);
+	}
+
+	/** FPC-813: the bots in the party when the fight begins (the drag or the direct pull) are the ones the result credits. */
+	private static void freezeFought(Run run)
+	{
+		final Set<Long> fought = new java.util.HashSet<>();
+		for (Player player : run._players)
+		{
+			final Long id = run._idOf.get(player.getObjectId());
+			if ((id != null) && !run._lost.contains(player.getObjectId()))
+			{
+				fought.add(id);
+			}
+		}
+		run._fought = Set.copyOf(fought);
+	}
+
+	/**
+	 * FPC-818: a player who got into the raid party (a seat offer answered late) ends the run: the bots leave the party at the release, the player
+	 * keeps it. The automated raid is not fought with a player in tow.
+	 * @return whether the run ended
+	 */
+	private static boolean playerJoined(Run run)
+	{
+		final org.l2jmobius.gameserver.model.groups.Party party = run._party;
+		if (party == null)
+		{
+			return false;
+		}
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		for (Player member : party.getMembers())
+		{
+			if (!phantoms.isPhantom(member))
+			{
+				finish(run, Outcome.GONE, member.getName() + " joined the raid party");
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * FPC-816: the boss's death or despawn once the party has been on it, judged the same in the drag and the fight: a despawn is no kill, a death
+	 * is the party's when it dealt at least half the players' damage of this attempt (FPC-807, FPC-815).
+	 * @return whether the boss is gone (the run went on to looting or ended)
+	 */
+	private static boolean bossEnded(Run run, long wall)
+	{
+		final Attackable boss = run._boss;
+		if (!boss.isDead() && !boss.isSpawned())
+		{
+			finish(run, Outcome.GONE, "the boss left the world without dying"); // a despawn is no kill (FPC-807)
+			return true;
+		}
+		if (!boss.isDead())
+		{
+			return false;
+		}
+		final long ours = sum(run._partyDamage);
+		final long others = sum(run._otherDamage);
+		if ((ours > 0L) && (ours >= others))
+		{
+			run._killX = boss.getX();
+			run._killY = boss.getY();
+			PhantomManager.getInstance().livingRaidLead(run._leader, 0, PHASE_NONE); // its hunt takes the drops it is standing on
+			LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": killed by the party in " + ((wall - run._pullAt) / 1000L) + " s" + ((run._stageNow == Stage.PULLING) ? ", during the pull" : "") + ".");
+			nextStage(run, Stage.LOOTING, wall);
+		}
+		else
+		{
+			// Credit only for a kill the party made: a boss that died before the party hurt it, or that other players dealt most of the damage to,
+			// is not the party's win (FPC-807).
+			finish(run, Outcome.GONE, (ours <= 0L) ? "the boss died before the party hurt it" : ("others killed the boss (the party dealt " + Math.round((100.0 * ours) / Math.max(1L, ours + others)) + "% of the damage)"));
+		}
+		return true;
+	}
+
+	/**
+	 * FPC-820: what the loot wait left on the ground where the boss died. The party's own pickup takes the drops; this says whether it did, instead of
+	 * claiming it.
+	 * @return the pickup as text for the result
+	 */
+	private static String dropsLeft(Run run)
+	{
+		Player eye = null;
+		for (Player player : run._players)
+		{
+			if (!player.isDead() && (Math.hypot(player.getX() - run._killX, player.getY() - run._killY) <= 1500))
+			{
+				eye = player;
+				break;
+			}
+		}
+		if (eye == null)
+		{
+			return "pickup not known (no member near the drops)";
+		}
+		int left = 0;
+		for (org.l2jmobius.gameserver.model.item.instance.Item item : org.l2jmobius.gameserver.model.World.getInstance().getVisibleObjectsInRange(eye, org.l2jmobius.gameserver.model.item.instance.Item.class, 2500))
+		{
+			if (Math.hypot(item.getX() - run._killX, item.getY() - run._killY) <= 900)
+			{
+				left++;
+			}
+		}
+		return (left == 0) ? "no drops left on the ground" : (left + " drops still on the ground after " + (LOOT_MS / 1000L) + " s");
+	}
+
 	private static String partyLine(Run run)
 	{
 		final StringBuilder sb = new StringBuilder();
@@ -941,7 +1153,7 @@ public final class HotRaidParties
 	{
 		for (Player player : run._players)
 		{
-			if (player.isDead())
+			if (player.isDead() || run._lost.contains(player.getObjectId()))
 			{
 				continue;
 			}
@@ -959,6 +1171,20 @@ public final class HotRaidParties
 	 */
 	private static void readDamage(Run run, Attackable boss)
 	{
+		// FPC-815: the boss's hate list empties when it resets (it gave up and went home). The damage of the attempt before does not count for the
+		// next one, and progress is measured from the HP it reset to (the old low made a recovered fight look stalled).
+		if (!boss.isDead() && boss.getAggroList().isEmpty())
+		{
+			if (!run._partyDamage.isEmpty() || !run._otherDamage.isEmpty())
+			{
+				run._partyDamage.clear();
+				run._otherDamage.clear();
+				run._bestHp = hpPercent(boss);
+				run._resets++;
+				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": the boss reset (" + Math.round(run._bestHp) + "% HP), its damage is counted afresh.");
+			}
+			return;
+		}
 		for (AggroInfo info : boss.getAggroList().values())
 		{
 			final Creature attacker = info.getAttacker();
@@ -991,9 +1217,9 @@ public final class HotRaidParties
 		int dead = 0;
 		for (Player player : run._players)
 		{
-			if (player.isDead())
+			if (player.isDead() || run._lost.contains(player.getObjectId()))
 			{
-				dead++;
+				dead++; // FPC-813: a member the party AI let go of is out of the fight like a dead one
 			}
 		}
 		return dead;

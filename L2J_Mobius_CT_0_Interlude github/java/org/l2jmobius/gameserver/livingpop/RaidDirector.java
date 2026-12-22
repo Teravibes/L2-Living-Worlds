@@ -284,6 +284,12 @@ public final class RaidDirector
 			return null;
 		}
 
+		/** @return the bots that really fought the live raid on this boss (FPC-813), or null to credit the whole plan */
+		default java.util.Set<Long> hotRaidFought(int bossId)
+		{
+			return null;
+		}
+
 		/** @return why the live raid on this boss ended */
 		default String hotRaidWhy(int bossId)
 		{
@@ -383,6 +389,7 @@ public final class RaidDirector
 	private long _nextSurvey; // when the next hourly raid survey line is due (FPC-558)
 	private boolean _sepulcherSpeedLogged; // the 'halls run on the sim clock' line is logged once per faster stretch
 	private volatile boolean _dirty;
+	private volatile Host _host; // the host of the last pass, for clanMayUse (FPC-819)
 
 	public RaidDirector(Random random, Config config)
 	{
@@ -478,6 +485,7 @@ public final class RaidDirector
 	 */
 	public synchronized void tick(long now, List<ColdBot> bots, ColdLife.Context life, Host host)
 	{
+		_host = host;
 		for (Raid raid : new ArrayList<>(_raids))
 		{
 			if ((raid.boss().kind() == Kind.SEPULCHER) && (now >= raid.fightAt()) && !_entered.contains(raid) && !Sepulchers.entryOpen(hallClock(now)))
@@ -985,6 +993,22 @@ public final class RaidDirector
 	 *            {@link #settle} switches them back unless their team goes
 	 * @return the bots free to go against the boss, as team members (byId receives them by id)
 	 */
+	/**
+	 * FPC-819: whether a clan raid goal may count this member, by the same rule the raid planner uses: a cold bot, or with every bot live a live
+	 * hunting bot free for a raid that is fought live (a world boss, sync on, live raids on with room). The clan goal took no live bot at all, so with
+	 * every bot live no clan picked a raid.
+	 * @return whether the member counts
+	 */
+	public boolean clanMayUse(BossInfo boss, ColdBot bot)
+	{
+		if (!bot.isHotLock())
+		{
+			return true;
+		}
+		final Host host = _host;
+		return (host != null) && (boss.kind() == Kind.WORLD) && !GRAND_BOSSES.contains(boss.id()) && _config.sync() && host.hotRaidsOn() && host.hotRaidCandidate(bot);
+	}
+
 	private List<RaidPlanner.Member> candidates(BossInfo boss, List<ColdBot> bots, ColdLife.Context life, Host host, Set<Long> taken, long now, Map<Long, ColdBot> byId, List<ColdBot> switched)
 	{
 		final List<RaidPlanner.Member> candidates = new ArrayList<>();
@@ -2155,6 +2179,7 @@ public final class RaidDirector
 		final boolean won = outcome == HotRaidParties.Outcome.WON;
 		final boolean gone = outcome == HotRaidParties.Outcome.GONE;
 		final String why = host.hotRaidWhy(boss.id());
+		final java.util.Set<Long> fought = host.hotRaidFought(boss.id());
 		if (!gone)
 		{
 			_stats.record(boss.id(), boss.name(), boss.level(), raid.team().winChance(), won, raid.members().size(), raid.team().killSeconds(), raid.team().ratio());
@@ -2178,6 +2203,7 @@ public final class RaidDirector
 		}
 		LOGGER.info("LivingPopulation: the live raid party of " + size + " on " + boss.name() + " (level " + boss.level() + ", planned win chance " + Math.round(raid.team().winChance() * 100.0) + "%) " + (won ? "won" : gone ? "never fought" : "lost") + ((why == null) || why.isEmpty() ? "." : (": " + why + ".")));
 		final Town town = life.catalog().town(raid.town());
+		boolean shouted = false;
 		for (int i = 0; i < size; i++)
 		{
 			final ColdBot bot = raid.members().get(i);
@@ -2186,11 +2212,21 @@ public final class RaidDirector
 				final List<DecisionLog.Event> events = new ArrayList<>();
 				if (won)
 				{
-					events.add(new DecisionLog.Event(null, "Killed " + boss.name() + " live with a party of " + size + " (the real boss: its own drops and experience)"));
-					ColdLife.raidKilled(bot, boss.id(), life, events); // a side quest waiting on this boss goes on
-					if (i == 0)
+					// FPC-813: only the bots that were in the party when the fight began get the kill, the side quest step and the shout; one that never
+					// came or never joined the party is sent home with the rest.
+					if ((fought == null) || fought.contains(bot.getId()))
 					{
-						bot.getShouts().raidKilled(boss.id(), System.currentTimeMillis()); // the party's first member tells the world (LivingShouts)
+						events.add(new DecisionLog.Event(null, "Killed " + boss.name() + " live with a party of " + ((fought == null) ? size : fought.size()) + " (the real boss: its own drops and experience)"));
+						ColdLife.raidKilled(bot, boss.id(), life, events); // a side quest waiting on this boss goes on
+						if (!shouted)
+						{
+							shouted = true;
+							bot.getShouts().raidKilled(boss.id(), System.currentTimeMillis()); // the party's first fighter tells the world (LivingShouts)
+						}
+					}
+					else
+					{
+						events.add(new DecisionLog.Event(null, "Its live raid party killed " + boss.name() + " without it (it never joined the fight) and it turns back"));
 					}
 				}
 				else

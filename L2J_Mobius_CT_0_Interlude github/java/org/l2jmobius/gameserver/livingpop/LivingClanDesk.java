@@ -1118,10 +1118,13 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		{
 			return "Living bots are off on this server.";
 		}
+		// FPC-823: the work claims itself when it starts and the caller claims it when it calls it off; only one of the two wins. A Future
+		// cancelled while it already runs still reported "nothing was done" and then did it.
+		final java.util.concurrent.atomic.AtomicBoolean claimed = new java.util.concurrent.atomic.AtomicBoolean();
 		final Future<String> done;
 		try
 		{
-			done = executor.submit(work::get);
+			done = executor.submit(() -> claimed.compareAndSet(false, true) ? work.get() : null);
 		}
 		catch (Exception e)
 		{
@@ -1133,10 +1136,11 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 		}
 		catch (TimeoutException e)
 		{
-			// Not started yet: called off, so nothing happens behind the player's back after "try again" (FPC-811). Already started: its
+			// Not started yet: called off, so nothing happens behind the player's back after "try again" (FPC-811, FPC-823). Already started: its
 			// own checks ran on the population thread, so it is waited for and its real answer is told.
-			if (done.cancel(false))
+			if (claimed.compareAndSet(false, true))
 			{
+				done.cancel(false);
 				return "The bots are busy. Nothing was done, try again in a moment.";
 			}
 			try

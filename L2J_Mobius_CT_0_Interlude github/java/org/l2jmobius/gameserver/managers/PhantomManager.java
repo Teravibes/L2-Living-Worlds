@@ -1938,6 +1938,13 @@ public class PhantomManager implements IXmlReader
 		}
 	}
 
+	/** @return whether this live bot leads a live raid party (FPC-818: such a party takes no player) */
+	public boolean isLivingRaidLeader(Player phantom)
+	{
+		final PhantomData data = (phantom == null) ? null : _phantoms.get(phantom.getObjectId());
+		return (data != null) && (data.livingRaidPhase != 0);
+	}
+
 	/** FPC-803: the quiet spot the raid leader drags the boss to in {@code PHASE_PULL}. */
 	public void livingRaidPullTo(Player leader, int x, int y, int z)
 	{

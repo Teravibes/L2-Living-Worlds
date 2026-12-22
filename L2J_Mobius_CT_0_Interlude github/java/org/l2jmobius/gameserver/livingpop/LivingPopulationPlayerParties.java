@@ -1035,7 +1035,8 @@ final class LivingPopulationPlayerParties
 
 	/**
 	 * @param live a live bot
-	 * @return its game party when a living bot leads it and a seat is free, else null (a real player's party is theirs to fill)
+	 * @return its game party when a living bot leads it and a seat is free, else null (a real player's party is theirs to fill; a live raid party takes
+	 *         no player, FPC-818)
 	 */
 	org.l2jmobius.gameserver.model.groups.Party openBotParty(Player live)
 	{
@@ -1045,7 +1046,7 @@ final class LivingPopulationPlayerParties
 		}
 		final org.l2jmobius.gameserver.model.groups.Party party = live.getParty();
 		final Player leader = party.getLeader();
-		if ((leader == null) || !PhantomManager.getInstance().isPhantom(leader) || (botByLive(leader) == null) || (party.getMemberCount() >= PartyRoomRules.MAX_MEMBERS))
+		if ((leader == null) || !PhantomManager.getInstance().isPhantom(leader) || (botByLive(leader) == null) || (party.getMemberCount() >= PartyRoomRules.MAX_MEMBERS) || PhantomManager.getInstance().isLivingRaidLeader(leader))
 		{
 			return null;
 		}

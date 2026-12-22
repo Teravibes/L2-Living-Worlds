@@ -1003,11 +1003,19 @@ public final class LivingClans
 	static boolean withdraw(Clan clan, int itemId, int count)
 	{
 		final Item held = clan.getWarehouse().getItemByItemId(itemId);
-		if ((held == null) || (held.getCount() < count))
+		if (held == null)
 		{
 			return false;
 		}
-		clan.getWarehouse().destroyItemByItemId(ItemProcessType.TRANSFER, itemId, count, null, null);
+		// FPC-821: the count check and the removal hold the stack's lock (the warehouse's own moves take it too), and only a removal that happened
+		// counts: a stack a player took out between the two used to read as paid.
+		synchronized (held)
+		{
+			if ((held.getCount() < count) || (clan.getWarehouse().destroyItem(ItemProcessType.TRANSFER, held, count, null, null) == null))
+			{
+				return false;
+			}
+		}
 		final Item left = clan.getWarehouse().getItemByItemId(itemId);
 		if (left != null)
 		{

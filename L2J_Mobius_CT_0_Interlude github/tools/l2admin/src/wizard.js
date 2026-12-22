@@ -102,7 +102,7 @@ function wzReadRate(){
 
 /* ---------- open, close, first run ---------- */
 function wzOpen(){
-  wz.v = {}; wz.start = {};
+  wz.v = {}; wz.start = {}; wz.written = {}; wz.rateFrom = null;
   for (const id of Object.keys(WZ_FIELDS)){
     const val = wzRead(id);
     if (val != null){ wz.v[id] = val; wz.start[id] = val; }
@@ -161,21 +161,38 @@ function wzWrite(val, type){
   if (type === "bool") return val ? "True" : "False";
   return String(val);
 }
+// A field the guide already wrote into the editor on a save that failed is written again on the next try, even when the choice went back to
+// its starting value: the editor still holds the failed choice, and leaving it out saved that one (FPC-824).
 function wzChanges(){
   const out = [];
   for (const id of Object.keys(WZ_FIELDS)){
-    if (!(id in wz.v) || wz.v[id] === wz.start[id]) continue;
+    if (!(id in wz.v) || (wz.v[id] === wz.start[id] && !wz.written[id])) continue;
     const f = WZ_FIELDS[id];
     const show = f.show || (x => typeof x === "boolean" ? (x ? "On" : "Off") : String(x));
-    out.push({ label:f.label, file:f.file, key:f.key, from:show(wz.start[id]), to:show(wz.v[id]), write:() => setVal(f.file, f.key, wzWrite(wz.v[id], f.type)) });
+    if (wz.v[id] === wz.start[id] && getVal(f.file, f.key) === wzWrite(wz.v[id], f.type)) continue;
+    out.push({ label:f.label, file:f.file, key:f.key, from:show(wz.start[id]), to:show(wz.v[id]), write:() => { setVal(f.file, f.key, wzWrite(wz.v[id], f.type)); wz.written[id] = true; } });
   }
-  if (wz.rate != null && wz.rate !== "keep" && wz.rate !== wz.startRate){
+  const changedRate = wz.rate != null && wz.rate !== "keep" && wz.rate !== wz.startRate;
+  if (changedRate){
     const row = WZ_RATES.find(r => r.id === wz.rate);
     for (const r of WZ_RATE_KEYS){
       const from = getVal("Rates.ini", r.key);
       const to = String(row[r.col]);
       if (from != null && Number(from) === row[r.col]) continue;
-      out.push({ label:r.label, file:"Rates.ini", key:r.key, from:from == null ? "-" : from, to, write:() => setVal("Rates.ini", r.key, to) });
+      out.push({ label:r.label, file:"Rates.ini", key:r.key, from:from == null ? "-" : from, to, write:() => {
+        if (!wz.rateFrom) wz.rateFrom = {};
+        if (!(r.key in wz.rateFrom)) wz.rateFrom[r.key] = from;   // the value before the guide touched it, to put back if the choice is undone
+        setVal("Rates.ini", r.key, to);
+      } });
+    }
+  } else if (wz.rateFrom){
+    // The rate choice went back to keeping the rates after a failed save: the rates the guide wrote are put back.
+    for (const r of WZ_RATE_KEYS){
+      if (!(r.key in wz.rateFrom) || wz.rateFrom[r.key] == null) continue;
+      const now = getVal("Rates.ini", r.key);
+      const back = wz.rateFrom[r.key];
+      if (now === back) continue;
+      out.push({ label:r.label, file:"Rates.ini", key:r.key, from:now == null ? "-" : now, to:back, write:() => setVal("Rates.ini", r.key, back) });
     }
   }
   return out;

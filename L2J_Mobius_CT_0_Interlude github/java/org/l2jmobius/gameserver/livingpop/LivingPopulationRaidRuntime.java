@@ -2642,6 +2642,12 @@ final class LivingPopulationRaidRuntime
 		}
 
 		@Override
+		public java.util.Set<Long> hotRaidFought(int bossId)
+		{
+			return _host.handoff().hotRaidFought(bossId);
+		}
+
+		@Override
 		public String hotRaidWhy(int bossId)
 		{
 			return _host.handoff().hotRaidWhy(bossId);

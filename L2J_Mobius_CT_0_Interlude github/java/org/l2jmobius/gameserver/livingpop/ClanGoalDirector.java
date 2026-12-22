@@ -421,6 +421,7 @@ final class ClanGoalDirector
 					if (!putIn(clan, back.getKey(), back.getValue()))
 					{
 						LOGGER.warning("LivingPopulation: clan " + clan.getName() + " could not get back " + back.getValue() + " " + name(back.getKey()) + " after a failed craft of " + name(recipe.productId()) + ".");
+						_ledger.log(clanId, now, "Could not put back " + back.getValue() + " " + name(back.getKey()) + " after a failed craft of " + name(recipe.productId()) + " (warehouse full?)"); // FPC-821: the leader sees the loss in the clan log
 					}
 				}
 			}
@@ -851,7 +852,7 @@ final class ClanGoalDirector
 			final List<ColdBot> able = new ArrayList<>();
 			for (ColdBot member : members)
 			{
-				if (!member.isHotLock() && raids.inRange(boss, member.getLevel()))
+				if (raids.clanMayUse(boss, member) && raids.inRange(boss, member.getLevel())) // FPC-819: the raid planner's rule, live hunters too
 				{
 					able.add(member);
 				}

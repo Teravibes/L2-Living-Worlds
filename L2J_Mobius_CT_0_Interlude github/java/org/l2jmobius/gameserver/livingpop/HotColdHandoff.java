@@ -1466,7 +1466,15 @@ public class HotColdHandoff
 		{
 			ids.add(bot.getId());
 		}
-		if (!_hotRaids.begin(bossId, bossName, boss, leaderId, ids, stage, quiet != null))
+		final java.util.Set<Long> wasHot = new java.util.HashSet<>();
+		for (ColdBot bot : members)
+		{
+			if (_hot.containsKey(bot.getId()))
+			{
+				wasHot.add(bot.getId());
+			}
+		}
+		if (!_hotRaids.begin(bossId, bossName, boss, leaderId, ids, stage, quiet != null, wasHot))
 		{
 			return "a live raid on this boss runs already";
 		}
@@ -1477,18 +1485,11 @@ public class HotColdHandoff
 				ColdLife.moveTo(bot, stage);
 				bot.getDecisions().add(now, null, "Going hot: its raid party fights " + bossName + " live. Becomes a live character near the boss");
 			}
-			final HotEntry live = _hot.get(bot.getId());
-			if (live == null)
+			if (!_hot.containsKey(bot.getId()))
 			{
 				activate(bot, now);
 			}
-			else if (live._player != null)
-			{
-				// FPC-803: a member that was already live stops its own hunt at once (it hunted on near the boss and Fentha died to a level 40
-				// Lord of the Plains before the party formed); the raid runtime takes it from here.
-				final Player player = live._player;
-				dispatch(() -> org.l2jmobius.gameserver.managers.PhantomManager.getInstance().setLivingIdle(player, true));
-			}
+			// FPC-817: a member that was already live is stopped by the raid runtime on the game thread, once it is out of its fight.
 		}
 		return null;
 	}
@@ -1497,6 +1498,12 @@ public class HotColdHandoff
 	public HotRaidParties.Outcome hotRaidResult(int bossId)
 	{
 		return _hotRaids.result(bossId);
+	}
+
+	/** @return the bots that really fought the boss's live raid (FPC-813), or null when none is known */
+	public java.util.Set<Long> hotRaidFought(int bossId)
+	{
+		return _hotRaids.fought(bossId);
 	}
 
 	/** @return why the boss's live raid ended */

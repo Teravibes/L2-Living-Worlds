@@ -1219,6 +1219,7 @@ public class PhantomManager implements IXmlReader
 		// phase 2 fights the boss; the hunter ticks leave the rest of the hunt alone while either is set (PhantomHunterDriver.raidLead).
 		volatile int livingRaidBossOid;
 		volatile int livingRaidPhase;
+		volatile Location livingRaidPullTo; // FPC-803: the quiet spot a raid leader drags the boss to (PHASE_PULL)
 		volatile long livingRaidSince;
 		PhantomPlaystyleEngine.PlayState play; // hunter-owned playstyle runtime (null until this fighter is parked; see parkHunterPlaystyle)
 		PhantomPlaystyleEngine.PlayState sweepPlay; // cast state for Sweeper when the controller does not own the playstyle (it spoils through AutoUse)
@@ -1935,6 +1936,22 @@ public class PhantomManager implements IXmlReader
 			leader.abortAttack();
 			leader.getAI().setIntention(org.l2jmobius.gameserver.ai.Intention.IDLE);
 		}
+	}
+
+	/** FPC-803: the quiet spot the raid leader drags the boss to in {@code PHASE_PULL}. */
+	public void livingRaidPullTo(Player leader, int x, int y, int z)
+	{
+		final PhantomData data = (leader == null) ? null : _phantoms.get(leader.getObjectId());
+		if (data != null)
+		{
+			data.livingRaidPullTo = new org.l2jmobius.gameserver.model.Location(x, y, z);
+		}
+	}
+
+	/** See {@link PhantomPartyManager#livingRaidHold}. */
+	public void livingRaidHold(Player leader, boolean hold)
+	{
+		PhantomPartyManager.getInstance().livingRaidHold(leader, hold);
 	}
 
 	/**

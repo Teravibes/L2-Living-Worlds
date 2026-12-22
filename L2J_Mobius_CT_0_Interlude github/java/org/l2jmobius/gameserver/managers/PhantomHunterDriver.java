@@ -1585,6 +1585,10 @@ final class PhantomHunterDriver
 		{
 			return false;
 		}
+		if (data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_PULL)
+		{
+			return raidPull(phantom, data, boss);
+		}
 		// FPC-794: clearing the aggressive monsters around the boss before the pull. Its oid names the monster: the leader fights it and the party AI
 		// follows the leader's target as in any party fight; once it is dead the leader only fights back what attacks it until the next one is named.
 		final boolean clearing = data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_CLEAR;
@@ -1656,6 +1660,62 @@ final class PhantomHunterDriver
 		}
 		return true;
 	}
+
+	/**
+	 * FPC-803: the raid leader drags the boss to the party's quiet spot. It hits the boss until the boss is on it, then runs back to the spot and waits
+	 * there; the raid runtime starts the fight once the boss has followed it in.
+	 */
+	private boolean raidPull(Player phantom, PhantomData data, Monster boss)
+	{
+		if (boss == null)
+		{
+			return true; // the raid runtime ends the run
+		}
+		if (data.resting)
+		{
+			endRest(phantom);
+			data.resting = false;
+		}
+		if (phantom.isAutoPlaying())
+		{
+			AutoPlayTaskManager.getInstance().stopAutoPlay(phantom);
+		}
+		final Location spot = data.livingRaidPullTo;
+		final boolean onMe = (boss.getMostHated() == phantom) || (boss.getTarget() == phantom);
+		if (!onMe || (spot == null))
+		{
+			if (phantom.getTarget() != boss)
+			{
+				phantom.setTarget(boss);
+			}
+			if (!phantom.isAttackingNow() && !phantom.isCastingNow())
+			{
+				phantom.getAI().setIntention(Intention.ATTACK, boss);
+			}
+			return true;
+		}
+		if (phantom.calculateDistance2D(spot) > RAID_PULL_ARRIVE)
+		{
+			if (phantom.isAttackingNow())
+			{
+				phantom.abortAttack();
+			}
+			phantom.setRunning();
+			if (!phantom.isMoving() || (phantom.getAI().getIntention() != Intention.MOVE_TO))
+			{
+				phantom.getAI().setIntention(Intention.MOVE_TO, spot);
+			}
+			return true;
+		}
+		if (phantom.getTarget() != boss)
+		{
+			phantom.setTarget(boss);
+		}
+		return true;
+	}
+
+	/** FPC-803: a raid leader dragging the boss stops running this close to the quiet spot. */
+	private static final int RAID_PULL_ARRIVE = 120;
 
 	/** @return whether the raid leader may hit the boss now: it is a tank, it has no living tank in its party, the boss is already on the party, or the wait is over */
 	private static boolean raidLeaderMayHit(Player phantom, PhantomData data, Monster boss, long now)

@@ -3911,6 +3911,34 @@ public class PhantomPartyManager
 	}
 
 	/**
+	 * A live raid's pull to a quiet spot (FPC-803): while the leader drags the boss there, the members of its living party hold where they stand (they
+	 * only fight what hits them); released, they follow and fight with the leader again.
+	 * @param leader the living leader (the party's owner)
+	 * @param hold whether they hold
+	 */
+	public void livingRaidHold(Player leader, boolean hold)
+	{
+		if (leader == null)
+		{
+			return;
+		}
+		for (Member state : _members.values())
+		{
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead())
+			{
+				continue;
+			}
+			state.holding = hold;
+			state.following = !hold;
+			if (hold && (state.npc.isAttackingNow() || state.npc.isMoving()))
+			{
+				state.npc.abortAttack();
+				state.npc.getAI().setIntention(Intention.IDLE);
+			}
+		}
+	}
+
+	/**
 	 * Before a live raid's pull (HotRaids): every support member (healer, buffer) of the living party led by {@code leader} is given the "rebuff" order,
 	 * so each one casts its full kit on the whole party (supports first, then the leader, then the rest), as a player's "rebuff" does.
 	 * @return how many members were ordered

@@ -72,6 +72,7 @@ public final class HotRaidParties
 		FORMING,
 		PREPARING,
 		CLEARING,
+		PULLING,
 		FIGHTING,
 		LOOTING,
 		DONE
@@ -83,6 +84,8 @@ public final class HotRaidParties
 	public static final int PHASE_FIGHT = 2;
 	/** The leader fights the monster its oid names (an aggressive monster near the boss), and holds when it is dead (FPC-794). */
 	public static final int PHASE_CLEAR = 3;
+	/** The leader drags the boss to the party's quiet spot (FPC-803). */
+	public static final int PHASE_PULL = 4;
 
 	/** How long the members get to appear (real time); the run goes on with those that came, or ends GONE with fewer than two. */
 	static final long GOING_HOT_MS = 60_000L;
@@ -104,8 +107,21 @@ public final class HotRaidParties
 	static final int STAGE_DISTANCE = 1100;
 	/** The longest the party spends clearing aggressive monsters near the boss before it pulls anyway (FPC-794). */
 	static final long CLEAR_MAX_MS = 4L * 60_000L;
-	/** After clearing, the longest it rests back up before the pull. */
-	static final long CLEAR_REST_MS = 45_000L;
+	/** After clearing (or getting ready), the longest the party may take to rest up to the ready line before the raid is called off (FPC-803). */
+	static final long READY_MAX_MS = 3L * 60_000L;
+	/** With no quiet spot to pull the boss to, the party clears around the boss only when it has at most this many aggressive monsters (FPC-803). */
+	static final int CLEAR_MAX_GROUP = 3;
+	/** How far from the boss a quiet spot to pull it to may be (FPC-803). */
+	static final int[] PULL_SPOT_RADII =
+	{
+		1400,
+		1800,
+		2300
+	};
+	/** The leader's drag ends (the fight starts) once the boss is this close to the quiet spot. */
+	static final int PULL_ARRIVE = 700;
+	/** The longest a drag may take before it is given up. */
+	static final long PULL_MAX_MS = 75_000L;
 	/** An aggressive monster counts as near the fight when the boss, the staging point or the walk between them is within its aggro range plus this. */
 	static final int CLEAR_MARGIN = 300;
 	/** Monsters further than this from the boss are never cleared. */
@@ -135,6 +151,7 @@ public final class HotRaidParties
 		final long _leaderId;
 		final List<Long> _memberIds;
 		final Point _stage;
+		final boolean _pullSpot; // FPC-803: _stage is a quiet spot the leader drags the boss to; no clearing
 		final long _maxMs;
 		final AtomicBoolean _busy = new AtomicBoolean();
 		volatile Stage _stageNow = Stage.GOING_HOT;
@@ -155,8 +172,9 @@ public final class HotRaidParties
 		final List<Player> _players = new ArrayList<>();
 		final Set<Integer> _joined = ConcurrentHashMap.newKeySet(); // members the party AI drives (object ids)
 
-		Run(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, long maxMs, long wall)
+		Run(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, long maxMs, long wall)
 		{
+			_pullSpot = pullSpot;
 			_bossId = bossId;
 			_bossName = bossName;
 			_boss = boss;
@@ -222,15 +240,15 @@ public final class HotRaidParties
 	 * Registers a live raid. The caller has already put each member's row at the staging point and sent the cold ones live.
 	 * @return false when a raid for this boss already runs
 	 */
-	boolean begin(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage)
+	boolean begin(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot)
 	{
-		final Run run = new Run(bossId, bossName, boss, leaderId, memberIds, stage, _maxMs, System.currentTimeMillis());
+		final Run run = new Run(bossId, bossName, boss, leaderId, memberIds, stage, pullSpot, _maxMs, System.currentTimeMillis());
 		if (_runs.putIfAbsent(bossId, run) != null)
 		{
 			return false;
 		}
 		_raiding.addAll(memberIds);
-		LOGGER.info("LivingPopulation: hot raid on " + bossName + " (" + bossId + "): " + memberIds.size() + " bots go live at " + stage.x() + "," + stage.y() + "," + stage.z() + ".");
+		LOGGER.info("LivingPopulation: hot raid on " + bossName + " (" + bossId + "): " + memberIds.size() + " bots go live at " + stage.x() + "," + stage.y() + "," + stage.z() + (pullSpot ? ", a quiet spot the boss is pulled to" : "") + ".");
 		return true;
 	}
 
@@ -482,6 +500,14 @@ public final class HotRaidParties
 				}
 				final PhantomManager phantoms = PhantomManager.getInstance();
 				final long clearing = wall - run._stageAt;
+				// FPC-803: a member a monster jumps calls the leader onto it, so the party clears as one instead of each fighting what hit it.
+				final Attackable jumped = run._pullSpot ? null : jumpedMember(run, leader);
+				if ((jumped != null) && (jumped.getObjectId() != run._clearOid) && (clearing < CLEAR_MAX_MS))
+				{
+					run._clearOid = jumped.getObjectId();
+					phantoms.livingRaidLead(leader, jumped.getObjectId(), PHASE_CLEAR);
+					return;
+				}
 				if (run._clearOid != 0)
 				{
 					final org.l2jmobius.gameserver.model.WorldObject found = org.l2jmobius.gameserver.model.World.getInstance().findObject(run._clearOid);
@@ -495,21 +521,59 @@ public final class HotRaidParties
 					}
 					run._clearOid = 0;
 					run._clearDoneAt = wall;
+					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD);
 				}
-				final Attackable next = (clearing < CLEAR_MAX_MS) ? nearThreat(run, leader) : null;
+				// With a quiet spot to pull the boss to there is nothing to clear: the boss comes to the party (FPC-803).
+				final Attackable next = (!run._pullSpot && (clearing < CLEAR_MAX_MS)) ? nearThreat(run, leader) : null;
 				if (next != null)
 				{
 					run._clearOid = next.getObjectId();
 					phantoms.livingRaidLead(leader, next.getObjectId(), PHASE_CLEAR);
 					return;
 				}
-				if (run._cleared > 0)
+				// FPC-803: no pull with the plan already broken (Wizard of Storm Teruk 2026-12-22: two of six died to the Plains monsters before the
+				// pull, clearing ran out of time with more still coming, the four left were dead 30 s after it). It is called off instead: no loss.
+				if (!run._pullSpot && (clearing >= CLEAR_MAX_MS) && (nearThreat(run, leader) != null))
 				{
-					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD); // back to holding: it rests while nothing is on it
-					if (!ready(run) && ((wall - run._clearDoneAt) < CLEAR_REST_MS) && (clearing < (CLEAR_MAX_MS + CLEAR_REST_MS)))
+					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD);
+					finish(run, Outcome.GONE, "aggressive monsters around the boss kept coming for " + (CLEAR_MAX_MS / 60_000) + " minutes, no pull");
+					return;
+				}
+				int alive = 0;
+				for (Player player : run._players)
+				{
+					if (!player.isDead())
+					{
+						alive++;
+					}
+				}
+				if ((alive * 3) < (run._memberIds.size() * 2))
+				{
+					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD);
+					finish(run, Outcome.GONE, "only " + alive + " of " + run._memberIds.size() + " members alive before the pull");
+					return;
+				}
+				// FPC-803: the pull waits until every member is rested to the ready line and the buffs are cast (it pulled after a 45 s rest with a
+				// member at 5% MP); a party that cannot get there in READY_MAX_MS is called off.
+				final long restSince = Math.max(run._clearDoneAt, run._stageAt);
+				if (!ready(run) || phantoms.livingRaidBuffing(leader))
+				{
+					if ((wall - restSince) < READY_MAX_MS)
 					{
 						return;
 					}
+					finish(run, Outcome.GONE, "the party could not rest up to " + Math.round(READY_HP) + "% HP and " + Math.round(READY_MP) + "% MP in " + (READY_MAX_MS / 60_000) + " minutes, no pull");
+					return;
+				}
+				if (run._pullSpot)
+				{
+					// FPC-803: the leader drags the boss to the quiet spot; the members hold there until it arrives.
+					phantoms.livingRaidHold(leader, true);
+					phantoms.livingRaidPullTo(leader, run._stage.x(), run._stage.y(), run._stage.z());
+					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_PULL);
+					LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": " + leader.getName() + " pulls the boss to the party's quiet spot. Party: " + partyLine(run) + ".");
+					nextStage(run, Stage.PULLING, wall);
+					return;
 				}
 				final boolean tankPulls = phantoms.livingRaidPull(leader, run._boss);
 				phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_FIGHT);
@@ -517,6 +581,47 @@ public final class HotRaidParties
 				run._progressAt = wall;
 				run._bestHp = hpPercent(run._boss);
 				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": pull (" + (tankPulls ? "the party's tank pulls" : leader.getName() + " pulls") + "), boss at " + Math.round(run._bestHp) + "% HP" + run._prepNote + ((run._cleared > 0) ? ", " + run._cleared + " aggressive monsters near the boss cleared first" : "") + ((next == null) && (clearing >= CLEAR_MAX_MS) ? ", clearing ran out of time" : "") + ". Party: " + partyLine(run) + ".");
+				nextStage(run, Stage.FIGHTING, wall);
+				return;
+			}
+			case PULLING:
+			{
+				final PhantomManager phantoms = PhantomManager.getInstance();
+				final Player leader = run._leader;
+				if (run._boss.isDead() || !run._boss.isSpawned())
+				{
+					phantoms.livingRaidHold(leader, false);
+					finish(run, Outcome.GONE, "the boss was dead or gone during the pull");
+					return;
+				}
+				if ((leader == null) || leader.isDead())
+				{
+					phantoms.livingRaidHold(leader, false);
+					finish(run, Outcome.GONE, "the party leader died pulling the boss");
+					return;
+				}
+				final boolean arrived = Math.hypot(run._boss.getX() - run._stage.x(), run._boss.getY() - run._stage.y()) <= PULL_ARRIVE;
+				final org.l2jmobius.gameserver.model.WorldObject on = run._boss.getTarget();
+				final boolean onParty = (on instanceof Player p) && run._players.contains(p) && (p != leader);
+				final boolean late = (wall - run._stageAt) >= PULL_MAX_MS;
+				if (!arrived && !onParty && !late)
+				{
+					return;
+				}
+				if (late && !arrived && !onParty && (run._boss.getMostHated() == null))
+				{
+					phantoms.livingRaidHold(leader, false);
+					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD);
+					finish(run, Outcome.GONE, "the boss would not follow the leader to the quiet spot");
+					return;
+				}
+				phantoms.livingRaidHold(leader, false);
+				final boolean tankPulls = phantoms.livingRaidPull(leader, run._boss);
+				phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_FIGHT);
+				run._pullAt = wall;
+				run._progressAt = wall;
+				run._bestHp = hpPercent(run._boss);
+				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": the fight starts " + (arrived ? "at the quiet spot" : onParty ? "as the boss turned on a member" : "after the drag ran out of time") + (tankPulls ? ", the party's tank takes it" : "") + ", boss at " + Math.round(run._bestHp) + "% HP. Party: " + partyLine(run) + ".");
 				nextStage(run, Stage.FIGHTING, wall);
 				return;
 			}
@@ -689,6 +794,85 @@ public final class HotRaidParties
 			}
 		}
 		return best;
+	}
+
+	/** @return a monster (not the boss nor a minion) hitting a party member near the leader, the nearest one (FPC-803), or null */
+	private static Attackable jumpedMember(Run run, Player leader)
+	{
+		Attackable best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Attackable mob : org.l2jmobius.gameserver.model.World.getInstance().getVisibleObjectsInRange(leader, Attackable.class, CLEAR_RANGE))
+		{
+			if (mob.isDead() || mob.isRaid() || mob.isRaidMinion() || !mob.isMonster() || !(mob.getTarget() instanceof Player victim) || !run._players.contains(victim))
+			{
+				continue;
+			}
+			final double distance = leader.calculateDistance2D(mob);
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = mob;
+			}
+		}
+		return best;
+	}
+
+	/** @return how many aggressive monsters the party would have to clear around the boss with this staging point (FPC-803) */
+	static int threatCount(Attackable boss, Point stage)
+	{
+		return threats(boss, stage).size();
+	}
+
+	/**
+	 * FPC-803: a quiet spot the boss can be pulled to, as players do: 1400 to 2300 from the boss, walkable from it, and with no aggressive monster
+	 * within its aggro range plus {@link #CLEAR_MARGIN} of the spot or of the walk from it to the boss (the last 600 before the boss, where the
+	 * leader hits it, excepted). The first found wins, starting toward the town the party came from.
+	 * @return the spot, or null when none is quiet
+	 */
+	static Point pullSpot(Attackable boss, Point toward)
+	{
+		final GeoEngine geo = GeoEngine.getInstance();
+		final double base = (toward == null) ? 0.0 : Math.atan2(toward.y() - boss.getY(), toward.x() - boss.getX());
+		final List<Attackable> around = new ArrayList<>();
+		for (Attackable mob : org.l2jmobius.gameserver.model.World.getInstance().getVisibleObjectsInRange(boss, Attackable.class, PULL_SPOT_RADII[PULL_SPOT_RADII.length - 1] + 1500))
+		{
+			if (!mob.isDead() && !mob.isRaid() && !mob.isRaidMinion() && mob.isMonster() && mob.isAggressive() && (mob.getAggroRange() > 0) && (Math.abs(mob.getZ() - boss.getZ()) <= 500))
+			{
+				around.add(mob);
+			}
+		}
+		for (int radius : PULL_SPOT_RADII)
+		{
+			for (int i = 0; i < 16; i++)
+			{
+				final double angle = base + ((i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * (Math.PI / 8.0));
+				final int x = boss.getX() + (int) Math.round(Math.cos(angle) * radius);
+				final int y = boss.getY() + (int) Math.round(Math.sin(angle) * radius);
+				final int z = geo.getHeight(x, y, boss.getZ());
+				if ((Math.abs(z - boss.getZ()) >= 400) || !geo.canMoveToTarget(x, y, z, boss.getX(), boss.getY(), boss.getZ(), 0) || !geo.canMoveToTarget(boss.getX(), boss.getY(), boss.getZ(), x, y, z, 0))
+				{
+					continue;
+				}
+				final double near = 600.0 / radius; // the walk stops this share short of the boss
+				final int ex = boss.getX() + (int) Math.round((x - boss.getX()) * near);
+				final int ey = boss.getY() + (int) Math.round((y - boss.getY()) * near);
+				boolean quiet = true;
+				for (Attackable mob : around)
+				{
+					final int reach = mob.getAggroRange() + CLEAR_MARGIN;
+					if ((Math.hypot(mob.getX() - x, mob.getY() - y) <= reach) || (HotFightRules.segmentDistance(x, y, ex, ey, mob.getX(), mob.getY()) <= reach))
+					{
+						quiet = false;
+						break;
+					}
+				}
+				if (quiet)
+				{
+					return new Point(x, y, z);
+				}
+			}
+		}
+		return null;
 	}
 
 	/** @return the highest level aggressive monster the party would have to clear around the boss (FPC-795), or null */

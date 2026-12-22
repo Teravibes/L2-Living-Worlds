@@ -316,7 +316,7 @@ public class HotColdHandoff
 		boolean _onWay; // V2 (FPC-734): the route is a walking way from town_ways.xml, not a plan of its own
 		boolean _wayRefused; // V2: a walking way got stuck on this walk: it plans its own route to this target from now on
 		Point _lastGood; // V2 (FPC-735): where it last walked or fought freely: a stuck bot walks back here
-		Object _recoverKey; // V2: the walk (its leg, or its zone while hunting) the watchdog last tried to free it on
+		Object _recoverKey; // V2: the trip (activity, town, zone) the watchdog last tried to free it on
 		int _recoverCount; // V2: how often the watchdog tried to free it on that walk
 		// V2 town lanes (FPC-736): when it last looked for a bot right ahead on its street, and when a pause behind one ends.
 		long _laneLookAt;
@@ -1072,7 +1072,9 @@ public class HotColdHandoff
 			{
 				// Hot hunting 2.0 (FPC-735): first a longer search and a walk back to where it last moved freely, twice per walk at most;
 				// then the forward hop only with no player within STUCK_SEEN_RANGE to see it, else the scroll or the server's return.
-				final Object key = (bot.getLeg() != null) ? bot.getLeg() : bot.getZone();
+				// FPC-802: keyed on the trip (activity, town, zone), not on the leg itself: a leg planned again to the same place (or a row whose leg changed
+				// under it) started the count over, and Belaelyr walked back to the same spot ten times in 40 minutes, never hopping or escaping.
+				final Object key = activity + "|" + bot.getTown() + "|" + bot.getZone();
 				if (!java.util.Objects.equals(key, entry._recoverKey))
 				{
 					entry._recoverKey = key;
@@ -1197,6 +1199,10 @@ public class HotColdHandoff
 		synchronized (bot)
 		{
 			done = livingMovement().recoverStuck(entry, player, bot, _life, now);
+		}
+		if (done.startsWith("found no way on"))
+		{
+			entry._recoverCount = HandoffPolicy.STUCK_RECOVERIES; // FPC-802: nothing a second search could change: the next look hops or escapes
 		}
 		bot.getDecisions().add(now, null, "Stuck: " + done);
 	}
@@ -1428,7 +1434,18 @@ public class HotColdHandoff
 			return "no room under the live bot limit for " + cold + " more";
 		}
 		final Point bossAt = new Point(boss.getX(), boss.getY(), boss.getZ());
-		final Point stage = HotRaidParties.stagingPoint(bossAt, (town == null) ? null : town.arrival());
+		// FPC-803: a quiet spot the leader pulls the boss to, as players do; with none, the party gets ready near the boss and clears around it first,
+		// which it only tries for a small group of aggressive monsters.
+		final Point quiet = HotRaidParties.pullSpot(boss, (town == null) ? null : town.arrival());
+		final Point stage = (quiet != null) ? quiet : HotRaidParties.stagingPoint(bossAt, (town == null) ? null : town.arrival());
+		if (quiet == null)
+		{
+			final int around = HotRaidParties.threatCount(boss, stage);
+			if (around > HotRaidParties.CLEAR_MAX_GROUP)
+			{
+				return around + " aggressive monsters around the boss and no quiet spot to pull it to";
+			}
+		}
 		// FPC-795: the party clears the aggressive monsters around the boss first (FPC-794); one far above it would kill it there instead.
 		if (_hotRaids.areaLevelGap() > 0)
 		{
@@ -1449,7 +1466,7 @@ public class HotColdHandoff
 		{
 			ids.add(bot.getId());
 		}
-		if (!_hotRaids.begin(bossId, bossName, boss, leaderId, ids, stage))
+		if (!_hotRaids.begin(bossId, bossName, boss, leaderId, ids, stage, quiet != null))
 		{
 			return "a live raid on this boss runs already";
 		}
@@ -1460,9 +1477,17 @@ public class HotColdHandoff
 				ColdLife.moveTo(bot, stage);
 				bot.getDecisions().add(now, null, "Going hot: its raid party fights " + bossName + " live. Becomes a live character near the boss");
 			}
-			if (!_hot.containsKey(bot.getId()))
+			final HotEntry live = _hot.get(bot.getId());
+			if (live == null)
 			{
 				activate(bot, now);
+			}
+			else if (live._player != null)
+			{
+				// FPC-803: a member that was already live stops its own hunt at once (it hunted on near the boss and Fentha died to a level 40
+				// Lord of the Plains before the party formed); the raid runtime takes it from here.
+				final Player player = live._player;
+				dispatch(() -> org.l2jmobius.gameserver.managers.PhantomManager.getInstance().setLivingIdle(player, true));
 			}
 		}
 		return null;

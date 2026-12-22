@@ -411,7 +411,7 @@ public final class HotRaidParties
 				{
 					return;
 				}
-				if (live.size() < 2)
+				if (!all) // FPC-849: the plan goes only whole (it allowed any 2 of the plan)
 				{
 					finish(run, Outcome.GONE, "only " + live.size() + " of " + run._memberIds.size() + " members could go live");
 					return;
@@ -554,7 +554,7 @@ public final class HotRaidParties
 						phantoms.livingCastEscape(player, _host.escapeCastMs());
 					}
 				}
-				if ((run._players.size() * 3) < (run._memberIds.size() * 2))
+				if (run._players.size() < run._memberIds.size()) // FPC-849: every planned member (it allowed two thirds)
 				{
 					finish(run, Outcome.GONE, "only " + run._players.size() + " of " + run._memberIds.size() + " members formed the party at the staging point");
 					return;
@@ -562,6 +562,12 @@ public final class HotRaidParties
 				if ((healerPlanned || run._healerPlanned) && !healerIn)
 				{
 					finish(run, Outcome.GONE, "the party's healer did not join");
+					return;
+				}
+				final String unfit = liveCheck(run, leader);
+				if (unfit != null)
+				{
+					finish(run, Outcome.GONE, unfit);
 					return;
 				}
 				final int buffers = phantoms.livingRaidRebuff(leader); // every member casts its full kit on the party before the pull
@@ -673,7 +679,7 @@ public final class HotRaidParties
 						alive++;
 					}
 				}
-				if ((alive * 3) < (run._memberIds.size() * 2))
+				if (alive < run._memberIds.size()) // FPC-849: no pull with a planned member dead (Teruk pulled with 4 of 6, all dead in 30 s)
 				{
 					phantoms.livingRaidLead(leader, run._boss.getObjectId(), PHASE_HOLD);
 					finish(run, Outcome.GONE, "only " + alive + " of " + run._memberIds.size() + " members alive before the pull");
@@ -1380,6 +1386,67 @@ public final class HotRaidParties
 			}
 		}
 		return sb.toString();
+	}
+
+	/** FPC-850: the leader's HP must hold this long against the boss's plain hits with no heal, as the planner's raid check asks. */
+	static final double LIVE_TANK_SECONDS = 12.0;
+
+	/**
+	 * FPC-850: the live check, once the party stands formed. It reads the real fight numbers from the game: the boss's P.Atk on the leader against
+	 * the leader's P.Def (shield blocks at its block rate), the boss's attack speed, the leader's HP, and the heal per second of the party's healers.
+	 * The raid is called off when the leader's HP lasts under {@link #LIVE_TANK_SECONDS} of plain hits or the heals do not keep up with them. At
+	 * Ragraman 2026-12-22 the plan expected 32 HP/s on the tank; the boss put about 200 a second on an 860 HP tank against 50 healed.
+	 * @return why the raid cannot be fought, or null when it passes
+	 */
+	private static String liveCheck(Run run, Player leader)
+	{
+		final Attackable boss = run._boss;
+		if ((boss == null) || (leader == null))
+		{
+			return null;
+		}
+		final double pAtk = boss.getPAtk(leader);
+		final double pDef = Math.max(1.0, leader.getPDef(boss));
+		double blockRate = 0.0;
+		if (leader.getSecondaryWeaponItem() instanceof org.l2jmobius.gameserver.model.item.Armor)
+		{
+			blockRate = Math.min(0.8, (leader.calcStat(org.l2jmobius.gameserver.model.stats.Stat.SHIELD_RATE, 0, boss, null) * org.l2jmobius.gameserver.model.stats.BaseStat.DEX.calcBonus(leader)) / 100.0);
+		}
+		final double hit = (76.0 * pAtk) * (((1.0 - blockRate) / pDef) + (blockRate / (pDef + leader.getShldDef())));
+		final double everyMs = Math.max(300.0, org.l2jmobius.gameserver.model.stats.Formulas.calcPAtkSpd(boss, leader, boss.getPAtkSpd()));
+		final double load = (hit * 1000.0) / everyMs;
+		final double lasts = leader.getMaxHp() / Math.max(1.0, load);
+		double heal = 0.0;
+		for (Player player : run._players)
+		{
+			if (player.isDead() || run._lost.contains(player.getObjectId()))
+			{
+				continue;
+			}
+			final PhantomManager.PartyRole role = PhantomManager.roleForClass(player.getPlayerClass());
+			if ((role == null) || !role.isSupport())
+			{
+				continue;
+			}
+			double best = 0.0;
+			for (org.l2jmobius.gameserver.model.skill.Skill skill : player.getAllSkills())
+			{
+				if (skill.isPassive() || (skill.getCastRange() <= 0) || !skill.hasEffectType(org.l2jmobius.gameserver.model.effects.EffectType.HEAL))
+				{
+					continue;
+				}
+				final double seconds = Math.max(1.0, (skill.getHitTime() + skill.getReuseDelay()) / 1000.0);
+				best = Math.max(best, LivingPopulationRaidRuntime.healPower(skill) / seconds);
+			}
+			heal += best;
+		}
+		final String numbers = "the boss hits " + leader.getName() + " for about " + Math.round(hit) + " every " + Math.round(everyMs / 100.0) / 10.0 + " s (" + Math.round(load) + " HP/s, P.Atk " + Math.round(pAtk) + " vs P.Def " + Math.round(pDef) + ((blockRate > 0) ? ", shield blocks " + Math.round(blockRate * 100) + "%" : ", no shield") + "), its " + leader.getMaxHp() + " HP last " + Math.round(lasts * 10.0) / 10.0 + " s with no heal, the healers heal " + Math.round(heal) + " HP/s";
+		if ((lasts < LIVE_TANK_SECONDS) || (heal < load))
+		{
+			return "live check failed: " + numbers + " (needs " + Math.round(LIVE_TANK_SECONDS) + " s and heals at least the hits)";
+		}
+		LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": live check passed: " + numbers + ".");
+		return null;
 	}
 
 	/** @return how far the living members are under the ready line, in HP and MP percent points added up (FPC-838) */

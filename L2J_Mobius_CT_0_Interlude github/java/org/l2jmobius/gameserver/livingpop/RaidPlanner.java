@@ -316,6 +316,12 @@ public final class RaidPlanner
 			this(id, seat, dps, hp, pDef, healPerSecond, buff, plainDps, shotSeconds, potionHps, potionSeconds, pDef);
 		}
 
+		/** @return this member in another seat (FPC-849: a tank class without a shield or heavy armor deals damage in a live raid) */
+		public Member withSeat(Seat value)
+		{
+			return new Member(id, value, dps, hp, pDef, healPerSecond, buff, plainDps, shotSeconds, potionHps, potionSeconds, mDef, magicShare, shotPhase, plainPhase);
+		}
+
 		/** @return this member with another M.Def */
 		public Member withMDef(double value)
 		{
@@ -474,6 +480,22 @@ public final class RaidPlanner
 		{
 			return new Params(min, max, winChance, hitScale, burst, buffCap, healSeconds, maxFightSeconds, skillSeconds, clanWeight, checks);
 		}
+
+		/**
+		 * FPC-849: the rules of a raid fought live (HotRaids). At least {@code minMembers} members, and two support seats: two healers, or a healer
+		 * and a buffer (below level 40 that is an Orc Shaman). Six-member parties with one healer were wiped by every boss they pulled live.
+		 * Without raid checks (RaidChecks False) only the size rule applies.
+		 */
+		public Params forLive(int minMembers)
+		{
+			return new Params(Math.min(maxSize, Math.max(minSize, minMembers)), maxSize, minWinChance, hitScale, burst, buffCap, healSeconds, maxFightSeconds, skillSeconds, clanWeight, (checks == null) ? null : checks.withSupports(Math.max(2, checks.supports())));
+		}
+
+		/** @return how many support seats (healers, or a healer and buffers) a team must fill */
+		public int supports()
+		{
+			return (checks == null) ? 1 : Math.max(1, checks.supports());
+		}
 	}
 
 	/**
@@ -486,11 +508,23 @@ public final class RaidPlanner
 	 *            this many times over
 	 * @param passChance the chance a team that passes wins (one that fails does not go)
 	 */
-	public record Checks(double maxFightSeconds, double damageOverRegen, double tankSeconds, double healMargin, double passChance)
+	public record Checks(double maxFightSeconds, double damageOverRegen, double tankSeconds, double healMargin, double passChance, int supports)
 	{
+		/** One healer seat. */
+		public Checks(double maxFightSeconds, double damageOverRegen, double tankSeconds, double healMargin, double passChance)
+		{
+			this(maxFightSeconds, damageOverRegen, tankSeconds, healMargin, passChance, 1);
+		}
+
 		public static Checks defaults()
 		{
 			return new Checks(720.0, 1.5, 12.0, 1.25, 0.95);
+		}
+
+		/** @return these checks with another number of support seats a team must fill (FPC-849: 2 for a raid fought live) */
+		public Checks withSupports(int count)
+		{
+			return new Checks(maxFightSeconds, damageOverRegen, tankSeconds, healMargin, passChance, count);
 		}
 	}
 
@@ -1689,7 +1723,25 @@ public final class RaidPlanner
 		}
 		final List<Member> core = new ArrayList<>(List.of(tanks.get(0), healers.get(0)));
 		final List<Member> extras = new ArrayList<>();
-		if (!buffers.isEmpty())
+		int healer = 1;
+		// FPC-849: a live raid fills two support seats before anyone else: a second healer, else the best buffer.
+		final boolean bufferInCore = (params.supports() >= 2) && (healers.size() < 2) && !buffers.isEmpty();
+		if (params.supports() >= 2)
+		{
+			if (healers.size() >= 2)
+			{
+				core.add(healers.get(healer++));
+			}
+			else if (bufferInCore)
+			{
+				core.add(buffers.get(0));
+			}
+			else
+			{
+				return null;
+			}
+		}
+		if (!buffers.isEmpty() && !bufferInCore)
 		{
 			extras.add(buffers.get(0));
 		}
@@ -1698,7 +1750,6 @@ public final class RaidPlanner
 		dealers.addAll(tanks.subList(1, tanks.size()));
 		// The first party: damage dealers, then a second buffer and a second healer if it has room. Each later party: a healer, a buffer, then damage dealers.
 		// The order of the extras is the order they are added in.
-		int healer = 1;
 		int buffer = 1;
 		int dealer = 0;
 		final int firstDealers = PARTY_SIZE - core.size() - extras.size();
@@ -1738,7 +1789,7 @@ public final class RaidPlanner
 				break;
 			}
 		}
-		for (int size = 2; size <= Math.min(params.maxSize(), core.size() + extras.size()); size++)
+		for (int size = core.size(); size <= Math.min(params.maxSize(), core.size() + extras.size()); size++)
 		{
 			final List<Member> team = new ArrayList<>(core);
 			team.addAll(extras.subList(0, size - core.size()));

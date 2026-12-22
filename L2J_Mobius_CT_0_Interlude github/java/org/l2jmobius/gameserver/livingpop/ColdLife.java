@@ -3305,7 +3305,7 @@ public final class ColdLife
 	/**
 	 * @param first module.ini ClassChangeFee1: adena for the first class change at the master
 	 * @param second ClassChangeFee2: for the second
-	 * @param third ClassChangeFee3: for the third (FPC-843)
+	 * @param third ClassChangeFee3: for the third (FPC-850)
 	 */
 	public static void setClassChangeFees(long first, long second, long third)
 	{
@@ -4060,7 +4060,8 @@ public final class ColdLife
 			fit = new LivingGear.Fit(fit.armor(), Set.of("SWORD"), false, true, 1);
 		}
 		final boolean nuker = fit.mage() && (fit.hands() == 2);
-		final boolean rolls = nuker || ClassPath.tank(gearClass) || (early && (gearClass == ClassPath.DUELIST));
+		// The Palus Knight line keeps the sword its Sting needs (it counts as a tank for the shield since FPC-847, not for the blunt roll).
+		final boolean rolls = nuker || (ClassPath.tank(gearClass) && !ClassPath.palusLine(gearClass)) || (early && (gearClass == ClassPath.DUELIST));
 		if (!rolls || ((Long.hashCode(botId * 0x9E3779B97F4A7C15L >>> 17) & 1) == 0))
 		{
 			return fit;

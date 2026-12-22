@@ -712,7 +712,7 @@ public final class RaidDirector
 				final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, hallClock(now), arrive) : null; // the script's entry minute is on the wall clock at 1x, the sim hour's minute above it
 				final long entryAt = (window != null) ? window.entryAt() : arrive;
 				final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
-				final RaidPlanner.Params p = (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
+				final RaidPlanner.Params p = live(boss, host) ? planner(boss, host) : (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
 				// The raid checks (FPC-573) are for raid bosses and grand bosses; a sepulcher run (rooms in waves) keeps the win chance.
 				final RaidPlanner.Params limited = (limitMs <= 0L) ? p : p.withMaxFight(Math.min(p.maxFightSeconds(), limitMs / 1000.0));
 				final RaidPlanner.Params params = (boss.kind() == Kind.SEPULCHER) ? new RaidPlanner.Params(limited.minSize(), limited.maxSize(), limited.minWinChance(), limited.hitScale(), limited.burst(), limited.buffCap(), limited.healSeconds(), limited.maxFightSeconds(), limited.skillSeconds(), limited.clanWeight()) : limited;
@@ -1009,8 +1009,52 @@ public final class RaidDirector
 		return (host != null) && (boss.kind() == Kind.WORLD) && !GRAND_BOSSES.contains(boss.id()) && _config.sync() && host.hotRaidsOn() && host.hotRaidCandidate(bot);
 	}
 
+	/** FPC-849: at least this many members in a raid fought live. */
+	static final int LIVE_MIN_MEMBERS = 7;
+
+	/**
+	 * FPC-848/842: whether a raid on this boss would be fought live (a world raid boss, sync on, live raids on with a run free), so the live rules
+	 * apply to its team: members from the boss's level up (none under it), two support seats, at least {@link #LIVE_MIN_MEMBERS}, and a tank class
+	 * seated as tank only with a shield and heavy armor.
+	 */
+	private boolean live(BossInfo boss, Host host)
+	{
+		return (host != null) && (boss != null) && (boss.kind() == Kind.WORLD) && !GRAND_BOSSES.contains(boss.id()) && _config.sync() && host.hotRaidsOn() && host.hotRaidRoom();
+	}
+
+	/** @return the planner settings for a raid on this boss: the live rules on top when it would be fought live (FPC-849) */
+	private RaidPlanner.Params planner(BossInfo boss, Host host)
+	{
+		return live(boss, host) ? _config.planner().forLive(LIVE_MIN_MEMBERS) : _config.planner();
+	}
+
+	/**
+	 * FPC-849: whether a tank class may hold the tank seat of a live raid: a shield, a heavy chest and heavy legs (or a heavy full body armor). Every
+	 * knight wore a two-handed sword and no shield on 2026-12-22, and the boss hit the tank for three times what the healer could put back.
+	 */
+	static boolean tankGeared(Map<LivingGear.Slot, Integer> gear)
+	{
+		final Integer shield = gear.get(LivingGear.Slot.SHIELD);
+		final Integer chest = gear.get(LivingGear.Slot.CHEST);
+		final Integer legs = gear.get(LivingGear.Slot.LEGS);
+		if ((shield == null) || (chest == null) || !heavy(chest))
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.item.ItemTemplate body = org.l2jmobius.gameserver.data.xml.ItemData.getInstance().getTemplate(chest);
+		final boolean fullBody = (body != null) && (body.getBodyPart() == org.l2jmobius.gameserver.model.item.enums.BodyPart.FULL_ARMOR);
+		return fullBody || ((legs != null) && heavy(legs));
+	}
+
+	private static boolean heavy(int itemId)
+	{
+		final org.l2jmobius.gameserver.model.item.ItemTemplate item = org.l2jmobius.gameserver.data.xml.ItemData.getInstance().getTemplate(itemId);
+		return (item instanceof org.l2jmobius.gameserver.model.item.Armor armor) && (armor.getItemType() == org.l2jmobius.gameserver.model.item.type.ArmorType.HEAVY);
+	}
+
 	private List<RaidPlanner.Member> candidates(BossInfo boss, List<ColdBot> bots, ColdLife.Context life, Host host, Set<Long> taken, long now, Map<Long, ColdBot> byId, List<ColdBot> switched)
 	{
+		final boolean liveRules = live(boss, host);
 		final List<RaidPlanner.Member> candidates = new ArrayList<>();
 		// FPC-800: a live bot may join a raid only when the raid will be fought live (a world raid boss, sync on, a live run slot free); a raid with a
 		// live member is never fought on paper (see _liveOnly).
@@ -1029,7 +1073,13 @@ public final class RaidDirector
 			}
 			// A bot with no weapon (its shadow weapon wore out and it has not rearmed yet) is no member of a raid (FPC-579): Morlin raided Sirocco unarmed.
 			final boolean unarmed = (bot.getGear() != null) && (ColdLife.gearOf(bot).get(LivingGear.Slot.WEAPON) == null);
-			final RaidPlanner.Member member = (unarmed || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
+			// FPC-848: a raid fought live takes nobody under the boss's level (a level 25 healer and a level 29 tank went at a level 30 boss).
+			final boolean underBoss = liveRules && (bot.getLevel() < boss.level());
+			RaidPlanner.Member member = (unarmed || underBoss || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
+			if ((member != null) && liveRules && (member.seat() == RaidPlanner.Seat.TANK) && (bot.getGear() != null) && !tankGeared(ColdLife.gearOf(bot)))
+			{
+				member = member.withSeat(RaidPlanner.Seat.DAMAGE); // FPC-849: no shield or heavy armor: it deals damage, another tank leads
+			}
 			if (member == null)
 			{
 				if (onMain)
@@ -1088,7 +1138,7 @@ public final class RaidDirector
 		{
 			return null;
 		}
-		final RaidPlanner.Team alone = RaidPlanner.assemble(boss.planned(), own, _config.planner(), clanOf, buffs);
+		final RaidPlanner.Team alone = RaidPlanner.assemble(boss.planned(), own, planner(boss, _host), clanOf, buffs);
 		if (alone != null)
 		{
 			return alone;
@@ -1105,7 +1155,7 @@ public final class RaidDirector
 		{
 			final List<RaidPlanner.Member> pool = new ArrayList<>(own);
 			pool.addAll(others.subList(0, count));
-			final RaidPlanner.Team team = RaidPlanner.assemble(boss.planned(), pool, _config.planner(), clanOf, buffs);
+			final RaidPlanner.Team team = RaidPlanner.assemble(boss.planned(), pool, planner(boss, _host), clanOf, buffs);
 			if (team == null)
 			{
 				continue;

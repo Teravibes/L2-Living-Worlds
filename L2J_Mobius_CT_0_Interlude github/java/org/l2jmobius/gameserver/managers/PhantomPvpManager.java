@@ -167,6 +167,21 @@ public class PhantomPvpManager
 	}
 
 	/**
+	 * As {@link #livingFightIllegal(boolean, boolean, boolean)}, but a bot bearing Zariche or Akamanah may fight anyone, as a cursed weapon's bearer does
+	 * (its karma comes from the weapon). Without this its hunt started a fight on a white player and this rule ended it on the next tick, every tick, so
+	 * the bot stood frozen beside the player (FPC-829).
+	 * @param botIsLiving whether the fighter is a living-population bot
+	 * @param botBearsCursed whether the fighter holds a cursed weapon
+	 * @param targetIsLivingBot whether the target is a living-population bot
+	 * @param targetAutoAttackable whether the target is legal to attack now
+	 * @return {@code true} if the fight must stop
+	 */
+	public static boolean livingFightIllegal(boolean botIsLiving, boolean botBearsCursed, boolean targetIsLivingBot, boolean targetAutoAttackable)
+	{
+		return !botBearsCursed && livingFightIllegal(botIsLiving, targetIsLivingBot, targetAutoAttackable);
+	}
+
+	/**
 	 * Whether a phantom may fight an opponent of the given kind. A real player is always allowed; a phantom opponent
 	 * (phantom-versus-phantom) is allowed only when {@code betweenPhantomsAllowed}. Pure, so the participant rule is
 	 * unit tested without a world; the world-facing {@code validPvpOpponent} in {@link PhantomManager} calls this.

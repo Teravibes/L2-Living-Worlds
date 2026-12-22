@@ -90,7 +90,7 @@ public abstract class PlayableAI extends CreatureAI
 			{
 				// If attacker have karma and have level >= 10 than his target and target have Newbie Protection Buff.
 				player.sendPacket(SystemMessageId.THAT_IS_THE_INCORRECT_TARGET);
-				clientActionFailed();
+				refuseCast();
 				return;
 			}
 			
@@ -98,18 +98,28 @@ public abstract class PlayableAI extends CreatureAI
 			{
 				// If target have karma and have level >= 10 than his target and actor have Newbie Protection Buff.
 				player.sendPacket(SystemMessageId.THAT_IS_THE_INCORRECT_TARGET);
-				clientActionFailed();
+				refuseCast();
 				return;
 			}
 			
 			if (targetPlayer.isCursedWeaponEquipped() && ((player.getLevel() <= 20) || (targetPlayer.getLevel() <= 20)))
 			{
 				player.sendPacket(SystemMessageId.THAT_IS_THE_INCORRECT_TARGET);
-				clientActionFailed();
+				refuseCast();
 				return;
 			}
 		}
 		
 		super.onIntentionCast(skill, target);
+	}
+	
+	/**
+	 * Refuses a cast that useMagic already marked as casting. The mark must be cleared here, or the player stays "casting": every move is refused
+	 * (onIntentionMoveTo) and every skill is only queued, until a teleport, death or relog clears it (FPC-828, a level 20 or lower mage on a cursed weapon holder).
+	 */
+	private void refuseCast()
+	{
+		clientActionFailed();
+		_actor.setCastingNow(false);
 	}
 }

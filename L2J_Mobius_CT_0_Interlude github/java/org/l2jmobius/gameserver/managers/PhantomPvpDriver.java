@@ -412,9 +412,9 @@ final class PhantomPvpDriver
 		{
 			return null; // includes the phantom-versus-phantom gate: ignore a phantom attacker when that is disabled
 		}
-		if ((phantom.calculateDistance2D(attacker) > PVP_DANGER_RANGE) || !attacker.isAutoAttackable(phantom))
+		if ((phantom.calculateDistance2D(attacker) > PVP_DANGER_RANGE) || !(attacker.isAutoAttackable(phantom) || (phantom.isCursedWeaponEquipped() && bearerMayAttack(phantom, attacker))))
 		{
-			return null;
+			return null; // a cursed weapon's bearer hits back at anyone it may attack, flagged or not (FPC-829)
 		}
 		return attacker;
 	}
@@ -582,9 +582,10 @@ final class PhantomPvpDriver
 	}
 
 	/**
-	 * Zariche and Akamanah draw every field hunter: a bearer in sight is attacked whatever the reaction roll, cooldown
+	 * Zariche and Akamanah draw every field hunter above level 20: a bearer in sight is attacked whatever the reaction roll, cooldown
 	 * or level gap (it is fair game for all), and a dropped one within reach is walked to and taken up. A bot already
-	 * holding one leaves both alone.
+	 * holding one leaves both alone. A bot of level 20 or below never goes for the bearer: the stock rule (PlayableAI) refuses its every
+	 * swing, so it stood still beside the bearer (FPC-829).
 	 * @return {@code true} when it is busy with a cursed weapon this tick
 	 */
 	private boolean seekCursed(Player phantom, PhantomData data, long now)
@@ -595,7 +596,7 @@ final class PhantomPvpDriver
 		}
 		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
 		{
-			if (p.isCursedWeaponEquipped() && !p.isDead() && validPvpOpponent(phantom, p) && !p.isInsideZone(ZoneId.PEACE) && p.isAutoAttackable(phantom))
+			if (p.isCursedWeaponEquipped() && (phantom.getLevel() > 20) && !p.isDead() && validPvpOpponent(phantom, p) && !p.isInsideZone(ZoneId.PEACE) && p.isAutoAttackable(phantom))
 			{
 				beginPvp(phantom, data, p, now);
 				return true;
@@ -1760,7 +1761,7 @@ final class PhantomPvpDriver
 		}
 		final Player target = resolvePvpTarget(data);
 		// A living bot never turns flagged or a player killer from a fight with a real player or a field phantom: once the player is no longer legal to attack (the flag ran out) it stops.
-		final boolean illegal = (target != null) && PhantomPvpManager.livingFightIllegal(data.livingBotId > 0, _mgr.livingBotIdOf(target) > 0, target.isAutoAttackable(phantom));
+		final boolean illegal = (target != null) && PhantomPvpManager.livingFightIllegal(data.livingBotId > 0, phantom.isCursedWeaponEquipped(), _mgr.livingBotIdOf(target) > 0, target.isAutoAttackable(phantom));
 		final boolean gone = (target == null) || illegal || target.isDead() || target.isInsideZone(ZoneId.PEACE) || (phantom.calculateDistance2D(target) > PVP_LEASH_RANGE);
 		if ((now >= data.pvpUntil) || gone || warOver(phantom, data, target))
 		{

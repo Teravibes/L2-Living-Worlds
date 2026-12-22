@@ -267,6 +267,8 @@ public class PhantomPvpManagerTest
 		eqBool(false, PhantomPvpManager.livingFightIllegal(true, false, true), "a flagged or red target may still be fought");
 		eqBool(false, PhantomPvpManager.livingFightIllegal(true, true, false), "bots fight each other whatever the flag");
 		eqBool(false, PhantomPvpManager.livingFightIllegal(false, false, false), "the rule is for living bots only");
+		eqBool(false, PhantomPvpManager.livingFightIllegal(true, true, false, false), "a cursed weapon's bearer may fight a white player (FPC-829)");
+		eqBool(true, PhantomPvpManager.livingFightIllegal(true, false, false, false), "without a cursed weapon the white player rule holds");
 	}
 
 	/**

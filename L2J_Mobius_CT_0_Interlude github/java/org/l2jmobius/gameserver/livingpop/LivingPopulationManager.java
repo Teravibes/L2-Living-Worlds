@@ -1665,6 +1665,17 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Hot raid parties (experimental): a raid party the director sends after a world raid boss fights the real boss live instead of on paper.
+	 * @param on module.ini HotRaids (default False)
+	 * @param maxMinutes HotRaidMaxMinutes: the longest a live fight may last before the party gives up
+	 * @param maxParties HotRaidMaxParties: how many live raids may run at once
+	 */
+	public void setHotRaids(boolean on, int maxMinutes, int maxParties)
+	{
+		_handoff.setHotRaids(on, maxMinutes, maxParties);
+	}
+
+	/**
 	 * @param on whether bots get the optional free buff suite, what an NPC buffer would cast (off by default: only the buffs they cast or are given)
 	 */
 	public void setFreeBuffSuite(boolean on)
@@ -1712,7 +1723,7 @@ public class LivingPopulationManager
 	 */
 	public boolean staysAwake(long botId)
 	{
-		return _config.handoffAllHot() || isPinned(botId);
+		return _config.handoffAllHot() || isPinned(botId) || _handoff.isRaiding(botId); // a live raid party fights wherever the players are
 	}
 
 	/**

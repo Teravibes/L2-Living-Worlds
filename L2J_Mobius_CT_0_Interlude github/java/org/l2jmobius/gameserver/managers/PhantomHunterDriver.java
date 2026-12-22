@@ -1255,6 +1255,10 @@ final class PhantomHunterDriver
 				{
 					continue; // Olympiad nobles, buddies, recruited party members and traveling living bots are not part of the hunt/deconflict
 				}
+				if ((data.livingRaidPhase != 0) && raidLead(phantom, data, now))
+				{
+					continue; // the leader of a live raid party (HotRaids): it holds at the boss or fights it, never hunts the spot
+				}
 				if ((data.play != null) && PhantomClassRecovery.tick(phantom, data.play,
 					FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER && (data.huntPauseUntil == 0) && (data.pvpTargetOid == 0) && !phantom.isInCombat() && !hasLiveMonsterTarget(phantom) && !isMonsterNear(phantom)))
 				{
@@ -1512,6 +1516,142 @@ final class PhantomHunterDriver
 			{
 				LOGGER.warning(_mgr.getClass().getSimpleName() + ": Assign(pass2) error for " + phantom.getName() + ": " + e.getMessage());
 			}
+		}
+	}
+
+	/** How long a non-tank raid leader waits for its party's tank to take the boss before it hits the boss itself (ms). */
+	private static final long RAID_TANK_WAIT_MS = 20_000L;
+
+	/**
+	 * The leader of a live raid party (HotRaids, {@link org.l2jmobius.gameserver.livingpop.HotRaidParties}). Holding: it stands at the staging point,
+	 * fights back only what attacks it, and rests when hurt or low on MP while nothing is on it. Fighting: the boss is its target (the party AI reads
+	 * the leader's target as the raid to fight); a tank class leader hits it at once, any other waits until a tank of its party has it (at most
+	 * {@link #RAID_TANK_WAIT_MS}) and then joins. A caster only takes the target here: the mage tick moves and casts. 1 s tick.
+	 * @return whether the raid took this tick (false when the boss is gone: the normal hunt takes over, which picks up the drops)
+	 */
+	private boolean raidLead(Player phantom, PhantomData data, long now)
+	{
+		final WorldObject found = World.getInstance().findObject(data.livingRaidBossOid);
+		final Monster boss = ((found instanceof Monster mob) && !mob.isDead()) ? mob : null;
+		if ((data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_FIGHT) && (boss == null))
+		{
+			return false;
+		}
+		setClaimedMob(data, 0);
+		data.huntPauseUntil = 0;
+		Monster onMe = null;
+		for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 900))
+		{
+			if (!mob.isDead() && (mob.getTarget() == phantom) && (mob != boss) && !isPhantomForbiddenTarget(mob))
+			{
+				onMe = mob;
+				break;
+			}
+		}
+		Monster focus = null;
+		if (data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_FIGHT)
+		{
+			focus = boss;
+			if (!raidLeaderMayHit(phantom, data, boss, now))
+			{
+				phantom.setTarget(boss); // the party AI's raid target; its tank pulls it
+				if (phantom.isAttackingNow())
+				{
+					phantom.abortAttack();
+				}
+				return true;
+			}
+		}
+		else if (onMe != null)
+		{
+			focus = onMe;
+		}
+		if (data.resting)
+		{
+			if (focus == null)
+			{
+				return true; // the supervise tick stands it up once rested
+			}
+			endRest(phantom);
+			data.resting = false;
+		}
+		if (focus == null)
+		{
+			if ((phantom.getTarget() instanceof Monster) && !phantom.isCastingNow())
+			{
+				phantom.setTarget(null);
+			}
+			return true;
+		}
+		if (!phantom.isAutoPlaying())
+		{
+			enableAutoHunt(phantom, data.mage, data);
+		}
+		if (phantom.getTarget() != focus)
+		{
+			phantom.setTarget(focus);
+		}
+		if (!data.mage)
+		{
+			if (!phantom.isAttackingNow() && !phantom.isCastingNow())
+			{
+				phantom.getAI().setIntention(Intention.ATTACK, focus);
+			}
+			tryHunterPlaystyle(phantom, focus, data);
+		}
+		return true;
+	}
+
+	/** @return whether the raid leader may hit the boss now: it is a tank, it has no living tank in its party, the boss is already on the party, or the wait is over */
+	private static boolean raidLeaderMayHit(Player phantom, PhantomData data, Monster boss, long now)
+	{
+		if (PhantomManager.roleForClass(phantom.getPlayerClass()) == PartyRole.TANK)
+		{
+			return true;
+		}
+		final Creature hated = boss.getMostHated();
+		if ((hated != null) && (hated.getParty() != null) && (hated.getParty() == phantom.getParty()))
+		{
+			return true;
+		}
+		if ((now - data.livingRaidSince) >= RAID_TANK_WAIT_MS)
+		{
+			return true;
+		}
+		if (phantom.getParty() != null)
+		{
+			for (Player member : phantom.getParty().getMembers())
+			{
+				if ((member != phantom) && !member.isDead() && (PhantomManager.roleForClass(member.getPlayerClass()) == PartyRole.TANK))
+				{
+					return false; // its tank pulls first
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The raid leader's rest at the staging point (supervise, 5 s): sits while nothing is on it and it is hurt or low on MP, stands when full. Fighting
+	 * it never sits.
+	 */
+	void raidRest(Player phantom, PhantomData data)
+	{
+		final boolean holding = data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_HOLD;
+		final boolean danger = phantom.isInCombat() || isLivingUnderAttack(phantom);
+		if (data.resting)
+		{
+			if (!holding || danger || ((phantom.getCurrentHpPercent() >= 98) && (phantom.getCurrentMpPercent() >= 95)))
+			{
+				endRest(phantom);
+				data.resting = false;
+			}
+			return;
+		}
+		if (holding && !danger && !phantom.isMoving() && !phantom.isCastingNow() && ((phantom.getCurrentHpPercent() < 85) || (phantom.getCurrentMpPercent() < 70)))
+		{
+			startRest(phantom);
+			data.resting = true;
 		}
 	}
 

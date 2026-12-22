@@ -2544,6 +2544,43 @@ final class LivingPopulationRaidRuntime
 		}
 
 		@Override
+		public boolean hotRaidsOpen()
+		{
+			return _host.handoff().hotRaidsOpen();
+		}
+
+		@Override
+		public boolean hotRaid(RaidDirector.BossInfo boss, long leaderId, List<ColdBot> members, String town)
+		{
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			if ((npc == null) || npc.isDead() || !npc.isSpawned() || RaidDirector.GRAND_BOSSES.contains(boss.id()))
+			{
+				return false;
+			}
+			final ColdLife.Context life = _host.handoff().life();
+			final ZoneCatalog.Town home = ((life == null) || (town == null)) ? null : life.catalog().town(town);
+			return _host.handoff().beginHotRaid(boss.id(), boss.name(), npc, leaderId, members, home, LivingClock.now());
+		}
+
+		@Override
+		public HotRaidParties.Outcome hotRaidResult(int bossId)
+		{
+			return _host.handoff().hotRaidResult(bossId);
+		}
+
+		@Override
+		public String hotRaidWhy(int bossId)
+		{
+			return _host.handoff().hotRaidWhy(bossId);
+		}
+
+		@Override
+		public void hotRaidDone(int bossId)
+		{
+			_host.handoff().endHotRaid(bossId);
+		}
+
+		@Override
 		public boolean kill(RaidDirector.BossInfo boss)
 		{
 			final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());

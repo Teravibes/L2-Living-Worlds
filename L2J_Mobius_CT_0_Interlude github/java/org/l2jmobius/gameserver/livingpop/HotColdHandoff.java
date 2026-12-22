@@ -383,6 +383,30 @@ public class HotColdHandoff
 	// Bots a GM kept live with ".livingpop hot": they stay hot however far from players until ".livingpop cold".
 	private final Set<Long> _pinned = ConcurrentHashMap.newKeySet();
 	private final Set<Long> _visiting = ConcurrentHashMap.newKeySet(); // live for a visit to a player's store (FPC-599)
+	/** Live raid parties (HotRaids, experimental): their members stay live wherever the players are, and the raid runtime drives them. */
+	private final HotRaidParties _hotRaids = new HotRaidParties(new HotRaidParties.Host()
+	{
+		@Override
+		public Player hotPlayer(long botId)
+		{
+			final HotEntry entry = _hot.get(botId);
+			final Player player = (entry == null) ? null : entry._player;
+			return ((player != null) && (World.getInstance().findObject(player.getObjectId()) != null)) ? player : null;
+		}
+
+		@Override
+		public void dispatch(Runnable work)
+		{
+			HotColdHandoff.this.dispatch(work);
+		}
+
+		@Override
+		public int escapeCastMs()
+		{
+			final ColdLife.Context life = _life;
+			return (life == null) ? 5_000 : (int) Math.min(Integer.MAX_VALUE, life.travel().escapeCastMs());
+		}
+	});
 	/** Bots drafted into a module's PvP event ({@code ModuleTeams.draft}), by bot id: live and left alone by the life step, the row capture and cooling until released. */
 	final ConcurrentHashMap<Long, Held> _drafted = new ConcurrentHashMap<>();
 	/** Bots in a war battle ({@code WarBattles}), by bot id: live and left alone by the life step, the row capture and cooling until released. */
@@ -745,7 +769,7 @@ public class HotColdHandoff
 			}
 
 			final double nearest = params.allHot() ? observers.anyone() : observers.nearest(player.getX(), player.getY(), player.getZ());
-			if (_partied.contains(bot.getId()) || _pinned.contains(bot.getId()) || _visiting.contains(bot.getId()) || held(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())) || olympiadHolds(bot, player))
+			if (_partied.contains(bot.getId()) || _pinned.contains(bot.getId()) || _visiting.contains(bot.getId()) || held(bot.getId()) || _hotRaids.raiding(bot.getId()) || HandoffPolicy.isStillWatched(nearest, params.deactivationRadius()) || ((bot.getParty() != 0L) && watchedParties.contains(bot.getParty())) || olympiadHolds(bot, player))
 			{
 				entry._lastNearAt = now;
 				continue;
@@ -863,6 +887,8 @@ public class HotColdHandoff
 
 		watchForStuck(now);
 
+		_hotRaids.tick(); // live raid parties (HotRaids): each run's next step on a game thread
+
 		// Keep hot bots' monitoring rows roughly current so the .livingpop status, the JSON snapshot and the monitor tab
 		// reflect a watched bot's leveling while it is hot, not only after it cools.
 		refreshHotRows();
@@ -972,7 +998,7 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot bot = entry._bot;
-			if ((player == null) || (bot == null) || _partied.contains(bot.getId()) || (bot.getParty() != 0L) || _pilots.contains(bot.getId()) || held(bot.getId()))
+			if ((player == null) || (bot == null) || _partied.contains(bot.getId()) || (bot.getParty() != 0L) || _pilots.contains(bot.getId()) || held(bot.getId()) || _hotRaids.raiding(bot.getId()))
 			{
 				continue; // a party member follows its leader, who may rightly stand still; an autopilot is a GM at the keys; a drafted bot stands where its event put it
 			}
@@ -1290,6 +1316,117 @@ public class HotColdHandoff
 		}
 		release(bot.getId());
 		return null;
+	}
+
+	/**
+	 * @param on module.ini HotRaids
+	 * @param maxMinutes HotRaidMaxMinutes
+	 * @param maxParties HotRaidMaxParties
+	 */
+	public void setHotRaids(boolean on, int maxMinutes, int maxParties)
+	{
+		_hotRaids.configure(on, maxMinutes, maxParties);
+	}
+
+	/** @return whether a raid party may be fought live now (HotRaids on, a free run slot, the handoff on, the sim at 1x) */
+	public boolean hotRaidsOpen()
+	{
+		return _hotRaids.hasRoom() && (_params != null) && !_stopped && (LivingClock.speed() <= 1);
+	}
+
+	/** @return whether the bot is in a live raid party */
+	public boolean isRaiding(long id)
+	{
+		return _hotRaids.raiding(id);
+	}
+
+	/** @return the live raids, one line each, for the status */
+	public java.util.Collection<String> hotRaidLines()
+	{
+		return _hotRaids.describe();
+	}
+
+	/**
+	 * Starts a live raid (HotRaids): every member goes live at a staging point near the boss, the cold ones by a normal activation. Refused (the
+	 * raid stays on paper) when a member is between cold and hot, the live bot ceiling has no room for the cold ones, or a run for the boss exists.
+	 * Resolver thread.
+	 * @param bossId the boss's npc id
+	 * @param bossName its name
+	 * @param boss the boss in the world
+	 * @param leaderId the planned tank's bot id (the party leader)
+	 * @param members the raid's members, under no lock of the caller's
+	 * @param town the town the party goes home to, or null
+	 * @param now the sim time
+	 * @return whether the raid is fought live
+	 */
+	public boolean beginHotRaid(int bossId, String bossName, org.l2jmobius.gameserver.model.actor.Attackable boss, long leaderId, List<ColdBot> members, Town town, long now)
+	{
+		if (!hotRaidsOpen() || (members.size() < 2) || (members.size() > 9))
+		{
+			return false;
+		}
+		int cold = 0;
+		for (ColdBot bot : members)
+		{
+			if (_pending.contains(bot.getId()) || _orphans.contains(bot.getId()) || _pilots.contains(bot.getId()) || _partied.contains(bot.getId()) || held(bot.getId()) || _hotRaids.raiding(bot.getId()) || ColdLife.loggedOff(bot, now))
+			{
+				return false;
+			}
+			if (!_hot.containsKey(bot.getId()))
+			{
+				if (bot.isHotLock())
+				{
+					return false;
+				}
+				cold++;
+			}
+		}
+		if (liveRoom() < cold)
+		{
+			return false;
+		}
+		final Point bossAt = new Point(boss.getX(), boss.getY(), boss.getZ());
+		final Point stage = HotRaidParties.stagingPoint(bossAt, (town == null) ? null : town.arrival());
+		final List<Long> ids = new ArrayList<>();
+		for (ColdBot bot : members)
+		{
+			ids.add(bot.getId());
+		}
+		if (!_hotRaids.begin(bossId, bossName, boss, leaderId, ids, stage))
+		{
+			return false;
+		}
+		for (ColdBot bot : members)
+		{
+			synchronized (bot)
+			{
+				ColdLife.moveTo(bot, stage);
+				bot.getDecisions().add(now, null, "Going hot: its raid party fights " + bossName + " live. Becomes a live character near the boss");
+			}
+			if (!_hot.containsKey(bot.getId()))
+			{
+				activate(bot, now);
+			}
+		}
+		return true;
+	}
+
+	/** @return how the boss's live raid stands (null: none runs) */
+	public HotRaidParties.Outcome hotRaidResult(int bossId)
+	{
+		return _hotRaids.result(bossId);
+	}
+
+	/** @return why the boss's live raid ended */
+	public String hotRaidWhy(int bossId)
+	{
+		return _hotRaids.why(bossId);
+	}
+
+	/** The director has taken the live raid's result: the party breaks up and goes home. Resolver thread. */
+	public void endHotRaid(int bossId)
+	{
+		_hotRaids.end(bossId);
 	}
 
 	/** @return whether a GM keeps this bot live */
@@ -1874,7 +2011,7 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot bot = entry._bot;
-			if ((player != null) && (bot != null) && !_pilots.contains(bot.getId()) && !held(bot.getId()) && (World.getInstance().findObject(player.getObjectId()) != null))
+			if ((player != null) && (bot != null) && !_pilots.contains(bot.getId()) && !held(bot.getId()) && !_hotRaids.raiding(bot.getId()) && (World.getInstance().findObject(player.getObjectId()) != null))
 			{
 				hot.add(new BotPartyRooms.Hot(bot, player, _partied.contains(bot.getId())));
 			}
@@ -1894,9 +2031,9 @@ public class HotColdHandoff
 		{
 			final Player player = entry._player;
 			final ColdBot bot = entry._bot;
-			if ((player == null) || (bot == null) || (World.getInstance().findObject(player.getObjectId()) == null) || _partied.contains(bot.getId()) || _pilots.contains(bot.getId()) || held(bot.getId()))
+			if ((player == null) || (bot == null) || (World.getInstance().findObject(player.getObjectId()) == null) || _partied.contains(bot.getId()) || _pilots.contains(bot.getId()) || held(bot.getId()) || _hotRaids.raiding(bot.getId()))
 			{
-				continue; // an autopilot keeps the party its player made; a drafted bot keeps the one its event made
+				continue; // an autopilot keeps the party its player made; a drafted bot keeps the one its event made; a live raid keeps its own
 			}
 			if (bot.getParty() == 0L)
 			{
@@ -2013,6 +2150,22 @@ public class HotColdHandoff
 		if (olympiadTend(entry, player, bot))
 		{
 			return; // in a real Olympiad game: PhantomManager.serviceLivingOlympian fights it
+		}
+		if (_hotRaids.raiding(bot.getId()))
+		{
+			// A live raid party (HotRaids): the raid runtime and the party AI drive it. A dead member stays a corpse for its healer's res until the raid
+			// ends; then the step below stands it up in town as any other.
+			if (player.isDead())
+			{
+				phantoms.claimLivingDeath(player);
+				if (player.isReviveRequested())
+				{
+					player.reviveAnswer(1);
+				}
+			}
+			entry._applied = ColdLife.RAIDING; // the raid runtime decides who is out of idle (the leader, and the members the party AI took)
+			entry._deadSince = 0;
+			return;
 		}
 		if (player.isDead())
 		{
@@ -4569,6 +4722,7 @@ public class HotColdHandoff
 		drainCompletions(); // transitions queued for the resolver, which has stopped: apply them here
 		_pinned.clear();
 		_visiting.clear();
+		_hotRaids.clear();
 		_stuck = List.of();
 		HotQuestSpawns.releaseAll(); // the module stops: no quest monster stays in the world
 		_olympiad.keySet().removeIf(id -> !_hot.containsKey(id));

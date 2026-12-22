@@ -473,6 +473,7 @@ public class LivingPopulationModule implements GameModule
 		SimExport.setKeepChunks(context.config().getInt("AnalysisKeepChunks", 2)); // before the export starts writing
 		LivingPopulationManager.getInstance().setAnalysisExport(context.config().getBoolean("AnalysisExport", true), context.config().getInt("AnalysisSampleMinutes", 10), context.config().getInt("AnalysisMaxMb", 50));
 		LivingPopulationManager.getInstance().setHotStuckSeconds(context.config().getInt("HotStuckSeconds", 180));
+		LivingPopulationManager.getInstance().setHotRaids(context.config().getBoolean("HotRaids", false), Math.max(1, context.config().getInt("HotRaidMaxMinutes", 20)), Math.max(1, context.config().getInt("HotRaidMaxParties", 1)));
 		LivingPopulationManager.getInstance().setGiveItems(context.config().getBoolean("GiveItems", true));
 		LivingPopulationManager.getInstance().setSpotDisputes(context.config().getBoolean("SpotDisputes", true));
 		LivingPopulationManager.getInstance().setForgeAreas(context.config().getBoolean("ForgeHuntingAreas", true));

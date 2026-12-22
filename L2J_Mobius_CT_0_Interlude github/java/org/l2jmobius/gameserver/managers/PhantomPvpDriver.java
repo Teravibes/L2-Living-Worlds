@@ -164,9 +164,9 @@ final class PhantomPvpDriver
 					resetSpotObservation(data);
 				}
 			}
-			if (data.olympian || data.autopilot || phantom.isInOlympiadMode())
+			if (data.olympian || data.autopilot || phantom.isInOlympiadMode() || (data.livingRaidPhase != 0))
 			{
-				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian; an autopilot never starts PvP
+				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian; an autopilot never starts PvP; a live raid's leader fights its boss
 			}
 			try
 			{

@@ -241,6 +241,42 @@ public final class RaidDirector
 		{
 		}
 
+		/** @return whether a raid party may be fought live now (HotRaids on, a free run, the sim at 1x); off by default: every raid is fought on paper */
+		default boolean hotRaidsOpen()
+		{
+			return false;
+		}
+
+		/**
+		 * Hands a world raid to the live raid runtime (HotRaids, {@link HotRaidParties}): its members go live near the boss and fight the real one.
+		 * @param boss the boss
+		 * @param leaderId the planned tank, who leads the party (0 for none)
+		 * @param members the members
+		 * @param town the town they go home to
+		 * @return whether the raid is fought live (false: it stays on paper)
+		 */
+		default boolean hotRaid(BossInfo boss, long leaderId, List<ColdBot> members, String town)
+		{
+			return false;
+		}
+
+		/** @return how a live raid on this boss stands: null when none runs */
+		default HotRaidParties.Outcome hotRaidResult(int bossId)
+		{
+			return null;
+		}
+
+		/** @return why the live raid on this boss ended */
+		default String hotRaidWhy(int bossId)
+		{
+			return "";
+		}
+
+		/** The director has the live raid's result: its party breaks up and goes home. */
+		default void hotRaidDone(int bossId)
+		{
+		}
+
 		/** @return whether the director may put this ALTAR or SEPULCHER boss in the world now (the altar is free, the hall empty of players) */
 		boolean summonable(BossInfo boss);
 
@@ -316,7 +352,8 @@ public final class RaidDirector
 	private final Map<Integer, Long> _retryAt = new HashMap<>(); // boss -> not before (after a party found it gone)
 	private final Map<Long, Long> _cooldownUntil = new HashMap<>(); // bot -> not in a raid party before (after a disbanded party)
 	private final List<Raid> _raids = new ArrayList<>();
-	private final Set<Raid> _entered = new HashSet<>(); // raids whose summon (or sepulcher entry) was tried
+	private final Set<Raid> _entered = new HashSet<>(); // raids whose summon (or sepulcher entry) was tried, or whose live fight (HotRaids) was offered
+	private final Set<Raid> _live = new HashSet<>(); // raids fought live by the hot raid runtime (HotRaids): their end is its result, not endAt
 	private final Set<Integer> _summoned = new HashSet<>(); // ALTAR and SEPULCHER bosses of running raids the director has put in the world
 	private final Map<Integer, String> _grandNote = new HashMap<>(); // grand boss -> the last thing logged about it (logged again only when it changes)
 	private final RaidStats _stats = new RaidStats(20); // how each boss has gone, against what the model said
@@ -454,6 +491,23 @@ public final class RaidDirector
 						raid.members().forEach(ColdLife::sepulcherEntered); // the passes are spent at entry, win or lose
 					}
 				}
+			}
+			if (_live.contains(raid))
+			{
+				final HotRaidParties.Outcome outcome = host.hotRaidResult(raid.boss().id());
+				if ((outcome == null) || (outcome != HotRaidParties.Outcome.RUNNING))
+				{
+					_raids.remove(raid);
+					_entered.remove(raid);
+					_live.remove(raid);
+					finishLive(raid, (outcome == null) ? HotRaidParties.Outcome.GONE : outcome, now, life, host);
+				}
+				continue;
+			}
+			if (livable(raid) && (now >= raid.fightAt()) && _entered.add(raid) && host.hotRaidsOpen() && host.open(raid.boss()) && host.hotRaid(raid.boss(), raid.team().tankId(), raid.members(), raid.town()))
+			{
+				_live.add(raid);
+				continue;
 			}
 			if (now >= raid.endAt())
 			{
@@ -1112,6 +1166,10 @@ public final class RaidDirector
 			_raids.remove(raid);
 			_entered.remove(raid);
 			final BossInfo boss = raid.boss();
+			if (_live.remove(raid))
+			{
+				host.hotRaidDone(boss.id()); // the live party breaks up where it stands
+			}
 			if (_summoned.remove(boss.id()) && boss.kind().summoned() && (boss.kind() != Kind.RIFT))
 			{
 				host.unsummon(boss, false);
@@ -1920,6 +1978,83 @@ public final class RaidDirector
 				host.save(bot); // the result is on disk now, not at the bot's next resolve
 			}
 		}
+	}
+
+	/**
+	 * @return whether a raid may be fought live (HotRaids): a world raid boss (no grand boss lair, no quest or summoned boss), the real boss in the
+	 *         world (RaidWorldSync), one party of at most 9
+	 */
+	private boolean livable(Raid raid)
+	{
+		final BossInfo boss = raid.boss();
+		return (boss.kind() == Kind.WORLD) && !GRAND_BOSSES.contains(boss.id()) && _config.sync() && (raid.members().size() >= 2) && (raid.members().size() <= RaidPlanner.PARTY_SIZE);
+	}
+
+	/**
+	 * A live raid (HotRaids) is over. Nothing is rolled on paper: a won fight's drops, experience, raid points and souls were the real boss's, picked
+	 * up and earned by the live characters, and a lost one's deaths were real. The record, the cooldown or retry wait, the clan result and the quest
+	 * hook are kept as for a paper raid, and every member is sent home by Scroll of Escape (the live party casts it as it breaks up).
+	 */
+	private void finishLive(Raid raid, HotRaidParties.Outcome outcome, long now, ColdLife.Context life, Host host)
+	{
+		final BossInfo boss = raid.boss();
+		final boolean won = outcome == HotRaidParties.Outcome.WON;
+		final boolean gone = outcome == HotRaidParties.Outcome.GONE;
+		final String why = host.hotRaidWhy(boss.id());
+		if (!gone)
+		{
+			_stats.record(boss.id(), boss.name(), boss.level(), raid.team().winChance(), won, raid.members().size(), raid.team().killSeconds(), raid.team().ratio());
+		}
+		if (gone)
+		{
+			_retryAt.put(boss.id(), now + _config.checkMs());
+		}
+		else if (!won)
+		{
+			for (ColdBot member : raid.members())
+			{
+				_cooldownUntil.put(member.getId(), now + _config.cooldownMs()); // the party is disbanded: no raid party for any of them for a while
+			}
+		}
+		final int size = raid.members().size();
+		if (raid.clan() != null)
+		{
+			final int own = (int) raid.members().stream().filter(member -> raid.clan().members().contains(member.getId())).count();
+			_clanResults.add(new ClanResult(raid.clan().clanId(), boss.id(), boss.name(), won, gone, own, size - own, false));
+		}
+		LOGGER.info("LivingPopulation: the live raid party of " + size + " on " + boss.name() + " (level " + boss.level() + ", planned win chance " + Math.round(raid.team().winChance() * 100.0) + "%) " + (won ? "won" : gone ? "never fought" : "lost") + ((why == null) || why.isEmpty() ? "." : (": " + why + ".")));
+		final Town town = life.catalog().town(raid.town());
+		for (int i = 0; i < size; i++)
+		{
+			final ColdBot bot = raid.members().get(i);
+			synchronized (bot)
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				if (won)
+				{
+					events.add(new DecisionLog.Event(null, "Killed " + boss.name() + " live with a party of " + size + " (the real boss: its own drops and experience)"));
+					ColdLife.raidKilled(bot, boss.id(), life, events); // a side quest waiting on this boss goes on
+					if (i == 0)
+					{
+						bot.getShouts().raidKilled(boss.id(), System.currentTimeMillis()); // the party's first member tells the world (LivingShouts)
+					}
+				}
+				else
+				{
+					events.add(new DecisionLog.Event(null, gone ? ("The live raid on " + boss.name() + " never fought (" + why + "). The party turns back") : ("The live raid party lost to " + boss.name() + " (" + why + ") and is disbanded. It stays out of raid parties for " + (_config.cooldownMs() / 60_000L) + " minutes")));
+				}
+				if (town != null)
+				{
+					bot.setTown(town.name());
+				}
+				bot.setActivity(ColdLife.TO_TOWN);
+				bot.setLeg(TravelLeg.stay(ColdLife.point(bot), now, life.travel().escapeCastMs()));
+				bot.getDecisions().addTick(now, events);
+				bot.setUpdatedAt(now);
+				host.save(bot);
+			}
+		}
+		host.hotRaidDone(boss.id());
 	}
 
 	/** @return the boss timers as text: one {@code boss|respawnAt} line each, the ones still in the future */

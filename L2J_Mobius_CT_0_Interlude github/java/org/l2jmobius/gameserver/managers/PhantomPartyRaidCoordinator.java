@@ -36,6 +36,7 @@ import org.l2jmobius.gameserver.managers.PhantomPartyManager.*;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
+import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo;
@@ -288,6 +289,13 @@ final class PhantomPartyRaidCoordinator
 		if (!NpcConfig.RAID_DISABLE_CURSE && raid.giveRaidCurse() && (state.npc.getLevel() > (raid.getLevel() + RAID_CURSE_LEVEL_GAP)))
 		{
 			return gate(state, false, "RAID_CURSE_GAP(lvl " + state.npc.getLevel() + " vs boss " + raid.getLevel() + ")");
+		}
+		// A cast near any raid mob in combat that this member is more than the gap above (the boss's own minions, often a level below it) curses it too
+		// (Creature's skill see rule), and fighters cast their playstyle skills: a level 34 Rogue on a level 26 boss was cursed by its level 25 minions (FPC-792).
+		final Attackable curser = PhantomPartySupport.raidCurser(state.npc);
+		if (curser != null)
+		{
+			return gate(state, false, "RAID_CURSE_NEAR(lvl " + state.npc.getLevel() + " vs " + curser.getName() + " " + curser.getLevel() + ")");
 		}
 		if (_mgr._released.contains(ownerId))
 		{

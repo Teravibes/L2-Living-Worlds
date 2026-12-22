@@ -3911,8 +3911,8 @@ public class PhantomPartyManager
 	}
 
 	/**
-	 * Before a live raid's pull (HotRaids): every member of the living party led by {@code leader} is given the "rebuff" order, so each one casts its
-	 * full kit on the whole party (supports first, then the leader, then the rest), as a player's "rebuff" does.
+	 * Before a live raid's pull (HotRaids): every support member (healer, buffer) of the living party led by {@code leader} is given the "rebuff" order,
+	 * so each one casts its full kit on the whole party (supports first, then the leader, then the rest), as a player's "rebuff" does.
 	 * @return how many members were ordered
 	 */
 	public int livingRaidRebuff(Player leader)
@@ -3924,7 +3924,9 @@ public class PhantomPartyManager
 		}
 		for (Member state : _members.values())
 		{
-			if (!state.livingParty || (state.owner != leader) || state.npc.isDead())
+			// Only a support member (healer, buffer) works a rebuff order: a fighter's tick never serves it, so its order stayed open and the pull
+			// waited the whole preparation time with "buffs not all cast" (FPC-793, Tiger Hornet 2026-12-22).
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead() || !state.isSupport())
 			{
 				continue;
 			}
@@ -3939,7 +3941,7 @@ public class PhantomPartyManager
 	{
 		for (Member state : _members.values())
 		{
-			if (state.livingParty && (state.owner == leader) && !state.npc.isDead() && state.rebuffing)
+			if (state.livingParty && (state.owner == leader) && !state.npc.isDead() && state.isSupport() && state.rebuffing)
 			{
 				return true;
 			}

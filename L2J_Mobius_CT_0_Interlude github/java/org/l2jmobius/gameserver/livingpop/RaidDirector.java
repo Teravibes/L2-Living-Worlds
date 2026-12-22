@@ -828,7 +828,7 @@ public final class RaidDirector
 		/** @return whether some bot's level could be in the boss's range */
 		boolean near(BossInfo boss)
 		{
-			return (_highest >= (boss.level() - _config.levelsBelow())) && (_lowest <= (boss.level() + levelsAbove()));
+			return (_highest >= (boss.level() - _config.levelsBelow())) && (_lowest <= topLevel(boss));
 		}
 
 		void add(BossInfo boss, List<RaidPlanner.Member> candidates, RaidPlanner.Team team, boolean settled, RaidPlanner.Params params, java.util.function.LongUnaryOperator clanOf, RaidPlanner.Buffs buffs, Map<Long, ColdBot> byId, Host host)
@@ -1068,6 +1068,24 @@ public final class RaidDirector
 		return NpcConfig.RAID_DISABLE_CURSE ? _config.levelsAbove() : Math.min(_config.levelsAbove(), RAID_CURSE_GAP);
 	}
 
+	/**
+	 * The lowest level of a boss's party: its own and its minions' (the runtime reads the minions; null leaves the boss's own level). A minion curses
+	 * like its boss (Monster.giveRaidCurse asks the master), so a member 8 levels above a level 26 boss is cursed by its level 25 minions (FPC-792).
+	 */
+	static volatile java.util.function.ToIntFunction<BossInfo> curseLevelOf;
+
+	/** @return the highest level a member may have against this boss: RaidLevelsAbove over the boss, and never into the curse of the boss or its minions */
+	int topLevel(BossInfo boss)
+	{
+		final int top = boss.level() + levelsAbove();
+		if (NpcConfig.RAID_DISABLE_CURSE)
+		{
+			return top;
+		}
+		final java.util.function.ToIntFunction<BossInfo> lowest = curseLevelOf;
+		return (lowest == null) ? top : Math.min(top, lowest.applyAsInt(boss) + RAID_CURSE_GAP);
+	}
+
 	/** @return whether the boss's loot holds an item on the wanted list */
 	static boolean dropsWanted(BossInfo boss, Host host)
 	{
@@ -1092,7 +1110,7 @@ public final class RaidDirector
 	/** @return whether a bot of this level may go against the boss */
 	public boolean inRange(BossInfo boss, int level)
 	{
-		return (level >= (boss.level() - _config.levelsBelow())) && (level <= (boss.level() + levelsAbove()));
+		return (level >= (boss.level() - _config.levelsBelow())) && (level <= topLevel(boss));
 	}
 
 	/** @return the boss with this id, or null */

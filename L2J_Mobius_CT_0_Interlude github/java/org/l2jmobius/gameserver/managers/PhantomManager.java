@@ -1903,7 +1903,7 @@ public class PhantomManager implements IXmlReader
 	 * Hot raid parties (HotRaids): puts a living party leader in raid mode or takes it out. Game thread.
 	 * @param leader the hot leader
 	 * @param bossOid the raid boss's object id (0 with phase 0)
-	 * @param phase {@link org.l2jmobius.gameserver.livingpop.HotRaidParties#PHASE_HOLD}, {@code PHASE_FIGHT} or {@code PHASE_NONE}
+	 * @param phase {@link org.l2jmobius.gameserver.livingpop.HotRaidParties#PHASE_HOLD}, {@code PHASE_FIGHT}, {@code PHASE_CLEAR} (bossOid names the monster to clear) or {@code PHASE_NONE}
 	 */
 	public void livingRaidLead(Player leader, int bossOid, int phase)
 	{

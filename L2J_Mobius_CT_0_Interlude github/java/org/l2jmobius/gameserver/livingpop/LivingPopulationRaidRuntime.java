@@ -95,6 +95,35 @@ final class LivingPopulationRaidRuntime
 	}
 	private final Host _host;
 	private static final Logger LOGGER = Logger.getLogger(LivingPopulationManager.class.getName());
+
+	static
+	{
+		RaidDirector.curseLevelOf = LivingPopulationRaidRuntime::curseLevel;
+	}
+
+	/** @return the lowest level among a world boss and the minions it brings (its "Privates"), whose raid curse a member must stay under (FPC-792) */
+	static int curseLevel(RaidDirector.BossInfo boss)
+	{
+		int lowest = boss.level();
+		if (boss.kind() != RaidDirector.Kind.WORLD)
+		{
+			return lowest;
+		}
+		final NpcTemplate template = NpcData.getInstance().getTemplate(boss.id());
+		if ((template == null) || (template.getParameters() == null))
+		{
+			return lowest;
+		}
+		for (org.l2jmobius.gameserver.model.actor.holders.npc.MinionHolder minion : template.getParameters().getMinionList("Privates"))
+		{
+			final NpcTemplate minionTemplate = NpcData.getInstance().getTemplate(minion.getId());
+			if ((minionTemplate != null) && (minion.getCount() > 0))
+			{
+				lowest = Math.min(lowest, minionTemplate.getLevel());
+			}
+		}
+		return lowest;
+	}
 	LivingPopulationRaidRuntime(Host host) { _host = host; }
 	Map<Long, RaidPlanner.Phase> raidShotRate() { return _raidShotRate; }
 	Map<Long, double[]> raidPetUpkeep() { return _raidPetUpkeep; }

@@ -1585,12 +1585,15 @@ final class PhantomHunterDriver
 		{
 			return false;
 		}
+		// FPC-794: clearing the aggressive monsters around the boss before the pull. Its oid names the monster: the leader fights it and the party AI
+		// follows the leader's target as in any party fight; once it is dead the leader only fights back what attacks it until the next one is named.
+		final boolean clearing = data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_CLEAR;
 		setClaimedMob(data, 0);
 		data.huntPauseUntil = 0;
 		Monster onMe = null;
 		for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 900))
 		{
-			if (!mob.isDead() && (mob.getTarget() == phantom) && (mob != boss) && !isPhantomForbiddenTarget(mob))
+			if (!mob.isDead() && (mob.getTarget() == phantom) && (mob != boss) && !(mob.isRaid() && !mob.isRaidMinion()) && !isPhantomForbiddenTarget(mob))
 			{
 				onMe = mob;
 				break;
@@ -1609,6 +1612,10 @@ final class PhantomHunterDriver
 				}
 				return true;
 			}
+		}
+		else if (clearing && (boss != null) && !boss.isRaid())
+		{
+			focus = boss; // the monster being cleared
 		}
 		else if (onMe != null)
 		{

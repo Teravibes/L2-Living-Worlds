@@ -168,6 +168,7 @@ public final class HotRaidParties
 	private final Host _host;
 	private final Map<Integer, Run> _runs = new ConcurrentHashMap<>();
 	private final Set<Long> _raiding = ConcurrentHashMap.newKeySet();
+	private volatile int _areaLevelGap = 5;
 	private volatile boolean _on;
 	private volatile long _maxMs = 20L * 60_000L;
 	private volatile int _maxRuns = 1;
@@ -181,10 +182,12 @@ public final class HotRaidParties
 	 * @param on module.ini HotRaids
 	 * @param maxMinutes HotRaidMaxMinutes: the longest a live fight may last before it is given up
 	 * @param maxRuns HotRaidMaxParties: how many live raids may run at once
+	 * @param areaLevelGap HotRaidAreaLevelGap (FPC-795)
 	 */
-	void configure(boolean on, int maxMinutes, int maxRuns)
+	void configure(boolean on, int maxMinutes, int maxRuns, int areaLevelGap)
 	{
 		_on = on;
+		_areaLevelGap = Math.max(0, areaLevelGap);
 		_maxMs = Math.max(1, maxMinutes) * 60_000L;
 		_maxRuns = Math.max(1, maxRuns);
 	}
@@ -192,6 +195,12 @@ public final class HotRaidParties
 	boolean on()
 	{
 		return _on;
+	}
+
+	/** @return HotRaidAreaLevelGap: the most levels an aggressive monster around the boss may stand above the party's average (0 = no check) */
+	int areaLevelGap()
+	{
+		return _areaLevelGap;
 	}
 
 	/** @return whether another live raid may start now */
@@ -651,30 +660,13 @@ public final class HotRaidParties
 	 */
 	private static Attackable nearThreat(Run run, Player leader)
 	{
-		final Attackable boss = run._boss;
-		final java.util.Set<Integer> bossClans = boss.getTemplate().getClans();
 		Attackable best = null;
 		double bestDistance = Double.MAX_VALUE;
-		for (Attackable mob : org.l2jmobius.gameserver.model.World.getInstance().getVisibleObjectsInRange(boss, Attackable.class, CLEAR_RANGE))
+		for (Attackable mob : threats(run._boss, run._stage))
 		{
-			if (mob.isDead() || mob.isRaid() || mob.isRaidMinion() || !mob.isMonster() || !mob.isAggressive() || (mob.getAggroRange() <= 0) || (Math.abs(mob.getZ() - boss.getZ()) > 500))
-			{
-				continue;
-			}
 			if ((mob.getTarget() instanceof Player busy) && !run._players.contains(busy))
 			{
 				continue; // fighting someone else
-			}
-			if ((bossClans != null) && !bossClans.isEmpty() && mob.getTemplate().isClan(bossClans) && (mob.calculateDistance2D(boss) <= CLEAR_CLAN_RANGE))
-			{
-				continue;
-			}
-			final int reach = mob.getAggroRange() + CLEAR_MARGIN;
-			final boolean near = (mob.calculateDistance2D(boss) <= reach) || (Math.hypot(mob.getX() - run._stage.x(), mob.getY() - run._stage.y()) <= reach)
-				|| (HotFightRules.segmentDistance(run._stage.x(), run._stage.y(), boss.getX(), boss.getY(), mob.getX(), mob.getY()) <= reach);
-			if (!near)
-			{
-				continue;
 			}
 			final double distance = leader.calculateDistance2D(mob);
 			if (distance < bestDistance)
@@ -684,6 +676,44 @@ public final class HotRaidParties
 			}
 		}
 		return best;
+	}
+
+	/** @return the highest level aggressive monster the party would have to clear around the boss (FPC-795), or null */
+	static Attackable strongestThreat(Attackable boss, Point stage)
+	{
+		Attackable best = null;
+		for (Attackable mob : threats(boss, stage))
+		{
+			if ((best == null) || (mob.getLevel() > best.getLevel()))
+			{
+				best = mob;
+			}
+		}
+		return best;
+	}
+
+	/** @return the aggressive monsters near enough to the fight to be cleared first (see {@link #nearThreat}) */
+	private static List<Attackable> threats(Attackable boss, Point stage)
+	{
+		final java.util.Set<Integer> bossClans = boss.getTemplate().getClans();
+		final List<Attackable> out = new ArrayList<>();
+		for (Attackable mob : org.l2jmobius.gameserver.model.World.getInstance().getVisibleObjectsInRange(boss, Attackable.class, CLEAR_RANGE))
+		{
+			if (mob.isDead() || mob.isRaid() || mob.isRaidMinion() || !mob.isMonster() || !mob.isAggressive() || (mob.getAggroRange() <= 0) || (Math.abs(mob.getZ() - boss.getZ()) > 500))
+			{
+				continue;
+			}
+			if ((bossClans != null) && !bossClans.isEmpty() && mob.getTemplate().isClan(bossClans) && (mob.calculateDistance2D(boss) <= CLEAR_CLAN_RANGE))
+			{
+				continue;
+			}
+			final int reach = mob.getAggroRange() + CLEAR_MARGIN;
+			if ((mob.calculateDistance2D(boss) <= reach) || (Math.hypot(mob.getX() - stage.x(), mob.getY() - stage.y()) <= reach) || (HotFightRules.segmentDistance(stage.x(), stage.y(), boss.getX(), boss.getY(), mob.getX(), mob.getY()) <= reach))
+			{
+				out.add(mob);
+			}
+		}
+		return out;
 	}
 
 	/** @return each member as class, level, HP and MP percent, for the pull log line */

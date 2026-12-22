@@ -1670,10 +1670,11 @@ public class LivingPopulationManager
 	 * @param on module.ini HotRaids (default False)
 	 * @param maxMinutes HotRaidMaxMinutes: the longest a live fight may last before the party gives up
 	 * @param maxParties HotRaidMaxParties: how many live raids may run at once
+	 * @param areaLevelGap HotRaidAreaLevelGap: no live raid when an aggressive monster around the boss is more levels than this above the party (0 = off)
 	 */
-	public void setHotRaids(boolean on, int maxMinutes, int maxParties)
+	public void setHotRaids(boolean on, int maxMinutes, int maxParties, int areaLevelGap)
 	{
-		_handoff.setHotRaids(on, maxMinutes, maxParties);
+		_handoff.setHotRaids(on, maxMinutes, maxParties, areaLevelGap);
 	}
 
 	/**

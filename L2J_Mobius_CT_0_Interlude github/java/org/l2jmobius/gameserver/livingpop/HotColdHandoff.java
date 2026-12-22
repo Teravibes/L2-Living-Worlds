@@ -1322,10 +1322,11 @@ public class HotColdHandoff
 	 * @param on module.ini HotRaids
 	 * @param maxMinutes HotRaidMaxMinutes
 	 * @param maxParties HotRaidMaxParties
+	 * @param areaLevelGap HotRaidAreaLevelGap
 	 */
-	public void setHotRaids(boolean on, int maxMinutes, int maxParties)
+	public void setHotRaids(boolean on, int maxMinutes, int maxParties, int areaLevelGap)
 	{
-		_hotRaids.configure(on, maxMinutes, maxParties);
+		_hotRaids.configure(on, maxMinutes, maxParties, areaLevelGap);
 	}
 
 	/** @return whether a raid party may be fought live now (HotRaids on, a free run slot, the handoff on, the sim at 1x) */
@@ -1400,6 +1401,21 @@ public class HotColdHandoff
 		}
 		final Point bossAt = new Point(boss.getX(), boss.getY(), boss.getZ());
 		final Point stage = HotRaidParties.stagingPoint(bossAt, (town == null) ? null : town.arrival());
+		// FPC-795: the party clears the aggressive monsters around the boss first (FPC-794); one far above it would kill it there instead.
+		if (_hotRaids.areaLevelGap() > 0)
+		{
+			int levels = 0;
+			for (ColdBot bot : members)
+			{
+				levels += bot.getLevel();
+			}
+			final int average = Math.round((float) levels / members.size());
+			final org.l2jmobius.gameserver.model.actor.Attackable strongest = HotRaidParties.strongestThreat(boss, stage);
+			if ((strongest != null) && (strongest.getLevel() > (average + _hotRaids.areaLevelGap())))
+			{
+				return "aggressive " + strongest.getName() + " (level " + strongest.getLevel() + ") around the boss, more than " + _hotRaids.areaLevelGap() + " levels above the party's average " + average;
+			}
+		}
 		final List<Long> ids = new ArrayList<>();
 		for (ColdBot bot : members)
 		{

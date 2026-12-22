@@ -139,7 +139,17 @@ final class LivingClanMembership
 		{
 			return; // as many clans as set, or more (a lowered count founds no new ones; the clans there stay)
 		}
-		for (ClanRules.Candidate chosen : ClanRules.chooseLeaders(candidates, covered, wanted, c -> ClanRules.leaderScore(eligible.get(c.id()).getTraits(), eligible.get(c.id()).getPartners().partners().size(), settings)))
+		if (candidates.isEmpty())
+		{
+			return;
+		}
+		// Not every missing clan at once: each one is founded this pass by chance, a random wait with the mean FoundingMeanHours.
+		final int foundings = ClanRules.foundingsNow(wanted, ClanRules.foundingChance(PASS_INTERVAL_MS, FOUNDING_MEAN_MS), _mgr._random::nextDouble);
+		if (foundings <= 0)
+		{
+			return;
+		}
+		for (ClanRules.Candidate chosen : ClanRules.chooseLeaders(candidates, covered, foundings, c -> ClanRules.leaderScore(eligible.get(c.id()).getTraits(), eligible.get(c.id()).getPartners().partners().size(), settings)))
 		{
 			found(eligible.get(chosen.id()), now);
 		}
@@ -303,7 +313,9 @@ final class LivingClanMembership
 		final Map<Integer, Integer> room = new HashMap<>();
 		for (ClanView view : views)
 		{
-			room.put(view.clan().getId(), view.room());
+			// Members come one by one at random times (ClanJoinMeanHours), not all in the pass the clan has room: the best fitting bots are
+			// still the ones it takes.
+			room.put(view.clan().getId(), ClanRules.intake(PASS_INTERVAL_MS, JOIN_MEAN_MS, view.room(), _mgr._random::nextDouble));
 		}
 		int joins = JOINS_PER_PASS;
 		for (Match match : matches)

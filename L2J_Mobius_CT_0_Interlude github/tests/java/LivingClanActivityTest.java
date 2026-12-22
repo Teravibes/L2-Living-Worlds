@@ -75,6 +75,43 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		check("not one already in a clan, nor one under the create penalty", !ClanRules.mayFound(40, 7, 0L, now) && !ClanRules.mayFound(40, 0, now + 1, now) && ClanRules.mayFound(40, 0, now, now));
 		check("names: 2 to 16 letters and digits", ClanRules.validName("Ab") && ClanRules.validName("Dunael123") && !ClanRules.validName("A") && !ClanRules.validName("Abcdefghijklmnopq") && !ClanRules.validName("Bad Name"));
 
+		check("founding mean 0 founds every missing clan on the next pass", (ClanRules.foundingChance(300_000L, 0L) == 1.0) && (ClanRules.foundingsNow(15, 1.0, () -> 0.99) == 15));
+		check("founding chance per 5 minute pass with a 12 hour mean is about 0.7%", Math.abs(ClanRules.foundingChance(300_000L, 43_200_000L) - (1.0 - Math.exp(-300_000.0 / 43_200_000.0))) < 1e-12 && (ClanRules.foundingChance(300_000L, 43_200_000L) < 0.01));
+		check("a missing clan is founded only on a roll under the chance", (ClanRules.foundingsNow(15, 0.01, () -> 0.5) == 0) && (ClanRules.foundingsNow(3, 0.01, () -> 0.0) == 3) && (ClanRules.foundingsNow(0, 1.0, () -> 0.0) == 0));
+		{
+			final java.util.Random rnd = new java.util.Random(42L);
+			final double chance = ClanRules.foundingChance(300_000L, 43_200_000L);
+			int missing = 15;
+			int passes = 0;
+			int firstAt = -1;
+			while ((missing > 0) && (passes < 100_000))
+			{
+				passes++;
+				final int now0 = ClanRules.foundingsNow(missing, chance, rnd::nextDouble);
+				if ((now0 > 0) && (firstAt < 0))
+				{
+					firstAt = passes;
+				}
+				missing -= now0;
+			}
+			check("15 missing clans are spread over many passes, not founded at once (first " + firstAt + ", last " + passes + ")", (missing == 0) && (passes > 100) && (firstAt < passes));
+		}
+		check("join wait 0 lets a clan fill every place at once", (ClanRules.intake(300_000L, 0L, 7, () -> 0.5) == 7) && (ClanRules.intake(300_000L, 0L, 0, () -> 0.5) == 0));
+		{
+			final java.util.Random rnd = new java.util.Random(7L);
+			int taken = 0;
+			int most = 0;
+			final int passes = 24 * 12 * 50; // 50 game days of 5 minute passes
+			for (int i = 0; i < passes; i++)
+			{
+				final int n = ClanRules.intake(300_000L, 7_200_000L, 40, rnd::nextDouble);
+				taken += n;
+				most = Math.max(most, n);
+			}
+			final double perHour = taken / (50.0 * 24.0);
+			check("a 2 hour join wait takes about one bot every 2 game hours (" + perHour + " an hour, at most " + most + " in a pass)", (perHour > 0.45) && (perHour < 0.55) && (most <= 3));
+		}
+		check("a clan never takes more than its room", ClanRules.intake(300_000L, 1L, 3, () -> 0.9999) == 3);
 		check("the clan count set wins; with none, one clan per 100 bots, at least one", (ClanRules.clanCount(500, 15, 100) == 15) && (ClanRules.clanCount(5000, 15, 100) == 15) && (ClanRules.clanCount(500, 0, 100) == 5) && (ClanRules.clanCount(50, 0, 100) == 1) && (ClanRules.clanCount(3100, 0, 100) == 31));
 		final Random dice = new Random(11);
 		final List<ClanRules.Candidate> pool = new ArrayList<>();
@@ -706,7 +743,7 @@ public class LivingClanActivityTest extends LivingTestFixtures
 	static void testClanMembership()
 	{
 		final ClanRules.Settings set = ClanRules.DEFAULTS;
-		check("clan settings default to the agreed values (1 day rejoin wait, 5% a day, level 20, 60% yes, 1 hour retry)", (set.rejoinWaitMs() == 86_400_000L) && near(set.leavePercentPerDay(), 5.0) && (set.playerMinLevel() == 20) && near(set.playerBaseChance(), 60.0) && (set.playerRetryMs() == 3_600_000L) && (set.leavesPerPass() == 10) && near(set.playerClanLeaveFactor(), 0.5) && set.playerClanKeepWhileLeaderOnline());
+		check("clan settings default to the agreed values (1 day rejoin wait, 5% a day, any player level, 60% yes, 1 hour retry)", (set.rejoinWaitMs() == 86_400_000L) && near(set.leavePercentPerDay(), 5.0) && (set.playerMinLevel() == 1) && near(set.playerBaseChance(), 60.0) && (set.playerRetryMs() == 3_600_000L) && (set.leavesPerPass() == 10) && near(set.playerClanLeaveFactor(), 0.5) && set.playerClanKeepWhileLeaderOnline());
 
 		check("roles come from the class line", (ClanRules.roleOf(90) == ClanRules.ClanRole.TANK) && (ClanRules.roleOf(97) == ClanRules.ClanRole.HEALER) && (ClanRules.roleOf(116) == ClanRules.ClanRole.BUFFER) && (ClanRules.roleOf(118) == ClanRules.ClanRole.CRAFTER) && (ClanRules.roleOf(117) == ClanRules.ClanRole.SPOILER) && (ClanRules.roleOf(93) == ClanRules.ClanRole.DAMAGE));
 		final List<ClanRules.ClanRole> roster = List.of(ClanRules.ClanRole.TANK, ClanRules.ClanRole.TANK, ClanRules.ClanRole.TANK, ClanRules.ClanRole.DAMAGE);
@@ -738,7 +775,8 @@ public class LivingClanActivityTest extends LivingTestFixtures
 		check("leaving: a loyal or content bot never leaves, in a player's clan at half the chance", near(ClanRules.leaveChance(1.0, 100, false, day, set), 0.0) && near(ClanRules.leaveChance(0.0, 0, false, day, set), 0.0) && near(ClanRules.leaveChance(1.0, 0, true, day, set), 0.025) && near(ClanRules.leaveChance(1.0, 50, false, day, set), 0.025));
 
 		final long now = 1_000_000L;
-		check("a player in a clan, with a penalty, too low, or a full clan is turned down by the rules", (ClanRules.playerRefusal(40, 7, 0, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, now + 1, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(19, 0, 0, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, 0, 10, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, 0, 5, 10, now + 1, now, set) != null));
+		check("a player in a clan, with a penalty, or a full clan is turned down by the rules", (ClanRules.playerRefusal(40, 7, 0, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, now + 1, 5, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, 0, 10, 10, 0, now, set) != null) && (ClanRules.playerRefusal(40, 0, 0, 5, 10, now + 1, now, set) != null));
+		check("by default a level 1 player is not turned down for the level, as bots and retail", ClanRules.playerRefusal(1, 0, 0, 5, 10, 0, now, set) == null);
 		check("a player who meets the rules goes to the roll", ClanRules.playerRefusal(20, 0, now, 5, 10, now, now, set) == null);
 		check("the yes chance: 60%, +20% for a missing role, the leader's sociability moves it 20% either way", near(ClanRules.playerJoinChance(false, 50, set), 0.6) && near(ClanRules.playerJoinChance(true, 50, set), 0.8) && near(ClanRules.playerJoinChance(true, 100, set), 1.0) && near(ClanRules.playerJoinChance(false, 0, set), 0.4));
 

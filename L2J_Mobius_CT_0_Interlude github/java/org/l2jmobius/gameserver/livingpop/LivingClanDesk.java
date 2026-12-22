@@ -56,6 +56,7 @@ import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 
 /**
  * The clan desk (FPC-753 to FPC-758): the "My Clan" Community Board tab for a real player's clan with living bots in it, and what runs
@@ -219,6 +220,12 @@ public final class LivingClanDesk implements ClanDeskBoard.Host, ClanGoalDirecto
 	 * @return the page
 	 */
 	String board(Player player, String args)
+	{
+		final boolean classic = (player.getClient() != null) && (player.getClient().getProtocolProfile() == ProtocolProfile.CLASSIC_110);
+		return ClanDeskBoard.forClient(boardPage(player, args), classic);
+	}
+
+	private String boardPage(Player player, String args)
 	{
 		final String text = (args == null) ? "" : args.trim();
 		if (!text.startsWith("act "))

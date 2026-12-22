@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.l2jmobius.gameserver.communitybbs.BoardKit;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
 import org.l2jmobius.gameserver.handler.IParseBoardHandler;
@@ -620,24 +621,55 @@ public class LivingPopulationModule implements GameModule
 
 		private String page(LivingPopulationManager manager, String account, String note, CustomBots.Design editing, String race)
 		{
-			final StringBuilder html = new StringBuilder("<html><body><br><center><table width=610><tr><td><font color=\"LEVEL\">Custom bots</font> - design your own Living Population bots (up to ").append(_limit).append(")</td></tr>");
+			final StringBuilder html = BoardKit.start();
+			BoardKit.title(html, "Custom Bots", "Design your own Living Population bots, up to " + _limit);
 			if (note != null)
 			{
-				html.append("<tr><td><font color=\"00FF00\">").append(escape(note)).append("</font></td></tr>");
+				BoardKit.text(html, "center", BoardKit.GOLD, escape(note));
+				BoardKit.gap(html, BoardKit.GAP_S);
 			}
-			html.append("</table><br><table width=610><tr><td width=110>Name</td><td width=200>Class path</td><td width=70>Start lv</td><td width=110>State</td><td width=120></td></tr>");
+			int mine = 0;
 			for (CustomBots.Design d : manager.customDesigns())
 			{
-				if (!d.account().equalsIgnoreCase(account))
+				if (d.account().equalsIgnoreCase(account))
 				{
-					continue;
+					mine++;
 				}
-				html.append("<tr><td>").append(d.name()).append("</td><td>").append(d.race()).append(d.female() ? " female " : " male ").append(ClassPath.name(d.classId())).append("</td><td>").append(d.startLevel()).append("</td><td>").append(d.enabled() ? ((d.botId() != 0L) ? "on, born" : "on, waiting") : "off").append(d.pending() ? ", edit waiting" : "").append("</td><td>");
-				html.append("<a action=\"bypass ").append(COMMAND).append(' ').append(d.enabled() ? "off " : "on ").append(d.name()).append("\">").append(d.enabled() ? "Off" : "On").append("</a> <a action=\"bypass ").append(COMMAND).append(" edit ").append(d.name()).append("\">Edit</a> <a action=\"bypass ").append(COMMAND).append(" delete ").append(d.name()).append("\">Delete</a></td></tr>");
 			}
-			html.append("</table><br>");
+			BoardKit.section(html, "Your designs", mine + " of " + _limit);
+			if (mine == 0)
+			{
+				BoardKit.text(html, "center", BoardKit.DIM, "You have no designs yet. Make one with the form below.");
+			}
+			else
+			{
+				BoardKit.head(html, new int[]
+				{
+					120,
+					230,
+					60,
+					130,
+					70,
+					70,
+					70
+				}, "Name", "Class path", ">Start lv", "State", "", "", "");
+				for (CustomBots.Design d : manager.customDesigns())
+				{
+					if (!d.account().equalsIgnoreCase(account))
+					{
+						continue;
+					}
+					final String state = d.enabled() ? ((d.botId() != 0L) ? "on, born" : "on, waiting") : "off";
+					html.append("<tr><td height=").append(BoardKit.ROW_H).append('>').append(BoardKit.font(BoardKit.GOLD, d.name())).append("</td><td>").append(d.race()).append(d.female() ? " female " : " male ").append(ClassPath.name(d.classId())).append("</td><td align=right>").append(d.startLevel()).append("</td><td>").append(d.enabled() ? BoardKit.font(BoardKit.GREEN, state) : BoardKit.dim(state)).append(d.pending() ? BoardKit.dim(", edit waiting") : "").append("</td>");
+					html.append("<td>").append(BoardKit.button(d.enabled() ? "Off" : "On", COMMAND + " " + (d.enabled() ? "off " : "on ") + d.name(), 64, d.enabled() ? BoardKit.Style.BROWN : BoardKit.Style.GREEN)).append("</td>");
+					html.append("<td>").append(BoardKit.button("Edit", COMMAND + " edit " + d.name(), 64, BoardKit.Style.BLUE)).append("</td>");
+					html.append("<td>").append(BoardKit.button("Delete", COMMAND + " delete " + d.name(), 64, BoardKit.Style.RED)).append("</td></tr>");
+				}
+				BoardKit.tableEnd(html);
+			}
+			BoardKit.gap(html, BoardKit.GAP_M);
 			form(html, manager, editing, race);
-			return html.append("</center></body></html>").toString();
+			return BoardKit.end(html);
 		}
 
 		/** The design form; for an edit each list starts with the design's own value (the client has no way to preset a field). */
@@ -657,36 +689,47 @@ public class LivingPopulationModule implements GameModule
 			final List<String> towns = new ArrayList<>();
 			towns.add("Starting_village");
 			manager.customTowns().forEach(town -> towns.add(town.replace(' ', '_')));
-			html.append("<table width=610><tr><td colspan=4><font color=\"LEVEL\">").append((d == null) ? "New design" : ("Edit " + d.name() + ": race, sex and class path cannot change after birth; the starting level only counts at birth")).append("</font></td></tr>");
-			html.append("<tr><td>Race</td><td colspan=3>");
-			for (String each : ColdSeedPlan.RACES)
+			BoardKit.section(html, (d == null) ? "New design" : ("Edit " + d.name()), (d == null) ? "" : "race, sex and class path stay; the starting level only counts at birth");
+			// Race picks: an edit shows only the design's own race, which cannot change.
+			final String[][] races = new String[(d == null) ? ColdSeedPlan.RACES.size() : 1][];
+			int picked = 0;
+			for (int i = 0, n = 0; i < ColdSeedPlan.RACES.size(); i++)
 			{
-				final String label = "DarkElf".equals(each) ? "Dark Elf" : each;
+				final String each = ColdSeedPlan.RACES.get(i);
+				if ((d != null) && !each.equals(race))
+				{
+					continue;
+				}
 				if (each.equals(race))
 				{
-					html.append("<font color=\"LEVEL\">").append(label).append("</font>&nbsp;&nbsp;");
+					picked = n;
 				}
-				else if (d == null)
+				races[n++] = new String[]
 				{
-					html.append("<a action=\"bypass ").append(COMMAND).append(" race ").append(each).append("\">").append(label).append("</a>&nbsp;&nbsp;");
-				}
+					"DarkElf".equals(each) ? "Dark Elf" : each,
+					(d == null) ? (COMMAND + " race " + each) : (COMMAND + " edit " + d.name())
+				};
 			}
-			html.append("</td></tr>");
-			html.append("<tr><td width=150>Name (1-16 letters/digits)</td><td width=150><edit var=\"name\" width=120></td><td width=150>Final class</td><td width=160><combobox var=\"cls\" width=150 list=\"").append(list(classes, (d == null) ? null : ClassPath.name(d.classId()).replace(' ', '_'))).append("\"></td></tr>");
+			BoardKit.picks(html, "Race", races, picked, 90);
+			BoardKit.picksEnd(html);
+			BoardKit.gap(html, BoardKit.GAP_S);
+			html.append("<table border=0 cellpadding=2 cellspacing=0 width=").append(BoardKit.WIDTH).append('>');
+			html.append("<tr><td width=170 height=").append(BoardKit.ROW_H).append('>').append(BoardKit.font(BoardKit.HEAD, "Name")).append(' ').append(BoardKit.dim("1-16 letters/digits")).append("</td><td width=180><edit var=\"name\" width=150 height=15></td><td width=200>").append(BoardKit.font(BoardKit.HEAD, "Final class")).append("</td><td width=200><combobox var=\"cls\" width=170 height=17 list=\"").append(list(classes, (d == null) ? null : ClassPath.name(d.classId()).replace(' ', '_'))).append("\"></td></tr>");
 			// The three look boxes sit in their own table: the Classic client wraps loose controls in a cell onto separate lines.
-			html.append("<tr><td>Sex</td><td><combobox var=\"sex\" width=80 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>Face / hair style (m 0-4, f 0-6) / hair color</td><td><table cellpadding=0 cellspacing=0><tr><td width=50><combobox var=\"face\" width=40 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"></td><td width=50><combobox var=\"hair\" width=40 list=\"").append(list(List.of("0", "1", "2", "3", "4", "5", "6"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"></td><td width=50><combobox var=\"color\" width=40 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr></table></td></tr>");
-			html.append("<tr><td>Playstyle: adena lean 0-100 (blank 50)</td><td><edit var=\"greed\" width=60></td><td>Home town</td><td><combobox var=\"town\" width=150 list=\"").append(list(towns, (d == null) ? null : (d.town().isEmpty() ? "Starting_village" : d.town().replace(' ', '_')))).append("\"></td></tr>");
-			html.append("<tr><td>Starting level 1-80 (blank 1)</td><td><edit var=\"level\" width=60></td><td></td><td>");
+			html.append("<tr><td height=").append(BoardKit.ROW_H).append('>').append(BoardKit.font(BoardKit.HEAD, "Sex")).append("</td><td><combobox var=\"sex\" width=80 height=17 list=\"").append(list(List.of("m", "f"), (d == null) ? null : (d.female() ? "f" : "m"))).append("\"></td><td>").append(BoardKit.font(BoardKit.HEAD, "Face / hair / color")).append(' ').append(BoardKit.dim("hair m 0-4, f 0-6")).append("</td><td><table border=0 cellpadding=0 cellspacing=0><tr><td width=55><combobox var=\"face\" width=45 height=17 list=\"").append(list(List.of("0", "1", "2"), (d == null) ? null : String.valueOf(d.face()))).append("\"></td><td width=55><combobox var=\"hair\" width=45 height=17 list=\"").append(list(List.of("0", "1", "2", "3", "4", "5", "6"), (d == null) ? null : String.valueOf(d.hairStyle()))).append("\"></td><td width=55><combobox var=\"color\" width=45 height=17 list=\"").append(list(List.of("0", "1", "2", "3"), (d == null) ? null : String.valueOf(d.hairColor()))).append("\"></td></tr></table></td></tr>");
+			html.append("<tr><td height=").append(BoardKit.ROW_H).append('>').append(BoardKit.font(BoardKit.HEAD, "Adena lean")).append(' ').append(BoardKit.dim("0-100, blank 50")).append("</td><td><edit var=\"greed\" width=60 height=15></td><td>").append(BoardKit.font(BoardKit.HEAD, "Home town")).append("</td><td><combobox var=\"town\" width=170 height=17 list=\"").append(list(towns, (d == null) ? null : (d.town().isEmpty() ? "Starting_village" : d.town().replace(' ', '_')))).append("\"></td></tr>");
+			html.append("<tr><td height=").append(BoardKit.ROW_H).append('>').append(BoardKit.font(BoardKit.HEAD, "Starting level")).append(' ').append(BoardKit.dim("1-80, blank 1")).append("</td><td><edit var=\"level\" width=60 height=15></td><td></td><td>");
 			final String fields = " class=$cls sex=$sex face=$face hair=$hair color=$color greed=$greed town=$town level=$level";
 			if (d == null)
 			{
-				html.append("<button value=\"Create\" action=\"bypass ").append(COMMAND).append(" create name=$name").append(fields).append("\" width=90 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\">");
+				html.append(BoardKit.button("Create", COMMAND + " create name=$name" + fields, 120, BoardKit.Style.GREEN));
 			}
 			else
 			{
-				html.append("<button value=\"Save\" action=\"bypass ").append(COMMAND).append(" save ").append(d.name()).append(" name=$name").append(fields).append("\" width=90 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\">");
+				html.append(BoardKit.button("Save", COMMAND + " save " + d.name() + " name=$name" + fields, 120, BoardKit.Style.GREEN));
 			}
-			html.append("</td></tr><tr><td colspan=4>Blank name, playstyle or level keep the design's own (an edit) or the default. Your bot lives in the world with the other bots, counts toward the server's bot population, dies and comes back like any bot, and never retires.</td></tr></table>");
+			html.append("</td></tr></table>");
+			BoardKit.hint(html, "Blank name, playstyle or level keep the design's own (an edit) or the default. Your bot lives in the world with the other bots, counts toward the server's bot population, dies and comes back like any bot, and never retires.");
 		}
 
 		private static String list(List<String> values, String first)
@@ -774,7 +817,7 @@ public class LivingPopulationModule implements GameModule
 	private static class WorkOrdersBoard implements IParseBoardHandler
 	{
 		static final String COMMAND = "_bbsworkorders";
-		private static final int ROWS = 15;
+		private static final int ROWS = 12;
 		private static final int PER_KIND = 6;
 		private static final String[] GRADES =
 		{
@@ -796,21 +839,30 @@ public class LivingPopulationModule implements GameModule
 				CommunityBoardHandler.separateAndSend("<html><body><br><center>Work Orders is being put together from the server data. Open it again in a few seconds.</center></body></html>", player);
 				return true;
 			}
-			final StringBuilder html = new StringBuilder("<html><body><br><center><table width=610><tr><td><font color=\"LEVEL\">Work Orders</font> - how each B grade or better piece can be had on this server</td></tr><tr><td>");
-			for (int grade = 3; grade <= 5; grade++)
+			final StringBuilder html = BoardKit.start();
+			BoardKit.title(html, "Work Orders", "How each B grade or better piece can be had on this server");
+			final boolean item = (args.length == 2) && args[0].equals("item");
+			final GearSources.Entry shownEntry = item ? table.get(number(args[1], 0)) : null;
+			final int grade = item ? ((shownEntry == null) ? 3 : Math.max(3, shownEntry.grade())) : Math.max(3, Math.min(5, number(args[0], 3)));
+			final String[][] tabs = new String[3][];
+			for (int g = 3; g <= 5; g++)
 			{
-				html.append("<a action=\"bypass ").append(COMMAND).append(' ').append(grade).append(" 0\">").append(GRADES[grade]).append(" grade</a> &nbsp; ");
+				tabs[g - 3] = new String[]
+				{
+					GRADES[g] + " grade",
+					COMMAND + " " + g + " 0"
+				};
 			}
-			html.append("</td></tr></table><br>");
-			if ((args.length == 2) && args[0].equals("item"))
+			BoardKit.tabs(html, tabs, grade - 3);
+			if (item)
 			{
-				itemPage(html, table, number(args[1], 0));
+				itemPage(html, table, shownEntry);
 			}
 			else
 			{
-				gradePage(html, table, Math.max(3, Math.min(5, number(args[0], 3))), (args.length > 1) ? number(args[1], 0) : 0);
+				gradePage(html, table, grade, (args.length > 1) ? number(args[1], 0) : 0);
 			}
-			CommunityBoardHandler.separateAndSend(html.append("</center></body></html>").toString(), player);
+			CommunityBoardHandler.separateAndSend(BoardKit.end(html), player);
 			return true;
 		}
 
@@ -827,32 +879,30 @@ public class LivingPopulationModule implements GameModule
 			entries.sort(Comparator.comparing(GearSources.Entry::name));
 			final int pages = Math.max(1, (entries.size() + ROWS - 1) / ROWS);
 			final int shown = Math.max(0, Math.min(pages - 1, page));
-			html.append("<table width=610><tr><td width=250>").append(GRADES[grade]).append(" grade: ").append(entries.size()).append(" pieces</td><td width=360>Best of each kind</td></tr>");
+			BoardKit.section(html, GRADES[grade] + " grade gear", entries.size() + " pieces, by name");
+			BoardKit.head(html, new int[]
+			{
+				280,
+				470
+			}, "Piece", "Best source of each kind");
 			for (GearSources.Entry entry : entries.subList(shown * ROWS, Math.min(entries.size(), (shown + 1) * ROWS)))
 			{
-				html.append("<tr><td><a action=\"bypass ").append(COMMAND).append(" item ").append(entry.itemId()).append("\">").append(clean(entry.name())).append("</a></td><td>").append(summary(entry)).append("</td></tr>");
+				html.append("<tr><td height=").append(BoardKit.ROW_H).append('>').append(BoardKit.button(BoardKit.clean(entry.name()), COMMAND + " item " + entry.itemId(), 270, BoardKit.Style.BROWN)).append("</td><td>").append(BoardKit.dim(summary(entry))).append("</td></tr>");
 			}
-			html.append("</table><br>");
-			if (shown > 0)
-			{
-				html.append("<a action=\"bypass ").append(COMMAND).append(' ').append(grade).append(' ').append(shown - 1).append("\">Previous</a> &nbsp; ");
-			}
-			html.append("Page ").append(shown + 1).append(" of ").append(pages);
-			if (shown < (pages - 1))
-			{
-				html.append(" &nbsp; <a action=\"bypass ").append(COMMAND).append(' ').append(grade).append(' ').append(shown + 1).append("\">Next</a>");
-			}
+			BoardKit.tableEnd(html);
+			BoardKit.pager(html, COMMAND + " " + grade + " " + (shown - 1), shown, pages, COMMAND + " " + grade + " " + (shown + 1));
+			BoardKit.hint(html, "Press a piece for all its sources: shops, crafts with their success chance and materials, exchanges, drops, spoils and raid bosses, with the monster's level.");
 		}
 
-		private static void itemPage(StringBuilder html, Map<Integer, GearSources.Entry> table, int itemId)
+		private static void itemPage(StringBuilder html, Map<Integer, GearSources.Entry> table, GearSources.Entry entry)
 		{
-			final GearSources.Entry entry = table.get(itemId);
 			if (entry == null)
 			{
-				html.append("No known source for this item.");
+				BoardKit.text(html, "center", BoardKit.DIM, "No known source for this item.");
 				return;
 			}
-			html.append("<table width=610><tr><td><font color=\"LEVEL\">").append(clean(entry.name())).append("</font> (").append(entry.grade() > 0 ? GRADES[entry.grade()] + " grade" : "recipe").append(")</td></tr>");
+			BoardKit.section(html, BoardKit.clean(entry.name()), (entry.grade() > 0) ? (GRADES[entry.grade()] + " grade") : "recipe");
+			html.append("<table border=0 cellpadding=2 cellspacing=0 width=").append(BoardKit.WIDTH).append('>');
 			// A few of each kind, so a piece many monsters drop still shows its raid bosses.
 			final Map<GearSources.Kind, Integer> shown = new EnumMap<>(GearSources.Kind.class);
 			for (GearSources.Source source : entry.sources())
@@ -862,10 +912,14 @@ public class LivingPopulationModule implements GameModule
 				{
 					continue;
 				}
-				html.append("<tr><td>").append(describe(source));
+				html.append("<tr><td width=590 height=").append(BoardKit.ROW_H).append('>').append(BoardKit.clean(describe(source))).append("</td><td width=160>");
 				if (source.kind() == GearSources.Kind.CRAFT)
 				{
-					html.append(table.containsKey(source.recipeItemId()) ? " - <a action=\"bypass " + COMMAND + " item " + source.recipeItemId() + "\">where to find the recipe</a>" : " - no drop, spoil, raid, shop or exchange source for the recipe (it may be a quest reward)");
+					html.append(table.containsKey(source.recipeItemId()) ? BoardKit.button("Recipe sources", COMMAND + " item " + source.recipeItemId(), 140, BoardKit.Style.BLUE) : BoardKit.dim("recipe: no known source"));
+				}
+				else
+				{
+					html.append("&nbsp;");
 				}
 				html.append("</td></tr>");
 			}
@@ -873,10 +927,13 @@ public class LivingPopulationModule implements GameModule
 			{
 				if (kind.getValue() > PER_KIND)
 				{
-					html.append("<tr><td>... and ").append(kind.getValue() - PER_KIND).append(" more ").append(kind.getKey().name().toLowerCase()).append(" sources</td></tr>");
+					html.append("<tr><td height=18>").append(BoardKit.dim("and " + (kind.getValue() - PER_KIND) + " more " + kind.getKey().name().toLowerCase() + " sources")).append("</td><td></td></tr>");
 				}
 			}
-			html.append("</table><br><a action=\"bypass ").append(COMMAND).append(' ').append(Math.max(3, entry.grade())).append(" 0\">Back</a>");
+			BoardKit.tableEnd(html);
+			BoardKit.gap(html, BoardKit.GAP_M);
+			html.append("<table border=0 cellspacing=4 cellpadding=0><tr><td>").append(BoardKit.button("Back to the list", COMMAND + " " + Math.max(3, entry.grade()) + " 0", 140, BoardKit.Style.BROWN)).append("</td></tr></table>");
+			BoardKit.hint(html, "A recipe with no known source may still be a quest reward. Chances are per kill, or per craft for a craft.");
 		}
 
 		/** @return the best source of each kind, short: "Craft 60% | Drop 0.01% | Raid 3.7%" */

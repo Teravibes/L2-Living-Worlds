@@ -318,7 +318,8 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	 */
 	public static void separateAndSend(String html, Player player)
 	{
-		HtmlUtil.sendCBHtml(player, (html == null) ? null : CommunityBoardButtons.filter(html.replace("%moduleTabs%", getInstance().buildExtraTabs())));
+		// Project hook (FPC-798): a page built with the board kit gets the Interlude client's buttons and width when that client looks.
+		HtmlUtil.sendCBHtml(player, (html == null) ? null : CommunityBoardButtons.filter(org.l2jmobius.gameserver.communitybbs.BoardKit.forPlayer(html, player).replace("%moduleTabs%", getInstance().buildExtraTabs())));
 	}
 	
 	public static CommunityBoardHandler getInstance()

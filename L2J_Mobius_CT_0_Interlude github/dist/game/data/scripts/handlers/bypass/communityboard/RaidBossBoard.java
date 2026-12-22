@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map.Entry;
 
 import org.l2jmobius.commons.threads.ThreadPool;
-import org.l2jmobius.gameserver.cache.HtmCache;
+import org.l2jmobius.gameserver.communitybbs.BoardKit;
 import org.l2jmobius.gameserver.config.custom.CommunityBoardConfig;
 import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.handler.CommunityBoardHandler;
@@ -45,8 +45,6 @@ import org.l2jmobius.gameserver.network.serverpackets.ShowMiniMap;
  */
 public class RaidBossBoard implements IParseBoardHandler
 {
-	private static final String NAVIGATION_PATH = "data/html/CommunityBoard/Custom/navigation.html";
-	private static final String PAGE_PATH = "data/html/CommunityBoard/Custom/raidboss/main.html";
 	private static final int PER_PAGE = 12;
 	private static final String[] FILTERS =
 	{
@@ -129,15 +127,7 @@ public class RaidBossBoard implements IParseBoardHandler
 			}
 		}
 
-		String html = HtmCache.getInstance().getHtm(player, PAGE_PATH);
-		if (html == null)
-		{
-			return false;
-		}
-
-		html = html.replace("%navigation%", HtmCache.getInstance().getHtm(player, NAVIGATION_PATH));
-		html = buildPage(html, player, filter, page, message);
-		CommunityBoardHandler.separateAndSend(html, player);
+		CommunityBoardHandler.separateAndSend(buildPage(player, filter, page, message), player);
 		return true;
 	}
 
@@ -145,16 +135,16 @@ public class RaidBossBoard implements IParseBoardHandler
 	{
 		if (!canRespawn(player))
 		{
-			return "<font color=\"FF6666\">You cannot respawn raid bosses.</font>";
+			return BoardKit.font(BoardKit.RED, "You cannot respawn raid bosses.");
 		}
 
 		final NpcTemplate template = NpcData.getInstance().getTemplate(bossId);
 		final String name = template != null ? template.getName() : String.valueOf(bossId);
 		if (RaidBossSpawnManager.getInstance().respawnNow(bossId))
 		{
-			return "<font color=\"66CC66\">" + name + " has respawned.</font>";
+			return BoardKit.font(BoardKit.GREEN, name + " has respawned.");
 		}
-		return "<font color=\"FF6666\">" + name + " is not dead, it cannot be respawned.</font>";
+		return BoardKit.font(BoardKit.RED, name + " is not dead, it cannot be respawned.");
 	}
 
 	private String locate(Player player, int bossId)
@@ -162,7 +152,7 @@ public class RaidBossBoard implements IParseBoardHandler
 		final Spawn spawn = RaidBossSpawnManager.getInstance().getSpawns().get(bossId);
 		if (spawn == null)
 		{
-			return "<font color=\"FF6666\">That raid boss has no known spawn.</font>";
+			return BoardKit.font(BoardKit.RED, "That raid boss has no known spawn.");
 		}
 
 		player.sendPacket(new ShowMiniMap(-1));
@@ -173,7 +163,7 @@ public class RaidBossBoard implements IParseBoardHandler
 		}, 500);
 
 		final NpcTemplate template = NpcData.getInstance().getTemplate(bossId);
-		return "<font color=\"LEVEL\">" + (template != null ? template.getName() : String.valueOf(bossId)) + " is marked on your map.</font>";
+		return BoardKit.font(BoardKit.GOLD, (template != null ? template.getName() : String.valueOf(bossId)) + " is marked on your map.");
 	}
 
 	private static boolean canRespawn(Player player)
@@ -181,7 +171,7 @@ public class RaidBossBoard implements IParseBoardHandler
 		return CommunityBoardConfig.COMMUNITY_RAID_BOSS_RESPAWN && (!CommunityBoardConfig.COMMUNITY_RAID_BOSS_RESPAWN_GM_ONLY || player.isGM());
 	}
 
-	private String buildPage(String html, Player player, String filter, int page, String message)
+	private String buildPage(Player player, String filter, int page, String message)
 	{
 		final List<BossRow> all = collectBosses();
 		final List<BossRow> rows = new ArrayList<>();
@@ -207,48 +197,59 @@ public class RaidBossBoard implements IParseBoardHandler
 		final int pages = Math.max(1, ((rows.size() + PER_PAGE) - 1) / PER_PAGE);
 		final int current = Math.max(1, Math.min(page, pages));
 		final boolean respawnButton = canRespawn(player);
-		final StringBuilder sb = new StringBuilder();
-		final int start = (current - 1) * PER_PAGE;
-		final int end = Math.min(rows.size(), start + PER_PAGE);
-		for (int i = start; i < end; i++)
+		final StringBuilder html = BoardKit.start();
+		BoardKit.title(html, "Raid Bosses", alive + " alive, " + dead + " dead of " + all.size());
+		final String[][] tabs = new String[FILTERS.length][];
+		int picked = 0;
+		for (int i = 0; i < FILTERS.length; i++)
 		{
-			final BossRow row = rows.get(i);
-			sb.append("<tr><td width=40 align=center>").append(row.level).append("</td>");
-			sb.append("<td width=200><a action=\"bypass _bbsraid locate ").append(row.id).append(' ').append(filter).append(' ').append(current).append("\">").append(row.name).append("</a></td>");
-			sb.append("<td width=140 align=center>").append(statusText(row)).append("</td>");
-			sb.append("<td width=100 align=center>");
-			if (respawnButton && (row.status == RaidBossStatus.DEAD))
+			final String f = FILTERS[i];
+			tabs[i] = new String[]
 			{
-				sb.append("<button value=\"Respawn\" action=\"bypass _bbsraid respawn ").append(row.id).append(' ').append(filter).append(' ').append(current).append("\" width=70 height=20 back=\"sek.cbui94\" fore=\"sek.cbui92\">");
+				f.equals("all") ? "All (" + all.size() + ")" : f.equals("alive") ? "Alive (" + alive + ")" : "Dead (" + dead + ")",
+				"_bbsraid list " + f + " 1"
+			};
+			if (f.equals(filter))
+			{
+				picked = i;
 			}
-			sb.append("</td></tr>");
 		}
+		BoardKit.tabs(html, tabs, picked);
+		if (!message.isEmpty())
+		{
+			html.append("<table border=0 cellpadding=0 cellspacing=0 width=").append(BoardKit.WIDTH).append("><tr><td align=center height=20>").append(message).append("</td></tr></table>");
+			BoardKit.gap(html, BoardKit.GAP_S);
+		}
+		BoardKit.section(html, "Raid bosses", rows.size() + ((rows.size() == 1) ? " boss" : " bosses") + ", by level");
 		if (rows.isEmpty())
 		{
-			sb.append("<tr><td width=480 align=center>No raid bosses match this filter.</td></tr>");
+			BoardKit.text(html, "center", BoardKit.DIM, "No raid bosses match this filter.");
 		}
-		html = html.replace("%list%", sb.toString());
-
-		sb.setLength(0);
-		for (String f : FILTERS)
+		else
 		{
-			final String label = f.equals("all") ? "All (" + all.size() + ")" : f.equals("alive") ? "Alive (" + alive + ")" : "Dead (" + dead + ")";
-			sb.append("<td><button value=\"").append(label).append("\" action=\"bypass _bbsraid list ").append(f).append(" 1\" width=100 height=20 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td>");
+			BoardKit.head(html, new int[]
+			{
+				50,
+				300,
+				220,
+				90,
+				90
+			}, ">Lvl", "Name", "Status", "", "");
+			final int start = (current - 1) * PER_PAGE;
+			final int end = Math.min(rows.size(), start + PER_PAGE);
+			for (int i = start; i < end; i++)
+			{
+				final BossRow row = rows.get(i);
+				final String args = row.id + " " + filter + " " + current;
+				html.append("<tr><td align=right>").append(row.level).append("</td><td>").append(BoardKit.clean(row.name)).append("</td><td>").append(statusText(row)).append("</td>");
+				html.append("<td height=").append(BoardKit.ROW_H).append('>').append(BoardKit.button("Find", "_bbsraid locate " + args, 80, BoardKit.Style.BLUE)).append("</td><td>");
+				html.append((respawnButton && (row.status == RaidBossStatus.DEAD)) ? BoardKit.button("Respawn", "_bbsraid respawn " + args, 80, BoardKit.Style.RED) : "&nbsp;").append("</td></tr>");
+			}
+			BoardKit.tableEnd(html);
 		}
-		html = html.replace("%filters%", sb.toString());
-
-		sb.setLength(0);
-		if (current > 1)
-		{
-			sb.append("<td><button action=\"bypass _bbsraid list ").append(filter).append(' ').append(current - 1).append("\" back=\"l2ui_ch3.prev1_down\" fore=\"l2ui_ch3.prev1\" width=16 height=16></td>");
-		}
-		sb.append("<td width=80 align=center>Page ").append(current).append(" / ").append(pages).append("</td>");
-		if (current < pages)
-		{
-			sb.append("<td><button action=\"bypass _bbsraid list ").append(filter).append(' ').append(current + 1).append("\" back=\"l2ui_ch3.next1_down\" fore=\"l2ui_ch3.next1\" width=16 height=16></td>");
-		}
-		html = html.replace("%pages%", sb.toString());
-		return html.replace("%message%", message);
+		BoardKit.pager(html, "_bbsraid list " + filter + " " + (current - 1), current - 1, pages, "_bbsraid list " + filter + " " + (current + 1));
+		BoardKit.hint(html, "Find marks the boss's spawn on your map. Grand bosses are not listed.");
+		return BoardKit.end(html);
 	}
 
 	private static List<BossRow> collectBosses()
@@ -279,20 +280,20 @@ public class RaidBossBoard implements IParseBoardHandler
 		{
 			case ALIVE:
 			{
-				return "<font color=\"66CC66\">Alive</font>";
+				return BoardKit.font(BoardKit.GREEN, "Alive");
 			}
 			case DEAD:
 			{
 				final long left = row.respawnTime - System.currentTimeMillis();
 				if ((row.respawnTime <= 0) || (left <= 0))
 				{
-					return "<font color=\"FF6666\">Dead</font>";
+					return BoardKit.font(BoardKit.RED, "Dead");
 				}
-				return "<font color=\"FF6666\">Dead</font> <font color=\"A0A0A0\">(" + formatTime(left) + ")</font>";
+				return BoardKit.font(BoardKit.RED, "Dead") + " " + BoardKit.dim("back in " + formatTime(left));
 			}
 			default:
 			{
-				return "<font color=\"A0A0A0\">Not spawned</font>";
+				return BoardKit.dim("Not spawned");
 			}
 		}
 	}

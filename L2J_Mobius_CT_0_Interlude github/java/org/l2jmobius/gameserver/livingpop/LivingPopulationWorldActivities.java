@@ -829,7 +829,11 @@ final class LivingPopulationWorldActivities
 				continue; // (a trip that would be mostly game night catches little with the bots' ordinary lure: it hunts instead)
 			}
 			final FishingSpots.Spot spot = FishingSpots.near(town.arrival().x(), town.arrival().y(), FISH_SPOT_RANGE);
-			final ZoneCatalog.Point at = (spot == null) ? town.arrival() : new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
+			if (spot == null)
+			{
+				continue; // FPC-799: no water to fish near this town: it hunts (a hot bot sent to the town's arrival point stood there the whole trip with no rod)
+			}
+			final ZoneCatalog.Point at = new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
 			synchronized (bot)
 			{
 				if (!ColdLife.TO_ZONE.equals(bot.getActivity()) || (hot && _host.handoff().isPartied(bot.getId())))

@@ -1018,7 +1018,8 @@ public class HotColdHandoff
 			final String activity = bot.getActivity();
 			final org.l2jmobius.gameserver.model.WorldObject aim = player.getTarget();
 			final double targetHp = ((aim != null) && aim.isCreature()) ? ((org.l2jmobius.gameserver.model.actor.Creature) aim).getCurrentHp() : -1;
-			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity)) || org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isDormant(player); // dormant: no player near, rightly parked
+			final boolean onWayToWater = ColdLife.FISHING.equals(activity) && !org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isLivingFishing(player); // FPC-799: a fishing bot stands still only once its rod is out; the walk to the water is watched
+			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity) && !onWayToWater) || org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isDormant(player); // dormant: no player near, rightly parked
 			final long dx = player.getX() - entry._watchX;
 			final long dy = player.getY() - entry._watchY;
 			if (entry._hopAt != 0L)
@@ -1235,6 +1236,17 @@ public class HotColdHandoff
 		{
 			final String activity = bot.getActivity();
 			final boolean walker = ColdLife.WALKING_TO_TOWN.equals(activity) || (ColdLife.TO_ZONE.equals(activity) && (entry._gatekeeperTown == null));
+			if (ColdLife.FISHING.equals(activity))
+			{
+				// FPC-799: stuck on its walk to the water (the watch runs only before the rod is out): the trip is dropped, and it
+				// goes to town like a stuck walker, from where it plans its hunt again.
+				bot.setActivity(ColdLife.HUNTING);
+				bot.setLeg(null);
+				entry._applied = null;
+				entry._unstuckPending = true;
+				bot.getDecisions().add(now, null, why + " on its way to the water: gives up fishing and goes to town " + ((bot.getEscapes() > 0) ? "with a Scroll of Escape" : "by the server's return (no scroll)"));
+				return;
+			}
 			if (!walker && !ColdLife.isHunting(activity))
 			{
 				bot.getDecisions().add(now, null, "Stuck while " + activity + ": nothing to do for it, the activity ends it");

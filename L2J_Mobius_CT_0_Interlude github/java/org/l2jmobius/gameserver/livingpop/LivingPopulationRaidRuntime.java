@@ -2544,18 +2544,37 @@ final class LivingPopulationRaidRuntime
 		}
 
 		@Override
-		public boolean hotRaidsOpen()
+		public boolean upForLive(RaidDirector.BossInfo boss)
 		{
-			return _host.handoff().hotRaidsOpen();
+			if (RaidDirector.GRAND_BOSSES.contains(boss.id()) || (GrandBossEntry.of(boss.id()) != null) || ColdWorld.fast())
+			{
+				return false;
+			}
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			return (npc != null) && !npc.isDead() && npc.isSpawned() && !npc.isInCombat() && (!(npc instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss raid) || (raid.getRaidStatus() == org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE));
 		}
 
 		@Override
-		public boolean hotRaid(RaidDirector.BossInfo boss, long leaderId, List<ColdBot> members, String town)
+		public boolean hotRaidsOn()
 		{
-			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
-			if ((npc == null) || npc.isDead() || !npc.isSpawned() || RaidDirector.GRAND_BOSSES.contains(boss.id()))
+			return _host.handoff().hotRaidsOn();
+		}
+
+		@Override
+		public String hotRaid(RaidDirector.BossInfo boss, long leaderId, List<ColdBot> members, String town)
+		{
+			if (RaidDirector.GRAND_BOSSES.contains(boss.id()))
 			{
-				return false;
+				return "grand bosses are not fought live";
+			}
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			if ((npc == null) || npc.isDead() || !npc.isSpawned() || ((npc instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss raid) && (raid.getRaidStatus() != org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE)))
+			{
+				return "the boss is not up in the world";
+			}
+			if (npc.isInCombat())
+			{
+				return "the boss is in a fight";
 			}
 			final ColdLife.Context life = _host.handoff().life();
 			final ZoneCatalog.Town home = ((life == null) || (town == null)) ? null : life.catalog().town(town);

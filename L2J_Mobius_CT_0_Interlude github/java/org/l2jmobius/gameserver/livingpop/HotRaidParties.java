@@ -86,7 +86,7 @@ public final class HotRaidParties
 	static final long FORMING_MS = 30_000L;
 	/** The least and the most time spent getting ready at the staging point (buffs, then HP and MP up). */
 	static final long PREPARE_MIN_MS = 20_000L;
-	static final long PREPARE_MAX_MS = 90_000L;
+	static final long PREPARE_MAX_MS = 150_000L;
 	/** Ready to pull once every living member has this much HP and MP (percent). */
 	static final double READY_HP = 90.0;
 	static final double READY_MP = 75.0;
@@ -309,11 +309,38 @@ public final class HotRaidParties
 					finish(run, Outcome.GONE, "the boss was dead, gone or fought by someone else when the party arrived");
 					return;
 				}
-				// The leader: the planned tank if it came, else the first that did.
-				Player leader = _host.hotPlayer(run._leaderId);
+				// The leader: the sturdiest tank class that came (most max HP), else the planned tank, else the sturdiest member.
+				Player leader = null;
+				for (Player player : live)
+				{
+					if ((PhantomManager.roleForClass(player.getPlayerClass()) == PhantomManager.PartyRole.TANK) && ((leader == null) || (player.getMaxHp() > leader.getMaxHp())))
+					{
+						leader = player;
+					}
+				}
+				if (leader == null)
+				{
+					leader = _host.hotPlayer(run._leaderId);
+				}
 				if ((leader == null) || leader.isDead())
 				{
 					leader = live.get(0);
+					for (Player player : live)
+					{
+						if (player.getMaxHp() > leader.getMaxHp())
+						{
+							leader = player;
+						}
+					}
+				}
+				// The paper plan gave the party its rest before the fight time (Host.prepMs): it arrives rested, not with the HP and MP it hunted with.
+				for (Player player : live)
+				{
+					if (!player.isInCombat())
+					{
+						player.setCurrentHpMp(player.getMaxHp(), player.getMaxMp());
+						player.setCurrentCp(player.getMaxCp());
+					}
 				}
 				final List<Player> ordered = new ArrayList<>();
 				ordered.add(leader);
@@ -380,7 +407,8 @@ public final class HotRaidParties
 					finish(run, Outcome.GONE, "no member joined the leader's party");
 					return;
 				}
-				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": party of " + (joined + 1) + " under " + leader.getName() + " formed, getting ready.");
+				final int buffers = phantoms.livingRaidRebuff(leader); // every member casts its full kit on the party before the pull
+				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": party of " + (joined + 1) + " under " + leader.getName() + " formed, " + buffers + " members buff the party, then it gets ready.");
 				nextStage(run, Stage.PREPARING, wall);
 				return;
 			}
@@ -392,11 +420,12 @@ public final class HotRaidParties
 					return;
 				}
 				final long waited = wall - run._stageAt;
-				if ((waited < PREPARE_MIN_MS) || ((waited < PREPARE_MAX_MS) && !ready(run)))
+				final PhantomManager phantoms = PhantomManager.getInstance();
+				final boolean buffing = (run._leader != null) && phantoms.livingRaidBuffing(run._leader);
+				if ((waited < PREPARE_MIN_MS) || ((waited < PREPARE_MAX_MS) && (buffing || !ready(run))))
 				{
 					return;
 				}
-				final PhantomManager phantoms = PhantomManager.getInstance();
 				final Player leader = run._leader;
 				if ((leader == null) || leader.isDead())
 				{
@@ -408,7 +437,7 @@ public final class HotRaidParties
 				run._pullAt = wall;
 				run._progressAt = wall;
 				run._bestHp = hpPercent(run._boss);
-				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": pull (" + (tankPulls ? "the party's tank pulls" : leader.getName() + " pulls") + "), boss at " + Math.round(run._bestHp) + "% HP.");
+				LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": pull (" + (tankPulls ? "the party's tank pulls" : leader.getName() + " pulls") + "), boss at " + Math.round(run._bestHp) + "% HP" + (buffing ? ", buffs not all cast" : "") + (ready(run) ? "" : ", not everyone rested") + ".");
 				nextStage(run, Stage.FIGHTING, wall);
 				return;
 			}

@@ -3910,6 +3910,43 @@ public class PhantomPartyManager
 		return tank;
 	}
 
+	/**
+	 * Before a live raid's pull (HotRaids): every member of the living party led by {@code leader} is given the "rebuff" order, so each one casts its
+	 * full kit on the whole party (supports first, then the leader, then the rest), as a player's "rebuff" does.
+	 * @return how many members were ordered
+	 */
+	public int livingRaidRebuff(Player leader)
+	{
+		int ordered = 0;
+		if (leader == null)
+		{
+			return 0;
+		}
+		for (Member state : _members.values())
+		{
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead())
+			{
+				continue;
+			}
+			startRebuff(state, partyTargets(state));
+			ordered++;
+		}
+		return ordered;
+	}
+
+	/** @return whether a member of the living party led by {@code leader} is still casting a "rebuff" order */
+	public boolean livingRaidBuffing(Player leader)
+	{
+		for (Member state : _members.values())
+		{
+			if (state.livingParty && (state.owner == leader) && !state.npc.isDead() && state.rebuffing)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	boolean actsAsTank(Member state)
 	{
 		return (state.role == PartyRole.TANK) && (findTankState(state) == state);

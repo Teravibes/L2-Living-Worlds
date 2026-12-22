@@ -1950,6 +1950,18 @@ public class PhantomManager implements IXmlReader
 		return PhantomPartyManager.getInstance().livingRaidPull(leader);
 	}
 
+	/** See {@link PhantomPartyManager#livingRaidRebuff}. */
+	public int livingRaidRebuff(Player leader)
+	{
+		return PhantomPartyManager.getInstance().livingRaidRebuff(leader);
+	}
+
+	/** See {@link PhantomPartyManager#livingRaidBuffing}. */
+	public boolean livingRaidBuffing(Player leader)
+	{
+		return PhantomPartyManager.getInstance().livingRaidBuffing(leader);
+	}
+
 	/** See {@link PhantomLivingAdapter#livingCastEscape}. */
 	public void livingCastEscape(Player phantom, int castMs)
 	{

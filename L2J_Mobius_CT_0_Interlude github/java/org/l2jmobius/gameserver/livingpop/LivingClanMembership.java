@@ -751,6 +751,21 @@ final class LivingClanMembership
 			}
 			clan.addBotMember(member);
 		}
+		if (live(bot) == null)
+		{
+			// A bot out of the world joins with no live character, so the online members are told here, as the server tells them when a player
+			// accepts an invite (RequestAnswerJoinPledge); a live bot's join tells them in joinHot. Without this the clan window kept the old list
+			// until the player logged in again.
+			final SystemMessage joined = new SystemMessage(SystemMessageId.S1_HAS_JOINED_THE_CLAN);
+			joined.addString(bot.getName());
+			clan.broadcastToOnlineMembers(joined);
+			final ClanMember added = clan.getClanMember(bot.getName());
+			if (added != null)
+			{
+				clan.broadcastToOnlineMembers(new PledgeShowMemberListAdd(added));
+			}
+			clan.broadcastToOnlineMembers(new PledgeShowInfoUpdate(clan));
+		}
 		bot.setClanId(clan.getId());
 		bot.getClanLife().joined(LivingClock.now());
 		bot.getDecisions().add(LivingClock.now(), null, "Joined the clan " + clan.getName() + (academy ? " as an academy member" : (pledgeType != ClanRules.MAIN) ? (" in its " + clan.getSubPledge(pledgeType).getName()) : ""));

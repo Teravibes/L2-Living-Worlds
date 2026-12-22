@@ -1989,6 +1989,12 @@ public class PhantomManager implements IXmlReader
 		return PhantomPartyManager.getInstance().livingRaidRebuff(leader);
 	}
 
+	/** See {@link PhantomPartyManager#livingRaidTopUp}. */
+	public int livingRaidTopUp(Player leader, double hp, double mp, boolean on)
+	{
+		return PhantomPartyManager.getInstance().livingRaidTopUp(leader, hp, mp, on);
+	}
+
 	/** See {@link PhantomPartyManager#livingRaidBuffing}. */
 	public boolean livingRaidBuffing(Player leader)
 	{

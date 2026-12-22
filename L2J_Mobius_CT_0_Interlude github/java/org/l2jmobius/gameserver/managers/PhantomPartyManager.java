@@ -4030,6 +4030,49 @@ public class PhantomPartyManager
 		return ordered;
 	}
 
+	/**
+	 * Before a live raid's pull (HotRaids, FPC-838): every member of the living party led by {@code leader} that is under the ready line sits down
+	 * and rests until the pull, as a player party rests together before a boss. Members only sat when under 30% (or with the leader sitting), so a
+	 * buffer at 50% MP after its rebuff stood regenerating and the raid timed out. With {@code on} false every rest order of the party ends and the
+	 * members stand.
+	 * @return how many members are sitting on the order
+	 */
+	public int livingRaidTopUp(Player leader, double hp, double mp, boolean on)
+	{
+		int sitting = 0;
+		if (leader == null)
+		{
+			return 0;
+		}
+		for (Member state : _members.values())
+		{
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead())
+			{
+				continue;
+			}
+			final Player npc = state.npc;
+			if (!on)
+			{
+				if (state.sitOrdered)
+				{
+					state.sitOrdered = false;
+					state.restToFull = false;
+					standIfSitting(npc);
+				}
+				continue;
+			}
+			if (!state.sitOrdered && !state.rebuffing && !underAttack(npc) && ((npc.getCurrentHpPercent() < hp) || ((npc.getMaxMp() > 0) && (npc.getCurrentMpPercent() < mp))))
+			{
+				state.sitOrdered = true; // restForMp sits it on its next tick and keeps it down until the order ends or something hits it
+			}
+			if (state.sitOrdered && npc.isSitting())
+			{
+				sitting++;
+			}
+		}
+		return sitting;
+	}
+
 	/** @return whether a member of the living party led by {@code leader} is still casting a "rebuff" order */
 	public boolean livingRaidBuffing(Player leader)
 	{

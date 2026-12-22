@@ -1899,7 +1899,8 @@ final class PhantomHunterDriver
 			}
 			return;
 		}
-		if (holding && !danger && !phantom.isMoving() && !phantom.isCastingNow() && ((phantom.getCurrentHpPercent() < 85) || (phantom.getCurrentMpPercent() < 70)))
+		// FPC-838: it sits below the raid's ready line (it sat only under 85% HP or 70% MP, so a leader at 72% MP stood and held up the pull).
+		if (holding && !danger && !phantom.isMoving() && !phantom.isCastingNow() && ((phantom.getCurrentHpPercent() < org.l2jmobius.gameserver.livingpop.HotRaidParties.READY_HP) || (phantom.getCurrentMpPercent() < org.l2jmobius.gameserver.livingpop.HotRaidParties.READY_MP)))
 		{
 			startRest(phantom);
 			data.resting = true;

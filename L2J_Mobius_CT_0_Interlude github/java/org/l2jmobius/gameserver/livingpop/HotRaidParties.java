@@ -95,8 +95,8 @@ public final class HotRaidParties
 	static final long PREPARE_MIN_MS = 20_000L;
 	static final long PREPARE_MAX_MS = 150_000L;
 	/** Ready to pull once every living member has this much HP and MP (percent). */
-	static final double READY_HP = 90.0;
-	static final double READY_MP = 75.0;
+	public static final double READY_HP = 90.0;
+	public static final double READY_MP = 75.0;
 	/** A fight with no boss HP going down for this long is given up. */
 	static final long STALL_MS = 4L * 60_000L;
 	/** How long the winners stay at the boss to pick up the drops. */
@@ -107,8 +107,10 @@ public final class HotRaidParties
 	static final int STAGE_DISTANCE = 1100;
 	/** The longest the party spends clearing aggressive monsters near the boss before it pulls anyway (FPC-794). */
 	static final long CLEAR_MAX_MS = 4L * 60_000L;
-	/** After clearing (or getting ready), the longest the party may take to rest up to the ready line before the raid is called off (FPC-803). */
-	static final long READY_MAX_MS = 3L * 60_000L;
+	/** After clearing (or getting ready), the longest the party may take to rest up to the ready line before the raid is called off (FPC-803, 8 min since FPC-838). */
+	static final long READY_MAX_MS = 8L * 60_000L;
+	/** The raid is called off sooner when the members under the ready line gain no HP or MP for this long (FPC-838). */
+	static final long READY_STALL_MS = 60_000L;
 	/** With no quiet spot to pull the boss to, the party clears around the boss only when it has at most this many aggressive monsters (FPC-803). */
 	static final int CLEAR_MAX_GROUP = 3;
 	/** How far from the boss a quiet spot to pull it to may be (FPC-803). */
@@ -172,6 +174,8 @@ public final class HotRaidParties
 		volatile int _cleared; // aggressive monsters cleared near the boss
 		volatile long _clearDoneAt; // when the last one died (0: none yet)
 		volatile String _prepNote = "";
+		volatile double _readyShort; // FPC-838: the party's lowest shortfall to the ready line so far, in percent points
+		volatile long _readyGainAt; // FPC-838: when that shortfall last went down (0: not measured yet)
 		volatile Player _leader;
 		volatile org.l2jmobius.gameserver.model.groups.Party _party; // FPC-818: the party formed for the run
 		final List<Player> _players = new ArrayList<>();
@@ -581,6 +585,10 @@ public final class HotRaidParties
 				final boolean buffing = (run._leader != null) && phantoms.livingRaidBuffing(run._leader);
 				if ((waited < PREPARE_MIN_MS) || ((waited < PREPARE_MAX_MS) && (buffing || !ready(run))))
 				{
+					if (!buffing && (run._leader != null))
+					{
+						phantoms.livingRaidTopUp(run._leader, READY_HP, READY_MP, true); // FPC-838: the members under the line sit down
+					}
 					return;
 				}
 				final Player leader = run._leader;
@@ -590,6 +598,10 @@ public final class HotRaidParties
 					return;
 				}
 				run._prepNote = (buffing ? ", buffs not all cast" : "") + (ready(run) ? "" : ", not everyone rested");
+				if (!run._pullSpot)
+				{
+					phantoms.livingRaidTopUp(leader, 0, 0, false); // the party clears around the boss on its feet, then rests again
+				}
 				nextStage(run, Stage.CLEARING, wall);
 				return;
 			}
@@ -668,17 +680,34 @@ public final class HotRaidParties
 					return;
 				}
 				// FPC-803: the pull waits until every member is rested to the ready line and the buffs are cast (it pulled after a 45 s rest with a
-				// member at 5% MP); a party that cannot get there in READY_MAX_MS is called off.
+				// member at 5% MP). FPC-838: the members under the line sit down for it, and the party waits as long as they are still gaining, up
+				// to READY_MAX_MS (a flat 3 minutes called Lizardmen Leader Hellion off 2026-12-22 with nobody resting). It is called off sooner
+				// when nobody short gains for READY_STALL_MS (something keeps hitting them), and the log names who was short and by how much.
 				final long restSince = Math.max(run._clearDoneAt, run._stageAt);
-				if (!ready(run) || phantoms.livingRaidBuffing(leader))
+				final boolean buffing = phantoms.livingRaidBuffing(leader);
+				if (!ready(run) || buffing)
 				{
-					if ((wall - restSince) < READY_MAX_MS)
+					if (!buffing)
+					{
+						phantoms.livingRaidTopUp(leader, READY_HP, READY_MP, true);
+					}
+					final double shortfall = shortfall(run);
+					if ((run._readyGainAt < restSince) || (shortfall < (run._readyShort - 0.5)))
+					{
+						run._readyShort = shortfall;
+						run._readyGainAt = wall;
+					}
+					final boolean stalled = (shortfall > 0) && ((wall - run._readyGainAt) >= READY_STALL_MS);
+					if (!stalled && ((wall - restSince) < READY_MAX_MS))
 					{
 						return;
 					}
-					finish(run, Outcome.GONE, "the party could not rest up to " + Math.round(READY_HP) + "% HP and " + Math.round(READY_MP) + "% MP in " + (READY_MAX_MS / 60_000) + " minutes, no pull");
+					final String why = stalled ? "the members under " + Math.round(READY_HP) + "% HP and " + Math.round(READY_MP) + "% MP stopped regaining for " + (READY_STALL_MS / 1000) + " s" : "the party could not rest up to " + Math.round(READY_HP) + "% HP and " + Math.round(READY_MP) + "% MP in " + (READY_MAX_MS / 60_000) + " minutes";
+					final String shortNow = shortLine(run);
+					finish(run, Outcome.GONE, why + (shortNow.isEmpty() ? "" : " (short: " + shortNow + ")") + (buffing ? ", buffs not all cast" : "") + ", no pull");
 					return;
 				}
+				phantoms.livingRaidTopUp(leader, 0, 0, false); // ready: everyone stands for the pull
 				// FPC-834: the plan's healer must still be alive and able to heal at the pull (one that died clearing or was let go of used to go
 				// unnoticed: readiness skips the dead).
 				if (run._healerPlanned && (phantoms.livingRaidHealers(leader, 0) == 0))
@@ -1349,6 +1378,59 @@ public final class HotRaidParties
 			{
 				sb.append(' ').append(player.getCurrentHpPercent()).append("% HP ").append(player.getCurrentMpPercent()).append("% MP ").append(player.getBuffCount()).append(" buffs");
 			}
+		}
+		return sb.toString();
+	}
+
+	/** @return how far the living members are under the ready line, in HP and MP percent points added up (FPC-838) */
+	private static double shortfall(Run run)
+	{
+		double sum = 0;
+		for (Player player : run._players)
+		{
+			if (player.isDead() || run._lost.contains(player.getObjectId()))
+			{
+				continue;
+			}
+			sum += Math.max(0, READY_HP - player.getCurrentHpPercent());
+			if (player.getMaxMp() > 0)
+			{
+				sum += Math.max(0, READY_MP - player.getCurrentMpPercent());
+			}
+		}
+		return sum;
+	}
+
+	/** @return the living members under the ready line, as "Name 62% MP, Name 80% HP" (FPC-838), empty when none */
+	private static String shortLine(Run run)
+	{
+		final StringBuilder sb = new StringBuilder();
+		for (Player player : run._players)
+		{
+			if (player.isDead() || run._lost.contains(player.getObjectId()))
+			{
+				continue;
+			}
+			final boolean hpShort = player.getCurrentHpPercent() < READY_HP;
+			final boolean mpShort = (player.getMaxMp() > 0) && (player.getCurrentMpPercent() < READY_MP);
+			if (!hpShort && !mpShort)
+			{
+				continue;
+			}
+			if (sb.length() > 0)
+			{
+				sb.append(", ");
+			}
+			sb.append(player.getName());
+			if (hpShort)
+			{
+				sb.append(' ').append(player.getCurrentHpPercent()).append("% HP");
+			}
+			if (mpShort)
+			{
+				sb.append(' ').append(player.getCurrentMpPercent()).append("% MP");
+			}
+			sb.append(player.isSitting() ? " sitting" : " standing");
 		}
 		return sb.toString();
 	}

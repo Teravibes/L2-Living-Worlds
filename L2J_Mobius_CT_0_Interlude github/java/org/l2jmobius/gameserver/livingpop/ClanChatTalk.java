@@ -31,15 +31,15 @@ public final class ClanChatTalk
 	/** What a clan chat line is. */
 	public enum Kind
 	{
-		HELLO("clan.reply.hello", 1, 3, 90),
-		BYE("clan.reply.bye", 1, 2, 80),
-		THANKS("clan.reply.thanks", 1, 1, 50),
+		HELLO("clan.reply.hello", 1, 3, 100),
+		BYE("clan.reply.bye", 1, 2, 100),
+		THANKS("clan.reply.thanks", 1, 2, 85),
 		PARTY("clan.reply.party.yes", 1, 2, 100),
 		HELP("clan.reply.help.yes", 1, 2, 100),
-		WHERE("", 1, 3, 90),
-		NEWS("clan.reply.news", 1, 3, 90),
-		QUESTION("clan.reply.question", 1, 1, 70),
-		TALK("clan.reply.talk", 1, 1, 35);
+		WHERE("", 1, 3, 100),
+		NEWS("clan.reply.news", 1, 3, 100),
+		QUESTION("clan.reply.question", 1, 2, 100),
+		TALK("clan.reply.talk", 1, 2, 75);
 
 		private final String _file;
 		private final int _min;

@@ -73,9 +73,9 @@ final class LivingClanChat
 	}
 
 	/** A mate answers at most once in this long, unless the player names it. */
-	private static final long BOT_GAP_MS = 20_000L;
+	private static final long BOT_GAP_MS = 8_000L;
 	/** A clan's mates answer a new line at most this often, unless the player names one. */
-	private static final long CLAN_GAP_MS = 5_000L;
+	private static final long CLAN_GAP_MS = 2_000L;
 	/** A party yes stands this long for the player's "ok". */
 	private static final long OFFER_MS = 3L * 60_000L;
 
@@ -91,7 +91,7 @@ final class LivingClanChat
 	private final Map<Integer, Long> _answeredAt = new ConcurrentHashMap<>();
 	private final Map<Integer, PartyOffer> _offers = new ConcurrentHashMap<>();
 	private volatile boolean _on = true;
-	private volatile int _maxAnswers = 2;
+	private volatile int _maxAnswers = 3;
 	private volatile boolean _talk = true;
 	private volatile double _talkChance = 15.0;
 	private volatile long _talkGapMs = 10L * 60_000L;
@@ -146,7 +146,7 @@ final class LivingClanChat
 	/**
 	 * Once a minute: in a clan with a real member online and two living mates that can talk, now and then the two talk three lines in clan
 	 * chat, an opener, an answer and a goodbye, about what happened to the one who starts (a level up, a drop, a death), the ground they both
-	 * hunt, the clan, or small talk. Not while the player talked in clan chat in the last minutes.
+	 * hunt, the clan, or small talk. Not while the player talked in clan chat in the last minute.
 	 */
 	void talkTick()
 	{
@@ -179,7 +179,7 @@ final class LivingClanChat
 			}
 			final Long talked = _talkAt.get(clanId);
 			final Long answered = _answeredAt.get(clanId);
-			if (((talked != null) && ((now - talked) < _talkGapMs)) || ((answered != null) && ((now - answered) < 180_000L)) || ((random.nextDouble() * 100.0) >= _talkChance))
+			if (((talked != null) && ((now - talked) < _talkGapMs)) || ((answered != null) && ((now - answered) < 60_000L)) || ((random.nextDouble() * 100.0) >= _talkChance))
 			{
 				continue;
 			}

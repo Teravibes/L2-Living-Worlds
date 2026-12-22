@@ -3369,19 +3369,29 @@ public class FakePlayerChatManager implements IXmlReader
 			return;
 		}
 		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
-		scheduleBrainWork(() ->
+		// A player waits for this line: it goes ahead of other brain work, and when it is shed or goes stale the prewritten line is said (FPC-782).
+		final java.util.concurrent.atomic.AtomicBoolean handled = new java.util.concurrent.atomic.AtomicBoolean();
+		final java.util.function.Consumer<String> once = line ->
+		{
+			if (handled.compareAndSet(false, true))
+			{
+				onLine.accept(line);
+			}
+		};
+		ThreadPool.schedule(() -> BrainExecutor.runPriorityBrainWork(() ->
 		{
 			final String line = callBridge(botName, "CLANCHAT", playerName == null ? "" : playerName, playerName == null ? "" : playerName, facts == null ? "" : facts, location, kind, true, null, identity, "", "", activity == null ? "" : activity, livingMemory);
 			final String clean = (line == null) ? "" : ANY_TAG.matcher(line).replaceAll("").trim();
 			if (!clean.isEmpty() && !"pass".equalsIgnoreCase(clean))
 			{
+				handled.set(true);
 				ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
 			}
 			else
 			{
-				onLine.accept(null);
+				once.accept(null);
 			}
-		}, Rnd.get(200, 800));
+		}, () -> once.accept(null)), Rnd.get(200, 800));
 	}
 
 	/** Living bots answering players' WTS/WTB ads in trade chat (FPC-634), registered by the living population. */

@@ -1463,7 +1463,7 @@ the prewritten `data/living/lines/clan.reply.*.txt` lines are said. `ClanChatRep
 Clan mates talking (FPC-762): while a real member of the clan is online, two living mates now and then trade three lines in
 clan chat (an opener, an answer, a goodbye) about the starter's level up, good drop or death, the ground they both hunt,
 the clan, or small talk. Brain mode `CLANCHAT` (kinds `MATE_OPEN`, `MATE_REPLY`, `MATE_CLOSE`) when it is up, else the
-town talk lines `data/living/lines/talk.*.txt`. No talk starts within three minutes of the player chatting in clan chat.
+town talk lines `data/living/lines/talk.*.txt`. No talk starts within a minute of the player chatting in clan chat.
 `ClanChatTalk`, `ClanChatTalkChancePercent` and `ClanChatTalkGapMinutes` in `module.ini`.
 
 ## Work Orders

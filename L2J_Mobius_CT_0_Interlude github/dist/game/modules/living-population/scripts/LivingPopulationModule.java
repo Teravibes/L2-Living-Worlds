@@ -360,9 +360,9 @@ public class LivingPopulationModule implements GameModule
 			Math.max(10L, context.config().getLong("TownTalkBotCooldownSeconds", 180L)) * 1000L, //
 			Math.max(0L, context.config().getLong("TownTalkTownGapSeconds", 30L)) * 1000L));
 		// Living clan mates answer a real player in clan chat (FPC-761), on by default.
-		LivingPopulationManager.getInstance().setClanChat(context.config().getBoolean("ClanChatReplies", true), context.config().getInt("ClanChatMaxAnswers", 2));
+		LivingPopulationManager.getInstance().setClanChat(context.config().getBoolean("ClanChatReplies", true), context.config().getInt("ClanChatMaxAnswers", 3));
 		// Clan mates talk among themselves in clan chat while a real member is online (FPC-762), on by default.
-		LivingPopulationManager.getInstance().setClanTalk(context.config().getBoolean("ClanChatTalk", true), context.config().getDouble("ClanChatTalkChancePercent", 15.0), context.config().getLong("ClanChatTalkGapMinutes", 10L));
+		LivingPopulationManager.getInstance().setClanTalk(context.config().getBoolean("ClanChatTalk", true), context.config().getDouble("ClanChatTalkChancePercent", 30.0), context.config().getLong("ClanChatTalkGapMinutes", 5L));
 		LivingPopulationManager.getInstance().setMemoryPrompt("Full".equalsIgnoreCase(context.config().getString("LivingMemoryPrompt", "Short").trim()));
 		LivingPopulationManager.getInstance().setShouts(new LivingShouts.Settings( //
 			context.config().getBoolean("LivingShouts", true), //

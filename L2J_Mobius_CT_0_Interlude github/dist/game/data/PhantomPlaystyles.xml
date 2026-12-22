@@ -871,6 +871,7 @@
 		<skill id="1338" name="Arcane Chaos" use="DEBUFF" when="TARGET_MAGE,TARGET_BUFFED,DEBUFF_MISSING,MP_ABOVE" mpAbove="35" paceMs="14000" mode="PVP" />
 		<skill id="1339" name="Fire Vortex" use="OPENER" when="DEBUFF_MISSING,ONCE_PER_TARGET" mode="PVP" />
 		<skill id="337" name="Arcane Power" use="STANCE" when="PVP" />
+		<skill id="337" name="Arcane Power" use="STANCE" when="DURABLE_TARGET,MP_ABOVE" mpAbove="50" mode="PVE" />
 		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
 		<skill id="1083" name="Surrender To Fire" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" maxLevel="59" />
 		<skill id="1233" name="Decay" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
@@ -895,6 +896,7 @@
 		<skill id="1262" name="Transfer Pain" use="STANCE" when="PVP,SERVITOR_READY,MP_ABOVE" mpAbove="25" />
 		<skill id="1343" name="Dark Vortex" use="OPENER" when="DEBUFF_MISSING,ONCE_PER_TARGET" mode="PVP" />
 		<skill id="337" name="Arcane Power" use="STANCE" when="PVP" />
+		<skill id="337" name="Arcane Power" use="STANCE" when="DURABLE_TARGET,MP_ABOVE" mpAbove="50" mode="PVE" />
 		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
 		<skill id="1263" name="Curse Gloom" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
 		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
@@ -1019,6 +1021,7 @@
 		<skill id="1342" name="Light Vortex" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET,MP_ABOVE" mpAbove="40" paceMs="12000" />
 		<skill id="1340" name="Ice Vortex" use="OPENER" when="DEBUFF_MISSING,ONCE_PER_TARGET" mode="PVP" />
 		<skill id="337" name="Arcane Power" use="STANCE" when="PVP" />
+		<skill id="337" name="Arcane Power" use="STANCE" when="DURABLE_TARGET,MP_ABOVE" mpAbove="50" mode="PVE" />
 		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
 		<skill id="1071" name="Surrender To Water" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
 		<skill id="1183" name="Freezing Shackle" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
@@ -1140,6 +1143,7 @@
 		<skill id="1159" name="Curse Death Link" use="ROTATION" when="SELF_HP_ABOVE,SELF_HP_BELOW,MP_ABOVE" selfHpAbove="25" selfHpBelow="55" mpAbove="20" />
 		<skill id="1341" name="Wind Vortex" use="OPENER" when="DEBUFF_MISSING,ONCE_PER_TARGET" mode="PVP" />
 		<skill id="337" name="Arcane Power" use="STANCE" when="PVP" />
+		<skill id="337" name="Arcane Power" use="STANCE" when="DURABLE_TARGET,MP_ABOVE" mpAbove="50" mode="PVE" />
 		<skill id="1177" name="Wind Strike" use="PULL" when="ALWAYS" />
 		<skill id="1074" name="Surrender To Wind" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />
 		<skill id="1168" name="Curse: Poison" use="DEBUFF" when="DEBUFF_MISSING,DURABLE_TARGET" />

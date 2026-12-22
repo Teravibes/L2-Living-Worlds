@@ -12351,8 +12351,15 @@ public class Player extends Playable
 		// Starts fishing
 		final int lvl = getRandomFishLvl();
 		final int grade = getRandomFishGrade();
-		final int group = getRandomFishGroup(grade);
-		final List<Fish> fish = FishData.getInstance().getFish(lvl, group, grade);
+		int group = getRandomFishGroup(grade);
+		List<Fish> fish = FishData.getInstance().getFish(lvl, group, grade);
+		// Living World: Old Box (hot springs fish) exists only for fishing levels 20 to 27; below or above the lure catches a wide fish (FPC-841).
+		if ((group == HOT_SPRINGS_FISH_GROUP) && ((fish == null) || fish.isEmpty()))
+		{
+			group = 0;
+			fish = FishData.getInstance().getFish(lvl, group, grade);
+		}
+		
 		if ((fish == null) || fish.isEmpty())
 		{
 			sendMessage("Error - Fish are not defined");
@@ -12403,7 +12410,7 @@ public class Player extends Playable
 				{
 					checkDelay = _fish.getGutsCheckTime() * 133;
 				}
-				else if ((lureid == 6520) || (lureid == 6523) || (lureid == 6526) || ((lureid >= 8505) && (lureid <= 8513)) || ((lureid >= 7610) && (lureid <= 7613)) || ((lureid >= 7807) && (lureid <= 7809)) || ((lureid >= 8484) && (lureid <= 8486)))
+				else if ((lureid == 6520) || (lureid == 6523) || (lureid == 6526) || ((lureid >= 8505) && (lureid <= 8513)) || ((lureid >= 7610) && (lureid <= 7613)) || ((lureid >= 7807) && (lureid <= 7809)) || ((lureid >= 8484) && (lureid <= 8486)) || (lureid == HOT_SPRINGS_LURE))
 				{
 					checkDelay = _fish.getGutsCheckTime() * 100;
 				}
@@ -12415,6 +12422,22 @@ public class Player extends Playable
 			
 			_taskForFish = ThreadPool.scheduleAtFixedRate(new LookingForFishTask(this, _fish.getStartCombatTime(), _fish.getFishGuts(), _fish.getFishGroup(), isNoob, isUpperGrade), 10000, checkDelay);
 		}
+	}
+	
+	/** Hot Springs Lure (sold by Klaus and Galba). */
+	private static final int HOT_SPRINGS_LURE = 8548;
+	/** Fish.getGroupId("hs_fish"): Old Box, the hot springs catch. */
+	private static final int HOT_SPRINGS_FISH_GROUP = 10;
+	
+	/**
+	 * The hot springs fishing spots (aCis fishingPlaces 2 to 11, distribution 4) all lie in this box south of Goddard.
+	 * @param x the hook's x
+	 * @param y the hook's y
+	 * @return whether the hook is in the hot springs waters
+	 */
+	private static boolean isHotSpringsWater(int x, int y)
+	{
+		return (x >= 140000) && (x <= 158500) && (y >= -117500) && (y <= -104000);
 	}
 	
 	private int getRandomFishGrade()
@@ -12600,6 +12623,18 @@ public class Player extends Playable
 						else
 						{
 							type = 3;
+						}
+						break;
+					}
+					case HOT_SPRINGS_LURE: // Living World (FPC-841, aCis lure 27): wide, swift and ugly fish alike, plus Old Box in the hot springs
+					{
+						if (isHotSpringsWater(_fishX, _fishY))
+						{
+							type = (check < 25) ? 0 : (check < 50) ? 1 : (check < 75) ? 2 : HOT_SPRINGS_FISH_GROUP;
+						}
+						else
+						{
+							type = (check <= 33) ? 0 : (check <= 66) ? 1 : 2;
 						}
 						break;
 					}

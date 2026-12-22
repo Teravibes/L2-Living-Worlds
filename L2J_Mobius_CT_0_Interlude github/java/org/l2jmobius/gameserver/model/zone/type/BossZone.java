@@ -29,6 +29,7 @@ import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.TeleportWhereType;
+import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.zone.AbstractZoneSettings;
 import org.l2jmobius.gameserver.model.zone.ZoneType;
 
@@ -149,6 +150,18 @@ public class BossZone extends ZoneType
 			final Player player = creature.asPlayer();
 			if (player.isGM())
 			{
+				return;
+			}
+			
+			// Living World (FPC-842): a party bot (no game client: phantom, living bot, companion) that follows its party into the lair
+			// stays when a party mate who was let in is already inside. It used to be thrown out to town, the client kept a ghost of it.
+			if (player.isInOfflineMode() && partyMateAllowedInside(player))
+			{
+				if (!getSettings().getPlayersAllowed().contains(player.getObjectId()))
+				{
+					getSettings().getPlayersAllowed().add(player.getObjectId());
+				}
+				
 				return;
 			}
 			
@@ -400,6 +413,29 @@ public class BossZone extends ZoneType
 	 * @param player reference to the player we wish to allow
 	 * @param durationInSec amount of time in seconds during which entry is valid.
 	 */
+	/**
+	 * @param player a character entering the zone
+	 * @return whether another member of its party is inside this zone and was let in (Living World, FPC-842)
+	 */
+	private boolean partyMateAllowedInside(Player player)
+	{
+		final Party party = player.getParty();
+		if (party == null)
+		{
+			return false;
+		}
+		
+		for (Player member : party.getMembers())
+		{
+			if ((member != null) && (member != player) && !member.isInOfflineMode() && isCharacterInZone(member) && (member.isGM() || getSettings().getPlayersAllowed().contains(member.getObjectId())))
+			{
+				return true;
+			}
+		}
+		
+		return false;
+	}
+	
 	public void allowPlayerEntry(Player player, int durationInSec)
 	{
 		if (player.isGM())

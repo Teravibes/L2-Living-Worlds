@@ -623,3 +623,28 @@ game/data/living/lines/clan.reply.thanks.txt
 # Market, Work Orders, Custom Bots and Raid Bosses boards in the My Clan look (FPC-798): code is in the jar;
 # LivingPopulationModule.java is already listed above.
 game/data/scripts/handlers/bypass/communityboard/RaidBossBoard.java
+# Trello round (FPC-839 to 845): monsters wake from sleep when hit, Hot Springs Lure, Overlord melee (jar only). Castle teleporter
+# tickets place a defenders' teleporter: the ticket handler and the new teleporter script with its 18 pages ship below. Valakas
+# party entry: ValakasTeleporters.java is already listed above. New module.ini keys ClassChangeFee1/2/3 (class change fee at
+# the master, 0 by default); module.ini, LivingPopulationModule.java, tools/l2admin/index.html and PhantomPlaystyles.xml
+# (Arcane Power on raids) are already listed above.
+game/data/scripts/handlers/items/MercTicket.java
+game/data/scripts/ai/others/CastleDefendTeleporter/CastleDefendTeleporter.java
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_1.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_1_no.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_2.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_2_no.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_3.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_3_no.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_1.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_2.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_3.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_4.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_5.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_no.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_1.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_2.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_3.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_4.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_5.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_no.html

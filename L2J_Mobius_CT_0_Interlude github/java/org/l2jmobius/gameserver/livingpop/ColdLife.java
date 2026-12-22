@@ -3302,6 +3302,21 @@ public final class ColdLife
 		ColdLifeQuests.classChangeAtMaster = atMaster;
 	}
 
+	/**
+	 * @param first module.ini ClassChangeFee1: adena for the first class change at the master
+	 * @param second ClassChangeFee2: for the second
+	 * @param third ClassChangeFee3: for the third (FPC-843)
+	 */
+	public static void setClassChangeFees(long first, long second, long third)
+	{
+		ColdLifeQuests.classChangeFees = new long[]
+		{
+			Math.max(0L, first),
+			Math.max(0L, second),
+			Math.max(0L, third)
+		};
+	}
+
 	/** @return whether bots change class at the class master with no class change quest (module.ini ClassChangeAtMaster) */
 	public static boolean classChangeAtMaster()
 	{

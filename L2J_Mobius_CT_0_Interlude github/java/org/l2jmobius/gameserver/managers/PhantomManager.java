@@ -2642,10 +2642,11 @@ public class PhantomManager implements IXmlReader
 		return !mage || isWarcryerLine(player.getPlayerClass()) || !knowsAttackSpell(player);
 	}
 
-	/** @return {@code true} for the Orc Shaman line that buffs and melees: Orc Shaman, Warcryer and Doomcryer */
+	/** @return {@code true} for the Orc Shaman line that buffs and melees: Orc Shaman, Warcryer, Doomcryer, Overlord and Dominator */
 	public static boolean isWarcryerLine(PlayerClass playerClass)
 	{
-		return (playerClass == PlayerClass.ORC_SHAMAN) || (playerClass == PlayerClass.WARCRYER) || (playerClass == PlayerClass.DOOMCRYER);
+		// Living World (FPC-845): Overlord and Dominator too. A party Overlord stood aside with nothing to do between its buffs.
+		return (playerClass == PlayerClass.ORC_SHAMAN) || (playerClass == PlayerClass.WARCRYER) || (playerClass == PlayerClass.DOOMCRYER) || (playerClass == PlayerClass.OVERLORD) || (playerClass == PlayerClass.DOMINATOR);
 	}
 
 	private static boolean isPhysicalWeapon(ItemTemplate item, WeaponType type)

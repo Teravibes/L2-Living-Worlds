@@ -200,6 +200,7 @@ public class LivingPopulationModule implements GameModule
 		ColdLife.setPetQuestChance(context.config().getDouble("PetQuestChance", 7.0));
 		// Class changes at the class master with no class change quest (FPC-683).
 		ColdLife.setClassChangeAtMaster(context.config().getBoolean("ClassChangeAtMaster", false));
+		ColdLife.setClassChangeFees(context.config().getLong("ClassChangeFee1", 0L), context.config().getLong("ClassChangeFee2", 0L), context.config().getLong("ClassChangeFee3", 0L));
 		ColdLife.setSkillWindow(context.config().getBoolean("SkillWindowLearning", false));
 		ColdLife.setHotQuestSpawns(context.config().getBoolean("HotQuestSpawns", true));
 		org.l2jmobius.gameserver.livingpop.LivingTrades.setEnabled(context.config().getBoolean("BotsAcceptTrades", true));

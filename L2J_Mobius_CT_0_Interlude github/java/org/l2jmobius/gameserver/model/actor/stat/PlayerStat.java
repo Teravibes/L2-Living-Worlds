@@ -858,7 +858,17 @@ public class PlayerStat extends PlayableStat
 	
 	public double getBonusDropAdenaMultiplier()
 	{
-		return 1 + (calcStat(Stat.BONUS_DROP_ADENA, 0, null, null) / 100);
+		return getBonusDropAdenaMultiplier(null);
+	}
+	
+	/**
+	 * Living World: the adena bonus on this victim (bonuses may depend on the monster).
+	 * @param victim the monster being rewarded, or null
+	 * @return the multiplier
+	 */
+	public double getBonusDropAdenaMultiplier(Creature victim)
+	{
+		return 1 + (calcStat(Stat.BONUS_DROP_ADENA, 0, victim, null) / 100);
 	}
 	
 	public double getBonusDropAmountMultiplier()
@@ -883,6 +893,16 @@ public class PlayerStat extends PlayableStat
 	
 	public double getBonusSpoilRateMultiplier()
 	{
-		return 1 + (calcStat(Stat.BONUS_SPOIL_RATE, 0, null, null) / 100);
+		return getBonusSpoilRateMultiplier(null);
+	}
+	
+	/**
+	 * Living World: the spoil bonus on this victim (bonuses may depend on the monster).
+	 * @param victim the monster being rewarded, or null
+	 * @return the multiplier
+	 */
+	public double getBonusSpoilRateMultiplier(Creature victim)
+	{
+		return 1 + (calcStat(Stat.BONUS_SPOIL_RATE, 0, victim, null) / 100);
 	}
 }

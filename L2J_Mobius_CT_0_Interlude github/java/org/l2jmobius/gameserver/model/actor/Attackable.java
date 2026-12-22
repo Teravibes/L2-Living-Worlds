@@ -574,8 +574,8 @@ public class Attackable extends Npc
 							// Distribute the Exp and SP between the Player and its Summon
 							if (!attacker.isDead())
 							{
-								long addExp = Math.round(attacker.calcStat(Stat.EXPSP_RATE, exp, null, null));
-								int addSp = (int) attacker.calcStat(Stat.EXPSP_RATE, sp, null, null);
+								long addExp = Math.round(attacker.calcStat(Stat.EXPSP_RATE, exp, this, null));
+								int addSp = (int) attacker.calcStat(Stat.EXPSP_RATE, sp, this, null);
 								
 								// Premium rates
 								if (attacker.hasPremiumStatus())

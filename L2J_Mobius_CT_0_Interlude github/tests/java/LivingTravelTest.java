@@ -401,6 +401,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testTownWalks();
 		testTownErrands();
 		testFreeTeleports();
+		testWalkFrom();
 		testStuckLadder();
 		testNearestSpot();
 		testPaidGatekeeperHop();
@@ -408,6 +409,19 @@ public class LivingTravelTest extends LivingTestFixtures
 		testOlympiadTrip();
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
+	}
+
+	static void testWalkFrom() throws Exception
+	{
+		// FPC-768: a zone with a walkFrom town is walked in from that town, never from its teleport's landing; another town's bot takes the gatekeeper to it.
+		final ZoneCatalog walk = ZoneCatalog.parse(XML.replace("<zone name=\"Far Hills\" minLevel=\"15\" maxLevel=\"25\">", "<zone name=\"Far Hills\" minLevel=\"15\" maxLevel=\"25\" walkFrom=\"Alpha\">"));
+		check("walkFrom is read", "Alpha".equals(walk.zone("Far Hills").walkFrom()) && (walk.zone("Near Woods").walkFrom() == null));
+		final ZoneChooser.Choice fromAlpha = ZoneChooser.route(walk.zone("Far Hills"), walk.town("Alpha"), walk, 30);
+		check("from its walkFrom town it walks, for nothing", (fromAlpha != null) && (fromAlpha.way() == ZoneChooser.Way.WALK) && (fromAlpha.fee() == 0L) && fromAlpha.arrival().equals(walk.town("Alpha").arrival()));
+		final ZoneChooser.Choice fromBeta = ZoneChooser.route(walk.zone("Far Hills"), walk.town("Beta"), walk, 30);
+		check("from another town the gatekeeper to its walkFrom town, then on foot", (fromBeta != null) && (fromBeta.way() == ZoneChooser.Way.GATEKEEPER) && (fromBeta.fee() == 1000L) && fromBeta.arrival().equals(walk.town("Alpha").arrival()));
+		final ZoneChooser.Choice usual = ZoneChooser.route(catalog().zone("Far Hills"), catalog().town("Alpha"), catalog(), 30);
+		check("without walkFrom its landing as before", (usual != null) && (usual.fee() == 2000L) && (usual.arrival().x() == 50000));
 	}
 
 	static void testFreeTeleports() throws Exception

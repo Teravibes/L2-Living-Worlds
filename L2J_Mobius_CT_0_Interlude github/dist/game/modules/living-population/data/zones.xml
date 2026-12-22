@@ -3665,7 +3665,7 @@
 		<monster npcId="21093" count="5" />
 	</zone>
 
-	<zone name="Execution Ground: Area 1" minLevel="28" maxLevel="35" mobLevel="30.2" ground="Execution Ground">
+	<zone name="Execution Ground: Area 1" minLevel="28" maxLevel="35" mobLevel="30.2" ground="Execution Ground" walkFrom="Dion">
 		<teleport town="Dion" x="60374" y="164301" z="-2856" fee="3900" />
 		<spot x="46195" y="152284" z="-2673" />
 		<spot x="48260" y="153823" z="-2673" />
@@ -3678,14 +3678,14 @@
 		<monster npcId="20202" count="2" />
 	</zone>
 
-	<zone name="Execution Ground: Area 2" minLevel="31" maxLevel="34" mobLevel="32.0" ground="Execution Ground">
+	<zone name="Execution Ground: Area 2" minLevel="31" maxLevel="34" mobLevel="32.0" ground="Execution Ground" walkFrom="Dion">
 		<teleport town="Dion" x="60374" y="164301" z="-2856" fee="3900" />
 		<spot x="49739" y="151047" z="-3386" />
 		<monster npcId="20200" count="2" />
 		<monster npcId="20202" count="1" />
 	</zone>
 
-	<zone name="Execution Ground: Area 3" minLevel="30" maxLevel="34" mobLevel="32.0" ground="Execution Ground">
+	<zone name="Execution Ground: Area 3" minLevel="30" maxLevel="34" mobLevel="32.0" ground="Execution Ground" walkFrom="Dion">
 		<teleport town="Dion" x="60374" y="164301" z="-2856" fee="3900" />
 		<spot x="44577" y="153705" z="-2700" />
 		<monster npcId="20199" count="2" />
@@ -3693,7 +3693,7 @@
 		<monster npcId="20202" count="3" />
 	</zone>
 
-	<zone name="Execution Ground: Area 4" minLevel="32" maxLevel="35" mobLevel="33.4" ground="Execution Ground">
+	<zone name="Execution Ground: Area 4" minLevel="32" maxLevel="35" mobLevel="33.4" ground="Execution Ground" walkFrom="Dion">
 		<teleport town="Dion" x="60374" y="164301" z="-2856" fee="3900" />
 		<spot x="46621" y="148391" z="-3581" />
 		<spot x="48858" y="144740" z="-3552" />
@@ -3796,7 +3796,7 @@
 		<monster npcId="21107" count="2" />
 	</zone>
 
-	<zone name="Gorgon Flower Garden: Area 1" minLevel="33" maxLevel="35" mobLevel="34.0" ground="Gorgon Flower Garden">
+	<zone name="Gorgon Flower Garden: Area 1" minLevel="33" maxLevel="35" mobLevel="34.0" ground="Gorgon Flower Garden" walkFrom="Giran">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
@@ -3806,7 +3806,7 @@
 		<monster npcId="20249" count="6" />
 	</zone>
 
-	<zone name="Gorgon Flower Garden: Area 2" minLevel="33" maxLevel="35" mobLevel="34.0" ground="Gorgon Flower Garden">
+	<zone name="Gorgon Flower Garden: Area 2" minLevel="33" maxLevel="35" mobLevel="34.0" ground="Gorgon Flower Garden" walkFrom="Giran">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
@@ -6331,7 +6331,7 @@
 		<monster npcId="21657" count="4" />
 	</zone>
 
-	<zone name="Gorgon&apos;s Flower Garden: Area 1" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden">
+	<zone name="Gorgon&apos;s Flower Garden: Area 1" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden" walkFrom="Giran">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
@@ -6341,7 +6341,7 @@
 		<monster npcId="20249" count="4" />
 	</zone>
 
-	<zone name="Gorgon&apos;s Flower Garden: Area 2" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden">
+	<zone name="Gorgon&apos;s Flower Garden: Area 2" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden" walkFrom="Giran">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
@@ -6351,7 +6351,7 @@
 		<monster npcId="20249" count="6" />
 	</zone>
 
-	<zone name="Gorgon&apos;s Flower Garden: Area 3" minLevel="31" maxLevel="33" mobLevel="34.0" ground="Gorgon&apos;s Flower Garden">
+	<zone name="Gorgon&apos;s Flower Garden: Area 3" minLevel="31" maxLevel="33" mobLevel="34.0" ground="Gorgon&apos;s Flower Garden" walkFrom="Giran">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
@@ -6361,7 +6361,7 @@
 		<monster npcId="20249" count="6" />
 	</zone>
 
-	<zone name="Gorgon&apos;s Flower Garden: Area 4" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden">
+	<zone name="Gorgon&apos;s Flower Garden: Area 4" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden" walkFrom="Giran">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
@@ -6371,7 +6371,7 @@
 		<monster npcId="20249" count="5" />
 	</zone>
 
-	<zone name="Gorgon&apos;s Flower Garden: Area 5" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden">
+	<zone name="Gorgon&apos;s Flower Garden: Area 5" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden" walkFrom="Giran">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
@@ -6381,7 +6381,7 @@
 		<monster npcId="20249" count="1" />
 	</zone>
 
-	<zone name="Gorgon&apos;s Flower Garden: Area 6" minLevel="31" maxLevel="33" mobLevel="32.2" ground="Gorgon&apos;s Flower Garden">
+	<zone name="Gorgon&apos;s Flower Garden: Area 6" minLevel="31" maxLevel="33" mobLevel="32.2" ground="Gorgon&apos;s Flower Garden" walkFrom="Giran">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />
@@ -6391,7 +6391,7 @@
 		<monster npcId="20249" count="2" />
 	</zone>
 
-	<zone name="Gorgon&apos;s Flower Garden: Area 7" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden">
+	<zone name="Gorgon&apos;s Flower Garden: Area 7" minLevel="31" maxLevel="33" mobLevel="32.0" ground="Gorgon&apos;s Flower Garden" walkFrom="Giran">
 		<teleport town="Hunters Village" x="105846" y="109762" z="-3170" fee="3400" />
 		<teleport town="Giran" x="105918" y="109759" z="-3170" fee="4400" />
 		<teleport town="Oren" x="105884" y="109744" z="-3170" fee="6100" />

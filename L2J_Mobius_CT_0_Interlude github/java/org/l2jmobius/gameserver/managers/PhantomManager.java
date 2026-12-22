@@ -1239,6 +1239,9 @@ public class PhantomManager implements IXmlReader
 		volatile long v2PricedAt; // FPC-716: when V2 last decided its heals (the Classic self heal stays off only within a second or so of it)
 		long hotExpSeen; // its experience at its last kill, for the hot hunting log's exp per kill (both hunts)
 		long hotAdenaSeen = -1; // FPC-740: its adena at its last kill, for the adena it earned live (-1 = not read yet)
+		boolean v2Dry; // FPC-766: a V2 caster that fell under its cast line stays out of fights until it has rested back to DRY_UNTIL_MP_PERCENT
+		long v2RunAt; // FPC-765: when its last V2 run from a losing fight began (wall clock), and from which monster
+		int v2RunTarget;
 		int v2FinishTarget; // FPC-739: the monster it last finished whatever the odds, and since when (wall clock)
 		long v2FinishSince;
 		Location v2Spot;

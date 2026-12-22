@@ -19,6 +19,12 @@ public class CommunityBoardOverridesTest
 		check("_bbshome".equals(CommunityBoardOverrides.homeCommand("_bbshome")), "no home: BBSDefault unchanged");
 		check("_bbstop;home.html".equals(CommunityBoardOverrides.reroute("_bbstop;home.html", "_bbshome")), "no home: stock home command unchanged");
 
+		// FPC-770: the Classic client's tabs with no page of their own.
+		check("_bbsraid".equals(CommunityBoardOverrides.classicTab("_bbsboss")), "Classic boss tab opens the raid boss page");
+		check("_bbstop;dropsearch/main.html".equals(CommunityBoardOverrides.classicTab("_bbssearchtool")), "Classic search tab opens the drop search");
+		check("_bbshome".equals(CommunityBoardOverrides.classicTab("_bbsrank")) && "_bbshome".equals(CommunityBoardOverrides.classicTab("_bbsevent")) && "_bbshome".equals(CommunityBoardOverrides.classicTab("_bbsvoucher")), "other Classic tabs open the home");
+		check("_bbsraid;page;2".equals(CommunityBoardOverrides.classicTab("_bbsraid;page;2")) && "_bbsranked".equals(CommunityBoardOverrides.classicTab("_bbsranked")), "other commands unchanged");
+
 		// Replaced pages refuse their commands and nothing else.
 		CommunityBoardOverrides.replace(StockBoard.BUFFER);
 		CommunityBoardOverrides.replace(StockBoard.MERCHANT);

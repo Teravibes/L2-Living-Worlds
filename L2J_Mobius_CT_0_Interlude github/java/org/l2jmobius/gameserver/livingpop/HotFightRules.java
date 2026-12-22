@@ -99,6 +99,19 @@ public final class HotFightRules
 	public static final long REFUSED_SCAN_MS = 10_000L;
 	/** How long a bot stays away from a spot it left. */
 	public static final long SPOT_AVOID_MS = 3_600_000L;
+	/** FPC-764: the least spread of a fight's damage, as a share of that damage. */
+	public static final double SPREAD_FLOOR = 0.35;
+	/** FPC-764: the most a fight may risk with no potion drunk. */
+	public static final double BARE_PICK_RISK = 0.10;
+	/** FPC-765: a run needs this much more speed than the fastest monster on it. */
+	public static final double RUN_SPEED_MARGIN = 1.05;
+	/** FPC-765: no second run from the same monster within this. */
+	public static final long RUN_AGAIN_MS = 30_000L;
+	/** FPC-771: steps back per monster when the bot is clearly faster (half again its speed), and the usual count. */
+	public static final int KITE_STEPS_SLOW = 6;
+	public static final int KITE_STEPS = 3;
+	/** FPC-771: how much faster than the monster counts as clearly faster. */
+	public static final double KITE_SLOW_RATIO = 1.5;
 	/** The shortest step back worth taking. */
 	public static final int MIN_STEP = 100;
 
@@ -143,7 +156,9 @@ public final class HotFightRules
 	public static double deathChance(double startHp, double hpTaken, double hpVariance, double hpHealed, double potionHeal)
 	{
 		final double room = (startHp + hpHealed + potionHeal) - hpTaken;
-		final double sd = Math.sqrt(Math.max(0, hpVariance));
+		// FPC-764: no fight's damage is surer than SPREAD_FLOOR of itself. The book's spread is that of its own hits only; a live fight adds
+		// a monster that joins, a crit run, a miss streak. Overnight V2 picks summed to 4.5 expected deaths against 1,157 real ones.
+		final double sd = Math.max(Math.sqrt(Math.max(0, hpVariance)), SPREAD_FLOOR * Math.max(0, hpTaken));
 		if (sd <= 0)
 		{
 			return (room <= 0) ? 1.0 : 0.0;
@@ -218,6 +233,60 @@ public final class HotFightRules
 	public static boolean mayPick(double deathChance, Settings settings)
 	{
 		return deathChance <= settings.pickRisk();
+	}
+
+	/**
+	 * FPC-764: potions are a reserve for bad luck, not part of the plan. A fight is started only when, without a single potion, it is still
+	 * unlikely to kill ({@link #BARE_PICK_RISK}). Overnight V2 started 709 fights its own book said cost 100% or more of its HP, counting on
+	 * potions it could not drink fast enough.
+	 * @param deathChance the death chance with its potions (the pick line)
+	 * @param bareDeathChance the death chance with no potion drunk
+	 * @param settings the settings
+	 * @return whether it may start the fight
+	 */
+	public static boolean mayPick(double deathChance, double bareDeathChance, Settings settings)
+	{
+		return mayPick(deathChance, settings) && (bareDeathChance <= BARE_PICK_RISK);
+	}
+
+	/**
+	 * FPC-765: a run only gets away from monsters slower than the runner. From one as fast or faster it is hit in the back all the way and
+	 * hits nothing (overnight a third of the runs ended dead within a minute).
+	 * @param runSpeed the bot's run speed
+	 * @param fastest the run speed of the fastest monster on it
+	 * @return whether running gets it away
+	 */
+	public static boolean outruns(double runSpeed, double fastest)
+	{
+		return runSpeed >= (fastest * RUN_SPEED_MARGIN);
+	}
+
+	/**
+	 * FPC-765: a run from a monster that is still on it when the run ends is not run again for {@link #RUN_AGAIN_MS}: it drinks, heals or
+	 * fights it out (overnight 2,205 runs were followed by five or more more in the same minute).
+	 * @param sinceLastRunMs time since its last run began
+	 * @param sameTarget whether the last run was from this same monster
+	 * @return whether it may run now
+	 */
+	/**
+	 * FPC-771: how many steps back a solo V2 bow user or caster takes from one melee monster. A monster as fast as the bot catches it while
+	 * it steps, so stepping back only throws away shots and casts; a clearly slower one gives room for more.
+	 * @param botSpeed the bot's run speed
+	 * @param monsterSpeed the monster's run speed
+	 * @return steps back, 0 for none
+	 */
+	public static int kiteSteps(double botSpeed, double monsterSpeed)
+	{
+		if (!outruns(botSpeed, monsterSpeed))
+		{
+			return 0;
+		}
+		return (botSpeed >= (monsterSpeed * KITE_SLOW_RATIO)) ? KITE_STEPS_SLOW : KITE_STEPS;
+	}
+
+	public static boolean mayRunAgain(long sinceLastRunMs, boolean sameTarget)
+	{
+		return !sameTarget || (sinceLastRunMs < 0) || (sinceLastRunMs >= RUN_AGAIN_MS);
 	}
 
 	/**

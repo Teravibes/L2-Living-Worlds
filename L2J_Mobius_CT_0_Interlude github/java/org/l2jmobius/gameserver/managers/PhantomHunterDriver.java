@@ -669,7 +669,7 @@ final class PhantomHunterDriver
 				{
 					continue; // still stepping back
 				}
-				if (kiteBack(mage, focus, data, kiteNow))
+				if (PhantomHunterV2.on(data) ? mageSpacing(mage, focus, data, kiteNow) : kiteBack(mage, focus, data, kiteNow))
 				{
 					continue;
 				}
@@ -818,7 +818,38 @@ final class PhantomHunterDriver
 	 */
 	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now)
 	{
-		return kiteBack(mage, focus, data, now, KITE_STEP, false, KITE_TRIGGER_RANGE);
+		return kiteBack(mage, focus, data, now, KITE_STEP, false, KITE_TRIGGER_RANGE, KITE_MAX_STEPS);
+	}
+
+	/**
+	 * Hot hunting 2.0, a solo V2 caster (FPC-771): kites like a bow user. When a melee monster it outruns closes in, it steps back toward
+	 * its casting reach less {@link PhantomPartyManager#ARCHER_RANGE_MARGIN}, more steps against a clearly slower monster
+	 * ({@link HotFightRules#kiteSteps}), along a path geodata allows. A monster as fast as it, or one that shoots or casts, gets no steps.
+	 * @return {@code true} while it steps back (the caller casts nothing this tick: a cast would stop the move)
+	 */
+	private boolean mageSpacing(Player mage, Monster focus, PhantomData data, long now)
+	{
+		if (focus.getPhysicalAttackRange() > ARCHER_MELEE_REACH)
+		{
+			return false; // a monster that shoots or casts: no room to win by stepping back
+		}
+		final int steps = HotFightRules.kiteSteps(mage.getStat().getRunSpeed(), focus.getStat().getRunSpeed());
+		if (steps <= 0)
+		{
+			return false; // it would catch the mage while it steps: cast instead
+		}
+		final PhantomPlaystyleEngine.PlayState play = playStateFor(mage, data);
+		final int reach = PhantomCombatActions.casterReach(mage, play, playRole(mage, data), MAGE_CAST_RANGE);
+		final int step = HotFightRules.archerStep(mage.calculateDistance2D(focus), reach, PhantomPartyManager.ARCHER_RANGE_MARGIN, KITE_STEP);
+		if ((step <= 0) || !kiteBack(mage, focus, data, now, step, true, HotFightRules.archerTrigger(reach, PhantomPartyManager.ARCHER_RANGE_MARGIN), steps))
+		{
+			return false;
+		}
+		if (data.kiteSteps == 1)
+		{
+			HotDecisionLog.note(mage.getName(), mage.getLevel(), HotDecisionLog.Event.STEP_BACK, focus.getName() + " closed in, steps back " + step + " (up to " + steps + " steps)");
+		}
+		return true;
 	}
 
 	/**
@@ -846,9 +877,14 @@ final class PhantomHunterDriver
 		{
 			return false; // a shot or a cast under way is not thrown away for a step (FPC-714)
 		}
+		final int steps = HotFightRules.kiteSteps(archer.getStat().getRunSpeed(), focus.getStat().getRunSpeed());
+		if (steps <= 0)
+		{
+			return false; // FPC-771: a monster as fast as it catches it while it steps: it keeps shooting
+		}
 		final int reach = archer.getPhysicalAttackRange();
 		final int step = HotFightRules.archerStep(archer.calculateDistance2D(focus), reach, PhantomPartyManager.ARCHER_RANGE_MARGIN, KITE_STEP);
-		if ((step <= 0) || !kiteBack(archer, focus, data, now, step, true, HotFightRules.archerTrigger(reach, PhantomPartyManager.ARCHER_RANGE_MARGIN)))
+		if ((step <= 0) || !kiteBack(archer, focus, data, now, step, true, HotFightRules.archerTrigger(reach, PhantomPartyManager.ARCHER_RANGE_MARGIN), steps))
 		{
 			return false;
 		}
@@ -863,8 +899,9 @@ final class PhantomHunterDriver
 	 * One bounded step back from {@code focus}.
 	 * @param step how far
 	 * @param pathChecked whether the whole path must be clear in geodata (not only the end point valid)
+	 * @param maxSteps steps back allowed against this monster
 	 */
-	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now, int step, boolean pathChecked, int trigger)
+	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now, int step, boolean pathChecked, int trigger, int maxSteps)
 	{
 		if ((now < data.nextKiteAt) || (mage.calculateDistance2D(focus) > trigger) || (focus.getTarget() != mage))
 		{
@@ -875,7 +912,7 @@ final class PhantomHunterDriver
 			data.kiteOid = focus.getObjectId();
 			data.kiteSteps = 0;
 		}
-		if (data.kiteSteps >= KITE_MAX_STEPS)
+		if (data.kiteSteps >= maxSteps)
 		{
 			return false; // stand and cast: it has been given its room
 		}
@@ -1845,6 +1882,12 @@ final class PhantomHunterDriver
 		}
 		if (v2)
 		{
+			if ((bestV2 == null) && (best != null) && restHelps && !partyV2)
+			{
+				// FPC-766: a fight its book judged said "fine once rested": it rests, not a pick of a type the book does not know yet taken the
+				// Classic way (overnight 386 of 794 such refusals were followed by such a pick, and 142 by a death within a minute).
+				best = null;
+			}
 			// Phase 2: a scan that finds a fight restarts its held spot's wait; one that finds only fights it would lose even rested counts
 			// toward leaving the spot.
 			_mgr.phantomHunterV2().scanned(phantom, data, (bestV2 != null) || (best != null), refused && !restHelps, now);

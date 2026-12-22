@@ -114,7 +114,7 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	 */
 	public boolean isCommunityBoardCommand(String cmd)
 	{
-		return getHandler(cmd) != null;
+		return getHandler(CommunityBoardOverrides.classicTab(cmd)) != null;
 	}
 	
 	/**
@@ -144,12 +144,13 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 			return;
 		}
 		
-		if (CommunityBoardOverrides.refuses(command))
+		final String tab = CommunityBoardOverrides.classicTab(command); // a Classic client tab with no page of its own (FPC-770)
+		if (CommunityBoardOverrides.refuses(tab))
 		{
 			return; // a module replaced this stock page
 		}
 		
-		final String routed = CommunityBoardOverrides.reroute(command, GeneralConfig.BBS_DEFAULT);
+		final String routed = CommunityBoardOverrides.reroute(tab, GeneralConfig.BBS_DEFAULT);
 		final IParseBoardHandler cb = getHandler(routed);
 		if (cb == null)
 		{

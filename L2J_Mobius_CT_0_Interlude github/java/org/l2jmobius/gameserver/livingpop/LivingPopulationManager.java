@@ -7393,7 +7393,12 @@ public class LivingPopulationManager
 		{
 			return null;
 		}
-		final ZoneCatalog.Zone zone = _catalog.zoneAt(new ZoneCatalog.Point(body.getX(), body.getY(), body.getZ()), 3000);
+		// FPC-769: the zone it hunts in, as its plan names it. The zone nearest its body can be another one (Cruma Tower: Area 5 hunted from the
+		// floor below, nearest Cruma Tower (Lower Floors): Area 4): avoiding only that one left its plan where it was, and two bots
+		// "left" the same spot every two minutes all night. The nearest zone is avoided too when it is another one.
+		final ZoneCatalog.Zone hunted = (bot.getZone() == null) ? null : _catalog.zone(bot.getZone());
+		final ZoneCatalog.Zone near = _catalog.zoneAt(new ZoneCatalog.Point(body.getX(), body.getY(), body.getZ()), 3000);
+		final ZoneCatalog.Zone zone = (hunted != null) ? hunted : near;
 		if ((zone == null) || zone.isStarter() || (ColdLife.questHome(bot, zone, _quests, _catalog) != null))
 		{
 			return null;
@@ -7401,6 +7406,10 @@ public class LivingPopulationManager
 		final long now = LivingClock.now();
 		// No ColdBot lock, as answerSpotDispute: a hot bot's row is not resolved while it is hot, and planNow hands the plan to the resolver.
 		ColdLife.avoidZone(bot, zone.name(), now, HotFightRules.SPOT_AVOID_MS);
+		if ((near != null) && (near != zone) && !near.isStarter() && (ColdLife.questHome(bot, near, _quests, _catalog) == null))
+		{
+			ColdLife.avoidZone(bot, near.name(), now, HotFightRules.SPOT_AVOID_MS);
+		}
 		bot.getDecisions().add(now, null, "Left its hunting spot in " + zone.name() + ": it " + why + ". Stays away for an hour");
 		bot.setUpdatedAt(now);
 		_handoff.planNow(botId);

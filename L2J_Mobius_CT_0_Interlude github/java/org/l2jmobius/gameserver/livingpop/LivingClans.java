@@ -77,6 +77,7 @@ import org.l2jmobius.gameserver.network.serverpackets.PledgeCrest;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeSkillList;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowInfoUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAdd;
+import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListDelete;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
@@ -1093,23 +1094,24 @@ public final class LivingClans
 	/**
 	 * Keeps the level and class each offline bot shows in its clan's member list current: the roster holds what the character row
 	 * said when it joined or when the server started, and a cold bot levels and changes class without a player instance (FPC-559).
-	 * Memory only: the character row is written when the bot plays hot and logs out, as for any player.
+	 * Every clan with a living bot in it, players' clans too (FPC-781: a player's clan window showed its bots at their join or login
+	 * level); the online members' clan windows get the new line at once. Memory only: the character row is written when the bot plays
+	 * hot and logs out, as for any player.
 	 */
 	private void rosterLevels(Map<Long, ColdBot> byChar)
 	{
-		for (ClanRules.Entry entry : new ArrayList<>(_book.entries()))
+		for (Clan clan : ClanTable.getInstance().getClans())
 		{
-			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
-			if (clan == null)
-			{
-				continue;
-			}
 			for (ClanMember member : clan.getMembers())
 			{
 				final ColdBot bot = byChar.get((long) member.getObjectId());
 				if ((bot != null) && !member.isOnline() && ((member.getLevel() != bot.getLevel()) || (member.getClassId() != bot.getClassId())))
 				{
 					member.setOfflineLevelAndClass(bot.getLevel(), bot.getClassId());
+					if (clan.getOnlineMembersCount() > 0)
+					{
+						clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(member));
+					}
 				}
 			}
 		}

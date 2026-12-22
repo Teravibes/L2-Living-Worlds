@@ -417,8 +417,8 @@ final class ClanDeskBoard
 			head(html, w, "Name", "Class", "Lv", "", "Role", "Now", "", "", "");
 			for (Member member : rows.subList(page * ROWS, Math.min(rows.size(), (page + 1) * ROWS)))
 			{
-				html.append("<tr><td height=").append(ROW_H).append('>').append(nameCell(member)).append("</td><td>").append(clean(member.className())).append("</td><td align=right>").append(member.level()).append("</td><td></td><td>").append(member.role()).append("</td><td>").append(dim(cut(member.doing(), 24))).append("</td>");
-				html.append("<td>").append(button("Party", COMMAND + " act party " + member.id() + " " + view.args(), 64, Style.BROWN)).append("</td>");
+				html.append("<tr><td>").append(nameCell(member)).append("</td><td>").append(clean(member.className())).append("</td><td align=right>").append(member.level()).append("</td><td></td><td>").append(member.role()).append("</td><td>").append(dim(cut(member.doing(), 24))).append("</td>");
+				html.append("<td height=").append(ROW_H).append('>').append(button("Party", COMMAND + " act party " + member.id() + " " + view.args(), 64, Style.BROWN)).append("</td>");
 				html.append("<td>").append(button("Raid", COMMAND + " act raid " + member.id() + " " + view.args(), 64, Style.BROWN)).append("</td>");
 				html.append("<td>").append(button("Info", new View(MEMBERS, view.filter(), view.near(), view.page(), member.id()).command(), 64, Style.BLUE)).append("</td></tr>");
 			}
@@ -557,7 +557,7 @@ final class ClanDeskBoard
 			final boolean invite = info.mayInvite() && (info.room() > 0);
 			for (Member member : rows.subList(page * ROWS, Math.min(rows.size(), (page + 1) * ROWS)))
 			{
-				html.append("<tr><td height=").append(ROW_H).append('>').append(nameCell(member)).append("</td><td>").append(clean(member.className())).append("</td><td align=right>").append(member.level()).append("</td><td></td><td>").append(member.role()).append("</td><td>").append(dim(cut(member.doing(), 38))).append("</td><td>");
+				html.append("<tr><td>").append(nameCell(member)).append("</td><td>").append(clean(member.className())).append("</td><td align=right>").append(member.level()).append("</td><td></td><td>").append(member.role()).append("</td><td>").append(dim(cut(member.doing(), 38))).append("</td><td height=").append(ROW_H).append('>');
 				html.append(invite ? button("Invite", COMMAND + " act recruit " + member.id() + " " + view.args(), 90, Style.GREEN) : "&nbsp;").append("</td></tr>");
 			}
 			html.append("</table>");

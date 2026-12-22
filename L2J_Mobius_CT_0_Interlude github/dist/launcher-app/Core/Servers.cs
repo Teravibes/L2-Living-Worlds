@@ -35,20 +35,20 @@ public sealed class Servers
 
         if (_cfg.StartLogin)
         {
-            StartJavaServer(registry, serverExe, "Login Server", _paths.LoginDir, @"..\libs\LoginServer.jar", _paths.LoginJar);
+            StartJavaServer(registry, serverExe, "Login Server", _paths.LoginDir, Path.Combine("..", "libs", "LoginServer.jar"), _paths.LoginJar);
             // Let the login server bind before the game server registers with it.
             System.Threading.Thread.Sleep(3000);
         }
         if (_cfg.StartGame)
         {
-            StartJavaServer(registry, serverExe, GameServerRole, _paths.GameDir, @"..\libs\GameServer.jar", _paths.GameJar);
+            StartJavaServer(registry, serverExe, GameServerRole, _paths.GameDir, Path.Combine("..", "libs", "GameServer.jar"), _paths.GameJar);
         }
     }
 
     private void StartJavaServer(ProcessRegistry registry, string serverExe, string name, string workDir, string jarRelative, string jarFull)
     {
         if (!File.Exists(jarFull))
-            throw new LauncherException($"{name} jar not found at {jarFull} (build with 'ant' and copy the jar into libs\\).");
+            throw new LauncherException($"{name} jar not found at {jarFull} (build with 'ant' and copy the jar into libs).");
 
         var cfgPath = Path.Combine(workDir, "java.cfg");
         var jvmParams = File.Exists(cfgPath) ? File.ReadAllText(cfgPath).Trim() : "";
@@ -67,7 +67,7 @@ public sealed class Servers
         var brainBat = _paths.FindBrainSetup();
         if (brainBat == null)
         {
-            _log("StartBrain=true but setup_brain.bat not found in brain\\ or next to dist\\ - skipping.");
+            _log($"StartBrain=true but {LauncherPaths.BrainSetupName} not found in brain or next to dist - skipping.");
             return;
         }
 
@@ -80,6 +80,16 @@ public sealed class Servers
         // A hidden window would leave the brain running with nothing to see, which
         // looks like it never started. This matches double-clicking setup_brain.bat.
         _log("Launching FPC brain (auto - only if already configured) ...");
+        if (!Platform.IsWindows)
+        {
+            // Linux: no console window to show it in, so the brain runs detached and its output
+            // goes to a log file the player can open (or the Settings brain button shows it live).
+            var brainLog = Path.Combine(_paths.LauncherDir, "logs", "brain.log");
+            var linuxProcess = Platform.StartDetached("/bin/bash", new[] { brainBat, "--auto" }, Path.GetDirectoryName(brainBat)!, brainLog);
+            registry.Register("FPC Brain", linuxProcess, Path.GetFileName(brainBat));
+            _log($"Brain launch requested (PID {linuxProcess.Id}). Its output goes to {brainLog}. Run the brain setup in Settings once to configure it if needed.");
+            return;
+        }
         var process = Proc.StartVisible("cmd.exe", $"/c \"{brainBat}\" --auto", _paths.DistDir);
         registry.Register("FPC Brain", process, Path.GetFileName(brainBat));
         _log($"Brain launch requested (PID {process.Id}). Run setup_brain.bat once to configure it if needed.");
@@ -114,8 +124,31 @@ public sealed class Servers
 
         var clientDir = Path.GetDirectoryName(_cfg.ClientExe) ?? _paths.DistDir;
         _log($"Launching game client: {_cfg.ClientExe}");
-        Proc.StartVisible(_cfg.ClientExe, clientDir);
+        if (Platform.IsWindows)
+            Proc.StartVisible(_cfg.ClientExe, clientDir);
+        else
+            StartLinuxClient(clientDir);
         _log("Game client launched.");
+    }
+
+    // The Interlude client is a Windows program: on Linux it runs through the command in
+    // [client] RunWith (wine by default; a Lutris or Proton command works too). A blank RunWith
+    // starts ClientExe itself, for a script or a native wrapper.
+    private void StartLinuxClient(string clientDir)
+    {
+        var runWith = Platform.SplitCommandLine(_cfg.ClientRunWith);
+        var logFile = Path.Combine(_paths.LauncherDir, "logs", "client.log");
+        if (runWith.Count == 0)
+        {
+            Platform.MakeExecutable(_cfg.ClientExe);
+            Platform.StartDetached(_cfg.ClientExe, Array.Empty<string>(), clientDir, logFile);
+            return;
+        }
+        var exe = runWith[0];
+        if (!exe.Contains('/'))
+            exe = Platform.FindOnPath(exe) ?? throw new LauncherException($"'{runWith[0]}' (the client's Run with command) was not found. Install Wine, or change Run with in settings.");
+        var args = runWith.Skip(1).Append(_cfg.ClientExe).ToList();
+        Platform.StartDetached(exe, args, clientDir, logFile);
     }
 
     // ---- shutdown ----------------------------------------------------------
@@ -259,9 +292,7 @@ public sealed class Servers
         }
 
         var mysqlBin = _paths.ResolveRel(_cfg.MysqlBin);
-        string? adminExe = new[] { "mariadb-admin.exe", "mysqladmin.exe" }
-            .Select(n => Path.Combine(mysqlBin, n))
-            .FirstOrDefault(File.Exists);
+        string? adminExe = Platform.FindTool(mysqlBin, Platform.DbAdminNames);
         if (adminExe == null)
         {
             _log($"[FAIL] MariaDB admin client not found in configured MysqlBin: {mysqlBin}");
@@ -271,6 +302,7 @@ public sealed class Servers
 
         var args = new System.Collections.Generic.List<string> { "-h", _cfg.DbHost, $"--port={port}", "-u", _cfg.DbUser };
         if (!string.IsNullOrEmpty(_cfg.DbPassword)) args.Add($"--password={_cfg.DbPassword}");
+        Platform.AddDbClientOptions(args);
         args.Add("shutdown");
 
         var r = Proc.Run(adminExe, args.ToArray());

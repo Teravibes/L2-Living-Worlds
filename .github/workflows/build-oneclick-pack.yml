@@ -132,13 +132,80 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # The Linux download pack and the Linux launcher (dist/launcher/build-linux-pack.sh). It reuses the
+  # Windows full pack built above (server jars, data, configs) and swaps in a Linux JDK 25, the portable
+  # MariaDB for Linux and the Linux launcher. The patch zip is the same for both systems.
+  build-linux:
+    needs: build-pack
+    if: ${{ success() && (inputs.build != 'patch' || inputs.launcher == true || inputs.launcher == 'true') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "L2J_Mobius_CT_0_Interlude github"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25 for Linux (bundled in the pack)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up .NET SDK 8 (to compile the Linux launcher)
+        if: inputs.launcher == true || inputs.launcher == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Download the Windows full pack
+        if: inputs.build != 'patch'
+        uses: actions/download-artifact@v4
+        with:
+          name: L2J-Offline-OneClick
+          path: winpack
+
+      - name: Build the Linux pack
+        env:
+          BUILD_WHAT: ${{ inputs.build }}
+          BUILD_LAUNCHER: ${{ inputs.launcher }}
+        run: |
+          args=(--out .)
+          if [ "$BUILD_LAUNCHER" = "true" ]; then args+=(--build-launcher); fi
+          if [ "$BUILD_WHAT" = "patch" ]; then
+            args+=(--launcher-only)
+          else
+            args+=(--windows-pack winpack/L2J-Offline-OneClick.zip --jdk "$JAVA_HOME")
+          fi
+          bash dist/launcher/build-linux-pack.sh "${args[@]}"
+
+      - name: Upload the Linux pack
+        if: inputs.build != 'patch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: L2J-Offline-OneClick-Linux
+          path: "L2J_Mobius_CT_0_Interlude github/L2J-Offline-OneClick-Linux.tar.gz"
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload the Linux launcher release
+        if: inputs.launcher == true || inputs.launcher == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LivingWorld-launcher-linux
+          path: |
+            L2J_Mobius_CT_0_Interlude github/LivingWorld-launcher-linux.zip
+            L2J_Mobius_CT_0_Interlude github/launcher-linux-version.txt
+          if-no-files-found: error
+          retention-days: 30
+
   # Publishes the build to the update CDN the launcher reads (see dist/launcher/publish-release.sh).
   # Runs on the Linux runner after the Windows build. Needs these Actions settings on the repo:
   #   secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, DISCORD_RELEASE_WEBHOOK (optional)
   #   variables: R2_BUCKET, UPDATES_BASE_URL (e.g. https://updates.l2livingworlds.space)
   publish:
-    needs: build-pack
-    if: ${{ success() && (inputs.publish == true || inputs.publish == 'true') }}
+    needs: [build-pack, build-linux]
+    if: ${{ !cancelled() && needs.build-pack.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.build-linux.result) && (inputs.publish == true || inputs.publish == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out the publish script

@@ -64,6 +64,14 @@ workflow). Without it a full pack reuses the published launcher after checking i
 The script launchers (`Start-Server.bat`, `Stop-Server.bat`, `launcher.ps1`, `stop.ps1`) stay in the repository as
 developer fallbacks but are not shipped to players. The old `update.ps1` and `scripts\Check-Updates.bat` are gone.
 
+### Linux
+
+Linux players get their own launcher (source in `dist/launcher-linux`, see its README) and their own download,
+`L2J-Offline-OneClick-Linux.tar.gz`, built from the Windows pack by `build-linux-pack.sh` with a Linux JDK 25, the
+portable MariaDB for Linux and `LivingWorldLauncher/LivingWorld`. The player unpacks it and runs
+`Start-LivingWorld.sh` (or `LivingWorldLauncher/LivingWorld`); the launcher then offers a desktop and menu shortcut.
+The game client runs through Wine (Settings, "Run with"). Patches are the same zip as on Windows.
+
 ## B. Run the pack (the player)
 
 1. Unzip `L2J-Offline-OneClick.zip` anywhere.

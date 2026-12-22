@@ -1,0 +1,21 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="LivingWorld.App"
+             RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <!-- The launcher's teal and brass, so text boxes, tick boxes and lists match it. -->
+        <ColorPaletteResources x:Key="Dark"
+                               Accent="#D6B86E"
+                               AltHigh="#0A1315" AltLow="#0A1315" AltMedium="#0A1315" AltMediumHigh="#0A1315" AltMediumLow="#0A1315"
+                               BaseHigh="#E3E9E4" BaseLow="#24352F" BaseMedium="#8FA79E" BaseMediumHigh="#B9C9C1" BaseMediumLow="#5F786F"
+                               ChromeAltLow="#B9C9C1" ChromeBlackHigh="#000000" ChromeBlackLow="#B9C9C1" ChromeBlackMedium="#000000" ChromeBlackMediumLow="#000000"
+                               ChromeDisabledHigh="#24352F" ChromeDisabledLow="#8FA79E" ChromeGray="#5F786F" ChromeHigh="#5F786F"
+                               ChromeLow="#0F1B1D" ChromeMedium="#132121" ChromeMediumLow="#0F1B1D" ChromeWhite="#E3E9E4"
+                               ListLow="#132121" ListMedium="#24352F" RegionColor="#0A1315" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://LivingWorld/Theme.axaml"/>
+  </Application.Styles>
+</Application>

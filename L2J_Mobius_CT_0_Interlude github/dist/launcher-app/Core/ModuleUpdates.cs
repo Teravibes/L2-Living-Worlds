@@ -137,7 +137,7 @@ public static class ModuleUpdates
         string fresh;
         try
         {
-            await Task.Run(() => ZipFile.ExtractToDirectory(zip, unpack, overwriteFiles: true));
+            await Task.Run(() => Platform.ExtractZip(zip, unpack));
             fresh = Path.Combine(unpack, entry.Folder);
             CheckUnpacked(fresh, module, entry);
             var carried = await Task.Run(() => CarrySettings(module.Directory, fresh));

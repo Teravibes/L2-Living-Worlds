@@ -70,11 +70,11 @@ public sealed class Boot
         var problems = new List<string>();
 
         if (Java.Find(_paths, _cfg.JavaHome) == null)
-            problems.Add("Java (JDK 25) not found. Use the bundled pack (it ships Java at dist\\jre\\), set the Java path in settings, or install JDK 25.");
+            problems.Add($"Java (JDK 25) not found. Use the bundled pack (it ships Java at {Path.Combine("dist", "jre")}), set the Java path in settings, or install JDK 25.");
 
-        var mysqldExe = Path.Combine(_paths.ResolveRel(_cfg.MysqlBin), "mysqld.exe");
+        var mysqldExe = Database.ServerExe(_paths.ResolveRel(_cfg.MysqlBin));
         if (!Ports.IsOpen(_cfg.DbPortNumber) && !File.Exists(mysqldExe))
-            problems.Add($"Database engine not found: expected mysqld.exe at {mysqldExe} (fix the DB bin path in settings, or bundle MariaDB).");
+            problems.Add($"Database engine not found: expected {Path.GetFileName(mysqldExe)} at {mysqldExe} (fix the DB bin path in settings, or bundle MariaDB).");
 
         if (_cfg.StartLogin && !File.Exists(_paths.LoginJar))
             problems.Add("LoginServer.jar missing from libs\\ - build with 'ant' and include it in the pack.");

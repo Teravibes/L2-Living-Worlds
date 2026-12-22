@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LivingWorld.ModulesWindow"
+        Title="Modules" Height="620" Width="620"
+        WindowStartupLocation="CenterOwner" CanResize="False"
+        SystemDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent">
+  <Border CornerRadius="10" Background="#0A1315" BorderBrush="#24C9B98A" BorderThickness="1" ClipToBounds="True">
+    <Grid RowDefinitions="42,Auto,*,Auto">
+      <!-- Title bar -->
+      <Grid x:Name="TitleBar" Grid.Row="0" Background="#0B1517">
+        <TextBlock Text="Installed modules" Margin="18,0,0,0" VerticalAlignment="Center"
+                   Foreground="{StaticResource Gold}" FontSize="13" FontWeight="SemiBold"/>
+      </Grid>
+
+      <!-- Trust warning -->
+      <Border Grid.Row="1" Margin="20,14,20,4" Background="#14D6B86E" BorderBrush="#40D6B86E"
+              BorderThickness="1" CornerRadius="6" Padding="12,9">
+        <TextBlock Foreground="{StaticResource Ink}" FontSize="12" TextWrapping="Wrap"
+                   Text="Modules are executable code. Install modules only from sources you trust."/>
+      </Border>
+
+      <!-- Module list -->
+      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="20,6,20,4">
+        <StackPanel>
+          <StackPanel x:Name="ModuleList"/>
+          <TextBlock x:Name="EmptyText" Foreground="{StaticResource InkDim}" FontSize="13"
+                     TextWrapping="Wrap" IsVisible="False" Margin="2,10,0,0"
+                     Text="No modules are installed. Drop a module folder into game/modules and it will appear here."/>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Footer -->
+      <Border Grid.Row="3" Background="#0B1517" BorderBrush="#24C9B98A" BorderThickness="0,1,0,0">
+        <Grid Margin="20,12">
+          <TextBlock x:Name="RestartNote" VerticalAlignment="Center" Foreground="{StaticResource Gold}"
+                     FontSize="12" IsVisible="False" TextWrapping="Wrap" Margin="0,0,90,0"
+                     Text="Changes apply the next time you start the server."/>
+          <Button x:Name="CloseButton" HorizontalAlignment="Right" Classes="btn" Content="Close"/>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

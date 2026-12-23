@@ -66,7 +66,15 @@ import org.l2jmobius.gameserver.model.conditions.Condition;
 import org.l2jmobius.gameserver.model.conditions.ConditionLogicAnd;
 import org.l2jmobius.gameserver.model.conditions.ConditionLogicNot;
 import org.l2jmobius.gameserver.model.conditions.ConditionLogicOr;
+import org.l2jmobius.gameserver.model.conditions.ConditionPlayerCallPc;
+import org.l2jmobius.gameserver.model.conditions.ConditionPlayerCanCreateBase;
+import org.l2jmobius.gameserver.model.conditions.ConditionPlayerCanCreateOutpost;
+import org.l2jmobius.gameserver.model.conditions.ConditionPlayerCanResurrect;
+import org.l2jmobius.gameserver.model.conditions.ConditionPlayerCanSummon;
+import org.l2jmobius.gameserver.model.conditions.ConditionPlayerCanSummonSiegeGolem;
 import org.l2jmobius.gameserver.model.conditions.ConditionPlayerCanSweep;
+import org.l2jmobius.gameserver.model.conditions.ConditionPlayerCanTakeCastle;
+import org.l2jmobius.gameserver.model.conditions.ConditionTargetMyPartyExceptMe;
 import org.l2jmobius.gameserver.model.events.EventType;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureAttack;
 import org.l2jmobius.gameserver.model.events.holders.actor.creature.OnCreatureDeath;
@@ -1127,8 +1135,9 @@ public class CombatRecorderModule implements GameModule
 
 	private static boolean sendsMessages(Condition condition)
 	{
-		if (condition instanceof ConditionPlayerCanSweep)
+		if ((condition instanceof ConditionPlayerCanSweep) || (condition instanceof ConditionPlayerCanTakeCastle) || (condition instanceof ConditionPlayerCanCreateBase) || (condition instanceof ConditionPlayerCanCreateOutpost) || (condition instanceof ConditionPlayerCanSummonSiegeGolem) || (condition instanceof ConditionPlayerCanSummon) || (condition instanceof ConditionPlayerCanResurrect) || (condition instanceof ConditionPlayerCallPc) || (condition instanceof ConditionTargetMyPartyExceptMe))
 		{
+			// These native checks write to the player's chat when they fail (Seal of Ruler, Headquarters, Resurrection ...).
 			return true;
 		}
 		if (condition instanceof ConditionLogicNot)
@@ -1165,7 +1174,7 @@ public class CombatRecorderModule implements GameModule
 			}
 			if (sendsMessages(skill.getCastConditions()))
 			{
-				// Sweeper's native check tells the player "target not spoiled" / "incorrect target"; never run it here.
+				// These native checks tell the player why they fail (Sweeper, Seal of Ruler, ...); never run them here.
 				return "unknown";
 			}
 			final PhantomCombatPolicy.Availability availability = PhantomCombatActions.availability(player, on, skill, player.getCharges());

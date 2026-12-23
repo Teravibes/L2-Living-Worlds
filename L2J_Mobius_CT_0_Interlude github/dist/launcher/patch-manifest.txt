@@ -543,7 +543,7 @@ game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
 game/data/scripts/handlers/chat/commands/admin/AdminSkill.java
 # Tester bug fixes (2026-12-21): Kendrew and Eldon mercenary ticket lists, Haste Potion 1062, Hot Spring Sulfur and
 # Fishing Potion item data, Looted Goods boxes, Rainbow Springs gourd swap and sulfur, quest drop multiplier in ten
-# capped farm quests (Q624 and Q645 are already listed above). The combat-recorder files above carry 0.1.6.
+# capped farm quests (Q624 and Q645 are already listed above). The combat-recorder files above carry 0.1.7.
 game/data/buylists/0355573.xml
 game/data/buylists/0352764.xml
 game/data/stats/items/01000-01099.xml
@@ -650,3 +650,4 @@ game/data/scripts/ai/others/CastleDefendTeleporter/third_group_3.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_4.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_5.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_no.html
+# Combat recorder 0.1.7 (FPC-863): no more "Seal of Ruler cannot be used" on every hit. module.json and CombatRecorderModule.java are already listed above.

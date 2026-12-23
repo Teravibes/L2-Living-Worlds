@@ -20,9 +20,13 @@ package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.managers.ZoneManager;
@@ -104,7 +108,13 @@ public final class FishingSpots
 		{-0.7071, -0.7071}
 	};
 
+	/** The spots tried around one town, nearest first, before it counts as having none. */
+	private static final int MAX_TRIED = 60;
+	/** The plans one walk to a spot may take: a long way is walked in partial plans. */
+	private static final int MAX_PLANS = 8;
+
 	private static volatile List<Spot> _spots;
+	private static final Map<ZoneCatalog.Point, Optional<Spot>> _byTown = new ConcurrentHashMap<>(); // a town's arrival point -> its spot, worked out on first use
 	
 	private FishingSpots()
 	{
@@ -135,6 +145,56 @@ public final class FishingSpots
 		return best;
 	}
 	
+	/**
+	 * The spot a bot leaving a town goes to: the nearest one it can walk to. The nearest by distance can lie under a cliff (Dion, Rune, the Orc and
+	 * Dwarven villages), where a live bot stopped some hundred units short and stood with no rod (FPC-861). Worked out once per town.
+	 * @param town the town's arrival point
+	 * @param range how far from it to look
+	 * @return the spot, or null when the town has none it can walk to
+	 */
+	public static Spot forTown(ZoneCatalog.Point town, int range)
+	{
+		final List<Spot> spots = spots();
+		if (spots.isEmpty())
+		{
+			return null;
+		}
+		return _byTown.computeIfAbsent(town, from -> Optional.ofNullable(walkable(spots, new HotColdHandoff.GeoTerrain(0), from, range))).orElse(null);
+	}
+
+	/** @return the nearest of the spots within the range that a walk from the point gets to, or null when there is none */
+	static Spot walkable(List<Spot> spots, LivingRoute.Terrain terrain, ZoneCatalog.Point from, int range)
+	{
+		return spots.stream().filter(spot -> distance(from, spot) <= range).sorted(Comparator.comparingDouble(spot -> distance(from, spot))).limit(MAX_TRIED).filter(spot -> walks(terrain, from, spot)).findFirst().orElse(null);
+	}
+
+	/** @return whether a bot walking as a live one does (plan by plan, on from the end of a partial one) gets to the spot */
+	private static boolean walks(LivingRoute.Terrain terrain, ZoneCatalog.Point from, Spot spot)
+	{
+		final ZoneCatalog.Point to = new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
+		ZoneCatalog.Point here = from;
+		for (int i = 0; i < MAX_PLANS; i++)
+		{
+			final double left = distance(here, spot);
+			if (left <= HotColdHandoff.ARRIVE_RANGE)
+			{
+				return true;
+			}
+			final List<ZoneCatalog.Point> route = LivingRoute.plan(terrain, here, to);
+			if ((route == null) || route.isEmpty() || (distance(route.getLast(), spot) >= left))
+			{
+				return false; // no nearer from here
+			}
+			here = route.getLast();
+		}
+		return distance(here, spot) <= HotColdHandoff.ARRIVE_RANGE;
+	}
+
+	private static double distance(ZoneCatalog.Point from, Spot spot)
+	{
+		return HandoffPolicy.planarDistance(from.x(), from.y(), spot.x(), spot.y());
+	}
+
 	private static List<Spot> spots()
 	{
 		List<Spot> spots = _spots;

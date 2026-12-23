@@ -142,7 +142,7 @@ public class HotColdHandoff
 	private static final long ORPHAN_SWEEP_MS = 30_000L;
 
 	// Phase 5 hot travel. A walking leg ends when the live character is this close to its target.
-	private static final double ARRIVE_RANGE = 250.0;
+	static final double ARRIVE_RANGE = 250.0;
 	// Each move order covers at most this much of a long walk, so pathfinding only ever solves a short hop. A target
 	// within DIRECT_WALK_RANGE is walked to in one order. When the straight heading is blocked, headings turned to either
 	// side and shorter hops are tried.
@@ -1041,7 +1041,7 @@ public class HotColdHandoff
 			final String activity = bot.getActivity();
 			final org.l2jmobius.gameserver.model.WorldObject aim = player.getTarget();
 			final double targetHp = ((aim != null) && aim.isCreature()) ? ((org.l2jmobius.gameserver.model.actor.Creature) aim).getCurrentHp() : -1;
-			final boolean onWayToWater = ColdLife.FISHING.equals(activity) && !org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isLivingFishing(player); // FPC-799: a fishing bot stands still only once its rod is out; the walk to the water is watched
+			final boolean onWayToWater = onWayToWater(activity, player); // FPC-799: a fishing bot stands still only once its rod is out; the walk to the water is watched
 			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity) && !onWayToWater) || org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isDormant(player); // dormant: no player near, rightly parked
 			final long dx = player.getX() - entry._watchX;
 			final long dy = player.getY() - entry._watchY;
@@ -2213,7 +2213,7 @@ public class HotColdHandoff
 				{
 					final Player player = entry._player;
 					final ColdBot bot = entry._bot;
-					if ((player == null) || (bot == null) || (entry._applied == null) || !walksBetweenScans(bot.getActivity()) || held(bot.getId()) || (World.getInstance().findObject(player.getObjectId()) == null))
+					if ((player == null) || (bot == null) || (entry._applied == null) || !walksBetweenScans(bot, player) || held(bot.getId()) || (World.getInstance().findObject(player.getObjectId()) == null))
 					{
 						continue;
 					}
@@ -2221,7 +2221,7 @@ public class HotColdHandoff
 					{
 						synchronized (bot)
 						{
-							if ((_hot.get(bot.getId()) == entry) && !_partied.contains(bot.getId()) && walksBetweenScans(bot.getActivity()))
+							if ((_hot.get(bot.getId()) == entry) && !_partied.contains(bot.getId()) && walksBetweenScans(bot, player))
 							{
 								// Where it stands, for a decision taken in this step (the refresh captures the rest).
 								if (!player.isInsideZone(ZoneId.CLAN_HALL)) // in its clan's hall the row keeps the town's arrival point it left from
@@ -2247,10 +2247,17 @@ public class HotColdHandoff
 		});
 	}
 
-	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
-	private static boolean walksBetweenScans(String activity)
+	/** @return whether this live bot is still on its way to its fishing spot: on a fishing trip with no rod out yet (FPC-859) */
+	private static boolean onWayToWater(String activity, Player player)
 	{
-		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.MAMMON.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.VILLAGE_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity) || ColdLife.RACE_TRACK.equals(activity);
+		return ColdLife.FISHING.equals(activity) && !PhantomManager.getInstance().isLivingFishing(player);
+	}
+
+	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
+	private static boolean walksBetweenScans(ColdBot bot, Player player)
+	{
+		final String activity = bot.getActivity();
+		return onWayToWater(activity, player) || ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.MAMMON.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.VILLAGE_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity) || ColdLife.RACE_TRACK.equals(activity);
 	}
 
 	/** Shows the live bots to real players in the party matching window (waiting list and rooms). Game thread. */
@@ -2545,7 +2552,7 @@ public class HotColdHandoff
 		}
 
 		final TravelLeg leg = bot.getLeg();
-		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.MAMMON.equals(activity);
+		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.MAMMON.equals(activity) || onWayToWater(activity, player); // FPC-859: it fights back on the way to the water too
 		if (walking && phantoms.isLivingEngaged(player))
 		{
 			// Attacked on the road: fight back like a player would, for a while, then carry on even if still harassed

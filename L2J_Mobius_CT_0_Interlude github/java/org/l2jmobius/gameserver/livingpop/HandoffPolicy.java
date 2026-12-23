@@ -47,6 +47,31 @@ public final class HandoffPolicy
 	}
 
 	/**
+	 * Every scan reads a live bot's place back into its row and moves its leg to where it stands. A fishing trip is a stay at a spot by the
+	 * water which a live bot first has to walk to, so its leg is left alone (FPC-859).
+	 * @param activity the bot's activity
+	 * @return whether the leg stays as it was set
+	 */
+	public static boolean keepsLegWhileLive(String activity)
+	{
+		return ColdLife.FISHING.equals(activity);
+	}
+
+	/**
+	 * One roll for a fishing trip per departure from town. A cold bot's departure is its leg's start; a live walker's leg is set again on every
+	 * scan, so its start is no mark: it rolled anew on each pass, all the way to its hunting ground (FPC-860). Live, any roll since it was last
+	 * seen off the road counts.
+	 * @param rolledFor the leg start it was rolled for since it was last off the road, or null for none
+	 * @param legStart its leg's start now
+	 * @param hot whether it is live
+	 * @return whether this departure was rolled already
+	 */
+	public static boolean fishingRolled(Long rolledFor, long legStart, boolean hot)
+	{
+		return (rolledFor != null) && (hot || (rolledFor.longValue() == legStart));
+	}
+
+	/**
 	 * Planar (x/y) distance between two points. The handoff ignores z on purpose: a player and a bot on stacked geodata
 	 * layers at the same map spot should still count as together.
 	 * @param x1 first x

@@ -416,7 +416,12 @@ public class HotColdHandoff
 		@Override
 		public String shortOfSupplies(long botId, Player player)
 		{
-			return HotColdHandoff.shortOfSupplies(player);
+			final String why = HotColdHandoff.shortOfSupplies(player);
+			if (why != null)
+			{
+				_raidShort.add(botId); // FPC-862: not planned for a live raid again until it has restocked
+			}
+			return why;
 		}
 
 		@Override
@@ -1585,13 +1590,56 @@ public class HotColdHandoff
 		return true;
 	}
 
-	/** FPC-858: @return why a live raid member is short of supplies (too few shots of its kind, a heavy death penalty), or null when it is fit */
+	/** FPC-862: bots found short of supplies for a live raid; the raid director leaves them out until they have restocked ({@link #raidShort}). */
+	private final Set<Long> _raidShort = ConcurrentHashMap.newKeySet();
+
+	/**
+	 * FPC-862: whether a bot found short of supplies on arrival at a live raid is still short, so the director does not plan it again (Quoreth, a
+	 * healer with no shots, was planned for two raids in ten minutes and called both off). A live one is read from its character, a cold one from its
+	 * row (its shots of its kind and its death penalty). Once it is fit it is planned as any other.
+	 */
+	public boolean raidShort(ColdBot bot)
+	{
+		final long id = bot.getId();
+		if (!_raidShort.contains(id))
+		{
+			return false;
+		}
+		final HotEntry entry = _hot.get(id);
+		final Player player = (entry == null) ? null : entry._player;
+		final boolean still;
+		if ((player != null) && !player.isDead())
+		{
+			still = shortOfSupplies(player) != null;
+		}
+		else
+		{
+			synchronized (bot)
+			{
+				still = (bot.getCarriedState().penalty() >= RAID_MAX_PENALTY) || (!ZoneCombat.isHealer(bot.getClassId()) && (bot.getSoulshots() < RAID_MIN_SHOTS));
+			}
+		}
+		if (!still)
+		{
+			_raidShort.remove(id);
+		}
+		return still;
+	}
+
+	/**
+	 * FPC-858: @return why a live raid member is short of supplies (too few shots of its kind, a heavy death penalty), or null when it is fit. FPC-862
+	 * (owner decision 2026-12-23): a healer goes without spiritshots; the live check counts its slower heals instead.
+	 */
 	static String shortOfSupplies(Player player)
 	{
 		final int penalty = player.getDeathPenaltyBuffLevel();
 		if (penalty >= RAID_MAX_PENALTY)
 		{
 			return "death penalty level " + penalty;
+		}
+		if (ZoneCombat.isHealer(player.getPlayerClass().getId()))
+		{
+			return null;
 		}
 		final long shots = PhantomManager.getInstance().captureLivingConsumables(player)[0];
 		if (shots < RAID_MIN_SHOTS)

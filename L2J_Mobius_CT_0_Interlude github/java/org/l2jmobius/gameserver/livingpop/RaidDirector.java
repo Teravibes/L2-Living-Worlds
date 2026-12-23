@@ -302,6 +302,12 @@ public final class RaidDirector
 		{
 		}
 
+		/** FPC-862: @return whether the bot was found short of supplies at a live raid and has not restocked since */
+		default boolean raidShort(ColdBot bot)
+		{
+			return false;
+		}
+
 		/** FPC-858: @return the members of the live raid on this boss that the director must replace, keep or drop (bot id to why) */
 		default Map<Long, String> hotRaidMissing(int bossId)
 		{
@@ -1264,7 +1270,9 @@ public final class RaidDirector
 			final boolean unarmed = (bot.getGear() != null) && (ColdLife.gearOf(bot).get(LivingGear.Slot.WEAPON) == null);
 			// FPC-848: a raid fought live takes nobody under the boss's level (a level 25 healer and a level 29 tank went at a level 30 boss).
 			final boolean underBoss = liveRules && (bot.getLevel() < boss.level());
-			RaidPlanner.Member member = (unarmed || underBoss || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
+			// FPC-862: a bot that came short of supplies to a live raid is left out of the next ones until it has restocked.
+			final boolean shortOf = liveRules && host.raidShort(bot);
+			RaidPlanner.Member member = (unarmed || underBoss || shortOf || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
 			if ((member != null) && liveRules && (member.seat() == RaidPlanner.Seat.TANK) && (bot.getGear() != null) && !tankGeared(ColdLife.gearOf(bot)))
 			{
 				member = member.withSeat(RaidPlanner.Seat.DAMAGE); // FPC-849: no shield or heavy armor: it deals damage, another tank leads

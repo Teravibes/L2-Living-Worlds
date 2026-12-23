@@ -1720,7 +1720,7 @@ final class LivingPopulationRaidRuntime
 				final double respawn = (scripted >= 0.0) ? scripted : org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.containsKey(minion.getId()) ? org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.get(minion.getId()) : (raid ? (org.l2jmobius.gameserver.config.NpcConfig.RAID_MINION_RESPAWN_TIMER / 1000.0) : 0.0);
 				// A minion its boss's script keeps on healing (Queen Ant's nurses: disableCoreAI, heals only) does not hit.
 				final double healEach = scriptHealPerSecond(template.getId(), minion.getId());
-				strikes.add(new RaidPlanner.Strike((healEach > 0.0) ? 0.0 : pAtk(minionTemplate, raid), minion.getCount() * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, minion.getCount() * minionTemplate.getBaseHpMax(), respawn, minion.getCount() * healEach));
+				strikes.add(minionStrike(minionTemplate, minion.getCount(), raid, respawn, healEach));
 			}
 		}
 		// Minions a grand boss's script spawns on its own, beside the template's privates (ai/bosses Core, Orfen).
@@ -1734,6 +1734,44 @@ final class LivingPopulationRaidRuntime
 		}
 		strikes.addAll(skillStrikes(template, pAtk(template, raid), mAtk(template, raid), skillSeconds, skill -> 1, false, (body == null) ? LivingPopulationManager::templateCycleSeconds : skill -> RaidPlanner.cycleMs(ColdRotation.reuseMs(body, skill), ColdRotation.castMs(body, skill)) / 1000.0));
 		return strikes;
+	}
+
+	/**
+	 * A group of minions as one strike (FPC-862): a melee group's plain hits fall on the tank that holds it; a ranged group shoots whom it picks, so its
+	 * plain hits count on every member (the planner's area terms) while it stands. Its damage skills count too, each once per its cycle (reuse and cast
+	 * time) per minion: a melee one's single target skills on the tank, a ranged one's, and any area skill, on every member. Before FPC-862 the
+	 * minions' skills were left out and every minion was held by the tank.
+	 */
+	static RaidPlanner.Strike minionStrike(NpcTemplate minionTemplate, int count, Boolean raid, double respawn, double healEach)
+	{
+		final double hitsPerSecond = count * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0);
+		final double pAtk = (healEach > 0.0) ? 0.0 : pAtk(minionTemplate, raid);
+		final boolean ranged = HotRaidParties.rangedMinion(minionTemplate);
+		double tankRate = ranged ? 0.0 : (pAtk * hitsPerSecond); // attack power a second on the tank
+		double areaRate = ranged ? (pAtk * hitsPerSecond) : 0.0; // attack power a second on every member
+		if (healEach <= 0.0)
+		{
+			final double mAtk = mAtk(minionTemplate, raid);
+			for (org.l2jmobius.gameserver.model.skill.Skill skill : minionTemplate.getSkills().values())
+			{
+				if (skill.isPassive() || !skill.isDamage() || (skill.getPower() <= 0.0))
+				{
+					continue;
+				}
+				final double perSecond = count / Math.max(1.0, LivingPopulationManager.templateCycleSeconds(skill));
+				final double power = skill.isMagic() ? ((91.0 / 70.0) * Math.sqrt(Math.max(1.0, mAtk)) * skill.getPower()) : (pAtk + skill.getPower());
+				if (ranged || skill.isAOE() || (skill.getCastRange() > 300))
+				{
+					areaRate += power * perSecond;
+				}
+				else
+				{
+					tankRate += power * perSecond;
+				}
+			}
+		}
+		final double hp = count * minionTemplate.getBaseHpMax();
+		return new RaidPlanner.Strike((hitsPerSecond > 0.0) ? (tankRate / hitsPerSecond) : 0.0, hitsPerSecond, false, hp, respawn, count * healEach, 0.0, areaRate, 0.0);
 	}
 
 	static List<RaidPlanner.Strike> skillStrikes(NpcTemplate template, double pAtk, double mAtk, double skillSeconds, java.util.function.ToIntFunction<org.l2jmobius.gameserver.model.skill.Skill> count, boolean againstMDef, java.util.function.ToDoubleFunction<org.l2jmobius.gameserver.model.skill.Skill> cycleSeconds)
@@ -2670,6 +2708,12 @@ final class LivingPopulationRaidRuntime
 		public void hotRaidDone(int bossId)
 		{
 			_host.handoff().endHotRaid(bossId);
+		}
+
+		@Override
+		public boolean raidShort(ColdBot bot)
+		{
+			return _host.handoff().raidShort(bot);
 		}
 
 		@Override

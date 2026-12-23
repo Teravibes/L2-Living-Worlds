@@ -20,6 +20,7 @@ package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,6 +35,7 @@ import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo;
+import org.l2jmobius.gameserver.model.actor.instance.Monster;
 
 /**
  * Hot raid parties (HotRaids in module.ini, experimental, off by default). A raid party the {@link RaidDirector} sends after a world raid boss is
@@ -1626,13 +1628,15 @@ public final class HotRaidParties
 				continue;
 			}
 			double best = 0.0;
+			// FPC-862: a spiritshot casts a magic skill 30% faster (Creature: 0.7 of the cast time); a healer without shots heals that much slower.
+			final double castShare = (PhantomManager.getInstance().captureLivingConsumables(player)[0] > 0) ? 0.7 : 1.0;
 			for (org.l2jmobius.gameserver.model.skill.Skill skill : player.getAllSkills())
 			{
 				if (skill.isPassive() || (skill.getCastRange() <= 0) || !skill.hasEffectType(org.l2jmobius.gameserver.model.effects.EffectType.HEAL))
 				{
 					continue;
 				}
-				final double seconds = Math.max(1.0, (skill.getHitTime() + skill.getReuseDelay()) / 1000.0);
+				final double seconds = Math.max(1.0, ((skill.getHitTime() * (skill.isMagic() ? castShare : 1.0)) + skill.getReuseDelay()) / 1000.0);
 				best = Math.max(best, LivingPopulationRaidRuntime.healPower(skill) / seconds);
 			}
 			heal += best;
@@ -1642,8 +1646,152 @@ public final class HotRaidParties
 		{
 			return "live check failed: " + numbers + " (needs " + Math.round(LIVE_TANK_SECONDS) + " s and heals at least the hits)";
 		}
-		LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": live check passed: " + numbers + ".");
+		final String minions = minionCheck(run, leader, load, heal);
+		if (minions.startsWith("!"))
+		{
+			return "live check failed: " + numbers + "; " + minions.substring(1);
+		}
+		LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": live check passed: " + numbers + minions + ".");
 		return null;
+	}
+
+	/** FPC-862: a minion that shoots from afar (a bow, or an attack reach past melee): no tank holds its shots, it picks whom it hits. */
+	public static boolean rangedMinion(org.l2jmobius.gameserver.model.actor.templates.NpcTemplate template)
+	{
+		return (template != null) && ((template.getBaseAttackType() == org.l2jmobius.gameserver.model.item.type.WeaponType.BOW) || (template.getBaseAttackRange() > 300));
+	}
+
+	/** FPC-862: a minion with a damage skill of its own (Sebek's Priest's BOSS Power Shot, 7407 power), or a caster one. */
+	public static boolean skillMinion(org.l2jmobius.gameserver.model.actor.templates.NpcTemplate template)
+	{
+		if (template == null)
+		{
+			return false;
+		}
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : template.getSkills().values())
+		{
+			if (!skill.isPassive() && skill.isDamage() && (skill.getPower() > 0.0))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * FPC-862: how dangerous a raid minion is to the party, for its kill order: a damage skill counts 2, shooting from afar 1. The party clears the
+	 * most dangerous first (at Sebek 2026-12-23 the damage dealers hit the two Fanatics while the three Priests' Power Shots killed the tank and the
+	 * healer). 0: a plain melee minion the tank holds.
+	 */
+	public static int minionDanger(org.l2jmobius.gameserver.model.actor.templates.NpcTemplate template)
+	{
+		return (skillMinion(template) ? 2 : 0) + (rangedMinion(template) ? 1 : 0);
+	}
+
+	/** FPC-862: how long the leader must hold the boss and its minions together, with the heals, while the party clears the minions. */
+	static final double LIVE_MINION_HOLD_SECONDS = 30.0;
+
+	/**
+	 * FPC-862: the boss's minions in the live check, read from the game as the boss's hits are. A melee minion's plain hits fall on the leader that
+	 * holds it; a ranged one (a bow) shoots whom it picks; damage skills count once per their cycle (reuse and cast time), a ranged or long reach one
+	 * on whom it picks. It fails when one skill hit kills a member outright (Sebek's Priest's Power Shot did 2401 and 2655 to an Oracle at Sebek
+	 * 2026-12-23), when the leader does not last {@link #LIVE_MINION_HOLD_SECONDS} under the boss and the melee minions with the heals, or when
+	 * a member the ranged ones all pick lasts under {@link #LIVE_TANK_SECONDS} with the heals.
+	 * @param bossLoad the boss's own HP a second on the leader
+	 * @param heal the healers' HP a second
+	 * @return "!" and why it fails, else the minions' numbers for the passed line ("" with no minions)
+	 */
+	private static String minionCheck(Run run, Player leader, double bossLoad, double heal)
+	{
+		if (!(run._boss instanceof Monster) || !((Monster) run._boss).hasMinions())
+		{
+			return "";
+		}
+		final List<Player> members = new ArrayList<>();
+		for (Player player : run._players)
+		{
+			if (!player.isDead() && !run._lost.contains(player.getObjectId()))
+			{
+				members.add(player);
+			}
+		}
+		if (!members.contains(leader))
+		{
+			members.add(leader);
+		}
+		double tankMinions = 0.0; // melee minions on the leader, HP a second
+		final Map<Player, Double> picked = new HashMap<>(); // ranged hits and skills a second, if every ranged minion picks this member
+		int count = 0;
+		for (Monster minion : ((Monster) run._boss).getMinionList().getSpawnedMinions())
+		{
+			if ((minion == null) || minion.isDead())
+			{
+				continue;
+			}
+			count++;
+			final boolean ranged = rangedMinion(minion.getTemplate());
+			for (Player member : members)
+			{
+				final double everyMs = Math.max(300.0, org.l2jmobius.gameserver.model.stats.Formulas.calcPAtkSpd(minion, member, minion.getPAtkSpd()));
+				final double plain = ((76.0 * minion.getPAtk(member)) / Math.max(1.0, member.getPDef(minion))) * (1000.0 / everyMs);
+				double onMember = ranged ? plain : 0.0;
+				if (!ranged && (member == leader))
+				{
+					tankMinions += plain;
+				}
+				for (org.l2jmobius.gameserver.model.skill.Skill skill : minion.getTemplate().getSkills().values())
+				{
+					if (skill.isPassive() || !skill.isDamage() || (skill.getPower() <= 0.0))
+					{
+						continue;
+					}
+					final boolean reaches = ranged || skill.isAOE() || (skill.getCastRange() > 300);
+					if (!reaches && (member != leader))
+					{
+						continue;
+					}
+					final double hit = skill.isMagic() ? org.l2jmobius.gameserver.model.stats.Formulas.calcMagicDam(minion, member, skill, (byte) 0, false, false, false) : org.l2jmobius.gameserver.model.stats.Formulas.calcPhysDam(minion, member, skill, (byte) 0, false, false);
+					if (hit >= member.getMaxHp())
+					{
+						return "!" + minion.getName() + "'s " + skill.getName() + " would hit " + member.getName() + " for about " + Math.round(hit) + " (" + member.getMaxHp() + " HP)";
+					}
+					final double perSecond = hit / Math.max(1.0, LivingPopulationManager.templateCycleSeconds(skill));
+					if (reaches)
+					{
+						onMember += perSecond;
+					}
+					else
+					{
+						tankMinions += perSecond;
+					}
+				}
+				picked.merge(member, onMember, Double::sum);
+			}
+		}
+		if (count == 0)
+		{
+			return "";
+		}
+		final double tankAll = bossLoad + tankMinions + picked.getOrDefault(leader, 0.0);
+		final double tankLasts = (heal >= tankAll) ? Double.POSITIVE_INFINITY : (leader.getMaxHp() / (tankAll - heal));
+		if (tankLasts < LIVE_MINION_HOLD_SECONDS)
+		{
+			return "!with its " + count + " minions up " + leader.getName() + " takes about " + Math.round(tankAll) + " HP/s and lasts " + Math.round(tankLasts) + " s with the heals (needs " + Math.round(LIVE_MINION_HOLD_SECONDS) + " s)";
+		}
+		for (Map.Entry<Player, Double> entry : picked.entrySet())
+		{
+			final Player member = entry.getKey();
+			if ((member == leader) || (entry.getValue() <= heal))
+			{
+				continue;
+			}
+			final double lasts = member.getMaxHp() / (entry.getValue() - heal);
+			if (lasts < LIVE_TANK_SECONDS)
+			{
+				return "!the boss's ranged minions would put about " + Math.round(entry.getValue()) + " HP/s on " + member.getName() + ", who lasts " + Math.round(lasts) + " s with the heals (needs " + Math.round(LIVE_TANK_SECONDS) + " s)";
+			}
+		}
+		return "; with its " + count + " minions up the leader takes about " + Math.round(tankAll) + " HP/s";
 	}
 
 	/** @return how far the living members are under the ready line, in HP and MP percent points added up (FPC-838) */

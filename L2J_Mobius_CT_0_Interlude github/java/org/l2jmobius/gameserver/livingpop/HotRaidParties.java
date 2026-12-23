@@ -136,6 +136,8 @@ public final class HotRaidParties
 	static final double PULL_LEADER_LOW = 40.0;
 	/** FPC-827: how long the opening of a live fight is written to the log, from its first hit. */
 	static final long TRACE_MS = 30_000L;
+	/** FPC-865: after the opening window, a trace snapshot this often until the fight ends. */
+	static final long TRACE_SNAPSHOT_MS = 60_000L;
 	/** An aggressive monster counts as near the fight when the boss, the staging point or the walk between them is within its aggro range plus this. */
 	static final int CLEAR_MARGIN = 300;
 	/** Monsters further than this from the boss are never cleared. */
@@ -224,6 +226,8 @@ public final class HotRaidParties
 		volatile int _killX, _killY; // where the boss died, for the drop count (FPC-820)
 		volatile long _traceFrom; // FPC-827: the first hit of the opening (0: none yet), the trace runs TRACE_MS from it
 		volatile boolean _traced; // its listeners are on the party and the boss
+		volatile long _snapAt; // FPC-865: the last trace snapshot after the opening window (one a minute for the whole fight)
+		volatile double _minionTank; // FPC-865: the spawned minions' HP a second on the leader, from the live check's minion part
 		final boolean _healerPlanned; // FPC-834: the plan had a healer; no pull without one alive and able to heal
 		volatile long _engagedAt; // FPC-832: when the boss first turned on the party during the drag (0: not yet)
 		volatile long _offTankSince; // FPC-832: since when the boss has been on a member other than the leader during the drag (0: it is not)
@@ -1409,14 +1413,20 @@ public final class HotRaidParties
 	/** FPC-827: once per tick in the trace window, where everyone stands. */
 	private static void traceSnapshot(Run run, long wall)
 	{
-		if ((run._traceFrom != 0L) && ((wall - run._traceFrom) > TRACE_MS))
-		{
-			stopTrace(run); // FPC-837: the listeners go once the window is over
-			return;
-		}
 		if ((run._traceFrom == 0L) || (run._leader == null))
 		{
 			return;
+		}
+		// FPC-865: past the opening window the trace goes on with one snapshot a minute for the whole fight (Rayito 2026-12-23 was lost after
+		// 6 minutes, long after the 30 s trace had stopped). Hits and casts are only logged in the window; deaths always are. The listeners go
+		// when the run ends (finish, clear).
+		if ((wall - run._traceFrom) > TRACE_MS)
+		{
+			if ((wall - Math.max(run._snapAt, run._traceFrom + TRACE_MS)) < TRACE_SNAPSHOT_MS)
+			{
+				return;
+			}
+			run._snapAt = wall;
 		}
 		final StringBuilder sb = new StringBuilder();
 		for (Player player : run._players)
@@ -1427,7 +1437,18 @@ public final class HotRaidParties
 			}
 			sb.append(player.getName()).append(' ').append(player.isDead() ? "dead" : Math.round(player.getCurrentHpPercent()) + "/" + Math.round(player.getCurrentMpPercent())).append(" at ").append(Math.round(player.calculateDistance2D(run._leader)));
 		}
-		LOGGER.info("LivingPopulation: raid trace " + run._bossName + " +" + (wall - run._traceFrom) + "ms: boss " + Math.round(hpPercent(run._boss)) + "% on " + who(run, run._boss.getTarget() instanceof Creature c ? c : null) + "; HP/MP and distance to the leader: " + sb + ".");
+		int minions = 0; // FPC-865: minions up, so a return during a long fight shows
+		if ((run._boss instanceof Monster monster) && monster.hasMinions())
+		{
+			for (Monster minion : monster.getMinionList().getSpawnedMinions())
+			{
+				if ((minion != null) && !minion.isDead())
+				{
+					minions++;
+				}
+			}
+		}
+		LOGGER.info("LivingPopulation: raid trace " + run._bossName + " +" + (wall - run._traceFrom) + "ms: boss " + Math.round(hpPercent(run._boss)) + "% with " + minions + " minions up, on " + who(run, run._boss.getTarget() instanceof Creature c ? c : null) + "; HP/MP and distance to the leader: " + sb + ".");
 	}
 
 	/** @return whether the creature (or the owner of a summon) is one of the run's party */
@@ -1651,8 +1672,176 @@ public final class HotRaidParties
 		{
 			return "live check failed: " + numbers + "; " + minions.substring(1);
 		}
-		LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": live check passed: " + numbers + minions + ".");
+		final String fight = fightCheck(run, leader, load + run._minionTank);
+		if (fight.startsWith("!"))
+		{
+			return "live check failed: " + numbers + minions + "; " + fight.substring(1);
+		}
+		LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": live check passed: " + numbers + minions + fight + ".");
 		return null;
+	}
+
+	/**
+	 * FPC-865: the share of its damage on paper a live party really puts on the boss: members walk, rebuff, wait for MP, switch to the minions and
+	 * miss. A guess to tune from the logs: at Rayito the Looter 2026-12-23 the party did about 120 a second against a 77,600 HP boss, while the
+	 * paper raids on it booked about 186 s (over 400 a second).
+	 */
+	static final double LIVE_DAMAGE_SHARE = 0.5;
+	/** FPC-865: at most this many minion returns are counted in one fight. */
+	static final int LIVE_MAX_MINION_WAVES = 6;
+
+	/**
+	 * FPC-865: how long the fight really lasts, read from the game, and whether the party keeps up that long. Each living damage dealer's damage a
+	 * second on the boss: a fighter's plain hits (shots double them), a caster's best damage spell over its cast and reuse (spiritshots in), all
+	 * times {@link #LIVE_DAMAGE_SHARE}. The HP to clear is the boss's HP and its minions' ("Privates"), plus a fresh set each time the minions come
+	 * back (NPC.ini RaidMinionRespawnTime, 5 minutes) within the fight, against the boss's own regen. It fails when that fight runs past the live
+	 * raid limit (HotRaidMaxMinutes), when the party cannot outdamage the boss's regen, or when the healers' MP, healing the hits on the leader,
+	 * runs out before the fight ends. At Rayito the Looter 2026-12-23 the fight ran 6 minutes, the minions came back, and the party died with the
+	 * boss at 43%.
+	 * @param tankLoad the HP a second on the leader (the boss's hits and the spawned melee minions')
+	 * @return "!" and why it fails, else the fight's numbers for the passed line
+	 */
+	private static String fightCheck(Run run, Player leader, double tankLoad)
+	{
+		final Attackable boss = run._boss;
+		if (boss == null)
+		{
+			return "";
+		}
+		final PhantomManager phantoms = PhantomManager.getInstance();
+		double damage = 0.0;
+		double healPerSecond = 0.0;
+		final List<double[]> healers = new ArrayList<>(); // {heal a second, MP a second while healing, MP regen a second, MP at the pull}
+		for (Player player : run._players)
+		{
+			if (player.isDead() || run._lost.contains(player.getObjectId()))
+			{
+				continue;
+			}
+			final boolean shots = phantoms.captureLivingConsumables(player)[0] > 0;
+			final PhantomManager.PartyRole role = PhantomManager.roleForClass(player.getPlayerClass());
+			if ((role != null) && role.isSupport())
+			{
+				double bestRate = 0.0;
+				double bestMp = 0.0;
+				for (org.l2jmobius.gameserver.model.skill.Skill skill : player.getAllSkills())
+				{
+					if (skill.isPassive() || (skill.getCastRange() <= 0) || !skill.hasEffectType(org.l2jmobius.gameserver.model.effects.EffectType.HEAL))
+					{
+						continue;
+					}
+					final double seconds = Math.max(1.0, ((skill.getHitTime() * ((skill.isMagic() && shots) ? 0.7 : 1.0)) + skill.getReuseDelay()) / 1000.0);
+					final double rate = LivingPopulationRaidRuntime.healPower(skill) / seconds;
+					if (rate > bestRate)
+					{
+						bestRate = rate;
+						bestMp = (skill.getMpConsume() + skill.getMpInitialConsume()) / seconds;
+					}
+				}
+				if (bestRate > 0.0)
+				{
+					healPerSecond += bestRate;
+					healers.add(new double[]
+					{
+						bestRate,
+						bestMp,
+						org.l2jmobius.gameserver.model.stats.Formulas.calcMpRegen(player) / ColdLoop.REGEN_TICK_S,
+						Math.max(player.getCurrentMp(), (player.getMaxMp() * READY_MP) / 100.0) // the pull waits until it has at least the ready line
+					});
+				}
+				continue; // a healer heals; its few hits are not counted
+			}
+			damage += damageOnBoss(player, boss, shots);
+		}
+		damage *= LIVE_DAMAGE_SHARE;
+		final double regen = org.l2jmobius.gameserver.model.stats.Formulas.calcHpRegen(boss) / ColdLoop.REGEN_TICK_S;
+		final double net = damage - regen;
+		if (net <= 0.0)
+		{
+			return "!the party puts about " + Math.round(damage) + " damage a second on the boss, no more than its regen of " + Math.round(regen);
+		}
+		double minionHp = 0.0;
+		double respawn = 0.0;
+		for (org.l2jmobius.gameserver.model.actor.holders.npc.MinionHolder minion : boss.getTemplate().getParameters().getMinionList("Privates"))
+		{
+			final org.l2jmobius.gameserver.model.actor.templates.NpcTemplate template = org.l2jmobius.gameserver.data.xml.NpcData.getInstance().getTemplate(minion.getId());
+			if ((template == null) || (minion.getCount() <= 0))
+			{
+				continue;
+			}
+			double each = template.getBaseHpMax(); // a spawned one's max HP when there is one (it carries the server's NPC stat multipliers)
+			if (boss instanceof Monster monster && monster.hasMinions())
+			{
+				for (Monster spawned : monster.getMinionList().getSpawnedMinions())
+				{
+					if ((spawned != null) && (spawned.getId() == minion.getId()))
+					{
+						each = spawned.getMaxHp();
+						break;
+					}
+				}
+			}
+			minionHp += minion.getCount() * each;
+			final double back = org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.containsKey(minion.getId()) ? org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.get(minion.getId()) : (org.l2jmobius.gameserver.config.NpcConfig.RAID_MINION_RESPAWN_TIMER / 1000.0);
+			respawn = (respawn <= 0.0) ? back : Math.min(respawn, back);
+		}
+		final double bossHp = boss.getCurrentHp();
+		double seconds = (bossHp + minionHp) / net;
+		int waves = 0;
+		while ((respawn > 0.0) && (minionHp > 0.0) && (seconds > (respawn * (waves + 1))) && (waves < LIVE_MAX_MINION_WAVES))
+		{
+			waves++;
+			seconds = (bossHp + (minionHp * (waves + 1))) / net;
+		}
+		final StringBuilder numbers = new StringBuilder();
+		numbers.append("; the party puts about ").append(Math.round(damage)).append(" damage a second on the boss (").append(Math.round(LIVE_DAMAGE_SHARE * 100)).append("% of its paper damage), the fight lasts about ").append(Math.round(seconds)).append(" s");
+		if (waves > 0)
+		{
+			numbers.append(" with the minions back ").append(waves).append(waves == 1 ? " time" : " times");
+		}
+		final double maxSeconds = run._maxMs / 1000.0;
+		if (seconds > maxSeconds)
+		{
+			return "!" + numbers.substring(2) + ", past the live raid limit of " + Math.round(maxSeconds / 60.0) + " minutes";
+		}
+		if (!healers.isEmpty() && (tankLoad > 0.0))
+		{
+			final double busy = Math.min(1.0, tankLoad / Math.max(1.0, healPerSecond)); // the share of the time each healer casts to keep up
+			double lasts = Double.POSITIVE_INFINITY;
+			for (double[] healer : healers)
+			{
+				final double drain = (busy * healer[1]) - healer[2];
+				if (drain > 0.0)
+				{
+					lasts = Math.min(lasts, healer[3] / drain);
+				}
+			}
+			if (lasts < seconds)
+			{
+				return "!" + numbers.substring(2) + ", but healing about " + Math.round(tankLoad) + " HP a second on " + leader.getName() + " the healers' MP runs out after " + Math.round(lasts) + " s";
+			}
+			numbers.append(", the healers' MP lasts ").append(Double.isInfinite(lasts) ? "all of it" : Math.round(lasts) + " s");
+		}
+		return numbers.toString();
+	}
+
+	/** FPC-865: a member's damage a second on the boss on paper: plain hits for a fighter, its best damage spell for a caster. */
+	private static double damageOnBoss(Player player, Attackable boss, boolean shots)
+	{
+		final double everyMs = Math.max(300.0, org.l2jmobius.gameserver.model.stats.Formulas.calcPAtkSpd(player, boss, player.getPAtkSpd()));
+		final double plain = ((76.0 * player.getPAtk(boss)) / Math.max(1.0, boss.getPDef(player))) * (shots && !player.isMageClass() ? 2.0 : 1.0) * (1000.0 / everyMs);
+		double spell = 0.0;
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : player.getAllSkills())
+		{
+			if (skill.isPassive() || !skill.isMagic() || !skill.isDamage() || (skill.getPower() <= 0.0) || (skill.getCastRange() <= 0))
+			{
+				continue;
+			}
+			final double hit = org.l2jmobius.gameserver.model.stats.Formulas.calcMagicDam(player, boss, skill, (byte) 0, shots, false, false);
+			final double seconds = Math.max(0.5, ((skill.getHitTime() * (shots ? 0.7 : 1.0)) + skill.getReuseDelay()) / 1000.0);
+			spell = Math.max(spell, hit / seconds);
+		}
+		return Math.max(plain, spell);
 	}
 
 	/** FPC-862: a minion that shoots from afar (a bow, or an attack reach past melee): no tank holds its shots, it picks whom it hits. */
@@ -1773,6 +1962,7 @@ public final class HotRaidParties
 			return "";
 		}
 		final double tankAll = bossLoad + tankMinions + picked.getOrDefault(leader, 0.0);
+		run._minionTank = tankAll - bossLoad;
 		final double tankLasts = (heal >= tankAll) ? Double.POSITIVE_INFINITY : (leader.getMaxHp() / (tankAll - heal));
 		if (tankLasts < LIVE_MINION_HOLD_SECONDS)
 		{

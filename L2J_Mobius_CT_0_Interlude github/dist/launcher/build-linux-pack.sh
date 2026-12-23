@@ -111,7 +111,11 @@ fi
 PACK="$STAGING/pack"
 mkdir -p "$PACK"
 info "unpacking the Windows pack ..."
-unzip -q "$WINDOWS_PACK" -d "$PACK"
+# The Windows pack is zipped on Windows with backslash path separators. unzip turns them into folders but
+# exits with 1 ("warnings only") for it, which set -e would treat as a failure. 2 and up are real errors.
+unzip_rc=0
+unzip -q "$WINDOWS_PACK" -d "$PACK" || unzip_rc=$?
+[ "$unzip_rc" -le 1 ] || die "could not unpack the Windows pack (unzip exit code $unzip_rc)."
 [ -f "$PACK/libs/GameServer.jar" ] || die "the Windows pack has no libs/GameServer.jar."
 [ -f "$PACK/launcher/launcher.ini" ] || die "the Windows pack has no launcher/launcher.ini."
 

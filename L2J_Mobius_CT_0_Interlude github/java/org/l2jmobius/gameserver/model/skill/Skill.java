@@ -1711,11 +1711,6 @@ public class Skill
 		}
 	}
 	
-	/**
-	 * @param effectType Effect type to check if it is present on this skill effects.
-	 * @param effectTypes Effect types to check if are present on this skill effects.
-	 * @return {@code true} if at least one of specified {@link EffectType} types is present on this skill effects, {@code false} otherwise.
-	 */
 	/** @return the NPC id of the agathion this skill summons, 0 if none */
 	public int getAgathionNpcId()
 	{
@@ -1728,6 +1723,11 @@ public class Skill
 		return _effectLists.values().stream().flatMap(List::stream).mapToInt(AbstractEffect::getRideTransformationId).filter(id -> id > 0).findFirst().orElse(0);
 	}
 	
+	/**
+	 * @param effectType Effect type to check if it is present on this skill effects.
+	 * @param effectTypes Effect types to check if are present on this skill effects.
+	 * @return {@code true} if at least one of specified {@link EffectType} types is present on this skill effects, {@code false} otherwise.
+	 */
 	public boolean hasEffectType(EffectType effectType, EffectType... effectTypes)
 	{
 		if (_effectTypes == null)

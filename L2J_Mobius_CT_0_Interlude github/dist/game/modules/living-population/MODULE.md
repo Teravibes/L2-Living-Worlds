@@ -615,6 +615,10 @@ A bot that took a hatchling in its pet quest (`PetQuestChance`) keeps it grown: 
   from before sheds its highest members). Crowded newbie grounds send nobody looking for a party: from level 5 the bots
   spill to the fields around, and a party there does not hold that move back. No roles are needed. Bots in a player's
   party, raiding, travelling or on an errand are not free. Most bots stay solo.
+- **Level floor.** Below `RealPartyMinLevel` (15) a bot never parties with other bots: it forms or joins no bot party,
+  live or cold, gets no imagined party, and a bot party formed below it breaks up at the next party pass. A party that
+  young levels no faster than hunting alone. A real player can still invite it, and it still answers a player's room
+  or whisper. 1 lets bots of any level group again.
 - **Sharing.** Cold, the party kills at its members' own kill rates added up (capped by the zone's respawns). Each
   kill's experience is shared by the server's party rules: the bonus for the member count, split by level squared.
   Each drop is shared by the member count. A member's deaths are its own rate spread over the members, lower by

@@ -296,6 +296,23 @@ public class LivingPartyRulesTest extends LivingTestFixtures
 			new BotParties.Member(73, 9, "Field", 0, false, true, true)), () -> next[0]++, nine9);
 		check("a seeker does not join a young party that is already full", noSeat.stream().noneMatch(j -> j.party() == 800L));
 
+		// FPC-855: below RealPartyMinLevel bots do not party with each other.
+		final BotParties.Params floor15 = new BotParties.Params(true, 5, 9, 1L, 2L, 2, 0.75, 3.0, 15);
+		check("FPC-855: nine level 9 seekers stay solo under a level 15 floor", BotParties.form(young, () -> next[0]++, floor15).isEmpty());
+		check("FPC-855: a level 14 healer asks no damage dealer along", BotParties.form(List.of(
+			new BotParties.Member(90, 14, "Field", 0, true, true, true),
+			new BotParties.Member(91, 14, "Field", 0, false, false, true)), () -> next[0]++, floor15).isEmpty());
+		check("FPC-855: a level 14 seeker joins no party of level 15 bots", BotParties.form(List.of(
+			new BotParties.Member(92, 15, "Field", 810, false, false, true),
+			new BotParties.Member(93, 16, "Field", 810, false, false, true),
+			new BotParties.Member(94, 14, "Field", 0, false, true, true)), () -> next[0]++, floor15).isEmpty());
+		final List<BotParties.Join> atFloor = BotParties.form(List.of(
+			new BotParties.Member(95, 15, "Field", 0, false, true, true),
+			new BotParties.Member(96, 16, "Field", 0, false, true, true),
+			new BotParties.Member(97, 14, "Field", 0, false, true, true)), () -> next[0]++, floor15);
+		check("FPC-855: level 15 and 16 seekers still pair up, the level 14 one stays out", (atFloor.size() == 2) && atFloor.stream().noneMatch(j -> j.id() == 97L));
+		check("FPC-855: the module default floor is 15", BotParties.Params.defaults().minLevel() == 15);
+
 		// FPC-487: the spill out of crowded newbie grounds is not held back by a party.
 		final ZoneChooser.Situation packed = new ZoneChooser.Situation(6, "Dwarf", home, alpha, 100_000L, Map.of("Home Field", 60), 40);
 		final String spillWhy = ZoneChooser.leaveReason(packed, grounds);

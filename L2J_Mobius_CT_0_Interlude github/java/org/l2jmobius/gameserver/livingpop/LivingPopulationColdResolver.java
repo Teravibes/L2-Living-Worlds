@@ -1533,7 +1533,11 @@ final class LivingPopulationColdResolver
 		final ZoneCombat.PartyOutcome outcome = _host.partyOn() ? combat.party(bot.getZone(), bot.getClassId(), level, stats, skills, 1.0, _host.usesBlessed(bot), hash / 1000) : null;
 		bot.setPartyPotionShare(0.0); // the imagined party has a healer
 		final boolean wants;
-		if (healer)
+		if (!_host.realParties().groupsAt(level))
+		{
+			wants = false; // FPC-855: below RealPartyMinLevel a bot hunts alone, with no imagined party and no bot partners (a real player may still invite it)
+		}
+		else if (healer)
 		{
 			wants = true;
 		}
@@ -1764,6 +1768,10 @@ final class LivingPopulationColdResolver
 				else if (_host.handoff().isPartied(member.getId()))
 				{
 					reason = "joined a player's party";
+				}
+				else if (!params.groupsAt(member.getLevel()))
+				{
+					reason = "it is below level " + params.minLevel() + ", where bots do not party with each other"; // FPC-855: formed before RealPartyMinLevel
 				}
 				else if (holdsCursed(member))
 				{

@@ -2544,6 +2544,7 @@ const state = {
 "RealPartyLevelRange":"5",
 "RealPartyMaxDeaths":"2",
 "RealPartyMaxSize":"9",
+"RealPartyMinLevel":"15",
 "RealPartyStayMaxMinutes":"180",
 "RealPartyStayMinMinutes":"60",
 "RecipeGoalLeadLevels":"5",

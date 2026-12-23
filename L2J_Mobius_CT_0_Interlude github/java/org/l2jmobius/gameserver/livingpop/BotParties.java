@@ -95,20 +95,41 @@ public final class BotParties
 	 * @param healCoverage the share of the damage a healer member heals (it lowers the members' deaths)
 	 * @param clanWeight how much more a clanmate is wanted (PartyClanWeight): a party with one counts its level gap (plus one) as this many times
 	 *            smaller, and above 1 the clanmates left without a party pair up among themselves first; 1 is no preference
+	 * @param minLevel the lowest level at which a bot groups with other bots (RealPartyMinLevel): below it a bot hunts alone, with no real or
+	 *            imagined party of bots, as a party that young levels no faster than alone (FPC-855). A real player may still party with it.
 	 */
-	public record Params(boolean enabled, int levelRange, int maxSize, long minStayMs, long maxStayMs, int maxDeaths, double healCoverage, double clanWeight)
+	public record Params(boolean enabled, int levelRange, int maxSize, long minStayMs, long maxStayMs, int maxDeaths, double healCoverage, double clanWeight, int minLevel)
 	{
-		/** The module's default clan weight (PartyClanWeight 3). */
+		/** The module's default clan weight (PartyClanWeight 3), no level floor. */
 		public Params(boolean enabled, int levelRange, int maxSize, long minStayMs, long maxStayMs, int maxDeaths, double healCoverage)
 		{
 			this(enabled, levelRange, maxSize, minStayMs, maxStayMs, maxDeaths, healCoverage, 3.0);
 		}
 
+		/** No level floor: bots of any level group. */
+		public Params(boolean enabled, int levelRange, int maxSize, long minStayMs, long maxStayMs, int maxDeaths, double healCoverage, double clanWeight)
+		{
+			this(enabled, levelRange, maxSize, minStayMs, maxStayMs, maxDeaths, healCoverage, clanWeight, 1);
+		}
+
+		/** The module's defaults (RealPartyMinLevel 15). */
 		public static Params defaults()
 		{
-			return new Params(true, 5, 4, 3_600_000L, 3L * 3_600_000L, 2, 0.75, 3.0);
+			return new Params(true, 5, 4, 3_600_000L, 3L * 3_600_000L, 2, 0.75, 3.0, DEFAULT_MIN_LEVEL);
+		}
+
+		/**
+		 * @param level a bot's level
+		 * @return whether a bot of that level may group with other bots (at or above {@link #minLevel})
+		 */
+		public boolean groupsAt(int level)
+		{
+			return level >= minLevel;
 		}
 	}
+
+	/** The module's default RealPartyMinLevel: below it bots do not party with each other (FPC-855, Nick 2026-12-23). */
+	public static final int DEFAULT_MIN_LEVEL = 15;
 
 	/**
 	 * A bot as the party rules see it.
@@ -319,7 +340,7 @@ public final class BotParties
 			final List<Member> seekers = new ArrayList<>();
 			for (Member bot : zone)
 			{
-				if ((bot.party() == 0L) && bot.free() && bot.wants())
+				if ((bot.party() == 0L) && bot.free() && bot.wants() && params.groupsAt(bot.level())) // below RealPartyMinLevel a bot hunts alone (FPC-855)
 				{
 					seekers.add(bot);
 				}
@@ -432,7 +453,7 @@ public final class BotParties
 				Member partner = null;
 				for (Member bot : zone)
 				{
-					if ((bot.party() != 0L) || !bot.free() || !bot.swings() || (bot.live() != support.live()) || taken.contains(bot.id()) || (Math.abs(bot.level() - support.level()) > params.levelRange()))
+					if ((bot.party() != 0L) || !bot.free() || !bot.swings() || !params.groupsAt(bot.level()) || (bot.live() != support.live()) || taken.contains(bot.id()) || (Math.abs(bot.level() - support.level()) > params.levelRange()))
 					{
 						continue;
 					}

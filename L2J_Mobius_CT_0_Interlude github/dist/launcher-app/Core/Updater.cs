@@ -175,7 +175,7 @@ public sealed class Updater
             var extractDir = Path.Combine(workDir, "extract");
             Directory.CreateDirectory(extractDir);
             log("Extracting ...");
-            ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
+            Platform.ExtractZip(zipPath, extractDir);
 
             log("Stopping the server before applying files ...");
             stopServers();
@@ -219,6 +219,7 @@ public sealed class Updater
                 string.Equals(Path.GetFullPath(target), Path.GetFullPath(runningExe), StringComparison.OrdinalIgnoreCase))
                 continue;
             File.Copy(file, target, overwrite: true);
+            if (name.EndsWith(".sh", StringComparison.OrdinalIgnoreCase)) Platform.MakeExecutable(target);
         }
     }
 

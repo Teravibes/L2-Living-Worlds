@@ -1,0 +1,105 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:LivingWorld"
+        x:Class="LivingWorld.ServerCenterWindow"
+        Title="Living Worlds - Server center" Width="1080" Height="700" MinWidth="760" MinHeight="520"
+        Background="#0A1315" Foreground="#E3E9E4" FontSize="14"
+        WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="TextBlock.metricLabel"><Setter Property="Foreground" Value="#8FA79E"/><Setter Property="FontSize" Value="12"/></Style>
+    <Style Selector="TextBlock.metricValue"><Setter Property="FontSize" Value="23"/><Setter Property="Margin" Value="0,6,0,0"/></Style>
+    <Style Selector="Button.sc">
+      <Setter Property="Background" Value="#132121"/><Setter Property="Foreground" Value="#E3E9E4"/>
+      <Setter Property="BorderBrush" Value="#2A3A34"/><Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="14,9"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.sc:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#D6B86E"/><Setter Property="Foreground" Value="#E3E9E4"/>
+    </Style>
+    <Style Selector="Button.sc.selected"><Setter Property="Background" Value="#29352B"/></Style>
+    <Style Selector="Button.sc.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#29352B"/>
+    </Style>
+    <Style Selector="Button.sc:not(.selected):pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#132121"/>
+    </Style>
+    <Style Selector="ListBoxItem"><Setter Property="Padding" Value="5,4"/><Setter Property="MinHeight" Value="0"/></Style>
+  </Window.Styles>
+  <Grid RowDefinitions="70,*">
+    <Border Background="#0B1517" BorderBrush="#1F2D2A" BorderThickness="0,0,0,1" Padding="22,0">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="Living Worlds" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock Text="Server center" Foreground="#8FA79E" Margin="16,0,0,0" VerticalAlignment="Center"/>
+      </StackPanel>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="180,*">
+      <Border Background="#0F1B1D" BorderBrush="#1F2D2A" BorderThickness="0,0,1,0" Padding="14,24">
+        <StackPanel>
+          <TextBlock Text="SERVICES" Foreground="#8FA79E" FontSize="11" Margin="10,0,0,14"/>
+          <Button x:Name="GameButton" Classes="sc" Content="Game server" HorizontalContentAlignment="Left" Margin="0,0,0,8"/>
+          <TextBlock x:Name="GameState" Text="Waiting for data" Classes="metricLabel" Margin="10,0,0,20"/>
+          <Button x:Name="LoginButton" Classes="sc" Content="Login server" HorizontalContentAlignment="Left" Margin="0,0,0,8"/>
+          <TextBlock x:Name="LoginState" Text="Waiting for data" Classes="metricLabel" Margin="10,0,0,24"/>
+          <TextBlock Text="Use the launcher's Stop button to shut down safely." TextWrapping="Wrap" Foreground="#8FA79E" FontSize="12" Margin="10,0"/>
+        </StackPanel>
+      </Border>
+      <Grid Grid.Column="1" Margin="26,24" RowDefinitions="Auto,Auto,Auto,*,Auto">
+        <Grid Margin="0,0,0,24">
+          <StackPanel>
+            <TextBlock x:Name="ServiceTitle" Text="Game server" FontSize="24" FontWeight="SemiBold"/>
+            <TextBlock x:Name="ServiceDetail" Text="World activity and runtime logs" Foreground="#8FA79E" Margin="0,4,0,0"/>
+          </StackPanel>
+          <TextBlock x:Name="ServiceState" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="#7FC79B"/>
+        </Grid>
+        <Border Grid.Row="1" BorderBrush="#1F2D2A" BorderThickness="0,0,0,1" Padding="0,0,0,20" Margin="0,0,0,18">
+          <UniformGrid Columns="4">
+            <StackPanel ToolTip.Tip="Real connected players, excluding phantoms and offline traders. World-wide."><TextBlock Text="Players online" Classes="metricLabel"/><TextBlock x:Name="PlayersValue" Text="--" Classes="metricValue"/></StackPanel>
+            <StackPanel ToolTip.Tip="Living Population bots across the world, including live characters and cold simulated bots."><TextBlock Text="Living bots" Classes="metricLabel"/><TextBlock x:Name="LivingBotsValue" Text="--" Classes="metricValue"/></StackPanel>
+            <StackPanel ToolTip.Tip="Selected service: used heap / maximum heap."><TextBlock Text="Heap memory" Classes="metricLabel"/><TextBlock x:Name="HeapValue" Text="--" FontSize="18" Margin="0,10,0,0"/></StackPanel>
+            <StackPanel ToolTip.Tip="Selected service: time since its Java process started."><TextBlock Text="Uptime" Classes="metricLabel"/><TextBlock x:Name="UptimeValue" Text="--" Classes="metricValue"/></StackPanel>
+          </UniformGrid>
+        </Border>
+        <Grid Grid.Row="2" Margin="0,0,0,14" ColumnDefinitions="*,12,130,12,124,12,124">
+          <TextBox x:Name="SearchBox" Watermark="Search logs..." Padding="10,8" VerticalContentAlignment="Center"/>
+          <ComboBox x:Name="LevelBox" Grid.Column="2" SelectedIndex="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    Background="#0F1B1D" BorderBrush="#2A3A34" CornerRadius="6">
+            <ComboBoxItem Content="All levels" Tag="ALL"/>
+            <ComboBoxItem Content="Info" Tag="INFO"/>
+            <ComboBoxItem Content="Warnings" Tag="WARN"/>
+            <ComboBoxItem Content="Errors" Tag="ERROR"/>
+            <ComboBoxItem Content="Debug" Tag="DEBUG"/>
+          </ComboBox>
+          <Button x:Name="PauseButton" Grid.Column="4" Classes="sc" HorizontalContentAlignment="Center" Content="Pause view"
+                  ToolTip.Tip="Freeze the displayed logs. Servers and file logging continue."/>
+          <Button x:Name="CollectButton" Grid.Column="6" Classes="sc" HorizontalContentAlignment="Center" Content="Collect logs"
+                  ToolTip.Tip="Save the current and previous run of both servers' logs as one .zip to attach to a bug report."/>
+        </Grid>
+        <Border Grid.Row="3" Background="#0F1B1D" BorderBrush="#1F2D2A" BorderThickness="1" CornerRadius="8" Padding="8">
+          <Grid>
+            <ListBox x:Name="LogList" Background="Transparent" Foreground="#E3E9E4" BorderThickness="0" SelectionMode="Multiple"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="72,58,*" TextElement.FontFamily="{StaticResource Mono}" TextElement.FontSize="12">
+                    <TextBlock Text="{Binding Time}" Foreground="#8FA79E"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Level}" Foreground="{Binding Level, Converter={x:Static local:ServerCenterWindow.LevelBrush}}"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap"/>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="EmptyText" Text="Waiting for server logs..." Foreground="#8FA79E" TextWrapping="Wrap"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"/>
+          </Grid>
+        </Border>
+        <Grid Grid.Row="4" Margin="0,12,0,0" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="ViewStatus" Foreground="#8FA79E" FontSize="12" TextWrapping="Wrap" Margin="0,0,12,0"/>
+          <TextBlock x:Name="EntryCount" Grid.Column="1" Foreground="#8FA79E" FontSize="12" HorizontalAlignment="Right"/>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="Population is world-wide. Heap and uptime follow the selected service. Ctrl+C copies selected entries."
+                     TextWrapping="Wrap" Foreground="#8FA79E" FontSize="11" Margin="0,6,0,0"/>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>

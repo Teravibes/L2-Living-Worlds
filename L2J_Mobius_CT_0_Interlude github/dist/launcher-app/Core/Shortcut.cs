@@ -11,10 +11,16 @@ namespace LivingWorld.Core;
 public static class Shortcut
 {
     public static string DesktopPath() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Living World.lnk");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Platform.IsWindows ? "Living World.lnk" : "living-world.desktop");
 
-    public static void Create(string lnkPath, string target, string workingDir, string description)
+    public static void Create(string lnkPath, string target, string workingDir, string description, string? iconPath = null)
     {
+        if (!Platform.IsWindows)
+        {
+            CreateDesktopEntry(lnkPath, target, workingDir, description, iconPath);
+            return;
+        }
         var link = (IShellLinkW)new ShellLink();
         link.SetPath(target);
         link.SetWorkingDirectory(workingDir);
@@ -22,6 +28,54 @@ public static class Shortcut
         link.SetIconLocation(target, 0);
         ((IPersistFile)link).Save(lnkPath, true);
         Marshal.ReleaseComObject(link);
+    }
+
+    // Linux: a freedesktop .desktop entry, written to the given path (the desktop) and to the
+    // applications menu, so the launcher shows up in the menu and the app search too.
+    private static void CreateDesktopEntry(string path, string target, string workingDir, string description, string? iconPath)
+    {
+        static string Quote(string v) => v.IndexOfAny(new[] { ' ', '"', '\\', '$', '`' }) < 0
+            ? v
+            : "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("$", "\\$").Replace("`", "\\`") + "\"";
+
+        var text = new StringBuilder()
+            .Append("[Desktop Entry]\n")
+            .Append("Type=Application\n")
+            .Append("Name=Living World\n")
+            .Append("Comment=").Append(description).Append('\n')
+            .Append("Exec=").Append(Quote(target)).Append('\n')
+            .Append("Path=").Append(workingDir).Append('\n')
+            .Append(iconPath != null && File.Exists(iconPath) ? "Icon=" + iconPath + "\n" : "")
+            .Append("Terminal=false\n")
+            .Append("Categories=Game;\n")
+            .Append("StartupWMClass=LivingWorld\n")
+            .ToString();
+
+        var menuDir = Path.Combine(
+            Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } x
+                ? x
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share"),
+            "applications");
+        foreach (var file in new[] { path, Path.Combine(menuDir, "living-world.desktop") })
+        {
+            var dir = Path.GetDirectoryName(file);
+            if (string.IsNullOrEmpty(dir)) continue;
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(file, text);
+            Platform.MakeExecutable(file); // desktops only start entries marked executable
+        }
+        // GNOME also wants a desktop file marked trusted before it starts it; best effort.
+        var gio = Platform.FindOnPath("gio");
+        if (gio != null)
+        {
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo { FileName = gio, UseShellExecute = false, CreateNoWindow = true };
+                foreach (var a in new[] { "set", path, "metadata::trusted", "true" }) psi.ArgumentList.Add(a);
+                System.Diagnostics.Process.Start(psi)?.WaitForExit(3000);
+            }
+            catch { /* not GNOME */ }
+        }
     }
 
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")]

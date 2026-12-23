@@ -87,6 +87,11 @@ public sealed class ProcessRegistry
         try
         {
             var p = Process.GetProcessById(r.Id);
+            // On Linux the launcher starts a server through sh and setsid, which exec into the
+            // real program under the same PID, so the name recorded a moment after the start can
+            // be "sh" or "setsid". The kernel start time stays the same across exec and, with the
+            // PID, still identifies the process, so Linux compares only that.
+            if (!Platform.IsWindows) return r.StartTicks.Length > 0 && SafeStartTicks(p) == r.StartTicks;
             return SafeStartTicks(p) == r.StartTicks && p.ProcessName == r.ProcessName;
         }
         catch { return false; }
@@ -94,7 +99,22 @@ public sealed class ProcessRegistry
 
     private static string SafeStartTicks(Process p)
     {
+        if (!Platform.IsWindows) return LinuxStartTime(p.Id);
         try { return p.StartTime.ToUniversalTime().Ticks.ToString(); }
+        catch { return ""; }
+    }
+
+    // Linux: .NET works out Process.StartTime from the boot time each launcher run, so the value
+    // moves by a few microseconds between runs and could not be matched after a restart. The
+    // kernel's own start time (field 22 of /proc/<pid>/stat, clock ticks since boot) never moves.
+    private static string LinuxStartTime(int pid)
+    {
+        try
+        {
+            var stat = File.ReadAllText($"/proc/{pid}/stat");
+            var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
+            return "proc:" + fields[19]; // fields[0] is field 3 (state)
+        }
         catch { return ""; }
     }
 }

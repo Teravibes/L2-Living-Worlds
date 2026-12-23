@@ -22,6 +22,7 @@ public sealed class LauncherPaths
     public string L2AdminBridge => Path.Combine(L2AdminDir, "native-bridge.js");
     public string WebView2UserData => Path.Combine(LauncherDir, "webview2", "userdata");
     public string IconPath => Path.Combine(AssetsDir, "launcher.ico");
+    public string IconPngPath => Path.Combine(AssetsDir, "launcher.png");
     public string LibsDir => Path.Combine(DistDir, "libs");
     public string LoginDir => Path.Combine(DistDir, "login");
     public string GameDir => Path.Combine(DistDir, "game");
@@ -30,9 +31,10 @@ public sealed class LauncherPaths
     public string GameJar => Path.Combine(LibsDir, "GameServer.jar");
     public string DbInstallerDir => Path.Combine(DistDir, "db_installer");
 
-    // The launcher itself: a plain folder at the install root (LivingWorldLauncher\LivingWorld.exe).
+    // The launcher itself: a plain folder at the install root (LivingWorldLauncher\LivingWorld.exe,
+    // or LivingWorldLauncher/LivingWorld on Linux).
     public const string AppFolderName = "LivingWorldLauncher";
-    public const string ExeName = "LivingWorld.exe";
+    public static string ExeName => Platform.IsWindows ? "LivingWorld.exe" : "LivingWorld";
     public string AppDir => Path.Combine(DistDir, AppFolderName);
     public string AppExe => Path.Combine(AppDir, ExeName);
     // The single-file launcher of older installs (and the bridge that replaces it) sat at the root.
@@ -65,6 +67,7 @@ public sealed class LauncherPaths
     public string ResolveRel(string p)
     {
         if (string.IsNullOrEmpty(p)) return "";
+        if (!Platform.IsWindows) p = p.Replace('\\', '/'); // a launcher.ini written for Windows (mariadb\bin)
         return Path.IsPathRooted(p) ? p : Path.Combine(DistDir, p);
     }
 
@@ -90,16 +93,19 @@ public sealed class LauncherPaths
         }
     }
 
+    // The brain setup script: setup_brain.bat on Windows, setup_brain.sh on Linux.
+    public static string BrainSetupName => Platform.IsWindows ? "setup_brain.bat" : "setup_brain.sh";
+
     // The pack ships the brain at dist\brain\setup_brain.bat; a raw source
     // checkout keeps it one level above dist\. Try both, as launcher.ps1 does.
     public string? FindBrainSetup()
     {
-        var packLevel = Path.Combine(DistDir, "brain", "setup_brain.bat");
+        var packLevel = Path.Combine(DistDir, "brain", BrainSetupName);
         if (File.Exists(packLevel)) return packLevel;
         var parent = Directory.GetParent(DistDir);
         if (parent != null)
         {
-            var srcLevel = Path.Combine(parent.FullName, "setup_brain.bat");
+            var srcLevel = Path.Combine(parent.FullName, BrainSetupName);
             if (File.Exists(srcLevel)) return srcLevel;
         }
         return null;

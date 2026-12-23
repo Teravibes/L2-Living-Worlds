@@ -27,6 +27,13 @@ public final class P110FamilyStateTest {
   if(!first.startsWith("9c1900000014000000"))throw new AssertionError("page 1 must carry total 25 and 20 rooms: "+first.substring(0,18));
   String second=P110GameplayWireTest.wireHex(new ListPartyWating(viewer,2,0,1));
   if(!second.startsWith("9c1900000005000000"))throw new AssertionError("page 2 must carry total 25 and 5 rooms: "+second.substring(0,18));
+  // The Interlude client also holds 20 rooms (engine.dll ListPartyWatingPacket stack tables, FPC-854): native list pages too.
+  int[][] interlude={{1,1,20},{2,1,5},{3,0,0},{0,1,20}};
+  for(int[] row:interlude){
+   var buf=java.nio.ByteBuffer.wrap(InterludeWireFixtures.wire(new ListPartyWating(viewer,row[0],0,1),InterludeWireFixtures.client(),false)).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+   int any=buf.getInt(3),count=buf.getInt(7);
+   if(any!=row[1]||count!=row[2])throw new AssertionError("Interlude page "+row[0]+" must carry "+row[1]+"/"+row[2]+", got "+any+"/"+count);
+  }
  }
  public static void main(String[] args)throws Exception {
   var owner=player(66,"A");var partner=player(77,"B");var trade=new TradeList(owner);trade.setPartner(partner);InterludeWireFixtures.field(owner,"_activeTradeList",trade);
@@ -42,6 +49,6 @@ public final class P110FamilyStateTest {
    P110GameplayWireTest.assertWire(P110PartyPackets.waiting(null,1,1,80,Set.of(99),""),"fe36000000000000000000");
   } finally {PartyMatchRoomList.getInstance().getRooms().clear();PartyMatchWaitingList.getInstance().getPlayers().clear();}
   try {roomPages();} finally {PartyMatchRoomList.getInstance().getRooms().clear();}
-  System.out.println("PASS populated trade, party-room, member-list and waiting-filter wire fixtures, 20 rooms per page");
+  System.out.println("PASS populated trade, party-room, member-list and waiting-filter wire fixtures, 20 rooms per page on Classic and Interlude");
  }
 }

@@ -1183,10 +1183,10 @@ final class LivingPopulationRaidRuntime
 			final int n = c.getValue() - ((t == sturdiest) ? 1 : 0);
 			if ((t != null) && (n > 0))
 			{
-				others.add(new RaidPlanner.Strike(t.getBasePAtk(), n * Math.max(0.1, t.getBasePAtkSpd() / 500.0), false, n * t.getBaseHpMax()));
+				others.add(new RaidPlanner.Strike(pAtk(t, false), n * Math.max(0.1, t.getBasePAtkSpd() / 500.0), false, n * t.getBaseHpMax()));
 			}
 		}
-		return new RaidPlanner.Boss(sturdiest.getId(), sturdiest.getBaseHpMax(), sturdiest.getBasePAtk(), Math.max(0.1, sturdiest.getBasePAtkSpd() / 500.0), others);
+		return new RaidPlanner.Boss(sturdiest.getId(), sturdiest.getBaseHpMax(), pAtk(sturdiest, false), Math.max(0.1, sturdiest.getBasePAtkSpd() / 500.0), others);
 	}
 
 	/**
@@ -1665,26 +1665,39 @@ final class LivingPopulationRaidRuntime
 	 * A raid boss's attack and defence as the server fights it: NPC.ini's Raid*Multiplier apply at run time (CreatureStat) on top of the template, to
 	 * every NPC the server counts as raid, a raid boss or grand boss and the privates it brings (Monster.setIsRaidMinion). NpcStatMultipliers.ini is
 	 * in the template already.
+	 * <p>
+	 * FPC-846: the template's numbers are base values. Every NPC's stat calculator multiplies them as for a player (Formulas NPC_STD_CALCULATOR):
+	 * P.Atk by its STR bonus and level modifier, M.Atk by the square of both its INT bonus and level modifier, P.Def by the level modifier, M.Def by
+	 * its MEN bonus and level modifier. The planner used the bare base values, so Ragraman (level 30, STR 60) planned at 312 P.Atk hit at about 900
+	 * live (2026-12-22: 279 to 335 a hit on a 290 P.Def tank the plan expected to take 32 HP/s).
 	 * @param raid the NPC counts as raid; null reads it from the template's type
 	 */
 	static double pAtk(NpcTemplate template, Boolean raid)
 	{
-		return template.getBasePAtk() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PATTACK_MULTIPLIER : 1.0);
+		return template.getBasePAtk() * org.l2jmobius.gameserver.model.stats.BaseStat.strBonus(template.getBaseSTR()) * levelMod(template) * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PATTACK_MULTIPLIER : 1.0);
 	}
 
 	static double mAtk(NpcTemplate template, Boolean raid)
 	{
-		return template.getBaseMAtk() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MATTACK_MULTIPLIER : 1.0);
+		final double intBonus = org.l2jmobius.gameserver.model.stats.BaseStat.intBonus(template.getBaseINT());
+		final double level = levelMod(template);
+		return template.getBaseMAtk() * intBonus * intBonus * level * level * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MATTACK_MULTIPLIER : 1.0);
 	}
 
 	static double pDef(NpcTemplate template, Boolean raid)
 	{
-		return template.getBasePDef() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PDEFENCE_MULTIPLIER : 1.0);
+		return template.getBasePDef() * levelMod(template) * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PDEFENCE_MULTIPLIER : 1.0);
 	}
 
 	static double mDef(NpcTemplate template, Boolean raid)
 	{
-		return template.getBaseMDef() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MDEFENCE_MULTIPLIER : 1.0);
+		return template.getBaseMDef() * org.l2jmobius.gameserver.model.stats.BaseStat.menBonus(template.getBaseMEN()) * levelMod(template) * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MDEFENCE_MULTIPLIER : 1.0);
+	}
+
+	/** @return the level modifier the server applies to an NPC's stats, (level + 89) / 100 (Creature.getLevelMod) */
+	private static double levelMod(NpcTemplate template)
+	{
+		return (template.getLevel() + 89) / 100.0;
 	}
 
 	private static boolean isRaid(NpcTemplate template, Boolean raid)
@@ -2657,6 +2670,24 @@ final class LivingPopulationRaidRuntime
 		public void hotRaidDone(int bossId)
 		{
 			_host.handoff().endHotRaid(bossId);
+		}
+
+		@Override
+		public java.util.Map<Long, String> hotRaidMissing(int bossId)
+		{
+			return _host.handoff().hotRaidMissing(bossId);
+		}
+
+		@Override
+		public String hotRaidReplace(RaidDirector.BossInfo boss, long oldId, ColdBot bot)
+		{
+			return _host.handoff().replaceHotRaidMember(boss.id(), boss.name(), oldId, bot, LivingClock.now());
+		}
+
+		@Override
+		public void hotRaidUnreplaced(int bossId, long oldId, boolean keep, String fatal)
+		{
+			_host.handoff().hotRaidUnreplaced(bossId, oldId, keep, fatal);
 		}
 
 		@Override

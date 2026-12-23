@@ -672,7 +672,12 @@ final class LivingStateCapture
 		{
 			final Point here = new Point(player.getX(), player.getY(), player.getZ());
 			final ColdLife.Context life = _mgr._life;
-			if (leg.from().equals(leg.to()) || (life == null))
+			if (HandoffPolicy.keepsLegWhileLive(bot.getActivity()))
+			{
+				// FPC-859: a fishing trip is a stay at its spot by the water, which the bot may still be walking to. Moved to where it stands (as a
+				// stay is below), the trip lost its water at the next scan: the bot took itself for arrived and stood there with no rod.
+			}
+			else if (leg.from().equals(leg.to()) || (life == null))
 			{
 				bot.setLeg(new TravelLeg(here, here, leg.startAt(), leg.endAt()));
 			}

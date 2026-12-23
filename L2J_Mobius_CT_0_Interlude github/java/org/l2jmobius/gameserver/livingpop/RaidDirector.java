@@ -19,6 +19,7 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -301,6 +302,23 @@ public final class RaidDirector
 		{
 		}
 
+		/** FPC-858: @return the members of the live raid on this boss that the director must replace, keep or drop (bot id to why) */
+		default Map<Long, String> hotRaidMissing(int bossId)
+		{
+			return Map.of();
+		}
+
+		/** FPC-858: puts the bot in the missing member's place. @return null when it was taken, else why not */
+		default String hotRaidReplace(BossInfo boss, long oldId, ColdBot bot)
+		{
+			return "live raids are off";
+		}
+
+		/** FPC-858: no bot takes the missing member's place: it goes as it is (keep), the raid is called off (fatal), or it is dropped. */
+		default void hotRaidUnreplaced(int bossId, long oldId, boolean keep, String fatal)
+		{
+		}
+
 		/** @return whether the director may put this ALTAR or SEPULCHER boss in the world now (the altar is free, the hall empty of players) */
 		boolean summonable(BossInfo boss);
 
@@ -522,14 +540,16 @@ public final class RaidDirector
 			if (_live.contains(raid))
 			{
 				final HotRaidParties.Outcome outcome = host.hotRaidResult(raid.boss().id());
-				if ((outcome == null) || (outcome != HotRaidParties.Outcome.RUNNING))
+				if (outcome == HotRaidParties.Outcome.RUNNING)
 				{
-					_raids.remove(raid);
-					_entered.remove(raid);
-					_live.remove(raid);
-					_liveOnly.remove(raid);
-					finishLive(raid, (outcome == null) ? HotRaidParties.Outcome.GONE : outcome, now, life, host);
+					refill(raid, bots, now, life, host); // FPC-858: missing members replaced, kept or dropped while the party gathers
+					continue;
 				}
+				_raids.remove(raid);
+				_entered.remove(raid);
+				_live.remove(raid);
+				_liveOnly.remove(raid);
+				finishLive(raid, (outcome == null) ? HotRaidParties.Outcome.GONE : outcome, now, life, host);
 				continue;
 			}
 			// A live raid does not need the boss free of players (they may watch, as in L2Solo): only alive and not fought by someone else.
@@ -712,7 +732,7 @@ public final class RaidDirector
 				final Sepulchers.Window window = (boss.kind() == Kind.SEPULCHER) ? Sepulchers.window(now, hallClock(now), arrive) : null; // the script's entry minute is on the wall clock at 1x, the sim hour's minute above it
 				final long entryAt = (window != null) ? window.entryAt() : arrive;
 				final long limitMs = (window != null) ? window.limitMs() : boss.limitMs();
-				final RaidPlanner.Params p = (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
+				final RaidPlanner.Params p = live(boss, host) ? planner(boss, host) : (entry == null) ? _config.planner() : GrandBossEntry.params(entry, _config.planner());
 				// The raid checks (FPC-573) are for raid bosses and grand bosses; a sepulcher run (rooms in waves) keeps the win chance.
 				final RaidPlanner.Params limited = (limitMs <= 0L) ? p : p.withMaxFight(Math.min(p.maxFightSeconds(), limitMs / 1000.0));
 				final RaidPlanner.Params params = (boss.kind() == Kind.SEPULCHER) ? new RaidPlanner.Params(limited.minSize(), limited.maxSize(), limited.minWinChance(), limited.hitScale(), limited.burst(), limited.buffCap(), limited.healSeconds(), limited.maxFightSeconds(), limited.skillSeconds(), limited.clanWeight()) : limited;
@@ -1009,12 +1029,225 @@ public final class RaidDirector
 		return (host != null) && (boss.kind() == Kind.WORLD) && !GRAND_BOSSES.contains(boss.id()) && _config.sync() && host.hotRaidsOn() && host.hotRaidCandidate(bot);
 	}
 
+	/** FPC-849: at least this many members in a raid fought live. */
+	static final int LIVE_MIN_MEMBERS = 7;
+
+	/**
+	 * FPC-848/842: whether a raid on this boss would be fought live (a world raid boss, sync on, live raids on with a run free), so the live rules
+	 * apply to its team: members from the boss's level up (none under it), two support seats, at least {@link #LIVE_MIN_MEMBERS}, and a tank class
+	 * seated as tank only with a shield and heavy armor.
+	 */
+	private boolean live(BossInfo boss, Host host)
+	{
+		return (host != null) && (boss != null) && (boss.kind() == Kind.WORLD) && !GRAND_BOSSES.contains(boss.id()) && _config.sync() && host.hotRaidsOn() && (host.hotRaidRoom() || _refilling);
+	}
+
+	/** FPC-858: set while {@link #refill} looks for a replacement: the raid's own run holds the live slot, so the live rules and live candidates still apply. */
+	private boolean _refilling;
+
+	/**
+	 * FPC-858: answers for the members a gathering live raid reports missing (never came live, still dead or fighting after the wait, short of shots or
+	 * with a heavy death penalty). Each gets a free bot of its seat in the boss's window in its place when one can go live; with none, one that came
+	 * but is short of supplies goes as it is (a damage dealer or buffer), a missing damage dealer or buffer is dropped (the run needs
+	 * {@link HotRaidParties#LIVE_MIN_MEMBERS}), and a missing tank or healer calls the raid off.
+	 */
+	private void refill(Raid raid, List<ColdBot> bots, long now, ColdLife.Context life, Host host)
+	{
+		final BossInfo boss = raid.boss();
+		final Map<Long, String> missing = host.hotRaidMissing(boss.id());
+		if (missing.isEmpty())
+		{
+			return;
+		}
+		Raid current = raid;
+		for (Map.Entry<Long, String> entry : missing.entrySet())
+		{
+			final long oldId = entry.getKey();
+			final String why = entry.getValue();
+			final ColdBot oldBot = current.members().stream().filter(m -> m.getId() == oldId).findFirst().orElse(null);
+			final RaidPlanner.Member oldSeat = current.team().members().stream().filter(m -> m.id() == oldId).findFirst().orElse(null);
+			final RaidPlanner.Seat seat = (oldSeat == null) ? RaidPlanner.Seat.DAMAGE : oldSeat.seat();
+			final boolean absent = why.startsWith(HotRaidParties.ABSENT); // never came, or still dead or fighting; else it came short of supplies
+			final Set<Long> taken = new HashSet<>();
+			for (Raid other : _raids)
+			{
+				other.members().forEach(m -> taken.add(m.getId()));
+			}
+			final Map<Long, ColdBot> byId = new HashMap<>();
+			final List<ColdBot> switched = new ArrayList<>();
+			final List<RaidPlanner.Member> pool = new ArrayList<>();
+			_refilling = true;
+			try
+			{
+				for (RaidPlanner.Member member : candidates(boss, bots, life, host, taken, now, byId, switched))
+				{
+					if (member.seat() == seat)
+					{
+						pool.add(member);
+					}
+				}
+			}
+			finally
+			{
+				_refilling = false;
+			}
+			pool.sort(Comparator.comparingDouble((RaidPlanner.Member m) -> switch (seat)
+			{
+				case TANK -> m.hp() * m.pDef();
+				case HEALER -> m.healPerSecond();
+				case BUFFER -> m.buff();
+				default -> m.dps();
+			}).reversed());
+			ColdBot chosen = null;
+			RaidPlanner.Member chosenSeat = null;
+			try
+			{
+				for (RaidPlanner.Member member : pool)
+				{
+					final ColdBot bot = byId.get(member.id());
+					if ((bot != null) && (host.hotRaidReplace(boss, oldId, bot) == null))
+					{
+						chosen = bot;
+						chosenSeat = member;
+						break;
+					}
+				}
+			}
+			finally
+			{
+				// A main class switch goes back unless it is the bot that took the place (as settle does for a planned team).
+				final long chosenId = (chosen == null) ? -1L : chosen.getId();
+				for (ColdBot bot : switched)
+				{
+					if (bot.getId() == chosenId)
+					{
+						ColdLife.onMainForRaid(bot, now, life);
+					}
+					else
+					{
+						bot.switchClass();
+					}
+				}
+			}
+			final String oldName = (oldBot == null) ? String.valueOf(oldId) : oldBot.getName();
+			if (chosen != null)
+			{
+				final List<ColdBot> members = new ArrayList<>(current.members());
+				members.replaceAll(m -> (m.getId() == oldId) ? null : m);
+				members.removeIf(java.util.Objects::isNull);
+				members.add(chosen);
+				final List<RaidPlanner.Member> seats = new ArrayList<>(current.team().members());
+				seats.removeIf(m -> m.id() == oldId);
+				seats.add(chosenSeat);
+				final RaidPlanner.Team team = current.team();
+				final Raid next = new Raid(boss, members, new RaidPlanner.Team(seats, team.killSeconds(), team.ratio(), team.winChance(), team.tankSpent(), team.othersSpent(), team.damageGains(), (team.tankId() == oldId) ? chosen.getId() : team.tankId(), team.checks()), current.endAt(), current.town(), current.attempt(), current.fightAt(), current.clan());
+				swapRaid(current, next);
+				current = next;
+				synchronized (chosen)
+				{
+					chosen.getDecisions().add(now, null, "Joined a live raid party of " + members.size() + " for " + boss.name() + " (level " + boss.level() + ") in place of " + oldName + " (" + why + ")");
+				}
+				leaveLive(oldBot, boss, why + "; " + chosen.getName() + " takes its place", now, life, host);
+				continue;
+			}
+			final boolean mustHave = (seat == RaidPlanner.Seat.TANK) || (seat == RaidPlanner.Seat.HEALER);
+			final boolean keep = !absent && !mustHave;
+			final String fatal = (!keep && mustHave) ? ("its " + seat.name().toLowerCase() + " " + oldName + " is missing (" + why + ") and no free bot could take its place") : null;
+			host.hotRaidUnreplaced(boss.id(), oldId, keep, fatal);
+			if (!keep && (fatal == null))
+			{
+				final List<ColdBot> members = new ArrayList<>(current.members());
+				members.removeIf(m -> m.getId() == oldId);
+				final List<RaidPlanner.Member> seats = new ArrayList<>(current.team().members());
+				seats.removeIf(m -> m.id() == oldId);
+				final RaidPlanner.Team team = current.team();
+				final Raid next = new Raid(boss, members, new RaidPlanner.Team(seats, team.killSeconds(), team.ratio(), team.winChance(), team.tankSpent(), team.othersSpent(), team.damageGains(), team.tankId(), team.checks()), current.endAt(), current.town(), current.attempt(), current.fightAt(), current.clan());
+				swapRaid(current, next);
+				current = next;
+				leaveLive(oldBot, boss, why + "; no bot could take its place, the party goes on without it", now, life, host);
+			}
+		}
+	}
+
+	/** FPC-858: puts the changed raid in the old one's place everywhere the director keeps it. */
+	private void swapRaid(Raid old, Raid next)
+	{
+		final int at = _raids.indexOf(old);
+		if (at >= 0)
+		{
+			_raids.set(at, next);
+		}
+		for (Set<Raid> set : List.of(_entered, _live, _liveOnly))
+		{
+			if (set.remove(old))
+			{
+				set.add(next);
+			}
+		}
+	}
+
+	/** FPC-858: a member that left a gathering live raid goes back to what it did: a live one hunts on, a cold one heads to town. */
+	private void leaveLive(ColdBot bot, BossInfo boss, String why, long now, ColdLife.Context life, Host host)
+	{
+		if (bot == null)
+		{
+			return;
+		}
+		synchronized (bot)
+		{
+			bot.getDecisions().add(now, null, "Left the live raid on " + boss.name() + " before it formed: " + why);
+			if (bot.isHotLock())
+			{
+				bot.setActivity(ColdLife.HUNTING);
+			}
+			else
+			{
+				bot.setActivity(ColdLife.TO_TOWN);
+				bot.setLeg(TravelLeg.stay(ColdLife.point(bot), now, life.travel().escapeCastMs()));
+			}
+			bot.setUpdatedAt(now);
+			host.save(bot);
+		}
+		_dirty = true;
+	}
+
+	/** @return the planner settings for a raid on this boss: the live rules on top when it would be fought live (FPC-849) */
+	private RaidPlanner.Params planner(BossInfo boss, Host host)
+	{
+		return live(boss, host) ? _config.planner().forLive(LIVE_MIN_MEMBERS) : _config.planner();
+	}
+
+	/**
+	 * FPC-849: whether a tank class may hold the tank seat of a live raid: a shield, a heavy chest and heavy legs (or a heavy full body armor). Every
+	 * knight wore a two-handed sword and no shield on 2026-12-22, and the boss hit the tank for three times what the healer could put back.
+	 */
+	static boolean tankGeared(Map<LivingGear.Slot, Integer> gear)
+	{
+		final Integer shield = gear.get(LivingGear.Slot.SHIELD);
+		final Integer chest = gear.get(LivingGear.Slot.CHEST);
+		final Integer legs = gear.get(LivingGear.Slot.LEGS);
+		if ((shield == null) || (chest == null) || !heavy(chest))
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.item.ItemTemplate body = org.l2jmobius.gameserver.data.xml.ItemData.getInstance().getTemplate(chest);
+		final boolean fullBody = (body != null) && (body.getBodyPart() == org.l2jmobius.gameserver.model.item.enums.BodyPart.FULL_ARMOR);
+		return fullBody || ((legs != null) && heavy(legs));
+	}
+
+	private static boolean heavy(int itemId)
+	{
+		final org.l2jmobius.gameserver.model.item.ItemTemplate item = org.l2jmobius.gameserver.data.xml.ItemData.getInstance().getTemplate(itemId);
+		return (item instanceof org.l2jmobius.gameserver.model.item.Armor armor) && (armor.getItemType() == org.l2jmobius.gameserver.model.item.type.ArmorType.HEAVY);
+	}
+
 	private List<RaidPlanner.Member> candidates(BossInfo boss, List<ColdBot> bots, ColdLife.Context life, Host host, Set<Long> taken, long now, Map<Long, ColdBot> byId, List<ColdBot> switched)
 	{
+		final boolean liveRules = live(boss, host);
 		final List<RaidPlanner.Member> candidates = new ArrayList<>();
 		// FPC-800: a live bot may join a raid only when the raid will be fought live (a world raid boss, sync on, a live run slot free); a raid with a
 		// live member is never fought on paper (see _liveOnly).
-		final boolean hotOk = (boss.kind() == Kind.WORLD) && !GRAND_BOSSES.contains(boss.id()) && _config.sync() && host.hotRaidsOn() && host.hotRaidRoom();
+		final boolean hotOk = (boss.kind() == Kind.WORLD) && !GRAND_BOSSES.contains(boss.id()) && _config.sync() && host.hotRaidsOn() && (host.hotRaidRoom() || _refilling);
 		for (ColdBot bot : bots)
 		{
 			if (taken.contains(bot.getId()) || (_cooldownUntil.getOrDefault(bot.getId(), 0L) > now) || (bot.isHotLock() && !(hotOk && host.hotRaidCandidate(bot))))
@@ -1029,7 +1262,13 @@ public final class RaidDirector
 			}
 			// A bot with no weapon (its shadow weapon wore out and it has not rearmed yet) is no member of a raid (FPC-579): Morlin raided Sirocco unarmed.
 			final boolean unarmed = (bot.getGear() != null) && (ColdLife.gearOf(bot).get(LivingGear.Slot.WEAPON) == null);
-			final RaidPlanner.Member member = (unarmed || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
+			// FPC-848: a raid fought live takes nobody under the boss's level (a level 25 healer and a level 29 tank went at a level 30 boss).
+			final boolean underBoss = liveRules && (bot.getLevel() < boss.level());
+			RaidPlanner.Member member = (unarmed || underBoss || ColdLife.classChangePending(bot, life) || !ColdLife.canSupplyForRaid(bot, life) || !((boss.kind() == Kind.RIFT) ? riftReady(riftRules(), DimensionalRifts.typeOf(boss.id()), bot) : inRange(boss, bot.getLevel()))) ? null : host.member(bot, boss, life);
+			if ((member != null) && liveRules && (member.seat() == RaidPlanner.Seat.TANK) && (bot.getGear() != null) && !tankGeared(ColdLife.gearOf(bot)))
+			{
+				member = member.withSeat(RaidPlanner.Seat.DAMAGE); // FPC-849: no shield or heavy armor: it deals damage, another tank leads
+			}
 			if (member == null)
 			{
 				if (onMain)
@@ -1088,7 +1327,7 @@ public final class RaidDirector
 		{
 			return null;
 		}
-		final RaidPlanner.Team alone = RaidPlanner.assemble(boss.planned(), own, _config.planner(), clanOf, buffs);
+		final RaidPlanner.Team alone = RaidPlanner.assemble(boss.planned(), own, planner(boss, _host), clanOf, buffs);
 		if (alone != null)
 		{
 			return alone;
@@ -1105,7 +1344,7 @@ public final class RaidDirector
 		{
 			final List<RaidPlanner.Member> pool = new ArrayList<>(own);
 			pool.addAll(others.subList(0, count));
-			final RaidPlanner.Team team = RaidPlanner.assemble(boss.planned(), pool, _config.planner(), clanOf, buffs);
+			final RaidPlanner.Team team = RaidPlanner.assemble(boss.planned(), pool, planner(boss, _host), clanOf, buffs);
 			if (team == null)
 			{
 				continue;

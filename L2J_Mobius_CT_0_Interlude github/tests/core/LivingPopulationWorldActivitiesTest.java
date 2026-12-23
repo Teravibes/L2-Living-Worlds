@@ -238,6 +238,21 @@ public class LivingPopulationWorldActivitiesTest
 			@Override public int height(int x, int y, int z) { return 50; }
 			@Override public int waterTop(int x, int y) { return 0; }
 		};
+		// FPC-861: the nearest spot lies under a cliff no way leads down (x >= 3000 and y < 3500): the next one it can walk to is taken.
+		LivingRoute.Terrain cliff = new LivingRoute.Terrain()
+		{
+			private boolean under(int x, int y) { return (x >= 3000) && (y < 3500); }
+			@Override public boolean known(int x, int y) { return (x >= 0) && (x <= 8000) && (y >= 0) && (y <= 8000); }
+			@Override public int height(int x, int y, int z) { return 0; }
+			@Override public boolean water(int x, int y, int z) { return false; }
+			@Override public boolean canWalk(int x, int y, int z, int tx, int ty, int tz) { return under(x, y) == under(tx, ty); }
+		};
+		FishingSpots.Spot under = new FishingSpots.Spot(3400, 1000, 0, 3500, 1000, 0);
+		FishingSpots.Spot open = new FishingSpots.Spot(5000, 6000, 0, 5100, 6000, 0);
+		ZoneCatalog.Point townAt = new ZoneCatalog.Point(2000, 1000, 0);
+		check(FishingSpots.walkable(java.util.List.of(under, open), cliff, townAt, 20_000) == open, "a spot under a cliff is passed over for one the bot can walk to");
+		check(FishingSpots.walkable(java.util.List.of(under), cliff, townAt, 20_000) == null, "no spot it can walk to: none");
+		check(FishingSpots.walkable(java.util.List.of(open), cliff, townAt, 1000) == null, "a spot out of range is not taken");
 		check(FishingSpots.scan(area, dry).isEmpty(), "a zone with no water under its surface has no spots (the old corner spots were hillsides)");
 	}
 	private static void festivals(Path root) throws Exception

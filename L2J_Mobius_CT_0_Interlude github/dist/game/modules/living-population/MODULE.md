@@ -557,8 +557,10 @@ Noob shot quests (0.5.14): a living bot below level 20 (not an autopilot row) wi
   to `MaxActiveQuests` (3), only when one of the monsters it needs lives in a zone it can hunt. Gear rewards first,
   then the most adena. A quest done once is never taken again.
 - **Progress.** Each cold hunting stretch rolls the quest items from its kills of the quest's monsters at the
-  script's own chances (its share in a party). A hot bot's quests wait while it plays live. A zone where its quest
-  monsters live is worth `QuestZoneBonusPercent` (25) more to it when it picks where to hunt.
+  script's own chances (its share in a party). A hot bot's quests keep moving while it plays live: each live kill of
+  a quest monster rolls the quest item at the same chances, it still takes and hands in quests on its town visits,
+  and the live character collects the rewards. A quest hunt a live character cannot fight there is played cold, even
+  with `HandoffAllHot` on. A zone where its quest monsters live is worth `QuestZoneBonusPercent` (25) more to it when it picks where to hunt.
 - **Hand-in.** It hands a quest in on its next visit to that quest's town once it has everything, or for a quest paid
   per item once it has the script's hand-in amount. Rewards follow `Rates.ini` (`RateQuestReward*`) as for a player.
   Adena goes to its purse (the ledger's "Quest rewards" flow), potions, shots, arrows and Scrolls of Escape to its
@@ -613,6 +615,10 @@ A bot that took a hatchling in its pet quest (`PetQuestChance`) keeps it grown: 
   from before sheds its highest members). Crowded newbie grounds send nobody looking for a party: from level 5 the bots
   spill to the fields around, and a party there does not hold that move back. No roles are needed. Bots in a player's
   party, raiding, travelling or on an errand are not free. Most bots stay solo.
+- **Level floor.** Below `RealPartyMinLevel` (15) a bot never parties with other bots: it forms or joins no bot party,
+  live or cold, gets no imagined party, and a bot party formed below it breaks up at the next party pass. A party that
+  young levels no faster than hunting alone. A real player can still invite it, and it still answers a player's room
+  or whisper. 1 lets bots of any level group again.
 - **Sharing.** Cold, the party kills at its members' own kill rates added up (capped by the zone's respawns). Each
   kill's experience is shared by the server's party rules: the bonus for the member count, split by level squared.
   Each drop is shared by the member count. A member's deaths are its own rate spread over the members, lower by

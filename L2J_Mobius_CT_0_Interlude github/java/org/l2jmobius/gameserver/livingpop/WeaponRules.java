@@ -265,7 +265,7 @@ public final class WeaponRules
 		LivingGear.Piece best = null;
 		for (LivingGear.Piece piece : pieces)
 		{
-			if (wearable(classId, pathClassId, mage, pk, level, piece) && ((best == null) || beats(piece, best) || (!beats(best, piece) && (piece.itemId() < best.itemId()))))
+			if (wearable(classId, pathClassId, mage, pk, level, piece) && ((best == null) || beatsFor(pathClassId, piece, best, false) || (!beatsFor(pathClassId, best, piece, false) && (piece.itemId() < best.itemId()))))
 			{
 				best = piece;
 			}
@@ -292,6 +292,14 @@ public final class WeaponRules
 			if (best == null)
 			{
 				best = piece;
+				continue;
+			}
+			if (ClassPath.tank(goalClassId) && (piece.twoHanded() != best.twoHanded()))
+			{
+				if (!piece.twoHanded())
+				{
+					best = piece; // FPC-847: a tank takes the coupon's one-handed weapon, its shield goes in the other hand
+				}
 				continue;
 			}
 			final double one = strength(piece);
@@ -377,6 +385,25 @@ public final class WeaponRules
 	public static boolean beatsStrictly(LivingGear.Piece a, LivingGear.Piece b)
 	{
 		return (b == null) || (strength(a) > strength(b));
+	}
+
+	/**
+	 * FPC-847: a tank class keeps a hand free for its shield. On a tank's path a one-handed weapon beats any two-handed one, whatever their P.Atk
+	 * (every knight took the coupon's two-handed sword, the strongest by P.Atk, and tanked raids with no shield: 22 of 22 on 2026-12-22). A
+	 * two-handed one is still worn while the tank owns no one-handed weapon, so it is never left unarmed.
+	 * @return whether a is better than b for a bot on its way to pathClassId; strict: a tie in strength does not count
+	 */
+	public static boolean beatsFor(int pathClassId, LivingGear.Piece a, LivingGear.Piece b, boolean strict)
+	{
+		if (b == null)
+		{
+			return true;
+		}
+		if (ClassPath.tank(pathClassId) && (a.twoHanded() != b.twoHanded()))
+		{
+			return !a.twoHanded();
+		}
+		return strict ? beatsStrictly(a, b) : beats(a, b);
 	}
 
 	/**

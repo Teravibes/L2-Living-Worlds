@@ -9374,16 +9374,18 @@ public class LivingPopulationManager
 				continue;
 			}
 			final List<String[]> items = new ArrayList<>();
+			final Map<Integer, Integer> enchants = bot.getEnchants(); // the saved enchants it wears again when it goes hot; the list showed every cold piece at +0
 			for (Map.Entry<LivingGear.Slot, Integer> entry : worn.entrySet())
 			{
 				final LivingGear.Piece piece = gear.piece(entry.getValue());
+				final int enchant = LivingGear.secondCopy(worn, entry.getKey()) ? 0 : enchants.getOrDefault(entry.getValue(), 0); // of two of one ring one copy carries the enchant (ColdBot.keepEnchants)
 				items.add(new String[]
 				{
 					entry.getKey().label(),
 					(piece == null) ? ("item " + entry.getValue()) : piece.name(),
 					(piece == null) ? "" : ColdBotStatus.gradeName(piece.grade()),
 					String.valueOf(entry.getValue()),
-					"0"
+					String.valueOf(enchant)
 				});
 			}
 			equipment.put(bot.getId(), items);

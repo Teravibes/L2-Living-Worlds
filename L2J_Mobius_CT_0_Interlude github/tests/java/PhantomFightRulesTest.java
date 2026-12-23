@@ -21,6 +21,10 @@ public class PhantomFightRulesTest
 		check(PhantomFightRules.livingFit(30, 21, 500) == PhantomFightRules.LivingFit.LOW, "nine levels below is only a fallback");
 		check(PhantomFightRules.livingFit(30, 22, 500) == PhantomFightRules.LivingFit.FITS, "eight levels below still fits");
 		check(PhantomFightRules.livingFit(30, 30, 3500) == PhantomFightRules.LivingFit.NEVER, "a monster outside its zone is left alone");
+		check(PhantomFightRules.livingFit(4, 1, 500) == PhantomFightRules.LivingFit.FITS, "a level 4 bot still hunts level 1 starter monsters");
+		check(PhantomFightRules.livingFit(5, 1, 500) == PhantomFightRules.LivingFit.NEVER, "from level 5 a level 1 starter monster is left alone");
+		check(PhantomFightRules.livingFit(10, 1, 500) == PhantomFightRules.LivingFit.NEVER, "not even as a fallback when nothing else is near");
+		check(PhantomFightRules.livingFit(10, 2, 500) == PhantomFightRules.LivingFit.FITS, "level 2 monsters still fit a level 10 bot");
 		System.out.println(failures == 0 ? "OK" : "FAILED");
 		System.exit(failures == 0 ? 0 : 1);
 	}

@@ -142,7 +142,7 @@ public class HotColdHandoff
 	private static final long ORPHAN_SWEEP_MS = 30_000L;
 
 	// Phase 5 hot travel. A walking leg ends when the live character is this close to its target.
-	private static final double ARRIVE_RANGE = 250.0;
+	static final double ARRIVE_RANGE = 250.0;
 	// Each move order covers at most this much of a long walk, so pathfinding only ever solves a short hop. A target
 	// within DIRECT_WALK_RANGE is walked to in one order. When the straight heading is blocked, headings turned to either
 	// side and shorter hops are tried.
@@ -406,7 +406,30 @@ public class HotColdHandoff
 			final ColdLife.Context life = _life;
 			return (life == null) ? 5_000 : (int) Math.min(Integer.MAX_VALUE, life.travel().escapeCastMs());
 		}
+
+		@Override
+		public boolean reviveForRaid(long botId)
+		{
+			return HotColdHandoff.this.reviveForRaid(botId);
+		}
+
+		@Override
+		public String shortOfSupplies(long botId, Player player)
+		{
+			return HotColdHandoff.shortOfSupplies(player);
+		}
+
+		@Override
+		public String nameOf(long botId)
+		{
+			final ColdBot bot = botById(botId);
+			return (bot == null) ? String.valueOf(botId) : bot.getName();
+		}
 	});
+	/** FPC-858: the fewest shots of its kind a raid member brings; under it, it is short of supplies. */
+	static final long RAID_MIN_SHOTS = 50L;
+	/** FPC-858: the death penalty level from which a raid member counts as short (each level takes 4% off its stats). */
+	static final int RAID_MAX_PENALTY = 3;
 	/** Bots drafted into a module's PvP event ({@code ModuleTeams.draft}), by bot id: live and left alone by the life step, the row capture and cooling until released. */
 	final ConcurrentHashMap<Long, Held> _drafted = new ConcurrentHashMap<>();
 	/** Bots in a war battle ({@code WarBattles}), by bot id: live and left alone by the life step, the row capture and cooling until released. */
@@ -1018,7 +1041,7 @@ public class HotColdHandoff
 			final String activity = bot.getActivity();
 			final org.l2jmobius.gameserver.model.WorldObject aim = player.getTarget();
 			final double targetHp = ((aim != null) && aim.isCreature()) ? ((org.l2jmobius.gameserver.model.actor.Creature) aim).getCurrentHp() : -1;
-			final boolean onWayToWater = ColdLife.FISHING.equals(activity) && !org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isLivingFishing(player); // FPC-799: a fishing bot stands still only once its rod is out; the walk to the water is watched
+			final boolean onWayToWater = onWayToWater(activity, player); // FPC-799: a fishing bot stands still only once its rod is out; the walk to the water is watched
 			final boolean still = player.isDead() || player.isSitting() || ((activity != null) && STILL_ACTIVITIES.contains(activity) && !onWayToWater) || org.l2jmobius.gameserver.managers.PhantomManager.getInstance().isDormant(player); // dormant: no player near, rightly parked
 			final long dx = player.getX() - entry._watchX;
 			final long dy = player.getY() - entry._watchY;
@@ -1369,6 +1392,17 @@ public class HotColdHandoff
 		return _hotRaids.on() && _hot.containsKey(id) && !_pending.contains(id) && !_orphans.contains(id) && !_pilots.contains(id) && !_partied.contains(id) && !held(id) && !_hotRaids.raiding(id) && (bot.getParty() == 0L) && ColdLife.isHunting(bot.getActivity());
 	}
 
+	/**
+	 * FPC-853: a live bot the party pass may put in a party of living bots (a live party, or a new one with other live bots): live and hunting, not
+	 * being handed over, piloted, in a player's party, held by another live task (event, Olympiad), raiding, and the clock at 1x. The game party
+	 * then forms through {@link #syncLiveParties()} and the party AI plays it.
+	 */
+	public boolean mayGroupLive(ColdBot bot)
+	{
+		final long id = bot.getId();
+		return _hot.containsKey(id) && !_pending.contains(id) && !_orphans.contains(id) && !_pilots.contains(id) && !_partied.contains(id) && !held(id) && !_hotRaids.raiding(id) && !_olympiad.containsKey(id) && (LivingClock.speed() <= 1) && ColdLife.isHunting(bot.getActivity());
+	}
+
 	/** @return whether the bot is in a live raid party */
 	public boolean isRaiding(long id)
 	{
@@ -1498,6 +1532,127 @@ public class HotColdHandoff
 			// FPC-817: a member that was already live is stopped by the raid runtime on the game thread, once it is out of its fight.
 		}
 		return null;
+	}
+
+	/**
+	 * FPC-858: a raid member that died while the party gathers stands up in town at once (the raid would keep it a corpse for its healer), then does a
+	 * short town stop at the grocer: potions, Scrolls of Escape and a Scroll: Recovery for its death penalty, with its own adena, as on any town visit.
+	 * The raid then brings it to the staging point. Game thread.
+	 * @return whether it stood up
+	 */
+	boolean reviveForRaid(long botId)
+	{
+		final HotEntry entry = _hot.get(botId);
+		final ColdLife.Context life = _life;
+		final Player player = (entry == null) ? null : entry._player;
+		final ColdBot bot = (entry == null) ? null : entry._bot;
+		if ((player == null) || (bot == null) || (life == null) || !player.isDead())
+		{
+			return false;
+		}
+		final long now = LivingClock.now();
+		synchronized (bot)
+		{
+			reviveInTown(entry, player, bot, life, now);
+			if (player.isDead())
+			{
+				return false; // no town known
+			}
+			final Town town = life.catalog().nearestShoppingTown(new Point(player.getX(), player.getY(), player.getZ()));
+			final List<DecisionLog.Event> events = new ArrayList<>();
+			if ((town != null) && !_pilots.contains(botId))
+			{
+				// The live character is the truth while hot: the row takes its purse, supplies and death penalty before it shops.
+				captureSupplies(bot, player);
+				bot.setAdena(player.getAdena());
+				bot.setCarriedState(bot.getCarriedState().withPenalty(player.getDeathPenaltyBuffLevel()));
+				ColdLifeShopping.shopAtGrocer(bot, town, life, events, 0L);
+				while (player.getDeathPenaltyBuffLevel() > bot.getCarriedState().penalty())
+				{
+					player.reduceDeathPenaltyBuffLevel(); // the Scroll: Recovery it read at the grocer
+				}
+				final PhantomManager phantoms = PhantomManager.getInstance();
+				final int gearTier = bot.getGearTier();
+				final int step = _gearTierLevelStep;
+				final int gearLevel = ((gearTier <= 0) || (step <= 0)) ? 0 : Math.min(bot.getLevel(), gearTier * step);
+				phantoms.livingUseShot(player, bot.getShotItem());
+				phantoms.livingSyncSupplies(player, bot.getAdena(), gearLevel, false, bot.getSoulshots(), bot.getPotionKinds(), bot.getArrowItem(), bot.getArrows(), bot.getEscapes());
+			}
+			events.add(new DecisionLog.Event(null, "Stood up in town during its live raid's gathering and heads back to the party"));
+			bot.getDecisions().addTick(now, events);
+			bot.setActivity(ColdLife.RAIDING); // still in the raid: the raid runtime brings it to the staging point
+		}
+		return true;
+	}
+
+	/** FPC-858: @return why a live raid member is short of supplies (too few shots of its kind, a heavy death penalty), or null when it is fit */
+	static String shortOfSupplies(Player player)
+	{
+		final int penalty = player.getDeathPenaltyBuffLevel();
+		if (penalty >= RAID_MAX_PENALTY)
+		{
+			return "death penalty level " + penalty;
+		}
+		final long shots = PhantomManager.getInstance().captureLivingConsumables(player)[0];
+		if (shots < RAID_MIN_SHOTS)
+		{
+			return (shots <= 0) ? "no shots" : ("only " + shots + " shots");
+		}
+		return null;
+	}
+
+	/** FPC-858: @return the live raid members the director must answer for (bot id to why) */
+	public Map<Long, String> hotRaidMissing(int bossId)
+	{
+		return _hotRaids.missing(bossId);
+	}
+
+	/**
+	 * FPC-858: puts another bot in a missing member's place in the boss's gathering live raid: it goes live (a cold one by a normal activation) at the
+	 * staging point, as the others did. Resolver thread.
+	 * @return null when it was taken, else why it cannot go live now
+	 */
+	public String replaceHotRaidMember(int bossId, String bossName, long oldId, ColdBot bot, long now)
+	{
+		final Point stage = _hotRaids.stageOf(bossId);
+		if (stage == null)
+		{
+			return "the raid is over";
+		}
+		final long id = bot.getId();
+		final String why = _pending.contains(id) || _orphans.contains(id) ? "is being handed over" : _pilots.contains(id) ? "is piloted" : _partied.contains(id) ? "is in a player's party" : held(id) ? "is held by another live task" : _hotRaids.raiding(id) ? "is in another live raid" : ColdLife.loggedOff(bot, now) ? "is logged off" : (!_hot.containsKey(id) && bot.isHotLock()) ? "is locked by the live world" : null;
+		if (why != null)
+		{
+			return bot.getName() + " " + why;
+		}
+		final boolean wasHot = _hot.containsKey(id);
+		if (!wasHot && (liveRoom() < 1))
+		{
+			return "no room under the live bot limit";
+		}
+		_hotRaids.replace(bossId, oldId, id, wasHot, System.currentTimeMillis());
+		synchronized (bot)
+		{
+			final ColdLife.Context life = _life;
+			if (!wasHot && (life != null))
+			{
+				ColdLife.prepareForRaid(bot, life, new ArrayList<>()); // consumables first, as a cold member that joins at the start
+			}
+			bot.setActivity(ColdLife.RAIDING);
+			ColdLife.moveTo(bot, stage);
+			bot.getDecisions().add(now, null, "Going hot: takes a missing member's place in the live raid on " + bossName + ". Becomes a live character near the boss");
+		}
+		if (!wasHot)
+		{
+			activate(bot, now);
+		}
+		return null;
+	}
+
+	/** FPC-858: no bot could take a missing member's place: it goes as it is (keep), the raid is called off (fatal), or it is dropped. */
+	public void hotRaidUnreplaced(int bossId, long oldId, boolean keep, String fatal)
+	{
+		_hotRaids.unreplaced(bossId, oldId, keep, fatal);
 	}
 
 	/** @return how the boss's live raid stands (null: none runs) */
@@ -2058,7 +2213,7 @@ public class HotColdHandoff
 				{
 					final Player player = entry._player;
 					final ColdBot bot = entry._bot;
-					if ((player == null) || (bot == null) || (entry._applied == null) || !walksBetweenScans(bot.getActivity()) || held(bot.getId()) || (World.getInstance().findObject(player.getObjectId()) == null))
+					if ((player == null) || (bot == null) || (entry._applied == null) || !walksBetweenScans(bot, player) || held(bot.getId()) || (World.getInstance().findObject(player.getObjectId()) == null))
 					{
 						continue;
 					}
@@ -2066,7 +2221,7 @@ public class HotColdHandoff
 					{
 						synchronized (bot)
 						{
-							if ((_hot.get(bot.getId()) == entry) && !_partied.contains(bot.getId()) && walksBetweenScans(bot.getActivity()))
+							if ((_hot.get(bot.getId()) == entry) && !_partied.contains(bot.getId()) && walksBetweenScans(bot, player))
 							{
 								// Where it stands, for a decision taken in this step (the refresh captures the rest).
 								if (!player.isInsideZone(ZoneId.CLAN_HALL)) // in its clan's hall the row keeps the town's arrival point it left from
@@ -2092,10 +2247,17 @@ public class HotColdHandoff
 		});
 	}
 
-	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
-	private static boolean walksBetweenScans(String activity)
+	/** @return whether this live bot is still on its way to its fishing spot: on a fishing trip with no rod out yet (FPC-859) */
+	private static boolean onWayToWater(String activity, Player player)
 	{
-		return ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.MAMMON.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.VILLAGE_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity) || ColdLife.RACE_TRACK.equals(activity);
+		return ColdLife.FISHING.equals(activity) && !PhantomManager.getInstance().isLivingFishing(player);
+	}
+
+	/** @return whether a live bot in this activity walks, so its walk is kept moving between the handoff scans */
+	private static boolean walksBetweenScans(ColdBot bot, Player player)
+	{
+		final String activity = bot.getActivity();
+		return onWayToWater(activity, player) || ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.MAMMON.equals(activity) || ColdLife.IN_TOWN.equals(activity) || ColdLife.CLASS_MASTER.equals(activity) || ColdLife.VILLAGE_MASTER.equals(activity) || ColdLife.TRAINER.equals(activity) || ColdLife.SIGNS_PRIEST.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.NEWBIE_GUIDE.equals(activity) || ColdLife.AFK.equals(activity) || ColdLife.RACE_TRACK.equals(activity);
 	}
 
 	/** Shows the live bots to real players in the party matching window (waiting list and rooms). Game thread. */
@@ -2390,7 +2552,7 @@ public class HotColdHandoff
 		}
 
 		final TravelLeg leg = bot.getLeg();
-		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.MAMMON.equals(activity);
+		final boolean walking = ColdLife.WALKING_TO_TOWN.equals(activity) || ColdLife.TO_ZONE.equals(activity) || ColdLife.TO_ENTRANCE.equals(activity) || ColdLife.MAMMON.equals(activity) || onWayToWater(activity, player); // FPC-859: it fights back on the way to the water too
 		if (walking && phantoms.isLivingEngaged(player))
 		{
 			// Attacked on the road: fight back like a player would, for a while, then carry on even if still harassed

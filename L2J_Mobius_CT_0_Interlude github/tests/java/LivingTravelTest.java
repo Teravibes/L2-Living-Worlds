@@ -2383,6 +2383,11 @@ public class LivingTravelTest extends LivingTestFixtures
 	{
 		// The stuck watchdog: a hop at the first threshold, the escape one threshold later, nothing before.
 		final long t = 180_000L;
+		check("a live fishing trip keeps the spot it walks to (FPC-859)", HandoffPolicy.keepsLegWhileLive(ColdLife.FISHING));
+		check("other legs still follow the live bot", !HandoffPolicy.keepsLegWhileLive(ColdLife.TO_ZONE) && !HandoffPolicy.keepsLegWhileLive(ColdLife.AFK) && !HandoffPolicy.keepsLegWhileLive(null));
+		check("a departure not rolled yet rolls for fishing", !HandoffPolicy.fishingRolled(null, 5_000L, true) && !HandoffPolicy.fishingRolled(null, 5_000L, false));
+		check("a live walker rolls once though its leg starts again every scan (FPC-860)", HandoffPolicy.fishingRolled(5_000L, 10_000L, true));
+		check("a cold bot rolls again only for a new departure", HandoffPolicy.fishingRolled(5_000L, 5_000L, false) && !HandoffPolicy.fishingRolled(5_000L, 10_000L, false));
 		check("not stuck long enough does nothing", HandoffPolicy.stuckAction(0, t - 1, t) == HandoffPolicy.StuckAction.NONE);
 		check("the first threshold hops", HandoffPolicy.stuckAction(0, t, t) == HandoffPolicy.StuckAction.HOP);
 		check("still stuck after the hop does nothing before a second threshold", HandoffPolicy.stuckAction(1, t - 1, t) == HandoffPolicy.StuckAction.NONE);

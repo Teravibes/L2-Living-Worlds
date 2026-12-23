@@ -3872,11 +3872,14 @@ public class PhantomPartyManager
 		{
 			return 0;
 		}
-		int count = (!leader.isDead() && knowsHeal(leader)) ? 1 : 0; // a leader that heals counts for itself (no tank came, a healer leads)
+		// FPC-851: only a support (healer, buffer) counts. A Dark Wizard or Wizard keeps the Heal and Battle Heal it learned as a base mystic, so two
+		// nukers counted as healers ("3 healers in reach" with one Cleric healing at Ragraman 2026-12-22), though a nuker never heals in a fight.
+		final PartyRole leaderRole = PhantomManager.roleForClass(leader.getPlayerClass());
+		int count = (!leader.isDead() && (leaderRole != null) && leaderRole.isSupport() && knowsHeal(leader)) ? 1 : 0; // a healer leading counts for itself
 		for (Member state : _members.values())
 		{
 			final Player npc = state.npc;
-			if (!state.livingParty || (state.owner != leader) || npc.isDead())
+			if (!state.livingParty || (state.owner != leader) || npc.isDead() || !state.isSupport())
 			{
 				continue;
 			}

@@ -376,6 +376,7 @@
 
 	<!-- ADMIN PLEDGE -->
 	<admin command="pledge" description="Opens admin clan menu." accessLevel="100" />
+	<admin command="pledge_dismiss" description="Dismiss the named clan." accessLevel="100" confirmDlg="true" />
 
 	<!-- ADMIN PC CAFE POINTS -->
 	<admin command="pccafepoints" description="Opens PC Cafe Points Manager." accessLevel="100" />

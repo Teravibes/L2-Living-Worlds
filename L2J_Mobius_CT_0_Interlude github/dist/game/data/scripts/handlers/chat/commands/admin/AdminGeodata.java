@@ -124,7 +124,7 @@ public class AdminGeodata implements IAdminCommandHandler
 				final WorldObject target = activeChar.getTarget();
 				if (target != null)
 				{
-					if (GeoEngine.getInstance().canSeeTarget(activeChar, target))
+					if (GeoEngine.getInstance().canMoveToTarget(activeChar, target))
 					{
 						activeChar.sendSysMessage("Can move beeline.");
 					}

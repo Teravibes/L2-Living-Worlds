@@ -23,6 +23,7 @@ package handlers.chat.commands.admin;
 import java.util.StringTokenizer;
 
 import org.l2jmobius.gameserver.data.sql.ClanTable;
+import org.l2jmobius.gameserver.handler.AdminCommandHandler;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Player;
@@ -38,6 +39,7 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
  * <li>With target in a clan leader:<br>
  * //pledge info<br>
  * //pledge dismiss<br>
+ * //pledge_dismiss clanname (no target needed, asks for confirmation)<br>
  * //pledge setlevel level<br>
  * //pledge rep reputation_points
  */
@@ -45,7 +47,8 @@ public class AdminPledge implements IAdminCommandHandler
 {
 	private static final String[] ADMIN_COMMANDS =
 	{
-		"admin_pledge"
+		"admin_pledge",
+		"admin_pledge_dismiss"
 	};
 	
 	private static final int MAX_CLAN_LEVEL = 8;
@@ -63,6 +66,27 @@ public class AdminPledge implements IAdminCommandHandler
 		
 		switch (cmd)
 		{
+			case "admin_pledge_dismiss":
+			{
+				final Clan clan = st.hasMoreTokens() ? ClanTable.getInstance().getClanByName(st.nextToken()) : null;
+				if (clan == null)
+				{
+					activeChar.sendSysMessage("No clan with that name. Usage: //pledge_dismiss <clan name>");
+					showMainPage(activeChar);
+					return false;
+				}
+				
+				ClanTable.getInstance().destroyClan(clan.getId());
+				if (ClanTable.getInstance().getClan(clan.getId()) == null)
+				{
+					activeChar.sendSysMessage("Clan " + clan.getName() + " disbanded.");
+					return true;
+				}
+				
+				activeChar.sendSysMessage("There was a problem while destroying the clan.");
+				showMainPage(activeChar);
+				return false;
+			}
 			case "admin_pledge":
 			{
 				final WorldObject target = activeChar.getTarget();
@@ -130,17 +154,10 @@ public class AdminPledge implements IAdminCommandHandler
 					}
 					case "dismiss":
 					{
-						ClanTable.getInstance().destroyClan(player.getClanId());
-						final Clan clan = player.getClan();
-						if (clan == null)
-						{
-							activeChar.sendSysMessage("Clan disbanded.");
-							return true;
-						}
-						
-						activeChar.sendSysMessage("There was a problem while destroying the clan.");
-						showMainPage(activeChar);
-						return false;
+						final String clanName = player.getClan().getName();
+						activeChar.sendSysMessage("Dismiss clan " + clanName + ", led by " + name + ".");
+						AdminCommandHandler.getInstance().onCommand(activeChar, "admin_pledge_dismiss " + clanName, true);
+						return true;
 					}
 					case "info":
 					{

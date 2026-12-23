@@ -211,39 +211,21 @@ public class AdminAdmin implements IAdminCommandHandler
 		}
 		else if (command.startsWith("admin_diet"))
 		{
-			try
+			final StringTokenizer st = new StringTokenizer(command);
+			st.nextToken();
+			final String mode = st.hasMoreTokens() ? st.nextToken() : (activeChar.getDietMode() ? "off" : "on");
+			if (mode.equalsIgnoreCase("on"))
 			{
-				final StringTokenizer st = new StringTokenizer(command);
-				st.nextToken();
-				if (st.nextToken().equalsIgnoreCase("on"))
-				{
-					activeChar.setDietMode(true);
-					activeChar.sendSysMessage("Diet mode on");
-				}
-				else if (st.nextToken().equalsIgnoreCase("off"))
-				{
-					activeChar.setDietMode(false);
-					activeChar.sendSysMessage("Diet mode off");
-				}
+				activeChar.setDietMode(true);
+				activeChar.sendSysMessage("Diet mode on");
 			}
-			catch (Exception ex)
+			else if (mode.equalsIgnoreCase("off"))
 			{
-				if (activeChar.getDietMode())
-				{
-					activeChar.setDietMode(false);
-					activeChar.sendSysMessage("Diet mode off");
-				}
-				else
-				{
-					activeChar.setDietMode(true);
-					activeChar.sendSysMessage("Diet mode on");
-				}
-			}
-			finally
-			{
-				activeChar.refreshOverloaded();
+				activeChar.setDietMode(false);
+				activeChar.sendSysMessage("Diet mode off");
 			}
 			
+			activeChar.refreshOverloaded();
 			AdminHtml.showAdminHtml(activeChar, "gm_menu.htm");
 		}
 		else if (command.startsWith("admin_tradeoff"))

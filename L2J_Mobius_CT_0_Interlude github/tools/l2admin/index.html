@@ -4344,16 +4344,24 @@ function lpRenderFilters(root){
   const shown = bar.querySelector(".lp-shown");
   if (shown) shown.textContent = lpNum(lpFiltered().length) + " of " + lpNum(lpBots().length) + " shown";
 }
+// A name as the search compares it: lower case, accents taken off (Dûnan reads dunan).
+function lpFoldName(s){ return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+// Whether a bot's name holds what was typed, with or without its accents, or with an accented letter left out
+// the way the Interlude client shows it (Dûnan is "Dnan" in game).
+function lpNameMatches(botName, typed){
+  const raw = String(botName || "").toLowerCase();
+  return lpFoldName(raw).indexOf(typed) >= 0 || raw.replace(/[^\x00-\x7f]/g, "").indexOf(typed) >= 0;
+}
 function lpFiltered(){
   const f = lpState.f;
-  const min = parseInt(f.min, 10), max = parseInt(f.max, 10), name = String(f.name || "").trim().toLowerCase();
+  const min = parseInt(f.min, 10), max = parseInt(f.max, 10), name = lpFoldName(String(f.name || "").trim());
   return lpBots().filter(b => {
     if (f.state !== "all" && lpCat(b) !== f.state) return false;
     if (!isNaN(min) && Number(b.level) < min) return false;
     if (!isNaN(max) && Number(b.level) > max) return false;
     if (f.race !== "all" && String(b.race) !== f.race) return false;
     if (f.cls !== "all" && String(b.classId) !== f.cls) return false;
-    if (name && String(b.name || "").toLowerCase().indexOf(name) < 0) return false;
+    if (name && !lpNameMatches(b.name, name)) return false;
     return true;
   });
 }

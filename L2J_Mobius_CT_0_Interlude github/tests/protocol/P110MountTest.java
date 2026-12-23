@@ -117,7 +117,7 @@ public class P110MountTest
 		p.setCurrentHp(p.getMaxHp()); // a cast needs HP
 		org.l2jmobius.gameserver.config.ServerConfig.DATAPACK_ROOT = new java.io.File(".");
 		org.l2jmobius.gameserver.config.GeoEngineConfig.load("config");
-		final var form = new Player.RideForm(106, 45, 45, 170, 0, 31, 32.5f);
+		final var form = new Player.RideForm(106, 45, 45, 170, 170, 0, 31, 32.5f);
 		final var ride = skill(0, 106);
 		final int rhand = Inventory.PAPERDOLL_RHAND;
 		final int lhand = Inventory.PAPERDOLL_LHAND;
@@ -201,7 +201,7 @@ public class P110MountTest
 
 		// A mount as fast as the player and with no collision of its own: everything but the transformation id stays equal.
 		final var template = p.getTemplate();
-		final var same = new Player.RideForm(106, template.getBaseMoveSpeed(MoveType.WALK), template.getBaseMoveSpeed(MoveType.WALK), template.getBaseMoveSpeed(MoveType.RUN), template.getBaseMoveSpeed(MoveType.FAST_SWIM), 0, 0);
+		final var same = new Player.RideForm(106, template.getBaseMoveSpeed(MoveType.WALK), template.getBaseMoveSpeed(MoveType.WALK), template.getBaseMoveSpeed(MoveType.RUN), template.getBaseMoveSpeed(MoveType.RUN), template.getBaseMoveSpeed(MoveType.FAST_SWIM), 0, 0);
 		p.setInOlympiadMode(true);
 		check(!p.rideMount(same) && !p.isMounted(), "refused in an Olympiad match");
 		p.setInOlympiadMode(false);
@@ -232,9 +232,10 @@ public class P110MountTest
 
 		// Speed and collision come from the mount, with the usual stat multipliers on top.
 		final double walkFactor = p.getStat().getRunSpeed() / template.getBaseMoveSpeed(MoveType.RUN);
-		check(p.rideMount(new Player.RideForm(106, 45, 53, 170, 0, 31, 32.5f)), "mount");
-		check(p.getStat().getBaseMoveSpeed(MoveType.RUN) == 170 && p.getStat().getBaseMoveSpeed(MoveType.WALK) == (p.getAppearance().isFemale() ? 53 : 45), "base speed, walk per sex");
-		check(Math.abs(p.getStat().getRunSpeed() - 170 * walkFactor) < 0.001, "run speed keeps the multipliers");
+		check(p.rideMount(new Player.RideForm(106, 45, 53, 170, 147, 0, 31, 32.5f)), "mount");
+		final int run = p.getAppearance().isFemale() ? 147 : 170;
+		check(p.getStat().getBaseMoveSpeed(MoveType.RUN) == run && p.getStat().getBaseMoveSpeed(MoveType.WALK) == (p.getAppearance().isFemale() ? 53 : 45), "base speed per sex");
+		check(Math.abs(p.getStat().getRunSpeed() - run * walkFactor) < 0.001, "run speed keeps the multipliers");
 		check(p.getStat().getBaseMoveSpeed(MoveType.FAST_SWIM) == template.getBaseMoveSpeed(MoveType.FAST_SWIM), "no water speed: own swim speed");
 		check(p.getCollisionRadius() == 31f && p.getCollisionHeight() == 32.5f, "collision");
 	}

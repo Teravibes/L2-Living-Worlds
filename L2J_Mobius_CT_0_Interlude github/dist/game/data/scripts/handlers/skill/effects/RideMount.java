@@ -29,7 +29,7 @@ import org.l2jmobius.gameserver.model.skill.Skill;
 
 /**
  * Puts the player on a mount that the Classic client draws as a riding transformation; using it again gets off.<br>
- * Parameters: transformId, walk, femaleWalk (default walk), run, waterRun, collisionRadius, collisionHeight (0 keeps the player's own value).
+ * Parameters: transformId, walk, femaleWalk (default walk), run, femaleRun (default run), waterRun, collisionRadius, collisionHeight (0 keeps the player's own value).
  */
 public class RideMount extends AbstractEffect
 {
@@ -39,7 +39,7 @@ public class RideMount extends AbstractEffect
 	{
 		super(attachCond, applyCond, set, params);
 		
-		_form = new Player.RideForm(params.getInt("transformId", 0), params.getDouble("walk", 0), params.getDouble("femaleWalk", params.getDouble("walk", 0)), params.getDouble("run", 0), params.getDouble("waterRun", 0), params.getFloat("collisionRadius", 0), params.getFloat("collisionHeight", 0));
+		_form = new Player.RideForm(params.getInt("transformId", 0), params.getDouble("walk", 0), params.getDouble("femaleWalk", params.getDouble("walk", 0)), params.getDouble("run", 0), params.getDouble("femaleRun", params.getDouble("run", 0)), params.getDouble("waterRun", 0), params.getFloat("collisionRadius", 0), params.getFloat("collisionHeight", 0));
 		if (_form.transformationId() <= 0)
 		{
 			LOGGER.warning(getClass().getSimpleName() + ": must have a transformId.");

@@ -652,7 +652,7 @@ public class Player extends Playable
 	private int _agathionId = 0;
 	
 	/** A mount the client draws as a riding transformation. The server treats the rider as on a strider, with no pet, control item or feeding. */
-	public record RideForm(int transformationId, double walkSpeed, double femaleWalkSpeed, double runSpeed, double waterRunSpeed, float collisionRadius, float collisionHeight)
+	public record RideForm(int transformationId, double walkSpeed, double femaleWalkSpeed, double runSpeed, double femaleRunSpeed, double waterRunSpeed, float collisionRadius, float collisionHeight)
 	{
 	}
 	

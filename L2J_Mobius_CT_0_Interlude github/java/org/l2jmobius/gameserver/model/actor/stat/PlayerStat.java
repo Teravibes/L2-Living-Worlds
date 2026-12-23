@@ -541,7 +541,7 @@ public class PlayerStat extends PlayableStat
 			final double speed = switch (type)
 			{
 				case WALK -> player.getAppearance().isFemale() ? form.femaleWalkSpeed() : form.walkSpeed();
-				case RUN -> form.runSpeed();
+				case RUN -> player.getAppearance().isFemale() ? form.femaleRunSpeed() : form.runSpeed();
 				case SLOW_SWIM, FAST_SWIM -> form.waterRunSpeed();
 				default -> 0;
 			};

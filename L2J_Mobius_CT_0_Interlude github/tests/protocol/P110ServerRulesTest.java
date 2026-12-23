@@ -8,11 +8,14 @@ import org.l2jmobius.commons.threads.ThreadPool;
 import org.l2jmobius.gameserver.config.*;
 import org.l2jmobius.gameserver.data.AugmentationData;
 import org.l2jmobius.gameserver.data.xml.*;
+import org.l2jmobius.gameserver.managers.ItemManager;
 import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.MountType;
 import org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType;
+import org.l2jmobius.gameserver.model.actor.instance.Pet;
+import org.l2jmobius.gameserver.model.actor.templates.NpcTemplate;
 import org.l2jmobius.gameserver.model.item.Weapon;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
@@ -106,6 +109,29 @@ public final class P110ServerRulesTest
     static final List<String> events=new ArrayList<>();
     static void expect(String... expected){verify(events.equals(List.of(expected)),"adena events "+events+" expected "+List.of(expected));events.clear();}
 
+    /** A pet's pickup is the earning; taking it from the pet only moves it. */
+    static void petPickup(Recorder c)throws Exception
+    {
+        var p=c.getPlayer();
+        var database=org.l2jmobius.commons.database.DatabaseFactory.class.getDeclaredField("DATABASE_POOL");database.setAccessible(true);
+        database.set(null,new com.zaxxer.hikari.HikariDataSource(){@Override public java.sql.Connection getConnection()throws java.sql.SQLException{throw new java.sql.SQLException("no database fixture");}});
+        // The world managers this loads on the way expect a database that fails cleanly; item saves then only log.
+        GeoEngineConfig.GEODATA_PATH=java.nio.file.Files.createTempDirectory("geo");
+        NpcConfig.INVENTORY_MAXIMUM_PET=12;
+        var set=new StatSet();set.set("id",12077);set.set("name","Wolf");set.set("type","Pet");set.set("level",15);set.set("baseHpMax",100);set.set("baseMpMax",100);
+        var template=new NpcTemplate(set);template.setSkills(Map.of());
+        var pet=new Pet(template,p,give(p,2375,1),(byte)15);pet.getStatus().disableRegeneration();pet.setXYZ(1000,1000,-10000);
+        ServerRules.watchAdena((player,change)->events.add("p "+change[0]+" "+change[1]+" "+player.getAdena()));
+        int before=p.getAdena();
+        for(int amount:new int[]{77,5}){ // a new stack, then merged into it
+            var drop=ItemManager.createItem(ItemProcessType.DROP,Inventory.ADENA_ID,amount,null,null);drop.spawnMe(1000,1000,-10000);
+            pet.doPickupItem(drop);expect("p "+amount+" 0 "+before);
+        }
+        var bag=pet.getInventory().getItemByItemId(Inventory.ADENA_ID);verify(bag!=null&&bag.getCount()==82,"adena in the pet bag");
+        pet.transferItem(ItemProcessType.TRANSFER,bag.getObjectId(),82,p.getInventory(),p,pet);expect("p 82 1 "+(before+82));
+        ServerRules.watchAdena(null);
+    }
+
     static void adena(Recorder c,Recorder d)throws Exception
     {
         var p=c.getPlayer();var q=d.getPlayer();int a=Inventory.ADENA_ID;
@@ -159,6 +185,7 @@ public final class P110ServerRulesTest
             customOptions();
             scrolls(c);
             adena(c,d);
+            petPickup(c);
             System.out.println("PASS server rules for modules: "+checks+" checks");
         }finally{ServerRules.watchAdena(null);pool.shutdownNow();}
     }

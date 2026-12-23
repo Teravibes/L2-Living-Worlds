@@ -131,6 +131,7 @@ public final class ServerRules
 	
 	/**
 	 * Watches the adena connected players carry. Called once after each change, on the thread that made it, with {delta, moved}; moved is 1 when the adena only changed hands or place.
+	 * Adena a player's pet picks up into its bag is reported then, as earned; taking it from the pet is a move.
 	 * @param watcher the watcher, or null to stop
 	 */
 	public static void watchAdena(BiConsumer<Player, long[]> watcher)
@@ -149,7 +150,7 @@ public final class ServerRules
 		MOVING_ADENA.set(moving);
 	}
 	
-	/** Player inventories report each change of their adena here. */
+	/** Player inventories report each change of their adena here, and pets what they pick up into their bag. */
 	public static void adenaChanged(Player player, int delta)
 	{
 		final BiConsumer<Player, long[]> watcher = _adenaWatcher;

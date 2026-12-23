@@ -73,6 +73,7 @@ import org.l2jmobius.gameserver.model.skill.EffectScope;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.enums.SkillFinishType;
 import org.l2jmobius.gameserver.model.zone.ZoneId;
+import org.l2jmobius.gameserver.modules.ServerRules;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
 import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
@@ -668,7 +669,13 @@ public class Pet extends Summon
 				// Fermata: a pet's own pickup is credited to its owner in the party loot history, with the variant frozen before it can merge.
 				final Party ownerParty = getOwner().getParty();
 				final PartyLootLedger.Credit credit = ownerParty == null ? null : PartyLootLedger.capture(target);
+				final int picked = target.getCount(); // read before it can merge into a stack
 				final Item item = _inventory.addItem(ItemProcessType.PICKUP, target, getOwner(), this);
+				if ((item != null) && (item.getId() == Inventory.ADENA_ID))
+				{
+					ServerRules.adenaChanged(getOwner(), picked); // earned now; taking it from the pet later only moves it
+				}
+				
 				if ((credit != null) && (item != null))
 				{
 					ownerParty.recordLoot(getOwner(), credit, Ledger.Destination.PET);

@@ -60,7 +60,7 @@ public class P110ActorWireTest
 		}));
 	}
 
-	private static Player player() throws Exception
+	static Player player() throws Exception
 	{
 		final var pool = DatabaseFactory.class.getDeclaredField("DATABASE_POOL");
 		pool.setAccessible(true);

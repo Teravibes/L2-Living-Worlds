@@ -2673,6 +2673,24 @@ final class LivingPopulationRaidRuntime
 		}
 
 		@Override
+		public java.util.Map<Long, String> hotRaidMissing(int bossId)
+		{
+			return _host.handoff().hotRaidMissing(bossId);
+		}
+
+		@Override
+		public String hotRaidReplace(RaidDirector.BossInfo boss, long oldId, ColdBot bot)
+		{
+			return _host.handoff().replaceHotRaidMember(boss.id(), boss.name(), oldId, bot, LivingClock.now());
+		}
+
+		@Override
+		public void hotRaidUnreplaced(int bossId, long oldId, boolean keep, String fatal)
+		{
+			_host.handoff().hotRaidUnreplaced(bossId, oldId, keep, fatal);
+		}
+
+		@Override
 		public boolean kill(RaidDirector.BossInfo boss)
 		{
 			final GrandBossEntry.Rule entry = GrandBossEntry.of(boss.id());

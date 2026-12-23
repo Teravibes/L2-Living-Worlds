@@ -87,8 +87,14 @@ public final class HotRaidParties
 	/** The leader drags the boss to the party's quiet spot (FPC-803). */
 	public static final int PHASE_PULL = 4;
 
-	/** How long the members get to appear (real time); the run goes on with those that came, or ends GONE with fewer than two. */
+	/** How long a cold member gets to appear live before the director is asked to replace it (real time, FPC-858). */
 	static final long GOING_HOT_MS = 60_000L;
+	/** FPC-858: how long the party waits for a member still in its own fight, or dead and standing up in town, before it is replaced. */
+	static final long MEMBER_WAIT_MS = 3L * 60_000L;
+	/** FPC-858: the longest the whole gathering may take (waits and replacements) before the raid is called off. */
+	static final long GATHER_MAX_MS = 6L * 60_000L;
+	/** FPC-858: the fewest members a live raid goes with once damage dealers that could not be replaced are dropped. */
+	static final int LIVE_MIN_MEMBERS = 6;
 	/** How long forming the game party may take (members walking in to the leader) before it goes on with those in it. */
 	static final long FORMING_MS = 30_000L;
 	/** The least and the most time spent getting ready at the staging point (buffs, then HP and MP up). */
@@ -146,6 +152,28 @@ public final class HotRaidParties
 
 		/** @return how long a Scroll of Escape takes to cast */
 		int escapeCastMs();
+
+		/**
+		 * FPC-858: a member that died while the raid gathers stands up in town at once and does a short town stop (potions, a Scroll: Recovery
+		 * for its death penalty) before it is brought to the staging point. Game thread.
+		 * @return whether it stood up
+		 */
+		default boolean reviveForRaid(long botId)
+		{
+			return false;
+		}
+
+		/** FPC-858: @return why a member that came is short of supplies for a raid (no shots, a heavy death penalty), or null when it is fit */
+		default String shortOfSupplies(long botId, Player player)
+		{
+			return null;
+		}
+
+		/** @return the bot's name, for the log */
+		default String nameOf(long botId)
+		{
+			return String.valueOf(botId);
+		}
 	}
 
 	/** One live raid. */
@@ -155,7 +183,12 @@ public final class HotRaidParties
 		final String _bossName;
 		final Attackable _boss;
 		final long _leaderId;
-		final List<Long> _memberIds;
+		final List<Long> _memberIds; // FPC-858: the director may replace or drop a member while the party gathers
+		final Map<Long, Long> _asked = new ConcurrentHashMap<>(); // FPC-858: when each member was called (begin, or its replacement)
+		final Map<Long, String> _missing = new ConcurrentHashMap<>(); // FPC-858: members the director must replace, keep or drop, with why
+		final Set<Long> _checked = ConcurrentHashMap.newKeySet(); // FPC-858: members whose supplies were checked on arrival
+		final Set<Long> _revived = ConcurrentHashMap.newKeySet(); // FPC-858: members stood up in town for the raid
+		volatile String _fatal; // FPC-858: why the raid cannot go on (a tank or healer could not be replaced), or null
 		final Point _stage;
 		final boolean _pullSpot; // FPC-803: _stage is a quiet spot the leader drags the boss to; no clearing
 		final long _maxMs;
@@ -196,13 +229,18 @@ public final class HotRaidParties
 		Run(int bossId, String bossName, Attackable boss, long leaderId, List<Long> memberIds, Point stage, boolean pullSpot, Set<Long> wasHot, boolean healerPlanned, long maxMs, long wall)
 		{
 			_healerPlanned = healerPlanned;
-			_wasHot = Set.copyOf(wasHot);
+			_wasHot = ConcurrentHashMap.newKeySet();
+			_wasHot.addAll(wasHot);
 			_pullSpot = pullSpot;
 			_bossId = bossId;
 			_bossName = bossName;
 			_boss = boss;
 			_leaderId = leaderId;
-			_memberIds = List.copyOf(memberIds);
+			_memberIds = new java.util.concurrent.CopyOnWriteArrayList<>(memberIds);
+			for (long id : memberIds)
+			{
+				_asked.put(id, wall);
+			}
 			_stage = stage;
 			_maxMs = maxMs;
 			_stageAt = wall;
@@ -280,6 +318,105 @@ public final class HotRaidParties
 	{
 		final Run run = _runs.get(bossId);
 		return (run == null) ? null : ((run._stageNow == Stage.DONE) ? run._outcome : Outcome.RUNNING);
+	}
+
+	/** FPC-858: how a missing member's reason starts when it never came (not live, still dead or still fighting), unlike one that came short of supplies. */
+	static final String ABSENT = "it ";
+
+	/** FPC-858: marks a member for the director (replace, keep or drop) and says so once in the log. */
+	private void miss(Run run, long id, String why)
+	{
+		if (run._missing.putIfAbsent(id, why) == null)
+		{
+			LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": " + _host.nameOf(id) + " is missing (" + why + "); the director looks for a bot of its seat to take its place.");
+		}
+	}
+
+	/** FPC-858: @return the members the director must answer for (bot id to why), empty when none or no run gathers for the boss */
+	Map<Long, String> missing(int bossId)
+	{
+		final Run run = _runs.get(bossId);
+		return ((run == null) || (run._stageNow != Stage.GOING_HOT)) ? Map.of() : Map.copyOf(run._missing);
+	}
+
+	/** FPC-858: @return where the boss's raid gathers, or null when none runs */
+	Point stageOf(int bossId)
+	{
+		final Run run = _runs.get(bossId);
+		return (run == null) ? null : run._stage;
+	}
+
+	/**
+	 * FPC-858: the director put another bot in a missing member's place. The old one is let go (it hunts on), the new one is called now.
+	 * @param wasHot whether the new one is already live (it finishes its fight first and gets no free rest)
+	 */
+	void replace(int bossId, long oldId, long newId, boolean wasHot, long wall)
+	{
+		final Run run = _runs.get(bossId);
+		if (run == null)
+		{
+			return;
+		}
+		final int at = run._memberIds.indexOf(oldId);
+		if (at < 0)
+		{
+			return;
+		}
+		run._memberIds.set(at, newId);
+		_raiding.add(newId);
+		_raiding.remove(oldId);
+		run._asked.put(newId, wall);
+		if (wasHot)
+		{
+			run._wasHot.add(newId);
+		}
+		run._missing.remove(oldId);
+		letGo(run, oldId);
+		LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": " + _host.nameOf(newId) + " takes the place of " + _host.nameOf(oldId) + ".");
+	}
+
+	/**
+	 * FPC-858: the director found no bot to take a missing member's place.
+	 * @param keep it goes as it is (it came, only short of supplies)
+	 * @param fatal why the raid cannot go on without it (a tank or healer), or null to drop it and go on with the others
+	 */
+	void unreplaced(int bossId, long oldId, boolean keep, String fatal)
+	{
+		final Run run = _runs.get(bossId);
+		if ((run == null) || !run._missing.containsKey(oldId))
+		{
+			return;
+		}
+		if (keep)
+		{
+			run._missing.remove(oldId);
+			LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": no bot to take the place of " + _host.nameOf(oldId) + ", it goes as it is.");
+			return;
+		}
+		if (fatal != null)
+		{
+			run._fatal = fatal;
+			return;
+		}
+		run._memberIds.remove(oldId);
+		_raiding.remove(oldId);
+		run._missing.remove(oldId);
+		letGo(run, oldId);
+		LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": no bot to take the place of " + _host.nameOf(oldId) + ", the party goes on without it (" + run._memberIds.size() + " members).");
+	}
+
+	/** FPC-858: a member out of the raid before it formed hunts on: no longer held idle by the raid. */
+	private void letGo(Run run, long id)
+	{
+		final boolean idled = run._idled.remove(id);
+		_host.dispatch(() ->
+		{
+			final Player player = _host.hotPlayer(id);
+			if (idled && (player != null) && !player.isDead())
+			{
+				PhantomManager.getInstance().setLivingIdle(player, false);
+			}
+		});
 	}
 
 	/**
@@ -384,36 +521,90 @@ public final class HotRaidParties
 			case GOING_HOT:
 			{
 				// FPC-817: a member that was already live is stopped here on the game thread, and only once it is out of its fight (it was idled
-				// mid-attack before). One still fighting when the wait runs out stays out of the raid.
+				// mid-attack before). FPC-858: the party waits for it (and for a dead one, who stands up in town and shops first) up to
+				// MEMBER_WAIT_MS; one that never appears, stays away too long or comes short of supplies is handed to the director, which
+				// replaces it with a free bot of the same seat, keeps it as it is, drops it, or calls the raid off (a tank or healer it cannot replace).
 				final PhantomManager gather = PhantomManager.getInstance();
 				final List<Player> live = new ArrayList<>();
+				boolean waiting = false;
 				for (long id : run._memberIds)
 				{
-					final Player player = _host.hotPlayer(id);
-					if ((player == null) || player.isDead())
+					if (run._missing.containsKey(id))
 					{
+						waiting = true; // the director has not answered for it yet
+						continue;
+					}
+					final long asked = run._asked.getOrDefault(id, run._stageAt);
+					final Player player = _host.hotPlayer(id);
+					if (player == null)
+					{
+						if ((wall - asked) >= GOING_HOT_MS)
+						{
+							miss(run, id, ABSENT + "did not appear live in " + (GOING_HOT_MS / 1000L) + " s");
+						}
+						waiting = true;
+						continue;
+					}
+					if (player.isDead())
+					{
+						if ((wall - asked) >= MEMBER_WAIT_MS)
+						{
+							miss(run, id, ABSENT + "was still dead after " + (MEMBER_WAIT_MS / 60_000L) + " minutes");
+						}
+						else if (!run._revived.contains(id) && _host.reviveForRaid(id))
+						{
+							run._revived.add(id);
+							run._idled.remove(id);
+							run._checked.remove(id); // its supplies are looked at again once it stands at the staging point
+							LOGGER.info("LivingPopulation: hot raid on " + run._bossName + ": " + player.getName() + " died before the raid, stands up in town, shops and comes back.");
+						}
+						waiting = true;
 						continue;
 					}
 					if (!run._idled.contains(id))
 					{
 						if (run._wasHot.contains(id) && gather.isLivingEngaged(player))
 						{
+							if ((wall - asked) >= MEMBER_WAIT_MS)
+							{
+								miss(run, id, ABSENT + "was still in a fight after " + (MEMBER_WAIT_MS / 60_000L) + " minutes");
+							}
+							waiting = true;
 							continue;
 						}
 						gather.setLivingIdle(player, true);
 						run._idled.add(id);
 					}
+					if (run._checked.add(id))
+					{
+						final String shortOf = _host.shortOfSupplies(id, player);
+						if (shortOf != null)
+						{
+							miss(run, id, shortOf);
+							waiting = true;
+							continue;
+						}
+					}
 					run._idOf.put(player.getObjectId(), id);
 					live.add(player);
 				}
-				final boolean all = live.size() == run._memberIds.size();
-				if (!all && ((wall - run._stageAt) < GOING_HOT_MS))
+				if (run._fatal != null)
+				{
+					finish(run, Outcome.GONE, run._fatal);
+					return;
+				}
+				if (run._memberIds.size() < LIVE_MIN_MEMBERS)
+				{
+					finish(run, Outcome.GONE, "only " + run._memberIds.size() + " members left once the missing ones were dropped (" + LIVE_MIN_MEMBERS + " needed)");
+					return;
+				}
+				if (waiting && ((wall - run._stageAt) < GATHER_MAX_MS))
 				{
 					return;
 				}
-				if (!all) // FPC-849: the plan goes only whole (it allowed any 2 of the plan)
+				if (waiting)
 				{
-					finish(run, Outcome.GONE, "only " + live.size() + " of " + run._memberIds.size() + " members could go live");
+					finish(run, Outcome.GONE, "the party was still not together after " + (GATHER_MAX_MS / 60_000L) + " minutes");
 					return;
 				}
 				if (!bossFree(run))
@@ -1383,6 +1574,12 @@ public final class HotRaidParties
 			else
 			{
 				sb.append(' ').append(player.getCurrentHpPercent()).append("% HP ").append(player.getCurrentMpPercent()).append("% MP ").append(player.getBuffCount()).append(" buffs");
+			}
+			// FPC-858: what it brought: its shots of its kind and its death penalty level
+			sb.append(' ').append(PhantomManager.getInstance().captureLivingConsumables(player)[0]).append(" shots");
+			if (player.getDeathPenaltyBuffLevel() > 0)
+			{
+				sb.append(" death penalty ").append(player.getDeathPenaltyBuffLevel());
 			}
 		}
 		return sb.toString();

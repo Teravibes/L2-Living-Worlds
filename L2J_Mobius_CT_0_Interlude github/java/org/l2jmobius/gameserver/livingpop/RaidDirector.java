@@ -302,6 +302,12 @@ public final class RaidDirector
 		{
 		}
 
+		/** FPC-864: @return how dangerous the boss's minions are (each minion's skill 2 + bow 1, added up); 0 with none or none dangerous */
+		default int minionDanger(BossInfo boss)
+		{
+			return 0;
+		}
+
 		/** FPC-862: @return whether the bot was found short of supplies at a live raid and has not restocked since */
 		default boolean raidShort(ColdBot bot)
 		{
@@ -638,10 +644,22 @@ public final class RaidDirector
 		{
 			wants.put(boss.id(), (boss.kind() != Kind.RIFT) && dropsWanted(boss, host)); // a rift area's Anakazel loot never puts it ahead of the world bosses
 		}
+		// FPC-864: among bosses that would be fought live, the one with the least dangerous minions first (the live raid limit is often 1, and the
+		// highest level boss with skill and archer minions only lost it); a wanted drop still comes first, paper raids keep the level order.
+		final Map<Integer, Integer> danger = new HashMap<>();
+		for (BossInfo boss : bosses)
+		{
+			danger.put(boss.id(), live(boss, host) ? host.minionDanger(boss) : 0);
+		}
 		bosses.sort((x, y) ->
 		{
 			final int byWant = Boolean.compare(wants.get(y.id()), wants.get(x.id()));
-			return (byWant != 0) ? byWant : Integer.compare(y.level(), x.level());
+			if (byWant != 0)
+			{
+				return byWant;
+			}
+			final int byDanger = Integer.compare(danger.get(x.id()), danger.get(y.id()));
+			return (byDanger != 0) ? byDanger : Integer.compare(y.level(), x.level());
 		});
 		for (ClanRaid clan : new ArrayList<>(_clanRaids.values()))
 		{

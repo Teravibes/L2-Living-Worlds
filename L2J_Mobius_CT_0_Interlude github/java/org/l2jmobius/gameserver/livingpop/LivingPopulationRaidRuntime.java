@@ -2711,6 +2711,22 @@ final class LivingPopulationRaidRuntime
 		}
 
 		@Override
+		public int minionDanger(RaidDirector.BossInfo boss)
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(boss.id());
+			if (template == null)
+			{
+				return 0;
+			}
+			int danger = 0;
+			for (org.l2jmobius.gameserver.model.actor.holders.npc.MinionHolder minion : template.getParameters().getMinionList("Privates"))
+			{
+				danger += Math.max(0, minion.getCount()) * HotRaidParties.minionDanger(NpcData.getInstance().getTemplate(minion.getId()));
+			}
+			return danger;
+		}
+
+		@Override
 		public boolean raidShort(ColdBot bot)
 		{
 			return _host.handoff().raidShort(bot);

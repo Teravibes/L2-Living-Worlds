@@ -31,6 +31,10 @@ public final class PhantomFightRules
 	public static final int LIVING_LEVELS_BELOW = 8;
 	/** ... and monsters farther than this from the spot it hunts, so it stays in its zone instead of wandering off. */
 	public static final double LIVING_HUNT_RADIUS = 3000;
+	/** From this level a living bot leaves the level 1 starter monsters (Gremlins, Keltirs, Elpies) alone, even when nothing else is near. */
+	public static final int LIVING_STARTER_MOBS_UNTIL = 5;
+	/** The starter monsters {@link #LIVING_STARTER_MOBS_UNTIL} is about: this level and below. */
+	public static final int LIVING_STARTER_MOB_LEVEL = 1;
 
 	/** How a monster suits a living bot hunting live. */
 	public enum LivingFit
@@ -39,7 +43,7 @@ public final class PhantomFightRules
 		FITS,
 		/** In its zone but far below its level: taken only when nothing fits. */
 		LOW,
-		/** Far above its level or out of its zone: never taken on its own. */
+		/** Far above its level, out of its zone, or a level 1 starter monster once it is level 5: never taken on its own. */
 		NEVER
 	}
 
@@ -54,6 +58,10 @@ public final class PhantomFightRules
 		if ((fromHome > LIVING_HUNT_RADIUS) || (mobLevel > (botLevel + LIVING_LEVELS_ABOVE)))
 		{
 			return LivingFit.NEVER;
+		}
+		if ((botLevel >= LIVING_STARTER_MOBS_UNTIL) && (mobLevel <= LIVING_STARTER_MOB_LEVEL))
+		{
+			return LivingFit.NEVER; // not even as a fallback: with nothing else near, it moves on to another spot or zone
 		}
 		return (mobLevel < (botLevel - LIVING_LEVELS_BELOW)) ? LivingFit.LOW : LivingFit.FITS;
 	}
